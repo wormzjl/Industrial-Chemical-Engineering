@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
  * loaded solvent at 100 °C onto tray 3, the top at 2.0 bar, a condenser at 50 °C, all liquid returned.
  */
 class V3AmineRegeneratorTest {
-    private static final int WATER = 0, AMINE = 1, CARBON_DIOXIDE = 2, HYDROGEN_SULFIDE = 3;
+    private static final int WATER = 0, AMINE = 1, CARBON_DIOXIDE = 2, HYDROGEN_SULFIDE = 3, METHANE = 4;
 
     private record Solved(V3ColumnInput input, V3ColumnResult result, V3NeuralSeed profile, String path, int iterations) {
         V3ColumnStreamProperties stream(String id) {
@@ -33,11 +33,11 @@ class V3AmineRegeneratorTest {
 
     /**
      * MEA of 30 wt% at loading 0.45 on 16 trays. The plan's estimate: a lean loading of about 0.25, 0.20 and 0.15 at 6, 7.5 and
-     * 9 MW, up to 0.03 leaner on the kernel's heat. Calculated: 0.239, 0.173 and 0.105.
+     * 9 MW. Calculated: 0.232, 0.162 and 0.102, leaner than the estimate by up to 0.05.
      */
     @Test
     void aLoadedSolventIsStrippedLeanerWithMoreDuty() {
-        double[] megawatts = {6, 7.5, 9}, calculated = {0.239, 0.173, 0.105};
+        double[] megawatts = {6, 7.5, 9}, calculated = {0.232, 0.162, 0.102};
         for (int d = 0; d < megawatts.length; d++) {
             var solved = solve(V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, megawatts[d] * 1e6));
             assertCloses(solved);
@@ -52,22 +52,179 @@ class V3AmineRegeneratorTest {
     void hydrogenSulfideIsStrippedFromDea() {
         var solved = solve(V3AmineTestInputs.regenerator(V3AmineTestInputs.DEA, 30, 0.05, 0.30, 373.15, 16, 3, 2e5, 5e6));
         assertCloses(solved);
-        assertTrue(solved.loading(HYDROGEN_SULFIDE) < 0.05, () -> "lean loading " + solved.loading(HYDROGEN_SULFIDE));
+        assertEquals(0.008, solved.loading(HYDROGEN_SULFIDE), 0.002);
+        assertEquals(0.021, solved.loading(CARBON_DIOXIDE), 0.003);
     }
 
-    /** A sixth of the heat that brings the feed to its boiling point: nothing boils, and the failure is typed. */
+    /** MDEA of 45 wt% with hydrogen sulfide alone, the tail gas service, at 4 and 5 MW. */
     @Test
-    void aColdFeedThatCannotBoilIsATypedFailure() {
-        var input = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 323.15, 8, 3, 2e5, 1e6);
-        var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, V3AmineTestInputs.in(() -> V3TestInputs.calculate(input)));
-        assertTrue(failure.code() == V3SolverFailureCode.NONCONVERGENCE || failure.code() == V3SolverFailureCode.LINEAR_SOLVE_FAILURE,
-                failure::toString);
-        assertTrue(failure.diagnostics().solvePath().startsWith("cold/"), failure::toString);
+    void hydrogenSulfideIsStrippedFromMdea() {
+        double[] megawatts = {4, 5}, calculated = {0.0476, 0.0062};
+        for (int d = 0; d < megawatts.length; d++) {
+            var solved = solve(V3AmineTestInputs.regenerator(V3AmineTestInputs.MDEA, 30, 0, 0.30, 373.15, 16, 3, 2e5, megawatts[d] * 1e6));
+            assertCloses(solved);
+            assertEquals(calculated[d], solved.loading(HYDROGEN_SULFIDE), 0.05 * calculated[0], megawatts[d] + " MW");
+        }
+    }
+
+    /** The reference feed at 115 °C, 4 % of it vapour on its tray: hotter feed, more overhead steam and a leaner bottom. */
+    @Test
+    void aFeedThatFlashesOnItsTraySolves() {
+        double before = 1;
+        for (double celsius : new double[] {105, 110, 115}) {
+            var input = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 273.15 + celsius, 16, 3, 2e5, 7.5e6);
+            var model = V3ColumnProperties.of(input);
+            assertTrue(model.flashTP(input.feedTemperatureKelvin(), 2e5 + 1400, input.feedComponentMolarFlowsMolPerSecond(),
+                    model.newWorkspace()).vaporFraction() > 0.005, "the feed flashes");
+            var solved = solve(input);
+            assertCloses(solved);
+            assertTrue(solved.loading(CARBON_DIOXIDE) < before);
+            before = solved.loading(CARBON_DIOXIDE);
+        }
+    }
+
+    /** Dissolved light gas, 5e-4 of the feed: it leaves overhead with the acid gas and moves the sump by a tenth of a kelvin. */
+    @Test
+    void aTraceOfMethaneLeavesOverhead() {
+        var plain = solve(with(reference(), 0, 700, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, null));
+        var gassy = solve(with(reference(), 5e-4, 700, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, null));
+        assertCloses(gassy);
+        double methane = gassy.input().feedComponentMolarFlowsMolPerSecond()[METHANE];
+        var overhead = gassy.stream("overhead_vapor");
+        assertEquals(methane, overhead.molarFlowMolPerSecond() * overhead.moleFractions().get(METHANE).moleFraction(), 1e-6 * methane);
+        assertEquals(plain.stream("bottoms_liquid").temperatureKelvin(), gassy.stream("bottoms_liquid").temperatureKelvin(), 0.3);
+        assertEquals(plain.loading(CARBON_DIOXIDE), gassy.loading(CARBON_DIOXIDE), 0.01);
     }
 
     /**
-     * The game's closure over trays, pressure, duty, loading and feed temperature: 144 columns, each accepted or listed with
-     * its failure class. Left out of the lane ({@code tools/merge-lane/left-out.txt}); run by name when the seed or the model
+     * A set diameter: 2 m under a nominal drop of 400 Pa per tray, which the trays' own drop of about 740 Pa corrects. The
+     * drop is that of 50 mm of solvent and more, so the density read is the solution's.
+     */
+    @Test
+    void theTraysOfASetDiameterCorrectThePressure() {
+        var solved = solve(with(reference(), 0, 400, 2.0, null));
+        var trays = solved.result().trayHydraulics().orElseThrow();
+        assertTrue(solved.result().acceptanceAudit().accepted());
+        assertTrue(trays.correctionApplied(), trays::toString);
+        assertEquals(740, trays.meanTrayPressureDropPascal(), 40, trays::toString);
+        assertEquals(0.5, trays.maximumFloodFraction(), 0.05, trays::toString);
+        assertTrue(trays.residualMismatchFraction() < 0.1, trays::toString);
+    }
+
+    /** A reflux ratio of 3 draws a quarter of the condensate, water with a trace of amine; the overhead stands as at total reflux. */
+    @Test
+    void aFiniteRefluxDrawsWater() {
+        var solved = solve(with(reference(), 0, 700, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, new V3ColumnSpecification.OrganicRefluxRatio(3)));
+        assertTrue(solved.result().acceptanceAudit().accepted());
+        var drawn = solved.stream("distillate_liquid");
+        assertEquals(6.57, drawn.molarFlowMolPerSecond(), 0.3);
+        assertTrue(drawn.moleFractions().get(WATER).moleFraction() > 0.999 && drawn.moleFractions().get(AMINE).moleFraction() < 1e-6);
+        double[] feed = solved.input().feedComponentMolarFlowsMolPerSecond(), top = flows(solved.stream("overhead_vapor")),
+                bottom = flows(solved.stream("bottoms_liquid")), distillate = flows(drawn);
+        for (int c = 0; c < feed.length; c++) assertEquals(feed[c], top[c] + distillate[c] + bottom[c], 1e-6 * feed[AMINE], "component " + c);
+    }
+
+    /**
+     * A condenser set hotter than the top tray, 120 °C against 100: it takes no duty, nothing condenses and the column runs
+     * without reflux. The overhead is the feed tray's vapour, with the 30 mol/s of water and the 0.17 mol/s of amine that the
+     * reflux returned. Warm, it solves from itself and hands over to the column with reflux.
+     */
+    @Test
+    void aCondenserSetHotterThanTheOverheadIdles() {
+        var refluxed = solve(reference());
+        for (V3ColumnSpecification reflux : new V3ColumnSpecification[] {null, new V3ColumnSpecification.OrganicRefluxRatio(3)}) {
+            for (double diameter : new double[] {V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 2.0}) {
+                var input = condensingAt(with(reference(), 0, diameter > 0 ? 400 : 700, diameter, reflux), 393.15);
+                var solved = solve(input);
+                assertTrue(solved.path().contains("/idle-condenser"), solved.path());
+                assertTrue(solved.result().acceptanceAudit().accepted());
+                assertTrue(solved.result().acceptanceAudit().advisoryEvidence().stream().anyMatch(line -> line.startsWith(
+                        "Warning: the condenser takes no duty at its set temperature of 120.0 °C: the overhead leaves uncondensed at 99.9 °C")));
+                assertEquals(0.0, solved.result().dutyLedger().orElseThrow().condenserWatts(), 1.0);
+                assertEquals(List.of("overhead_vapor", "bottoms_liquid"), solved.result().streams().stream().map(V3ColumnStreamProperties::streamId).toList());
+                double[] feed = input.feedComponentMolarFlowsMolPerSecond(), top = flows(solved.stream("overhead_vapor")), bottom = flows(solved.stream("bottoms_liquid"));
+                for (int c = 0; c < feed.length; c++) assertEquals(feed[c], top[c] + bottom[c], 1e-6 * feed[AMINE], "component " + c);
+                assertEquals(30.0, top[WATER], 1.0);
+                assertEquals(0.165, top[AMINE], 0.02);
+                assertEquals(refluxed.loading(CARBON_DIOXIDE), solved.loading(CARBON_DIOXIDE), 0.01);
+            }
+        }
+        var hot = condensingAt(reference(), 393.15);
+        var seed = solve(hot).result().warmSeed().orElseThrow();
+        assertTrue(warm(hot, seed).diagnostics().solvePath().startsWith("warm/"));
+        var back = warm(reference(), seed);
+        assertTrue(back.diagnostics().solvePath().startsWith("warm/"));
+        assertEquals(refluxed.result().dutyLedger().orElseThrow().condenserWatts(), back.result().dutyLedger().orElseThrow().condenserWatts(), 100.0);
+    }
+
+    /** Across the switch the condenser's duty goes to zero: 0.30 MW at 90 °C, and none from the top tray's 99.9 °C up. */
+    @Test
+    void theCondensersDutyEndsWhereItIdles() {
+        double before = 0.0;
+        for (double celsius : new double[] {130, 101, 97, 90, 70, 50}) {
+            var solved = solve(condensingAt(reference(), 273.15 + celsius));
+            double duty = solved.result().dutyLedger().orElseThrow().condenserWatts();
+            assertEquals(celsius > 99.9, solved.path().contains("/idle-condenser"), celsius + " °C " + solved.path());
+            assertTrue(celsius > 99.9 ? Math.abs(duty) < 1.0 : duty < before - 1.0e4, celsius + " °C: " + duty);
+            before = Math.min(before, duty);
+        }
+    }
+
+    private static V3ColumnOutcome.Success warm(V3ColumnInput input, V3NeuralSeed seed) {
+        return assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED,
+                V3SolveStrategy.AGGRESSIVE, seed, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+    }
+
+    private static V3ColumnInput condensingAt(V3ColumnInput input, double kelvin) {
+        var specifications = new ArrayList<>(input.specifications());
+        specifications.set(0, new V3ColumnSpecification.CondenserOutletTemperature(kelvin));
+        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(),
+                input.feedTemperatureKelvin(), input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
+                specifications, List.of(), List.of(), List.of(), input.columnDiameterMetres(), 0.0, input.chemistry());
+    }
+
+    private static V3ColumnInput reference() {
+        return V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6);
+    }
+
+    /** {@code input} with this mole fraction of methane fed, drop per tray, diameter and reflux (null keeps its own). */
+    private static V3ColumnInput with(V3ColumnInput input, double methane, double dropPascal, double diameter, V3ColumnSpecification reflux) {
+        double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+        feed[METHANE] = methane * total(feed);
+        var specifications = new ArrayList<>(input.specifications());
+        if (reflux != null) specifications.set(1, reflux);
+        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), feed,
+                input.feedTemperatureKelvin(), input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), dropPascal,
+                specifications, List.of(), List.of(), List.of(), diameter, 0.0, input.chemistry());
+    }
+
+    /** A tall stripper with a short front between two pinches: the whole request stalls, a column of fewer trays places the front. */
+    @Test
+    void aTallStripperIsSolvedFromAShortOne() {
+        var solved = solve(V3AmineTestInputs.regenerator(V3AmineTestInputs.MDEA, 30, 0.30, 0.20, 373.15, 30, 10, 2e5, 2e6));
+        assertCloses(solved);
+        assertEquals("cold/aqueous/stage-continuation/fine-fd", solved.path());
+    }
+
+    /** A sixth of the heat that brings the feed to its boiling point: nothing boils, and the request is refused before any solve. */
+    @Test
+    void aReboilerThatCannotBoilTheSolventIsRefused() {
+        var cold = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 323.15, 8, 3, 2e5, 1e6);
+        var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, V3TestInputs.calculate(cold));
+        assertEquals(V3SolverFailureCode.INFEASIBLE_SPECIFICATION, failure.code(), failure::toString);
+        assertEquals(V3ColumnOutcome.SUMP_BOILING_PATH, failure.diagnostics().solvePath());
+        assertEquals(0, failure.diagnostics().newtonIterations());
+        assertTrue(failure.summary().startsWith("The reboiler's 1.00 MW cannot boil the solvent: the feed at 50.0 °C takes "), failure::summary);
+        // The bound itself: a hundredth below it is refused, a twentieth above it solves.
+        double needed = V3HeatFeasibility.sumpBoiling(cold, V3ColumnProperties.of(cold)).watts();
+        assertInstanceOf(V3ColumnOutcome.Failure.class, V3TestInputs.calculate(
+                V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 323.15, 8, 3, 2e5, 0.99 * needed)));
+        assertCloses(solve(V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 323.15, 8, 3, 2e5, 1.05 * needed)));
+    }
+
+    /**
+     * The game's closure over trays, pressure, duty, loading and feed temperature: 216 columns, each accepted or listed with
+     * its failure class; at 110 and 115 °C, taken at the richer loading, the feed flashes on its tray. Left out of the lane ({@code tools/merge-lane/left-out.txt}); run by name when the seed or the model
      * changes.
      */
     @Test
@@ -76,28 +233,28 @@ class V3AmineRegeneratorTest {
         var classes = new TreeMap<String, Integer>();
         int cases = 0, continued = 0;
         for (int trays : new int[] {10, 15, 20, 25}) for (double bar : new double[] {1.8, 2.0, 2.2}) for (double factor : new double[] {0.5, 1, 1.5})
-            for (double loading : new double[] {0.3, 0.45}) for (double celsius : new double[] {95, 105}) {
+            for (double loading : new double[] {0.3, 0.45}) for (double celsius : loading < 0.4 ? new double[] {95, 105} : new double[] {95, 105, 110, 115}) {
                 cases++;
                 var input = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, loading, 0, 273.15 + celsius, trays, 3, bar * 1e5, factor * 7.5e6);
-                var outcome = V3AmineTestInputs.in(() -> V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED,
-                        V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+                var outcome = V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null,
+                        V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
                 if (outcome instanceof V3ColumnOutcome.Success success) {
                     assertTrue(success.result().acceptanceAudit().accepted());
-                    if (success.diagnostics().solvePath().contains("duty-continuation")) continued++;
+                    if (success.diagnostics().solvePath().contains("stage-continuation")) continued++;
                 } else if (outcome instanceof V3ColumnOutcome.Failure failure) {
                     classes.merge(failure.code().name(), 1, Integer::sum);
                     failures.add(trays + " trays, " + bar + " bar, duty x" + factor + ", loading " + loading + ", " + celsius + " °C: " + failure.code()
                             + " " + failure.summary());
                 }
             }
-        System.out.println("C4 sweep: " + (cases - failures.size()) + " of " + cases + " accepted, " + continued + " by the duty continuation, " + classes);
+        System.out.println("C4 sweep: " + (cases - failures.size()) + " of " + cases + " accepted, " + continued + " by the stage continuation, " + classes);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 
     private static Solved solve(V3ColumnInput input) {
         var profile = new AtomicReference<V3NeuralSeed>();
-        var success = assertInstanceOf(V3ColumnOutcome.Success.class, V3AmineTestInputs.in(
-                () -> V3ColumnCalculator.calculateWithAcceptedProfile(input, V3SolveControl.UNBOUNDED, profile::set)));
+        var success = assertInstanceOf(V3ColumnOutcome.Success.class, 
+                V3ColumnCalculator.calculateWithAcceptedProfile(input, V3SolveControl.UNBOUNDED, profile::set));
         var solved = new Solved(input, success.result(), profile.get(), success.diagnostics().solvePath(), success.diagnostics().newtonIterations());
         System.out.printf(Locale.ROOT, "C4: %s, %.1f MW: lean %.4f CO2 %.4f H2S, sump %.2f °C, condenser %.3f MW, %d Newton iterations, %s%n",
                 input.chemistry().amineId(), V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / 1e6,
@@ -120,24 +277,21 @@ class V3AmineRegeneratorTest {
         double[] top = flows(overhead), bottom = flows(bottoms);
         for (int c = 0; c < feed.length; c++) assertEquals(feed[c], top[c] + bottom[c], 1e-6 * feed[AMINE], "component " + c);
         var ledger = result.dutyLedger().orElseThrow();
-        V3AmineTestInputs.in(() -> {
-            var model = V3ColumnProperties.of(input);
-            var workspace = model.newWorkspace();
-            double out = overhead.molarFlowMolPerSecond() * model.molarEnthalpy(overhead.temperatureKelvin(), overhead.pressurePascal(), top, Root.VAPOR, workspace)
-                    + bottoms.molarFlowMolPerSecond() * model.molarEnthalpy(bottoms.temperatureKelvin(), bottoms.pressurePascal(), bottom, Root.LIQUID, workspace);
-            double duty = V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class);
-            assertEquals(out, ledger.feedEnthalpyWatts() + duty + ledger.condenserWatts(), 1e-5 * duty, "the column's energy");
-            assertEquals(V3AqueousInitializer.bubblePoint(model, bottoms.pressurePascal(), bottom, workspace), bottoms.temperatureKelvin(), 0.5, "the sump boils");
-            // The top tray's vapour in, the drum's vapour and its liquid out.
-            double[] rising = solved.profile().vapor()[1], vapour = solved.profile().vapor()[0], liquid = solved.profile().liquid()[0];
-            double drum = input.topPressurePascal(), cold = solved.profile().temperatures()[0];
-            double lost = total(vapour) * model.molarEnthalpy(cold, drum, vapour, Root.VAPOR, workspace)
-                    + total(liquid) * model.molarEnthalpy(cold, drum, liquid, Root.LIQUID, workspace)
-                    - total(rising) * model.molarEnthalpy(solved.profile().temperatures()[1], drum, rising, Root.VAPOR, workspace);
-            assertEquals(lost, ledger.condenserWatts(), 1e-6 * duty, "the condenser's duty");
-            assertTrue(lost < 0);
-            return null;
-        });
+        var model = V3ColumnProperties.of(input);
+        var workspace = model.newWorkspace();
+        double out = overhead.molarFlowMolPerSecond() * model.molarEnthalpy(overhead.temperatureKelvin(), overhead.pressurePascal(), top, Root.VAPOR, workspace)
+                + bottoms.molarFlowMolPerSecond() * model.molarEnthalpy(bottoms.temperatureKelvin(), bottoms.pressurePascal(), bottom, Root.LIQUID, workspace);
+        double duty = V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class);
+        assertEquals(out, ledger.feedEnthalpyWatts() + duty + ledger.condenserWatts(), 1e-5 * duty, "the column's energy");
+        assertEquals(V3AqueousInitializer.bubblePoint(model, bottoms.pressurePascal(), bottom, workspace), bottoms.temperatureKelvin(), 0.5, "the sump boils");
+        // The top tray's vapour in, the drum's vapour and its liquid out.
+        double[] rising = solved.profile().vapor()[1], vapour = solved.profile().vapor()[0], liquid = solved.profile().liquid()[0];
+        double drum = input.topPressurePascal(), cold = solved.profile().temperatures()[0];
+        double lost = total(vapour) * model.molarEnthalpy(cold, drum, vapour, Root.VAPOR, workspace)
+                + total(liquid) * model.molarEnthalpy(cold, drum, liquid, Root.LIQUID, workspace)
+                - total(rising) * model.molarEnthalpy(solved.profile().temperatures()[1], drum, rising, Root.VAPOR, workspace);
+        assertEquals(lost, ledger.condenserWatts(), 1e-6 * duty, "the condenser's duty");
+        assertTrue(lost < 0);
     }
 
     private static double[] flows(V3ColumnStreamProperties stream) {

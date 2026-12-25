@@ -48,6 +48,8 @@ public final class V3AmineProperties implements V3ColumnProperties {
     private static final double FLASH_CLOSURE = 1.0e-12, FLASH_STALLED_CLOSURE = 1.0e-11, FLASH_MAXIMUM_STEP = 4.0;
     private static final int FLASH_ITERATIONS = 80, FLASH_HALVINGS = 12;
     private static final double FLASH_DIFFERENCE = 1.0e-6;
+    /** The acid gas per amine in the liquid of the flash's second start. */
+    private static final double SPLIT_LOADING = 0.5;
 
     private final V3PengRobinsonThermo inner;
     private final AmineLaw.Amine law;
@@ -74,7 +76,7 @@ public final class V3AmineProperties implements V3ColumnProperties {
         hydrogenSulfide = axis.indexOf("HydrogenSulfide");
         boundCarbonDioxide = place(held, V3Chemistry.boundCarbonDioxide(chemistry.amineId()));
         boundHydrogenSulfide = place(held, V3Chemistry.boundHydrogenSulfide(chemistry.amineId()));
-        datasetRevision = inner.datasetRevision() + ";" + REVISION + ":" + law.id() + "@" + law.revision();
+        datasetRevision = inner.datasetRevision() + ";" + REVISION + ":" + law.id() + "@" + law.revision() + "+" + AmineLaw.SHARED_REVISION;
     }
 
     /**
@@ -279,22 +281,26 @@ public final class V3AmineProperties implements V3ColumnProperties {
      * The split of a mixture at a temperature and a pressure on this model's own fugacities: Newton on ln K, whose vapour
      * share is the Rachford-Rice root held between 0 and 1. A share of 0 with {@code sum z K <= 1} is a liquid, a share of 1
      * with {@code sum z / K <= 1} a vapour. Newton rather than substitution: a rich solution's fugacities rise with up to the
-     * eighth power of its loading, and substitution then diverges.
+     * eighth power of its loading, and substitution then diverges. It starts from the K of the feed taken as the
+     * liquid; where Newton stalls or the law refuses a liquid, from those of a lean liquid, then from the split a mostly gaseous
+     * feed makes, whose liquid the law accepts ({@code Flash.ofASplit}).
+     *
+     * @throws V3ThermoException for a mixture without water, which has no chemistry, and for one no start solves
      */
     @Override public V3FlashResult flashTP(double temperatureKelvin, double pressurePascal, double[] overallComposition,
             V3ThermoWorkspace workspace) {
         Scratch scratch = scratch(workspace);
         double[] overall = new double[basis.componentCount()];
         normalize(overallComposition, overall);
-        // A feed that is mostly vapour starts from a lean solution instead of itself where the first start fails.
-        double[] lean = overall.clone();
-        for (int component = 0; component < lean.length; component++) if (component != water && component != amine) lean[component] *= 1.0e-4;
-        normalize(lean, lean);
+        if (!(overall[water] > 0.0)) {
+            throw new V3ThermoException(V3ThermoException.Code.DOMAIN, Root.LIQUID, "V3 amine chemistry needs water: this mixture holds none");
+        }
         V3ThermoException failure = null;
-        for (double[] start : new double[][] {overall, lean}) {
+        for (int start = 0; start < 3; start++) {
             try {
                 Flash flash = new Flash(temperatureKelvin, pressurePascal, overall, scratch);
-                if (start[water] > 0.0 && flash.solve(start)) return flash.result();
+                double[] volatilities = start == 0 ? flash.volatilities(overall) : start == 1 ? flash.ofALeanLiquid() : flash.ofASplit();
+                if (flash.solve(volatilities)) return flash.result();
             } catch (V3ThermoException unavailable) {
                 failure = unavailable;
             }
@@ -325,13 +331,51 @@ public final class V3AmineProperties implements V3ColumnProperties {
             this.k = new double[fed.length];
         }
 
-        /** Newton from the K of {@code start} against the feed as a vapour; false where it stalls above the closure. */
-        private boolean solve(double[] start) {
-            int n = fed.length;
-            coefficients(start, Root.LIQUID, logLiquid);
+        /** ln K of the feed's water and amine with a ten-thousandth of its gas: the start of a feed that is mostly vapour. */
+        private double[] ofALeanLiquid() {
+            double[] lean = overall.clone();
+            for (int component = 0; component < lean.length; component++) if (component != water && component != amine) lean[component] *= 1.0e-4;
+            return volatilities(lean);
+        }
+
+        /**
+         * ln K of a split: the liquid is the water and the amine with acid gas up to half a mole per mole of amine, the rest of
+         * the gas is vapour. The acid gases take the K of that split, the others their K over that liquid.
+         */
+        private double[] ofASplit() {
+            double[] solvent = new double[overall.length];
+            solvent[water] = overall[water];
+            solvent[amine] = overall[amine];
+            double gases = acidGas(overall), kept = Math.min(1.0, SPLIT_LOADING * overall[amine] / Math.max(gases, Double.MIN_NORMAL));
+            for (int gas : new int[] {carbonDioxide, hydrogenSulfide}) if (gas >= 0) solvent[gas] = kept * overall[gas];
+            double held = Arrays.stream(solvent).sum();
+            double[] u = volatilities(solvent);
+            for (int i = 0; i < fed.length; i++) {
+                boolean acid = fed[i] == carbonDioxide || fed[i] == hydrogenSulfide;
+                if (acid && kept > 0.0 && kept < 1.0) u[i] = DeterministicMath.log((1.0 - kept) / kept * held / (1.0 - held));
+            }
+            return u;
+        }
+
+        private double acidGas(double[] x) {
+            return (carbonDioxide < 0 ? 0.0 : x[carbonDioxide]) + (hydrogenSulfide < 0 ? 0.0 : x[hydrogenSulfide]);
+        }
+
+        /** ln K of {@code solvent}, of any total, against the feed as a vapour. */
+        private double[] volatilities(double[] solvent) {
+            double[] liquidStart = new double[solvent.length];
+            normalize(solvent, liquidStart);
+            coefficients(liquidStart, Root.LIQUID, logLiquid);
             coefficients(overall, Root.VAPOR, logVapor);
-            double[] u = new double[n], residual = new double[n], trial = new double[n], next = new double[n];
-            for (int i = 0; i < n; i++) u[i] = logLiquid[i] - logVapor[i];
+            double[] u = new double[fed.length];
+            for (int i = 0; i < u.length; i++) u[i] = logLiquid[i] - logVapor[i];
+            return u;
+        }
+
+        /** Newton on ln K from {@code u}, which it moves; false where it stalls above the closure. */
+        private boolean solve(double[] u) {
+            int n = fed.length;
+            double[] residual = new double[n], trial = new double[n], next = new double[n];
             double norm = residual(u, residual);
             for (iterations = 1; iterations <= FLASH_ITERATIONS; iterations++) {
                 if (norm <= FLASH_CLOSURE) return true;

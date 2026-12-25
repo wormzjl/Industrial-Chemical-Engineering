@@ -96,7 +96,7 @@ public record V3ColumnStreamProperties(
         Objects.requireNonNull(state, "state");
         molecularWeight = Objects.requireNonNull(molecularWeight, "molecularWeight");
         V3ColumnTopology topology = problem.topology();
-        if (!topology.hasLiquidPhase(topology.condenserNode())) {
+        if (!topology.hasLiquidPhase(topology.condenserNode()) && !V3IdleCondenser.of(problem)) {
             throw new IllegalArgumentException("V3 presentation streams require an accepted condenser liquid phase");
         }
         V3Reflux reflux = V3Reflux.of(problem.input());
@@ -111,8 +111,9 @@ public record V3ColumnStreamProperties(
         } else if (problem.hasAllVaporWaterCondenser()) {
             streams.add(waterVaporProduct(problem, state));
         }
-        // At total reflux the condenser's liquid is internal: the vapour above is the only overhead product.
-        if (!reflux.total()) {
+        // At total reflux the condenser's liquid is internal, and an idle condenser has none: the vapour above is the only
+        // overhead product.
+        if (!reflux.total() && topology.hasLiquidPhase(topology.condenserNode())) {
             streams.add(stream(problem, state, molecularWeight, topology.condenserNode(), true, liquidProductScale,
                     "distillate_liquid", "Liquid distillate", "LIQUID"));
         }

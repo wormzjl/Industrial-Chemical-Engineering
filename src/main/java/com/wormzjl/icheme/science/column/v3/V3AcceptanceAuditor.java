@@ -357,11 +357,6 @@ final class V3AcceptanceAuditor {
     }
 
     /** Advisory only: a cooled tray that condenses nearly all of its arriving vapor is at its physical cap. */
-    /**
-     * One notice where the state carries steam past the water data (F3 of batch 2026-11-13-codebase-review): the steam's
-     * enthalpy is continued at its end heat capacity above the data's top temperature and below the triple point, its
-     * saturation pressure is Wagner-Pruss continued below the triple point. A notice, never a hold (AGENTS.md, thermo validity).
-     */
     /** The property model's notice of the first tray whose liquid it has one for ({@link V3ColumnProperties#liquidNotice}). */
     private List<String> withLiquidNotice(List<String> advisoryEvidence, V3DryMeshState state, V3ThermoWorkspace workspace) {
         if (advisoryEvidence.size() >= 16) return advisoryEvidence;
@@ -380,6 +375,11 @@ final class V3AcceptanceAuditor {
         return advisoryEvidence;
     }
 
+    /**
+     * One notice where the state carries steam past the water data (F3 of batch 2026-11-13-codebase-review): the steam's
+     * enthalpy is continued at its end heat capacity above the data's top temperature and below the triple point, its
+     * saturation pressure is Wagner-Pruss continued below the triple point. A notice, never a hold (AGENTS.md, thermo validity).
+     */
     private List<String> withSteamContinuationAdvisory(List<String> advisoryEvidence, V3DryMeshState state) {
         if (advisoryEvidence.size() >= 16) return advisoryEvidence;
         var water = com.wormzjl.icheme.science.material.MaterialRuntime.water();

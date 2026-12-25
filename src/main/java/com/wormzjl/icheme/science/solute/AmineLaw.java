@@ -103,6 +103,9 @@ public final class AmineLaw {
         }
     }
 
+    /** The revision of the constants every amine shares: the carbonic, sulfide and Henry rows and water's ion product, density and dielectric constant. */
+    public static final String SHARED_REVISION = "weiland-1993-shared-r1";
+
     // Weiland 1993, Table I (kmol basis). The scan prints the sulfide row's ln T coefficient in the d column and drops the
     // minus sign of a on the two carbonic rows (both read against Edwards 1978); the Henry rows' d is printed times 1000.
     static final Constant CARBONIC = new Constant(-17262.0, -67.3414, 406.8207, .04431786, 0, 1);

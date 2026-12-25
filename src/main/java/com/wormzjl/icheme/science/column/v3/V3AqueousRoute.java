@@ -8,40 +8,57 @@ import static com.wormzjl.icheme.science.column.v3.V3SolveReport.mergedEvents;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
-import com.wormzjl.icheme.science.math.DeterministicMath;
 import java.util.List;
 
 /**
  * The cold start of a column with chemistry (package C4 of batch 2026-12-25-amine-absorption): the whole request from the
- * aqueous seed ({@link V3AqueousInitializer}); where that fails, the request at twice its reboiler duty from the same seed,
- * brought down to its own duty in warm steps. A boiling column is easier to start than one that barely strips. None of the
- * classical rungs runs: their seeds, grids and pressure anchors are those of a crude.
+ * aqueous seed ({@link V3AqueousInitializer}). Where that fails, a column of fewer trays, refined in warm steps to the
+ * request: a tall stripper holds a short front between two pinched sections, and Newton moves a front tray by tray, while a
+ * short column places it. None of the classical seeds, features and pressure anchors runs: they are those of a crude.
  */
 final class V3AqueousRoute {
-    private static final double CONTINUATION_DUTY_FACTOR = 2.0;
-    private static final int CONTINUATION_STEPS = 4;
-
     private V3AqueousRoute() {}
 
     static V3SolvePass solve(V3ColumnInput input, V3ColumnProblem problem, V3ColumnProperties thermo, V3SolveControl control,
             V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
-        V3SolvePass direct = rung(problem, thermo, seed(problem, thermo), control, "cold/aqueous/fine-fd", policy, condenserAttempts);
-        double duty = V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class);
-        if (publishesSuccess(direct.attempt(), direct.audit()) || !(duty > 0.0)) return direct;
-        V3DryMeshState state = null;
-        for (int step = 0; step <= CONTINUATION_STEPS; step++) {
-            control.checkpoint();
-            double factor = DeterministicMath.pow(CONTINUATION_DUTY_FACTOR, 1.0 - step / (double) CONTINUATION_STEPS);
-            V3ColumnProblem stage = step == CONTINUATION_STEPS ? problem : V3ColumnProblemResolver.resolve(
-                    withReboilerDuty(input, factor * duty), problem.topology().condenserPhaseBranch());
-            V3SolvePass pass = rung(stage, thermo, state == null ? seed(stage, thermo) : state, control,
-                    "cold/aqueous/duty-continuation/fine-fd", policy, condenserAttempts);
-            if (!publishesSuccess(pass.attempt(), pass.audit())) return direct;
-            if (step == CONTINUATION_STEPS) return withoutFallback(pass, mergedEvents(
-                    List.of("aqueous start failed; reboiler duty brought down from twice its value"), pass.solverEvents()));
-            state = pass.attempt().state();
+        V3SolvePass direct = null;
+        RuntimeException refused = null;
+        try {
+            direct = rung(problem, thermo, seed(problem, thermo), control, "cold/aqueous/fine-fd", policy, condenserAttempts);
+            if (publishesSuccess(direct.attempt(), direct.audit())) return direct;
+        } catch (V3ThermoException | InitializationFailure failure) {
+            refused = failure;
         }
+        V3SolvePass refined = null;
+        try {
+            refined = refined(input, problem, thermo, control, policy, condenserAttempts);
+        } catch (V3ThermoException | InitializationFailure failure) {
+            // A rung that did not start is a rung that failed: the whole request's own failure stands.
+        }
+        if (refined != null) return refined;
+        if (direct == null) throw refused;
         return direct;
+    }
+
+    /** The request from a column of fewer trays, or null where a rung fails. */
+    private static V3SolvePass refined(V3ColumnInput input, V3ColumnProblem problem, V3ColumnProperties thermo, V3SolveControl control,
+            V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
+        V3SolvePass pass = null;
+        for (int count : V3ContinuationLadder.continuationStageCounts(input.stageCount())) {
+            if (pass == null && count == input.stageCount()) return null;
+            control.checkpoint();
+            // A rung may have ended on the other condenser branch; the next one starts there.
+            V3CondenserPhaseBranch branch = (pass == null ? problem : pass.prepared().problem()).topology().condenserPhaseBranch();
+            V3ColumnProblem stage = count == input.stageCount() && branch == problem.topology().condenserPhaseBranch() ? problem
+                    : V3ColumnProblemResolver.resolve(count == input.stageCount() ? input
+                            : V3ContinuationLadder.withStageGeometry(input, count), branch);
+            V3DryMeshState start = pass == null ? seed(stage, thermo) : V3ContinuationLadder.continuationSeed(
+                    stage, pass.prepared().problem().topology(), pass.attempt().state(), thermo, control);
+            pass = rung(stage, thermo, start, control, "cold/aqueous/stage-continuation/fine-fd", policy, condenserAttempts);
+            if (!publishesSuccess(pass.attempt(), pass.audit())) return null;
+        }
+        return withoutFallback(pass, mergedEvents(
+                List.of("aqueous start failed; solved from a column of fewer trays"), pass.solverEvents()));
     }
 
     private static V3SolvePass rung(V3ColumnProblem problem, V3ColumnProperties thermo, V3DryMeshState seed, V3SolveControl control,
@@ -64,13 +81,5 @@ final class V3AqueousRoute {
         } catch (V3ThermoException | IllegalArgumentException failure) {
             throw new InitializationFailure("V3 aqueous initialization failed: " + boundedSummary(failure.getMessage()), failure);
         }
-    }
-
-    private static V3ColumnInput withReboilerDuty(V3ColumnInput input, double watts) {
-        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(),
-                input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(), input.feedStageNumber(),
-                input.topPressurePascal(), input.stagePressureDropPascal(), V3ContinuationLadder.withReboilerDuty(input, watts),
-                input.sideDraws(), input.steamFeeds(), input.pumparounds(), input.columnDiameterMetres(),
-                input.refluxFreeWaterMolPerSecond(), input.chemistry());
     }
 }
