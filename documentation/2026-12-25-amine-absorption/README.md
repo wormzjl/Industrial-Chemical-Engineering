@@ -34,6 +34,7 @@ and corrosion, the units in the reaction test world.
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
 | [ABSORBER_COLUMN_REVIEW.md](ABSORBER_COLUMN_REVIEW.md) | Code review of the several feeds (C5), the absorber and its tray efficiencies (A1) and `BoundGas`: findings F1 to F17, claims without a test |
 | [VESSEL_EXCHANGE_REVIEW.md](VESSEL_EXCHANGE_REVIEW.md) | Code review of the vessel exchange for bound gas (N1): findings F1 to F12, claims without a test |
+| [COLUMN_PLANT_REVIEW.md](COLUMN_PLANT_REVIEW.md) | Code review of the plant's amine service (C6a), the trip rule and loss and corrosion (L1): findings F1 to F15, claims without a test |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -222,6 +223,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   amine is under 1e-14 mol/kg, so the DEA and MDEA regenerators move by up to 2e-13 of a flow; every crude column of the probe is the
   same to the bit. The sweeps repeat: 1,296 absorbers, 216 regenerators, 1,434 of 1,458 strippers.
   The picks against `aceb630bd` pass with them: 3,461 tests in 507 classes.
+- 2026-12-25: C2b and the absorber review's fixes merged (`9ef0eaa60`); the batch tip compiled at `a380b3563` (main and test
+  code), not since. Code review of C6a and L1 (`COLUMN_PLANT_REVIEW.md`): 3 defects, 7 risks, 5 cleanups, by reading; all
+  latent until a column in a game is in amine service (C6b). F1: a saved amine table reloads as a hydrocarbon one; F2:
+  with an unboiled table in force every refusal is cleared each cycle (read by the main thread); F3: a failed set point
+  solve is asked again without end. Sent to `amine-kernel`; F6 (warm starts of a salted solvent) to
+  `column-service-property` with F1a, foaming in the column model.
 
 ## Open items
 
