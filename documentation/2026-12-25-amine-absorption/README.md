@@ -251,6 +251,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   calculation; conservation, the law's numbers and the column without a record are sound. F1: a later notice erases the
   foaming notice from the 16 lines; F2: the condensing oil is flashed at the authored pressures, not the marched ones.
   Sent to `column-service-property`.
+- 2026-12-26: merge preparation, first part (`amine-law`): the Field Guide gains one read step (`hydrotreating/amine`) and two
+  terms; the code guide's chapters and snapshots of the changed code, less the column chapters; `tools/amine-absorption/` stays.
+  Only tests reach `V3AbsorberEfficiencies`, `V3FoamingProfile` and `TrayRateLaw` (`main-reach.pl`).
 
 ## Open items
 
