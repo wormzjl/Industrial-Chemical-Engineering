@@ -150,8 +150,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   vapour). Of the 220 random columns 61 are refused, 158 solve and 1 fails; the sweeps solve 432 of 432, the hot feeds 72 of 72.
 - 2026-12-25: A1.2 to A1.4, the absorber: Murphree vapour efficiencies on the trays of any column, a column without condenser and
   reboiler, its seed and route. The reference cases are in `V3AbsorberTest`. Of 1,296 absorbers (three amines, three gases, 6 to 20
-  trays, 5 to 70 bar, solvent at half to one and a half times the need, gas at 30 and 50 °C, two lean loadings) all solve strictly,
-  1,288 of them directly in 7 Newton iterations at the median and 8 from fewer trays. Columns without the new fields are the same to the
+  trays, 5 to 70 bar, solvent at half to one and a half times the need, gas at 30 and 50 °C, two lean loadings) all solve, strictly
+  and at the game's closure, 1,288 of them directly and 8 from fewer trays; at the game's closure 5 Newton iterations at the median. Columns without the new fields are the same to the
   bit: the 14 columns of the probe. A regenerator's lean loading does not know its trays' efficiency (0.001 at a quarter of it):
   its trays are pinched at the feed and its reboiler sets the loading.
 - 2026-12-25: A1.5, the efficiencies from `TrayRateLaw` on a column's own profile, in two solves. Hydrogen sulfide into MDEA at 50 bar
@@ -163,6 +163,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   Dissolved methane is five times the plan's 1e-4: the model's Henry constant at 50 °C is 5.2 GPa in water, as measured, and 0.77 GPa
   in 45 wt% MDEA. Hydrogen's is 119 GPa in water, 15 times the measured one, and 10 GPa in that solvent, near the plan's figure by
   chance. Not changed; it sets what a flash drum on the rich line gives off.
+- 2026-12-25: tests of C5 and A1 on the merged tree: the picks against the batch tip `0d58310cd` pass, 4,042 in 593 classes, and the
+  sweep of 1,296. Game tests and the campaign are the final lane's.
 
 ## Open items
 
