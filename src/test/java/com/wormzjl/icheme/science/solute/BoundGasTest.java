@@ -80,7 +80,8 @@ class BoundGasTest {
             assertEquals(0.0, gas.freeAmine(), id);
             assertEquals(0.01, gas.molecularCarbonDioxide(), 1e-12, id);
             assertEquals(0.02, gas.molecularHydrogenSulfide(), 1e-12, id);
-            assertTrue(gas.boundCarbonDioxide() + gas.boundHydrogenSulfide() < 1e-9, id);
+            assertEquals(0.0, gas.boundCarbonDioxide(), id);
+            assertEquals(0.0, gas.boundHydrogenSulfide(), id);
         }
     }
 
