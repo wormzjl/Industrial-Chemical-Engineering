@@ -43,6 +43,8 @@ public final class UnitDoors {
         PRESSURE, TEMPERATURE, MEGAWATT, PLAIN, LENGTH,
         /** A volume stored in m³, shown in litres; a time stored in s, shown in hours; a share stored 0 to 1, shown in percent. */
         LITRES, HOURS, PERCENT,
+        /** A time in s. */
+        SECONDS,
         /** A mass flow, kg/s; a content stored in kg per kg, shown in mg/kg (batch 2026-12-04-steam-generation WP9). */
         MASS_FLOW, CONTENT
     }
@@ -97,7 +99,7 @@ public final class UnitDoors {
                 case PRESSURE -> u.p(value);
                 case TEMPERATURE -> u.t(value);
                 case MEGAWATT -> SheetUnits.megawatts(value);
-                case PLAIN, LENGTH -> trim(value);
+                case PLAIN, LENGTH, SECONDS -> trim(value);
                 case LITRES -> trim(1000 * value);
                 case HOURS -> trim(value / 3600);
                 case PERCENT -> trim(100 * value);
@@ -147,6 +149,7 @@ public final class UnitDoors {
             case LENGTH -> "m";
             case LITRES -> "L";
             case HOURS -> "h";
+            case SECONDS -> "s";
             case PERCENT -> "%";
             case MASS_FLOW -> "kg/s";
             case CONTENT -> "mg/kg";
@@ -299,7 +302,9 @@ public final class UnitDoors {
                 r.readings(Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.pressure"), Reader.of(x, id).pressure(u), u.pressure().symbol()));
             }
             case "desalter" -> DesalterDoor.design(r, x, id);
-            // The gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG): its product's pressure, its law's fixed shares, what the run read.
+            // The adsorber set (batch 2026-12-25-pressure-swing-adsorption, S1): the set and its sequencer, then what its cycle gives.
+            case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> AdsorberDoor.design(r, x, id);
+            // The placeholder gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG): its product's pressure, its law's fixed shares, what the run read.
             case "adsorber" -> {
                 r.group("pressure", r.choice("pressure_mode", "inlet", "inlet", "set"), r.text("pressure_mode", "inlet").equals("set") ? r.entry("pressure", x.text("door.product_pressure"), Quantity.PRESSURE)
                         : Door.meter(x.text("door.drop"), u.p(com.wormzjl.icheme.science.purifier.GasPurifier.PRESSURE_DROP), u.pressure().symbol()));
@@ -577,12 +582,13 @@ public final class UnitDoors {
             return;
         }
         if (value == null) return;
+        if (AdsorberDoor.write(x, x.editor().unit(id), key, value, step)) return;
         var u = x.units();
         x.editor().set(id, key, switch (quantity) {
             case PRESSURE -> u.pressure().si(value);
             case TEMPERATURE -> u.temperature().si(value);
             case MEGAWATT -> value * 1e6;
-            case PLAIN, LENGTH -> value;
+            case PLAIN, LENGTH, SECONDS -> value;
             case LITRES -> value / 1000;
             case HOURS -> value * 3600;
             case PERCENT -> value / 100;
@@ -665,7 +671,7 @@ public final class UnitDoors {
 
     private static void press(SheetContext x, String id, String key) {
         var unit = x.editor().unit(id);
-        if (stillKey(x, id, key)) return;
+        if (stillKey(x, id, key) || AdsorberDoor.press(x, unit, key)) return;
         if (key.startsWith("set/")) {
             var parts = key.split("/");
             x.editor().set(id, parts[1], parts[2], null);
