@@ -67,6 +67,14 @@ public final class V3ColumnResult {
         return result;
     }
 
+    /** This result under {@code audit}, which differs from its own in its notices alone. */
+    V3ColumnResult withAudit(V3AcceptanceAudit audit) {
+        V3ColumnResult result = new V3ColumnResult(problem, inputDigest, audit, convergenceEvidence, streams, formulationRevision, datasetRevision,
+                dutyLedger, trayHydraulics, inspection == null ? null : new V3ColumnInspection(inspection.input(), inspection.nodes(), audit));
+        result.warmSeed = warmSeed;
+        return result;
+    }
+
     public V3ColumnProblem problem() {
         return problem;
     }

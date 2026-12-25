@@ -773,7 +773,8 @@ final class V3AcceptanceAuditor {
      * present, so it has no sink edge and the {@code TRUNCATION_MASS_DEFECT} budget says nothing about it.
      * What it does assume is that the absent phase would carry nothing worth solving for, and the quantity
      * that makes that true or false is the flow the equilibrium row would have given it,
-     * {@code v* = K_c (V/L) l} for a liquid-only point and {@code l* = v L / (K_c V)} for a vapour-only one.
+     * {@code v* = K_c (V/L) l} for a liquid-only point and {@code l* = v L / (K_c V)} for a vapour-only one; a row with an
+     * efficiency also passes on the vapour from below ({@link V3StageEquilibriumRatios.Node}).
      * The reinsertion rule restores a phase once that reaches {@link V3TruncationSupport#FLOOR_REINSERTION_FACTOR}
      * floors, so a published state cannot exceed it by more than the roundoff slack.</p>
      */
@@ -791,9 +792,10 @@ final class V3AcceptanceAuditor {
                     return V3AcceptanceAudit.Check.fail(V3AuditFamily.PHASE_TRUNCATION_DEFECT, Double.MAX_VALUE, limit,
                             "candidate has no evaluable equilibrium ratio for a one-phase stage point");
                 }
+                double below = node + 1 < state.nodeCount() ? state.vaporFlow(node + 1, component) : 0.0;
                 double implied = point == V3TruncationSupport.PointPhases.LIQUID_ONLY
-                        ? ratios.impliedVaporFlowMolPerSecond(component, state.liquidFlow(node, component))
-                        : ratios.impliedLiquidFlowMolPerSecond(component, state.vaporFlow(node, component));
+                        ? ratios.impliedVaporFlowMolPerSecond(component, state.liquidFlow(node, component), below)
+                        : ratios.impliedLiquidFlowMolPerSecond(component, state.vaporFlow(node, component), below);
                 double scale = problem.activeComponentBasis().flowScale(component);
                 worst = Math.max(worst, scale > 0.0 ? implied / scale : Double.MAX_VALUE);
             }

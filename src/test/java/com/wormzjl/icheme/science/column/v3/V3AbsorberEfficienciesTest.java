@@ -5,11 +5,12 @@ import static com.wormzjl.icheme.science.column.v3.V3AbsorberTestInputs.H2S;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +26,7 @@ class V3AbsorberEfficienciesTest {
         assertEquals(0.897, solved.used().at(1, 0), 0.01);
         assertEquals(0.826, solved.implied().at(10, 0), 0.01);
         assertEquals(2.3e-6, treated(solved, H2S), 0.3e-6);
-        assertThirdPassMoves(solved, H2S, 0.05);
+        assertAnotherPassMoves(solved, H2S, 0.05);
     }
 
     /** With 3 % of carbon dioxide: 0.043 on every tray, a third of it absorbed, and the hydrogen sulfide at 6 ppm. */
@@ -36,39 +37,135 @@ class V3AbsorberEfficienciesTest {
         for (int tray = 1; tray <= 10; tray++) assertEquals(0.043, solved.implied().at(tray, 0), 0.002);
         assertEquals(0.354, 1 - left(solved, CO2) / 30, 0.01);
         assertEquals(5.9e-6, treated(solved, H2S), 0.6e-6);
-        assertThirdPassMoves(solved, CO2, 0.05);
-        assertThirdPassMoves(solved, H2S, 0.05);
+        assertAnotherPassMoves(solved, CO2, 0.05);
+        assertAnotherPassMoves(solved, H2S, 0.05);
     }
 
     /**
      * Carbon dioxide into MEA at 2 bar: 0.23 on the hot trays, 0.09 on the last, whose amine is spent. 11 % of it is left; by hand,
-     * at 0.2 a tray and no pressure over the solvent, 1 % would be. The third pass moves it by 3 %, and the passes settle at 11.3 %.
+     * at 0.2 a tray and no pressure over the solvent, 1 % would be. The third pass moves it by 3 % and is the last; the passes would settle at 11.3 %.
      */
     @Test
     void meaOnItsOwnEfficiencies() {
         var solved = solve(V3AbsorberTestInputs.flueGas());
         assertEquals(0.227, solved.implied().at(4, 0), 0.01);
         assertEquals(0.094, solved.implied().at(20, 0), 0.01);
-        assertEquals(0.109, left(solved, CO2) / 10, 0.005);
-        assertThirdPassMoves(solved, CO2, 0.05);
+        assertEquals(0.112, left(solved, CO2) / 10, 0.005);
+        assertAnotherPassMoves(solved, CO2, 0.05);
     }
 
-    /** The trays' geometry and the flows are the column's: no diameter, no efficiencies; and the law is of the amines. */
+    /**
+     * Half the DEA a sour gas needs, on six trays at 70 bar: the second solve moves the hydrogen sulfide by tens of percent and the
+     * first solve goes on until a pass moves it by less than 5 %.
+     */
     @Test
-    void theLawNeedsADiameterAndAnAmine() {
-        assertThrows(IllegalArgumentException.class, () -> V3AbsorberEfficiencies.solve(V3AbsorberTestInputs.recycleGas(0), V3SolveControl.UNBOUNDED, new AtomicReference<>()));
-        assertThrows(IllegalArgumentException.class, () -> V3AbsorberEfficiencies.solve(V3AbsorberTestInputs.oil().copy().diameter(2).build(),
-                V3SolveControl.UNBOUNDED, new AtomicReference<>()));
+    void aFirstSolveRepeatsUntilTheTreatedGasStands() {
+        var solved = solve(shortOfSolvent());
+        assertTrue(solved.passes() > 2 && solved.passes() <= V3AbsorberEfficiencies.MAXIMUM_PASSES, () -> "passes " + solved.passes());
+        assertTrue(solved.moved() < V3AbsorberEfficiencies.SETTLED);
+        assertAnotherPassMoves(solved, H2S, 0.05);
     }
 
-    /** What a third solve, on the efficiencies the second's profile implies, moves of a gas in the treated gas. */
-    private static void assertThirdPassMoves(V3AbsorberEfficiencies.Solved solved, String gas, double most) {
-        var third = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(
+    /** Six trays of loaded MEA at 70 bar alternate: the fifth solve still moves the carbon dioxide by 6 %, and the notice says so. */
+    @Test
+    void aFirstSolveThatDoesNotSettleSaysSo() {
+        double amine = 1000 / 3.0, water = amine * 61.083 * 0.7 / 0.3 / 18.0153;
+        var input = V3AbsorberTestInputs.amine(V3AmineTestInputs.MEA.amine(), V3AbsorberTestInputs.flows(water, amine, 0.25 * amine, 0, 0, 0, 0), 45,
+                V3AbsorberTestInputs.flows(0, 0, 100, 0, 0, 0, 900), 30, 6, 70);
+        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+        assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solve(input.copy().diameter(3.39).build(), V3SolveControl.UNBOUNDED, solved));
+        assertEquals(V3AbsorberEfficiencies.MAXIMUM_PASSES, solved.get().passes());
+        assertEquals(0.056, solved.get().moved(), 0.005);
+        assertTrue(solved.get().success().result().acceptanceAudit().advisoryEvidence().getLast().endsWith("moved the treated gas's acid gas by 6 %"));
+    }
+
+    /** A running unit's next cycle is the calculator's: one solve on exactly the efficiencies its last profile implies. */
+    @Test
+    void theNextCycleIsTheCalculators() {
+        var first = solve(V3AbsorberTestInputs.recycleGas(30));
+        var next = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(
+                first.profile().input().withTrayEfficiencies(first.implied()), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC, first.profile(),
+                V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO)).result().warmSeed().orElseThrow();
+        assertEquals(first.implied(), next.input().trayEfficiencies());
+        int c = next.input().componentBasis().componentIds().indexOf(H2S);
+        assertEquals(left(first, H2S), next.vapor()[1][c], 0.01 * left(first, H2S));
+        assertEquals(first.implied().at(5, 1), V3AbsorberEfficiencies.of(next, 2).at(5, 1), 0.01);
+    }
+
+    /**
+     * A profile the rate law refuses after an accepted solve: the solution stands with the efficiencies it was solved with and a
+     * notice, after the first pass as after a later one.
+     */
+    @Test
+    void anAcceptedSolutionOutlivesARefusalOfTheLaw() {
+        var input = shortOfSolvent().copy().diameter(2).build();
+        for (int refusedPass : new int[] {1, 2}) {
+            var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+            var calls = new AtomicInteger();
+            var outcome = V3AbsorberEfficiencies.solve(input, V3SolveControl.UNBOUNDED, solved, profile -> {
+                if (calls.incrementAndGet() == refusedPass) throw new IllegalArgumentException("gas density: must be finite and above 0, got NaN");
+                return V3AbsorberEfficiencies.of(profile, 2);
+            });
+            var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome);
+            assertEquals(refusedPass, solved.get().passes());
+            assertEquals(solved.get().used(), solved.get().implied());
+            assertEquals(success, solved.get().success());
+            assertTrue(success.result().acceptanceAudit().accepted());
+            assertTrue(success.result().acceptanceAudit().advisoryEvidence().getLast().startsWith(
+                    "Warning: the tray efficiencies stand as this solve took them, since its profile gives none: gas density"));
+        }
+    }
+
+    /** A notice joins the audit of the result and of its diagnostics, and takes the last place of a full one. */
+    @Test
+    void aNoticeStandsInTheResult() {
+        var success = solve(V3AbsorberTestInputs.recycleGas(0)).success();
+        for (int k = 0; k < 20; k++) success = success.withNotice("notice " + k);
+        var evidence = success.result().acceptanceAudit().advisoryEvidence();
+        assertEquals("notice 19", evidence.getLast());
+        assertEquals(16, evidence.size());
+        assertEquals(evidence, success.diagnostics().acceptanceAudit().advisoryEvidence());
+        assertTrue(success.result().warmSeed().isPresent());
+    }
+
+    private static V3ColumnInput shortOfSolvent() {
+        double amine = 50, water = Math.round(amine * 105.136 * 0.7 / 0.3 / 18.0153);
+        return V3AbsorberTestInputs.amine(V3AmineTestInputs.DEA.amine(), V3AbsorberTestInputs.flows(water, amine, 0, 0.005 * amine, 0, 0, 0), 45,
+                V3AbsorberTestInputs.flows(0, 0, 0, 30, 100, 870, 0), 30, 6, 70);
+    }
+
+    /** Every refusal is a typed failure before any solve: what the law needs, whose request it is, and what an absorber needs. */
+    @Test
+    void everyRefusalIsTyped() {
+        var whole = V3AbsorberTestInputs.recycleGas(0).copy().diameter(2).build();
+        var gas = whole.furtherFeeds().getFirst();
+        double[] solvent = whole.feedComponentMolarFlowsMolPerSecond();
+        assertRefused(whole.copy().diameter(0).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need an amine column with a diameter");
+        assertRefused(V3AbsorberTestInputs.oil().copy().diameter(2).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need an amine");
+        assertRefused(V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6).copy().diameter(2).build(),
+                V3SolverFailureCode.INVALID_INPUT, "V3 first solve is for an absorber");
+        assertRefused(V3AbsorberTestInputs.with(whole, 0, 0.5), V3SolverFailureCode.INVALID_INPUT, "V3 first solve finds the tray efficiencies");
+        assertRefused(whole.withFurtherFeeds(List.of(new V3FeedSpec(11, 323.15, solvent))), V3SolverFailureCode.INFEASIBLE_SPECIFICATION, "V3 absorber has no gas");
+        assertRefused(whole.copy().feed(gas.flows(), 318.15).build(), V3SolverFailureCode.INFEASIBLE_SPECIFICATION, "V3 absorber has no solvent");
+    }
+
+    private static void assertRefused(V3ColumnInput input, V3SolverFailureCode code, String summary) {
+        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+        var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, V3AbsorberEfficiencies.solve(input, V3SolveControl.UNBOUNDED, solved));
+        assertEquals(code, failure.code(), failure::toString);
+        assertTrue(failure.summary().startsWith(summary), failure::summary);
+        assertEquals(0, failure.diagnostics().newtonIterations());
+        assertNull(solved.get());
+    }
+
+    /** What another solve, on the efficiencies the last profile implies, moves of a gas in the treated gas. */
+    private static void assertAnotherPassMoves(V3AbsorberEfficiencies.Solved solved, String gas, double most) {
+        var another = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(
                 solved.profile().input().withTrayEfficiencies(solved.implied()), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC,
                 solved.profile(), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
         int c = solved.profile().input().componentBasis().componentIds().indexOf(gas);
-        double after = third.result().warmSeed().orElseThrow().vapor()[1][c], before = left(solved, gas);
-        System.out.printf(Locale.ROOT, "A1.5: %s left %.5g mol/s, a third pass %.5g%n", gas, before, after);
+        double after = another.result().warmSeed().orElseThrow().vapor()[1][c], before = left(solved, gas);
+        System.out.printf(Locale.ROOT, "A1.5: %s left %.5g mol/s, another pass %.5g%n", gas, before, after);
         assertEquals(before, after, most * before);
     }
 
@@ -78,7 +175,7 @@ class V3AbsorberEfficienciesTest {
         assertNotNull(solved.get(), outcome::toString);
         assertTrue(solved.get().success().result().acceptanceAudit().accepted());
         assertTrue(solved.get().success().result().trayHydraulics().orElseThrow().maximumFloodFraction() < 0.5);
-        System.out.println("A1.5: used " + solved.get().used().trays() + "\nA1.5: implied " + solved.get().implied().trays());
+        System.out.println("A1.5: " + solved.get().passes() + " passes, used " + solved.get().used().trays() + "\nA1.5: implied " + solved.get().implied().trays());
         return solved.get();
     }
 

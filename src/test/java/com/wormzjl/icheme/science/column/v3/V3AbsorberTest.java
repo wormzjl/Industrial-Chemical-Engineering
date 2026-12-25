@@ -5,6 +5,9 @@ import static com.wormzjl.icheme.science.column.v3.V3AbsorberTestInputs.H2S;
 import static com.wormzjl.icheme.science.column.v3.V3AbsorberTestInputs.flows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
@@ -15,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -137,14 +141,83 @@ class V3AbsorberTest {
         double[] equilibrium = rows(given.withTrayEfficiencies(null), state, gas), full = rows(V3AbsorberTestInputs.with(given, 1, 0), state, gas),
                 none = rows(V3AbsorberTestInputs.with(given, 0, 0), state, gas), own = rows(given, state, gas);
         for (int tray = 1; tray <= 20; tray++) {
-            assertEquals(equilibrium[tray], full[tray], 1e-12);
+            assertEquals(equilibrium[tray], full[tray], "the equilibrium row itself");
             double[] leaving = fractions(state, tray), entering = fractions(state, tray + 1);
-            assertEquals(DeterministicMath.log(leaving[gas] / entering[gas]), none[tray], 1e-12);
+            // The least efficiency of a tray is 1e-6, and K x of the carbon dioxide is under the entering share.
+            assertEquals(DeterministicMath.log(leaving[gas] / entering[gas]), none[tray], 1.1e-6);
             assertEquals(0, own[tray], 1e-8);
             // The row itself: the tray goes a fifth of the way from the entering vapour to K x.
             double held = leaving[gas] * DeterministicMath.exp(-equilibrium[tray]);
             assertEquals(0.2, (entering[gas] - leaving[gas]) / (entering[gas] - held), 1e-6);
         }
+        // The sump bubbles nothing: its vapour is the gas as fed, which is a tenth carbon dioxide.
+        assertEquals(DeterministicMath.log(fractions(state, 21)[gas] / 0.1), own[21], 1e-12);
+    }
+
+    /**
+     * The first finding of the absorber's review. At equilibrium stages the solvent without acid gas leaves no carbon dioxide point
+     * in the vapour of the upper trays; at an efficiency of 0.3 a tray passes 70 % of what rises to it. From the equilibrium trays, by
+     * the route's own steps and by warm requests, the column is the one of the direct start, which never lost a point: 2.1e-4 mol/s
+     * of 10 are left. Before, the tray without a vapour point took all of the gas, and none was left.
+     */
+    @Test
+    void anEfficiencyPassesAGasOnThroughATrayThatHadLostIt() {
+        var stages = lean(30);
+        var given = V3AbsorberTestInputs.with(stages, 0.3, 0);
+        var direct = solve(given);
+        assertCloses(direct);
+        assertEquals("cold/absorber/fine-fd/absorber/feeds-2", direct.path());
+        int gas = direct.index(CO2);
+        double left = direct.profile().vapor()[0][gas];
+        assertEquals(2.1e-4, left, 0.1e-4);
+        // Kremser's own figure for a solvent that holds nothing back: each tray passes (1 - E) on.
+        assertEquals(DeterministicMath.pow(0.7, 30) * 10, left, 0.15 * left);
+
+        V3NeuralSeed seed = solve(stages).profile();
+        assertTrue(Arrays.stream(seed.vapor()).skip(1).filter(tray -> tray[gas] == 0).count() > 20, "the upper trays hold no vapour point");
+        for (int step = 1; step <= 4; step++) {
+            var warm = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(
+                    given.withTrayEfficiencies(given.trayEfficiencies().fromEquilibrium(step / 4.0)), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC,
+                    seed, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+            seed = warm.result().warmSeed().orElseThrow();
+        }
+        assertEquals(left, seed.vapor()[0][gas], 1e-6 * left);
+
+        var pass = V3AbsorberRoute.byEfficiency(given, V3ColumnProperties.of(given), V3SolveControl.UNBOUNDED, V3SolvePolicy.OFF, new CondenserAttempts());
+        assertNotNull(pass, "the route answers from equilibrium trays");
+        assertTrue(pass.audit().accepted());
+        assertEquals("cold/absorber/efficiency-continuation/fine-fd", pass.solvePath());
+        assertEquals(left, pass.attempt().state().vaporFlow(0, gas), 1e-6 * left);
+    }
+
+    /** The implied flows of the absent-phase rules are the residual's own row: where both phases stand, they give the state back. */
+    @Test
+    void theImpliedFlowsAreTheRowsOwn() {
+        var given = V3AbsorberTestInputs.with(V3AbsorberTestInputs.flueGas(), 0.2, 0);
+        var problem = V3ColumnProblemResolver.resolve(given, V3CondenserPhaseBranch.VAPOR_ONLY);
+        var state = solve(given).profile().stateFor(problem);
+        var model = V3ColumnProperties.of(given);
+        var ratios = V3StageEquilibriumRatios.of(problem, model, state, model.newWorkspace());
+        for (int node = 1; node <= 20; node++) for (int c = 0; c < state.componentCount(); c++) {
+            double liquid = state.liquidFlow(node, c), vapor = state.vaporFlow(node, c), below = state.vaporFlow(node + 1, c);
+            assertEquals(1, ratios.node(node).impliedVaporFlowMolPerSecond(c, liquid, below) / vapor, 1e-7, node + "/" + c);
+            assertEquals(1, ratios.node(node).liquidShareMolPerSecond(c, liquid + vapor, below) / liquid, 1e-6, node + "/" + c);
+        }
+    }
+
+    /** A rung that ends on anything but a cancellation is a rung that failed; the request's own failure is the one published. */
+    @Test
+    void aRungThatThrowsIsARungThatFailed() {
+        assertNull(V3AqueousRoute.fallback(() -> { throw new IllegalArgumentException("no seed"); }));
+        assertNull(V3AqueousRoute.fallback(() -> { throw new InitializationFailure("no seed", null); }));
+        assertNull(V3AqueousRoute.fallback(() -> null));
+        assertThrows(CancellationException.class, () -> V3AqueousRoute.fallback(() -> { throw new CancellationException(); }));
+    }
+
+    /** Nitrogen with 10 % of carbon dioxide on twice the MEA it needs, without any acid gas in it. */
+    private static V3ColumnInput lean(int trays) {
+        double amine = 10 / 0.3 * 2, water = amine * 61.083 * (1 / 0.3 - 1) / 18.0153;
+        return V3AbsorberTestInputs.amine(V3AbsorberTestInputs.MEA, flows(water, amine, 0, 0, 0, 0, 0), 40, flows(0, 0, 10, 0, 0, 0, 90), 40, trays, 2);
     }
 
     /**
@@ -181,6 +254,11 @@ class V3AbsorberTest {
             assertEquals(0, failure.diagnostics().newtonIterations());
             assertTrue(failure.summary().startsWith(refused == noSolvent ? "V3 absorber has no solvent" : "V3 absorber has no gas"), failure::summary);
         }
+        // Both feeds of a column of no tray enter its sump.
+        var noTray = V3Admission.absorberFeeds(V3AbsorberTestInputs.absorber(input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(), 50, gas.flows(), 45,
+                0, 50, 700, input.chemistry()), V3ColumnProperties::of);
+        assertEquals("V3 absorber has no tray", noTray.summary());
+        assertEquals(V3SolverFailureCode.INFEASIBLE_SPECIFICATION, noTray.code());
     }
 
     /** A set diameter corrects the pressures by the trays' own drop; a solved column is the start of one with 5 % more gas. */

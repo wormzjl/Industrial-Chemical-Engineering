@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.column.v3;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3CrudeFeed;
@@ -246,6 +247,28 @@ class V3BlockJacobianAssemblerTest {
         assertEquals(problem.topology().nodeCount(), tally.analyticNodes(), feature + " analytic nodes");
         assertEquals(0, tally.fallbackNodes(), feature + " probe fallbacks");
         assertEquilibratedRowsAgree(reference.values(), flattened, feature);
+    }
+
+    /**
+     * An amine absorber with efficiencies: the property model is probed, the vapour from below is written in closed form, and the
+     * two together are the oracle's band.
+     */
+    @Test
+    void probedStageBlocksMatchTheColoredReferenceOnAnAmineAbsorberWithEfficiencies() {
+        V3ColumnInput input = V3AbsorberTestInputs.with(V3AbsorberTestInputs.recycleGas(30), 0.04, 0.6);
+        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
+        V3ColumnProperties model = V3ColumnProperties.of(input);
+        V3DryMeshState state = V3AbsorberRoute.seed(problem, model);
+        V3MeshResidualEvaluator evaluator = new V3MeshResidualEvaluator(problem, model,
+                V3ProcessFeeds.flash(problem, model, input.feeds().getFirst()).referenceMolarEnthalpyJoulesPerMol());
+        V3DryMeshCoordinateMap coordinates = new V3DryMeshCoordinateMap(problem);
+        V3FiniteDifferenceJacobian.Jacobian reference = V3JacobianOracle.evaluateStageColored(
+                evaluator, coordinates, state, model::newWorkspace, V3FiniteDifferenceJacobian.DifferenceScale.COARSE);
+        V3BlockJacobianAssembler.AnalyticTally tally = new V3BlockJacobianAssembler.AnalyticTally();
+        V3BandedMatrix flattened = V3BlockJacobianAssembler.assembleLocal(problem, evaluator, coordinates, state, model::newWorkspace,
+                V3FiniteDifferenceJacobian.DifferenceScale.COARSE, V3SolveControl.UNBOUNDED, tally).toBandedMatrix();
+        assertEquals(0, tally.analyticNodes());
+        assertEquilibratedRowsAgree(reference.values(), flattened, "amine absorber");
     }
 
     /**

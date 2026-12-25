@@ -14,12 +14,16 @@ import java.util.List;
 public interface V3ColumnProperties extends V3ThermoModel {
     /**
      * The property model {@code input} asks for, on the current catalog: the one place a column calculation takes its model
-     * from. The amine model for an input with chemistry, else the PR78 model of the input's package.
+     * from: the model of the input's chemistry, or without one the PR78 model of the input's package.
      *
      * @throws IllegalArgumentException when the package is unknown or the column cannot run it
      */
     static V3ColumnProperties of(V3ColumnInput input) {
-        return input.chemistry() == null ? V3PengRobinsonThermo.fromRegisteredPackage(input.packageId()) : V3AmineProperties.of(input);
+        if (input.chemistry() == null) return V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
+        return switch (input.chemistry().kind()) {
+            case AMINE_SOLVENT -> V3AmineProperties.of(input);
+            case SOUR_WATER -> V3SourWaterProperties.of(input);
+        };
     }
 
     /** The identity of the model and its data: seeds, digests, the feed flash and published results are keyed on it. */

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
 import com.wormzjl.icheme.science.masstransfer.TrayRateLaw;
@@ -10,14 +11,16 @@ import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 /**
  * The tray efficiencies of carbon dioxide and hydrogen sulfide in an amine absorber (plan D6 of batch
  * 2026-12-25-amine-absorption): {@link TrayRateLaw} on every tray of a profile. They are inputs of a solve, never its unknowns:
- * {@link #solve} takes them from the seed, solves, takes them from that profile and solves once more. A running column takes them
- * from its last accepted profile ({@link #of(V3NeuralSeed, double)}).
+ * {@link #solve} takes them from the seed, solves, takes them from that profile and solves again until the treated gas stands. A
+ * running column brings those of its last cycle ({@link Solved#implied}, {@link #of(V3NeuralSeed, double)}) to the calculator.
  *
  * <p>What the law asks and where it is from: areas, weir and clear liquid from the column's {@link V3TrayHydraulics} at its
  * diameter; flows, loadings and partial pressures from the profile; the liquid's density and its molecular amine from the
@@ -33,50 +36,108 @@ final class V3AbsorberEfficiencies {
     private static final Map<String, Double> ATOMS = Map.of("C", 15.9, "H", 2.31, "O", 6.11, "N", 4.54, "S", 22.9);
     private static final double METHYLENE_KG_PER_MOL = 0.014027, METHYLENE_VOLUME = 15.9 + 2 * 2.31;
     private static final double GAS_CONSTANT = 8.314462618;
+    /** A first solve ends when neither acid gas in the treated gas moves by this share between two passes, or after so many. */
+    static final double SETTLED = 0.05;
+    static final int MAXIMUM_PASSES = 5;
 
     private V3AbsorberEfficiencies() {}
 
     /**
-     * A solved absorber: its request holds the efficiencies it was solved with, {@code implied} are those of its own profile.
+     * A solved absorber: its request holds the efficiencies it was solved with, {@code implied} are those of its own profile,
+     * {@code passes} the solves it took and {@code moved} the share by which the last one moved the treated gas's acid gas (the
+     * larger of the two; NaN after a single pass).
      */
-    record Solved(V3ColumnOutcome.Success success, V3NeuralSeed profile, V3TrayEfficiencies implied) {
+    record Solved(V3ColumnOutcome.Success success, V3NeuralSeed profile, V3TrayEfficiencies implied, int passes, double moved) {
         V3TrayEfficiencies used() {
             return profile.input().trayEfficiencies();
         }
     }
 
     /**
-     * Solves {@code input}, whose own efficiencies are ignored: on those of the seed, then on those of that solution. The failure
-     * of the solve that failed where one does.
+     * Solves {@code input}, which has no efficiencies, from those of its seed, each pass on the efficiencies of the one before,
+     * until the treated gas's carbon dioxide and hydrogen sulfide each move by less than {@link #SETTLED}. If the last of
+     * {@link #MAXIMUM_PASSES} still moves more, its result stands with a notice that names the figure; so does an accepted pass
+     * whose profile the rate law refuses, on the efficiencies it was solved with. All passes read one catalog.
      *
-     * @throws IllegalArgumentException when the request is no absorber with a chemistry and a diameter
+     * <p>Every refusal is a typed failure: a request that is no amine absorber with a diameter, one that has efficiencies (it is
+     * solved by the calculator, once), one the admission refuses, a seed that gives no efficiencies, and a pass that fails.</p>
      */
     static V3ColumnOutcome solve(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved) {
-        requireAmine(input);
+        return solve(input, control, solved, profile -> of(profile, input.columnDiameterMetres()));
+    }
+
+    /** {@link #solve(V3ColumnInput, V3SolveControl, AtomicReference)} on the caller's reading of an accepted profile. */
+    static V3ColumnOutcome solve(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved,
+            Function<V3NeuralSeed, V3TrayEfficiencies> implied) {
+        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied));
+    }
+
+    private static V3ColumnOutcome solveInCatalog(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved,
+            Function<V3NeuralSeed, V3TrayEfficiencies> implied) {
+        String refusal = !input.absorber() ? "V3 first solve is for an absorber" : refusal(input) != null ? refusal(input)
+                : input.trayEfficiencies() != null ? "V3 first solve finds the tray efficiencies: a request that has them is solved once, by the calculator" : null;
+        if (refusal != null) return V3SolveReport.terminalFailure(V3SolverFailureCode.INVALID_INPUT, refusal, "input", List.of());
+        var admission = V3Admission.requestOnlyAdmission(input, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+        if (admission.typed()) return admission.failure();
+        V3TrayEfficiencies efficiencies;
+        try {
+            efficiencies = ofTheSeed(input);
+        } catch (InitializationFailure | V3ThermoException | IllegalArgumentException refused) {
+            return V3SolveReport.terminalFailure(V3SolverFailureCode.INITIALIZATION_FAILURE,
+                    "The seed gives no tray efficiencies: " + V3SolveReport.boundedSummary(refused.getMessage()), "initialization", List.of());
+        }
+        V3NeuralSeed profile = null;
+        for (int pass = 1; ; pass++) {
+            V3ColumnOutcome outcome = V3ColumnCalculator.calculateWithStrategy(input.withTrayEfficiencies(efficiencies), control,
+                    V3SolveStrategy.DRIFT_SPEC, profile, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+            if (!(outcome instanceof V3ColumnOutcome.Success success)) return outcome;
+            V3NeuralSeed before = profile;
+            profile = success.result().warmSeed().orElseThrow();
+            double moved = before == null ? Double.NaN : moved(before, profile);
+            try {
+                efficiencies = implied.apply(profile);
+            } catch (V3ThermoException | IllegalArgumentException refused) {
+                success = success.withNotice("Warning: the tray efficiencies stand as this solve took them, since its profile gives none: "
+                        + V3SolveReport.boundedSummary(refused.getMessage()));
+                solved.set(new Solved(success, profile, efficiencies, pass, moved));
+                return success;
+            }
+            boolean settled = moved < SETTLED;
+            if (!settled && pass < MAXIMUM_PASSES) continue;
+            if (!settled) success = success.withNotice(String.format(Locale.ROOT, "Warning: the tray efficiencies have not settled: "
+                    + "the last of %d solves still moved the treated gas's acid gas by %.0f %%", pass, 100.0 * moved));
+            solved.set(new Solved(success, profile, efficiencies, pass, moved));
+            return success;
+        }
+    }
+
+    private static V3TrayEfficiencies ofTheSeed(V3ColumnInput input) {
         V3ColumnProperties thermo = V3ColumnProperties.of(input);
-        V3ColumnInput stages = input.withTrayEfficiencies(null);
-        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(stages, V3CondenserPhaseBranch.VAPOR_ONLY);
-        V3DryMeshState seed = V3AbsorberInitializer.initialize(problem, thermo, thermo.newWorkspace());
-        Pass first = pass(input.withTrayEfficiencies(of(problem, seed, thermo, input.columnDiameterMetres())), control, null);
-        if (first.profile() == null) return first.outcome();
-        Pass second = pass(input.withTrayEfficiencies(of(first.profile(), input.columnDiameterMetres())), control, first.profile());
-        if (second.profile() == null) return second.outcome();
-        solved.set(new Solved((V3ColumnOutcome.Success) second.outcome(), second.profile(), of(second.profile(), input.columnDiameterMetres())));
-        return second.outcome();
+        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
+        return of(problem, V3AbsorberRoute.seed(problem, thermo), thermo, input.columnDiameterMetres());
     }
 
-    private record Pass(V3ColumnOutcome outcome, V3NeuralSeed profile) {}
-
-    private static Pass pass(V3ColumnInput input, V3SolveControl control, V3NeuralSeed start) {
-        V3ColumnOutcome outcome = V3ColumnCalculator.calculateWithStrategy(input, control, V3SolveStrategy.DRIFT_SPEC, start,
-                V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
-        return new Pass(outcome, outcome instanceof V3ColumnOutcome.Success success ? success.result().warmSeed().orElseThrow() : null);
+    /** The largest relative change of an acid gas in the treated gas between two profiles of one request. */
+    private static double moved(V3NeuralSeed before, V3NeuralSeed after) {
+        List<String> axis = after.input().componentBasis().componentIds();
+        double[] from = before.vapor()[0], to = after.vapor()[0];
+        double moved = 0.0;
+        for (String gas : GASES) {
+            int c = axis.indexOf(gas);
+            if (c >= 0 && from[c] > 0.0) moved = Math.max(moved, Math.abs(to[c] / from[c] - 1.0));
+        }
+        return moved;
     }
 
-    /** The efficiencies that an accepted profile of an amine column implies in a column of this diameter. */
+    /**
+     * The efficiencies that an accepted profile of an amine column implies in a column of this diameter: what a running column
+     * brings to its next cycle.
+     *
+     * @throws IllegalArgumentException when the profile is of no amine column with a diameter, or the rate law refuses a tray
+     */
     static V3TrayEfficiencies of(V3NeuralSeed profile, double diameterMetres) {
         V3ColumnInput input = profile.input();
-        requireAmine(input);
+        if (refusal(input) != null) throw new IllegalArgumentException(refusal(input));
         V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, profile.branch());
         return of(problem, profile.stateFor(problem), V3ColumnProperties.of(input), diameterMetres);
     }
@@ -134,10 +195,10 @@ final class V3AbsorberEfficiencies {
         return V3TrayEfficiencies.of(gases, values);
     }
 
-    private static void requireAmine(V3ColumnInput input) {
-        if (input.chemistry() == null || !input.usesTrayHydraulics()) {
-            throw new IllegalArgumentException("V3 tray efficiencies need an amine column with a diameter");
-        }
+    /** Why the law has nothing to work on in this request; null where it has. */
+    private static String refusal(V3ColumnInput input) {
+        return input.chemistry() == null || input.chemistry().kind() != V3Chemistry.Kind.AMINE_SOLVENT || !input.usesTrayHydraulics()
+                ? "V3 tray efficiencies need an amine column with a diameter" : null;
     }
 
     /** The gas's viscosity and diffusion volume from its flows on the column's axis. */

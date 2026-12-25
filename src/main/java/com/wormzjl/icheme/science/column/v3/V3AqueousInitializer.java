@@ -35,6 +35,10 @@ final class V3AqueousInitializer {
     private static final double SUMP_GAS_SHARE = 0.1;
     /** The gas a tray passes down: at most this share of its own, at least the other, whatever the stripping factor says. */
     private static final double LARGEST_TRAY_RATIO = 0.9, SMALLEST_TRAY_RATIO = 0.3;
+    /** The same share in sour water, whose sump is water with a trace of gas. */
+    private static final double SOUR_SUMP_GAS_SHARE = 1.0e-3;
+    /** Water beyond saturation, over it, in the overhead whose first drops are sour water's reflux. */
+    private static final double REFLUX_DROPS = 0.02;
     /** The least flow of a component in a phase, over its feed. */
     private static final double LEAST_SHARE = 1.0e-12;
     private static final double COLDEST_KELVIN = 280.0, HOTTEST_KELVIN = 480.0;
@@ -47,7 +51,8 @@ final class V3AqueousInitializer {
         V3ActiveComponentBasis active = problem.activeComponentBasis();
         int nodes = topology.nodeCount(), sump = topology.reboilerNode(), feedNode = topology.feedTrayNumber();
         int water = input.componentBasis().componentIds().indexOf("Water");
-        int amine = input.componentBasis().componentIds().indexOf(input.chemistry().amineId());
+        // -1 in sour water, whose only solvent is water.
+        int amine = V3AqueousInitializer.amine(input);
         double[] first = input.feedComponentMolarFlowsMolPerSecond(), feed = input.totalFeedFlowsMolPerSecond();
         int components = feed.length;
         // What the further feeds add to the liquid of a tray, water and amine alone, and the vapour they bring.
@@ -58,22 +63,22 @@ final class V3AqueousInitializer {
             double[] flows = further.flows(), x = flash.liquidComposition();
             double total = further.totalMolPerSecond();
             liveSteam += flash.vaporFraction() * total;
-            for (int c : new int[] {water, amine}) {
+            for (int c = 0; c < components; c++) if (c == water || c == amine) {
                 for (int n = further.stageNumber(); n < sump; n++) added[n][c] += x.length == 0 ? 0.0 : total * (1.0 - flash.vaporFraction()) * x[c];
                 added[sump][c] += flows[c];
             }
         }
 
-        double[] boundFeed = withoutLightGases(input, first);
+        double[] boundFeed = withoutLightGases(input, first), boundFeeds = withoutLightGases(input, feed);
         double[] lean = boundFeed.clone();
         for (int c = 0; c < components; c++) lean[c] += added[sump][c];
-        for (int c = 0; c < components; c++) if (c != water && c != amine) lean[c] *= SUMP_GAS_SHARE;
+        for (int c = 0; c < components; c++) if (c != water && c != amine) lean[c] *= amine < 0 ? SOUR_SUMP_GAS_SHARE : SUMP_GAS_SHARE;
         double sumpKelvin = bubblePoint(thermo, problem.nodePressurePascal(sump), lean, workspace);
         // A feed above its bubble point brings its flashed vapour to the overhead and only its liquid to the trays below.
         double[] liquidFeed = boundFeed.clone();
         double overheadWater = 0.0, feedKelvin;
         V3FlashResult inlet = thermo.flashTP(input.feedTemperatureKelvin(), problem.nodePressurePascal(feedNode), boundFeed, workspace);
-        if (inlet.vaporFraction() > 0.0 && inlet.vaporFraction() < 1.0) {
+        if (inlet.vaporFraction() > 0.0 && (inlet.vaporFraction() < 1.0 || amine < 0)) {
             for (int c = 0; c < components; c++) liquidFeed[c] = boundFeed[c] * liquidShare(inlet, c);
             overheadWater = first[water] - liquidFeed[water];
             feedKelvin = Math.min(sumpKelvin, input.feedTemperatureKelvin());
@@ -101,9 +106,21 @@ final class V3AqueousInitializer {
         // From the feed tray down: the solvent and the reflux, the gas by its stripping factor.
         overheadWater += steam;
         double[] gas = liquidFeed.clone();
+        // Sour water's reflux returns the water of a feed that flashed; what leaves with the gas is saturation alone.
+        double solvent = liquidFeed[water];
+        boolean sourReflux = amine < 0 && topology.hasLiquidPhase(0);
+        if (sourReflux) {
+            double heating = !(liquidFeed[water] > 0.0) ? 0.0 : Math.max(0.0, thermo.molarEnthalpy(feedKelvin, problem.nodePressurePascal(feedNode), liquidFeed, Root.LIQUID, workspace)
+                    - thermo.molarEnthalpy(Math.min(feedKelvin, input.feedTemperatureKelvin()), problem.nodePressurePascal(feedNode), liquidFeed, Root.LIQUID, workspace))
+                    * Arrays.stream(liquidFeed).sum();
+            double rising = Math.max(0.1 * overheadWater, overheadWater - heating / latent);
+            sourReflux(problem, thermo, boundFeeds, rising, condenserKelvin, liquid, vapor, temperatures, water, workspace);
+            solvent = Math.max(0.1 * first[water], first[water] - vapor[0][water]);
+            for (int c = 0; c < components; c++) if (c != water) gas[c] += feedNode > 1 ? liquid[feedNode - 1][c] : liquid[0][c];
+        }
         for (int n = feedNode; n < nodes; n++) {
             double[] down = liquid[n];
-            for (int c = 0; c < components; c++) down[c] = c == water ? liquidFeed[c] + added[n][c] + (n == sump ? 0.0 : steam) : c == amine ? first[c] + added[n][c] : gas[c];
+            for (int c = 0; c < components; c++) down[c] = c == water ? solvent + added[n][c] + (n == sump ? 0.0 : steam) : c == amine ? first[c] + added[n][c] : gas[c];
             double[] k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), down, workspace);
             rise(vapor[n], k, down, steam, water);
             double liquidTotal = Arrays.stream(down).sum(), vaporTotal = Arrays.stream(vapor[n]).sum();
@@ -116,23 +133,23 @@ final class V3AqueousInitializer {
         }
         // Above it: the steam and the stripped gas rise, the reflux washes the amine back; with no reflux the trays are dry.
         double[] overhead = new double[components];
-        for (int c = 0; c < components; c++) overhead[c] = c == water ? overheadWater : c == amine ? 0.0 : Math.max(0.0, feed[c] - liquid[sump][c]);
-        for (int n = feedNode - 1; n >= 1; n--) {
+        for (int c = 0; c < components && !sourReflux; c++) overhead[c] = c == water ? overheadWater : c == amine ? 0.0 : Math.max(0.0, feed[c] - liquid[sump][c]);
+        for (int n = feedNode - 1; n >= 1 && !sourReflux; n--) {
             if (!topology.hasLiquidPhase(n)) {
                 vapor[n] = vapor[n + 1].clone();
                 continue;
             }
             double[] rising = vapor[n + 1];
             double[] held = overhead.clone();
-            held[amine] = Math.min(rising[amine], LARGEST_TRAY_RATIO * feed[amine]);
+            if (amine >= 0) held[amine] = Math.min(rising[amine], LARGEST_TRAY_RATIO * feed[amine]);
             liquid[n] = washed(thermo, temperatures[n], problem.nodePressurePascal(n), held, water, amine, workspace);
+            for (int c = 0; c < components; c++) liquid[n][c] += added[n][c];
             double[] k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), liquid[n], workspace);
             double liquidTotal = Arrays.stream(liquid[n]).sum(), overheadTotal = Arrays.stream(overhead).sum();
             vapor[n] = overhead.clone();
-            vapor[n][amine] = overheadTotal * k[amine] * liquid[n][amine] / liquidTotal;
+            if (amine >= 0) vapor[n][amine] = overheadTotal * k[amine] * liquid[n][amine] / liquidTotal;
         }
         // A light gas rises from the feed tray; a tray's liquid holds what its vapour leaves in it, and the trays below a trace.
-        double[] boundFeeds = withoutLightGases(input, feed);
         for (int c = 0; c < components; c++) if (boundFeeds[c] != feed[c]) {
             int lowest = first[c] > 0.0 ? feedNode : 1;
             for (V3FeedSpec further : input.furtherFeeds()) if (further.componentMolarFlowsMolPerSecond().get(c) > 0.0) lowest = Math.max(lowest, further.stageNumber());
@@ -145,7 +162,7 @@ final class V3AqueousInitializer {
         }
         double[] top = vapor[1].clone();
         if (!topology.hasLiquidPhase(0)) vapor[0] = top;
-        else condense(thermo, condenserKelvin, problem.nodePressurePascal(0), top, liquid[0], vapor[0], workspace);
+        else if (!sourReflux) condense(thermo, condenserKelvin, problem.nodePressurePascal(0), top, liquid[0], vapor[0], workspace);
 
         double[][] seedLiquid = new double[nodes][active.componentCount()], seedVapor = new double[nodes][active.componentCount()];
         for (int n = 0; n < nodes; n++) for (int c = 0; c < active.componentCount(); c++) {
@@ -155,6 +172,41 @@ final class V3AqueousInitializer {
             seedVapor[n][c] = problem.hasVaporUnknown(n, c) ? Math.max(least, vapor[n][component]) : 0.0;
         }
         return new V3DryMeshState(topology, active.componentCount(), seedLiquid, seedVapor, temperatures);
+    }
+
+    /**
+     * The drum and the trays above the feed of a sour water column. All of the feed's gas leaves the drum with the water that
+     * saturates it, and the reflux is the first drop in that vapour: at 85 °C it holds twenty times the feed's ammonia, so more
+     * ammonia goes round than enters. Down the trays the reflux loses it by its stripping factor; each tray's vapour is the product
+     * and the liquid of the tray above.
+     *
+     * @param rising the water that rises to the drum, mol/s
+     */
+    private static void sourReflux(V3ColumnProblem problem, V3ColumnProperties thermo, double[] feed, double rising, double condenserKelvin,
+            double[][] liquid, double[][] vapor, double[] temperatures, int water, V3ThermoWorkspace workspace) {
+        int feedNode = problem.topology().feedTrayNumber();
+        double pressure = problem.nodePressurePascal(0), dry = 0.0;
+        for (int c = 0; c < feed.length; c++) if (c != water) dry += feed[c];
+        double[] alone = new double[feed.length];
+        alone[water] = 1.0;
+        double saturated = Math.min(0.95, equilibrium(thermo, condenserKelvin, pressure, alone, workspace)[water]);
+        double[] product = feed.clone();
+        product[water] = dry * saturated / (1.0 - saturated);
+        double[] drops = product.clone();
+        drops[water] *= 1.0 + REFLUX_DROPS;
+        V3FlashResult drum = thermo.flashTP(condenserKelvin, pressure, drops, workspace);
+        double[] reflux = drum.liquidComposition().length == 0 ? alone : drum.liquidComposition();
+        double returned = Math.max(0.1 * rising, rising - product[water]) / reflux[water];
+        vapor[0] = product;
+        for (int c = 0; c < feed.length; c++) liquid[0][c] = returned * reflux[c];
+        for (int n = 1; n < feedNode; n++) {
+            double[] above = liquid[n - 1];
+            for (int c = 0; c < feed.length; c++) vapor[n][c] = product[c] + above[c];
+            double[] k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), above, workspace);
+            double ratio = Arrays.stream(vapor[n]).sum() / Arrays.stream(above).sum();
+            for (int c = 0; c < feed.length; c++) liquid[n][c] = c == water ? above[c] : above[c] * Math.clamp(1.0 / (k[c] * ratio), SMALLEST_TRAY_RATIO, LARGEST_TRAY_RATIO);
+            temperatures[n] = Math.min(temperatures[n], bubblePoint(thermo, problem.nodePressurePascal(n), liquid[n], workspace));
+        }
     }
 
     /** This model's flash of the overhead {@code top} at the condenser, into {@code liquid} and {@code vapor}. */
@@ -168,9 +220,15 @@ final class V3AqueousInitializer {
         }
     }
 
-    /** {@code feed} with only the components the law reads: water, the amine and the two acid gases. */
+    /** The place of the chemistry's amine on the axis; -1 in sour water. */
+    static int amine(V3ColumnInput input) {
+        String amine = input.chemistry().amineId();
+        return amine == null ? -1 : input.componentBasis().componentIds().indexOf(amine);
+    }
+
+    /** {@code feed} with only the components the law reads. */
     static double[] withoutLightGases(V3ColumnInput input, double[] feed) {
-        List<String> read = List.of("Water", input.chemistry().amineId(), "CarbonDioxide", "HydrogenSulfide");
+        List<String> read = input.chemistry().components();
         double[] bound = feed.clone();
         for (int c = 0; c < bound.length; c++) if (!read.contains(input.componentBasis().componentIds().get(c))) bound[c] = 0.0;
         return bound;
@@ -178,6 +236,7 @@ final class V3AqueousInitializer {
 
     /** The share of a component that a two-phase flash leaves in its liquid. */
     private static double liquidShare(V3FlashResult flash, int component) {
+        if (flash.vaporFraction() == 1.0) return 0.0;
         double liquid = (1.0 - flash.vaporFraction()) * flash.liquidComposition()[component];
         double vapor = flash.vaporFraction() * flash.vaporComposition()[component];
         return liquid + vapor > 0.0 ? liquid / (liquid + vapor) : 0.0;
@@ -194,14 +253,14 @@ final class V3AqueousInitializer {
             V3ThermoWorkspace workspace) {
         double[] liquid = new double[held.length];
         liquid[water] = held[water];
-        liquid[amine] = held[amine];
+        if (amine >= 0) liquid[amine] = held[amine];
         double total = Arrays.stream(held).sum();
         // The gas by substitution on its own K, from a gas-free liquid; three passes are enough for a seed.
         for (int pass = 0; pass < 3; pass++) {
             double[] k = equilibrium(thermo, kelvin, pascal, liquid, workspace);
             double liquidTotal = Arrays.stream(liquid).sum();
             for (int c = 0; c < held.length; c++) {
-                if (c != water && c != amine) liquid[c] = Math.min(held[c] / total * liquidTotal / k[c], liquid[amine] + 1.0e-3 * liquidTotal);
+                if (c != water && c != amine) liquid[c] = Math.min(held[c] / total * liquidTotal / k[c], (amine < 0 ? 0.0 : liquid[amine]) + 1.0e-3 * liquidTotal);
             }
         }
         return liquid;

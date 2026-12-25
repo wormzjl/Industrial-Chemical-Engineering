@@ -177,6 +177,20 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: C5, A1 and `BoundGas` merged into the batch branch (`303df4972`); their code review started. Threads
   now: the sour water stripper's model (`column-service-property`), the `BoundGas` swap, the trip rule and L1
   (`amine-kernel`), N1's tests (`amine-law`). The format reservation on `main` waits for the owner.
+- 2026-12-25: A1.5 again: an absorber's first solve repeats until neither acid gas in the treated gas moves by 5 %, at most five
+  passes, with a notice where it still does. The 1,296 absorbers take 2 passes in 849, 3 in 372, 4 in 67 and 5 in 8; two of these
+  (MEA at 0.25 on six trays at 70 bar) still alternate by 6 %.
+- 2026-12-25: C2b, the sour water stripper's model on `SourWaterLaw` and its seed; the amine model and it share one base, and the
+  amine model's numbers are the same to the bit. 10 kg/s of water with 0.30 mol/kg of ammonia and 0.20 of hydrogen sulfide at 95 °C
+  on 10 ideal trays at 1.6 bar leaves 573, 155 and 47 mg/kg of ammonia and 68, 15 and 2.9 of hydrogen sulfide at 2.5, 3.0 and 3.5 MW.
+  The sulfide is not under 1 mg/kg as estimated: what ammonia is left holds it as bisulfide. 0.01 mol/kg of chloride keeps 295 mg/kg of
+  ammonia at 3 MW and 189 at 4.5 (170 is its equal), sodium frees it. The seed carries the ammonia that goes round: the drum at 85 °C
+  holds 5.8 mol/kg, and without it 9 columns of a sample of 133 did not converge.
+- C2b's sweep at the game's closure: 1,434 of 1,458 strippers solve, 7 Newton iterations at the median; 11 reboilers cannot boil the
+  feed and are refused; 13 fail, 6 where 2 MW barely boils an 80 °C feed at 3 bar and 7 on 16 trays under a feed of 105 °C at 1.2 bar,
+  which is a vapour there. The picks against `a1fa7349a` pass: 1,829 tests in 305 classes.
+- Simplifications of C2b: the ions carry no heat (about 4 % of the duty); they do not lower water's vapour pressure (3.5 % at 1 mol/kg of ammonium bisulfide);
+  the strong ions stand at the same strength above the feed, where there are none.
 - 2026-12-25: code review of C5, A1 and `BoundGas` (`ABSORBER_COLUMN_REVIEW.md`): 2 defects, 7 risks, 8 cleanups, by
   reading. F1: the floor lift, the splits and the audit judge an absent vapour by the equilibrium row alone, so a tray
   with an efficiency below 1 can lose a gas the row passes on; F2: the efficiency passes seed and call the rate law
@@ -202,6 +216,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   takes the amine once per gas with a clamp at zero, so a gas that displaces the other can make amine (read by the main
   thread); F2: the exchange stops outside the law's strength range, where the law extrapolates. Sent to `amine-law`.
   The owner answered "Not yet" on the format reservation: step a4 and C6b wait.
+- 2026-12-25: the review of C5, A1 and `BoundGas` is closed: F1 to F17 fixed, the states in its table. Moved values: the least duty of a
+  regenerator is read at the mesh's sump pressure, one tray drop lower (30 kg/s of MEA at 0.45 and 50 °C, 16 trays of 700 Pa:
+  5.2391 to 5.2328 MW, its boiling point 97.58 to 97.52 °C; a feed at the sump 5.2389 to 5.2325 MW). `BoundGas` answers otherwise only where the
+  amine is under 1e-14 mol/kg, so the DEA and MDEA regenerators move by up to 2e-13 of a flow; every crude column of the probe is the
+  same to the bit. The sweeps repeat: 1,296 absorbers, 216 regenerators, 1,434 of 1,458 strippers.
+  The picks against `aceb630bd` pass with them: 3,461 tests in 507 classes.
 
 ## Open items
 

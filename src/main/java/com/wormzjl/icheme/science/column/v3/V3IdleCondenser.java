@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,20 +35,42 @@ final class V3IdleCondenser {
                 && problem.topology().condenserPhaseBranch() == V3CondenserPhaseBranch.VAPOR_ONLY;
     }
 
-    /** Whether the solved overhead stays a vapour at the condenser's set temperature. */
+    /** The solved column without reflux that its condenser would condense: the answer to no request, but a start for the one with reflux. */
+    static final class Condenses extends IllegalStateException {
+        final transient V3NeuralSeed solved;
+
+        Condenses(V3NeuralSeed solved) {
+            super("The condenser would condense the overhead of this column");
+            this.solved = solved;
+        }
+    }
+
+    /**
+     * Whether the solved overhead stays a vapour at the condenser's set temperature. Where its flash does not close, which happens
+     * at the dew point alone, it is not shown to condense.
+     */
     static boolean idles(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo) {
         double set = setKelvin(problem);
         if (set >= state.temperatureKelvin(1)) return true;
         double[] overhead = new double[problem.input().componentBasis().componentCount()];
         for (int c = 0; c < state.componentCount(); c++) overhead[problem.activeComponentBasis().publicIndex(c)] = state.vaporFlow(0, c);
-        return thermo.flashTP(set, problem.nodePressurePascal(0), overhead, thermo.newWorkspace()).phase() == V3FeedPhase.VAPOR;
+        try {
+            return thermo.flashTP(set, problem.nodePressurePascal(0), overhead, thermo.newWorkspace()).phase() == V3FeedPhase.VAPOR;
+        } catch (V3ThermoException atTheDewPoint) {
+            return true;
+        }
     }
 
-    /** The publication with the condenser no hotter than the top tray, and the notice a plant shows. */
+    /**
+     * The publication with the condenser no hotter than the top tray, and the notice a plant shows.
+     *
+     * @throws Condenses where the state that would be published does not idle
+     */
     static HydraulicPublication close(HydraulicPublication publication, V3ColumnProperties thermo, V3SolveControl control, V3SolvePolicy policy) {
         V3SolvePass pass = publication.pass();
         V3ColumnProblem solved = pass.prepared().problem();
         V3DryMeshState state = pass.attempt().state();
+        if (!idles(solved, state, thermo)) throw new Condenses(V3NeuralSeed.capture(solved, state, thermo.datasetRevision()));
         double set = setKelvin(solved), overhead = Math.min(set, state.temperatureKelvin(1));
         V3ColumnProblem resolved = V3ColumnProblemResolver.resolve(
                 solved.input().copy().specification(new V3ColumnSpecification.CondenserOutletTemperature(overhead)).build(),
@@ -56,13 +79,9 @@ final class V3IdleCondenser {
         V3DryMeshState closed = atCondenser(state, problem.topology(), overhead);
         V3AcceptanceAudit audit = V3AttemptLoop.audit(problem, thermo, pass.feedMolarEnthalpyJoulesPerMol(), closed, control, policy);
         if (!audit.accepted()) throw new IllegalStateException("V3 idle condenser does not close at the overhead's temperature");
-        List<String> evidence = new ArrayList<>(publication.audit().advisoryEvidence());
-        // The package's own lines can fill the audit's sixteen; the notice then takes the place of the last of them.
-        if (evidence.size() == 16) evidence.remove(15);
-        evidence.add(String.format(Locale.ROOT, "Warning: the condenser %s at its set temperature of %.1f °C: "
+        audit = new V3AcceptanceAudit(audit.checks(), publication.audit().advisoryEvidence()).withNotice(String.format(Locale.ROOT, "Warning: the condenser %s at its set temperature of %.1f °C: "
                 + "the overhead leaves uncondensed at %.1f °C and the column has no reflux",
                 set > overhead ? "takes no duty" : "condenses nothing", set - 273.15, overhead - 273.15));
-        audit = new V3AcceptanceAudit(audit.checks(), evidence);
         var attempt = new V3SimultaneousColumnSolver.Attempt.Converged(closed, pass.attempt().evidence());
         var prepared = new PreparedAttempt(problem, pass.prepared().support(), pass.prepared().wetTrays(), closed);
         return new HydraulicPublication(new V3SolvePass(attempt, audit, pass.feedMolarEnthalpyJoulesPerMol(), pass.solvePath(), pass.recoverySeed(),
@@ -83,10 +102,10 @@ final class V3IdleCondenser {
         temperatures[0] = V3ColumnCalculator.specValue(request, V3ColumnSpecification.CondenserOutletTemperature.class);
         V3AqueousInitializer.condense(thermo, temperatures[0], request.topPressurePascal(), overhead, liquid[0], vapor[0], thermo.newWorkspace());
         double returned = V3Reflux.of(request).returnedFraction();
-        int amine = request.componentBasis().componentIds().indexOf(request.chemistry().amineId());
+        int amine = V3AqueousInitializer.amine(request);
         for (int n = 1; n < request.topFeedStageNumber(); n++) {
             for (int c = 0; c < overhead.length; c++) liquid[n][c] = returned * liquid[0][c];
-            liquid[n][amine] = vapor[n][amine];
+            if (amine >= 0) liquid[n][amine] = vapor[n][amine];
         }
         return new V3NeuralSeed(request, idle.propertyRevision(), V3CondenserPhaseBranch.TWO_PHASE, liquid, vapor, temperatures, idle.freeWater(), idle.wetTrays());
     }

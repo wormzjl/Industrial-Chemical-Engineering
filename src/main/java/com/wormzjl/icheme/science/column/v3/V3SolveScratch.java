@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.linalg.V3BandedPivotedSolver;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -32,13 +33,13 @@ final class V3SolveScratch {
     }
 
     /**
-     * One untruncated feed flash and what it depends on: the package's column identity (its records, F1), the feed's
-     * temperature and flows, the feed tray's pressure.
+     * One untruncated feed flash and what it depends on: the package's column identity (its records, F1), the request's
+     * chemistry with its strong ions, the feed's temperature and flows, the feed tray's pressure.
      */
-    private record FeedFlash(String identity, double temperature, double pressure, double[] feed,
+    private record FeedFlash(String identity, V3Chemistry chemistry, double temperature, double pressure, double[] feed,
             com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult result) {
-        boolean answers(String identity, double temperature, double pressure, double[] feed) {
-            return this.identity.equals(identity) && Double.compare(this.temperature, temperature) == 0
+        boolean answers(String identity, V3Chemistry chemistry, double temperature, double pressure, double[] feed) {
+            return this.identity.equals(identity) && Objects.equals(this.chemistry, chemistry) && Double.compare(this.temperature, temperature) == 0
                     && Double.compare(this.pressure, pressure) == 0 && Arrays.equals(this.feed, feed);
         }
     }
@@ -48,16 +49,16 @@ final class V3SolveScratch {
 
     /**
      * The untruncated flash of the feed at the feed tray, computed once per calculation for each feed-tray pressure (P6 of
-     * batch 2026-11-13-codebase-review). It depends on the package, the feed and that pressure only, takes no control (so
+     * batch 2026-11-13-codebase-review). It depends on the package, the chemistry, the feed and that pressure only, takes no control (so
      * no checkpoint is skipped) and its result is immutable, so a repeat is the same object. Outside a calculation it is
      * computed each time; a refusal is never kept.
      */
-    static com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult feedFlash(String identity, double temperature, double pressure,
+    static com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult feedFlash(String identity, V3Chemistry chemistry, double temperature, double pressure,
             double[] feed, Supplier<com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult> flash) {
         var pool = OPEN.get();
         if (pool == null) return flash.get();
         for (var held : pool.feedFlashes) {
-            if (held.answers(identity, temperature, pressure, feed)) {
+            if (held.answers(identity, chemistry, temperature, pressure, feed)) {
                 pool.feedFlashesReused++;
                 return held.result();
             }
@@ -65,7 +66,7 @@ final class V3SolveScratch {
         var result = flash.get();
         pool.feedFlashesComputed++;
         if (pool.feedFlashes.size() == FEED_FLASHES) pool.feedFlashes.removeFirst();
-        pool.feedFlashes.add(new FeedFlash(identity, temperature, pressure, feed.clone(), result));
+        pool.feedFlashes.add(new FeedFlash(identity, chemistry, temperature, pressure, feed.clone(), result));
         return result;
     }
 

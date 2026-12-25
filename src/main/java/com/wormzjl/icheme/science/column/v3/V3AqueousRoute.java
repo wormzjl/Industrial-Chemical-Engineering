@@ -9,6 +9,8 @@ import static com.wormzjl.icheme.science.column.v3.V3SolveReport.mergedEvents;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.function.Supplier;
 
 /**
  * The cold start of a column with chemistry (package C4 of batch 2026-12-25-amine-absorption): the whole request from the
@@ -29,15 +31,24 @@ final class V3AqueousRoute {
         } catch (V3ThermoException | InitializationFailure failure) {
             refused = failure;
         }
-        V3SolvePass refined = null;
-        try {
-            refined = refined(input, problem, thermo, control, policy, condenserAttempts);
-        } catch (V3ThermoException | InitializationFailure failure) {
-            // A rung that did not start is a rung that failed: the whole request's own failure stands.
-        }
+        V3SolvePass refined = fallback(() -> refined(input, problem, thermo, control, policy, condenserAttempts));
         if (refined != null) return refined;
         if (direct == null) throw refused;
         return direct;
+    }
+
+    /**
+     * What a chain of rungs answers, or null where it ends without starting: whatever it ends on, the failure that is published is
+     * the whole request's own.
+     */
+    static V3SolvePass fallback(Supplier<V3SolvePass> rungs) {
+        try {
+            return rungs.get();
+        } catch (CancellationException cancelled) {
+            throw cancelled;
+        } catch (V3ThermoException | InitializationFailure | PathDependentHeatBound | IllegalArgumentException | IllegalStateException failed) {
+            return null;
+        }
     }
 
     /** The request from a column of fewer trays, or null where a rung fails. */

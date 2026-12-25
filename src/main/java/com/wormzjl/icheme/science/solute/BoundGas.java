@@ -10,7 +10,7 @@ import com.wormzjl.icheme.science.solute.AmineLaw.Species;
  * <p>A bound compound is one amine and one gas. With {@code s = (AmH + AmCOO) / (AmH + AmCOO + H)} the bound carbon dioxide is
  * {@code s (HCO3 + CO3 + AmCOO)}, the bound sulfide {@code s HS} and the free amine {@code Am + s (AmCOO + CO3 + OH + strong
  * anion)}; the charge balance makes the free and the bound amine the whole of it. No term is a difference, so none is ever
- * negative and the bound gas never exceeds the amine. An ion that only the hydrogen ion balances (a gas in water without amine)
+ * negative and the bound gas never exceeds the amine: without amine it is 0. An ion that only the hydrogen ion balances (a gas in water without amine)
  * counts as molecular gas. {@code s} is 1 to about 1e-8 wherever there is amine.</p>
  *
  * <p>Amounts are mol or mol/s, in and out alike. Pure; the calls that take a {@link State} allocate nothing. Outside the law's
@@ -141,6 +141,10 @@ public final class BoundGas {
         state.freeAmineShare = (law.molality(Species.AMINE)
                 + s * (carbamate + carbonate + law.molality(Species.HYDROXIDE) + strongAnion)) / amineTotal;
         state.freeAmine = amineMoles * state.freeAmineShare;
+        // An amine below the least the law reads binds in proportion to what there is; what it does not bind is molecular.
+        double held = amineMoles / kilograms < TRACE ? amineMoles / (TRACE * kilograms) : 1.0;
+        rest += (1.0 - held) * s;
+        s *= held;
         // Moles per molality: the water's kilograms, and less for a trace, which the law read at more than there is.
         double gas = carbon == 0.0 ? 0.0 : carbonDioxide / carbon;
         state.boundCarbonDioxide = gas * s * carbonIons;

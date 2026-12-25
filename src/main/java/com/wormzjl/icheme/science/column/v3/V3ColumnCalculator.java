@@ -590,11 +590,6 @@ public final class V3ColumnCalculator {
             if (pass.reachedRequestedProblem() && publishesRequestedGeometry(pass, input)
                     && attempt instanceof V3SimultaneousColumnSolver.Attempt.Converged converged && audit.accepted()
                     && converged.evidence().convergenceEvidence().satisfiesGates(policy.closureTolerance())) {
-                if (V3IdleCondenser.of(selected.problem()) && !V3IdleCondenser.idles(selected.problem(), attempt.state(), thermo)) {
-                    condenserAttempts.recordCondensing(V3NeuralSeed.capture(selected.problem(), attempt.state(), thermo.datasetRevision()));
-                    return terminalFailure(V3SolverFailureCode.NONCONVERGENCE, "The condenser would condense the overhead of this column",
-                            solvePath, advisoryEvidence);
-                }
                 return V3HydraulicPublish.publishAccepted(input, pass, thermo, policy, control, solvePath, solverEvents);
             }
             if (attempt instanceof V3SimultaneousColumnSolver.Attempt.Failure failure) {
@@ -638,6 +633,9 @@ public final class V3ColumnCalculator {
         } catch (IllegalArgumentException invalid) {
             return terminalFailure(admitted && policy.attemptCutoff() > 0.0 ? V3SolverFailureCode.NONCONVERGENCE
                     : V3SolverFailureCode.INVALID_INPUT, invalid.getMessage(), "input", advisoryEvidence);
+        } catch (V3IdleCondenser.Condenses condenses) {
+            condenserAttempts.recordCondensing(condenses.solved);
+            return terminalFailure(V3SolverFailureCode.NONCONVERGENCE, condenses.getMessage(), "idle-condenser", advisoryEvidence);
         } catch (IllegalStateException internal) {
             return terminalFailure(V3SolverFailureCode.INTERNAL_ERROR, internal.getMessage(), "internal", advisoryEvidence);
         }
