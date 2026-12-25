@@ -25,7 +25,7 @@ class FoamingLawTest {
     void theLawsEnds() {
         assertEquals(FoamingLaw.foam(3000, 1, 1, 200), FoamingLaw.foam(1e6, 1, 1, 1e6));
         assertEquals(0, FoamingLaw.foam(0, 0, 0, 1000));
-        assertEquals(FoamingLaw.LEAST, FoamingLaw.systemFactor(FoamingLaw.SOUR_WATER_STRIPPER, 0.9));
+        assertEquals(FoamingLaw.LEAST, FoamingLaw.systemFactor(FoamingLaw.ABSORBER_DESIGN, 0.9));
         assertEquals(0.55, FoamingLaw.systemFactor(FoamingLaw.REGENERATOR, 1), 1e-12);
     }
 

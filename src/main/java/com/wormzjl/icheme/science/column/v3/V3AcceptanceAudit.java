@@ -6,6 +6,8 @@ import java.util.Objects;
 /** Immutable acceptance evidence consumed by the sole future V3 success gate. */
 public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidence) {
     static final int MAXIMUM_EVIDENCE = 16;
+    private static final int MAXIMUM_LENGTH = 256;
+    private static final String WARNING = "Warning: ";
 
     public V3AcceptanceAudit(List<Check> checks) {
         this(checks, List.of());
@@ -18,16 +20,23 @@ public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidenc
         }
         advisoryEvidence = List.copyOf(advisoryEvidence);
         if (advisoryEvidence.size() > MAXIMUM_EVIDENCE || advisoryEvidence.stream().anyMatch(
-                evidence -> evidence == null || evidence.isBlank() || evidence.length() > 256)) {
+                evidence -> evidence == null || evidence.isBlank() || evidence.length() > MAXIMUM_LENGTH)) {
             throw new IllegalArgumentException("V3 advisory evidence exceeds the bounded contract");
         }
     }
 
-    /** This audit with one more notice; where the evidence is full it takes the place of the last line. */
+    /**
+     * This audit with one more notice, cut at its bounded length. Where the evidence is full the last line that is no warning
+     * gives way (a package's own lines alone can nearly fill it), and only among warnings alone the last one does.
+     */
     V3AcceptanceAudit withNotice(String notice) {
         List<String> evidence = new java.util.ArrayList<>(advisoryEvidence);
-        if (evidence.size() == MAXIMUM_EVIDENCE) evidence.removeLast();
-        evidence.add(notice);
+        if (evidence.size() == MAXIMUM_EVIDENCE) {
+            int line = evidence.size() - 1;
+            while (line > 0 && evidence.get(line).startsWith(WARNING)) line--;
+            evidence.remove(evidence.get(line).startsWith(WARNING) ? evidence.size() - 1 : line);
+        }
+        evidence.add(notice.length() <= MAXIMUM_LENGTH ? notice : notice.substring(0, MAXIMUM_LENGTH));
         return new V3AcceptanceAudit(checks, evidence);
     }
 

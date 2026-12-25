@@ -157,13 +157,13 @@ class V3AmineRegeneratorTest {
         assertEquals(refluxed.result().dutyLedger().orElseThrow().condenserWatts(), back.result().dutyLedger().orElseThrow().condenserWatts(), 100.0);
     }
 
-    /** A solvent's salts drift with every cycle's count: a rounding, 1 % and none left start warm; another amine does not. */
+    /** A solvent's salts drift with every cycle's count: a rounding and 1 % start warm. Half or twice as much, none and another amine do not. */
     @Test
     void aSaltedSolventStartsWarm() {
         String amine = V3AmineTestInputs.MEA.amine();
         var salted = reference().withChemistry(new V3Chemistry(amine, 0.03));
         var seed = solve(salted).result().warmSeed().orElseThrow();
-        for (double anion : new double[] {Math.nextUp(0.03), 0.0303, 0.0297, 0}) {
+        for (double anion : new double[] {Math.nextUp(0.03), 0.0303, 0.0297}) {
             var drifted = salted.withChemistry(new V3Chemistry(amine, anion));
             var warm = warm(drifted, seed);
             assertTrue(warm.diagnostics().solvePath().startsWith("warm/"), warm.diagnostics().solvePath());
@@ -173,6 +173,28 @@ class V3AmineRegeneratorTest {
             double[] bottoms = warm.result().warmSeed().orElseThrow().liquid()[17];
             assertEquals(cold, bottoms[CARBON_DIOXIDE] / bottoms[AMINE], 1e-6);
         }
+        // The aggressive strategy takes a drift of a half.
+        for (double anion : new double[] {0.0149, 0.0601, 0}) {
+            assertTrue(warm(salted.withChemistry(new V3Chemistry(amine, anion)), seed).diagnostics().solvePath().startsWith("cold/"), "anion " + anion);
+        }
+        assertTrue(warm(reference().withChemistry(new V3Chemistry(amine, 1e-7)), solve(reference()).result().warmSeed().orElseThrow())
+                .diagnostics().solvePath().startsWith("warm/"), "a trace is none");
+        var other = V3AmineTestInputs.regenerator(V3AmineTestInputs.DEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6);
+        assertTrue(warm(other, solve(reference()).result().warmSeed().orElseThrow()).diagnostics().solvePath().startsWith("cold/"));
+    }
+
+    /** A column that states no foaming is the one it was before the record (`aedbf3f36`): request and result to the bit. */
+    @Test
+    void aColumnWithoutFoamingIsTheOneItWas() {
+        var result = solve(reference().copy().diameter(2).build()).result();
+        var profile = result.warmSeed().orElseThrow();
+        long bits = 0;
+        for (double[][] values : new double[][][] {profile.liquid(), profile.vapor(), {profile.temperatures(), result.problem().nodePressuresPascal()}}) {
+            for (double[] row : values) for (double value : row) bits = 31 * bits + Double.doubleToLongBits(value);
+        }
+        assertEquals("ee5943c88bb9dc0839be06f493dd1df4e8b892275d986e088978fb1c540d2ceb", V3InputDigest.of(result.problem(), "f", "p", "a").hexadecimalSha256());
+        assertEquals(-8049952903522831084L, bits);
+        assertEquals(0.5037057408496889, result.trayHydraulics().orElseThrow().maximumFloodFraction());
     }
 
     /** Across the switch the condenser's duty goes to zero: 0.30 MW at 90 °C, and none from the top tray's 99.9 °C up. */

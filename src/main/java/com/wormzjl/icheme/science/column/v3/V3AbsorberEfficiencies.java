@@ -20,7 +20,7 @@ import java.util.function.Function;
  * The tray efficiencies of carbon dioxide and hydrogen sulfide in an amine absorber (plan D6 of batch
  * 2026-12-25-amine-absorption): {@link TrayRateLaw} on every tray of a profile. They are inputs of a solve, never its unknowns:
  * {@link #solve} takes them from the seed, solves, takes them from that profile and solves again until the treated gas stands. A
- * running column brings those of its last cycle ({@link Solved#implied}, {@link #of(V3NeuralSeed, double)}) to the calculator.
+ * running column brings those of its last cycle ({@link Solved#implied}, {@link #of(V3NeuralSeed)}) to the calculator.
  *
  * <p>A request that states its foaming ({@link V3Foaming}) rides on the same solves: each takes the oil that condenses on its
  * trays and the solvent its gas carries over from the profile before ({@link V3FoamingProfile}). The rate law reads the clean
@@ -43,8 +43,11 @@ final class V3AbsorberEfficiencies {
     /** A first solve ends when neither acid gas in the treated gas moves by this share between two passes, or after so many. */
     static final double SETTLED = 0.05;
     static final int MAXIMUM_PASSES = 5;
-    /** With foaming a first solve also ends only when no tray's system factor moves by this. */
-    static final double SETTLED_FACTOR = 0.01;
+    /**
+     * With foaming a first solve also ends only when no tray's system factor moves by the first, and the carried solvent moves by
+     * less than {@link #SETTLED} of itself or by less than the second of the treated gas's mass.
+     */
+    static final double SETTLED_FACTOR = 0.01, SETTLED_CARRIED = 1.0e-4;
 
     private V3AbsorberEfficiencies() {}
 
@@ -55,33 +58,55 @@ final class V3AbsorberEfficiencies {
      * without: a running column brings it to its next cycle with {@code implied}.
      */
     record Solved(V3ColumnOutcome.Success success, V3NeuralSeed profile, V3TrayEfficiencies implied, int passes, double moved, V3Foaming foaming) {
+        private Solved withNotice(String notice) {
+            return new Solved(success.withNotice(notice), profile, implied, passes, moved, foaming);
+        }
+
         V3TrayEfficiencies used() {
             return profile.input().trayEfficiencies();
+        }
+    }
+
+    /** An accepted state of an amine column with a diameter, at the pressures its own traffic marches: all its readings take these. */
+    record Profile(V3ColumnProblem problem, V3DryMeshState state, V3AmineProperties thermo, V3TrayHydraulics hydraulics,
+            V3TrayHydraulics.Tray[] traffic, double[] pressures) {
+        /** @throws IllegalArgumentException when the profile is of no amine column with a diameter */
+        static Profile of(V3NeuralSeed seed) {
+            if (refusal(seed.input()) != null) throw new IllegalArgumentException(refusal(seed.input()));
+            V3ColumnProblem problem = V3ColumnProblemResolver.resolve(seed.input(), seed.branch());
+            return of(problem, seed.stateFor(problem), (V3AmineProperties) V3ColumnProperties.of(seed.input()));
+        }
+
+        private static Profile of(V3ColumnProblem problem, V3DryMeshState state, V3AmineProperties thermo) {
+            V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(problem.input().columnDiameterMetres());
+            V3TrayHydraulics.Tray[] traffic = V3TrayHydraulics.traffic(problem, state, thermo);
+            return new Profile(problem, state, thermo, hydraulics, traffic, hydraulics.march(problem, traffic));
         }
     }
 
     /**
      * Solves {@code input}, which has no efficiencies, from those of its seed, each pass on the efficiencies of the one before,
      * until the treated gas's carbon dioxide and hydrogen sulfide each move by less than {@link #SETTLED} and, with foaming, no
-     * tray's system factor moves by {@link #SETTLED_FACTOR}. If the last of
+     * tray's system factor moves by {@link #SETTLED_FACTOR} and the carried solvent stands ({@link #SETTLED_CARRIED}). If the last of
      * {@link #MAXIMUM_PASSES} still moves more, its result stands with a notice that names the figure; so does an accepted pass
-     * whose profile the rate law refuses, on the efficiencies it was solved with. All passes read one catalog.
+     * whose profile the rate law refuses, on the efficiencies it was solved with, and one after which a pass fails. A tray whose
+     * condensing oil the cubic does not split off counts none, with a notice. All passes read one catalog.
      *
      * <p>Every refusal is a typed failure: a request that is no amine absorber with a diameter, one that has efficiencies (it is
-     * solved by the calculator, once), one the admission refuses, a seed that gives no efficiencies, and a pass that fails.</p>
+     * solved by the calculator, once), one the admission refuses, a seed that gives no efficiencies, and a first pass that fails.</p>
      */
     static V3ColumnOutcome solve(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved) {
-        return solve(input, control, solved, profile -> of(profile, input.columnDiameterMetres()));
+        return solve(input, control, solved, V3AbsorberEfficiencies::of, V3AmineProperties::oilFromGas);
     }
 
-    /** {@link #solve(V3ColumnInput, V3SolveControl, AtomicReference)} on the caller's reading of an accepted profile. */
+    /** {@link #solve(V3ColumnInput, V3SolveControl, AtomicReference)} on the caller's readings of an accepted profile. */
     static V3ColumnOutcome solve(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved,
-            Function<V3NeuralSeed, V3TrayEfficiencies> implied) {
-        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied));
+            Function<Profile, V3TrayEfficiencies> implied, V3FoamingProfile.OilSplit split) {
+        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied, split));
     }
 
     private static V3ColumnOutcome solveInCatalog(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved,
-            Function<V3NeuralSeed, V3TrayEfficiencies> implied) {
+            Function<Profile, V3TrayEfficiencies> implied, V3FoamingProfile.OilSplit split) {
         String refusal = !input.absorber() ? "V3 first solve is for an absorber" : refusal(input) != null ? refusal(input)
                 : input.trayEfficiencies() != null ? "V3 first solve finds the tray efficiencies: a request that has them is solved once, by the calculator" : null;
         if (refusal != null) return V3SolveReport.terminalFailure(V3SolverFailureCode.INVALID_INPUT, refusal, "input", List.of());
@@ -96,37 +121,58 @@ final class V3AbsorberEfficiencies {
         }
         V3Foaming foaming = input.foaming();
         V3NeuralSeed profile = null;
+        Solved last = null;
+        String unsplit = null;
         for (int pass = 1; ; pass++) {
             V3ColumnOutcome outcome = V3ColumnCalculator.calculateWithStrategy(
                     input.copy().trayEfficiencies(efficiencies).foaming(foaming).build(), control,
                     V3SolveStrategy.DRIFT_SPEC, profile, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+            if (outcome instanceof V3ColumnOutcome.Failure failure && last != null) {
+                solved.set(last.withNotice(String.format(Locale.ROOT, "Warning: solve %d, on what the profile of solve %d implies, failed (%s). "
+                        + "This is solve %d, on the tray efficiencies, foaming and carried solvent it took", pass, pass - 1, failure.code(), pass - 1)));
+                return solved.get().success();
+            }
             if (!(outcome instanceof V3ColumnOutcome.Success success)) return outcome;
             V3NeuralSeed before = profile;
             profile = success.result().warmSeed().orElseThrow();
-            double moved = before == null ? Double.NaN : moved(before, profile), derated = 0.0;
+            double moved = before == null ? Double.NaN : moved(before, profile), derated = 0.0, carried = 0.0;
+            if (unsplit != null) success = success.withNotice(unsplit);
             try {
-                V3TrayEfficiencies next = implied.apply(profile);
+                Profile reading = Profile.of(profile);
+                V3TrayEfficiencies own = implied.apply(reading);
                 if (foaming != null) {
-                    V3Foaming used = foaming;
-                    foaming = foaming(profile);
-                    derated = derated(input, used, foaming);
+                    V3FoamingProfile next = V3FoamingProfile.of(reading, split);
+                    derated = derated(input, foaming, next.foaming());
+                    carried = carriedMoved(reading, foaming.carriedOverMolPerSecond(), next.foaming().carriedOverMolPerSecond());
+                    foaming = next.foaming();
+                    if (unsplit == null && next.unsplit() != null) success = success.withNotice(next.unsplit());
+                    unsplit = next.unsplit();
                 }
-                efficiencies = next;
+                efficiencies = own;
             } catch (V3ThermoException | IllegalArgumentException refused) {
                 success = success.withNotice("Warning: the tray efficiencies stand as this solve took them, since its profile gives none: "
                         + V3SolveReport.boundedSummary(refused.getMessage()));
                 solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming));
                 return success;
             }
-            boolean settled = moved < SETTLED && derated < SETTLED_FACTOR;
+            boolean settled = moved < SETTLED && derated < SETTLED_FACTOR && carried < SETTLED;
+            last = new Solved(success, profile, efficiencies, pass, moved, foaming);
             if (!settled && pass < MAXIMUM_PASSES) continue;
             if (!(moved < SETTLED)) success = success.withNotice(String.format(Locale.ROOT, "Warning: the tray efficiencies have not settled: "
                     + "the last of %d solves still moved the treated gas's acid gas by %.0f %%", pass, 100.0 * moved));
             else if (!settled) success = success.withNotice(String.format(Locale.ROOT, "Warning: the foaming has not settled: "
-                    + "the last of %d solves still moved a tray's system factor by %.2f", pass, derated));
+                    + "the last of %d solves still moves a tray's system factor by %.2f and the solvent carried over by %.0f %%", pass, derated, 100.0 * carried));
             solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming));
             return success;
         }
+    }
+
+    /** The change of the carried solvent, by its own size; 0 where it is under {@link #SETTLED_CARRIED} of the treated gas's mass. */
+    private static double carriedMoved(Profile profile, double before, double after) {
+        double moved = Math.abs(after - before);
+        V3TrayHydraulics.Tray top = profile.traffic()[1];
+        double kilograms = moved * top.liquidMassFlowKgPerSecond() / V3SideDrawSpec.liquidTotal(profile.state(), 1);
+        return kilograms < SETTLED_CARRIED * top.vaporMassFlowKgPerSecond() ? 0.0 : moved / Math.max(before, after);
     }
 
     /** The largest change of a tray's system factor between two readings of one request's foaming. */
@@ -141,7 +187,7 @@ final class V3AbsorberEfficiencies {
     private static V3TrayEfficiencies ofTheSeed(V3ColumnInput input) {
         V3ColumnProperties thermo = V3ColumnProperties.of(input);
         V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
-        return of(problem, V3AbsorberRoute.seed(problem, thermo), thermo, input.columnDiameterMetres());
+        return of(Profile.of(problem, V3AbsorberRoute.seed(problem, thermo), (V3AmineProperties) thermo));
     }
 
     /** The largest relative change of an acid gas in the treated gas between two profiles of one request. */
@@ -157,39 +203,28 @@ final class V3AbsorberEfficiencies {
     }
 
     /**
-     * The efficiencies that an accepted profile of an amine column implies in a column of this diameter: what a running column
-     * brings to its next cycle.
+     * The efficiencies that an accepted profile of an amine column implies: what a running column brings to its next cycle.
      *
      * @throws IllegalArgumentException when the profile is of no amine column with a diameter, or the rate law refuses a tray
      */
-    static V3TrayEfficiencies of(V3NeuralSeed profile, double diameterMetres) {
-        V3ColumnInput input = profile.input();
-        if (refusal(input) != null) throw new IllegalArgumentException(refusal(input));
-        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, profile.branch());
-        return of(problem, profile.stateFor(problem), V3ColumnProperties.of(input), diameterMetres);
+    static V3TrayEfficiencies of(V3NeuralSeed profile) {
+        return of(Profile.of(profile));
     }
 
-    /**
-     * The foaming that an accepted profile of an amine absorber with foaming implies: beside {@link #of(V3NeuralSeed, double)} what
-     * a running column brings to its next cycle.
-     */
-    static V3Foaming foaming(V3NeuralSeed profile) {
-        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(profile.input(), profile.branch());
-        return V3FoamingProfile.of(problem, profile.stateFor(problem), (V3AmineProperties) V3ColumnProperties.of(profile.input()));
-    }
-
-    static V3TrayEfficiencies of(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo, double diameterMetres) {
-        V3AmineProperties model = (V3AmineProperties) thermo;
-        V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(diameterMetres);
-        V3TrayHydraulics.Tray[] traffic = V3TrayHydraulics.traffic(problem, state, thermo);
-        double[] pressures = hydraulics.march(problem, traffic);
+    static V3TrayEfficiencies of(Profile profile) {
+        V3ColumnProblem problem = profile.problem();
+        V3DryMeshState state = profile.state();
+        V3AmineProperties model = profile.thermo();
+        V3TrayHydraulics hydraulics = profile.hydraulics();
+        V3TrayHydraulics.Tray[] traffic = profile.traffic();
+        double[] pressures = profile.pressures();
         List<String> axis = problem.input().componentBasis().componentIds(), gases = new ArrayList<>(GASES);
         gases.retainAll(axis);
         int water = axis.indexOf("Water"), amine = axis.indexOf(problem.input().chemistry().amineId());
         int carbon = axis.indexOf(GASES.get(0)), sulfur = axis.indexOf(GASES.get(1));
         double amineMass = model.componentMolecularWeightKgPerMol(amine), waterMass = model.componentMolecularWeightKgPerMol(water);
         Gas gas = new Gas(problem.input(), model);
-        V3ThermoWorkspace workspace = thermo.newWorkspace();
+        V3ThermoWorkspace workspace = model.newWorkspace();
         TrayRateLaw.Tray tray = new TrayRateLaw.Tray();
         TrayRateLaw.State law = new TrayRateLaw.State();
         tray.amine = model.amine();
@@ -212,7 +247,7 @@ final class V3AbsorberEfficiencies {
             tray.liquidDensity = flows.liquidDensityKgPerCubicMetre();
             tray.liquidFlow = flows.liquidMassFlowKgPerSecond() / tray.liquidDensity;
             tray.gasFlow = vaporMoles * GAS_CONSTANT * tray.temperature / tray.pressure
-                    * thermo.fugacity(tray.temperature, tray.pressure, vapor, Root.VAPOR, workspace).compressibilityFactor();
+                    * model.fugacity(tray.temperature, tray.pressure, vapor, Root.VAPOR, workspace).compressibilityFactor();
             tray.gasDensity = flows.vaporMassFlowKgPerSecond() / tray.gasFlow;
             tray.gasViscosity = gas.viscosity(tray.temperature, vapor);
             tray.gasMolarMass = flows.vaporMassFlowKgPerSecond() / vaporMoles;

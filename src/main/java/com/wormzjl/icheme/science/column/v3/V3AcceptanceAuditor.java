@@ -116,7 +116,7 @@ final class V3AcceptanceAuditor {
         for (int node = 0; node < state.nodeCount(); node++) {
             if (thermo.outsideDataRange(state.temperatureKelvin(node), problem.nodePressurePascal(node))) {
                 var notices = new ArrayList<>(advisoryEvidence);
-                notices.add("Warning: tray " + (node + 1) + " uses continued properties outside the package data range");
+                notices.add("Warning: tray " + problem.input().trayNumber(node) + " uses continued properties outside the package data range");
                 advisoryEvidence = List.copyOf(notices);
                 break;
             }
@@ -370,7 +370,7 @@ final class V3AcceptanceAuditor {
             String notice = total > 0.0 ? thermo.liquidNotice(state.temperatureKelvin(node), liquid, workspace) : null;
             if (notice == null) continue;
             List<String> evidence = new ArrayList<>(advisoryEvidence);
-            evidence.add("Warning: tray " + (node + 1) + " " + notice);
+            evidence.add("Warning: tray " + problem.input().trayNumber(node) + " " + notice);
             return List.copyOf(evidence);
         }
         return advisoryEvidence;

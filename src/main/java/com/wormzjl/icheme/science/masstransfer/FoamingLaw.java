@@ -9,6 +9,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * without state: every number follows from the amounts of one moment.
  */
 public final class FoamingLaw {
+    /** Declared: a change of any number here bumps it. The digest of a column with foaming holds it. */
+    public static final String REVISION = "foaming-r1";
     /** The system factor of a clean solvent's trays. A sour water stripper's is fixed: its own table value, no law. */
     public static final double ABSORBER = 0.90, REGENERATOR = 0.95, SOUR_WATER_STRIPPER = 0.60;
     /** The factors a column is sized on. */
@@ -47,7 +49,10 @@ public final class FoamingLaw {
         return tendency / (1.0 + tendency);
     }
 
-    /** The system factor of trays whose clean solvent has {@code clean}: percent of flood is the clean column's over it. */
+    /**
+     * The system factor of an amine column's trays whose clean solvent has {@code clean}: percent of flood is the clean column's
+     * over it. Not for a sour water stripper, whose factor is {@link #SOUR_WATER_STRIPPER} whatever its water holds.
+     */
     public static double systemFactor(double clean, double foam) {
         return Math.max(LEAST, clean - FOAM_SPAN * foam);
     }

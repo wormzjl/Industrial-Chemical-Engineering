@@ -257,6 +257,11 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   1 wt% of MEA 2e-4 to 0.035 mm/y, with 0.5 wt% 1.39 to 0.20; MDEA with hydrogen sulfide alone at a loading of 0.51 0.14 to
   0.06; the heat a 40 °C feed takes to boil on the network's basis 6.344 to 6.329 MW (with the merged sump pressure). The picks since
   `7def93c46`, the merged branches' with them, pass: 6,336 tests (`test` 5,467, `holdGates` 148, `columnGates` 561, `equipmentGates` 160), without the two language tests.
+- 2026-12-26: the review of F1a worked off (`6662791fe`, `5f43a1473`): all twelve findings fixed. One march per reading, a
+  stop rule that asks the carried solvent too, an accepted solution that outlives a failed pass, notices that keep their
+  place. Run: 3,222 tests in 465 classes, 0 failed (picks since `77354cb38`), with the foaming sweep, 648 of 648
+  in 2 to 4 solves (432, 95, 121). Game tests due, not run.
+  Open: the flooding warning of a crude column whose audit is full (review, section 4).
 
 ## Open items
 
