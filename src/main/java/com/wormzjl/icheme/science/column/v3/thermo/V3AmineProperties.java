@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.solute.AmineLaw.Species;
+import com.wormzjl.icheme.science.solute.BoundGas;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
 import java.util.ArrayList;
@@ -19,8 +20,8 @@ import java.util.Objects;
  * The property model of an aqueous amine column (package C2 of batch 2026-12-25-amine-absorption, plan D3). Its axis holds
  * apparent components: water, one amine, the total carbon dioxide, the total hydrogen sulfide and other gases.
  *
- * <p>Vapour: the PR78 model of the package. Liquid: {@link AmineLaw} splits each acid gas into its molecular and its bound
- * part and gives its fugacity; every other component's fugacity, the enthalpy, the root and the density are the PR78 model's
+ * <p>Vapour: the PR78 model of the package. Liquid: {@link BoundGas} splits each acid gas into its molecular and its bound
+ * part by {@link AmineLaw}, which gives its fugacity; every other component's fugacity, the enthalpy, the root and the density are the PR78 model's
  * on the true composition, where the bound part stands as the amine's two bound compounds, the ones the network's streams
  * carry. A fugacity coefficient is per apparent mole fraction, {@code ln phi_i = ln(f_i / (x_i P))}, and the enthalpy per
  * apparent mole, so the column's equations are those of any other model. The heat of absorption is the difference between the
@@ -34,16 +35,8 @@ import java.util.Objects;
  * <p>No derivatives: the block Jacobian probes the model. The model holds no mutable state; the scratch is in the workspace.</p>
  */
 public final class V3AmineProperties implements V3ColumnProperties {
-    /** Identifies the split of {@link #split} and the law's reading beside the law's own parameters. */
+    /** Identifies the split of {@link BoundGas} and the law's reading beside the law's own parameters. */
     static final String REVISION = "amine-apparent-r1";
-    private static final double WATER_KG_PER_MOL = 0.0180153;
-    /**
-     * The least water the law reads: this mole fraction, and so much that a gas is at most this molality, ten times what any
-     * solution holds (the interactions grow with the molality without bound). Under it the state gets a notice.
-     */
-    static final double MINIMUM_WATER_FRACTION = 1.0e-6, MAXIMUM_GAS_MOLALITY = 100.0;
-    /** A gas below this share of the amine, and an amine below this molality, is read there: their coefficients stay finite. */
-    private static final double TRACE = 1.0e-14;
     /** The flash: its closure in ln K, the one it accepts where rounding stops it, its iterations and its largest step. */
     private static final double FLASH_CLOSURE = 1.0e-12, FLASH_STALLED_CLOSURE = 1.0e-11, FLASH_MAXIMUM_STEP = 4.0;
     private static final int FLASH_ITERATIONS = 80, FLASH_HALVINGS = 12, FLASH_STALLS = 3, FLASH_SUBSTITUTIONS = 8;
@@ -52,9 +45,9 @@ public final class V3AmineProperties implements V3ColumnProperties {
     private static final double FLASH_EDGE = 1.0e-6;
     /** Water and amine are at least this share of the liquid. */
     private static final double AQUEOUS = 0.5;
-    /** Two phases whose compositions are nowhere further apart than this, in ln K, are one. */
     /** The largest node pressure of a column, Pa: 70 bar and the drop of its trays. */
     private static final double MAXIMUM_PASCAL = 7.5e6;
+    /** Two phases whose compositions are nowhere further apart than this, in ln K, are one. */
     private static final double COLLAPSED = 1.0e-5;
     /**
      * A first liquid that does not settle and sums to less than this never forms: over a gas drier than its dew point it holds
@@ -113,12 +106,9 @@ public final class V3AmineProperties implements V3ColumnProperties {
     }
 
     private static AmineLaw.Amine law(String amineId) {
-        return switch (amineId) {
-            case "Monoethanolamine" -> AmineLaw.MEA;
-            case "Diethanolamine" -> AmineLaw.DEA;
-            case "Methyldiethanolamine" -> AmineLaw.MDEA;
-            default -> throw new IllegalArgumentException("V3 chemistry has no law for the amine " + amineId);
-        };
+        AmineLaw.Amine law = BoundGas.amine(amineId);
+        if (law == null) throw new IllegalArgumentException("V3 chemistry has no law for the amine " + amineId);
+        return law;
     }
 
     private static int place(List<String> held, String id) {
@@ -131,11 +121,9 @@ public final class V3AmineProperties implements V3ColumnProperties {
     static final class Scratch {
         private final V3AmineProperties owner;
         final V3ThermoWorkspace inner;
-        final AmineLaw.State state = new AmineLaw.State();
+        final BoundGas.State split = new BoundGas.State();
         /** The true amounts of the last liquid, and a normalised composition, on the inner list. */
         final double[] amounts, normalized;
-        /** Of the last liquid: the share of the amine that is free, and each gas's molality as the law read it. */
-        double freeAmineShare, carbonMolality, sulfurMolality, waterKilograms;
 
         private Scratch(V3AmineProperties owner) {
             this.owner = owner;
@@ -166,8 +154,8 @@ public final class V3AmineProperties implements V3ColumnProperties {
         Scratch scratch = scratch(workspace);
         double total = Arrays.stream(publicLiquidFlows).sum();
         split(temperatureKelvin, publicLiquidFlows, total, scratch);
-        if (scratch.waterKilograms > publicLiquidFlows[water] * WATER_KG_PER_MOL) return "holds too little water for the amine's chemistry";
-        return scratch.state.outsideRange ? "holds a liquid outside the data of the amine's chemistry" : null;
+        if (scratch.split.littleWater()) return "holds too little water for the amine's chemistry";
+        return scratch.split.outsideRange() ? "holds a liquid outside the data of the amine's chemistry" : null;
     }
 
     /** The amine of the chemistry. */
@@ -179,55 +167,31 @@ public final class V3AmineProperties implements V3ColumnProperties {
     public double molecularAmineShare(double temperatureKelvin, double[] publicLiquidFlows, V3ThermoWorkspace workspace) {
         Scratch scratch = scratch(workspace);
         split(temperatureKelvin, publicLiquidFlows, Arrays.stream(publicLiquidFlows).sum(), scratch);
-        return scratch.state.molality(Species.AMINE) * scratch.waterKilograms / publicLiquidFlows[amine];
+        return scratch.split.law().molality(Species.AMINE) * scratch.split.waterKilograms() / publicLiquidFlows[amine];
     }
 
     /**
      * The true amounts of a liquid of apparent amounts {@code x} (any basis; {@code total} their sum) into the scratch, on
-     * the inner list: the one conversion between the axis and the network's compounds.
-     *
-     * <p>With {@code s = (AmH + AmCOO) / (AmH + AmCOO + H)} the bound carbon dioxide is {@code s (HCO3 + CO3 + AmCOO)}, the
-     * bound sulfide {@code s HS} and the free amine {@code Am + s (AmCOO + CO3 + OH + strong anion)}; the charge balance
-     * makes the free and the bound amine the whole of it. No term is a difference, so none is ever negative, and an ion that
-     * only the hydrogen ion balances (a gas in water without amine) counts as molecular gas. {@code s} is 1 to about 1e-8
-     * wherever there is amine.</p>
+     * the inner list, by {@link BoundGas}.
      */
     private void split(double temperature, double[] x, double total, Scratch scratch) {
-        double gases = Math.max(carbonDioxide < 0 ? 0.0 : x[carbonDioxide], hydrogenSulfide < 0 ? 0.0 : x[hydrogenSulfide]);
-        double kilograms = Math.max(Math.max(x[water], MINIMUM_WATER_FRACTION * total) * WATER_KG_PER_MOL, gases / MAXIMUM_GAS_MOLALITY);
-        double amineTotal = Math.max(x[amine] / kilograms, TRACE), trace = TRACE * Math.max(amineTotal, 1.0);
-        double carbon = carbonDioxide < 0 ? 0.0 : Math.max(x[carbonDioxide] / kilograms, trace);
-        double sulfur = hydrogenSulfide < 0 ? 0.0 : Math.max(x[hydrogenSulfide] / kilograms, trace);
-        double strongAnion = strongAnionPerAmine * amineTotal;
-        AmineLaw.State state = scratch.state;
-        AmineLaw.solve(law, temperature, amineTotal, carbon, sulfur, strongAnion, state);
-        if (!state.converged) {
+        BoundGas.State state = scratch.split;
+        BoundGas.splitWithTraces(law, temperature, x[water], x[amine], carbonDioxide < 0 ? BoundGas.ABSENT : x[carbonDioxide],
+                hydrogenSulfide < 0 ? BoundGas.ABSENT : x[hydrogenSulfide], strongAnionPerAmine, BoundGas.MINIMUM_WATER_FRACTION * total, state);
+        if (!state.settled()) {
             throw new V3ThermoException(V3ThermoException.Code.DOMAIN, Root.LIQUID, "V3 amine chemistry does not settle for this liquid");
         }
-
-        double paired = state.molality(Species.PROTONATED_AMINE) + state.molality(Species.CARBAMATE);
-        double hydrogen = state.molality(Species.HYDROGEN_ION), s = paired / (paired + hydrogen), rest = hydrogen / (paired + hydrogen);
-        double carbamate = state.molality(Species.CARBAMATE), carbonate = state.molality(Species.CARBONATE);
-        double carbonIons = state.molality(Species.BICARBONATE) + carbonate + carbamate, sulfurIons = state.molality(Species.BISULFIDE);
-        scratch.freeAmineShare = (state.molality(Species.AMINE)
-                + s * (carbamate + carbonate + state.molality(Species.HYDROXIDE) + strongAnion)) / amineTotal;
-        scratch.carbonMolality = carbon;
-        scratch.sulfurMolality = sulfur;
-        scratch.waterKilograms = kilograms;
-
         double[] amounts = scratch.amounts;
         Arrays.fill(amounts, 0.0);
         for (int component = 0; component < x.length; component++) amounts[innerIndex[component]] = x[component];
-        amounts[innerIndex[amine]] = x[amine] * scratch.freeAmineShare;
+        amounts[innerIndex[amine]] = state.freeAmine();
         if (carbonDioxide >= 0) {
-            double gas = x[carbonDioxide] / carbon;
-            amounts[boundCarbonDioxide] = gas * s * carbonIons;
-            amounts[innerIndex[carbonDioxide]] = gas * (state.molality(Species.CARBON_DIOXIDE) + rest * carbonIons);
+            amounts[boundCarbonDioxide] = state.boundCarbonDioxide();
+            amounts[innerIndex[carbonDioxide]] = state.molecularCarbonDioxide();
         }
         if (hydrogenSulfide >= 0) {
-            double gas = x[hydrogenSulfide] / sulfur;
-            amounts[boundHydrogenSulfide] = gas * s * sulfurIons;
-            amounts[innerIndex[hydrogenSulfide]] = gas * (state.molality(Species.HYDROGEN_SULFIDE) + rest * sulfurIons);
+            amounts[boundHydrogenSulfide] = state.boundHydrogenSulfide();
+            amounts[innerIndex[hydrogenSulfide]] = state.molecularHydrogenSulfide();
         }
     }
 
@@ -250,18 +214,19 @@ public final class V3AmineProperties implements V3ColumnProperties {
     /** ln phi of the last {@link #evaluate}, per apparent mole fraction. */
     private double logFugacityCoefficient(int component, double pressure, double moles, Root phase, Scratch scratch) {
         if (phase == Root.LIQUID) {
-            if (component == carbonDioxide) return gas(scratch.state.carbonDioxidePascal, scratch.carbonMolality, pressure, scratch);
-            if (component == hydrogenSulfide) return gas(scratch.state.hydrogenSulfidePascal, scratch.sulfurMolality, pressure, scratch);
+            BoundGas.State split = scratch.split;
+            if (component == carbonDioxide) return gas(split.law().carbonDioxidePascal, split.carbonDioxideMolality(), pressure, split);
+            if (component == hydrogenSulfide) return gas(split.law().hydrogenSulfidePascal, split.hydrogenSulfideMolality(), pressure, split);
         }
         double value = inner.logFugacityCoefficient(phase, innerIndex[component], scratch.inner);
         if (phase == Root.VAPOR) return value;
         value -= DeterministicMath.log(moles);
-        return component == amine ? value + DeterministicMath.log(scratch.freeAmineShare) : value;
+        return component == amine ? value + DeterministicMath.log(scratch.split.freeAmineShare()) : value;
     }
 
     /** The law's fugacity over the mole fraction it was read at and the pressure. */
-    private static double gas(double fugacity, double molality, double pressure, Scratch scratch) {
-        return DeterministicMath.log(fugacity / (molality * scratch.waterKilograms * pressure));
+    private static double gas(double fugacity, double molality, double pressure, BoundGas.State split) {
+        return DeterministicMath.log(fugacity / (molality * split.waterKilograms() * pressure));
     }
 
     @Override public V3FugacityResult fugacity(double temperatureKelvin, double pressurePascal, double[] composition, Root phase,

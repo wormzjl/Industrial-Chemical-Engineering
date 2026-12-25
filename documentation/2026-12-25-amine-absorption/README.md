@@ -165,6 +165,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   chance. Not changed; it sets what a flash drum on the rich line gives off.
 - 2026-12-25: tests of C5 and A1 on the merged tree: the picks against the batch tip `0d58310cd` pass, 4,042 in 593 classes, and the
   sweep of 1,296. Game tests and the campaign are the final lane's.
+- 2026-12-25: `BoundGas` (`science/solute`), the split of an amine liquid into bound compounds and molecular gas, moved out of
+  `V3AmineProperties` for the plant and the vessels to share. The model's numbers are the same to the bit: 96,000 random liquids (three
+  amines, gases absent or zero, a strong acid's salt, little water) and the 14 columns of the probe.
 
 ## Open items
 
