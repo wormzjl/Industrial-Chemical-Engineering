@@ -120,6 +120,29 @@ public final class V3AmineProperties extends V3AqueousProperties {
         return state(scratch).law().molality(Species.AMINE) * state(scratch).waterKilograms() / publicLiquidFlows[amine];
     }
 
+    /**
+     * The liquid, mol/s on the public axis, that a gas of these flows drops beside the solvent: the cubic's split of the gas
+     * without its water and amine, at the pressure the rest of it has. All zeros where it drops none.
+     */
+    public double[] oilFromGas(double temperatureKelvin, double pressurePascal, double[] publicVaporFlows, V3ThermoWorkspace workspace) {
+        Scratch scratch = scratch(workspace);
+        double[] dry = new double[scratch.amounts.length], liquid = new double[publicVaporFlows.length];
+        double all = 0.0, held = 0.0;
+        for (int component = 0; component < publicVaporFlows.length; component++) {
+            all += publicVaporFlows[component];
+            if (component == water || component == amine) continue;
+            held += publicVaporFlows[component];
+            dry[innerIndex[component]] = publicVaporFlows[component];
+        }
+        if (!(held > 0.0)) return liquid;
+        V3FlashResult split = inner.flashTP(temperatureKelvin, pressurePascal * held / all, dry, scratch.inner);
+        double[] composition = split.liquidComposition();
+        for (int component = 0; component < liquid.length; component++) {
+            if (composition.length > 0) liquid[component] = (1.0 - split.vaporFraction()) * held * composition[innerIndex[component]];
+        }
+        return liquid;
+    }
+
     @Override void split(double temperature, double[] x, double total, Scratch scratch) {
         BoundGas.State state = state(scratch);
         BoundGas.splitWithTraces(law, temperature, x[water], x[amine], carbonDioxide < 0 ? BoundGas.ABSENT : x[carbonDioxide],

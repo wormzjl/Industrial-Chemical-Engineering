@@ -171,7 +171,7 @@ final class V3AcceptanceAuditor {
         double distillate = (1.0 - reflux) * liquidEnergy[0];
         double bottoms = liquidEnergy[topology.reboilerNode()];
         double sideDraws = 0.0;
-        for (V3SideDrawSpec draw : problem.input().sideDraws()) {
+        for (V3SideDrawSpec draw : problem.input().liquidDraws()) {
             sideDraws += V3SideDrawSpec.withdrawal(state, draw.trayNumber(), draw.molarFlowMolPerSecond()).fraction()
                     * liquidEnergy[draw.trayNumber()];
         }
@@ -707,7 +707,7 @@ final class V3AcceptanceAuditor {
     private V3AcceptanceAudit.Check sideDrawSplit(V3DryMeshState state) {
         double maximum = 0.0;
         boolean valid = true;
-        for (V3SideDrawSpec draw : problem.input().sideDraws()) {
+        for (V3SideDrawSpec draw : problem.input().liquidDraws()) {
             try {
                 V3SideDrawSpec.Withdrawal withdrawal = V3SideDrawSpec.withdrawal(
                         state, draw.trayNumber(), draw.molarFlowMolPerSecond());

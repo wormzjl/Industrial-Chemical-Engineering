@@ -223,8 +223,27 @@ final class V3HydraulicPublish {
         HydraulicPublication summarised = new HydraulicPublication(publication.pass(), publication.audit(),
                 publication.solvePath(), mergedEvents(List.of(boundedEvent(event)), publication.solverEvents()),
                 summary);
+        if (problem.input().foaming() != null) return foamed(summarised, hydraulics.foamingNotice(problem.input(), traffic, profile));
         if (!summary.floods()) return summarised;
         return advisory(summarised, V3TrayHydraulics.floodingWarning(summary));
+    }
+
+    /**
+     * The flooding warning and the foaming notice (null for none) of a solvent that states its foaming. Its package's own evidence
+     * can fill the audit's bound by itself: its last lines give way to these two.
+     */
+    private static HydraulicPublication foamed(HydraulicPublication publication, String notice) {
+        List<String> warnings = new ArrayList<>();
+        if (publication.summary().floods()) warnings.add(V3TrayHydraulics.floodingWarning(publication.summary()));
+        if (notice != null) warnings.add(notice);
+        List<String> evidence = new ArrayList<>(publication.audit().advisoryEvidence());
+        for (int line = evidence.size() - 1; line >= 0 && evidence.size() + warnings.size() > V3AcceptanceAudit.MAXIMUM_EVIDENCE; line--) {
+            if (!evidence.get(line).startsWith("Warning: ")) evidence.remove(line);
+        }
+        publication = new HydraulicPublication(publication.pass(), new V3AcceptanceAudit(publication.audit().checks(), evidence),
+                publication.solvePath(), publication.solverEvents(), publication.summary());
+        for (String warning : warnings) publication = advisory(publication, warning);
+        return publication;
     }
 
     /**

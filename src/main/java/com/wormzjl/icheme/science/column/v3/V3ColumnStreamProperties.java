@@ -105,7 +105,9 @@ public record V3ColumnStreamProperties(
             throw new IllegalArgumentException("V3 reflux ratio cannot form a finite liquid product scale");
         }
         List<V3ColumnStreamProperties> streams = new ArrayList<>(MAX_STREAMS);
-        if (topology.hasVaporPhase(topology.condenserNode())) {
+        if (carriesOver(problem)) {
+            streams.add(overheadWithCarryOver(problem, state, molecularWeight));
+        } else if (topology.hasVaporPhase(topology.condenserNode())) {
             streams.add(vaporStream(problem, state, molecularWeight, topology.condenserNode(),
                     "overhead_vapor", "Overhead vapor", "VAPOR"));
         } else if (problem.hasAllVaporWaterCondenser()) {
@@ -130,6 +132,32 @@ public record V3ColumnStreamProperties(
             if (freeWater > 0.0) streams.add(freeWaterStream(problem, state, freeWater));
         }
         return List.copyOf(streams);
+    }
+
+    static boolean carriesOver(V3ColumnProblem problem) {
+        return problem.input().foaming() != null && problem.input().foaming().carriedOverMolPerSecond() > 0.0;
+    }
+
+    /** The solvent an absorber's treated gas takes along, which {@code overhead_vapor} holds: tray one's liquid, at its temperature. */
+    static V3ColumnStreamProperties carryOver(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo) {
+        return stream(problem, state, thermo::componentMolecularWeightKgPerMol, 1, true, problem.liquidWithdrawalFraction(state, 1),
+                "carried_solvent", "Carried-over solvent", "LIQUID");
+    }
+
+    /** An absorber's treated gas with the solvent it takes along: both leave tray one, at one temperature and pressure. */
+    private static V3ColumnStreamProperties overheadWithCarryOver(V3ColumnProblem problem, V3DryMeshState state, IntToDoubleFunction molecularWeight) {
+        int top = problem.topology().condenserNode();
+        double share = problem.liquidWithdrawalFraction(state, 1), gas = 0.0, total = 0.0;
+        V3ActiveComponentBasis active = problem.activeComponentBasis();
+        double[] flows = new double[active.publicBasis().componentCount()];
+        for (int component = 0; component < active.componentCount(); component++) {
+            double flow = state.vaporFlow(top, component) + share * state.liquidFlow(1, component);
+            flows[active.publicIndex(component)] = flow;
+            gas += state.vaporFlow(top, component);
+            total += flow;
+        }
+        return of(problem, molecularWeight, flows, "overhead_vapor", "Overhead vapor", "MIXED", state.temperatureKelvin(top),
+                problem.nodePressurePascal(top), gas / total);
     }
 
     private static V3ColumnStreamProperties vaporStream(
@@ -190,13 +218,22 @@ public record V3ColumnStreamProperties(
             String phase) {
         V3ActiveComponentBasis active = problem.activeComponentBasis();
         double[] publicFlows = new double[active.publicBasis().componentCount()];
-        double[] publicMassFlows = new double[publicFlows.length];
         for (int component = 0; component < active.componentCount(); component++) {
             int publicComponent = active.publicIndex(component);
             publicFlows[publicComponent] = flowScale * (liquid
                     ? state.liquidFlow(node, component) : state.vaporFlow(node, component));
-            publicMassFlows[publicComponent] = publicFlows[publicComponent]
-                    * molecularWeight.applyAsDouble(publicComponent);
+        }
+        return of(problem, molecularWeight, publicFlows, streamId, displayName, phase, state.temperatureKelvin(node),
+                problem.nodePressurePascal(node), liquid ? 0.0 : 1.0);
+    }
+
+    /** A stream of these flows on the public axis. */
+    private static V3ColumnStreamProperties of(V3ColumnProblem problem, IntToDoubleFunction molecularWeight, double[] publicFlows,
+            String streamId, String displayName, String phase, double kelvin, double pascal, double vaporFraction) {
+        V3ActiveComponentBasis active = problem.activeComponentBasis();
+        double[] publicMassFlows = new double[publicFlows.length];
+        for (int component = 0; component < publicFlows.length; component++) {
+            publicMassFlows[component] = publicFlows[component] * molecularWeight.applyAsDouble(component);
         }
         double total = 0.0;
         double totalMass = 0.0;
@@ -210,8 +247,7 @@ public record V3ColumnStreamProperties(
             fractions.add(new ComponentFraction(active.publicBasis().componentId(component), publicFlows[component] / total,
                     publicMassFlows[component] / totalMass));
         }
-        return new V3ColumnStreamProperties(streamId, displayName, phase, total, totalMass, state.temperatureKelvin(node),
-                problem.nodePressurePascal(node), liquid ? 0.0 : 1.0, fractions);
+        return new V3ColumnStreamProperties(streamId, displayName, phase, total, totalMass, kelvin, pascal, vaporFraction, fractions);
     }
 
     private static String identifier(String value, String name) {

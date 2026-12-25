@@ -129,7 +129,7 @@ final class V3TruncationSupport {
         this.cutoffMoleFraction = cutoffMoleFraction;
         organicRefluxRatio = refluxRatio(problem);
         nodeSideDrawRates = new double[topology.nodeCount()];
-        for (V3SideDrawSpec draw : problem.input().sideDraws()) {
+        for (V3SideDrawSpec draw : problem.input().liquidDraws()) {
             nodeSideDrawRates[draw.trayNumber()] = draw.molarFlowMolPerSecond();
         }
         if (closurePrunedCount < 0 || closurePrunedCount > totalPointCount()) {

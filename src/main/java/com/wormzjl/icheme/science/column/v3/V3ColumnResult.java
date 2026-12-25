@@ -19,6 +19,8 @@ public final class V3ColumnResult {
     private final V3ColumnInspection inspection;
     /** Process-local accepted state used only as a warm seed for a later request; never serialized. */
     private V3NeuralSeed warmSeed;
+    /** Null for a request without foaming, and on the result paths that carry no state. */
+    private Foaming foaming;
 
     public Optional<V3ColumnInspection> inspection() { return Optional.ofNullable(inspection); }
 
@@ -64,6 +66,7 @@ public final class V3ColumnResult {
                 Objects.requireNonNull(dutyLedger, "dutyLedger"), trayHydraulics,
                 V3ColumnInspection.fromAccepted(problem, state, acceptanceAudit));
         result.warmSeed = V3NeuralSeed.capture(problem, state, thermo.datasetRevision());
+        if (problem.input().foaming() != null) result.foaming = Foaming.of(problem, state, thermo);
         return result;
     }
 
@@ -72,7 +75,30 @@ public final class V3ColumnResult {
         V3ColumnResult result = new V3ColumnResult(problem, inputDigest, audit, convergenceEvidence, streams, formulationRevision, datasetRevision,
                 dutyLedger, trayHydraulics, inspection == null ? null : new V3ColumnInspection(inspection.input(), inspection.nodes(), audit));
         result.warmSeed = warmSeed;
+        result.foaming = foaming;
         return result;
+    }
+
+    /**
+     * How the trays of a foaming solvent stood ({@link V3Foaming}): the tray of the lowest system factor with that factor and its
+     * weighted oil in mg/kg, and the solvent that left with an absorber's treated gas, null for none. {@code overhead_vapor}
+     * holds that solvent: it is stated apart as the column's entrainment loss.
+     */
+    public record Foaming(int tray, double systemFactor, double oil, V3ColumnStreamProperties carriedOver) {
+        private static Foaming of(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo) {
+            V3ColumnInput input = problem.input();
+            int worst = 1;
+            for (int tray = 2; tray <= input.stageCount(); tray++) {
+                if (input.foaming().systemFactor(input.chemistry(), tray) < input.foaming().systemFactor(input.chemistry(), worst)) worst = tray;
+            }
+            return new Foaming(worst, input.foaming().systemFactor(input.chemistry(), worst), input.foaming().oilOn(worst),
+                    V3ColumnStreamProperties.carriesOver(problem) ? V3ColumnStreamProperties.carryOver(problem, state, thermo) : null);
+        }
+    }
+
+    /** Present exactly for a request that states its foaming. */
+    public Optional<Foaming> foaming() {
+        return Optional.ofNullable(foaming);
     }
 
     public V3ColumnProblem problem() {

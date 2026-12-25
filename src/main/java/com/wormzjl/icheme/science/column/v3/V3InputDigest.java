@@ -116,6 +116,13 @@ public record V3InputDigest(String hexadecimalSha256) {
                 for (double value : tray) put(digest, "tray-efficiency-bits", canonicalBits(value));
             }
         }
+        if (input.foaming() != null) {
+            V3Foaming foaming = input.foaming();
+            for (double value : new double[] {foaming.oil(), foaming.salts(), foaming.degradedAmine(), foaming.solids(), foaming.cleanFactor(),
+                    foaming.carriedOverMolPerSecond()}) put(digest, "foaming-bits", canonicalBits(value));
+            put(digest, "foaming-mist-pad", foaming.mistPad() ? 1 : 0);
+            for (double load : foaming.condensingOil()) put(digest, "foaming-condensing-oil-bits", canonicalBits(load));
+        }
         put(digest, "top-pressure-bits", canonicalBits(input.topPressurePascal()));
         put(digest, "stage-drop-bits", canonicalBits(input.stagePressureDropPascal()));
         // Placement and the positive guard are intentional: a prescribed-drop request keeps its historical byte
