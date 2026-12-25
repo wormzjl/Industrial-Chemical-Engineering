@@ -97,13 +97,12 @@ public final class BedCycle {
                               BedStream effluent, double[][] deposits, Readings readings, Set<Condition> conditions, Set<BedTable.Notice> notices) {
     }
 
-    /** The hydrogen a mole of the atom keeps in the compound it leaves as: hydrogen sulfide 1, ammonia 1.5 (their formulas). */
-    static double productHydrogen(String compound) {
-        return switch (compound) {
-            case "HydrogenSulfide" -> 1;
-            case "Ammonia" -> 1.5;
-            default -> throw new IllegalArgumentException("a catalytic record makes " + compound + ": only HydrogenSulfide and Ammonia");
-        };
+    /** The hydrogen a mole of each compound a catalytic record can free holds, mol (their formulas). */
+    private static final java.util.Map<String, Double> PRODUCT_HYDROGEN = java.util.Map.of("HydrogenSulfide", 1.0, "Ammonia", 1.5, "Water", 1.0);
+
+    /** The hydrogen one unit of what {@code law} consumes keeps in the compound it leaves as, mol: an atom of sulfur 1, of nitrogen 1.5, an acid group 2 (two waters). */
+    static double productHydrogen(Reaction.Catalytic law) {
+        return law.family().products * PRODUCT_HYDROGEN.get(law.makes().orElseThrow());
     }
 
     /**
@@ -181,12 +180,12 @@ public final class BedCycle {
                 makes[r] = c.makes().map(axis.components()::indexOf).orElse(-1);
                 saturationTaken[r] = c.saturation().map(s -> axis.tag(s.taken())).orElse(-1);
                 switch (c.family()) {
-                    case DESULFURISATION, DENITROGENATION -> {
+                    case DESULFURISATION, DENITROGENATION, DEOXYGENATION -> {
                         need(missing, id, "tag", c.consumes(), consumes[r]);
                         need(missing, id, "tag", c.part(), part[r]);
                         need(missing, id, "compound", c.makes(), makes[r]);
                         c.makes().ifPresent(m -> {
-                            if (!m.equals("HydrogenSulfide") && !m.equals("Ammonia")) missing.add(id + " makes " + m + ": only HydrogenSulfide and Ammonia");
+                            if (!PRODUCT_HYDROGEN.containsKey(m)) missing.add(id + " makes " + m + ": only HydrogenSulfide, Ammonia and Water");
                         });
                     }
                     case SATURATION -> need(missing, id, "tag", c.saturation().map(Reaction.Catalytic.Saturation::taken), saturationTaken[r]);
@@ -445,13 +444,13 @@ public final class BedCycle {
         int plans = 0;
         double needA = 0;
         int at = 0;
-        // the heteroatoms' classes, then saturation, then the metals and asphaltenes carrier by carrier (the table's order)
+        // the sulfur, nitrogen and acid classes, then saturation, then the metals and asphaltenes carrier by carrier (the table's order)
         for (int pass = 0; pass < 2; pass++) {
             for (int r = 0; r < nr; r++) {
                 var law = laws.law[r];
                 if (law == null) continue;
                 var family = law.family();
-                boolean classes = family == Reaction.Catalytic.Family.DESULFURISATION || family == Reaction.Catalytic.Family.DENITROGENATION;
+                boolean classes = family.freesCompound();
                 if (pass == 0 ? !classes : family != Reaction.Catalytic.Family.SATURATION) continue;
                 for (int c = 0; c < n; c++) {
                     if (!BedTable.bit(mask, r, words, c)) continue;
@@ -605,7 +604,7 @@ public final class BedCycle {
             if (!(amount > 0)) return;
         }
         switch (law.family()) {
-            case DESULFURISATION, DENITROGENATION -> {
+            case DESULFURISATION, DENITROGENATION, DEOXYGENATION -> {
                 int parent = laws.consumes[r];
                 work.tag(parent, c, -amount);
                 if (law.part().isPresent()) {
@@ -613,14 +612,14 @@ public final class BedCycle {
                     work.tag(part, c, -Math.min(amount, Math.max(0, work.tags[part][c])));
                 }
                 int product = laws.makes[r];
-                double atoms = amount / laws.tagMass[parent], kept = productHydrogen(law.makes().get());
+                double atoms = amount / laws.tagMass[parent], made = atoms * law.family().products, kept = productHydrogen(law);
                 double hydrogen = atoms * perAtom;
                 double stays = (hydrogen - atoms * kept) * mass[H];
-                work.mole(product, atoms);
+                work.mole(product, made);
                 work.mole(H, -hydrogen);
                 work.inProducts += atoms * kept;
                 work.consumed += hydrogen;
-                double cutChange = -(atoms * mass[product] - atoms * kept * mass[H]) + stays;
+                double cutChange = -(made * mass[product] - atoms * kept * mass[H]) + stays;
                 work.mole(c, cutChange / mass[c]);
                 hold(laws, work, c, stays);
                 work.heat += hydrogen * law.heatJoulePerMoleHydrogen();

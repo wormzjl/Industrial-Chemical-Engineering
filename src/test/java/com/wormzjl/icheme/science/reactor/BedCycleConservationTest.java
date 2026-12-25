@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@link BedCycle} closes every component, tag and the energy: over a thousand cycles with a
  * fixed seed, a feed, a hydrogen rate, a quench and an inlet enthalpy that drift, and a table drawn anew every 50 cycles on
  * every bundled catalytic record, each cycle's mass in equals the mass out plus the deposit, the sulfur and nitrogen in equal
- * what leaves in the oil plus the hydrogen sulfide and ammonia made, the metals in equal those out plus the deposit, the gas
+ * what leaves in the oil plus the hydrogen sulfide and ammonia made, the acids in equal those out plus half the water made, the metals in equal those out plus the deposit, the gas
  * hydrogen consumed equals its four terms, and the energy in plus the heat equals the energy out (1e-12 relative).
  */
 class BedCycleConservationTest {
@@ -85,7 +85,7 @@ class BedCycleConservationTest {
             for (int pass = 0; pass < 2; pass++) {
                 for (int r = 0; r < records.size(); r++) {
                     var law = (Reaction.Catalytic) records.get(r).law();
-                    boolean classes = law.family() == Reaction.Catalytic.Family.DESULFURISATION || law.family() == Reaction.Catalytic.Family.DENITROGENATION;
+                    boolean classes = law.family().freesCompound();
                     if (pass == 0 ? !classes : law.family() != Reaction.Catalytic.Family.SATURATION) continue;
                     for (int c = 0; c < 12; c++) {
                         BedTable.set(mask, r, words, c);
@@ -134,6 +134,7 @@ class BedCycleConservationTest {
             set(axis, stream, "hindered_sulfur", c, value(axis, stream, "sulfur", c) * .26 * heavy);
             set(axis, stream, "refractory_sulfur", c, value(axis, stream, "sulfur", c) * .15 * heavy);
             set(axis, stream, "nitrogen", c, kg * .003 * heavy * random.nextDouble());
+            set(axis, stream, "acid", c, kg * .003 * heavy);
             set(axis, stream, "nickel", c, kg * 2e-5 * heavy * heavy);
             set(axis, stream, "vanadium", c, kg * 6e-5 * heavy * heavy);
             set(axis, stream, "asphaltene_nickel", c, value(axis, stream, "nickel", c) * .5);
@@ -182,6 +183,10 @@ class BedCycleConservationTest {
         close(sIn, r.effluent().tag(sulfur) + r.made()[axis.hydrogenSulfide()] * axis.tagMolarMass()[sulfur], sIn, at + ": sulfur");
         double nIn = r.intake().tag(nitrogen) + r.quench().tag(nitrogen);
         close(nIn, r.effluent().tag(nitrogen) + r.made()[axis.ammonia()] * axis.tagMolarMass()[nitrogen], nIn, at + ": nitrogen");
+        // two waters an acid group, each of them the bed's: the intakes here bring none
+        int acid = axis.tag("acid"), water = axis.components().indexOf("Water");
+        double aIn = r.intake().tag(acid) + r.quench().tag(acid);
+        close(aIn, r.effluent().tag(acid) + r.made()[water] / 2 * axis.tagMolarMass()[acid], aIn, at + ": acids");
         double niDeposit = 0, vDeposit = 0;
         for (var zone : r.deposits()) { vDeposit += zone[0] + zone[2]; niDeposit += zone[1] + zone[3]; }
         double niIn = r.intake().tag(nickel), vIn = r.intake().tag(vanadium);
@@ -189,7 +194,9 @@ class BedCycleConservationTest {
         close(vIn, r.effluent().tag(vanadium) + vDeposit, vIn, at + ": vanadium");
         var h = r.hydrogen();
         double hMass = m[axis.hydrogen()];
-        close(-r.made()[axis.hydrogen()], h.consumed(), h.consumed(), at + ": the gas hydrogen made is the hydrogen consumed");
+        // every conversion's take rounds at the last bit of the hydrogen the stream holds, up to 100 takes a cycle
+        double hydrogenIn = r.intake().moles()[axis.hydrogen()] + r.quench().moles()[axis.hydrogen()];
+        assertEquals(h.consumed(), -r.made()[axis.hydrogen()], 1e-12 * h.consumed() + 1e-14 * hydrogenIn, at + ": the gas hydrogen made is the hydrogen consumed");
         close(h.consumed(), h.inProducts() + (h.takenGained() + h.givenRepaid() + h.cracked()) / hMass, h.consumed(), at + ": hydrogen's four terms");
         double eIn = r.intake().enthalpy() + r.quench().enthalpy();
         close(eIn + r.heat(), r.effluent().enthalpy(), Math.abs(eIn) + Math.abs(r.heat()), at + ": energy in + heat = energy out");

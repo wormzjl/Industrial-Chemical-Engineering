@@ -78,6 +78,15 @@ class FixedPlugTest {
         }
     }
 
+    @Test void theAcidPlugIsTheLawChecks() {
+        var c = CASES.getAsJsonObject("acidPlug");
+        var pellet = pellet(c.get("pellet").getAsString());
+        var a = acids(feed(c), array(c.getAsJsonObject("feed").getAsJsonArray("acid")), pellet, op(c), properties(c), fresh(pellet));
+        var out = c.getAsJsonObject("out");
+        near(d(out, "a0"), a.in(), "acids in");
+        near(d(out, "out"), a.out(), "acids out");
+    }
+
     @Test void theBedCutsTwoFormsAreTheLawChecks() {
         var c = CASES.getAsJsonObject("bedCut");
         var f = feed(c);

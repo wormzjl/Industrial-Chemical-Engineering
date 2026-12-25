@@ -77,7 +77,7 @@ public final class HydroResidueUnit {
     /** The purifier: its product's set pressure, over its drop and its feed line's under the separator; the gas that gives the compressor its set flow. */
     public static final double PURIFIER_PRESSURE = 144e5, PURIFIER_FLOW = 982;
     /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on 1,000 h old catalyst, which takes less. */
-    public static final double LOOP_PRESSURE = 160e5, RECYCLE_FLOW = 950, MAKEUP_FLOW = 317, COKED_MAKEUP_FLOW = 289;
+    public static final double LOOP_PRESSURE = 160e5, RECYCLE_FLOW = 950, MAKEUP_FLOW = 317.5, COKED_MAKEUP_FLOW = 289.55;
     /** The two low-pressure drums, the steam flash, the overhead drum, the distillate at the unit's edge. */
     public static final double FLASH_PRESSURE = 6e5, STEAM_FLASH_PRESSURE = 1.6e5, OVERHEAD_TEMPERATURE = 318.15, OVERHEAD_PRESSURE = 1.4e5, DISTILLATE_PRESSURE = 5e5;
     /** The steam the flash strips the fuel oil's hydrogen sulfide with. */
@@ -192,7 +192,7 @@ public final class HydroResidueUnit {
         out.put(PURGE, new HydroUnit.Product(0.027701, 318.196, 1.45e7, 3.22622e-11));
         out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.747842, 317.79, 500000.0, 1.14921e-10));
         out.put(FLASH_GAS, new HydroUnit.Product(0.0125026, 324.798, 600000.0, 2.97029e-11));
-        out.put(FUEL_OIL, new HydroUnit.Product(27.5616, 587.67, 160000.0, 2.76157e-4));
+        out.put(FUEL_OIL, new HydroUnit.Product(27.5616, 587.67, 160000.0, 2.63608e-4));
         out.put(OFF_GAS, new HydroUnit.Product(0.138106, 317.803, 140000.0, 1.03243e-10));
         out.put(OVERHEAD_WATER, new HydroUnit.Product(1.03973, 317.803, 140000.0, 4.45521e-20));
         out.put(DISTILLATE, new HydroUnit.Product(4.09868, 318.057, 500000.0, 2.38862e-5));

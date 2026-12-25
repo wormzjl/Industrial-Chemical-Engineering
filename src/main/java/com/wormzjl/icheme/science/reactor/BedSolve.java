@@ -35,7 +35,7 @@ import java.util.function.Function;
  * <li>a zone with no catalyst item has no bed: its stream passes unchanged;</li>
  * <li>the hydraulics at the inlet's phases (pressure drop over the filled height, liquid saturation, wetting);</li>
  * <li>the march ({@link StiffMarch}) from the zone's top to its bottom over the catalyst's mass, in two halves around the
- * half-way flash, on the zone's one wear ({@link Activity}): the states are each sulfur and nitrogen class's extent {@code u} ({@code -ln} of its share left),
+ * half-way flash, on the zone's one wear ({@link Activity}): the states are each sulfur, nitrogen and acid class's extent {@code u} ({@code -ln} of its share left),
  * marched as {@code ln(1 + u)} (smooth, and a fixed tolerance on it is a relative one on a large extent), each cut's
  * saturation (its share of the capacity held) and each cut's mass cracked over the zone's cut flow (the products crack too); the gas's hydrogen, hydrogen sulfide and ammonia and the temperature's rise follow from them. The rise is
  * the heat over the stream's heat capacity, the slope taken from the last flash: the zone above's for the first half (the
@@ -186,7 +186,7 @@ public final class BedSolve {
 
     // ---------------------------------------------------------------------------------------------------------------------
 
-    /** A sulfur or nitrogen class on a carrier: its record, carrier, amount at the zone's inlet (kg/s), rate row and molecule. */
+    /** A sulfur, nitrogen or acid class on a carrier: its record, carrier, amount at the zone's inlet (kg/s), rate row and molecule. */
     private record Klass(int record, Reaction.Catalytic law, int carrier, double amount, BedKinetics.Row row, double diameter, int product, double atomMass) {
     }
 
@@ -249,13 +249,13 @@ public final class BedSolve {
     private static final class Half {
         double startKelvin, slope, heatAtStart, pascal, liquidDensity, viscosity, gravity, liquidVolume, gasTotal;
         double[] gas, liquid;
-        double hydrogenAtStart, sulfideAtStart, ammoniaAtStart;
+        double hydrogenAtStart, sulfideAtStart, ammoniaAtStart, waterAtStart;
         boolean hasGas;
     }
 
     /** The derived amounts of a march state, all from the zone's inlet: hydrogen consumed and compounds made (mol/s), heat (W), nitrogen removed (kg/s). */
     private static final class Derived {
-        double hydrogen, sulfide, ammonia, heat, nitrogen;
+        double hydrogen, sulfide, ammonia, water, heat, nitrogen;
     }
 
     /** Solves the bed of {@code in} on {@code thermo}; {@code checkpoint} is called in every flash and march step. */
@@ -556,7 +556,7 @@ public final class BedSolve {
         for (int r = 0; r < in.records().size(); r++) {
             if (!(in.records().get(r).law() instanceof Reaction.Catalytic law)) continue;
             switch (law.family()) {
-                case DESULFURISATION, DENITROGENATION -> {
+                case DESULFURISATION, DENITROGENATION, DEOXYGENATION -> {
                     var row = BedKinetics.Row.of(law);
                     int parent = axis.tag(law.consumes().orElseThrow());
                     int product = law.makes().map(axis.components()::indexOf).orElse(-1);
@@ -709,7 +709,7 @@ public final class BedSolve {
                 double newSlope = Double.isFinite(measured) && measured >= 0 ? measured : half.slope;
                 var derived = march.derive(y);
                 half = half(axis, midPhases, thermo, newSlope, derived.heat, thermo.standardDensity(midPhases.liquidMoles()));
-                half.hydrogenAtStart = derived.hydrogen; half.sulfideAtStart = derived.sulfide; half.ammoniaAtStart = derived.ammonia;
+                half.hydrogenAtStart = derived.hydrogen; half.sulfideAtStart = derived.sulfide; half.ammoniaAtStart = derived.ammonia; half.waterAtStart = derived.water;
                 march.on(half);
                 if (probes != null && probes.half() != null) probes.half().accept(probe(in, axis, z, pellet, pores, klasses, march, half, y, liquidMass, done.wetting));
             }
@@ -816,10 +816,10 @@ public final class BedSolve {
     /** The dissolved hydrogen and hydrogen sulfide, mol/m³: the gas's partial pressures over the Henry constants, or with no gas the liquid's amounts over its volume. */
     private static double[] dissolved(BedTable.Axis axis, Half h, Derived d, double kelvin) {
         int H = axis.hydrogen(), S = axis.hydrogenSulfide(), N = axis.ammonia();
-        double dH = -(d.hydrogen - h.hydrogenAtStart), dS = d.sulfide - h.sulfideAtStart, dN = d.ammonia - h.ammoniaAtStart;
+        double dH = -(d.hydrogen - h.hydrogenAtStart), dS = d.sulfide - h.sulfideAtStart, dN = d.ammonia - h.ammoniaAtStart, dW = d.water - h.waterAtStart;
         if (h.hasGas) {
             double gH = Math.max(0, h.gas[H] + dH), gS = S < 0 ? 0 : Math.max(0, h.gas[S] + dS), gN = N < 0 ? 0 : Math.max(0, h.gas[N] + dN);
-            double total = h.gasTotal + (gH - h.gas[H]) + (S < 0 ? 0 : gS - h.gas[S]) + (N < 0 ? 0 : gN - h.gas[N]);
+            double total = h.gasTotal + (gH - h.gas[H]) + (S < 0 ? 0 : gS - h.gas[S]) + (N < 0 ? 0 : gN - h.gas[N]) + dW;
             if (!(total > 0)) return new double[]{0, 0};
             double pH = h.pascal * gH / total, pS = h.pascal * gS / total;
             double hH = Solubility.henry(Solubility.hydrogenLambda(kelvin, h.gravity), h.liquidDensity), hS = Solubility.henry(Solubility.hydrogenSulfideLambda(kelvin), h.liquidDensity);
@@ -952,6 +952,7 @@ public final class BedSolve {
                 d.heat += h * kl.law().heatJoulePerMoleHydrogen();
                 if (kl.product() == axis.hydrogenSulfide()) d.sulfide += atoms;
                 else if (kl.product() == axis.ammonia()) { d.ammonia += atoms; d.nitrogen += kl.amount() * gone; }
+                else d.water += atoms * kl.law().family().products;
             }
             for (int k = 0; k < ns; k++) {
                 var s = saturables.get(k);

@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * engine held at the inlet's temperature ({@link Isothermal}), and the diesel once more adiabatic for its rise.
  */
 class BedSolveAnchorsTest {
-    private static final EngineBedThermo THERMO = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).on(BedSolvePlugTest.AXIS.components(), false));
+    private static final EngineBedThermo THERMO = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).island(BedSolvePlugTest.AXIS.components()));
     /** The bed's axis on the engine's own components and order. */
     private static final BedTable.Axis AXIS = THERMO.axis(CATALOG.tags());
     private static final List<Reaction> CATALYTIC = CATALOG.catalyticReactions();

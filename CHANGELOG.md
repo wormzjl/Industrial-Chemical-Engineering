@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Added
+
+- Hydroprocessing removes naphthenic acids (batch `2026-12-25-acid-removal`; owner 2026-12-25): a trickle-bed reactor turns them to water with hydrogen, so the acid number falls. The rate follows the catalyst's hydrogenation function, its sulfiding, coke and wear. The reaction test world's units take a little more make-up hydrogen.
+
 ### Changed
 
 - The trickle-bed reactor's Overview readings stand in groups by function (Bed temperature, Pressure drop, Flows, Conversion, one a zone), so every label stands beside its box (batch `2026-12-25-reactor-readings`; owner 2026-12-25: "tidy up the GUI").

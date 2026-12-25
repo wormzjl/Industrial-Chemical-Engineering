@@ -59,7 +59,7 @@ class CatalyticRecordTest {
 
     @Test void theBundledCatalyticRecordsCarryTheFixturesConstants() {
         var ids = CATALOG.reactions().stream().filter(r -> r.law() instanceof Catalytic).map(Reaction::id).toList();
-        assertEquals(List.of("asphaltene_conversion", "demetallation_nickel", "demetallation_vanadium", "denitrogenation", "denitrogenation_bound", "desulfurisation_bound", "desulfurisation_easy",
+        assertEquals(List.of("asphaltene_conversion", "demetallation_nickel", "demetallation_vanadium", "denitrogenation", "denitrogenation_bound", "deoxygenation", "desulfurisation_bound", "desulfurisation_easy",
                 "desulfurisation_hindered", "desulfurisation_refractory", "hydrocracking", "saturation"), ids);
         record Sulfur(String id, Optional<String> part, double constant, double direct) {}
         for (var s : List.of(new Sulfur("desulfurisation_easy", Optional.empty(), LUMP_EASY, c("DIRECT", "easy")), new Sulfur("desulfurisation_hindered", Optional.of("hindered_sulfur"), HINDERED, c("DIRECT", "hindered")),
@@ -94,6 +94,17 @@ class CatalyticRecordTest {
             assertEquals(held ? Optional.of(new Catalytic.Bound(N_CAP, List.of("resins", "asphaltenes"))) : Optional.empty(), l.bound(), id);
             if (held) near(BOUND_CARRIER_NM * 1e-9, l.size().diameterMetres(), id); else assertTrue(l.size().ownMolecule(), id);
         }
+        // Acids (batch 2026-12-25-acid-removal): on the hydrogenation function, two waters and three hydrogens a group.
+        var acids = CATALOG.reaction("deoxygenation").orElseThrow();
+        assertEquals("deoxygenation-r1", acids.revision());
+        assertEquals(Set.of(Reaction.Site.CATALYST_BED), acids.sites());
+        var acid = (Catalytic) acids.law();
+        assertEquals(Family.DEOXYGENATION, acid.family()); assertEquals(Optional.of("acid"), acid.consumes()); assertEquals(Optional.of("Water"), acid.makes());
+        assertEquals(2, acid.family().products); assertEquals(3, acid.hydrogenPerUnit()); assertEquals(45000, acid.heatJoulePerMoleHydrogen());
+        near(c("K_ACID") * 1e-3 / Math.pow(MA_CH2 * 1e6, c("ORDER_ACID")), acid.constant(), "acids");
+        assertEquals(MA_T, acid.referenceKelvin()); assertEquals(c("E_ACID"), acid.activationJoulePerMole()); assertEquals(c("ORDER_ACID"), acid.hydrogenOrder());
+        assertEquals(0, acid.directShare()); assertEquals(0, acid.hydrogenSulfideConstant()); assertTrue(acid.size().ownMolecule() && acid.bound().isEmpty() && acid.part().isEmpty());
+        assertEquals("nickel_molybdenum_1994", acid.referenceCatalyst());
         for (var metal : List.of("vanadium", "nickel")) {
             var l = law("demetallation_" + metal);
             assertEquals(Family.DEMETALLATION, l.family()); assertEquals(Optional.of(metal), l.consumes()); assertTrue(l.part().isEmpty() && l.makes().isEmpty());

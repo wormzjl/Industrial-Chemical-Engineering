@@ -31,6 +31,8 @@ const sulfurTerms = {
 const byRoute = { 'law.hydrogen_direct': C.H2_PER_S.direct, 'law.hydrogen_hydrogenation': C.H2_PER_S.hyd };
 // The nitrogen classes: the law check writes K (C_H2 / C_H2 of Ma); the record holds K over Ma's dissolved hydrogen.
 const nitrogenTerms = { 'law.reference_kelvin': C.maReference.T, 'law.activation_joule_per_mole': C.E_N, 'law.hydrogen_order': C.ORDER_N };
+// The acids: as the nitrogen classes, the dissolved hydrogen to the power ORDER_ACID.
+const acidTerms = { 'law.constant': C.K_ACID / Math.pow(C.maReference.cH2, C.ORDER_ACID) * 1e-3 * Math.pow(1e-6, C.ORDER_ACID), 'law.reference_kelvin': C.maReference.T, 'law.activation_joule_per_mole': C.E_ACID, 'law.hydrogen_order': C.ORDER_ACID };
 const metals = { 'law.reference_kelvin': C.T_M, 'law.activation_joule_per_mole': C.E_M, 'law.size.diameter_metres': C.D_FREE * 1e-9 };
 
 // Each record's numbers by their path in the record. Saturation's constant: -ln(1 - share) x LHSV0 per hour at unit space
@@ -48,6 +50,7 @@ const want = {
     'law.constant': C.K_NB / C.maReference.cH2 * nitrogenUnit, ...nitrogenTerms,
     'law.size.diameter_metres': C.boundCarrier_nm * 1e-9, 'law.bound.capacity': C.N_CAP,
   },
+  deoxygenation: { ...acidTerms },
   demetallation_vanadium: { 'law.constant': C.freeVanadium * plain, ...metals },
   demetallation_nickel: { 'law.constant': C.freeVanadium * C.nickelFactor * plain, ...metals },
   asphaltene_conversion: {

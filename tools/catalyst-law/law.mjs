@@ -339,6 +339,33 @@ function hdn(f, cat, o, state) {
   return { n0, out, x: n0 > 0 ? 1 - out / n0 : 0 };
 }
 
+// ---------- acid removal (batch 2026-12-25-acid-removal) ----------
+// A naphthenic acid's group to a methyl and two waters: RCOOH + 3 H2 -> RCH3 + 2 H2O. Decarboxylation (carbon dioxide or monoxide, one hydrogen or none) is
+// left out: the share of it falls as the hydrogen's pressure rises (READ, Chalmers thesis 503400: 38 to 23 % from 40 to 70 bar on stearic acid).
+// First order in a cut's acids, on the hydrogenation function (the acid's first step hydrogenates its carbonyl). FIT on READ: a search result quotes nickel at about
+// twice cobalt on decanoic acid (Brillouet 2014, the paper not read), the pair's own 0.5; calibration 5 checks it on a cobalt point and on a low-metals catalyst.
+// The dissolved hydrogen to the power 0.2 (FIT on READ: no effect from 20 to 50 bar, US 6,063,266, nor from 40 to 70 bar on the time stearic acid takes to go,
+// the thesis's Fig. 17; 0.2 and 0.6 on the hydrogen's share at 5 to 12 bar, US 9,127,215, Tables 8 and 5). The cut's own molecule. Energy and constant: calibration 5.
+// Left out: hydrogen sulfide lifts the constant (READ, US 5,910,242: 1.3 to 1.9 times at 4 % of it), so the law is on the slow side; the acids' own cover of the
+// sites (READ, the thesis: an order under one at 2 to 8 wt% of acid; a crude of acid number 2.5 holds under 1.3 wt%); their water on the sulfide (0.1 mol per kg of oil
+// at the most). Heat 45 kJ per mole of hydrogen (DERIVED: acetic acid to ethane and two waters, gases at 25 C; ethane and water READ in tools/thermo-glenn, the acid RECALLED).
+// cm3/(g s) at 360 C on the reference sites and at Ma's dissolved hydrogen.
+let K_ACID = 0, E_ACID = 65e3; const ORDER_ACID = 0.2;
+const acids = (f, whole) => { const a = cuts.map(c => c.corrosion.acid_number), s = whole / f.w.reduce((x, w, i) => x + w * a[i], 0); return a.map(x => x * s); }; // mg of KOH per g of each cut
+function hda(f, cat, o, state) { // the acid number out over in; f.acid by cut
+  const T = o.T, sg = sgOf(f), rL = rhoT(sg, T), muL = muOf(f, T);
+  const CH2 = o.pH2 / henry(lamH2(T - 273.15, sg), rL), tau = cat.bulk / 1000 * 3600 / (o.lhsv * 999 * sg / rL);
+  const k = K_ACID * Math.exp(-E_ACID / R * (1 / T - 1 / MA.T)) * Math.pow(CH2 / MA_REF.cH2, ORDER_ACID) * cat.sites / REF.sites * cat.fn.hyd * (state ? state.aS : 1);
+  let a0 = 0, out = 0;
+  for (let i = 0; i < N; i++) {
+    if (f.w[i] <= 0 || !(f.acid[i] > 0)) continue;
+    const dm = dMol(cuts[i].M, cuts[i].sg), De = state ? state.De(stokes(T, muL, dm), dm) : Deff(stokes(T, muL, dm), cat, dm, cat.dpore);
+    const a = f.w[i] * f.acid[i];
+    a0 += a; out += a * Math.exp(-k * eta(cat.L * Math.sqrt(k * cat.rhoP / 1000 / De)) * (o.wet ?? 1) * tau);
+  }
+  return { a0, out, x: a0 > 0 ? 1 - out / a0 : 0 };
+}
+
 // ---------- calibration 1: the class constants from Ma's batch constants ----------
 console.log('== calibration 1: sulfur classes from Ma, Sakanishi, Mochida 1994 (READ: 360 C, 2.9 MPa, 0.1 g catalyst per g oil)');
 {
@@ -808,6 +835,45 @@ console.log('\n== calibration 3: the coke level on measured levels (carbon on wa
   console.log(`   the feed term: none ${cokeFeed(0).toFixed(2)}, 1.3 wt% ${cokeFeed(0.013).toFixed(2)}, 3.6 wt% ${cokeFeed(0.036).toFixed(2)}; the medium crude's atmospheric residue (${(mix(fm, fm.asphaltenes) * 100).toFixed(1)} wt% asphaltenes) ${cokeFeed(mix(fm, fm.asphaltenes)).toFixed(2)}, the heavy crude's vacuum residue (${(mix(fh, fh.asphaltenes) * 100).toFixed(1)} wt%) ${cokeFeed(mix(fh, fh.asphaltenes)).toFixed(2)}`);
   console.log(`   the term before it (a ramp on asphaltenes and resins to 30 wt%): none 0.30, the two residues ${ramp(fm).toFixed(2)} and ${ramp(fh).toFixed(2)}; on asphaltenes alone it gives 1.3 wt% ${(0.3 + 0.7 * 0.013 / 0.3).toFixed(2)} and 3.6 wt% ${(0.3 + 0.7 * 0.036 / 0.3).toFixed(2)}, where the measured levels are equal`);
 }
+// ---------- calibration 5: acid removal ----------
+console.log('\n== calibration 5: acid removal (READ: US 6,063,266, Tables 1 to 3: a crude of acid number 2.6 on nickel-molybdenum, 200 Nm3/m3, LHSV 1)');
+{
+  const crude = (a, tan) => { const f = feed(a, 1, 12); f.acid = acids(f, tan); return f; };
+  const ni = pellet({ name: 'the patent\'s NiMo, 11 nm', shape: 'trilobe', dp: 1.3, Vp: 0.613, dpore: 11, macro: 0, MoO3: 0.15, prom: 0.035 });
+  const wide = pellet({ name: 'a residue catalyst', shape: 'trilobe', dp: 1.3, Vp: 0.70, dpore: 22, macro: 0, MoO3: 0.06, prom: 0.015 });
+  const high = pellet({ name: 'high metals', shape: 'trilobe', dp: 1.3, Vp: 0.45, dpore: 9, macro: 0, MoO3: 0.19, prom: 0.045 });
+  const co = pellet({ name: 'cobalt', shape: 'trilobe', dp: 1.3, ...TEXTURE, pair: 'Co' });
+  const at = (tc, P, lhsv) => ({ T: tc + 273.15, P, pH2: 0.9 * P, lhsv });
+  // a catalyst with its coke at `share` of its level: the sites under it and the narrowed pores (no metals: 10 mg/kg over these runs lay under 1 g per 100 g)
+  const coked = (cat, f, o, share) => {
+    const { cEq, cRef } = cokeLevel(cat, mix(f, f.asphaltenes), sgOf(f), o.T, o.pH2), C = share * cEq, meso = cat.Vp * (1 - cat.macro);
+    return { aS: 1 - COVER * Math.min(COVER_CAP, C / cRef), De: (D, dm) => Deff(D, cat, dm, cat.dpore * Math.sqrt(Math.max(1e-6, meso - C / RHOC) / meso)) };
+  };
+  const out = (f, c, o, share = 1) => hda(f, c, o, coked(c, f, o, share)).out;
+  // the energy: US 9,127,215, Table 2 (READ): 14, 48 and 81 % gone at 250, 300 and 350 C on an atmospheric residue catalyst at 5 bar, the constant free
+  const sk = crude('heavy_crude', 2.1), pts = [[250, 0.14], [300, 0.48], [350, 0.81]];
+  let best = [1e9, 0, 0];
+  for (let e = 40e3; e <= 100e3; e += 1e3) for (let a = Math.log(1e-4); a <= Math.log(1e-1); a += 0.02) {
+    E_ACID = e; K_ACID = Math.exp(a);
+    const err = sum(pts.map(([t, x]) => Math.log(Math.log(1 - hda(sk, wide, at(t, 0.5, 1)).x) / Math.log(1 - x)) ** 2)); if (err < best[0]) best = [err, e, K_ACID];
+  }
+  E_ACID = best[1];
+  console.log(` the energy on US 9,127,215's three temperatures: ${(E_ACID / 1000).toFixed(0)} kJ/mol (error of the constant a factor ${Math.exp(Math.sqrt(best[0] / 3)).toFixed(2)})`);
+  const f = crude('medium_crude', 2.6);
+  K_ACID = bis(1e-6, 1e3, k => { K_ACID = k; return out(f, ni, at(230, 2, 1)) < 0.2; });
+  console.log(` the constant on its lined-out point (Table 2, 230 C, 20 bar: 0.2 left from day 10 to day 95), the coke at its level: ${K_ACID.toExponential(3)} cm3/(g s) at 360 C on the reference sites`);
+  { const o = at(230, 2, 1), c = coked(ni, f, o, 1); console.log(`   day 1, its first coke laid (${FAST} of the level): model ${out(f, ni, o, FAST).toFixed(2)}, no coke ${hda(f, ni, o).out.toFixed(2)}; measured 0.1; the lined-out sites ${c.aS.toFixed(2)} of the fresh`); }
+  for (const [P, row] of [[2, [0.15, 0.07, 0.06, 0.15]], [5, [0.15, 0.07, 0.06, 0.39]]]) console.log(`   ${P * 10} bar, 230, 250, 300, 350 C: acid number left, model ${[230, 250, 300, 350].map(t => out(f, ni, at(t, P, 1)).toFixed(2)).join(', ')}; measured ${row.join(', ')} (it never read under 0.06, and rises again at 350 C: not in the law)`);
+  console.log(` checks, nothing fitted on them:`);
+  console.log(`   the pair (an abstract as a search result quotes it, Appl. Catal. A 606 (2020) 117835: cobalt-molybdenum, 2.19 to 0.5 at 250 C, 40 bar, LHSV 3): model ${out(crude('medium_crude', 2.192), co, at(250, 4, 3), FAST).toFixed(2)}`);
+  const kApp = (c, share) => -Math.log(1 - hda(crude('heavy_crude', 3.7), c, at(260, 2.17, 1), coked(c, crude('heavy_crude', 3.7), at(260, 2.17, 1), share)).x);
+  console.log(`   the loading (READ, US 5,910,242, Table 2: a low-metals wide-pore catalyst at 0.30 of a high-metals one, 0.35 with hydrogen sulfide): model ${(kApp(wide, 1) / kApp(high, 1)).toFixed(2)}`);
+  console.log(`   out of its range (US 9,127,215: 5 bar, 25 Nm3/m3 and less), 250, 300, 350 C, no coke: model ${pts.map(([t, m]) => (hda(sk, wide, at(t, 0.5, 1)).x * 100).toFixed(0)).join(', ')} % gone, measured 14, 48, 81: too fast where the hydrogen is that thin`);
+  const D = feed('medium_crude', 5, 7), V = feed('medium_crude', 8, 9); D.acid = acids(D, 0.3); V.acid = acids(V, 0.7);
+  for (const [n, g, o] of [['diesel, 340 C, 60 bar, LHSV 1.5', D, at(340, 6, 1.5)], ['vacuum gas oil, 370 C, 100 bar, LHSV 1', V, at(370, 10, 1)]])
+    console.log(`   a ${n}: acids left ${[['nickel', REF], ['cobalt', co], ['low metals', wide]].map(([m, c]) => `${m} ${(100 * out(g, c, o) / mix(g, g.acid)).toExponential(1)} %`).join(', ')}`);
+}
+
 if (process.env.LAW_STOP === '3') process.exit(0); // a quick run that ends with the coke level's calibration
 
 // ---------- check 3: residue, small-pore active against wide-pore catalyst over a run ----------
@@ -1173,6 +1239,7 @@ if (FIXTURE) {
   const kernelSets = [['stangeland', 0.6, 0, 0.8], ['mohanty', null, 0.7, 0.37], ['stangeland', 1.0, -0.5, 1.0]];
   const trace = [], wearOp = { T: 673.15, P: 15, pH2: 13.5, lhsv: 0.8, h2oil: 500 };
   const wear = life(designs.A, resid, { ...wearOp, trace }, kM0, 380);
+  const acidic = feed('medium_crude', 1, 12), acidOp = { T: 503.15, P: 2, pH2: 1.8, lhsv: 1, h2oil: 200 }; acidic.acid = acids(acidic, 2.6);
   const plugOp = { T: 618.15, P: 6, pH2: 5, lhsv: 1.67, h2oil: 400, mode: 'four' }, satOp = { T: 648.15, P: 9, pH2: 8, lhsv: 1.0, h2oil: 600 };
   const zone = (({ xS, xM, xNi, xV, xA, shares }) => ({ sulfur: xS, metals: xM, nickel: xNi, vanadium: xV, asphaltenes: xA, classShares: shares }))(life(designs.B, resid, wearOp, kM0, 0).rows[0]);
   const holdStart = (() => { let a = 560, b = 760; for (let it = 0; it < 30; it++) { const m = (a + b) / 2; if (life(designs.B, resid, { ...wearOp, T: m }, kM0, 0).rows[0].xS > 0.6) b = m; else a = m; } return (a + b) / 2; })();
@@ -1190,7 +1257,7 @@ if (FIXTURE) {
       COVER, COVER_CAP, DEPOSIT_LOSS, SHELL_FLOOR, D_FREE, D_ASPH, macropore_nm: 100, LIFE_LIMIT, holdStepHours: 100, holdApparentEnergy: 70e3,
       VM, RHOC, COKE_C, COKE_H2, COKE_REF, COKE_F0, COKE_AHALF, COKE_LEVEL, COKE_DH, COKE_FORM, FAST, TAUSLOW, E_M, T_M,
       classConstants360C: KG, lumps: LUMP, K_BOUND, BOUND_CAP, boundCarrier_nm: D_RESID_S, freeVanadium: kM0, nickelFactor: R_NI, enrichment: ENRICH, asphalteneConversion: KA0, E_A,
-      maReference: MA_REF, kernelNitrogen: 0.6, K_NF, K_NB, N_CAP, E_N, ORDER_N,
+      maReference: MA_REF, kernelNitrogen: 0.6, K_NF, K_NB, N_CAP, E_N, ORDER_N, K_ACID, E_ACID, ORDER_ACID,
     },
     cases: {
       pellets: Object.fromEntries(Object.entries(designs).map(([k, d]) => [k, { design: d, out: plain(cats[k]) }])),
@@ -1202,6 +1269,7 @@ if (FIXTURE) {
       saturation: { capacity: cuts.map((c, i) => ({ id: c.id, ...aromatic(i), capacity: satCapacity(i) })), equilibrium: [593.15, 653.15, 693.15].flatMap(T => [2, 6, 15].map(pH2 => ({ T, pH2, share: satEq(T, pH2) }))), plug: { feed: tags(diesel), pellet: 'chelated', op: plugOp, properties: props(diesel, plugOp.T), out: saturation(diesel, cats.chelated, plugOp) }, plugOffReference: { feed: tags(diesel), pellet: 'reference', op: satOp, properties: props(diesel, satOp.T), referenceProperties: props(diesel, SAT.T0), out: saturation(diesel, cats.reference, satOp) } },
       sulfurPlug: { feed: tags(diesel), pellet: 'chelated', op: plugOp, steps: 400, properties: props(diesel, plugOp.T), classes: dieselRows, out: (({ s0, out, x, eta, h2 }) => ({ s0, out, x, eta, h2 }))(hds(diesel, cats.chelated, plugOp)) },
       nitrogenPlug: { diesel: { feed: tags(diesel), pellet: 'chelated', op: plugOp, properties: props(diesel, plugOp.T), out: hdn(diesel, cats.chelated, plugOp) }, residue: { feed: tags(resid), pellet: 'B', op: cutOp, properties: props(resid, cutOp.T), out: hdn(resid, cats.B, cutOp) } },
+      acidPlug: { feed: { ...tags(acidic), acid: acidic.acid }, pellet: 'A', op: acidOp, properties: props(acidic, acidOp.T), out: hda(acidic, cats.A, acidOp) },
       residueZone: { feed: tags(resid), pellet: 'B', op: wearOp, properties: props(resid, wearOp.T), start: zone },
       standingRun: { feed: tags(resid), pellet: 'B', op: wearOp, slices: SLICES, stepHours: 20, properties: props(resid, wearOp.T), cokeReferenceProperties: props(resid, COKE_REF.T), classes: metalClasses(resid), cokeLevel: standing.cEq,
         course: standing.rows.map(r => ({ hours: r.t, sulfur: r.xS, nitrogen: hdn(resid, cats.B, wearOp, r.st).x, metals: r.xM, nickel: r.xNi, vanadium: r.xV, asphaltenes: r.xA, meanSiteActivity: r.st.aS, metalAverage: r.Mavg, metalTop: r.Mtop, cokeAverage: r.Cavg, mouthPoreTop: r.dsTop })) },

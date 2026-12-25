@@ -41,8 +41,11 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      */
     public enum Notice { SOLUBILITY_EXTRAPOLATED, LOW_WETTING, EXCURSION, PRESSURE_DROP_HIGH, DRY_ZONE }
 
-    /** The compounds a bed takes and makes besides the cuts: the hydrogen, its products and the cracking's light ends. */
-    public static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
+    /**
+     * The compounds a bed takes and makes besides the cuts: the hydrogen, its products (water from the oil's acids) and the
+     * cracking's light ends. A bed's model is always one that holds water: a dry list would refuse the first acid's.
+     */
+    public static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane", "Water");
 
     /** The pressure drop, Pa, of the zones under zone {@code zone} (from 0 at the top; -1: every zone). */
     public double dropBelow(int zone) {
@@ -173,8 +176,8 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      * record and carrier ({@code records × words} longs, {@code words} = components / 64 rounded up) where the record acts on
      * the carrier, and {@code values} in the cycle's order:
      * <ol>
-     * <li>each desulfurisation and denitrogenation record (in record order) on each carrier of its bits (rising): its extent
-     * {@code k τ} and the moles of hydrogen one mole of the atom takes;</li>
+     * <li>each desulfurisation, denitrogenation and deoxygenation record (in record order) on each carrier of its bits (rising): its extent
+     * {@code k τ} and the moles of hydrogen one mole of the atom or acid group takes;</li>
      * <li>each saturation record on each carrier of its bits: the target (kg of hydrogen per kg of the cut; the extent is 1);</li>
      * <li>the extents of vanadium's, nickel's and the asphaltenes' records ({@link #metalRecords}), one each for every carrier
      * of its bits (the solve writes one extent over the whole oil);</li>

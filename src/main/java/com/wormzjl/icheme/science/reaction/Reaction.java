@@ -249,12 +249,12 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * <ul>
      * <li>{@code consumes}: the tag the reaction removes (absent for {@link Family#HYDROCRACKING}, which moves a cut's oil);
      * {@code part}: one of its part tags, or absent for what the parts leave. {@code makes}: the compound it frees
-     * (hydrogen sulfide, ammonia), or absent.</li>
+     * (hydrogen sulfide, ammonia, water), or absent; how many molecules of it a unit leaves as is the family's ({@link Family#products}).</li>
      * <li>The rate per kg of catalyst on the reference catalyst's sites ({@code referenceCatalyst}, a design id), first order
      * in what it consumes: {@code constant exp(-activation/R (1/T - 1/referenceKelvin)) C_H2^hydrogenOrder /
      * (1 + K_H2S C_H2S (hydrogenReferenceConcentration / C_H2)^ratioPower)^2}, the concentrations dissolved, mol/m³;
      * {@code K_H2S = hydrogenSulfideConstant exp(hydrogenSulfideHeat/R (1/T - 1/hydrogenSulfideReferenceKelvin))}, m³/mol,
-     * none where it is 0. The constant's unit: m³/(kg s) (m³/mol)^hydrogenOrder for the sulfur, nitrogen, metal and
+     * none where it is 0. The constant's unit: m³/(kg s) (m³/mol)^hydrogenOrder for the sulfur, nitrogen, acid, metal and
      * asphaltene families; 1/s at unit space velocity on the reference bed for {@link Family#SATURATION}, relative to the
      * dissolved hydrogen at {@link Saturation#referenceHydrogenPascal}; kg of oil per kg of catalyst per second for the
      * reference cut of {@link Family#HYDROCRACKING}. {@code nitrogenConstant}: the acid function's {@code 1 / (1 + K N)}, per
@@ -262,7 +262,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * <li>{@code directShare}: the direct route's share of the rate on the reference catalyst (the rest by hydrogenation).
      * {@code size}: the reacting molecule, the cut's own or a fixed diameter.</li>
      * <li>Hydrogen: {@code hydrogenPerUnit} mol per mol of what is consumed, or by route {@code hydrogenDirect} and
-     * {@code hydrogenHydrogenation} weighted by the routes' rates; one mole of it goes into {@code makes}, the rest into
+     * {@code hydrogenHydrogenation} weighted by the routes' rates; what {@code makes} keeps goes into it, the rest into
      * {@code hydrogen_taken}. {@code heatJoulePerMoleHydrogen}: released per mole of hydrogen taken.</li>
      * <li>{@code bound} ({@link Family#DESULFURISATION} with no part, or {@link Family#DENITROGENATION}): the sulfur or nitrogen its
      * holders hold, up to a capacity.
@@ -278,7 +278,27 @@ public record Reaction(String id, String revision, String source, List<Use> uses
                             double heatJoulePerMoleHydrogen, String referenceCatalyst,
                             Optional<Bound> bound, Optional<String> becomes, List<String> carried, Optional<Saturation> saturation, Optional<Kernel> kernel) implements Law {
         /** What a catalytic record does. Saved by name nowhere yet; JSON its name in lower case. */
-        public enum Family { DESULFURISATION, DENITROGENATION, DEMETALLATION, ASPHALTENE_CONVERSION, SATURATION, HYDROCRACKING }
+        public enum Family {
+            /** A sulfur atom leaves as one hydrogen sulfide. */
+            DESULFURISATION(1),
+            /** A nitrogen atom leaves as one ammonia. */
+            DENITROGENATION(1),
+            DEMETALLATION(0), ASPHALTENE_CONVERSION(0), SATURATION(0), HYDROCRACKING(0),
+            /** An acid group leaves its two oxygens as two waters: RCOOH + 3 H2 → RCH3 + 2 H2O. */
+            DEOXYGENATION(2);
+
+            /** The molecules of the compound made that one unit of the consumed tag (an atom, an acid group) leaves as; 0 for a family that frees no compound. */
+            public final int products;
+
+            Family(int products) {
+                this.products = products;
+            }
+
+            /** Whether the family takes an atom or a group out of the oil as a compound: its classes march and cycle alike. */
+            public boolean freesCompound() {
+                return products > 0;
+            }
+        }
 
         /** The reacting molecule: the cut's own ({@code ownMolecule}) or a fixed diameter in metres. */
         public record Size(boolean ownMolecule, double diameterMetres) {

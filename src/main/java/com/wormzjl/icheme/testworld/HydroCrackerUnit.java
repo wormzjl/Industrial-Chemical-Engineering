@@ -102,7 +102,7 @@ public final class HydroCrackerUnit {
     /** D-503, which the bleed to the treating loop holds; the wash water ahead of its cooler. */
     public static final double CRACKER_SEPARATOR_PRESSURE = 142e5, WASH_PRESSURE_2 = 143.5e5, WASH_FLOW_2 = 60;
     /** The cracking loop: the compressor's discharge and set flow, the make-up on fresh and on aged catalyst; the water's and the make-up's temperature. */
-    public static final double CRACKER_LOOP_PRESSURE = 152e5, RECYCLE_FLOW_2 = 1550, MAKEUP_FLOW = 333, COKED_MAKEUP_FLOW = 281, SUPPLY_TEMPERATURE = 313.15;
+    public static final double CRACKER_LOOP_PRESSURE = 152e5, RECYCLE_FLOW_2 = 1550, MAKEUP_FLOW = 333.61, COKED_MAKEUP_FLOW = 281.6, SUPPLY_TEMPERATURE = 313.15;
     /** The low-pressure drum; the column's feed out of the product exchanger and out of the heater. */
     public static final double FLASH_PRESSURE = 8e5, PRODUCT_PREHEAT = 473.15, COLUMN_INLET = 623.15;
     /** The column: its trays, its feed's from the top, its top's pressure, a tray's drop; its condenser, organic reflux ratio, side draws and stripping steam under the last tray. */

@@ -72,7 +72,7 @@ class BedMemoryTest {
         int classes = 0, saturations = 0, cracking = 0;
         for (var r : records) {
             var family = ((Reaction.Catalytic) r.law()).family();
-            if (family == Reaction.Catalytic.Family.DESULFURISATION || family == Reaction.Catalytic.Family.DENITROGENATION) classes++;
+            if (family.freesCompound()) classes++;
             else if (family == Reaction.Catalytic.Family.SATURATION) saturations++;
             else if (family == Reaction.Catalytic.Family.HYDROCRACKING) cracking++;
         }
