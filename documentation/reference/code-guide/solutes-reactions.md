@@ -51,6 +51,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | [`PhaseSplit`](../../../src/main/java/com/wormzjl/icheme/science/solute/PhaseSplit.java) | A vessel's tags into its phase outlets by the tag's class (a sheet's drum and kettle) | 98 |
 | [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java), [`SpeciationPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SpeciationPlan.java) | The ionisation of volatile acids and bases on one holdup's free water and its pH (`solve`, `acidSidePh` in its closed form and, with a bicarbonate alkalinity, its seven-argument form; `netStrongAcid`, `baseIons`, `carbonicK1`, `carbonicK2`, `ALKALINITY_PER_HARDNESS`); a model's acids, bases, ions and caustic | 216, 65 |
 | [`AmineLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/AmineLaw.java) | The equilibrium of carbon dioxide and hydrogen sulfide with an aqueous amine: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the two fugacities); `Amine` (a parameter set with its `revision`: `MEA`, `DEA`, `MDEA`), `Constant`, `Interaction`, `Species`. No caller yet | 361 |
+| [`SourWaterLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/SourWaterLaw.java) | The equilibrium of ammonia, hydrogen sulfide and carbon dioxide in water with a strong anion and a strong cation: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the three fugacities); `Constant`, `Species`. No caller yet | 256 |
 | [`SolidPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SolidPlan.java), [`SaltPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SaltPlan.java), [`AccountPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/AccountPlan.java) | A model's tags that become solids, its salt records with their two gases, its `account` records with their compounds | 47, 73, 47 |
 | [`CrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/CrackingPlan.java), [`LightCrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/LightCrackingPlan.java) | The cracking table mapped on a model's list (`ready`, `apply`, `spent`, `due`); the light compounds' kinetic steps (`light`) | 232, 118 |
 | [`Desalting`](../../../src/main/java/com/wormzjl/icheme/science/solute/Desalting.java) | The salt law at entry: `removal`, `meeting`, `land` (a removal's landing on a table's oil carriers: the sheet's desalter and the desalter unit's cycle call it); `WASH_SCALE`, `HYDROLYSABLE` | 107 |
@@ -204,6 +205,14 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   mol/kg) the interaction sum takes the molalities times cap over total, so that the fugacities still rise with loading
   (MDEA's published set alone turns at 56 wt%); `outsideRange` is set there too. The reference, without the cap, is
   `tools/amine-absorption/dm-law.mjs`.
+- **The sour water equilibrium** (`SourWaterLaw`; the constants of Edwards, Maurer, Newman and Prausnitz 1978, Tables 1 and
+  3 and equation 20; mol per kg of water, Pa, K). Ammonia, hydrogen sulfide and carbon dioxide with their seven ions
+  (carbamate included); molecules ideal, ions `log10 g = z² log10 Speciation.gamma(0, I)`, the game's one activity form. The solve is `AmineLaw`'s; its charge balance is counted from
+  each total's main form, so that a strong ion equal to a total cancels exactly. A strong anion (chloride) and a strong
+  cation (sodium) enter the charge balance and the ionic strength alone. Data 273.15 to 423.15 K; outside, the correlations
+  extrapolate (`State.outsideRange`). On Edwards' points with ammonia and hydrogen sulfide the partial pressures are 0.55
+  to 0.93 of the measured; carbon dioxide's is 2.0 to 2.3 times high. `tools/amine-absorption/sour-water-law.mjs` (form
+  `bromley`) is its reference.
 - **The acid side's pH** (`Speciation.acidSidePh`, the readings' and the walls' one pH). The netting: the caustic takes
   the acid first, then the base up to the rest (`baseIons`: `b = min(B, max(0, A − C))`); `netStrongAcid` is
   `max(0, A − C − b)`. Without alkalinity the closed form `h = (c + sqrt(c² + 4 Kw))/2`, `c = (A − C − b)/W`. With
@@ -317,6 +326,7 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 | The water's tags, the conversion rule's contents, the hard-water pH | `StockContentsTest`, `ConversionRuleTest`, `ConvertersTest`, `WaterIntakeOutfallTest`, `SpeciationTest`, `CorrosionStandardTest`, `MaterialReactionTest`, `ReactionsTest` (`hardness_in_water`), `TagTransportTest` |
 | Speciation, accounts, salts | `SpeciationTest`, `SoluteExchangeTest`, `AccountExchangeTest`, `SaltEquilibriumTest`, `SaltExchangeTest` |
 | The amine equilibrium | `AmineLawTest` (72 states of the reference script, balances, order, smoothness, edges, bits) |
+| The sour water equilibrium | `SourWaterLawTest` (20 states of the reference script, balances, order, smoothness, edges, bits) |
 | Sites and plans | `ReactionsTest`, `CertifiedReactionsTest`, `ReactionHeatTest`, `SurfaceCokingTest`, `HeatSideCokingTest` |
 | Cracking | `CrackingTest`, `CrackingPlugTest`, `LightCrackingTest`, `CrackingExchangeTest`, `PassageCrackingTest`, `PassageCrackingSitesTest`, `CrackingEngineTest`, `LightCrackingEngineTest` |
 | The salt at entry, the desalter | `DesaltingTest`, `SaltEntryTest`, `SaltEntryEngineTest`, `DesalterFieldTest`, `DesalterFieldWorldTest`, `DesalterReservoirTest`, `DesalterStatusTest`, `DesalterDrawTest` |

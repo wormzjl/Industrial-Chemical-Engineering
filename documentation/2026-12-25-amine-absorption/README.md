@@ -88,6 +88,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   thread's, on the merged tree.
 - 2026-12-25: C2 and C4 reviewed by reading (`AMINE_COLUMN_MODEL_REVIEW.md`): no PR78 result can move; the model is right; the seed never
   flashes the feed and takes a light gas into its bubble points; the tests stood on the overlay records. Fixes with the column thread.
+  and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
+- 2026-12-25: J2: the sour water law as the pure class `science/solute/SourWaterLaw` with `SourWaterLawTest`, no caller yet;
+  the script prints one state in full digits (`point`) and takes strong ions. The ions' activity is
+  `Speciation.gamma` at B = 0 in both. Compiled and tested (10 tests; the 20 selected classes pass).
 
 ## Open items
 
