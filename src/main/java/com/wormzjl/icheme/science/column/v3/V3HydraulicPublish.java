@@ -232,12 +232,9 @@ final class V3HydraulicPublish {
      * Adds one operator-facing warning to the published audit without touching a single acceptance check.
      *
      * <p>This is the same advisory channel the below-dew-point tray warning uses, so a flooded or
-     * hydraulically unresolved column publishes as "Success with warning" and never as a typed failure. In a full
-     * audit a package's own lines make room for it on a column with foaming; any other column's audit stays as it is.</p>
+     * hydraulically unresolved column publishes as "Success with warning" and never as a typed failure.</p>
      */
     private static HydraulicPublication advisory(HydraulicPublication publication, String warning) {
-        if (publication.pass().prepared().problem().input().foaming() == null
-                && publication.audit().advisoryEvidence().size() >= V3AcceptanceAudit.MAXIMUM_EVIDENCE) return publication;
         return new HydraulicPublication(publication.pass(), publication.audit().withNotice("Warning: " + warning),
                 publication.solvePath(), publication.solverEvents(), publication.summary());
     }

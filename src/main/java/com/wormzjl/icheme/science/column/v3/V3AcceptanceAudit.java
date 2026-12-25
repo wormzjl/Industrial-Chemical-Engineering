@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -25,19 +26,25 @@ public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidenc
         }
     }
 
-    /**
-     * This audit with one more notice, cut at its bounded length. Where the evidence is full the last line that is no warning
-     * gives way (a package's own lines alone can nearly fill it), and only among warnings alone the last one does.
-     */
+    /** This audit with one more line, by the rule of {@link #with}. */
     V3AcceptanceAudit withNotice(String notice) {
-        List<String> evidence = new java.util.ArrayList<>(advisoryEvidence);
-        if (evidence.size() == MAXIMUM_EVIDENCE) {
-            int line = evidence.size() - 1;
-            while (line > 0 && evidence.get(line).startsWith(WARNING)) line--;
-            evidence.remove(evidence.get(line).startsWith(WARNING) ? evidence.size() - 1 : line);
+        return new V3AcceptanceAudit(checks, with(advisoryEvidence, notice));
+    }
+
+    /**
+     * Evidence with one more line, cut at its bounded length. Full evidence takes no plain line. For a warning its last plain
+     * line gives way (a package's own lines alone can nearly fill it), and only where all are warnings the last of them does.
+     */
+    static List<String> with(List<String> evidence, String line) {
+        List<String> lines = new ArrayList<>(evidence);
+        if (lines.size() >= MAXIMUM_EVIDENCE) {
+            if (!line.startsWith(WARNING)) return evidence;
+            int plain = lines.size() - 1;
+            while (plain >= 0 && lines.get(plain).startsWith(WARNING)) plain--;
+            lines.remove(plain < 0 ? lines.size() - 1 : plain);
         }
-        evidence.add(notice.length() <= MAXIMUM_LENGTH ? notice : notice.substring(0, MAXIMUM_LENGTH));
-        return new V3AcceptanceAudit(checks, evidence);
+        lines.add(line.length() <= MAXIMUM_LENGTH ? line : line.substring(0, MAXIMUM_LENGTH));
+        return List.copyOf(lines);
     }
 
     public boolean accepted() {
