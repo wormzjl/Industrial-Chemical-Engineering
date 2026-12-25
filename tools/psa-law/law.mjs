@@ -388,24 +388,73 @@ function cycle(bed, set, feed, carry, dtMax, probe) {
   };
 }
 
-/** Cycles from `bed`'s state until the product and the tail repeat within `close`, at most `most`. */
+/**
+ * The steady cycle: cycles from `bed`'s state until the cycle repeats, at most `most`.
+ * - It repeats when, against the cycle before or the one before that (some set-ups settle on two cycles that alternate), the product and the
+ *   tail are within `close` of the feed, the bed's temperature profile within `kelvin` (rms over the cells), and the mean of the last two
+ *   cycles leaves no more than `close` of the feed in the bed. The result is the mean of the last two cycles.
+ * - A small bed drifts in temperature over hundreds of cycles (its solid holds far more heat than a cycle's gas carries). Every `block`
+ *   cycles the drift of the temperature profile over the last two blocks is compared; where it shrinks by a steady ratio the bed jumps along
+ *   it to where the ratio says it ends (temperatures and loadings; the gas keeps its pressure and shares), at most `cap` blocks' worth.
+ * Returns { r, cycles, jumps, settled }.
+ */
+const STEADY = { close: 1e-5, kelvin: 2e-4, block: 10, cap: 40, most: 1500 };
 function steady(bed, set, feed, o = {}) {
-  const dt = o.dt ?? 1, most = o.most ?? 400, close = o.close ?? 2e-4;
-  let carry = {}, last = null, r = null, k = 0;
-  const trace = [];
-  for (; k < most; k++) {
+  const dt = o.dt ?? stepOf(set.adsorption), most = o.most ?? STEADY.most, close = o.close ?? STEADY.close, kelvin = o.kelvin ?? STEADY.kelvin, K = o.block ?? STEADY.block, cap = o.cap ?? STEADY.cap;
+  const n = bed.n, C = bed.C;
+  const T0 = new Float64Array(n), T1 = new Float64Array(n), q1 = new Float64Array(n * C), lastT = new Float64Array(n), beforeT = new Float64Array(n);
+  let carry = {}, last = null, before = null, r = null, k = 0, jumps = 0, blocks = 0, settled = false;
+  const apart = (a, b, f) => { let d = 0; for (let i = 0; i < C; i++) d = Math.max(d, Math.abs(a.product[i] - b.product[i]) / f, Math.abs(a.tail[i] - b.tail[i]) / f); return d; };
+  const rms = from => { let x = 0; for (let j = 0; j < n; j++) x += (bed.T[j] - from[j]) * (bed.T[j] - from[j]); return Math.sqrt(x / n); };
+  while (k < most) {
     r = cycle(bed, set, feed, carry, dt);
     carry = { eq: r.eq, from: r.from };
-    trace.push(r);
-    if (last) {
-      let d = 0;
+    k++;
+    if (before) {
       const f = sum(r.fed) || 1;
-      for (let i = 0; i < bed.C; i++) d = Math.max(d, Math.abs(r.product[i] - last.product[i]) / f, Math.abs(r.tail[i] - last.tail[i]) / f, Math.abs(r.fed[i] - r.product[i] - r.tail[i]) / f * (o.balance ?? 1));
-      if (d < close && k > 3) { k++; break; }
+      let left = 0;
+      for (let i = 0; i < C; i++) left = Math.max(left, Math.abs(.5 * (r.fed[i] + last.fed[i]) - .5 * (r.product[i] + last.product[i]) - .5 * (r.tail[i] + last.tail[i])) / f);
+      const one = apart(r, last, f) < close && rms(lastT) < kelvin, two = apart(r, before, f) < close && rms(beforeT) < kelvin;
+      if ((one || two) && left < close && k > 3) { settled = true; break; }
     }
+    beforeT.set(lastT);
+    lastT.set(bed.T);
+    before = last;
     last = r;
+    if (k % K) continue;
+    blocks++;
+    if (blocks >= 3) {
+      // the moves of the temperature profile over the last two blocks: d0 = T1 - T0, d1 = T - T1
+      let n0 = 0, n1 = 0, dot = 0;
+      for (let j = 0; j < n; j++) { const a = T1[j] - T0[j], b = bed.T[j] - T1[j]; n0 += a * a; n1 += b * b; dot += a * b; }
+      const ratio = dot / n0, cos = dot / Math.sqrt(n0 * n1);
+      if (cos > .9 && ratio > .5 && ratio < 1) {
+        const factor = Math.min(ratio / (1 - ratio), cap);
+        for (let j = 0; j < n; j++) {
+          const Tn = bed.T[j] + factor * (bed.T[j] - T1[j]), scale = bed.T[j] / Tn;
+          for (let i = 0; i < C; i++) {
+            const x = j * C + i;
+            bed.q[x] = Math.max(0, bed.q[x] + factor * (bed.q[x] - q1[x]));
+            bed.g[x] *= scale;
+          }
+          bed.T[j] = Tn;
+        }
+        jumps++;
+        blocks = 0;
+        lastT.set(bed.T);
+        beforeT.set(bed.T);
+        before = null;
+        continue;
+      }
+    }
+    T0.set(T1);
+    T1.set(bed.T);
+    q1.set(bed.q);
   }
-  return { r, cycles: k, trace };
+  // the mean of the last two cycles (the same cycle twice where it repeats every cycle)
+  const other = settled ? last : (last && last !== r ? last : r), mean = {};
+  for (const [key, v] of Object.entries(r)) mean[key] = Array.isArray(v) ? v.map((x, i) => .5 * (x + other[key][i])) : typeof v === 'number' ? .5 * (v + other[key]) : v;
+  return { r: mean, cycles: k, jumps, settled };
 }
 
 // ---------------- readings ----------------
@@ -435,7 +484,7 @@ const fix = (x, d = 3) => Number.isFinite(x) ? x.toFixed(d) : String(x);
 function show(title, bed, set, feed, s, light) {
   const m = readings(bed, set, feed, s.r, light), r = s.r;
   const worst = Math.max(...m.closure.map(Math.abs)) / m.feed;
-  console.log(`${title}: ${light} ${pct(m.purity, 4)} pure, ${pct(m.recovery)} recovered; cycle ${fix(r.Tc, 0)} s, ${s.cycles} cycles, ` +
+  console.log(`${title}: ${light} ${pct(m.purity, 4)} pure, ${pct(m.recovery)} recovered; cycle ${fix(r.Tc, 0)} s, ${s.cycles} cycles${s.jumps ? ' with ' + s.jumps + ' jumps' : ''}${s.settled ? '' : ', NOT SETTLED'}, ` +
     `product ${fix(m.product / m.feed, 3)} of feed, T product ${fix(r.productKelvin, 1)} K, tail ${fix(r.tailKelvin, 1)} K, bed ${fix(r.bedKelvin, 1)} K; ` +
     `${fix(m.volumes, 2)} bed volumes a step, speed ${fix(m.speed, 3)} m/s (lifts at ${fix(m.lift, 2)}), drop ${fix(m.drop / 1e5, 3)} bar; purge ${fix(r.purged / (r.wanted || 1), 2)} of asked; ` +
     `eq ${r.reached.map(p => fix(p / 1e5, 2)).join('/') || '-'} bar; left over a cycle ${worst.toExponential(1)} of feed; in the product, ppm: ` +
@@ -527,7 +576,7 @@ for (const [name, c] of Object.entries(CASES)) {
   if (c.measured) console.log(`   reference: ${c.measured}`);
   const t0 = performance.now();
   const { bed, feed } = make(c);
-  const s = steady(bed, c.set, feed, { dt: c.dt ?? 1, most: c.most });
+  const s = steady(bed, c.set, feed, { dt: c.dt ?? 1 });
   const ms = performance.now() - t0;
   show('   base', bed, c.set, feed, s, c.light);
   console.log(`   ${fix(ms / s.cycles, 1)} ms a cycle, ${Math.round(bed.steps / s.cycles)} steps a cycle, state ${bed.n * (2 * bed.C + 1) + 1} doubles`);
@@ -536,11 +585,11 @@ for (const [name, c] of Object.entries(CASES)) {
   for (const [key, values] of Object.entries(c.sweeps ?? {})) {
     for (const v of values) {
       const set = { ...c.set }, cc = { ...c, set };
-      if (key === 'cells') { const m = make(c, v); show(`   cells ${v}`, m.bed, set, m.feed, steady(m.bed, set, m.feed, { dt: c.dt ?? 1, most: c.most }), c.light); continue; }
+      if (key === 'cells') { const m = make(c, v); show(`   cells ${v}`, m.bed, set, m.feed, steady(m.bed, set, m.feed, { dt: c.dt ?? 1 }), c.light); continue; }
       // beds: [count, equalizations, purge gas after which equalization (optional)], at the same feed per bed on feed
       if (key === 'beds') { set.beds = v[0]; set.equalizations = v[1]; if (v[2]) set.provideAfter = v[2]; cc.feed = { ...c.feed, flow: c.feed.flow * adsorbing(v[0]) / adsorbing(c.set.beds) }; } else if (key === 'flow') cc.feed = { ...c.feed, flow: v }; else set[key] = v;
       const m = make(cc);
-      show(`   ${key} ${Array.isArray(v) ? v.join('/') : v}`, m.bed, set, m.feed, steady(m.bed, set, m.feed, { dt: c.dt ?? 1, most: c.most }), c.light);
+      show(`   ${key} ${Array.isArray(v) ? v.join('/') : v}`, m.bed, set, m.feed, steady(m.bed, set, m.feed, { dt: c.dt ?? 1 }), c.light);
     }
   }
   if (c.start) {
@@ -632,7 +681,7 @@ function fixture(file) {
   };
   const out = {
     note: 'Written by node tools/psa-law/law.mjs --fixture; never edited by hand. Format: tools/psa-law/README.md, "The fixture". A null number is NaN (no gas left by that end).',
-    constants: { gas: R, atmosphere: ATM, gravity: G, courant: CFL, startPascal: START_PASCAL, close: 2e-4, mostCycles: 400, largestStep: 1, stepsInAdsorption: 120 }, chart: {}, cases: {}, units: {},
+    constants: { gas: R, atmosphere: ATM, gravity: G, courant: CFL, startPascal: START_PASCAL, steady: STEADY, largestStep: 1, stepsInAdsorption: 120 }, chart: {}, cases: {}, units: {},
   };
   for (let beds = 2; beds <= 12; beds++) out.chart[beds] = { adsorbing: adsorbing(beds), mostEqualizations: mostEqualizations(beds) };
   for (const [name, f] of Object.entries(F.cases)) {
@@ -652,11 +701,11 @@ function fixture(file) {
     }
     // the steady cycle
     m = make(c);
-    const s = steady(m.bed, c.set, m.feed, { dt, most: c.most });
-    entry.steady = { cycles: s.cycles, result: plain(s.r), readings: plain(readings(m.bed, c.set, m.feed, s.r, c.light)) };
+    const s = steady(m.bed, c.set, m.feed, { dt });
+    entry.steady = { cycles: s.cycles, jumps: s.jumps, settled: s.settled, result: plain(s.r), readings: plain(readings(m.bed, c.set, m.feed, s.r, c.light)) };
     out.cases[name] = entry;
     const rd = entry.steady.readings;
-    console.log(`${name}: ${c.light} ${pct(rd.purity, 4)} at ${pct(rd.recovery)}, ${s.cycles} cycles${f.steps ? ', ' + entry.steps.groups.length + ' step groups' : ''}`);
+    console.log(`${name}: ${c.light} ${pct(rd.purity, 4)} at ${pct(rd.recovery)}, ${s.cycles} cycles, ${s.jumps} jumps${s.settled ? '' : ', NOT SETTLED'}${f.steps ? ', ' + entry.steps.groups.length + ' step groups' : ''}`);
   }
   for (const [name, u] of Object.entries(F.units)) {
     const c = built(u, u.sequencer), engineSeconds = u.engineSeconds ?? 20, comps = Object.keys(c.feed.shares), scenario = [];
