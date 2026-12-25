@@ -133,6 +133,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the three bound hydrogen sulfide compounds weigh their parts' sum. They were 1.2e-7 kg/mol heavier, because
   the script held its own rounded mass of the gas (0.034081 for 0.03408088); it now reads the gas's record. Their standard
   densities follow, so their molar volumes are unchanged. The records keep their first revision: they are not on `main`.
+- 2026-12-25: C6a built: a running column in amine service. The network's rich solvent goes onto the column's apparent axis
+  and its products back; an idle condenser closes on the bottoms; a reboiler that cannot boil the solvent heats it as it
+  passes. A loop at 6 MW and 40 °C has its first accepted solve after 68 s and is steady after 9 minutes. Left: the saved table (state
+  format 59). As built: the plan's section 10.
 
 ## Open items
 

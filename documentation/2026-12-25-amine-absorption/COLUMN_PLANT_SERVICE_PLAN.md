@@ -55,8 +55,8 @@ amine it is comes from the feed, so a change of solvent needs no rebuild. When t
 
 - **Amine service, no amine or no water**: the solve is refused with "The column is set to amine solvent; its feed holds no
   amine", through `ColumnSolve.Failed` to FIRST SOLVE or SOLVE REFUSED. A table in force stays and the feed passes.
-- **Amine service, a second amine** above 1e-3 of the first: refused, naming both (`V3Chemistry.requireAxis`, 41, refuses it
-  anyway). Below that share it follows the first amine's row.
+- **Amine service, a second amine** above 1e-3 of the first: refused, naming both. **Limit: a column runs no blended
+  solvent.** Below that share it follows the first amine's row.
 - **Hydrocarbon service, amine above 1e-3 of the feed**: an advisory, "The feed holds amine solvent; a column in
   hydrocarbon service releases no bound gas". Results do not move.
 
@@ -234,7 +234,37 @@ solvent and acid gas. The rig's islands do not grow their compound lists, so its
 **What could move an existing result.** a1, a2: only a changed shared line, which the bit-equal tests catch. a3: the heated
 pass is behind the service. Warnings: text only. b1: an absent field is hydrocarbon. C6b starts after C6a is reviewed.
 
-## 10. Questions for you
+## 10. C6a as built (2026-12-25)
+
+- `SolventService` (mapping, refusals), `SolventFeed` (the feed's temperature, its oil, the table's bound shares, the
+  prices), `SplitTable.Solvent` (the table's chemistry part). `BoundGasStandIn` holds the split rule until the shared `BoundGas` is merged.
+- **The boiling enthalpy** is the network's, of the feed as a liquid at the boiling point V3 finds in the sump
+  (`V3SumpBoiling`). A refusal carries it as an *unboiled* table: one product, the bottoms, at rows of 1.
+- **An idle column** has no condenser duty to trip on. It passes where feed and reboiler fall short of the boiling enthalpy.
+- **A refused state is asked again** once a cycle reaches the boiling point, though the feed stands inside the refusal's bands.
+- **The chloride** has a band of its own, 0.005 mol per mol of amine (0.0025 in lean loading).
+- **Set points are per mole of the network's feed**, its gas bound (1,313 mol/s for 1,379 apparent). C6b's Start must
+  convert the design's.
+- **The cold loop** (30 kg/s, 6 MW, 40 °C, a 600 m² exchanger; ticks of play, 20 a second):
+
+| Tick | Feed | What happens |
+|---|---|---|
+| 105 | 40.0 °C (design) | Refused: 6.34 MW needed. From tick 340 the solvent passes, heated to 90 °C |
+| 1,368 | 45.0 °C | First accepted solve: bottoms 98.8 °C, no condenser duty |
+| 1,968 to 7,540 | 58 to 104 °C | One solve every 600 ticks. Between them the feed outruns the table and the column passes again |
+| 7,740 | 105 °C | No pass from here on: lean loading 0.229 |
+| 10,740 on | 110.5 °C | Steady: lean loading 0.207, bottoms 123.6 °C, condenser 1.37 MW, no further solve |
+
+- **Q5 measured.** Near idle the solved condenser duty is small (9 kW at 58 °C), so half of it is a very tight trip. With the
+  departure measured against the reboiler duty (option B, one run, not kept) no pass follows the first strip at tick 1,740,
+  the loop is steady some 2,400 ticks (2 minutes) sooner, and it takes 14 solves instead of 18. Same end state.
+- **At rest** the feed's and the gas's lines rest over 178 and 195 of 200 cycles, the lean line over 104, short of the 160
+  asked. Its free carbon dioxide is 2e-5 of the stream, above the engine's trace floor of 1e-6
+  (`PassiveStepSolver.TRACE_SHARE`), and drifts by its thousandth in about 25 cycles; 13 cycles then pass until it rests.
+- **Ethanol (not changed).** An air condenser over `ColumnWaterTest`'s rectifier is sized without the overhead's water:
+  56.5 m² of tube against 70.3, a duty of 1.39 MW against 1.73. The reflux pump's density is 743 kg/m³ against 759.
+
+## 11. Questions for you
 
 | # | Question | Options | My pick |
 |---|---|---|---|

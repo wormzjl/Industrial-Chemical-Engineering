@@ -158,6 +158,19 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   job's `fallbacks` follow (the half-way step, the set points, the table's own), then the rest of `descend`'s ladder. A solve that comes back to the table's own
   duties is not asked again until the state taken leaves its bands (`Run.settled`). So a
   short cooler settles its table in a few solves, its draw trays hotter and the condenser larger.
+- **Amine service** (a design that names a `V3Chemistry`; no saved fact yet). `SolventService` maps the network's bound
+  compounds onto the column's apparent axis (water, the amine, all of each acid gas) and refuses a feed without amine or
+  water, or with two amines. `SolventFeed` reads the feed: its temperature is where the network's enthalpy of the column's
+  own flashed phases is the enthalpy taken, so a flashing feed pays for the gas it releases; its liquid oil goes round the
+  trays to the bottoms. The solve runs at total reflux. `SplitTable.Solvent` holds each product's bound shares
+  (`BoundGasStandIn`, until the shared `BoundGas` is merged), and `split` takes apart, splits and binds again. Three rules differ in the cycle:
+  - an idle condenser (`idle`) has no duty; the bottoms' energy closes the balance, and the column passes where the
+    reboiler does not boil its feed (`boils`);
+  - a passing cycle takes the reboiler's duty into the bottoms, up to the boiling enthalpy (`boiling`);
+  - a refusal for too little heat carries a table that splits nothing (`SplitTable.unboiled`), which the engine runs until a
+    solve is accepted.
+
+  A strong acid's anion holds amine (`Taken.strongAnion`, band `STRONG_ANION`) and stays in the bottoms.
 
 ## Laws and constants
 
