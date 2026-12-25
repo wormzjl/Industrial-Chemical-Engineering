@@ -251,6 +251,11 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   calculation; conservation, the law's numbers and the column without a record are sound. F1: a later notice erases the
   foaming notice from the 16 lines; F2: the condensing oil is flashed at the authored pressures, not the marched ones.
   Sent to `column-service-property`.
+- 2026-12-26: the review of F1a worked off (`6662791fe`, `5f43a1473`): all twelve findings fixed. One march per reading, a
+  stop rule that asks the carried solvent too, an accepted solution that outlives a failed pass, notices that keep their
+  place. Run: 3,222 tests in 465 classes, 0 failed (picks since `77354cb38`), with the foaming sweep, 648 of 648
+  in 2 to 4 solves (432, 95, 121). Game tests due, not run.
+  Open: the flooding warning of a crude column whose audit is full (review, section 4).
 
 ## Open items
 
