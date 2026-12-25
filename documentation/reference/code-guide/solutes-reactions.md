@@ -60,7 +60,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 
 | Class | Role | Lines |
 |---|---|---|
-| [`TrayRateLaw`](../../../src/main/java/com/wormzjl/icheme/science/masstransfer/TrayRateLaw.java) | The Murphree vapour efficiencies of hydrogen sulfide and carbon dioxide on an amine absorber's sieve tray: `solve` from a caller-filled `Tray` into a caller-owned `State` (a `Gas` each; the interface area, its regime, the liquid side, the properties); `Rates` (an amine's rate, diffusivity and viscosity data). No caller yet | 240 |
+| [`TrayRateLaw`](../../../src/main/java/com/wormzjl/icheme/science/masstransfer/TrayRateLaw.java) | The Murphree vapour efficiencies of hydrogen sulfide and carbon dioxide on an amine absorber's sieve tray: `solve` from a caller-filled `Tray` into a caller-owned `State` (a `Gas` each; the interface area, its regime, the liquid side, the properties); `Rates` (an amine's rate, diffusivity and viscosity data). No caller yet | 252 |
 
 **`science/reaction/`** ([source](../../../src/main/java/com/wormzjl/icheme/science/reaction/)), pure.
 
@@ -222,8 +222,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 - **An absorber tray's efficiencies** (`TrayRateLaw`; SI). Two films, the liquid mixed: `1/NOG = 1/NG + λ/(E NL)`,
   `E_MV = 1 − exp(−NOG)`, `λ = (He/RT)(QG/QL)`; every other component stands at equilibrium. NG and NL are the AIChE's (1958):
   `(0.776 + 4.57 hw − 0.238 Fs + 104.8 QL/Wl)/√Sc` and `19700 √D (0.4 Fs + 0.17) tL`. The interface area is Zuiderweg's
-  (1982), `40 φ^−0.3 X^0.37` in spray and `43 φ^−0.3 X^0.53` in froth; the two do not meet at the switch (the froth's is 0.59 to 0.79 of
-  the spray's in the worked trays, and carbon dioxide into MEA drops from 0.27 to 0.19 and from 0.17 to 0.14 there). It enters
+  (1982), `40 φ^−0.3 X^0.37` in spray and `43 φ^−0.3 X^0.53` in froth. The two do not meet at the switch, `FP = 3 Wl hL/Ab`,
+  so between half and twice it the logarithm of the area goes from one to the other by a smoothstep in `ln FP`. It enters
   through carbon dioxide's Hatta number alone, `Ha = √(k2 [free amine] D)/kL`. Enhancement: Wellek (1978) with the film model's
   instantaneous limit, at which hydrogen sulfide stands; the gas at the interface is the vapour's own equilibrium. Rate
   constants: Versteeg 1996 (MEA), Tomcej and Otto (MDEA), a zwitterion set at 25 °C with MEA's temperature factor (DEA).
@@ -346,7 +346,7 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 | Speciation, accounts, salts | `SpeciationTest`, `SoluteExchangeTest`, `AccountExchangeTest`, `SaltEquilibriumTest`, `SaltExchangeTest` |
 | The amine equilibrium | `AmineLawTest` (72 states of the reference script, balances, order, smoothness, edges, bits) |
 | The sour water equilibrium | `SourWaterLawTest` (20 states of the reference script, balances, order, smoothness, edges, bits) |
-| An absorber tray's efficiencies | `TrayRateLawTest` (ten trays of the reference script, order, limits, smoothness, the jump at the switch, bits) |
+| An absorber tray's efficiencies | `TrayRateLawTest` (twelve trays of the reference script, order, limits, smoothness, the passage from spray to froth, bits) |
 | Sites and plans | `ReactionsTest`, `CertifiedReactionsTest`, `ReactionHeatTest`, `SurfaceCokingTest`, `HeatSideCokingTest` |
 | Cracking | `CrackingTest`, `CrackingPlugTest`, `LightCrackingTest`, `CrackingExchangeTest`, `PassageCrackingTest`, `PassageCrackingSitesTest`, `CrackingEngineTest`, `LightCrackingEngineTest` |
 | The salt at entry, the desalter | `DesaltingTest`, `SaltEntryTest`, `SaltEntryEngineTest`, `DesalterFieldTest`, `DesalterFieldWorldTest`, `DesalterReservoirTest`, `DesalterStatusTest`, `DesalterDrawTest` |

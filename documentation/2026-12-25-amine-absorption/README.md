@@ -96,7 +96,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   `Speciation.gamma` at B = 0 in both. Compiled and tested (10 tests; the 20 selected classes pass).
 - 2026-12-25: J3: the tray rate law of D6 as the pure class `science/masstransfer/TrayRateLaw` with `TrayRateLawTest` and
   its reference `tray-rate-law.mjs`, no caller yet. On the note's assumptions D6's numbers come out within 3 %; water's
-  surface tension, which D6 names, takes 15 % off the MDEA tray's area and 5 % off carbon dioxide into MEA.
+  surface tension, which D6 names, takes 15 % off the MDEA tray's area and 5 % off carbon dioxide into MEA. The interface
+  area is a blend of the spray and froth fits from half to twice their switch, where they do not meet.
 
 ## Open items
 

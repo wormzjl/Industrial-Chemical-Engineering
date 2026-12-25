@@ -25,6 +25,10 @@ public final class TrayRateLaw {
     /** The temperature of the zwitterion set of diethanolamine, K. */
     private static final double KINETICS_KELVIN = 298.15;
     private static final double WELLEK = 1.35;
+    /** Zuiderweg's factors of the interface area, with the exponents .37 and .53. */
+    private static final double SPRAY = 40, FROTH = 43;
+    /** The blend's width in the logarithm of the switch ratio: from a half to 2. */
+    private static final double LN_4 = DeterministicMath.log(4);
     /** Below this Hatta number {@code Ha / tanh Ha - 1} is taken from its series (the difference loses its digits). */
     private static final double SMALL_HATTA = .05;
 
@@ -122,9 +126,11 @@ public final class TrayRateLaw {
     /** A solve's result, owned by the caller and used by one thread; {@link #solve} fills every field. */
     public static final class State {
         public final Gas carbonDioxide = new Gas(), hydrogenSulfide = new Gas();
-        /** The interface area per bubbling area, and whether the froth form gave it (else the spray form). */
-        public double interfaceArea;
-        public boolean froth;
+        /**
+         * The interface area per bubbling area, the flow parameter over its value at the spray and froth switch (infinite
+         * without a gas flow) and the froth form's share of the area's logarithm: 0 below half the switch, 1 above twice it.
+         */
+        public double interfaceArea, switchRatio, frothShare;
         /** The liquid's residence time (s), its transfer units without reaction (both infinite without a flow) and its film coefficient (m/s, infinite without an area). */
         public double liquidTime, liquidUnits, filmCoefficient;
         /** The solution's viscosity over water's, the gases' and the amine's diffusivity in it (m2/s), and carbon dioxide's rate constant (m3/(mol s)). */
@@ -157,8 +163,14 @@ public final class TrayRateLaw {
         // Zuiderweg's group X = us^2 rhoG hL FP / sigma with FP = (QL/QG) sqrt(rhoL/rhoG), free of a division by a flow.
         double gasVelocity = t.gasFlow / t.bubblingArea, factor = gasVelocity * Math.sqrt(t.gasDensity);
         double group = factor * (t.liquidFlow / t.bubblingArea) * Math.sqrt(t.liquidDensity) * t.clearLiquid / surfaceTension(kelvin);
-        state.froth = t.liquidFlow * Math.sqrt(t.liquidDensity) > 3 * t.weirLength * t.clearLiquid / t.bubblingArea * t.gasFlow * Math.sqrt(t.gasDensity);
-        state.interfaceArea = (state.froth ? 43 : 40) * DeterministicMath.pow(t.freeArea, -.3) * DeterministicMath.pow(group, state.froth ? .53 : .37);
+        // FP over its value at the spray and froth switch, 3 Wl hL / Ab. The two fits do not meet there, so between half and
+        // twice the switch the logarithm of the area goes from one to the other: a lagged efficiency must not jump.
+        double atSwitch = 3 * t.weirLength * t.clearLiquid / t.bubblingArea * t.gasFlow * Math.sqrt(t.gasDensity);
+        state.switchRatio = atSwitch == 0 ? Double.POSITIVE_INFINITY : t.liquidFlow * Math.sqrt(t.liquidDensity) / atSwitch;
+        double share = Math.min(1, Math.max(0, .5 + DeterministicMath.log(state.switchRatio) / LN_4));
+        state.frothShare = share * share * (3 - 2 * share);
+        state.interfaceArea = SPRAY * DeterministicMath.pow(FROTH / SPRAY, state.frothShare) * DeterministicMath.pow(t.freeArea, -.3)
+                * DeterministicMath.pow(group, .37 + .16 * state.frothShare);
 
         // The liquid side's kL a per second on the clear liquid (AIChE), and over the tray's area the coefficient kL A' in m/s.
         double liquidRate = 19700 * Math.sqrt(diffusivity) * (.4 * factor + .17), liquidSide = liquidRate * t.clearLiquid;

@@ -12,7 +12,6 @@ import com.wormzjl.icheme.science.masstransfer.TrayRateLaw.State;
 import com.wormzjl.icheme.science.masstransfer.TrayRateLaw.Tray;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.ObjDoubleConsumer;
 import java.util.function.ToDoubleFunction;
 import org.junit.jupiter.api.Test;
@@ -20,7 +19,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The absorber tray's rate law (batch 2026-12-25-amine-absorption, J3) against its reference script
  * {@code tools/amine-absorption/tray-rate-law.mjs}: D6's worked trays and loaded, spray and diethanolamine states, the order
- * and the limits of the efficiencies, the smoothness, the jump at the spray and froth switch, and the bits of a repeated solve.
+ * and the limits of the efficiencies, the smoothness, the passage from spray to froth, and the bits of a repeated solve.
  */
 final class TrayRateLawTest {
     private static final List<AmineLaw.Amine> AMINES = List.of(AmineLaw.MEA, AmineLaw.DEA, AmineLaw.MDEA);
@@ -70,42 +69,54 @@ final class TrayRateLawTest {
         return t;
     }
 
+    /** A liquid flow at which the area is a blend of the spray and froth forms. */
+    private static Tray banded(Tray t, double liquidFlow) {
+        t.liquidFlow = liquidFlow;
+        return t;
+    }
+
     /** The script's numbers; per gas the efficiency, NG, the stripping factor, the enhancement, its limit and the Hatta number. */
-    private record Case(Tray tray, boolean froth, double area, double liquidUnits, double film, double rate, double viscosityRatio, double amineDiffusivity,
+    private record Case(Tray tray, double frothShare, double area, double liquidUnits, double film, double rate, double viscosityRatio, double amineDiffusivity,
                         double[] carbonDioxide, double[] hydrogenSulfide) {}
 
     private static Case[] cases() {
         return new Case[]{
-            new Case(worked(AmineLaw.MDEA), true, 33.10572663802836, 1.2080386183001417, 0.0004116784567060221, 0.015895954097044068, 5.597339952856247, 4.753785057538768e-10,
+            new Case(worked(AmineLaw.MDEA), 1, 33.10572663802836, 1.2080386183001417, 0.0004116784567060221, 0.015895954097044068, 5.597339952856247, 4.753785057538768e-10,
                     new double[]{0.040586808869314824, 2.6236520683664732, 31.287559297132425, 1.0903228107373293, 223.08109138069352, 0.525280291103241},
                     new double[]{0.866411944544269, 2.6195814746922945, 10.194551954514369, 73.36157997160345, 73.36157997160345, Double.POSITIVE_INFINITY}),
-            new Case(worked(AmineLaw.MEA), true, 54.25247281889804, 2.6421393062733696, 0.0005641020325590433, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
+            new Case(worked(AmineLaw.MEA), 1, 54.25247281889804, 2.6421393062733696, 0.0005641020325590433, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
                     new double[]{0.2289025477927939, 3.158434948633449, 190.50622244259148, 20.423346081090028, 445.3460259530737, 20.63634019700171},
                     new double[]{0.9594744164900052, 3.205821812697993, 62.20385837783645, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY}),
-            new Case(free(worked(AmineLaw.MEA), .6), true, 54.25247281889804, 2.6421393062733696, 0.0005641020325590433, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
+            new Case(free(worked(AmineLaw.MEA), .6), 1, 54.25247281889804, 2.6421393062733696, 0.0005641020325590433, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
                     new double[]{0.184897669463833, 3.158434948633449, 190.50622244259148, 15.761051258897947, 267.60761557184424, 15.98484038193166},
                     new double[]{0.9594744164900052, 3.205821812697993, 62.20385837783645, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY}),
-            new Case(free(worked(AmineLaw.MEA), .3), true, 54.25247281889804, 2.6421393062733696, 0.0005641020325590433, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
+            new Case(free(worked(AmineLaw.MEA), .3), 1, 54.25247281889804, 2.6421393062733696, 0.0005641020325590433, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
                     new double[]{0.1361846166847218, 3.158434948633449, 190.50622244259148, 11.068650375343486, 134.30380778592212, 11.30298903024844},
                     new double[]{0.9594744164900052, 3.205821812697993, 62.20385837783645, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY}),
-            new Case(free(worked(AmineLaw.MEA), .2), true, 54.25247281889804, 2.6421393062733696, 0.0005641020325590433, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
+            new Case(free(worked(AmineLaw.MEA), .2), 1, 54.25247281889804, 2.6421393062733696, 0.0005641020325590433, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
                     new double[]{0.11305286014994852, 3.158434948633449, 190.50622244259148, 8.991733250511864, 89.86920519061475, 9.228851897461446},
                     new double[]{0.9594744164900052, 3.205821812697993, 62.20385837783645, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY}),
-            new Case(worked(AmineLaw.DEA), true, 54.25247281889804, 2.50051229734489, 0.0005338643825562136, 3.1809195380866733, 2.799479930486137, 7.427122098053794e-10,
+            new Case(worked(AmineLaw.DEA), 1, 54.25247281889804, 2.50051229734489, 0.0005338643825562136, 3.1809195380866733, 2.799479930486137, 7.427122098053794e-10,
                     new double[]{0.06692153370661211, 3.158434948633449, 190.50622244259148, 5.395484270065089, 129.5326176128944, 5.42975419047655},
                     new double[]{0.9464940652376673, 3.205821812697993, 62.20385837783645, 840.3662569561926, 840.3662569561926, Double.POSITIVE_INFINITY}),
-            new Case(loaded(worked(AmineLaw.MDEA)), true, 34.058231630041966, 1.4388744498511916, 0.0004766298676502512, 0.03287232543265655, 5.25923862569975, 6.762826192969132e-10,
+            new Case(loaded(worked(AmineLaw.MDEA)), 1, 34.058231630041966, 1.4388744498511916, 0.0004766298676502512, 0.03287232543265655, 5.25923862569975, 6.762826192969132e-10,
                     new double[]{0.03923641484788659, 2.7315750987168825, 39.901690481509775, 1.12650062991052, 32.962192224871714, 0.6240280245652424},
                     new double[]{0.8598518244352418, 2.7273370625643585, 12.484308786384922, 61.001349177423364, 61.001349177423364, Double.POSITIVE_INFINITY}),
-            new Case(loaded(worked(AmineLaw.DEA)), true, 56.205945906301466, 2.975953692175081, 0.0006132893154121873, 7.874372349067327, 2.6356080290136363, 1.0154543507143842e-9,
+            new Case(loaded(worked(AmineLaw.DEA)), 1, 56.205945906301466, 2.975953692175081, 0.0006132893154121873, 7.874372349067327, 2.6356080290136363, 1.0154543507143842e-9,
                     new double[]{0.08466765187000785, 3.288356089828588, 242.9566413447479, 7.42220861325405, 14.807183554860654, 9.895312872420023},
                     new double[]{0.9563619421120282, 3.3376921963366373, 76.1763802908014, 1299.7271219240138, 1299.7271219240138, Double.POSITIVE_INFINITY}),
-            new Case(spray(worked(AmineLaw.MEA)), false, 29.866570076104004, 15.852835837640216, 0.0010246884764642118, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
+            new Case(spray(worked(AmineLaw.MEA)), 0, 29.866570076104004, 15.852835837640216, 0.0010246884764642118, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
                     new double[]{0.12845611352037975, 1.1114678810863026, 1143.0373346555486, 11.312770905363287, 445.3460259530737, 11.360527337905634},
                     new double[]{0.676366487588731, 1.1281435379384193, 373.2231502670187, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY}),
-            new Case(spray(worked(AmineLaw.MDEA)), false, 15.220327302412986, 17.64944421336507, 0.0008954416143412547, 0.015895954097044068, 5.597339952856247, 4.753785057538768e-10,
+            new Case(spray(worked(AmineLaw.MDEA)), 0, 15.220327302412986, 17.64944421336507, 0.0008954416143412547, 0.015895954097044068, 5.597339952856247, 4.753785057538768e-10,
                     new double[]{0.03699599974178689, 0.8933710879069532, 457.1112413311047, 1.0193650728361077, 223.08109138069352, 0.2414971295906963},
-                    new double[]{0.5546872044694128, 0.8919850235187006, 148.94240405545492, 73.36157997160345, 73.36157997160345, Double.POSITIVE_INFINITY})
+                    new double[]{0.5546872044694128, 0.8919850235187006, 148.94240405545492, 73.36157997160345, 73.36157997160345, Double.POSITIVE_INFINITY}),
+            new Case(banded(worked(AmineLaw.MEA), .0085), 0.27817821461362097, 33.73613993174609, 9.325197551553067, 0.0009071556571205702, 18.711894681258872, 2.4392738794654916, 1.1674599953071017e-9,
+                    new double[]{0.14543588572907878, 1.3980432705429031, 672.374902738558, 12.76723422886423, 445.3460259530737, 12.8324189551533},
+                    new double[]{0.7580486234607431, 1.4190184964047596, 219.5430295688345, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY}),
+            new Case(banded(worked(AmineLaw.MDEA), .005), 0.7002984807272412, 15.077062413711783, 7.0597776853460275, 0.0009039502574506947, 0.015895954097044068, 5.597339952856247, 4.753785057538768e-10,
+                    new double[]{0.03725494005639935, 1.084070681638715, 182.84449653244187, 1.0190036077178386, 223.08109138069352, 0.23922398140504686},
+                    new double[]{0.6180796269333246, 1.0823887470132185, 59.57696162218197, 73.36157997160345, 73.36157997160345, Double.POSITIVE_INFINITY})
         };
     }
 
@@ -127,7 +138,7 @@ final class TrayRateLawTest {
         for (Case c : cases()) {
             State s = solution(c.tray);
             String what = "case " + number++;
-            assertEquals(c.froth, s.froth, what);
+            assertEquals(c.frothShare, s.frothShare, 1e-9, what);
             near(c.area, s.interfaceArea, 1e-9, "area, " + what);
             near(c.liquidUnits, s.liquidUnits, 1e-9, "NL, " + what);
             near(c.film, s.filmCoefficient, 1e-9, "kL, " + what);
@@ -264,27 +275,47 @@ final class TrayRateLawTest {
         }
     }
 
+    /** The tray at a flow parameter of {@code ratio} times its value at the spray and froth switch, by its liquid flow. */
+    private static Tray atSwitch(Tray t, double ratio) {
+        t.liquidFlow = ratio * 3 * t.weirLength * t.clearLiquid / t.bubblingArea * t.gasFlow * Math.sqrt(t.gasDensity / t.liquidDensity);
+        return t;
+    }
+
     /**
-     * Zuiderweg's two forms do not meet: at the switch the area jumps by {@code 43/40 X^0.16}, and carbon dioxide's efficiency
-     * with it where its reaction is fast. Hydrogen sulfide's does not read the area.
+     * Zuiderweg's two forms do not meet at the switch (the froth's area is .59 and .79 of the spray's on these trays): between
+     * half and twice the switch the area goes from one to the other, so carbon dioxide's efficiency into MEA has no jump.
      */
-    @Test void theAreaJumpsWhereTheSprayTurnsToFroth() {
-        double[][] expected = {{.590, .2707, .1929}, {.791, .1664, .1375}};
-        for (int i = 0; i < 2; i++) {
-            Tray t = i == 0 ? highPressure(AmineLaw.MEA) : lowPressure(AmineLaw.MEA);
-            double flow = 3 * t.weirLength * t.clearLiquid / t.bubblingArea * t.gasFlow * Math.sqrt(t.gasDensity / t.liquidDensity);
-            t.liquidFlow = flow * (1 - 1e-9);
-            State spray = solution(t);
-            t.liquidFlow = flow * (1 + 1e-9);
-            State froth = solution(t);
-            assertTrue(!spray.froth && froth.froth);
-            System.out.printf(Locale.ROOT, "TRAY_RATE_LAW switch at %.4f m3/s: area %.2f to %.2f, carbon dioxide into MEA %.4f to %.4f%n",
-                    flow, spray.interfaceArea, froth.interfaceArea, spray.carbonDioxide.efficiency, froth.carbonDioxide.efficiency);
-            near(expected[i][0], froth.interfaceArea / spray.interfaceArea, 2e-3, "the area's ratio");
-            near(expected[i][1], spray.carbonDioxide.efficiency, 2e-3, "in spray");
-            near(expected[i][2], froth.carbonDioxide.efficiency, 2e-3, "in froth");
-            near(spray.hydrogenSulfide.efficiency, froth.hydrogenSulfide.efficiency, 1e-8, "hydrogen sulfide");
+    @Test void theAreaGoesFromSprayToFrothWithoutAJump() {
+        double[] ratios = {.5, Math.sqrt(.5), 1, Math.sqrt(2), 2}, shares = {0, .15625, .5, .84375, 1};
+        double[][] efficiencies = {{.22420, .23277, .23043, .23445, .25843}, {.13064, .14203, .15142, .16669, .19288}};
+        for (int tray = 0; tray < 2; tray++) for (int i = 0; i < ratios.length; i++) {
+            boolean high = tray == 0;
+            String what = (high ? "50" : "2") + " bar at " + ratios[i] + " of the switch";
+            State at = solution(atSwitch(high ? highPressure(AmineLaw.MEA) : lowPressure(AmineLaw.MEA), ratios[i]));
+            near(ratios[i], at.switchRatio, 1e-12, what);
+            assertEquals(shares[i], at.frothShare, 1e-9, what);
+            near(efficiencies[tray][i], at.carbonDioxide.efficiency, 1e-4, what);
+            State below = solution(atSwitch(high ? highPressure(AmineLaw.MEA) : lowPressure(AmineLaw.MEA), ratios[i] * (1 - 1e-9)));
+            State above = solution(atSwitch(high ? highPressure(AmineLaw.MEA) : lowPressure(AmineLaw.MEA), ratios[i] * (1 + 1e-9)));
+            near(below.interfaceArea, above.interfaceArea, 1e-8, "the area, " + what);
+            near(below.carbonDioxide.efficiency, above.carbonDioxide.efficiency, 1e-8, "carbon dioxide, " + what);
         }
+        assertEquals(1, solution(highPressure(AmineLaw.MDEA)).frothShare);
+        assertEquals(1, solution(lowPressure(AmineLaw.MEA)).frothShare);
+    }
+
+    @Test void theEfficienciesAreSmoothAcrossTheSwitch() {
+        for (AmineLaw.Amine amine : AMINES) for (boolean high : new boolean[]{true, false}) for (double ratio : new double[]{.5, 1, 2})
+            for (int input = 1; input < 4; input++) {
+                double[] slopes = new double[2];
+                for (int i = 0; i < 2; i++) {
+                    double step = i == 0 ? 1e-5 : 1e-6;
+                    Tray up = atSwitch(high ? highPressure(amine) : lowPressure(amine), ratio), down = atSwitch(high ? highPressure(amine) : lowPressure(amine), ratio);
+                    slopes[i] = Math.log(input(up, input, 1 + step) / input(down, input, 1 - step));
+                    slopes[i] = Math.log(carbon(up) / carbon(down)) / slopes[i];
+                }
+                near(slopes[0], slopes[1], 1e-4, amine.id() + (high ? " at 50 bar, " : " at 2 bar, ") + ratio + " of the switch, input " + input);
+            }
     }
 
     private static double input(Tray t, int input, double factor) {
@@ -302,7 +333,7 @@ final class TrayRateLawTest {
         };
     }
 
-    @Test void theEfficienciesAreSmoothAwayFromTheSwitch() {
+    @Test void theEfficienciesAreSmooth() {
         for (AmineLaw.Amine amine : AMINES) for (int input = 0; input < 10; input++) for (int gas = 0; gas < 2; gas++)
             assertEquals(slope(amine, input, gas, 1e-5), slope(amine, input, gas, 1e-6), 1e-7, amine.id() + ", input " + input + ", gas " + gas);
     }
@@ -355,10 +386,10 @@ final class TrayRateLawTest {
     }
 
     private static long[] bits(State s) {
-        double[] values = new double[27];
-        double[] tray = {s.interfaceArea, s.froth ? 1 : 0, s.liquidTime, s.liquidUnits, s.filmCoefficient, s.viscosityRatio, s.diffusivity, s.amineDiffusivity, s.rateConstant};
-        System.arraycopy(tray, 0, values, 0, 9);
-        int at = 9;
+        double[] values = new double[28];
+        double[] tray = {s.interfaceArea, s.switchRatio, s.frothShare, s.liquidTime, s.liquidUnits, s.filmCoefficient, s.viscosityRatio, s.diffusivity, s.amineDiffusivity, s.rateConstant};
+        System.arraycopy(tray, 0, values, 0, tray.length);
+        int at = tray.length;
         for (Gas g : new Gas[]{s.carbonDioxide, s.hydrogenSulfide})
             for (double v : new double[]{g.efficiency, g.gasUnits, g.overallUnits, g.strippingFactor, g.hatta, g.enhancement, g.enhancementLimit, g.henry, g.gasDiffusivity}) values[at++] = v;
         long[] bits = new long[values.length];

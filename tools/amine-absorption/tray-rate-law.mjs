@@ -73,15 +73,20 @@ export function tray(t) {
   const sigma = t.surfaceTension ?? waterSurfaceTension(T);
   // X = us^2 rhoG hL FP / sigma with FP = (QL/QG) sqrt(rhoL/rhoG).
   const x = (us * ul * Math.sqrt(t.gasDensity * t.liquidDensity) * t.clearLiquid) / sigma;
-  const froth = t.liquidFlow * Math.sqrt(t.liquidDensity) > ((3 * t.weirLength * t.clearLiquid) / t.bubblingArea) * t.gasFlow * Math.sqrt(t.gasDensity);
-  const area = ((froth ? 43 : 40) / t.freeArea ** 0.3) * x ** (froth ? 0.53 : 0.37);
+  // The flow parameter over its value at the spray and froth switch, 3 Wl hL / Ab. The two fits do not meet there: between
+  // half and twice the switch the logarithm of the area goes from one to the other by a smoothstep in ln r.
+  const denominator = ((3 * t.weirLength * t.clearLiquid) / t.bubblingArea) * t.gasFlow * Math.sqrt(t.gasDensity);
+  const switchRatio = denominator === 0 ? Infinity : (t.liquidFlow * Math.sqrt(t.liquidDensity)) / denominator;
+  const u = Math.min(1, Math.max(0, 0.5 + Math.log(switchRatio) / Math.log(4)));
+  const frothShare = u * u * (3 - 2 * u);
+  const area = ((40 * (43 / 40) ** frothShare) / t.freeArea ** 0.3) * x ** (0.37 + 0.16 * frothShare);
   const kLa = 19700 * Math.sqrt(diffusivity) * (0.4 * fs + 0.17); // per second, on the clear liquid
   const time = t.clearLiquid === 0 ? 0 : (t.clearLiquid * t.bubblingArea) / t.liquidFlow;
   const NL = kLa * time;
   const kL = area === 0 ? Infinity : (kLa * t.clearLiquid) / area;
   const bracket = Math.max(0, 0.776 + 4.57 * t.weirHeight - 0.238 * fs + (104.8 * t.liquidFlow) / t.weirLength);
 
-  const result = { froth, area, liquidTime: time, viscosityRatio: ratio, diffusivity, amineDiffusivity, k2, NL, kL };
+  const result = { switchRatio, frothShare, area, liquidTime: time, viscosityRatio: ratio, diffusivity, amineDiffusivity, k2, NL, kL };
   for (const [name, gas] of Object.entries(GASES)) {
     const reactive = name === 'carbonDioxide';
     // Pa m3/mol: CO2 in water by Versteeg 1996; hydrogen sulfide by the equilibrium law's constant (Pa kg/mol).
@@ -138,7 +143,7 @@ function worked() {
     row('MEA, CO2: E', 22, two.carbonDioxide.enhancement);
     row('MEA, CO2: efficiency', 0.24, two.carbonDioxide.efficiency);
     for (const [free, stated] of [[0.6, 0.2], [0.3, 0.14], [0.2, 0.12]]) row(`MEA, CO2: ${100 * free} % free`, stated, tray({ ...MEA, ...mea, freeAmine: free * MEA.freeAmine }).carbonDioxide.efficiency);
-    console.log(`  areas ${f(one.area)} ${f(two.area)} viscosity ratios ${f(one.viscosityRatio)} ${f(two.viscosityRatio)} Henry H2S ${f(one.hydrogenSulfide.henry)} CO2 ${f(one.carbonDioxide.henry)}`);
+    console.log(`  switch ratios ${f(one.switchRatio)} ${f(two.switchRatio)} areas ${f(one.area)} ${f(two.area)} viscosity ratios ${f(one.viscosityRatio)} ${f(two.viscosityRatio)} Henry H2S ${f(one.hydrogenSulfide.henry)} CO2 ${f(one.carbonDioxide.henry)}`);
   }
 }
 
