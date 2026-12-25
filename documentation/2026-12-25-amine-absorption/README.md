@@ -33,6 +33,7 @@ and corrosion, the units in the reaction test world.
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
 | [ABSORBER_COLUMN_REVIEW.md](ABSORBER_COLUMN_REVIEW.md) | Code review of the several feeds (C5), the absorber and its tray efficiencies (A1) and `BoundGas`: findings F1 to F17, claims without a test |
+| [VESSEL_EXCHANGE_REVIEW.md](VESSEL_EXCHANGE_REVIEW.md) | Code review of the vessel exchange for bound gas (N1): findings F1 to F12, claims without a test |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -196,6 +197,11 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   lean solvent; the gas had taken 0.24 % of it.
 - 2026-12-25: the swap, the trip rule, the corrected bound hydrogen sulfide records and L1 on one tree (`7def93c46`): the picks against
   `0d58310cd` less the two language tests pass, 1,432 filters over four tasks; no numeric reference moved.
+- 2026-12-25: N1, C6a, the trip rule and L1 merged into the batch branch (`b04d25e1c`, `a380b3563`); the merged tree is not
+  compiled yet. Code review of N1 (`VESSEL_EXCHANGE_REVIEW.md`): 2 defects, 8 risks, 2 cleanups, by reading. F1: `bind`
+  takes the amine once per gas with a clamp at zero, so a gas that displaces the other can make amine (read by the main
+  thread); F2: the exchange stops outside the law's strength range, where the law extrapolates. Sent to `amine-law`.
+  The owner answered "Not yet" on the format reservation: step a4 and C6b wait.
 
 ## Open items
 
