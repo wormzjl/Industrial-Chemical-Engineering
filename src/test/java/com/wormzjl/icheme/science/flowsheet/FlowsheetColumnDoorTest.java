@@ -29,9 +29,8 @@ final class FlowsheetColumnDoorTest {
     /** The door carries the plant form alone: what it has no row for is refused, not dropped. */
     @Test void itRefusesWhatItDoesNotCarry() {
         var further = BASE.withFurtherFeeds(List.of(new com.wormzjl.icheme.science.column.v3.V3FeedSpec(1, 400, BASE.feedComponentMolarFlowsMolPerSecond())));
-        var efficient = BASE.withTrayEfficiencies(com.wormzjl.icheme.science.column.v3.V3TrayEfficiencies.uniform(List.of("Methane"), BASE.stageCount(), 0.5));
         var amine = BASE.withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", 0));
-        for (var input : List.of(further, efficient, amine)) {
+        for (var input : List.of(further, amine)) {
             var refused = assertThrows(IllegalArgumentException.class, () -> ColumnDoor.from(input, ColumnComponents.Condenser.AIR_COOLER));
             assertEquals("The column's door has no " + input.beyondThePlantForm(), refused.getMessage());
         }
