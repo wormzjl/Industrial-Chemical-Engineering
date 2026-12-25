@@ -27,6 +27,7 @@ Planned. The plan and the law check are written; no mod code. The owner's decisi
 - Owner, decided 2026-12-25: a different adsorbent for each process, made in the catalyst shop (plan 8); pellet size fixed at the record's (plan 16.6).
 - Owner, decided 2026-12-25: one shared hydrogen unit in the test world (plan 11); a set is charged with one adsorbent before use (plan 8).
 - Owner, decided 2026-12-25: simplifications S1 to S9 approved (plan 14); the build may start.
+- Format numbers: state format 59 and the next protocol number are not reserved on `main` (owner, 2026-12-25: "Not yet"). Packages W1, W2, C and W3 write no code before they are.
 - Owner: my own additions (plan 16.3, among them the uncharged set kept shut), bed counts above four, the four paywalled papers (plan 13).
 - Before the build: the temperature constants of the carbon's measured isotherms come from one measured temperature; argon on carbon molecular sieve is derived; no records for C2+ hydrocarbons and water (they leave with the tail until records exist).
 - Against the measured laboratory unit the model is within 4 points of recovery with its equalizations 30 % short, and 7 to 12 points high with complete equalization (the unit's law); it is a third high in nitrogen product at 1000 ppm oxygen.
