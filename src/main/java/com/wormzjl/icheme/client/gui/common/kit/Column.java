@@ -77,7 +77,8 @@ public final class Column {
     /**
      * An indicating meter, a value the plant reads and the player cannot type (owner: "need to differentiate editable value
      * fields with non-editable"): laid out as a {@link Field}, beside or above its box by the same rule, its box drawn by the skin ({@link Skin#meter}). Its slot,
-     * keyed {@code key}, takes no widget.
+     * keyed {@code key}, takes no widget. The box shows the value to the digits it holds ({@link Format#meter}); the hover gives
+     * it in full where that rounds it.
      */
     public record Reading(String key, String label, String value, String unit, @Nullable String hint) implements Row {
     }
@@ -508,7 +509,9 @@ public final class Column {
             slots.put(s.plus().key(), new Rect(box.x() - STEP - 2, box.y(), STEP, WIDGET));
         }
         int height = unitBreak > 0 ? Math.max(h.field(), WRAPPED_UNIT_HEIGHT) : h.field();
-        return new Placed(row, new Rect(x, y, w, above + height), slots, texts, lines.size(), hint != null ? label + "\n" + hint : null, null, unitBreak);
+        String hover = hint != null ? label + "\n" + hint : null;
+        if (row instanceof Reading r && !Format.meter(r.value()).equals(r.value())) hover = (hover == null ? label : hover) + "\n" + (r.value() + " " + unit).strip();
+        return new Placed(row, new Rect(x, y, w, above + height), slots, texts, lines.size(), hover, null, unitBreak);
     }
 
     public List<Placed> rows() {
@@ -584,7 +587,7 @@ public final class Column {
                 case Field ignored -> labels(c, skin, p, r, dy);
                 case Wide ignored -> {
                 }
-                case Reading reading -> skin.meter(c, labels(c, skin, p, r, dy), reading.value());
+                case Reading reading -> skin.meter(c, labels(c, skin, p, r, dy), Format.meter(reading.value()));
                 case Setting setting -> skin.field(c, labels(c, skin, p, r, dy), setting.value(), "", false);
                 case Bar b -> skin.bar(c, new Rect(r.x(), r.y(), r.w(), 8), b.share());
                 case Split s -> {

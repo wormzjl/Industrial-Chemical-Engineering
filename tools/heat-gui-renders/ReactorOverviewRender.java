@@ -214,7 +214,7 @@ final class ReactorOverviewRender {
         } else {
             var rows = new ArrayList<Column.Row>(ReactorColumn.overview(overview.column(), UNITS, t));
             if (view != null) rows.add(DeviceColumn.integrity(new DeviceColumn.Wall("98.0", "0.05", "620.0", "High-temperature sulfidation", "Chromium-molybdenum steel"), t));
-            VesselOverviewRender.drawColumn(d, VesselOverview.alignedUnits(rows), places.readings(), Map.of(), "device_group.reactor_quench", true);
+            VesselOverviewRender.drawColumn(d, VesselOverview.alignedUnits(rows), places.readings(), Map.of(), "device_group.reactor_bed", true);
         }
         var glass = d.well(places.figure());
         ReactorFigure.draw(d.c, ReactorFigure.layout(glass, overview.figure(), d.m));

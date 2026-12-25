@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-25-reactor-readings/](2026-12-25-reactor-readings/README.md) | The trickle-bed reactor's Overview readings tidied; meters round to the digits their window holds | In progress since 2026-12-25 |
 | [2026-12-23-test-world-hydroprocessing/](2026-12-23-test-world-hydroprocessing/README.md) | A reaction test world with three hydroprocessing units: diesel desulfurisation, residue demetallation and desulfurisation, vacuum gas oil hydrocracking, each with reactor and separation | Merged 2026-12-25 (0.44.11, 0.44.12) |
 | [2026-12-23-boiler-rest/](2026-12-23-boiler-rest/README.md) | A steady boiler's feedwater, blowdown and fuel lines come to rest | Merged 2026-12-24 (0.44.10) |
 | [2026-12-23-tower-rest/](2026-12-23-tower-rest/README.md) | A steady cooling tower's makeup, blowdown and water loop come to rest | Merged 2026-12-23 (0.44.9) |

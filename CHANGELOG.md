@@ -13,6 +13,16 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - One line per batch of work, with its main commits and the name of its batch folder in the local `documentation/` index (`documentation/INDEX.md`).
 - `0.1.0` is the state of `main` before this changelog existed. Its section was backfilled from `git log --first-parent main --date=short` since 2026-08-01. No git tags exist for these versions; they are identified by commit id (`0.1.0` = `3c27271`).
 
+## [Unreleased]
+
+### Changed
+
+- The trickle-bed reactor's Overview readings stand in groups by function (Bed temperature, Pressure drop, Flows, Conversion, one a zone), so every label stands beside its box (batch `2026-12-25-reactor-readings`; owner 2026-12-25: "tidy up the GUI").
+
+### Fixed
+
+- A meter whose number was longer than its window switched from 7-segment digits to small text, and could lose its last digits. Every meter now rounds to the digits its window holds and gives the full value in its hover.
+
 ## [0.44.12] - 2026-12-25
 
 ### Changed

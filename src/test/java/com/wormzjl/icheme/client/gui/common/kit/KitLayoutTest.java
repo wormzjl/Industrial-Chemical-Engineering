@@ -506,6 +506,23 @@ class KitLayoutTest {
                 calls.stream().filter(call -> call.x() == suffixX && !call.value().isEmpty()).toList());
     }
 
+    /** A meter shows a number to the digits its window holds, so every meter of a door reads in the same digits; the hover gives it in full. */
+    @Test
+    void aMeterShowsTheDigitsItsWindowHolds() {
+        for (var c : List.of(List.of("1.58594", "1.5859"), List.of("7.47196", "7.4720"), List.of("101.3250", "101.33"), List.of("176760.0", "176760"),
+                List.of("9.99996", "10.000"), List.of("99999.6", "100000"), List.of("-1.58594", "-1.586"), List.of("328.7", "328.7"), List.of("4680.0", "4680.0"),
+                List.of("—", "—"), List.of("None", "None"), List.of("1.23e-05", "1.23e-05")))
+            assertEquals(c.get(1), Format.meter(c.get(0)), c.get(0));
+        for (var value : List.of("1.58594", "101.3250", "9.99996", "-1.58594"))
+            assertTrue(PanelSkin.segmentsWidth(Format.meter(value)) <= Column.BOX - 6, value + " in 7-segment digits");
+        var rows = List.<Column.Row>of(new Column.Reading("long", "Actual", "1.58594", "bar", "The bed's."), new Column.Reading("bare", "Allowed", "7.47196", "bar", null),
+                new Column.Reading("short", "Inlet", "328.7", "°C", "At the top."));
+        var column = Column.place(rows, 0, 0, 152, M);
+        assertEquals("Actual\nThe bed's.\n1.58594 bar", column.rows().get(0).hover());
+        assertEquals("Allowed\n7.47196 bar", column.rows().get(1).hover());
+        assertEquals("Inlet\nAt the top.", column.rows().get(2).hover(), "nothing rounded, nothing added");
+    }
+
     /**
      * Batch 2026-11-17-dynamic-settling (owner: "C: bars and section"): a gauge is a label, a bar in its colour and a value
      * in a meter's box place with its unit after it. A group's bars start after its widest gauge label and end at one x;

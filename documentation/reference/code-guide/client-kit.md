@@ -29,7 +29,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `Canvas` | Where the kit draws: fills, lines, text, clip, `sprite`, `batch` | 51 |
 | `Sprite` | A rectangle of a texture by name, place and texture size | 8 |
 | `Palette` | The instrument palette (ARGB) and the assembly report's teal, yellow and red | 15 |
-| `Format` | `Format.number`: one decimal, three significant figures below 0.05 | 14 |
+| `Format` | `number`: one decimal, three significant figures below 0.05; `meter`: a `Reading`'s value rounded to the `METER_DIGITS` (5) its window holds, the full value in the row's hover | 36 |
 | `HeldDraws` | What a batch holds back (texts and sprites with their boxes) so its fills go out in one run, and the draw calls that makes, counted as 1.21.1 `GuiGraphics` makes them | 201 |
 | `Skin` | How a screen and its rows draw: page, title, status, buttons (`Press` `REST`, `OFF`, `CURRENT`, `PRIMARY`, `DUE`), display keys (`softKey`, `softKeys`), `recess`, `field`, `meter`, the glass (`well`), an item slot's well (`slot`, the sunk socket), a door with no latch (`plainPage`), groups, marks, bars, splits, scroll bars, `Icon`; `Skin.PLAIN` | 282 |
 | `PanelSkin` | The light door (`PanelSkin.LIGHT`, RAL 7035, red LED meters) and the dark door (`.DARK`, RAL 7016, amber meters): engraved plates, 7-segment LCD entries (`segments`), LED meters, IEC 60073 button colours, beveled metal scroll thumbs with grip marks and a green drag tint; an item slot as a socket sunk in the door (`slot`), the door without its latch (`plainPage`, the feeder's) | 426 |
