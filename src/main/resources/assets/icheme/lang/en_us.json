@@ -2451,6 +2451,8 @@
   "gui.icheme.fluid.contents_fines.hint": "Coke particles carried in the oil, mg per kg of oil.",
   "gui.icheme.fluid.contents_cracked": "Cracked",
   "gui.icheme.fluid.contents_cracked.hint": "Oil that has cracked and not yet become lighter products, per mass of oil.",
+  "gui.icheme.fluid.contents_hydrogen_carbon": "H/C ratio",
+  "gui.icheme.fluid.contents_hydrogen_carbon.hint": "Hydrogen atoms per carbon atom in the oil, from molecules of five carbons up. Hydrotreating raises it. Naphtha has about 2, a vacuum residue about 1.4.",
   "gui.icheme.fluid.contents_value": "Value",
   "gui.icheme.fluid.contents_unit": "Unit",
   "gui.icheme.fluid.contents_heading": "Contents",

@@ -136,7 +136,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   Cl), by their whole moles. Sulfur, nitrogen, asphaltenes, resins and `cracked` (with `cracked_paid`) in wt% of the oil; nickel,
   vanadium, hydrolysable chloride and coke fines in mg/kg; the acid number in mg KOH/g (shown "mg/g"); salt in mg of sodium
   chloride per kg of oil: the chlorine of `salt` and `hydrolysable_chloride` on the oil carriers over the oil's kg, times
-  58.443 / 35.453. No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`aqueousWaterKg`):
+  58.443 / 35.453. The H/C ratio counts the formulas' atoms from five carbons up, with `hydrogen_taken` added and
+  `hydrogen_given` taken off (`hydrogenCarbon`). No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`aqueousWaterKg`):
   its salt, the water carrier's `salt` and `hydrolysable_chloride` as sodium chloride (the oil's basis); hydrogen chloride
   and ammonia, each the speciation plan's compound moles plus its ion account's (a debt taken off, never below 0) times the
   compound's molar mass; the caustic tag's kg. The free water's pH is `Speciation.acidSidePh` on the same amounts

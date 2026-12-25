@@ -36,21 +36,24 @@ public final class StockContents {
 
     /**
      * A tag axis with what the readings need, built once per model: the oil carriers, the rows' tag indices (-1 where the axis
-     * lacks one), and the speciation plan's strong acid, its base and the caustic (-1 for none).
+     * lacks one), and the speciation plan's strong acid, its base and the caustic (-1 for none). {@code carbon} and
+     * {@code hydrogen}: the atoms per molecule the H/C ratio counts, 0 for every carrier it leaves out ({@link #RATIO_CARBON}).
      */
     public record Axis(TagModel tags, boolean[] oil, int sulfur, int nickel, int vanadium, int asphaltenes, int resins,
                        int cracked, int salt, int hydrolysable, int fines, int acid, int acidCompound, int acidIon, int baseCompound, int baseIon, int caustic,
-                       int hardness, int dissolvedSalts, int nitrogen) {
+                       int hardness, int dissolvedSalts, int nitrogen, double[] carbon, double[] hydrogen, int taken, int given) {
         public Axis {
             Objects.requireNonNull(tags);
-            if (oil.length != tags.carrierCount()) throw new IllegalArgumentException("stock contents: arrays on another axis than the tags'");
+            if (oil.length != tags.carrierCount() || carbon.length != oil.length || hydrogen.length != oil.length) throw new IllegalArgumentException("stock contents: arrays on another axis than the tags'");
             oil = oil.clone();
+            carbon = carbon.clone();
+            hydrogen = hydrogen.clone();
         }
 
-        /** An axis without the water's hardness and dissolved salts and the oil's nitrogen. */
+        /** An axis without the water's hardness and dissolved salts, the oil's nitrogen and its H/C ratio. */
         public Axis(TagModel tags, boolean[] oil, int sulfur, int nickel, int vanadium, int asphaltenes, int resins,
                     int cracked, int salt, int hydrolysable, int fines, int acid, int acidCompound, int acidIon, int baseCompound, int baseIon, int caustic) {
-            this(tags, oil, sulfur, nickel, vanadium, asphaltenes, resins, cracked, salt, hydrolysable, fines, acid, acidCompound, acidIon, baseCompound, baseIon, caustic, -1, -1, -1);
+            this(tags, oil, sulfur, nickel, vanadium, asphaltenes, resins, cracked, salt, hydrolysable, fines, acid, acidCompound, acidIon, baseCompound, baseIon, caustic, -1, -1, -1, new double[oil.length], new double[oil.length], -1, -1);
         }
 
         /**
@@ -61,9 +64,11 @@ public final class StockContents {
             int n = tags.carrierCount();
             if (formulas.length != n) throw new IllegalArgumentException("stock contents: " + n + " carriers, " + formulas.length + " formulas");
             var oil = new boolean[n];
+            double[] carbon = new double[n], hydrogen = new double[n];
             for (int c = 0; c < n; c++) {
                 var f = formulas[c];
                 oil[c] = c != tags.water() && f != null && f.length >= 5 && f[0] > 0 && f[2] == 0 && f[3] == 0 && f[4] == 0 && (f.length < 6 || f[5] == 0);
+                if (oil[c] && f[0] >= RATIO_CARBON) { carbon[c] = f[0]; hydrogen[c] = f[1]; }
             }
             int acidCompound = -1, acidIon = -1, baseCompound = -1, baseIon = -1, caustic = -1;
             var plan = tags.speciation();
@@ -77,7 +82,8 @@ public final class StockContents {
             }
             return new Axis(tags, oil, tags.indexOf("sulfur"), tags.indexOf("nickel"), tags.indexOf("vanadium"), tags.indexOf("asphaltenes"),
                     tags.indexOf("resins"), tags.indexOf("cracked"), tags.indexOf("salt"), tags.indexOf("hydrolysable_chloride"), tags.indexOf("coke_fines"),
-                    tags.indexOf("acid"), acidCompound, acidIon, baseCompound, baseIon, caustic, tags.indexOf("hardness"), tags.indexOf("dissolved_salts"), tags.indexOf("nitrogen"));
+                    tags.indexOf("acid"), acidCompound, acidIon, baseCompound, baseIon, caustic, tags.indexOf("hardness"), tags.indexOf("dissolved_salts"), tags.indexOf("nitrogen"),
+                    carbon, hydrogen, tags.indexOf("hydrogen_taken"), tags.indexOf("hydrogen_given"));
         }
 
         /** Water's ionisation constant at {@code kelvin} from the speciation plan; NaN where the axis has none (then no pH). */
@@ -112,18 +118,19 @@ public final class StockContents {
      * and its default contents were read. Then the free water's {@code waterHardness} (as calcium carbonate),
      * {@code waterDissolvedSalts} (as sodium chloride) and {@code waterTds} (their sum with {@code waterSalt}), mg per kg of the
      * free water, and {@code waterConductivity}, µS/cm (batch 2026-12-04-steam-generation, WP1). Last the oil's bound
-     * {@code nitrogen}, wt% of the oil (batch 2026-12-25-reactor-readings).
+     * {@code nitrogen}, wt% of the oil, and {@code hydrogenCarbon}, its hydrogen atoms per carbon atom ({@link #hydrogenCarbon};
+     * batch 2026-12-25-reactor-readings).
      */
     public record Reading(double sulfur, double nickel, double vanadium, double asphaltenes, double resins, double cracked, double hydrolysableChloride,
                           double cokeFines, double acidNumber, double salt, double ph, double waterSalt, double waterAcid, double waterBase,
                           double waterCaustic, boolean stated, double waterHardness, double waterDissolvedSalts, double waterTds, double waterConductivity,
-                          double nitrogen) {
-        /** Readings without the water's hardness, dissolved salts, total dissolved solids and conductivity, and the oil's nitrogen (NaN: none). */
+                          double nitrogen, double hydrogenCarbon) {
+        /** Readings without the water's hardness, dissolved salts, total dissolved solids and conductivity, and the oil's nitrogen and H/C ratio (NaN: none). */
         public Reading(double sulfur, double nickel, double vanadium, double asphaltenes, double resins, double cracked, double hydrolysableChloride,
                        double cokeFines, double acidNumber, double salt, double ph, double waterSalt, double waterAcid, double waterBase,
                        double waterCaustic, boolean stated) {
             this(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, ph, waterSalt, waterAcid, waterBase,
-                    waterCaustic, stated, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+                    waterCaustic, stated, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
         }
         /** Whether the stock showed an oil (its rows are numbers). */
         public boolean oil() { return !Double.isNaN(sulfur) || !Double.isNaN(asphaltenes) || !Double.isNaN(salt); }
@@ -135,12 +142,12 @@ public final class StockContents {
         /** These readings with {@code value} as the free water's pH (a column's sour water reads the column's own). */
         public Reading withPh(double value) {
             return new Reading(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, value,
-                    waterSalt, waterAcid, waterBase, waterCaustic, stated, waterHardness, waterDissolvedSalts, waterTds, waterConductivity, nitrogen);
+                    waterSalt, waterAcid, waterBase, waterCaustic, stated, waterHardness, waterDissolvedSalts, waterTds, waterConductivity, nitrogen, hydrogenCarbon);
         }
         /** These readings as a stock's default contents ({@code stated} false). */
         public Reading asDefault() {
             return new Reading(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, ph,
-                    waterSalt, waterAcid, waterBase, waterCaustic, false, waterHardness, waterDissolvedSalts, waterTds, waterConductivity, nitrogen);
+                    waterSalt, waterAcid, waterBase, waterCaustic, false, waterHardness, waterDissolvedSalts, waterTds, waterConductivity, nitrogen, hydrogenCarbon);
         }
     }
 
@@ -197,7 +204,30 @@ public final class StockContents {
                 row(axis, held, axis.resins(), oilKg, basis, TagUnits.RESINS), cracked,
                 row(axis, held, axis.hydrolysable(), oilKg, basis, TagUnits.HYDROLYSABLE), row(axis, held, axis.fines(), oilKg, basis, TagUnits.FINES),
                 row(axis, held, axis.acid(), oilKg, basis, TagUnits.ACID), salt, ph, waterSalt, waterAcid, waterBase, waterCaustic, stated,
-                waterHardness, waterDissolved, waterTds, waterConductivity, row(axis, held, axis.nitrogen(), oilKg, basis, TagUnits.NITROGEN));
+                waterHardness, waterDissolved, waterTds, waterConductivity, row(axis, held, axis.nitrogen(), oilKg, basis, TagUnits.NITROGEN),
+                basis ? hydrogenCarbon(axis, held, moles) : Double.NaN);
+    }
+
+    /** The H/C ratio counts the oil's molecules from this many carbons up, as an analysis of a stabilised liquid does: the gases dissolved in it or over it would raise it. */
+    public static final int RATIO_CARBON = 5;
+    /** Kg per mole of hydrogen atoms. */
+    private static final double HYDROGEN_ATOM = com.wormzjl.icheme.science.reaction.Cracking.HYDROGEN_MASS / 1000;
+
+    /**
+     * Hydrogen atoms per carbon atom of the oil from {@link #RATIO_CARBON} carbons up: its formulas' atoms, with the hydrogen it
+     * holds above them ({@code hydrogen_taken}, over a catalyst) and less what its cracking gave ({@code hydrogen_given}). NaN
+     * where the oil has no such molecule.
+     */
+    static double hydrogenCarbon(Axis axis, TagSet held, double[] moles) {
+        double c = 0, h = 0;
+        for (int i = 0; i < moles.length; i++) {
+            if (!(axis.carbon()[i] > 0)) continue;
+            c += amount(moles[i]) * axis.carbon()[i];
+            h += amount(moles[i]) * axis.hydrogen()[i];
+            if (axis.taken() >= 0) h += amount(held.get(axis.taken(), i)) / HYDROGEN_ATOM;
+            if (axis.given() >= 0) h -= amount(held.get(axis.given(), i)) / HYDROGEN_ATOM;
+        }
+        return c > 0 ? Math.max(0, h) / c : Double.NaN;
     }
 
     /**

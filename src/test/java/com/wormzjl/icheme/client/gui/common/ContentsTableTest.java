@@ -80,12 +80,12 @@ class ContentsTableTest {
         // WP1 (batch 2026-12-04-steam-generation): the hardness, the dissolved salts, the total dissolved solids and the
         // conductivity join the free water's group after its salt, each only above 0; the pH stays last.
         var hard = ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 8.32, 0.0, 0.0, 0.0, 0.0, true, List.of(),
-                110.0, 110.0, 220.0, 314.3, null));
+                110.0, 110.0, 220.0, 314.3, null, null));
         assertEquals(List.of(ContentsTable.Row.heading("group.water"), new ContentsTable.Row("water_salt", "0.0", "mg/kg"), new ContentsTable.Row("water_hardness", "110.0", "mg/kg"),
                 new ContentsTable.Row("water_dissolved_salts", "110.0", "mg/kg"), new ContentsTable.Row("water_tds", "220.0", "mg/kg"),
                 new ContentsTable.Row("water_conductivity", "314", "µS/cm"), new ContentsTable.Row("ph", "8.32", "")), hard);
         var none = ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, 0.0, 0.0, 0.0, 0.0, true, List.of(),
-                0.0, 0.0, 0.0, 0.0, null));
+                0.0, 0.0, 0.0, 0.0, null, null));
         assertEquals(List.of("group.water", "water_salt", "ph"), none.stream().map(ContentsTable.Row::key).toList(), "pure water: the four hidden at 0");
     }
 
@@ -94,12 +94,13 @@ class ContentsTableTest {
     void theOilsNitrogenReadsUnderItsSulfur() {
         for (double nitrogen : new double[]{.15, 0}) {
             var rows = ContentsTable.rows(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 150.0, null, null, null, null, null, true, List.of(),
-                    null, null, null, null, nitrogen));
+                    null, null, null, null, nitrogen, 1.804));
             assertEquals(List.of(new ContentsTable.Row("sulfur", "1.50", "wt%"), new ContentsTable.Row("tag.nitrogen", nitrogen > 0 ? "0.15" : "0.00", "wt%"), new ContentsTable.Row("nickel", "15.0", "mg/kg")),
                     rows.subList(1, 4));
+            assertEquals(new ContentsTable.Row("hydrogen_carbon", "1.80", ""), rows.getLast(), "the H/C ratio closes the oil's group, a plain number");
         }
         var texts = new HeatControlColumnTest.Recording();
-        for (String key : List.of("contents_tag.nitrogen", "contents_tag.nitrogen.hint")) assertFalse(texts.get(key).isBlank(), key);
+        for (String key : List.of("contents_tag.nitrogen", "contents_tag.nitrogen.hint", "contents_hydrogen_carbon", "contents_hydrogen_carbon.hint")) assertFalse(texts.get(key).isBlank(), key);
         assertFalse(ContentsTable.rows(crude()).stream().anyMatch(r -> r.key().equals("tag.nitrogen")));
     }
 

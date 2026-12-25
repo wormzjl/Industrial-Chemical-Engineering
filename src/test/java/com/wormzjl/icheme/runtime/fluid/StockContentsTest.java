@@ -153,6 +153,26 @@ class StockContentsTest {
         assertEquals(none.nitrogen(), FluidView.Contents.of(none).nitrogen(), 0);
     }
 
+    /** The oil's hydrogen atoms per carbon atom: its formulas' from five carbons up, more by the hydrogen a catalyst gave it, no change for a gas over it. */
+    @Test
+    void theHydrogenToCarbonRatioCountsTheOilsAtomsAndTheHydrogenItTook() {
+        var n = crude(0);double c = 0, h = 0, kg = 0;int cut = -1, gas = -1;
+        for (int i = 0; i < n.length; i++) {
+            c += n[i] * AXIS.carbon()[i];h += n[i] * AXIS.hydrogen()[i];
+            if (AXIS.carbon()[i] > 0 && n[i] > 0) { cut = i;kg += n[i] * AXIS.tags().molarMassAt(i); }
+            if (AXIS.oil()[i] && AXIS.carbon()[i] == 0) gas = i;
+        }
+        var plain = StockContents.of(AXIS, stock(null, n, 0, Double.NaN));
+        assertEquals(h / c, plain.hydrogenCarbon(), 1e-12);
+        assertTrue(plain.hydrogenCarbon() > 1.3 && plain.hydrogenCarbon() < 2.3, "a crude's: " + plain.hydrogenCarbon());
+        // 0.5 % of hydrogen by mass on the oil, and a gas of one to four carbons over it.
+        var held = MODEL.tagModel().defaults(n).kg();held[tag("hydrogen_taken")][cut] += .005 * kg;held[tag("hydrogen_given")][cut] += .001 * kg;
+        var rich = StockContents.of(AXIS, stock(MODEL.tagModel().set(held), n, 0, Double.NaN));
+        assertEquals((h + .004 * kg / .001008) / c, rich.hydrogenCarbon(), 1e-9, "hydrogen taken counts, hydrogen given is taken off");
+        assertTrue(gas >= 0);var over = n.clone();over[gas] += 10;
+        assertEquals(plain.hydrogenCarbon(), StockContents.of(AXIS, stock(null, over, 0, Double.NaN)).hydrogenCarbon(), 1e-12, "a gas over the oil changes nothing");
+    }
+
     @Test
     void aTagMissingFromTheAxisReadsNothingAndThrowsNothing() {
         var a = AXIS;

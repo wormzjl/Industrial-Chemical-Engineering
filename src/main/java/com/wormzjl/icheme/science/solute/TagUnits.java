@@ -40,6 +40,8 @@ public final class TagUnits {
     public static final Unit ACID = new Unit("acid", ACID_UNIT, 1e3, 2);
     public static final Unit FINES = new Unit("fines", "mg/kg", 1e6, 1);
     public static final Unit CRACKED = new Unit("cracked", "wt%", 100, 2);
+    /** The oil's hydrogen atoms per carbon atom, a plain number. */
+    public static final Unit HYDROGEN_CARBON = new Unit("hydrogen_carbon", "", 1, 2);
     public static final Unit PH = new Unit("ph", "", 1, 2);
     /**
      * The free water's rows, mg per kg of the free water (batch 2026-12-07-contents-readings): its salt as sodium chloride, the

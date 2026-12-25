@@ -59,6 +59,11 @@ column's streams carry it after the water's readings (`AssemblyNetwork`), and th
 only: no saved format and no protocol number moves. A few mg/kg read "<0.01", as sulfur does. The crude's assay sheet
 (`CrudeEntries`) has no nitrogen entry.
 
+The H/C ratio (owner 2026-12-25: "Possible to put a H/C ratio?") closes the oil's group: hydrogen atoms per carbon atom from
+the components' formulas, plus `hydrogen_taken`, less `hydrogen_given` (`StockContents.hydrogenCarbon`). It counts molecules
+of five carbons up, as an analysis of a stabilised liquid does, or the gas over an oil would raise it. Light, medium and heavy crude read 1.84, 1.73 and 1.61. The cuts read 2.16
+(lightest) to 1.36 (heaviest); a cut's formula is fixed, so the ratio moves with the mix of cuts and the hydrogen account.
+
 ## Open
 
 - The translation commit: `LanguageFilesTest`, `UnitTextTest` and `SimulatorColumnsTest`'s Chinese doors (two new lines) wait for it. `git diff c4ed27224 -- en_us.json` lists the keys.
@@ -77,3 +82,5 @@ only: no saved format and no protocol number moves. A few mg/kg read "<0.01", as
   assembly screen's widths after it: the 57 classes `select` picked pass.
 - 2026-12-25: nitrogen in the Contents table. `select`'s classes: 3444 tests, the same one failure. `select` names the GameTests
   and the campaign as due (`AssemblyNetwork`, `FluidView`): not run.
+- 2026-12-25: the H/C ratio. `select`'s classes: 3445 tests, the same one failure; the equipment gates passed on a second run, the
+  first stopped when the machine ran out of memory.
