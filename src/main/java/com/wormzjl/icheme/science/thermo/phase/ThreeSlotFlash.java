@@ -51,6 +51,14 @@ final class ThreeSlotFlash {
     private static final double WATCH_SUM = 1.0;
     /** Halvings of a refused trial composition toward the slot's last accepted one. */
     private static final int REFUSED_HALVINGS = 8;
+    /** Halvings of a descent start's amount ({@link #descendFrom}): with the last the new phase holds 2^-21 of what the product allows. */
+    private static final int DESCENT_HALVINGS = 20;
+    /**
+     * The least magnitude a descent's Armijo search takes {@link FluidTpEquilibrium#GIBBS_ROUNDOFF} of: the Gibbs sum runs over one mole of feed, so
+     * it rounds at that share of at least 1, whatever the size of the new phase. The terms' own magnitude can be 0.02 (steam near ideal), and
+     * a phase of 1e-6 to 1e-12 of the feed then had good Newton steps refused on rounding (23 of 401 steam states, H1).
+     */
+    private static final double DESCENT_GIBBS_SCALE = 1.0;
     /** Two present slots on one root within this {@code sum z (ln x - ln x')^2} are one phase. */
     private static final double SLOT_DUPLICATE = 1.0e-8;
     /** Two slots of one composition whose compressibility factors agree within this share are on one root. */
@@ -95,7 +103,10 @@ final class ThreeSlotFlash {
      * absent with {@code sum x <} {@link #WATCH_SUM} for {@link #WATCH_STEPS} steps; two present slots that coincide are one.
      * The products are audited by the stability test; a failed audit reseeds an absent slot from its stationary trial,
      * each slot once (batch 2026-12-23-test-world-hydroprocessing: water with 1e-4 of hydrogen and 2e-34 of a residue cut spent the one reseed
-     * on the cut, and the hydrogen's gas was refused as a fourth phase); a failure with no slot left is {@link EquilibriumResult#UNSTABLE_PRODUCT}. Returns SINGLE, SPLIT, MERGED, THREE or FAILED.
+     * on the cut, and the hydrogen's gas was refused as a fourth phase); a failure with no slot left is {@link EquilibriumResult#UNSTABLE_PRODUCT}.
+     * A reseed can gain no phase: where the feed's main compound is at ease in the new one, the substitution's step at fixed {@code ln phi}
+     * gives the slot a whole old phase, and with its composition the slot is that phase again (batch 2026-12-25-amine-absorption, H1: steam with a
+     * trace of an involatile compound that takes up water). The phase then starts once more by descent ({@link #descendFrom}). Returns SINGLE, SPLIT, MERGED, THREE or FAILED.
      * A slot takes the root of lower Gibbs energy, so near a boiling line the vapour's slot can fall on the liquid root and no
      * slot is left for the vapour: where the system failed and its audit's trial stands on the vapour root, it is solved once
      * more from the seeds with the first slot held on that root (fault 19 of batch 2026-12-23-test-world-hydroprocessing: steam
@@ -157,11 +168,15 @@ final class ThreeSlotFlash {
             int i = material.present[a];
             w.reference[i] = DeterministicMath.log(material.z[i]) + w.valueFirst.logFugacityCoefficient(i);
         }
+        // The phases present at the last reseed, -1 once its gain is judged.
+        int phasesBefore = -1;
+        boolean descended = false;
         while (true) {
-            if (!slotSubstitution(t, material, w)) return FAILED;
+            if (!descended && !slotSubstitution(t, material, w)) return FAILED;
+            descended = false;
             int present = slotsPresent(s);
             // The audit: every present product against the stability test.
-            int reseed = -1;
+            int reseed = -1, unstable = -1;
             double[] trial = null;
             Root trialRoot = null;
             TangentPlaneStability.Verdict worst = TangentPlaneStability.Verdict.STABLE;
@@ -180,11 +195,19 @@ final class ThreeSlotFlash {
                     if (trial == null && check.verdict() == TangentPlaneStability.Verdict.UNSTABLE) {
                         trial = check.trialComposition();
                         trialRoot = check.trialRoot();
+                        unstable = k;
                     }
                 }
             }
             if (worst == TangentPlaneStability.Verdict.STABLE) return slotOutcome(t, present, material, w);
             s.vapourLost |= trialRoot == Root.VAPOR;
+            // The audit asked for a phase and its reseed gained none.
+            boolean gainedNone = present <= phasesBefore;
+            phasesBefore = -1;
+            if (gainedNone && trial != null && descendFrom(t, unstable, trial, trialRoot, material, w)) {
+                descended = true;
+                continue;
+            }
             if (trial != null) {
                 for (int k = trialRoot == Root.VAPOR ? 0 : 1; k < SLOT_COUNT && reseed < 0; k++) if (!s.present[k] && !s.reseeded[k]) reseed = k;
                 for (int k = 0; k < SLOT_COUNT && reseed < 0; k++) if (!s.present[k] && !s.reseeded[k]) reseed = k;
@@ -197,6 +220,7 @@ final class ThreeSlotFlash {
                 return FAILED;
             }
             s.reseeded[reseed] = true;
+            phasesBefore = present;
             System.arraycopy(trial, 0, s.composition[reseed], 0, n);
             System.arraycopy(trial, 0, s.accepted[reseed], 0, n);
             s.watched[reseed] = true;
@@ -204,6 +228,52 @@ final class ThreeSlotFlash {
             s.beta[reseed] = 0.0;
             evaluateSlot(t, reseed, s.composition[reseed], w);
         }
+    }
+
+    /**
+     * Starts the phase {@code trial} beside the product of slot {@code from}, which the audit proved unstable, in an absent slot, by
+     * descent: an amount of the trial leaves the product, half of the largest it can give and halved until the Gibbs energy lies below the audited
+     * products', and the Newton finish goes on from there. Every step of it lowers the Gibbs energy, so it cannot return to the refused products. False where no
+     * amount of {@link #DESCENT_HALVINGS} halvings lies below or the finish does not converge: the slots are then as the substitution left them.
+     */
+    private boolean descendFrom(double t, int from, double[] trial, Root trialRoot, Feed material, Workspace w) {
+        Slots s = w.slots;
+        int slot = -1;
+        for (int k = trialRoot == Root.VAPOR ? 0 : 1; k < SLOT_COUNT && slot < 0; k++) if (!s.present[k]) slot = k;
+        if (slot < 0 && !s.present[0]) slot = 0;
+        if (slot < 0) return false;
+        double most = Double.POSITIVE_INFINITY;
+        for (int a = 0; a < material.presentCount; a++) {
+            int i = material.present[a];
+            if (trial[i] > 0.0) most = Math.min(most, s.moles[from][i] / trial[i]);
+        }
+        double audited = slotGibbs(t, s.moles, material, w);
+        s.present[slot] = true;
+        boolean below = false;
+        double amount = 0.5 * most;
+        for (int halving = 0; halving <= DESCENT_HALVINGS && !below; halving++, amount *= 0.5) {
+            for (int k = 0; k < SLOT_COUNT; k++) System.arraycopy(s.moles[k], 0, s.trialMoles[k], 0, count);
+            for (int a = 0; a < material.presentCount; a++) {
+                int i = material.present[a];
+                s.trialMoles[slot][i] = amount * trial[i];
+                s.trialMoles[from][i] -= amount * trial[i];
+            }
+            try {
+                below = slotGibbs(t, s.trialMoles, material, w) < audited;
+            } catch (IllegalArgumentException | IllegalStateException refused) {
+                // A rejected trial amount, as in the Newton finish.
+            }
+        }
+        if (below) {
+            for (int k = 0; k < SLOT_COUNT; k++) System.arraycopy(s.trialMoles[k], 0, s.moles[k], 0, count);
+            if (slotNewton(t, material, DESCENT_GIBBS_SCALE, w)) {
+                s.watched[slot] = true;
+                s.absentSteps[slot] = 0;
+                return true;
+            }
+        }
+        s.present[slot] = false;
+        return false;
     }
 
     /** ln phi of slot {@code k} at {@code composition} on its lower-Gibbs root; a refused trial is halved toward the last accepted one. */
@@ -350,7 +420,7 @@ final class ThreeSlotFlash {
                     || steps >= SLOW_SUBSTITUTION_STEPS && w.lambda > SLOW_EIGENVALUE)) {
                 newtonTried = true;
                 slotMoles(material, w);
-                if (slotNewton(t, material, w)) return true;
+                if (slotNewton(t, material, 0.0, w)) return true;
                 hasPrevious = false;
             }
         }
@@ -570,8 +640,10 @@ final class ThreeSlotFlash {
      * {@code delta_kl M^k + M^R} with {@code M^k_ij = delta_ij/n_ik + (Phi^k_ij - 1)/N_k}, Jacobi-scaled and shifted until
      * Cholesky succeeds, the step cut so no amount shrinks below a tenth of itself, an Armijo search on {@code Delta G/RT}.
      * Converged at {@code max |g| <} {@link FluidTpEquilibrium#FUGACITY_TOLERANCE}; the slots' compositions and {@code ln phi} follow.
+     *
+     * @param leastGibbsScale the least magnitude the search's rounding allowance is taken of, 0 for the Gibbs sum's own
      */
-    private boolean slotNewton(double t, Feed material, Workspace w) {
+    private boolean slotNewton(double t, Feed material, double leastGibbsScale, Workspace w) {
         Slots s = w.slots;
         int q = 0, reference = -1;
         double largest = -1.0;
@@ -671,7 +743,7 @@ final class ThreeSlotFlash {
                 } catch (IllegalArgumentException | IllegalStateException refused) {
                     continue;
                 }
-                if (next <= gibbs + ARMIJO * length * slope + GIBBS_ROUNDOFF * w.gibbsScale) {
+                if (next <= gibbs + ARMIJO * length * slope + GIBBS_ROUNDOFF * Math.max(leastGibbsScale, w.gibbsScale)) {
                     gibbs = next;
                     accepted = true;
                     break;
