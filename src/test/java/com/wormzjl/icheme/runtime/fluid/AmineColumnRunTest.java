@@ -276,7 +276,12 @@ class AmineColumnRunTest {
     @Test
     void aColdLoopBoilsByItself() {
         var r = rig(313.15, 313.15, 6e6, 323.15, 600);
-        run(r, 13_000, 4, "AMINE_COLD");
+        run(r, 1_800, 4, "AMINE_COLD");
+        assertFalse(r.ops.run(r.unit).lastTable.unboiled(), () -> "it boils: " + r.solves.log);
+        while (r.world.ledger.onlineTick() < 13_000) {
+            r.world.runTo(r.world.ledger.onlineTick() + ColumnOperation.CYCLE_TICKS);
+            assertFalse(r.ops.run(r.unit).last.passing(), () -> "no pass once it strips, tick " + r.world.ledger.onlineTick() + ": " + r.ops.status(r.unit));
+        }
         closes(r);
         assertFalse(r.ops.run(r.unit).last.passing(), () -> "it boils: " + r.ops.status(r.unit));
         var last = r.ops.run(r.unit);

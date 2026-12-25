@@ -752,6 +752,37 @@ class ColumnCycleTest {
         assertEquals(BOILING * FED, hot.products().getFirst().energy(), 1e-6);
     }
 
+    /** The trip of a solvent's column weighs the condenser's departure on the reboiler's duty; the same column without a solvent on the condenser's own. */
+    @Test
+    void aSolventsTripReadsTheReboilersDutyAndAHydrocarbonsTheCondensers() {
+        // Products at -36 kJ per mole of feed as split: with the reboiler's 6 kJ and a feed at -40.5 the condenser takes 1.5.
+        var idle = regenerator(6000);
+        double solved = -1500;
+        java.util.function.Function<SplitTable.Solvent, SplitTable> on = s -> new SplitTable(SOLVENT_AXIS, idle.products(), 6000, new double[0], solved, idle.reference(), idle.held()).withSolvent(s);
+        var amine = on.apply(idle.solvent().withIdle(false));
+        for (double[] c : new double[][] {{-700, 0, 0}, {-800, 0, 1}, {-2900, 0, 1}, {-3100, 1, 1}}) {
+            // The condenser duty is c[0] J per mole of feed past the solved one.
+            java.util.function.BiFunction<SplitTable, Double, ColumnCycle.Step> run = (table, over) -> {
+                double[] z = table.reference().feedFractions();
+                for (int i = 0; i < z.length; i++) z[i] *= FED;
+                double products = -36_000, feed = products - 6000 - (solved + over);
+                double[] room = {Double.MAX_VALUE, Double.MAX_VALUE};
+                double[][] made = table.split(z);
+                double all = java.util.Arrays.stream(made).flatMapToDouble(java.util.Arrays::stream).sum();
+                return ColumnCycle.step(table, table.reference().setpoints(), 5, new Account(z, feed * FED), List.of(), room, ColumnCycle.Rooms.NONE,
+                        (k, n) -> products * FED * java.util.Arrays.stream(n).sum() / all, false);
+            };
+            var solvent = run.apply(amine, c[0]);
+            assertEquals(c[1] > 0, solvent.passing(), "the solvent's column at " + c[0]);
+            if (!solvent.passing()) assertEquals((solved + c[0]) * FED, solvent.condenser(), 1e-6 * FED);
+            else assertTrue(solvent.conditions().getFirst().text().contains("52 % of the reboiler's"), solvent.conditions()::toString);
+            var other = run.apply(on.apply(null), c[0]);
+            assertEquals(c[2] > 0, other.passing(), "the hydrocarbon's at " + c[0]);
+            if (other.passing()) assertTrue(other.conditions().getFirst().text().contains(String.format(java.util.Locale.ROOT, "departs %.0f %% from the solved one", 100 * -c[0] / 1500)),
+                    other.conditions()::toString);
+        }
+    }
+
     @Test
     void anIdleCondenserClosesTheBalanceOnTheBottomsAndBindsTheGasItsLiquidHolds() {
         var table = regenerator(6000);

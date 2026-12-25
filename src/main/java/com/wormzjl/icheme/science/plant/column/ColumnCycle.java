@@ -17,8 +17,10 @@ import java.util.Objects;
  * steam is a new intensive state, which the drift bands send to a solve); rule A, where a solve on the new ratios failed,
  * takes every input at one throughput {@code alpha}. A full product buffer cuts the throughput under both rules.
  *
- * <p>Amine service ({@link SplitTable.Solvent}) differs in two places. A condenser that condenses nothing closes nothing: its duty
- * is 0 and the bottoms' energy is what the balance leaves. And a passing cycle heats the solvent it passes ({@link #pass}).
+ * <p>Amine service ({@link SplitTable.Solvent}) differs in three places. A condenser that condenses nothing closes nothing: its duty
+ * is 0 and the bottoms' energy is what the balance leaves. A passing cycle heats the solvent it passes ({@link #pass}). And
+ * the trip weighs the condenser's departure on the reboiler's duty, the column's heat: a regenerator's condenser takes only the
+ * small remainder its feed and reboiler leave, so a share of that one says nothing about the split.
  */
 public final class ColumnCycle {
     /** Trip when the closed condenser duty departs from the solved one by more than this share (plan section 6). */
@@ -480,15 +482,17 @@ public final class ColumnCycle {
         // short pumparound alone never trips.
         double solved = table.condenserPerFeed() * fed + left;
         double departure = solved == 0 ? 0 : (condenser - solved) / Math.abs(solved);
+        double scale = solvent == null ? Math.abs(solved) : Math.max(Math.abs(solved), Math.abs(reboiler));
         Condition.Active trip = null;
         boolean heats = fed > 0 && condenser > 0;
         // An idle condenser closes nothing, so the heat says it: under the boiling point no vapour rises to strip the solvent.
         if (fed > 0 && solvent != null && solvent.idle() && !table.boils(energyIn / fed))
             trip = new Condition.Active(Condition.CLOSURE, 0, -1, "the reboiler does not boil the solvent");
         else if (heats) trip = new Condition.Active(Condition.CLOSURE, departure, -1, "the condenser would heat the overhead");
-        else if (fed > 0 && solved != 0 && Math.abs(condenser - solved) > TRIP_DEPARTURE * Math.abs(solved))
+        else if (fed > 0 && solved != 0 && Math.abs(condenser - solved) > TRIP_DEPARTURE * scale)
             trip = new Condition.Active(Condition.CLOSURE, departure, -1,
-                    String.format(java.util.Locale.ROOT, "the condenser duty departs %.0f %% from the solved one", 100 * Math.abs(condenser - solved) / Math.abs(solved)));
+                    String.format(java.util.Locale.ROOT, solvent == null ? "the condenser duty departs %.0f %% from the solved one" : "the condenser duty departs from the solved one by %.0f %% of the reboiler's",
+                            100 * Math.abs(condenser - solved) / scale));
         if (trip != null) {
             var passed = pass(table, steam.size(), feed, room, rooms, demand, trip.text());
             if (passed != null) return passed;

@@ -251,38 +251,38 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 |---|---|---|
 | 105 | 40.0 °C (design) | Refused: 6.34 MW needed. From tick 340 the solvent passes, heated to 90 °C |
 | 1,368 | 45.0 °C | First accepted solve: bottoms 98.8 °C, no condenser duty |
-| 1,968 to 7,540 | 58 to 104 °C | One solve every 600 ticks. Between them the feed outruns the table and the column passes again |
-| 7,740 | 105 °C | No pass from here on: lean loading 0.229 |
-| 10,740 on | 110.5 °C | Steady: lean loading 0.207, bottoms 123.6 °C, condenser 1.37 MW, no further solve |
+| 1,968 on | 58 °C and up | One solve every 600 ticks; no pass |
+| 7,040 on | 109.5 to 110.5 °C | Settled: lean loading 0.207, bottoms 123.6 °C, condenser 1.37 MW, no further solve |
 
-- **How fast a loop comes up** (30 kg/s of rich solvent held at the start temperature, one run each; seconds of play after
-  the start; no absorber or lean cooler in the loop, whose holdup would add to these):
+- **The trip reads the reboiler's duty** (Q5, decided: B). In amine service a cycle passes where the condenser's departure is
+  more than half of the reboiler's duty (the condenser's own, if larger); every other column trips as before. Near idle the
+  solved condenser duty is a small remainder (9 kW at 58 °C), and half of that tripped on every step of the warming feed.
+- **How fast a loop comes up** (30 kg/s of rich solvent held at the start temperature, a 600 m² exchanger, one run each;
+  seconds of play after the start; no absorber or lean cooler, whose holdup would add to these). In brackets: on the
+  condenser's own duty, before the decision:
 
-| Start | Duty | Exchanger | First accepted solve | Last pass | Lean loading within 0.02 of its end | End loading |
+| Start | Duty | First accepted solve | Lean loading within 0.02 of its end | Feed within 1 K of its end | End loading | Solves |
 |---|---|---|---|---|---|---|
-| 30 °C | 6 MW | 600 m² | 106 s | 325 s | 445 s | 0.208 |
-| 40 °C | 6 MW | 600 m² | 66 s | 375 s | 405 s | 0.207 |
-| 50 °C | 6 MW | 600 m² | 3 s | 285 s | 345 s | 0.207 |
-| 60 °C | 6 MW | 600 m² | 3 s | 285 s | 375 s | 0.207 |
-| 40 °C | 6 MW | 300 m² | 81 s | 300 s | 420 s | 0.212 |
-| 40 °C | 6 MW | 1,200 m² | 66 s | 315 s | 405 s | 0.207 |
-| 30 °C | 7.5 MW | 600 m² | 3 s | 295 s | 355 s | 0.139 |
-| 40 °C | 7.5 MW | 600 m² | 3 s | 285 s | 315 s | 0.139 |
-| 40 °C | 9 MW | 600 m² | 3 s | 165 s | 165 s | 0.101 |
+| 30 °C | 6 MW | 106 s | 325 s (445) | 390 s (510) | 0.208 | 15 (19) |
+| 40 °C | 6 MW | 66 s | 285 s (405) | 350 s (465) | 0.207 | 14 (18) |
+| 40 °C | 7.5 MW | 3 s | 225 s (315) | 275 s (375) | 0.140 | 11 (15) |
+| 40 °C | 9 MW | 3 s | 165 s (165) | 245 s (315) | 0.101 | 10 (12) |
 
 - **What sets that time.** The duty and the column's own accounts: they hold 1,098 kg of feed and 1,775 kg of bottoms, 37 s
   and about 60 s of flow, so heat takes some 100 s to go round once through the exchanger. The exchanger's area hardly
-  matters. Solves every 5 s instead of every 30 s (one run, not kept) save 55 s at 6 MW and 35 s at 7.5 MW.
-- **Q5 measured.** Near idle the solved condenser duty is small (9 kW at 58 °C), so half of it is a very tight trip. With the
-  departure measured against the reboiler duty (option B, one run, not kept) no pass follows the first strip at tick 1,740,
-  the loop is steady some 2,400 ticks (2 minutes) sooner, and it takes 14 solves instead of 18. Same end state.
+  matters: at 40 °C and 6 MW, before the decision, 420 s with 300 m² and 405 s with 600 or 1,200 m².
 - **At rest** the feed's and the gas's lines rest over 178 and 195 of 200 cycles, the lean line over 104, short of the 160
   asked. Its free carbon dioxide is 2e-5 of the stream, above the engine's trace floor of 1e-6
   (`PassiveStepSolver.TRACE_SHARE`), and drifts by its thousandth in about 25 cycles; 13 cycles then pass until it rests.
 - **Ethanol (not changed).** An air condenser over `ColumnWaterTest`'s rectifier is sized without the overhead's water:
   56.5 m² of tube against 70.3, a duty of 1.39 MW against 1.73. The reflux pump's density is 743 kg/m³ against 759.
 
-## 11. Questions for you
+## 11. Open options, not built
+
+- **The trip on the larger of the condenser's and the reboiler's duty for every service.** A hydrocarbon column whose condenser
+  takes much less than its reboiler trips on small feed moves today. It would move results of crude columns.
+
+## 12. Questions for you
 
 | # | Question | Options | My pick |
 |---|---|---|---|

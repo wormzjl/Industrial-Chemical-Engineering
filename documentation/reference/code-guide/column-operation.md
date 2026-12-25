@@ -163,10 +163,11 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   water, or with two amines. `SolventFeed` reads the feed: its temperature is where the network's enthalpy of the column's
   own flashed phases is the enthalpy taken, so a flashing feed pays for the gas it releases; its liquid oil goes round the
   trays to the bottoms. The solve runs at total reflux. `SplitTable.Solvent` holds each product's bound shares
-  (`BoundGas`), and `split` takes apart, splits and binds again. Three rules differ in the cycle:
+  (`BoundGas`), and `split` takes apart, splits and binds again. Four rules differ in the cycle:
   - an idle condenser (`idle`) has no duty; the bottoms' energy closes the balance, and the column passes where the
     reboiler does not boil its feed (`boils`);
   - a passing cycle takes the reboiler's duty into the bottoms, up to the boiling enthalpy (`boiling`);
+  - the trip weighs the condenser's departure on the reboiler's duty, not on the condenser's own;
   - a refusal for too little heat carries a table that splits nothing (`SplitTable.unboiled`), which the engine runs until a
     solve is accepted.
 

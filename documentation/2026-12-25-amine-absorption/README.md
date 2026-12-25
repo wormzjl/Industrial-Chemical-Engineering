@@ -135,7 +135,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   densities follow, so their molar volumes are unchanged. The records keep their first revision: they are not on `main`.
 - 2026-12-25: C6a built: a running column in amine service. The network's rich solvent goes onto the column's apparent axis
   and its products back; an idle condenser closes on the bottoms; a reboiler that cannot boil the solvent heats it as it
-  passes. A loop at 6 MW and 40 °C has its first accepted solve after 68 s and is steady after 9 minutes. Left: the saved table (state
+  passes. A loop at 6 MW and 40 °C has its first accepted solve after 66 s and is within 1 K of its end after 6 minutes. Left: the saved table (state
   format 59). As built: the plan's section 10.
 - 2026-12-25: C5: a column takes several process feeds, each at its stage or the sump (`V3FeedSpec`), so live steam into an
   amine regenerator is a feed of water vapour at the sump. The reference regenerator on 187 mol/s of saturated steam at 3 bar
