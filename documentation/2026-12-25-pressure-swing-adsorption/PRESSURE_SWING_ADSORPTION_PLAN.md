@@ -360,5 +360,5 @@ Ruled out: a fixed split per adsorbent (not mechanistic: no response to pressure
 4. **Bed counts above four** (recovery 86 to 90 % needs 10 to 12 beds): a later look package, or part of this batch.
 5. **Papers** of section 13, the first before package A2 closes.
 6. **One adsorbent a set, charged before use**: decided by the owner on 2026-12-25 (section 8; simplification S10).
-8. **A light-gas make in the hydroprocessing records** (not in this batch): the reaction laws make no C1 to C3, so the test world's recycle gas is 98 % hydrogen where a real one is 80 to 84 %. Its own package in the catalyst lane, if the owner wants real loop purities.
+8. **A light-gas make in the hydroprocessing laws** (not in this batch): the reaction laws make no C1 to C3, so the test world's recycle gas is 98 % hydrogen where a real one is 80 to 84 %. Owner, 2026-12-25: "That's not good". Reviewed with options in `documentation/2026-12-25-hydroprocessing-light-gas/LIGHT_GAS_REVIEW.md`.
 7. **Pellet size**: decided by the owner on 2026-12-25: fixed, the size each record's constants were measured at. The shop offers no pellet size.
