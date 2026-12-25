@@ -1,6 +1,6 @@
 # Hydroprocessing makes no methane, ethane or propane: review and proposal
 
-Status: REVIEW 2026-12-25, for the owner to validate. No code. Class: PHYSICS (every result of the three hydroprocessing units would move). Found while planning the pressure swing adsorption unit (`2026-12-25-pressure-swing-adsorption`); the owner's word on it, 2026-12-25: "That's not good".
+Status: BUILT 2026-12-25 in form A1 with B1 (section 6), the owner's choice: "Thermal and acid gas". Class: PHYSICS (every result of the three hydroprocessing units would move). Found while planning the pressure swing adsorption unit (`2026-12-25-pressure-swing-adsorption`); the owner's word on it, 2026-12-25: "That's not good".
 
 Marks: READ (seen in the code or on the page), FETCH (an agent's extraction of a patent's own table, to be checked on the page before a constant is fixed), COMPUTED (arithmetic shown or scripted here), RECALLED (from memory, to be read before a build).
 
@@ -97,8 +97,75 @@ My recommendation: A1 and B1 together as one package in the catalyst lane (metha
 
 ## 5. Open
 
-- The owner's choice among A1, A2, B and C.
-- The patent tables of section 3a on the page (they are an agent's extractions).
+- B2, the mild cracking on hydrotreating catalysts: a diesel or gas oil hydrotreater still makes less gas than a real one (0.04 to 0.35 wt %).
 - Not reached: Sanchez, Rodriguez and Ancheyta 2005 (Ind. Eng. Chem. Res. 44, 9409: a five-lump model with a gas lump; paywalled, for the owner to fetch if B2 is wanted); Pashikanti 2011 (Virginia Tech dissertation, two commercial hydrocrackers on plant data: open, not opened).
-- The share of the bed round the pellets that holds oil (0.15 in section 3b): an assumption, to be read before a build.
 - The engine's own solubility of methane, ethane and propane in the separator's oil, in place of the recalled figures.
+
+## 6. What was built (A1 with B1)
+
+**The patent's page, read before the constant was fixed.** US 10,183,282, Table 14 (second stage, 331 and 342 °C): propane 0.33 and 0.33, isobutane 1.63 and 1.45, n-butane 0.53 and 0.54 wt %: 13.7, 64.0 and
+22.3 % of the light end. Table 13 (275 and 282 °C): 0.12 / 0.98 / 0.18 and 0.11 / 0.79 / 0.15. Methane and ethane 0.00 to 0.01 in both.
+
+**The laws.**
+
+- `thermal_cracking` r2 acts at `catalyst_bed` too, with its own rate, gas share and products. The time is the bed's own: the pellets' fresh pores and the void's liquid saturation (Larachi) over the oil's
+  volume flow, in place of section 3b's 0.15. New fields: `gas[].saturated` (ethylene's share leaves as ethane, propylene's as propane) and `heat_joule_per_mole_hydrogen`.
+- Each molecule made takes one mole of hydrogen from the gas. What the products' formulas hold beyond it is `hydrogen_given`, as a drum books it. The first build took all of the formulas' hydrogen from the gas:
+  3.50 wt % against 2.73 without the law, and U-400 ran away on it.
+- The heat, 42 kJ per mole of hydrogen: an olefin's hydrogenation, 127 kJ, less the crack's 85. Hydrocracking's read value is the same.
+- `hydrocracking` r2: the kernel's butanes split by `kernel.light_end`, at every temperature.
+
+**Simplifications, open to the owner's veto.**
+
+| Simplification | Effect |
+|---|---|
+| Resins and asphaltenes do not crack by heat in the bed, as in a drum | A residue's gas stands low: 0.7 % on U-400, which averages 370 °C; 1.8 % in the test bed at 390 °C (1.6 to 1.9 measured) |
+| None below 613 K, the record's window | A diesel bed below 340 °C makes none; real ones make some 0.04 % |
+| The fresh pellet's pores hold the oil at any age | An old catalyst's oil stays some percent shorter |
+| The light end's split does not move with temperature | At 280 °C isobutane over n-butane is 5.3, not 2.9 |
+
+**Two faults found on the way, fixed in the same change.**
+
+- A process simulator's sheet carries a short list of compounds, without olefins. The bed's rows then lost ethylene's and propylene's shares and spread them on methane and butane. The rows now read the saturated compounds.
+- A bed that ran away until its hydrogen was spent was refused for "free water": near the mixture's critical point the flash files the gas as a second liquid, 0.2 % water. The bed now reads the lighter of two liquids
+  as the gas where neither is water (`EngineBedThermo`).
+
+**The test world's units, on the stored sheets.**
+
+| Unit | What | Before | Now |
+|---|---|---|---|
+| U-300, diesel | everything | | no change |
+| U-400, residue, fresh | gas, C1 to C4, share of the feed | none | 0.70 % |
+| | make-up hydrogen, mol/s; aged | 317.5; 294.1 | 335.1; 313.8 |
+| | fuel oil and distillate, kg/s | 27.55 and 4.10 | 26.41 and 4.87 |
+| | hydrogen in the purifier's feed | 98 % | 96.9 % |
+| | D-404's feed | 45 °C | 52 °C: at 45 °C, A-402 needs more pressure than the drum leaves it |
+| | changed sizes | | E-401 (3 tubes for 4), A-401 (4.5 by 9 m for 3.5 by 7), D-404 (3 m for 2), the cold letdown, five lines |
+| U-500, gas oil, fresh | gas, C1 to C4, share of the feed | 1.6 %, all n-butane | 2.1 %: methane 0.06, ethane 0.05, propane 0.31, isobutane 1.22, n-butane 0.46 |
+| | make-up hydrogen, mol/s; aged | 334.89; 281.56 | 340.1; 289.9 |
+| | T-501's feed | 348 °C | 346 °C: it keeps the column at 3.5 m |
+| | changed sizes | | A-502 (4 by 8 m for 2.5 by 5) |
+| | after 7,000 h: naphtha, jet, diesel, kg/s | 3.20, 4.94, 5.99 | 3.29, 4.80, 5.90 |
+
+**Memory.** Heat makes nine cuts of a feed that is one cut, so the zones under the first keep entries for all nine. A loaded four-zone reactor keeps 33.1 kB on such a feed
+(30.7 kB with no metals); the test's limit goes from 32 to 34 kB.
+
+**A residue bed runs away sooner.** New catalyst at old catalyst's inlet (328 °C) rose 68 K in its first bed before; now it passes 500 °C and takes more hydrogen than the make-up brings. At its own inlet, 304 °C, it is
+steady, and 6 K hotter its second bed rises 61 K. In the world U-400's hottest bed touches 466 °C as it starts (431 before) and settles at 411.
+
+**Checks.**
+
+- The law on the reference bed, residue at 390 °C: 1.80 wt % of C1 to C4 (methane 0.54, ethane 0.49, propane 0.45, n-butane 0.32; US 10,597,591 measures 1.61 at 390 and 1.86 at 394 °C); hydrogen taken 2.95 wt %, 2.73
+  without the law. New test: `LightGasTest`.
+- Adapted: the bed, reaction, record and unit tests; `pore_life.json` recorded again, the same plug hour.
+- In the review world, each unit from its build with every control on:
+
+| Unit | Run | Hottest bed | Outcome |
+|---|---|---|---|
+| U-400 | fresh, hydrogen and feed outages | 466 °C, starting | pass; recycle gas 97 % hydrogen, 0.5 to 0.6 % methane to propane; 1.3 % while starting |
+| U-400 | 500 h | 422 °C, starting | pass; vanadium removed 74 % and rising |
+@CRACKER@
+
+- Every class that `affected.mjs select` picks runs in the final lane, the translations' tests among them.
+
+**Tools.** None added: the probes stood in `tmp/`. `tools/catalyst-law` and `tools/cracking-law` changed in their texts only. Tutorial: no change (its steps say nothing of the gas a bed makes).
