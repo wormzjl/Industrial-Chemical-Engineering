@@ -818,6 +818,7 @@ public final class PhysicalRegistry {
             Long holder=owners.get(device);
             if(holder!=null&&affected.contains(holder)&&!split.contains(holder))keep(host.coordinator().model(holder),set);
         }
+        IslandSets.boundGas(set,model);
         return new ArrayList<>(set);
     }
     /** An island's whole list into {@code set}: its compounds, and water where its model carries water. */
