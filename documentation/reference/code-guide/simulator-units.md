@@ -233,7 +233,7 @@ The column block, the one unit with more than one calculation:
   table's notices and the cycle's conditions but `QUENCH_SHORT` warn as `trickle_bed.<name>`; a refused solve
   fails `unit.solve`; a library name the sheet lacks, or a setting out of `ReactorDesign.checked`'s range, fails
   `unit.setting` with its field. A sheet with a trickle bed carries `COMPOUNDS` (hydrogen, hydrogen sulfide, ammonia,
-  n-butane, n-pentane). Readings: the effluent's sulfur and nitrogen (kg per kg of its cuts) and the shares removed,
+  methane, ethane, propane, isobutane, n-butane, n-pentane, water). Readings: the effluent's sulfur and nitrogen (kg per kg of its cuts) and the shares removed,
   `conversion` (the cuts at or above 370 °C that left lighter), `hydrogen_consumed`, `pressure_drop`, `least_wetting`, the
   inlet, mixed inlet and mean temperatures, the effluent's temperature and pressure, the hydrogen's partial pressures in
   and out, each zone's rise, mean, outlet, inlet, half-way temperature, drop and wetting (`zone_<n>_<what>`), each

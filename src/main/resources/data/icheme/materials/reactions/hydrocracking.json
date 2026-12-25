@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "hydrocracking",
-  "revision": "hydrocracking-r1",
-  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). A cut to lighter cuts and gas by Stangeland's kernel (read: his eqs. 4 to 8), A, B, C from the catalyst's acid support. The rate of the cut boiling at 638 K: k = 0.9906e7 exp(-10 620 / T) kg of oil per kg of catalyst per hour (read, Mohanty, Saraf and Kunzru 1991, eq. 22, the first stage; the second stage's is 0.7844e7; 88 kJ/mol), here per second at 380 C. It was observed with the feed's nitrogen present: K3 checks the absolute rate with the nitrogen term in, and it may move then. Organic nitrogen slows the acid function by 1 / (1 + 0.6 N), N in mg/kg (a fit on Kobayashi 2007, Fig. 5), ammonia's nitrogen counting a tenth (read there). Heat 42 kJ per mole of hydrogen (read, Mohanty eq. 20); hydrogen from the products' formulas. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "revision": "hydrocracking-r2",
+  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). A cut to lighter cuts and gas by Stangeland's kernel (read: his eqs. 4 to 8), A, B, C from the catalyst's acid support. The rate of the cut boiling at 638 K: k = 0.9906e7 exp(-10 620 / T) kg of oil per kg of catalyst per hour (read, Mohanty, Saraf and Kunzru 1991, eq. 22, the first stage; the second stage's is 0.7844e7; 88 kJ/mol), here per second at 380 C. It was observed with the feed's nitrogen present: K3 checks the absolute rate with the nitrogen term in, and it may move then. Organic nitrogen slows the acid function by 1 / (1 + 0.6 N), N in mg/kg (a fit on Kobayashi 2007, Fig. 5), ammonia's nitrogen counting a tenth (read there). Heat 42 kJ per mole of hydrogen (read, Mohanty eq. 20); hydrogen from the products' formulas. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI. The kernel's butanes are the acid path's light end, by mass (light_end): propane 13.7, isobutane 64.0, n-butane 22.3, the mean of the two runs at 331 and 342 C with ammonia in the gas (read, US 10,183,282, Table 14); at 275 and 282 C isobutane is 5.3 times n-butane instead of 2.9, a fall with temperature that this constant split leaves out. No methane or ethane there: they are thermal (batch 2026-12-25-hydroprocessing-light-gas).",
   "uses": [],
   "makes": [],
   "law": {
@@ -18,7 +18,21 @@
     "heat_joule_per_mole_hydrogen": 42000,
     "kernel": {
       "reference_boiling_kelvin": 638,
-      "ammonia_weight": 0.1
+      "ammonia_weight": 0.1,
+      "light_end": [
+        {
+          "compound": "Propane",
+          "share": 0.137
+        },
+        {
+          "compound": "Isobutane",
+          "share": 0.640
+        },
+        {
+          "compound": "N-butane",
+          "share": 0.223
+        }
+      ]
     },
     "reference_catalyst": "nickel_molybdenum_1994"
   },

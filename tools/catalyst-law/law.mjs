@@ -1076,6 +1076,7 @@ console.log('\n== check 4: Stangeland\'s kernel on the twelve cuts; hydrogen tak
 {
   const tb = cuts.map(c => c.nbp - 273.15), lo = cuts.map(c => c.lo - 273.15), hi = cuts.map(c => (c.hi ?? (2 * c.nbp - c.lo)) - 273.15); // C
   const hw = i => cuts[i].hw / 100;
+  // "butanes" here is the whole light end: the hydrocracking record splits it into propane, isobutane and n-butane (kernel.light_end, READ: US 10,183,282, Table 14)
   // light products: butanes and, between the kernel's start and pc01, pentanes; hydrogen mass shares of C4H10 and C5H12
   const H_C4 = 10 * 1.008 / 58.124, H_C5 = 12 * 1.008 / 72.151;
   // the two printed forms in C. Stangeland (F): butanes C exp(-0.00693 (TBP - 250)), products from 50 F to TBP - 100 F.

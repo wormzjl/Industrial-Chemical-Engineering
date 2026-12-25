@@ -371,8 +371,10 @@ public final class MaterialCatalog {
     private final List<Reaction> reactions;
     /** Every transformation record, sorted by id ({@link #reactions}). */
     public List<Reaction> reactions(){return reactions;}
-    /** The reactions a catalyst bed runs: the records of a {@link Reaction.Catalytic} law, in {@link #reactions}' order. */
+    /** The records of a {@link Reaction.Catalytic} law, in {@link #reactions}' order. */
     public List<Reaction> catalyticReactions(){return reactions.stream().filter(r->r.law() instanceof Reaction.Catalytic).toList();}
+    /** The reactions a catalyst bed runs, in {@link #reactions}' order: the {@link #catalyticReactions} and the oil's thermal cracking. */
+    public List<Reaction> bedReactions(){return reactions.stream().filter(r->r.sites().contains(Reaction.Site.CATALYST_BED)).toList();}
     /** The speciation records ({@link Reaction.Ionisation}, WP4b-1), sorted by id. */
     public List<Reaction> ionisations(){return reactions.stream().filter(r->r.law() instanceof Reaction.Ionisation).toList();}
     /** The salts' equilibrium records ({@link Reaction.Equilibrium}, WP4d-1), sorted by id. */
@@ -1437,9 +1439,6 @@ public final class MaterialCatalog {
             };
             if(!sites.add(site))throw new IllegalArgumentException("sites: duplicate site "+name);
         }
-        // A catalytic record acts at the catalyst bed alone, and no other law acts there.
-        if((law instanceof Reaction.Catalytic)!=sites.contains(Reaction.Site.CATALYST_BED)||law instanceof Reaction.Catalytic&&sites.size()!=1)
-            throw new IllegalArgumentException(law instanceof Reaction.Catalytic?"sites: a catalytic record acts at catalyst_bed alone":"sites: only a catalytic record acts at catalyst_bed");
         return new Reaction(id,revision(o,"revision"),text(o,"source"),uses,makes,law,window,sites,enthalpy(o,makes,tags));
     }
     /** A record's {@code enthalpy} (decision D-r11): 0 for {@code none}, else its heat per kg of the first made tag, which must name a solid. */
@@ -1519,24 +1518,30 @@ public final class MaterialCatalog {
     }
     /** A {@code cracking} law (T1, {@link Reaction.Cracking}); a refusal names the field. Its compounds are checked by {@link #checkCracking}. */
     static Reaction.Cracking readCracking(JsonObject l) {
-        for(var key:l.keySet())if(!List.of("type","size_rate","reference_kelvin","activation_kelvin","scale","gas_share","size_exponent","gas","lightest_liquid","heat_joule_per_mole_made").contains(key))
+        for(var key:l.keySet())if(!List.of("type","size_rate","reference_kelvin","activation_kelvin","scale","gas_share","size_exponent","gas","lightest_liquid","heat_joule_per_mole_made","heat_joule_per_mole_hydrogen").contains(key))
             throw new IllegalArgumentException(key+": unknown field");
         var size=object(l,"size_rate");double linear,offset;
         try {
             for(var key:size.keySet())if(!List.of("linear","offset").contains(key))throw new IllegalArgumentException(key+": unknown field");
             linear=number(size,"linear");offset=number(size,"offset");
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("size_rate."+invalid.getMessage(),invalid); }
-        var gas=new ArrayList<Reaction.Cracking.Gas>();var list=array(l,"gas");
+        var gas=readGas(l,"gas",List.of("compound","share","saturated"));
+        return new Reaction.Cracking(linear,offset,number(l,"reference_kelvin"),number(l,"activation_kelvin"),number(l,"scale"),number(l,"gas_share"),
+                number(l,"size_exponent"),gas,text(l,"lightest_liquid"),number(l,"heat_joule_per_mole_made"),l.has("heat_joule_per_mole_hydrogen")?number(l,"heat_joule_per_mole_hydrogen"):0);
+    }
+    /** The list {@code name} of compounds with their shares by mass, each with at most the fields {@code keys}; a refusal names the entry and the field. */
+    private static List<Reaction.Cracking.Gas> readGas(JsonObject l,String name,List<String> keys) {
+        var gas=new ArrayList<Reaction.Cracking.Gas>();var list=array(l,name);
         for(int k=0;k<list.size();k++) {
             try {
                 if(!list.get(k).isJsonObject())throw new IllegalArgumentException("expected an object");
                 var e=list.get(k).getAsJsonObject();
-                for(var key:e.keySet())if(!List.of("compound","share").contains(key))throw new IllegalArgumentException(key+": unknown field");
-                gas.add(new Reaction.Cracking.Gas(text(e,"compound"),number(e,"share")));
-            } catch (RuntimeException invalid) { throw new IllegalArgumentException("gas["+k+"]."+invalid.getMessage(),invalid); }
+                for(var key:e.keySet())if(!keys.contains(key))throw new IllegalArgumentException(key+": unknown field");
+                String compound=text(e,"compound");
+                gas.add(new Reaction.Cracking.Gas(compound,number(e,"share"),e.has("saturated")?text(e,"saturated"):compound));
+            } catch (RuntimeException invalid) { throw new IllegalArgumentException(name+"["+k+"]."+invalid.getMessage(),invalid); }
         }
-        return new Reaction.Cracking(linear,offset,number(l,"reference_kelvin"),number(l,"activation_kelvin"),number(l,"scale"),number(l,"gas_share"),
-                number(l,"size_exponent"),gas,text(l,"lightest_liquid"),number(l,"heat_joule_per_mole_made"));
+        return gas;
     }
     /** The keys of a {@code catalytic} law block; any other is refused. */
     private static final List<String> CATALYTIC_KEYS=List.of("type","family","consumes","part","makes","direct_share","constant","reference_kelvin","activation_joule_per_mole",
@@ -1600,8 +1605,8 @@ public final class MaterialCatalog {
         if(l.has("kernel")) {
             var k=object(l,"kernel");
             try {
-                for(var key:k.keySet())if(!List.of("reference_boiling_kelvin","ammonia_weight").contains(key))throw new IllegalArgumentException(key+": unknown field");
-                kernel=Optional.of(new Reaction.Catalytic.Kernel(number(k,"reference_boiling_kelvin"),number(k,"ammonia_weight")));
+                for(var key:k.keySet())if(!List.of("reference_boiling_kelvin","ammonia_weight","light_end").contains(key))throw new IllegalArgumentException(key+": unknown field");
+                kernel=Optional.of(new Reaction.Catalytic.Kernel(number(k,"reference_boiling_kelvin"),number(k,"ammonia_weight"),readGas(k,"light_end",List.of("compound","share"))));
             } catch (RuntimeException invalid) { String m=invalid.getMessage();throw new IllegalArgumentException(m!=null&&m.startsWith("kernel.")?m:"kernel."+m,invalid); }
         }
         return new Reaction.Catalytic(family,consumes,part,makes,number(l,"direct_share"),number(l,"constant"),number(l,"reference_kelvin"),number(l,"activation_joule_per_mole"),
@@ -1621,13 +1626,16 @@ public final class MaterialCatalog {
         if(law.consumes().isPresent()&&tags.get(law.consumes().get()).part())throw new IllegalArgumentException("law.consumes: "+law.consumes().get()+" is a part; name its parent and the part");
         for(var c:law.carried())if(!tags.get(c).part())throw new IllegalArgumentException("law.carried: "+c+" is no part tag");
         if(law.makes().isPresent()&&!components.contains(law.makes().get()))throw new IllegalArgumentException("law.makes: unknown compound "+law.makes().get());
+        if(law.kernel().isPresent())for(var g:law.kernel().get().lightEnd())if(!components.contains(g.compound()))throw new IllegalArgumentException("law.kernel.light_end: unknown compound "+g.compound());
         if(!designs.contains(law.referenceCatalyst()))throw new IllegalArgumentException("law.reference_catalyst: unknown catalyst design "+law.referenceCatalyst());
     }
-    /** A {@code cracking} record (T1) against the components: each gas compound and the lightest liquid is a component. */
+    /** A {@code cracking} record (T1) against the components: each gas compound, what it is saturated to and the lightest liquid are components. */
     static void checkCracking(Reaction r,Set<String> components) {
         if(!(r.law() instanceof Reaction.Cracking law))return;
         for(int k=0;k<law.gas().size();k++)if(!components.contains(law.gas().get(k).compound()))
             throw new IllegalArgumentException("law.gas["+k+"].compound: unknown compound "+law.gas().get(k).compound());
+        for(int k=0;k<law.gas().size();k++)if(!components.contains(law.gas().get(k).saturated()))
+            throw new IllegalArgumentException("law.gas["+k+"].saturated: unknown compound "+law.gas().get(k).saturated());
         if(!components.contains(law.lightestLiquid()))throw new IllegalArgumentException("law.lightest_liquid: unknown compound "+law.lightestLiquid());
     }
     /** A {@code kinetic} law (CK-1, {@link Reaction.Kinetic}); a refusal names the field. Its compounds are checked by {@link #checkKinetic}. */

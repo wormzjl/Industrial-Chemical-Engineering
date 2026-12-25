@@ -168,7 +168,7 @@ public final class HydroResidueReviewWorld {
             for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(set / drawn));
             var pellets = HydroResidueUnit.reactor().zones().stream().map(zone -> Pellet.of(zone.catalyst().orElseThrow(), catalog.catalysts())).toList();
             return BedLife.aged(pellets, Collections.nCopies(pellets.size(), HydroCatalysts.LOADED), HydroResidueUnit.COKED_HOURS, (span, worn) -> {
-                var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.catalyticReactions(), axis,
+                var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
                         BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), worn, feed, hydrogen, takes, span), thermo, () -> {
                 });
                 return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());

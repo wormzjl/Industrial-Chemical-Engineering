@@ -379,7 +379,7 @@ public final class TrickleBedUnit implements UnitModel {
         var quenches = new ArrayList<BedStream>();
         for (int d = 0; d < distributors; d++) quenches.add(takes[d] > 0 ? quenchBed.times(takes[d] / taken) : BedStream.empty(n, tags));
 
-        var records = thermo.catalog().catalyticReactions();
+        var records = thermo.catalog().bedReactions();
         var cuts = BedSolve.Cuts.of(thermo.catalog(), thermo.packageId(), axis);
         return new Prepared(new Bed(run, catalysts, records, axis, cuts, feedBed, gasBed, quenches), quenchBed, round, fired, bedThermo);
     }

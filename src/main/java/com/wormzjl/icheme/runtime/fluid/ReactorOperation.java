@@ -243,7 +243,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         cuts = new boolean[axis.size()];
         for (int i = 0; i < cuts.length; i++) cuts[i] = !axis.get(i).equals(CubicPhaseEvaluator.WATER) && "petroleum_fraction".equals(world.catalog().name(axis.get(i)).kind());
         tags = world.tagModel();
-        records = world.catalog().catalyticReactions();
+        records = world.catalog().bedReactions();
     }
 
     /** Where this world's tables are solved (by default at once, on the calling thread). */

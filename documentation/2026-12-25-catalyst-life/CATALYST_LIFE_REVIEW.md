@@ -120,6 +120,7 @@ sheet on old catalyst but 4 K, as on fresh. The tutorial's pore recording plugs 
 - `tools/catalyst-law/law.mjs`, whole run: every check passes; `records.mjs --check`: every record holds the fixture's numbers.
 - The picked classes (`affected.mjs select`): 6,512 tests, all pass but `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`, which waits for the translation commit (two keys of an
   earlier batch). `LanguageFilesTest` and `UnitTextTest` were not run: they fail until that commit.
+  The last picks, on the final settings: 123 classes, 821 tests, none failed.
 - New: `CokeLawTest` (hydrogen clears coke, coke hardens, a burn gives the sites back), the hardened share in `CatalystBookkeepingTest`, `CatalystComponentCodecTest` and the save image
   `schema-37-hardened`.
 - GameTests: `hydro-reactor`, `-residue`, `-treater`, `-cracker`, `hydro-purifier`, `reactor`, `catalyst`: 12 of 12.

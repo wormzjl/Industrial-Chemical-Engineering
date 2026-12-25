@@ -43,9 +43,9 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
 
     /**
      * The compounds a bed takes and makes besides the cuts: the hydrogen, its products (water from the oil's acids) and the
-     * cracking's light ends. A bed's model is always one that holds water: a dry list would refuse the first acid's.
+     * two crackings' light ends. A bed's model is always one that holds water: a dry list would refuse the first acid's.
      */
-    public static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane", "Water");
+    public static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "Methane", "Ethane", "Propane", "Isobutane", "N-butane", "N-pentane", "Water");
 
     /** The pressure drop, Pa, of the zones under zone {@code zone} (from 0 at the top; -1: every zone). */
     public double dropBelow(int zone) {
@@ -59,23 +59,26 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
 
     /**
      * The bed's axis: its components with their molar masses (kg/mol), which are cuts, its tags, and the indices of hydrogen,
-     * hydrogen sulfide, ammonia, the butanes and the pentanes the kernel makes (-1 where the axis has none); each tag's molar
-     * mass (kg/mol: the atom's, for an element tag) and the index of the tag it is a part of (-1: none).
+     * hydrogen sulfide and ammonia (-1 where the axis has none); each tag's molar mass (kg/mol: the atom's, for an element tag),
+     * the index of the tag it is a part of (-1: none) and whether it is bound in the oil's molecules, so that it follows a
+     * thermal crack's products (the others stay with the heavy oil, as in a vessel).
      *
      * <p>Every reactor and thread shares one axis ({@link BedShared}): it keeps its own copies of the arrays it is given, an
      * array accessor returns a copy, and the hot paths read by index ({@link #molarMass(int)}) or through {@link BedCycle.Laws}.
      */
-    public record Axis(List<String> components, double[] molarMass, boolean[] cut, List<String> tags, double[] tagMolarMass, int[] partOf,
-                       int hydrogen, int hydrogenSulfide, int ammonia, int butanes, int pentanes) {
+    public record Axis(List<String> components, double[] molarMass, boolean[] cut, List<String> tags, double[] tagMolarMass, int[] partOf, boolean[] bound,
+                       int hydrogen, int hydrogenSulfide, int ammonia) {
         public Axis {
             components = List.copyOf(components);
             tags = List.copyOf(tags);
             if (molarMass.length != components.size() || cut.length != components.size()) throw new IllegalArgumentException("axis: one molar mass and one cut flag per component");
-            if (tagMolarMass.length != tags.size() || partOf.length != tags.size()) throw new IllegalArgumentException("axis: one molar mass and one parent per tag");
+            if (tagMolarMass.length != tags.size() || partOf.length != tags.size() || bound.length != tags.size())
+                throw new IllegalArgumentException("axis: one molar mass, one parent and one bound flag per tag");
             molarMass = molarMass.clone();
             cut = cut.clone();
             tagMolarMass = tagMolarMass.clone();
             partOf = partOf.clone();
+            bound = bound.clone();
         }
 
         /** The molar masses, kg/mol: a copy. */
@@ -102,6 +105,12 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
             return partOf.clone();
         }
 
+        /** Which tags are bound in the oil's molecules: a copy. */
+        @Override
+        public boolean[] bound() {
+            return bound.clone();
+        }
+
         /** Component {@code i}'s molar mass, kg/mol. */
         public double molarMass(int i) {
             return molarMass[i];
@@ -119,18 +128,20 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
 
         /**
          * The axis of {@code components} (molar masses kg/mol, cut flags) and the catalog's {@code tags}: each tag's molar mass
-         * and parent from its record; hydrogen, hydrogen sulfide, ammonia, n-butane and n-pentane found by their ids.
+         * parent and class from its record; hydrogen, hydrogen sulfide and ammonia found by their ids.
          */
         public static Axis of(List<String> components, double[] molarMass, boolean[] cut, List<com.wormzjl.icheme.science.solute.TagKind> tags) {
             var names = tags.stream().map(com.wormzjl.icheme.science.solute.TagKind::id).toList();
             var tagMass = new double[tags.size()];
             var parent = new int[tags.size()];
+            var bound = new boolean[tags.size()];
             for (int t = 0; t < tags.size(); t++) {
                 tagMass[t] = tags.get(t).molarMass();
                 parent[t] = tags.get(t).partOf().map(names::indexOf).orElse(-1);
+                bound[t] = tags.get(t).tagClass() == com.wormzjl.icheme.science.solute.TagKind.TagClass.BOUND;
             }
-            return BedShared.axis(new Axis(components, molarMass, cut, names, tagMass, parent, components.indexOf("Hydrogen"), components.indexOf("HydrogenSulfide"),
-                    components.indexOf("Ammonia"), components.indexOf("N-butane"), components.indexOf("N-pentane")));
+            return BedShared.axis(new Axis(components, molarMass, cut, names, tagMass, parent, bound, components.indexOf("Hydrogen"),
+                    components.indexOf("HydrogenSulfide"), components.indexOf("Ammonia")));
         }
 
         /** The index of tag {@code name}, -1 where the axis has none. */
@@ -138,7 +149,7 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
             return tags.indexOf(name);
         }
 
-        /** The cut components in the axis's order: the kernel's cuts, its entry {@code 2 + i} the component {@code cutIndices()[i]}. */
+        /** The cut components in the axis's order: a crack row's cut {@code i} is the component {@code cutIndices()[i]}. */
         public int[] cutIndices() {
             int n = 0;
             for (boolean c : cut) if (c) n++;
@@ -181,15 +192,16 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      * <li>each saturation record on each carrier of its bits: the target (kg of hydrogen per kg of the cut; the extent is 1);</li>
      * <li>the extents of vanadium's, nickel's and the asphaltenes' records ({@link #metalRecords}), one each for every carrier
      * of its bits (the solve writes one extent over the whole oil);</li>
-     * <li>each hydrocracking record on each cut of its bits: its extent; its kernel row and the hydrogen a kg cracked takes in
-     * {@code kernel} (shared, one per catalyst kernel and package).</li>
+     * <li>each hydrocracking and thermal cracking record (in record order) on each cut of its bits: its extent; its row and the
+     * hydrogen a kg cracked takes in {@code kernel} for hydrocracking and {@code thermal} for thermal cracking (each shared, one
+     * per catalyst kernel or law and package; null with none).</li>
      * </ol>
      * Every entry was solved at {@code kelvin}; each record's activation energy is its own. No object per entry.
      */
-    public record Entries(long[] mask, double[] values, double kelvin, KernelRows kernel) {
+    public record Entries(long[] mask, double[] values, double kelvin, CrackRows kernel, CrackRows thermal) {
         /** No entry, on {@code records} records and {@code components} components. */
         public static Entries none(int records, int components) {
-            return new Entries(new long[records * words(components)], new double[0], 0, null);
+            return new Entries(new long[records * words(components)], new double[0], 0, null, null);
         }
     }
 
@@ -229,26 +241,41 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     }
 
     /**
-     * A catalyst kernel's rows on a package's cuts (shared by every zone and reactor with that kernel and those cuts): by the
-     * kernel's cut index, the row (null where the kernel gives none) and the hydrogen a kg cracked takes (kg).
+     * A crack's rows on a package's cuts (shared by every zone and reactor with that kernel or law and those cuts): by the
+     * cut's index among the cuts, the row (null where it does not crack), the hydrogen a kg cracked takes (kg) and what its
+     * products' formulas hold beyond it and the cut's own ({@code given}, kg: the tag {@code hydrogen_given}, as a drum books it; 0
+     * where the hydrogen taken is by those formulas); and the components of the axis the rows' light entries are.
      */
-    public static final class KernelRows {
-        private final StangelandKernel.Row[] rows;
-        private final double[] hydrogen;
+    public static final class CrackRows {
+        private final CrackRow[] rows;
+        private final double[] hydrogen, given;
+        private final int[] light;
 
-        KernelRows(StangelandKernel.Row[] rows, double[] hydrogen) {
+        CrackRows(CrackRow[] rows, double[] hydrogen, double[] given, int[] light) {
             this.rows = rows;
             this.hydrogen = hydrogen;
+            this.given = given;
+            this.light = light;
         }
 
-        /** The row of kernel cut {@code k}; null where none. */
-        public StangelandKernel.Row row(int k) {
+        /** The row of cut {@code k}; null where none. */
+        public CrackRow row(int k) {
             return rows[k];
         }
 
-        /** The hydrogen a kg of kernel cut {@code k} cracked takes, kg. */
+        /** The component light entry {@code i} is. */
+        public int light(int i) {
+            return light[i];
+        }
+
+        /** The hydrogen a kg of cut {@code k} cracked takes, kg. */
         public double hydrogenPerKilogram(int k) {
             return hydrogen[k];
+        }
+
+        /** The hydrogen a kg of cut {@code k} cracked gives its products beyond what it takes, kg. */
+        public double givenPerKilogram(int k) {
+            return given[k];
         }
     }
 

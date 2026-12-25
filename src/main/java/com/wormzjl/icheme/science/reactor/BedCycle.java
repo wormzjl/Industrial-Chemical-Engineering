@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.reactor;
 import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.reaction.Reaction;
+import com.wormzjl.icheme.science.solute.CrackingPlan;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -32,8 +33,9 @@ import java.util.Set;
  * <p>Closure (plan 4.3): a sulfur or nitrogen atom leaves its cut as hydrogen sulfide or ammonia with the hydrogen of that
  * compound; the hydrogen a record's route takes beyond it stays on the oil, repaying {@code hydrogen_given} before
  * {@code hydrogen_taken} grows, and adds its mass to the cut. Metals leave the oil to the zone's deposit. Asphaltenes become
- * resins, mass for mass, and their metals go to the deposit. A cracked kilogram becomes {@code 1 + g} kilograms of products,
- * {@code g} the hydrogen it takes; its tags follow the product cuts by mass. The cut's mass change is the balance of the
+ * resins, mass for mass, and their metals go to the deposit. A cracked kilogram, on the acid sites or by heat alone, becomes
+ * {@code 1 + g} kilograms of products, {@code g} the hydrogen it takes; its tags follow the product cuts by mass (by heat, those
+ * bound in its molecules, and what the products' formulas hold beyond the hydrogen taken is {@code hydrogen_given} on the cut). The cut's mass change is the balance of the
  * compounds' molar masses, so the mass closes to rounding; the hydrogen consumed is the sum of its four terms.
  */
 public final class BedCycle {
@@ -111,7 +113,7 @@ public final class BedCycle {
      * each record's tags and compound, the parts of each tag, each cut's kernel index), so a cycle compares no string. Built
      * where the table is born ({@link BedSolve}): {@link #refusal} names what a record needs that the axis lacks (a compound it
      * makes, a tag it consumes, keeps a part of, becomes or takes hydrogen into, a metal that is neither vanadium nor nickel,
-     * the butanes and pentanes a crack makes, the hydrogen itself), and a solve on such laws is refused instead of a cycle
+     * the light compounds a crack makes, the hydrogen itself), and a solve on such laws is refused instead of a cycle
      * reading index -1. Read only.
      */
     public static final class Laws {
@@ -120,11 +122,17 @@ public final class BedCycle {
         final double[] mass, tagMass;
         final boolean[] cut;
         final int[] partOf, kernelIndex, cutIndices;
+        /** The tags whose mass is not the oil that heat cracks ({@link CrackingPlan#SPENT}, and what a coil cracked already), and which tags follow what cracks by heat. */
+        final int[] spent;
+        final boolean[] follows;
         /** Each tag's parts, rising. */
         final int[][] parts;
         final int sulfur, nitrogen, given, taken;
         /** Each record's catalytic law (null: none) and its tag and compound indices (-1: none). */
         final Reaction.Catalytic[] law;
+        /** Whether each record is thermal cracking; each record's activation energy (J/mol) and the heat of a mole of hydrogen it takes (J). */
+        final boolean[] thermal;
+        final double[] activation, heat;
         final int[] consumes, part, becomes, makes, saturationTaken, demetallationClass;
         /** The first bound record on each record's consumed tag (-1: none), its holders' tags, each carried tag and its deposit class. */
         final int[] bound;
@@ -166,14 +174,35 @@ public final class BedCycle {
             holders = new int[nr][];
             carried = new int[nr][];
             carriedClass = new int[nr][];
+            var spentTags = new ArrayList<Integer>();
+            follows = axis.bound();
+            for (String id : java.util.stream.Stream.concat(CrackingPlan.SPENT.stream(), java.util.stream.Stream.of("cracked", CrackingPlan.PAID)).toList()) {
+                int t = axis.tag(id);
+                if (t < 0) continue;
+                spentTags.add(t);
+                follows[t] = false;
+            }
+            spent = spentTags.stream().mapToInt(Integer::intValue).toArray();
+            thermal = new boolean[nr];
+            activation = new double[nr];
+            heat = new double[nr];
             var missing = new ArrayList<String>();
             if (axis.hydrogen() < 0) missing.add("the axis has no Hydrogen");
             for (int r = 0; r < nr; r++) {
                 consumes[r] = part[r] = becomes[r] = makes[r] = saturationTaken[r] = demetallationClass[r] = bound[r] = -1;
                 holders[r] = carried[r] = carriedClass[r] = new int[0];
+                String id = this.records.get(r).id();
+                if (this.records.get(r).law() instanceof Reaction.Cracking c) {
+                    thermal[r] = true;
+                    activation[r] = c.activationKelvin() * RateTerms.GAS_CONSTANT;
+                    heat[r] = c.heatJoulePerMoleHydrogen();
+                    for (var g : c.gas()) lands(missing, id, g.saturated());
+                    lands(missing, id, c.lightestLiquid());
+                }
                 if (!(this.records.get(r).law() instanceof Reaction.Catalytic c)) continue;
                 law[r] = c;
-                String id = this.records.get(r).id();
+                activation[r] = c.activationJoulePerMole();
+                heat[r] = c.heatJoulePerMoleHydrogen();
                 consumes[r] = c.consumes().map(axis::tag).orElse(-1);
                 part[r] = c.part().map(axis::tag).orElse(-1);
                 becomes[r] = c.becomes().map(axis::tag).orElse(-1);
@@ -213,8 +242,8 @@ public final class BedCycle {
                         carriedClass[r] = classes.stream().mapToInt(Integer::intValue).toArray();
                     }
                     case HYDROCRACKING -> {
-                        if (axis.butanes() < 0) missing.add(id + " cracks to N-butane, which the axis lacks");
-                        if (axis.pentanes() < 0) missing.add(id + " cracks to N-pentane, which the axis lacks");
+                        for (var g : c.kernel().orElseThrow().lightEnd()) lands(missing, id, g.compound());
+                        lands(missing, id, StangelandKernel.PENTANES);
                     }
                 }
             }
@@ -237,6 +266,15 @@ public final class BedCycle {
             }
             metals = BedTable.metalRecords(this.records);
             refusal = missing.isEmpty() ? null : String.join("; ", missing);
+        }
+
+        private void lands(List<String> missing, String id, String compound) {
+            if (!axis.components().contains(compound)) missing.add(id + " cracks to " + compound + ", which the axis lacks");
+        }
+
+        /** Whether record {@code r} cracks cuts into lighter ones: hydrocracking, or thermal cracking. */
+        boolean cracks(int r) {
+            return thermal[r] || law[r] != null && law[r].family() == Reaction.Catalytic.Family.HYDROCRACKING;
         }
 
         private static void need(List<String> missing, String id, String what, java.util.Optional<String> name, int index) {
@@ -496,7 +534,7 @@ public final class BedCycle {
         var crackExtent = new double[crackRecord.length];
         int nc = 0;
         for (int r = 0; r < nr; r++) {
-            if (laws.law[r] == null || laws.law[r].family() != Reaction.Catalytic.Family.HYDROCRACKING) continue;
+            if (!laws.cracks(r)) continue;
             for (int c = 0; c < n; c++) {
                 if (!BedTable.bit(mask, r, words, c)) continue;
                 crackRecord[nc] = r;
@@ -505,14 +543,13 @@ public final class BedCycle {
             }
         }
         if (at != values.length) throw new IllegalStateException("a zone's entries read " + at + " of " + values.length + " values");
-        var rows = entries.kernel();
         int[] kernelIndex = laws.kernelIndex;
         // cracking's need at the full share, on the stream the heteroatoms would leave: an estimate for the common share
         double needB = 0;
         for (int k = 0; k < nc; k++) {
-            var law = laws.law[crackRecord[k]];
-            double x = -DeterministicMath.expm1(-extent(crackExtent[k], kelvin, law.activationJoulePerMole(), flowRatio, shift));
-            needB += work.moles[crackCut[k]] * mass[crackCut[k]] * x * rows.hydrogenPerKilogram(kernelIndex[crackCut[k]]) / hydrogenMass;
+            int r = crackRecord[k];
+            double x = -DeterministicMath.expm1(-extent(crackExtent[k], kelvin, laws.activation[r], flowRatio, shift));
+            needB += cracking(laws, r, crackCut[k], work) * x * rows(laws, entries, r).hydrogenPerKilogram(kernelIndex[crackCut[k]]) / hydrogenMass;
         }
         double held = Math.max(0, work.moles[H]);
         double share = 1;
@@ -525,7 +562,8 @@ public final class BedCycle {
         // cracking on what the heteroatoms left, at the common share or what hydrogen is left
         // the heaviest cut first: a lighter cut's extent acts on what reached it, its own and what the heavier cuts made of it
         // (series cracking, as the solve marches it). The hydrogen needed is counted on a dry run of the same order.
-        double left = Math.max(0, work.moles[H]), need = 0;
+        // need: at the full share; most: what a smaller share takes per unit of it at the most, as a second crack of one cut then finds more left of it
+        double left = Math.max(0, work.moles[H]), need = 0, most = 0;
         // the cracks by kernel index falling, ties in their order (a stable insertion sort)
         int[] order = new int[nc];
         for (int k = 0; k < nc; k++) {
@@ -536,30 +574,45 @@ public final class BedCycle {
             }
             order[o] = k;
         }
-        double[] x = new double[nc], extra = new double[mass.length];
+        double[] x = new double[nc], extra = new double[mass.length], gone = new double[mass.length];
         int[] cuts = laws.cutIndices;
         for (int o = 0; o < nc; o++) {
-            int k = order[o], j = crackCut[k], own = kernelIndex[j];
-            var law = laws.law[crackRecord[k]];
+            int k = order[o], j = crackCut[k], own = kernelIndex[j], r = crackRecord[k];
+            var rows = rows(laws, entries, r);
             double g = rows.hydrogenPerKilogram(own);
-            x[k] = -DeterministicMath.expm1(-extent(crackExtent[k], kelvin, law.activationJoulePerMole(), flowRatio, shift)) * share;
-            double cracked = (Math.max(0, work.moles[j] * mass[j]) + extra[j]) * x[k];
+            x[k] = -DeterministicMath.expm1(-extent(crackExtent[k], kelvin, laws.activation[r], flowRatio, shift)) * share;
+            double reached = cracking(laws, r, j, work) + extra[j], cracked = Math.max(0, reached - gone[j]) * x[k];
             need += cracked * g / hydrogenMass;
+            most += reached * x[k] * g / hydrogenMass;
+            gone[j] += cracked;
             var row = rows.row(own);
             double rowShare = 1 - row.kept();
             if (!(rowShare > 0)) continue;
-            for (int e = 2; e < row.entries() - 1; e++) if (e - 2 != own) extra[cuts[e - 2]] += cracked * (1 + g) * row.entry(e) / rowShare;
+            int first = row.lights();
+            for (int e = first; e < row.entries() - 1; e++) if (e - first != own) extra[cuts[e - first]] += cracked * (1 + g) * row.entry(e) / rowShare;
         }
         double cut = 1;
         if (need > left) {
-            cut = left / need * (1 - 1e-12);
+            cut = left / most * (1 - 1e-12);
             conditions.add(Condition.HYDROGEN_SHORT);
         }
         for (int o = 0; o < nc; o++) {
-            int k = order[o], j = crackCut[k], own = kernelIndex[j];
-            crack(laws, crackRecord[k], j, rows.row(own), rows.hydrogenPerKilogram(own), Math.max(0, work.moles[j] * mass[j]) * x[k] * cut, work);
+            int k = order[o], j = crackCut[k], r = crackRecord[k];
+            crack(laws, r, j, rows(laws, entries, r), cracking(laws, r, j, work) * x[k] * cut, work);
         }
         return removed;
+    }
+
+    /** The rows record {@code r}, a cracking one, cracks by. */
+    private static BedTable.CrackRows rows(Laws laws, BedTable.Entries entries, int r) {
+        return laws.thermal[r] ? entries.thermal() : entries.kernel();
+    }
+
+    /** The kilograms of cut {@code j} that record {@code r} acts on: the cut; for thermal cracking its oil without the tags that are no such oil. */
+    private static double cracking(Laws laws, int r, int j, Work work) {
+        double kilograms = work.moles[j] * laws.mass[j];
+        if (laws.thermal[r]) for (int t : laws.spent) kilograms -= Math.max(0, work.tags[t][j]);
+        return Math.max(0, kilograms);
     }
 
     /**
@@ -678,16 +731,17 @@ public final class BedCycle {
         return asphaltene ? base + 2 : base;
     }
 
-    /** Cracks {@code cracked} kg of a cut: products by the kernel row over its cracked share, the hydrogen they take, the tags following the product cuts by mass. */
-    private static void crack(Laws laws, int record, int j, StangelandKernel.Row row, double hydrogenPerKilogram, double cracked, Work work) {
+    /** Cracks {@code cracked} kg of a cut: products by the cut's row over its cracked share, the hydrogen they take, the tags following the product cuts by mass. */
+    private static void crack(Laws laws, int record, int j, BedTable.CrackRows rows, double cracked, Work work) {
         if (!(cracked > 0)) return;
         var axis = laws.axis;
         double[] mass = laws.mass;
         int H = axis.hydrogen();
-        int own = laws.kernelIndex[j] + 2;
+        var row = rows.row(laws.kernelIndex[j]);
+        int first = row.lights(), own = laws.kernelIndex[j] + first;
         int[] cuts = laws.cutIndices;
         double cutMass = work.moles[j] * mass[j];
-        double hydrogen = cracked * hydrogenPerKilogram, products = cracked + hydrogen, share = 1 - row.kept();
+        double hydrogen = cracked * rows.hydrogenPerKilogram(laws.kernelIndex[j]), products = cracked + hydrogen, share = 1 - row.kept();
         int entries = row.entries(), keptEntry = entries - 1, largest = -1;
         for (int k = 0; k < keptEntry; k++) if (k != own && (largest < 0 || row.entry(k) > row.entry(largest))) largest = k;
         double[] made = new double[keptEntry];
@@ -701,9 +755,9 @@ public final class BedCycle {
         double toCuts = 0;
         for (int k = 0; k < keptEntry; k++) {
             if (made[k] == 0) continue;
-            int target = k == 0 ? axis.butanes() : k == 1 ? axis.pentanes() : cuts[k - 2];
+            int target = k < first ? rows.light(k) : cuts[k - first];
             work.mole(target, made[k] / mass[target]);
-            if (k >= 2) toCuts += made[k];
+            if (k >= first) toCuts += made[k];
         }
         // the whole cut, where a rounding would take more than it holds: its tags then follow whole too
         boolean whole = cracked / mass[j] >= work.moles[j];
@@ -711,21 +765,25 @@ public final class BedCycle {
         double moles = hydrogen / mass[H];
         work.mole(H, -moles);
         work.consumed += moles;
-        work.cracked += hydrogen;
-        work.heat += moles * laws.law[record].heatJoulePerMoleHydrogen();
+        work.heat += moles * laws.heat[record];
+        // what the products' formulas hold beyond the hydrogen taken stays missing on the cut; what is taken beyond them stays on it
+        double given = cracked * rows.givenPerKilogram(laws.kernelIndex[j]);
+        work.cracked += hydrogen + Math.min(0, given);
+        if (given < 0) hold(laws, work, j, -given);
+        else if (given > 0 && laws.given >= 0) work.tag(laws.given, j, given);
         if (!(toCuts > 0) || !(cutMass > 0)) return;
         double moved = whole ? 1 : Math.min(1, cracked / cutMass);
         int lastCut = -1;
-        for (int k = 2; k < keptEntry; k++) if (made[k] > 0) lastCut = k;
+        for (int k = first; k < keptEntry; k++) if (made[k] > 0) lastCut = k;
         for (int t = 0; t < work.tags.length; t++) {
-            double carried = work.tags[t][j] * moved;
+            double carried = laws.thermal[record] && !laws.follows[t] ? 0 : work.tags[t][j] * moved;
             if (carried == 0) continue;
             work.tag(t, j, -carried);
             double rest = carried;
-            for (int k = 2; k < keptEntry; k++) {
+            for (int k = first; k < keptEntry; k++) {
                 if (!(made[k] > 0)) continue;
                 double part = k == lastCut ? rest : Math.min(carried * made[k] / toCuts, rest);
-                work.tag(t, cuts[k - 2], part);
+                work.tag(t, cuts[k - first], part);
                 rest -= part;
             }
         }

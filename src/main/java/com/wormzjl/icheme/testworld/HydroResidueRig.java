@@ -284,8 +284,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         cascade(BYPASS, "feed 2", FEED_PREHEAT, BYPASS_LEAST, BYPASS_MOST, false, 53, 14);
     }
 
-    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 318 K and {@link #PRODUCT_PRESSURE}, its 4.10 kg/s of distillate. */
-    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00469;
+    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 318 K and {@link #PRODUCT_PRESSURE}, its 4.92 kg/s of distillate. */
+    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00563;
     /**
      * The most the feed exchanger's bypass is asked for, kg/s: what its valve passes wide open, 27 to 29 (measured). Fresh catalyst takes 24.6
      * and old 26.4. Asked for 31, the loop had to come back through 3 kg/s that move nothing, and feed 2 stood 16 K low for 4,000 ticks.
@@ -294,7 +294,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The least it is asked for: shut to 0.77 kg/s it once sent the feed in 60 °C too hot (measured, fault 45). And the valve's own set, until feed 2 reads: what fresh catalyst takes. */
     static final double BYPASS_LEAST = 10, BYPASS_OWN = 24.6;
     /** The marks of the hydrogen to R-401, kg/s, its oil waits for: 0.9 and 0.5 of the sheet's. */
-    static final double HYDROGEN_STANDS = .805, HYDROGEN_GONE = .447;
+    static final double HYDROGEN_STANDS = .811, HYDROGEN_GONE = .451;
     /**
      * The bypass's bore, m, over the sheet's 0.15, which is sized for the sheet's fixed 40 % of the effluent. Holding the oil at its set on the
      * built surface takes 76 % ({@link HydroResidueUnit#BYPASSES}), past a shell that then drops a kilopascal: wide open 0.15 m passes 46 %, 0.25 m

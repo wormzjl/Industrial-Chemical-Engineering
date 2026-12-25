@@ -172,7 +172,7 @@ final class HydroReactorWorldTest {
         double held = quench.mass(axis.molarMass());
         var takes = new ArrayList<BedStream>();
         for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(set / held));
-        return assertInstanceOf(BedSolve.Solved.class, BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.catalyticReactions(), axis,
+        return assertInstanceOf(BedSolve.Solved.class, BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
                 BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), states, bed(bench.feed().stream()), bed(bench.hydrogen().stream()), takes, hours), thermo, () -> {
         }));
     }

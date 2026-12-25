@@ -332,7 +332,9 @@ class BedSolveAnchorsTest {
         BedCycleConservationTest.closes(axis, result, "a cracked table on the axis");
         double[] out = result.effluent().moles(), p = new double[7];
         for (int k = 0; k < 7; k++) p[k] = out[cuts[k]] * m[cuts[k]];
-        double butanes = out[axis.butanes()] * m[axis.butanes()], pentanes = out[axis.pentanes()] * m[axis.pentanes()];
+        double butanes = 0, pentanes = out[axis.components().indexOf("N-pentane")] * m[axis.components().indexOf("N-pentane")];
+        // the kernel's butanes, the acid path's light end
+        for (String id : new String[]{"Propane", "Isobutane", "N-butane"}) butanes += out[axis.components().indexOf(id)] * m[axis.components().indexOf(id)];
         double total = butanes + pentanes + Arrays.stream(p).sum();
         return new Plant((.63 * p[4] + p[5] + p[6]) / total * 100, (p[2] + p[3] + .37 * p[4]) / total * 100, (pentanes + p[0] + p[1]) / total * 100, butanes / total * 100,
                 1 - recycle.mass(m) / heavyIn, recycle.mass(m) / freshKg, passes, steps, flashes, result);
@@ -508,7 +510,7 @@ class BedSolveAnchorsTest {
     }
 
     /** {@code d} on the support {@code support}. */
-    private static CatalystDesign withSupport(CatalystDesign d, String support) {
+    static CatalystDesign withSupport(CatalystDesign d, String support) {
         return CatalystDesign.checked(new CatalystDesign(d.name() + "_on_" + support, d.form(), d.sizeMetres(), d.lengthRatio(), Optional.of(support), d.poreVolume(),
                 d.poreDiameterMetres(), d.macroporeShare(), d.loadings(), d.additives(), d.preparation(), d.zeolite(), d.delivery(), d.texture()));
     }

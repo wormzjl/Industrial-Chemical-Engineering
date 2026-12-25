@@ -102,7 +102,7 @@ public final class CatalystTrial {
         components.addAll(BedTable.COMPOUNDS);
         var thermo = new EngineBedThermo(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, packageId).island(components));
         var axis = thermo.axis(catalog.tags());
-        var records = catalog.catalyticReactions();
+        var records = catalog.bedReactions();
         return new Bed(thermo, axis, BedSolve.Cuts.of(catalog, packageId, axis), records, catalog, packageId);
     }
 

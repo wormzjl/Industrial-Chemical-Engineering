@@ -25,7 +25,7 @@ from its properties record. The water carries two tags of its own, `hardness` an
 brings 110 mg/kg of each through its conversion rule.
 
 A *transformation* is a `reactions` record (`Reaction`): what it uses and makes, by tag id, its law, its window and its
-sites (`VESSEL`, `HEAT_SIDE`, `COLUMN_BOTTOM`; `CATALYST_BED` for a `catalytic` record alone, which the trickle-bed reactor's cycle will run and nothing here reads). The server reads each site's last committed state at the walls' cadence
+sites (`VESSEL`, `HEAT_SIDE`, `COLUMN_BOTTOM`; `CATALYST_BED`: the `catalytic` records' only site, and thermal cracking's too; the trickle-bed reactor's cycle runs both, `MaterialCatalog.bedReactions`, and nothing here reads it). The server reads each site's last committed state at the walls' cadence
 (`runtime/fluid/Reactions`) and stores a coefficient per record; the island's next slice applies them in the tag pass
 through a `TagPlan`. The tag pass (`TagTransport`) runs once per interval after the solve: it moves every stock's tags by
 what the pipes moved, books what crossed the island's boundary (a take's `MINT` record removes the placeholder's
@@ -234,8 +234,9 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   `Planned.settleBurns` gives each link's receiver `m kgPerKg[t]` of each account, a gain as a `DEPOSIT` entered and a source,
   a loss as a `DEPOSIT` left and a debt. The law is [combustion.md](combustion.md).
 - **Thermal cracking** (`Reaction.Cracking`, `{"type":"cracking"}`: `size_rate` {`linear`, `offset`}, `reference_kelvin`,
-  `activation_kelvin`, `scale`, `gas_share`, `size_exponent`, `gas` [{`compound`, `share`}], `lightest_liquid`,
-  `heat_joule_per_mole_made`; bundled `thermal_cracking`). `Cracking.Table`: the ladder (the lightest liquid and the cuts by
+  `activation_kelvin`, `scale`, `gas_share`, `size_exponent`, `gas` [{`compound`, `share`, `saturated`}], `lightest_liquid`,
+  `heat_joule_per_mole_made`, `heat_joule_per_mole_hydrogen`; bundled `thermal_cracking`). `saturated` and the last heat are the catalyst bed's
+  ([trickle-bed.md](trickle-bed.md)); a cracking law names the site `catalyst_bed` exactly where it states that heat. `Cracking.Table`: the ladder (the lightest liquid and the cuts by
   carbon number), per cut its products (fragments 5 to `round(n) − 1` by the lever rule on the ladder, the gas share on the
   gas compounds), `rate(c, T) = scale kRef(n) kept exp(−E (1/T − 1/Tref))`, the heat per kg cracked and the hydrogen given
   per kg. `tools/cracking-law/` is its reference run and writes `CrackingTest`'s fixture.

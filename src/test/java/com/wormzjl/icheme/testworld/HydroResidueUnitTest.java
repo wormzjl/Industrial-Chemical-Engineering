@@ -59,19 +59,26 @@ final class HydroResidueUnitTest {
                 HydroChecks.warnings(fresh.run()));
     }
 
-    /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %. */
+    /**
+     * What the unit makes, within 10 %: section 1 of HYDROPROCESSING_PLAN.md, with what the beds crack by heat since batch
+     * 2026-12-25-hydroprocessing-light-gas (its review, section 6): more distillate, less fuel oil, 0.7 % of the feed as methane to butanes.
+     */
     @Test
     void theSheetMakesThePlansProducts() {
-        removes(fresh, .99, .87, .785);
+        removes(fresh, .99, .89, .815);
         double reacted = EDGE.reacted(fresh), purged = fresh.moles(HydroResidueUnit.PURGE, "Hydrogen"), off = fresh.moles(HydroResidueUnit.PURIFIER_OFF_GAS, "Hydrogen");
-        assertEquals(272, reacted, 27.2, "hydrogen reacted");
+        assertEquals(289, reacted, 28.9, "hydrogen reacted");
         assertEquals(10, purged, 1, "hydrogen purged");
         assertEquals(9.6, off, .96, "hydrogen in the purifier's off gas");
-        assertEquals(25, HydroResidueUnit.MAKEUP_FLOW - reacted - purged - off, 2.5, "hydrogen dissolved");
+        assertEquals(27, HydroResidueUnit.MAKEUP_FLOW - reacted - purged - off, 2.7, "hydrogen dissolved");
         assertEquals(HydroResidueUnit.RECYCLE_FLOW, fresh.stream(HydroResidueUnit.RECYCLE).total(), .002 * HydroResidueUnit.RECYCLE_FLOW, "the compressor's set flow");
         HydroChecks.sulfide(fresh, HydroResidueUnit.TREAT_GAS);
-        assertEquals(27.6, fresh.stream(HydroResidueUnit.FUEL_OIL).mass(), 2.8);
-        assertEquals(4.1, fresh.stream(HydroResidueUnit.DISTILLATE).mass(), .41);
+        assertEquals(26.4, fresh.stream(HydroResidueUnit.FUEL_OIL).mass(), 2.6);
+        assertEquals(4.9, fresh.stream(HydroResidueUnit.DISTILLATE).mass(), .49);
+        double light = 0;
+        for (String id : List.of("Methane", "Ethane", "Propane", "Isobutane", "N-butane"))
+            light += EDGE.moles(fresh, id) * HydroSizing.MODEL.molecularWeights()[HydroSizing.MODEL.components().indexOf(id)];
+        assertEquals(.0071, light / fresh.stream(HydroResidueUnit.FEED).mass(), .0007, "light gas");
         double[] rises = {39, 52, 45, 32};
         for (int bed = 0; bed < rises.length; bed++)
             assertEquals(rises[bed], fresh.reading(HydroResidueUnit.REACTOR, TrickleBedUnit.zone(bed, TrickleBedUnit.RISE)), .1 * rises[bed], "bed " + (bed + 1));
@@ -80,10 +87,10 @@ final class HydroResidueUnitTest {
         HydroChecks.products(HydroResidueUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
 
-    /** The reactor's beds rise over the 30 K of the lamp, up to the 55 K the batch accepts; the cold drum's oil takes two lines. */
+    /** The reactor's beds rise over the 30 K of the lamp, up to the 55 K the batch accepts. */
     @Test
     void everySizeIsGreenOrNamed() {
-        assertEquals(Set.of(HydroResidueUnit.REACTOR, "cold oil 4"), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
+        assertEquals(Set.of(HydroResidueUnit.REACTOR), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
         HydroResidueUnit.SIZED.units().forEach((tag, size) -> {
             if (!(size instanceof ValveSizing.Size)) assertNotNull(HydroResidueUnit.SIZED.shape(tag), tag);
         });
@@ -104,7 +111,7 @@ final class HydroResidueUnitTest {
         double needs = fresh.run().reports().get(HydroResidueUnit.COMPRESSOR).readings().get("power"), motor = 1000 * HydroResidueRig.COMPRESSOR_KILOWATTS;
         assertEquals(800, rated, 1e-6);
         assertEquals(630, rpm, 1);
-        assertEquals(5680, Motor.torque(needs, rpm), 60);
+        assertEquals(5615, Motor.torque(needs, rpm), 60);
         assertTrue(Motor.availablePower(motor, HydroResidueRig.COMPRESSOR_SPEED, rpm) >= 1.15 * needs, () -> "needs " + needs + " W");
         assertTrue(Motor.availablePower(motor, rated, rpm) < needs, "a motor based at the rated speed");
     }
@@ -121,11 +128,11 @@ final class HydroResidueUnitTest {
 
         var coked = held.join();
         HydroChecks.closes(coked, EDGE);
-        removes(coked, .975, .815, .655);
+        removes(coked, .98, .82, .685);
         HydroChecks.sulfide(coked, HydroResidueUnit.TREAT_GAS);
         HydroChecks.loses(coked, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, 45.5);
         inSpecification(coked);
-        assertEquals(Set.of(HydroResidueUnit.REACTOR, "cold oil 4"), coked.offGreen().keySet(), () -> coked.offGreen().toString());
+        assertEquals(Set.of(HydroResidueUnit.REACTOR), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }
 
     private static void removes(HydroSizing.Case at, double sulfur, double vanadium, double nickel) {

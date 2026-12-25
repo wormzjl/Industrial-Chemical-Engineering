@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.math.StiffMarch;
+import com.wormzjl.icheme.science.reaction.Cracking;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -43,6 +44,9 @@ import java.util.function.Function;
  * <li>the metals and asphaltenes by one {@link Wear#pass} at the zone's mean temperature over the catalyst (each half's
  * integral of the march's temperature, trapezoids between accepted steps, scaled so the half's ends meet its flashes); a
  * thermowell reads the march's own temperature at its depth, scaled the same way;</li>
+ * <li>the oil's thermal cracking ({@link Thermal}) by the time the bed holds it, in the pellets' pores and round them, at the
+ * march's temperatures: every cut's rate has one activation energy, so one integral a half gives every cut's extent. The march
+ * leaves out its heat and hydrogen, which the half-way and outlet flashes take in;</li>
  * <li>the outlet by the cycle's own arithmetic ({@link BedCycle#apply}) at the zone's extents and a {@code ph} flash at the
  * inlet's enthalpy plus the heat, so the zone's energy closes exactly and the march's rise serves the kinetics only.</li>
  * </ol>
@@ -66,9 +70,9 @@ public final class BedSolve {
     /**
      * The cuts' data the bed reads: the kernel's cuts (the axis's leading cut components, top to bottom of the boiling range),
      * each component's hydrogen mass share of its formula, its saturable hydrogen (kg/kg), its standard density (kg/m³, 0 for a
-     * compound) and its normal boiling point (K).
+     * compound) and its normal boiling point (K); and the oil's thermal cracking (null: the catalog has no such record for a bed).
      */
-    public record Cuts(List<StangelandKernel.Cut> kernel, double[] hydrogenShare, double[] saturable, double[] standardDensity, double[] boilingKelvin) {
+    public record Cuts(List<StangelandKernel.Cut> kernel, double[] hydrogenShare, double[] saturable, double[] standardDensity, double[] boilingKelvin, Thermal thermal) {
         public Cuts {
             kernel = List.copyOf(kernel);
         }
@@ -102,7 +106,67 @@ public final class BedSolve {
                     upper[kernel] = catalog.name(id).upperKelvin();
                 }
             }
-            return new Cuts(StangelandKernel.cuts(boiling, lower, upper), share, saturable, density, boilingAll);
+            var thermal = catalog.bedReactions().stream().filter(r -> r.law() instanceof Reaction.Cracking).findFirst().map(r -> Thermal.of(r, axis, species, share)).orElse(null);
+            return new Cuts(StangelandKernel.cuts(boiling, lower, upper), share, saturable, density, boilingAll, thermal);
+        }
+    }
+
+    /**
+     * The thermal cracking of a bed's oil: {@code reaction}'s law ({@link Reaction.Cracking}, the drums' and coils' own) on the
+     * axis's cuts, under hydrogen on a sulfided catalyst: {@code rows}, each cut's products with every broken bond saturated, one
+     * mole of hydrogen a molecule made (ethylene's share leaves as ethane, propylene's as propane), and {@code rate}, each cut's rate at the law's reference temperature, 1/s (0: it does not crack).
+     */
+    public record Thermal(Reaction reaction, BedTable.CrackRows rows, double[] rate) {
+        static Thermal of(Reaction reaction, BedTable.Axis axis, List<Cracking.Species> species, double[] hydrogenShare) {
+            var stated = (Reaction.Cracking) reaction.law();
+            // the law's table on what the axis holds, each gas compound's share as its saturated compound's: an axis need not hold the olefins
+            var law = new Reaction.Cracking(stated.linear(), stated.offset(), stated.referenceKelvin(), stated.activationKelvin(), stated.scale(), stated.gasShare(), stated.sizeExponent(),
+                    stated.gas().stream().map(g -> new Reaction.Cracking.Gas(g.saturated(), g.share())).toList(), stated.lightestLiquid(), stated.heatJoulePerMoleMade(), stated.heatJoulePerMoleHydrogen());
+            var held = species.stream().filter(s -> axis.components().contains(s.id())).toList();
+            var table = Cracking.of(law, held);
+            int[] cuts = axis.cutIndices();
+            var rate = new double[cuts.length];
+            for (int k = 0; k < cuts.length; k++) {
+                int c = table.reactantOf(axis.components().get(cuts[k]));
+                if (c >= 0) rate[k] = law.scale() * table.kRef(c) * table.kept(c);
+            }
+            return new Thermal(reaction, BedShared.thermal(axis, law, held, () -> rows(law, table, axis, hydrogenShare)), rate);
+        }
+
+        private static BedTable.CrackRows rows(Reaction.Cracking law, Cracking.Table table, BedTable.Axis axis, double[] hydrogenShare) {
+            var names = new java.util.LinkedHashSet<String>();
+            for (var g : law.gas()) names.add(g.compound());
+            names.add(law.lightestLiquid());
+            var light = List.copyOf(names);
+            int[] at = light.stream().mapToInt(axis.components()::indexOf).toArray(), cuts = axis.cutIndices();
+            var rows = new CrackRow[cuts.length];
+            double[] hydrogen = new double[cuts.length], given = new double[cuts.length];
+            for (int k = 0; k < cuts.length; k++) {
+                hydrogen[k] = Double.NaN;
+                int c = table.reactantOf(axis.components().get(cuts[k]));
+                if (c < 0 || !(table.kept(c) > 0)) continue;
+                double[] gases = new double[light.size()], liquids = new double[cuts.length];
+                double made = -1 / axis.molarMass(cuts[k]);
+                for (int s = 0; s < table.species().size(); s++) {
+                    double y = table.yield(c, s);
+                    if (y == 0) continue;
+                    var from = table.species().get(s);
+                    int cut = axis.kernelIndex(axis.components().indexOf(from.id()));
+                    if (cut >= 0) liquids[cut] += y;
+                    else gases[light.indexOf(from.id())] += y;
+                    made += y / from.molarMass();
+                }
+                rows[k] = CrackRow.closed(gases, liquids, 0);
+                double[] lightHydrogen = java.util.Arrays.stream(at).mapToDouble(i -> i < 0 ? 0 : hydrogenShare[i]).toArray(), cutHydrogen = java.util.Arrays.stream(cuts).mapToDouble(i -> hydrogenShare[i]).toArray();
+                hydrogen[k] = made * axis.molarMass(axis.hydrogen());
+                given[k] = rows[k].productsHydrogen(lightHydrogen, cutHydrogen) * (1 + hydrogen[k]) - cutHydrogen[k] - hydrogen[k];
+            }
+            return new BedTable.CrackRows(rows, hydrogen, given, at);
+        }
+
+        /** The rate's factor at {@code kelvin} against the law's reference temperature: 0 below the record's window. */
+        double factor(double kelvin) {
+            return kelvin >= reaction.window().minimumKelvin() ? ((Reaction.Cracking) reaction.law()).arrhenius(kelvin) : 0;
         }
     }
 
@@ -200,7 +264,7 @@ public final class BedSolve {
      * the zone's cut flow (kg/s), and what a kilogram of it cracked gives each lighter crackable cut (kg). Its march state is
      * the mass cracked over the zone's cut flow: products made in the zone crack in it (series cracking, as the law check's).
      */
-    private record Crackable(int record, Reaction.Catalytic law, int cut, double mass, StangelandKernel.Row row, double hydrogen, double relative, double zoneCut,
+    private record Crackable(int record, Reaction.Catalytic law, int cut, double mass, CrackRow row, double hydrogen, double relative, double zoneCut,
                              double[] toward) {
     }
 
@@ -435,15 +499,18 @@ public final class BedSolve {
 
     /**
      * A half's march as it is accepted: the integrals over the catalyst (kg) of the march's temperature and dissolved hydrogen
-     * (trapezoids between accepted steps), the hottest temperature, and each thermowell's temperature between the two steps
+     * (trapezoids between accepted steps) and of the thermal cracking's factor ({@link Thermal#factor}; {@code thermal} null: 0), the hottest temperature, and each thermowell's temperature between the two steps
      * that bracket it ({@code wellAt}: kg of catalyst above it, from the zone's top; the half starts at {@code top}).
      */
     private static final class Track {
         final double[] wellAt, wellRaw;
         final double top;
-        double x, t, h, integralT, integralH, hottest;
+        final Thermal thermal;
+        double x, t, h, f, integralT, integralH, integralF, hottest;
 
-        Track(double[] wellAt, double[] wellRaw, double top, double kelvin, double hydrogen) {
+        Track(double[] wellAt, double[] wellRaw, double top, double kelvin, double hydrogen, Thermal thermal) {
+            this.thermal = thermal;
+            f = factor(kelvin);
             this.wellAt = wellAt;
             this.wellRaw = wellRaw;
             this.top = top;
@@ -452,7 +519,14 @@ public final class BedSolve {
             if (top == 0) for (int w = 0; w < wellAt.length; w++) if (wellAt[w] == 0) wellRaw[w] = kelvin;
         }
 
+        private double factor(double kelvin) {
+            return thermal == null ? 0 : thermal.factor(kelvin);
+        }
+
         void step(double to, double kelvin, double hydrogen) {
+            double factor = factor(kelvin);
+            integralF += (to - x) * (f + factor) / 2;
+            f = factor;
             for (int w = 0; w < wellAt.length; w++) {
                 double at = wellAt[w] - top;
                 if (at > x && at <= to) wellRaw[w] = t + (kelvin - t) * (at - x) / (to - x);
@@ -474,6 +548,7 @@ public final class BedSolve {
             if (x < mass) {
                 integralT += (mass - x) * t;
                 integralH += (mass - x) * h;
+                integralF += (mass - x) * f;
                 x = mass;
             }
         }
@@ -550,7 +625,7 @@ public final class BedSolve {
         int vanadiumRecord = -1, nickelRecord = -1, asphalteneRecord = -1;
         int[] cutIndex = axis.cutIndices();
         int nCuts = cutIndex.length;
-        BedTable.KernelRows kernelRows = null;
+        BedTable.CrackRows kernelRows = null;
         double[] cutHydrogen = new double[nCuts];
         for (int k = 0; k < nCuts; k++) cutHydrogen[k] = cuts.hydrogenShare()[cutIndex[k]];
         for (int r = 0; r < in.records().size(); r++) {
@@ -583,15 +658,19 @@ public final class BedSolve {
                     double cracking = in.catalysts().crackingActivity().get(z);
                     if (kernel.isEmpty() || !(cracking > 0)) continue;
                     var k = kernel.get();
-                    double butanes = axis.butanes() >= 0 ? cuts.hydrogenShare()[axis.butanes()] : 0, pentanes = axis.pentanes() >= 0 ? cuts.hydrogenShare()[axis.pentanes()] : 0;
-                    kernelRows = BedShared.kernel(cuts.kernel(), k.b(), k.c(), cutHydrogen, butanes, pentanes, () -> {
-                        var rows = new StangelandKernel.Row[nCuts];
+                    var lightEnd = law.kernel().orElseThrow().lightEnd();
+                    kernelRows = BedShared.kernel(axis, cuts.kernel(), k.b(), k.c(), lightEnd, cuts.hydrogenShare(), () -> {
+                        // the kernel's butanes as the record's light end, then its pentanes
+                        int[] light = java.util.stream.Stream.concat(lightEnd.stream().map(Reaction.Cracking.Gas::compound), java.util.stream.Stream.of(StangelandKernel.PENTANES))
+                                .mapToInt(axis.components()::indexOf).toArray();
+                        double[] shares = lightEnd.stream().mapToDouble(Reaction.Cracking.Gas::share).toArray(), lightHydrogen = java.util.Arrays.stream(light).mapToDouble(i -> cuts.hydrogenShare()[i]).toArray();
+                        var rows = new CrackRow[nCuts];
                         double[] g = new double[nCuts];
                         for (int ck = 0; ck < nCuts; ck++) {
-                            rows[ck] = StangelandKernel.row(cuts.kernel(), ck, k.b(), k.c(), StangelandKernel.Form.STANGELAND).orElse(null);
-                            g[ck] = rows[ck] == null ? Double.NaN : StangelandKernel.hydrogenPerKilogram(rows[ck], cutHydrogen[ck], cutHydrogen, butanes, pentanes);
+                            rows[ck] = StangelandKernel.row(cuts.kernel(), ck, k.b(), k.c(), StangelandKernel.Form.STANGELAND).map(row -> row.spread(shares)).orElse(null);
+                            g[ck] = rows[ck] == null ? Double.NaN : rows[ck].hydrogenPerKilogram(cutHydrogen[ck], lightHydrogen, cutHydrogen);
                         }
-                        return new BedTable.KernelRows(rows, g);
+                        return new BedTable.CrackRows(rows, g, new double[nCuts], light);
                     });
                     double referenceRate = StangelandKernel.stangelandRate(k.a(), law.kernel().orElseThrow().referenceBoilingKelvin());
                     if (!(referenceRate > 0)) continue;
@@ -622,7 +701,7 @@ public final class BedSolve {
             double[] toward = new double[crackables.size()];
             for (int j = 0; j < crackables.size(); j++) {
                 int kj = axis.kernelIndex(crackables.get(j).cut());
-                if (kj < own && share > 0) toward[j] = (1 + ci.hydrogen()) * ci.row().entry(2 + kj) / share;
+                if (kj < own && share > 0) toward[j] = (1 + ci.hydrogen()) * ci.row().entry(ci.row().lights() + kj) / share;
             }
             crackables.set(i, new Crackable(ci.record(), ci.law(), ci.cut(), ci.mass(), ci.row(), ci.hydrogen(), ci.relative(), ci.zoneCut(), toward));
         }
@@ -676,6 +755,12 @@ public final class BedSolve {
         // the march runs the whole zone: a zone past its catalyst's limit is marked EXCURSION and the wear reads
         // its temperature; a march that cannot complete refuses the solve, and the unit keeps its last table
         double halfMass = catalyst / 2;
+        // thermal cracking: the oil a kilogram of catalyst holds, m³, in its pores and round the pellets, and each cut's extent so far
+        int thermalRecord = -1;
+        for (int r = 0; r < in.records().size(); r++) if (cuts.thermal() != null && in.records().get(r).equals(cuts.thermal().reaction())) thermalRecord = r;
+        var thermal = thermalRecord < 0 ? null : cuts.thermal();
+        double oilHeld = pellet.poreVolume() + pellet.bedVoid() * flow.liquidSaturation() / pellet.bulkDensity();
+        double[] thermalExtent = new double[nCuts];
         var march = new March(in, pellet, pores, checkpoint, klasses, saturables, crackables, rateHydrogen, liquidMass, cutMass, done.wetting, nitrogenIn, ammoniaIn, nitrogenAtom, standard);
         march.on(half);
         var zoneWells = wells(design, z);
@@ -696,7 +781,7 @@ public final class BedSolve {
             if (part == 1) {
                 // the half-way flash: the first half's extents by the cycle's arithmetic, at the inlet's enthalpy plus their heat
                 var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, meanT[0], metalIn, metal, asphaltenesLeft,
-                        vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows, cutMass);
+                        vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows, cutMass, thermalRecord, thermalExtent);
                 var applied = BedCycle.apply(laws, at, stream);
                 var mid = flash(thermo, design.sets().outletPascal(), applied.outlet(), half.startKelvin, checkpoint);
                 if (!(mid instanceof Phases midPhases)) return new RefusedZone("zone " + (z + 1) + " half-way: " + ((BedThermo.Refused) mid).reason());
@@ -715,7 +800,7 @@ public final class BedSolve {
             }
             var d0 = march.derive(y);
             double t0 = march.kelvin(d0);
-            var track = new Track(wellAt, wellRaw, part * halfMass, t0, march.hydrogen(d0, t0));
+            var track = new Track(wellAt, wellRaw, part * halfMass, t0, march.hydrogen(d0, t0), thermal);
             var quarters = probes != null ? probes.quarters() : null;
             int pieces = quarters != null ? 2 : 1;
             StiffMarch.Outcome outcome = null;
@@ -734,7 +819,8 @@ public final class BedSolve {
                 if (quarters != null && piece == 0) {
                     // the probe's reference at the quarter: the extents so far by the cycle's arithmetic and a flash, as at half-way
                     var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, track.t, metalIn, metal, asphaltenesLeft,
-                            vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows, cutMass);
+                            vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows, cutMass, thermalRecord,
+                            thermal(thermalExtent, thermal, track.integralF, oilHeld, liquidMass, half, cutIndex));
                     var q = flash(thermo, design.sets().outletPascal(), BedCycle.apply(laws, at, stream).outlet(), track.t, checkpoint);
                     quarters.add(new double[]{z, part * .5 + .25, q instanceof Phases qp ? qp.kelvin() : Double.NaN});
                 }
@@ -744,6 +830,7 @@ public final class BedSolve {
             track.finish(halfMass);
             meanT[part] = track.integralT / halfMass;
             meanH[part] = track.integralH / halfMass;
+            thermalExtent = thermal(thermalExtent, thermal, track.integralF, oilHeld, liquidMass, half, cutIndex);
             marchEnd[part] = endKelvin;
             if (part == 0) { done.halfKelvin = flashEnd[0] = start[1] = marchEnd[1] = meanT[1] = endKelvin; meanH[1] = endHydrogen; }
             marched[part] = true;
@@ -768,7 +855,7 @@ public final class BedSolve {
 
         // the zone's extents, and the outlet by the cycle's arithmetic and a flash at the inlet's enthalpy plus the heat
         var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, mean, metalIn, metal, asphaltenesLeft, vanadiumRecord, nickelRecord,
-                asphalteneRecord, stream, standard, kernelRows, cutMass);
+                asphalteneRecord, stream, standard, kernelRows, cutMass, thermalRecord, thermalExtent);
         done.entries = at;
         var applied = BedCycle.apply(laws, at, stream);
         var outlet = flash(thermo, design.sets().outletPascal(), applied.outlet(), endKelvin, checkpoint);
@@ -785,6 +872,19 @@ public final class BedSolve {
         double rise = done.outletKelvin - phases.kelvin();
         done.slope = done.heat > 0 && rise >= 0 ? rise / done.heat : half.slope;
         return done;
+    }
+
+    /**
+     * Each cut's thermal cracking extent {@code k τ}: {@code before} and what a march adds whose integral of the rate's factor over
+     * the catalyst is {@code integral} (kg), each kilogram holding {@code oilHeld} m³ of the oil that flows at {@code half}'s
+     * density. Only a cut's share in the liquid stays that long.
+     */
+    private static double[] thermal(double[] before, Thermal thermal, double integral, double oilHeld, double liquidMass, Half half, int[] cutIndex) {
+        if (thermal == null) return before;
+        double seconds = integral * oilHeld * half.liquidDensity / liquidMass;
+        var out = before.clone();
+        for (int k = 0; k < out.length; k++) out[k] += thermal.rate()[k] * seconds * liquidShare(half, cutIndex[k]);
+        return out;
     }
 
     /** The reference catalyst the coke law counts against: the first catalytic record's; null with none. */
@@ -1042,12 +1142,13 @@ public final class BedSolve {
      */
     private static BedTable.Entries extents(Inputs in, BedCycle.Laws laws, List<Klass> klasses, List<Saturable> saturables, List<Crackable> crackables, double[] rateHydrogen, double[] y,
                                    double kelvin, double[] metalIn, double[] metalLeft, double asphaltenesLeft, int vanadiumRecord, int nickelRecord,
-                                   int asphalteneRecord, BedStream stream, double standard, BedTable.KernelRows kernelRows, double cutMass) {
+                                   int asphalteneRecord, BedStream stream, double standard, BedTable.CrackRows kernelRows, double cutMass,
+                                   int thermalRecord, double[] thermalExtent) {
         var axis = in.axis();
         int n = axis.components().size(), words = BedTable.words(n);
         long[] mask = new long[in.records().size() * words];
         int nk = klasses.size(), ns = saturables.size();
-        double[] values = new double[2 * nk + ns + 3 + crackables.size()];
+        double[] values = new double[2 * nk + ns + 3 + crackables.size() + thermalExtent.length];
         int at = 0;
         for (int k = 0; k < nk; k++) {
             var kl = klasses.get(k);
@@ -1082,7 +1183,18 @@ public final class BedSolve {
                 if (BedCycle.classAmount(laws, metals[q], c, stream.tags()) > 0) BedTable.set(mask, metals[q], words, c);
             }
         }
-        for (int k = 0; k < crackables.size(); k++) {
+        // the cracks in the records' order: the crackables stand in it, and the thermal record's cuts take their place among them
+        int[] cutIndex = axis.cutIndices();
+        for (int k = 0; k <= crackables.size(); k++) {
+            if (thermalRecord >= 0 && (k == crackables.size() ? k == 0 || crackables.get(k - 1).record() < thermalRecord
+                    : crackables.get(k).record() > thermalRecord && (k == 0 || crackables.get(k - 1).record() < thermalRecord))) {
+                for (int c = 0; c < cutIndex.length; c++) {
+                    if (!(thermalExtent[c] > 0)) continue;
+                    BedTable.set(mask, thermalRecord, words, cutIndex[c]);
+                    values[at++] = thermalExtent[c];
+                }
+            }
+            if (k == crackables.size()) break;
             var cr = crackables.get(k);
             // the share cracked of what reached the cut (its inlet's and what heavier cuts gave it): the cycle cracks the heaviest
             // cut first, so this extent on what is there when the cut's turn comes gives the march's mass at the table's inlet
@@ -1093,6 +1205,6 @@ public final class BedSolve {
             BedTable.set(mask, cr.record(), words, cr.cut());
             values[at++] = cracked;
         }
-        return new BedTable.Entries(mask, java.util.Arrays.copyOf(values, at), kelvin, kernelRows);
+        return new BedTable.Entries(mask, java.util.Arrays.copyOf(values, at), kelvin, kernelRows, thermalRecord < 0 ? null : in.cuts().thermal().rows());
     }
 }

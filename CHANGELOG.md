@@ -18,6 +18,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Added
 
 - Hydroprocessing removes naphthenic acids (batch `2026-12-25-acid-removal`; owner 2026-12-25): a trickle-bed reactor turns them to water with hydrogen, so the acid number falls. The rate follows the catalyst's hydrogenation function, its sulfiding, coke and wear. The reaction test world's units take a little more make-up hydrogen.
+- Trickle-bed reactors make light gas (batch `2026-12-25-hydroprocessing-light-gas`; owner 2026-12-25: "Thermal and acid gas"). Oil cracks by heat in a bed as in any hot vessel, to methane, ethane, propane and butane, more the hotter and the longer; an acid support's cracking makes propane, isobutane and n-butane where it made n-butane alone. The reaction test world's residue unit makes 0.7 % of its feed as gas and a fifth more distillate; its diesel unit makes none. A residue bed set too hot on new catalyst now runs away.
 - A catalyst's coke hardens on its sites with time, and only a burn gives them back. The item names the share (batch `2026-12-25-catalyst-life`).
 
 ### Changed
@@ -31,6 +32,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ### Fixed
 
+- A bed that ran away until its hydrogen was spent was refused for free water it did not hold (batch `2026-12-25-hydroprocessing-light-gas`).
 - A meter whose number was longer than its window switched from 7-segment digits to small text, and could lose its last digits. Every meter now rounds to the digits its window holds and gives the full value in its hover. A set point drops the zeros that end it (10.200000 shows 10.2).
 
 ## [0.44.12] - 2026-12-25
