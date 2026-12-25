@@ -22,6 +22,8 @@ import java.util.Arrays;
  * (batch 2026-12-25-amine-absorption, W1). Its molecule dissolves in the distillate and the draws as well as in the water, so only
  * what the receiver's water takes can ionise: the ions come from the overhead products' part, and what stays molecular keeps the
  * shares the column gave it. One that no product holds (a tag alone) leaves at the top as the others do.</p>
+ *
+ * <p>Per entry the closure is by construction: the products' compound plus the ions (plus a kept debt) is {@code N}.</p>
  */
 public final class TopSplit {
     private TopSplit() {}
