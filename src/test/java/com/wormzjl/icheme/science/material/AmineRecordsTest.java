@@ -81,6 +81,15 @@ final class AmineRecordsTest {
 
     private static boolean dense(PhaseAmounts q) { return q.kind() == PhaseKind.LIQUID || q.kind() == PhaseKind.FLUID && q.traits().reducedDensity() > 1; }
 
+    /** Binding makes no mass: each bound compound weighs what its amine and its gas weigh. */
+    @Test void aBoundCompoundWeighsWhatItsPartsWeigh() {
+        for (var solution : SOLUTIONS) for (String gas : GASES) {
+            var m = new Model(solution, gas);
+            double parts = m.mass[m.index(solution.amine)] + m.mass[m.index(gas)];
+            assertEquals(parts, m.mass[m.index(solution.amine + gas)], 1e-15 * parts, solution.amine + gas);
+        }
+    }
+
     @Test void theSolutionIsOneAqueousLiquidUnderATreatedGasAndKeepsItsBoundGas() {
         for (var solution : SOLUTIONS) {
             var m = new Model(solution, "Hydrogen", "Methane");

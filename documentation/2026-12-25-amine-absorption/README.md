@@ -32,6 +32,7 @@ and corrosion, the units in the reaction test world.
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
+| [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -64,7 +65,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: J1, first half: the equilibrium law as the pure class `science/solute/AmineLaw` with `AmineLawTest`, no caller
   yet. A Newton root on the logarithm of the charge ratio takes at most 50 charge evaluations at the 72 reference states.
   It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
-  and caps the molality its interaction sum reads (extrapolation rule of D1).
+  and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
 - 2026-12-25: K1. The amines and their bound compounds are in the catalog (`refinery-tier1-r7`), with an optional enthalpy offset in the property
   record and MDEA's acentric factor from its own vapour pressure. H1: the dry end diagnosed, no fix built.
 - 2026-12-25: C2 (`7ef675f5d`): `V3Chemistry` on the request and `V3AmineProperties`: apparent components on the axis, the
@@ -91,7 +92,6 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   (6 564 tests) failed 57; 44 were recorded lists and one advisory line, corrected and run again. Left: the 13 tests on the column thread's `AmineTestCatalog` (the records it lays over are bundled now) and the two language tests.
 - 2026-12-25: C2 and C4 reviewed by reading (`AMINE_COLUMN_MODEL_REVIEW.md`): no PR78 result can move; the model is right; the seed never
   flashes the feed and takes a light gas into its bubble points; the tests stood on the overlay records. Fixes with the column thread.
-  and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
 - 2026-12-25: J2: the sour water law as the pure class `science/solute/SourWaterLaw` with `SourWaterLawTest`, no caller yet;
   the script prints one state in full digits (`point`) and takes strong ions. The ions' activity is
   `Speciation.gamma` at B = 0 in both. Compiled and tested (10 tests; the 20 selected classes pass).
@@ -119,6 +119,20 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   fail. Open: 0.02 to 0.5 K below the switch most columns still fail, because the flash of an overhead at its dew point does
   not close (Newton does); it belongs with the flash work of A1. Tests on the merged tree (`041733f78`): the picks against the
   batch tip pass, 3,187 in 462 classes, and the sweep of 216.
+- 2026-12-25: the review's fixes of C2 and C4 and the idle condenser merged (`0b879e4ba`). W1 built and parked on its
+  branch (plan section 7). Threads now: C5 and A1 (`column-service-property`), J3's tests (`amine-law`), the plant
+  side's survey and plan for C6 (`amine-kernel`).
+- 2026-12-25: J3: the tray rate law of D6 as the pure class `science/masstransfer/TrayRateLaw` with `TrayRateLawTest` and
+  its reference `tray-rate-law.mjs`, no caller yet. On the note's assumptions D6's numbers come out within 3 %; water's
+  surface tension, which D6 names, takes 15 % off the MDEA tray's area and 5 % off carbon dioxide into MEA. The interface
+  area is a blend of the spray and froth fits from half to twice their switch, where they do not meet.
+- 2026-12-25: C6 surveyed and planned (`COLUMN_PLANT_SERVICE_PLAN.md`, no code). A passing column gives its feed no reboiler
+  heat today, so a cold amine loop could stay cold; the plan's Q2 answers it.
+- 2026-12-25: J3 (`TrayRateLaw`) merged; the C6 survey accepted and its questions answered (plan section 4). Threads
+  now: C6a (`amine-kernel`), N1 (`amine-law`), the shared `BoundGas` split, C5 and A1 (`column-service-property`).
+- 2026-12-25: the three bound hydrogen sulfide compounds weigh their parts' sum. They were 1.2e-7 kg/mol heavier, because
+  the script held its own rounded mass of the gas (0.034081 for 0.03408088); it now reads the gas's record. Their standard
+  densities follow, so their molar volumes are unchanged. The records keep their first revision: they are not on `main`.
 - 2026-12-25: C5: a column takes several process feeds, each at its stage or the sump (`V3FeedSpec`), so live steam into an
   amine regenerator is a feed of water vapour at the sump. The reference regenerator on 187 mol/s of saturated steam at 3 bar
   and no duty: lean loading 0.156 (0.162 reboiled), 16.1 % more water in the bottoms. A water and ethanol column with a second feed

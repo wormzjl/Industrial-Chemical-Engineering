@@ -225,6 +225,7 @@ book's transcribed tables.
   the total drop differs from the nominal by more than 10 %, the request is re-solved once warm (half step, then full),
   within 64 iterations and `HYDRAULIC_CORRECTION_BUDGET_POLLS`, so the profile does not depend on the machine; the
   summary event lists each correction's polls.
+- **An absorber tray's rate efficiencies** (`science/masstransfer/TrayRateLaw`): [solutes-reactions.md](solutes-reactions.md), "Laws and constants". No column calls it yet.
 - **Fixed in code**: `MAXIMUM_NEWTON_ITERATIONS` 128; `Correction.PROGRESS` (extension blocks of 8 to 48, stop when the
   residual has not fallen below 0.9× over 8 iterations above 1e-6); 64 completions drained per tick.
 - **Configuration** (`icheme-common.toml`, `IChemE`): `solver.workers` (0 automatic, limit `automaticWorkerLimit`),

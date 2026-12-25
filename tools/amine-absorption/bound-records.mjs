@@ -27,7 +27,7 @@ for (const name of names) {
     const own = { ...candidate, ...(candidate.by_amine?.[amineId] ?? {}), ...(candidate.by_pair?.[amineId + gas.suffix] ?? {}) };
     const a = read(join(HERE, 'records', 'amines', 'properties', amine.file)), g = read(join(MAIN, 'properties', gas.file));
     const id = amineId + gas.suffix, file = amine.file.replace('chemsep_', '').replace('.json', '') + gas.file_suffix;
-    const mass = a.molecular_weight_kg_per_mol + gas.molar_mass_kg_per_mol;
+    const mass = a.molecular_weight_kg_per_mol + g.molecular_weight_kg_per_mol; // the records' own sum: binding makes no mass
     // The molar volume at 25 C: the amine's (ChemSep eq. 105) plus the volume the gas adds in solution, plus the candidate's own correction.
     const volume = (amine.molar_volume_25c_ml_per_mol + amine.added_ml_per_mol[gasId] + (own.volume_correction_ml_per_mol ?? 0)) * 1e-6;
     const counts = a.group_counts['modified-unifac-dortmund'].counts;

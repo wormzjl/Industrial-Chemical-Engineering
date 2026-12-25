@@ -143,9 +143,13 @@ other component is at equilibrium. Forms and sources as read: `TRAY_MASS_TRANSFE
 - Properties: CO2 in water `D = 2.35e-6 exp(−2119/T)` m²/s and `He = 2.82e6 exp(−2044/T)` Pa m³/mol (Versteeg 1996), `D`
   in the solution times (water's viscosity over the solution's)^0.8; H2S diffuses as CO2 and takes the law's Henry
   constant; the amines' diffusivities from Snijder 1993; the gas side by Fuller; the surface tension is water's.
-- In numbers (a 2 m tray, 50 mm weir, 45 °C, the note's assumptions): H2S into 45 wt% MDEA at 50 bar, NG 2.62, NL 1.21,
-  E 75: efficiency 0.87. CO2 into the same solvent, Ha 0.62, E 1.13: 0.042. CO2 into 30 wt% MEA at 2 bar, Ha 22, E 22:
-  0.24, and 0.12 to 0.20 with 20 to 60 % of the MEA free. Reported for plant absorbers: MDEA 0.50 to 0.56 for H2S and
+- In numbers (a 2 m tray, 50 mm weir, 45 °C), as built in `TrayRateLaw` on the properties above (the note assumed a
+  surface tension of 0.050 and 0.060 N/m and read 0.87, 0.042 and 0.24): H2S into 45 wt% MDEA at 50 bar, NG 2.62,
+  NL 1.21, E 73: efficiency 0.87. CO2 into the same solvent, Ha 0.53, E 1.09: 0.041. CO2 into 30 wt% MEA at 2 bar,
+  Ha 21, E 20: 0.23, and 0.11 to 0.19 with 20 to 60 % of the MEA free.
+- Zuiderweg's two area fits meet with a jump (the froth fit 0.59 times the spray fit at 50 bar, 0.79 at 2 bar). The law
+  blends them in the logarithm of the area over a factor of 2 either side of the switch, so that a running absorber's
+  lagged efficiencies cannot swing between two states (S20). Reported for plant absorbers: MDEA 0.50 to 0.56 for H2S and
   0.05 to 0.08 for CO2; MEA 0.10 to 0.20 for CO2. In these examples MEA takes CO2 about five times as well per tray as
   MDEA: the selectivity a player picks an amine for.
 - H2S is not tuned down to the plant figure: that needs NG times 0.34, a fit to one plant. A player's absorber reaches
@@ -266,21 +270,31 @@ package is reviewed.
 | K1 | The enthalpy offset field; MDEA's acentric factor; the three amines and the six bound compounds in the catalog and the refinery package | M1 | `amine-kernel`; done, merged. The wide run (1,038 classes, 6,564 tests): 57 failures, 44 corrected and passing (an extra advisory line, recorded data naming the compound list, pins), 13 the column tests' on the old overlay |
 | H1 | The dry end: the flash loses a bound compound's liquid in one substitution step (`DRY_END_REVIEW.md`); a lost reseeded slot starts once more by descent on the Gibbs energy (form A: no answered state moves) | K1 | `amine-kernel`; done, merged: steam and boiling grids 0 unanswered (before 401 and 798), 7,392 older states bit-equal, a rescue 91 to 281 kernel evaluations |
 | J2 | The sour water law in Java (`SourWaterLaw`, Edwards' constants, strong ions, `Speciation`'s activity form) for the stripper's stages | J1 | `amine-law`; done, merged (20 classes, 144 tests) |
-| J3 | The tray rate law (D6) as a pure class `science/masstransfer/TrayRateLaw` with its reference script | — | `amine-law`; in work |
-| C2, C4 | Chemistry property model (`V3AmineProperties`), the aqueous seed and route, the regenerator in test scope | C1, C3, J1, K1 | `column-service-property`; built, merged, reviewed (`AMINE_COLUMN_MODEL_REVIEW.md`); the review's fixes built, their tests running; a condenser hotter than the top tray runs without reflux |
-| C5 | Extra process feeds, live steam | C4 | `column-service-property` |
-| A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the model's flash at absorber pressure (review F15); calls J3 | C2, C5, J3 | `column-service-property` or a second solver thread |
-| C6 | Aqueous service in the plant and on the sheet: ports with a feed's oil liquid sent round the trays (D10), split table, assembly, door, sizing | C4 | Opus high |
+| J3 | The tray rate law (D6) as a pure class `science/masstransfer/TrayRateLaw` with its reference script | — | `amine-law`; done, merged (13 tests) |
+| C2, C4 | Chemistry property model (`V3AmineProperties`), the aqueous seed and route, the regenerator in test scope | C1, C3, J1, K1 | `column-service-property`; done, reviewed, fixed, merged (3,187 tests in 462 picked classes; the sweep 216 of 216). 30 wt% MEA at 0.45 on 16 trays: lean loading 0.162 at 7.5 MW on the shipped records. A condenser hotter than the top tray idles: no duty, no reflux, a notice. Of 220 random regenerators 157 solve, 61 are refused for too little duty, 2 fail |
+| C5 | Extra process feeds, live steam | C4 | `column-service-property`; in work |
+| A1 | The absorber in test scope: the model's flash by phase role (review F15), Murphree rows, a column without condenser and reboiler, a Kremser seed, efficiencies from J3; also without chemistry | C2, C5, J3 | `column-service-property` or a second solver thread |
+| C6 | Aqueous service in the plant and on the sheet: ports with a feed's oil liquid sent round the trays (D10), split table, assembly, door, sizing | C4 | `amine-kernel`, Opus high: the survey and build plan is `COLUMN_PLANT_SERVICE_PLAN.md`, accepted with its ten questions answered (below); C6a (engine) in work, C6b (door, sheet, formats) after its review |
 | A2 | The absorber as equipment, running unit, sheet tile and door, sizing, Send to block | A1, C6 | Opus medium, the look built in the main thread |
 | W1 | Hydrogen sulfide's ionisation record, the bisulfide tag, sour water in vessels, sheet drums and receivers | J2 | `amine-kernel` (it knows the catalog's pins and recorded data); in work, parked on its branch until T1 (below) |
-| N1 | Vessel exchange for bound compounds | J1, K1 | Opus medium |
+| N1 | Vessel exchange for bound compounds in `SoluteExchange`: the law's fugacity equals the vessel's, at constant enthalpy; the split rule shared as `science/solute/BoundGas` | J1, K1 | `amine-law`; in work |
 | L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag, the anion in the law's call | J1, C6 | Opus medium |
 | F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1 | Opus high |
 | T1 | Reaction test world: three absorbers, the regeneration unit, the stripper, their controls | A2, C6, W1 | Opus high |
 | G1 | Pages, tutorial chapter, translations | A2 | Opus medium |
 
-Format numbers reserved: state format 59, wire `icheme-50`; facts by appended sections on schema 37 where no field
-changes meaning; the refinery package `refinery-tier1-r7`.
+Format numbers this batch takes: state format 59, wire `icheme-50`, shape fields 22 (a column's service); facts by
+appended sections on schema 37 where no field changes meaning; the refinery package `refinery-tier1-r7`. The
+reservation rows on `main` are not made yet (the owner's word); the pressure swing batch, whose plan also named 59, is
+told to take the next numbers.
+
+Decisions on C6 (2026-12-25, from the survey's questions): a column's service is a fact the player sets (hydrocarbon,
+amine solvent; sour water later), and which amine it is comes from the feed; a feed that does not fit is refused with
+its reason; no blended solvents in a column (a second amine above 1e-3 of the first is refused). In amine service a
+cycle that passes (no table, or a refused solve) takes the reboiler's duty into the bottoms up to the solvent's
+boiling point, so that a cold loop warms through its exchanger and boils by itself (S22). An idle condenser's
+remainder closes on the bottoms' energy. The chloride tag is the law's strong anion and stays in the bottoms. A
+feed's oil goes to the bottoms through the split table's rows. One limit of 32 advisory lines, warnings first.
 
 ## 5. The column's changes, with their sites
 
@@ -361,6 +375,9 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S16 | One foaming law for the three amines; no antifoam | The one comparison read has MDEA foaming more than MEA |
 | S17 | MDEA's ideal-gas heat capacity carries 75 J/(mol K) more than its record's fit (K1) | Without it a 50 wt% solution's heat capacity is 7 to 10 % low; the vapour that carries it is under 0.1 % of the gas |
 | S18 | One pair constant, −0.045, between any two amines' compounds (K1) | A blend of two amines stays one liquid (MEA with MDEA split in 162 of 216 states without it, 7 with it); blends are not otherwise fitted |
+| S20 | The tray's interface area is a blend of Zuiderweg's spray and froth fits across their switch | At the switch the geometric mean of the two; outside a factor of 2 of it each fit alone |
+| S21 | An absorber's sump is a stage in heat and water equilibrium with the entering gas, with no acid gas transfer | The gas does not bubble through a sump; the stage costs the gas a little water and heat |
+| S22 | In amine service a passing column heats what passes with its reboiler, up to boiling; other services pass unheated as today | A regenerator fed below about 40 to 50 °C would never start otherwise. The same law for every service would move crude columns' passing states: an option, not built |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |
 
 Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total
@@ -375,8 +392,8 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
   inlet 733 to about 685 K) is T1's: the three unit classes and their cases are the acid-removal batch's files today,
   and T1's absorbers move the same set points again. So W1 stays on `claude/amine-kernel-probe-5b4aa4`, unmerged, and
   **T1 starts after the acid-removal batch has landed**.
-- M5's edges after the review's fixes (probes, not yet in the lane): of 220 random regenerators 148 solve, 61 are
-  refused for too little duty, 11 fail (9 with a condenser hotter than the top tray, now decided).
+- M5's edges: 2 of 220 random regenerators fail, and a narrow band just below the temperature where the condenser
+  idles (0.02 to 0.5 °C) fails in the audit's flash near the dew point: A1's flash work.
 - At 7 MPa the model's flash calls a gas-free solvent all vapour and leaves 243 of 1,800 mostly gaseous feeds
   unclosed (review F15): A1's.
 - The refinery package holds 15 of the 16 advisory lines a column's audit takes; an amine column's own notices can
