@@ -116,8 +116,7 @@ public final class SwingBed {
     private final double[] mass, vg, solidCapacity;
 
     /** The state: gas, mol, and loading, mol/kg, at index {@code cell * compounds + i}; temperature, K; pressure, Pa. */
-    private final double[] g, q;
-    final double[] kelvin;
+    final double[] g, q, kelvin;
     double pressure;
     /** The steps taken since the bed was made. */
     long steps;
