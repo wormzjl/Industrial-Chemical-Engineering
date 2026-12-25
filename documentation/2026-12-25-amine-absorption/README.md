@@ -94,6 +94,15 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   stage grid places; the duty continuation went, never used. A reboiler too small to boil the solvent is refused before
   the solve. Of 220 random columns 61 are refused so, 148 solve and 11 fail; 9 of the 11 have a condenser set hotter than
   the top tray and solve with one at 30 °C.
+- 2026-12-25: the findings of `AMINE_COLUMN_MODEL_REVIEW.md` built (F1 to F14). Dissolved light gas is seeded as vapour that
+  leaves at the feed tray and stands in no bubble point: of 72 regenerators with 1e-4 to 3e-3 of methane 9 failed before and
+  none does now. A rung that throws is a failed rung; two refused Jacobian probes are a failed attempt, not an internal
+  error. The flash has a third start, from the split of a mostly gaseous feed: 28 of 5,400 such feeds up to 10 bar do not
+  close (33 before). The data revision names the law's shared constants (`AmineLaw.SHARED_REVISION`). Sizing, the operating
+  point and the editor refuse a chemistry until C6.
+- 2026-12-25: F15, the flash at 7 MPa (no fix, for A1): a loaded solvent is one liquid. A gas-free solvent is called all
+  vapour at 40 °C for the three amines, at 70 °C for DEA and MDEA and at 120 °C for MDEA: the cubic has one root there and
+  both phases stand on it. At 7 MPa 243 of 1,800 mostly gaseous feeds do not close (275 before).
 
 ## Open items
 

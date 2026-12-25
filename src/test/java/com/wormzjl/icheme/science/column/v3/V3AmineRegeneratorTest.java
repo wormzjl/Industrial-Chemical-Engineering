@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
  * loaded solvent at 100 °C onto tray 3, the top at 2.0 bar, a condenser at 50 °C, all liquid returned.
  */
 class V3AmineRegeneratorTest {
-    private static final int WATER = 0, AMINE = 1, CARBON_DIOXIDE = 2, HYDROGEN_SULFIDE = 3;
+    private static final int WATER = 0, AMINE = 1, CARBON_DIOXIDE = 2, HYDROGEN_SULFIDE = 3, METHANE = 4;
 
     private record Solved(V3ColumnInput input, V3ColumnResult result, V3NeuralSeed profile, String path, int iterations) {
         V3ColumnStreamProperties stream(String id) {
@@ -83,6 +83,62 @@ class V3AmineRegeneratorTest {
         }
     }
 
+    /** Dissolved light gas, 5e-4 of the feed: it leaves overhead with the acid gas and moves the sump by a tenth of a kelvin. */
+    @Test
+    void aTraceOfMethaneLeavesOverhead() {
+        var plain = solve(with(reference(), 0, 700, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, null));
+        var gassy = solve(with(reference(), 5e-4, 700, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, null));
+        assertCloses(gassy);
+        double methane = gassy.input().feedComponentMolarFlowsMolPerSecond()[METHANE];
+        var overhead = gassy.stream("overhead_vapor");
+        assertEquals(methane, overhead.molarFlowMolPerSecond() * overhead.moleFractions().get(METHANE).moleFraction(), 1e-6 * methane);
+        assertEquals(plain.stream("bottoms_liquid").temperatureKelvin(), gassy.stream("bottoms_liquid").temperatureKelvin(), 0.3);
+        assertEquals(plain.loading(CARBON_DIOXIDE), gassy.loading(CARBON_DIOXIDE), 0.01);
+    }
+
+    /**
+     * A set diameter: 2 m under a nominal drop of 400 Pa per tray, which the trays' own drop of about 740 Pa corrects. The
+     * drop is that of 50 mm of solvent and more, so the density read is the solution's.
+     */
+    @Test
+    void theTraysOfASetDiameterCorrectThePressure() {
+        var solved = solve(with(reference(), 0, 400, 2.0, null));
+        var trays = solved.result().trayHydraulics().orElseThrow();
+        assertTrue(solved.result().acceptanceAudit().accepted());
+        assertTrue(trays.correctionApplied(), trays::toString);
+        assertEquals(740, trays.meanTrayPressureDropPascal(), 40, trays::toString);
+        assertEquals(0.5, trays.maximumFloodFraction(), 0.05, trays::toString);
+        assertTrue(trays.residualMismatchFraction() < 0.1, trays::toString);
+    }
+
+    /** A reflux ratio of 3 draws a quarter of the condensate, water with a trace of amine; the overhead stands as at total reflux. */
+    @Test
+    void aFiniteRefluxDrawsWater() {
+        var solved = solve(with(reference(), 0, 700, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, new V3ColumnSpecification.OrganicRefluxRatio(3)));
+        assertTrue(solved.result().acceptanceAudit().accepted());
+        var drawn = solved.stream("distillate_liquid");
+        assertEquals(6.57, drawn.molarFlowMolPerSecond(), 0.3);
+        assertTrue(drawn.moleFractions().get(WATER).moleFraction() > 0.999 && drawn.moleFractions().get(AMINE).moleFraction() < 1e-6);
+        double[] feed = solved.input().feedComponentMolarFlowsMolPerSecond(), top = flows(solved.stream("overhead_vapor")),
+                bottom = flows(solved.stream("bottoms_liquid")), distillate = flows(drawn);
+        for (int c = 0; c < feed.length; c++) assertEquals(feed[c], top[c] + distillate[c] + bottom[c], 1e-6 * feed[AMINE], "component " + c);
+    }
+
+    private static V3ColumnInput reference() {
+        return V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6);
+    }
+
+    /** {@code input} with this mole fraction of methane fed, drop per tray, diameter and reflux (null keeps its own). */
+    private static V3ColumnInput with(V3ColumnInput input, double methane, double dropPascal, double diameter, V3ColumnSpecification reflux) {
+        double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+        feed[METHANE] = methane * total(feed);
+        var specifications = new ArrayList<>(input.specifications());
+        if (reflux != null) specifications.set(1, reflux);
+        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), feed,
+                input.feedTemperatureKelvin(), input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), dropPascal,
+                specifications, List.of(), List.of(), List.of(), diameter, 0.0, input.chemistry());
+    }
+
     /** A tall stripper with a short front between two pinches: the whole request stalls, a column of fewer trays places the front. */
     @Test
     void aTallStripperIsSolvedFromAShortOne() {
@@ -108,8 +164,8 @@ class V3AmineRegeneratorTest {
     }
 
     /**
-     * The game's closure over trays, pressure, duty, loading and feed temperature: 144 columns, each accepted or listed with
-     * its failure class. Left out of the lane ({@code tools/merge-lane/left-out.txt}); run by name when the seed or the model
+     * The game's closure over trays, pressure, duty, loading and feed temperature: 216 columns, each accepted or listed with
+     * its failure class; at 110 and 115 °C, taken at the richer loading, the feed flashes on its tray. Left out of the lane ({@code tools/merge-lane/left-out.txt}); run by name when the seed or the model
      * changes.
      */
     @Test
@@ -118,7 +174,7 @@ class V3AmineRegeneratorTest {
         var classes = new TreeMap<String, Integer>();
         int cases = 0, continued = 0;
         for (int trays : new int[] {10, 15, 20, 25}) for (double bar : new double[] {1.8, 2.0, 2.2}) for (double factor : new double[] {0.5, 1, 1.5})
-            for (double loading : new double[] {0.3, 0.45}) for (double celsius : new double[] {95, 105}) {
+            for (double loading : new double[] {0.3, 0.45}) for (double celsius : loading < 0.4 ? new double[] {95, 105} : new double[] {95, 105, 110, 115}) {
                 cases++;
                 var input = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, loading, 0, 273.15 + celsius, trays, 3, bar * 1e5, factor * 7.5e6);
                 var outcome = V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null,

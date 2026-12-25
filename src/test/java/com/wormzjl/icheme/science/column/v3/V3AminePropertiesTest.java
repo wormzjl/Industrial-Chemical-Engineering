@@ -18,6 +18,8 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoDerivatives;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
@@ -96,6 +98,73 @@ class V3AminePropertiesTest {
     private static double perAmine(V3AmineProperties model, Solvent solvent, int gas, double loading, V3ThermoWorkspace workspace) {
         double[] x = normalized(solvent.moles(gas == CARBON_DIOXIDE ? loading : 0, gas == CARBON_DIOXIDE ? 0 : loading, 0));
         return model.molarEnthalpy(353.15, PASCAL, x, Root.LIQUID, workspace) / x[AMINE];
+    }
+
+    /**
+     * What the law does not give is the network's cubic on the true composition: the fugacity of water, the free amine and
+     * methane there, over the apparent mole fraction each is asked at.
+     */
+    @Test
+    void theOtherFugacitiesAreTheCubicsOnTheTrueComposition() {
+        for (Solvent solvent : SOLVENTS) {
+            var model = model(solvent);
+            var ids = new ArrayList<>(solvent.basis().componentIds());
+            ids.add(V3Chemistry.boundCarbonDioxide(solvent.amine()));
+            ids.add(V3Chemistry.boundHydrogenSulfide(solvent.amine()));
+            ids.remove("Water");
+            var view = MaterialCatalog.bundled().restrict(V3AmineTestInputs.PACKAGE_ID, ids).withWater(V3AmineTestInputs.PACKAGE_ID);
+            MaterialRuntime.with(view, V3AmineTestInputs.PACKAGE_ID, () -> {
+                var cubic = V3PengRobinsonThermo.fromRegisteredPackage(V3AmineTestInputs.PACKAGE_ID);
+                var held = cubic.componentBasis().componentIds();
+                var state = new AmineLaw.State();
+                var law = solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : solvent == V3AmineTestInputs.DEA ? AmineLaw.DEA : AmineLaw.MDEA;
+                for (double celsius : new double[] {40, 120}) for (double carbon : new double[] {0.1, 0.45}) {
+                    double kelvin = 273.15 + celsius;
+                    double[] x = normalized(solvent.moles(carbon, 0.1, 1e-2));
+                    double kilograms = x[WATER] * WATER_KG_PER_MOL;
+                    AmineLaw.solve(law, kelvin, x[AMINE] / kilograms, x[CARBON_DIOXIDE] / kilograms, x[HYDROGEN_SULFIDE] / kilograms, state);
+                    double freeCarbon = state.molality(AmineLaw.Species.CARBON_DIOXIDE) * kilograms;
+                    double freeSulfur = state.molality(AmineLaw.Species.HYDROGEN_SULFIDE) * kilograms;
+                    double[] moles = new double[held.size()];
+                    moles[held.indexOf("Water")] = x[WATER];
+                    moles[held.indexOf("Methane")] = x[METHANE];
+                    moles[held.indexOf("CarbonDioxide")] = freeCarbon;
+                    moles[held.indexOf("HydrogenSulfide")] = freeSulfur;
+                    moles[held.indexOf(V3Chemistry.boundCarbonDioxide(solvent.amine()))] = x[CARBON_DIOXIDE] - freeCarbon;
+                    moles[held.indexOf(V3Chemistry.boundHydrogenSulfide(solvent.amine()))] = x[HYDROGEN_SULFIDE] - freeSulfur;
+                    moles[held.indexOf(solvent.amine())] = x[AMINE] - (x[CARBON_DIOXIDE] - freeCarbon) - (x[HYDROGEN_SULFIDE] - freeSulfur);
+                    double[] truth = normalized(moles);
+                    var expected = cubic.fugacity(kelvin, PASCAL, truth, Root.LIQUID, cubic.newWorkspace());
+                    var liquid = model.fugacity(kelvin, PASCAL, x, Root.LIQUID, model.newWorkspace());
+                    for (int c : new int[] {WATER, AMINE, METHANE}) {
+                        int place = held.indexOf(solvent.basis().componentIds().get(c));
+                        assertEquals(Math.log(truth[place]) + expected.logFugacityCoefficient(place), Math.log(x[c]) + liquid.logFugacityCoefficient(c),
+                                1e-6, solvent.amine() + " " + celsius + " °C, " + carbon + ", component " + c);
+                    }
+                }
+                return null;
+            });
+        }
+    }
+
+    /** A feed that is mostly gas, whose own composition the law may refuse as a liquid; and one without water, which has no chemistry. */
+    @Test
+    void aMostlyGaseousFeedFlashesAndADryOneIsRefused() {
+        for (Solvent solvent : SOLVENTS) {
+            var model = model(solvent);
+            var workspace = model.newWorkspace();
+            for (double[] z : new double[][] {{0.30, 0.02, 0.68, 0, 0}, {0.30, 0.02, 0.38, 0.30, 0}, {0.60, 0.04, 0.16, 0, 0.20}}) {
+                var flash = model.flashTP(373, PASCAL, z, workspace);
+                assertEquals(V3FeedPhase.TWO_PHASE, flash.phase(), solvent.amine() + Arrays.toString(z));
+                double[] x = flash.liquidComposition(), y = flash.vaporComposition();
+                for (int c = 0; c < z.length; c++) {
+                    assertEquals(z[c], (1 - flash.vaporFraction()) * x[c] + flash.vaporFraction() * y[c], 1e-12);
+                }
+                assertTrue(x[CARBON_DIOXIDE] + x[HYDROGEN_SULFIDE] < x[AMINE], "the liquid holds less than a mole of gas per amine");
+            }
+            assertEquals(V3ThermoException.Code.DOMAIN, assertThrows(V3ThermoException.class,
+                    () -> model.flashTP(373, PASCAL, new double[] {0, 0.02, 0.98, 0, 0}, workspace)).code());
+        }
     }
 
     /** Loaded solutions between 100 and 125 °C, and a regenerator's overhead at 50 °C: water, gas and a trace of amine. */
@@ -248,7 +317,7 @@ class V3AminePropertiesTest {
         var input = input(V3AmineTestInputs.MEA);
         var model = assertInstanceOf(V3AmineProperties.class, V3ColumnProperties.of(input));
         assertEquals(input.componentBasis(), model.componentBasis());
-        assertTrue(model.datasetRevision().endsWith("mea@" + AmineLaw.MEA.revision()), model::datasetRevision);
+        assertTrue(model.datasetRevision().endsWith("mea@" + AmineLaw.MEA.revision() + "+" + AmineLaw.SHARED_REVISION), model::datasetRevision);
         var other = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
         assertThrows(IllegalArgumentException.class, () -> model.fugacity(353.15, PASCAL, new double[] {1, 0, 0, 0, 0}, Root.LIQUID, other.newWorkspace()));
 
