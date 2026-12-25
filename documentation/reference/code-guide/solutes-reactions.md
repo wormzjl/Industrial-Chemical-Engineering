@@ -52,7 +52,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java), [`SpeciationPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SpeciationPlan.java) | The ionisation of volatile acids and bases on one holdup's free water and its pH (`solve`, `acidSidePh` in its closed form and, with a bicarbonate alkalinity, its seven-argument form; `netStrongAcid`, `baseIons`, `carbonicK1`, `carbonicK2`, `ALKALINITY_PER_HARDNESS`); a model's acids, bases, ions and caustic | 216, 65 |
 | [`AmineLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/AmineLaw.java) | The equilibrium of carbon dioxide and hydrogen sulfide with an aqueous amine: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the two fugacities); `Amine` (a parameter set with its `revision`: `MEA`, `DEA`, `MDEA`), `Constant`, `Interaction`, `Species` | 361 |
 | [`BoundGas`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGas.java) | The one conversion between an amine liquid's totals and the network's compounds: `split` gives the bound and the molecular carbon dioxide and hydrogen sulfide, the free amine and the gases' fugacities into a caller-owned `State`; `amine` finds a compound's law; `splitWithTraces` is the column model's reading | 166 |
-| [`BoundGasPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGasPlan.java), [`BoundGasBalance`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGasBalance.java) | A model's amines, acid gases and bound compounds, and `close`, the rule that completes an island's list; the gas an amine's water holds bound at one temperature | 72, 117 |
+| [`BoundGasPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGasPlan.java), [`BoundGasBalance`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGasBalance.java) | A model's amines, acid gases and bound compounds, and `close`, the rule that completes an island's list; the gas an amine's water holds bound at one temperature | 93, 117 |
 | [`SourWaterLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/SourWaterLaw.java) | The equilibrium of ammonia, hydrogen sulfide and carbon dioxide in water with a strong anion and a strong cation: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the three fugacities); `Constant`, `Species` | 258 |
 | [`SolidPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SolidPlan.java), [`SaltPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SaltPlan.java), [`AccountPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/AccountPlan.java) | A model's tags that become solids, its salt records with their two gases, its `account` records with their compounds | 47, 73, 47 |
 | [`CrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/CrackingPlan.java), [`LightCrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/LightCrackingPlan.java) | The cracking table mapped on a model's list (`ready`, `apply`, `spent`, `due`); the light compounds' kinetic steps (`light`) | 232, 118 |
@@ -79,7 +79,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | Class | Role | Lines |
 |---|---|---|
 | [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `minted`, the contents a mint's junctions take from the balance's flows, or at rest from what they are joined to; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1607 |
-| [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start: `account`, `salt`, `boundGas`, the speciation exchange (`exchange`, `speciate`, `fugacityPerMole`), `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE`, `BOUND_STEADY` | 802 |
+| [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start: `account`, `salt`, `boundGas`, the speciation exchange (`exchange`, `speciate`, `fugacityPerMole`), `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE`, `BOUND_STEADY` | 851 |
 | [`science/fluid/network/SaltEntry`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SaltEntry.java) | The salt law's inputs at a vessel (`plan`) and what the pass did with it (`reading`) | 135 |
 | [`science/fluid/network/DesalterField`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/DesalterField.java) | A desalter's field: its power and the drops it leaves (`drops`); [process-control.md](process-control.md) | 113 |
 | [`science/fluid/network/CrackingCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrackingCoil.java), [`SurfaceCoking`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SurfaceCoking.java) | The hot coil in the engine's job (`apply`, `accounts`); what the threshold coking law reads from a fluid | 278, 99 |
@@ -206,11 +206,15 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   (`fugacityPerMole`): `BoundGasBalance` finds the liquid total from `b(x) + f(x)/F = G` by a bracketed secant, two gases in
   turn. The heat of absorption is in the compound's enthalpy, so the vessel keeps its internal energy, 0 J is booked and
   its temperature moves. `T'` is the temperature the exchange ends at: at the starting one, a solution under a large cap would
-  overshoot and swing. A move within 1e-6 of the bound gas (or 1e-12 of the amine) is not made. An amine's strong anion is
-  the water's `acid_chloride`; of two amines the one with more moles takes part. No move where the law does not settle in 400
-  solves or stands outside 273.15 to 423.15 K or its amine strength; `FluidThermodynamics.dataRanges` gives the notice of the
-  range. The `SOLUTE` transfer moves no tag (`SoluteExchange.binds`). An island lists a bound compound wherever its amine, gas
-  and water can meet, and the parts wherever the compound can arrive (`IslandSets.boundGas`, on the finished list).
+  overshoot. A move within 1e-6 of the bound gas (or 1e-12 of the amine) is not made. An amine's strong anion is
+  the water's `acid_chloride`; of two amines the one with more moles takes part. Outside 273.15 to 423.15 K or its amine
+  strength the law extrapolates. No move where it does not settle in 400 solves or has too little water to be read, or where a
+  flash or the closure has no answer (`boundGasSkips`): the vessel keeps its gas until the next start. The amine moves once,
+  by the sum of both gases. `FluidThermodynamics.dataRanges` gives the notices: the range, too little water, a second amine.
+  `SoluteExchange.pending` reads amounts alone: due where a gas is all molecular or all bound. The ambient's work on a vessel
+  that is not rigid is left out. The `SOLUTE` transfer moves no tag (`SoluteExchange.binds`). An island lists a bound compound
+  wherever its amine, gas and water can meet, and the parts wherever the compound can arrive (`IslandSets.boundGas`, on the
+  finished list); an island loaded on an older list asks once to grow (`Reactions.boundGases`).
 - **The amine equilibrium** (`AmineLaw`; Deshmukh and Mather's model, the constants of Weiland, Chakravarty and Mather 1993,
   water's product of Edwards 1978; mol per kg of water, Pa, K). Ten solute species, mass action on activities,
   `ln g_i = −2.303 A z² √I/(1 + B a_i √I) + 2 Σ_j β_ij m_j`, water's activity its mole fraction; A and B from the water
@@ -368,7 +372,7 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 | Speciation, accounts, salts | `SpeciationTest`, `SoluteExchangeTest`, `AccountExchangeTest`, `SaltEquilibriumTest`, `SaltExchangeTest` |
 | What an amine liquid holds bound | `BoundGasTest` (amine, gases and mass close to 1e-12, loading above 1, zero amounts, traces) |
 | The amine equilibrium | `AmineLawTest` (72 states of the reference script, balances, order, smoothness, edges, bits) |
-| Bound gas in a vessel | `BoundGasExchangeTest` (uptake, release, two gases, excess gas, rest, law solves, ranges, tags, island list) |
+| Bound gas in a vessel | `BoundGasExchangeTest` (uptake, release, displacement, two amines, DEA, excess gas, liquid-full, oil and slack vessels, rest, `pending`, law solves, ranges, notices, skips, chloride, tags, island list), `BoundGasIslandTest` (the list in a world, on an older save and from the facts) |
 | The sour water equilibrium | `SourWaterLawTest` (20 states of the reference script, balances, order, smoothness, edges, bits) |
 | An absorber tray's efficiencies | `TrayRateLawTest` (twelve trays of the reference script, order, limits, smoothness, the passage from spray to froth, bits) |
 | Sites and plans | `ReactionsTest`, `CertifiedReactionsTest`, `ReactionHeatTest`, `SurfaceCokingTest`, `HeatSideCokingTest` |

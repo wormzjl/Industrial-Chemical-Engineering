@@ -53,6 +53,27 @@ public record BoundGasPlan(List<Entry> entries, int chloride, double chlorideMol
         return new BoundGasPlan(entries, -1, Double.NaN);
     }
 
+    /**
+     * The entry that takes part in a liquid: of the amines that can bind an acid gas {@code moles} holds, the one with the most
+     * moles, its free amine in {@code liquid} and all that is bound; the law knows one amine. Null where there is none.
+     */
+    public Entry takingPart(double[] liquid, double[] moles) {
+        Entry entry = null; double most = 0;
+        for (var e : entries) {
+            boolean gas = false;
+            for (int g = 0; g < 2; g++) gas |= e.binds(g) && moles[e.gas[g]] + moles[e.bound[g]] > 0;
+            double amine = gas ? amine(e, liquid, moles) : 0;
+            if (amine > most) { most = amine; entry = e; }
+        }
+        return entry;
+    }
+    /** The moles of {@code entry}'s amine: free in {@code liquid}, and all that is bound in {@code moles}. */
+    public static double amine(Entry entry, double[] liquid, double[] moles) {
+        double amine = liquid[entry.amine];
+        for (int k : entry.bound) if (k >= 0) amine += moles[k];
+        return amine;
+    }
+
     /** Whether {@code moles}, a transfer on the axis, moves a bound compound. */
     public boolean moves(double[] moles) {
         for (var entry : entries) for (int k : entry.bound) if (k >= 0 && moles[k] != 0) return true;

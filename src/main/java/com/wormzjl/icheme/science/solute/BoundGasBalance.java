@@ -38,8 +38,8 @@ public final class BoundGasBalance {
     public double bound(int g) { return bound[g]; }
     /** The law solves of every answer so far. */
     public int solves() { return solves; }
-    /** Whether the last law solve stood outside the law's range, or on less water than the law reads. */
-    public boolean outsideRange() { return state.outsideRange() || state.littleWater(); }
+    /** Whether the last law solve stood on less water than the law reads: no answer to use. */
+    public boolean littleWater() { return state.littleWater(); }
 
     /** The balance at {@code kelvin}; false where the law or the two gases do not settle, which leaves no answer. */
     public boolean settle(double kelvin) {

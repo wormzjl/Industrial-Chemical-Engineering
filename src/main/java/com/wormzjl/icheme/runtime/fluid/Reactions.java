@@ -526,6 +526,7 @@ public final class Reactions {
             ionsChecked.put(e.getKey(), end);
             ions(e.getKey(), e.getValue().result().graph());
             cracks(e.getKey(), e.getValue().result().graph());
+            boundGases(e.getKey(), e.getValue().result().graph());
         }
     }
     /** Each island's last booking end its contents were told to the coordinator at (WP5v). */
@@ -589,6 +590,24 @@ public final class Reactions {
                 return;
             }
         }
+    }
+
+    /**
+     * Island {@code island}'s list on its last booking (N1 of batch 2026-12-25-amine-absorption): where it lacks a compound that
+     * binding an acid gas to an amine can make or give back ({@link IslandSets#boundGas}), the island asks once to grow, through
+     * its first vessel ({@link #grow}). Every compile closes its list, so only an island loaded from a save that kept an older
+     * list asks; one without a site of these reactions waits for an edit, as for the ions.
+     */
+    private void boundGases(long island, PassiveNetwork graph) {
+        var model = coordinator.model(island);
+        var set = new HashSet<>(model.compounds());
+        if (model.wet()) set.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
+        int listed = set.size();
+        IslandSets.boundGas(set, model);
+        if (set.size() == listed) return;
+        var asked = grown.computeIfAbsent(island, x -> new BitSet());
+        if (asked.get(records.size())) return;
+        for (var node : graph.reservoirs()) if (node.kind() == PassiveNetwork.NodeKind.RESERVOIR) { asked.set(records.size()); growth.add(node.id()); return; }
     }
 
     /**

@@ -52,10 +52,14 @@ public final class SoluteExchange {
 
     /**
      * The bound-gas part's floor (N1 of batch 2026-12-25-amine-absorption): a vessel whose bound gas stands within this share
-     * of its balance, or within {@link #BOUND_TRACE} of its amine, keeps every bit, here and in {@link #pending}. As the salt's:
+     * of its balance, or within {@link #BOUND_TRACE} of its amine, keeps every bit. As the salt's:
      * the fugacity per mole is read from the vessel's state, which the refresh closes again.
      */
     static final double BOUND_STEADY = 1e-6, BOUND_TRACE = 1e-12;
+    /** The share of its amine above which a gas all molecular or all bound makes a vessel pending. */
+    private static final double BOUND_PENDING = 1e-6;
+    /** The share of the larger amounts an amount may round below 0 by. */
+    private static final double ROUNDING = 1e-12;
     /** The part of a bound-gas exchange's first temperature move its answer is closed to. */
     private static final double BOUND_KELVIN = 1e-4;
 
@@ -129,8 +133,7 @@ public final class SoluteExchange {
      * ({@code IslandCertificate.exchangeDue}, WPX-1). WPK-2: a vessel whose account part would make a transfer ({@link #settles})
      * is pending in its speciation part. T2: a vessel whose cracked mass on its ready carriers
      * ({@link com.wormzjl.icheme.science.solute.CrackingPlan#due}) passes the cracking part's flag is pending in its cracking part.
-     * N1: a vessel whose bound gas would move ({@link #balance}, solves of the amine's law and no flash) is pending in its
-     * speciation part.
+     * N1: a vessel whose amounts show its bound gas off its balance ({@link #boundGasDue}) is pending in its speciation part.
      */
     public static Pending pending(PassiveNetwork graph, FluidThermodynamics model) {
         var tags = model.tagModel(); var plan = tags.speciation(); var solids = tags.solids(); var salts = tags.salts(); var accounts = tags.accountPlan(); var cracking = tags.cracking(); var amines = tags.boundGas();
@@ -146,8 +149,8 @@ public final class SoluteExchange {
                 solid.add(node.id());
                 break;
             }
-            // N1: a vessel whose amine's bound gas is off its balance is pending in its speciation part, with or without tags.
-            boolean unbound = amines != null && balance(node, model, amines) != null;
+            // N1: a vessel whose amine's gas is all molecular or all bound is pending in its speciation part, with or without tags.
+            boolean unbound = amines != null && boundGasDue(node, model, amines);
             var held = node.inventory().tags();
             if (held == null) { if (unbound) { if (speciation == null) speciation = new ArrayList<>(); speciation.add(node.id()); } continue; }
             var state = node.state();
@@ -398,33 +401,29 @@ public final class SoluteExchange {
 
     /**
      * Vessel {@code node}'s amine where its bound gas stands off the law's balance by more than the floor
-     * ({@link #BOUND_STEADY}), else null: also without free water, without an amine or an acid gas, and where the law does not
-     * settle or stands outside its range, which the island's data-range notice says. Of two amines the one with the more moles
-     * takes part, since the law knows one; the other keeps its gas. The amine is that of the water, free, and all that is
-     * bound; the strong anion the water's chloride tag. Solves of the law, no flash.
+     * ({@link #BOUND_STEADY}), else null: also without free water, without an amine and a gas it binds, and where the law does
+     * not settle or has too little water to be read. Outside its data the law extrapolates. Of two amines the one with the more
+     * moles takes part ({@link com.wormzjl.icheme.science.solute.BoundGasPlan#takingPart}); the other keeps its gas. The strong
+     * anion is the water's chloride tag: what caustic has neutralised is no longer in it ({@code caustic_in_water}), and what
+     * ammonium balances is not taken off. Solves of the law, no flash.
      */
     private static Unbound balance(PassiveNetwork.Reservoir node, FluidThermodynamics model, com.wormzjl.icheme.science.solute.BoundGasPlan plan) {
         var state = node.state();
         if (!(freeWater(model, state) > 0)) return null;
         var moles = node.inventory().moles(); var aqueous = state.amountsView(state.slot(FluidThermodynamics.AQUEOUS));
-        com.wormzjl.icheme.science.solute.BoundGasPlan.Entry entry = null; double amine = 0;
-        for (var e : plan.entries()) {
-            double held = aqueous[e.amine()];
-            for (int g = 0; g < 2; g++) if (e.boundAt(g) >= 0) held += moles[e.boundAt(g)];
-            if (held > amine) { amine = held; entry = e; }
-        }
+        var entry = plan.takingPart(aqueous, moles);
         if (entry == null) return null;
+        double amine = com.wormzjl.icheme.science.solute.BoundGasPlan.amine(entry, aqueous, moles);
         double[] whole = new double[2], before = new double[2], perMole = new double[2];
         for (int g = 0; g < 2; g++) {
             if (!entry.binds(g)) continue;
             before[g] = moles[entry.boundAt(g)]; whole[g] = moles[entry.gasAt(g)] + before[g];
             if (whole[g] > 0) perMole[g] = fugacityPerMole(model, state, entry.gasAt(g));
         }
-        if (!(whole[0] > 0) && !(whole[1] > 0)) return null;
         var tags = node.inventory().tags();
         double anion = plan.chloride() < 0 || tags == null ? 0 : Math.max(0, tags.get(plan.chloride(), moles.length - 1)) / plan.chlorideMolarMass();
         var balance = new com.wormzjl.icheme.science.solute.BoundGasBalance(entry.law(), aqueous[aqueous.length - 1], amine, anion, whole, perMole, before);
-        boolean settled = balance.settle(state.temperature()) && !balance.outsideRange();
+        boolean settled = balance.settle(state.temperature()) && !balance.littleWater();
         SolverDiagnostics.count(SolverDiagnostics.boundGasSolves, balance.solves());
         if (!settled) return null;
         var off = new Unbound(entry, balance, before);
@@ -433,15 +432,45 @@ public final class SoluteExchange {
         return null;
     }
 
-    /** {@code moles} with each gas's {@code change} bound to the amine of {@code entry}, or given back. */
-    private static double[] bind(com.wormzjl.icheme.science.solute.BoundGasPlan.Entry entry, double[] moles, double carbonDioxide, double hydrogenSulfide) {
-        var out = moles.clone();
+    /**
+     * Whether vessel {@code node}'s amounts alone show that its bound gas is off its balance: an amine whose gas is all
+     * molecular, or all bound, which no balance is. A vessel an interval has exchanged holds both, so a certified one is
+     * judged by its interval's own exchange and drift. No solve of the law and no flash: a certificate asks on the server
+     * thread. False without free water, below {@link #BOUND_PENDING} of the amine, and past the gas a kilogram of water is
+     * read with.
+     */
+    private static boolean boundGasDue(PassiveNetwork.Reservoir node, FluidThermodynamics model, com.wormzjl.icheme.science.solute.BoundGasPlan plan) {
+        var state = node.state(); double water = freeWater(model, state);
+        if (!(water > 0)) return false;
+        var moles = node.inventory().moles(); var aqueous = state.amountsView(state.slot(FluidThermodynamics.AQUEOUS));
+        var entry = plan.takingPart(aqueous, moles);
+        if (entry == null) return false;
+        double trace = BOUND_PENDING * com.wormzjl.icheme.science.solute.BoundGasPlan.amine(entry, aqueous, moles);
+        boolean due = false;
         for (int g = 0; g < 2; g++) {
-            double change = g == 0 ? carbonDioxide : hydrogenSulfide;
-            if (change == 0) continue;
-            int gas = entry.gasAt(g), bound = entry.boundAt(g), amine = entry.amine();
-            out[gas] = Math.max(0, out[gas] - change); out[bound] = Math.max(0, out[bound] + change); out[amine] = Math.max(0, out[amine] - change);
+            if (!entry.binds(g)) continue;
+            double gas = moles[entry.gasAt(g)], bound = moles[entry.boundAt(g)];
+            if (bound > com.wormzjl.icheme.science.solute.BoundGas.MAXIMUM_GAS_MOLALITY * water) return false;
+            due |= bound == 0 && gas > trace && aqueous[entry.amine()] > trace || gas == 0 && bound > trace;
         }
+        return due;
+    }
+
+    /**
+     * {@code moles} with {@code change[g]} moles of each gas bound to the amine of {@code entry}, or given back; the amine moves
+     * once, by the sum. Null where an amount would fall below 0 by more than the rounding of the sums: such a move is not made,
+     * since a clamp would make what it cuts off.
+     */
+    private static double[] bind(com.wormzjl.icheme.science.solute.BoundGasPlan.Entry entry, double[] moles, double... change) {
+        var out = moles.clone(); double amine = 0, scale = moles[entry.amine()];
+        for (int g = 0; g < 2; g++) {
+            if (change[g] == 0) continue;
+            int gas = entry.gasAt(g), bound = entry.boundAt(g);
+            out[gas] -= change[g]; out[bound] += change[g]; amine += change[g];
+            scale = Math.max(scale, Math.max(moles[gas], moles[bound]));
+        }
+        out[entry.amine()] -= amine;
+        for (int c = 0; c < out.length; c++) if (out[c] < 0) { if (out[c] < -ROUNDING * scale) return null; out[c] = 0; }
         return out;
     }
 
@@ -453,51 +482,71 @@ public final class SoluteExchange {
      * again at it, as the account part's.
      *
      * <p>The balance is taken at the temperature the exchange ends at. Binding heats the solution, and a warmer solution holds
-     * less: taken at the vessel's temperature alone, the answer overshoots by as much as it moves (30 wt% MEA under a large
-     * carbon dioxide cap at 40 C loses 0.005 of loading per K and warms 220 K per unit of loading), and the next interval's
-     * start would take it back. The end temperature is the root of {@code T + sum q_g d_g(T') / C = T'}, with {@code q_g} the
-     * heat a mole of gas frees and {@code C} the vessel's heat capacity, both of TP flashes at its state. They only set how far
-     * one exchange goes: a vessel on its balance has no move and stays, whatever they are.</p>
+     * less: taken at the vessel's temperature alone, the answer overshoots (30 wt% MEA under 1.4 bar of carbon dioxide at 40 C
+     * loses 0.002 of loading per K, 0.005 at 100 C and 0.3 bar, and warms about 104 K per unit of loading: by 0.2 to 0.5 of the
+     * move), and the next starts would take it back. The end temperature is the root of {@code T + sum q_g d_g(T') / C = T'},
+     * with {@code q_g} the heat a mole of gas frees and {@code C} the vessel's heat capacity, both of TP flashes at its state.
+     * Near boiling C holds the latent heat of the water a kelvin boils off, which a rigid vessel does not boil: the correction
+     * then fades, the first move is about 1.5 times too large at 100 C, and the next starts take that back. They only set how
+     * far one exchange goes: a vessel on its balance has no move and stays, whatever they are.</p>
      *
-     * <p>One {@code SOLUTE} transfer: the compounds' change, 0 J, no solids; no tag moves. Null where {@link #balance} is.</p>
+     * <p>One {@code SOLUTE} transfer: the compounds' change, 0 J, no solids; no tag moves. A vessel that is not rigid also keeps
+     * its internal energy, as in the account part: the ambient's work on its changed volume, 3 to 4 % of the heat of absorption,
+     * is not applied. Null where {@link #balance} is, and where a flash or the closure of the moved stock has no answer: the
+     * vessel then keeps what it holds until the next start ({@code SolverDiagnostics.boundGasSkips}), and is never held.</p>
      */
     static Exchanged boundGas(PassiveNetwork.Reservoir node, FluidThermodynamics model, com.wormzjl.icheme.science.solute.BoundGasPlan plan, Runnable checkpoint) {
         var off = balance(node, model, plan);
         if (off == null) return null;
+        Exchanged done;
+        // A thermo hold is an IllegalArgumentException too.
+        try { done = exchanged(node, model, off, checkpoint); }
+        catch (SparseNewton.Nonconvergence | IllegalArgumentException unanswered) { done = null; }
+        if (done == null) SolverDiagnostics.count(SolverDiagnostics.boundGasSkips);
+        return done;
+    }
+
+    /** The move of {@link #boundGas} for a vessel {@code off} its balance; null where its amounts cannot make it. */
+    private static Exchanged exchanged(PassiveNetwork.Reservoir node, FluidThermodynamics model, Unbound off, Runnable checkpoint) {
         var inventory = node.inventory(); var moles = inventory.moles(); var state = node.state(); var entry = off.entry(); var balance = off.balance();
         double t = state.temperature(), p = state.pressure(), energy = model.flashTP(t, p, moles, checkpoint).internalEnergy();
         double capacity = model.flashTP(t + 1, p, moles, checkpoint).internalEnergy() - energy, first = 0;
         double[] change = {off.change(0), off.change(1)}, kelvin = new double[2];
-        for (int g = 0; g < 2; g++) {
+        // The gas that leaves goes first: the other may need the amine it frees.
+        int leaves = change[1] < change[0] ? 1 : 0; double[] made = new double[2]; double held = energy;
+        for (int g : new int[] {leaves, 1 - leaves}) {
             if (change[g] == 0) continue;
-            double freed = energy - model.flashTP(t, p, bind(entry, moles, g == 0 ? change[0] : 0, g == 1 ? change[1] : 0), checkpoint).internalEnergy();
-            kelvin[g] = capacity > 0 ? freed / capacity / change[g] : 0; first += kelvin[g] * change[g];
+            made[g] = change[g];
+            var stock = bind(entry, moles, made);
+            if (stock == null) return null;
+            double after = model.flashTP(t, p, stock, checkpoint).internalEnergy();
+            kelvin[g] = capacity > 0 ? (held - after) / capacity / change[g] : 0; first += kelvin[g] * change[g]; held = after;
         }
-        // The root lies between no move of the temperature and the first answer's; the law is not asked beyond its data.
-        double end = Math.clamp(t + first, Math.min(t, com.wormzjl.icheme.science.solute.AmineLaw.MINIMUM_KELVIN), Math.max(t, com.wormzjl.icheme.science.solute.AmineLaw.MAXIMUM_KELVIN)) - t;
-        int solved = balance.solves(); boolean settled = true;
-        // The secant between no move and the first answer's (Illinois); each residual is the move an answer makes less the one it was taken at.
-        double a = 0, fa = first, b = end, before = 0, last = 0;
-        for (int pass = 0; settled && pass < 30 && Math.abs(first) > 1e-3; pass++) {
-            settled = balance.settle(t + b);
-            if (!settled) break;
+        // The root lies between no move of the temperature and the first answer's; a trial keeps within half and twice the vessel's own.
+        double end = Math.clamp(first, -.5 * t, t);
+        int solved = balance.solves();
+        // The secant between no move and the first answer's (Illinois); each residual is the move an answer makes less the one it
+        // was taken at. A trial the law has no answer at is halved toward the side that has; the last answer found stands.
+        double a = 0, fa = first, b = end, before = 0, last = 0; boolean far = false;
+        for (int pass = 0; pass < 30 && Math.abs(first) > 1e-3; pass++) {
+            if (!balance.settle(t + b) || balance.littleWater()) { if (far) break; b *= .5; continue; }
             for (int g = 0; g < 2; g++) change[g] = off.change(g);
             double fb = kelvin[0] * change[0] + kelvin[1] * change[1] - b;
-            if (Math.abs(fb) <= BOUND_KELVIN * Math.abs(first) || pass == 0 && fb > 0 == first > 0) break;
+            if (Math.abs(fb) <= BOUND_KELVIN * Math.abs(first) || !far && fb > 0 == first > 0) break;
             double x = b, fx = fb;
             // On the same side as the last answer, that one gives way and the far end counts half; else the last answer is the far end.
-            if (pass > 0) { if (fb > 0 != last > 0) { a = before; fa = last; } else fa *= .5; }
-            before = x; last = fx;
+            if (far) { if (fb > 0 != last > 0) { a = before; fa = last; } else fa *= .5; }
+            far = true; before = x; last = fx;
             b = x - fx * (x - a) / (fx - fa);
         }
         SolverDiagnostics.count(SolverDiagnostics.boundGasSolves, balance.solves() - solved);
-        if (!settled) return null;
-        var amounts = bind(entry, moles, change[0], change[1]);
-        var held = inventory.with(amounts, inventory.internalEnergy(), inventory.solids());
-        var closed = InventoryEquilibrium.solve(model, state, held, Double.NaN, checkpoint);
+        var amounts = bind(entry, moles, change);
+        if (amounts == null) return null;
+        var settled = inventory.with(amounts, inventory.internalEnergy(), inventory.solids());
+        var closed = InventoryEquilibrium.solve(model, state, settled, Double.NaN, checkpoint);
         var moved = new double[moles.length];
         for (int c = 0; c < moles.length; c++) moved[c] = amounts[c] - moles[c];
-        return new Exchanged(new PassiveNetwork.Reservoir(node.id(), node.elevation(), closed, node.kind(), held),
+        return new Exchanged(new PassiveNetwork.Reservoir(node.id(), node.elevation(), closed, node.kind(), settled),
                 new ConservativeTransport.BoundaryTransfer(node.id(), moved, 0, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0,
                         ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
     }

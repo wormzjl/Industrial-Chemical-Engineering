@@ -76,7 +76,8 @@ public final class ConservativeTransport {
         /** {@code DEPOSIT} (WP4s): tags a heat side's wall takes out of the fluid, booked at the side's pipe; no moles cross with it. */
         /** {@code SOLUTE} (WP4b-2): the speciation exchange of a vessel at the interval's start ({@link SoluteExchange}), the
          * fluid's change (negative where a compound was ionised) and its internal energy's; the moles are the ion tags', not
-         * the island's: the tag pass books them on the tags ({@code TagTransport}). */
+         * the island's: the tag pass books them on the tags ({@code TagTransport}). Of the parts that share the kind, an amine's
+         * bound gas ({@link SoluteExchange#boundGas}) moves an amine, its gas and their compound, 0 J and no tag. */
         /** {@code REACTION} (WPK-3, appended): a connection's reaction heat given to what passes it ({@link PassiveNetwork.Pipe#reactionPower}). */
         /** {@code MINT} (appended; owner, 2026-11-29: a take is a mint, like a compile's): a take's record, what a placeholder
          * junction's buffer holds at its take less the ambient it held, booked at the fitting ({@code StartSeeds.minted});
