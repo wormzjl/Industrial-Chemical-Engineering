@@ -117,7 +117,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   reference column at 7.5 MW with its condenser at 120 °C: overhead 73.1 mol/s at 99.9 °C with 30.0 of water and 0.17 of
   amine (45.3, 2.9 and 0 at 50 °C), lean loading 0.159 (0.162). Of the 220 random columns 61 are refused, 157 solve and 2
   fail. Open: 0.02 to 0.5 K below the switch most columns still fail, because the flash of an overhead at its dew point does
-  not close (Newton does); it belongs with the flash work of A1.
+  not close (Newton does); it belongs with the flash work of A1. Tests on the merged tree (`041733f78`): the picks against the
+  batch tip pass, 3,187 in 462 classes, and the sweep of 216.
 
 ## Open items
 
