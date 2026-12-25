@@ -52,6 +52,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   dry end of the flash to be fixed in the engine (H1). The owner: liquid hydrocarbon at the inlet makes foaming part
   of the batch (D10, package F1).
 - 2026-12-25: the foaming law set from read sources (plan D10, check M7): the tendency, the system factor, the carry-over.
+- 2026-12-25: J1, first half: the equilibrium law as the pure class `science/solute/AmineLaw` with `AmineLawTest`, no caller
+  yet. A Newton root on the logarithm of the charge ratio takes at most 50 charge evaluations at the 72 reference states.
+  It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
+  and caps the molality its interaction sum reads (extrapolation rule of D1).
 
 ## Open items
 
