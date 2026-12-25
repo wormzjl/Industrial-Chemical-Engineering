@@ -302,9 +302,12 @@ Paths under `src/main/java/com/wormzjl/icheme/science/column/v3/` unless named.
   value by name; the column's wire gets no compatibility work), the labels.
 - Ruled out: a large finite ratio in its place. The seed sets the reflux to `(1 + R) × 0.2 F`, so a ratio of 100
   starts twenty feeds of reflux.
-- Proof. The ledger's structural rank; on the pilot aqueous catalog a water and ethanol column with nitrogen in the
-  feed, so that the condenser is two-phase with a vapour product (no test covers that today): total reflux against
-  a ratio of 200 warm-started from it agree within the closure; every component closes with no distillate stream.
+- Proof. The ledger's structural rank; on the pilot aqueous catalog a water and ethanol column with nitrogen in the feed,
+  so that the condenser is two-phase with a vapour product (no test covered that before): every component closes with
+  no distillate stream; a ratio R leaves a distillate that falls as 1/(1 + R), and at 1e10 it agrees with total reflux
+  within the closure (a ratio of 200 still sends 0.18 mol/s out, so it is not the comparison).
+- Built (2026-12-25, reviewed): the wire, the sheet's door and the editor refuse the new record until C6 gives it a wire
+  form; the record's reader in `ColumnOperatingPoint` is C6's too.
 
 ### Exact results
 
