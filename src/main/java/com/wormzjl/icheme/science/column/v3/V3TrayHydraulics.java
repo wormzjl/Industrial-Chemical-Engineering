@@ -2,7 +2,7 @@ package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -130,7 +130,7 @@ public final class V3TrayHydraulics {
             }
         }
 
-        public static ComponentConstants of(V3PengRobinsonThermo thermo, int componentCount) {
+        public static ComponentConstants of(V3ColumnProperties thermo, int componentCount) {
             double[] molecularWeight = new double[componentCount];
             double[] density = new double[componentCount];
             double[] criticalTemperature = new double[componentCount];
@@ -337,7 +337,7 @@ public final class V3TrayHydraulics {
     }
 
     /** Whether a marched profile is finite, positive, ordered, and inside the property package's envelope. */
-    public static boolean isAdmissible(V3ColumnTopology topology, double[] pressures, V3PengRobinsonThermo thermo) {
+    public static boolean isAdmissible(V3ColumnTopology topology, double[] pressures, V3ColumnProperties thermo) {
         double previous = 0.0;
         for (double pressure : pressures) {
             if (!Double.isFinite(pressure) || pressure <= 0.0

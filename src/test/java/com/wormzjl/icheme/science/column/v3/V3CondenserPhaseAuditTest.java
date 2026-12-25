@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
-import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.List;
@@ -32,7 +31,7 @@ class V3CondenserPhaseAuditTest {
     @Test
     void rejectsATwoPhaseMeshWhenTheIndependentFlashIsLiquid() {
         V3TruncationNumericsTest.Fixture fixture = V3TruncationNumericsTest.fixture(V3CondenserPhaseBranch.TWO_PHASE, 0.01);
-        V3ThermoModel thermo = withFlash(fixture.thermo(), new V3FlashResult(V3FeedPhase.LIQUID, 0, 0.0,
+        V3ManufacturedProperties thermo = withFlash(fixture.thermo(), new V3FlashResult(V3FeedPhase.LIQUID, 0, 0.0,
                 new double[] {0.6, 0.0, 0.4, 0.0}, new double[0], 0.0, "manufactured liquid override"));
 
         V3AcceptanceAudit audit = new V3AcceptanceAuditor(fixture.problem(), thermo, 0.0)
@@ -50,7 +49,7 @@ class V3CondenserPhaseAuditTest {
         V3FlashResult inconsistent = new V3FlashResult(V3FeedPhase.TWO_PHASE, 1, 0.5,
                 new double[] {0.6, 0.0, 0.4, 0.0}, new double[] {0.6, 0.0, 0.4, 0.0}, 0.0,
                 "manufactured inconsistent split");
-        V3ThermoModel thermo = withFlash(fixture.thermo(), inconsistent);
+        V3ManufacturedProperties thermo = withFlash(fixture.thermo(), inconsistent);
 
         V3AcceptanceAudit audit = new V3AcceptanceAuditor(fixture.problem(), thermo, 0.0)
                 .audit(fixture.exact(), thermo.newWorkspace(), V3SolveControl.UNBOUNDED);
@@ -70,7 +69,7 @@ class V3CondenserPhaseAuditTest {
         V3FlashResult wrongPartition = new V3FlashResult(V3FeedPhase.TWO_PHASE, 1, 1.0 / 3.0,
                 new double[] {0.6, 0.0, 0.4, 0.0}, new double[] {0.6, 0.0, 0.4, 0.0}, 0.0,
                 "same overall composition and beta, different component partition");
-        V3ThermoModel thermo = withFlash(fixture.thermo(), wrongPartition);
+        V3ManufacturedProperties thermo = withFlash(fixture.thermo(), wrongPartition);
 
         V3AcceptanceAudit audit = new V3AcceptanceAuditor(fixture.problem(), thermo, 0.0)
                 .audit(fixture.exact(), thermo.newWorkspace(), V3SolveControl.UNBOUNDED);
@@ -82,7 +81,7 @@ class V3CondenserPhaseAuditTest {
     void independentlyRejectsAWetCondenserPartitionThatTheWetResidualWouldOtherwiseShare() {
         V3TruncationNumericsTest.Fixture fixture = V3TruncationNumericsTest.fixture(V3CondenserPhaseBranch.TWO_PHASE, 0.01);
         V3ColumnProblem wetProblem = wetProblem(fixture, 150_000.0);
-        V3ThermoModel wetThermo = withWetEquilibrium(fixture, wetProblem);
+        V3ManufacturedProperties wetThermo = withWetEquilibrium(fixture, wetProblem);
         V3AcceptanceAudit exactAudit = new V3AcceptanceAuditor(wetProblem, wetThermo, 0.0)
                 .audit(fixture.exact(), wetThermo.newWorkspace(), V3SolveControl.UNBOUNDED);
         assertTrue(phaseCheck(exactAudit).passed(), phaseCheck(exactAudit)::toString);
@@ -113,7 +112,7 @@ class V3CondenserPhaseAuditTest {
         // Psat(400 K) / 600 kPa ~ 0.41 caps the slip near 6.9 mol/s against 12 mol/s arriving, so the drum decants,
         // while 450 K sump steam is still superheated at the 600 kPa injection pressure (Tsat ~ 432 K).
         V3ColumnProblem wetProblem = wetProblem(fixture, 600_000.0, 12.0);
-        V3ThermoModel wetThermo = withWetEquilibrium(fixture, wetProblem);
+        V3ManufacturedProperties wetThermo = withWetEquilibrium(fixture, wetProblem);
         V3ColumnProblem.WaterCondenserSplit split = wetProblem.waterCondenserSplit(fixture.exact());
         assertEquals(V3ColumnProblem.WaterCondenserRegime.FREE_WATER, wetProblem.waterCondenserRegime());
         assertTrue(split.freeWaterFlowMolPerSecond() > 0.0);
@@ -136,7 +135,7 @@ class V3CondenserPhaseAuditTest {
     void waterLimitedOverheadRetainsAllSteamAsMixedVaporInsteadOfMakingNegativeFreeWater() {
         V3TruncationNumericsTest.Fixture fixture = V3TruncationNumericsTest.fixture(V3CondenserPhaseBranch.TWO_PHASE, 0.01);
         V3ColumnProblem wetProblem = wetProblem(fixture, 250_000.0);
-        V3ThermoModel wetThermo = withWetEquilibrium(fixture, wetProblem);
+        V3ManufacturedProperties wetThermo = withWetEquilibrium(fixture, wetProblem);
 
         V3AcceptanceAudit audit = new V3AcceptanceAuditor(wetProblem, wetThermo, 0.0)
                 .audit(fixture.exact(), wetThermo.newWorkspace(), V3SolveControl.UNBOUNDED);
@@ -158,7 +157,7 @@ class V3CondenserPhaseAuditTest {
         V3TruncationNumericsTest.Fixture fixture = V3TruncationNumericsTest.fixture(V3CondenserPhaseBranch.TWO_PHASE, 0.01);
         AtomicBoolean flashed = new AtomicBoolean();
         CancellationException cancelled = new CancellationException("audit cancelled after flash");
-        V3ThermoModel thermo = new V3ThermoModel() {
+        V3ManufacturedProperties thermo = new V3ManufacturedProperties() {
             @Override public V3ComponentBasis componentBasis() { return fixture.thermo().componentBasis(); }
             @Override public V3ThermoWorkspace newWorkspace() { return fixture.thermo().newWorkspace(); }
             @Override public V3FugacityResult fugacity(double t, double p, double[] z, Root phase, V3ThermoWorkspace workspace) {
@@ -178,8 +177,8 @@ class V3CondenserPhaseAuditTest {
                 })));
     }
 
-    private static V3ThermoModel withFlash(V3ThermoModel delegate, V3FlashResult flash) {
-        return new V3ThermoModel() {
+    private static V3ManufacturedProperties withFlash(V3ManufacturedProperties delegate, V3FlashResult flash) {
+        return new V3ManufacturedProperties() {
             @Override public V3ComponentBasis componentBasis() { return delegate.componentBasis(); }
             @Override public V3ThermoWorkspace newWorkspace() { return delegate.newWorkspace(); }
             @Override public V3FugacityResult fugacity(double t, double p, double[] z, Root phase, V3ThermoWorkspace workspace) {
@@ -207,9 +206,9 @@ class V3CondenserPhaseAuditTest {
         return V3ColumnProblemResolver.withTruncation(untruncated, fixture.problem().truncationSupport(), V3WetTraySet.dry(untruncated.topology()));
     }
 
-    private static V3ThermoModel withWetEquilibrium(
+    private static V3ManufacturedProperties withWetEquilibrium(
             V3TruncationNumericsTest.Fixture fixture, V3ColumnProblem wetProblem) {
-        return new V3ThermoModel() {
+        return new V3ManufacturedProperties() {
             @Override public V3ComponentBasis componentBasis() { return fixture.thermo().componentBasis(); }
             @Override public V3ThermoWorkspace newWorkspace() { return fixture.thermo().newWorkspace(); }
 

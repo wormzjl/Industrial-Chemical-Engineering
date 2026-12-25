@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties;
 import java.util.ArrayList;
@@ -59,7 +59,7 @@ final class V3ContinuationLadder {
      * workspaces are retained after this calculation returns.</p>
      */
     static V3SolvePass solveStageContinuation(
-            V3ColumnInput input, V3PengRobinsonThermo thermo, V3SolveControl control,
+            V3ColumnInput input, V3ColumnProperties thermo, V3SolveControl control,
             V3CondenserPhaseBranch condenserBranch, V3SolvePolicy policy, CondenserAttempts condenserAttempts,
             V3SolveStrategy strategy) {
         List<Integer> stageCounts = continuationStageCounts(input.stageCount(), strategy);
@@ -129,7 +129,7 @@ final class V3ContinuationLadder {
      * seed the next leg. No accepted state survives this calculation call.</p>
      */
     static V3SolvePass solvePressureContinuation(
-            V3ColumnInput input, V3PengRobinsonThermo thermo, V3SolveControl control,
+            V3ColumnInput input, V3ColumnProperties thermo, V3SolveControl control,
             V3CondenserPhaseBranch condenserBranch, V3SolvePolicy policy, CondenserAttempts condenserAttempts,
             V3SolveStrategy strategy) {
         if (input.topPressurePascal() > PRESSURE_CONTINUATION_TRIGGER_PASCAL) {
@@ -233,7 +233,7 @@ final class V3ContinuationLadder {
      *
      * @return the accepted pass at the requested pressure, or null where a leg fails at a quarter of its step
      */
-    static V3SolvePass solvePressureRise(V3ColumnInput input, V3PengRobinsonThermo thermo, V3SolveControl control,
+    static V3SolvePass solvePressureRise(V3ColumnInput input, V3ColumnProperties thermo, V3SolveControl control,
             V3NeuralSeed anchor, V3SolvePolicy policy) {
         V3DryMeshState state = anchor.stateFor(V3ColumnProblemResolver.resolve(anchor.input(), anchor.branch()));
         V3CondenserPhaseBranch branch = anchor.branch();
@@ -274,7 +274,7 @@ final class V3ContinuationLadder {
             V3ColumnProblem targetProblem,
             V3ColumnTopology sourceTopology,
             V3DryMeshState previousState,
-            V3PengRobinsonThermo thermo,
+            V3ColumnProperties thermo,
             V3SolveControl control) {
         V3DryMeshState interpolated = interpolate(previousState, sourceTopology, targetProblem);
         return projectedSeedOrPrevious(targetProblem, thermo, interpolated, control);
@@ -286,7 +286,7 @@ final class V3ContinuationLadder {
      * coordinates, keeps the previous state.
      */
     static V3DryMeshState projectedSeedOrPrevious(
-            V3ColumnProblem problem, V3PengRobinsonThermo thermo, V3DryMeshState previousState, V3SolveControl control) {
+            V3ColumnProblem problem, V3ColumnProperties thermo, V3DryMeshState previousState, V3SolveControl control) {
         var workspace = thermo.newWorkspace();
         control.checkpoint();
         V3DryMeshState projected;
@@ -353,7 +353,7 @@ final class V3ContinuationLadder {
      */
     private static V3SolvePass recoverContinuationStage(
             V3ColumnProblem problem,
-            V3PengRobinsonThermo thermo,
+            V3ColumnProperties thermo,
             V3SolvePass failedPass,
             V3SolveControl control,
             String stagePath,
@@ -368,7 +368,7 @@ final class V3ContinuationLadder {
 
     static V3SolvePass recoverWithBubblePointProjection(
             V3ColumnProblem problem,
-            V3PengRobinsonThermo thermo,
+            V3ColumnProperties thermo,
             V3DryMeshState projectionSource,
             V3SolveControl control,
             String solvePath,
@@ -496,7 +496,7 @@ final class V3ContinuationLadder {
     }
 
     static V3DryMeshState initializeForSolve(
-            V3ColumnProblem problem, V3PengRobinsonThermo thermo, V3ColumnInitializer.Mode mode) {
+            V3ColumnProblem problem, V3ColumnProperties thermo, V3ColumnInitializer.Mode mode) {
         try {
             return V3ColumnInitializer.initialize(problem, thermo, thermo.newWorkspace(), mode).state();
         } catch (V3ThermoException | IllegalArgumentException failure) {

@@ -8,7 +8,7 @@ import com.wormzjl.icheme.science.thermo.PengRobinsonKernel;
 import java.util.Objects;
 
 /** Immutable V3 hydrocarbon PR78 façade backed by a solve-local one-way property-session adapter. */
-public final class V3PengRobinsonThermo implements V3ThermoModel, V3ThermoDerivatives {
+public final class V3PengRobinsonThermo implements V3ColumnProperties, V3ThermoDerivatives {
     private static final Runnable NO_CHECKPOINT = () -> { };
     private final V3PengRobinsonSession session;
 
@@ -25,6 +25,7 @@ public final class V3PengRobinsonThermo implements V3ThermoModel, V3ThermoDeriva
         return session.packageId();
     }
 
+    @Override
     public String datasetRevision() {
         return session.datasetRevision();
     }
@@ -39,21 +40,25 @@ public final class V3PengRobinsonThermo implements V3ThermoModel, V3ThermoDeriva
     }
 
     /** Returns immutable, non-blocking dataset evidence for audits and solver diagnostics. */
+    @Override
     public java.util.List<String> advisoryEvidence() {
         return session.advisoryEvidence();
     }
 
     /** Data-range status only; evaluations continue within the numerical box. */
+    @Override
     public boolean outsideDataRange(double temperatureKelvin, double pressurePascal) {
         return session.outsideDataRange(temperatureKelvin, pressurePascal);
     }
 
     /** Returns the inclusive lower absolute-pressure bound declared by the selected property package. */
+    @Override
     public double minimumPressurePascal() {
         return session.minimumPressurePascal();
     }
 
     /** Returns the inclusive upper absolute-pressure bound declared by the selected property package. */
+    @Override
     public double maximumPressurePascal() {
         return session.maximumPressurePascal();
     }
@@ -64,6 +69,7 @@ public final class V3PengRobinsonThermo implements V3ThermoModel, V3ThermoDeriva
     }
 
     /** Returns the registered public-axis molecular weight used for accepted mass-composition reporting. */
+    @Override
     public double componentMolecularWeightKgPerMol(int publicComponent) {
         return session.componentMolecularWeightKgPerMol(publicComponent);
     }
@@ -75,6 +81,7 @@ public final class V3PengRobinsonThermo implements V3ThermoModel, V3ThermoDeriva
      * in {@link com.wormzjl.icheme.science.column.v3.V3TrayHydraulics}, which is the only consumer: no
      * equilibrium, enthalpy or flash path reads a constant through these.</p>
      */
+    @Override
     public double componentCriticalTemperatureKelvin(int publicComponent) {
         return session.componentCriticalTemperatureKelvin(publicComponent);
     }
@@ -94,10 +101,12 @@ public final class V3PengRobinsonThermo implements V3ThermoModel, V3ThermoDeriva
         return session.idealGasMolarEnthalpy(temperatureKelvin, normalizedComposition);
     }
 
+    @Override
     public double componentAcentricFactor(int publicComponent) {
         return session.componentAcentricFactor(publicComponent);
     }
 
+    @Override
     public double componentStandardLiquidDensityKgPerCubicMetre(int publicComponent) {
         return session.componentStandardLiquidDensityKgPerCubicMetre(publicComponent);
     }
@@ -189,6 +198,7 @@ public final class V3PengRobinsonThermo implements V3ThermoModel, V3ThermoDeriva
      * A failed unrestricted reference or a cancellation is never converted into approximate success.
      * Returned evidence distinguishes disabled/identity/reduced/fallback paths and counts their iterations.
      */
+    @Override
     public V3FlashResult flashTP(double temperatureKelvin, double pressurePascal, double[] overallComposition,
                                  TraceTruncationPolicy policy, V3ThermoWorkspace workspace, Runnable checkpoint) {
         Objects.requireNonNull(policy, "policy");

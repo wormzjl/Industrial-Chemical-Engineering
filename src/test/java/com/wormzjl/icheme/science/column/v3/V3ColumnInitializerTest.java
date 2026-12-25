@@ -9,7 +9,6 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
-import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.List;
@@ -193,7 +192,7 @@ class V3ColumnInitializerTest {
         return V3ColumnProblemResolver.resolve(input, branch);
     }
 
-    private static final class MaterialOnlyThermo implements V3ThermoModel {
+    private static final class MaterialOnlyThermo implements V3ManufacturedProperties {
         private final V3ComponentBasis basis = new V3ComponentBasis(List.of("component-a", "component-b"));
         private final boolean vaporFlash;
 

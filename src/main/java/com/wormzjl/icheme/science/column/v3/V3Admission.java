@@ -1,9 +1,10 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 import static com.wormzjl.icheme.science.column.v3.V3SolveReport.terminalFailure;
 
@@ -61,6 +62,12 @@ final class V3Admission {
      * @throws IllegalArgumentException if the screen ratio is nonfinite or outside [0, 1]
      */
     static RequestAdmission requestOnlyAdmission(V3ColumnInput input, double liquidSupplyScreenRatio) {
+        return requestOnlyAdmission(input, liquidSupplyScreenRatio, V3ColumnProperties::of);
+    }
+
+    /** {@link #requestOnlyAdmission(V3ColumnInput, double)} on the property model of the caller's chain. */
+    static RequestAdmission requestOnlyAdmission(V3ColumnInput input, double liquidSupplyScreenRatio,
+            Function<V3ColumnInput, V3ColumnProperties> model) {
         Objects.requireNonNull(input, "input");
         V3LiquidSupplyScreen.requireRatio(liquidSupplyScreenRatio);
         double totalDraw = input.sideDraws().stream().mapToDouble(V3SideDrawSpec::molarFlowMolPerSecond).sum();
@@ -75,7 +82,7 @@ final class V3Admission {
         // same request-only terms and still before any flash or property evaluation.
         V3ColumnOutcome.Failure unsuppliedDraws = liquidSupplyScreen(input, liquidSupplyScreenRatio);
         if (unsuppliedDraws != null) return new RequestAdmission(RequestAdmission.LIQUID_SUPPLY_SCREEN, unsuppliedDraws);
-        V3ColumnOutcome.Failure inadmissibleCooling = staticCoolingAdmission(input);
+        V3ColumnOutcome.Failure inadmissibleCooling = staticCoolingAdmission(input, model);
         if (inadmissibleCooling != null) {
             return new RequestAdmission(RequestAdmission.STATIC_COOLING_ADMISSION, inadmissibleCooling);
         }
@@ -111,15 +118,14 @@ final class V3Admission {
      * below it can remove again, so its duty is credited to the heat-free column's budget. Without that
      * credit a cooler paired with an equal heater — no net stage heat anywhere — is rejected here.</p>
      */
-    static V3ColumnOutcome.Failure staticCoolingAdmission(V3ColumnInput input) {
+    static V3ColumnOutcome.Failure staticCoolingAdmission(V3ColumnInput input, Function<V3ColumnInput, V3ColumnProperties> model) {
         if (input.pumparounds().isEmpty()) return null;
         double cooling = -V3PumparoundSpec.totalCoolingWatts(input);
         if (!(cooling > 0.0)) return null;
         double heating = V3HeatFeasibility.heatingCreditWatts(input);
         double available;
         try {
-            available = V3HeatFeasibility.availableCoolingWatts(
-                    input, V3PengRobinsonThermo.fromRegisteredPackage(input.packageId()));
+            available = V3HeatFeasibility.availableCoolingWatts(input, model.apply(input));
         } catch (V3ThermoException | IllegalArgumentException unavailableProperties) {
             return null;
         }

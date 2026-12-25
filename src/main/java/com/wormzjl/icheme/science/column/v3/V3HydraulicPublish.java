@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,7 +53,7 @@ final class V3HydraulicPublish {
      * diagnostics are then built once, from whichever state is published.</p>
      */
     static V3ColumnOutcome.Success publishAccepted(V3ColumnInput input, V3SolvePass pass,
-            V3PengRobinsonThermo thermo, V3SolvePolicy policy, V3SolveControl control, String solvePath,
+            V3ColumnProperties thermo, V3SolvePolicy policy, V3SolveControl control, String solvePath,
             List<String> solverEvents) {
         HydraulicPublication publication = trayHydraulics(input, pass, thermo, policy, control, solvePath, solverEvents);
         V3SolvePass published = publication.pass();
@@ -90,7 +90,7 @@ final class V3HydraulicPublish {
      * that expired while polishing its pressure profile would be strictly worse for the caller.</p>
      */
     private static HydraulicPublication trayHydraulics(V3ColumnInput input, V3SolvePass pass,
-            V3PengRobinsonThermo thermo, V3SolvePolicy policy, V3SolveControl control, String solvePath,
+            V3ColumnProperties thermo, V3SolvePolicy policy, V3SolveControl control, String solvePath,
             List<String> solverEvents) {
         HydraulicPublication nominal = new HydraulicPublication(pass, pass.audit(), solvePath, solverEvents, null);
         // Each correction's control polls and band factorizations (P7), in the order they ran.
@@ -168,7 +168,7 @@ final class V3HydraulicPublish {
      * so a correction that turns out to be expensive costs the request a bounded amount and nothing else.</p>
      */
     private static V3SolvePass hydraulicCorrection(V3ColumnInput input, V3SolvePass pass,
-            V3PengRobinsonThermo thermo, V3SolvePolicy policy, V3SolveControl control, double[] profile, List<long[]> polls) {
+            V3ColumnProperties thermo, V3SolvePolicy policy, V3SolveControl control, double[] profile, List<long[]> polls) {
         long[] spent = new long[1];
         int factorizedBefore = V3SolveScratch.totalFactorizations();
         V3SolveControl correctionControl = () -> {

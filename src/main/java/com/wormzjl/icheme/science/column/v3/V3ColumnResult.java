@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import java.util.Objects;
 import java.util.List;
 import java.util.Optional;
@@ -60,7 +60,7 @@ public final class V3ColumnResult {
      */
     static V3ColumnResult accepted(
             V3ColumnProblem problem, V3InputDigest inputDigest, V3AcceptanceAudit acceptanceAudit,
-            V3ConvergenceEvidence convergenceEvidence, V3DryMeshState state, V3PengRobinsonThermo thermo,
+            V3ConvergenceEvidence convergenceEvidence, V3DryMeshState state, V3ColumnProperties thermo,
             String formulationRevision, V3ColumnDutyLedger dutyLedger, V3TrayHydraulicsSummary trayHydraulics) {
         V3ColumnResult result = new V3ColumnResult(problem, inputDigest, acceptanceAudit, convergenceEvidence,
                 V3ColumnStreamProperties.fromAccepted(problem, state, thermo), formulationRevision,

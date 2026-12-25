@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +69,7 @@ public record V3ColumnStreamProperties(
     }
 
     static List<V3ColumnStreamProperties> fromAccepted(
-            V3ColumnProblem problem, V3DryMeshState state, V3PengRobinsonThermo thermo) {
+            V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo) {
         thermo = Objects.requireNonNull(thermo, "thermo");
         return fromAccepted(problem, state, thermo::componentMolecularWeightKgPerMol);
     }

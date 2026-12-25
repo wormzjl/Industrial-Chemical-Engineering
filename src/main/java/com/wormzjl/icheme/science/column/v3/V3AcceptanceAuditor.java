@@ -4,7 +4,7 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
@@ -23,11 +23,11 @@ final class V3AcceptanceAuditor {
     private static final double TRUNCATION_DEFECT_BUDGET = 8.0;
 
     private final V3ColumnProblem problem;
-    private final V3ThermoModel thermo;
+    private final V3ColumnProperties thermo;
     private final double feedMolarEnthalpyJoulesPerMol;
     private final double closureTolerance;
 
-    V3AcceptanceAuditor(V3ColumnProblem problem, V3ThermoModel thermo, double feedMolarEnthalpyJoulesPerMol) {
+    V3AcceptanceAuditor(V3ColumnProblem problem, V3ColumnProperties thermo, double feedMolarEnthalpyJoulesPerMol) {
         this(problem, thermo, feedMolarEnthalpyJoulesPerMol, V3ConvergenceEvidence.MAXIMUM_LOG_FLOW_CHANGE);
     }
 
@@ -41,7 +41,7 @@ final class V3AcceptanceAuditor {
      * keep theirs.</p>
      */
     V3AcceptanceAuditor(
-            V3ColumnProblem problem, V3ThermoModel thermo, double feedMolarEnthalpyJoulesPerMol,
+            V3ColumnProblem problem, V3ColumnProperties thermo, double feedMolarEnthalpyJoulesPerMol,
             double closureTolerance) {
         this.problem = Objects.requireNonNull(problem, "problem");
         this.thermo = Objects.requireNonNull(thermo, "thermo");
@@ -111,16 +111,13 @@ final class V3AcceptanceAuditor {
                     V3ColumnDutyLedger.condenserDutyWatts(problem, state, evaluator, workspace), closureTolerance));
         }
         control.checkpoint();
-        List<String> advisoryEvidence = thermo instanceof V3PengRobinsonThermo registeredPackage
-                ? registeredPackage.advisoryEvidence() : List.of();
-        if (thermo instanceof V3PengRobinsonThermo registeredPackage) {
-            for (int node = 0; node < state.nodeCount(); node++) {
-                if (registeredPackage.outsideDataRange(state.temperatureKelvin(node), problem.nodePressurePascal(node))) {
-                    var notices = new ArrayList<>(advisoryEvidence);
-                    notices.add("Warning: tray " + (node + 1) + " uses continued properties outside the package data range");
-                    advisoryEvidence = List.copyOf(notices);
-                    break;
-                }
+        List<String> advisoryEvidence = thermo.advisoryEvidence();
+        for (int node = 0; node < state.nodeCount(); node++) {
+            if (thermo.outsideDataRange(state.temperatureKelvin(node), problem.nodePressurePascal(node))) {
+                var notices = new ArrayList<>(advisoryEvidence);
+                notices.add("Warning: tray " + (node + 1) + " uses continued properties outside the package data range");
+                advisoryEvidence = List.copyOf(notices);
+                break;
             }
         }
         if (problem.hasSteamFeeds()) advisoryEvidence = withSteamContinuationAdvisory(advisoryEvidence, state);
@@ -633,13 +630,13 @@ final class V3AcceptanceAuditor {
         double carried = problem.carriedOverWaterMolPerSecond(state);
         String reading = String.format(Locale.ROOT,
                 "tray 2 carries %.1f kmol/h of free water over to the condenser drum", carried * 3.6);
-        if (!problem.input().usesTrayHydraulics() || !(thermo instanceof V3PengRobinsonThermo registered)) {
+        if (!problem.input().usesTrayHydraulics()) {
             return V3AcceptanceAudit.Check.pass(V3AuditFamily.CARRY_OVER, 0.0, 0.0,
                     reading + "; no entrainment limit without a column diameter");
         }
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(problem.input().columnDiameterMetres());
         V3TrayHydraulics.Tray trayOne = V3TrayHydraulics.traffic(problem, state, V3TrayHydraulics.ComponentConstants.of(
-                registered, problem.input().componentBasis().componentCount()))[1];
+                thermo, problem.input().componentBasis().componentCount()))[1];
         double pressure = problem.nodePressurePascal(1);
         double flood = hydraulics.terms(trayOne, pressure).floodFraction();
         double limit = hydraulics.entrainmentLimitMolPerSecond(trayOne, pressure);
