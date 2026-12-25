@@ -9,7 +9,7 @@
     "CarbonDioxide": { "file": "chemsep_carbon_dioxide.json", "suffix": "CarbonDioxide", "file_suffix": "_carbon_dioxide", "molar_mass_kg_per_mol": 0.0440095 },
     "HydrogenSulfide": { "file": "chemsep_hydrogen_sulfide.json", "suffix": "HydrogenSulfide", "file_suffix": "_hydrogen_sulfide", "molar_mass_kg_per_mol": 0.034081, "estimated_volume": true }
   },
-  "default": ["A", "B", "C1", "C2", "H", "water"],
+  "default": ["A", "B", "C1", "C2", "H", "I", "water"],
   "candidates": {
     "A": { "tc_factor": 1.3, "omega_add": 0.6 },
     "B": { "tc_factor": 1.3, "omega_add": 0.6, "groups": {} },
@@ -25,7 +25,15 @@
     "H": { "groups": {}, "by_amine": {
       "Monoethanolamine": { "tc_factor": 2.3, "omega": 0.40, "gas_cp_share": 0, "volume_correction_ml_per_mol": -4 },
       "Diethanolamine": { "tc_factor": 1.9, "omega": 0.55, "volume_correction_ml_per_mol": -8 },
-      "Methyldiethanolamine": { "tc_factor": 1.8, "omega": 0.70, "volume_correction_ml_per_mol": -10 } } }
+      "Methyldiethanolamine": { "tc_factor": 1.8, "omega": 0.70, "volume_correction_ml_per_mol": -10 } } },
+    "I": { "groups": {}, "by_amine": {
+      "Monoethanolamine": { "tc_factor": 2.3, "omega": 0.374, "gas_cp_share": 0, "volume_correction_ml_per_mol": -4 },
+      "Diethanolamine": { "tc_factor": 1.9, "omega": 0.68, "volume_correction_ml_per_mol": -8 },
+      "Methyldiethanolamine": { "tc_factor": 1.8, "omega": 0.745, "volume_correction_ml_per_mol": -10 } },
+      "by_pair": {
+      "MonoethanolamineHydrogenSulfide": { "tc_factor": 2.3, "omega": 0.21 },
+      "DiethanolamineHydrogenSulfide": { "omega": 0.572 },
+      "MethyldiethanolamineHydrogenSulfide": { "omega": 0.674 } } }
   },
   "amine_volume_correction_ml_per_mol": { "Monoethanolamine": -2.8, "Diethanolamine": -7.3, "Methyldiethanolamine": -10.3 },
   "libraries": {
@@ -34,6 +42,7 @@
     "F": { "water_amine": -0.10, "water_bound": 0.0, "amine_bound": -0.047, "hydrocarbon_bound": 0.1, "by_amine": { "Monoethanolamine": { "amine_bound": -0.07 } } },
     "G": { "water_amine": -0.10, "water_bound": -0.10, "amine_bound": 0, "hydrocarbon_bound": 0.1 },
     "H": { "water_amine": -0.10, "water_bound": -0.10, "amine_bound": 0, "hydrocarbon_bound": 0.1, "bound_bound": 0 },
+    "I": { "water_amine": -0.10, "water_bound": -0.10, "amine_bound": 0, "hydrocarbon_bound": 0.1, "bound_bound": 0 },
     "water": { "water_amine": -0.10 }
   }
 }

@@ -8,10 +8,10 @@ Batch `documentation/2026-12-25-amine-absorption/`.
 | `selection-amines.json` | The `tools/compound-import` selection of the three amines (ChemSep). |
 | `weiland-rows.mjs`, `weiland-rows.json` | Weiland's measured density, viscosity and Cp rows as JSON, read from the batch's data document; the flagged misprints left out. |
 | `bound-candidates.json`, `bound-records.mjs` | The bound-gas compounds (amine + CO2, amine + H2S), their pair libraries and the amines with moved volume anchors: settings and the script that writes `records/`. |
-| `records/` | Records the probe lays over the bundled ones: `amines`, `amines-anchored`, `bound-A`, `-B`, `-C1`, `-C2`, `-H`, `pairs`. Generated, never loaded by the mod. |
-| `probe/AmineProbe.java`, `probe/run.sh` | The kernel measurement: `t1` (amines), `t2 <candidate> all` (pass lines), `t3` (counters), `t4` (water-amine pair), `scan`, `grid`, `edge`. Compiled with `javac` into `tmp/amine-probe/`, no Gradle. |
+| `records/` | Records the probe lays over the bundled ones: `amines`, `amines-anchored`, `bound-A`, `-B`, `-C1`, `-C2`, `-H`, `-I`, `pairs`. Generated, never loaded by the mod. |
+| `probe/AmineProbe.java`, `probe/run.sh` | The kernel measurement: `t1` (amines), `t2 <candidate> all` (pass lines), `t3` (counters), `t4` (water-amine pair), `scan`, `grid`, `edge`, `heat` (enthalpy of a bound compound against its parts). Compiled with `javac` into `tmp/amine-probe/`, no Gradle. |
 | `probe/tables.mjs` | The review's failure and worst-case tables from the output of `t2`. |
 
-The commands, in order: section 6 of `BOUND_GAS_COMPOUNDS_REVIEW.md` in the batch folder.
+The commands, in order: section 7 of `BOUND_GAS_COMPOUNDS_REVIEW.md` in the batch folder.
 
 Run: `node tools/amine-absorption/dm-law.mjs constants`. No dependency beyond Node.

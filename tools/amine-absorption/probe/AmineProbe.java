@@ -60,7 +60,8 @@ public final class AmineProbe {
             case "scan" -> scan(args[1]);
             case "grid" -> grid(args[1]);
             case "edge" -> edge(args[1]);
-            default -> throw new IllegalArgumentException("t1 | t2 <candidate> [all] | t3 <candidate> | t4 | scan <candidate> | grid <candidate> | edge <candidate>");
+            case "heat" -> { heat(args[1]); fields(args[1]); }
+            default -> throw new IllegalArgumentException("t1 | t2 <candidate> [all] | t3 <candidate> | t4 | scan <candidate> | grid <candidate> | edge <candidate> | heat <candidate>");
         }
     }
 
@@ -93,6 +94,11 @@ public final class AmineProbe {
             pr.addProperty("critical_pressure_pascal", size * pr.get("critical_pressure_pascal").getAsDouble());
             resources.put(path, record.toString());
         }
+        if (edit != null) for (String path : List.copyOf(resources.keySet())) if (path.contains("/properties/bound_")) {
+            JsonObject record = JsonParser.parseString(resources.get(path)).getAsJsonObject();
+            edit.accept(record);
+            resources.put(path, record.toString());
+        }
         String method = "icheme:crude_pr78";
         if (library != null) {
             String id = JsonParser.parseString(library).getAsJsonObject().get("id").getAsString();
@@ -110,6 +116,9 @@ public final class AmineProbe {
                 + "\"method\":\"" + method + "\",\"extends\":\"icheme:refinery\",\"components\":[" + String.join(",", ids) + "]}");
         return MaterialCatalog.parse(resources);
     }
+
+    /** A change to every bound compound's property record before the catalog reads it (null: none). */
+    static java.util.function.Consumer<JsonObject> edit;
 
     static void overlay(Map<String, String> resources, Path dir, List<String> ids) throws Exception {
         for (String kind : new String[] {"components", "properties"}) {
@@ -604,6 +613,101 @@ public final class AmineProbe {
             }
             lines.forEach(line -> out("%s", line));
         }
+    }
+
+    /** Planning values of the heat of absorption, kJ/mol: by amine, for carbon dioxide and hydrogen sulfide. */
+    static final double[][] TARGET = {{-85, -50}, {-70, -45}, {-55, -40}};
+
+    /**
+     * h_bound - h_amine - h_gas in the main solutions at loading 0.3 of the one gas, 5 bar: partial molar enthalpies in the liquid (central differences
+     * of the network's extensive enthalpy) less the gas's ideal-gas enthalpy; beside it the change on converting 0.01 mol of 1 mol of amine; and the
+     * parts of the partial one: ideal gas, and the rest (attraction, volume, mixing).
+     */
+    static void heat(String candidate) throws Exception {
+        var source = catalog(candidate);
+        for (int a = 0; a < 3; a++) for (int g = 0; g < 2; g++) {
+            String gas = g == 0 ? "CarbonDioxide" : "HydrogenSulfide";
+            var m = new Model(source, list(gas, AMINES[a], AMINES[a] + gas));
+            double[] s = solution(m, AMINES[a], MAIN[a]);
+            int ia = m.index(AMINES[a]), ib = m.index(AMINES[a] + gas), ig = m.index(gas);
+            double[] n = m.amounts(WATER, s[0] / s[1], AMINES[a], 0.7, AMINES[a] + gas, 0.3);
+            for (double c : new double[] {25, 40, 80, 120}) {
+                double t = c + KELVIN, p = 5 * BAR, d = 1e-4;
+                double[] partial = new double[2];
+                for (int k = 0; k < 2; k++) {
+                    double[] up = n.clone(), down = n.clone();
+                    up[k == 0 ? ia : ib] += d; down[k == 0 ? ia : ib] -= d;
+                    partial[k] = (m.liquid(t, p, up).enthalpy() - m.liquid(t, p, down).enthalpy()) / (2 * d);
+                }
+                var ideal = m.network.hydrocarbon;
+                double hg = ideal.idealGasEnthalpy(ig, t), step = 0.01;
+                double[] after = n.clone();
+                after[ia] -= step; after[ib] += step;
+                double finite = (m.liquid(t, p, after).enthalpy() - m.liquid(t, p, n).enthalpy()) / step - hg;
+                double total = partial[1] - partial[0] - hg, gasPart = ideal.idealGasEnthalpy(ib, t) - ideal.idealGasEnthalpy(ia, t) - hg;
+                out("%s + %s | %.0f C | h bound %.2f, h amine %.2f, h gas %.2f | difference %.2f (0.01 mol: %.2f) kJ/mol | ideal-gas part %.2f, the rest %.2f | planning value %.0f, offset that reaches it %+.1f", SHORT[a], gas, c, partial[1] / 1000,
+                        partial[0] / 1000, hg / 1000, total / 1000, finite / 1000, gasPart / 1000, (total - gasPart) / 1000, TARGET[a][g], TARGET[a][g] - total / 1000);
+            }
+        }
+    }
+
+    /** Which record fields move h_bound - h_amine - h_gas: a formation enthalpy, the ideal-gas fit with a false range, the critical constants, the water pair. */
+    static void fields(String candidate) throws Exception {
+        out("%n## Record fields: difference at loading 0.3, kJ/mol at 40, 80, 120 C, and the bound compound's mole fraction in the vapour of the solution at its bubble point at 130 C");
+        fieldRow(candidate, "as recorded", null, 0);
+        fieldRow(candidate, "thermochemistry.formation_enthalpy_j_per_mol -500000", r -> r.add("thermochemistry",
+                JsonParser.parseString("{\"formation_enthalpy_j_per_mol\":-500000,\"elements\":{\"C\":1},\"estimated\":true,\"source\":\"probe\",\"revision\":\"r1\"}")), 0);
+        // A fit declared for 393.15 to 394.15 K only: its polynomial's integral from 298.15 K is free, the heat capacity is held at the range's edge.
+        fieldRow(candidate, "fit range 393.15 to 394.15 K, polynomial holding -20 kJ/mol", r -> {
+            double d = 393.15 - 298.15, off = -20000;
+            var c = r.getAsJsonObject("ideal_gas_cp").getAsJsonArray("coefficients");
+            double cp = 0;
+            for (int k = 5; k >= 0; k--) cp = cp * d + c.get(k).getAsDouble();
+            var held = new JsonArray();
+            held.add(cp + 2 * off / d); held.add(-2 * off / (d * d));
+            for (int k = 2; k < 6; k++) held.add(0);
+            r.getAsJsonObject("ideal_gas_cp").add("coefficients", held);
+            r.getAsJsonObject("fluid_domain").addProperty("temperature_min_kelvin", 393.15);
+            r.getAsJsonObject("fluid_domain").addProperty("temperature_max_kelvin", 394.15);
+        }, 0);
+        fieldRow(candidate, "acentric factor + 0.1", r -> scale(r, "acentric_factor", 1, 0.1), 0);
+        fieldRow(candidate, "acentric factor - 0.1", r -> scale(r, "acentric_factor", 1, -0.1), 0);
+        fieldRow(candidate, "critical temperature x 1.05", r -> scale(r, "critical_temperature_kelvin", 1.05, 0), 0);
+        fieldRow(candidate, "critical temperature x 0.95", r -> scale(r, "critical_temperature_kelvin", 0.95, 0), 0);
+        fieldRow(candidate, "water-bound k_ij - 0.02 (library)", null, -0.02);
+    }
+
+    static void scale(JsonObject record, String key, double factor, double add) {
+        var pr = record.getAsJsonObject("models").getAsJsonObject("pr78");
+        pr.addProperty(key, pr.get(key).getAsDouble() * factor + add);
+    }
+
+    static void fieldRow(String candidate, String label, java.util.function.Consumer<JsonObject> change, double move) throws Exception {
+        JsonObject library = JsonParser.parseString(Files.readString(TOOL.resolve("records/pairs/" + System.getProperty("pairs")))).getAsJsonObject();
+        for (var element : library.getAsJsonArray("pairs")) {
+            var pair = element.getAsJsonObject();
+            String second = pair.get("second").getAsString();
+            if (pair.get("first").getAsString().equals(WATER) && !List.of(AMINES).contains(second)) pair.addProperty("kij", pair.get("kij").getAsDouble() + move);
+        }
+        edit = change;
+        var line = new StringBuilder(label);
+        try {
+            var source = catalog(candidate, library.toString(), Map.of());
+            for (int a = 0; a < 3; a++) {
+                String gas = "CarbonDioxide";
+                var m = new Model(source, list(gas, AMINES[a], AMINES[a] + gas));
+                double[] s = solution(m, AMINES[a], MAIN[a]);
+                int ia = m.index(AMINES[a]), ib = m.index(AMINES[a] + gas);
+                double[] n = m.amounts(WATER, s[0] / s[1], AMINES[a], 0.7, AMINES[a] + gas, 0.3), after = n.clone();
+                after[ia] -= 0.01; after[ib] += 0.01;
+                line.append(" | ").append(SHORT[a]);
+                for (double c : new double[] {40, 80, 120}) line.append(String.format(" %.1f", ((m.liquid(c + KELVIN, 5 * BAR, after).enthalpy() - m.liquid(c + KELVIN, 5 * BAR, n).enthalpy()) / 0.01
+                        - m.network.hydrocarbon.idealGasEnthalpy(m.index(gas), c + KELVIN)) / 1000));
+                line.append(String.format(", y %.1e", m.bubble(403.15, n).y[ib]));
+            }
+        } catch (RuntimeException refused) { line.append(" | refused: ").append(refused.getMessage()); }
+        edit = null;
+        out("%s", line);
     }
 
     static String word(boolean pass) { return pass ? "pass" : "FAIL"; }
