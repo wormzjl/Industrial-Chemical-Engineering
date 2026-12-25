@@ -56,6 +56,12 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | [`CrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/CrackingPlan.java), [`LightCrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/LightCrackingPlan.java) | The cracking table mapped on a model's list (`ready`, `apply`, `spent`, `due`); the light compounds' kinetic steps (`light`) | 232, 118 |
 | [`Desalting`](../../../src/main/java/com/wormzjl/icheme/science/solute/Desalting.java) | The salt law at entry: `removal`, `meeting`, `land` (a removal's landing on a table's oil carriers: the sheet's desalter and the desalter unit's cycle call it); `WASH_SCALE`, `HYDROLYSABLE` | 107 |
 
+**`science/masstransfer/`** ([source](../../../src/main/java/com/wormzjl/icheme/science/masstransfer/)), pure.
+
+| Class | Role | Lines |
+|---|---|---|
+| [`TrayRateLaw`](../../../src/main/java/com/wormzjl/icheme/science/masstransfer/TrayRateLaw.java) | The Murphree vapour efficiencies of hydrogen sulfide and carbon dioxide on an amine absorber's sieve tray: `solve` from a caller-filled `Tray` into a caller-owned `State` (a `Gas` each; the interface area, its regime, the liquid side, the properties); `Rates` (an amine's rate, diffusivity and viscosity data). No caller yet | 252 |
+
 **`science/reaction/`** ([source](../../../src/main/java/com/wormzjl/icheme/science/reaction/)), pure.
 
 | Class | Role | Lines |
@@ -213,6 +219,19 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   extrapolate (`State.outsideRange`). On Edwards' points with ammonia and hydrogen sulfide the partial pressures are 0.55
   to 0.93 of the measured; carbon dioxide's is 2.0 to 2.3 times high. `tools/amine-absorption/sour-water-law.mjs` (form
   `bromley`) is its reference.
+- **An absorber tray's efficiencies** (`TrayRateLaw`; SI). Two films, the liquid mixed: `1/NOG = 1/NG + λ/(E NL)`,
+  `E_MV = 1 − exp(−NOG)`, `λ = (He/RT)(QG/QL)`; every other component stands at equilibrium. NG and NL are the AIChE's (1958):
+  `(0.776 + 4.57 hw − 0.238 Fs + 104.8 QL/Wl)/√Sc` and `19700 √D (0.4 Fs + 0.17) tL`. The interface area is Zuiderweg's
+  (1982), `40 φ^−0.3 X^0.37` in spray and `43 φ^−0.3 X^0.53` in froth. The two do not meet at the switch, `FP = 3 Wl hL/Ab`,
+  so between half and twice it the logarithm of the area goes from one to the other by a smoothstep in `ln FP`. It enters
+  through carbon dioxide's Hatta number alone, `Ha = √(k2 [free amine] D)/kL`. Enhancement: Wellek (1978) with the film model's
+  instantaneous limit, at which hydrogen sulfide stands; the gas at the interface is the vapour's own equilibrium. Rate
+  constants: Versteeg 1996 (MEA), Tomcej and Otto (MDEA), a zwitterion set at 25 °C with MEA's temperature factor (DEA).
+  Properties: carbon dioxide's diffusivity and Henry constant in water (Versteeg 1996), the diffusivity by the viscosity
+  ratio to the power −0.8, that ratio by Weiland 1998 on the sum of the two loadings; hydrogen sulfide diffuses as carbon
+  dioxide, with `AmineLaw`'s Henry constant; the amines by Snijder 1993; the gas by Fuller; water's surface tension (IAPWS).
+  No clear liquid, or a gas load far above flooding (NG at 0), gives an efficiency of 0; no gas flow the gas film alone.
+  `tools/amine-absorption/tray-rate-law.mjs` is its reference.
 - **The acid side's pH** (`Speciation.acidSidePh`, the readings' and the walls' one pH). The netting: the caustic takes
   the acid first, then the base up to the rest (`baseIons`: `b = min(B, max(0, A − C))`); `netStrongAcid` is
   `max(0, A − C − b)`. Without alkalinity the closed form `h = (c + sqrt(c² + 4 Kw))/2`, `c = (A − C − b)/W`. With
@@ -327,6 +346,7 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 | Speciation, accounts, salts | `SpeciationTest`, `SoluteExchangeTest`, `AccountExchangeTest`, `SaltEquilibriumTest`, `SaltExchangeTest` |
 | The amine equilibrium | `AmineLawTest` (72 states of the reference script, balances, order, smoothness, edges, bits) |
 | The sour water equilibrium | `SourWaterLawTest` (20 states of the reference script, balances, order, smoothness, edges, bits) |
+| An absorber tray's efficiencies | `TrayRateLawTest` (twelve trays of the reference script, order, limits, smoothness, the passage from spray to froth, bits) |
 | Sites and plans | `ReactionsTest`, `CertifiedReactionsTest`, `ReactionHeatTest`, `SurfaceCokingTest`, `HeatSideCokingTest` |
 | Cracking | `CrackingTest`, `CrackingPlugTest`, `LightCrackingTest`, `CrackingExchangeTest`, `PassageCrackingTest`, `PassageCrackingSitesTest`, `CrackingEngineTest`, `LightCrackingEngineTest` |
 | The salt at entry, the desalter | `DesaltingTest`, `SaltEntryTest`, `SaltEntryEngineTest`, `DesalterFieldTest`, `DesalterFieldWorldTest`, `DesalterReservoirTest`, `DesalterStatusTest`, `DesalterDrawTest` |

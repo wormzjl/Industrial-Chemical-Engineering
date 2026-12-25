@@ -64,7 +64,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: J1, first half: the equilibrium law as the pure class `science/solute/AmineLaw` with `AmineLawTest`, no caller
   yet. A Newton root on the logarithm of the charge ratio takes at most 50 charge evaluations at the 72 reference states.
   It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
-  and caps the molality its interaction sum reads (extrapolation rule of D1).
+  and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
 - 2026-12-25: K1. The amines and their bound compounds are in the catalog (`refinery-tier1-r7`), with an optional enthalpy offset in the property
   record and MDEA's acentric factor from its own vapour pressure. H1: the dry end diagnosed, no fix built.
 - 2026-12-25: C2 (`7ef675f5d`): `V3Chemistry` on the request and `V3AmineProperties`: apparent components on the axis, the
@@ -91,7 +91,6 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   (6 564 tests) failed 57; 44 were recorded lists and one advisory line, corrected and run again. Left: the 13 tests on the column thread's `AmineTestCatalog` (the records it lays over are bundled now) and the two language tests.
 - 2026-12-25: C2 and C4 reviewed by reading (`AMINE_COLUMN_MODEL_REVIEW.md`): no PR78 result can move; the model is right; the seed never
   flashes the feed and takes a light gas into its bubble points; the tests stood on the overlay records. Fixes with the column thread.
-  and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
 - 2026-12-25: J2: the sour water law as the pure class `science/solute/SourWaterLaw` with `SourWaterLawTest`, no caller yet;
   the script prints one state in full digits (`point`) and takes strong ions. The ions' activity is
   `Speciation.gamma` at B = 0 in both. Compiled and tested (10 tests; the 20 selected classes pass).
@@ -122,6 +121,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the review's fixes of C2 and C4 and the idle condenser merged (`0b879e4ba`). W1 built and parked on its
   branch (plan section 7). Threads now: C5 and A1 (`column-service-property`), J3's tests (`amine-law`), the plant
   side's survey and plan for C6 (`amine-kernel`).
+- 2026-12-25: J3: the tray rate law of D6 as the pure class `science/masstransfer/TrayRateLaw` with `TrayRateLawTest` and
+  its reference `tray-rate-law.mjs`, no caller yet. On the note's assumptions D6's numbers come out within 3 %; water's
+  surface tension, which D6 names, takes 15 % off the MDEA tray's area and 5 % off carbon dioxide into MEA. The interface
+  area is a blend of the spray and froth fits from half to twice their switch, where they do not meet.
 
 ## Open items
 
