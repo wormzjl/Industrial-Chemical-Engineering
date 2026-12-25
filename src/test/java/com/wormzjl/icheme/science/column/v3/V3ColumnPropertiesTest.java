@@ -44,6 +44,18 @@ class V3ColumnPropertiesTest {
         });
     }
 
+    /** The published identity is the solving model's: for PR78 the package's own column identity, as before the interface. */
+    @Test
+    void aResultCarriesTheIdentityOfTheModelThatSolvedIt() {
+        var input = V3AqueousColumnTest.rectifier();
+        assertEquals(V3PengRobinsonThermo.columnIdentity(V3AqueousColumnTest.VIEW, input.packageId()),
+                plain(V3AqueousColumnTest.VIEW, input).success().result().datasetRevision());
+        var renamed = on(V3AqueousColumnTest.VIEW, input, model -> new Forwarding(model, new AtomicInteger()) {
+            @Override public String datasetRevision() { return "another-model"; }
+        });
+        assertEquals("another-model", renamed.success().result().datasetRevision());
+    }
+
     @Test
     void aForwardingModelSolvesTheMediumCrudeBitForBit() {
         assertForwards(MaterialRuntime.current(), V3TestInputs.mediumCrudeInput(), true);
@@ -78,7 +90,9 @@ class V3ColumnPropertiesTest {
     private static void assertForwards(MaterialCatalog catalog, V3ColumnInput input, boolean localBlocks) {
         Solved plain = plain(catalog, input);
         var calls = new AtomicInteger();
-        Solved forwarded = on(catalog, input, model -> new Differentiating(model, calls));
+        var evaluations = new AtomicInteger();
+        Solved forwarded = on(catalog, input, model -> new Differentiating(model, evaluations, calls));
+        assertTrue(evaluations.get() > 0, "the solve reads the decorator's fugacities");
         assertEquals(localBlocks, calls.get() > 0, "the local block Jacobian reads the decorator's derivatives");
         assertEquals(plain.success().result().inputDigest(), forwarded.success().result().inputDigest());
         assertEquals(plain.success().result().streams(), forwarded.success().result().streams());
@@ -91,11 +105,13 @@ class V3ColumnPropertiesTest {
 
     private static void assertSolvesByProbes(MaterialCatalog catalog, V3ColumnInput input) {
         Solved plain = plain(catalog, input);
+        var evaluations = new AtomicInteger();
         Solved probed = on(catalog, input, model -> {
-            var hidden = new Forwarding(model);
+            var hidden = new Forwarding(model, evaluations);
             assertFalse(hidden instanceof V3ThermoDerivatives);
             return hidden;
         });
+        assertTrue(evaluations.get() > 0, "the solve reads the decorator's fugacities");
         assertTrue(probed.success().result().acceptanceAudit().accepted());
         var expected = plain.success().result().streams();
         var actual = probed.success().result().streams();
@@ -142,18 +158,23 @@ class V3ColumnPropertiesTest {
         }
     }
 
-    /** Forwards every call; it has no derivatives, whatever the inner model has. */
+    /** Forwards every call, its fugacities counted; it has no derivatives, whatever the inner model has. */
     private static class Forwarding implements V3ColumnProperties {
         final V3ColumnProperties inner;
+        private final AtomicInteger evaluations;
 
-        Forwarding(V3ColumnProperties inner) {
+        Forwarding(V3ColumnProperties inner, AtomicInteger evaluations) {
             this.inner = inner;
+            this.evaluations = evaluations;
         }
 
         @Override public V3ComponentBasis componentBasis() { return inner.componentBasis(); }
         /** The inner model's own workspace: it asserts its workspace's owner. */
         @Override public V3ThermoWorkspace newWorkspace() { return inner.newWorkspace(); }
-        @Override public V3FugacityResult fugacity(double t, double p, double[] x, Root phase, V3ThermoWorkspace w) { return inner.fugacity(t, p, x, phase, w); }
+        @Override public V3FugacityResult fugacity(double t, double p, double[] x, Root phase, V3ThermoWorkspace w) {
+            evaluations.incrementAndGet();
+            return inner.fugacity(t, p, x, phase, w);
+        }
         @Override public double molarEnthalpy(double t, double p, double[] x, Root phase, V3ThermoWorkspace w) { return inner.molarEnthalpy(t, p, x, phase, w); }
         @Override public V3FlashResult flashTP(double t, double p, double[] z, V3ThermoWorkspace w) { return inner.flashTP(t, p, z, w); }
         @Override public V3FlashResult flashTP(double t, double p, double[] z, TraceTruncationPolicy policy, V3ThermoWorkspace w, Runnable checkpoint) {
@@ -174,8 +195,8 @@ class V3ColumnPropertiesTest {
     private static final class Differentiating extends Forwarding implements V3ThermoDerivatives {
         private final AtomicInteger calls;
 
-        Differentiating(V3ColumnProperties inner, AtomicInteger calls) {
-            super(inner);
+        Differentiating(V3ColumnProperties inner, AtomicInteger evaluations, AtomicInteger calls) {
+            super(inner, evaluations);
             this.calls = calls;
         }
 

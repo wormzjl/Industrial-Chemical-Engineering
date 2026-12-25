@@ -22,22 +22,19 @@ public final class V3ColumnResult {
 
     public Optional<V3ColumnInspection> inspection() { return Optional.ofNullable(inspection); }
 
-    /** Scientific identity captured during the solve; never reconstructed from a later live catalog. */
+    /** The identity of the property model that solved ({@link V3ColumnProperties#datasetRevision}); never reconstructed from a catalog. */
     public String datasetRevision() { return datasetRevision; }
 
     /** The full certificate; tests that need a result without a state state every field. */
     V3ColumnResult(V3ColumnProblem problem, V3InputDigest inputDigest, V3AcceptanceAudit acceptanceAudit,
             V3ConvergenceEvidence convergenceEvidence, List<V3ColumnStreamProperties> streams, String formulationRevision,
-            V3ColumnDutyLedger dutyLedger, V3TrayHydraulicsSummary trayHydraulics, V3ColumnInspection inspection) {
+            String datasetRevision, V3ColumnDutyLedger dutyLedger, V3TrayHydraulicsSummary trayHydraulics, V3ColumnInspection inspection) {
         this.inspection = inspection;
         this.warmSeed = null;
         this.trayHydraulics = trayHydraulics;
         this.dutyLedger = dutyLedger;
         this.problem = Objects.requireNonNull(problem, "problem");
-        var catalogPackage = com.wormzjl.icheme.science.material.MaterialRuntime.current().packages().get(problem.input().packageId());
-        this.datasetRevision = catalogPackage == null ? "unregistered-test-model"
-                : com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo.columnIdentity(
-                        com.wormzjl.icheme.science.material.MaterialRuntime.current(), problem.input().packageId());
+        this.datasetRevision = Objects.requireNonNull(datasetRevision, "datasetRevision");
         this.inputDigest = Objects.requireNonNull(inputDigest, "inputDigest");
         this.acceptanceAudit = Objects.requireNonNull(acceptanceAudit, "acceptanceAudit");
         this.convergenceEvidence = Objects.requireNonNull(convergenceEvidence, "convergenceEvidence");
@@ -63,20 +60,11 @@ public final class V3ColumnResult {
             V3ConvergenceEvidence convergenceEvidence, V3DryMeshState state, V3ColumnProperties thermo,
             String formulationRevision, V3ColumnDutyLedger dutyLedger, V3TrayHydraulicsSummary trayHydraulics) {
         V3ColumnResult result = new V3ColumnResult(problem, inputDigest, acceptanceAudit, convergenceEvidence,
-                V3ColumnStreamProperties.fromAccepted(problem, state, thermo), formulationRevision,
+                V3ColumnStreamProperties.fromAccepted(problem, state, thermo), formulationRevision, thermo.datasetRevision(),
                 Objects.requireNonNull(dutyLedger, "dutyLedger"), trayHydraulics,
                 V3ColumnInspection.fromAccepted(problem, state, acceptanceAudit));
         result.warmSeed = V3NeuralSeed.capture(problem, state, thermo.datasetRevision());
         return result;
-    }
-
-    static V3ColumnResult accepted(
-            V3ColumnProblem problem, V3InputDigest inputDigest, V3AcceptanceAudit acceptanceAudit,
-            V3ConvergenceEvidence convergenceEvidence, V3DryMeshState state,
-            double[] molecularWeightsKgPerMol, String formulationRevision) {
-        return new V3ColumnResult(problem, inputDigest, acceptanceAudit, convergenceEvidence,
-                V3ColumnStreamProperties.fromAccepted(problem, state, molecularWeightsKgPerMol),
-                formulationRevision, null, null, V3ColumnInspection.fromAccepted(problem, state, acceptanceAudit));
     }
 
     public V3ColumnProblem problem() {

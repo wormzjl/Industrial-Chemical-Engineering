@@ -654,11 +654,15 @@ public final class V3ColumnCalculator {
         return true;
     }
 
+    /** The condenser temperature or the reboiler duty of a request, 0 where it states none; {@link V3Reflux} reads the reflux. */
     static double specValue(V3ColumnInput input,
             Class<? extends V3ColumnSpecification> type) {
+        if (type != V3ColumnSpecification.CondenserOutletTemperature.class && type != V3ColumnSpecification.ReboilerDuty.class) {
+            throw new IllegalArgumentException("V3 has no single value of " + type.getSimpleName());
+        }
         return input.specifications().stream().filter(type::isInstance).findFirst()
                 .map(spec -> spec instanceof V3ColumnSpecification.CondenserOutletTemperature t ? t.kelvin()
-                        : spec instanceof V3ColumnSpecification.ReboilerDuty q ? q.watts() : 0.0)
+                        : ((V3ColumnSpecification.ReboilerDuty) spec).watts())
                 .orElse(0.0);
     }
 

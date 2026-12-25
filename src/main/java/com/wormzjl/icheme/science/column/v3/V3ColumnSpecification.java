@@ -40,8 +40,8 @@ public sealed interface V3ColumnSpecification permits V3ColumnSpecification.Cond
     }
 
     /**
-     * All condensed liquid returns to tray one: the condenser's vapour is the only overhead product, so the condenser is
-     * two-phase. The other setting of the reflux control, at which {@link OrganicRefluxRatio} has no finite value.
+     * All condensed organic liquid returns to tray one: the condenser's vapour is the only organic overhead product, so the
+     * condenser is two-phase. Free water a drum decants from steam feeds is still a product. The other setting of the reflux control, at which {@link OrganicRefluxRatio} has no finite value.
      */
     record TotalReflux() implements V3ColumnSpecification {
         @Override

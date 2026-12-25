@@ -59,6 +59,32 @@ class V3TotalRefluxTest {
         }
     }
 
+    /** Without a reflux control the ledger's typed refusal is the answer on every route, not an exception. */
+    @Test
+    void aMissingRefluxControlIsAnInvalidInput() {
+        var whole = column(TOTAL, DUTY);
+        var missing = new V3ColumnInput(whole.schemaVersion(), whole.packageId(), whole.assayId(), whole.componentBasis(),
+                whole.feedComponentMolarFlowsMolPerSecond(), whole.feedTemperatureKelvin(), whole.stageCount(), whole.feedStageNumber(),
+                whole.topPressurePascal(), whole.stagePressureDropPascal(),
+                whole.specifications().stream().filter(s -> !(s instanceof V3ColumnSpecification.TotalReflux)).toList(), whole.sideDraws());
+        var outcomes = List.of(MaterialRuntime.with(VIEW, PILOT, () -> V3TestInputs.calculate(missing)),
+                MaterialRuntime.with(VIEW, PILOT, () -> V3ColumnCalculator.calculateWithStrategy(missing, V3SolveControl.UNBOUNDED,
+                        V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO)));
+        for (var outcome : outcomes) {
+            var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, outcome, outcome::toString);
+            assertEquals(V3SolverFailureCode.INVALID_INPUT, failure.code(), failure::toString);
+            assertTrue(failure.summary().contains("MISSING_CONTROL"), failure::summary);
+        }
+    }
+
+    @Test
+    void onlyTheTemperatureAndTheDutyHaveASingleValue() {
+        var input = column(TOTAL, DUTY);
+        assertEquals(320, V3ColumnCalculator.specValue(input, V3ColumnSpecification.CondenserOutletTemperature.class));
+        assertEquals(DUTY, V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class));
+        assertThrows(IllegalArgumentException.class, () -> V3ColumnCalculator.specValue(input, V3ColumnSpecification.OrganicRefluxRatio.class));
+    }
+
     @Test
     void theColumnSolvesColdAndClosesWithoutADistillate() {
         assertSolves(DUTY);
