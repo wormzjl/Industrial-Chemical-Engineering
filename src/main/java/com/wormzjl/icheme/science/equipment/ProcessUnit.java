@@ -2585,8 +2585,8 @@ public final class ProcessUnit {
     }
 
     /**
-     * A process header of {@code od} through {@code points}, a long-radius elbow at each turn, with a flange pair where it
-     * leaves the first and enters the last; it collides as drawn.
+     * A process header of {@code od} through {@code points}, an elbow at each turn (long-radius where the leg has the room
+     * past its flange), with a flange pair on the straight where it leaves the first and enters the last; it collides as drawn.
      */
     void header(double od, double[]... points) {
         header(od, null, points);
@@ -2594,7 +2594,8 @@ public final class ProcessUnit {
 
     void header(double od, @Nullable Role finish, double[]... points) {
         double r = od / 2;
-        LineGeometry.tube(finish == null ? mesh.pipework() : mesh.pipework(finish), List.of(points), od, tubeSides(r), Material.PIPE);
+        var pipework = finish == null ? mesh.pipework() : mesh.pipework(finish);
+        var swept = points.clone();
         for (int k = 0; k + 1 < points.length; k++) {
             double[] p = points[k], q = points[k + 1];
             int axis = p[0] != q[0] ? 0 : p[1] != q[1] ? 1 : 2;
@@ -2609,7 +2610,11 @@ public final class ProcessUnit {
             double at = Math.min(.35 + r, .45 * Math.sqrt(dot(sub(q, p), sub(q, p))));
             var f = new Frame(p, dir, unit(cross(dir, ref)));
             mesh.pipework().cylinder(f, r + .04 + .1 * r, at - .03, at + .03, sides(od), Material.FLANGE);
+            // The flange holds a straight spool to the end; the elbow turns in what the leg has left behind it.
+            pipework.prism(f, r, 0, at, tubeSides(r), Material.PIPE);
+            swept[end == 0 ? 0 : points.length - 1] = f.along(at);
         }
+        LineGeometry.tube(pipework, List.of(swept), od, tubeSides(r), Material.PIPE);
     }
 
     /**
