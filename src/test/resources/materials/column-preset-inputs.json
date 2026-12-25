@@ -107,7 +107,8 @@
         }
       ],
       "columnDiameterMetres": 8,
-      "refluxFreeWaterMolPerSecond": 0.0
+      "refluxFreeWaterMolPerSecond": 0.0,
+      "furtherFeeds": []
     }
   },
   {
@@ -218,7 +219,8 @@
         }
       ],
       "columnDiameterMetres": 8,
-      "refluxFreeWaterMolPerSecond": 0.0
+      "refluxFreeWaterMolPerSecond": 0.0,
+      "furtherFeeds": []
     }
   },
   {
@@ -329,7 +331,8 @@
         }
       ],
       "columnDiameterMetres": 8,
-      "refluxFreeWaterMolPerSecond": 0.0
+      "refluxFreeWaterMolPerSecond": 0.0,
+      "furtherFeeds": []
     }
   },
   {
@@ -440,7 +443,8 @@
         }
       ],
       "columnDiameterMetres": 8,
-      "refluxFreeWaterMolPerSecond": 0.0
+      "refluxFreeWaterMolPerSecond": 0.0,
+      "furtherFeeds": []
     }
   }
 ]
