@@ -2,7 +2,8 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.wormzjl.icheme.science.fluid.network.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,27 +20,31 @@ class BoundGasIslandTest {
         for (int k = 0; k < parts.length; k += 2) { int at = names.indexOf((String) parts[k]); assertTrue(at >= 0, (String) parts[k]); n[at] = ((Number) parts[k + 1]).doubleValue(); }
         return FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).withCharge(313.15, pascal, n);
     }
-    /** A tank of 30 wt% MEA, a pipe, and a tank of carbon dioxide: neither holds the bound compound. */
+    /** A built nitrogen drum between a feed of 30 wt% MEA and one of carbon dioxide: nothing holds the bound compound. */
     private static EventPathWorld world(int workers) {
         var world = new EventPathWorld(workers); var east = PhysicalFluidTopology.Direction.EAST;
-        world.place(0, 64, 0, Kind.RESERVOIR, east, charge(world, 1.5e5, "Water", 700 / 18.015, MEA, 300 / 61.08, "Nitrogen", .05), .05);
+        world.place(0, 64, 0, Kind.GENERATOR, east, charge(world, 2.5e5, "Water", 700 / 18.015, MEA, 300 / 61.08), .05);
         world.place(1, 64, 0, Kind.PIPE, east);
-        world.place(2, 64, 0, Kind.RESERVOIR, east, charge(world, 2e5, CO2, 1, "Nitrogen", .05), .05);
+        var node = new PhysicalFluidTopology.Position(EventPathWorld.DIM, 2, 64, 0);
+        world.placeVessel(node, List.of(new PhysicalFluidTopology.Port(node, PhysicalFluidTopology.Direction.WEST, PassiveNetwork.PhasePort.LIQUID),
+                new PhysicalFluidTopology.Port(node, east, PassiveNetwork.PhasePort.VAPOR)), 1, 1);
+        world.place(3, 64, 0, Kind.PIPE, east);
+        world.place(4, 64, 0, Kind.GENERATOR, east, charge(world, 2.5e5, CO2, 1), .05);
         return world;
     }
     private static IslandCoordinator.Snapshot only(EventPathWorld world) { var all = world.coordinator.snapshots(); assertEquals(1, all.size()); return all.getFirst(); }
     private static double bound(EventPathWorld world) {
         var s = only(world); int at = world.coordinator.model(s.id()).components().indexOf(BOUND); double sum = 0;
-        if (at >= 0) for (var node : s.graph().reservoirs()) sum += node.inventory().moles()[at];
+        if (at >= 0) for (var node : s.graph().reservoirs()) if (node.kind() == PassiveNetwork.NodeKind.RESERVOIR) sum += node.inventory().moles()[at];
         return sum;
     }
 
-    @Test void anAmineInOneTankAndTheGasInAnotherListTheCompoundAndBind() {
+    @Test void anAmineFromOneFeedAndTheGasFromAnotherListTheCompoundAndBind() {
         var world = world(1);
         world.runTo(5);
         assertTrue(world.coordinator.model(only(world).id()).compounds().contains(BOUND), "PhysicalRegistry's list");
         world.runTo(2_000);
-        assertTrue(bound(world) > 1, "the gas that flows over binds: " + bound(world));
+        assertTrue(bound(world) > 1, "the gas binds in the drum: " + bound(world));
         world.assertKeptUp("amine");
     }
 

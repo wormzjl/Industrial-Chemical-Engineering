@@ -68,6 +68,8 @@ bound gas) at its start, and the exchange is made up at the first start after th
 
 The point below is fixed: `Reactions.boundGases` asks once for the island to grow where its list lacks a compound binding can
 make. Test `BoundGasIslandTest`: a world's list, an older saved list, and a list rebuilt from the facts.
+Limit, as for the ions: an island asks only where it holds a built closed vessel or a heat exchanger (a `Reactions` site); one of
+plain or open tanks alone waits for an edit.
 
 One more point, not counted: an island saved before N1 with an amine and an acid gas keeps its saved list (**candidate**; I did not
 follow the whole load path). `Reactions` has growth requests for ions and cracking products and none for bound compounds (**read**),

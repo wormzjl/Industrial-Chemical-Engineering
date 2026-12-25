@@ -596,7 +596,7 @@ public final class Reactions {
      * Island {@code island}'s list on its last booking (N1 of batch 2026-12-25-amine-absorption): where it lacks a compound that
      * binding an acid gas to an amine can make or give back ({@link IslandSets#boundGas}), the island asks once to grow, through
      * its first vessel ({@link #grow}). Every compile closes its list, so only an island loaded from a save that kept an older
-     * list asks.
+     * list asks; one without a site of these reactions waits for an edit, as for the ions.
      */
     private void boundGases(long island, PassiveNetwork graph) {
         var model = coordinator.model(island);
