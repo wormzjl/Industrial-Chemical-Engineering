@@ -404,8 +404,8 @@ public final class SoluteExchange {
      * bound; the strong anion the water's chloride tag. Solves of the law, no flash.
      */
     private static Unbound balance(PassiveNetwork.Reservoir node, FluidThermodynamics model, com.wormzjl.icheme.science.solute.BoundGasPlan plan) {
-        var state = node.state(); double water = freeWater(model, state);
-        if (!(water > 0)) return null;
+        var state = node.state();
+        if (!(freeWater(model, state) > 0)) return null;
         var moles = node.inventory().moles(); var aqueous = state.amountsView(state.slot(FluidThermodynamics.AQUEOUS));
         com.wormzjl.icheme.science.solute.BoundGasPlan.Entry entry = null; double amine = 0;
         for (var e : plan.entries()) {
@@ -423,7 +423,7 @@ public final class SoluteExchange {
         if (!(whole[0] > 0) && !(whole[1] > 0)) return null;
         var tags = node.inventory().tags();
         double anion = plan.chloride() < 0 || tags == null ? 0 : Math.max(0, tags.get(plan.chloride(), moles.length - 1)) / plan.chlorideMolarMass();
-        var balance = new com.wormzjl.icheme.science.solute.BoundGasBalance(entry.law(), water, amine, anion, whole, perMole, before);
+        var balance = new com.wormzjl.icheme.science.solute.BoundGasBalance(entry.law(), aqueous[aqueous.length - 1], amine, anion, whole, perMole, before);
         boolean settled = balance.settle(state.temperature()) && !balance.outsideRange();
         SolverDiagnostics.count(SolverDiagnostics.boundGasSolves, balance.solves());
         if (!settled) return null;

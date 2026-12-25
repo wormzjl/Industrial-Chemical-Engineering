@@ -207,6 +207,7 @@ class V3ExactWarmStartSweepTest {
                         label.append(", condenserTemperatureK=").append(temperature.kelvin());
                 case V3ColumnSpecification.OrganicRefluxRatio reflux -> label.append(", refluxRatio=").append(reflux.ratio());
                 case V3ColumnSpecification.TotalReflux ignored -> label.append(", totalReflux");
+                case V3ColumnSpecification.Absorber ignored -> label.append(", absorber");
                 case V3ColumnSpecification.ReboilerDuty duty -> label.append(", reboilerDutyW=").append(duty.watts());
             }
         }

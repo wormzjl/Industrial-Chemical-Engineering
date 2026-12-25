@@ -17,9 +17,9 @@ public final class BoundGasBalance {
     private static final double BRACKET = 1e-13;
 
     private final AmineLaw.Amine amine;
-    private final double waterKilograms, amineMoles, strongAnionMoles;
+    private final double waterMoles, amineMoles, strongAnionMoles;
     private final double[] amounts, perMole;
-    private final AmineLaw.State state = new AmineLaw.State();
+    private final BoundGas.State state = new BoundGas.State();
     /** The liquid's totals, kept from answer to answer as the next one's start. */
     private final double[] liquid = new double[2];
     /** The bound moles of the last settled answer. */
@@ -28,8 +28,8 @@ public final class BoundGasBalance {
     private int solves, limit;
 
     /** {@code amounts}: G per gas, mol; {@code perMole}: F per gas, Pa/mol; {@code start}: the gas bound now, mol. Carbon dioxide first. */
-    public BoundGasBalance(AmineLaw.Amine amine, double waterKilograms, double amineMoles, double strongAnionMoles, double[] amounts, double[] perMole, double[] start) {
-        this.amine = amine; this.waterKilograms = waterKilograms; this.amineMoles = amineMoles; this.strongAnionMoles = strongAnionMoles;
+    public BoundGasBalance(AmineLaw.Amine amine, double waterMoles, double amineMoles, double strongAnionMoles, double[] amounts, double[] perMole, double[] start) {
+        this.amine = amine; this.waterMoles = waterMoles; this.amineMoles = amineMoles; this.strongAnionMoles = strongAnionMoles;
         this.amounts = amounts.clone(); this.perMole = perMole.clone();
         for (int g = 0; g < 2; g++) liquid[g] = amounts[g] > 0 ? Math.max(start[g], 1e-3 * amounts[g]) : 0;
     }
@@ -38,8 +38,8 @@ public final class BoundGasBalance {
     public double bound(int g) { return bound[g]; }
     /** The law solves of every answer so far. */
     public int solves() { return solves; }
-    /** Whether the last law solve stood outside the law's range. */
-    public boolean outsideRange() { return state.outsideRange; }
+    /** Whether the last law solve stood outside the law's range, or on less water than the law reads. */
+    public boolean outsideRange() { return state.outsideRange() || state.littleWater(); }
 
     /** The balance at {@code kelvin}; false where the law or the two gases do not settle, which leaves no answer. */
     public boolean settle(double kelvin) {
@@ -53,7 +53,7 @@ public final class BoundGasBalance {
                 if (!(amounts[g] > 0)) continue;
                 double before = liquid[g];
                 if (!root(g)) { liquid[0] = start[0]; liquid[1] = start[1]; return false; }
-                molecular[g] = fugacity(g) / perMole[g]; held[g] = liquid[g] * boundShare(g);
+                molecular[g] = fugacity(g) / perMole[g]; held[g] = held(g);
                 step = liquid[g] - before;
                 moved = Math.max(moved, Math.abs(liquid[g] - before) / liquid[g]);
             }
@@ -106,22 +106,12 @@ public final class BoundGasBalance {
     private double residual(int g, double x) {
         if (solves >= limit || !(perMole[g] > 0)) return Double.NaN;
         solves++;
-        double carbon = (g == 0 ? x : liquid[0]) / waterKilograms, sulfur = (g == 1 ? x : liquid[1]) / waterKilograms;
-        AmineLaw.solve(amine, kelvin, amineMoles / waterKilograms, carbon, sulfur, strongAnionMoles / waterKilograms, state);
+        BoundGas.split(amine, kelvin, waterMoles, amineMoles, g == 0 ? x : liquid[0], g == 1 ? x : liquid[1], strongAnionMoles, state);
         double f = fugacity(g);
-        if (!state.converged || !Double.isFinite(f)) return Double.NaN;
-        return x * boundShare(g) + f / perMole[g] - amounts[g];
+        if (!state.settled() || !Double.isFinite(f)) return Double.NaN;
+        return held(g) + f / perMole[g] - amounts[g];
     }
 
-    private double fugacity(int g) { return g == 0 ? state.carbonDioxidePascal : state.hydrogenSulfidePascal; }
-
-    /** The share of the liquid's gas {@code g} its amine holds (the split of {@code V3AmineProperties}): never more than there is amine. */
-    private double boundShare(int g) {
-        double paired = state.molality(AmineLaw.Species.PROTONATED_AMINE) + state.molality(AmineLaw.Species.CARBAMATE);
-        double s = paired / (paired + state.molality(AmineLaw.Species.HYDROGEN_ION));
-        double free = state.molality(g == 0 ? AmineLaw.Species.CARBON_DIOXIDE : AmineLaw.Species.HYDROGEN_SULFIDE);
-        double ions = g == 0 ? state.molality(AmineLaw.Species.BICARBONATE) + state.molality(AmineLaw.Species.CARBONATE) + state.molality(AmineLaw.Species.CARBAMATE)
-                : state.molality(AmineLaw.Species.BISULFIDE);
-        return ions > 0 ? s * ions / (ions + free) : 0;
-    }
+    private double fugacity(int g) { return g == 0 ? state.carbonDioxidePascal() : state.hydrogenSulfidePascal(); }
+    private double held(int g) { return g == 0 ? state.boundCarbonDioxide() : state.boundHydrogenSulfide(); }
 }

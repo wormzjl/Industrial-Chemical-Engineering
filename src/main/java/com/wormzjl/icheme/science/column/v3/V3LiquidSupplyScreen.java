@@ -90,6 +90,8 @@ final class V3LiquidSupplyScreen {
 
         double feed = 0.0;
         for (double flow : input.feedComponentMolarFlowsMolPerSecond()) feed += flow;
+        double furtherFeeds = 0.0;
+        for (V3FeedSpec further : input.furtherFeeds()) furtherFeeds += further.totalMolPerSecond();
         double steam = 0.0;
         for (V3SteamFeedSpec spec : input.steamFeeds()) steam += spec.molarFlowMolPerSecond();
         double draws = 0.0;
@@ -98,7 +100,7 @@ final class V3LiquidSupplyScreen {
 
         // Bottoms cannot be negative, so this is the largest distillate the material balance admits, and
         // R * D_max is therefore the largest liquid rate that can descend from the condenser.
-        double maximumDistillate = Math.max(0.0, feed + steam - draws);
+        double maximumDistillate = Math.max(0.0, feed + furtherFeeds + steam - draws);
         double worst = 0.0;
         int limitingTray = 0;
         double cumulativeDraw = 0.0;
@@ -110,6 +112,7 @@ final class V3LiquidSupplyScreen {
             double supply = reflux * maximumDistillate + steam
                     + coolingAboveWatts(input, tray) / PUMPAROUND_LATENT_HEAT_JOULES_PER_MOL
                     + (tray >= input.feedStageNumber() ? feed : 0.0);
+            for (V3FeedSpec further : input.furtherFeeds()) if (tray >= further.stageNumber()) supply += further.totalMolPerSecond();
             double ratio = supply > 0.0 ? cumulativeDraw / supply : Double.POSITIVE_INFINITY;
             if (ratio > worst) {
                 worst = ratio;

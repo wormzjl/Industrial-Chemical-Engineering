@@ -286,6 +286,8 @@ public final class V3ColumnCalculator {
         V3Admission.RequestAdmission admission = V3Admission.requestOnlyAdmission(input, liquidSupplyScreenRatio, policy.model());
         if (admission.typed()) return admission.failure();
         CondenserAttempts condenserAttempts = new CondenserAttempts();
+        // Without a condenser there is one phase branch.
+        if (input.absorber()) return calculateBranch(input, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, condenserAttempts, strategy, warmStart);
         V3ColumnOutcome outcome = input.chemistry() == null
                 ? calculateBranches(input, control, policy, condenserAttempts, strategy, warmStart)
                 : calculateChemistry(input, control, policy, condenserAttempts, strategy, warmStart);
@@ -305,8 +307,8 @@ public final class V3ColumnCalculator {
     }
 
     /**
-     * A column with chemistry: with its reflux, and where that fails without ({@link V3IdleCondenser}), its condenser set at or
-     * above the top tray's temperature. The column without reflux goes first where the last result was one, or where the set
+     * A column with chemistry: with its reflux, and where that fails without ({@link V3IdleCondenser}), its condenser set above
+     * the overhead's dew point. The column without reflux goes first where the last result was one, or where the set
      * temperature is above the feed's, which is about its top tray's; it stands only where its condenser would not condense,
      * and where it would, by a little, the solved column is a start for the one with reflux.
      */
@@ -386,6 +388,8 @@ public final class V3ColumnCalculator {
     private static String requestSuffix(V3ColumnInput input, PreparedAttempt selected) {
         return (selected.problem().topology().condenserPhaseBranch() == V3CondenserPhaseBranch.LIQUID_ONLY ? "/liquid-only-condenser" : "")
                 + (V3IdleCondenser.of(selected.problem()) ? "/idle-condenser" : "")
+                + (input.absorber() ? "/absorber" : "")
+                + (input.furtherFeeds().isEmpty() ? "" : "/feeds-" + (1 + input.furtherFeeds().size()))
                 + (input.sideDraws().isEmpty() ? "" : "/draws-" + input.sideDraws().size())
                 + (input.steamFeeds().isEmpty() ? "" : "/steam-" + input.steamFeeds().size())
                 + (input.pumparounds().isEmpty() ? "" : "/heat-" + input.pumparounds().size());
@@ -451,7 +455,9 @@ public final class V3ColumnCalculator {
             V3SolvePass pass;
             V3SolvePass requestedColdFailure = null;
             pass = warmStartPass(input, problem, thermo, control, policy, strategy, warmStart);
-            if (pass == null && input.chemistry() != null) {
+            if (pass == null && input.absorber()) {
+                pass = V3AbsorberRoute.solve(input, problem, thermo, control, policy, condenserAttempts);
+            } else if (pass == null && input.chemistry() != null) {
                 pass = V3AqueousRoute.solve(input, problem, thermo, control, policy, condenserAttempts);
             }
             // Preserve the authored phase layout before trying an auxiliary column. A pot has no
@@ -584,7 +590,7 @@ public final class V3ColumnCalculator {
             if (pass.reachedRequestedProblem() && publishesRequestedGeometry(pass, input)
                     && attempt instanceof V3SimultaneousColumnSolver.Attempt.Converged converged && audit.accepted()
                     && converged.evidence().convergenceEvidence().satisfiesGates(policy.closureTolerance())) {
-                if (V3IdleCondenser.of(selected.problem()) && !V3IdleCondenser.idles(selected.problem(), attempt.state())) {
+                if (V3IdleCondenser.of(selected.problem()) && !V3IdleCondenser.idles(selected.problem(), attempt.state(), thermo)) {
                     condenserAttempts.recordCondensing(V3NeuralSeed.capture(selected.problem(), attempt.state(), thermo.datasetRevision()));
                     return terminalFailure(V3SolverFailureCode.NONCONVERGENCE, "The condenser would condense the overhead of this column",
                             solvePath, advisoryEvidence);
@@ -662,9 +668,7 @@ public final class V3ColumnCalculator {
     private static V3DryMeshState retargetWarmSeed(V3ColumnInput input, V3ColumnProblem problem,
             V3NeuralSeed source) {
         double[] temperature = source.temperatures();
-        temperature[0] = input.specifications().stream()
-                .filter(V3ColumnSpecification.CondenserOutletTemperature.class::isInstance)
-                .map(V3ColumnSpecification.CondenserOutletTemperature.class::cast).findFirst().orElseThrow().kelvin();
+        temperature[0] = input.overheadKelvin(temperature[1]);
         double[] water = source.freeWater();
         for (double value : water) if (value != 0.0) throw new IllegalArgumentException("wet warm seed requires wet continuation");
         V3NeuralSeed retargeted = new V3NeuralSeed(input, source.propertyRevision(), source.branch(),
@@ -675,6 +679,7 @@ public final class V3ColumnCalculator {
     private static boolean warmCompatible(V3ColumnInput target, V3ColumnInput source, V3SolveStrategy strategy) {
         if (!target.packageId().equals(source.packageId()) || !target.componentBasis().equals(source.componentBasis())
                 || target.stageCount() != source.stageCount() || target.feedStageNumber() != source.feedStageNumber()
+                || target.absorber() != source.absorber()
                 || !java.util.Objects.equals(target.chemistry(), source.chemistry()) || !sameFeatureShape(target, source)) {
             return false;
         }
@@ -689,12 +694,22 @@ public final class V3ColumnCalculator {
         for (int i = 0; i < a.length; i++) if (relativeDrift(a[i], b[i]) > limit) {
             return false;
         }
+        for (int f = 0; f < target.furtherFeeds().size(); f++) {
+            V3FeedSpec x = target.furtherFeeds().get(f), y = source.furtherFeeds().get(f);
+            if (relativeDrift(x.temperatureKelvin(), y.temperatureKelvin()) > limit) return false;
+            for (int i = 0; i < a.length; i++) {
+                if (relativeDrift(x.componentMolarFlowsMolPerSecond().get(i), y.componentMolarFlowsMolPerSecond().get(i)) > limit) return false;
+            }
+        }
         return relativeDrift(reboilerDuty(target), reboilerDuty(source)) <= limit;
     }
 
     private static boolean sameFeatureShape(V3ColumnInput a, V3ColumnInput b) {
         if (a.sideDraws().size() != b.sideDraws().size() || a.steamFeeds().size() != b.steamFeeds().size()
-                || a.pumparounds().size() != b.pumparounds().size()) return false;
+                || a.pumparounds().size() != b.pumparounds().size() || a.furtherFeeds().size() != b.furtherFeeds().size()
+                || (a.trayEfficiencies() == null) != (b.trayEfficiencies() == null)) return false;
+        for (int i = 0; i < a.furtherFeeds().size(); i++)
+            if (a.furtherFeeds().get(i).stageNumber() != b.furtherFeeds().get(i).stageNumber()) return false;
         for (int i = 0; i < a.sideDraws().size(); i++)
             if (a.sideDraws().get(i).trayNumber() != b.sideDraws().get(i).trayNumber()) return false;
         for (int i = 0; i < a.steamFeeds().size(); i++)

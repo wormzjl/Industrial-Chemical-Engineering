@@ -206,7 +206,7 @@ final class V3ContinuationLadder {
 
     /** Whether a failed cold start of this request may rise from a lower pressure ({@link #solvePressureRise}). */
     static boolean risesInPressure(V3ColumnInput input) {
-        return input.chemistry() == null && input.topPressurePascal() > PRESSURE_RISE_TRIGGER_PASCAL;
+        return input.chemistry() == null && !input.absorber() && input.topPressurePascal() > PRESSURE_RISE_TRIGGER_PASCAL;
     }
 
     /**
@@ -214,12 +214,7 @@ final class V3ContinuationLadder {
      * since its profile is only a seed.
      */
     static V3ColumnInput pressureRiseAnchor(V3ColumnInput input) {
-        V3ColumnInput low = withTopPressure(input, PRESSURE_RISE_ANCHOR_PASCAL);
-        return new V3ColumnInput(low.schemaVersion(), low.packageId(), low.assayId(), low.componentBasis(),
-                low.feedComponentMolarFlowsMolPerSecond(), low.feedTemperatureKelvin(), low.stageCount(),
-                low.feedStageNumber(), low.topPressurePascal(), low.stagePressureDropPascal(), low.specifications(),
-                low.sideDraws(), low.steamFeeds(), low.pumparounds(), V3ColumnInput.PRESCRIBED_DROP_DIAMETER,
-                low.refluxFreeWaterMolPerSecond(), low.chemistry());
+        return input.copy().topPressure(PRESSURE_RISE_ANCHOR_PASCAL).diameter(V3ColumnInput.PRESCRIBED_DROP_DIAMETER).build();
     }
 
     /**
@@ -441,42 +436,25 @@ final class V3ContinuationLadder {
     }
 
     static V3ColumnInput withStageGeometry(V3ColumnInput input, int stageCount) {
-        int feedStage = input.feedStageNumber() == input.stageCount()+1 ? stageCount+1 : Math.clamp((int) Math.round(
-                stageCount * input.feedStageNumber() / (double) input.stageCount()), 1, Math.max(1,stageCount));
-        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(),
-                input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), stageCount, feedStage,
-                input.topPressurePascal(), input.stagePressureDropPascal(), input.specifications(), List.of(),
-                List.of(), List.of(), input.columnDiameterMetres(), 0.0, input.chemistry());
+        return input.copy().stages(stageCount).sideDraws(List.of()).steamFeeds(List.of()).pumparounds(List.of()).refluxFreeWater(0.0).build();
     }
 
     static V3ColumnInput withoutSideDraws(V3ColumnInput input) {
         if (input.sideDraws().isEmpty()) return input;
-        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(),
-                input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(),
-                input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
-                input.specifications(), List.of(), input.steamFeeds(), input.pumparounds(),
-                input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond(), input.chemistry());
+        return input.copy().sideDraws(List.of()).build();
     }
 
     /** Stage heat is never present in a cold seed; it is introduced only by continuation from an accepted state. */
     static V3ColumnInput withoutPumparounds(V3ColumnInput input) {
         if (input.pumparounds().isEmpty()) return input;
-        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(),
-                input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(),
-                input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
-                input.specifications(), input.sideDraws(), input.steamFeeds(), List.of(),
-                input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond(), input.chemistry());
+        return input.copy().pumparounds(List.of()).build();
     }
 
     /** Supplies a dry boilup surrogate only for continuation seeds; publication always returns to authored duty. */
     static V3ColumnInput withoutSteamWithSurrogateDuty(V3ColumnInput input) {
         if (input.steamFeeds().isEmpty()) return input;
-        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(),
-                input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(),
-                input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
-                withReboilerDuty(input, reboilerDutyWatts(input)
-                        + surrogateSteamDutyWatts(input)), input.sideDraws(), List.of(), input.pumparounds(),
-                input.columnDiameterMetres(), 0.0, input.chemistry());
+        return input.copy().specifications(withReboilerDuty(input, reboilerDutyWatts(input) + surrogateSteamDutyWatts(input)))
+                .steamFeeds(List.of()).refluxFreeWater(0.0).build();
     }
 
     static double surrogateSteamDutyWatts(V3ColumnInput input) {
@@ -512,11 +490,7 @@ final class V3ContinuationLadder {
         if (!Double.isFinite(topPressurePascal) || topPressurePascal <= 0.0) {
             throw new IllegalArgumentException("V3 pressure-continuation top pressure is invalid");
         }
-        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(),
-                input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(),
-                input.feedStageNumber(), topPressurePascal, input.stagePressureDropPascal(), input.specifications(),
-                input.sideDraws(), input.steamFeeds(), input.pumparounds(), input.columnDiameterMetres(),
-                input.refluxFreeWaterMolPerSecond(), input.chemistry());
+        return input.copy().topPressure(topPressurePascal).build();
     }
 
     private static List<Double> continuationPressureSteps(
@@ -573,8 +547,7 @@ final class V3ContinuationLadder {
                         + fraction * (source.vaporFlow(upper, component) - source.vaporFlow(lower, component));
             }
         }
-        temperatures[target.topology().condenserNode()] = specification(
-                target.input(), V3ColumnSpecification.CondenserOutletTemperature.class).kelvin();
+        temperatures[target.topology().condenserNode()] = target.input().overheadKelvin(temperatures[1]);
         return new V3DryMeshState(target.topology(), components, liquid, vapor, temperatures);
     }
 
@@ -613,11 +586,6 @@ final class V3ContinuationLadder {
         double position = node * (double) source.reboilerNode() / target.reboilerNode();
         if (node >= target.feedTrayNumber()) return position;
         return Math.min(position, source.feedTrayNumber() - 1.0);
-    }
-
-    private static <S extends V3ColumnSpecification> S specification(V3ColumnInput input, Class<S> type) {
-        return input.specifications().stream().filter(type::isInstance).map(type::cast).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("V3 input is missing " + type.getSimpleName()));
     }
 
     private static String pressureEvent(double pressurePascal, String phase, V3SolvePass pass) {

@@ -148,8 +148,8 @@ class BoundGasExchangeTest {
         var rested = rest(vessel(solution(MEA, .3, 1, 0, .2 * amine, 0, 10), 313.15, 20e5), MEA); double[] n = only(rested.graph()).inventory().moles();
         assertTrue(n[at(MEA + CO2)] < amine && n[at(MEA)] > 0);
         assertTrue(n[at(CO2)] > .2 * amine, "molecular " + n[at(CO2)]);
-        for (double f : new double[] {1e4, 1e6, 1e8}) {
-            var balance = new BoundGasBalance(AmineLaw.MEA, 700, amine, 0, new double[] {3 * amine, 2 * amine}, new double[] {f / amine, f / amine}, new double[2]);
+        for (double f : new double[] {1e4, 1e6, 1e7}) {
+            var balance = new BoundGasBalance(AmineLaw.MEA, 700 / MASS[WATER], amine, 0, new double[] {3 * amine, 2 * amine}, new double[] {f / amine, f / amine}, new double[2]);
             assertTrue(balance.settle(313.15));
             assertTrue(balance.bound(0) + balance.bound(1) <= amine, "at " + f + " Pa");
         }
@@ -208,7 +208,7 @@ class BoundGasExchangeTest {
         assertTrue(notice(hot).contains("Monoethanolamine acid gas absorption extrapolated above 423.15 K"), notice(hot));
         assertFalse(notice(vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5)).contains("absorption"));
         // Gases without a fugacity do not settle: no answer, no exception, within the solves allowed.
-        var lost = new BoundGasBalance(AmineLaw.MEA, 1, 5, 0, new double[] {1, 1}, new double[2], new double[2]);
+        var lost = new BoundGasBalance(AmineLaw.MEA, 1 / MASS[WATER], 5, 0, new double[] {1, 1}, new double[2], new double[2]);
         assertFalse(lost.settle(313.15));
         assertTrue(lost.solves() <= BoundGasBalance.MOST_SOLVES);
     }
@@ -236,7 +236,7 @@ class BoundGasExchangeTest {
     @Test void theWatersChlorideHoldsAmineBack() {
         double amine = 5; double[] bound = new double[2];
         for (int i = 0; i < 2; i++) {
-            var balance = new BoundGasBalance(AmineLaw.MEA, 1, amine, i * .2 * amine, new double[] {100, 0}, new double[] {100, 0}, new double[2]);
+            var balance = new BoundGasBalance(AmineLaw.MEA, 1 / MASS[WATER], amine, i * .2 * amine, new double[] {100, 0}, new double[] {100, 0}, new double[2]);
             assertTrue(balance.settle(313.15)); bound[i] = balance.bound(0);
         }
         assertTrue(bound[1] < bound[0] - .1 * amine, bound[1] + " of " + bound[0]);

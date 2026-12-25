@@ -46,10 +46,13 @@ final class V3ColumnInitializer {
         return initialize(problem, thermo, workspace, Mode.MATERIAL_CLOSED);
     }
 
-    /** Package-private selector used only by cold-start QA while preconditioners are qualified. */
+    /**
+     * The seed of {@code mode}. A column with several process feeds is seeded as one with all of them at the first feed's stage
+     * ({@link V3ProcessFeeds#asOneFeed}); the solve that follows has each at its own.
+     */
     static Seed initialize(
             V3ColumnProblem problem, V3ThermoModel thermo, V3ThermoWorkspace workspace, Mode mode) {
-        problem = Objects.requireNonNull(problem, "problem");
+        problem = V3ProcessFeeds.asOneFeed(Objects.requireNonNull(problem, "problem"));
         thermo = Objects.requireNonNull(thermo, "thermo");
         workspace = Objects.requireNonNull(workspace, "workspace");
         mode = Objects.requireNonNull(mode, "mode");
@@ -295,7 +298,7 @@ final class V3ColumnInitializer {
             for (int n = 1; n < nodes; n++) {
                 lower[n] = (n == 1 ? organicRefluxFraction(problem) : 1.0 - withdrawals[n - 1]) * l[n - 1];
                 if (n + 1 < nodes) upper[n] = v[n + 1];
-                if (n == topology.feedTrayNumber()) rhs[n] = -problem.activeComponentBasis().feedFlowMolPerSecond(c);
+                rhs[n] = 0.0 - problem.nodeFeedMolPerSecond(n, c);
             }
             double[] solution = solveTridiagonal(lower, diagonal, upper, rhs);
             for (int n = 0; n < nodes; n++) { liquid[n][c] = l[n] * solution[n]; vapor[n][c] = v[n] * solution[n]; }
@@ -974,11 +977,10 @@ final class V3ColumnInitializer {
             lower[tray] = tray == 1 ? refluxFraction : 1.0 - withdrawals[tray - 1];
             diagonal[tray] = -(1.0 + phaseRatios[tray]);
             upper[tray] = phaseRatios[tray + 1];
-            rightHandSide[tray] = tray == topology.feedTrayNumber()
-                    ? -problem.activeComponentBasis().feedFlowMolPerSecond(component) : 0.0;
+            rightHandSide[tray] = 0.0 - problem.nodeFeedMolPerSecond(tray, component);
         }
         lower[reboiler] = reboiler == 1 ? refluxFraction : 1.0 - withdrawals[reboiler - 1];
-        rightHandSide[reboiler] = reboiler == topology.feedTrayNumber() ? -problem.activeComponentBasis().feedFlowMolPerSecond(component) : 0.0;
+        rightHandSide[reboiler] = 0.0 - problem.nodeFeedMolPerSecond(reboiler, component);
         diagonal[reboiler] = -(1.0 + phaseRatios[reboiler]);
         return solveTridiagonal(lower, diagonal, upper, rightHandSide);
     }
@@ -997,12 +999,11 @@ final class V3ColumnInitializer {
             lower[row] = tray == 1 ? 0.0 : 1.0 - withdrawals[tray - 1];
             diagonal[row] = -(1.0 + phaseRatios[tray]);
             upper[row] = phaseRatios[tray + 1];
-            rightHandSide[row] = tray == topology.feedTrayNumber()
-                    ? -problem.activeComponentBasis().feedFlowMolPerSecond(component) : 0.0;
+            rightHandSide[row] = 0.0 - problem.nodeFeedMolPerSecond(tray, component);
         }
         int reboilerRow = reboiler - 1;
         lower[reboilerRow] = reboiler == 1 ? 0.0 : 1.0 - withdrawals[reboiler - 1];
-        rightHandSide[reboilerRow] = reboiler == topology.feedTrayNumber() ? -problem.activeComponentBasis().feedFlowMolPerSecond(component) : 0.0;
+        rightHandSide[reboilerRow] = 0.0 - problem.nodeFeedMolPerSecond(reboiler, component);
         diagonal[reboilerRow] = -(1.0 + phaseRatios[reboiler]);
         double[] reducedSolution = solveTridiagonal(lower, diagonal, upper, rightHandSide);
         double[] liquid = new double[reboiler + 1];

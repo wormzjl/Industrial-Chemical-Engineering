@@ -16,10 +16,8 @@ public record BoundGasPlan(List<Entry> entries, int chloride, double chlorideMol
     private static final String CHLORIDE = "acid_chloride", WATER = "Water";
     private static final List<String> GASES = List.of(CARBON_DIOXIDE, HYDROGEN_SULFIDE);
 
-    /** An amine the package may hold, by its compound id. */
-    private record Known(String id, AmineLaw.Amine law) {}
-    private static final List<Known> AMINES = List.of(new Known("Monoethanolamine", AmineLaw.MEA),
-            new Known("Diethanolamine", AmineLaw.DEA), new Known("Methyldiethanolamine", AmineLaw.MDEA));
+    /** The amines a package may hold, those {@link BoundGas#amine} knows. */
+    private static final List<String> AMINES = List.of("Monoethanolamine", "Diethanolamine", "Methyldiethanolamine");
 
     /** One amine: {@code gas[g]} and {@code bound[g]} for carbon dioxide (0) and hydrogen sulfide (1). */
     public record Entry(AmineLaw.Amine law, int amine, int[] gas, int[] bound) {
@@ -43,12 +41,12 @@ public record BoundGasPlan(List<Entry> entries, int chloride, double chlorideMol
     public static BoundGasPlan of(List<String> components, List<TagKind> tags) {
         var compounds = components.subList(0, components.size() - 1);
         var entries = new ArrayList<Entry>();
-        for (var known : AMINES) {
-            int amine = compounds.indexOf(known.id());
+        for (String id : AMINES) {
+            int amine = compounds.indexOf(id);
             if (amine < 0) continue;
             int[] gas = new int[2], bound = new int[2];
-            for (int g = 0; g < 2; g++) { gas[g] = compounds.indexOf(GASES.get(g)); bound[g] = compounds.indexOf(known.id() + GASES.get(g)); }
-            entries.add(new Entry(known.law(), amine, gas, bound));
+            for (int g = 0; g < 2; g++) { gas[g] = compounds.indexOf(GASES.get(g)); bound[g] = compounds.indexOf(id + GASES.get(g)); }
+            entries.add(new Entry(BoundGas.amine(id), amine, gas, bound));
         }
         if (entries.isEmpty()) return null;
         for (int t = 0; t < tags.size(); t++) if (tags.get(t).id().equals(CHLORIDE)) return new BoundGasPlan(entries, t, tags.get(t).molarMass());
@@ -67,8 +65,8 @@ public record BoundGasPlan(List<Entry> entries, int chloride, double chlorideMol
      * unchanged.
      */
     public static void close(Set<String> set, List<String> listed) {
-        for (var known : AMINES) for (String gas : GASES) if (set.contains(known.id() + gas)) for (String part : List.of(known.id(), gas)) if (listed.contains(part)) set.add(part);
+        for (String id : AMINES) for (String gas : GASES) if (set.contains(id + gas)) for (String part : List.of(id, gas)) if (listed.contains(part)) set.add(part);
         if (!set.contains(WATER)) return;
-        for (var known : AMINES) if (set.contains(known.id())) for (String gas : GASES) if (set.contains(gas) && listed.contains(known.id() + gas)) set.add(known.id() + gas);
+        for (String id : AMINES) if (set.contains(id)) for (String gas : GASES) if (set.contains(gas) && listed.contains(id + gas)) set.add(id + gas);
     }
 }
