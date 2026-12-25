@@ -15,20 +15,23 @@ const sum = a => { let s = 0; for (const x of a) s += x; return s; };
 // ---------------- the isotherm ----------------
 // Loading ratio correlation (extended Langmuir-Freundlich): q_i = qm_i B_i p_i^n_i / (1 + sum_j B_j p_j^n_j),
 // qm = k1 + k2 T (mol/kg), B = k3 exp(k4 / T) (atm^-n), n = k5 + k6 / T; p in atm. Langmuir is k5 = 1, k6 = 0.
+// A gas may carry a second site (k2, the same six constants): the loading is the sum of the two, each site with its own
+// competition (a dual-site Langmuir is two sites with k5 = 1, k6 = 0).
 function compile(adsorbent, comps, layer = {}) {
   const a = DATA.adsorbents[adsorbent];
   if (!a) throw new Error('no adsorbent ' + adsorbent);
-  const C = comps.length, k = Array.from({ length: 6 }, () => new Float64Array(C)), heat = new Float64Array(C), ldf = new Float64Array(C), has = new Uint8Array(C);
+  const C = comps.length, heat = new Float64Array(C), ldf = new Float64Array(C), has = new Uint8Array(C);
+  const two = comps.some(c => a.gases[c]?.k2), sites = Array.from({ length: two ? 2 : 1 }, () => Array.from({ length: 6 }, () => new Float64Array(C)));
   comps.forEach((c, i) => {
     const g = a.gases[c];
     if (!g) return;
     has[i] = 1;
-    for (let m = 0; m < 6; m++) k[m][i] = g.k[m];
+    for (let m = 0; m < 6; m++) { sites[0][m][i] = g.k[m]; if (g.k2) sites[1][m][i] = g.k2[m]; }
     heat[i] = g.heat;
     ldf[i] = g.ldf;
   });
   const epsT = a.bedVoid + (1 - a.bedVoid) * a.pelletVoid;
-  return { name: adsorbent, rhoB: layer.bulkDensity ?? a.bulkDensity, eps: a.bedVoid, epsT, cps: a.heatCapacity, dp: a.pelletDiameter, rhoP: a.pelletDensity, k, heat, ldf, has, C };
+  return { name: adsorbent, rhoB: layer.bulkDensity ?? a.bulkDensity, eps: a.bedVoid, epsT, cps: a.heatCapacity, dp: a.pelletDiameter, rhoP: a.pelletDensity, sites, heat, ldf, has, C };
 }
 
 // ---------------- a bed ----------------
@@ -113,23 +116,35 @@ class Bed {
       let S = 0, N = 0;
       for (let j = 0; j < n; j++) {
         const L = this.layerOf[j], Tj = T[j], m = this.mass[j], o = j * C, rtv = R * Tj / this.vg[j] / ATM; // atm per mol
-        let den = 1, cell = this.solid[j];
-        for (let i = 0; i < C; i++) {
-          cell += (g[o + i] + m * q[o + i]) * cp[i];
-          if (!L.has[i]) { A[i] = 0; continue; }
-          const p = g[o + i] * rtv, nn = L.k[4][i] + L.k[5][i] / Tj;
-          const a = p > 0 ? L.k[2][i] * Math.exp(L.k[3][i] / Tj) * (nn === 1 ? p : Math.pow(p, nn)) : 0;
-          A[i] = a;
-          EXPO[i] = nn;
-          den += a;
+        let cell = this.solid[j];
+        for (let i = 0; i < C; i++) cell += (g[o + i] + m * q[o + i]) * cp[i];
+        const NS = L.sites.length;
+        for (let s = 0; s < NS; s++) {
+          const k = L.sites[s], As = A[s], Es = EXPO[s];
+          let den = 1;
+          for (let i = 0; i < C; i++) {
+            if (!L.has[i] || !(k[2][i] > 0)) { As[i] = 0; continue; }
+            const p = g[o + i] * rtv, nn = k[4][i] + k[5][i] / Tj;
+            const a = p > 0 ? k[2][i] * Math.exp(k[3][i] / Tj) * (nn === 1 ? p : Math.pow(p, nn)) : 0;
+            As[i] = a;
+            Es[i] = nn;
+            den += a;
+          }
+          DEN[s] = den;
         }
         let heat = 0, total = 0;
         for (let i = 0; i < C; i++) {
           let dq = 0;
           if (L.has[i] && L.ldf[i] > 0) {
-            const qm = Math.max(0, L.k[0][i] + L.k[1][i] * Tj), qe = qm * A[i] / den, p = g[o + i] * rtv;
-            // the own slope of q* in p, mol/(kg atm); a clean cell with none of the gas has no slope to take
-            const slope = p > 0 ? qm * EXPO[i] * A[i] / p * (den - A[i]) / (den * den) : 0;
+            // the loading at equilibrium and its own slope in p, mol/(kg atm), summed over the sites; a clean cell with none
+            // of the gas has no slope to take
+            const p = g[o + i] * rtv;
+            let qe = 0, slope = 0;
+            for (let s = 0; s < NS; s++) {
+              const k = L.sites[s], qm = Math.max(0, k[0][i] + k[1][i] * Tj), a = A[s][i], den = DEN[s];
+              qe += qm * a / den;
+              if (p > 0) slope += qm * EXPO[s][i] * a / p * (den - a) / (den * den);
+            }
             const kappa = 1 - Math.exp(-L.ldf[i] * dt);
             dq = kappa * (qe - q[o + i]) / (1 + kappa * m * slope * rtv);
             const most = .95 * g[o + i] / m;
@@ -236,18 +251,22 @@ class Bed {
 }
 const CFL = .5, START_PASCAL = 1e3;
 const LIMITED = process.env.PSA_UPWIND !== '1';
-let A = new Float64Array(32), EXPO = new Float64Array(32), FACE = new Float64Array(32), IN = new Float64Array(0), OUT = new Float64Array(0), HEAT = new Float64Array(0);
+const A = [new Float64Array(32), new Float64Array(32)], EXPO = [new Float64Array(32), new Float64Array(32)], DEN = new Float64Array(2);
+let FACE = new Float64Array(32), IN = new Float64Array(0), OUT = new Float64Array(0), HEAT = new Float64Array(0);
 
 function equilibrium(L, y, P, T) {
   const C = y.length, q = new Float64Array(C);
-  let den = 1;
   const a = new Float64Array(C);
-  for (let i = 0; i < C; i++) {
-    if (!L.has[i] || !(y[i] > 0)) continue;
-    a[i] = L.k[2][i] * Math.exp(L.k[3][i] / T) * Math.pow(y[i] * P / ATM, L.k[4][i] + L.k[5][i] / T);
-    den += a[i];
+  for (const k of L.sites) {
+    let den = 1;
+    a.fill(0);
+    for (let i = 0; i < C; i++) {
+      if (!L.has[i] || !(y[i] > 0) || !(k[2][i] > 0)) continue;
+      a[i] = k[2][i] * Math.exp(k[3][i] / T) * Math.pow(y[i] * P / ATM, k[4][i] + k[5][i] / T);
+      den += a[i];
+    }
+    for (let i = 0; i < C; i++) q[i] += Math.max(0, k[0][i] + k[1][i] * T) * a[i] / den;
   }
-  for (let i = 0; i < C; i++) q[i] = Math.max(0, L.k[0][i] + L.k[1][i] * T) * a[i] / den;
   return q;
 }
 
@@ -509,7 +528,8 @@ for (const [name, c] of Object.entries(CASES)) {
     for (const v of values) {
       const set = { ...c.set }, cc = { ...c, set };
       if (key === 'cells') { const m = make(c, v); show(`   cells ${v}`, m.bed, set, m.feed, steady(m.bed, set, m.feed, { dt: c.dt ?? 1, most: c.most }), c.light); continue; }
-      if (key === 'beds') { set.beds = v[0]; set.equalizations = v[1]; } else if (key === 'flow') cc.feed = { ...c.feed, flow: v }; else set[key] = v;
+      // beds: [count, equalizations, purge gas after which equalization (optional)], at the same feed per bed on feed
+      if (key === 'beds') { set.beds = v[0]; set.equalizations = v[1]; if (v[2]) set.provideAfter = v[2]; cc.feed = { ...c.feed, flow: c.feed.flow * adsorbing(v[0]) / adsorbing(c.set.beds) }; } else if (key === 'flow') cc.feed = { ...c.feed, flow: v }; else set[key] = v;
       const m = make(cc);
       show(`   ${key} ${Array.isArray(v) ? v.join('/') : v}`, m.bed, set, m.feed, steady(m.bed, set, m.feed, { dt: c.dt ?? 1, most: c.most }), c.light);
     }

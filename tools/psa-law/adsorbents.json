@@ -54,7 +54,7 @@
  },
  "adsorbents": {
   "activated_carbon": {
-   "mark": "READ: Ko and Lee 2023, Trans. Korean Hydrogen New Energy Soc. 34(1), Table 1 (credited to Xiao et al. 2016); the solid from Yang et al. 2008, Korean Chem. Eng. Res. 46(2), Tables 1 and 2 (Calgon PCB, 6 to 16 mesh)",
+   "mark": "READ: Yang et al. 2008, Korean Chem. Eng. Res. 46(2), Table 5 (dual-site Langmuir fitted to its own isotherms on Calgon PCB carbon, 6 to 16 mesh, measured at 293.15 K to 20 atm, Fig. 4): site 1 in k, site 2 in k2, qm mol/kg (the table prints mol/g), B = k exp(K/T) per atm. Solid from its Tables 1 and 2. Heats and rate constants READ: Ko and Lee 2023, Table 1 (the same group's values for this grade)",
    "bulkDensity": 482,
    "pelletDensity": 850,
    "bedVoid": 0.433,
@@ -62,59 +62,91 @@
    "pelletDiameter": 0.0023,
    "heatCapacity": 1046,
    "notes": {
-    "Hydrogen": "k1 is printed 163943 in the reprint, a misprint; 16.943 is RECALLED from the original table",
+    "Hydrogen": "the reprinted Langmuir set's k1 misprint no longer matters: these are the measured unit's own constants",
     "pelletVoid": "READ-A: Jeong et al. 2005, Korean Chem. Eng. Res. 43(3)",
-    "Nitrogen": "TEXT: Ramani et al. 2023, Materiaux et Techniques 111, 205, Table 1 (another carbon): 3.44 mol/kg, 0.00070 1/bar, 12.73 kJ/mol; ldf TEXT: Yang et al. 2025, Applied Sciences 15, 5505, Table 1",
-    "Ethylene": "DERIVED from READ-A: Jeong et al. 2005, Table 2, Langmuir at 293.15, 303.15 and 313.15 K (qm 6.4167, 6.1738, 5.9669 mmol/g; B 1.3588, 1.1225, 0.8530 1/atm); heat from B's slope; ldf taken as methane's"
+    "Nitrogen": "ANOTHER CARBON, one site only: TEXT: Ramani et al. 2023, Materiaux et Techniques 111, 205, Table 1 (another carbon): 3.44 mol/kg, 0.00070 1/bar, 12.73 kJ/mol; ldf TEXT: Yang et al. 2025, Applied Sciences 15, 5505, Table 1",
+    "Ethylene": "ANOTHER SOURCE, one site only: DERIVED from READ-A: Jeong et al. 2005, Table 2, Langmuir at 293.15, 303.15 and 313.15 K (qm 6.4167, 6.1738, 5.9669 mmol/g; B 1.3588, 1.1225, 0.8530 1/atm); heat from B's slope; ldf taken as methane's"
    },
    "gases": {
     "Hydrogen": {
      "k": [
-      16.943,
-      -0.021,
-      6.248000000000001e-05,
-      1229,
+      19.1,
+      0,
+      1.9e-05,
+      1170.0,
       1,
       0
      ],
      "heat": 12049.9,
-     "ldf": 0.7
+     "ldf": 0.7,
+     "k2": [
+      0.873,
+      0,
+      4.98e-06,
+      1901.46,
+      1,
+      0
+     ]
     },
     "CarbonMonoxide": {
      "k": [
-      33.85,
-      -0.09072,
-      0.0002311,
-      1751,
+      4.23,
+      0,
+      1.43e-05,
+      2407.68,
       1,
       0
      ],
      "heat": 17991.2,
-     "ldf": 0.15
+     "ldf": 0.15,
+     "k2": [
+      0.74,
+      0,
+      0.00229,
+      1760.96,
+      1,
+      0
+     ]
     },
     "Methane": {
      "k": [
-      23.86,
-      -0.05621,
-      0.003478,
-      1159,
+      5.76,
+      0,
+      7.44e-05,
+      2157.02,
       1,
       0
      ],
      "heat": 17949.4,
-     "ldf": 0.195
+     "ldf": 0.195,
+     "k2": [
+      0.709,
+      0,
+      0.0273,
+      1467.7,
+      1,
+      0
+     ]
     },
     "CarbonDioxide": {
      "k": [
-      28.7973,
-      -0.07,
-      0.01,
-      1030,
+      7.64,
+      0,
+      0.000128,
+      2228.63,
       1,
       0
      ],
      "heat": 21924.2,
-     "ldf": 0.0355
+     "ldf": 0.0355,
+     "k2": [
+      1.62,
+      0,
+      0.0253,
+      1724.6,
+      1,
+      0
+     ]
     },
     "Nitrogen": {
      "k": [
@@ -143,7 +175,7 @@
    }
   },
   "zeolite_5a": {
-   "mark": "READ: Ko and Lee 2023, Table 1; the solid from Yang et al. 2008, Tables 1 and 2 (W R Grace MS 521 spheres, 4 to 8 mesh)",
+   "mark": "READ: Yang et al. 2008, Table 5 (dual-site Langmuir on W R Grace MS 521 zeolite 5A, measured at 293.15 K to 20 atm, Fig. 5). Solid from its Tables 1 and 2. Heats and rate constants READ: Ko and Lee 2023, Table 1",
    "bulkDensity": 744,
    "pelletDensity": 1160,
    "bedVoid": 0.357,
@@ -152,16 +184,17 @@
    "heatCapacity": 879,
    "notes": {
     "pelletVoid": "TEXT: Arora and Hasan 2021, Sci. Rep., Table 2",
-    "Nitrogen": "DERIVED from TEXT: Arora and Hasan 2021, Table 2 (two sites of 1.5 mol/kg, 26140.8 and 23284.3 J/mol on 1e-10 1/Pa) as one site of 3 mol/kg with the same Henry constant at 298.15 K and their 22886 J/mol; ldf TEXT: Luberti et al. 2014, Adsorption 20, 511, Table 2",
-    "Oxygen": "DERIVED the same way (22312.1 J/mol on both sites, heat 13221 J/mol); ldf as nitrogen's"
+    "Nitrogen": "ANOTHER ZEOLITE 5A, one site only: DERIVED from TEXT: Arora and Hasan 2021, Table 2 (two sites of 1.5 mol/kg, 26140.8 and 23284.3 J/mol on 1e-10 1/Pa) as one site of 3 mol/kg with the same Henry constant at 298.15 K and their 22886 J/mol; ldf TEXT: Luberti et al. 2014, Adsorption 20, 511, Table 2",
+    "Oxygen": "DERIVED the same way (22312.1 J/mol on both sites, heat 13221 J/mol); ldf as nitrogen's",
+    "Hydrogen": "DERIVED: the table's second site for hydrogen (3.61e-6 mol/g, 1.96e-16 per atm, 20848.3 K) is left out: it holds 0.004 mol/kg and its constant would shut every other gas out of that site"
    },
    "gases": {
     "Hydrogen": {
      "k": [
-      4.314,
-      -0.0106,
-      0.002515,
-      458,
+      0.64,
+      0,
+      0.000114,
+      1665.08,
       1,
       0
      ],
@@ -170,39 +203,63 @@
     },
     "CarbonMonoxide": {
      "k": [
-      11.8454,
-      -0.0313,
-      0.020200000000000003,
-      763,
+      2.31,
+      0,
+      0.000117,
+      2652.03,
       1,
       0
      ],
      "heat": 20920.0,
-     "ldf": 0.063
+     "ldf": 0.063,
+     "k2": [
+      2.54,
+      0,
+      4.29e-08,
+      3755.31,
+      1,
+      0
+     ]
     },
     "Methane": {
      "k": [
-      5.833,
-      -0.01192,
-      0.00060504,
-      1731,
+      2.2,
+      0,
+      0.000208,
+      2298.51,
       1,
       0
      ],
      "heat": 22175.2,
-     "ldf": 0.147
+     "ldf": 0.147,
+     "k2": [
+      0.731,
+      0,
+      1.98e-12,
+      7282.8,
+      1,
+      0
+     ]
     },
     "CarbonDioxide": {
      "k": [
-      10.03,
-      -0.018580000000000003,
-      1.5781,
-      207,
+      3.56,
+      0,
+      0.00301,
+      2923.79,
       1,
       0
      ],
      "heat": 39036.7,
-     "ldf": 0.0135
+     "ldf": 0.0135,
+     "k2": [
+      0.823,
+      0,
+      5.78e-09,
+      5478.58,
+      1,
+      0
+     ]
     },
     "Nitrogen": {
      "k": [
@@ -317,6 +374,183 @@
      ],
      "heat": 11870,
      "ldf": 0.004
+    }
+   }
+  },
+  "activated_carbon_langmuir": {
+   "mark": "KEPT FOR COMPARISON, not the adsorbent's own data. READ: Ko and Lee 2023, Trans. Korean Hydrogen New Energy Soc. 34(1), Table 1 (credited to Xiao et al. 2016); the solid from Yang et al. 2008, Korean Chem. Eng. Res. 46(2), Tables 1 and 2 (Calgon PCB, 6 to 16 mesh). These four-constant Langmuir values differ from the isotherms Yang et al. 2008 measured on the same grade (at 293.15 K and 10 atm on the carbon: hydrogen 0.43 against 0.22 mol/kg, carbon monoxide 3.45 against 2.13, methane 4.76 against 3.79, carbon dioxide 6.38 against 7.10)",
+   "bulkDensity": 482,
+   "pelletDensity": 850,
+   "bedVoid": 0.433,
+   "pelletVoid": 0.61,
+   "pelletDiameter": 0.0023,
+   "heatCapacity": 1046,
+   "notes": {
+    "Hydrogen": "k1 is printed 163943 in the reprint, a misprint; 16.943 is RECALLED from the original table",
+    "pelletVoid": "READ-A: Jeong et al. 2005, Korean Chem. Eng. Res. 43(3)",
+    "Nitrogen": "TEXT: Ramani et al. 2023, Materiaux et Techniques 111, 205, Table 1 (another carbon): 3.44 mol/kg, 0.00070 1/bar, 12.73 kJ/mol; ldf TEXT: Yang et al. 2025, Applied Sciences 15, 5505, Table 1",
+    "Ethylene": "DERIVED from READ-A: Jeong et al. 2005, Table 2, Langmuir at 293.15, 303.15 and 313.15 K (qm 6.4167, 6.1738, 5.9669 mmol/g; B 1.3588, 1.1225, 0.8530 1/atm); heat from B's slope; ldf taken as methane's"
+   },
+   "gases": {
+    "Hydrogen": {
+     "k": [
+      16.943,
+      -0.021,
+      6.248000000000001e-05,
+      1229,
+      1,
+      0
+     ],
+     "heat": 12049.9,
+     "ldf": 0.7
+    },
+    "CarbonMonoxide": {
+     "k": [
+      33.85,
+      -0.09072,
+      0.0002311,
+      1751,
+      1,
+      0
+     ],
+     "heat": 17991.2,
+     "ldf": 0.15
+    },
+    "Methane": {
+     "k": [
+      23.86,
+      -0.05621,
+      0.003478,
+      1159,
+      1,
+      0
+     ],
+     "heat": 17949.4,
+     "ldf": 0.195
+    },
+    "CarbonDioxide": {
+     "k": [
+      28.7973,
+      -0.07,
+      0.01,
+      1030,
+      1,
+      0
+     ],
+     "heat": 21924.2,
+     "ldf": 0.0355
+    },
+    "Nitrogen": {
+     "k": [
+      3.44,
+      0,
+      0.000709275,
+      1531.0670797221208,
+      1,
+      0
+     ],
+     "heat": 12730,
+     "ldf": 0.22
+    },
+    "Ethylene": {
+     "k": [
+      13.0096435,
+      -0.02249,
+      0.0009273482116896967,
+      2137,
+      1,
+      0
+     ],
+     "heat": 17768,
+     "ldf": 0.195
+    }
+   }
+  },
+  "zeolite_5a_langmuir": {
+   "mark": "KEPT FOR COMPARISON, not the adsorbent's own data. READ: Ko and Lee 2023, Table 1; the solid from Yang et al. 2008, Tables 1 and 2 (W R Grace MS 521 spheres, 4 to 8 mesh). These four-constant Langmuir values differ from the isotherms Yang et al. 2008 measured on the same grade (at 293.15 K and 10 atm on the carbon: hydrogen 0.43 against 0.22 mol/kg, carbon monoxide 3.45 against 2.13, methane 4.76 against 3.79, carbon dioxide 6.38 against 7.10)",
+   "bulkDensity": 744,
+   "pelletDensity": 1160,
+   "bedVoid": 0.357,
+   "pelletVoid": 0.65,
+   "pelletDiameter": 0.00314,
+   "heatCapacity": 879,
+   "notes": {
+    "pelletVoid": "TEXT: Arora and Hasan 2021, Sci. Rep., Table 2",
+    "Nitrogen": "DERIVED from TEXT: Arora and Hasan 2021, Table 2 (two sites of 1.5 mol/kg, 26140.8 and 23284.3 J/mol on 1e-10 1/Pa) as one site of 3 mol/kg with the same Henry constant at 298.15 K and their 22886 J/mol; ldf TEXT: Luberti et al. 2014, Adsorption 20, 511, Table 2",
+    "Oxygen": "DERIVED the same way (22312.1 J/mol on both sites, heat 13221 J/mol); ldf as nitrogen's"
+   },
+   "gases": {
+    "Hydrogen": {
+     "k": [
+      4.314,
+      -0.0106,
+      0.002515,
+      458,
+      1,
+      0
+     ],
+     "heat": 11715.2,
+     "ldf": 0.7
+    },
+    "CarbonMonoxide": {
+     "k": [
+      11.8454,
+      -0.0313,
+      0.020200000000000003,
+      763,
+      1,
+      0
+     ],
+     "heat": 20920.0,
+     "ldf": 0.063
+    },
+    "Methane": {
+     "k": [
+      5.833,
+      -0.01192,
+      0.00060504,
+      1731,
+      1,
+      0
+     ],
+     "heat": 22175.2,
+     "ldf": 0.147
+    },
+    "CarbonDioxide": {
+     "k": [
+      10.03,
+      -0.018580000000000003,
+      1.5781,
+      207,
+      1,
+      0
+     ],
+     "heat": 39036.7,
+     "ldf": 0.0135
+    },
+    "Nitrogen": {
+     "k": [
+      3.0,
+      0,
+      2.4776780647996103e-05,
+      2752.610848288981,
+      1,
+      0
+     ],
+     "heat": 22886.48,
+     "ldf": 0.17
+    },
+    "Oxygen": {
+     "k": [
+      3.0,
+      0,
+      0.00039658048559972065,
+      1590.1737258854075,
+      1,
+      0
+     ],
+     "heat": 13221.44,
+     "ldf": 0.17
     }
    }
   }
@@ -741,60 +975,52 @@
    }
   },
   "h2_recycle": {
-   "title": "recycle hydrogen after the amine absorber at loop pressure (U-400's size: 1.8 m), light ends assumed",
-   "measured": "none",
+   "title": "the whole recycle gas at loop pressure (not a real arrangement): the same real gas at 144 bar on U-400's beds (1.8 m by 3.6 m of activated carbon)",
+   "measured": "none: US 6,740,226's prior art lets the gas down from 2450 to 350 psig before a swing unit",
    "light": "Hydrogen",
    "diameter": 1.8,
    "layers": [
     {
      "adsorbent": "activated_carbon",
-     "height": 2.6
-    },
-    {
-     "adsorbent": "zeolite_5a",
-     "height": 1.0
+     "height": 3.6
     }
    ],
    "feed": {
     "flow": 982,
     "kelvin": 318.2,
     "shares": {
-     "Hydrogen": 0.985,
-     "Methane": 0.01,
-     "Nitrogen": 0.005
+     "Hydrogen": 0.85,
+     "Methane": 0.13,
+     "Nitrogen": 0.02
     }
    },
    "set": {
     "beds": 4,
     "equalizations": 2,
-    "adsorption": 120,
+    "adsorption": 60,
     "purge": 1.2,
     "high": 14400000.0,
     "low": 300000.0
    },
    "sweeps": {
-    "flow": [
-     300
+    "adsorption": [
+     30,
+     120
     ],
-    "high": [
-     4600000.0,
-     2500000.0
+    "low": [
+     2000000.0
     ]
    }
   },
   "h2_purge": {
-   "title": "a hydrotreater's purge gas let down to 25 bar (no hydrogen sulfide): hydrogen with methane and nitrogen, four beds of 1.6 m",
-   "measured": "none",
+   "title": "a purge of a real recycle gas after the amine wash, let down to 25 bar: hydrogen 85 %, C1 to C4 counted as methane 13 %, nitrogen 2 %; four beds of 1.6 m of activated carbon",
+   "measured": "US 6,740,226 (READ by an agent): flash gas 78 to 82 % hydrogen, 80 to 84 % after the amine wash; US 11,091,704: units at 300 to 400 psig recover 85 to 90 % at 99.9 %",
    "light": "Hydrogen",
    "diameter": 1.6,
    "layers": [
     {
      "adsorbent": "activated_carbon",
-     "height": 2.2
-    },
-    {
-     "adsorbent": "zeolite_5a",
-     "height": 1.0
+     "height": 3.2
     }
    ],
    "feed": {
@@ -816,13 +1042,18 @@
    },
    "sweeps": {
     "adsorption": [
-     120,
-     180,
-     360
+     360,
+     480
     ],
-    "flow": [
-     20,
-     80
+    "beds": [
+     [
+      6,
+      3
+     ],
+     [
+      10,
+      4
+     ]
     ]
    }
   },
@@ -1067,6 +1298,21 @@
     "adsorption": [
      120,
      180
+    ],
+    "beds": [
+     [
+      6,
+      3
+     ],
+     [
+      10,
+      4
+     ],
+     [
+      10,
+      4,
+      4
+     ]
     ]
    }
   }

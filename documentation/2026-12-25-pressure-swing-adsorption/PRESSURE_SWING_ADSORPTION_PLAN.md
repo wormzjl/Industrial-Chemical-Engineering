@@ -18,8 +18,8 @@ Expected, from measured units and the model of section 5:
 
 | Service | Adsorbent | Pressures | Light product | Recovery |
 |---|---|---|---|---|
-| Hydrogen from reformer gas (75 % H2, CO2, CH4, CO, N2), 4 beds | activated carbon | 22 → 1.5 bar | 99.9 to 99.98 % | 66 to 74 % (10 to 12 beds: 86 to 90 %) |
-| Hydrogen from a hydrotreater purge (85 % H2, CH4, N2), 4 beds | the same | 25 → 1.5 bar | 99.99 % and better | 69 to 76 % |
+| Hydrogen from reformer gas (75 % H2, CO2, CH4, CO, N2), 4 beds | activated carbon | 22 → 1.5 bar | 99.99 to 99.999 % | 76 to 81 % (10 beds: 84 % at 99.93 %) |
+| Hydrogen from a recycle gas purge (85 % H2, C1 to C4, N2), 4 beds | the same | 25 → 1.5 bar | 99.96 to 99.9997 % | 79 to 86 % (10 beds: 85 % at 99.99 %) |
 | Oxygen from air, 2 beds | zeolite 13X | 6 → 1 bar | 92 % (argon stays with the oxygen: at most 95.7 %) | 42 % |
 | Oxygen, vacuum swing, 2 beds | zeolite 13X | 1.5 → 0.3 bar | 95 % | 20 % |
 | Nitrogen from air, 2 beds | carbon molecular sieve (by rate, not by equilibrium) | 8 → 1 bar | 5 to 3700 ppm oxygen | 47 to 58 % |
@@ -27,8 +27,8 @@ Expected, from measured units and the model of section 5:
 Three facts shape the design:
 
 1. **Purity is bought with recovery.** A shorter step or more purge gives a purer product and less of it. This is the player's main trade, so the step and the purge are the player's parameters.
-2. **The tail pressure matters most.** At 22 bar feed the same cycle gives 99.96 % with the tail at 1.2 bar, 99.25 % at 3 bar and 92.6 % at 5 bar.
-3. **A unit on the whole recycle gas at loop pressure does not work.** Section 5.3: at 144 bar a 98.5 % feed gives 99.3 % at 86 % recovery, so 14 % of the loop's hydrogen is lost each pass. Real plants purify the make-up hydrogen and a let-down purge at about 20 to 25 bar. The test world's purifier position changes (section 11).
+2. **The tail pressure matters most.** At 22 bar feed the same cycle gives 99.999 % with the tail at 1.2 bar, 99.70 % at 3 bar and 93.1 % at 5 bar.
+3. **A real recycle gas is 80 to 84 % hydrogen, and a swing unit works on it only after a let-down.** Read in US 6,740,226 (an agent, on the page): the high-pressure separator's flash gas is 78 to 82 % hydrogen, 80 to 84 % after the amine wash, the rest C1 to C5; up to 2 % of it is purged, at about 80 % hydrogen; make-up comes at 96 to 99.99 %; the loop is at about 170 bar. A swing unit on that gas takes it let down from 2450 to 350 psig (25 bar), and the recycle purity then reaches 99 %. Units at 300 to 400 psig recover 85 to 90 % at 99.9 % (US 11,091,704). Section 5.3 has the model's numbers. The first draft of this plan took the test world's own loop gas (98.5 % hydrogen) as the feed; that gas is so pure only because the mod's hydroprocessing laws make no C1 to C3 (section 11).
 
 ## 3. The model
 
@@ -36,7 +36,7 @@ One bed is simulated; the others are the same bed shifted in time (section 4). T
 
 **State of a bed** (`Bed`): 20 cells from the feed end to the product end; one pressure `P`; per cell the gas `g[i]` (mol by compound), the loading `q[i]` (mol per kg of adsorbent) and one temperature `T` for gas and solid. A cell's gas volume is `epsT · A · dz`, `epsT = bedVoid + (1 − bedVoid) · pelletVoid`; its adsorbent mass is `bulkDensity · A · dz`. Layers of different adsorbent are cells with different constants: the law keeps them for the comparison with the measured, layered unit of section 5.1; a unit in the world holds one adsorbent (section 8).
 
-**Equilibrium** (loading ratio correlation, the form of the hydrogen papers): `q*_i = qm_i · B_i p_i^n_i / (1 + Σ B_j p_j^n_j)`, `qm = k1 + k2 T` (mol/kg), `B = k3 exp(k4 / T)` (per atm^n), `n = k5 + k6 / T`. Langmuir is `k5 = 1, k6 = 0`; a Sips record is written in the same six constants. `p_i` is the cell's partial pressure, ideal gas.
+**Equilibrium** (loading ratio correlation, the form of the hydrogen papers): `q*_i = qm_i · B_i p_i^n_i / (1 + Σ B_j p_j^n_j)`, `qm = k1 + k2 T` (mol/kg), `B = k3 exp(k4 / T)` (per atm^n), `n = k5 + k6 / T`. Langmuir is `k5 = 1, k6 = 0`; a Sips record is written in the same six constants. A gas may have a second site with its own six constants; the loading is the sum of the two, each site with its own competition (a dual-site Langmuir, the form of the measured carbon's data, section 13a). `p_i` is the cell's partial pressure, ideal gas.
 
 **Rate** (linear driving force): `dq_i/dt = ldf_i (q*_i − q_i)`. Over a step `dt`: `kappa = 1 − exp(−ldf dt)`, `dq = kappa (q* − q) / (1 + kappa · m · slope · R T / V)`, with `slope` the compound's own `∂q*/∂p`: each compound is implicit in its own partial pressure, so a fast gas on a nearly empty cell cannot overshoot. A carbon molecular sieve separates by `ldf` alone (oxygen 0.90, nitrogen 0.0040 1/s).
 
@@ -78,43 +78,67 @@ One bed is simulated; the others are the same bed shifted in time (section 4). T
 
 Yang, Park, Jang, Choi, Kim and Choi 2008 (Korean Chem. Eng. Res. 46, 414): four beds of 80 cm by 2.7 cm, activated carbon 55 cm under zeolite 5A 25 cm, feed H2 72.2 / CO2 21.6 / CH4 4.06 / CO 2.03 %, their own cycle chart and seven runs.
 
-| Run | Pressure, cycle, purge fall | Recovery measured | Model, complete equalization | Model, equalization 30 % short | Model purity |
+| Run | Pressure, cycle, purge fall | Recovery measured | Model, complete equalization | Model, equalization 30 % short | Purity, 30 % short |
 |---|---|---|---|---|---|
-| 1 | 8 atm, 160 s, 2 atm | 60 % | 62.6 | 51.6 | 99.984 % |
-| 2 | 8 atm, 200 s, 2 atm | 64.5 | 72.1 | 63.2 | 99.933 |
-| 3 | 8 atm, 240 s, 2 atm | 73 | 78.2 | 70.8 | 99.773 |
-| 4 | 8 atm, 200 s, 1.2 atm | 67.5 | 75.2 | 65.7 | 99.810 |
-| 5 | 8 atm, 200 s, 2.8 atm | 61.5 | 69.1 | 60.8 | 99.940 |
-| 6 | 7 atm, 200 s, 2 atm | 68.5 | 71.0 | 62.5 | 99.913 |
-| 7 | 9 atm, 200 s, 2 atm | 60 | 73.0 | 63.9 | 99.939 |
+| 1 | 8 atm, 160 s, 2 atm | 60 % | 67.3 | 57.5 | 99.999 % |
+| 2 | 8 atm, 200 s, 2 atm | 64.5 | 75.4 | 67.4 | 99.992 |
+| 3 | 8 atm, 240 s, 2 atm | 73 | 81.5 | 74.1 | 99.922 |
+| 4 | 8 atm, 200 s, 1.2 atm | 67.5 | 79.1 | 69.9 | 99.928 |
+| 5 | 8 atm, 200 s, 2.8 atm | 61.5 | 72.7 | 65.3 | 99.997 |
+| 6 | 7 atm, 200 s, 2 atm | 68.5 | 74.5 | 66.9 | 99.991 |
+| 7 | 9 atm, 200 s, 2 atm | 60 | 76.2 | 68.0 | 99.992 |
 
-Measured purity: 99.97 to 99.99 %. The trends in cycle time and purge are right. With complete equalization the model reads 3 to 8 points high in recovery (13 at 9 atm, where the paper's trend with pressure is not reproduced); the paper's pressure trace shows its equalizations stop short, and with them 30 % short the model falls on the measured values. A breakthrough estimate with the read constants (734 s for CO2) agrees with the paper's 690 s.
+Measured purity: 99.97 to 99.99 %. These runs use the unit's own measured isotherms (its Table 5; section 13a). The paper's pressure trace shows its equalizations stop short; with them 30 % short the model is within 4 points of the measured recovery (8 at 9 atm, where the paper's fall with pressure is not reproduced) and at the measured purity. With complete equalization it reads 7 to 12 points high (16 at 9 atm). The trends in cycle time and purge are right.
 
 ### 5.2 Plant size, hydrogen from reformer gas
 
-Four beds of 2.6 m, carbon 3.6 m under 5A 1.6 m, 226 mol/s at 310 K (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %), 22 → 1.5 bar, 2 equalizations, purge ratio 1.2:
+Four beds of 2.6 m, carbon 3.6 m under 5A 1.6 m, 226 mol/s at 310 K (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %), 22 → 1.5 bar, 2 equalizations, purge ratio 1.2 (`h2_reformer`):
 
 | Change | Hydrogen | Recovery |
 |---|---|---|
-| adsorption 90 s | 99.996 % | 56.0 % |
-| 120 s | 99.982 | 68.8 |
-| **150 s (base)** | **99.921** | **76.2** |
-| 180 s | 99.755 | 81.0 |
-| 210 s | 99.477 | 84.3 |
-| purge ratio 0.6 / 0.9 / 1.6 | 99.62 / 99.84 / 99.96 | 78.4 / 77.3 / 74.9 |
-| tail 1.2 / 3 / 5 bar | 99.956 / 99.25 / 92.55 | 76.4 / 75.4 / 76.1 |
-| 1 equalization / none | 99.987 / 100 | 66.2 / 25.5 |
-| 2 beds, 3 beds (1 equalization) | 99.964 / 99.966 | 62.8 / 66.2 |
-| 10 / 40 cells | 99.869 / 99.928 | 76.0 / 76.4 |
+| adsorption 90 s | 100.0000 % | 58.1 % |
+| 120 s | 99.9997 | 69.6 |
+| **150 s (base)** | **99.998** | **76.4** |
+| 180 s | 99.979 | 80.8 |
+| 210 s | 99.916 | 83.8 |
+| purge ratio 0.6 / 0.9 / 1.6 | 99.89 / 99.987 / 99.9995 | 78.5 / 77.4 / 75.1 |
+| tail 1.2 / 3 / 5 bar | 99.9992 / 99.70 / 93.10 | 76.6 / 75.2 / 77.0 |
+| 1 equalization / none | 99.9998 / 100 | 67.3 / 28.8 |
+| 2 beds, 3 beds (1 equalization) | 99.9992 / 99.9988 | 63.2 / 67.3 |
 
-The key impurity is carbon monoxide. Gas speed 0.05 m/s against a lifting speed of 0.39 m/s.
+Four-bed plants in the literature: Wagner's cycle 99.99 % at 74.4 to 76.5 %, Batta's 99.999 % at 79.7 % (as Yang et al. 2008 quote them). Gas speed 0.05 m/s against a lifting speed of 0.39 m/s. From a new bed: no product in the first cycle, full product from the third.
 
-**One adsorbent in place of the two layers** (same beds, 5.2 m): activated carbon alone gives 99.916 % at 74.4 % (`h2_carbon`; 99.982 % at 66.3 % on a 120 s step, 99.72 % at 79.6 % on 180 s), against the layered bed's 99.921 % at 76.2 %: about 2 points of recovery. Zeolite 5A alone gives 99.71 % at 79.1 % with 1900 ppm methane, and fails on a short cycle (93.7 % on a 60 s step: it gives its carbon dioxide back too slowly). On the purge gas of 5.3 carbon alone gives 99.996 % at 75.8 %. From a new bed: no product in the first cycle, full product from the third.
+**One adsorbent in place of the two layers** (same beds, 5.2 m): activated carbon alone gives 99.9986 % at 76.1 % (`h2_carbon`; 99.9999 % at 69.3 % on a 120 s step, 99.99 % at 80.6 % on 180 s), against the layered bed's 99.998 % at 76.4 %: no loss worth naming on this gas.
 
-### 5.3 Loop pressure, and a let-down purge
+### 5.3 A real recycle gas: the let-down purge, and loop pressure
 
-- Whole recycle gas after the absorber (H2 98.5, CH4 1, N2 0.5), U-400's beds (1.8 m), 982 mol/s at 144 bar, tail 3 bar, 120 s step: **99.34 % at 86.0 % recovery**; at 300 mol/s 99.9986 % at 55.5 %. At 46 bar: 99.10 % at 93.5 %.
-- A purge let down to 25 bar (H2 85, CH4 13, N2 2), four beds of 1.6 m, 40 mol/s: **99.998 % at 77.4 %** (240 s step); 99.89 % at 85.6 % (360 s).
+The gas: hydrogen 85 %, C1 to C4 counted as methane 13 % (no records yet for ethane and heavier), nitrogen 2 %; activated carbon alone.
+
+| Purge let down to 25 bar, tail 1.5 bar (`h2_purge`), 1.6 m beds, 40 mol/s a bed on feed | Hydrogen | Recovery |
+|---|---|---|
+| 4 beds, 2 equalizations, 240 s step | 99.9997 % | 78.5 % |
+| 4 beds, 360 s / 480 s | 99.96 / 98.88 | 86.2 / 89.9 |
+| 6 beds, 3 equalizations, 240 s | 99.994 | 82.6 |
+| 10 beds, 4 equalizations, 240 s | 99.986 | 85.2 |
+
+Plants at this pressure report 85 to 90 % at 99.9 %.
+
+The whole recycle gas at 144 bar on U-400's beds, 982 mol/s, tail 3 bar (`h2_recycle`): 99.99 % at 49 % (30 s step), 97.9 % at 79 % (60 s), 91.4 % at 90 % (120 s); with the tail at 20 bar 90.6 % at 75 %. No setting gives both: at loop pressure the gas in the bed's voids is as much as a step's feed. This agrees with the patent's prior art, which lets the gas down to 25 bar first.
+
+### 5.3a Recovery against the bed count
+
+Reformer gas on activated carbon, the same feed per bed on feed, 150 s step (`h2_carbon`):
+
+| Beds, equalizations | Hydrogen | Recovery |
+|---|---|---|
+| 4, 2 | 99.9986 % (99.99 % on 180 s) | 76.1 % (80.6 %) |
+| 6, 3 | 99.966 | 80.7 |
+| 10, 4 | 99.931 | 83.5 |
+| 10, 4, purge gas taken after the last equalization | 99.02 | 90.4 |
+
+Each added equalization buys 3 to 5 points. Ten beds reach 83.5 % at 99.93 %, where plants with 10 to 12 beds report 85 to 90 % at 99.9 %: 2 to 6 points under them, on one carbon and step times not tuned for ten beds.
+
+**The first run of this table was wrong, and the owner's doubt found it.** It used the reprinted Langmuir constants and stayed near 75 % at 99.9 % for any bed count. The grid was not the cause (20, 40 and 80 cells agreed within 0.04 point of purity); the adsorbent's data were (section 13a).
 
 ### 5.4 Air
 
@@ -148,7 +172,7 @@ tail_i    = max(0, H_i + f_i − product_i − target_i)
 H_i      += f_i − product_i − tail_i
 ```
 
-Every compound is conserved by construction. Checked on 20 s cycles over 7.7 Mmol fed: the balance closes to 1e-7 mol; a unit built empty gives no product in its first bed cycle (155 s of play), 28.8 kmol in the second and 80 kmol from the third (5 minutes of play); it comes up by itself.
+Every compound is conserved by construction. Checked on 20 s cycles over 7.7 Mmol fed: the balance closes to 1e-7 mol; a unit built empty gives no product in its first bed cycle (155 s of play), 37.6 kmol in the second and 80 kmol from the third (5 minutes of play); it comes up by itself.
 
 **Energy**: the product leaves at the package's enthalpy at the model's product temperature and the product pressure; the holdup's energy target is its gas's enthalpy at the bed's mean temperature; the tail takes the rest, its temperature solved on the worker as today. At a steady state the unit is isenthalpic overall (product a few kelvin warm, tail cold).
 
@@ -170,7 +194,7 @@ Real units are run by a sequencer that switches the valves on a timer and stretc
 
 - **Charged before use** (owner, 2026-12-25): a set with no adsorbent does not run. Its beds stay shut, it takes no feed, and it shows NO ADSORBENT.
 - **Hold**: with no feed in an engine cycle the sequencer stops its clock and the beds stay shut (checked: holdup unchanged over 90 cycles). A one-bed set holds with the alarm ONE BED (capability limit; the constructor offers 2 to 4 beds).
-- **Why the feed volume mode**: at half feed the timer keeps 23 to 29 kmol of 67.8 fed a cycle (the purge and the fill take the rest); the feed volume mode stretches the cycle from 584 to 1168 s and keeps 74.4 of 131.1 kmol at 99.988 %.
+- **Why the feed volume mode**: at half feed the timer keeps 25 to 30 kmol of 67.8 fed a cycle (the purge and the fill take the rest); the feed volume mode stretches the cycle from 584 to 1168 s and keeps 74.7 of 131.1 kmol.
 - **A purity loop is the player's**: a composition sensor on the product line (`Sensor.Kind.COMPOSITION`), a controller or program block, and the handle "Adsorption time" or "Feed per step". This needs a data socket on the set (`EquipmentServices.serviced` true for `ADSORBER`).
 - **Handles** (`ControlOutput.Kind`, appended): `ADSORBER_PRODUCT_PRESSURE`, `ADSORBER_TAIL_PRESSURE` (PRESSURE), `ADSORBER_STEP_TIME`, `ADSORBER_STEP_FEED`, `ADSORBER_PURGE` (NUMBER), `ADSORBER_RUN` (STATE: off holds the sequencer). **Built-in readings** (`BuiltInInputs`): cycle time (NUMBER, s), product share of the feed (FRACTION), highest bed temperature (TEMPERATURE), gas speed over lifting speed (FRACTION).
 - **Alarms** (`EquipmentAlarm`): NO ADSORBENT (the set is shut and takes no feed until it is charged), NO NET PRODUCT, BED LIFTING (gas speed over the lifting speed; the take is capped at it), TAIL BLOCKED, ONE BED, NOT HELD (a feed compound above 0.1 % with no record: it leaves with the tail).
@@ -182,12 +206,12 @@ Player edits are queued engine events and take effect at the next bed cycle; the
 
 - **Shape**: `AdsorberDesign` as it is (diameter 1 to 4.6 m, bed height `max(2.5, min(9, 2 D))`), beds 2 to 4 offered (1 stays readable). Six to twelve beds (recovery 86 to 90 %) are a later look package: the model already takes any count.
 - **A different adsorbent for each process, made in the catalyst shop; a set is charged with one adsorbent before use** (owner, 2026-12-25). No adsorbent serves every process: each record holds only the gases it was measured with, and the shop offers adsorbents by the process they serve.
-- **Adsorbent records**: a new material kind, `data/icheme/materials/adsorbents/<id>.json` (pattern: `CatalystCatalog`; the kind is added to `MaterialCatalog`'s allowed set): `revision`, bulk and pellet density, bed and pellet void, pellet diameter, heat capacity, and per compound id the six constants, the heat of adsorption (J/mol) and the rate constant (1/s). First records: `activated_carbon`, `zeolite_13x`, `carbon_molecular_sieve`, with the values of `tools/psa-law/adsorbents.json`. Zeolite 5A stays in the law check (the measured unit is layered with it) and gets no record yet.
+- **Adsorbent records**: a new material kind, `data/icheme/materials/adsorbents/<id>.json` (pattern: `CatalystCatalog`; the kind is added to `MaterialCatalog`'s allowed set): `revision`, bulk and pellet density, bed and pellet void, pellet diameter, heat capacity, and per compound id the six constants, the heat of adsorption (J/mol) and the rate constant (1/s). First records: `activated_carbon_pcb` (Calgon PCB, Yang et al. 2008), `zeolite_13x` (Dhamanekar et al. 2025), `carbon_molecular_sieve_ct350` (Shirasagi CT-350, Marcinek 2021), with the values of `tools/psa-law/adsorbents.json`. Each record is one named grade from one source (section 13a). Zeolite 5A stays in the law check (the measured unit is layered with it) and gets no record yet.
 - **Process records**: a second kind, `data/icheme/materials/adsorption_processes/<id>.json`: `revision`, the light product's compound id, its one adsorbent's id, and a pilot trial (feed shares, temperature, product and tail pressure, beds, equalizations, step time, purge ratio, bed size, flow). A datapack adds a process with its adsorbent. First records:
 
 | Process | Adsorbent | What it holds back | Pilot trial (the law check's case) |
 |---|---|---|---|
-| `hydrogen_purification` | activated carbon | carbon dioxide, methane, carbon monoxide, nitrogen | `h2_carbon`: 99.92 % at 74.4 % |
+| `hydrogen_purification` | activated carbon | carbon dioxide, methane, carbon monoxide, nitrogen | `h2_carbon`: 99.999 % at 76.1 % |
 | `oxygen_from_air` | zeolite 13X | nitrogen (argon passes with the oxygen) | `o2_13x`: 91.8 % at 42 % |
 | `nitrogen_from_air` | carbon molecular sieve | oxygen, by rate | `n2_cms`: 5 ppm oxygen at a product of 0.38 of the feed |
 
@@ -225,18 +249,20 @@ The three placeholder purifiers sit on the whole recycle gas at 46 to 144 bar; s
 
 | Part | Design | Numbers |
 |---|---|---|
-| Raw hydrogen | a source of shifted reformer gas at 23 bar and 310 K (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %), through a flow control valve whose set comes from the hydrogen header's pressure controller | about 1240 mol/s at full make-up |
+| Raw hydrogen | a source of shifted reformer gas at 23 bar and 310 K (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %), through a flow control valve whose set comes from the hydrogen header's pressure controller | about 1180 to 1240 mol/s at full make-up |
 | Loop purges | each loop, after its absorber, bleeds through a flow control valve into the unit's feed header | 1 % of each recycle: about 2.7, 9.8 and 10.2 mol/s |
 | The unit | four beds of 3.4 m (bed 6.8 m), charged by the rig with activated carbon: 119 t (1190 items) | product 22 bar, tail 1.5 bar, step on feed volume at 1.35 bed volumes (60 s at full feed), purge ratio 1.2, 2 equalizations |
-| Make-up compressor | product to a hydrogen header at about 150 bar, two stages with an intercooler | 690 mol/s (1.39 kg/s); about 5.4 MW at 75 % efficiency |
+| Make-up compressor | product to a hydrogen header at about 150 bar, two stages with an intercooler | 680 to 710 mol/s (1.4 kg/s); about 5.4 MW at 75 % efficiency |
 | Make-up to the loops | each loop's make-up valve takes from the header in place of its generator | 26.75, 317 and 333 mol/s: 677 mol/s |
-| Tail gas | to a void at 1.5 bar (later fuel gas) | about 550 mol/s, 46 % hydrogen, 39 % carbon dioxide |
+| Tail gas | to a void at 1.5 bar (later fuel gas) | about 530 mol/s, 43 % hydrogen, 41 % carbon dioxide |
 
 What leaves the world: the purifiers X-301, X-401 and X-501 and the three make-up generators at loop pressure.
 
-**Expected** (`h2_shared_short`, `unit_shared_short`): 99.62 % hydrogen at 73.4 % recovery, product 0.559 of the feed (693 mol/s of 1240), carbon monoxide the main impurity, gas speed 0.16 m/s against a lifting speed of 0.28, Ergun's drop 0.10 bar. Charged and built without gas: first product 60 s of play after the feed starts, full product from 115 s; the purity passes through 98.9 % near the tenth bed cycle before it settles.
+**Expected** (`h2_shared_short`, `unit_shared_short`): 99.89 % hydrogen at 75.5 % recovery, product 0.574 of the feed (712 mol/s of 1240; the header's pressure controller trims the raw gas to what the loops take), carbon monoxide the main impurity, gas speed 0.16 m/s against a lifting speed of 0.28, Ergun's drop 0.10 bar. Charged and built without gas: first product 60 s of play after the feed starts, full product from 115 s.
 
-**Why 3.4 m and not the largest beds.** Four beds of 4.6 m by 9 m (`h2_shared`) give 99.91 % at 74.7 % on a 150 s step, but full product only 5 minutes of play after the feed starts, and the three units wait for it. Hydrotreating does not need the last 0.3 point; the short cycle brings every unit up inside the 5 minutes the start rule asks.
+**Why 3.4 m and not the largest beds.** Four beds of 4.6 m by 9 m (`h2_shared`) give 99.998 % at 76.4 % on a 150 s step, but full product only 5 minutes of play after the feed starts, and the three units wait for it. Hydrotreating does not need the last 0.1 point; the short cycle brings every unit up inside the 5 minutes the start rule asks.
+
+**The loops' own purity.** The test world's recycle gas is 97.7 to 99.1 % hydrogen because the mod's hydroprocessing laws make no methane, ethane or propane; a real loop sits at 80 to 84 % and needs its purge (section 2). With the laws as they are the three purges carry almost only hydrogen and the unit's work is the raw make-up gas. A light-gas make in the reaction records (the catalyst lane's, its own package) would give the purges their real job; it is decision 8.
 
 **No scripted start.** The source, the valves' controllers, the unit's sequencer and the compressor are on from the build. The header's pressure controller raises the raw hydrogen as the loops take make-up.
 
@@ -251,9 +277,21 @@ What leaves the world: the purifiers X-301, X-401 and X-501 and the three make-u
 
 ## 13. Sources and constants
 
-READ by me on the page: Yang et al. 2008 (cycle chart, runs, beds, solids); Ko and Lee 2023, Trans. Korean Hydrogen New Energy Soc. 34(1), Table 1 (the carbon and 5A constants for H2, CO, CH4, CO2, reprinting Xiao et al. 2016). READ by an agent on the page image: Dhamanekar et al. 2025 (arXiv:2502.02268, 13X: N2, O2, Ar); Marcinek 2021 (thesis, carbon molecular sieve CT-350); Arora and Hasan 2021 (5A: N2, O2); Ramani 2023 (N2 on carbon). All open literature. No NIST data.
+READ by me on the page: Yang et al. 2008 (cycle chart, runs, beds, solids, and its Table 5: the dual-site Langmuir constants of its own isotherms on Calgon PCB carbon and W R Grace zeolite 5A); Ko and Lee 2023, Trans. Korean Hydrogen New Energy Soc. 34(1), Table 1 (heats of adsorption and rate constants of the same group's carbon and 5A; its four-constant Langmuir set is no longer used). READ by an agent on the page: Dhamanekar et al. 2025 (arXiv:2502.02268, 13X: N2, O2, Ar); Marcinek 2021 (thesis, carbon molecular sieve CT-350); Arora and Hasan 2021 (5A: N2, O2); Ramani 2023 (N2 on another carbon); US 6,740,226 and US 11,091,704 (recycle gas, purge, plant recoveries). All open literature. No NIST data.
 
-To confirm in package A0: hydrogen's `k1` on activated carbon (16.943, recalled; the reprint's digit is damaged), the equation's pressure unit in Xiao 2016, argon on 5A and on carbon molecular sieve (derived).
+To confirm in package A0: the temperature constants of Yang's Table 5 (its isotherms were measured at 293.15 K only, so they come from elsewhere), nitrogen on the same carbon (the value in use is another carbon's), argon on carbon molecular sieve (derived).
+
+### 13a. The raw data check (2026-12-25, on the owner's word that carbons differ)
+
+1. **The table as entered equals the print** (Ko and Lee, Table 1, read again): four constants a gas, hydrogen's first one misprinted.
+2. **That table is not this carbon's measured isotherm.** It is a four-constant Langmuir set (the paper's section 2.3 names the form). Yang et al. 2008 measured the same grade to 20 atm at 293.15 K and fitted two sites (Table 5; its Fig. 4 and 5 show the points). At 293.15 K and 10 atm, mol/kg, reprinted set against measured fit: hydrogen 0.43 / 0.22, carbon monoxide 3.45 / 2.13, methane 4.76 / 3.79, carbon dioxide 6.38 / 7.10 (at 1 atm 2.08 / 3.02). The reprinted set doubles the hydrogen held and overstates the key impurity's capacity by half.
+3. **The measured fit is now the data**, checked against the figures' points (carbon dioxide 7.1, methane 3.7, carbon monoxide 2.1, hydrogen 0.2 mol/kg at 10 atm). On zeolite 5A hydrogen's second site (0.004 mol/kg, with a constant that would shut every other gas out of the site) is left out.
+4. **What moved**: four beds from 99.92 % at 74.4 % to 99.9986 % at 76.1 %; ten beds from 99.52 % at 83.1 % to 99.93 % at 83.5 %; the comparison of 5.1.
+5. **Still mixed**: heats and rate constants are the reprint's (the same group's values for the same grade); nitrogen on carbon and nitrogen and oxygen on 5A come from other materials; C2+ and water have no data.
+6. **Consequence for the records**: an adsorbent record is one named grade from one source (`activated_carbon_pcb`, not "activated carbon"), with its `grade` and `source` in the record; a gas borrowed from another material is marked in the record. A second carbon is a second record, and the shop lists both under the process.
+7. Pellet size: Table 1's "average pellet size" (1.15 and 1.57 mm) is read as the radius (6 to 16 mesh is 1.2 to 3.4 mm across).
+
+
 
 Paywalled, for the owner to fetch, in order of need:
 
@@ -267,7 +305,7 @@ Paywalled, for the owner to fetch, in order of need:
 | # | Simplification | Effect, in numbers |
 |---|---|---|
 | S1 | One bed simulated; the others are it, shifted | exact for identical beds at a cyclic steady state; a transient is that of one bed |
-| S2 | Equalization is complete | recovery 3 to 8 points high against the laboratory unit of 5.1 |
+| S2 | Equalization is complete | recovery 7 to 12 points high against the laboratory unit of 5.1 (16 at 9 atm), whose own equalizations stop about 30 % short; in line with four-bed plant figures (5.2) |
 | S3 | Ideal gas inside the bed; one pressure per bed; one temperature for gas and solid | Ergun's drop is 0.01 to 0.1 bar of 22; at 144 bar hydrogen's compressibility is 1.09, another reason not to run there |
 | S4 | Linear driving force, constant per pair | carbon molecular sieve product a third high at 1000 ppm oxygen |
 | S5 | A compound with no record leaves whole with the tail and takes no capacity | right direction for C2+, water, ammonia; their load on the bed is not counted until records exist (papers 1 and 3) |
@@ -275,7 +313,7 @@ Paywalled, for the owner to fetch, in order of need:
 | S7 | Adsorbent does not wear or poison | real life: 10 years and more unless wetted |
 | S8 | The product is steady across a bed cycle (the yield, not the step's own trace) | hides a purity ripple of about 0.01 point inside a cycle |
 | S9 | Feed-side drop fixed at 0.5 bar | as the placeholder |
-| S10 | One adsorbent a set (the owner's word); real hydrogen units layer carbon under a zeolite | about 2 points of recovery at one purity (74.4 against 76.2 %) |
+| S10 | One adsorbent a set (the owner's word); real hydrogen units layer carbon under a zeolite | under half a point on reformer gas (76.1 against 76.4 % at 99.998 %) |
 
 ## 15. Work packages
 
@@ -284,14 +322,14 @@ Every code package is a sub-thread in its own worktree on a branch off the batch
 | # | Package | Files and change | Proves; done when | Model |
 |---|---|---|---|---|
 | A0 | Law check closed | `tools/psa-law/law.mjs`: a `--fixture` mode writing `src/test/resources/com/wormzjl/icheme/science/adsorption/psa-law.json` (per case: settings, 3 single steps of each end condition with full state before and after, one cycle's sums, the steady result; the two unit scenarios' per-cycle bookings). Constants of section 13 confirmed or corrected. | the fixture exists; a constant that moved is stated with old and new result | Opus medium (subagent, no Gradle) |
-| A1 | Laws | new `science/adsorption/`: `Adsorbent` (record), `AdsorbentCatalog`, `SwingBed` (state arrays, `step`), `CycleChart` (`adsorbing`, `mostEqualizations`, step list and times), `SwingCycle` (`run`), `SwingSteady`, `SwingSettings`, `SwingReadings`, `SwingBooking` (the four lines of section 6). Port of `law.mjs`; `DeterministicMath`; no allocation inside `step`. Tests `SwingBedTest`, `SwingCycleTest`, `SwingBookingTest` on the fixture. | steps equal to 1e-12, steady cases to 1e-9, booking balance exact; pitfalls: the closed end's rounding (`flow[n] = −b`), the ramp given per sub-step (`bc.at(dt)`), a cell with none of a gas has no slope | Opus high |
-| A2 | Records | `MaterialCatalog` (kinds `adsorbents` and `adsorption_processes`; hot file, one writer), three adsorbent and three process records, `science/adsorption/AdsorptionProcess`, `AdsorbentCatalogTest` (records equal the tool's JSON; a process names an adsorbent that exists, and its trial's gases have records) | records load; revision 1 | Opus medium |
+| A1 | Laws | new `science/adsorption/`: `Adsorbent` (record: a named grade, each gas one or two sites of six constants), `AdsorbentCatalog`, `SwingBed` (state arrays, `step`), `CycleChart` (`adsorbing`, `mostEqualizations`, step list and times), `SwingCycle` (`run`), `SwingSteady`, `SwingSettings`, `SwingReadings`, `SwingBooking` (the four lines of section 6). Port of `law.mjs`; `DeterministicMath`; no allocation inside `step`. Tests `SwingBedTest`, `SwingCycleTest`, `SwingBookingTest` on the fixture. | steps equal to 1e-12, steady cases to 1e-9, booking balance exact; pitfalls: the closed end's rounding (`flow[n] = −b`), the ramp given per sub-step (`bc.at(dt)`), a cell with none of a gas has no slope | Opus high |
+| A2 | Records | `MaterialCatalog` (kinds `adsorbents` and `adsorption_processes`; hot file, one writer), three adsorbent records (`activated_carbon_pcb`, `zeolite_13x`, `carbon_molecular_sieve_ct350`: one grade and one source each) and three process records, `science/adsorption/AdsorptionProcess`, `AdsorbentCatalogTest` (records equal the tool's JSON; a process names an adsorbent that exists, and its trial's gases have records) | records load; revision 1 | Opus medium |
 | S1 | Simulator | `science/flowsheet/unit/PurifierUnit` (params: adsorbent, charge, tail pressure, step mode, time, feed volumes, purge, equalizations, beds), `AdsorberSizing`, `client/gui/flowsheet/UnitDoors` and `Tiles`; `PurifierUnitTest` rewritten | the sheet reproduces 5.2's base case to 1e-6; `gui-creation` skill read | Opus medium |
 | W1 | Item, charging, facts | `world/item/AdsorbentItem` with its id component (`ModItems.ADSORBENT`); `runtime/fluid/AdsorberCharge` (capacity, `load`, `unload`, `takeAll`, running: the form of `ReactorCatalyst`), its `FluidWorldAuthority` calls, a charging menu and screen on the pattern of `ReactorCatalystMenu` with one zone, the removal drop in `StructureRegistration`; `FluidDeviceSpec.Purifier` and `PurifierFacts` appended (the charge: one adsorbent id and kg; the settings; the holdup), `FluidFacts` section, corpus image `schema-37-adsorber/`, `FORMATS.md`. Tests `AdsorberChargeTest`, GameTest batch `adsorber` | one adsorbent a set, another refused; no move while it takes feed; unload and reload to the item; a saved set reads back equal; the old image `schema-37-purifiers/` still reads (no charge) | Opus medium |
 | C | Shop | `science/adsorption/AdsorbentTrial` (a process record's trial through `SwingSteady`, at three step times: 0.8, 1 and 1.2 of the record's); `network/CatalystShopNetwork` (Make adsorbent: the server checks the id against the catalog, at most a stack, the output slot empty); `client/gui/common/CatalystShopColumn` (the product choice, the adsorbent's Design, Test and Make pages), `CatalystShopDraft`, a new `IsothermGlass`, `AdsorbentTestRunner` (the form of `CatalystTestRunner`), `client/gui/screens/inventory/CatalystShopScreen`; `en_us.json`. `CatalystShopSlots`, `CatalystShopTags` and the catalyst's pages unchanged. Tests: `AdsorbentTrialTest` (the three trials equal the fixture's cases), `CatalystShopColumnTest` extended, GameTest batch `catalyst` gains Make adsorbent | a player makes each of the three adsorbents and reads its trial; the catalyst pages' renders unmoved; `gui-creation` skill read | Opus medium |
 | W2 | Runtime | `PurifierOperation` (the booking of section 6, the sequencer's clock, hold, modes), `PurifierCut` (tail set, take capped at the lifting speed), `ProcessSolveServices.submitPurifier` (one bed cycle on the worker), `PurifierUnit.State` (profile, pressures, clock, table; new state number), `GasPurifier` and `PurifierTable` removed with their tests, `PurifierWorldTest` rewritten, `AdsorberMemoryTest` | component and energy balance exact over 500 cycles with feed changes and a hold; an uncharged set takes no feed; a charged unit built without gas gives full product by its third bed cycle; a lost state rebuilds and the holdup stands; 16 kB | Opus high |
 | W3 | Control and page | `EquipmentServices` (data socket), `ControlOutput.Kind`, `ControlOutputs`, `ControlHosts`, `BuiltInInputs`, `EquipmentAlarm`; `PurifierColumn`, `FluidView.Purifier`, `FluidNetwork.Controls`; `en_us.json`; software renders | every setting editable, pending shown, handles writable from a program block; `PurifierColumnTest`; `gui-creation` skill read | Opus medium |
-| T | Test world | section 11's shared unit in `testworld/` (`HydroUnitRig`, `HydroUnit`, `ReactionTestWorld`): the raw hydrogen source, the three purges, the unit with its charge of activated carbon, the make-up compressor and header; the three purifiers and make-up generators removed; `HydroPurifierGameTests` rewritten; after the amine batch | product 690 mol/s within 10 % at 99.4 % or better once settled; first product 60 s and full product 120 s of play after the feed, each hydro unit up within 5 minutes; no scripted start; GameTest batch run by name | Opus high |
+| T | Test world | section 11's shared unit in `testworld/` (`HydroUnitRig`, `HydroUnit`, `ReactionTestWorld`): the raw hydrogen source, the three purges, the unit with its charge of activated carbon, the make-up compressor and header; the three purifiers and make-up generators removed; `HydroPurifierGameTests` rewritten; after the amine batch | product 680 to 710 mol/s at 99.8 % or better once settled; first product 60 s and full product 120 s of play after the feed, each hydro unit up within 5 minutes; no scripted start; GameTest batch run by name | Opus high |
 | U | Close | tutorial chapter, translation commit, code guide chapter, `CHANGELOG.md`, version proposal (`merge-prep` skill) | on the owner's word | Opus medium |
 
 Order: A0 → A1 and A2 side by side → S1, W1 side by side → C and W2 side by side → W3 → T → U. Look and sound of the set (valve skid, sequencer cabinet, switching sound, six to twelve beds) are built later in the main thread from references.
@@ -306,4 +344,5 @@ Ruled out: a fixed split per adsorbent (not mechanistic: no response to pressure
 4. **Bed counts above four** (recovery 86 to 90 % needs 10 to 12 beds): a later look package, or part of this batch.
 5. **Papers** of section 13, the first before package A2 closes.
 6. **One adsorbent a set, charged before use**: decided by the owner on 2026-12-25 (section 8; simplification S10).
+8. **A light-gas make in the hydroprocessing records** (not in this batch): the reaction laws make no C1 to C3, so the test world's recycle gas is 98 % hydrogen where a real one is 80 to 84 %. Its own package in the catalyst lane, if the owner wants real loop purities.
 7. **Pellet size**: decided by the owner on 2026-12-25: fixed, the size each record's constants were measured at. The shop offers no pellet size.
