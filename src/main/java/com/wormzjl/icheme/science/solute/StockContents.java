@@ -40,17 +40,17 @@ public final class StockContents {
      */
     public record Axis(TagModel tags, boolean[] oil, int sulfur, int nickel, int vanadium, int asphaltenes, int resins,
                        int cracked, int salt, int hydrolysable, int fines, int acid, int acidCompound, int acidIon, int baseCompound, int baseIon, int caustic,
-                       int hardness, int dissolvedSalts) {
+                       int hardness, int dissolvedSalts, int nitrogen) {
         public Axis {
             Objects.requireNonNull(tags);
             if (oil.length != tags.carrierCount()) throw new IllegalArgumentException("stock contents: arrays on another axis than the tags'");
             oil = oil.clone();
         }
 
-        /** An axis without the water's hardness and dissolved salts (before batch 2026-12-04-steam-generation). */
+        /** An axis without the water's hardness and dissolved salts and the oil's nitrogen. */
         public Axis(TagModel tags, boolean[] oil, int sulfur, int nickel, int vanadium, int asphaltenes, int resins,
                     int cracked, int salt, int hydrolysable, int fines, int acid, int acidCompound, int acidIon, int baseCompound, int baseIon, int caustic) {
-            this(tags, oil, sulfur, nickel, vanadium, asphaltenes, resins, cracked, salt, hydrolysable, fines, acid, acidCompound, acidIon, baseCompound, baseIon, caustic, -1, -1);
+            this(tags, oil, sulfur, nickel, vanadium, asphaltenes, resins, cracked, salt, hydrolysable, fines, acid, acidCompound, acidIon, baseCompound, baseIon, caustic, -1, -1, -1);
         }
 
         /**
@@ -77,7 +77,7 @@ public final class StockContents {
             }
             return new Axis(tags, oil, tags.indexOf("sulfur"), tags.indexOf("nickel"), tags.indexOf("vanadium"), tags.indexOf("asphaltenes"),
                     tags.indexOf("resins"), tags.indexOf("cracked"), tags.indexOf("salt"), tags.indexOf("hydrolysable_chloride"), tags.indexOf("coke_fines"),
-                    tags.indexOf("acid"), acidCompound, acidIon, baseCompound, baseIon, caustic, tags.indexOf("hardness"), tags.indexOf("dissolved_salts"));
+                    tags.indexOf("acid"), acidCompound, acidIon, baseCompound, baseIon, caustic, tags.indexOf("hardness"), tags.indexOf("dissolved_salts"), tags.indexOf("nitrogen"));
         }
 
         /** Water's ionisation constant at {@code kelvin} from the speciation plan; NaN where the axis has none (then no pH). */
@@ -111,17 +111,19 @@ public final class StockContents {
      * ions), {@code waterBase} (the base likewise) and {@code waterCaustic}. {@code stated} is false where the stock had no tags
      * and its default contents were read. Then the free water's {@code waterHardness} (as calcium carbonate),
      * {@code waterDissolvedSalts} (as sodium chloride) and {@code waterTds} (their sum with {@code waterSalt}), mg per kg of the
-     * free water, and {@code waterConductivity}, µS/cm (batch 2026-12-04-steam-generation, WP1).
+     * free water, and {@code waterConductivity}, µS/cm (batch 2026-12-04-steam-generation, WP1). Last the oil's bound
+     * {@code nitrogen}, wt% of the oil (batch 2026-12-25-reactor-readings).
      */
     public record Reading(double sulfur, double nickel, double vanadium, double asphaltenes, double resins, double cracked, double hydrolysableChloride,
                           double cokeFines, double acidNumber, double salt, double ph, double waterSalt, double waterAcid, double waterBase,
-                          double waterCaustic, boolean stated, double waterHardness, double waterDissolvedSalts, double waterTds, double waterConductivity) {
-        /** Readings without the water's hardness, dissolved salts, total dissolved solids and conductivity (NaN: none). */
+                          double waterCaustic, boolean stated, double waterHardness, double waterDissolvedSalts, double waterTds, double waterConductivity,
+                          double nitrogen) {
+        /** Readings without the water's hardness, dissolved salts, total dissolved solids and conductivity, and the oil's nitrogen (NaN: none). */
         public Reading(double sulfur, double nickel, double vanadium, double asphaltenes, double resins, double cracked, double hydrolysableChloride,
                        double cokeFines, double acidNumber, double salt, double ph, double waterSalt, double waterAcid, double waterBase,
                        double waterCaustic, boolean stated) {
             this(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, ph, waterSalt, waterAcid, waterBase,
-                    waterCaustic, stated, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+                    waterCaustic, stated, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
         }
         /** Whether the stock showed an oil (its rows are numbers). */
         public boolean oil() { return !Double.isNaN(sulfur) || !Double.isNaN(asphaltenes) || !Double.isNaN(salt); }
@@ -133,12 +135,12 @@ public final class StockContents {
         /** These readings with {@code value} as the free water's pH (a column's sour water reads the column's own). */
         public Reading withPh(double value) {
             return new Reading(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, value,
-                    waterSalt, waterAcid, waterBase, waterCaustic, stated, waterHardness, waterDissolvedSalts, waterTds, waterConductivity);
+                    waterSalt, waterAcid, waterBase, waterCaustic, stated, waterHardness, waterDissolvedSalts, waterTds, waterConductivity, nitrogen);
         }
         /** These readings as a stock's default contents ({@code stated} false). */
         public Reading asDefault() {
             return new Reading(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, ph,
-                    waterSalt, waterAcid, waterBase, waterCaustic, false, waterHardness, waterDissolvedSalts, waterTds, waterConductivity);
+                    waterSalt, waterAcid, waterBase, waterCaustic, false, waterHardness, waterDissolvedSalts, waterTds, waterConductivity, nitrogen);
         }
     }
 
@@ -195,7 +197,7 @@ public final class StockContents {
                 row(axis, held, axis.resins(), oilKg, basis, TagUnits.RESINS), cracked,
                 row(axis, held, axis.hydrolysable(), oilKg, basis, TagUnits.HYDROLYSABLE), row(axis, held, axis.fines(), oilKg, basis, TagUnits.FINES),
                 row(axis, held, axis.acid(), oilKg, basis, TagUnits.ACID), salt, ph, waterSalt, waterAcid, waterBase, waterCaustic, stated,
-                waterHardness, waterDissolved, waterTds, waterConductivity);
+                waterHardness, waterDissolved, waterTds, waterConductivity, row(axis, held, axis.nitrogen(), oilKg, basis, TagUnits.NITROGEN));
     }
 
     /**

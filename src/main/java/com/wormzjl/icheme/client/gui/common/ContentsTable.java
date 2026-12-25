@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * whole stream content below the composition"), and one carrier's own tags on its row's hover ("when mouse-over a
  * pseudocomponent, show its specific tags"). The whole stream's rows are the vessel's Contents rows ({@link FluidView.Contents})
  * in two groups (the owner's 2026-12-07 pick, batch 2026-12-07-contents-readings), each under its heading row where it has a
- * row. Oil, per kg of oil: sulfur, nickel, vanadium, asphaltenes and salt, the hydrolysable chloride under the salt, then
+ * row. Oil, per kg of oil: sulfur, nitrogen, nickel, vanadium, asphaltenes and salt, the hydrolysable chloride under the salt, then
  * resins, the acid number, coke fines and the cracked share (these four and the hydrolysable chloride only above 0). Free
  * water, per kg of that water: salt, hardness, dissolved salts, total dissolved solids and conductivity (batch
  * 2026-12-04-steam-generation, WP1), hydrogen chloride, ammonia and caustic (all but the salt only above 0), the pH last, a
@@ -52,6 +52,7 @@ public final class ContentsTable {
         if (c == null) return List.of();
         var oil = new ArrayList<Row>();
         row(oil, TagUnits.SULFUR, c.sulfur(), true);
+        row(oil, TagUnits.NITROGEN, c.nitrogen(), true);
         row(oil, TagUnits.NICKEL, c.nickel(), true);
         row(oil, TagUnits.VANADIUM, c.vanadium(), true);
         row(oil, TagUnits.ASPHALTENES, c.asphaltenes(), true);

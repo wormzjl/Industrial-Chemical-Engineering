@@ -51,6 +51,14 @@ Still above their box at the design size, by the kit's rule: "High pressure alar
 (a side's deposit), "Dissolved solids target" with its unit (simulator), rows with steppers, the column calculator's narrow
 panes. In the small window (320 by 240) one word often does not fit beside its box.
 
+## Nitrogen in the Contents table (owner 2026-12-25: "Add the row")
+
+The tag `nitrogen` had a unit and stood on a cut's hover, but the whole stream's reading never took it. `StockContents.Reading`
+and `FluidView.Contents` end with it now (wt% of the oil), and `ContentsTable` shows it under the sulfur, 0.00 too; the
+column's streams carry it after the water's readings (`AssemblyNetwork`), and the simulator's stream results list it. Display
+only: no saved format and no protocol number moves. A few mg/kg read "<0.01", as sulfur does. The crude's assay sheet
+(`CrudeEntries`) has no nitrogen entry.
+
 ## Open
 
 - The translation commit: `LanguageFilesTest`, `UnitTextTest` and `SimulatorColumnsTest`'s Chinese doors (two new lines) wait for it. `git diff c4ed27224 -- en_us.json` lists the keys.
@@ -67,3 +75,5 @@ panes. In the small window (320 by 240) one word often does not fit beside its b
 - 2026-12-25: the wall's and the trim's names in windows; the classes `select` picked pass again.
 - 2026-12-25: the sweep. `select`'s classes: 2044 tests, one failure, the Chinese doors that wait for the translations. The
   assembly screen's widths after it: the 57 classes `select` picked pass.
+- 2026-12-25: nitrogen in the Contents table. `select`'s classes: 3444 tests, the same one failure. `select` names the GameTests
+  and the campaign as due (`AssemblyNetwork`, `FluidView`): not run.

@@ -332,7 +332,7 @@ class FluidPacketCodecTest {
         var gson=new Gson();
         var plain=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325);
         java.util.function.Function<FluidView.Contents,String> json=c->gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(plain).withContents(c),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
-        var full=new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,2700.0,973.0,12.0,5.0,true);
+        var full=new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,2700.0,973.0,12.0,5.0,true,List.of(),null,null,null,null,.15);
         var reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,2.56,99.9,99.9,Double.NaN,Double.NaN,false);
         var waterOnly=FluidView.Contents.of(reading);
         assertNull(waterOnly.sulfur());assertEquals(2.56,waterOnly.ph());assertEquals(99.9,waterOnly.waterAcid());assertNull(waterOnly.waterBase());

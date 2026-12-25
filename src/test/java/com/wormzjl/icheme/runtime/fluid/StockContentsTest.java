@@ -145,6 +145,12 @@ class StockContentsTest {
         assertFalse(none.stated());assertTrue(defaults.stated());
         assertEquals(defaults.sulfur(), none.sulfur(), 0);assertEquals(defaults.nickel(), none.nickel(), 0);assertEquals(defaults.salt(), none.salt(), 0);
         assertTrue(none.sulfur() > 0, "the default profile carries sulfur");
+        // Nitrogen: the tag's kg on the oil cuts over the oil's kg, in wt%.
+        var tags = MODEL.tagModel().defaults(n);double kg = 0;
+        for (int c = 0; c < AXIS.oil().length; c++) if (AXIS.oil()[c]) kg += tags.get(AXIS.nitrogen(), c);
+        assertTrue(kg > 0, "the default profile carries nitrogen");
+        assertEquals(100 * kg / StockContents.oilKg(AXIS, n), none.nitrogen(), 1e-12);
+        assertEquals(none.nitrogen(), FluidView.Contents.of(none).nitrogen(), 0);
     }
 
     @Test

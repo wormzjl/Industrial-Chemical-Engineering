@@ -611,16 +611,17 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * carrier's own tags (the composition rows' hover and the copy), in the stock's component order; empty where none was read
      * (a missing field on the wire reads empty). Then the free water's hardness (as calcium carbonate), its neutral dissolved salts
      * (as sodium chloride) and its total dissolved solids, mg per kg of the free water, and its conductivity, µS/cm (batch
-     * 2026-12-04-steam-generation, WP1; display only, appended, null for none). Display data only.
+     * 2026-12-04-steam-generation, WP1; display only, appended, null for none). Last the oil's bound nitrogen, wt% of the oil
+     * (batch 2026-12-25-reactor-readings; display only, appended, null for none). Display data only.
      */
     public record Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
                            Double cokeFines,Double acidNumber,Double salt,Double ph,Double waterSalt,Double waterAcid,Double waterBase,Double waterCaustic,
-                           boolean stated,List<Carrier> carriers,Double waterHardness,Double waterDissolvedSalts,Double waterTds,Double waterConductivity) {
+                           boolean stated,List<Carrier> carriers,Double waterHardness,Double waterDissolvedSalts,Double waterTds,Double waterConductivity,Double nitrogen) {
         /** At most this many carriers, each with at most {@link #MAX_TAGS} tags: a stock's components and the model's tags. */
         public static final int MAX_CARRIERS=512,MAX_TAGS=64;
         public Contents {
             for(var v:new Double[]{sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,waterSalt,waterAcid,waterBase,waterCaustic,
-                    waterHardness,waterDissolvedSalts,waterTds,waterConductivity})
+                    waterHardness,waterDissolvedSalts,waterTds,waterConductivity,nitrogen})
                 if(v!=null&&!Double.isFinite(v))throw new IllegalArgumentException("Invalid contents presentation");
             carriers=carriers==null?List.of():List.copyOf(carriers);
             if(carriers.size()>MAX_CARRIERS)throw new IllegalArgumentException("Too many contents carriers");
@@ -629,14 +630,14 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                         Double cokeFines,Double acidNumber,Double salt,Double ph,Double waterSalt,Double waterAcid,Double waterBase,Double waterCaustic,boolean stated) {
             this(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,waterSalt,waterAcid,waterBase,waterCaustic,stated,List.of());
         }
-        /** Contents without the water's hardness, dissolved salts, total dissolved solids and conductivity (before WP1). */
+        /** Contents without the water's hardness, dissolved salts, total dissolved solids and conductivity (before WP1), and the oil's nitrogen. */
         public Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
                         Double cokeFines,Double acidNumber,Double salt,Double ph,Double waterSalt,Double waterAcid,Double waterBase,Double waterCaustic,boolean stated,List<Carrier> carriers) {
-            this(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,waterSalt,waterAcid,waterBase,waterCaustic,stated,carriers,null,null,null,null);
+            this(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,waterSalt,waterAcid,waterBase,waterCaustic,stated,carriers,null,null,null,null,null);
         }
         /** These contents with {@code value} as their carriers. */
         public Contents withCarriers(List<Carrier> value){return new Contents(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,waterSalt,waterAcid,waterBase,waterCaustic,stated,value,
-                waterHardness,waterDissolvedSalts,waterTds,waterConductivity);}
+                waterHardness,waterDissolvedSalts,waterTds,waterConductivity,nitrogen);}
         /** {@code component}'s own tags, or null where it carries none. */
         public @org.jetbrains.annotations.Nullable Carrier carrier(String component){for(var c:carriers)if(c.component().equals(component))return c;return null;}
         /** The view of {@code r}: each NaN becomes null; null for none. */
@@ -645,7 +646,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
             return new Contents(value(r.sulfur()),value(r.nickel()),value(r.vanadium()),value(r.asphaltenes()),value(r.resins()),value(r.cracked()),
                     value(r.hydrolysableChloride()),value(r.cokeFines()),value(r.acidNumber()),value(r.salt()),value(r.ph()),
                     value(r.waterSalt()),value(r.waterAcid()),value(r.waterBase()),value(r.waterCaustic()),r.stated(),List.of(),
-                    value(r.waterHardness()),value(r.waterDissolvedSalts()),value(r.waterTds()),value(r.waterConductivity()));
+                    value(r.waterHardness()),value(r.waterDissolvedSalts()),value(r.waterTds()),value(r.waterConductivity()),value(r.nitrogen()));
         }
         /**
          * The carriers of {@code carried} on {@code axis}: each carrier's component id from {@code components} (the stock's

@@ -871,7 +871,7 @@ final class ViewBuilder {
     static FluidView.Contents boilerContents(FluidView.Boiler page) {
         Double tds=page.tds()==null?null:page.tds()*1e6,hardness=page.hardness()==null?null:page.hardness()*1e6;
         Double conductivity=tds==null?null:tds*com.wormzjl.icheme.science.solute.TagUnits.CONDUCTIVITY_PER_TDS;
-        return new FluidView.Contents(null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,true,List.of(),hardness,null,tds,conductivity);
+        return new FluidView.Contents(null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,true,List.of(),hardness,null,tds,conductivity,null);
     }
 
     private FluidView withBoundaryNozzles(FluidView view, PhysicalFluidTopology.Device device,

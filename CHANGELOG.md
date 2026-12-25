@@ -19,6 +19,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 - The trickle-bed reactor's Overview readings stand in groups by function (Bed temperature, Pressure drop, Flows, Conversion, one a zone), so every label stands beside its box (batch `2026-12-25-reactor-readings`; owner 2026-12-25: "tidy up the GUI").
 - The readings pane of every equipment Overview is 14 px wider and the simulator's doors 3 px, so a temperature's label stands beside its box. The assembly screen's door column is 18 px wider, and its Material and the Catalyst Shop's Input stand in a window under their label. The furnace's readings are grouped by coil, and labels no longer repeat their group's title (owner 2026-12-25: "Sweep other GUI and apply fix accordingly").
+- The Contents table shows the oil's nitrogen under its sulfur, on vessels, columns and the simulator's stream results (owner 2026-12-25).
 - A wall's damage mechanism and material, and what wears a valve's trim, show in a meter's window under their label on every equipment, not as a sentence under the meters.
 
 ### Fixed

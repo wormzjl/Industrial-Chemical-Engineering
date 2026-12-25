@@ -2463,6 +2463,7 @@
   "gui.icheme.fluid.contents_tag.caustic": "Caustic",
   "gui.icheme.fluid.contents_tag.hydrogen_given": "Hydrogen given",
   "gui.icheme.fluid.contents_tag.nitrogen": "Nitrogen",
+  "gui.icheme.fluid.contents_tag.nitrogen.hint": "Nitrogen bound in the oil, per mass of oil. It slows the acid sites of cracking and treating catalysts; hydrotreating turns it to ammonia.",
   "gui.icheme.fluid.device_group.desalter_controls": "Controls",
   "gui.icheme.fluid.desalter_controls.hint": "The desalter's own valves: one holds its pressure on the desalted crude's outlet, one its interface on the brine outlet, one its crude feed rate and one its wash water ratio. Each entry opens on the set its valve holds: the desalter's design value until you set another.",
   "gui.icheme.fluid.device_field.desalter_pressure": "Pressure set",

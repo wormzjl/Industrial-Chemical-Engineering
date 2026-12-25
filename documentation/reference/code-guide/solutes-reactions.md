@@ -133,7 +133,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 ## Laws and constants
 
 - **A stock's readings** (`StockContents.of`). The oil is the hydrocarbon carriers (formula with carbon and no N, O, S or
-  Cl), by their whole moles. Sulfur, asphaltenes, resins and `cracked` (with `cracked_paid`) in wt% of the oil; nickel,
+  Cl), by their whole moles. Sulfur, nitrogen, asphaltenes, resins and `cracked` (with `cracked_paid`) in wt% of the oil; nickel,
   vanadium, hydrolysable chloride and coke fines in mg/kg; the acid number in mg KOH/g (shown "mg/g"); salt in mg of sodium
   chloride per kg of oil: the chlorine of `salt` and `hydrolysable_chloride` on the oil carriers over the oil's kg, times
   58.443 / 35.453. No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`aqueousWaterKg`):

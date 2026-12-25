@@ -113,9 +113,10 @@ class AssemblyNetworkCodecTest {
         var hard = reacting.withContents(List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Tagged(
                 com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS, 0,
                 new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
-                        8.32, 0.0, 0.0, 0.0, Double.NaN, true, 110.0, 110.0, 220.0, 314.3), List.of())));
+                        8.32, 0.0, 0.0, 0.0, Double.NaN, true, 110.0, 110.0, 220.0, 314.3, .15), List.of())));
         assertEquals(hard, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(hard)));
         assertEquals(314.3, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(hard)).contents().getFirst().reading().waterConductivity(), 0);
+        assertEquals(.15, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(hard)).contents().getFirst().reading().nitrogen(), 0, "the oil's nitrogen crosses last");
         assertEquals(List.of(), AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)).contents());
         // Brief 17: what a controller holds, by entry key, each the value in force (one at the saved value); none reads as none.
         var held = reacting.withHeld(java.util.Map.of("reflux", s.refluxRatio(), "condenser", 318.15, "pumparound:0", -42_000.0));

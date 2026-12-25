@@ -64,7 +64,7 @@ public final class TagUnits {
     public static final Unit WATER_CONDUCTIVITY = new Unit("water_conductivity", "µS/cm", 1e6 * CONDUCTIVITY_PER_TDS, 0);
 
     /** The rows of an oil's Contents, in their order (salt counts the hydrolysable chloride's chlorine too). */
-    public static final List<Unit> ROWS = List.of(SULFUR, NICKEL, VANADIUM, ASPHALTENES, SALT, HYDROLYSABLE, RESINS, ACID, FINES, CRACKED);
+    public static final List<Unit> ROWS = List.of(SULFUR, NITROGEN, NICKEL, VANADIUM, ASPHALTENES, SALT, HYDROLYSABLE, RESINS, ACID, FINES, CRACKED);
 
     /** The unit of each tag with a row of its own, by tag id; the cracked share counts what a hot coil cracked and paid the heat of too. */
     private static final Map<String, Unit> BY_TAG = Map.ofEntries(Map.entry("sulfur", SULFUR), Map.entry("nitrogen", NITROGEN),
