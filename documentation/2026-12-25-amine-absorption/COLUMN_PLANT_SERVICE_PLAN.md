@@ -277,6 +277,14 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 - **Ethanol (not changed).** An air condenser over `ColumnWaterTest`'s rectifier is sized without the overhead's water:
   56.5 m² of tube against 70.3, a duty of 1.39 MW against 1.73. The reflux pump's density is 743 kg/m³ against 759.
 
+- **Loss and corrosion (L1).** Where the source note and D9 differ, the note is built: the salts of carbon dioxide service count as
+  `1 + 0.95 S`, those of the sulfide film as `1 + 1.4 (S - 1.4)` above 1.4 wt%. Additions of this package, open to change:
+  - under 1 wt% of amine the water keeps its own mechanisms; above it sour water, wet carbon dioxide and acid chloride give way;
+  - the flat rates (MDEA 0.14, the film 0.04) rise linearly from no gas, to a loading of 0.05 and of 0.01;
+  - a kettle's hot hold-up is its pool to the top of the bundle, less the tubes.
+  - Not covered: a line has no wall in the mod, so a rich line does not thin; no velocity factor; a regenerator at total reflux has no
+    sour water product, so its wet overhead's wall is not read; a sheet does not run the loss.
+
 ## 11. Open options, not built
 
 - **The trip on the larger of the condenser's and the reboiler's duty for every service.** A hydrocarbon column whose condenser

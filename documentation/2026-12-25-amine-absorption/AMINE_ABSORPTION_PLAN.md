@@ -279,7 +279,7 @@ package is reviewed.
 | A2 | The absorber as equipment, running unit, sheet tile and door, sizing, Send to block | A1, C6 | Opus medium, the look built in the main thread |
 | W1 | Hydrogen sulfide's ionisation record, the bisulfide tag, sour water in vessels, sheet drums and receivers | J2 | `amine-kernel` (it knows the catalog's pins and recorded data); in work, parked on its branch until T1 (below) |
 | N1 | Vessel exchange for bound compounds in `SoluteExchange`: the law's fugacity equals the vessel's, at constant enthalpy; the split rule shared as `science/solute/BoundGas` | J1, K1 | `amine-law`; in work |
-| L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag (the anion is C6a's) | J1, C6a | `amine-kernel`; next on its branch |
+| L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag (the anion is C6a's) | J1, C6a | `amine-kernel`; built on its branch |
 | F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1 | Opus high |
 | T1 | Reaction test world: three absorbers, the regeneration unit, the stripper, their controls | A2, C6, W1 | Opus high |
 | G1 | Pages, tutorial chapter, translations | A2 | Opus medium |

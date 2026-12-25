@@ -175,6 +175,14 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: C5, A1 and `BoundGas` merged into the batch branch (`303df4972`); their code review started. Threads
   now: the sour water stripper's model (`column-service-property`), the `BoundGas` swap, the trip rule and L1
   (`amine-kernel`), N1's tests (`amine-law`). The format reservation on `main` waits for the owner.
+- 2026-12-25: the plant's amine service on the shared `BoundGas`; a gas that does not settle keeps the feed's share and the first notice names it.
+  In amine service the trip weighs the condenser's departure on the reboiler's duty (Q5, B): a loop at 40 °C and 6 MW is at its lean loading
+  after 285 s of play instead of 405.
+- 2026-12-25: L1. Loaded amine is a corrosion mechanism of carbon steel (15 wt% monoethanolamine at a loading of 0.35 and 100 °C 0.11 mm/y, 30 wt%
+  at 0.5 and 110 °C 0.98), read from each wall's own fluid; stainless steel 0.005. Hot solvent loses amine in a regenerator's
+  bottom and its reboiler's kettles on the corrosion year's clock, kg for kg into the tag `degraded_amine`: a sump at 125 °C and a
+  loading of 0.17 loses at a rate of 79 % of its amine a corrosion year. Everything dissolved in the solvent's water now leaves with the
+  lean solvent; the gas had taken 0.24 % of it.
 
 ## Open items
 
