@@ -3,6 +3,10 @@
 2026-12-25, branch `claude/amine-kernel-probe-5b4aa4`. Measured with `tools/amine-absorption/probe/AmineProbe.java` on the mod's
 own classes (plain `javac`, no Gradle, no file of `src/main` changed). TP answers only; no PH or UV request was measured.
 
+**Section 8 holds what was built (K1): form H with a corrected MDEA record and an enthalpy offset, in the bundled catalog.**
+Sections 1 to 6 measure the records before that, with MDEA's old acentric factor; the generated records of forms A, B, C1, C2 and I
+are at commit `690422d2e`.
+
 ## 1. Summary
 
 **Verdict.** Inside the brief's limits no candidate passes: A, B and C (two steps) all fail. A form outside those limits, **H**,
@@ -22,7 +26,7 @@ passes P1 to P4 and P6 for all three amines and P5 for MEA and DEA. It misses P5
 - **What a record has to offer:** the amine's group counts (they make the engine treat the compound as polar); a pair
   library (water-amine -0.10, water-bound -0.10, amine-bound 0, bound-bound 0, hydrocarbon-bound +0.10); a cohesion
   close to the amine's (Tc 1.8 to 2.3x with a small ω, instead of 1.2 to 1.6x with a large one). All of it is data.
-- **The hole:** with no aqueous liquid left the engine often has no answer. Superheated steam with 1e-2 to 1e-12 of a bound
+- **The hole** (cause: [DRY_END_REVIEW.md](DRY_END_REVIEW.md)): with no aqueous liquid left the engine often has no answer. Superheated steam with 1e-2 to 1e-12 of a bound
   compound: 240, 85 and 76 of 420 states fail for MEA, DEA, MDEA. The free amines (1 failure in 1260) and two heavy crude cuts
   (0) do not do this. In the network such a state is a hold.
 - **P5 for MDEA** is measured against a Step 1 value that is itself doubtful: 50 % MDEA boiled 0.06 K *below* water. An ideal
@@ -234,8 +238,8 @@ On the 18 468 states each of these forms left 1 to 3 without an answer; H leaves
 
 ### Where H has no answer
 
-All failures are `UNSTABLE_PRODUCT` ("not stable, after a reseed"): the engine converges on phases without the bound compound's liquid, its audit finds that liquid, and the one new start allowed
-loses it again. The product's tangent-plane distance is as low as -1e7: a missing phase, not rounding. That the reseed is lost is read from the message, its cause in the code was not traced.
+All failures are `UNSTABLE_PRODUCT` ("not stable, after a reseed"): the engine converges on phases without the bound compound's liquid, its audit finds that liquid, and each new start (one per
+slot, up to three) loses it again. The product's tangent-plane distance is as low as -1e7: a missing phase, not rounding. The cause in the code is traced in [DRY_END_REVIEW.md](DRY_END_REVIEW.md).
 
 | States | MEA | DEA | MDEA |
 |---|---|---|---|
@@ -440,7 +444,8 @@ compound; its mole fraction in the vapour at the solution's bubble point at 130 
 
 ## 7. Commands
 
-From the repository root, in order. The probe compiles into `tmp/amine-probe/classes`.
+From the repository root, in order. The probe compiles into `tmp/amine-probe/classes`. It leaves the bundled amines out and lays its own records
+over the rest; `PROBE_OPTS="-Damines=bundled"` measures the shipped ones (section 8). Forms A, B, C1, C2 and I need the tree of `690422d2e`.
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/compound-import/Extract-DwsimData.ps1 -OutDir tmp/dwsim-data
@@ -463,4 +468,62 @@ The first two make `records/amines/` (copied from the import's output, tracked).
 | G and the other steps | `node tools/amine-absorption/bound-records.mjs G`, then `grid G` with `-Dpairs=G.json` |
 | Counters | `t3 H` (with the options) |
 | Section 6 | `heat H`; `heat I`, `t2 I all`, `grid I` with `-Dpairs=I.json` |
+| Section 8 | `heat H`, `t2 H all`, `edge H`, `whole` (the list, its fits, blends) with `-Damines=bundled`; `node tools/amine-absorption/catalog-records.mjs` writes the bundled records |
 | Heat of the 1993 law | `node tools/amine-absorption/dm-law.mjs heat MEA 0.30` (`DEA 0.30`, `MDEA 0.50`) |
+
+## 8. What was built (K1)
+
+Form H, with P5 for MDEA waived, is in the bundled catalog: package `refinery-tier1-r7`, method `crude-pr78-r6`, pair library
+`icheme:amine_water_pr78` (`amine-water-r1`), nine components with their datasets. `tools/amine-absorption/catalog-records.mjs` writes them.
+
+**Enthalpy offset.** A property record may carry `enthalpy_offset_j_per_mol`: a constant on the ideal-gas enthalpy, added in
+`CoefficientIdealGas.enthalpy` and `V3PropertyComponent.idealGasEnthalpy`, in no heat capacity, entropy or fugacity. No existing
+record carries it; five compounds at three temperatures keep their bits at both sites (`EnthalpyOffsetTest`). Two other classes read the fit and stay as they were:
+`TrainedPhysics` compares heat capacities, and `TranslatedPengRobinson` integrates coefficients that only tests hand it.
+
+**MDEA's acentric factor: 1.1649 to 0.5479**, from the record's own vapour-pressure equation at a reduced temperature of 0.7 (519.33 K,
+117.8 kPa). Kernel over equation:
+
+| | 40 °C | 100 °C | 120 °C | 247 °C |
+|---|---|---|---|---|
+| Before | 0.001 | 0.016 | 0.033 | 0.243 |
+| After | 0.643 | 1.273 | 1.393 | 0.995 |
+
+MDEA in the vapour over 50 wt%: 222 ppm at 40 °C (before 0.3) and 983 ppm at 120 °C (before 30). The equation's heat of vaporisation rises
+with temperature (51.5 kJ/mol at 40 °C, 56.9 at 120 °C), which no liquid does so far from its critical point: its low end is doubtful.
+
+Two things broke and were set again; the bound compounds of MDEA did not need to move:
+
+- Water with MDEA and with its bound compounds stays one liquid at k_ij -0.20 for the water-amine pair (0 of 832 states split; 7 at
+  -0.19, 37 at -0.18, 713 of 1530 in the wider unloaded scan at -0.10). The water-bound pair stays -0.10.
+- The solution's Cp fell 7 to 10 % low at any constant k_ij. **75 J/(mol K) is added to MDEA's ideal-gas Cp.** This was not in the brief. It acts on
+  sensible heat only; the vapour that carries it is under 0.1 % of the gas.
+
+**Amines that meet.** The list derived the pairs between two amines' compounds from their groups, and a blend split (MEA with MDEA in 162 of 216
+states). One k_ij of -0.045 between them leaves 0, 7 and 1 of 216 (MEA-DEA, MEA-MDEA, DEA-MDEA). Not in the brief either.
+
+**Pass lines on the shipped records**: P1 to P4 and P6 pass for all three; P5 passes for MEA and DEA and is +3.86 K for MDEA (124.01 °C at 2 bar,
+waived). Bound compound in the vapour at most 1.4e-10. Viscosity is still 36 to 93 % low.
+
+**Heat of absorption**, h(bound) - h(amine) - h(gas) in the reference solution at a loading of 0.3, kJ/mol:
+
+| | Offset, J/mol | 40 °C | 80 °C | 120 °C | Target at 80 °C |
+|---|---|---|---|---|---|
+| MEA + CO2 | +5 700 | -81.6 | -85.0 | -89.0 | -85 |
+| MEA + H2S | +42 500 | -44.7 | -48.0 | -51.8 | -48 |
+| DEA + CO2 | -28 500 | -63.3 | -68.0 | -73.2 | -68 |
+| DEA + H2S | -2 500 | -37.3 | -42.0 | -47.2 | -42 |
+| MDEA + CO2 | +38 900 | -52.0 | -55.0 | -58.6 | -55 |
+| MDEA + H2S | +58 900 | -32.0 | -35.0 | -38.6 | -35 |
+
+**In the list.** 61 compounds, 62 with water (an island takes 64 and water). The package's identity is 3 546 characters and its fluid
+identity 13 855 (limit 21 000). Deriving every pair of the list takes 509 fits, 327 before.
+Of the pairs of the nine with the others, 73 have no source and stay at 0 (ammonia, carbonyl sulfide, methyl mercaptan, neon, helium, krypton, xenon,
+hydrogen chloride with all nine; cyclohexane with MDEA). **Ammonia with an amine is among them, which the sour water side meets.**
+
+**No mark keeps a compound out of a picker.** `FluidDeviceScreen` and `FeedGlass` list the whole axis; hydrogen chloride is offered too, and the
+ions are tags, not compounds. The six bound compounds are therefore offered as they stand.
+
+Records beyond the brief: heats of formation, combustion data and critical volumes of the nine; the flammable limits of MEA and DEA and the toxic limit of MEA (NIOSH Pocket
+Guide; it has no MDEA entry). A bound compound's heat of formation is the sum of its parts, so that burning it frees the amine's heat; its
+binding heat is in the offset only.

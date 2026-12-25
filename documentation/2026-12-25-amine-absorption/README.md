@@ -28,7 +28,8 @@ and corrosion, the units in the reaction test world.
 | [TRAY_MASS_TRANSFER_DATA.md](TRAY_MASS_TRANSFER_DATA.md) | Sieve tray transfer units, interface area, enhancement factors and property correlations as read, two worked trays, reported tray efficiencies |
 | [LOSS_CORROSION_SOURCES.md](LOSS_CORROSION_SOURCES.md) | Amine degradation, heat stable salts, losses and corrosion rates as read from 27 sources, with proposed laws |
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
-| [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA, and what it needs |
+| [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
+| [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, a proposed fix (not built) |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -47,8 +48,14 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   package; a strong anion as an input of the law. Threads: `amine-law` (J1) started.
 - 2026-12-25: the amines and the bound-gas compounds measured on the kernel (`AmineProbe`, no change to `src/`); the review holds the verdict
   and, in its section 6, what sets a bound compound's enthalpy.
+- 2026-12-25: K1. The amines and their bound compounds are in the catalog (`refinery-tier1-r7`), with an optional enthalpy offset in the property
+  record and MDEA's acentric factor from its own vapour pressure. H1: the dry end diagnosed, no fix built.
 
 ## Open items
+
+- The dry end: form A or B of `DRY_END_REVIEW.md`.
+- The six bound compounds are offered in the pickers: no mark exists that hides a compound.
+- Ammonia with an amine has no pair data (k_ij 0); the viscosity of amine solutions is 36 to 93 % low.
 
 - The plan (`AMINE_ABSORPTION_PLAN.md`) and its checks: the law against measured loadings, the bound-gas compounds in
   the kernel, the column's changes.
