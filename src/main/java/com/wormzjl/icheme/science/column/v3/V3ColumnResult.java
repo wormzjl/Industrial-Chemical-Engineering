@@ -80,18 +80,20 @@ public final class V3ColumnResult {
     }
 
     /**
-     * How the trays of a foaming solvent stood ({@link V3Foaming}): the tray of the lowest system factor with that factor and its
-     * weighted oil in mg/kg, and the solvent that left with an absorber's treated gas, null for none. {@code overhead_vapor}
-     * holds that solvent: it is stated apart as the column's entrainment loss.
+     * How the trays of a foaming solvent stood ({@link V3Foaming}): the tray of the lowest system factor, by the number the notices
+     * give it, with that factor and its weighted oil in mg/kg, and the solvent that left with an absorber's treated gas, null for
+     * none. {@code overhead_vapor} holds that solvent: it is stated apart as the column's entrainment loss. Where {@code workedOut}
+     * is false the request brought no condensing oil and no carry-over of its absorber and the solve did not look for them: the oil
+     * is the caller's alone, and a null solvent says nothing.
      */
-    public record Foaming(int tray, double systemFactor, double oil, V3ColumnStreamProperties carriedOver) {
+    public record Foaming(int tray, double systemFactor, double oil, boolean workedOut, V3ColumnStreamProperties carriedOver) {
         private static Foaming of(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo) {
             V3ColumnInput input = problem.input();
             int worst = 1;
             for (int tray = 2; tray <= input.stageCount(); tray++) {
                 if (input.foaming().systemFactor(input.chemistry(), tray) < input.foaming().systemFactor(input.chemistry(), worst)) worst = tray;
             }
-            return new Foaming(worst, input.foaming().systemFactor(input.chemistry(), worst), input.foaming().oilOn(worst),
+            return new Foaming(input.trayNumber(worst), input.foaming().systemFactor(input.chemistry(), worst), input.foaming().oilOn(worst), input.foamingWorkedOut(),
                     V3ColumnStreamProperties.carriesOver(problem) ? V3ColumnStreamProperties.carryOver(problem, state, thermo) : null);
         }
     }

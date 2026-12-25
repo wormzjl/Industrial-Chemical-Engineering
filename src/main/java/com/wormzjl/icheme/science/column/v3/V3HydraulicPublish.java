@@ -215,7 +215,7 @@ final class V3HydraulicPublish {
                         + "residual mismatch %.2f %%%s",
                 summary.columnDiameterMetres(), summary.meanTrayPressureDropPascal(),
                 summary.totalPressureDropPascal() / 1000.0, summary.maximumFloodFraction(),
-                summary.maximumFloodTray() + 1, correctionApplied ? "applied" : "not needed",
+                problem.input().trayNumber(summary.maximumFloodTray()), correctionApplied ? "applied" : "not needed",
                 100.0 * summary.residualMismatchFraction(), polls.isEmpty() ? "" : ", correction polls "
                         + String.join("/", polls.stream().map(spent -> String.valueOf(spent[0])).toList())
                         + ", correction band factorizations "
@@ -223,42 +223,22 @@ final class V3HydraulicPublish {
         HydraulicPublication summarised = new HydraulicPublication(publication.pass(), publication.audit(),
                 publication.solvePath(), mergedEvents(List.of(boundedEvent(event)), publication.solverEvents()),
                 summary);
-        if (problem.input().foaming() != null) return foamed(summarised, hydraulics.foamingNotice(problem.input(), traffic, profile));
-        if (!summary.floods()) return summarised;
-        return advisory(summarised, V3TrayHydraulics.floodingWarning(summary));
-    }
-
-    /**
-     * The flooding warning and the foaming notice (null for none) of a solvent that states its foaming. Its package's own evidence
-     * can fill the audit's bound by itself: its last lines give way to these two.
-     */
-    private static HydraulicPublication foamed(HydraulicPublication publication, String notice) {
-        List<String> warnings = new ArrayList<>();
-        if (publication.summary().floods()) warnings.add(V3TrayHydraulics.floodingWarning(publication.summary()));
-        if (notice != null) warnings.add(notice);
-        List<String> evidence = new ArrayList<>(publication.audit().advisoryEvidence());
-        for (int line = evidence.size() - 1; line >= 0 && evidence.size() + warnings.size() > V3AcceptanceAudit.MAXIMUM_EVIDENCE; line--) {
-            if (!evidence.get(line).startsWith("Warning: ")) evidence.remove(line);
-        }
-        publication = new HydraulicPublication(publication.pass(), new V3AcceptanceAudit(publication.audit().checks(), evidence),
-                publication.solvePath(), publication.solverEvents(), publication.summary());
-        for (String warning : warnings) publication = advisory(publication, warning);
-        return publication;
+        if (summary.floods()) summarised = advisory(summarised, V3TrayHydraulics.floodingWarning(summary, problem.input()));
+        for (String notice : hydraulics.foamingNotices(problem.input(), traffic, profile)) summarised = advisory(summarised, notice);
+        return summarised;
     }
 
     /**
      * Adds one operator-facing warning to the published audit without touching a single acceptance check.
      *
      * <p>This is the same advisory channel the below-dew-point tray warning uses, so a flooded or
-     * hydraulically unresolved column publishes as "Success with warning" and never as a typed failure.</p>
+     * hydraulically unresolved column publishes as "Success with warning" and never as a typed failure. In a full
+     * audit a package's own lines make room for it on a column with foaming; any other column's audit stays as it is.</p>
      */
     private static HydraulicPublication advisory(HydraulicPublication publication, String warning) {
-        V3AcceptanceAudit audit = publication.audit();
-        if (audit.advisoryEvidence().size() >= 16) return publication;
-        List<String> evidence = new ArrayList<>(audit.advisoryEvidence());
-        String bounded = "Warning: " + warning;
-        evidence.add(bounded.length() <= 256 ? bounded : bounded.substring(0, 256));
-        return new HydraulicPublication(publication.pass(), new V3AcceptanceAudit(audit.checks(), evidence),
+        if (publication.pass().prepared().problem().input().foaming() == null
+                && publication.audit().advisoryEvidence().size() >= V3AcceptanceAudit.MAXIMUM_EVIDENCE) return publication;
+        return new HydraulicPublication(publication.pass(), publication.audit().withNotice("Warning: " + warning),
                 publication.solvePath(), publication.solverEvents(), publication.summary());
     }
 }

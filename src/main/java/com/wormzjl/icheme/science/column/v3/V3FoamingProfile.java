@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.material.Eppr78Groups;
@@ -15,25 +16,36 @@ import java.util.stream.Collectors;
  * What a worked-out state of an amine absorber says of its own foaming ({@link V3Foaming}): the oil that each tray's gas would
  * drop, and the solvent the top tray's gas carries over. The oil stays in the solve's vapour (plan S14): the state holds it as a
  * gas, and only the foam counts it.
+ *
+ * @param foaming the request's foaming with both, for the next solve
+ * @param unsplit a warning that names a tray whose gas the cubic did not split, which counts no condensing oil; null for none
  */
-final class V3FoamingProfile {
+record V3FoamingProfile(V3Foaming foaming, String unsplit) {
+    /** The liquid a gas drops at a temperature and a pressure ({@link V3AmineProperties#oilFromGas}). */
+    @FunctionalInterface
+    interface OilSplit {
+        double[] of(V3AmineProperties thermo, double kelvin, double pascal, double[] vapor, V3ThermoWorkspace workspace);
+    }
+
     /** The families of the groups a hydrocarbon is made of. */
     private static final Set<String> HYDROCARBON = Set.of("alkanes", "aromatics", "naphthenes", "alkenes", "alkynes");
 
-    private V3FoamingProfile() {}
-
-    /** The request's foaming with the condensing oil and the carry-over of this state, for the next solve. */
-    static V3Foaming of(V3ColumnProblem problem, V3DryMeshState state, V3AmineProperties thermo) {
-        V3ColumnInput input = problem.input();
-        V3Foaming loaded = input.foaming().with(condensingOil(problem, state, thermo), 0.0);
-        V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(input.columnDiameterMetres());
-        V3TrayHydraulics.Tray top = V3TrayHydraulics.traffic(problem, state, thermo)[1].on(loaded.systemFactor(input.chemistry(), 1));
-        double pascal = problem.nodePressurePascal(1);
-        double share = FoamingLaw.carriedShare(hydraulics.terms(top, pascal).floodFraction(), V3TrayHydraulics.flowParameter(top, pascal), loaded.mistPad());
-        return loaded.with(loaded.condensingOil(), share * V3SideDrawSpec.liquidTotal(state, 1));
+    /** Of an accepted absorber with foaming, at the pressures its efficiencies are read at. */
+    static V3FoamingProfile of(V3AbsorberEfficiencies.Profile profile, OilSplit split) {
+        V3ColumnInput input = profile.problem().input();
+        V3FoamingProfile oil = condensingOil(profile, split);
+        V3Foaming loaded = oil.foaming();
+        V3TrayHydraulics.Tray top = profile.traffic()[1].on(loaded.systemFactor(input.chemistry(), 1));
+        double pascal = profile.pressures()[1];
+        double share = FoamingLaw.carriedShare(profile.hydraulics().terms(top, pascal).floodFraction(), V3TrayHydraulics.flowParameter(top, pascal), loaded.mistPad());
+        return new V3FoamingProfile(loaded.with(loaded.condensingOil(), share * V3SideDrawSpec.liquidTotal(profile.state(), 1)), oil.unsplit());
     }
 
-    private static List<Double> condensingOil(V3ColumnProblem problem, V3DryMeshState state, V3AmineProperties thermo) {
+    private static V3FoamingProfile condensingOil(V3AbsorberEfficiencies.Profile profile, OilSplit split) {
+        V3ColumnProblem problem = profile.problem();
+        V3DryMeshState state = profile.state();
+        V3AmineProperties thermo = profile.thermo();
+        String unsplit = null;
         V3ColumnInput input = problem.input();
         double[] weights = weights(MaterialRuntime.current(), input.packageId(), input.componentBasis().componentIds());
         double[] vapor = new double[weights.length];
@@ -49,12 +61,17 @@ final class V3FoamingProfile {
             }
             double oil = 0.0;
             if (held > 0.0) {
-                double[] liquid = thermo.oilFromGas(state.temperatureKelvin(tray), problem.nodePressurePascal(tray), vapor, workspace);
-                for (int c = 0; c < liquid.length; c++) oil += weights[c] * liquid[c] * thermo.componentMolecularWeightKgPerMol(c);
+                try {
+                    double[] liquid = split.of(thermo, state.temperatureKelvin(tray), profile.pressures()[tray], vapor, workspace);
+                    for (int c = 0; c < liquid.length; c++) oil += weights[c] * liquid[c] * thermo.componentMolecularWeightKgPerMol(c);
+                } catch (V3ThermoException refused) {
+                    if (unsplit == null) unsplit = "Warning: the flash for the oil that condenses on tray " + input.trayNumber(tray)
+                            + " failed, and none is counted there: " + V3SolveReport.boundedSummary(refused.getMessage());
+                }
             }
             loads.add(1.0e6 * oil / solvent);
         }
-        return loads;
+        return new V3FoamingProfile(input.foaming().with(loads, 0.0), unsplit);
     }
 
     /**

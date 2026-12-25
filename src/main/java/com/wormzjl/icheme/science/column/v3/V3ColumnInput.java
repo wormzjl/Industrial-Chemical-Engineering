@@ -211,6 +211,19 @@ public record V3ColumnInput(
         return foaming == null || foaming.carriedOverMolPerSecond() == 0.0 ? sideDraws : List.of(new V3SideDrawSpec(1, foaming.carriedOverMolPerSecond()));
     }
 
+    /**
+     * Whether the foaming holds every part this column has: an absorber's condensing oil and carry-over come from a profile worked
+     * out before, and a column with a condenser counts the caller's oil alone and returns what it throws up.
+     */
+    boolean foamingWorkedOut() {
+        return foaming == null || !absorber() || !foaming.condensingOil().isEmpty();
+    }
+
+    /** The number notices give a node: the condenser is tray 1, and an absorber, which has none, counts from its top tray. */
+    int trayNumber(int node) {
+        return absorber() ? Math.max(1, node) : node + 1;
+    }
+
     /** The set temperature of the condenser; an absorber has none, and its overhead is at the top tray's temperature. */
     double overheadKelvin(double topTrayKelvin) {
         for (V3ColumnSpecification specification : specifications) {

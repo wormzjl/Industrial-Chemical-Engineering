@@ -5,6 +5,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -374,12 +376,14 @@ public final class V3TrayHydraulics {
     }
 
     /**
-     * The foaming notice: the tray nearest to flood of those that a foaming solvent brings above {@link FoamingLaw#ONSET} of it,
-     * and what foams it; null where there is none.
+     * What a request with foaming is told: the tray nearest to flood of those that the solvent brings above
+     * {@link FoamingLaw#ONSET} of it, with what foams it, and whether the solve lacks a part of the foaming.
      */
-    String foamingNotice(V3ColumnInput input, Tray[] trays, double[] pressures) {
+    List<String> foamingNotices(V3ColumnInput input, Tray[] trays, double[] pressures) {
         V3Foaming foaming = input.foaming();
-        if (foaming == null) return null;
+        if (foaming == null) return List.of();
+        List<String> notices = new ArrayList<>();
+        if (!input.foamingWorkedOut()) notices.add("foaming: the oil that condenses inside and the solvent carried over are not worked out in this solve");
         int worst = 0;
         double highest = FoamingLaw.ONSET;
         for (int tray = 1; tray <= input.stageCount(); tray++) {
@@ -388,9 +392,10 @@ public final class V3TrayHydraulics {
             highest = flood;
             worst = tray;
         }
-        return worst == 0 ? null : String.format(Locale.ROOT, "foaming: tray %d is at %.0f%% of flood on a system factor of %.2f, %.2f when clean "
-                + "(oil %.0f mg/kg, salts %.2f wt%%, degraded amine %.2f wt%%, solids %.0f mg/kg)", worst + 1, 100.0 * highest,
-                trays[worst].systemFactor(), foaming.cleanFactor(), foaming.oilOn(worst), foaming.salts(), foaming.degradedAmine(), foaming.solids());
+        if (worst > 0) notices.add(String.format(Locale.ROOT, "foaming: tray %d is at %.0f%% of flood on a system factor of %.2f, %.2f when clean "
+                + "(oil %.0f mg/kg, salts %.2f wt%%, degraded amine %.2f wt%%, solids %.0f mg/kg)", input.trayNumber(worst), 100.0 * highest,
+                trays[worst].systemFactor(), foaming.cleanFactor(), foaming.oilOn(worst), foaming.salts(), foaming.degradedAmine(), foaming.solids()));
+        return notices;
     }
 
     /**
@@ -402,13 +407,24 @@ public final class V3TrayHydraulics {
      * cannot pass, and a dominant weir-crest head is a liquid load the downcomer and weir cannot pass.</p>
      */
     public static String floodingWarning(V3TrayHydraulicsSummary summary) {
+        return floodingWarning(summary, summary.maximumFloodTray() + 1, summary.vaporLimited());
+    }
+
+    /** The same of one request. The head of a foaming tray is its foam's too, so the load is judged on what it was without. */
+    static String floodingWarning(V3TrayHydraulicsSummary summary, V3ColumnInput input) {
+        double foam = input.foaming() == null ? 1.0 : FoamingLaw.liquidHead(summary.maximumFloodFraction());
+        return floodingWarning(summary, input.trayNumber(summary.maximumFloodTray()),
+                summary.worstTrayDryPascal() >= summary.worstTrayLiquidPascal() / foam);
+    }
+
+    private static String floodingWarning(V3TrayHydraulicsSummary summary, int tray, boolean vaporLimited) {
         return String.format(Locale.ROOT,
                 "tray pressure drop is too high: tray %d is at %.0f%% of flood (drop %.2f kPa: dry %.2f, liquid %.2f kPa); "
                         + "the %s load is too high "
                         + "for a %.1f m column; widen the column, or cut feed, steam, reboiler duty or reflux",
-                summary.maximumFloodTray() + 1, 100.0 * summary.maximumFloodFraction(),
+                tray, 100.0 * summary.maximumFloodFraction(),
                 (summary.worstTrayDryPascal() + summary.worstTrayLiquidPascal()) / 1000.0,
                 summary.worstTrayDryPascal() / 1000.0, summary.worstTrayLiquidPascal() / 1000.0,
-                summary.vaporLimited() ? "vapor" : "liquid", summary.columnDiameterMetres());
+                vaporLimited ? "vapor" : "liquid", summary.columnDiameterMetres());
     }
 }

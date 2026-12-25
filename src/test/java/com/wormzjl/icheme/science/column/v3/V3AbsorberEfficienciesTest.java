@@ -6,10 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -89,7 +92,7 @@ class V3AbsorberEfficienciesTest {
         assertEquals(first.implied(), next.input().trayEfficiencies());
         int c = next.input().componentBasis().componentIds().indexOf(H2S);
         assertEquals(left(first, H2S), next.vapor()[1][c], 0.01 * left(first, H2S));
-        assertEquals(first.implied().at(5, 1), V3AbsorberEfficiencies.of(next, 2).at(5, 1), 0.01);
+        assertEquals(first.implied().at(5, 1), V3AbsorberEfficiencies.of(next).at(5, 1), 0.01);
     }
 
     /**
@@ -104,8 +107,8 @@ class V3AbsorberEfficienciesTest {
             var calls = new AtomicInteger();
             var outcome = V3AbsorberEfficiencies.solve(input, V3SolveControl.UNBOUNDED, solved, profile -> {
                 if (calls.incrementAndGet() == refusedPass) throw new IllegalArgumentException("gas density: must be finite and above 0, got NaN");
-                return V3AbsorberEfficiencies.of(profile, 2);
-            });
+                return V3AbsorberEfficiencies.of(profile);
+            }, V3AmineProperties::oilFromGas);
             var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome);
             assertEquals(refusedPass, solved.get().passes());
             assertEquals(solved.get().used(), solved.get().implied());
@@ -116,7 +119,7 @@ class V3AbsorberEfficienciesTest {
         }
     }
 
-    /** A notice joins the audit of the result and of its diagnostics, and takes the last place of a full one. */
+    /** A notice joins the audit of the result and of its diagnostics; in a full one the last line that is no warning gives way to it. */
     @Test
     void aNoticeStandsInTheResult() {
         var success = solve(V3AbsorberTestInputs.recycleGas(0)).success();
@@ -126,6 +129,52 @@ class V3AbsorberEfficienciesTest {
         assertEquals(16, evidence.size());
         assertEquals(evidence, success.diagnostics().acceptanceAudit().advisoryEvidence());
         assertTrue(success.result().warmSeed().isPresent());
+        for (int k = 0; k < 14; k++) success = success.withNotice("Warning: " + k);
+        success = success.withNotice("Warning: " + "x".repeat(300));
+        evidence = success.result().acceptanceAudit().advisoryEvidence();
+        assertTrue(evidence.stream().allMatch(line -> line.startsWith("Warning: ")), evidence::toString);
+        assertTrue(evidence.contains("Warning: 0") && evidence.contains("Warning: 13"), evidence::toString);
+        assertEquals(256, evidence.getLast().length());
+        evidence = success.withNotice("Warning: last").result().acceptanceAudit().advisoryEvidence();
+        assertEquals(16, evidence.size());
+        assertEquals("Warning: last", evidence.getLast());
+    }
+
+    /**
+     * A solve that fails after an accepted one leaves the accepted one standing, with the efficiencies it took; a cancellation
+     * ends the request, and a first solve that fails is a typed failure.
+     */
+    @Test
+    void anAcceptedSolutionOutlivesAFailedPass() {
+        var input = shortOfSolvent().copy().diameter(2).foaming(new V3Foaming(1000, 1, 0, 0, 0.9, true)).build();
+        for (int failing : new int[] {2, 3}) {
+            var read = new AtomicInteger();
+            var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+            var outcome = V3AbsorberEfficiencies.solve(input, () -> {
+                if (read.get() == failing - 1) throw new IllegalStateException("the pass fails");
+            }, solved, profile -> {
+                read.incrementAndGet();
+                return V3AbsorberEfficiencies.of(profile);
+            }, V3AmineProperties::oilFromGas);
+            var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString);
+            assertEquals(success, solved.get().success());
+            assertEquals(failing - 1, solved.get().passes());
+            assertTrue(success.result().acceptanceAudit().advisoryEvidence().getLast().startsWith("Warning: solve " + failing + ", on what the profile of solve "
+                    + (failing - 1) + " implies, failed (INTERNAL_ERROR). This is solve " + (failing - 1)), () -> success.result().acceptanceAudit().toString());
+            // The first solve has no carry-over yet, and says so.
+            assertEquals(failing > 2, success.result().foaming().orElseThrow().workedOut());
+            assertEquals(failing > 2, success.result().foaming().orElseThrow().carriedOver() != null);
+            var cancelled = new AtomicInteger();
+            assertThrows(CancellationException.class, () -> V3AbsorberEfficiencies.solve(input, () -> {
+                if (cancelled.get() == failing - 1) throw new CancellationException();
+            }, new AtomicReference<>(), profile -> {
+                cancelled.incrementAndGet();
+                return V3AbsorberEfficiencies.of(profile);
+            }, V3AmineProperties::oilFromGas));
+        }
+        var none = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+        assertInstanceOf(V3ColumnOutcome.Failure.class, V3AbsorberEfficiencies.solve(input, () -> { throw new IllegalStateException("the first fails"); }, none));
+        assertNull(none.get());
     }
 
     private static V3ColumnInput shortOfSolvent() {
