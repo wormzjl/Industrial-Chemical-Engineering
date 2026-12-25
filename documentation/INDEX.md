@@ -14,7 +14,6 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-12-25-hydroprocessing-light-gas/](2026-12-25-hydroprocessing-light-gas/README.md) | The hydroprocessing laws make no methane, ethane or propane, so a recycle gas stands at 98 % hydrogen where a real one is 80 to 84 %: review and options | Planned (review 2026-12-25; the owner's choice of form open; no code) |
 | [2026-12-25-pressure-swing-adsorption/](2026-12-25-pressure-swing-adsorption/README.md) | The adsorber set becomes a mechanistic pressure swing adsorption unit: a bed model with adsorbent records, a sequencer the player sets, continuous at its ports; hydrogen purification and air separation | Planned (plan and law check 2026-12-25; no code) |
 | [2026-12-23-test-world-hydroprocessing/](2026-12-23-test-world-hydroprocessing/README.md) | A reaction test world with three hydroprocessing units: diesel desulfurisation, residue demetallation and desulfurisation, vacuum gas oil hydrocracking, each with reactor and separation | Merged 2026-12-25 (0.44.11, 0.44.12) |
 | [2026-12-23-boiler-rest/](2026-12-23-boiler-rest/README.md) | A steady boiler's feedwater, blowdown and fuel lines come to rest | Merged 2026-12-24 (0.44.10) |
