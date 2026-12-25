@@ -17,8 +17,9 @@ Review written; the owner's choice of form is open. No code.
 ## Open items
 
 - Owner: the form (A1, A2, B, C of the review's section 4).
-- A literature read of real light gas yields is running; its figures replace the recalled ones.
+- The patent tables of the review's section 3a are an agent's extractions: to be checked on the page before a constant is fixed.
 
 ## History
 
 - 2026-12-25: found while planning the pressure swing adsorption unit (its loops' gas was too pure). Owner: "That's not good". The laws and records read; the review written.
+- 2026-12-25: the literature read returned. Methane and ethane are thermal; clean acid cracking makes propane and mostly isobutane; a fixed-bed residue unit makes 1.6 to 1.9 wt % of C1 to C4 (the mod's thermal law gives 0.8 to 1.2 there); a gas oil hydrotreater 0.04 to 0.35 wt %. Review section 3a added; option B split into the kernel's light end (B1) and a mild cracking term (B2); recommendation A1 with B1.
