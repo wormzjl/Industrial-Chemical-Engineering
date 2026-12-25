@@ -119,6 +119,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   fail. Open: 0.02 to 0.5 K below the switch most columns still fail, because the flash of an overhead at its dew point does
   not close (Newton does); it belongs with the flash work of A1. Tests on the merged tree (`041733f78`): the picks against the
   batch tip pass, 3,187 in 462 classes, and the sweep of 216.
+- 2026-12-25: the review's fixes of C2 and C4 and the idle condenser merged (`0b879e4ba`). W1 built and parked on its
+  branch (plan section 7). Threads now: C5 and A1 (`column-service-property`), J3's tests (`amine-law`), the plant
+  side's survey and plan for C6 (`amine-kernel`).
 
 ## Open items
 
