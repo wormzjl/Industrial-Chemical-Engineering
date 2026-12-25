@@ -81,13 +81,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   cubic's enthalpy of water, the network adds its steam-table correction (69 to 82 J/mol, 40 to 120 °C): for C6.
   `V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyState…` (left out of the lane) fails, and with the same state
   and check on `91670ae4a`, before C1.
+- 2026-12-25: K1, the review fixes of C1 and C3, C2 and C4 merged into the batch branch (`0b91b6eec`). The dry end is
+  fixed by form A of `DRY_END_REVIEW.md` (a lost reseeded slot starts once more by descent; no answered state moves).
+  The sour water law takes `Speciation`'s activity form. One wide test run for the catalog and the flash is the kernel
+  thread's, on the merged tree.
 
 ## Open items
 
-- The dry end: form A or B of `DRY_END_REVIEW.md`.
-- The six bound compounds are offered in the pickers: no mark exists that hides a compound.
-- Ammonia with an amine has no pair data (k_ij 0); the viscosity of amine solutions is 36 to 93 % low.
-
-- The plan (`AMINE_ABSORPTION_PLAN.md`) and its checks: the law against measured loadings, the bound-gas compounds in
-  the kernel, the column's changes.
+- The plan's section 7 holds the open items.
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.

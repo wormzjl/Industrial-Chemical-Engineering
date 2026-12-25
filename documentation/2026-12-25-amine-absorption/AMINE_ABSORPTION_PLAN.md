@@ -249,7 +249,7 @@ has to be in the code).
 | M2 | The law against measured loadings of the six amine and gas pairs | Done: D1 |
 | M3 | Tray transfer units and the absorber's efficiencies in numbers | Done: D6. The test world's three absorbers are computed with A1's code |
 | M4 | The sour water law on Edwards' tables | Done: D8 |
-| M5 | A regenerator solved by the column in test scope: 10 to 25 trays, 1.8 to 2.2 bar, duty ±50 %, lean loading against duty | Part of C4; nothing of C6 starts before it |
+| M5 | A regenerator solved by the column in test scope: 10 to 25 trays, 1.8 to 2.2 bar, duty ±50 %, lean loading against duty | Done in C4: 144 of 144 solve from the seed. 30 wt% MEA at 0.45 on 16 trays gives lean loadings 0.239, 0.173 and 0.105 at 6, 7.5 and 9 MW (4.4, 4.2 and 4.0 MJ per kg of CO2; by hand 0.25, 0.20, 0.15). Open before C6: a feed above its bubble point fails in 12 of 72 random columns; a duty too small to boil is not a typed refusal yet |
 | M6 | Loss and corrosion laws from read sources | Done: D9 |
 | M7 | Foaming: system factors, what amount of hydrocarbon, solids and salts foams a solvent, carry-over against flood | Done: D10 |
 
@@ -261,12 +261,12 @@ package is reviewed.
 | Package | Content | Needs | Thread, model |
 |---|---|---|---|
 | M1 | Kernel measurement, the amines' and bound compounds' records in an overlay | — | `amine-kernel`, Opus high; done, merged |
-| C1, C3 | Property model interface; total reflux | — | `column-service-property`, Opus high (solver code, exact results); in work |
+| C1, C3 | Property model interface; total reflux | — | `column-service-property`, Opus high (solver code, exact results); done, reviewed, merged |
 | J1 | The law in Java (`science/solute/AmineLaw`) with the strong anion input and the strength cap, tests against the script | — | `amine-law`, Opus medium; done, merged (14 tests) |
-| K1 | The enthalpy offset field; MDEA's acentric factor; the three amines and the six bound compounds in the catalog and the refinery package | M1 | `amine-kernel`; in work |
-| H1 | The dry end: why the flash loses a bound compound's liquid, and the engine fix | K1 | `amine-kernel`; a diagnosis first |
-| J2 | The sour water law in Java (`SourWaterLaw`, Edwards' constants, strong ions) for the stripper's stages | J1 | `amine-law`; in work |
-| C2, C4 | Chemistry property model, the aqueous seed, the regenerator and reboiled stripper in test scope | C1, C3, J1, K1 | `column-service-property` |
+| K1 | The enthalpy offset field; MDEA's acentric factor; the three amines and the six bound compounds in the catalog and the refinery package | M1 | `amine-kernel`; done, merged; its wide test run goes with H1's |
+| H1 | The dry end: the flash loses a bound compound's liquid in one substitution step (`DRY_END_REVIEW.md`); a lost reseeded slot starts once more by descent on the Gibbs energy (form A: no answered state moves) | K1 | `amine-kernel`; in work |
+| J2 | The sour water law in Java (`SourWaterLaw`, Edwards' constants, strong ions, `Speciation`'s activity form) for the stripper's stages | J1 | `amine-law`; written, its tests running |
+| C2, C4 | Chemistry property model (`V3AmineProperties`), the aqueous seed and route, the regenerator in test scope | C1, C3, J1, K1 | `column-service-property`; built, merged, under review; now on the shipped records, flashing feeds and the low-duty refusal |
 | C5 | Extra process feeds, live steam | C4 | `column-service-property` |
 | A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the tray rate law (D6) | C2, C5 | `column-service-property` or a second solver thread |
 | C6 | Aqueous service in the plant and on the sheet: ports with a feed's oil liquid sent round the trays (D10), split table, assembly, door, sizing | C4 | Opus high |
@@ -358,6 +358,9 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S14 | Hydrocarbon that condenses inside an absorber counts for foaming but stays in the solve's vapour | The treated gas leaves with it and drops it in the next line, not in the rich solvent |
 | S15 | A light paraffin liquid (C5 to C9) foams a fifth as much as heavier oil or an aromatic | The laboratories find pentane to heptane neutral; plants report foam from condensate. A player who feeds pure hexane gets little foam. Kept by the owner, 2026-12-25 ("Keep it weaker") |
 | S16 | One foaming law for the three amines; no antifoam | The one comparison read has MDEA foaming more than MEA |
+| S17 | MDEA's ideal-gas heat capacity carries 75 J/(mol K) more than its record's fit (K1) | Without it a 50 wt% solution's heat capacity is 7 to 10 % low; the vapour that carries it is under 0.1 % of the gas |
+| S18 | One pair constant, −0.045, between any two amines' compounds (K1) | A blend of two amines stays one liquid (MEA with MDEA split in 162 of 216 states without it, 7 with it); blends are not otherwise fitted |
+| S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |
 
 Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total
 reflux specification and extra process feeds on every distillation column (C3, C5); heat stable salts through the
@@ -365,7 +368,14 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
 
 ## 7. Open items
 
-- M5 (a regenerator solved in test scope), H1 (the dry end of the flash).
+- H1 (the dry end of the flash), in work. M5's two edges: flashing feeds, the low-duty refusal.
+- The six bound compounds are offered in the fluid pickers, by intent: a rich solvent source needs them. Their names
+  are G1's.
+- Ammonia with an amine has no pair data (0): ammonia that reaches an amine loop is ideal against the solvent.
+- The network adds a steam-table correction to liquid water's enthalpy that no V3 column reads (69 to 82 J/mol, 40 to
+  120 °C; about 15 kW on a 7.5 MW regenerator): C6 states where the difference is booked.
+- `V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyState…` (left out of the lane) fails, and failed before this
+  batch's first column commit (`91670ae4a`): not this batch's, for the owner's list.
 - The H2S bound compounds' volume (no density data read; 20 mL/mol over the amine is an estimate).
 - No open single-gas H2S point over MEA, and nothing for DEA above 50 °C. A thesis that tabulates both opens in a
   browser only: https://repository.mines.edu/server/api/core/bitstreams/3e129898-6c0e-45d2-b6a5-1d347f11539d/content
