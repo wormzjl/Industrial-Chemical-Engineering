@@ -32,7 +32,6 @@ and corrosion, the units in the reaction test world.
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
-| [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, a proposed fix (not built) |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -89,7 +88,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   thread's, on the merged tree.
 - 2026-12-25: H1 built (`8b0e9a504`): a reseed that gains no phase starts it once more by descent. No dry-end state is without an answer, and
   the 7 392 older states are the same to the bit; 91 to 281 kernel evaluations a rescue. The wide test run on the merged tree
-  passes, less the 13 tests on the column thread's `AmineTestCatalog` (the records it lays over are bundled now) and the two language tests.
+  (6 564 tests) failed 57; 44 were recorded lists and one advisory line, corrected and run again. Left: the 13 tests on the column thread's `AmineTestCatalog` (the records it lays over are bundled now) and the two language tests.
 - 2026-12-25: C2 and C4 reviewed by reading (`AMINE_COLUMN_MODEL_REVIEW.md`): no PR78 result can move; the model is right; the seed never
   flashes the feed and takes a light gas into its bubble points; the tests stood on the overlay records. Fixes with the column thread.
 
