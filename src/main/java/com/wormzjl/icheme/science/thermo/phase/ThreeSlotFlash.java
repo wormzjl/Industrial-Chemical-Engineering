@@ -234,7 +234,8 @@ final class ThreeSlotFlash {
      * Starts the phase {@code trial} beside the product of slot {@code from}, which the audit proved unstable, in an absent slot, by
      * descent: an amount of the trial leaves the product, half of the largest it can give and halved until the Gibbs energy lies below the audited
      * products', and the Newton finish goes on from there. Every step of it lowers the Gibbs energy, so it cannot return to the refused products. False where no
-     * amount of {@link #DESCENT_HALVINGS} halvings lies below or the finish does not converge: the slots are then as the substitution left them.
+     * amount of {@link #DESCENT_HALVINGS} halvings lies below or the finish does not converge: the slots' compositions and fractions are then as the substitution
+     * left them, and the mole numbers the finish may have moved are read by nothing before {@link #slotMoles} sets them anew from the feed.
      */
     private boolean descendFrom(double t, int from, double[] trial, Root trialRoot, Feed material, Workspace w) {
         Slots s = w.slots;
