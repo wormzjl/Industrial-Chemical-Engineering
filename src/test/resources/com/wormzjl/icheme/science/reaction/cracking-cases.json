@@ -1,6 +1,6 @@
 {
   "command": "node tools/cracking-law/law.mjs src/main/resources/data/icheme/materials --json",
-  "revision": "thermal_cracking-r1",
+  "revision": "thermal_cracking-r2",
   "species": [
     "Methane",
     "Ethylene",

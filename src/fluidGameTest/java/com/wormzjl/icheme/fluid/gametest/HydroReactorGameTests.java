@@ -5,7 +5,6 @@ import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
-import com.wormzjl.icheme.runtime.fluid.ReactorCut;
 import com.wormzjl.icheme.runtime.fluid.ReactorOperation;
 import com.wormzjl.icheme.runtime.control.ValveSignal;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
@@ -27,6 +26,7 @@ import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.reactor.BedCycle;
+import com.wormzjl.icheme.science.reactor.BedLife;
 import com.wormzjl.icheme.science.reactor.BedSolve;
 import com.wormzjl.icheme.science.reactor.BedStream;
 import com.wormzjl.icheme.science.reactor.BedTable;
@@ -147,8 +147,8 @@ public final class HydroReactorGameTests {
             set += q;
         }
         BedStream feed = bed(before.supplies().get(Role.FEED).stream()), hydrogen = bed(before.supplies().get(Role.HYDROGEN).stream());
-        var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.catalyticReactions(), axis,
-                BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), before.states(), feed, hydrogen, takes, TrickleBedUnit.AGE_STEP_HOURS), thermo, () -> {});
+        var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
+                BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), before.states(), feed, hydrogen, takes, BedLife.AGE_STEP_HOURS), thermo, () -> {});
         var made = BedCycle.step(solved.table(), new BedCycle.Taken(feed, hydrogen, quench.times(set / held), 1), Double.POSITIVE_INFINITY, design).effluent();
         var moles = oil.amounts();
         var kg = new double[made.tags().length][moles.length];

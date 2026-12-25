@@ -33,14 +33,14 @@ class CrackingTest {
 
     @Test void theBundledRecordLoads() {
         var r = CATALOG.reaction("thermal_cracking").orElseThrow();
-        assertEquals("thermal_cracking-r1", r.revision());
+        assertEquals("thermal_cracking-r2", r.revision());
         assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"));
         assertTrue(r.uses().isEmpty()); assertTrue(r.makes().isEmpty()); assertEquals(0, r.enthalpyJoulePerKg(), "the law holds its heat");
         assertEquals(new Reaction.Window(613, false, false, false), r.window());
-        assertEquals(EnumSet.of(Reaction.Site.VESSEL, Reaction.Site.HEAT_SIDE, Reaction.Site.COLUMN_BOTTOM), r.sites());
+        assertEquals(EnumSet.of(Reaction.Site.VESSEL, Reaction.Site.HEAT_SIDE, Reaction.Site.COLUMN_BOTTOM, Reaction.Site.CATALYST_BED), r.sites());
         assertEquals(new Reaction.Cracking(1.57e-5, -3.9e-5, 773.15, 25258, law().scale(), .07, 0,
-                List.of(new Reaction.Cracking.Gas("Methane", .30), new Reaction.Cracking.Gas("Ethylene", .27), new Reaction.Cracking.Gas("Propylene", .25), new Reaction.Cracking.Gas("N-butane", .18)),
-                "N-pentane", 85000), r.law());
+                List.of(new Reaction.Cracking.Gas("Methane", .30), new Reaction.Cracking.Gas("Ethylene", .27, "Ethane"), new Reaction.Cracking.Gas("Propylene", .25, "Propane"),
+                        new Reaction.Cracking.Gas("N-butane", .18)), "N-pentane", 85000, 42000), r.law());
         assertEquals("cracking", r.law().name());
     }
 

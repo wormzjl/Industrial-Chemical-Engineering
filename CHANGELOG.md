@@ -13,6 +13,31 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - One line per batch of work, with its main commits and the name of its batch folder in the local `documentation/` index (`documentation/INDEX.md`).
 - `0.1.0` is the state of `main` before this changelog existed. Its section was backfilled from `git log --first-parent main --date=short` since 2026-08-01. No git tags exist for these versions; they are identified by commit id (`0.1.0` = `3c27271`).
 
+## [Unreleased]
+
+## [0.44.14] - 2026-12-26
+
+### Added
+
+- Hydroprocessing removes naphthenic acids (batch `2026-12-25-acid-removal`, commits `1986b44ad` to `acad8ddc3`; owner 2026-12-25): a trickle-bed reactor turns them to water with hydrogen, so the acid number falls. The rate follows the catalyst's hydrogenation function, its sulfiding, coke and wear. The reaction test world's units take a little more make-up hydrogen.
+- Trickle-bed reactors make light gas (batch `2026-12-25-hydroprocessing-light-gas`, commit `1bc97c6aa`; owner 2026-12-25: "Thermal and acid gas"). Oil cracks by heat in a bed as in any hot vessel, to methane, ethane, propane and butane, more the hotter and the longer; an acid support's cracking makes propane, isobutane and n-butane where it made n-butane alone. The reaction test world's residue unit makes 0.7 % of its feed as gas and a fifth more distillate; its diesel unit makes none. A residue bed set too hot on new catalyst now runs away.
+- A catalyst's coke hardens on its sites with time, and only a burn gives them back. The item names the share (batch `2026-12-25-catalyst-life`, commit `877bf3c4d`).
+
+### Changed
+
+- A catalyst lasts as long as a real one (batch `2026-12-25-catalyst-life`; owner 2026-12-25: "Catalyst is deactivating too fast", "presence of hydrogen should suppress coking"). A new diesel catalyst loses a tenth of its sites to its first coke, not four tenths, then a quarter in a year; a residue still wears one out in about half a year. Hydrogen keeps the surface clear of coke: more pressure means less coke and slower ageing, and takes some coke back. Lighter oils lay less. A catalyst year stays 500 process hours, `catalyst.yearProcessHours` in the server's config.
+- The simulator works out a worn catalyst with a third of the bed solves (12 for a year).
+- The trickle-bed reactor's Overview readings stand in groups by function (Bed temperature, Pressure drop, Flows, Conversion, one a zone), so every label stands beside its box (batch `2026-12-25-reactor-readings`, commits `9b9e066dd` to `71b185650`; owner 2026-12-25: "tidy up the GUI").
+- The readings pane of every equipment Overview is 14 px wider and the simulator's doors 3 px, so a temperature's label stands beside its box. The assembly screen's door column is 18 px wider, and its Material and the Catalyst Shop's Input stand in a window under their label. The furnace's readings are grouped by coil, and labels no longer repeat their group's title (owner 2026-12-25: "Sweep other GUI and apply fix accordingly").
+- The Contents table shows the oil's nitrogen under its sulfur, and its H/C ratio last, on vessels, columns and the simulator's stream results (owner 2026-12-25).
+- A wall's damage mechanism and material, and what wears a valve's trim, show in a meter's window under their label on every equipment, not as a sentence under the meters.
+
+### Fixed
+
+- A bed that ran away until its hydrogen was spent was refused for free water it did not hold (batch `2026-12-25-hydroprocessing-light-gas`).
+- A small column's side nozzles took no pipe larger than their design one since 0.44.13: the search for the largest pipe met the nozzle's own neck at its new collision size. A 0.5 m column's reflux takes 0.25 m again (commit `2e8b4e4bc`).
+- A meter whose number was longer than its window switched from 7-segment digits to small text, and could lose its last digits. Every meter now rounds to the digits its window holds and gives the full value in its hover. A set point drops the zeros that end it (10.200000 shows 10.2).
+
 ## [0.44.13] - 2026-12-25
 
 ### Changed

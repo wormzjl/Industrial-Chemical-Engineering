@@ -135,8 +135,8 @@ class BedFixtureTest {
                     continue;
                 }
                 var got = row.get();
-                near(d(p, "c4"), got.butanes(), at + " butanes");
-                near(d(p, "c5"), got.pentanes(), at + " pentanes");
+                near(d(p, "c4"), got.entry(0), at + " butanes");
+                near(d(p, "c5"), got.entry(1), at + " pentanes");
                 near(d(p, "kept"), got.kept(), at + " kept");
                 for (int i = 0; i < cut.length; i++) near(cut[i], got.cuts()[i], at + " to cut " + i);
                 assertEquals(1.0, got.total(), at + ": the row sums to 1 to the bit");
@@ -157,8 +157,8 @@ class BedFixtureTest {
             var row = StangelandKernel.row(cuts, j, 0, .8, StangelandKernel.Form.STANGELAND);
             if (row.isEmpty()) continue;
             var r = row.get();
-            double g = StangelandKernel.hydrogenPerKilogram(r, share[j], share, butanes, pentanes);
-            double products = r.butanes() * butanes + r.pentanes() * pentanes;
+            double g = r.hydrogenPerKilogram(share[j], new double[]{butanes, pentanes}, share);
+            double products = r.entry(0) * butanes + r.entry(1) * pentanes;
             for (int i = 0; i < share.length; i++) products += r.cuts()[i] * share[i];
             products /= 1 - r.kept();
             assertEquals(1 - share[j], (1 + g) * (1 - products), 1e-14, "cut " + j + ": the products of a kilogram cracked hold its carbon");

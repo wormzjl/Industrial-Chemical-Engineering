@@ -40,11 +40,15 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         boolean cracking = law instanceof Cracking;
         if (cracking && !makes.isEmpty()) throw new IllegalArgumentException("makes: a cracking law makes no tags, got " + makes.size());
         // A catalytic law (K1) names its tags and compound in its law: it uses and makes none through the tag pass, and it
-        // acts at the catalyst bed alone.
+        // acts at the catalyst bed alone. Thermal cracking runs there too, as in every hot place, where its law states the
+        // heat of the hydrogen it takes.
         boolean catalytic = law instanceof Catalytic;
         if (catalytic && !makes.isEmpty()) throw new IllegalArgumentException("makes: a catalytic law makes no tags, got " + makes.size());
-        if (catalytic != sites.contains(Site.CATALYST_BED) || catalytic && sites.size() != 1)
-            throw new IllegalArgumentException("sites: a catalytic law acts at catalyst_bed alone, and no other law acts there");
+        boolean bed = sites.contains(Site.CATALYST_BED);
+        if (catalytic ? !bed || sites.size() != 1 : bed && !cracking)
+            throw new IllegalArgumentException("sites: a catalytic law acts at catalyst_bed alone, and of the others only a cracking law acts there");
+        if (law instanceof Cracking c && bed != c.heatJoulePerMoleHydrogen() > 0)
+            throw new IllegalArgumentException("sites: a cracking law acts at catalyst_bed exactly where it states heat_joule_per_mole_hydrogen");
         int expected = ionisation || kinetic || cracking || catalytic ? 0 :law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
         if (expected > 0 && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
@@ -81,7 +85,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     /** The equipment classes a transformation acts at (plan 7.2). */
     public enum Site {
         VESSEL, HEAT_SIDE, COLUMN_BOTTOM,
-        /** A trickle bed's catalyst (K1): only a {@link Catalytic} law acts there, and the reactor's cycle runs it (K3, W2). */
+        /** A trickle bed's catalyst (K1): a {@link Catalytic} law, or the oil's thermal {@link Cracking}, acts there, and the reactor's cycle runs it (K3, W2). */
         CATALYST_BED
     }
 
@@ -201,18 +205,30 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * <li>One kg cracked makes {@code gasShare} kg of the {@code gas} compounds by their shares and the rest over the carbon
      * numbers 5 to {@code n - 1} with weight {@code j^sizeExponent}, on {@code lightestLiquid} and the cuts.</li>
      * <li>Heat: {@code heatJoulePerMoleMade} J taken per mole of molecules made (endothermic above 0).</li>
+     * <li>On a sulfided catalyst under hydrogen ({@link Site#CATALYST_BED}) each bond that breaks is saturated at once: a mole of
+     * hydrogen from the gas per mole of molecules made, each gas compound leaving as its {@link Gas#saturated}, and
+     * {@code heatJoulePerMoleHydrogen} J released per mole of it, the hydrogenation's less {@code heatJoulePerMoleMade} (0: the
+     * law does not act there).</li>
      * </ul>
      */
     public record Cracking(double linear, double offset, double referenceKelvin, double activationKelvin, double scale, double gasShare,
-                           double sizeExponent, List<Gas> gas, String lightestLiquid, double heatJoulePerMoleMade) implements Law {
+                           double sizeExponent, List<Gas> gas, String lightestLiquid, double heatJoulePerMoleMade, double heatJoulePerMoleHydrogen) implements Law {
         /** The sum of the gas shares is 1 within this. */
         public static final double SHARE_SUM = 1e-12;
-        /** A gas compound and its share of the gas, by mass. */
-        public record Gas(String compound, double share) {
+        /** A gas compound, its share of the gas by mass, and the compound it becomes where hydrogen and a catalyst saturate it (itself, where it is saturated). */
+        public record Gas(String compound, double share, String saturated) {
             public Gas {
                 if (compound == null || compound.isEmpty()) throw new IllegalArgumentException("compound: a component id");
                 if (!(share > 0) || Double.isInfinite(share)) throw new IllegalArgumentException("share: must be finite and above 0, got " + share);
+                if (saturated == null || saturated.isEmpty()) throw new IllegalArgumentException("saturated: a component id");
             }
+            /** A compound that hydrogen leaves as it is. */
+            public Gas(String compound, double share) { this(compound, share, compound); }
+        }
+        /** A law that does not act on a catalyst. */
+        public Cracking(double linear, double offset, double referenceKelvin, double activationKelvin, double scale, double gasShare,
+                        double sizeExponent, List<Gas> gas, String lightestLiquid, double heatJoulePerMoleMade) {
+            this(linear, offset, referenceKelvin, activationKelvin, scale, gasShare, sizeExponent, gas, lightestLiquid, heatJoulePerMoleMade, 0);
         }
         public Cracking {
             gas = List.copyOf(gas);
@@ -224,6 +240,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
             if (!(gasShare >= 0 && gasShare <= 1)) throw new IllegalArgumentException("gas_share: must be in 0 to 1, got " + gasShare);
             if (!Double.isFinite(sizeExponent)) throw new IllegalArgumentException("size_exponent: must be finite, got " + sizeExponent);
             if (!Double.isFinite(heatJoulePerMoleMade)) throw new IllegalArgumentException("heat_joule_per_mole_made: must be finite, got " + heatJoulePerMoleMade);
+            if (!(heatJoulePerMoleHydrogen >= 0) || Double.isInfinite(heatJoulePerMoleHydrogen)) throw new IllegalArgumentException("heat_joule_per_mole_hydrogen: must be finite and not negative, got " + heatJoulePerMoleHydrogen);
             if (lightestLiquid == null || lightestLiquid.isEmpty()) throw new IllegalArgumentException("lightest_liquid: a component id");
             if (gas.isEmpty()) throw new IllegalArgumentException("gas: at least one compound");
             var seen = new HashSet<String>(); double sum = 0;
@@ -249,12 +266,12 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * <ul>
      * <li>{@code consumes}: the tag the reaction removes (absent for {@link Family#HYDROCRACKING}, which moves a cut's oil);
      * {@code part}: one of its part tags, or absent for what the parts leave. {@code makes}: the compound it frees
-     * (hydrogen sulfide, ammonia), or absent.</li>
+     * (hydrogen sulfide, ammonia, water), or absent; how many molecules of it a unit leaves as is the family's ({@link Family#products}).</li>
      * <li>The rate per kg of catalyst on the reference catalyst's sites ({@code referenceCatalyst}, a design id), first order
      * in what it consumes: {@code constant exp(-activation/R (1/T - 1/referenceKelvin)) C_H2^hydrogenOrder /
      * (1 + K_H2S C_H2S (hydrogenReferenceConcentration / C_H2)^ratioPower)^2}, the concentrations dissolved, mol/m³;
      * {@code K_H2S = hydrogenSulfideConstant exp(hydrogenSulfideHeat/R (1/T - 1/hydrogenSulfideReferenceKelvin))}, m³/mol,
-     * none where it is 0. The constant's unit: m³/(kg s) (m³/mol)^hydrogenOrder for the sulfur, nitrogen, metal and
+     * none where it is 0. The constant's unit: m³/(kg s) (m³/mol)^hydrogenOrder for the sulfur, nitrogen, acid, metal and
      * asphaltene families; 1/s at unit space velocity on the reference bed for {@link Family#SATURATION}, relative to the
      * dissolved hydrogen at {@link Saturation#referenceHydrogenPascal}; kg of oil per kg of catalyst per second for the
      * reference cut of {@link Family#HYDROCRACKING}. {@code nitrogenConstant}: the acid function's {@code 1 / (1 + K N)}, per
@@ -262,7 +279,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * <li>{@code directShare}: the direct route's share of the rate on the reference catalyst (the rest by hydrogenation).
      * {@code size}: the reacting molecule, the cut's own or a fixed diameter.</li>
      * <li>Hydrogen: {@code hydrogenPerUnit} mol per mol of what is consumed, or by route {@code hydrogenDirect} and
-     * {@code hydrogenHydrogenation} weighted by the routes' rates; one mole of it goes into {@code makes}, the rest into
+     * {@code hydrogenHydrogenation} weighted by the routes' rates; what {@code makes} keeps goes into it, the rest into
      * {@code hydrogen_taken}. {@code heatJoulePerMoleHydrogen}: released per mole of hydrogen taken.</li>
      * <li>{@code bound} ({@link Family#DESULFURISATION} with no part, or {@link Family#DENITROGENATION}): the sulfur or nitrogen its
      * holders hold, up to a capacity.
@@ -278,7 +295,27 @@ public record Reaction(String id, String revision, String source, List<Use> uses
                             double heatJoulePerMoleHydrogen, String referenceCatalyst,
                             Optional<Bound> bound, Optional<String> becomes, List<String> carried, Optional<Saturation> saturation, Optional<Kernel> kernel) implements Law {
         /** What a catalytic record does. Saved by name nowhere yet; JSON its name in lower case. */
-        public enum Family { DESULFURISATION, DENITROGENATION, DEMETALLATION, ASPHALTENE_CONVERSION, SATURATION, HYDROCRACKING }
+        public enum Family {
+            /** A sulfur atom leaves as one hydrogen sulfide. */
+            DESULFURISATION(1),
+            /** A nitrogen atom leaves as one ammonia. */
+            DENITROGENATION(1),
+            DEMETALLATION(0), ASPHALTENE_CONVERSION(0), SATURATION(0), HYDROCRACKING(0),
+            /** An acid group leaves its two oxygens as two waters: RCOOH + 3 H2 → RCH3 + 2 H2O. */
+            DEOXYGENATION(2);
+
+            /** The molecules of the compound made that one unit of the consumed tag (an atom, an acid group) leaves as; 0 for a family that frees no compound. */
+            public final int products;
+
+            Family(int products) {
+                this.products = products;
+            }
+
+            /** Whether the family takes an atom or a group out of the oil as a compound: its classes march and cycle alike. */
+            public boolean freesCompound() {
+                return products > 0;
+            }
+        }
 
         /** The reacting molecule: the cut's own ({@code ownMolecule}) or a fixed diameter in metres. */
         public record Size(boolean ownMolecule, double diameterMetres) {
@@ -323,10 +360,15 @@ public record Reaction(String id, String revision, String source, List<Use> uses
          * Hydrocracking's kernel (Stangeland 1974, eqs. 4 to 8): its rate curve over the boiling point and the product shares
          * take {@code A}, {@code B}, {@code C} from the catalyst's acid support; the record's constant is the rate of the cut
          * boiling at {@code referenceBoilingKelvin}. {@code ammoniaWeight}: the share of the ammonia's nitrogen that counts
-         * against the acid function beside the organic nitrogen.
+         * against the acid function beside the organic nitrogen. {@code lightEnd}: the compounds the kernel's butanes, its lightest
+         * product, are made of, by mass (acid cracking makes propane and butanes, most of them isobutane).
          */
-        public record Kernel(double referenceBoilingKelvin, double ammoniaWeight) {
+        public record Kernel(double referenceBoilingKelvin, double ammoniaWeight, List<Cracking.Gas> lightEnd) {
             public Kernel {
+                lightEnd = List.copyOf(lightEnd);
+                var seen = new HashSet<String>(); double sum = 0;
+                for (var g : lightEnd) { if (!seen.add(g.compound())) throw new IllegalArgumentException("kernel.light_end: " + g.compound() + " twice"); sum += g.share(); }
+                if (Math.abs(sum - 1) > Cracking.SHARE_SUM) throw new IllegalArgumentException("kernel.light_end: the shares sum to 1, got " + sum);
                 if (!(referenceBoilingKelvin > 0) || Double.isInfinite(referenceBoilingKelvin)) throw new IllegalArgumentException("kernel.reference_boiling_kelvin: above 0 and finite, got " + referenceBoilingKelvin);
                 if (!(ammoniaWeight >= 0 && ammoniaWeight <= 1)) throw new IllegalArgumentException("kernel.ammonia_weight: in 0 to 1, got " + ammoniaWeight);
             }

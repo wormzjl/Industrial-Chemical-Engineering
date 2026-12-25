@@ -61,11 +61,12 @@ public final class FluidGuiLayout {
     }
     /**
      * The Overview's and the machine pages' door column's right edge, the column from x 10 (GUI_TOOLKIT_PLAN.md section
-     * 14); its bar from here + 3, the divider at + 13, the tables' HMI screen from + 15.
+     * 14); its bar from here + 3, the divider at + 13, the tables' HMI screen from + 15. Three px over three eighths of the
+     * width: at the design size "Temperature" then stands beside its box.
      */
     public static int side(int width) {
         if(width<300)throw new IllegalArgumentException("Fluid GUI width below minimum");
-        return Math.clamp(width*3/8,120,190);
+        return Math.clamp(width*3/8+3,120,190);
     }
     /** {@code count} tabs (at most 5: the DCS console's) sharing the width from x 10, each at most 130 wide. */
     public static List<Slot> tabs(int width,int count) {

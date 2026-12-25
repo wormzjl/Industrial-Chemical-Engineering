@@ -49,6 +49,12 @@ class ReactorCutTest {
                 + " " + (e.tags() == null ? "" : e.tags().byId().entrySet().stream().map(t -> t.getKey() + java.util.Arrays.toString(t.getValue())).toList())).toList();
     }
 
+    /** The hydrogen {@code rig}'s cycles have made, kg: below 0, what they took. */
+    private static double hydrogenMade(ReactorWorldClosureTest.Rig rig) {
+        int k = rig.w().model.components().indexOf("Hydrogen");
+        return ReactorWorldClosureTest.totals(rig.cuts().operation()).made()[k] * rig.w().model.molecularWeights()[k];
+    }
+
     /** What the effluent's account of {@code rig}'s reactor holds of compound {@code c}, kg. */
     private static double effluent(ReactorWorldClosureTest.Rig rig, String c) {
         int k = rig.w().model.components().indexOf(c);
@@ -65,7 +71,10 @@ class ReactorCutTest {
         var rig = stepped(20);
         var w = rig.w();
         String gas = "Hydrogen", oil = rig.cut();
-        double held = effluent(rig, gas), oilHeld = effluent(rig, oil);
+        double oilHeld = effluent(rig, oil), held = effluent(rig, gas), before = hydrogenMade(rig);
+        w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+        // a cycle's gas with no oil to take any of it: what the account holds and what the bed's oil took on the way
+        double fed = held + before - hydrogenMade(rig);
         assertTrue(oilHeld > held, "mostly oil: " + oilHeld + " kg for " + held);
         ReactorWorldClosureTest.shut(rig, -2);
         double most = 0;
@@ -74,7 +83,7 @@ class ReactorCutTest {
             most = Math.max(most, effluent(rig, gas));
         }
         assertTrue(effluent(rig, oil) < .02 * oilHeld, "the oil has drained: " + effluent(rig, oil) + " kg of " + oilHeld);
-        assertTrue(most <= 1.3 * held, "no gas is kept back: " + most + " kg for " + held);
+        assertTrue(most <= 1.1 * fed, "no gas is kept back: " + most + " kg for " + fed);
         ReactorWorldClosureTest.close(rig, 4, "the oil off");
         ReactorWorldClosureTest.sound(rig, "the oil off");
     }

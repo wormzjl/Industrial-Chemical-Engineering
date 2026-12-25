@@ -80,13 +80,28 @@ class ContentsTableTest {
         // WP1 (batch 2026-12-04-steam-generation): the hardness, the dissolved salts, the total dissolved solids and the
         // conductivity join the free water's group after its salt, each only above 0; the pH stays last.
         var hard = ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 8.32, 0.0, 0.0, 0.0, 0.0, true, List.of(),
-                110.0, 110.0, 220.0, 314.3));
+                110.0, 110.0, 220.0, 314.3, null, null));
         assertEquals(List.of(ContentsTable.Row.heading("group.water"), new ContentsTable.Row("water_salt", "0.0", "mg/kg"), new ContentsTable.Row("water_hardness", "110.0", "mg/kg"),
                 new ContentsTable.Row("water_dissolved_salts", "110.0", "mg/kg"), new ContentsTable.Row("water_tds", "220.0", "mg/kg"),
                 new ContentsTable.Row("water_conductivity", "314", "µS/cm"), new ContentsTable.Row("ph", "8.32", "")), hard);
         var none = ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, 0.0, 0.0, 0.0, 0.0, true, List.of(),
-                0.0, 0.0, 0.0, 0.0));
+                0.0, 0.0, 0.0, 0.0, null, null));
         assertEquals(List.of("group.water", "water_salt", "ph"), none.stream().map(ContentsTable.Row::key).toList(), "pure water: the four hidden at 0");
+    }
+
+    /** The oil's bound nitrogen reads under its sulfur, in wt%, 0.00 too (owner, 2026-12-25: "Add the row"); a stock that states none has no such row. */
+    @Test
+    void theOilsNitrogenReadsUnderItsSulfur() {
+        for (double nitrogen : new double[]{.15, 0}) {
+            var rows = ContentsTable.rows(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 150.0, null, null, null, null, null, true, List.of(),
+                    null, null, null, null, nitrogen, 1.804));
+            assertEquals(List.of(new ContentsTable.Row("sulfur", "1.50", "wt%"), new ContentsTable.Row("tag.nitrogen", nitrogen > 0 ? "0.15" : "0.00", "wt%"), new ContentsTable.Row("nickel", "15.0", "mg/kg")),
+                    rows.subList(1, 4));
+            assertEquals(new ContentsTable.Row("hydrogen_carbon", "1.80", ""), rows.getLast(), "the H/C ratio closes the oil's group, a plain number");
+        }
+        var texts = new HeatControlColumnTest.Recording();
+        for (String key : List.of("contents_tag.nitrogen", "contents_tag.nitrogen.hint", "contents_hydrogen_carbon", "contents_hydrogen_carbon.hint")) assertFalse(texts.get(key).isBlank(), key);
+        assertFalse(ContentsTable.rows(crude()).stream().anyMatch(r -> r.key().equals("tag.nitrogen")));
     }
 
     /**
@@ -105,10 +120,10 @@ class ContentsTableTest {
         assertEquals(List.of(new ContentsTable.Row("sulfur", "2.10", "wt%"), new ContentsTable.Row("nickel", "12.0", "mg/kg"), new ContentsTable.Row("salt", "6.6", "mg/kg"),
                 new ContentsTable.Row("cracked", "0.15", "wt%")), ContentsTable.carrierRows(cut, null));
         // The salt row counts the hydrolysable chloride too: 4 + 1 mg of Cl per kg, 8.24 mg of sodium chloride per kg; the
-        // hydrolysable chloride beside it as Cl; nitrogen in wt% after the rows.
+        // hydrolysable chloride beside it as Cl; nitrogen in wt% first, its row's place under the sulfur.
         var dense = new FluidView.Contents.Carrier("N-decane", List.of(new FluidView.Contents.Tag("salt", 4e-6), new FluidView.Contents.Tag("hydrolysable_chloride", 1e-6),
                 new FluidView.Contents.Tag("nitrogen", .0012)), false);
-        assertEquals(List.of(new ContentsTable.Row("salt", "8.2", "mg/kg"), new ContentsTable.Row("hydrolysable", "1.0", "mg/kg"), new ContentsTable.Row("tag.nitrogen", "0.12", "wt%")),
+        assertEquals(List.of(new ContentsTable.Row("tag.nitrogen", "0.12", "wt%"), new ContentsTable.Row("salt", "8.2", "mg/kg"), new ContentsTable.Row("hydrolysable", "1.0", "mg/kg")),
                 ContentsTable.carrierRows(dense, null));
         // Without the whole stream's contents the water reads its other tags alone; its salt, hydrolysable chloride and caustic
         // are the free water's rows, never lines of their own.

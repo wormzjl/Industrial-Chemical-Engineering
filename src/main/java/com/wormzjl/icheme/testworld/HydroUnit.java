@@ -69,7 +69,9 @@ public final class HydroUnit {
     // The set points: Pa absolute, K, mol/s, m; the quench in kg/s.
     /** The feed at the unit's edge; the charge pump's discharge, over the exchanger, the heater's coils and the reactor. */
     public static final double FEED_PRESSURE = 3e5, CHARGE_PRESSURE = 66e5;
-    /** The oil out of the feed-effluent exchanger and out of the heater. The same set serves fresh and 1,000 h old catalyst: both make the product in specification. */
+    /** The catalyst hours the aged case runs at: one catalyst year, 125 h of play at the default settings ({@code catalyst.yearProcessHours}). */
+    public static final double COKED_HOURS = 8760;
+    /** The oil out of the feed-effluent exchanger and out of the heater. The same set serves fresh catalyst and one a year old: both make the product in specification. */
     public static final double FEED_PREHEAT = 573.15, REACTOR_INLET = 608.15;
     /** The reactor: its diameter, its beds from the top, its outlet's pressure. */
     public static final double REACTOR_DIAMETER = 2.5, REACTOR_PRESSURE = 50e5;
@@ -84,8 +86,8 @@ public final class HydroUnit {
     public static final double SEPARATOR_TEMPERATURE = 318.15, SEPARATOR_PRESSURE = 47e5;
     /** The purifier: its product's set pressure, over its drop and its feed line's under the separator; the gas that gives the compressor its set flow. */
     public static final double PURIFIER_PRESSURE = 46e5, PURIFIER_FLOW = 265;
-    /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on 1,000 h old catalyst, which takes less. */
-    public static final double LOOP_PRESSURE = 54e5, RECYCLE_FLOW = 260, MAKEUP_FLOW = 26.75, COKED_MAKEUP_FLOW = 22.7;
+    /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on catalyst a year old, which takes less. */
+    public static final double LOOP_PRESSURE = 54e5, RECYCLE_FLOW = 260, MAKEUP_FLOW = 26.84, COKED_MAKEUP_FLOW = 23.361;
     /** The low-pressure drum. */
     public static final double FLASH_PRESSURE = 7e5;
     /** The stripper: its trays, its feed's from the top, its top's pressure, a tray's drop; its condenser, organic reflux ratio, and stripping steam under the last tray. */
@@ -131,13 +133,13 @@ public final class HydroUnit {
 
     /**
      * What the valve in the bypass round an exchanger's shell passes when it holds the tube side's outlet at {@code set} K: its share of
-     * the hot stream on the exchanger's built surface, clean and behind both sides' design deposits, on fresh and on 1,000 h old catalyst.
+     * the hot stream on the exchanger's built surface, clean and behind both sides' design deposits, on fresh and on aged catalyst.
      */
     public record Bypass(double set, double freshClean, double freshFouled, double cokedClean, double cokedFouled) {
     }
 
     /**
-     * A unit as the process simulator sizes it, each item the larger of what fresh and 1,000 h old catalyst ask for, the fired
+     * A unit as the process simulator sizes it, each item the larger of what fresh and aged catalyst ask for, the fired
      * heater on its hardest case.
      *
      * @param units  each item's size by tag, a column's members as {@code T-301/condenser}; the column itself is {@code column}
@@ -146,7 +148,7 @@ public final class HydroUnit {
      * @param fires  each fired heater's by tag
      * @param column its column, or null
      * @param fresh  the streams that leave, on fresh catalyst
-     * @param coked  the same after 1,000 process hours
+     * @param coked  the same on aged catalyst
      */
     public record Sized(Map<String, UnitSize> units, Map<String, Pump> pumps, Map<String, LineSizing.Size> lines, Map<String, Fire> fires, @Nullable Column column,
                         Map<String, Product> fresh, Map<String, Product> coked) {
@@ -188,7 +190,7 @@ public final class HydroUnit {
     }
 
     // -- sizes, as Size all gives them --
-    /** U-300's sizes: what the simulator's Size all gave on 2026-12-24 (main 0.44.9), each item the larger of the fresh and the 1,000 h case. The heater fires most on half of the feed with no hot effluent. */
+    /** U-300's sizes: what the simulator's Size all gave on 2026-12-24 (main 0.44.9), each item the larger of the fresh and the one-year case. The heater fires most on half of the feed with no hot effluent. */
     public static final Sized SIZED = new Sized(units(), pumps(), lines(), fires(), new Column(3.0, 499.644, columnFeed(), 0.2), fresh(), coked());
 
     private static Map<String, UnitSize> units() {
@@ -288,27 +290,27 @@ public final class HydroUnit {
 
     private static Map<String, Product> fresh() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.705162, 318.219, 4700000.0, 1.71323e-13));
-        out.put(PURGE, new Product(0.00172058, 318.219, 4700000.0, 6.60687e-9));
-        out.put(PURIFIER_OFF_GAS, new Product(0.0800404, 321.239, 500000.0, 4.98855e-8));
-        out.put(FLASH_GAS, new Product(0.0194341, 320.511, 700000.0, 2.43756e-8));
-        out.put(OFF_GAS, new Product(0.0324178, 313.15, 200000.0, 1.34025e-7));
-        out.put(NAPHTHA, new Product(1.37079, 313.15, 200000.0, 1.37722e-7));
+        out.put(SOUR_WATER, new Product(0.7062, 318.219, 4700000.0, 1.70759e-13));
+        out.put(PURGE, new Product(0.00172988, 318.219, 4700000.0, 6.58473e-9));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0800404, 321.239, 500000.0, 4.97182e-8));
+        out.put(FLASH_GAS, new Product(0.0194334, 320.511, 700000.0, 2.42944e-8));
+        out.put(OFF_GAS, new Product(0.0324163, 313.15, 200000.0, 1.33582e-7));
+        out.put(NAPHTHA, new Product(1.37079, 313.15, 200000.0, 1.37137e-7));
         out.put(STRIPPER_WATER, new Product(0.362644, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2762, 472.337, 205170.0, 2.69369e-8));
+        out.put(PRODUCT, new Product(21.2753, 472.337, 205170.0, 2.68368e-8));
         return out;
     }
 
     private static Map<String, Product> coked() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.704935, 318.225, 4700000.0, 1.67092e-12));
-        out.put(PURGE, new Product(0.00143462, 318.225, 4700000.0, 7.3111e-8));
-        out.put(PURIFIER_OFF_GAS, new Product(0.0799958, 321.243, 500000.0, 5.523e-7));
-        out.put(FLASH_GAS, new Product(0.0194214, 320.518, 700000.0, 2.62991e-7));
-        out.put(OFF_GAS, new Product(0.0323307, 313.15, 200000.0, 1.30783e-6));
-        out.put(NAPHTHA, new Product(1.37068, 313.15, 200000.0, 2.99954e-6));
+        out.put(SOUR_WATER, new Product(0.706003, 318.225, 4700000.0, 1.22757e-12));
+        out.put(PURGE, new Product(0.00160896, 318.225, 4700000.0, 5.17396e-8));
+        out.put(PURIFIER_OFF_GAS, new Product(0.080005, 321.243, 500000.0, 3.90816e-7));
+        out.put(FLASH_GAS, new Product(0.0194228, 320.518, 700000.0, 1.8732e-7));
+        out.put(OFF_GAS, new Product(0.0323418, 313.15, 200000.0, 9.59912e-7));
+        out.put(NAPHTHA, new Product(1.37068, 313.15, 200000.0, 1.89296e-6));
         out.put(STRIPPER_WATER, new Product(0.362646, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2688, 472.33, 205170.0, 1.44075e-6));
+        out.put(PRODUCT, new Product(21.2688, 472.33, 205170.0, 6.99869e-7));
         return out;
     }
 

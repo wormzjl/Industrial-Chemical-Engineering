@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * The catalytic records (batch 2026-12-12-catalyst-records, K1): every bundled record loads with the law check's constants
  * (the fixture {@code tools/catalyst-law/catalyst-law.json}, read here from its byte-equal copy in the catalyst tests' resource
  * folder, its {@code constants} block converted to SI) to 1e-12; no fixture constant is copied by hand into this test;
- * each invalid field is refused naming it; a catalytic record on another site, and another law on {@code catalyst_bed}, are
+ * each invalid field is refused naming it; a catalytic record on another site, and a law on {@code catalyst_bed} that is neither catalytic nor cracking, are
  * refused; no island, plan or site reads a catalytic record.
  */
 class CatalyticRecordTest {
@@ -49,9 +49,13 @@ class CatalyticRecordTest {
         var r = CATALOG.reaction(id).orElseThrow(() -> new AssertionError(id));
         assertEquals(Set.of(Reaction.Site.CATALYST_BED), r.sites(), id);
         assertTrue(r.uses().isEmpty() && r.makes().isEmpty(), id + ": no tag of the tag pass");
-        assertEquals(id + (Set.of("denitrogenation", "denitrogenation_bound", "desulfurisation_bound", "demetallation_vanadium", "demetallation_nickel")
-                .contains(id) ? "-r2" : "-r1"), r.revision(), id + ": r2 where a value moved: each promoter by its own molar mass (K2: the free"
-                + " nitrogen's constant, the bound carrier), the bed's wear as one state (the metals' constants)");
+        assertEquals(id + switch (id) {
+            case "denitrogenation_bound", "desulfurisation_bound", "demetallation_vanadium", "demetallation_nickel" -> "-r3";
+            case "denitrogenation", "deoxygenation", "hydrocracking" -> "-r2";
+            default -> "-r1";
+        }, r.revision(), id + ": a revision each time a value moved: each promoter by its own molar mass (K2: the free nitrogen's constant, the bound"
+                + " carrier), the bed's wear as one state (the metals' constants), then the coke law's revision (batch 2026-12-25-catalyst-life: r3, and"
+                + " deoxygenation's r2) and hydrocracking's light end (batch 2026-12-25-hydroprocessing-light-gas)");
         assertTrue(r.source().contains("batch 2026-12-12-catalyst-records".replace("batch ", "Batch ")), id);
         return (Catalytic) r.law();
     }
@@ -59,7 +63,7 @@ class CatalyticRecordTest {
 
     @Test void theBundledCatalyticRecordsCarryTheFixturesConstants() {
         var ids = CATALOG.reactions().stream().filter(r -> r.law() instanceof Catalytic).map(Reaction::id).toList();
-        assertEquals(List.of("asphaltene_conversion", "demetallation_nickel", "demetallation_vanadium", "denitrogenation", "denitrogenation_bound", "desulfurisation_bound", "desulfurisation_easy",
+        assertEquals(List.of("asphaltene_conversion", "demetallation_nickel", "demetallation_vanadium", "denitrogenation", "denitrogenation_bound", "deoxygenation", "desulfurisation_bound", "desulfurisation_easy",
                 "desulfurisation_hindered", "desulfurisation_refractory", "hydrocracking", "saturation"), ids);
         record Sulfur(String id, Optional<String> part, double constant, double direct) {}
         for (var s : List.of(new Sulfur("desulfurisation_easy", Optional.empty(), LUMP_EASY, c("DIRECT", "easy")), new Sulfur("desulfurisation_hindered", Optional.of("hindered_sulfur"), HINDERED, c("DIRECT", "hindered")),
@@ -94,6 +98,17 @@ class CatalyticRecordTest {
             assertEquals(held ? Optional.of(new Catalytic.Bound(N_CAP, List.of("resins", "asphaltenes"))) : Optional.empty(), l.bound(), id);
             if (held) near(BOUND_CARRIER_NM * 1e-9, l.size().diameterMetres(), id); else assertTrue(l.size().ownMolecule(), id);
         }
+        // Acids (batch 2026-12-25-acid-removal): on the hydrogenation function, two waters and three hydrogens a group.
+        var acids = CATALOG.reaction("deoxygenation").orElseThrow();
+        assertEquals("deoxygenation-r2", acids.revision());
+        assertEquals(Set.of(Reaction.Site.CATALYST_BED), acids.sites());
+        var acid = (Catalytic) acids.law();
+        assertEquals(Family.DEOXYGENATION, acid.family()); assertEquals(Optional.of("acid"), acid.consumes()); assertEquals(Optional.of("Water"), acid.makes());
+        assertEquals(2, acid.family().products); assertEquals(3, acid.hydrogenPerUnit()); assertEquals(45000, acid.heatJoulePerMoleHydrogen());
+        near(c("K_ACID") * 1e-3 / Math.pow(MA_CH2 * 1e6, c("ORDER_ACID")), acid.constant(), "acids");
+        assertEquals(MA_T, acid.referenceKelvin()); assertEquals(c("E_ACID"), acid.activationJoulePerMole()); assertEquals(c("ORDER_ACID"), acid.hydrogenOrder());
+        assertEquals(0, acid.directShare()); assertEquals(0, acid.hydrogenSulfideConstant()); assertTrue(acid.size().ownMolecule() && acid.bound().isEmpty() && acid.part().isEmpty());
+        assertEquals("nickel_molybdenum_1994", acid.referenceCatalyst());
         for (var metal : List.of("vanadium", "nickel")) {
             var l = law("demetallation_" + metal);
             assertEquals(Family.DEMETALLATION, l.family()); assertEquals(Optional.of(metal), l.consumes()); assertTrue(l.part().isEmpty() && l.makes().isEmpty());
@@ -115,7 +130,8 @@ class CatalyticRecordTest {
         assertTrue(cracking.consumes().isEmpty());
         near(0.9906e7 * Math.exp(-10620 / 653.15) / 3600, cracking.constant(), "Mohanty's rate at 380 C");
         near(10620 * R, cracking.activationJoulePerMole(), "88 kJ/mol"); near(KERNEL_NITROGEN * 1e6, cracking.nitrogenConstant(), "0.6 per mg/kg");
-        assertEquals(new Catalytic.Kernel(638, .1), cracking.kernel().orElseThrow()); assertEquals(42000, cracking.heatJoulePerMoleHydrogen());
+        assertEquals(new Catalytic.Kernel(638, .1, List.of(new Reaction.Cracking.Gas("Propane", .137), new Reaction.Cracking.Gas("Isobutane", .640),
+                new Reaction.Cracking.Gas("N-butane", .223))), cracking.kernel().orElseThrow()); assertEquals(42000, cracking.heatJoulePerMoleHydrogen());
     }
 
     /** A catalytic record gives no term to an island, a vessel, a heat side, a column bottom or a plan. */
@@ -164,6 +180,11 @@ class CatalyticRecordTest {
         refused(changed(s, law(l -> l.getAsJsonObject("saturation").addProperty("taken", "no_such_tag"))), s, "law.saturation.tag: unknown tag");
         refused(changed(a, law(l -> l.remove("becomes"))), a, "law.becomes: exactly for asphaltene_conversion");
         refused(changed(a, law(l -> l.add("carried", JsonParser.parseString("[\"nickel\"]")))), a, "law.carried: nickel is no part tag");
+        refused(changed(c, law(l -> l.getAsJsonObject("kernel").getAsJsonArray("light_end").get(0).getAsJsonObject().addProperty("share", .2))), c, "law.kernel.light_end: the shares sum to 1");
+        refused(changed(c, law(l -> l.getAsJsonObject("kernel").getAsJsonArray("light_end").get(0).getAsJsonObject().addProperty("compound", "Nothing"))), c, "law.kernel.light_end: unknown compound Nothing");
+        String t = "reactions/thermal_cracking.json";
+        refused(changed(t, law(l -> l.remove("heat_joule_per_mole_hydrogen"))), t, "sites: a cracking law acts at catalyst_bed exactly where");
+        refused(changed(t, law(l -> l.getAsJsonArray("gas").get(1).getAsJsonObject().addProperty("saturated", "Nothing"))), t, "law.gas[1].saturated: unknown compound Nothing");
         refused(changed(c, law(l -> l.addProperty("consumes", "sulfur"))), c, "law.consumes: a tag for every family but hydrocracking");
         refused(changed(c, law(l -> l.getAsJsonObject("kernel").addProperty("ammonia_weight", 2))), c, "law.kernel.ammonia_weight: ");
         // A catalytic record uses and makes no tag of the tag pass.
@@ -172,10 +193,10 @@ class CatalyticRecordTest {
 
     @Test void theCatalystBedIsACatalyticRecordsSiteAlone() {
         String h = "reactions/desulfurisation_hindered.json";
-        refused(changed(h, o -> o.add("sites", JsonParser.parseString("[\"vessel\"]"))), h, "sites: a catalytic record acts at catalyst_bed alone");
-        refused(changed(h, o -> o.add("sites", JsonParser.parseString("[\"catalyst_bed\",\"vessel\"]"))), h, "sites: a catalytic record acts at catalyst_bed alone");
+        refused(changed(h, o -> o.add("sites", JsonParser.parseString("[\"vessel\"]"))), h, "sites: a catalytic law acts at catalyst_bed alone");
+        refused(changed(h, o -> o.add("sites", JsonParser.parseString("[\"catalyst_bed\",\"vessel\"]"))), h, "sites: a catalytic law acts at catalyst_bed alone");
         String other = "reactions/chloride_hydrolysis.json";
-        refused(changed(other, o -> o.add("sites", JsonParser.parseString("[\"catalyst_bed\"]"))), other, "sites: only a catalytic record acts at catalyst_bed");
+        refused(changed(other, o -> o.add("sites", JsonParser.parseString("[\"catalyst_bed\"]"))), other, "sites: a catalytic law acts at catalyst_bed alone, and of the others only a cracking law acts there");
         // The record itself refuses the same, whatever reads it.
         var l = law("desulfurisation_easy");
         assertThrows(IllegalArgumentException.class, () -> new Reaction("x", "x-r1", "s", List.of(), List.of(), l, new Reaction.Window(0, false, false, false), Set.of(Reaction.Site.VESSEL)));

@@ -33,7 +33,7 @@ class FurnaceOverviewTest {
     void burnerControlsKeepTheTargetVisibleWhileOffAndForReaders() {
         for (var controls : List.of(ON, OFF, new FurnaceOverview.Controls(false, true, TemperatureUnit.KELVIN))) {
             var rows = rows(null, controls, KEYS);
-            assertEquals(List.of("heat_acting.burners", "overview.furnace.key_data", "overview.furnace.coil_duty",
+            assertEquals(List.of("heat_acting.burners", "heat_side.radiant", "heat_side.convection", "overview.furnace.coil_duty",
                     "overview.furnace.combustion", "overview.furnace.hydraulics", "overview.furnace.fouling",
                     "overview.corrosion"), rows.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
             var burners = assertInstanceOf(Column.Group.class, rows.getFirst());
@@ -56,8 +56,8 @@ class FurnaceOverviewTest {
         var radiant = rows(view(Side.RADIANT, PORTS, fuel), ON, KEYS);
         assertEquals(radiant, rows(view(Side.CONVECTION, PORTS, fuel), ON, KEYS));
         // Each coil's flow beside its temperatures (owner, 2026-12-01).
-        assertEquals(List.of("reading:radiant_outlet", "reading:radiant_inlet", "reading:radiant_flow", "reading:convection_inlet",
-                "reading:convection_outlet", "reading:convection_flow"), assertInstanceOf(Column.Group.class, radiant.get(1)).rows().stream()
+        assertEquals(List.of("reading:radiant_outlet", "reading:radiant_inlet", "reading:radiant_flow", "reading:convection_outlet",
+                "reading:convection_inlet", "reading:convection_flow"), radiant.subList(1, 3).stream().flatMap(group -> ((Column.Group) group).rows().stream())
                 .map(Column.Reading.class::cast).map(Column.Reading::key).toList());
         assertReading(radiant, "reading:radiant_outlet", "392.0", "°C");
         assertReading(radiant, "reading:radiant_inlet", "277.0", "°C");

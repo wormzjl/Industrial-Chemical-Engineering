@@ -125,14 +125,15 @@ public class ReactorColumnTest {
         var t = new HeatControlColumnTest.Recording();
         var injects = new boolean[]{false, true};
         var rows = ReactorColumn.overview(input(injects, page(injects, true, 6, List.of()), null), UNITS, t);
-        assertEquals(List.of(t.get("device_group.readings"), t.get("device_group.reactor_zones"), t.get("device_group.reactor_quench")),
-                rows.stream().map(r -> ((Column.Group) r).title()).toList());
-        var zones = ((Column.Group) rows.get(1)).rows();
-        assertEquals(6, zones.size(), "a rise and an average a zone");
-        assertEquals(t.get("reactor.zone_rise", 2), ((Column.Reading) zones.get(2)).label());
-        assertEquals(UNITS.number(9), ((Column.Reading) zones.get(2)).value(), "zone 2's rise as published, K");
-        assertEquals("K", ((Column.Reading) zones.get(2)).unit(), "a rise is a difference: kelvin in every unit");
-        var valves = ((Column.Group) rows.get(2)).rows();
+        assertEquals(List.of(t.get("device_group.reactor_bed"), t.get("device_group.reactor_drop"), t.get("device_group.reactor_flows"), t.get("device_group.reactor_conversion"),
+                        t.get("device_group.reactor_zone", 1), t.get("device_group.reactor_zone", 2), t.get("device_group.reactor_zone", 3), t.get("device_group.reactor_quench")),
+                rows.stream().map(r -> ((Column.Group) r).title()).toList(), "the help tour's fifth stop is group 4, zone 1");
+        var zone = ((Column.Group) rows.get(5)).rows();
+        assertEquals(2, zone.size(), "a rise and an average a zone");
+        assertEquals(t.get("reactor.zone_rise"), ((Column.Reading) zone.getFirst()).label());
+        assertEquals(UNITS.number(9), ((Column.Reading) zone.getFirst()).value(), "zone 2's rise as published, K");
+        assertEquals("K", ((Column.Reading) zone.getFirst()).unit(), "a rise is a difference: kelvin in every unit");
+        var valves = ((Column.Group) rows.getLast()).rows();
         assertEquals(4, valves.size(), "one valve, the lower distributor's: its set, its flow, its opening and the temperature under it");
         assertEquals(UNITS.number(55), ((Column.Reading) valves.get(2)).value(), "the opening, %");
         assertEquals(UNITS.temperature(619), ((Column.Reading) valves.get(3)).value(), "the zone below's inlet");
@@ -141,7 +142,7 @@ public class ReactorColumnTest {
         assertArrayEquals(new int[]{1, 2, 3}, input(new boolean[]{true, true, true}, null, null).valves());
         // No distributor injecting: the group says so in a line.
         var plain = ReactorColumn.overview(input(new boolean[]{false}, page(new boolean[]{false}, true, 2, List.of()), null), UNITS, t);
-        assertInstanceOf(Column.Line.class, ((Column.Group) plain.get(2)).rows().getFirst());
+        assertInstanceOf(Column.Line.class, ((Column.Group) plain.getLast()).rows().getFirst());
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
@@ -151,8 +152,8 @@ public class ReactorColumnTest {
         var t = new HeatControlColumnTest.Recording();
         var injects = new boolean[]{true};
         var page = page(injects, true, 4, List.of());
-        java.util.function.BiFunction<ReactorColumn.Input, String, String> read = (in, key) -> ((Column.Group) ReactorColumn.overview(in, UNITS, t).getFirst()).rows().stream()
-                .map(Column.Reading.class::cast).filter(r -> r.key().equals("reactor:" + key)).findFirst().orElseThrow().value();
+        java.util.function.BiFunction<ReactorColumn.Input, String, String> read = (in, key) -> ReactorColumn.overview(in, UNITS, t).stream()
+                .flatMap(group -> ((Column.Group) group).rows().stream()).filter(Column.Reading.class::isInstance).map(Column.Reading.class::cast).filter(r -> r.key().equals("reactor:" + key)).findFirst().orElseThrow().value();
         var in = input(injects, page, WORN);
         assertEquals(UNITS.temperature(618), read.apply(in, "inlet_temperature"));
         assertEquals(UNITS.temperature(639), read.apply(in, "outlet_temperature"));
@@ -186,7 +187,7 @@ public class ReactorColumnTest {
         var set = (Column.Reading) ((Column.Group) controls.get(2)).rows().getFirst();
         assertEquals(UNITS.flow(2.5), set.value(), "the controller's set, not the stored one");
         assertTrue(set.hint().endsWith(t.get("reactor.held")), "its hover says a controller holds it");
-        var overview = ((Column.Group) ReactorColumn.overview(in, UNITS, t).get(2)).rows();
+        var overview = ((Column.Group) ReactorColumn.overview(in, UNITS, t).getLast()).rows();
         assertEquals(UNITS.flow(2.5), ((Column.Reading) overview.get(4)).value());
         assertTrue(((Column.Reading) overview.get(4)).hint().endsWith(t.get("reactor.held")));
         // A plan of 0 holds the valve shut.
@@ -331,13 +332,15 @@ public class ReactorColumnTest {
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
-    /** Option B's panes: at the design size the schematic glass is 150 px, taken from the right glass; the panes stay in the screen. */
+    /** Option B's panes: the schematic glass takes up to 150 px from the right glass, which keeps the width its numbers need; the panes stay in the screen. */
     @Test
     void theOverviewWidensItsSchematicGlassFromTheRightGlass() {
         var design = ReactorColumn.layout(464, 254);
         var boiler = VesselOverview.boiler(464, 254);
         assertFalse(design.compact(), "the design size keeps three panes");
-        assertEquals(ReactorColumn.FIGURE_WIDTH, design.figure().w());
+        assertEquals(VesselOverview.COMPOSITION_LEAST, design.composition().w(), "the right glass gives what it can spare");
+        assertTrue(design.figure().w() > boiler.figure().w());
+        assertEquals(ReactorColumn.FIGURE_WIDTH, ReactorColumn.layout(490, 254).figure().w(), "whole in a slightly wider window");
         assertEquals(boiler.readings(), design.readings());
         assertEquals(boiler.composition().right(), design.composition().right());
         assertEquals(design.figure().right() + (boiler.composition().x() - boiler.figure().right()), design.composition().x());

@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * correctly"): a text wider than its row wraps, and a button row whose texts do not fit side by side stacks its buttons.
  */
 public final class Column {
-    public sealed interface Row permits Group, Line, Paragraph, Choice, Field, Wide, Reading, Setting, Buttons, Selector, Bar, Split, Gauge, Gap {
+    public sealed interface Row permits Group, Line, Paragraph, Choice, Field, Wide, Reading, Words, Setting, Buttons, Selector, Bar, Split, Gauge, Gap {
     }
 
     /**
@@ -77,9 +77,19 @@ public final class Column {
     /**
      * An indicating meter, a value the plant reads and the player cannot type (owner: "need to differentiate editable value
      * fields with non-editable"): laid out as a {@link Field}, beside or above its box by the same rule, its box drawn by the skin ({@link Skin#meter}). Its slot,
-     * keyed {@code key}, takes no widget.
+     * keyed {@code key}, takes no widget. The box shows the value to the digits it holds ({@link Format#meter}); the hover gives
+     * it in full where that rounds it.
      */
     public record Reading(String key, String label, String value, String unit, @Nullable String hint) implements Row {
+    }
+
+    /**
+     * A reading in words, a name the plant gives (what damages a wall, its material): its label on the lines above, then a
+     * meter's window across the row, one meter high and a line higher for each further line, its words lit in the meters'
+     * colour ({@link Skin#words}) and wrapped whole. It starts {@link #ABOVE_GAP} lower, so its label does not read as part of
+     * the row above. It takes no slot.
+     */
+    public record Words(String label, String value, @Nullable String hint) implements Row {
     }
 
     /**
@@ -281,7 +291,7 @@ public final class Column {
         }
 
         private String unitText() {
-            return texts.size() > lead ? texts.getLast() : "";
+            return texts.size() > lead && !(row instanceof Words) ? texts.getLast() : "";
         }
     }
 
@@ -430,6 +440,15 @@ public final class Column {
                 yield new Placed(row, new Rect(x, y, w, h.field()), slots, List.of(), 0, wide.hint());
             }
             case Reading r -> labelled(row, r.key(), r.label(), r.unit(), r.hint(), x, y, w, m, h, beside, units);
+            case Words words -> {
+                var lines = new ArrayList<>(m.wrap(words.label(), w));
+                int lead = lines.size();
+                lines.addAll(m.wrap(words.value(), w - 8));
+                int above = ABOVE_GAP + h.line() + (lead - 1) * Measure.LINE;
+                var window = new Rect(x, y + above, w, WIDGET + (lines.size() - lead - 1) * Measure.LINE);
+                yield new Placed(row, new Rect(x, y, w, above + window.h() + h.field() - WIDGET), slots, lines, lead,
+                        words.hint() != null ? words.label() + "\n" + words.hint() : null, window, 0);
+            }
             case Setting s -> labelled(row, s.key(), s.label(), s.unit(), s.hint(), x, y, w, m, h, beside, units);
             case Buttons b -> {
                 // Side by side while every button keeps 40 px and its text fits; else one button a row, each the whole width.
@@ -508,7 +527,9 @@ public final class Column {
             slots.put(s.plus().key(), new Rect(box.x() - STEP - 2, box.y(), STEP, WIDGET));
         }
         int height = unitBreak > 0 ? Math.max(h.field(), WRAPPED_UNIT_HEIGHT) : h.field();
-        return new Placed(row, new Rect(x, y, w, above + height), slots, texts, lines.size(), hint != null ? label + "\n" + hint : null, null, unitBreak);
+        String hover = hint != null ? label + "\n" + hint : null;
+        if (row instanceof Reading r && !Format.meter(r.value()).equals(r.value())) hover = (hover == null ? label : hover) + "\n" + (r.value() + " " + unit).strip();
+        return new Placed(row, new Rect(x, y, w, above + height), slots, texts, lines.size(), hover, null, unitBreak);
     }
 
     public List<Placed> rows() {
@@ -584,7 +605,11 @@ public final class Column {
                 case Field ignored -> labels(c, skin, p, r, dy);
                 case Wide ignored -> {
                 }
-                case Reading reading -> skin.meter(c, labels(c, skin, p, r, dy), reading.value());
+                case Reading reading -> skin.meter(c, labels(c, skin, p, r, dy), Format.meter(reading.value()));
+                case Words ignored -> {
+                    for (int i = 0; i < p.lead(); i++) skin.text(c, texts.get(i), r.x(), r.y() + ABOVE_GAP + i * Measure.LINE, Palette.MUTED);
+                    skin.words(c, p.mark().moved(0, dy), texts.subList(p.lead(), texts.size()));
+                }
                 case Setting setting -> skin.field(c, labels(c, skin, p, r, dy), setting.value(), "", false);
                 case Bar b -> skin.bar(c, new Rect(r.x(), r.y(), r.w(), 8), b.share());
                 case Split s -> {

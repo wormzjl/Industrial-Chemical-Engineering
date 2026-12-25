@@ -19,6 +19,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class VesselOverviewTest {
     private static final HeatControlColumn.Texts KEYS = (key, args) -> key;
 
+    /** At the design size, its bar shown, the readings pane holds "temperature" beside its box, so a temperature's label never stands over it. */
+    @Test
+    void aTemperaturesLabelStandsBesideItsBoxAtTheDesignSize() {
+        var readings = List.<Column.Row>of(new Column.Reading("a", "Temperature", "35.0", "°C", null), new Column.Reading("b", "Outlet temperature", "35.0", "°C", null));
+        for (var pane : List.of(VesselOverview.layout(464, 254).readings(), VesselOverview.boiler(464, 254).readings(), AnalyserColumns.layout(464, 254).door())) {
+            var column = Column.place(VesselOverview.alignedUnits(List.of(new Column.Group("Readings", null, readings))), 0, 0, pane.w() - ScrollView.BAR - 4,
+                    Measure.fixed(6), Column.Metrics.COMPACT);
+            for (var p : column.rows()) if (p.row() instanceof Column.Reading) assertEquals(p.rect().y(), p.slots().values().iterator().next().y(), p.texts().toString());
+        }
+    }
+
     @Test
     void compositionGetsTheLargestPaneAndCompactControlsDoNotCoverIt() {
         for (int width = 300; width <= 790; width++) {
@@ -30,7 +41,7 @@ class VesselOverviewTest {
                 assertTrue(layout.composition().inside(frame));
                 assertTrue(layout.composition().x() > layout.figure().right());
                 assertTrue(layout.composition().w() > layout.figure().w());
-                assertTrue(layout.composition().w() > layout.readings().w());
+                assertTrue(layout.composition().w() >= VesselOverview.COMPOSITION_LEAST, "its numbers stand whole at " + width);
                 assertEquals(height - 51, layout.composition().bottom());
                 if (layout.compact()) {
                     assertEquals(layout.readings(), layout.figure());

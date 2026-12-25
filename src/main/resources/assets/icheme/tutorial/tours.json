@@ -673,7 +673,7 @@
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "overview:readings" },
-      { "anchor": "group:device_group.reactor_zones" },
+      { "anchor": "group:4" },
       { "anchor": "group:device_group.reactor_quench" },
       { "anchor": "status" }
     ]

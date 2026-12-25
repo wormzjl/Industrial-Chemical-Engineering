@@ -57,7 +57,7 @@ To prove a change: read `build/test-results/<task>/` first, since a stored pass 
 
 | Corpus under `src/test/resources/compat/` | Reader | Holds |
 |---|---|---|
-| `fluid/schema-<n>/`, `fluid/schema-<n>-<case>/` | `FluidFactsCompatTest` | The fluid checkpoint of the baseline facts schema (37), and cases of it: `buffers`, `grid` (lines on the grid rack), and the steam units' `boilers`, `boiler-slot`, `towers`, `internals` (a drum's internals), `relief` (the RELIEF account), `feeder` (a solid fire's slots) ([steam-generation.md](steam-generation.md)); `reactors` (a trickle-bed reactor), `reduced` (a zone's catalyst with a reduced share), `product-pumps` (a column's pumps on its products), `purifiers` (a gas purifier's set pressure and three accounts) |
+| `fluid/schema-<n>/`, `fluid/schema-<n>-<case>/` | `FluidFactsCompatTest` | The fluid checkpoint of the baseline facts schema (37), and cases of it: `buffers`, `grid` (lines on the grid rack), and the steam units' `boilers`, `boiler-slot`, `towers`, `internals` (a drum's internals), `relief` (the RELIEF account), `feeder` (a solid fire's slots) ([steam-generation.md](steam-generation.md)); `reactors` (a trickle-bed reactor), `reduced` (a zone's catalyst with a reduced share), `hardened` (one with sites under hardened coke), `product-pumps` (a column's pumps on its products), `purifiers` (a gas purifier's set pressure and three accounts) |
 | `equipment/shapes-<n>.snbt`, `repairs-exchanger-types.snbt` | `EquipmentShapeCompatTest` (`equipmentGates`) | Saved shell tags per shape-field revision; the exchanger-type repairs |
 | `layouts/layouts.txt`, `layouts/crossflow-pipes.txt` | `EquipmentLayoutGoldenTest`, `CrossflowEquipmentTest` (`equipmentGates`) | What reference shapes place; the one file a change rewrites, after review |
 | `constructor/designs-<n>.snbt` | `CrossflowEquipmentTest` | Constructor drafts |
@@ -103,7 +103,7 @@ To prove a change: read `build/test-results/<task>/` first, since a stored pass 
 
 Namespace `icheme_review` (`runReviewWorldServer`; `-PreviewBatch=…` runs only the named batches, and some tests, the control yard's and examples' among them, run only when named): `ColumnReviewWorld`, `ColumnOperationReviewWorld`, `ColumnFailureModesReviewWorld`, `HeatExchangerReviewWorld`, `ExchangerRestartReviewWorld`, `ControlYardGameTests`, `ControlExamplesGameTests` (each example's data cables meet across every joined face and bind their sockets, `cabling`), and the reaction test world's `HydroReviewWorld` (U-300), `HydroResidueReviewWorld` (U-400), `HydroCrackerReviewWorld` (U-500) and `ReactionReviewWorld` (all units by the world's own build and starts); their batches and what each proves: [test-worlds.md](test-worlds.md#tests-and-gates).
 
-Helpers: `AgedCatalyst` (a reactor's catalyst after 1,000 h on a stored sheet), `TankCharge`, `FluidContentionProbe`, `EquipmentTestCleanup`, `EquipmentPermissionChecks`, `LayingTestCommands`, `FixtureChunks`, `FluidGameTestBatches`, `ReviewBatch` (the named batches; `HOLD`, `-PreviewHold=<ticks>`, holds `review-operation`'s plant after DONE, [verification.md](verification.md)).
+Helpers: `AgedCatalyst` (a reactor's catalyst after the unit's `COKED_HOURS` on a stored sheet), `TankCharge`, `FluidContentionProbe`, `EquipmentTestCleanup`, `EquipmentPermissionChecks`, `LayingTestCommands`, `FixtureChunks`, `FluidGameTestBatches`, `ReviewBatch` (the named batches; `HOLD`, `-PreviewHold=<ticks>`, holds `review-operation`'s plant after DONE, [verification.md](verification.md)).
 
 ## Laws and constants
 
@@ -136,4 +136,4 @@ The classes that pin each area, by task (a run takes only what `select` picks):
 - A test that edits a structure cell goes through `EquipmentPermissionChecks`; plain writes are refused by the protection.
 - Benchmark worlds must be fresh: `prepareFluidBenchmark` refuses an existing one.
 
-**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `1bc97c6aa`, 2026-12-26 (batch 2026-12-25-hydroprocessing-light-gas).

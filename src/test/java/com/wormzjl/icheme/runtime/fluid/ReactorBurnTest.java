@@ -288,7 +288,9 @@ class ReactorBurnTest {
         assertTrue(op.shown(rig.id()).converting(), "the bed converts: " + op.shown(rig.id()).notices());
         assertFalse(op.shown(rig.id()).conditions().contains(BedCycle.Condition.OXYGEN_BURNS), "a trace heats it by under 1 K");
         assertTrue(made[ids.indexOf("Oxygen")] < 0, "the oxygen is taken");
-        assertEquals(-2 * made[ids.indexOf("Oxygen")], made[ids.indexOf("Water")], 1e-9 * made[ids.indexOf("Water")], "two waters each");
+        double groups = totals(op).consumed().get("acid") / rig.w().model.tagModel().tags().stream().filter(t -> t.id().equals("acid")).findFirst().orElseThrow().molarMass();
+        // the acids counted as taken include the trace the bed's coke keeps with its oil (6e-8 of the water measured)
+        assertEquals(-2 * made[ids.indexOf("Oxygen")] + 2 * groups, made[ids.indexOf("Water")], 1e-6 * made[ids.indexOf("Water")], "two waters each, and two of each acid group");
         assertTrue(rig.w().ledger.reactor(rig.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles()[ids.indexOf("Oxygen")] < 1e-9, "none leaves");
         sound(rig, "a trace of oxygen");
     }

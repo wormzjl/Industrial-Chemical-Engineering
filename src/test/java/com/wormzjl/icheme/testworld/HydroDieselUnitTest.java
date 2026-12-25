@@ -124,13 +124,13 @@ final class HydroDieselUnitTest {
     }
 
     /**
-     * Size all on the unsized sheet, on fresh and on 1,000 h old catalyst, gives the constants; and the unit at these sizes stays in
+     * Size all on the unsized sheet, on fresh and on catalyst a year old, gives the constants; and the unit at these sizes stays in
      * specification with the old catalyst. The hydrogen's exchanger is then yellow: the effluent comes within 7.8 K of the hydrogen's
      * set, which no surface changes.
      */
     @Test
     void theUnitIsSizedAgainAndHoldsCokedCatalyst() {
-        double hours = 1000;
+        double hours = HydroUnit.COKED_HOURS;
         var young = CompletableFuture.supplyAsync(() -> HydroSizing.sizedAll(sheet(0)));
         var old = HydroSizing.sizedAll(sheet(hours));
         var again = HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.DIESEL, young.join(), old));
@@ -140,7 +140,7 @@ final class HydroDieselUnitTest {
         HydroChecks.closes(coked, EDGE);
         HydroChecks.loses(coked, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, 5.3);
         inSpecification(coked);
-        assertEquals(1.5e-6, coked.tag(HydroUnit.PRODUCT, "sulfur") / coked.stream(HydroUnit.PRODUCT).mass(), .15e-6);
+        assertEquals(.7e-6, coked.tag(HydroUnit.PRODUCT, "sulfur") / coked.stream(HydroUnit.PRODUCT).mass(), .07e-6);
         HydroChecks.sulfide(coked, HydroUnit.TREAT_GAS);
         assertEquals(Set.of(HydroUnit.CONDENSER, HydroUnit.HYDROGEN_EXCHANGER), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }

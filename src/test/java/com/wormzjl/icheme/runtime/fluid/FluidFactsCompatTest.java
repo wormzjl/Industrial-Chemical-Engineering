@@ -257,7 +257,8 @@ class FluidFactsCompatTest {
      * A trickle-bed reactor (facts schema 37 appended, batch 2026-12-11-catalyst-trickle-bed W2.8): its facts away from their
      * defaults (two zones of other heights and loads, a quench valve and its set, two thermowells, the outlet set and both
      * port steps), its two zones' catalyst (a used one and a partly stripped one), and its four accounts: the cut with its sulfur, the
-     * hydrogen, the quench and the effluent with its hydrogen sulfide. The image {@code schema-37-reduced} holds it.
+     * hydrogen, the quench and the effluent with its hydrogen sulfide. The image {@code schema-37-reduced} holds it; appended
+     * (batch 2026-12-25-catalyst-life): the used zone's share of sites under hardened coke, the image {@code schema-37-hardened}.
      */
     private static void reactorUnit(EventPathWorld world) {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-130);
@@ -273,7 +274,7 @@ class FluidFactsCompatTest {
         var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
         var design=ReactorWorldClosureTest.design();
         var unit=ReactorUnit.empty(id,list.size(),2)
-                .withZones(List.of(new ReactorUnit.Zone(150,design,new com.wormzjl.icheme.science.catalyst.CatalystState(.08,.002,.003,.001,.4,.05,.9,1200)),
+                .withZones(List.of(new ReactorUnit.Zone(150,design,new com.wormzjl.icheme.science.catalyst.CatalystState(.08,.002,.003,.001,.4,.05,.9,1200,0,.21)),
                         new ReactorUnit.Zone(200,design,com.wormzjl.icheme.science.catalyst.CatalystState.fresh(1).sulfidedTo(.75))))
                 .with(ReactorCut.Nozzle.FEED,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,-4.2e6),none,new AccountTags(new TreeMap<>(Map.of("sulfur",feedSulfur)))))
                 .with(ReactorCut.Nozzle.HYDROGEN,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(gas,2.7e6),none,null))
@@ -323,8 +324,9 @@ class FluidFactsCompatTest {
                     .append(Arrays.toString(x.valveCapacities())).append(Arrays.toString(x.wellZones())).append(Arrays.toString(x.wellDepths())).append(x.designed())
                     .append('@').append(x.outletSet()).append(Arrays.toString(x.quenchSets())).append(x.inletStep()).append(',').append(x.quenchStep());
             for(var z:e.getValue().zones())text.append('|').append(z.catalystKilograms()).append(z.design()==null?"none":z.design().equals(bundled)?"bundled":"other")
-                    // The reduced share is appended (final review FR-15): named only where a zone holds some, as an older image has none.
-                    .append(String.valueOf(z.state()).replace(", reduced=0.0]","]"));
+                    // The reduced share (final review FR-15) and the hardened one (batch 2026-12-25-catalyst-life) are appended: named only
+                    // where a zone holds some, as an older image has none.
+                    .append(String.valueOf(z.state()).replace(", hardened=0.0]","]").replace(", reduced=0.0]","]"));
             for(var h:e.getValue().accounts())text.append('|').append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
         }
         return text.toString();
@@ -1555,7 +1557,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (a column's product pumps, last). */
-    private static final String NEWEST="schema-37-purifiers";
+    private static final String NEWEST="schema-37-hardened";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1835,7 +1837,8 @@ class FluidFactsCompatTest {
      * every image before it none; {@code schema-37-reduced} a zone's catalyst with a reduced share (final review FR-15), every
      * image before it a share of 0; {@code schema-37-product-pumps} a column's pumps on its products (batch
      * 2026-12-22-test-world-vacuum-unit), every image before it none; {@code schema-37-purifiers} a gas purifier, its set pressure and
-     * its three accounts (batch 2026-12-23-test-world-hydroprocessing, PG), every image before it none.
+     * its three accounts (batch 2026-12-23-test-world-hydroprocessing, PG), every image before it none; {@code schema-37-hardened}
+     * a zone's catalyst with sites under hardened coke (batch 2026-12-25-catalyst-life), every image before it a share of 0.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);

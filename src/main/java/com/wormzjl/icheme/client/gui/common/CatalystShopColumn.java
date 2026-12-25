@@ -290,8 +290,8 @@ public final class CatalystShopColumn {
         return new Shown(rows, List.of(close(t)), null);
     }
 
-    /** What the Regenerate page shows: the input in words, whether the player may regenerate, and the answer line as on Make. */
-    public record Regenerate(String input, boolean canRegenerate, String answer, boolean waiting, boolean refused) {
+    /** What the Regenerate page shows: the input's catalyst, or (not {@code named}) why there is none, whether the player may regenerate, and the answer line as on Make. */
+    public record Regenerate(String input, boolean named, boolean canRegenerate, String answer, boolean waiting, boolean refused) {
     }
 
     /** The Regenerate page: the shop's fixed burn and Regenerate, then the input in words (under the key); the answer last. */
@@ -301,7 +301,7 @@ public final class CatalystShopColumn {
                 new Column.Reading("burn_temperature", t.get(KEY + "burn.temperature"), celsius(com.wormzjl.icheme.science.catalyst.Regeneration.SHOP_KELVIN), "°C", t.get(KEY + "burn.hint")),
                 new Column.Reading("burn_hours", t.get(KEY + "burn.hours"), String.format(Locale.ROOT, "%.0f", com.wormzjl.icheme.science.catalyst.Regeneration.SHOP_HOURS), "h", t.get(KEY + "burn.hint")),
                 new Column.Buttons(List.of(push("regenerate", in.canRegenerate() && !in.waiting(), t))),
-                new Column.Paragraph(in.input(), Palette.TEXT))));
+                in.named() ? new Column.Words(t.get(KEY + "input"), in.input(), null) : new Column.Paragraph(in.input(), Palette.TEXT))));
         rows.add(answer(in.answer(), in.waiting() || in.refused()));
         return new Shown(rows, List.of(close(t)), null);
     }
