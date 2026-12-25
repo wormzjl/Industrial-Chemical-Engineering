@@ -61,10 +61,7 @@ final class V3FloorLift {
             V3ColumnProblem problem, V3ThermoModel thermo, V3DryMeshState state) {
         V3ColumnTopology topology = problem.topology();
         int components = problem.activeComponentBasis().componentCount();
-        double refluxRatio = problem.input().specifications().stream()
-                .filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast).findFirst().orElseThrow().ratio();
-        double refluxFraction = refluxRatio / (1.0 + refluxRatio);
+        double refluxFraction = V3Reflux.of(problem.input()).returnedFraction();
         double[][] liquid = new double[topology.nodeCount()][components];
         double[][] vapor = new double[topology.nodeCount()][components];
         double[] temperatures = new double[topology.nodeCount()];

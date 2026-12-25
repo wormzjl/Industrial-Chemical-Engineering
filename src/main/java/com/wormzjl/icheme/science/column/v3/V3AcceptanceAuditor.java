@@ -162,7 +162,7 @@ final class V3AcceptanceAuditor {
         if (returnsRefluxFreeWater(problem)) condenser += independentRefluxFreeWaterWatts(problem, state);
         // Water carried over from tray one leaves the trays as liquid and reaches the drum beside the vapour.
         if (carriedOver != 0.0) condenser -= carriedOver;
-        double reflux = refluxRatio() / (1.0 + refluxRatio());
+        double reflux = V3Reflux.of(problem.input()).returnedFraction();
         double feed = problem.activeComponentBasis().totalFeedFlowMolPerSecond() * feedMolarEnthalpyJoulesPerMol;
         double reboiler = V3ColumnDutyLedger.reboilerDutyWatts(problem);
         double steam = V3ColumnDutyLedger.steamEnthalpyWatts(problem);
@@ -402,14 +402,6 @@ final class V3AcceptanceAuditor {
                         : "smallest cooled-tray vapor leaving/entering ratio: tray %d at %.4g",
                 cappedTray + 1, smallestRatio));
         return List.copyOf(evidence);
-    }
-
-    private double refluxRatio() {
-        return problem.input().specifications().stream()
-                .filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("V3 acceptance audit requires a reflux specification"))
-                .ratio();
     }
 
     private V3AcceptanceAudit.Check waterProfile(V3DryMeshState state) {
@@ -734,16 +726,14 @@ final class V3AcceptanceAuditor {
     /** Recomputes the carried sink edges from the candidate, never from a solver-cached defect or a new mask. */
     private V3AcceptanceAudit.Check truncationMassDefect(V3DryMeshState state) {
         double totalFeed = problem.activeComponentBasis().totalFeedFlowMolPerSecond();
-        double reflux = problem.input().specifications().stream()
-                .filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast).findFirst().orElseThrow().ratio();
+        double reflux = V3Reflux.of(problem.input()).returnedFraction();
         double fraction = 0.0;
         for (V3TruncationSupport.SinkEdge edge : problem.truncationSupport().sinkEdges()) {
             double flow = switch (edge.kind()) {
                 case VAPOR_TO_ABOVE -> state.vaporFlow(edge.sourceNode(), edge.component());
                 case LIQUID_TO_BELOW -> (1.0 - problem.liquidWithdrawalFraction(state, edge.sourceNode()))
                         * state.liquidFlow(edge.sourceNode(), edge.component());
-                case REFLUX_TO_TRAY_ONE -> reflux / (1.0 + reflux) * state.liquidFlow(edge.sourceNode(), edge.component());
+                case REFLUX_TO_TRAY_ONE -> reflux * state.liquidFlow(edge.sourceNode(), edge.component());
             };
             fraction += flow / totalFeed;
         }

@@ -302,12 +302,15 @@ public final class V3ColumnCalculator {
     private static V3ColumnOutcome calculateBranches(
             V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy, CondenserAttempts condenserAttempts,
             V3SolveStrategy strategy, V3NeuralSeed warmStart) {
-        V3CondenserPhaseBranch preferred = warmStart != null
+        // Total reflux has one branch: its vapour is the only overhead product.
+        boolean totalReflux = V3Reflux.of(input).total();
+        V3CondenserPhaseBranch preferred = totalReflux ? V3CondenserPhaseBranch.TWO_PHASE : warmStart != null
                 && (input.equals(warmStart.input()) || warmCompatible(input, warmStart.input(), strategy))
                 ? warmStart.branch() : preferredCondenserBranch(input, control, policy);
         V3ColumnOutcome outcome = calculateBranch(input, control, preferred, policy, condenserAttempts, strategy, warmStart);
         if (outcome instanceof V3ColumnOutcome.Success
                 || outcome instanceof V3ColumnOutcome.Failure failure && endsTheRequest(failure)) return outcome;
+        if (totalReflux) return outcome;
         V3CondenserPhaseBranch alternate = preferred == V3CondenserPhaseBranch.LIQUID_ONLY
                 ? V3CondenserPhaseBranch.TWO_PHASE : V3CondenserPhaseBranch.LIQUID_ONLY;
         // A known phase mismatch has its bounded same-rung warm correction. Restarting either branch
@@ -655,8 +658,7 @@ public final class V3ColumnCalculator {
             Class<? extends V3ColumnSpecification> type) {
         return input.specifications().stream().filter(type::isInstance).findFirst()
                 .map(spec -> spec instanceof V3ColumnSpecification.CondenserOutletTemperature t ? t.kelvin()
-                        : spec instanceof V3ColumnSpecification.ReboilerDuty q ? q.watts()
-                        : spec instanceof V3ColumnSpecification.OrganicRefluxRatio r ? r.ratio() : 0.0)
+                        : spec instanceof V3ColumnSpecification.ReboilerDuty q ? q.watts() : 0.0)
                 .orElse(0.0);
     }
 

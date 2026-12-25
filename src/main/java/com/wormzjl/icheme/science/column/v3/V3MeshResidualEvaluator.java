@@ -19,7 +19,7 @@ final class V3MeshResidualEvaluator {
     private final V3ColumnProblem problem;
     private final V3ThermoModel thermo;
     private final double feedMolarEnthalpyJoulesPerMol;
-    private final double organicRefluxRatio;
+    private final double organicRefluxFraction;
     private final double reboilerDutyWatts;
     private final double totalFeedFlow;
     private final V3ActiveComponentBasis activeComponentBasis;
@@ -34,7 +34,7 @@ final class V3MeshResidualEvaluator {
             throw new IllegalArgumentException("V3 MESH feed enthalpy must be finite");
         }
         this.feedMolarEnthalpyJoulesPerMol = feedMolarEnthalpyJoulesPerMol;
-        this.organicRefluxRatio = specification(V3ColumnSpecification.OrganicRefluxRatio.class).ratio();
+        this.organicRefluxFraction = V3Reflux.of(problem.input()).returnedFraction();
         this.reboilerDutyWatts = specification(V3ColumnSpecification.ReboilerDuty.class).watts();
         this.activeComponentBasis = problem.activeComponentBasis();
         this.totalFeedFlow = activeComponentBasis.totalFeedFlowMolPerSecond();
@@ -646,7 +646,7 @@ final class V3MeshResidualEvaluator {
 
     /** The share of the drum's hydrocarbon liquid that returns to tray one. */
     double organicRefluxFraction() {
-        return organicRefluxRatio / (1.0 + organicRefluxRatio);
+        return organicRefluxFraction;
     }
 
     private <T extends V3ColumnSpecification> T specification(Class<T> type) {

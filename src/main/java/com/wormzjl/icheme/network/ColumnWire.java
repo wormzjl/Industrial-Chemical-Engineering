@@ -13,6 +13,7 @@ import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import io.netty.handler.codec.DecoderException;
+import io.netty.handler.codec.EncoderException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -358,6 +359,7 @@ public final class ColumnWire {
         return switch (specification) {
             case V3ColumnSpecification.CondenserOutletTemperature temperature -> temperature.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio reflux -> reflux.ratio();
+            case V3ColumnSpecification.TotalReflux total -> throw new EncoderException("The column's wire form has no total reflux");
             case V3ColumnSpecification.ReboilerDuty duty -> duty.watts();
         };
     }

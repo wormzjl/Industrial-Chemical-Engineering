@@ -99,9 +99,10 @@ final class V3Admission {
      */
     static V3ColumnOutcome.Failure liquidSupplyScreen(V3ColumnInput input, double liquidSupplyScreenRatio) {
         V3LiquidSupplyScreen.Verdict verdict = V3LiquidSupplyScreen.evaluate(input);
+        if (verdict == V3LiquidSupplyScreen.Verdict.NONE) return null;
         // The measured wet-tray startup envelope does not cover the dry upper section of a zero-reflux
         // column. Its exact liquid-supply bound still applies; the newly supported topology is solved.
-        if (V3ColumnCalculator.specValue(input, V3ColumnSpecification.OrganicRefluxRatio.class) == 0.0) liquidSupplyScreenRatio = 0.0;
+        if (!V3Reflux.of(input).returnsLiquid()) liquidSupplyScreenRatio = 0.0;
         if (!verdict.fires(liquidSupplyScreenRatio)) return null;
         return terminalFailure(V3SolverFailureCode.INFEASIBLE_SPECIFICATION,
                 V3LiquidSupplyScreen.detail(verdict, liquidSupplyScreenRatio),

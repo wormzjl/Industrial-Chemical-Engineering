@@ -111,6 +111,7 @@ public record V3InputDigest(String hexadecimalSha256) {
                         put(digest, "control-bits", canonicalBits(temperature.kelvin()));
                 case V3ColumnSpecification.OrganicRefluxRatio reflux ->
                         put(digest, "control-bits", canonicalBits(reflux.ratio()));
+                case V3ColumnSpecification.TotalReflux total -> put(digest, "control-form", "TOTAL_REFLUX");
                 case V3ColumnSpecification.ReboilerDuty duty -> put(digest, "control-bits", canonicalBits(duty.watts()));
             }
         }

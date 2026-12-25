@@ -144,6 +144,7 @@ final class V3EditorDraft {
         return input.specifications().stream().filter(s->s.controlledQuantity()==quantity).mapToDouble(s->switch(s){
             case V3ColumnSpecification.CondenserOutletTemperature t->t.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio r->r.ratio();
+            case V3ColumnSpecification.TotalReflux total->throw new IllegalArgumentException("The column editor has no total reflux");
             case V3ColumnSpecification.ReboilerDuty d->d.watts();
         }).findFirst().orElseThrow();
     }

@@ -85,7 +85,8 @@ final class V3LiquidSupplyScreen {
         Objects.requireNonNull(input, "input");
         if (input.sideDraws().isEmpty() || input.stageCount() < 1) return Verdict.NONE;
         Double reflux = organicRefluxRatio(input);
-        if (reflux == null) return Verdict.NONE;
+        // At total reflux the condenser's heat alone bounds the liquid it returns: no material cap to screen against.
+        if (reflux == null || reflux == Double.POSITIVE_INFINITY) return Verdict.NONE;
 
         double feed = 0.0;
         for (double flow : input.feedComponentMolarFlowsMolPerSecond()) feed += flow;
@@ -138,7 +139,7 @@ final class V3LiquidSupplyScreen {
 
     private static Double organicRefluxRatio(V3ColumnInput input) {
         for (V3ColumnSpecification specification : input.specifications()) {
-            if (specification instanceof V3ColumnSpecification.OrganicRefluxRatio reflux) return reflux.ratio();
+            if (specification.controlledQuantity() == V3ColumnSpecification.ControlledQuantity.ORGANIC_REFLUX_RATIO) return V3Reflux.of(input).ratio();
         }
         return null;
     }

@@ -23,7 +23,7 @@ public record V3ColumnStreamProperties(
         double pressurePascal,
         double vaporMoleFraction,
         List<ComponentFraction> moleFractions) {
-    /** Overhead vapor (or water vapor), liquid distillate, bottoms and free water, plus one stream per side draw. */
+    /** Overhead vapor (or water vapor), liquid distillate (none at total reflux), bottoms and free water, plus one stream per side draw. */
     public static final int MAX_STREAMS = 4 + V3ColumnInput.MAX_SIDE_DRAWS;
     public static final int MAX_COMPONENTS = V3ComponentBasis.MAX_COMPONENTS + 1;
 
@@ -99,9 +99,9 @@ public record V3ColumnStreamProperties(
         if (!topology.hasLiquidPhase(topology.condenserNode())) {
             throw new IllegalArgumentException("V3 presentation streams require an accepted condenser liquid phase");
         }
-        double reflux = specification(problem.input(), V3ColumnSpecification.OrganicRefluxRatio.class).ratio();
-        double liquidProductScale = 1.0 / (1.0 + reflux);
-        if (!Double.isFinite(liquidProductScale) || liquidProductScale <= 0.0) {
+        V3Reflux reflux = V3Reflux.of(problem.input());
+        double liquidProductScale = reflux.distillateFraction();
+        if (!Double.isFinite(liquidProductScale) || !reflux.total() && liquidProductScale <= 0.0) {
             throw new IllegalArgumentException("V3 reflux ratio cannot form a finite liquid product scale");
         }
         List<V3ColumnStreamProperties> streams = new ArrayList<>(MAX_STREAMS);
@@ -111,8 +111,11 @@ public record V3ColumnStreamProperties(
         } else if (problem.hasAllVaporWaterCondenser()) {
             streams.add(waterVaporProduct(problem, state));
         }
-        streams.add(stream(problem, state, molecularWeight, topology.condenserNode(), true, liquidProductScale,
-                "distillate_liquid", "Liquid distillate", "LIQUID"));
+        // At total reflux the condenser's liquid is internal: the vapour above is the only overhead product.
+        if (!reflux.total()) {
+            streams.add(stream(problem, state, molecularWeight, topology.condenserNode(), true, liquidProductScale,
+                    "distillate_liquid", "Liquid distillate", "LIQUID"));
+        }
         for (V3SideDrawSpec draw : problem.input().sideDraws()) {
             streams.add(stream(problem, state, molecularWeight, draw.trayNumber(), true,
                     problem.liquidWithdrawalFraction(state, draw.trayNumber()),
@@ -208,14 +211,6 @@ public record V3ColumnStreamProperties(
         }
         return new V3ColumnStreamProperties(streamId, displayName, phase, total, totalMass, state.temperatureKelvin(node),
                 problem.nodePressurePascal(node), liquid ? 0.0 : 1.0, fractions);
-    }
-
-    private static <S extends V3ColumnSpecification> S specification(
-            V3ColumnInput input, Class<S> type) {
-        for (V3ColumnSpecification specification : input.specifications()) {
-            if (type.isInstance(specification)) return type.cast(specification);
-        }
-        throw new IllegalArgumentException("Missing V3 specification " + type.getSimpleName());
     }
 
     private static String identifier(String value, String name) {
