@@ -428,7 +428,7 @@ final class V3AttemptLoop {
             for (double flow : liquid[node]) liquidTotal += flow;
             double vaporTotal = 0.0, downstreamDraws = 0.0;
             for (double flow : vapor[node]) vaporTotal += flow;
-            for (V3SideDrawSpec draw : problem.input().sideDraws()) if (draw.trayNumber() >= node) downstreamDraws += draw.molarFlowMolPerSecond();
+            for (V3SideDrawSpec draw : problem.input().liquidDraws()) if (draw.trayNumber() >= node) downstreamDraws += draw.molarFlowMolPerSecond();
             double appearingLiquid = downstreamDraws + 0.01 * vaporTotal;
             for (int c = 0; c < seed.componentCount(); c++) {
                 if (!topology.hasLiquidPhase(node) && liquid[node][c] != 0.0) {

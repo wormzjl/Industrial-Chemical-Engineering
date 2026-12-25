@@ -69,7 +69,7 @@ public final class V3ColumnProblemResolver {
         V3CondenserComponentPhases condenserComponentPhases = V3CondenserComponentPhases.from(activeComponentBasis);
         V3DegreeOfFreedomLedger ledger = V3DegreeOfFreedomLedger.create(
                 topology, activeComponentBasis.componentCount(), input.specifications(), condenserComponentPhases,
-                V3TruncationSupport.identity(topology, activeComponentBasis.componentCount()), input.sideDraws());
+                V3TruncationSupport.identity(topology, activeComponentBasis.componentCount()), input.liquidDraws());
         if (!ledger.isValid()) {
             throw new IllegalArgumentException("Invalid V3 degree-of-freedom contract: " + ledger.humanReadableDiagnostic());
         }
@@ -103,7 +103,7 @@ public final class V3ColumnProblemResolver {
         if (support.isIdentity() && !wetTraySet.hasWetTrays()) return problem;
         V3DegreeOfFreedomLedger ledger = V3DegreeOfFreedomLedger.create(problem.topology(),
                 problem.activeComponentBasis().componentCount(), problem.input().specifications(),
-                problem.condenserComponentPhases(), support, problem.input().sideDraws(), wetTraySet);
+                problem.condenserComponentPhases(), support, problem.input().liquidDraws(), wetTraySet);
         if (!ledger.isValid()) {
             throw new IllegalArgumentException("Invalid V3 reduced degree-of-freedom contract: "
                     + ledger.humanReadableDiagnostic());
@@ -150,7 +150,7 @@ public final class V3ColumnProblemResolver {
         }
         if (nodePressuresPascal != null) requireProfileShape(nodePressuresPascal, input);
         double totalDraw = 0.0;
-        for (V3SideDrawSpec draw : input.sideDraws()) {
+        for (V3SideDrawSpec draw : input.liquidDraws()) {
             if (draw.trayNumber() > input.stageCount()) {
                 throw new IllegalArgumentException("V3 side draw tray is outside the equilibrium-tray range");
             }

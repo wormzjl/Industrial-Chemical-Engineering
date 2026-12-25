@@ -31,6 +31,9 @@ import java.util.Objects;
  *
  * <p>{@code trayEfficiencies} give some components a Murphree vapour efficiency on every tray ({@link V3TrayEfficiencies});
  * null, the default of every shorter constructor, is a column of equilibrium trays. No wire or saved format carries them.</p>
+ *
+ * <p>{@code foaming} states what foams the solvent of a column with chemistry ({@link V3Foaming}); null, the default of every
+ * shorter constructor, is a column whose trays are not asked. No wire or saved format carries it.</p>
  */
 public record V3ColumnInput(
         int schemaVersion,
@@ -51,7 +54,8 @@ public record V3ColumnInput(
         double refluxFreeWaterMolPerSecond,
         V3Chemistry chemistry,
         List<V3FeedSpec> furtherFeeds,
-        V3TrayEfficiencies trayEfficiencies) {
+        V3TrayEfficiencies trayEfficiencies,
+        V3Foaming foaming) {
     public static final int SCHEMA_VERSION = 1;
     /** Internal interior-tray count. Public total tray count is stageCount + 2. */
     public static final int MIN_STAGE_COUNT = 0;
@@ -130,6 +134,21 @@ public record V3ColumnInput(
                 chemistry, furtherFeeds, null);
     }
 
+    /** Every input but the foaming, which is not asked. */
+    public V3ColumnInput(
+            int schemaVersion, String packageId, String assayId, V3ComponentBasis componentBasis,
+            double[] feedComponentMolarFlowsMolPerSecond, double feedTemperatureKelvin, int stageCount,
+            int feedStageNumber, double topPressurePascal, double stagePressureDropPascal,
+            List<V3ColumnSpecification> specifications, List<V3SideDrawSpec> sideDraws,
+            List<V3SteamFeedSpec> steamFeeds, List<V3PumparoundSpec> pumparounds, double columnDiameterMetres,
+            double refluxFreeWaterMolPerSecond, V3Chemistry chemistry, List<V3FeedSpec> furtherFeeds,
+            V3TrayEfficiencies trayEfficiencies) {
+        this(schemaVersion, packageId, assayId, componentBasis, feedComponentMolarFlowsMolPerSecond,
+                feedTemperatureKelvin, stageCount, feedStageNumber, topPressurePascal, stagePressureDropPascal,
+                specifications, sideDraws, steamFeeds, pumparounds, columnDiameterMetres, refluxFreeWaterMolPerSecond,
+                chemistry, furtherFeeds, trayEfficiencies, null);
+    }
+
     public V3ColumnInput {
         packageId = requireIdentifier(packageId, "packageId");
         assayId = requireIdentifier(assayId, "assayId");
@@ -170,11 +189,26 @@ public record V3ColumnInput(
                 && !(sideDraws.isEmpty() && steamFeeds.isEmpty() && pumparounds.isEmpty())) {
             throw new IllegalArgumentException("V3 absorbers take process feeds only: no side draw, steam beside the axis or stage heat");
         }
+        if (foaming != null) {
+            if (chemistry == null) throw new IllegalArgumentException("V3 foaming is for a column with chemistry");
+            if (!foaming.condensingOil().isEmpty() && foaming.condensingOil().size() != stageCount) {
+                throw new IllegalArgumentException("V3 foaming must hold every tray of the column");
+            }
+            if (foaming.carriedOverMolPerSecond() > 0.0
+                    && !(stageCount > 0 && specifications.stream().anyMatch(V3ColumnSpecification.Absorber.class::isInstance))) {
+                throw new IllegalArgumentException("V3 solvent is carried over from an absorber's top tray; a condenser returns it");
+            }
+        }
     }
 
     /** Whether this is a column without condenser and reboiler ({@link V3ColumnSpecification.Absorber}). */
     public boolean absorber() {
         return specifications.stream().anyMatch(V3ColumnSpecification.Absorber.class::isInstance);
+    }
+
+    /** The liquid that leaves the trays: the side draws, or an absorber's solvent carried over from its top tray ({@link V3Foaming}). */
+    List<V3SideDrawSpec> liquidDraws() {
+        return foaming == null || foaming.carriedOverMolPerSecond() == 0.0 ? sideDraws : List.of(new V3SideDrawSpec(1, foaming.carriedOverMolPerSecond()));
     }
 
     /** The set temperature of the condenser; an absorber has none, and its overhead is at the top tray's temperature. */
@@ -236,6 +270,7 @@ public record V3ColumnInput(
         private V3Chemistry chemistry;
         private List<V3FeedSpec> furtherFeeds;
         private V3TrayEfficiencies trayEfficiencies;
+        private V3Foaming foaming;
 
         private Copy(V3ColumnInput source) {
             this.source = source;
@@ -253,6 +288,7 @@ public record V3ColumnInput(
             chemistry = source.chemistry;
             furtherFeeds = source.furtherFeeds;
             trayEfficiencies = source.trayEfficiencies;
+            foaming = source.foaming;
         }
 
         /** The first feed, in place of the source's. */
@@ -263,6 +299,7 @@ public record V3ColumnInput(
             feedStage = scaledStage(source.feedStageNumber, source.stageCount, count);
             furtherFeeds = furtherFeeds.stream().map(feed -> feed.atStage(scaledStage(feed.stageNumber(), source.stageCount, count))).toList();
             if (trayEfficiencies != null) trayEfficiencies = trayEfficiencies.onTrays(count);
+            if (foaming != null) foaming = foaming.onTrays(count);
             return this;
         }
         Copy topPressure(double pascal) { topPascal = pascal; return this; }
@@ -284,11 +321,12 @@ public record V3ColumnInput(
         Copy chemistry(V3Chemistry set) { chemistry = set; return this; }
         Copy furtherFeeds(List<V3FeedSpec> set) { furtherFeeds = set; return this; }
         Copy trayEfficiencies(V3TrayEfficiencies set) { trayEfficiencies = set; return this; }
+        Copy foaming(V3Foaming set) { foaming = set; return this; }
 
         V3ColumnInput build() {
             return new V3ColumnInput(source.schemaVersion, source.packageId, source.assayId, source.componentBasis, feedFlows,
                     feedKelvin, stages, feedStage, topPascal, source.stagePressureDropPascal, specifications, sideDraws,
-                    steamFeeds, pumparounds, diameterMetres, refluxFreeWater, chemistry, furtherFeeds, trayEfficiencies);
+                    steamFeeds, pumparounds, diameterMetres, refluxFreeWater, chemistry, furtherFeeds, trayEfficiencies, foaming);
         }
 
         private static int scaledStage(int stage, int from, int to) {
@@ -320,6 +358,11 @@ public record V3ColumnInput(
     /** The same request with these efficiencies on its trays; null for equilibrium trays. */
     public V3ColumnInput withTrayEfficiencies(V3TrayEfficiencies efficiencies) {
         return copy().trayEfficiencies(efficiencies).build();
+    }
+
+    /** The same request with a solvent that foams like this; null for trays that are not asked. */
+    public V3ColumnInput withFoaming(V3Foaming foaming) {
+        return copy().foaming(foaming).build();
     }
 
     @Override
@@ -358,7 +401,8 @@ public record V3ColumnInput(
                 && pumparounds.equals(input.pumparounds)
                 && Objects.equals(chemistry, input.chemistry)
                 && furtherFeeds.equals(input.furtherFeeds)
-                && Objects.equals(trayEfficiencies, input.trayEfficiencies);
+                && Objects.equals(trayEfficiencies, input.trayEfficiencies)
+                && Objects.equals(foaming, input.foaming);
     }
 
     @Override
@@ -367,11 +411,12 @@ public record V3ColumnInput(
                 feedStageNumber, topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
                 pumparounds, columnDiameterMetres);
         result = 31 * result + Arrays.hashCode(feedComponentMolarFlowsMolPerSecond);
-        // Zero, null and none add nothing: every input without returned water, chemistry, further feeds or efficiencies keeps the hash it had.
+        // Zero, null and none add nothing: every input without returned water, chemistry, further feeds, efficiencies or foaming keeps the hash it had.
         if (refluxFreeWaterMolPerSecond != 0.0) result = 31 * result + Double.hashCode(refluxFreeWaterMolPerSecond);
         if (chemistry != null) result = 31 * result + chemistry.hashCode();
         if (!furtherFeeds.isEmpty()) result = 31 * result + furtherFeeds.hashCode();
-        return trayEfficiencies == null ? result : 31 * result + trayEfficiencies.hashCode();
+        if (trayEfficiencies != null) result = 31 * result + trayEfficiencies.hashCode();
+        return foaming == null ? result : 31 * result + foaming.hashCode();
     }
 
     @Override
@@ -383,7 +428,8 @@ public record V3ColumnInput(
                 + (refluxFreeWaterMolPerSecond == 0.0 ? "" : ", refluxFreeWater=" + refluxFreeWaterMolPerSecond)
                 + (chemistry == null ? "" : ", chemistry=" + chemistry)
                 + (furtherFeeds.isEmpty() ? "" : ", furtherFeeds=" + furtherFeeds)
-                + (trayEfficiencies == null ? "" : ", trayEfficiencies=" + trayEfficiencies) + "]";
+                + (trayEfficiencies == null ? "" : ", trayEfficiencies=" + trayEfficiencies)
+                + (foaming == null ? "" : ", foaming=" + foaming) + "]";
     }
 
     private static double[] copyAndValidateFeed(double[] feed, int componentCount) {

@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /** Immutable acceptance evidence consumed by the sole future V3 success gate. */
 public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidence) {
-    private static final int MAXIMUM_EVIDENCE = 16;
+    static final int MAXIMUM_EVIDENCE = 16;
 
     public V3AcceptanceAudit(List<Check> checks) {
         this(checks, List.of());

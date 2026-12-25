@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
@@ -88,6 +89,9 @@ public final class V3TrayHydraulics {
      * tray plus the free water that left the tray above, and the liquid carries this tray's own falling free water.
      * Water a carry-over tray one sends to the drum is in neither: it does not cross the weir, and its vapour
      * carries the rest of the steam.</p>
+     *
+     * <p>{@code systemFactor} derates a tray whose liquid foams ({@link V3Foaming}): NaN, that of the shorter constructor, is a
+     * tray that is not asked whether it does.</p>
      */
     public record Tray(
             double vaporMolarFlowMolPerSecond,
@@ -95,9 +99,22 @@ public final class V3TrayHydraulics {
             double temperatureKelvin,
             double liquidMassFlowKgPerSecond,
             double liquidDensityKgPerCubicMetre,
-            double freeWaterMolarFlowMolPerSecond) {}
+            double freeWaterMolarFlowMolPerSecond,
+            double systemFactor) {
+        public Tray(double vaporMolarFlowMolPerSecond, double vaporMassFlowKgPerSecond, double temperatureKelvin,
+                double liquidMassFlowKgPerSecond, double liquidDensityKgPerCubicMetre, double freeWaterMolarFlowMolPerSecond) {
+            this(vaporMolarFlowMolPerSecond, vaporMassFlowKgPerSecond, temperatureKelvin, liquidMassFlowKgPerSecond,
+                    liquidDensityKgPerCubicMetre, freeWaterMolarFlowMolPerSecond, Double.NaN);
+        }
 
-    /** One tray's pressure-drop split and its fraction of the Fair flooding limit. */
+        /** This traffic on a tray of another system factor. */
+        Tray on(double systemFactor) {
+            return new Tray(vaporMolarFlowMolPerSecond, vaporMassFlowKgPerSecond, temperatureKelvin, liquidMassFlowKgPerSecond,
+                    liquidDensityKgPerCubicMetre, freeWaterMolarFlowMolPerSecond, systemFactor);
+        }
+    }
+
+    /** One tray's pressure-drop split and its fraction of the flooding limit: Fair's, times the system factor of a tray that has one. */
     public record Terms(double dryPascal, double liquidPascal, double residualPascal, double floodFraction) {
         public double totalPascal() {
             return dryPascal + liquidPascal + residualPascal;
@@ -116,6 +133,7 @@ public final class V3TrayHydraulics {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(thermo, "thermo");
         V3ColumnTopology topology = problem.topology();
+        V3Foaming foaming = problem.input().foaming();
         Tray[] trays = new Tray[topology.nodeCount()];
         V3ThermoWorkspace workspace = thermo.newWorkspace();
         double[] liquidFlows = new double[problem.input().componentBasis().componentCount()];
@@ -141,7 +159,8 @@ public final class V3TrayHydraulics {
                     liquidMass,
                     liquidMass > 0.0 ? thermo.liquidDensityKgPerCubicMetre(state.temperatureKelvin(tray), liquidFlows, workspace)
                             : EMPTY_TRAY_LIQUID_DENSITY,
-                    problem.fallingFreeWaterMolPerSecond(state, tray));
+                    problem.fallingFreeWaterMolPerSecond(state, tray),
+                    foaming == null ? Double.NaN : foaming.systemFactor(problem.input().chemistry(), tray));
         }
         return trays;
     }
@@ -181,6 +200,9 @@ public final class V3TrayHydraulics {
      * it at the pressure being marched rather than at the solved state's pressure is what removes the dominant
      * feedback analytically. The clear-liquid height falls as the vapour load rises through the Bennett aeration
      * factor, which is why the total is far flatter than a squared-velocity model and the fixed point benign.</p>
+     *
+     * <p>On a tray with a system factor the fraction of flood is the clean one over it, and near flood the froth holds more
+     * liquid ({@link FoamingLaw#liquidHead}).</p>
      */
     public Terms terms(Tray tray, double pressurePascal) {
         double liquidDensity = tray.liquidDensityKgPerCubicMetre();
@@ -188,11 +210,7 @@ public final class V3TrayHydraulics {
                 + tray.freeWaterMolarFlowMolPerSecond() * WATER_MOLECULAR_WEIGHT_KG_PER_MOL
                 / WATER_LIQUID_DENSITY_KG_PER_CUBIC_METRE;
         boolean hasVapor = tray.vaporMolarFlowMolPerSecond() > 0.0;
-        double vaporDensity = hasVapor
-                ? tray.vaporMassFlowKgPerSecond() * pressurePascal
-                        / (tray.vaporMolarFlowMolPerSecond() * GAS_CONSTANT_JOULE_PER_MOL_KELVIN
-                                * tray.temperatureKelvin())
-                : 1.0;
+        double vaporDensity = vaporDensity(tray, pressurePascal);
         double vaporVolumeFlow = hasVapor ? tray.vaporMassFlowKgPerSecond() / vaporDensity : 0.0;
         double densityDifference = Math.max(1.0, liquidDensity - vaporDensity);
         double bubblingVelocity = vaporVolumeFlow / bubblingArea();
@@ -206,20 +224,39 @@ public final class V3TrayHydraulics {
         double bubbleDiameter = 1.27 * DeterministicMath.cbrt(HOLE_DIAMETER_METRES * SURFACE_TENSION_NEWTON_PER_METRE
                 / (STANDARD_GRAVITY * densityDifference));
         double residual = 6.0 * SURFACE_TENSION_NEWTON_PER_METRE / bubbleDiameter;
-        double flowParameter = tray.vaporMassFlowKgPerSecond() > 0.0
-                ? (tray.liquidMassFlowKgPerSecond()
-                        + tray.freeWaterMolarFlowMolPerSecond() * WATER_MOLECULAR_WEIGHT_KG_PER_MOL)
-                        / tray.vaporMassFlowKgPerSecond() * Math.sqrt(vaporDensity / liquidDensity)
-                : 1.0;
+        double flowParameter = flowParameter(tray, pressurePascal);
         double capacityParameter = (0.0105 + 8.127e-4 * DeterministicMath.pow(TRAY_SPACING_METRES * 1000.0, 0.755)
                 * DeterministicMath.exp(-1.463 * DeterministicMath.pow(flowParameter, 0.842)))
                 * DeterministicMath.pow(SURFACE_TENSION_NEWTON_PER_METRE / 0.02, 0.2);
         double flood = (vaporVolumeFlow / netArea())
                 / (capacityParameter * Math.sqrt(Math.max(1.0e-9, densityDifference / vaporDensity)));
-        return new Terms(dry, liquidDensity * STANDARD_GRAVITY * clearLiquidHeight, liquidVolumeFlow > 0.0 ? residual : 0.0, flood);
+        double liquid = liquidDensity * STANDARD_GRAVITY * clearLiquidHeight;
+        if (!Double.isNaN(tray.systemFactor())) {
+            flood /= tray.systemFactor();
+            liquid *= FoamingLaw.liquidHead(flood);
+        }
+        return new Terms(dry, liquid, liquidVolumeFlow > 0.0 ? residual : 0.0, flood);
     }
 
-    /** The clear liquid on a tray's bubbling area, m, that {@code terms} takes its liquid drop from. */
+    private static double vaporDensity(Tray tray, double pressurePascal) {
+        return tray.vaporMolarFlowMolPerSecond() > 0.0
+                ? tray.vaporMassFlowKgPerSecond() * pressurePascal
+                        / (tray.vaporMolarFlowMolPerSecond() * GAS_CONSTANT_JOULE_PER_MOL_KELVIN
+                                * tray.temperatureKelvin())
+                : 1.0;
+    }
+
+    /** Fair's flow parameter of a tray, {@code (L/G) sqrt(rho_G/rho_L)}; 1 without vapour. */
+    static double flowParameter(Tray tray, double pressurePascal) {
+        return tray.vaporMassFlowKgPerSecond() > 0.0
+                ? (tray.liquidMassFlowKgPerSecond()
+                        + tray.freeWaterMolarFlowMolPerSecond() * WATER_MOLECULAR_WEIGHT_KG_PER_MOL)
+                        / tray.vaporMassFlowKgPerSecond()
+                        * Math.sqrt(vaporDensity(tray, pressurePascal) / tray.liquidDensityKgPerCubicMetre())
+                : 1.0;
+    }
+
+    /** The clear liquid on a tray's bubbling area, m, that {@code terms} of a tray without a system factor takes its liquid drop from. */
     static double clearLiquidMetres(Terms terms, Tray tray) {
         return terms.liquidPascal() / (tray.liquidDensityKgPerCubicMetre() * STANDARD_GRAVITY);
     }
@@ -334,6 +371,26 @@ public final class V3TrayHydraulics {
         for (int tray = 2; tray <= topology.trayCount(); tray++) dry += terms(trays[tray], pressures[tray]).dryPascal();
         return new V3TrayHydraulicsSummary(diameterMetres, total, total / intervals, worstFlood, worstTray,
                 correctionApplied, residualMismatch, worstTerms.dryPascal(), worstTerms.liquidPascal(), Math.min(dry, total));
+    }
+
+    /**
+     * The foaming notice: the tray nearest to flood of those that a foaming solvent brings above {@link FoamingLaw#ONSET} of it,
+     * and what foams it; null where there is none.
+     */
+    String foamingNotice(V3ColumnInput input, Tray[] trays, double[] pressures) {
+        V3Foaming foaming = input.foaming();
+        if (foaming == null) return null;
+        int worst = 0;
+        double highest = FoamingLaw.ONSET;
+        for (int tray = 1; tray <= input.stageCount(); tray++) {
+            double flood = terms(trays[tray], pressures[tray]).floodFraction();
+            if (!(trays[tray].systemFactor() < foaming.cleanFactor()) || !(flood > highest)) continue;
+            highest = flood;
+            worst = tray;
+        }
+        return worst == 0 ? null : String.format(Locale.ROOT, "foaming: tray %d is at %.0f%% of flood on a system factor of %.2f, %.2f when clean "
+                + "(oil %.0f mg/kg, salts %.2f wt%%, degraded amine %.2f wt%%, solids %.0f mg/kg)", worst + 1, 100.0 * highest,
+                trays[worst].systemFactor(), foaming.cleanFactor(), foaming.oilOn(worst), foaming.salts(), foaming.degradedAmine(), foaming.solids());
     }
 
     /**

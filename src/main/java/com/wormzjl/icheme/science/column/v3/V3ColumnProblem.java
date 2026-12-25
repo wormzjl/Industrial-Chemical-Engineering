@@ -37,7 +37,7 @@ public final class V3ColumnProblem {
         this.condenserComponentPhases = Objects.requireNonNull(condenserComponentPhases, "condenserComponentPhases");
         this.nodePressuresPascal = Objects.requireNonNull(nodePressuresPascal, "nodePressuresPascal").clone();
         this.nodeSideDrawMolPerSecond = new double[topology.nodeCount()];
-        for (V3SideDrawSpec draw : input.sideDraws()) {
+        for (V3SideDrawSpec draw : input.liquidDraws()) {
             this.nodeSideDrawMolPerSecond[draw.trayNumber()] = draw.molarFlowMolPerSecond();
         }
         this.nodeFeedsMolPerSecond = nodeFeeds(input, topology, activeComponentBasis);
@@ -149,7 +149,7 @@ public final class V3ColumnProblem {
     }
 
     public boolean hasSideDraws() {
-        return !input.sideDraws().isEmpty();
+        return !input.liquidDraws().isEmpty();
     }
 
     public double nodeSideDrawMolPerSecond(int node) {
