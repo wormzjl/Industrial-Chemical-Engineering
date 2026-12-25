@@ -4,8 +4,8 @@ Owner reports from the game, with screenshots, on the gas purifier, the compress
 and an exchanger's cable, and: "this kind of dumb corners appears to be quiet common in the models, fix all you
 can find and update the modeling skill accordingly when done".
 
-Status: built on `claude/suspicious-shtern-64301f`, from `c4ed27224` (0.44.12). Not merged. No version, changelog entry or
-translation yet: they go in at the merge. No text changed.
+Status: built on `claude/suspicious-shtern-64301f`, from `c4ed27224` (0.44.12). Merged 2026-12-25 (0.44.13).
+Final lane: not run (a fix patch whose affected tests all passed). No text changed, so no translation; tutorial: no change.
 
 ## Documents
 
@@ -26,4 +26,5 @@ translation yet: they go in at the merge. No text changed.
 
 ## History
 
-- 2026-12-25: all nine reports, the corner sweep over every kind and the skill (`b425dd3be` and the commit after it).
+- 2026-12-25: all nine reports, the corner sweep over every kind and the skill (`b425dd3be`, `64ca98eb2`).
+- 2026-12-25: merged with the test world colours as 0.44.13.

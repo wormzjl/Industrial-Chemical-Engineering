@@ -147,4 +147,4 @@ Offline: `tools/new-units/` (sweeps every size through the walk, climb and pipe 
 - New kinds join the simulator (`FlowsheetCatalog`), the reference items and pages (`EquipmentInfoCoverageTest`, `GuideCoverageTest`, [tutorial.md](tutorial.md)); a renamed kind needs a `ShapeRepair` alias and an item alias.
 - The shell boiler's nozzle order is the boiler unit's (BULK 0 feedwater, VAPOUR 0 steam, LIQUID 0 blowdown, BULK 1 fuel): moving or reordering them moves the engine's ports. It has no solids nozzles: a solid heater takes items through its item ports (`ProcessUnit.itemInlet`, `ashOutlet`, read by `ShapeRasterizer.itemInlet`, `ashOutlet`), which are no nozzles.
 
-**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `64ca98eb2`, 2026-12-25 (batch 2026-12-25-model-fixes).

@@ -143,4 +143,4 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 - A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
 - The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
-**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `2ec2b1834`, 2026-12-25 (batch 2026-12-25-test-world-colours).

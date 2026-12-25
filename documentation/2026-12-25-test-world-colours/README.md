@@ -2,7 +2,8 @@
 
 The owner: "Equipment & lines in the test world needs to be colored base on their function."
 
-Status: built on `claude/suspicious-shtern-64301f`, after the model fixes. Not merged. No text, save format or flow changed.
+Status: built on `claude/suspicious-shtern-64301f`, after the model fixes. Merged 2026-12-25 (0.44.13).
+Final lane: not run (a fix patch whose affected tests all passed). No text, save format or flow changed; tutorial: no change.
 
 Every plant was light silver with light grey lines. Now each line has the colour of what it carries and each equipment the
 colour of what it does, in both test worlds and the control yard. The code is in
@@ -28,3 +29,4 @@ the three units' rigs, `ControlExamples`.
   of the units and the yard carry a service colour and no line name was unknown. Renders of the five units from the same
   dump. `ServiceTest` is new. The 131 affected picks and the GameTest `refinery-pipe-paint` pass. No client check.
 - 2026-12-25: fired heaters and boilers from oxide red to grey aluminium (owner). `ServiceTest` passes.
+- 2026-12-25: merged as 0.44.13.
