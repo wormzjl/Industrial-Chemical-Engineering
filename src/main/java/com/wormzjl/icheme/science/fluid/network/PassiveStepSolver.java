@@ -156,8 +156,14 @@ public final class PassiveStepSolver {
     /**
      * How many passes in a row may fail in a step that goes on from an accepted one before it is refused: a shorter step starts closer to its
      * end. The captured steps of batch 2026-12-23-test-world-hydroprocessing that converged had at most 5; those that did not went on for up to 18.
+     * The first {@link #SHORT_TRIALS} sizes in a row have {@link #SHORT_FAILURES}: after an outage, U-400's flows turn within the step, and nine
+     * tenths of its solve went into sizes that were refused in the end. A step that is refused at all of them has the full count again.
      */
-    private static final int FAILURES=6;
+    private static final int FAILURES=6,SHORT_FAILURES=3,SHORT_TRIALS=3;
+    private int failuresAllowed=FAILURES;
+    /** {@code inARow} sizes were refused since the last accepted step: how many passes in a row may fail in the next one. */
+    void refusals(int inARow){failuresAllowed=failuresAllowed(inARow);}
+    static int failuresAllowed(int inARow){return inARow<SHORT_TRIALS?SHORT_FAILURES:FAILURES;}
     /** How many samples of one solve's curves on its own end states it may take before the step is refused. */
     private static final int DONOR_SAMPLES=3;
     /** The mass share a donor's composition may move, and the temperature (K) its curve may be off by it, without a new sample. */
@@ -772,7 +778,7 @@ public final class PassiveStepSolver {
             }
             catch(SparseNewton.Nonconvergence failure) {
                 if(failure.lastVariables()==null)throw failure;
-                if(goesOn&&++failures>FAILURES)throw failure;
+                if(goesOn&&++failures>failuresAllowed)throw failure;
                 double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
                 // Junctions between regulating flow valves alone, whose set flows do not balance, have no root: one valve stands open.
                 if(DeviceModes.openForLevel(graph,modes,boundaryClosed,trialFlows)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}

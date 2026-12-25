@@ -8,17 +8,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Batch 2026-11-23-drum-island-hold (H1): {@link PassiveIntervalSolver.GrowthHold}, the interval controller's record of
- * the step sizes a failed solve refused. The cases walk the controller's own arithmetic (halve on a refusal, double on
- * an accepted step of small state change) over the step sequences the owner's island showed.
+ * the step sizes a failed solve refused. The cases walk the controller's own arithmetic ({@link PassiveIntervalSolver#afterRefusal}
+ * on a refusal, double on an accepted step of small state change) over the step sequences the owner's island showed.
  */
 class StepGrowthHoldTest {
     /** The attempts of one interval of {@code duration} s started at {@code start} s: each step and whether it passed. */
     private static List<String> attempts(double duration,double start,double maximum,BiPredicate<Double,Double> fails) {
-        var hold=new PassiveIntervalSolver.GrowthHold();var out=new ArrayList<String>();double elapsed=0,h=start;
+        var hold=new PassiveIntervalSolver.GrowthHold();var out=new ArrayList<String>();double elapsed=0,h=start;int inARow=0;
         for(int attempt=0;attempt<400&&elapsed<duration;attempt++) {
             double step=Math.min(h,duration-elapsed);
-            if(fails.test(step,elapsed)){out.add(step+" refused");hold.refused(step);h=step*.5;continue;}
-            out.add(step+" ok");elapsed+=step;
+            if(fails.test(step,elapsed)){out.add(step+" refused");hold.refused(step);h=PassiveIntervalSolver.afterRefusal(step,++inARow);continue;}
+            out.add(step+" ok");elapsed+=step;inARow=0;
             h=Math.min(Math.min(maximum,Math.max(h,step)*2),hold.cap(step));
         }
         assertEquals(duration,elapsed,1e-12,"the interval is covered");
@@ -41,12 +41,18 @@ class StepGrowthHoldTest {
         assertEquals(List.of(0,1,5,9,17,33,65,65),gaps.subList(0,8),"accepted steps between two refusals: the held ones and the one that grows");
     }
 
-    /** The restart: every size down to 0.125 s fails at the interval's start only. Nothing is refused twice, so the step
-     * grows after every accepted step, as before. */
+    /** The restart: every size down to 0.125 s fails at the interval's start only. The second refusal in a row quarters the step, so four sizes
+     * are refused and not six. Nothing is refused twice, so the step grows after every accepted step. */
     @Test void aPassingEventHoldsNothing() {
         var attempts=attempts(20,4,20,(step,t)->t==0&&step>=.125);
-        assertEquals(List.of("4.0 refused","2.0 refused","1.0 refused","0.5 refused","0.25 refused","0.125 refused",
-                "0.0625 ok","0.125 ok","0.25 ok","0.5 ok","1.0 ok","2.0 ok","4.0 ok","8.0 ok","4.0625 ok"),attempts);
+        assertEquals(List.of("4.0 refused","2.0 refused","0.5 refused","0.125 refused",
+                "0.03125 ok","0.0625 ok","0.125 ok","0.25 ok","0.5 ok","1.0 ok","2.0 ok","4.0 ok","8.0 ok","4.03125 ok"),attempts);
+    }
+
+    /** The first sizes in a row are given up early; one that comes after them has every pass a converged step was seen to need, 5 failed ones. */
+    @Test void aShortStepIsNotGivenUpEarly() {
+        assertEquals(3,PassiveStepSolver.failuresAllowed(0));
+        for(int inARow=3;inARow<20;inARow++)assertTrue(PassiveStepSolver.failuresAllowed(inARow)>5);
     }
 
     /** A smaller size refused once while the limit is held (2 s between t = 8 s and 9 s) leaves the limit standing: the
