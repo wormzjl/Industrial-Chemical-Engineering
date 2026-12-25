@@ -12,6 +12,8 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The feed of a column in amine service as its solve reads it, and that solve's products on the network's basis (package C6 of
@@ -34,6 +36,10 @@ final class SolventFeed {
     private final SolventService service;
     private final V3Chemistry chemistry;
     private final double pressure, rate, anionPerAmine;
+    /** The shares of the feed's two gases that arrived bound: what a liquid keeps where the law does not settle. */
+    private final double[] arrived;
+    /** The products that kept them. */
+    private final List<String> unsettled = new ArrayList<>();
     /** On the model's list, mol/s: the feed's apparent moles, its oil, and the rest. */
     private final double[] apparent, oil, solvent;
     private final V3ComponentBasis basis;
@@ -57,6 +63,7 @@ final class SolventFeed {
         service = new SolventService(amineId, axis);
         rate = Arrays.stream(feed).sum();
         apparent = service.apparent(feed);
+        arrived = service.arrived(feed);
         anionPerAmine = anion / apparent[service.amine()];
         chemistry = new V3Chemistry(amineId, anionPerAmine);
         oil = oil(feed, kelvin, checkpoint);
@@ -117,7 +124,7 @@ final class SolventFeed {
             vapour[place[c]] = Math.min(solvent[place[c]], total * share * y[c]);
             liquid[place[c]] = solvent[place[c]] - vapour[place[c]];
         }
-        return model.state(kelvin, pressure, vapour, oil, service.network(liquid, kelvin, anionPerAmine)).enthalpy() / rate;
+        return model.state(kelvin, pressure, vapour, oil, service.network(liquid, kelvin, anionPerAmine, arrived)).enthalpy() / rate;
     }
 
     /**
@@ -127,7 +134,7 @@ final class SolventFeed {
     double boiling(String packageId, double kelvin) {
         try {
             var at = V3SumpBoiling.of(request(packageId, kelvin, 0));
-            return model.state(at.kelvin(), at.pascal(), new double[solvent.length], oil, service.network(solvent, at.kelvin(), anionPerAmine)).enthalpy() / rate;
+            return model.state(at.kelvin(), at.pascal(), new double[solvent.length], oil, service.network(solvent, at.kelvin(), anionPerAmine, arrived)).enthalpy() / rate;
         } catch (com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException | IllegalArgumentException none) {
             return Double.NaN;
         }
@@ -172,6 +179,10 @@ final class SolventFeed {
             for (int i = 0; i < liquid.length; i++) liquid[i] = Math.max(0, rows[k][at[i]] * apparent[i] - (k == bottoms ? oil[i] : 0));
             double anion = k == bottoms && liquid[service.amine()] > 0 ? anionPerAmine * apparent[service.amine()] / liquid[service.amine()] : 0;
             double[] share = service.shares(liquid, p.temperature(), anion);
+            if (share == null) {
+                share = arrived;
+                unsettled.add(p.port().name().toLowerCase(Locale.ROOT).replace('_', ' '));
+            }
             // Of all the product's gas, its oil's included.
             for (int i = 0; i < at.length; i++) {
                 double whole = rows[k][at[i]] * apparent[i];
@@ -183,6 +194,11 @@ final class SolventFeed {
         var record = new SplitTable.Solvent(service.amineId(), carbon, sulfur, oilMass / solventMass, anionPerAmine, false, boiling, false);
         return new SplitTable(solved.axis(), products, solved.reboilerPerFeed() * Arrays.stream(flows).sum() / rate, scaled(solved.pumparoundPerFeed(), Arrays.stream(flows).sum() / rate),
                 solved.condenserPerFeed() * Arrays.stream(flows).sum() / rate, solved.reference(), held).withSolvent(record);
+    }
+
+    /** What a solve says of the products whose bound gas the law did not settle; null where it settled them all. */
+    @Nullable String notice() {
+        return unsettled.isEmpty() ? null : "The bound gas of the " + String.join(", ", unsettled) + " did not settle; it keeps the feed's share";
     }
 
     private static double[] scaled(double[] values, double by) {

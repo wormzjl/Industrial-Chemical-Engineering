@@ -784,9 +784,10 @@ public final class ColumnSolve {
         var curves = new ArrayList<HeatCurve>();
         for (int j = 0; j < drawTemperatures.length; j++) curves.add(drawCurve(model, inspection.nodes().get(input.pumparounds().get(j).drawTray()), basis, axis, solvent != null, checkpoint));
         var advisories = success.result().acceptanceAudit().advisoryEvidence();
-        if (solvent == null && SolventService.holdsAmine(world, worldFeed)) {
+        String said = solvent != null ? solvent.notice() : SolventService.holdsAmine(world, worldFeed) ? SolventService.UNSERVED : null;
+        if (said != null) {
             advisories = new ArrayList<>(advisories);
-            advisories.addFirst(SolventService.UNSERVED);
+            advisories.addFirst(said);
         }
         return new Solved(table, enthalpy, success.result().warmSeed().orElse(null), solved.condenserPerFeed() * rate,
                 success.diagnostics().solvePath(), note, success.result().inspection().orElse(null), advisories, curves);

@@ -237,7 +237,7 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 ## 10. C6a as built (2026-12-25)
 
 - `SolventService` (mapping, refusals), `SolventFeed` (the feed's temperature, its oil, the table's bound shares, the
-  prices), `SplitTable.Solvent` (the table's chemistry part). `BoundGasStandIn` holds the split rule until the shared `BoundGas` is merged.
+  prices), `SplitTable.Solvent` (the table's chemistry part). `BoundGas` holds the split rule; where it does not settle, a product's gas keeps the share the feed had bound and an advisory names the product.
 - **The boiling enthalpy** is the network's, of the feed as a liquid at the boiling point V3 finds in the sump
   (`V3SumpBoiling`). A refusal carries it as an *unboiled* table: one product, the bottoms, at rows of 1.
 - **An idle column** has no condenser duty to trip on. It passes where feed and reboiler fall short of the boiling enthalpy.

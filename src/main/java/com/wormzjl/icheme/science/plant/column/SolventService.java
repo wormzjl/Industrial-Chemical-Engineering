@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
+import com.wormzjl.icheme.science.solute.AmineLaw;
+import com.wormzjl.icheme.science.solute.BoundGas;
 import com.wormzjl.icheme.science.solute.SpeciationPlan;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * amine, all of the carbon dioxide, all of the hydrogen sulfide). One instance reads one amine on one list of compounds.
  *
  * <p>{@link #apparent} takes each bound compound apart into one amine and one gas; {@link #network} puts a liquid together again
- * by the law ({@link BoundGasStandIn}); {@link #bind} does it with shares a solved table holds. A bound compound's molar mass is the sum
+ * by the law ({@link BoundGas}); {@link #bind} does it with shares a solved table holds. A bound compound's molar mass is the sum
  * of its parts', so every conversion keeps the mass, the amine, the carbon dioxide and the hydrogen sulfide. The heat of absorption
  * stands in the bound compounds' own enthalpies.</p>
  *
@@ -28,13 +30,14 @@ public final class SolventService {
     public static final double SECOND_AMINE = 1e-3;
 
     private final String amineId;
-    private final BoundGasStandIn.Amine law;
+    private final AmineLaw.Amine law;
     private final int size, water, amine, carbon, sulfur, boundCarbon, boundSulfur;
 
     /** @throws IllegalArgumentException where {@code axis} lacks water, the amine, a gas or a bound compound */
     public SolventService(String amineId, List<String> axis) {
         this.amineId = Objects.requireNonNull(amineId, "amineId");
-        law = BoundGasStandIn.amine(amineId);
+        law = BoundGas.amine(amineId);
+        if (law == null) throw new IllegalArgumentException("Amine service knows no amine " + amineId);
         size = axis.size();
         water = place(axis, SplitTable.WATER);
         amine = place(axis, amineId);
@@ -132,6 +135,12 @@ public final class SolventService {
         return held[amine] && (c == boundCarbon && held[carbon] || c == boundSulfur && held[sulfur]);
     }
 
+    /** The shares of the carbon dioxide and of the hydrogen sulfide of {@code moles}, as the network carries them, that are bound. */
+    double[] arrived(double[] moles) {
+        double c = moles[boundCarbon] + moles[carbon], s = moles[boundSulfur] + moles[sulfur];
+        return new double[] {c > 0 ? moles[boundCarbon] / c : 0, s > 0 ? moles[boundSulfur] / s : 0};
+    }
+
     /** {@code moles} with each bound compound as one amine and one gas. */
     public double[] apparent(double[] moles) {
         if (moles.length != size) throw new IllegalArgumentException("Moles on the service's list");
@@ -145,18 +154,25 @@ public final class SolventService {
         return out;
     }
 
-    /** The liquid of apparent amounts {@code apparent} at {@code kelvin} as the network carries it, with {@code anionPerAmine} mol of a strong acid's anion per mol of amine. */
+    /** The liquid of apparent amounts {@code apparent} at {@code kelvin} as the network carries it, with {@code anionPerAmine} mol of a strong acid's anion per mol of amine; its gas stays molecular where the law does not settle. */
     public double[] network(double[] apparent, double kelvin, double anionPerAmine) {
+        return network(apparent, kelvin, anionPerAmine, new double[2]);
+    }
+
+    /** The same, with the shares {@code otherwise} where the law does not settle. */
+    double[] network(double[] apparent, double kelvin, double anionPerAmine, double[] otherwise) {
         double[] share = shares(apparent, kelvin, anionPerAmine), out = apparent.clone();
+        if (share == null) share = otherwise;
         bind(out, share[0], share[1]);
         return out;
     }
 
-    /** The shares of the carbon dioxide and of the hydrogen sulfide of a liquid of apparent amounts {@code apparent} that its amine binds. */
-    double[] shares(double[] apparent, double kelvin, double anionPerAmine) {
+    /** The shares of the carbon dioxide and of the hydrogen sulfide of a liquid of apparent amounts {@code apparent} that its amine binds; null where the law does not settle. */
+    @Nullable double[] shares(double[] apparent, double kelvin, double anionPerAmine) {
         double a = apparent[amine], c = apparent[carbon], s = apparent[sulfur];
         if (!(a > 0) || !(apparent[water] > 0) || !(c > 0 || s > 0)) return new double[2];
-        var split = BoundGasStandIn.split(law, kelvin, apparent[water], a, c, s, anionPerAmine * a);
+        var split = BoundGas.split(law, kelvin, apparent[water], a, c, s, anionPerAmine * a);
+        if (!split.settled()) return null;
         return new double[] {c > 0 ? Math.min(1, split.boundCarbonDioxide() / c) : 0, s > 0 ? Math.min(1, split.boundHydrogenSulfide() / s) : 0};
     }
 
