@@ -174,7 +174,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: N1: loaded solvent in a vessel exchanges its bound gas at an interval's start (`SoluteExchange.boundGas`,
   `BoundGasBalance`, `BoundGasPlan`). The balance is taken at the end temperature, because under a large gas cap one at the
   starting temperature swings. A liquid under half water by moles (MEA above about 77 wt%) is not labelled aqueous, so it
-  exchanges nothing and gives no notice.
+  exchanges nothing and gives no notice. Tests: N1's own picks against `303df4972` pass, 5,534 of 5,535 in 863 classes; the
+  one red is `LanguageFilesTest`, which waits for the translation commit. Game tests, the solver regression and the campaign
+  are the final lane's.
 
 ## Open items
 
