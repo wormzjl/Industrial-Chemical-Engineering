@@ -1,7 +1,11 @@
 package com.wormzjl.icheme.science.adsorption;
 
 import com.wormzjl.icheme.science.adsorption.SwingSolid.Gas;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -67,6 +71,50 @@ class SwingSolidTest {
 
     @Test void theVoidHoldsThePores() {
         assertEquals(.4 + .6 * .5, solid(gas(LANGMUIR)).totalVoid, 1e-15);
+    }
+
+    /** The bundled records on the axes of the law check's cases: the same numbers, loadings and bed step as the fixture's own adsorbent. */
+    @ParameterizedTest @CsvSource({"h2_carbon, activated_carbon_pcb", "o2_13x, zeolite_13x", "n2_cms, carbon_molecular_sieve_ct350"})
+    void aRecordIsTheLawChecksAdsorbent(String name, String id) {
+        var c = SwingLaw.aCase(name);
+        var compounds = c.getAsJsonArray("compounds").asList().stream().map(e -> e.getAsString()).toList();
+        var law = SwingLaw.solid(c);
+        var record = SwingSolid.of(MaterialCatalog.bundled().adsorbents().adsorbents().get(id), compounds);
+        assertArrayEquals(new double[]{law.bulkDensity, law.bedVoid, law.totalVoid, law.heatCapacity, law.pelletDiameter, law.pelletDensity, law.sites},
+                new double[]{record.bulkDensity, record.bedVoid, record.totalVoid, record.heatCapacity, record.pelletDiameter, record.pelletDensity, record.sites});
+        assertArrayEquals(law.heat, record.heat);
+        assertArrayEquals(law.rate, record.rate);
+        for (int i = 0; i < compounds.size(); i++) {
+            // a gas that passes is an entry of zeros in the record (with the exponent 1) and has none in the fixture
+            if (!law.held[i]) continue;
+            for (int m = i; m < law.k.length; m += compounds.size()) assertEquals(law.k[m], record.k[m], compounds.get(i) + " constant " + m / compounds.size());
+        }
+        var feed = SwingLaw.feed(c);
+        double high = SwingLaw.settings(c).high();
+        double[] partial = feed.shares().clone();
+        for (int i = 0; i < partial.length; i++) partial[i] *= high;
+        for (int i = 0; i < partial.length; i++) assertEquals(law.loading(i, partial, feed.kelvin()), record.loading(i, partial, feed.kelvin()), compounds.get(i));
+        assertArrayEquals(stepped(c, law), stepped(c, record));
+    }
+
+    /** The state of a bed full of feed at the high pressure after a step that takes feed and gives gas at the product end. */
+    private static double[] stepped(com.google.gson.JsonObject c, SwingSolid solid) {
+        var bed = new SwingBed(SwingLaw.d(c, "diameter"), SwingLaw.d(c, "height"), c.get("cells").getAsInt(), solid, SwingLaw.array(c, "heatCapacity"));
+        var feed = SwingLaw.feed(c);
+        bed.fill(feed.shares(), SwingLaw.settings(c).high(), feed.kelvin());
+        var end = new SwingBed.End().begin(SwingBed.Mode.BOTH_FLOWS);
+        end.a = feed.flow();
+        end.b = -.5 * feed.flow();
+        end.feedShares = feed.shares();
+        end.feedKelvin = feed.kelvin();
+        var out = new SwingBed.Sink(bed.compounds);
+        double dt = bed.step(1, end, out, out);
+        return java.util.stream.Stream.of(bed.g, bed.q, bed.kelvin, out.moles, new double[]{dt, bed.pressure(), out.heat, out.capacity}).flatMapToDouble(java.util.Arrays::stream).toArray();
+    }
+
+    @Test void aCompoundTheRecordDoesNotKnowIsRefused() {
+        var sieve = MaterialCatalog.bundled().adsorbents().adsorbents().get("carbon_molecular_sieve_ct350");
+        refused("Methane", () -> SwingSolid.of(sieve, List.of("Nitrogen", "Methane")));
     }
 
     private static void refused(String what, org.junit.jupiter.api.function.Executable make) {

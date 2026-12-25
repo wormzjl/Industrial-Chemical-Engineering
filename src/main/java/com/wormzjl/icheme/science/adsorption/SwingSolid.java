@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.adsorption;
 
 import com.wormzjl.icheme.science.math.DeterministicMath;
+import java.util.List;
 
 /**
  * One adsorbent on a compound axis: the numbers a {@link SwingBed} needs (the law check's {@code compile}). Immutable.
@@ -78,6 +79,21 @@ public final class SwingSolid {
      */
     public static SwingSolid of(double bulkDensity, double bedVoid, double pelletVoid, double heatCapacity, double pelletDiameter, double pelletDensity, Gas[] gases) {
         return new SwingSolid(bulkDensity, bedVoid, pelletVoid, heatCapacity, pelletDiameter, pelletDensity, gases);
+    }
+
+    /**
+     * An adsorbent record on a compound axis (component ids). Every compound needs an entry in the record: one it does not
+     * know stays off the model's axis and leaves with the tail gas, so here it is refused. An entry of zeros is a gas that
+     * passes: it has no isotherm term and no rate, so the bed treats it as a compound without constants.
+     */
+    public static SwingSolid of(Adsorbent adsorbent, List<String> compounds) {
+        var gases = new Gas[compounds.size()];
+        for (int i = 0; i < gases.length; i++) {
+            var gas = adsorbent.gases().get(compounds.get(i));
+            if (gas == null) throw new IllegalArgumentException("adsorbent " + adsorbent.id() + " has no entry for " + compounds.get(i));
+            gases[i] = new Gas(gas.sites(), gas.heat(), gas.rate());
+        }
+        return new SwingSolid(adsorbent.bulkDensity(), adsorbent.bedVoid(), adsorbent.pelletVoid(), adsorbent.heatCapacity(), adsorbent.pelletDiameter(), adsorbent.pelletDensity(), gases);
     }
 
     private static double positive(double x, String what) {

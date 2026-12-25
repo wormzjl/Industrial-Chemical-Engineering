@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.science.adsorption;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -13,7 +12,10 @@ import static com.wormzjl.icheme.science.adsorption.SwingLaw.near;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The steady cycle of a new bed and its readings against the law check's: the hydrogen cases. {@link SwingSteadyAirTest} has the air cases, so that each class stays short. */
+/**
+ * The steady cycle of a new bed and its readings against the law check's: every case that
+ * {@link SwingSteadyOxygenTest} and {@link SwingSteadySlowTest} do not have. The cases are in three classes so that each stays short.
+ */
 class SwingSteadyTest {
     @Test void theNumbersOfTheSolveAreTheLawChecks() {
         var steady = SwingLaw.LAW.getAsJsonObject("constants").getAsJsonObject("steady");
@@ -24,16 +26,11 @@ class SwingSteadyTest {
         assertEquals(d(steady, "most"), SwingSteady.MOST);
     }
 
-    /** The cases that separate air, or the others. */
-    static Stream<String> cases(boolean air) {
-        return SwingLaw.cases().filter(name -> SwingLaw.aCase(name).getAsJsonArray("compounds").contains(new JsonPrimitive("Oxygen")) == air);
+    static Stream<String> others() {
+        return SwingLaw.cases().filter(name -> !SwingSteadyOxygenTest.has(name) && !SwingSteadySlowTest.has(name));
     }
 
-    static Stream<String> hydrogen() {
-        return cases(false);
-    }
-
-    @ParameterizedTest @MethodSource("hydrogen") void theSteadyCycleIsReproduced(String name) {
+    @ParameterizedTest @MethodSource("others") void theSteadyCycleIsReproduced(String name) {
         reproduced(name);
     }
 
