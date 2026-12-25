@@ -19,11 +19,9 @@ import java.util.Arrays;
  * the feed. The entries' rows do not reach {@link TagSplit}: the ions of a volatile do not take their carrier's way.</p>
  *
  * <p>A weak acid ({@link SpeciationPlan.Entry#weakAcid}: hydrogen sulfide) that the products hold keeps the column's own split
- * (batch 2026-12-25-amine-absorption, W1): it dissolves in the distillate and the draws. Its total goes by the products'
- * shares of it; the overhead products' part alone meets the sour water, and what stays molecular keeps those products' shares.
- * One the products do not hold (a tag alone) leaves at the top as the others do.</p>
- *
- * <p>Per entry the closure is by construction: the products' compound plus the ions (plus a kept debt) is {@code N}.</p>
+ * (batch 2026-12-25-amine-absorption, W1). Its molecule dissolves in the distillate and the draws as well as in the water, so only
+ * what the receiver's water takes can ionise: the ions come from the overhead products' part, and what stays molecular keeps the
+ * shares the column gave it. One that no product holds (a tag alone) leaves at the top as the others do.</p>
  */
 public final class TopSplit {
     private TopSplit() {}
