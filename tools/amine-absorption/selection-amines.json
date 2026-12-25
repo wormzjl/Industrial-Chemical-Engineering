@@ -1,26 +1,108 @@
 {
-  "comment": "Batch 2026-12-25-amine-absorption, bound-gas measurement, step 1: MEA, DEA and MDEA from ChemSep in the form of selection-aqueous-ethanol.json; the pairs are derived, so no pair library is written. Homomorphs: each OH and NH2 end read as CH3, the N of the chain as CH2 or CH; the catalog's longest normal paraffin is n-hexane, which stands for DEA's n-heptane and MDEA's 4-methylheptane. Measurement records: not main data.",
+  "comment": "Batch 2026-12-25-amine-absorption, bound-gas measurement, step 1: MEA, DEA and MDEA from ChemSep in the form of selection-aqueous-ethanol.json; the pairs are derived, so no pair library is written. Homomorphs: each OH and NH2 end read as CH3, the N of the chain as CH2 or CH; the catalog's longest normal paraffin is n-hexane, which stands for DEA's n-heptane and MDEA's 4-methylheptane. Main data since package K1 through tools/amine-absorption/catalog-records.mjs, which adds the anchors.",
   "properties_prefix": "icheme:chemsep_",
   "properties_revision": "chemsep-8.3-dwsim-10.2.5-r1",
   "viscosity_revision": "dwsim-viscosity-api-r1",
   "freezing_revision": "chemsep-8.3-r1",
-  "group_counts_revisions": { "modfac": "chemsep-8.3-modfac-r1", "eppr78": "chemsep-8.3-ppr78-r1" },
+  "group_counts_revisions": {
+    "modfac": "chemsep-8.3-modfac-r1",
+    "eppr78": "chemsep-8.3-ppr78-r1"
+  },
   "no_pair_library": true,
   "form": {
-    "column_range_kelvin": [298.15, 900],
-    "cp_fit": { "low": "data", "high": 900, "grid_step_kelvin": 25, "include_low_end": true },
-    "fluid_domain": { "temperature_min": "cp_fit", "temperature_max": 900, "pressure_min_pascal": 100, "pressure_max_pascal": 2000000 },
-    "liquid_viscosity": { "low": "data", "high_reduced_temperature": 0.95, "above_data": "andrade" },
-    "vapor_viscosity": { "low": "fluid_domain", "high": 900 },
+    "column_range_kelvin": [
+      298.15,
+      900
+    ],
+    "cp_fit": {
+      "low": "data",
+      "high": 900,
+      "grid_step_kelvin": 25,
+      "include_low_end": true
+    },
+    "fluid_domain": {
+      "temperature_min": "cp_fit",
+      "temperature_max": 900,
+      "pressure_min_pascal": 100,
+      "pressure_max_pascal": 2000000
+    },
+    "liquid_viscosity": {
+      "low": "data",
+      "high_reduced_temperature": 0.95,
+      "above_data": "andrade"
+    },
+    "vapor_viscosity": {
+      "low": "fluid_domain",
+      "high": 900
+    },
     "tolerance": 0.0005
   },
   "compounds": [
-    { "id": "Monoethanolamine", "cas": "141-43-5", "english": "Monoethanolamine",
-      "homomorph": { "component": "N-butane", "source": "The hydrocarbon homomorph of HO-CH2-CH2-NH2: its OH and NH2 read as CH3.", "revision": "homomorph-r1" } },
-    { "id": "Diethanolamine", "cas": "111-42-2", "english": "Diethanolamine",
-      "homomorph": { "component": "N-hexane", "source": "Nearest in the catalog to n-heptane, the hydrocarbon homomorph of HO-C2H4-NH-C2H4-OH (OH as CH3, NH as CH2).", "revision": "homomorph-r1" } },
-    { "id": "Methyldiethanolamine", "cas": "105-59-9", "english": "Methyldiethanolamine",
-      "constants": { "omit": ["hfus"], "source": "ChemSep gives a heat of fusion of 0, its blank: omitted.", "freezing_note": "Heat of fusion absent from ChemSep." },
-      "homomorph": { "component": "N-hexane", "source": "Nearest in the catalog to 4-methylheptane, the hydrocarbon homomorph of HO-C2H4-N(CH3)-C2H4-OH (OH as CH3, N as CH).", "revision": "homomorph-r1" } }
-  ]
+    {
+      "id": "Monoethanolamine",
+      "cas": "141-43-5",
+      "english": "Monoethanolamine",
+      "homomorph": {
+        "component": "N-butane",
+        "source": "The hydrocarbon homomorph of HO-CH2-CH2-NH2: its OH and NH2 read as CH3.",
+        "revision": "homomorph-r1"
+      },
+      "thermochemistry": {
+        "formula": "C2H7NO",
+        "limits": {
+          "lfl_volume_percent": 3.0,
+          "ufl_volume_percent": 23.5,
+          "source": "niosh_npg",
+          "ref": "npgd0256",
+          "entry": "Ethanolamine, LEL at 284 F"
+        }
+      }
+    },
+    {
+      "id": "Diethanolamine",
+      "cas": "111-42-2",
+      "english": "Diethanolamine",
+      "homomorph": {
+        "component": "N-hexane",
+        "source": "Nearest in the catalog to n-heptane, the hydrocarbon homomorph of HO-C2H4-NH-C2H4-OH (OH as CH3, NH as CH2).",
+        "revision": "homomorph-r1"
+      },
+      "thermochemistry": {
+        "formula": "C4H11NO2",
+        "limits": {
+          "lfl_volume_percent": 1.6,
+          "ufl_volume_percent": 9.8,
+          "source": "niosh_npg",
+          "ref": "npgd0208",
+          "entry": "Diethanolamine"
+        }
+      }
+    },
+    {
+      "id": "Methyldiethanolamine",
+      "cas": "105-59-9",
+      "english": "Methyldiethanolamine",
+      "constants": {
+        "omit": [
+          "hfus"
+        ],
+        "omega": 0.5479,
+        "source": "Acentric factor 0.5479 = -log10(P(0.7 Tc)/Pc) - 1 from the record's own vapour pressure equation 101 (117.81 kPa at 519.33 K), replacing ChemSep's 1.1649, which contradicts it and the normal boiling point of 520.15 K. ChemSep gives a heat of fusion of 0, its blank: omitted.",
+        "freezing_note": "Heat of fusion absent from ChemSep."
+      },
+      "homomorph": {
+        "component": "N-hexane",
+        "source": "Nearest in the catalog to 4-methylheptane, the hydrocarbon homomorph of HO-C2H4-N(CH3)-C2H4-OH (OH as CH3, N as CH).",
+        "revision": "homomorph-r1"
+      },
+      "thermochemistry": {
+        "formula": "C5H13NO2"
+      }
+    }
+  ],
+  "thermochemistry_revision": "chemsep-8.3-hf-r1",
+  "flammability_revision": "npg-r1",
+  "limit_sources": {
+    "niosh_npg": "NIOSH Pocket Guide to Chemical Hazards, {entry} ({ref}, https://www.cdc.gov/niosh/npg/{ref}.html, read 2026-12-25): LEL and UEL in air. CDC material, in the public domain. Constant with temperature (owner decision E23)."
+  }
 }

@@ -31,6 +31,7 @@
    -7.370233469894185e-13
   ]
  },
+ "enthalpy_offset_j_per_mol": 38900,
  "models": {
   "pr78": {
    "critical_temperature_kelvin": 1335.42,

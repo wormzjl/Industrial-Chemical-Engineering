@@ -48,6 +48,7 @@ for (const name of names) {
       estimated_heavy_residue: false,
       ideal_gas_cp: { type: 'shifted_polynomial_5', reference_kelvin: 298.15,
         coefficients: a.ideal_gas_cp.coefficients.map((c, k) => c + (own.gas_cp_share ?? 1) * g.ideal_gas_cp.coefficients[k] + (k === 0 ? own.cp_add_j_per_mol_k ?? 0 : 0)) },
+      ...(own.enthalpy_offset_j_per_mol ? { enthalpy_offset_j_per_mol: own.enthalpy_offset_j_per_mol } : {}),
       models: { pr78: {
         critical_temperature_kelvin: a.models.pr78.critical_temperature_kelvin * own.tc_factor,
         critical_pressure_pascal: a.models.pr78.critical_pressure_pascal * (own.pc_factor ?? 1),
@@ -92,11 +93,17 @@ for (const [name, l] of Object.entries(spec.libraries ?? {})) {
       if (value('hydrocarbon_bound', amine) !== undefined) for (const h of hydrocarbons) add(h, amine + gas.suffix, value('hydrocarbon_bound', amine));
     }
   }
+  // Between two amines' compounds (a blend, or solvents that met): one value, instead of an activity fit per pair.
+  if (l.between_amines !== undefined) {
+    const kin = Object.keys(spec.amines).map((amine) => [amine, ...Object.values(spec.gases).map((gas) => amine + gas.suffix)]);
+    kin.forEach((one, i) => kin.slice(i + 1).forEach((other) => one.forEach((x) => other.forEach((y) => add(x, y, l.between_amines)))));
+  }
   mkdirSync(join(HERE, 'records', 'pairs'), { recursive: true });
   writeFileSync(join(HERE, 'records', 'pairs', name + '.json'), JSON.stringify({ schema_version: 1, id: 'icheme:amine_water_pr78', model: 'pr78',
     revision: 'amine-water-' + name.toLowerCase() + '-r1', source: 'Batch 2026-12-25-amine-absorption, kernel measurement: constant k_ij chosen by scan, not fitted to vapour-liquid data.', pairs }, null, 1) + '\n');
 }
-// The amines with their volume anchor moved so that the unloaded main solution has its measured density at 25 C (records/amines-anchored/).
+// The amines with their volume anchor moved so that the unloaded main solution has its measured density at 25 C, and with a constant
+// on the ideal-gas Cp where the solution's measured heat capacity asks for one (records/amines-anchored/).
 for (const [amineId, shift] of Object.entries(spec.amine_volume_correction_ml_per_mol ?? {})) {
   const amine = spec.amines[amineId], dir = join(HERE, 'records', 'amines-anchored');
   mkdirSync(join(dir, 'components'), { recursive: true });
@@ -104,6 +111,8 @@ for (const [amineId, shift] of Object.entries(spec.amine_volume_correction_ml_pe
   const a = read(join(HERE, 'records', 'amines', 'properties', amine.file));
   a.revision += '-anchored';
   a.standard_liquid_density_kg_per_m3 = a.molecular_weight_kg_per_mol / (a.molecular_weight_kg_per_mol / a.standard_liquid_density_kg_per_m3 + shift * 1e-6);
+  const cpAdd = spec.amine_cp_add_j_per_mol_k?.[amineId] ?? 0;
+  if (cpAdd) a.ideal_gas_cp.coefficients[0] += cpAdd;
   writeFileSync(join(dir, 'properties', amine.file), JSON.stringify(a, null, 1) + '\n');
   const component = amine.file.replace('chemsep_', '');
   writeFileSync(join(dir, 'components', component), readFileSync(join(HERE, 'records', 'amines', 'components', component)));

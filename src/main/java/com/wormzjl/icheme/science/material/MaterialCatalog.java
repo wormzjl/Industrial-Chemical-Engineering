@@ -71,12 +71,15 @@ public final class MaterialCatalog {
      * use (D6: its ideal gas comes from the spine; {@code referenceTemperature} is then 298.15). {@code volumeTranslation}
      * is the record's Tr = 0.8 saturated-liquid anchor ({@link VolumeTranslation}, P3), {@code null} when absent.
      * {@code criticalVolume} is the record's optional {@code critical_volume} sub-record, {@code null} when absent
-     * ({@link #criticalMolarVolume()} then gives the cubic's own value).</p>
+     * ({@link #criticalMolarVolume()} then gives the cubic's own value). {@code enthalpyOffset} is the record's optional
+     * {@code enthalpy_offset_j_per_mol}, J/mol, {@code null} when absent: a constant the network ({@link CoefficientIdealGas})
+     * and the column add to the fit's enthalpy, and to nothing else. A compound that stands for others (an amine with its
+     * bound gas) carries its heat of formation from them this way, so a conversion at constant enthalpy releases it.</p>
      */
     public record Property(String id, String component, double molecularWeight, double normalBoilingPoint,
             double density, double standardTemperature, double standardPressure, double minimumTemperature,
             double maximumTemperature, double referenceTemperature, List<Double> cp, Pr78 pr, boolean estimated,
-            Double idealGasMinimumTemperature, VolumeTranslation volumeTranslation, CriticalVolume criticalVolume) {
+            Double idealGasMinimumTemperature, VolumeTranslation volumeTranslation, CriticalVolume criticalVolume, Double enthalpyOffset) {
         public Property { cp = List.copyOf(cp); }
         /**
          * The critical molar volume, m3/mol: the {@code critical_volume} sub-record's value, else the untranslated PR78
@@ -899,10 +902,15 @@ public final class MaterialCatalog {
                 if (floor<=min || floor>reference) throw new IllegalArgumentException("ideal_gas_cp.temperature_min_kelvin must lie in (temperature_min_kelvin, 298.15]");
             }
             VolumeTranslation translation=o.has("volume_translation")?VolumeTranslation.read(o,pr):null;
+            Double offset=null;
+            if (o.has("enthalpy_offset_j_per_mol")) {
+                if (cp==null) throw new IllegalArgumentException("enthalpy_offset_j_per_mol: needs ideal_gas_cp (a spine states its own datum)");
+                offset=number(o,"enthalpy_offset_j_per_mol");
+            }
             CriticalVolume criticalVolume=o.has("critical_volume")?readCriticalVolume(object(o,"critical_volume")):null;
             properties.put(id,new Property(id,component,positive(o,"molecular_weight_kg_per_mol"),positive(o,"normal_boiling_point_kelvin"),
                     positive(o,"standard_liquid_density_kg_per_m3"),positive(o,"standard_temperature_kelvin"),positive(o,"standard_pressure_pascal"),
-                    min,max,reference,coefficients,pr,bool(o,"estimated_heavy_residue"),floor,translation,criticalVolume));
+                    min,max,reference,coefficients,pr,bool(o,"estimated_heavy_residue"),floor,translation,criticalVolume,offset));
             if (o.has("fluid_domain")) propertyValidity.put(id,validity(object(o,"fluid_domain")));
             if (o.has("freezing")) {
                 var f=readFreezing(object(o,"freezing"));

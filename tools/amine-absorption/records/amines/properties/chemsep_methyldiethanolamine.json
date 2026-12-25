@@ -3,7 +3,7 @@
   "id": "icheme:chemsep_methyldiethanolamine",
   "component": "Methyldiethanolamine",
   "revision": "chemsep-8.3-dwsim-10.2.5-r1",
-  "source": "ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Methyl DiEthanolAmine\" (ChemSep index 1722, CAS 105-59-9). Molecular weight, normal boiling point, Tc, Pc and acentric factor as given; standard liquid density: eq. 105 saturated liquid at 288.7056 K (60 F), as the bundled light ends; ideal-gas Cp eq. 16 (A=89777, B=-550.24, C=13.01, D=0.000045139, E=-3.2024e-8; data 273..1500 K) fitted by least squares as shifted_polynomial_5 over 273..900 K (27 points), largest deviation 0.040 % at 308.0 K, 0.040 % over 298.15..900 K; viscosity tables and freezing data in their entries. ChemSep gives a heat of fusion of 0, its blank: omitted. Imported by tools/compound-import.",
+  "source": "ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Methyl DiEthanolAmine\" (ChemSep index 1722, CAS 105-59-9). Molecular weight, normal boiling point, Tc, Pc and acentric factor as given; standard liquid density: eq. 105 saturated liquid at 288.7056 K (60 F), as the bundled light ends; ideal-gas Cp eq. 16 (A=89777, B=-550.24, C=13.01, D=0.000045139, E=-3.2024e-8; data 273..1500 K) fitted by least squares as shifted_polynomial_5 over 273..900 K (27 points), largest deviation 0.040 % at 308.0 K, 0.040 % over 298.15..900 K; viscosity tables and freezing data in their entries. Acentric factor 0.5479 = -log10(P(0.7 Tc)/Pc) - 1 from the record's own vapour pressure equation 101 (117.81 kPa at 519.33 K), replacing ChemSep's 1.1649, which contradicts it and the normal boiling point of 520.15 K. ChemSep gives a heat of fusion of 0, its blank: omitted. Imported by tools/compound-import.",
   "molecular_weight_kg_per_mol": 0.1191622,
   "normal_boiling_point_kelvin": 520.15,
   "standard_liquid_density_kg_per_m3": 1042.0237727258293,
@@ -35,7 +35,7 @@
     "pr78": {
       "critical_temperature_kelvin": 741.9,
       "critical_pressure_pascal": 4160000,
-      "acentric_factor": 1.1649
+      "acentric_factor": 0.5479
     }
   },
   "viscosity": {
@@ -335,6 +335,18 @@
     "estimated": false,
     "source": "ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Methyl DiEthanolAmine\" (ChemSep index 1722, CAS 105-59-9): melting point, triple point temperature and pressure, heat of fusion at the melting point. Heat of fusion absent from ChemSep. Data only: never a validity floor or a range end.",
     "revision": "chemsep-8.3-r1"
+  },
+  "thermochemistry": {
+    "formation_enthalpy_j_per_mol": -380000,
+    "elements": {
+      "C": 5,
+      "H": 13,
+      "N": 1,
+      "O": 2
+    },
+    "estimated": false,
+    "source": "Ideal-gas heat of formation at 298.15 K and formula C5H13NO2 (molar mass 119.164 g/mol) of ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Methyl DiEthanolAmine\" (ChemSep index 1722, CAS 105-59-9). Heats of reaction follow by Hess's law. Data only.",
+    "revision": "chemsep-8.3-hf-r1"
   },
   "group_counts": {
     "modified-unifac-dortmund": {
