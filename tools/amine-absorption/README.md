@@ -1,6 +1,10 @@
 # Amine absorption tools
 
-Batch `documentation/2026-12-25-amine-absorption/`.
+Batch `documentation/2026-12-25-amine-absorption/`. The scripts are the references of the batch's laws (`AmineLaw`, `SourWaterLaw`,
+`TrayRateLaw`), run against measured points; the record scripts write the amines' and the bound compounds' bundled records, and
+the probe measures those records on the thermodynamic kernel.
+
+## Entry points
 
 | File | What it does |
 |---|---|
@@ -17,6 +21,23 @@ Batch `documentation/2026-12-25-amine-absorption/`.
 | `probe/AmineProbe.java`, `probe/run.sh` | The kernel measurement: `t1` (amines), `t2 <candidate> all` (pass lines), `t3` (counters), `t4` (water-amine pair), `scan`, `grid`, `edge`, `heat` (enthalpy of a bound compound against its parts), `whole` (the shipped list: fits, pair sources, identities, blends of two amines). `-Damines=bundled` measures the shipped records. Compiled with `javac` into `tmp/amine-probe/`, no Gradle. |
 | `probe/tables.mjs` | The review's failure and worst-case tables from the output of `t2`. |
 
-The commands, in order: section 7 of `BOUND_GAS_COMPOUNDS_REVIEW.md` in the batch folder.
+## How to run
 
-Run: `node tools/amine-absorption/dm-law.mjs constants`. No dependency beyond Node.
+From the repository root. The law scripts need Node alone:
+
+```bash
+node tools/amine-absorption/dm-law.mjs constants
+node tools/amine-absorption/sour-water-law.mjs constants 25
+node tools/amine-absorption/tray-rate-law.mjs worked
+bash tools/amine-absorption/probe/run.sh whole
+```
+
+The probe needs a JDK and the jars of the Gradle cache. The commands of the record work, in order: section 7 of `BOUND_GAS_COMPOUNDS_REVIEW.md` in the batch folder.
+
+## History
+
+- 2026-12-25: `dm-law.mjs` with the batch's papers (`ec4de491d`); `sour-water-law.mjs` on Edwards' points (`91670ae4a`).
+- 2026-12-25: the record settings, scripts and the kernel probe (`fed137e62`, `5531dc48a`); the law on 206 measured points and
+  `tray-rate-law.mjs` (`dbc147414`); `catalog-records.mjs` writes the shipped records (`c7cc138dc`).
+- 2026-12-25: single states in full digits as references of the Java classes (`b048d4f03`, `b316e769e`, `fc2db24d2`,
+  `32b876424`); bound hydrogen sulfide weighs its amine plus its gas (`8480bceae`).

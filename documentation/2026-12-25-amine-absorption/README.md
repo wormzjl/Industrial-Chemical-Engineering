@@ -262,6 +262,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   place. Run: 3,222 tests in 465 classes, 0 failed (picks since `77354cb38`), with the foaming sweep, 648 of 648
   in 2 to 4 solves (432, 95, 121). Game tests due, not run.
   Open: the flooding warning of a crude column whose audit is full (review, section 4).
+- 2026-12-26: merge preparation, first part (`amine-law`): the Field Guide gains one read step (`hydrotreating/amine`) and two
+  terms; the code guide's chapters and snapshots of the changed code, less the column chapters; `tools/amine-absorption/` stays.
+  Only tests reach `V3AbsorberEfficiencies`, `V3FoamingProfile` and `TrayRateLaw` (`main-reach.pl`).
 
 ## Open items
 

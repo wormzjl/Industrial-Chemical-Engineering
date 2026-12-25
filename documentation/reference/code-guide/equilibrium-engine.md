@@ -268,4 +268,4 @@ boundary). Qualification families `science/thermo/qualification` (G3F1..G3F10, G
 - `IdealGasFunction` states a formation datum, but a spine-less package's `CoefficientIdealGas` sits on the network's
   sensible datum; a crystal anchored to such a family (CO2-I and ice in `icheme:refinery`) is on that datum too.
 
-**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing) · **Updated:** 2026-12-25 (batch 2026-12-25-amine-absorption, H1: `descendFrom`).
+**Snapshot:** `8b0e9a504`, 2026-12-25 (batch 2026-12-25-amine-absorption).

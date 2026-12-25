@@ -302,4 +302,4 @@ Helpers: `MaterialTestBasis`, `SubRecords`, and the catalog extensions `TjlRefer
 - Ethanol's activity fits cost about four times water's, because a pair the group model gives one liquid also scans
   `SCAN_POINTS` points per trial (`DerivedPairs.Context.shape`, `oneLiquid`); a list without ethanol pays nothing.
 
-**Snapshot:** `9a9fd2ca2`, 2026-12-10 · **Updated:** 2026-12-25 (batch 2026-12-25-amine-absorption, K1: the amines and their bound-gas compounds, `enthalpy_offset_j_per_mol`).
+**Snapshot:** `7def93c46`, 2026-12-25 (batch 2026-12-25-amine-absorption).
