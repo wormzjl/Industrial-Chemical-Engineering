@@ -117,6 +117,12 @@ final class AmineLawTest {
         return state;
     }
 
+    private static State salted(Amine amine, double kelvin, double total, double carbon, double sulfur, double strongAnion) {
+        State state = new State();
+        AmineLaw.solve(amine, kelvin, total, carbon, sulfur, strongAnion, state);
+        return state;
+    }
+
     private static void near(double expected, double actual, double relative, String what) {
         assertTrue(Math.abs(actual - expected) <= relative * Math.abs(expected), () -> what + ": expected " + expected + ", got " + actual);
     }
@@ -165,14 +171,14 @@ final class AmineLawTest {
     }
 
     @Test void theBalancesClose() {
-        for (Point point : POINTS) balances(point.solve(), point.total(), point.carbonDioxide * point.total(), point.hydrogenSulfide * point.total(), point.toString());
+        for (Point point : POINTS) balances(point.solve(), point.total(), point.carbonDioxide * point.total(), point.hydrogenSulfide * point.total(), 0, point.toString());
     }
 
-    private static void balances(State s, double amine, double carbon, double sulfur, String what) {
+    private static void balances(State s, double amine, double carbon, double sulfur, double strongAnion, String what) {
         near(amine, s.molality(Species.AMINE) + s.molality(Species.PROTONATED_AMINE) + s.molality(Species.CARBAMATE), 1e-12, "amine at " + what);
         near(carbon, s.molality(Species.CARBON_DIOXIDE) + s.molality(Species.BICARBONATE) + s.molality(Species.CARBONATE) + s.molality(Species.CARBAMATE), 1e-12, "carbon at " + what);
         near(sulfur, s.molality(Species.HYDROGEN_SULFIDE) + s.molality(Species.BISULFIDE), 1e-12, "sulfur at " + what);
-        double cations = 0, anions = 0;
+        double cations = 0, anions = strongAnion;
         for (Species species : Species.values()) {
             double charge = species.charge() * s.molality(species);
             if (charge > 0) cations += charge; else anions -= charge;
@@ -196,6 +202,32 @@ final class AmineLawTest {
                     assertTrue(solution(amine, kelvin + 10, total, 0, loading * total).hydrogenSulfidePascal > sulfur, "hydrogen sulfide over temperature, " + at);
                     assertTrue(solution(amine, kelvin, total, loading * total, .1 * total).carbonDioxidePascal > carbon, "carbon dioxide with hydrogen sulfide, " + at);
                 }
+            }
+        }
+    }
+
+    /** The script's {@code point} at 120 C with {@code --strong}: 30 wt% MEA at a CO2 loading of 0.15, 45 wt% MDEA at an H2S loading of 0.01. */
+    @Test void aStrongAcidsAnionRaisesTheFugacitiesAsInTheScript() {
+        double[] anion = {0, .1, .3, .6}, carbonDioxide = {6056, 6788, 8411, 11330}, hydrogenSulfide = {921.7, 1852, 3331, 5181};
+        double mea = molality(AmineLaw.MEA, .3), mdea = molality(AmineLaw.MDEA, .45);
+        for (int i = 0; i < anion.length; i++) {
+            near(carbonDioxide[i], salted(AmineLaw.MEA, 393.15, mea, .15 * mea, 0, anion[i]).carbonDioxidePascal, 2e-3, "MEA with " + anion[i]);
+            near(hydrogenSulfide[i], salted(AmineLaw.MDEA, 393.15, mdea, 0, .01 * mdea, anion[i]).hydrogenSulfidePascal, 2e-3, "MDEA with " + anion[i]);
+        }
+    }
+
+    /** Up to twice the amine; at an anion equal to the amine the free charge is a small difference of the two. */
+    @Test void aStrongAcidsAnionKeepsTheBalancesAndTheOrder() {
+        for (Amine amine : AMINES) for (double kelvin : new double[]{313.15, 393.15}) for (double loading : new double[]{.01, .3, .9}) {
+            double total = molality(amine, .3), carbon = 0, sulfur = 0;
+            for (double share : new double[]{0, 1e-6, .01, .1, .5, .9, 1, 1.1, 2}) {
+                State state = salted(amine, kelvin, total, loading * total, .1 * total, share * total);
+                String what = amine.id() + " " + kelvin + " K, loading " + loading + ", anion per amine " + share;
+                assertTrue(state.converged, what);
+                balances(state, total, loading * total, .1 * total, share * total, what);
+                assertTrue(state.carbonDioxidePascal > carbon && state.hydrogenSulfidePascal > sulfur, what);
+                carbon = state.carbonDioxidePascal; sulfur = state.hydrogenSulfidePascal;
+                if (share > 1) assertTrue(state.pH < 7, what + ": pH " + state.pH);
             }
         }
     }
@@ -237,7 +269,7 @@ final class AmineLawTest {
                     assertTrue(state.molality(species) >= 0 && Double.isFinite(state.molality(species)) && state.activity(species) > 0 && Double.isFinite(state.activity(species)), what);
                 assertEquals(carbon > 0, state.carbonDioxidePascal > 0, what);
                 assertEquals(sulfur > 0, state.hydrogenSulfidePascal > 0, what);
-                balances(state, total, carbon, sulfur, what);
+                balances(state, total, carbon, sulfur, 0, what);
             }
         }
         State lean = solution(AmineLaw.MEA, 298.15, molality(AmineLaw.MEA, .3), 0, 0);
@@ -264,6 +296,7 @@ final class AmineLawTest {
             assertThrows(IllegalArgumentException.class, () -> solution(AmineLaw.MEA, 300, wrong, 1, 1));
             assertThrows(IllegalArgumentException.class, () -> solution(AmineLaw.MEA, 300, 1, wrong, 1));
             assertThrows(IllegalArgumentException.class, () -> solution(AmineLaw.MEA, 300, 1, 1, wrong));
+            assertThrows(IllegalArgumentException.class, () -> salted(AmineLaw.MEA, 300, 1, 1, 1, wrong));
         }
         var twice = List.of(new Interaction(Species.AMINE, Species.BISULFIDE, .1), new Interaction(Species.BISULFIDE, Species.AMINE, .2));
         assertThrows(IllegalArgumentException.class, () -> new Amine("x", "r", AmineLaw.MEA.acid(), null, 4, 4, twice));
@@ -274,7 +307,7 @@ final class AmineLawTest {
         double total = 8.4;
         State damped = solution(scaled(-2), 313.15, total, .3 * total, .3 * total);
         assertTrue(damped.converged && damped.passes > AmineLaw.CHECK, "passes: " + damped.passes);
-        balances(damped, total, .3 * total, .3 * total, "the damped state");
+        balances(damped, total, .3 * total, .3 * total, 0, "the damped state");
         State open = solution(scaled(-5), 313.15, total, .8 * total, 0);
         assertFalse(open.converged);
         assertEquals(AmineLaw.PASSES, open.passes);

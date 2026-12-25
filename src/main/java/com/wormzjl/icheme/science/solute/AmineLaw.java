@@ -172,12 +172,15 @@ public final class AmineLaw {
 
     /**
      * The equilibrium of {@code amineTotal}, {@code carbonDioxide} and {@code hydrogenSulfide} (each the total in all its
-     * forms, mol per kg of water, 0 allowed) at {@code kelvin} into {@code state}. Allocates nothing. Refuses only an input
-     * that is negative or not finite; a temperature outside the data extrapolates.
+     * forms, mol per kg of water, 0 allowed) at {@code kelvin} into {@code state}. {@code strongAnion} is the anion of a strong
+     * acid (a heat stable salt), mol of charge per kg of water: it enters the charge balance and the ionic strength and no
+     * equilibrium, and may exceed the amine. Allocates nothing. Refuses only an input that is negative or not finite; a
+     * temperature outside the data extrapolates.
      */
-    public static void solve(Amine amine, double kelvin, double amineTotal, double carbonDioxide, double hydrogenSulfide, State state) {
+    public static void solve(Amine amine, double kelvin, double amineTotal, double carbonDioxide, double hydrogenSulfide, double strongAnion, State state) {
         if (!(kelvin > 0) || Double.isInfinite(kelvin)) throw new IllegalArgumentException("kelvin: must be finite and above 0, got " + kelvin);
         requireTotal("amine", amineTotal); requireTotal("carbon dioxide", carbonDioxide); requireTotal("hydrogen sulfide", hydrogenSulfide);
+        requireTotal("strong anion", strongAnion);
         double acid = amine.acid.at(kelvin), carbamate = amine.carbamate == null ? 0 : amine.carbamate.at(kelvin);
         double carbonic = CARBONIC.at(kelvin), bicarbonate = BICARBONATE.at(kelvin), sulfide = SULFIDE.at(kelvin), water = WATER.at(kelvin);
         // Debye-Hückel's A and B from water's density (g/cm3) and dielectric constant.
@@ -198,14 +201,14 @@ public final class AmineLaw {
             state.k2 = bicarbonate * g[HCO3] / (g[H] * g[CO3]);
             state.ks = sulfide * g[H2S] / (g[H] * g[HS]);
             state.kw = water * waterActivity / (g[H] * g[OH]);
-            h = root(h, amineTotal, carbonDioxide, hydrogenSulfide, state);
+            h = root(h, amineTotal, carbonDioxide, hydrogenSulfide, strongAnion, state);
 
             double moved = 0;
             for (int i = 0; i < COUNT; i++) {
                 if (m[i] != 0) moved = Math.max(moved, Math.abs(m[i] - last[i]) / m[i]);
                 last[i] = m[i];
             }
-            double nextWater = activities(amine, debyeA, debyeB, state);
+            double nextWater = activities(amine, debyeA, debyeB, strongAnion, state);
             if (Double.isNaN(moved) || moved < TOLERANCE) {
                 state.converged = moved < TOLERANCE;
                 waterActivity = nextWater;
@@ -226,35 +229,40 @@ public final class AmineLaw {
         state.hydrogenSulfidePascal = hydrogenSulfide == 0 ? 0 : g[H2S] * m[H2S] * HENRY_HYDROGEN_SULFIDE.at(kelvin);
     }
 
+    /** {@link #solve(Amine, double, double, double, double, double, State)} without a strong acid's anion. */
+    public static void solve(Amine amine, double kelvin, double amineTotal, double carbonDioxide, double hydrogenSulfide, State state) {
+        solve(amine, kelvin, amineTotal, carbonDioxide, hydrogenSulfide, 0, state);
+    }
+
     private static void requireTotal(String name, double value) {
         if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException(name + ": must be finite and not negative, got " + value);
     }
 
     /** The hydrogen ion's molality that balances the charges at the state's constants, from {@code h}; leaves the molalities at it. */
-    private static double root(double h, double amine, double carbon, double sulfur, State state) {
+    private static double root(double h, double amine, double carbon, double sulfur, double strongAnion, State state) {
         double low = H_LOW, high = H_HIGH;
         for (int i = 0; i < ROOT_STEPS; i++) {
-            double value = charge(h, amine, carbon, sulfur, state);
+            double value = charge(h, amine, carbon, sulfur, strongAnion, state);
             if (value == 0) return h;
             if (value > 0) high = h; else low = h;
             double move = -value / state.slope, trial = h * DeterministicMath.exp(move);
             if (Math.abs(move) < LAST_STEP) {
-                charge(trial, amine, carbon, sulfur, state);
+                charge(trial, amine, carbon, sulfur, strongAnion, state);
                 return trial;
             }
             h = trial > low && trial < high ? trial : Math.sqrt(low * high);
         }
-        charge(h, amine, carbon, sulfur, state);
+        charge(h, amine, carbon, sulfur, strongAnion, state);
         return h;
     }
 
     /**
-     * {@code ln(cations / anions)} at the hydrogen ion's molality {@code h}, which rises with {@code h}; fills the molalities
+     * {@code ln(cations / anions)} at the hydrogen ion's molality {@code h}, whose sign rises with {@code h}; fills the molalities
      * and the slope in ln h. With {@code p = h/ka}, {@code a = 1 + p}, {@code c = 1 + k1/h + k1 k2/h^2} and {@code q = kc/p}
      * the free amine {@code f} is the positive root of {@code a q f^2 + (a c + q (C - A)) f - A c = 0} and the free carbon
      * dioxide {@code C / (c + q f)}. A name ending in {@code X} is a derivative in ln h.
      */
-    private static double charge(double h, double amine, double carbon, double sulfur, State state) {
+    private static double charge(double h, double amine, double carbon, double sulfur, double strongAnion, State state) {
         state.evaluations++;
         double p = h / state.ka, a = 1 + p, r1 = state.k1 / h, r2 = r1 * state.k2 / h, c = 1 + r1 + r2, cX = -r1 - 2 * r2, q = state.kc / p;
         double f, fX;
@@ -280,17 +288,29 @@ public final class AmineLaw {
         m[HS] = bound;
         m[H] = h;
         m[OH] = state.kw / h;
-        double cations = m[AMH] + h, anions = m[HCO3] + 2 * m[CO3] + m[AMCOO] + bound + m[OH];
-        double cationsX = (fX + f) * p + h;
-        double anionsX = (freeX - free) * r1 + 2 * (freeX - 2 * free) * r2 + q * (fX * free + f * freeX - f * free) - bound / (1 + rs) - m[OH];
+        double carbamate = m[AMCOO], carbamateX = q * (fX * free + f * freeX - f * free);
+        double cations = h, anions = m[HCO3] + 2 * m[CO3] + bound + m[OH];
+        double cationsX = h, anionsX = (freeX - free) * r1 + 2 * (freeX - 2 * free) * r2 - bound / (1 + rs) - m[OH];
+        if (p > 1) {
+            // Mostly protonated: AmH = A - Am - AmCOO, so that A and the strong anion, which may be equal, cancel exactly.
+            double net = amine - strongAnion;
+            if (net > 0) cations += net; else anions -= net;
+            anions += f + 2 * carbamate;
+            anionsX += fX + 2 * carbamateX;
+        } else {
+            cations += m[AMH];
+            cationsX += (fX + f) * p;
+            anions += carbamate + strongAnion;
+            anionsX += carbamateX;
+        }
         state.slope = cationsX / cations - anionsX / anions;
         return DeterministicMath.log(cations / anions);
     }
 
     /** The logarithms of the activity coefficients at the state's molalities into its {@code next}, and the ionic strength; returns water's activity. */
-    private static double activities(Amine amine, double debyeA, double debyeB, State state) {
+    private static double activities(Amine amine, double debyeA, double debyeB, double strongAnion, State state) {
         double[] m = state.molality, next = state.next;
-        double ionic = 0, solutes = 0;
+        double ionic = .5 * strongAnion, solutes = 0;
         for (int i = 0; i < COUNT; i++) { ionic += .5 * m[i] * CHARGE_SQUARED[i]; solutes += m[i]; }
         state.ionicStrength = ionic;
         double root = Math.sqrt(ionic);
