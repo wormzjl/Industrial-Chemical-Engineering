@@ -42,6 +42,10 @@ import java.util.Objects;
  * the cycle closes its energy with the network's enthalpies, and V3's package differs from them by a few tenths of a
  * percent of the throughput's enthalpy (C1 review, limits), which is several percent of a small condenser. The closure
  * band then measures drift, not the basis. V3's duty is kept beside it for the status line.
+ *
+ * <p>A design that names a chemistry is a column in amine service (package C6 of batch 2026-12-25-amine-absorption): the solve runs at
+ * total reflux on the feed's apparent components ({@link SolventFeed}, {@link SolventService}), with water on the axis, and the
+ * amine is the feed's own.
  */
 public final class ColumnSolve {
     /** V3's superheat rule for a steam feed, K above saturation at its stage. */
@@ -64,11 +68,18 @@ public final class ColumnSolve {
      * @param feed         mol/s on the world list (the network package's compounds, water last); the steam ports' hydrocarbons are feed (plan 11)
      * @param feedEnthalpy J/mol on the network's basis; NaN at a start, which solves at the design's feed temperature
      * @param steam        one per steam inlet of the design
+     * @param strongAnion  mol/s of a strong acid's anion in the feed, which holds as much of a solvent's amine; read in amine service alone
      */
-    public record Taken(double[] feed, double feedEnthalpy, List<Steam> steam) {
+    public record Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion) {
         public Taken {
             feed = feed.clone();
             steam = List.copyOf(steam);
+            if (!(strongAnion >= 0) || !Double.isFinite(strongAnion)) throw new IllegalArgumentException("Invalid strong anion " + strongAnion);
+        }
+
+        /** A feed without a strong acid. */
+        public Taken(double[] feed, double feedEnthalpy, List<Steam> steam) {
+            this(feed, feedEnthalpy, steam, 0);
         }
 
         @Override
@@ -297,9 +308,16 @@ public final class ColumnSolve {
 
     /**
      * A refused or failed solve, and why; {@code transientFailure} where the worker did not finish it (a deadline, a full
-     * queue, a worker failure, a shutdown): it says nothing of the state, which is asked once more (W2).
+     * queue, a worker failure, a shutdown): it says nothing of the state, which is asked once more (W2). {@code unboiled}: in amine
+     * service, the column whose reboiler heats a solvent it cannot boil ({@link SplitTable#unboiled}, with the enthalpy per mole
+     * of feed that would boil it), else null.
      */
-    public record Failed(String reason, boolean transientFailure) implements Outcome {
+    public record Failed(String reason, boolean transientFailure, @org.jetbrains.annotations.Nullable SplitTable unboiled) implements Outcome {
+        /** A refusal with no column to stand in for it. */
+        public Failed(String reason, boolean transientFailure) {
+            this(reason, transientFailure, null);
+        }
+
         /** The solve refused the state. */
         public Failed(String reason) {
             this(reason, false);
@@ -316,11 +334,19 @@ public final class ColumnSolve {
     public static Outcome run(Job job, FluidThermodynamics model, double screen, Runnable checkpoint) {
         String packageId = model.domain().packageId();
         try {
-            var wet = model.on(model.compounds(), true);
             var world = model.whole().components();
+            if (job.design().chemistry() != null) {
+                // Amine service: the list carries the solvent's five compounds whether or not the feed island does.
+                String amine = SolventService.amineOf(world, job.taken().feed());
+                var compounds = new java.util.TreeSet<>(model.compounds());
+                compounds.addAll(SolventService.carried(world, job.taken().feed(), amine));
+                var service = model.whole().on(compounds, true);
+                return MaterialRuntime.with(service.catalog(), packageId, () -> solve(job, service, packageId, screen, checkpoint, true, service.catalog(), amine));
+            }
+            var wet = model.on(model.compounds(), true);
             boolean onAxis = ColumnWater.onAxis(model.whole().catalog(), packageId, world, job.taken().feed());
             var catalog = onAxis ? wet.catalog() : model.on(model.compounds(), false).catalog();
-            return MaterialRuntime.with(catalog, packageId, () -> solve(job, wet, packageId, screen, checkpoint, onAxis, catalog));
+            return MaterialRuntime.with(catalog, packageId, () -> solve(job, wet, packageId, screen, checkpoint, onAxis, catalog, null));
         } catch (IllegalArgumentException refused) {
             return new Failed(refused.getMessage());
         }
@@ -525,7 +551,7 @@ public final class ColumnSolve {
     }
 
     private static Outcome solve(Job job, FluidThermodynamics model, String packageId, double screen, Runnable checkpoint, boolean onAxis,
-                                 MaterialCatalog catalog) {
+                                 MaterialCatalog catalog, @org.jetbrains.annotations.Nullable String amine) {
         var design = job.design();
         // The model's list (the feed island's compounds, water last) and the world list the accounts are on.
         var axis = model.components();
@@ -550,14 +576,22 @@ public final class ColumnSolve {
         }
         double feedPressure = job.feedPressure();
         // The feed's temperature: its taken enthalpy where it enters (the job's pressure).
-        double h = Double.isNaN(taken.feedEnthalpy()) ? specific(model, design.feedTemperatureKelvin(), feedPressure, feed, checkpoint) : taken.feedEnthalpy();
-        double t = temperature(model, feed, feedPressure, h, design.feedTemperatureKelvin(), checkpoint);
+        SolventFeed solvent = null;
+        java.util.function.DoubleUnaryOperator specific = kelvin -> specific(model, kelvin, feedPressure, feed, checkpoint);
+        if (amine != null) {
+            double network = Double.isNaN(taken.feedEnthalpy()) ? design.feedTemperatureKelvin() : temperature(specific, taken.feedEnthalpy(), design.feedTemperatureKelvin());
+            if (Double.isNaN(network)) return new Failed("the feed's enthalpy has no temperature");
+            solvent = new SolventFeed(model, packageId, design, amine, feed, taken.strongAnion(), feedPressure, network, checkpoint);
+            specific = solvent::specific;
+        }
+        double h = Double.isNaN(taken.feedEnthalpy()) ? specific.applyAsDouble(design.feedTemperatureKelvin()) : taken.feedEnthalpy();
+        double t = temperature(specific, h, design.feedTemperatureKelvin());
         if (Double.isNaN(t)) return new Failed("the feed's enthalpy has no temperature");
-        double feedSlope = specific(model, t + .5, feedPressure, feed, checkpoint) - specific(model, t - .5, feedPressure, feed, checkpoint);
+        double feedSlope = specific.applyAsDouble(t + .5) - specific.applyAsDouble(t - .5);
         // The V3 input: the network's package on the model's list, the feed by component id, the design's trays and ratios at the taken rate.
-        var basis = V3PengRobinsonThermo.fromRegisteredPackage(packageId).componentBasis();
-        double[] flows = new double[basis.componentCount()];
-        for (int c = 0; c < flows.length; c++) {
+        var basis = solvent != null ? solvent.basis() : V3PengRobinsonThermo.fromRegisteredPackage(packageId).componentBasis();
+        double[] flows = solvent != null ? solvent.flows() : new double[basis.componentCount()];
+        if (solvent == null) for (int c = 0; c < flows.length; c++) {
             int i = axis.indexOf(basis.componentId(c));
             if (i >= 0 && (i != water || onAxis)) flows[c] = feed[i];
         }
@@ -591,12 +625,14 @@ public final class ColumnSolve {
         double[] drawRatios = setpoints.drawsPerFeed();
         // At the duties the job asks (L4): the set points' at a start or an edit, the relaxed ones that follow the coolers otherwise.
         double[] paRatios = job.pumparounds();
+        var chemistry = solvent == null ? null : solvent.chemistry();
+        V3ColumnSpecification reflux = solvent == null ? new V3ColumnSpecification.OrganicRefluxRatio(setpoints.refluxRatio()) : new V3ColumnSpecification.TotalReflux();
         java.util.function.BiFunction<double[], Double, V3ColumnInput> inputAt = (duties, share) -> new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), basis, flows, t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(),
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(setpoints.condenserTemperature()),
-                        new V3ColumnSpecification.OrganicRefluxRatio(setpoints.refluxRatio()),
+                        reflux,
                         new V3ColumnSpecification.ReboilerDuty(setpoints.reboilerPerFeed() * rate)),
-                draws(design, drawRatios, share * rate), steamFeeds, pumparounds(design, duties, rate), design.columnDiameterMetres());
+                draws(design, drawRatios, share * rate), steamFeeds, pumparounds(design, duties, rate), design.columnDiameterMetres()).withChemistry(chemistry);
         var warm = warm(job.seed(), basis);
         DrawSolve solve = (duties, share) -> MaterialRuntime.with(catalog, packageId,
                 () -> V3ColumnCalculator.calculateWithoutPressureRise(inputAt.apply(duties, share), checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen));
@@ -634,21 +670,30 @@ public final class ColumnSolve {
         }
         if (answered.draws() < 1) note = with(note, String.format(java.util.Locale.ROOT, "side draws at %.0f %% of their set points: their trays' liquid", 100 * answered.draws()));
         var input = inputAt.apply(paRatios, answered.draws());
-        if (outcome instanceof V3ColumnOutcome.Failure failure) return new Failed(failure.code().name() + ": " + failure.summary());
-        var success = (V3ColumnOutcome.Success) outcome;
-        // A liquid that would settle into two is a notice, never a failure (W5 D5).
-        if (onAxis) {
-            var settling = ColumnWater.settling(catalog, model, success.result(), checkpoint);
-            String two = (settling.trays().isEmpty() ? "" : "two liquids on trays " + settling.trayList())
-                    + (settling.distillate() ? (settling.trays().isEmpty() ? "" : "; ") + "the distillate would settle into two liquids" : "");
-            if (!two.isEmpty()) note = with(note, two);
-        }
+        double boiling = solvent == null ? Double.NaN : solvent.boiling(packageId, t);
         // The table on the world list, its reference the state taken.
         int worldWater = world.indexOf(SplitTable.WATER);
         double[] z = new double[world.size()];
         for (int i = 0; i < z.length; i++) z[i] = worldFeed[i] / rate;
         var reference = new SplitTable.Reference(z, h, feedSlope, steamRatios, rate / setpoints.designFeedRate(), setpoints, t, steamT, paRatios);
+        if (outcome instanceof V3ColumnOutcome.Failure failure) {
+            String reason = failure.code().name() + ": " + failure.summary();
+            if (!failure.diagnostics().solvePath().equals(V3ColumnOutcome.SUMP_BOILING_PATH) || Double.isNaN(boiling)) return new Failed(reason);
+            // The reboiler heats what it cannot boil: the bottoms leave at the feed's enthalpy and its duty.
+            double heated = t + Math.min(setpoints.reboilerPerFeed(), Math.max(0, boiling - h)) / feedSlope;
+            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), amine, chemistry.strongAnionPerAmine(), boiling, heated, Job.stagePressure(design, design.stageCount())));
+        }
+        var success = (V3ColumnOutcome.Success) outcome;
+        // A liquid that would settle into two is a notice, never a failure (W5 D5).
+        if (onAxis && solvent == null) {
+            var settling = ColumnWater.settling(catalog, model, success.result(), checkpoint);
+            String two = (settling.trays().isEmpty() ? "" : "two liquids on trays " + settling.trayList())
+                    + (settling.distillate() ? (settling.trays().isEmpty() ? "" : "; ") + "the distillate would settle into two liquids" : "");
+            if (!two.isEmpty()) note = with(note, two);
+        }
         var solved = SplitTable.of(world, boilingPoints(model.whole().catalog(), packageId, world), input, success.result(), reference);
+        // In amine service the solve's streams are apparent moles: the table takes the network's apart and binds them again.
+        if (solvent != null) solved = solvent.table(solved, at, boiling);
         // Each product's partial molar enthalpies and the closure on the network's basis.
         double[] pooled = worldFeed.clone();
         double in = h * rate;
@@ -678,12 +723,13 @@ public final class ColumnSolve {
                 held += own[i];
                 mass += own[i] * model.molecularWeight(i);
             }
-            var flashed = model.flashTP(product.temperature(), product.pressure(), own.clone(), checkpoint);
-            double whole = flashed.enthalpy();
+            var flashed = solvent == null ? model.flashTP(product.temperature(), product.pressure(), own.clone(), checkpoint) : null;
+            var priced = solvent == null ? null : solvent.price(product, own, t);
+            double whole = solvent == null ? flashed.enthalpy() : priced.enthalpy();
             // The sump (WP7d): the normal level's volume over the solve's cross-section, and the bottoms' liquid volume per
             // mole from this flash. None at a prescribed drop (no diameter) or with no liquid.
             if (k == bottoms && n > 0 && input.columnDiameterMetres() > 0) {
-                double liquid = FluidThermodynamics.liquidStreamVolume(flashed);
+                double liquid = solvent == null ? FluidThermodynamics.liquidStreamVolume(flashed) : priced.liquidVolume();
                 if (liquid > 0) sump = new SplitTable.Sump(com.wormzjl.icheme.science.equipment.ColumnTrays.sumpVolume(input.columnDiameterMetres()), liquid / held);
             }
             // A product that holds a crystal at its solved state: a compound solidifies in the column (owner D6), no table.
@@ -702,6 +748,16 @@ public final class ColumnSolve {
         double paTotal = 0;
         for (double q : pa) paTotal += q * rate;
         double condenser = closure(out, in, solved.reboilerPerFeed() * rate, paTotal) / rate;
+        var record = solved.solvent();
+        // A condenser that condenses nothing takes no duty: what the two property packages differ by goes to the bottoms' heat.
+        if (record != null && (solved.condenserPerFeed() == 0 || condenser >= 0)) {
+            double bottomsEnergy = 0;
+            for (int i = 0; i < world.size(); i++) bottomsEnergy += enthalpy[bottoms][i] * split[bottoms][i];
+            double factor = (bottomsEnergy - condenser * rate) / bottomsEnergy;
+            for (int i = 0; i < world.size(); i++) enthalpy[bottoms][i] *= factor;
+            condenser = 0;
+            record = record.withIdle(true);
+        }
         double cooled = switch (job.condenser()) {
             case EXCHANGER -> condenser;
             case AIR_COOLER -> 0;
@@ -724,11 +780,16 @@ public final class ColumnSolve {
         var inspection = success.result().inspection().orElse(null);
         double[] drawTemperatures = new double[inspection == null ? 0 : input.pumparounds().size()];
         for (int j = 0; j < drawTemperatures.length; j++) drawTemperatures[j] = inspection.nodes().get(input.pumparounds().get(j).drawTray()).temperatureKelvin();
-        var table = new SplitTable(solved.axis(), solved.products(), solved.reboilerPerFeed(), pa, condenser, reference, solved.held(), cooled, waterBelow, air, flood, drawTemperatures, sump);
+        var table = new SplitTable(solved.axis(), solved.products(), solved.reboilerPerFeed(), pa, condenser, reference, solved.held(), cooled, waterBelow, air, flood, drawTemperatures, sump, record);
         var curves = new ArrayList<HeatCurve>();
-        for (int j = 0; j < drawTemperatures.length; j++) curves.add(drawCurve(model, inspection.nodes().get(input.pumparounds().get(j).drawTray()), basis, axis, checkpoint));
+        for (int j = 0; j < drawTemperatures.length; j++) curves.add(drawCurve(model, inspection.nodes().get(input.pumparounds().get(j).drawTray()), basis, axis, solvent != null, checkpoint));
+        var advisories = success.result().acceptanceAudit().advisoryEvidence();
+        if (solvent == null && SolventService.holdsAmine(world, worldFeed)) {
+            advisories = new ArrayList<>(advisories);
+            advisories.addFirst(SolventService.UNSERVED);
+        }
         return new Solved(table, enthalpy, success.result().warmSeed().orElse(null), solved.condenserPerFeed() * rate,
-                success.diagnostics().solvePath(), note, success.result().inspection().orElse(null), success.result().acceptanceAudit().advisoryEvidence(), curves);
+                success.diagnostics().solvePath(), note, success.result().inspection().orElse(null), advisories, curves);
     }
 
     /**
@@ -752,11 +813,11 @@ public final class ColumnSolve {
      * A pumparound's draw liquid as its cooler meets it (L5 of batch 2026-11-17-column-cold-feed): the draw tray's oil liquid
      * (V3's inspection node, as {@link #airArea} reads the overhead) at the tray's pressure, from {@link #DRAW_CURVE_LOW} (or
      * 10 K under the tray where it stands colder) to the tray's temperature, on default films. Null where the tray holds no
-     * oil liquid or the curve does not sample. On the worker, with the solve.
+     * oil liquid or the curve does not sample; in amine service ({@code solvent}) all of its liquid. On the worker, with the solve.
      */
     static HeatCurve drawCurve(FluidThermodynamics model, com.wormzjl.icheme.science.column.v3.V3ColumnInspection.Node tray, com.wormzjl.icheme.science.column.v3.V3ComponentBasis basis,
-                               List<String> axis, Runnable checkpoint) {
-        int water = axis.indexOf(SplitTable.WATER);
+                               List<String> axis, boolean solvent, Runnable checkpoint) {
+        int water = solvent ? -1 : axis.indexOf(SplitTable.WATER);
         double[] liquid = new double[axis.size()];
         double total = 0;
         var x = tray.liquidFractions();
@@ -776,15 +837,18 @@ public final class ColumnSolve {
         }
     }
 
-    /** The overhead, mol/s on the axis: the top tray's vapour (V3's inspection node 1) with its water vapour. */
-    private static double[] overhead(com.wormzjl.icheme.science.column.v3.V3ColumnInspection inspection, com.wormzjl.icheme.science.column.v3.V3ComponentBasis basis, List<String> axis) {
+    /**
+     * The overhead, mol/s on the axis: the top tray's vapour (V3's inspection node 1) with its water vapour. In amine service the
+     * water is on the column's axis, so it is in the tray's own vapour.
+     */
+    static double[] overhead(com.wormzjl.icheme.science.column.v3.V3ColumnInspection inspection, com.wormzjl.icheme.science.column.v3.V3ComponentBasis basis, List<String> axis) {
         var top = inspection.nodes().get(1);
         int water = axis.indexOf(SplitTable.WATER);
         double[] overhead = new double[axis.size()];
         var y = top.vaporFractions();
         for (int c = 0; c < basis.componentCount(); c++) {
             int i = axis.indexOf(basis.componentId(c));
-            if (i >= 0 && i != water) overhead[i] += top.vaporMolPerSecond() * y.get(c);
+            if (i >= 0 && (i != water || inspection.input().chemistry() != null)) overhead[i] += top.vaporMolPerSecond() * y.get(c);
         }
         if (water >= 0) overhead[water] += top.waterVaporMolPerSecond();
         return overhead;
@@ -846,12 +910,17 @@ public final class ColumnSolve {
 
     /** The temperature at which {@code moles} at {@code p} has the specific enthalpy {@code h}, from {@code guess}: a secant on the model; NaN where none. */
     static double temperature(FluidThermodynamics model, double[] moles, double p, double h, double guess, Runnable checkpoint) {
-        double t = guess, h0 = specific(model, t, p, moles, checkpoint);
-        double slope = specific(model, t + 1, p, moles, checkpoint) - h0;
+        return temperature(kelvin -> specific(model, kelvin, p, moles, checkpoint), h, guess);
+    }
+
+    /** The temperature at which {@code specific} is {@code h}, J/mol, from {@code guess}: a secant; NaN where none. */
+    static double temperature(java.util.function.DoubleUnaryOperator specific, double h, double guess) {
+        double t = guess, h0 = specific.applyAsDouble(t);
+        double slope = specific.applyAsDouble(t + 1) - h0;
         for (int i = 0; i < TEMPERATURE_ITERATIONS && Math.abs(h - h0) > 1e-9 * Math.max(1, Math.abs(h)); i++) {
             if (!(slope > 0) || !Double.isFinite(slope)) return Double.NaN;
             double next = Math.max(t * .5, Math.min(t * 1.5, t + (h - h0) / slope));
-            double hn = specific(model, next, p, moles, checkpoint);
+            double hn = specific.applyAsDouble(next);
             if (next != t) slope = (hn - h0) / (next - t);
             t = next;
             h0 = hn;
