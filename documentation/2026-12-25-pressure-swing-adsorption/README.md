@@ -20,10 +20,11 @@ Planned. The plan and the law check are written; no mod code. The owner's decisi
 
 ## Code areas (to be changed by the build)
 
-`science/purifier/` (removed), new `science/adsorption/`, `runtime/fluid/Purifier*`, `science/equipment/AdsorberDesign`, `science/flowsheet/unit/PurifierUnit`, `science/flowsheet/sizing/AdsorberSizing`, `client/gui/common/PurifierColumn`, `runtime/control/` (handles, readings), `data/icheme/materials/adsorbents/`, `testworld/`.
+`science/purifier/` (removed), new `science/adsorption/`, `runtime/fluid/Purifier*`, `science/equipment/AdsorberDesign`, `science/flowsheet/unit/PurifierUnit`, `science/flowsheet/sizing/AdsorberSizing`, `client/gui/common/PurifierColumn`, `runtime/control/` (handles, readings), `data/icheme/materials/adsorbents/` and `adsorption_processes/`, the catalyst shop (`network/CatalystShopNetwork`, `client/gui/common/CatalystShopColumn`, `CatalystShopScreen`), `testworld/`.
 
 ## Open items
 
+- Owner, decided 2026-12-25: a different adsorbent for each process, made in the catalyst shop (plan 8).
 - Owner: the test world position (plan 11), simplifications S1 to S9 (plan 14), my own additions (plan 16.3), bed counts above four, the four paywalled papers (plan 13).
 - Before the build: hydrogen's `k1` on activated carbon is recalled, not read; argon on zeolite 5A and on carbon molecular sieve is derived; no records for C2+ hydrocarbons and water (they leave with the tail until records exist).
 - The model reads 3 to 8 points high in recovery against the measured laboratory unit (complete equalization) and a third high in nitrogen product at 1000 ppm oxygen.
@@ -32,3 +33,4 @@ Planned. The plan and the law check are written; no mod code. The owner's decisi
 ## History
 
 - 2026-12-25: design. Code read (placeholder purifier, cut-unit frame, control handles, simulator tile, test world rigs); literature read (Yang et al. 2008 and Ko and Lee 2023 on the page; four more through an agent); the law check written and run on 13 cases and 2 unit scenarios; the plan written. Finding: a unit on the whole recycle gas at loop pressure does not work, so the test world's purifier position is an owner's choice. No Gradle run, no mod code.
+- 2026-12-25: owner: a different adsorbent for each process, made in the catalyst shop. Plan section 8 rewritten: process records (hydrogen purification, oxygen from air, nitrogen from air) with their layers and a pilot trial; the shop's Design, Test and Make pages for an adsorbent; new package C. An adsorbent has no free design variable; pellet size is offered as decision 6.
