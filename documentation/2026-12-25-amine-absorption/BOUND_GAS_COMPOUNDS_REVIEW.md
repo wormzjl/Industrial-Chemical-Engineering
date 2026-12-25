@@ -26,7 +26,7 @@ passes P1 to P4 and P6 for all three amines and P5 for MEA and DEA. It misses P5
 - **What a record has to offer:** the amine's group counts (they make the engine treat the compound as polar); a pair
   library (water-amine -0.10, water-bound -0.10, amine-bound 0, bound-bound 0, hydrocarbon-bound +0.10); a cohesion
   close to the amine's (Tc 1.8 to 2.3x with a small ω, instead of 1.2 to 1.6x with a large one). All of it is data.
-- **The hole** (cause: [DRY_END_REVIEW.md](DRY_END_REVIEW.md)): with no aqueous liquid left the engine often has no answer. Superheated steam with 1e-2 to 1e-12 of a bound
+- **The hole** (cause and fix: [DRY_END_REVIEW.md](DRY_END_REVIEW.md), closed since): with no aqueous liquid left the engine often had no answer. Superheated steam with 1e-2 to 1e-12 of a bound
   compound: 240, 85 and 76 of 420 states fail for MEA, DEA, MDEA. The free amines (1 failure in 1260) and two heavy crude cuts
   (0) do not do this. In the network such a state is a hold.
 - **P5 for MDEA** is measured against a Step 1 value that is itself doubtful: 50 % MDEA boiled 0.06 K *below* water. An ideal
@@ -523,6 +523,14 @@ hydrogen chloride with all nine; cyclohexane with MDEA). **Ammonia with an amine
 
 **No mark keeps a compound out of a picker.** `FluidDeviceScreen` and `FeedGlass` list the whole axis; hydrogen chloride is offered too, and the
 ions are tags, not compounds. The six bound compounds are therefore offered as they stand.
+
+**After the wide test run** (`select --since 98238351a`, 1 038 test classes of the merged tree):
+
+- The package's advisory line on the amines is out again. A column's audit takes 16 lines, the package had 15, and with a second note of the column's own
+  the audit refused a converged column (water and carbon dioxide columns, four tests).
+- Recorded data that names the compound list was written again: the three flowsheet examples (the list), the three stored hydroprocessing cases (each flow and temperature the same
+  to the bit), the engine digest (24 lines, water at place 61 instead of 52, every number the same). The held-island captures load on the list they were saved on.
+- A world saved before the amines loads with its facts; the state is built again (the fluid data's identity moved).
 
 Records beyond the brief: heats of formation, combustion data and critical volumes of the nine; the flammable limits of MEA and DEA and the toxic limit of MEA (NIOSH Pocket
 Guide; it has no MDEA entry). A bound compound's heat of formation is the sum of its parts, so that burning it frees the amine's heat; its

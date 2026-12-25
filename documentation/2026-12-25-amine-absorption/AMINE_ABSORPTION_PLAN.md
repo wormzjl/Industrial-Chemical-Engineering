@@ -165,11 +165,11 @@ line, so no gas is lost to this rule ahead of the letdown.
 and hydrogen sulfide as ammonium bisulfide by the existing exchange. Constants: Edwards 1978, Tables 1 and 3. The
 stripper takes the tags as apparent moles and splits its products by the law. At 2 wt% of ammonium bisulfide 2 % of
 the water's mass rides as tags; an amine's 25 % does not (D2). Checked (M4, `tools/amine-absorption/sour-water-law.mjs`):
-on Edwards' Table 8 (ammonia 5 to 9 molal with H2S at 80 °C) the law with the game's Bromley form gives the measured
-partial pressure of H2S times 0.54 to 0.90 and of ammonia times 0.73 to 0.92; Edwards' own model gives the total
-pressure times 0.78 to 0.96. At a refinery's strength (0.05 to 1 molal) the Bromley and the Debye-Hückel forms differ
-by 1 to 7 %. With carbon dioxide (Table 7, 100 °C) the law is 2.0 to 2.2 times high on its pressure: carbon dioxide in
-sour water is not claimed.
+on Edwards' Table 8 (ammonia 5 to 9 molal with H2S at 80 °C) the law with the game's Bromley form (`Speciation.gamma`
+at B = 0, the 0.06 term included; as built in `SourWaterLaw`) gives the measured partial pressure of H2S times 0.55 to
+0.93 and of ammonia times 0.73 to 0.92; Edwards' own model gives the total pressure times 0.78 to 0.96. At a
+refinery's strength (0.05 to 1 molal) the Bromley and the Debye-Hückel forms differ by 0 to 4 %. With carbon dioxide
+(Table 7, 100 °C) the law is 2.1 to 2.3 times high on its pressure: carbon dioxide in sour water is not claimed.
 
 **D9. Amine loss and corrosion** in four parts, each on something the mod has. Sources and numbers as read:
 `LOSS_CORROSION_SOURCES.md`.
@@ -263,15 +263,16 @@ package is reviewed.
 | M1 | Kernel measurement, the amines' and bound compounds' records in an overlay | — | `amine-kernel`, Opus high; done, merged |
 | C1, C3 | Property model interface; total reflux | — | `column-service-property`, Opus high (solver code, exact results); done, reviewed, merged |
 | J1 | The law in Java (`science/solute/AmineLaw`) with the strong anion input and the strength cap, tests against the script | — | `amine-law`, Opus medium; done, merged (14 tests) |
-| K1 | The enthalpy offset field; MDEA's acentric factor; the three amines and the six bound compounds in the catalog and the refinery package | M1 | `amine-kernel`; done, merged; its wide test run goes with H1's |
-| H1 | The dry end: the flash loses a bound compound's liquid in one substitution step (`DRY_END_REVIEW.md`); a lost reseeded slot starts once more by descent on the Gibbs energy (form A: no answered state moves) | K1 | `amine-kernel`; in work |
-| J2 | The sour water law in Java (`SourWaterLaw`, Edwards' constants, strong ions, `Speciation`'s activity form) for the stripper's stages | J1 | `amine-law`; written, its tests running |
-| C2, C4 | Chemistry property model (`V3AmineProperties`), the aqueous seed and route, the regenerator in test scope | C1, C3, J1, K1 | `column-service-property`; built, merged, under review; now on the shipped records, flashing feeds and the low-duty refusal |
+| K1 | The enthalpy offset field; MDEA's acentric factor; the three amines and the six bound compounds in the catalog and the refinery package | M1 | `amine-kernel`; done, merged. The wide run (1,038 classes, 6,564 tests): 57 failures, 44 corrected and passing (an extra advisory line, recorded data naming the compound list, pins), 13 the column tests' on the old overlay |
+| H1 | The dry end: the flash loses a bound compound's liquid in one substitution step (`DRY_END_REVIEW.md`); a lost reseeded slot starts once more by descent on the Gibbs energy (form A: no answered state moves) | K1 | `amine-kernel`; done, merged: steam and boiling grids 0 unanswered (before 401 and 798), 7,392 older states bit-equal, a rescue 91 to 281 kernel evaluations |
+| J2 | The sour water law in Java (`SourWaterLaw`, Edwards' constants, strong ions, `Speciation`'s activity form) for the stripper's stages | J1 | `amine-law`; done, merged (20 classes, 144 tests) |
+| J3 | The tray rate law (D6) as a pure class `science/masstransfer/TrayRateLaw` with its reference script | — | `amine-law`; in work |
+| C2, C4 | Chemistry property model (`V3AmineProperties`), the aqueous seed and route, the regenerator in test scope | C1, C3, J1, K1 | `column-service-property`; built, merged, reviewed (`AMINE_COLUMN_MODEL_REVIEW.md`); the review's fixes built, their tests running; a condenser hotter than the top tray runs without reflux |
 | C5 | Extra process feeds, live steam | C4 | `column-service-property` |
-| A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the tray rate law (D6) | C2, C5 | `column-service-property` or a second solver thread |
+| A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the model's flash at absorber pressure (review F15); calls J3 | C2, C5, J3 | `column-service-property` or a second solver thread |
 | C6 | Aqueous service in the plant and on the sheet: ports with a feed's oil liquid sent round the trays (D10), split table, assembly, door, sizing | C4 | Opus high |
 | A2 | The absorber as equipment, running unit, sheet tile and door, sizing, Send to block | A1, C6 | Opus medium, the look built in the main thread |
-| W1 | Hydrogen sulfide's ionisation, the bisulfide tag, sour water on the sheet | J1 | Opus medium |
+| W1 | Hydrogen sulfide's ionisation record, the bisulfide tag, sour water in vessels, sheet drums and receivers | J2 | `amine-kernel` (it knows the catalog's pins and recorded data); in work |
 | N1 | Vessel exchange for bound compounds | J1, K1 | Opus medium |
 | L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag, the anion in the law's call | J1, C6 | Opus medium |
 | F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1 | Opus high |
@@ -368,7 +369,16 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
 
 ## 7. Open items
 
-- H1 (the dry end of the flash), in work. M5's two edges: flashing feeds, the low-duty refusal.
+- M5's edges after the review's fixes (probes, not yet in the lane): of 220 random regenerators 148 solve, 61 are
+  refused for too little duty, 11 fail (9 with a condenser hotter than the top tray, now decided).
+- At 7 MPa the model's flash calls a gas-free solvent all vapour and leaves 243 of 1,800 mostly gaseous feeds
+  unclosed (review F15): A1's.
+- The refinery package holds 15 of the 16 advisory lines a column's audit takes; an amine column's own notices can
+  pass 16: C6's.
+- One rounding allowance for both Newton paths of the three-slot flash (H1 keeps the wider one to the rescue): an
+  option that moves answered states in their last digits.
+- `SourWaterLaw` and `AmineLaw` each hold the root search and the quadratic; sharing one could move `AmineLaw`'s
+  last bits.
 - The six bound compounds are offered in the fluid pickers, by intent: a rich solvent source needs them. Their names
   are G1's.
 - Ammonia with an amine has no pair data (0): ammonia that reaches an amine loop is ideal against the solvent.

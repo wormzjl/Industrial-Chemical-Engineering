@@ -5,7 +5,13 @@
 // law needs: `ideal`, `dh` (extended Debye-Hueckel, ion size 4 angstrom, the amine law's form), `bromley` (the game's
 // present `Speciation`: Bromley with A = 0.511 and B = 0 for the ions, molecules ideal).
 //
-// Use: node sour-water-law.mjs
+// Use:
+//   node sour-water-law.mjs                             the measured points and a refinery's strength, three forms
+//   node sour-water-law.mjs point <C> <N> <S> <CO2>     one state with full digits: totals in mol/kg water
+//   node sour-water-law.mjs constants <C>               the constants with full digits (Henry in Pa kg/mol)
+// Options of `point`: --form=ideal|dh|bromley (bromley), --anion=<x> --cation=<x> a strong acid's anion and a strong
+// base's cation, mol of charge per kg of water, in the charge balance and the ionic strength alone. Its pH is on the
+// hydrogen ion's activity.
 
 const ATM = 101325;
 const K = {
@@ -29,11 +35,12 @@ function gammaIon(form, charge, ionic) {
   const root = Math.sqrt(ionic);
   if (form === 'ideal') return 1;
   if (form === 'dh') return Math.exp((-2.303 * 0.52 * charge * charge * root) / (1 + 0.33 * 4.0 * root));
-  // Bromley with B = 0: log10 gamma = -A z^2 sqrt(I) / (1 + sqrt(I)).
-  return 10 ** ((-0.511 * charge * charge * root) / (1 + root));
+  // The game's `Speciation.gamma` at B = 0, times z^2 in the logarithm:
+  // log10 gamma = z^2 (-A sqrt(I) / (1 + sqrt(I)) + 0.06 I / (1 + 1.5 I)^2).
+  return 10 ** (charge * charge * ((-0.511 * root) / (1 + root) + (0.06 * ionic) / (1 + 1.5 * ionic) ** 2));
 }
 
-function speciate(T, N, S, C, form) {
+function speciate(T, N, S, C, form, anion = 0, cation = 0) {
   const Kw = of(K.water, T);
   const Kb = of(K.ammonia, T);
   const K1 = of(K.carbonic, T);
@@ -68,17 +75,17 @@ function speciate(T, N, S, C, form) {
         NH3: free, NH4: (free * h) / ka, carbamate: q * free * co2, CO2: co2, HCO3: (co2 * k1) / h,
         CO3: (co2 * k1 * k2) / (h * h), H2S: h2s, HS: (h2s * ks) / h, H: h, OH: kw / h,
       };
-      return { s, charge: s.NH4 + s.H - s.HCO3 - 2 * s.CO3 - s.carbamate - s.HS - s.OH };
+      return { s, charge: s.NH4 + s.H - s.HCO3 - 2 * s.CO3 - s.carbamate - s.HS - s.OH + cation - anion };
     };
     let low = -15 * Math.LN10;
-    let high = 0;
+    let high = Math.log(1 + anion);
     for (let i = 0; i < 80; i++) {
       const mid = 0.5 * (low + high);
       if (at(Math.exp(mid)).charge > 0) high = mid;
       else low = mid;
     }
     state = at(Math.exp(0.5 * (low + high))).s;
-    const next = 0.5 * (state.NH4 + state.H + state.HCO3 + 4 * state.CO3 + state.carbamate + state.HS + state.OH);
+    const next = 0.5 * (state.NH4 + state.H + state.HCO3 + 4 * state.CO3 + state.carbamate + state.HS + state.OH + anion + cation);
     if (Math.abs(next - ionic) < 1e-12) break;
     ionic = 0.5 * (ionic + next);
   }
@@ -90,7 +97,8 @@ function speciate(T, N, S, C, form) {
     CO2: state.CO2 * of(H.carbonDioxide, T) * ATM,
     H2O: water * saturation(T),
   };
-  return { state, ionic, p, total: p.NH3 + p.H2S + p.CO2 + p.H2O };
+  const pH = -Math.log10(gammaIon(form, 1, ionic) * state.H);
+  return { state, ionic, water, pH, p, total: p.NH3 + p.H2S + p.CO2 + p.H2O };
 }
 
 // T C, total NH3, total H2S, total CO2 (mol/kg water), measured: pressure atm, y NH3, y acid gas;
@@ -104,24 +112,47 @@ const POINTS = [
   ['Table 7', 100, 4.30, 0, 0.907, 2.00, 0.355, 0.095, 3.087, 0.0030, 1.97],
 ];
 
-const f = (x, d = 3) => x.toPrecision(d).padEnd(9);
-for (const form of ['ideal', 'dh', 'bromley']) {
-  console.log(`\nactivity: ${form}`);
-  console.log('table    T C  NH3    acid   | measured: P atm   pNH3 atm  pAcid atm | law: P atm   pNH3      pAcid     | law/measured: P     pNH3   pAcid | molecular NH3, acid: law (Edwards)');
-  for (const [table, celsius, N, S, C, P, yN, yA, mN, mA] of POINTS) {
-    const r = speciate(celsius + 273.15, N, S, C, form);
-    const acid = S > 0 ? r.p.H2S : r.p.CO2;
-    const molecular = S > 0 ? r.state.H2S : r.state.CO2;
-    console.log(`${table}  ${celsius}   ${f(N)}${f(S + C)}| ${f(P)}${f(P * yN)}${f(P * yA)}| ${f(r.total / ATM)}${f(r.p.NH3 / ATM)}${f(acid / ATM)}| ${f(r.total / ATM / P)}${f(r.p.NH3 / ATM / (P * yN))}${f(acid / ATM / (P * yA))}| ${f(r.state.NH3)}(${mN})  ${f(molecular)}(${mA})`);
+function report() {
+  const f = (x, d = 3) => x.toPrecision(d).padEnd(9);
+  for (const form of ['ideal', 'dh', 'bromley']) {
+    console.log(`\nactivity: ${form}`);
+    console.log('table    T C  NH3    acid   | measured: P atm   pNH3 atm  pAcid atm | law: P atm   pNH3      pAcid     | law/measured: P     pNH3   pAcid | molecular NH3, acid: law (Edwards)');
+    for (const [table, celsius, N, S, C, P, yN, yA, mN, mA] of POINTS) {
+      const r = speciate(celsius + 273.15, N, S, C, form);
+      const acid = S > 0 ? r.p.H2S : r.p.CO2;
+      const molecular = S > 0 ? r.state.H2S : r.state.CO2;
+      console.log(`${table}  ${celsius}   ${f(N)}${f(S + C)}| ${f(P)}${f(P * yN)}${f(P * yA)}| ${f(r.total / ATM)}${f(r.p.NH3 / ATM)}${f(acid / ATM)}| ${f(r.total / ATM / P)}${f(r.p.NH3 / ATM / (P * yN))}${f(acid / ATM / (P * yA))}| ${f(r.state.NH3)}(${mN})  ${f(molecular)}(${mA})`);
+    }
+  }
+
+  // A refinery's sour water is far weaker: what the three forms give there.
+  console.log('\nrefinery strength, 40 C and 110 C: NH3 and H2S each at the molality given');
+  console.log('mol/kg   T C   pH2S Pa: ideal    dh       bromley  | ionic share of the H2S (dh)');
+  for (const m of [0.05, 0.3, 1.0]) {
+    for (const celsius of [40, 110]) {
+      const r = ['ideal', 'dh', 'bromley'].map((form) => speciate(celsius + 273.15, m, m, 0, form));
+      console.log(`${f(m)}${String(celsius).padEnd(6)}${f(r[0].p.H2S)}${f(r[1].p.H2S)}${f(r[2].p.H2S)}| ${f(r[1].state.HS / m)}`);
+    }
   }
 }
 
-// A refinery's sour water is far weaker: what the three forms give there.
-console.log('\nrefinery strength, 40 C and 110 C: NH3 and H2S each at the molality given');
-console.log('mol/kg   T C   pH2S Pa: ideal    dh       bromley  | ionic share of the H2S (dh)');
-for (const m of [0.05, 0.3, 1.0]) {
-  for (const celsius of [40, 110]) {
-    const r = ['ideal', 'dh', 'bromley'].map((form) => speciate(celsius + 273.15, m, m, 0, form));
-    console.log(`${f(m)}${String(celsius).padEnd(6)}${f(r[0].p.H2S)}${f(r[1].p.H2S)}${f(r[2].p.H2S)}| ${f(r[1].state.HS / m)}`);
-  }
+function constants(celsius) {
+  const T = celsius + 273.15;
+  for (const [name, row] of Object.entries(K)) console.log(`K ${name} ${of(row, T)}`);
+  console.log(`K carbamate ${carbamate(T)}`);
+  for (const [name, row] of Object.entries(H)) console.log(`H ${name} ${of(row, T) * ATM}`);
 }
+
+const options = {};
+const rest = [];
+for (const arg of process.argv.slice(2)) {
+  const match = /^--(form|anion|cation)=(.+)$/.exec(arg);
+  if (match) options[match[1]] = match[1] === 'form' ? match[2] : Number(match[2]);
+  else rest.push(arg);
+}
+if (rest.length === 0) report();
+else if (rest[0] === 'point' && rest.length === 5) {
+  const [celsius, N, S, C] = rest.slice(1).map(Number);
+  console.log(JSON.stringify(speciate(celsius + 273.15, N, S, C, options.form ?? 'bromley', options.anion, options.cation), null, 1));
+} else if (rest[0] === 'constants' && rest.length === 2) constants(Number(rest[1]));
+else console.log('commands: (none) | point <C> <N> <S> <CO2> [--form= --anion= --cation=] | constants <C>');

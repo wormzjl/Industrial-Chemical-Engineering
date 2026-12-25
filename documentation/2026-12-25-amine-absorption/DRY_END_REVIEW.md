@@ -1,7 +1,7 @@
 # The dry end: why steam with a trace of a bound compound has no answer (H1)
 
-2026-12-25, branch `claude/amine-kernel-probe-5b4aa4`. Diagnosis only: nothing of the engine is changed. Read in
-[ThreeSlotFlash.java](../../src/main/java/com/wormzjl/icheme/science/thermo/phase/ThreeSlotFlash.java) and measured with an instrumented copy of it in `tmp/`.
+2026-12-25, branch `claude/amine-kernel-probe-5b4aa4`. Diagnosis (H1) and, in the last section, the fix as built. The diagnosis was read in
+[ThreeSlotFlash.java](../../src/main/java/com/wormzjl/icheme/science/thermo/phase/ThreeSlotFlash.java) and measured with an instrumented copy of it in `tmp/`. Line numbers are those of `106bd8365`.
 
 ## Summary
 
@@ -13,8 +13,8 @@
   takes the feed's composition, which is steam.
 - **Evidence.** 1 200 states lost a reseeded slot and all 1 200 failed; every failure seen lost one. In 7 392 states of eight mixtures of
   the older catalog 29 were reseeded and none was lost.
-- **Proposal.** Where a reseeded slot is lost, start it once more by the Newton finish on the Gibbs energy, which cannot climb back to the refused state.
-  No older result in those grids moves. Not built.
+- **Built** (form A). Where a reseed gains no phase, the phase starts once more by the Newton finish on the Gibbs energy, which cannot climb back to the refused state.
+  The dry-end grids and traces have no state without an answer left; the 7 392 older states are the same to the bit.
 
 ## The path through the code
 
@@ -55,7 +55,9 @@ The baseline stands on the shipped records: steam 240, 85 and 76 of 420 (MEA, DE
 At the exact liquid the whole-condensation Gibbs energy is below the steam's in 397 of the 401 states; in the other four (MEA, 1e-10 and 1e-12) it is
 above by less than 1 RT per mole of the compound. Those four were not followed up.
 
-## Proposed fix, for a decision
+## The fix as proposed
+
+Form A was chosen. What was built differs in two points: "As built".
 
 In `slotSystem`, at the reseed. The audit has just proved that a small amount of the trial phase lowers the Gibbs energy, and the Newton finish
 (`slotNewton`, line 574) only accepts steps that lower it. So start there instead of with a substitution step:
@@ -69,16 +71,35 @@ In `slotSystem`, at the reseed. The audit has just proved that a small amount of
 | **A, recommended** | Only for a reseeded slot that the substitution then lost | Nothing in the grids above: no state that lost a slot was ever answered. States that fail today get an answer |
 | B | Every reseed; one path instead of two | The 29 reseeded older states, in the last digits (both finishes stop at 1e-10), and the recorded kernel evaluations |
 
-A is exact and adds a second way to start a phase. B is the simpler structure and needs references moved. Neither is run: that Newton converges from this start is
-expected from the descent, not measured.
+A is exact. B keeps the substitution as its fallback, so both forms have two ways to start a phase.
 
 **Not proposed:** a richer starting composition (the step diverges beside the answer for MEA); damping the substitution (moves every
 three-slot result); a fourth reseed (the same step again).
 
-## Tests that would prove it
+## As built
 
-1. Steam at 110 °C and 1 bar with 1e-6 of MEA's bound CO2: a vapour and one liquid, water between 0.87 and 0.88, equal fugacities to 1e-9, components conserved. With it one state each for DEA and MDEA.
-2. The probe's `edge H` with 0 failures in the steam and boiling grids and in the traces (today 54, 27 and 27 of 1 300 in water).
-3. Unchanged to the bit under A: `AqueousEquilibriumTest` with its recorded kernel evaluations, `AqueousNetworkGatesTest`, `WetGasGatesTest`,
-   `SteamWithATraceOfOilTest`, `SwingingSubstitutionTest`, `PhaseNamingTest`.
-4. A network line that carries steam with entrained loaded amine and does not hold.
+`ThreeSlotFlash.slotSystem` and `descendFrom`, tests `DryEndTest` and `EntrainedAmineTest`.
+
+- **One trigger.** The audit asked for a phase and the reseed gained none (no more phases present than before it). This also covers a slot that takes the place of one of two
+  phases: 33 traces in oil with 5 % water (MEA 23, DEA 5, MDEA 5) stayed without an answer under the narrower "slot absent, or alone".
+- **The start.** Half of the largest amount of the trial that the refused product can give, halved until the Gibbs energy lies below the audited products'. After 20 halvings (2^-21 of what it can
+  give) the descent is given up, and today's path goes on: the next absent slot, else `UNSTABLE_PRODUCT`. No state measured came to that.
+- **The rounding allowance.** The Newton finish accepts a step when the Gibbs energy falls, up to 1e-15 of the size of the terms summed. For near-ideal steam that size is about 0.02, but the sum runs over
+  one mole of feed and rounds at 1e-15 of 1. A new phase of 1e-6 to 1e-12 of the feed then had good steps refused: the residual fell to 3e-4 and stood there. 23 steam states failed so (MEA 14, DEA 4,
+  MDEA 5). In a descent the size is now at least 1 (`DESCENT_GIBBS_SCALE`).
+
+| States (bound CO2; H2S the same) | MEA | DEA | MDEA |
+|---|---|---|---|
+| Superheated steam, 420: without an answer, before and now | 240, 0 | 85, 0 | 76, 0 |
+| Solution boiling, 4 592 at seven loadings: before and now | 762, 0 | 36, 0 | 0, 0 |
+| Kernel evaluations per rescue: steam, boiling (mean) | 127, 194 | 137, 199 | 143, - |
+| Kernel evaluations per rescue, most | 281 | 220 | 192 |
+
+- Every rescue took one descent and at most 27 Newton steps. The free amine's one failing DEA state is answered too.
+- `edge H`: 0 failures in all its 54 grids. The four MEA states at 1e-10 and 1e-12 are among the steam states and end with a vapour and a liquid.
+- The 7 392 states of the older mixtures: 0 enter the new path, every amount, status and counter the same to the bit.
+- `EntrainedAmineTest`: a generator of steam at 398 K and 1.5 bar with a thousandth of loaded amine, a fitting and the air. 170 mol of steam pass in 20 s, the fitting holds steam with
+  drops at 397.7 K, every compound conserved.
+
+**Open option, not built:** the same rounding allowance for every Newton finish of the three slots. Tried on the 7 392 older states it moved none, but only 4 of them use that finish, so this
+says little. It could accept a step that today is halved, and so move the last digits and the counters of any mixture whose three-slot answer ends in Newton.
