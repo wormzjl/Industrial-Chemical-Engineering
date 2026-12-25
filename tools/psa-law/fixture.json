@@ -23,6 +23,7 @@
   "units": {
     "unit_carbon_time": { "case": "h2_carbon", "sequencer": { "mode": "time", "adsorption": 150 }, "scenario": [{ "cycles": 300, "flow": 226 }, { "cycles": 150, "flow": 226, "shares": { "Hydrogen": 0.7, "CarbonDioxide": 0.22, "Methane": 0.05, "CarbonMonoxide": 0.025, "Nitrogen": 0.005 } }, { "cycles": 60, "flow": 0 }, { "cycles": 300, "flow": 113 }] },
     "unit_carbon_feed": { "case": "h2_carbon", "sequencer": { "mode": "feed", "volumes": 1.4 }, "scenario": [{ "cycles": 300, "flow": 226 }, { "cycles": 60, "flow": 0 }, { "cycles": 300, "flow": 113 }] },
-    "unit_shared_short": { "case": "h2_shared_short", "sequencer": { "mode": "feed", "volumes": 1.35 }, "scenario": [{ "cycles": 120, "flow": 1240 }] }
+    "unit_shared_short": { "case": "h2_shared_short", "sequencer": { "mode": "feed", "volumes": 1.35 }, "scenario": [{ "cycles": 120, "flow": 1240 }] },
+    "unit_air_feed": { "case": "o2_13x", "sequencer": { "mode": "feed", "volumes": 1.920784430537785 }, "scenario": [{ "cycles": 40, "flow": 0.25 }, { "cycles": 10, "flow": 0 }, { "cycles": 40, "flow": 0.2 }] }
   }
 }

@@ -278,6 +278,8 @@ const stream = s => { const t = total(s); return { y: Array.from(s.moles, x => t
 // ---------------- the cycle ----------------
 /** How many beds take feed at once. */
 const adsorbing = beds => beds <= 5 ? 1 : beds <= 9 ? 2 : 3;
+/** The largest time step of a cycle with adsorption time tA, s: the mod's one rule (the printed cases keep their own `dt`; the fixture and `unit` use this). */
+const stepOf = tA => Math.min(1, tA / 120);
 /** The most equalizations a set of `beds` can run. */
 const mostEqualizations = beds => beds <= 3 ? 1 : Math.min(4, beds - adsorbing(beds) - 1);
 
@@ -479,12 +481,12 @@ function unit(c, scenario, engineSeconds, o = {}) {
         if (set.mode === 'feed') {
           const perStep = set.high * set.volumes * bedVolume / (R * est.T); // mol a bed takes in its step
           const Tc = set.beds * perStep / est.flow;
-          set.adsorption = set.beds >= 3 ? Tc * adsorbing(set.beds) / set.beds : Tc / (2 * (1 + set.equalizations / 3));
+          set.adsorption = set.beds >= 3 ? Tc * adsorbing(set.beds) / set.beds : Tc / (2 * (1 + set.equalizations / 5)); // two beds: Tc = 2 (tA + E tA / 5)
         }
         if (row) rows.push(row);
         // the model's bed starts as clean adsorbent in a trace of the first feed (START_PASCAL); the booked H fills from the feed itself
         if (!filled) { bed.fill(est.y, START_PASCAL, est.T, 0); filled = true; }
-        const r = cycle(bed, set, est, carry, o.dt ?? 1);
+        const r = cycle(bed, set, est, carry, o.dt ?? stepOf(set.adsorption));
         carry = { eq: r.eq };
         const fedAll = sum(r.fed);
         before.set(table ? table.held : H);
@@ -583,13 +585,13 @@ function fixture(file) {
     for (const k of ['times', 'purgeDrop', 'approach', 'provideAfter']) delete set[k];
     if (base.wall || base.layers.length !== 1) throw new Error(f.case + ': a fixture case has one adsorbent and no wall');
     if (set.equalizations > mostEqualizations(set.beds)) throw new Error(f.case + ': too many equalizations for ' + set.beds + ' beds');
-    return { ...base, set, sweeps: undefined, feed: { ...base.feed, flow: (f.flow ?? base.feed.flow) * adsorbing(set.beds) / adsorbing(base.set.beds) } };
+    return { ...base, set, dt: stepOf(set.adsorption), sweeps: undefined, feed: { ...base.feed, flow: (f.flow ?? base.feed.flow) * adsorbing(set.beds) / adsorbing(base.set.beds) } };
   };
   const describe = (c, comps, feed) => {
     const layer = c.layers[0], a = DATA.adsorbents[layer.adsorbent];
     return {
       compounds: comps, heatCapacity: comps.map(k => DATA.compounds[k].cp), molarMass: comps.map(k => DATA.compounds[k].mw), viscosity: comps.map(k => DATA.compounds[k].mu),
-      light: c.light, diameter: c.diameter, height: layer.height, cells: c.cells ?? 20, maximumStep: c.dt ?? 1,
+      light: c.light, diameter: c.diameter, height: layer.height, cells: c.cells ?? 20, maximumStep: feed ? c.dt : undefined,
       adsorbent: {
         name: layer.adsorbent, bulkDensity: layer.bulkDensity ?? a.bulkDensity, pelletDensity: a.pelletDensity, bedVoid: a.bedVoid, pelletVoid: a.pelletVoid, pelletDiameter: a.pelletDiameter, heatCapacity: a.heatCapacity,
         gases: Object.fromEntries(comps.filter(k => a.gases[k]).map(k => [k, { sites: a.gases[k].k2 ? [a.gases[k].k, a.gases[k].k2] : [a.gases[k].k], heat: a.gases[k].heat, ldf: a.gases[k].ldf }])),
@@ -630,7 +632,7 @@ function fixture(file) {
   };
   const out = {
     note: 'Written by node tools/psa-law/law.mjs --fixture; never edited by hand. Format: tools/psa-law/README.md, "The fixture". A null number is NaN (no gas left by that end).',
-    constants: { gas: R, atmosphere: ATM, gravity: G, courant: CFL, startPascal: START_PASCAL, close: 2e-4, mostCycles: 400 }, chart: {}, cases: {}, units: {},
+    constants: { gas: R, atmosphere: ATM, gravity: G, courant: CFL, startPascal: START_PASCAL, close: 2e-4, mostCycles: 400, largestStep: 1, stepsInAdsorption: 120 }, chart: {}, cases: {}, units: {},
   };
   for (let beds = 2; beds <= 12; beds++) out.chart[beds] = { adsorbing: adsorbing(beds), mostEqualizations: mostEqualizations(beds) };
   for (const [name, f] of Object.entries(F.cases)) {
@@ -661,7 +663,7 @@ function fixture(file) {
     for (const part of u.scenario) for (let k = 0; k < part.cycles; k++) scenario.push({ flow: part.flow, shares: part.shares ?? c.feed.shares, kelvin: c.feed.kelvin });
     const r = unit(c, scenario, engineSeconds);
     out.units[name] = {
-      ...describe(c, comps, null), kelvin: c.feed.kelvin, engineSeconds,
+      ...describe(c, comps, null), set: { ...c.set, adsorption: u.sequencer.mode === 'feed' ? undefined : c.set.adsorption }, kelvin: c.feed.kelvin, engineSeconds,
       scenario: u.scenario.map(part => ({ cycles: part.cycles, flows: comps.map(k => ((part.shares ?? c.feed.shares)[k] ?? 0) * part.flow) })),
       rows: plain(r.rows), held: r.H, fed: Array.from(r.sums.fed), product: Array.from(r.sums.product), tail: Array.from(r.sums.tail), closure: r.closure,
     };
@@ -672,4 +674,4 @@ function fixture(file) {
   console.log(`${file}: ${(fs.statSync(file).size / 1024).toFixed(0)} kB`);
 }
 if (FIXTURE) fixture(want[0] ?? path.join(here, '..', '..', 'src', 'test', 'resources', 'com', 'wormzjl', 'icheme', 'science', 'adsorption', 'psa-law.json'));
-export { Bed, cycle, steady, readings, make, unit, adsorbing, mostEqualizations };
+export { Bed, cycle, steady, readings, make, unit, adsorbing, mostEqualizations, stepOf };
