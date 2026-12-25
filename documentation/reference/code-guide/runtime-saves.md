@@ -36,7 +36,7 @@ Under `src/main/java/com/wormzjl/icheme/runtime/fluid/`. Lines at the snapshot.
 | [`ConverterFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ConverterFacts.java) | The fluid converters | 42 |
 | [`BoilerFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/BoilerFacts.java) | The boiler units (`BoilerUnit`): five accounts (the fifth RELIEF), the drum's contents, the scale, a solid heater's heat left and its item slots ([steam-generation.md](steam-generation.md)) | 44 |
 | [`TowerFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/TowerFacts.java) | The cooling towers' makeup and blowdown units (`TowerUnit`): four port identities and four accounts | 32 |
-| [`ReactorFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorFacts.java) | The trickle-bed reactor units (`ReactorUnit`): four accounts and each zone's catalyst (mass, design, state) ([trickle-bed.md](trickle-bed.md)) | 74 |
+| [`ReactorFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorFacts.java) | The trickle-bed reactor units (`ReactorUnit`): four accounts and each zone's catalyst (mass, design, state) ([trickle-bed.md](trickle-bed.md)) | 75 |
 | [`PurifierFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/PurifierFacts.java) | The gas purifier units (`PurifierUnit`): three accounts ([runtime-units.md](runtime-units.md)) | 30 |
 
 ## Main flow
@@ -129,4 +129,4 @@ Tests edit images with `CheckpointImages`.
 - **The state format is not compatibility**: a mismatch drops the state and the engine rebuilds it; never write a migration for it.
 - **Do not test against player worlds**: the corpus images are the gates.
 
-**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `1bc97c6aa`, 2026-12-26 (batch 2026-12-25-catalyst-life).

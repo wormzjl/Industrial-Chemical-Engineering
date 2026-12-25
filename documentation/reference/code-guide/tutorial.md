@@ -143,4 +143,4 @@ All under `src/main/resources/assets/icheme/tutorial/` are client assets: no com
 - **Recording**: a JSON file of numbers written offline from the model and held to it by a gate.
 - **Photo**: a redistributable photograph of a chapter's subject, shown as a thumbnail row over its steps and whole in the viewer.
 
-**Snapshot:** `927fda3a5` and `c6e5e9f1e`, 2026-12-22.
+**Snapshot:** `1bc97c6aa`, 2026-12-26 (batch 2026-12-25-catalyst-life).
