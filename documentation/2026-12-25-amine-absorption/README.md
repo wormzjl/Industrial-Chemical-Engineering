@@ -65,14 +65,19 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   and caps the molality its interaction sum reads (extrapolation rule of D1).
 - 2026-12-25: C2 (`7ef675f5d`): `V3Chemistry` on the request and `V3AmineProperties`: apparent components on the axis, the
   law's gas fugacities, the package's enthalpy on the true composition; the liquid's density a method of the property
-  model. Numbers by a probe, no test run yet: the gas fugacities within 2.4e-13 of the law; the heat of absorption at
+  model. Numbers by a probe: the gas fugacities within 2.4e-13 of the law; the heat of absorption at
   80 °C and loading 0.3 is 90.6 (MEA), 39.3 (DEA) and 44.3 (MDEA, 45 wt%) kJ/mol of CO2.
 - 2026-12-25: C4: the regenerator's own seed (`V3AqueousInitializer`) and route (`V3AqueousRoute`), total reflux, no
   crude rung. MEA 30 wt% at loading 0.45 on 16 trays: lean loadings 0.239, 0.173 and 0.105 at 6, 7.5 and 9 MW (plan:
   0.25, 0.20 and 0.15, up to 0.03 leaner). The sweep of 144 columns solves from the seed alone with MEA, DEA and MDEA,
-  by a probe; the tests wait for the Gradle lane. Outside the sweep: a duty below the heat that brings the feed to its
+  the MEA one as a test left out of the lane. Outside the sweep: a duty below the heat that brings the feed to its
   boiling point has no two-phase solution and fails as `NONCONVERGENCE`; a feed above its bubble point fails in 12 of
   72 random columns.
+- 2026-12-25: A, C2 and C4 in the lane (`8402e4ce8`): the picks since `f5eeea0c2` pass, 4,037 tests at first and the 13 of
+  the amine classes after their catalog joined the column lane's class path; the sweep 144 of 144. A column reads the
+  cubic's enthalpy of water, the network adds its steam-table correction (69 to 82 J/mol, 40 to 120 °C): for C6.
+  `V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyState…` (left out of the lane) fails, and with the same state
+  and check on `91670ae4a`, before C1.
 
 ## Open items
 
