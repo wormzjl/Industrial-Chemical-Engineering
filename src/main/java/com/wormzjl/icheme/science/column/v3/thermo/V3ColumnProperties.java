@@ -14,12 +14,12 @@ import java.util.List;
 public interface V3ColumnProperties extends V3ThermoModel {
     /**
      * The property model {@code input} asks for, on the current catalog: the one place a column calculation takes its model
-     * from. Today it is the PR78 model of the input's package for every input.
+     * from. The amine model for an input with chemistry, else the PR78 model of the input's package.
      *
      * @throws IllegalArgumentException when the package is unknown or the column cannot run it
      */
     static V3ColumnProperties of(V3ColumnInput input) {
-        return V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
+        return input.chemistry() == null ? V3PengRobinsonThermo.fromRegisteredPackage(input.packageId()) : V3AmineProperties.of(input);
     }
 
     /** The identity of the model and its data: seeds, digests, the feed flash and published results are keyed on it. */
@@ -30,6 +30,14 @@ public interface V3ColumnProperties extends V3ThermoModel {
 
     /** Whether a state is outside the model's data range; a status only, evaluations continue within the numerical box. */
     boolean outsideDataRange(double temperatureKelvin, double pressurePascal);
+
+    /**
+     * What the audit tells of the model's reading of one liquid (its flows on the public axis), such as a law read outside its
+     * data; null where there is nothing to tell. A notice only: it never refuses a state.
+     */
+    default String liquidNotice(double temperatureKelvin, double[] publicLiquidFlows, V3ThermoWorkspace workspace) {
+        return null;
+    }
 
     /** The inclusive lower absolute-pressure bound of the model. */
     double minimumPressurePascal();
@@ -47,12 +55,10 @@ public interface V3ColumnProperties extends V3ThermoModel {
     /** Molecular weight of a component of the public axis: the streams' mass flows and the tray hydraulics. */
     double componentMolecularWeightKgPerMol(int publicComponent);
 
-    /** Critical temperature of a component of the public axis: the tray hydraulics' liquid density alone. */
-    double componentCriticalTemperatureKelvin(int publicComponent);
-
-    /** Acentric factor of a component of the public axis: the tray hydraulics' liquid density alone. */
-    double componentAcentricFactor(int publicComponent);
-
-    /** Standard liquid density of a component of the public axis: the tray hydraulics' liquid density alone. */
-    double componentStandardLiquidDensityKgPerCubicMetre(int publicComponent);
+    /**
+     * Density of a liquid with these flows of the public axis, for the tray hydraulics; the flows need not be normalised.
+     *
+     * @throws IllegalArgumentException when the flows hold no liquid
+     */
+    double liquidDensityKgPerCubicMetre(double temperatureKelvin, double[] publicLiquidFlows, V3ThermoWorkspace workspace);
 }

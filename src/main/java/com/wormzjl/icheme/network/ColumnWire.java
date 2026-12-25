@@ -106,6 +106,7 @@ public final class ColumnWire {
 
     /** A saved design: the trays, the diameter and the components. */
     static void writeInput(RegistryFriendlyByteBuf buffer, V3ColumnInput input) {
+        if (input.chemistry() != null) throw new EncoderException("The column's wire form has no chemistry");
         buffer.writeVarInt(input.schemaVersion());
         buffer.writeUtf(input.packageId(), MAX_IDENTIFIER_LENGTH);
         buffer.writeUtf(input.assayId(), MAX_IDENTIFIER_LENGTH);

@@ -279,6 +279,10 @@ public final class V3ColumnCalculator {
             V3SolveStrategy strategy, V3NeuralSeed warmStart, boolean rises) {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(control, "control");
+        // The truncated flash is the PR78 model's alone.
+        if (input.chemistry() != null && policy.requestedCutoff() > 0.0) {
+            return terminalFailure(V3SolverFailureCode.INVALID_INPUT, "V3 chemistry takes no stage-trace cutoff", "input", List.of());
+        }
         V3Admission.RequestAdmission admission = V3Admission.requestOnlyAdmission(input, liquidSupplyScreenRatio, policy.model());
         if (admission.typed()) return admission.failure();
         CondenserAttempts condenserAttempts = new CondenserAttempts();
@@ -624,7 +628,7 @@ public final class V3ColumnCalculator {
     private static boolean warmCompatible(V3ColumnInput target, V3ColumnInput source, V3SolveStrategy strategy) {
         if (!target.packageId().equals(source.packageId()) || !target.componentBasis().equals(source.componentBasis())
                 || target.stageCount() != source.stageCount() || target.feedStageNumber() != source.feedStageNumber()
-                || !sameFeatureShape(target, source)) {
+                || !java.util.Objects.equals(target.chemistry(), source.chemistry()) || !sameFeatureShape(target, source)) {
             return false;
         }
         double limit = strategy == V3SolveStrategy.AGGRESSIVE ? 0.50 : 0.15;

@@ -219,7 +219,7 @@ final class V3ContinuationLadder {
                 low.feedComponentMolarFlowsMolPerSecond(), low.feedTemperatureKelvin(), low.stageCount(),
                 low.feedStageNumber(), low.topPressurePascal(), low.stagePressureDropPascal(), low.specifications(),
                 low.sideDraws(), low.steamFeeds(), low.pumparounds(), V3ColumnInput.PRESCRIBED_DROP_DIAMETER,
-                low.refluxFreeWaterMolPerSecond());
+                low.refluxFreeWaterMolPerSecond(), low.chemistry());
     }
 
     /**
@@ -446,7 +446,7 @@ final class V3ContinuationLadder {
         return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(),
                 input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), stageCount, feedStage,
                 input.topPressurePascal(), input.stagePressureDropPascal(), input.specifications(), List.of(),
-                List.of(), List.of(), input.columnDiameterMetres());
+                List.of(), List.of(), input.columnDiameterMetres(), 0.0, input.chemistry());
     }
 
     static V3ColumnInput withoutSideDraws(V3ColumnInput input) {
@@ -455,7 +455,7 @@ final class V3ContinuationLadder {
                 input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(),
                 input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
                 input.specifications(), List.of(), input.steamFeeds(), input.pumparounds(),
-                input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond());
+                input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond(), input.chemistry());
     }
 
     /** Stage heat is never present in a cold seed; it is introduced only by continuation from an accepted state. */
@@ -465,7 +465,7 @@ final class V3ContinuationLadder {
                 input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(),
                 input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
                 input.specifications(), input.sideDraws(), input.steamFeeds(), List.of(),
-                input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond());
+                input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond(), input.chemistry());
     }
 
     /** Supplies a dry boilup surrogate only for continuation seeds; publication always returns to authored duty. */
@@ -476,7 +476,7 @@ final class V3ContinuationLadder {
                 input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
                 withReboilerDuty(input, reboilerDutyWatts(input)
                         + surrogateSteamDutyWatts(input)), input.sideDraws(), List.of(), input.pumparounds(),
-                input.columnDiameterMetres());
+                input.columnDiameterMetres(), 0.0, input.chemistry());
     }
 
     static double surrogateSteamDutyWatts(V3ColumnInput input) {
@@ -516,7 +516,7 @@ final class V3ContinuationLadder {
                 input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(),
                 input.feedStageNumber(), topPressurePascal, input.stagePressureDropPascal(), input.specifications(),
                 input.sideDraws(), input.steamFeeds(), input.pumparounds(), input.columnDiameterMetres(),
-                input.refluxFreeWaterMolPerSecond());
+                input.refluxFreeWaterMolPerSecond(), input.chemistry());
     }
 
     private static List<Double> continuationPressureSteps(

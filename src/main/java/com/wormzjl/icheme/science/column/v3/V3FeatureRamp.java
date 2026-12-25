@@ -235,7 +235,7 @@ final class V3FeatureRamp {
                     // The water the drum returns ramps with the steam it is part of.
                     steam.isEmpty() || !input.returnsRefluxFreeWater() ? 0.0
                             : rampStep.steamFraction() == 1.0 ? input.refluxFreeWaterMolPerSecond()
-                            : rampStep.steamFraction() * input.refluxFreeWaterMolPerSecond());
+                            : rampStep.steamFraction() * input.refluxFreeWaterMolPerSecond(), input.chemistry());
             V3CondenserPhaseBranch branch = previous.prepared().problem().topology().condenserPhaseBranch();
             V3ColumnProblem problem = V3ColumnProblemResolver.resolve(rampInput, branch);
             rampAttempts.recordAttempt(branch);

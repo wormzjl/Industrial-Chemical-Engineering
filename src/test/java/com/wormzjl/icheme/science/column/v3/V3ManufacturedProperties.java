@@ -23,9 +23,9 @@ interface V3ManufacturedProperties extends V3ColumnProperties {
     }
 
     @Override default double componentMolecularWeightKgPerMol(int publicComponent) { throw noComponentData(); }
-    @Override default double componentCriticalTemperatureKelvin(int publicComponent) { throw noComponentData(); }
-    @Override default double componentAcentricFactor(int publicComponent) { throw noComponentData(); }
-    @Override default double componentStandardLiquidDensityKgPerCubicMetre(int publicComponent) { throw noComponentData(); }
+    @Override default double liquidDensityKgPerCubicMetre(double temperatureKelvin, double[] publicLiquidFlows, V3ThermoWorkspace workspace) {
+        throw noComponentData();
+    }
 
     private static UnsupportedOperationException noComponentData() {
         return new UnsupportedOperationException("a manufactured model has no component data and no truncated flash");

@@ -22,6 +22,9 @@ import java.util.Objects;
  * default of every shorter constructor, is the column as it was: the drum decants every mole that is not vapour slip.
  * A positive value needs steam and a drum that decants (the {@code FREE_WATER} regime). It is an input of the solve
  * only: no wire or saved format carries it.</p>
+ *
+ * <p>{@code chemistry} asks for the liquid chemistry of an amine ({@link V3Chemistry}); null, the default of every shorter
+ * constructor, is a column on its package's own model. No wire or saved format carries it.</p>
  */
 public record V3ColumnInput(
         int schemaVersion,
@@ -39,7 +42,8 @@ public record V3ColumnInput(
         List<V3SteamFeedSpec> steamFeeds,
         List<V3PumparoundSpec> pumparounds,
         double columnDiameterMetres,
-        double refluxFreeWaterMolPerSecond) {
+        double refluxFreeWaterMolPerSecond,
+        V3Chemistry chemistry) {
     public static final int SCHEMA_VERSION = 1;
     /** Internal interior-tray count. Public total tray count is stageCount + 2. */
     public static final int MIN_STAGE_COUNT = 0;
@@ -74,6 +78,19 @@ public record V3ColumnInput(
         this(schemaVersion, packageId, assayId, componentBasis, feedComponentMolarFlowsMolPerSecond,
                 feedTemperatureKelvin, stageCount, feedStageNumber, topPressurePascal, stagePressureDropPascal,
                 specifications, sideDraws, steamFeeds, pumparounds, columnDiameterMetres, 0.0);
+    }
+
+    /** Every input but the chemistry, which is none. */
+    public V3ColumnInput(
+            int schemaVersion, String packageId, String assayId, V3ComponentBasis componentBasis,
+            double[] feedComponentMolarFlowsMolPerSecond, double feedTemperatureKelvin, int stageCount,
+            int feedStageNumber, double topPressurePascal, double stagePressureDropPascal,
+            List<V3ColumnSpecification> specifications, List<V3SideDrawSpec> sideDraws,
+            List<V3SteamFeedSpec> steamFeeds, List<V3PumparoundSpec> pumparounds, double columnDiameterMetres,
+            double refluxFreeWaterMolPerSecond) {
+        this(schemaVersion, packageId, assayId, componentBasis, feedComponentMolarFlowsMolPerSecond,
+                feedTemperatureKelvin, stageCount, feedStageNumber, topPressurePascal, stagePressureDropPascal,
+                specifications, sideDraws, steamFeeds, pumparounds, columnDiameterMetres, refluxFreeWaterMolPerSecond, null);
     }
 
     public V3ColumnInput {
@@ -117,7 +134,16 @@ public record V3ColumnInput(
                 : new V3ColumnInput(schemaVersion, packageId, assayId, componentBasis,
                         feedComponentMolarFlowsMolPerSecond, feedTemperatureKelvin, stageCount, feedStageNumber,
                         topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
-                        pumparounds, columnDiameterMetres, molPerSecond);
+                        pumparounds, columnDiameterMetres, molPerSecond, chemistry);
+    }
+
+    /** The same request on {@code chemistry}; null for its package's own model. */
+    public V3ColumnInput withChemistry(V3Chemistry chemistry) {
+        return Objects.equals(chemistry, this.chemistry) ? this
+                : new V3ColumnInput(schemaVersion, packageId, assayId, componentBasis,
+                        feedComponentMolarFlowsMolPerSecond, feedTemperatureKelvin, stageCount, feedStageNumber,
+                        topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
+                        pumparounds, columnDiameterMetres, refluxFreeWaterMolPerSecond, chemistry);
     }
 
     @Override
@@ -136,7 +162,7 @@ public record V3ColumnInput(
                 : new V3ColumnInput(schemaVersion, packageId, assayId, componentBasis,
                         feedComponentMolarFlowsMolPerSecond, feedTemperatureKelvin, stageCount, feedStageNumber,
                         topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
-                        pumparounds, diameterMetres, refluxFreeWaterMolPerSecond);
+                        pumparounds, diameterMetres, refluxFreeWaterMolPerSecond, chemistry);
     }
 
     @Override
@@ -157,7 +183,8 @@ public record V3ColumnInput(
                 && specifications.equals(input.specifications)
                 && sideDraws.equals(input.sideDraws)
                 && steamFeeds.equals(input.steamFeeds)
-                && pumparounds.equals(input.pumparounds);
+                && pumparounds.equals(input.pumparounds)
+                && Objects.equals(chemistry, input.chemistry);
     }
 
     @Override
@@ -166,8 +193,9 @@ public record V3ColumnInput(
                 feedStageNumber, topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
                 pumparounds, columnDiameterMetres);
         result = 31 * result + Arrays.hashCode(feedComponentMolarFlowsMolPerSecond);
-        // Zero adds nothing, so every input without returned water keeps the hash it had.
-        return refluxFreeWaterMolPerSecond == 0.0 ? result : 31 * result + Double.hashCode(refluxFreeWaterMolPerSecond);
+        // Zero and null add nothing, so every input without returned water or chemistry keeps the hash it had.
+        if (refluxFreeWaterMolPerSecond != 0.0) result = 31 * result + Double.hashCode(refluxFreeWaterMolPerSecond);
+        return chemistry == null ? result : 31 * result + chemistry.hashCode();
     }
 
     @Override
@@ -176,7 +204,8 @@ public record V3ColumnInput(
                 + componentBasis.componentCount() + ", stageCount=" + stageCount + ", feedStageNumber="
                 + feedStageNumber + ", sideDraws=" + sideDraws + ", steamFeeds=" + steamFeeds
                 + ", pumparounds=" + pumparounds
-                + (refluxFreeWaterMolPerSecond == 0.0 ? "" : ", refluxFreeWater=" + refluxFreeWaterMolPerSecond) + "]";
+                + (refluxFreeWaterMolPerSecond == 0.0 ? "" : ", refluxFreeWater=" + refluxFreeWaterMolPerSecond)
+                + (chemistry == null ? "" : ", chemistry=" + chemistry) + "]";
     }
 
     private static double[] copyAndValidateFeed(double[] feed, int componentCount) {

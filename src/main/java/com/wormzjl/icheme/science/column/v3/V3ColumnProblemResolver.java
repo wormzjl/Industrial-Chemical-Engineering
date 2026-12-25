@@ -168,6 +168,7 @@ public final class V3ColumnProblemResolver {
         if (!Double.isFinite(bottomPressure) || bottomPressure <= 0.0) {
             throw new IllegalArgumentException("V3 generated pressure profile is not finite and positive");
         }
+        if (input.chemistry() != null) input.chemistry().requireAxis(input.componentBasis());
         if (!input.steamFeeds().isEmpty() && waterOnAxis(input)) throw new IllegalArgumentException(STEAM_WITH_WATER_ON_AXIS);
         double totalSteam = 0.0;
         for (V3SteamFeedSpec feed : input.steamFeeds()) {

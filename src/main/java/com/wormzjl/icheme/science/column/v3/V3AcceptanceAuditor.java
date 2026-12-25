@@ -120,6 +120,7 @@ final class V3AcceptanceAuditor {
                 break;
             }
         }
+        advisoryEvidence = withLiquidNotice(advisoryEvidence, state, workspace);
         if (problem.hasSteamFeeds()) advisoryEvidence = withSteamContinuationAdvisory(advisoryEvidence, state);
         if (problem.hasPumparounds()) advisoryEvidence = withCooledTrayAdvisory(advisoryEvidence, state);
         advisoryEvidence = withWetTrayAdvisory(advisoryEvidence, state);
@@ -361,6 +362,24 @@ final class V3AcceptanceAuditor {
      * enthalpy is continued at its end heat capacity above the data's top temperature and below the triple point, its
      * saturation pressure is Wagner-Pruss continued below the triple point. A notice, never a hold (AGENTS.md, thermo validity).
      */
+    /** The property model's notice of the first tray whose liquid it has one for ({@link V3ColumnProperties#liquidNotice}). */
+    private List<String> withLiquidNotice(List<String> advisoryEvidence, V3DryMeshState state, V3ThermoWorkspace workspace) {
+        if (advisoryEvidence.size() >= 16) return advisoryEvidence;
+        double[] liquid = new double[problem.input().componentBasis().componentCount()];
+        for (int node = 0; node < state.nodeCount(); node++) {
+            double total = 0.0;
+            for (int component = 0; component < state.componentCount(); component++) {
+                total += liquid[problem.activeComponentBasis().publicIndex(component)] = state.liquidFlow(node, component);
+            }
+            String notice = total > 0.0 ? thermo.liquidNotice(state.temperatureKelvin(node), liquid, workspace) : null;
+            if (notice == null) continue;
+            List<String> evidence = new ArrayList<>(advisoryEvidence);
+            evidence.add("Warning: tray " + (node + 1) + " " + notice);
+            return List.copyOf(evidence);
+        }
+        return advisoryEvidence;
+    }
+
     private List<String> withSteamContinuationAdvisory(List<String> advisoryEvidence, V3DryMeshState state) {
         if (advisoryEvidence.size() >= 16) return advisoryEvidence;
         var water = com.wormzjl.icheme.science.material.MaterialRuntime.water();
@@ -627,8 +646,7 @@ final class V3AcceptanceAuditor {
                     reading + "; no entrainment limit without a column diameter");
         }
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(problem.input().columnDiameterMetres());
-        V3TrayHydraulics.Tray trayOne = V3TrayHydraulics.traffic(problem, state, V3TrayHydraulics.ComponentConstants.of(
-                thermo, problem.input().componentBasis().componentCount()))[1];
+        V3TrayHydraulics.Tray trayOne = V3TrayHydraulics.traffic(problem, state, thermo)[1];
         double pressure = problem.nodePressurePascal(1);
         double flood = hydraulics.terms(trayOne, pressure).floodFraction();
         double limit = hydraulics.entrainmentLimitMolPerSecond(trayOne, pressure);

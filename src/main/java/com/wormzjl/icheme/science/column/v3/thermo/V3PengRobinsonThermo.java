@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.column.v3.thermo;
 
+import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import com.wormzjl.icheme.science.thermo.TangentPlaneStability;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
@@ -9,6 +10,8 @@ import java.util.Objects;
 
 /** Immutable V3 hydrocarbon PR78 façade backed by a solve-local one-way property-session adapter. */
 public final class V3PengRobinsonThermo implements V3ColumnProperties, V3ThermoDerivatives {
+    /** Datum of the registered standard liquid densities (60 F), used by the Rackett temperature scaling. */
+    private static final double STANDARD_DENSITY_TEMPERATURE_KELVIN = 288.706;
     private static final Runnable NO_CHECKPOINT = () -> { };
     private final V3PengRobinsonSession session;
 
@@ -19,6 +22,11 @@ public final class V3PengRobinsonThermo implements V3ColumnProperties, V3ThermoD
     /** Resolves one registered hydrocarbon package while preserving its declared public component order. */
     public static V3PengRobinsonThermo fromRegisteredPackage(String packageId) {
         return new V3PengRobinsonThermo(V3PengRobinsonSession.registeredPackage(packageId));
+    }
+
+    /** The model of package {@code packageId} on {@code catalog}, a view that need not be the current one. */
+    static V3PengRobinsonThermo onCatalog(com.wormzjl.icheme.science.material.MaterialCatalog catalog, String packageId) {
+        return new V3PengRobinsonThermo(V3PengRobinsonSession.onCatalog(catalog, packageId));
     }
 
     public String packageId() {
@@ -75,13 +83,36 @@ public final class V3PengRobinsonThermo implements V3ColumnProperties, V3ThermoD
     }
 
     /**
-     * Registered public-axis pure-component constants used by the tray hydraulics.
-     *
-     * <p>They feed Kay's-rule pseudocritical properties and the Rackett scaling of the standard liquid density
-     * in {@link com.wormzjl.icheme.science.column.v3.V3TrayHydraulics}, which is the only consumer: no
-     * equilibrium, enthalpy or flash path reads a constant through these.</p>
+     * {@link #rackettDensityKgPerCubicMetre} of the registered standard densities (their volumes add) on Kay's-rule
+     * pseudocritical properties. Only the tray hydraulics read it: no equilibrium, enthalpy or flash path does.
      */
     @Override
+    public double liquidDensityKgPerCubicMetre(double temperatureKelvin, double[] publicLiquidFlows, V3ThermoWorkspace workspace) {
+        requireWorkspace(workspace);
+        double moles = 0.0, mass = 0.0, volume = 0.0, criticalTemperature = 0.0, acentricFactor = 0.0;
+        for (int component = 0; component < publicLiquidFlows.length; component++) {
+            double liquid = publicLiquidFlows[component];
+            double molecularWeight = componentMolecularWeightKgPerMol(component);
+            moles += liquid;
+            mass += liquid * molecularWeight;
+            volume += liquid * molecularWeight / componentStandardLiquidDensityKgPerCubicMetre(component);
+            criticalTemperature += liquid * componentCriticalTemperatureKelvin(component);
+            acentricFactor += liquid * componentAcentricFactor(component);
+        }
+        if (!(volume > 0.0)) throw new IllegalArgumentException("V3 liquid density needs a liquid");
+        return rackettDensityKgPerCubicMetre(mass / volume, criticalTemperature / moles, acentricFactor / moles, temperatureKelvin);
+    }
+
+    /** Rackett temperature scaling of a standard liquid density. */
+    public static double rackettDensityKgPerCubicMetre(double standardDensityKgPerCubicMetre, double criticalTemperatureKelvin,
+            double acentricFactor, double temperatureKelvin) {
+        double rackettCompressibility = 0.29056 - 0.08775 * acentricFactor;
+        double standardReduced = Math.min(0.98, STANDARD_DENSITY_TEMPERATURE_KELVIN / criticalTemperatureKelvin);
+        double reduced = Math.min(0.98, temperatureKelvin / criticalTemperatureKelvin);
+        return standardDensityKgPerCubicMetre * DeterministicMath.pow(rackettCompressibility,
+                DeterministicMath.pow(1.0 - standardReduced, 2.0 / 7.0) - DeterministicMath.pow(1.0 - reduced, 2.0 / 7.0));
+    }
+
     public double componentCriticalTemperatureKelvin(int publicComponent) {
         return session.componentCriticalTemperatureKelvin(publicComponent);
     }
@@ -101,12 +132,10 @@ public final class V3PengRobinsonThermo implements V3ColumnProperties, V3ThermoD
         return session.idealGasMolarEnthalpy(temperatureKelvin, normalizedComposition);
     }
 
-    @Override
     public double componentAcentricFactor(int publicComponent) {
         return session.componentAcentricFactor(publicComponent);
     }
 
-    @Override
     public double componentStandardLiquidDensityKgPerCubicMetre(int publicComponent) {
         return session.componentStandardLiquidDensityKgPerCubicMetre(publicComponent);
     }

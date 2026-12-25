@@ -98,11 +98,9 @@ final class V3HydraulicPublish {
         if (!input.usesTrayHydraulics()) return nominal;
         try {
             V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(input.columnDiameterMetres());
-            V3TrayHydraulics.ComponentConstants constants = V3TrayHydraulics.ComponentConstants.of(
-                    thermo, input.componentBasis().componentCount());
             V3ColumnProblem solved = pass.prepared().problem();
             V3ColumnTopology topology = solved.topology();
-            V3TrayHydraulics.Tray[] traffic = V3TrayHydraulics.traffic(solved, pass.attempt().state(), constants);
+            V3TrayHydraulics.Tray[] traffic = V3TrayHydraulics.traffic(solved, pass.attempt().state(), thermo);
             double[] marched = hydraulics.march(solved, traffic);
             if (!V3TrayHydraulics.isAdmissible(topology, marched, thermo)) {
                 return advisory(nominal, "the flow-dependent tray pressure profile left the property package's "
@@ -126,7 +124,7 @@ final class V3HydraulicPublish {
                 if (half != null) {
                     V3ColumnProblem halfProblem = half.prepared().problem();
                     double[] fromHalf = hydraulics.march(halfProblem,
-                            V3TrayHydraulics.traffic(halfProblem, half.attempt().state(), constants));
+                            V3TrayHydraulics.traffic(halfProblem, half.attempt().state(), thermo));
                     if (V3TrayHydraulics.isAdmissible(topology, fromHalf, thermo)) {
                         corrected = hydraulicCorrection(input, half, thermo, policy, control, fromHalf, polls);
                     }
@@ -141,7 +139,7 @@ final class V3HydraulicPublish {
             }
             V3ColumnProblem correctedProblem = corrected.prepared().problem();
             V3TrayHydraulics.Tray[] correctedTraffic =
-                    V3TrayHydraulics.traffic(correctedProblem, corrected.attempt().state(), constants);
+                    V3TrayHydraulics.traffic(correctedProblem, corrected.attempt().state(), thermo);
             double residual = V3TrayHydraulics.totalDropMismatch(topology, correctedProblem.nodePressuresPascal(),
                     hydraulics.march(correctedProblem, correctedTraffic));
             // The published path and events describe the state that is published: the correction's own solve,

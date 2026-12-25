@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoDerivatives;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
 import java.util.List;
@@ -54,6 +55,42 @@ class V3ColumnPropertiesTest {
             @Override public String datasetRevision() { return "another-model"; }
         });
         assertEquals("another-model", renamed.success().result().datasetRevision());
+    }
+
+    /**
+     * The PR78 liquid density is the tray hydraulics' own of before the interface had one, bit for bit: standard volumes
+     * and critical properties summed over the public axis, and the Rackett scaling from 60 F.
+     */
+    @Test
+    void theLiquidDensityOfTheCrudeTraysIsTheHydraulicsFormerValueBitForBit() {
+        for (var input : List.of(V3TestInputs.mediumCrudeInput(), V3TestInputs.mediumCrudeDry())) {
+            in(MaterialRuntime.current(), input, () -> {
+                var model = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
+                double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+                double[] flows = new double[feed.length];
+                for (int tray = 1; tray <= input.stageCount(); tray++) {
+                    double kelvin = 380.0 + 260.0 * tray / input.stageCount();
+                    double moles = 0, mass = 0, volume = 0, critical = 0, acentric = 0;
+                    for (int c = 0; c < feed.length; c++) {
+                        flows[c] = feed[c] / (1.0 + c * (double) tray / feed.length);
+                        double weight = model.componentMolecularWeightKgPerMol(c);
+                        moles += flows[c];
+                        mass += flows[c] * weight;
+                        volume += flows[c] * weight / model.componentStandardLiquidDensityKgPerCubicMetre(c);
+                        critical += flows[c] * model.componentCriticalTemperatureKelvin(c);
+                        acentric += flows[c] * model.componentAcentricFactor(c);
+                    }
+                    critical /= moles;
+                    acentric /= moles;
+                    double former = mass / volume * DeterministicMath.pow(0.29056 - 0.08775 * acentric,
+                            DeterministicMath.pow(1.0 - Math.min(0.98, 288.706 / critical), 2.0 / 7.0)
+                                    - DeterministicMath.pow(1.0 - Math.min(0.98, kelvin / critical), 2.0 / 7.0));
+                    assertEquals(Double.doubleToRawLongBits(former),
+                            Double.doubleToRawLongBits(model.liquidDensityKgPerCubicMetre(kelvin, flows, model.newWorkspace())));
+                }
+                return null;
+            });
+        }
     }
 
     @Test
@@ -159,7 +196,7 @@ class V3ColumnPropertiesTest {
     }
 
     /** Forwards every call, its fugacities counted; it has no derivatives, whatever the inner model has. */
-    private static class Forwarding implements V3ColumnProperties {
+    static class Forwarding implements V3ColumnProperties {
         final V3ColumnProperties inner;
         private final AtomicInteger evaluations;
 
@@ -186,9 +223,7 @@ class V3ColumnPropertiesTest {
         @Override public double minimumPressurePascal() { return inner.minimumPressurePascal(); }
         @Override public double maximumPressurePascal() { return inner.maximumPressurePascal(); }
         @Override public double componentMolecularWeightKgPerMol(int c) { return inner.componentMolecularWeightKgPerMol(c); }
-        @Override public double componentCriticalTemperatureKelvin(int c) { return inner.componentCriticalTemperatureKelvin(c); }
-        @Override public double componentAcentricFactor(int c) { return inner.componentAcentricFactor(c); }
-        @Override public double componentStandardLiquidDensityKgPerCubicMetre(int c) { return inner.componentStandardLiquidDensityKgPerCubicMetre(c); }
+        @Override public double liquidDensityKgPerCubicMetre(double t, double[] flows, V3ThermoWorkspace w) { return inner.liquidDensityKgPerCubicMetre(t, flows, w); }
     }
 
     /** {@link Forwarding} with the inner model's derivatives, counted. */

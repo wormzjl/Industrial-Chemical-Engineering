@@ -94,6 +94,12 @@ public record V3InputDigest(String hexadecimalSha256) {
                 put(digest, "pumparound-split", pumparound.split().name());
             }
         }
+        // Only a column with chemistry adds it, so every other digest keeps its bytes.
+        if (input.chemistry() != null) {
+            put(digest, "chemistry-revision", V3Chemistry.REVISION);
+            put(digest, "chemistry-amine", input.chemistry().amineId());
+            put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().strongAnionPerAmine()));
+        }
         put(digest, "top-pressure-bits", canonicalBits(input.topPressurePascal()));
         put(digest, "stage-drop-bits", canonicalBits(input.stagePressureDropPascal()));
         // Placement and the positive guard are intentional: a prescribed-drop request keeps its historical byte
