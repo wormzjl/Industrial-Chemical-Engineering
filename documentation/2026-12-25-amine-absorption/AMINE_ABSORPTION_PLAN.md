@@ -289,6 +289,11 @@ appended sections on schema 37 where no field changes meaning; the refinery pack
 reservation rows on `main` are not made yet (the owner's word); the pressure swing batch, whose plan also named 59, is
 told to take the next numbers.
 
+Owner, 2026-12-25: the numbers are not reserved yet. No code is committed on them. What waits: the column state's
+saved step (C6a step a4), the player's side of the column (C6b), the saved service field and with it the absorber and
+the sour water stripper as plant equipment. What goes on without them: the laws, the column models in test scope,
+the vessel exchange, loss and corrosion, foaming in the column's hydraulics.
+
 Decisions on C6 (2026-12-25, from the survey's questions): a column's service is a fact the player sets (hydrocarbon,
 amine solvent; sour water later), and which amine it is comes from the feed; a feed that does not fit is refused with
 its reason; no blended solvents in a column (a second amine above 1e-3 of the first is refused). In amine service a
