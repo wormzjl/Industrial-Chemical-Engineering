@@ -243,6 +243,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - Choices of F1a: a crude cut is known by having no group counts, and mercaptans do not count as oil; the condensing gas is split without its water
   and amine at the pressure the rest has; the entrainment fit's lower half is held under its upper half's start (they miss each other by 6 to 23 % at 60 % of
   flood and flow parameters from 0.05); the rate law reads the clean tray's clear liquid, so foam raises no efficiency; the carried share is of the top tray's whole liquid.
+- 2026-12-25: the owner's word: the batch as it stands goes into `main` once the plant review's fixes and F1a are merged
+  here; merge preparation may start (main is at 0.44.13, a trial merge conflicts in `documentation/INDEX.md` only). The
+  vessel review's fixes (`40e364cd2`) and F1a with plant review F6 (`3c14ef0be`) are merged; F1a's code review runs.
 
 ## Open items
 
