@@ -1,6 +1,6 @@
 # Amine absorption plan
 
-Batch `2026-12-25-amine-absorption`. Revision 1, 2026-12-25. Sections marked **open** wait for a check that is running;
+Batch `2026-12-25-amine-absorption`. Revision 2, 2026-12-25 (the checks M2, M3, M4 and M6 are in). Sections marked **open** wait for a check that is running;
 no package that rests on one starts before it is closed.
 
 ## 1. What is built
@@ -31,20 +31,44 @@ balances in closed form, the activity coefficients by repeated passes. It lives 
 - Table I of the paper is on a kmol basis. Its amine rows are the acid constants of the protonated amines
   (pKa at 25 °C: MEA 9.50, DEA 8.88, MDEA 8.52). Against Edwards 1978 at 25 and 100 °C the carbonic, bicarbonate and
   sulfide constants and the two Henry constants stand at ratios of 0.73 to 1.06.
-- The law's own heats of absorption (from d ln p / d(1/T) at 30 wt% MEA, 40 °C): CO2 −84 to −87 kJ/mol up to a loading
-  of 0.4, H2S −47 to −49. MDEA 50 wt%: CO2 −46, H2S −31 to −33 at 40 °C; its amine constant has no 1/T term and is
-  stated for 25 to 60 °C, so its heats at 120 °C (−72 to −76) are an extrapolation.
-- **Open (M2):** the law against measured loadings. The 50 wt% MDEA curve flattens between loadings of 0.2 and 0.8
-  (13 to 47 kPa of CO2 at 40 °C), which the 23 wt% curve does not; the paper dropped a quarter of the 4.28 M points
-  it had. If the measured points confirm a misfit, the parameters of MDEA are refitted here on the open data with the
-  paper's objective, and the refit is stated with its points.
 - The paper prints no ion size for a protonated amine; the script takes the carbamate's (4.5 Å MEA, 6.0 Å DEA and MDEA).
+  With 3 Å or 9 Å in its place a pair's mean below moves by at most 0.2.
+- **Checked against measured loadings (M2).** 232 points from open sources (`MEASURED_LOADINGS_DATA.md`, as
+  `tools/amine-absorption/measured-loadings.csv`); 26 are weak by their own source's account and stay out.
+
+  | Pair | Points | Measured over law, mean | Scatter | Where it stands |
+  |---|---|---|---|---|
+  | MEA, CO2 | 42 | 0.59 | 1.6 | Right under a loading of 0.2 (0.98 to 1.47). From 0.25 to 0.6 the law reads 1.3 to 1.7 times high against Dugas 2009 and Austgen 1989. Jou 1995 above 0.35 is 2 to 9 times under the law, and 1.5 to 2.7 under Dugas |
+  | MEA, H2S | 16 | 0.62 | 1.3 | Only with CO2 beside it (Muhlbauer and Monaghan 1957); no single-gas point is open |
+  | DEA, CO2 | 11 | 0.68 | 1.15 | One series, 50 °C, loadings to 0.23 |
+  | DEA, H2S | 13 | 1.06 | 1.16 | 40 and 50 °C, loadings to 0.41 |
+  | MDEA, CO2 | 40 | 0.80 | 1.4 | 23 wt%: 0.85. 50 wt%: 0.78 up to a loading of 0.04; above 0.3 the law flattens and reads 2.5 times low at 0.67 (Austgen) and 3.1 at 0.42, 25 °C (Huttenhuis) |
+  | MDEA, H2S | 35 | 1.01 | 1.4 | 23 wt%: 0.93 to 1.09. 50 wt%: 1.5 at 40 °C under a loading of 0.1, 0.79 to 1.64 up to 0.92 (Sadegh 2013) |
+  | Both gases together | 49 | 0.73 to 1.11 by pair | 1.2 to 1.5 | DEA 0.91 and 1.11, MDEA 0.73 and 0.86, MEA's CO2 0.86 |
+
+  In loading, a factor of 1.7 on CO2 over 30 wt% MEA is 0.014 at the rich end (40 °C, 0.45 to 0.5) and 0.03 at the
+  lean end (120 °C, 0.2 to 0.35).
+- **The published parameters stand** (`weiland-1993-r1`). A refit was run (`tools/amine-absorption/refit.mjs`): the
+  root mean square factor falls from 1.88 to 1.42 for MEA (three parameters, two of them moving by 60 and 95 kg/kmol),
+  from 1.43 to 1.32 for MDEA (all eight), from 1.40 to 1.38 for DEA. It is not taken: the laboratories differ from each
+  other by as much, and interaction parameters that large are what flattens the 50 wt% MDEA curve. A parameter set is
+  data with a revision, so a later set changes no code. Weak places to know: CO2 in 50 wt% MDEA above a loading of
+  0.3; anything in DEA above 50 °C (no open point).
+- Heats of absorption, the law's own slope against calorimetry, kJ per mol:
+
+  | Solution | Law, 40 / 80 / 120 °C | Measured |
+  |---|---|---|
+  | MEA 30 wt%, CO2, loadings to 0.3 | −86 to −88 / −93 to −96 / −102 to −111 | −82 at 40 °C, −85 at 75 °C (Kabadi 2007); −81 / −90 / −102 (Mathonat) |
+  | MDEA 50 wt%, CO2 | −46 / −61 / −76 | −54 at 40 °C, −55 at 75 °C (Kabadi); −49 / −55 / −58 at 30 wt% (Mathonat). The law's amine constant has no 1/T term and is stated for 25 to 60 °C: 15 to 18 high at 120 °C |
+  | DEA 30 wt%, CO2 | −67 to −73 / −65 to −68 / −60 to −62 | none read |
+  | H2S at 40 °C | MEA −47 to −49, DEA −40 to −42, MDEA −31 to −33 | none read |
 
 **D2. The bound gas in the fluid network** is a compound: one per amine and gas, one mole of amine and one of gas each,
 non-volatile, in the aqueous liquid. A tag has no mass, and at a loading of 0.5 the bound gas with its protonated amine
 is about a quarter of a 30 wt% MEA solution. Pipes, pumps, exchangers and drums carry it as any liquid compound; it does
 not flash. The compound's enthalpy stands below its amine and its gas by the heat of absorption, so the heat travels with
-the stream and no site books it separately. **Open (M1):** the kernel measurement (thread `amine-kernel`): one aqueous
+the stream and no site books it separately: MEA with CO2 −85 kJ/mol, DEA −68, MDEA −55 (the two measured ones, DEA from
+the law); with H2S −48, −42 and −35 (the law, 40 to 80 °C). **Open (M1):** the kernel measurement (thread `amine-kernel`): one aqueous
 liquid, none of it in vapour or oil, the measured densities and heat capacities. If no record passes, the fallback is
 electrolyte terms in the kernel, and that goes to the owner before any work.
 
@@ -75,14 +99,36 @@ not. It needs an absent condenser (node 0 a pass-through), the gas as a feed at 
 per-component Murphree vapour efficiency in the equilibrium row, `ln y_n − ln[(1 − E) y_{n+1} + E K_n x_n]`, which
 keeps the block band. A second solver would copy the energy rows, the damping, the certificate and the publication.
 
-**D6. The rate law of the absorber's trays** (two films, per tray and gas): H2S reacts at once, so its tray efficiency
-is the gas film's; CO2 is limited by its reaction in the liquid film, enhancement by the Hatta number with the rate
-constants of Versteeg 1996 as read (`VERSTEEG_KINETICS_DATA.md`): MEA `k2 = 4.4e8 exp(−5400/T)` m³/(mol s) (5.99 at
-25 °C); MDEA `1.62e5 exp(−5134/T)` (Tomcej and Otto, 5.4e-3 at 25 °C; the paper's own equation 42 is 2.3 times its
-tables); DEA by the zwitterion set at 25 °C (apparent 1.0 at 2 kmol/m³), its temperature law a choice to state.
-MEA takes CO2 about a thousand times faster than MDEA; that is the selectivity a player chooses an amine for.
-**Open (M3):** the trays' transfer units (source and numbers), and the efficiencies they give at the test world's
-three absorbers.
+**D6. The rate law of the absorber's trays** gives each tray a Murphree vapour efficiency for H2S and one for CO2; every
+other component is at equilibrium. Forms and sources as read: `TRAY_MASS_TRANSFER_DATA.md`. SI units.
+
+| Step | Form | Source |
+|---|---|---|
+| Clear liquid height `hL`, liquid time `tL = hL Ab / QL` | the column's own tray hydraulics | Bennett 1983, in the mod |
+| Gas transfer units | `NG = (0.776 + 4.57 hw − 0.238 Fs + 104.8 QL/Wl) / sqrt(Sc)`, `Fs = us sqrt(ρG)` | AIChE 1958, from the ChemSep documentation |
+| Liquid transfer units | `NL = 19700 sqrt(DL) (0.4 Fs + 0.17) tL` | the same; a second reprint agrees |
+| Interface area per bubbling area | `A' = 40 φ^−0.3 X^0.37` (spray), `43 φ^−0.3 X^0.53` (froth, where `FP > 3 Wl hL / Ab`), `X = us² ρG hL FP / σ` | Zuiderweg 1982, from a reprint |
+| Film coefficient, for the Hatta number only | `kL = NL hL / (tL A')` | derived |
+| Hatta number, CO2 | `Ha = sqrt(k2 [free amine] D) / kL` | `k2`: Versteeg 1996 |
+| Enhancement | `(E − 1)^−1.35 = (E∞ − 1)^−1.35 + (Ha / tanh Ha − 1)^−1.35`, `E∞ = 1 + D_amine [free amine] / (ν D [gas at the interface])`; H2S reacts at once: `E = E∞` | Wellek 1978, as van Swaaij and Versteeg 1992 print it |
+| Efficiency | `1/NOG = 1/NG + λ / (E NL)`, `λ = (He / RT) (QG / QL)`, `E_MV = 1 − exp(−NOG)` | two films, liquid mixed on the tray |
+
+- Rate constants, m³/(mol s), as read (`VERSTEEG_KINETICS_DATA.md`): MEA `4.4e8 exp(−5400/T)` (5.99 at 25 °C); MDEA
+  `1.62e5 exp(−5134/T)` (Tomcej and Otto; the paper's own equation 42 is 2.3 times its tables); DEA by the zwitterion
+  set at 25 °C (`1/(1/3.24 + 1/(0.71e-3 [DEA] + 1.7e-6 [water]))`, 1.0 at 2 kmol/m³) with MEA's temperature factor, a
+  choice: the paper gives none. ν is 2 for MEA and DEA (carbamate), 1 for MDEA and for H2S.
+- Properties: CO2 in water `D = 2.35e-6 exp(−2119/T)` m²/s and `He = 2.82e6 exp(−2044/T)` Pa m³/mol (Versteeg 1996), `D`
+  in the solution times (water's viscosity over the solution's)^0.8; H2S diffuses as CO2 and takes the law's Henry
+  constant; the amines' diffusivities from Snijder 1993; the gas side by Fuller; the surface tension is water's.
+- In numbers (a 2 m tray, 50 mm weir, 45 °C, the note's assumptions): H2S into 45 wt% MDEA at 50 bar, NG 2.62, NL 1.21,
+  E 75: efficiency 0.87. CO2 into the same solvent, Ha 0.62, E 1.13: 0.042. CO2 into 30 wt% MEA at 2 bar, Ha 22, E 22:
+  0.24, and 0.12 to 0.20 with 20 to 60 % of the MEA free. Reported for plant absorbers: MDEA 0.50 to 0.56 for H2S and
+  0.05 to 0.08 for CO2; MEA 0.10 to 0.20 for CO2. In these examples MEA takes CO2 about five times as well per tray as
+  MDEA: the selectivity a player picks an amine for.
+- H2S is not tuned down to the plant figure: that needs NG times 0.34, a fit to one plant. A player's absorber reaches
+  an H2S specification with about two thirds of a real column's trays (S6).
+- The efficiencies are inputs of a solve, taken from the last accepted profile: the cycle before in a running unit, a
+  second pass in a first solve. They are not unknowns of the Newton.
 
 **D7. Exchange sites.** The law acts on every stage of a column and at a column's ports. A vessel that holds loaded
 solvent (flash drum, tank) exchanges at an interval's start, as the speciation of ammonia and hydrogen chloride does;
@@ -102,21 +148,39 @@ pressure times 0.78 to 0.96. At a refinery's strength (0.05 to 1 molal) the Brom
 by 1 to 7 %. With carbon dioxide (Table 7, 100 °C) the law is 2.0 to 2.2 times high on its pressure: carbon dioxide in
 sour water is not claimed.
 
-**D9. Amine loss and corrosion** (**open**, M6, sources being read): vapour loss needs no law, the free amine is a
-component of the overhead and of the treated gas; thermal degradation in the reboiler and heat stable salts from
-strong acids are contents of the solvent that take amine out of service; a wall law reads the rich loading, the
-temperature, the velocity and the salts. A reclaimer is not built: a bleed and fresh amine are the player's tools.
+**D9. Amine loss and corrosion** in four parts, each on something the mod has. Sources and numbers as read:
+`LOSS_CORROSION_SOURCES.md`.
+
+| Part | Law | Where |
+|---|---|---|
+| Vapour loss | None of its own: the free amine is a component, so the treated gas and the acid gas carry what the equilibrium gives. A plant's total is 16 to 48 kg per million m³ of gas | the columns |
+| Thermal degradation | Amine is lost in hot liquid in proportion to the CO2 it holds. MEA: `−d[MEA]/dt = 2 k1 [MEA] [CO2]`, `k1 = 1.05e16 exp(−17312/T)` L/(mol day) (Davis 2009). MDEA: `4e10 exp(−12555/T)` per hour times the CO2 loading (Closmann 2011). DEA: `5.5e-3 exp(−6995 (1/T − 1/393.15))` per hour times `min(loading, 0.5)/0.5` (thin). H2S alone degrades nothing. The lost amine becomes a solute tag, `degraded_amine`, kg for kg | a reaction of the regenerator's bottom and kettle on their residence time, as the column's bottom site runs cracking today; time on the corrosion year |
+| Heat stable salts | A strong acid's anion in the solvent holds one amine protonated per charge: the law's charge balance takes it as an input. Lean 30 wt% MEA at 120 °C and 0.15: CO2 6.1 kPa, 8.4 with 0.3 mol/kg of anion. Lean 45 wt% MDEA at 120 °C and 0.01: H2S 0.92 kPa, 3.3. Rich 30 wt% MEA at 40 °C and 0.45: CO2 1.15 kPa, 2.5: it strips more easily and carries less | the chloride tag of the solute system; hydrogen chloride in an absorber's gas goes to the solvent whole |
+| Corrosion | A new mechanism on carbon steel, the loaded amine's attack. With CO2 alone, MEA: `0.225 (w/30)^2.33 (α/0.4) exp(−3190 (1/T − 1/333.15))` mm/y (w wt%, α the CO2 loading); MDEA 0.14; DEA the geometric mean of the two. With H2S above a twentieth of the CO2 a sulfide film holds it at 0.04 up to the loading limit (MEA and DEA 0.35, MDEA 0.5). Above 1.4 wt% of salt anions times `1 + 1.4 (S − 1.4)`. Stainless 0.005 | `CorrosionLaw`, `Mechanism` (appended); the wet acid gas of the regenerator's overhead and the stripper's bisulfide are mechanisms the mod has (sour water, wet CO2, ammonium bisulfide) |
+
+- In numbers. Hot amine lost per week: MEA 30 wt% at a loading of 0.4, 2.2 % at 120 °C and 10 % at 135 °C; MEA 20 wt%
+  at 0.12, 0.43 % and 2.2 %; MDEA at 0.01, 0.09 % and 0.3 %. On the corrosion year (500 process hours by default,
+  17.5 times real time) a lean 30 wt% MEA bottom at 120 °C and a loading of 0.15 to 0.2 loses 35 to 43 % of the hot
+  hold-up in a year of the game: 6 to 7 % of an inventory of which a sixth is hot. Corrosion: MEA 15 wt% at 0.35 and
+  100 °C, 0.11 mm/y (0.13 is the accepted limit);
+  30 wt% at 0.5 and 110 °C, 1.0 mm/y.
+- The player's tools: a cooler reboiler (a lower regenerator pressure), a weaker or less loaded solvent, a bleed with
+  fresh amine, stainless steel on the hot rich line, the exchanger and the regenerator.
+- Not built: entrainment (8 kg per million m³ below 80 % of flood), foaming, a reclaimer. A velocity factor only if
+  a wall's booking already holds its velocity.
+- Thin: DEA's degradation at a reboiler's loading; the corrosion law's loading and temperature terms (another amine's
+  measurements); the share of H2S that keeps the film (a judgement).
 
 ## 3. Checks before a package builds
 
 | # | Check | State |
 |---|---|---|
 | M1 | Bound-gas compounds in the kernel: phases, volatility, density, heat capacity, enthalpy datum, cost | Running (thread `amine-kernel`) |
-| M2 | The law against measured loadings of the six amine and gas pairs | Data being collected from open sources |
-| M3 | Tray transfer units and the absorber's efficiencies in numbers | Sources being read |
+| M2 | The law against measured loadings of the six amine and gas pairs | Done: D1 |
+| M3 | Tray transfer units and the absorber's efficiencies in numbers | Done: D6. The test world's three absorbers are computed with A1's code |
 | M4 | The sour water law on Edwards' tables | Done: D8 |
 | M5 | A regenerator solved by the column in test scope: 10 to 25 trays, 1.8 to 2.2 bar, duty ±50 %, lean loading against duty | Part of C4; nothing of C6 starts before it |
-| M6 | Loss and corrosion laws from read sources | Sources being read |
+| M6 | Loss and corrosion laws from read sources | Done: D9 |
 
 ## 4. Packages and threads
 
@@ -126,17 +190,17 @@ package is reviewed.
 | Package | Content | Needs | Thread, model |
 |---|---|---|---|
 | M1 | Kernel measurement, the amines' and bound compounds' records in an overlay | — | `amine-kernel`, Opus high |
-| C1, C3 | Property model interface; total reflux | — | `column-service`, Opus high (solver code, exact results) |
-| J1 | The law in Java (`science/solute`), records for its constants, tests against the script | M2 | `amine-law`, Opus medium |
+| C1, C3 | Property model interface; total reflux | — | `column-service-property`, Opus high (solver code, exact results); in work |
+| J1 | The law in Java (`science/solute/AmineLaw`) with the strong anion input, tests against the script | — | `amine-law`, Opus medium; in work, its Gradle runs wait for a free lane |
 | K1 | The three amines and the bound compounds in the catalog and the refinery package | M1 | with J1 |
-| C2, C4 | Chemistry property model, the aqueous seed, the regenerator and reboiled stripper in test scope | C1, C3, J1, K1 | `column-service` |
-| C5 | Extra process feeds, live steam | C4 | `column-service` |
-| A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the tray rate law | C2, C5, M3 | `column-service` or a second solver thread |
+| C2, C4 | Chemistry property model, the aqueous seed, the regenerator and reboiled stripper in test scope | C1, C3, J1, K1 | `column-service-property` |
+| C5 | Extra process feeds, live steam | C4 | `column-service-property` |
+| A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the tray rate law (D6) | C2, C5 | `column-service-property` or a second solver thread |
 | C6 | Aqueous service in the plant and on the sheet: ports, split table, assembly, door, sizing | C4 | Opus high |
 | A2 | The absorber as equipment, running unit, sheet tile and door, sizing, Send to block | A1, C6 | Opus medium, the look built in the main thread |
 | W1 | Hydrogen sulfide's ionisation, the bisulfide tag, sour water on the sheet | J1 | Opus medium |
 | N1 | Vessel exchange for bound compounds | J1, K1 | Opus medium |
-| L1 | Loss and corrosion | M6, C6 | Opus medium |
+| L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag, the anion in the law's call | J1, C6 | Opus medium |
 | T1 | Reaction test world: three absorbers, the regeneration unit, the stripper, their controls | A2, C6, W1 | Opus high |
 | G1 | Pages, tutorial chapter, translations | A2 | Opus medium |
 
@@ -197,20 +261,37 @@ A change that generalises keeps the crude path's floating-point order: the prima
 (C5 adds extra feeds after the existing terms), a null efficiency vector takes the old equilibrium row and cache
 (A1), the aqueous seed is its own class chosen by service (C4). Each package states which references it ran.
 
-## 6. Simplifications, for the owner's veto
+## 6. Simplifications and additions, for the owner's veto
 
 | # | Simplification | Effect |
 |---|---|---|
 | S1 | One bound compound per amine and gas, one to one, though MEA's and DEA's carbamate takes two amines per CO2 | The law still counts the carbamate; only the network's free-amine count is high, by up to the bound CO2. It moves the amine's vapour loss, not the loading |
-| S2 | The heat of absorption is one number per bound compound with its heat capacity, not the law's own slope | The law's value moves by 3 kJ/mol in 85 up to a loading of 0.4 (MEA, 40 °C), then falls to −61 at 0.5 as bicarbonate forms |
+| S2 | The heat of absorption is one number per bound compound with its heat capacity, not the law's own slope | MEA with CO2: −85 against a measured −81 to −102 from 40 to 120 °C; it falls to −61 at a loading of 0.5 as bicarbonate forms |
 | S3 | Pipes and exchangers do not exchange (D7) | None ahead of the regenerator's letdown at the stated pressures |
 | S4 | The regenerator's and the stripper's trays are equilibrium stages | A player sets fewer trays than a real column's 20; an efficiency for them can follow A1's rows |
 | S5 | Sour water's ions are tags without mass (D8) | 2 % of the sour water's mass at 2 wt% ammonium bisulfide |
+| S6 | H2S's tray efficiency is what the two films give, 0.7 to 0.9, not the 0.50 to 0.56 a plant model used | An H2S specification with about two thirds of a real absorber's trays |
+| S7 | In the rate law the solution has water's Henry constant for CO2 and water's surface tension, and H2S diffuses as CO2 | The interface area about 10 % low; CO2's physical solubility in the amines was in no readable source |
+| S8 | The published equilibrium parameters stand, though a refit halves MEA's misfit (D1) | CO2 over MEA reads 1.3 to 1.7 times high above a loading of 0.25: 0.01 to 0.03 in loading |
+| S9 | Degradation runs on the corrosion year, 17.5 times real time at the default | In real time a week of play loses under 0.1 % of the amine |
+| S10 | DEA's rate constant takes MEA's temperature factor | No DEA value above 25 °C in the zwitterion form |
+| S11 | No entrainment loss, no foaming, no reclaimer | Losses are the vapour's and the degradation's; clean-up is a bleed |
+
+Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total
+reflux specification and extra process feeds on every distillation column (C3, C5); heat stable salts through the
+chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D9).
 
 ## 7. Open items
 
-- M1 to M6 (section 3).
-- The H2S bound compounds' volume (no density data read yet; 20 mL/mol over the amine is an estimate).
-- DEA's rate constant above 25 °C (Versteeg gives none in the zwitterion form).
+- M1 (the bound compounds in the kernel) and M5 (a regenerator solved in test scope).
+- The H2S bound compounds' volume (no density data read; 20 mL/mol over the amine is an estimate).
+- No open single-gas H2S point over MEA, and nothing for DEA above 50 °C. A thesis that tabulates both opens in a
+  browser only: https://repository.mines.edu/server/api/core/bitstreams/3e129898-6c0e-45d2-b6a5-1d347f11539d/content
+- Papers that would firm the thin places, in order of need; none blocks a package:
+  1. Veawab and others 1999, https://doi.org/10.1021/ie9901630: corrosion against loading, temperature and strength for
+     MEA, DEA and MDEA (D9's corrosion law).
+  2. Chan and Fair 1984, https://doi.org/10.1021/i200027a032: the gas side on sieve trays (D6's H2S efficiency).
+  3. Kennard and Meisen 1985, https://doi.org/10.1021/i100018a002: DEA's degradation constants.
+  4. Zuiderweg 1982, https://doi.org/10.1016/0009-2509(82)80001-8: the range of the interface area.
 - The stale advisory in `packages/refinery.json` that says the column refuses CO2 views: the code admits them
   (`CrystalPackageConsumersTest`); to be corrected with K1 if it is outside the package identity.

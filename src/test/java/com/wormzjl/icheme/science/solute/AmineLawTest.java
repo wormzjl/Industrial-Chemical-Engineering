@@ -208,7 +208,7 @@ final class AmineLawTest {
 
     /** The script's {@code point} at 120 C with {@code --strong}: 30 wt% MEA at a CO2 loading of 0.15, 45 wt% MDEA at an H2S loading of 0.01. */
     @Test void aStrongAcidsAnionRaisesTheFugacitiesAsInTheScript() {
-        double[] anion = {0, .1, .3, .6}, carbonDioxide = {6056, 6788, 8411, 11330}, hydrogenSulfide = {921.7, 1852, 3331, 5181};
+        double[] anion = {0, .1, .3, .6}, carbonDioxide = {6056.2499, 6788.0883, 8410.8172, 11329.057}, hydrogenSulfide = {921.65247, 1852.4592, 3331.3280, 5181.0830};
         double mea = molality(AmineLaw.MEA, .3), mdea = molality(AmineLaw.MDEA, .45);
         for (int i = 0; i < anion.length; i++) {
             near(carbonDioxide[i], salted(AmineLaw.MEA, 393.15, mea, .15 * mea, 0, anion[i]).carbonDioxidePascal, 2e-3, "MEA with " + anion[i]);
