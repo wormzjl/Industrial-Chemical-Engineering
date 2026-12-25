@@ -49,9 +49,13 @@ class CatalyticRecordTest {
         var r = CATALOG.reaction(id).orElseThrow(() -> new AssertionError(id));
         assertEquals(Set.of(Reaction.Site.CATALYST_BED), r.sites(), id);
         assertTrue(r.uses().isEmpty() && r.makes().isEmpty(), id + ": no tag of the tag pass");
-        assertEquals(id + (Set.of("denitrogenation", "denitrogenation_bound", "desulfurisation_bound", "demetallation_vanadium", "demetallation_nickel")
-                .contains(id) ? "-r2" : "-r1"), r.revision(), id + ": r2 where a value moved: each promoter by its own molar mass (K2: the free"
-                + " nitrogen's constant, the bound carrier), the bed's wear as one state (the metals' constants)");
+        assertEquals(id + switch (id) {
+            case "denitrogenation_bound", "desulfurisation_bound", "demetallation_vanadium", "demetallation_nickel" -> "-r3";
+            case "denitrogenation", "deoxygenation" -> "-r2";
+            default -> "-r1";
+        }, r.revision(), id + ": a revision each time a value moved: each promoter by its own molar mass (K2: the free nitrogen's constant, the bound"
+                + " carrier), the bed's wear as one state (the metals' constants), then the coke law's revision (batch 2026-12-25-catalyst-life: r3, and"
+                + " deoxygenation's r2)");
         assertTrue(r.source().contains("batch 2026-12-12-catalyst-records".replace("batch ", "Batch ")), id);
         return (Catalytic) r.law();
     }
@@ -96,7 +100,7 @@ class CatalyticRecordTest {
         }
         // Acids (batch 2026-12-25-acid-removal): on the hydrogenation function, two waters and three hydrogens a group.
         var acids = CATALOG.reaction("deoxygenation").orElseThrow();
-        assertEquals("deoxygenation-r1", acids.revision());
+        assertEquals("deoxygenation-r2", acids.revision());
         assertEquals(Set.of(Reaction.Site.CATALYST_BED), acids.sites());
         var acid = (Catalytic) acids.law();
         assertEquals(Family.DEOXYGENATION, acid.family()); assertEquals(Optional.of("acid"), acid.consumes()); assertEquals(Optional.of("Water"), acid.makes());

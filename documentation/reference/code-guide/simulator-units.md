@@ -221,7 +221,7 @@ The column block, the one unit with more than one calculation:
   library (the sheet's `catalysts`, `WiredUnit.Utilities.catalyst(name)`: a design by value under a name;
   [process-simulator.md](process-simulator.md)) is filled with it to its height (`ReactorDesign.capacityKilograms`). One
   calculation: one `BedSolve` on fresh sulfided catalyst, or on catalyst worn over `age_hours` of this feed and setup
-  (`BedLife`, steps of at least `AGE_STEP_HOURS` 100 h, at most `MOST_AGE_STEPS` 40), then one steady cycle, `BedCycle.step`
+  (`BedLife.aged`: each step half the age it starts at, at least `AGE_STEP_HOURS` 100 h; 12 bed solves for a year), then one steady cycle, `BedCycle.step`
   on that table over one second with no limit on the outlet, so everything taken leaves. Each injecting
   distributor takes its flow set of the wired quench, kg/s, top first, as the built valve does. Quench wired beyond the sets
   goes around the bed to the effluent (`trickle_bed.quench_round`); short of them the lower distributors get less

@@ -18,7 +18,7 @@ import java.util.List;
  */
 public final class PoreLifeRecorder {
     public static final String DESIGN = "nickel_molybdenum_1994", PACKAGE = "icheme:refinery";
-    /** The recording's end, h: the plug is at 11 000 h, and nothing moves after it. */
+    /** The recording's end, h: the plug is at 13 000 h, and nothing moves after it. */
     public static final double SPAN_HOURS = 14_000;
 
     private PoreLifeRecorder() {
@@ -61,10 +61,10 @@ public final class PoreLifeRecorder {
             var rows = new ArrayList<Row>();
             BedLife.Solve solve = (hours, states, mark) -> {
                 var state = states.getFirst();
-                var now = Activity.of(pellet, state, 1);
+                var now = Activity.of(pellet, state);
                 var burnt = Regeneration.burn(pellet, state, Regeneration.SHOP_KELVIN, Regeneration.SHOP_HOURS).state();
                 boolean spent = Regeneration.spent(pellet, state, carrier);
-                rows.add(new Row(hours, now.corePore(), now.mouthPore(), Activity.of(pellet, burnt, 1).mouthPore(), Regeneration.plugged(pellet, state, carrier), spent));
+                rows.add(new Row(hours, now.corePore(), now.mouthPore(), Activity.of(pellet, burnt).mouthPore(), Regeneration.plugged(pellet, state, carrier), spent));
                 if (spent) throw new End("spent");
                 var outcome = BedSolve.solve(new BedSolve.Inputs(reactor, catalysts, bed.records(), axis, bed.cuts(), states, inlet, hydrogen, List.of(),
                         BedLife.STEP_HOURS), held, () -> {

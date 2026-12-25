@@ -53,11 +53,12 @@ A rate constant here is m³ per kg of catalyst per second.
 ## Activity
 
 `CatalystState` is one bed section's wear, in kg per kg of fresh catalyst: coke, nickel, vanadium, the metal in the pore mouth
-layer, the mouth layer's share (0 until the first step), and the sintered share, sulfided share and process hours.
+layer, the mouth layer's share (0 until the first step), the sintered share, sulfided share and process hours, the reduced
+share, and `hardened`: the share of the sites that coke has hardened on.
 
-`Activity.of(pellet, state, cokeReference)` gives:
+`Activity.of(pellet, state)` gives:
 
-- the coke's cover, one for every function;
+- what the coke leaves, one for every function: the held coke's cover (0.4 at `CokeLaw.covered(surface)`, 17.9 g per 100 g on 200 m²/g, at most 0.6), times the sites it has not hardened on;
 - the mouth layer's fill, and the core and mouth pore diameters as the coke and the deposit narrow them;
 - the share the metals cover: of the open pore volume, and at least the mouth layer's;
 - `sites`: the share of the fresh sites that works for sulfur, nitrogen, saturation and cracking, times sulfided and unsintered;
@@ -68,26 +69,25 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
 
 `CokeLaw`:
 
-- `level(pellet, reference, asphaltenes, hydrogenRatio, T)` gives the level at the reference condition (the cover is counted against it) and the level at the condition. The level is calibration 3's:
-  - the square root of the surface over 200 m²/g;
-  - a weak hydrogenation term;
-  - a feed term saturating in the asphaltenes;
-  - the dissolved hydrogen against 380 °C and 12 MPa, to the power −0.5;
-  - 27.1 kJ/mol.
-- `start(level)`: three quarters of the level on a fresh bed section.
-- `step(coke, level, hours, open)`: the exact exponential with 60 h toward the level, or toward full pores where they hold less (without hydrogen the level has no bound).
+- `level(pellet, reference, asphaltenes, resins, hydrogenRatio, T)` gives the held coke's `level` and the `hardening` (1/h), with calibration 3's constants:
+  - the clearing `r`: the dissolved hydrogen against 380 °C and 12 MPa, times the pellet's sites against the reference catalyst's (1 at most), over 0.965. The sulfide's sites split the hydrogen, which keeps the surface round them clear;
+  - the precursors: 0.25 for an oil with neither asphaltenes nor resins, toward 1 for a residue, times 17.7 kJ/mol;
+  - `level`: the whole layer (31.7 g per 100 g on 200 m²/g, with the square root of the surface) times the precursors over `1 + r²`. With no hydrogen or no sites it is the whole layer;
+  - `hardening`: 7.90e-5 an hour times the precursors over `r + 0.06`.
+- `step(coke, level, hours, open)`: the held coke's exact exponential with 60 h toward the level, up or down, or toward full pores where they hold less. More hydrogen takes held coke back.
+- `harden(hardened, hardening, hours)`: first order in the sites left. Hydrogen slows it and gives nothing back; a burn does.
 
 ## Wear and the burn
 
 - **Inputs.** `Wear.Conditions` carries everything for one step:
   - the temperature, the oil's viscosity and the wetted share;
   - the residence on the bed section and the oil per kg of catalyst over the step;
-  - the hours, and the coke level and its reference level;
+  - the hours, the held coke's level and the hardening (0 where no oil passes);
   - the three rates (free vanadium, free nickel, asphaltenes) and the clusters' diameter.
 - **The deposit's room.** `lay` holds what it lays to the pore volume open in the state at its own oil, since `zoneStep` scales the solve's oil and its pass may be of an earlier state.
 - **One step.** `Wear.pass(pellet, state, classes, metal, conditions)`, then `Wear.lay` of that pass.
   - `pass`: each metal class's removal with its effectiveness, and the asphaltenes the bed section converts. A deposit the open pores cannot take is scaled away and stays in the oil.
-  - `lay`: the mouth layer's share is set on the first step. Each class lays its deposit over its own shell, and the mouth layer takes its share of each. The metals are counted by metal, and the coke goes toward its level.
+  - `lay`: the mouth layer's share is set on the first step. Each class lays its deposit over its own shell, and the mouth layer takes its share of each. The metals are counted by metal, the coke goes toward its level and hardens on its share of the sites.
   - What `pass` did not remove (`Pass.removed`, by class) the oil carries to the next bed section.
   - There is no rounding: an item carries its bed section's state exact.
 - **`Wear.sinter`.** Above the limit temperature, first order in what is left, (T − limit) / 50 K per 100 h. It never reverses.
@@ -96,7 +96,7 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - In hot gas without hydrogen sulfide it falls with 1000 h, and the metal it leaves is `CatalystState.reduced`: neither sulfur nor oxygen.
   - `CatalystState.sulfidedTo(share)` moves the shares: a rise takes the reduced metal first, then the oxide. Activity reads reduced metal as not sulfided.
   - The sulfur moved is what a full catalyst holds (`sulfurByRole(...).total()`) per share: two per base metal atom and one per promoter atom.
-- **`Regeneration.burn(pellet, state, T, hours)`.** Coke, the sulfided and the reduced share go to 0, sintering applies above the limit, and a chelated preparation is standard again. The metals, the mouth layer and the sintered share stay.
+- **`Regeneration.burn(pellet, state, T, hours)`.** Coke, the sites it hardened on, the sulfided and the reduced share go to 0, sintering applies above the limit, and a chelated preparation is standard again. The metals, the mouth layer and the sintered share stay.
 - **Plugged and spent.** `Regeneration.freeCarrier(reactions)` is the free metal carriers' diameter: the smallest fixed size of the `demetallation` records (1.5 nm in the catalog), 0 where none has one.
   - `plugged(pellet, state, freeCarrier)`: the state as it stands has its mouth pore at most `freeCarrier / PLUG_RATIO` (0.9, where the hindrance leaves the carriers 3.2e-4 of their diffusivity), or no pore volume open.
   - `spent(pellet, state, freeCarrier)`: still `plugged` after the shop's burn (`SHOP_KELVIN` 723.15 K for `SHOP_HOURS` 12 h), so no burn can open it. The shop refuses to regenerate a spent catalyst, and the Test page's run (`CatalystTrial`) ends at the hour the zone is first `plugged`.

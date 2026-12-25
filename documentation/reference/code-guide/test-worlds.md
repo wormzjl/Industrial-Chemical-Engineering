@@ -56,7 +56,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 **From sheet to plant.**
 
 1. *Sheet.* `HydroUnitSheets` draws the flowsheet from the unit's set points. The game never runs it.
-2. *Sizes.* `HydroSizing` (a test class) runs the sheet and Size all on fresh and on 1,000 h old catalyst. The larger size of each item is a constant in the unit's class (`SIZED`): equipment, pumps, line bores, heater duties, the column. `SIZED` also holds the product streams of both cases.
+2. *Sizes.* `HydroSizing` (a test class) runs the sheet and Size all on fresh and on aged catalyst (each unit's `COKED_HOURS`: U-300 a year, U-400 500 h, U-500 7,000 h). The larger size of each item is a constant in the unit's class (`SIZED`): equipment, pumps, line bores, heater duties, the column. `SIZED` also holds the product streams of both cases.
 3. *Case.* `data/icheme/test_world/u300.case`, `u400.case` and `u500.case` hold the settled sheet with its results, as a simulator block stores it. The spawn's simulators load it, and a rig's `settings()` takes its supplies' streams from it.
 4. *Blocks.* A rig's `build()` lays its column first where it has one (`CrudeUnitPlant.Rig.layout`), then the units (`exchanger`, `drum`, `pump`, `compressor`, `heater`, `cooler`, `purifier`, `reactor`), all of stainless steel, each at its size and with its box kept clear.
 5. *Pipes.* Every nozzle's straight run and every edge's (`lead`, `edge`), then the lines between them (`line`, `tee`, `link`) at the sized bores. All leads come first, so that no line takes another's way.
@@ -103,11 +103,11 @@ Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBa
 | `review-hydro-diesel` | The whole unit with the stripper's products; outages of the hydrogen supply and of the feed |
 | `review-hydro-residue-rig` | U-400 stands joined and cabled |
 | `review-hydro-residue` | The whole U-400; outages of the hydrogen supply and of the feed |
-| `review-hydro-residue-aged` | The whole U-400 on 1,000 h old catalyst |
+| `review-hydro-residue-aged` | The whole U-400 on 500 h old catalyst |
 | `review-hydro-cracker-rig` | U-500 stands joined and cabled |
 | `review-hydro-cracker-loops` | Both reactors of U-500, no column |
 | `review-hydro-cracker` | The whole U-500; outages of P-502 (H-502 must go out by itself) and of the hydrogen supply |
-| `review-hydro-cracker-aged` | The whole U-500 on 1,000 h old catalyst |
+| `review-hydro-cracker-aged` | The whole U-500 on 7,000 h old catalyst |
 | `review-reaction-build` | The world's own build: all units fitted and their stations cabled at once, nothing set; in the last 1,200 of 2,400 ticks no network solves, and all are at rest |
 | `review-reaction-world` | The world's units set as the world sets them, side by side, until each has reached all its marks, no island held then |
 

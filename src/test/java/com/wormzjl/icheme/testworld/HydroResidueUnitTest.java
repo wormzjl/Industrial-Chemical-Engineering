@@ -62,7 +62,7 @@ final class HydroResidueUnitTest {
     /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %. */
     @Test
     void theSheetMakesThePlansProducts() {
-        removes(fresh, .99, .86, .71);
+        removes(fresh, .99, .87, .785);
         double reacted = EDGE.reacted(fresh), purged = fresh.moles(HydroResidueUnit.PURGE, "Hydrogen"), off = fresh.moles(HydroResidueUnit.PURIFIER_OFF_GAS, "Hydrogen");
         assertEquals(272, reacted, 27.2, "hydrogen reacted");
         assertEquals(10, purged, 1, "hydrogen purged");
@@ -109,19 +109,19 @@ final class HydroResidueUnitTest {
         assertTrue(Motor.availablePower(motor, rated, rpm) < needs, "a motor based at the rated speed");
     }
 
-    /** Size all on the unsized sheet, on fresh and on 1,000 h old catalyst, gives the constants; and the unit at these sizes stays in specification with the old catalyst. */
+    /** Size all on the unsized sheet, on fresh and on 500 h old catalyst, gives the constants; and the unit at these sizes stays in specification with the old catalyst. */
     @Test
     void theUnitIsSizedAgainAndHoldsCokedCatalyst() {
         var young = CompletableFuture.supplyAsync(() -> HydroSizing.sizedAll(sheet(0, HydroResidueUnit.REACTOR_INLET)));
-        var held = CompletableFuture.supplyAsync(() -> HydroSizing.rated(HydroSizing.holding(sheet(HydroUnitSheets.COKED_HOURS, HydroResidueUnit.COKED_INLET), null, HydroResidueUnit.SIZED)));
-        var old = HydroSizing.sizedAll(sheet(HydroUnitSheets.COKED_HOURS, HydroResidueUnit.COKED_INLET));
+        var held = CompletableFuture.supplyAsync(() -> HydroSizing.rated(HydroSizing.holding(sheet(HydroResidueUnit.COKED_HOURS, HydroResidueUnit.COKED_INLET), null, HydroResidueUnit.SIZED)));
+        var old = HydroSizing.sizedAll(sheet(HydroResidueUnit.COKED_HOURS, HydroResidueUnit.COKED_INLET));
         HydroChecks.sizes(HydroResidueUnit.SIZED, HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.RESIDUE, young.join(), old)));
         assertEquals(Set.of(HydroResidueUnit.FEED_EXCHANGER), HydroResidueUnit.BYPASSES.keySet());
         HydroChecks.bypass(HydroResidueUnit.BYPASSES.get(HydroResidueUnit.FEED_EXCHANGER), HydroResidueUnit.SIZED, HydroResidueUnit.FEED_EXCHANGER, young.join(), old, HydroResidueUnit.EFFLUENT, "feed 1", "feed 2");
 
         var coked = held.join();
         HydroChecks.closes(coked, EDGE);
-        removes(coked, .97, .82, .62);
+        removes(coked, .975, .815, .655);
         HydroChecks.sulfide(coked, HydroResidueUnit.TREAT_GAS);
         HydroChecks.loses(coked, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, 45.5);
         inSpecification(coked);

@@ -108,7 +108,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
 
     /** Whether the column stands. */
     public final boolean column;
-    /** Whether the catalyst is 1,000 h old, with the inlets and the make-up it needs. */
+    /** Whether the catalyst is 7,000 h old, with the inlets and the make-up it needs. */
     public final boolean aged;
     private final List<CatalystState> treaterCatalyst, crackerCatalyst;
 
@@ -122,7 +122,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
 
     /**
      * The unit with its column at {@code base}, or its two loops alone, on fresh catalyst, or each zone's of R-501 and R-502 in its state of
-     * {@code treater} and {@code cracker}, 1,000 h old, where they are not empty; nothing is placed yet.
+     * {@code treater} and {@code cracker}, 7,000 h old, where they are not empty; nothing is placed yet.
      */
     public static HydroCrackerRig of(ServerLevel level, BlockPos base, boolean column, List<CatalystState> treater, List<CatalystState> cracker) {
         if (treater.isEmpty() != cracker.isEmpty()) throw new IllegalArgumentException("One reactor aged, one fresh");

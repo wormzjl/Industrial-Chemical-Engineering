@@ -69,14 +69,6 @@ public final class TrickleBedUnit implements UnitModel {
     public static final String REFERENCE_CATALYST = "nickel_molybdenum_1994";
     /** A dropped reactor's diameter (m), zone height (m) and outlet set (Pa absolute): a 1 m pilot-to-plant vessel at 60 bar. */
     public static final double DIAMETER = 1, ZONE_HEIGHT = 3, PRESSURE = 6e6;
-    /**
-     * The life's step, hours, and the most steps: an aged bed is worn over {@code age_hours} in steps of at least
-     * {@link #AGE_STEP_HOURS} and at most {@link #MOST_AGE_STEPS} of them (each a whole bed solve). The coke's fast rise takes
-     * the first 100 h or so (the coke law's FIT: activity to 60 to 80 % in 100 h); finer steps move a worn bed's sulfur by under
-     * the life's own bands ({@code BedLifeSolveTest} runs the law check's steps).
-     */
-    public static final double AGE_STEP_HOURS = 100;
-    public static final int MOST_AGE_STEPS = 40;
     /** The cut point of the conversion reading: the share of the cuts boiling at or above 370 °C that leaves lighter. */
     public static final double CONVERSION_CUT_KELVIN = 643.15;
 
@@ -276,7 +268,7 @@ public final class TrickleBedUnit implements UnitModel {
         double[] mass = axis.molarMass();
         double held = quenchBed.mass(mass);
         var states = age > 0 ? aged(bed, thermo, age) : Collections.nCopies(run.zones().size(), CatalystState.fresh(1));
-        var outcome = BedSolve.solve(bed.inputs(states, AGE_STEP_HOURS), bedThermo, thermo.checkpoint());
+        var outcome = BedSolve.solve(bed.inputs(states, BedLife.AGE_STEP_HOURS), bedThermo, thermo.checkpoint());
         if (outcome instanceof BedSolve.Refused refused) throw new FlowsheetFailure("unit.solve", refused.reason());
         var solved = (BedSolve.Solved) outcome;
         var table = solved.table();
@@ -552,22 +544,17 @@ public final class TrickleBedUnit implements UnitModel {
     }
 
     /**
-     * The zones' states after {@code age} process hours at this feed and setup: {@link BedLife#run} over the zones that hold
-     * catalyst, in at most {@link #MOST_AGE_STEPS} steps of at least {@link #AGE_STEP_HOURS} (each laying its own hours), each
-     * step a bed solve on its own thermo and catalysts. A refused step refuses the unit.
+     * The zones' states after {@code age} process hours at this feed and setup: {@link BedLife#aged} over the zones that hold
+     * catalyst, each step a bed solve on its own thermo and catalysts. A refused step refuses the unit.
      */
     private static List<CatalystState> aged(Bed bed, FlowThermo thermo, double age) {
         var fresh = Collections.nCopies(bed.design().zones().size(), CatalystState.fresh(1));
         var filled = Filled.of(bed);
         if (filled.zones().isEmpty()) return fresh;
-        int steps = (int) Math.min(MOST_AGE_STEPS, Math.max(1, Math.ceil(age / AGE_STEP_HOURS)));
-        double step = age / steps;
-        BedLife.Solve solve = (hours, worn, mark) -> {
-            var solved = step(bed, thermo, filled.into(fresh, worn), step);
+        return filled.into(fresh, BedLife.aged(filled.pellets(), filled.of(fresh), age, (span, worn) -> {
+            var solved = step(bed, thermo, filled.into(fresh, worn), span);
             return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
-        };
-        var life = BedLife.run(filled.pellets(), filled.of(fresh), solve, age - step, step, new double[0], Regeneration.freeCarrier(bed.records()));
-        return filled.into(fresh, life.states());
+        }));
     }
 
     private static void readings(WiredUnit u, Report report, FlowThermo thermo, BedTable.Axis axis, BedSolve.Cuts cuts, ReactorDesign run, BedTable table,

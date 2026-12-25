@@ -497,9 +497,6 @@ public final class HydroUnitSheets {
                 + HydroCrackerUnit.STEAM_TEMPERATURE + "}],\"pumparounds\":[]}";
     }
 
-    /** The process hours the coked cases run at: what a player's catalyst has worked in about 14 h of play. */
-    public static final double COKED_HOURS = 1000;
-
     /** A reactor's bed on a sheet: its height, m, and its catalyst's library name. */
     public record Bed(double height, String catalyst) {
     }

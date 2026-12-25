@@ -44,7 +44,7 @@ final class HydroCrackerUnitTest {
     }
 
     private static Flowsheet old() {
-        return HydroUnitSheets.cracker(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, HydroUnitSheets.COKED_HOURS, HydroCrackerUnit.COKED_INLET, HydroCrackerUnit.COKED_HYDROGEN_INLET, HydroCrackerUnit.COKED_MAKEUP_FLOW);
+        return HydroUnitSheets.cracker(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, HydroCrackerUnit.COKED_HOURS, HydroCrackerUnit.COKED_INLET, HydroCrackerUnit.COKED_HYDROGEN_INLET, HydroCrackerUnit.COKED_MAKEUP_FLOW);
     }
 
     @Test
@@ -90,7 +90,7 @@ final class HydroCrackerUnitTest {
                 HydroCrackerUnit.CRACKER + " trickle_bed.solubility_extrapolated"), HydroChecks.warnings(fresh.run()));
     }
 
-    /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %. */
+    /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %; the cracker's first bed, 7 K there, rises 7.9 K since the catalyst life batch (2026-12-25): its oil brings less nitrogen. */
     @Test
     void theSheetMakesThePlansProducts() {
         assertEquals(.58, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.CONVERSION), .058, "conversion");
@@ -106,7 +106,7 @@ final class HydroCrackerUnitTest {
         assertEquals(5.4, fresh.stream(HydroCrackerUnit.DIESEL).mass(), .54);
         assertEquals(11.5, fresh.stream(HydroCrackerUnit.UNCONVERTED).mass(), 1.15);
         assertEquals(48, fresh.reading(HydroCrackerUnit.TREATER, TrickleBedUnit.zone(1, TrickleBedUnit.RISE)), 4.8);
-        assertEquals(7, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .7);
+        assertEquals(7.9, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .79);
         HydroChecks.loses(fresh, HydroCrackerUnit.PURGE, HydroCrackerUnit.PURIFIER_OFF_GAS, 24.5);
         inSpecification(fresh, .45);
         HydroChecks.products(HydroCrackerUnit.SIZED.fresh(), HydroSizing.products(fresh));
@@ -141,7 +141,7 @@ final class HydroCrackerUnitTest {
     }
 
     /**
-     * At the built sizes the unit stays in specification after 1,000 h, both reactors' temperatures raised; and Size all on the unsized
+     * At the built sizes the unit stays in specification on 7,000 h old catalyst, both reactors' temperatures raised; and Size all on the unsized
      * sheet, on fresh and on that catalyst, gives the constants and the bypasses' shares.
      */
     @Test

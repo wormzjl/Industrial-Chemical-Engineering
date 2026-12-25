@@ -90,7 +90,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** Every drum, for the unit's inventory. */
     public static final List<String> DRUM_TAGS = List.of(HOT_SEPARATOR, COLD_SEPARATOR, HOT_FLASH, COLD_FLASH, STEAM_FLASH, OVERHEAD_DRUM);
 
-    /** Whether the catalyst is 1,000 h old, with the inlet and the make-up it needs. */
+    /** Whether the catalyst is 500 h old, with the inlet and the make-up it needs. */
     public final boolean aged;
     private final List<CatalystState> catalyst;
 
@@ -100,7 +100,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         aged = !catalyst.isEmpty();
     }
 
-    /** The unit at {@code base}, on fresh catalyst, or each zone's in its state of {@code aged}, 1,000 h old, where it is not empty; nothing is placed yet. */
+    /** The unit at {@code base}, on fresh catalyst, or each zone's in its state of {@code aged}, 500 h old, where it is not empty; nothing is placed yet. */
     public static HydroResidueRig of(ServerLevel level, BlockPos base, List<CatalystState> aged) {
         return new HydroResidueRig(ColumnTestWorld.refineryBuilder(level, base, BELOW, ABOVE), List.copyOf(aged));
     }
@@ -288,7 +288,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00469;
     /**
      * The most the feed exchanger's bypass is asked for, kg/s: what its valve passes wide open, 27 to 29 (measured). Fresh catalyst takes 24.6
-     * and 1,000 h old 26.4. Asked for 31, the loop had to come back through 3 kg/s that move nothing, and feed 2 stood 16 K low for 4,000 ticks.
+     * and old 26.4. Asked for 31, the loop had to come back through 3 kg/s that move nothing, and feed 2 stood 16 K low for 4,000 ticks.
      */
     static final double BYPASS_MOST = 27;
     /** The least it is asked for: shut to 0.77 kg/s it once sent the feed in 60 °C too hot (measured, fault 45). And the valve's own set, until feed 2 reads: what fresh catalyst takes. */
@@ -330,22 +330,20 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     /**
      * What the heater's set stands under the sheet's oil inlet, K. The sheet brings the hydrogen to 300 °C; E-402 as built has no bypass and brings
-     * it to 322, 330 on 1,000 h old catalyst. With the oil 4 K cooler the two mix at the sheet's temperature within 1 K, and the hottest bed
+     * it to 322, 324 on 500 h old catalyst. With the oil 4 K cooler the two mix at the sheet's temperature within 1 K, and the hottest bed
      * leaves at 403 °C, the sheet's 406; at the sheet's inlet it would leave at 415 (sheet runs with E-402 at its surface, 2026-12-24).
      */
     private static final double WARM_HYDROGEN = 4;
-    /** The same on 1,000 h old catalyst, whose hotter effluent warms the hydrogen to 358 °C as the unit starts: 4 K lower ran a bed to 422 °C (measured 2026-12-24). At 8 K the sheet has 406 °C and removes 97 % of the sulfur. */
-    private static final double WARM_HYDROGEN_AGED = 8;
     /**
-     * What the heater's set rises once fresh catalyst has its first coke, K. That coke comes in the first hours: by the end of the start the
-     * hottest bed has fallen from 405 to 391 °C and the vanadium removed to 70 % (measured 2026-12-24). Later coke is slow, and the 1,000 h
-     * case has its own inlet. A plant is set once, so the set has it from the build.
+     * What the heater's set rises for fresh catalyst's first coke, K. That coke comes in the first hours and days: without the rise the hottest
+     * bed falls from 403 to 385 °C and the vanadium removed from 82 to 65 % (measured 2026-12-25). The aged case has its own inlet. A plant is
+     * set once, so the set has it from the build.
      */
     private static final double FIRST_COKE = 6;
 
     /** The oil's temperature into the reactor, K, and the make-up's set, kg/s, for the catalyst's age. */
     public double inlet() {
-        return aged ? COKED_INLET - WARM_HYDROGEN_AGED : REACTOR_INLET - WARM_HYDROGEN + FIRST_COKE;
+        return (aged ? COKED_INLET : REACTOR_INLET + FIRST_COKE) - WARM_HYDROGEN;
     }
 
     double makeupKilograms() {

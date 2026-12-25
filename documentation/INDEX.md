@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-25-catalyst-life/](2026-12-25-catalyst-life/README.md) | The catalyst's coke law revised: hydrogen clears coke, coke hardens with time, a real life on the 500 h catalyst year | In progress since 2026-12-25 |
 | [2026-12-25-acid-removal/](2026-12-25-acid-removal/README.md) | Naphthenic acids turned to water on the catalyst bed, on the catalyst's hydrogenation sites | In progress since 2026-12-25 |
 | [2026-12-25-reactor-readings/](2026-12-25-reactor-readings/README.md) | Readings tidied on every equipment screen: labels beside their boxes, numbers to the digits their window holds | In progress since 2026-12-25 |
 | [2026-12-23-test-world-hydroprocessing/](2026-12-23-test-world-hydroprocessing/README.md) | A reaction test world with three hydroprocessing units: diesel desulfurisation, residue demetallation and desulfurisation, vacuum gas oil hydrocracking, each with reactor and separation | Merged 2026-12-25 (0.44.11, 0.44.12) |

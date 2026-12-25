@@ -18,9 +18,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Added
 
 - Hydroprocessing removes naphthenic acids (batch `2026-12-25-acid-removal`; owner 2026-12-25): a trickle-bed reactor turns them to water with hydrogen, so the acid number falls. The rate follows the catalyst's hydrogenation function, its sulfiding, coke and wear. The reaction test world's units take a little more make-up hydrogen.
+- A catalyst's coke hardens on its sites with time, and only a burn gives them back. The item names the share (batch `2026-12-25-catalyst-life`).
 
 ### Changed
 
+- A catalyst lasts as long as a real one (batch `2026-12-25-catalyst-life`; owner 2026-12-25: "Catalyst is deactivating too fast", "presence of hydrogen should suppress coking"). A new diesel catalyst loses a tenth of its sites to its first coke, not four tenths, then a quarter in a year; a residue still wears one out in about half a year. Hydrogen keeps the surface clear of coke: more pressure means less coke and slower ageing, and takes some coke back. Lighter oils lay less. A catalyst year stays 500 process hours, `catalyst.yearProcessHours` in the server's config.
+- The simulator works out a worn catalyst with a third of the bed solves (12 for a year).
 - The trickle-bed reactor's Overview readings stand in groups by function (Bed temperature, Pressure drop, Flows, Conversion, one a zone), so every label stands beside its box (batch `2026-12-25-reactor-readings`; owner 2026-12-25: "tidy up the GUI").
 - The readings pane of every equipment Overview is 14 px wider and the simulator's doors 3 px, so a temperature's label stands beside its box. The assembly screen's door column is 18 px wider, and its Material and the Catalyst Shop's Input stand in a window under their label. The furnace's readings are grouped by coil, and labels no longer repeat their group's title (owner 2026-12-25: "Sweep other GUI and apply fix accordingly").
 - The Contents table shows the oil's nitrogen under its sulfur, and its H/C ratio last, on vessels, columns and the simulator's stream results (owner 2026-12-25).

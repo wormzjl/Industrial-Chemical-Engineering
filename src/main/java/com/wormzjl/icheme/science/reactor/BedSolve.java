@@ -514,11 +514,11 @@ public final class BedSolve {
         double standard = thermo.standardDensity(phases.liquidMoles());
         var reference = referencePellet(in);
         if (reference == null) return new RefusedZone("zone " + (z + 1) + " holds catalyst and the bed has no catalytic record");
-        // the coke's reference level: the pellet's and the oil's asphaltenes (no temperature or hydrogen term), as the wear's passes count it
-        int asphalteneTag = axis.tag("asphaltenes");
+        // the coke's precursors in the oil at the zone's inlet
+        int asphalteneTag = axis.tag("asphaltenes"), resinTag = axis.tag("resins");
         double asphaltenesShare = asphalteneTag < 0 || cutMass <= 0 ? 0 : stream.tag(asphalteneTag) / cutMass;
-        double cokeReference = CokeLaw.level(pellet, reference, asphaltenesShare, 1, CokeLaw.REFERENCE_KELVIN).atReference();
-        var activity = Activity.of(pellet, state, cokeReference);
+        double resinsShare = resinTag < 0 || cutMass <= 0 ? 0 : stream.tag(resinTag) / cutMass;
+        var activity = Activity.of(pellet, state);
         done.activity = activity.sites();
 
         boolean wet = phases.holdsLiquid() && liquidMass > 0 && cutMass > 0 && standard > 0;
@@ -528,8 +528,8 @@ public final class BedSolve {
             var dryClasses = List.of(new Wear.MetalClass(Wear.Metal.VANADIUM, 0, 1.5e-9, false), new Wear.MetalClass(Wear.Metal.NICKEL, 0, 1.5e-9, false),
                     new Wear.MetalClass(Wear.Metal.VANADIUM, 0, 5e-9, true), new Wear.MetalClass(Wear.Metal.NICKEL, 0, 5e-9, true));
             done.classes = dryClasses;
-            // no oil: no metal and no coke laid (the coke's level is the zone's own)
-            var c = new Wear.Conditions(phases.kelvin(), Math.max(phases.gasViscosity(), 1e-6), 1, 0, 0, in.stepHours(), state.coke(), cokeReference, none, none, none, 5e-9);
+            // no oil: no metal and no coke laid (the coke's level is the zone's own), and none hardens
+            var c = new Wear.Conditions(phases.kelvin(), Math.max(phases.gasViscosity(), 1e-6), 1, 0, 0, in.stepHours(), state.coke(), 0, none, none, none, 5e-9);
             done.pass = Wear.pass(pellet, state, dryClasses, new double[BedTable.METAL_CLASSES], c);
             done.condition = c;
             done.slope = slope;
@@ -756,10 +756,10 @@ public final class BedSolve {
         double mean = (scaled(start, marchEnd, flashEnd, 0, meanT[0]) + meanT[1]) / 2;
         double hydrogenMean = (meanH[0] + meanH[1]) / 2;
         if (Solubility.outside(Math.max(mean, done.hottest), half.gravity)) notices.add(BedTable.Notice.SOLUBILITY_EXTRAPOLATED);
-        var level = CokeLaw.level(pellet, reference, asphaltenesShare, hydrogenReference > 0 ? hydrogenMean / hydrogenReference : 1, mean);
+        var level = CokeLaw.level(pellet, reference, asphaltenesShare, resinsShare, hydrogenReference > 0 ? hydrogenMean / hydrogenReference : 1, mean);
         double residence = catalyst / (liquidMass / half.liquidDensity);
         double oil = cutMass * in.stepHours() * SECONDS_PER_HOUR / catalyst;
-        var c = new Wear.Conditions(mean, half.viscosity, done.wetting, residence, oil, in.stepHours(), level.level(), level.atReference(), vRate, nRate, aRate, cluster);
+        var c = new Wear.Conditions(mean, half.viscosity, done.wetting, residence, oil, in.stepHours(), level.level(), level.hardening(), vRate, nRate, aRate, cluster);
         var pass = Wear.pass(pellet, state, metalClasses, metal, c);
         for (int q = 0; q < metal.length; q++) metal[q] -= pass.removed()[q];
         asphaltenesLeft *= pass.asphaltenesLeft();

@@ -68,7 +68,9 @@ public final class HydroCrackerUnit {
     public static final double FEED_PRESSURE = 1.5e5, CHARGE_PRESSURE = 145e5;
     /** The oil out of the feed-effluent exchanger, which its bypass holds: the heater always has 20 K to add. */
     public static final double FEED_PREHEAT = 563.15;
-    /** The oil out of the heater: on fresh catalyst, and after {@link HydroUnitSheets#COKED_HOURS} process hours. */
+    /** The catalyst hours the aged case runs at, both reactors' temperatures raised: at those temperatures a year asks E-502, E-503 and E-506 one shell larger. */
+    public static final double COKED_HOURS = 7000;
+    /** The oil out of the heater: on fresh catalyst, and after {@link #COKED_HOURS}. */
     public static final double TREATER_INLET = 583.15, COKED_INLET = 614.15;
     /** R-501: its diameter, its beds from the top, its outlet's pressure; the quench under each bed but the last; its valves' capacity; the share of the treat gas its line takes. */
     public static final double TREATER_DIAMETER = 3.5, TREATER_PRESSURE = 135e5;
@@ -102,9 +104,9 @@ public final class HydroCrackerUnit {
     /** D-503, which the bleed to the treating loop holds; the wash water ahead of its cooler. */
     public static final double CRACKER_SEPARATOR_PRESSURE = 142e5, WASH_PRESSURE_2 = 143.5e5, WASH_FLOW_2 = 60;
     /** The cracking loop: the compressor's discharge and set flow, the make-up on fresh and on aged catalyst; the water's and the make-up's temperature. */
-    public static final double CRACKER_LOOP_PRESSURE = 152e5, RECYCLE_FLOW_2 = 1550, MAKEUP_FLOW = 333.61, COKED_MAKEUP_FLOW = 281.56, SUPPLY_TEMPERATURE = 313.15;
+    public static final double CRACKER_LOOP_PRESSURE = 152e5, RECYCLE_FLOW_2 = 1550, MAKEUP_FLOW = 334.89, COKED_MAKEUP_FLOW = 281.56, SUPPLY_TEMPERATURE = 313.15;
     /** The low-pressure drum; the column's feed out of the product exchanger and out of the heater. */
-    public static final double FLASH_PRESSURE = 8e5, PRODUCT_PREHEAT = 473.15, COLUMN_INLET = 623.15;
+    public static final double FLASH_PRESSURE = 8e5, PRODUCT_PREHEAT = 473.15, COLUMN_INLET = 621.15;
     /** The column: its trays, its feed's from the top, its top's pressure, a tray's drop; its condenser, organic reflux ratio, side draws and stripping steam under the last tray. */
     public static final int TRAYS = 30, FEED_TRAY = 26, JET_TRAY = 10, DIESEL_TRAY = 18;
     public static final double COLUMN_PRESSURE = 1.6e5, TRAY_DROP = 700, CONDENSER_TEMPERATURE = 313.15, REFLUX = 3, JET_FLOW = 22, DIESEL_FLOW = 22, STEAM_FLOW = 50, STEAM_TEMPERATURE = 573.15;
@@ -113,10 +115,10 @@ public final class HydroCrackerUnit {
 
     // -- sizes, as Size all gives them --
     /**
-     * U-500's sizes: what the simulator's Size all gave on 2026-12-24 (main 0.44.9), each item the larger of the fresh and the 1,000 h case.
-     * H-501 and H-502 fire most at 1,000 h, H-503 on fresh catalyst; the cold start asks less of H-501.
+     * U-500's sizes: what the simulator's Size all gave on 2026-12-24 (main 0.44.9), each item the larger of the fresh and the 7,000 h case.
+     * H-501 and H-502 fire most on the old catalyst, H-503 on fresh catalyst; the cold start asks less of H-501.
      */
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), pumps(), lines(), fires(), new HydroUnit.Column(3.5, 598.2, columnFeed(), 0.4), fresh(), coked());
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), pumps(), lines(), fires(), new HydroUnit.Column(3.5, 596.4, columnFeed(), 0.4), fresh(), coked());
 
     /** What the bypass valves of E-501, E-505 and E-503 pass to hold the feed, D-502 and the oil to R-502 at their temperatures. */
     public static final Map<String, HydroUnit.Bypass> BYPASSES = Collections.unmodifiableMap(bypasses());
@@ -158,7 +160,7 @@ public final class HydroCrackerUnit {
         var out = new LinkedHashMap<String, HydroUnit.Pump>();
         out.put(CHARGE_PUMP, new HydroUnit.Pump(134.359, 1880.96));
         out.put(OIL_PUMP, new HydroUnit.Pump(132.432, 1998.69));
-        out.put(SheetSizing.member(COLUMN, "reflux pump"), new HydroUnit.Pump(105.849, 36.0272));
+        out.put(SheetSizing.member(COLUMN, "reflux pump"), new HydroUnit.Pump(106.179, 38.3967));
         return out;
     }
 
@@ -166,7 +168,7 @@ public final class HydroCrackerUnit {
         var out = new LinkedHashMap<String, HydroUnit.Fire>();
         out.put(HEATER, new HydroUnit.Fire(3784980.0, 0.075));
         out.put(GAS_HEATER, new HydroUnit.Fire(8763040.0, 0.1));
-        out.put(COLUMN_HEATER, new HydroUnit.Fire(1.24274e7, 0.1));
+        out.put(COLUMN_HEATER, new HydroUnit.Fire(1.22888e7, 0.1));
         return out;
     }
 
@@ -250,58 +252,58 @@ public final class HydroCrackerUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Propane", 7.42094e-14);
-        out.put("Isobutane", 5.6017e-13);
-        out.put("N-butane", 7.08227);
-        out.put("Isopentane", 2.68732e-11);
-        out.put("N-pentane", 1.42904);
-        out.put("crude_pc01", 8.76244);
-        out.put("crude_pc02", 12.9896);
-        out.put("crude_pc03", 13.529);
-        out.put("crude_pc04", 12.8379);
-        out.put("crude_pc05", 10.5969);
-        out.put("crude_pc06", 22.8509);
-        out.put("crude_pc07", 27.1605);
-        out.put("crude_pc08", 12.2159);
-        out.put("crude_pc09", 0.0247222);
-        out.put("crude_pc10", 4.30005e-8);
-        out.put("Hydrogen", 1.11393);
-        out.put("HydrogenSulfide", 0.0801513);
-        out.put("Ammonia", 6.06671e-4);
+        out.put("Propane", 7.42609e-14);
+        out.put("Isobutane", 5.60236e-13);
+        out.put("N-butane", 7.24464);
+        out.put("Isopentane", 2.68655e-11);
+        out.put("N-pentane", 1.45956);
+        out.put("crude_pc01", 8.94835);
+        out.put("crude_pc02", 13.2629);
+        out.put("crude_pc03", 13.8105);
+        out.put("crude_pc04", 13.0976);
+        out.put("crude_pc05", 10.7979);
+        out.put("crude_pc06", 22.8788);
+        out.put("crude_pc07", 26.9272);
+        out.put("crude_pc08", 11.8803);
+        out.put("crude_pc09", 0.0228797);
+        out.put("crude_pc10", 3.60699e-8);
+        out.put("Hydrogen", 1.11933);
+        out.put("HydrogenSulfide", 0.0799244);
+        out.put("Ammonia", 0.000600718);
         return out;
     }
 
     private static Map<String, HydroUnit.Product> fresh() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(SOUR_WATER, new HydroUnit.Product(1.80146, 318.225, 1.31e7, 3.87298e-17));
-        out.put(PURGE, new HydroUnit.Product(0.0244674, 318.225, 1.31e7, 8.61049e-13));
-        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.353644, 318.927, 500000.0, 5.76853e-12));
-        out.put(DRUM_GAS, new HydroUnit.Product(0.427173, 523.098, 200000.0, 2.28834e-9));
-        out.put(SOUR_WATER_2, new HydroUnit.Product(1.0711, 318.202, 1.42e7, 9.99448e-15));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.10739, 325.43, 800000.0, 1.11614e-9));
-        out.put(OFF_GAS, new HydroUnit.Product(0.0619762, 313.15, 160000.0, 1.5936e-9));
-        out.put(NAPHTHA, new HydroUnit.Product(4.90705, 313.15, 160000.0, 5.79408e-9));
-        out.put(COLUMN_WATER, new HydroUnit.Product(0.901721, 313.15, 160000.0, 0));
-        out.put(JET, new HydroUnit.Product(4.17064, 507.32, 164920.0, 4.46645e-9));
-        out.put(DIESEL, new HydroUnit.Product(5.31536, 566.112, 168815.0, 1.47205e-9));
-        out.put(UNCONVERTED, new HydroUnit.Product(11.7076, 552.67, 174023.0, 1.43193e-9));
+        out.put(SOUR_WATER, new HydroUnit.Product(1.81051, 318.225, 1.31e7, 2.30693e-17));
+        out.put(PURGE, new HydroUnit.Product(0.0235318, 318.225, 1.31e7, 5.13074e-13));
+        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.35401, 318.927, 500000.0, 3.43426e-12));
+        out.put(DRUM_GAS, new HydroUnit.Product(0.427891, 523.098, 200000.0, 1.38851e-9));
+        out.put(SOUR_WATER_2, new HydroUnit.Product(1.0711, 318.202, 1.42e7, 5.94387e-15));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.109031, 325.43, 800000.0, 6.57983e-10));
+        out.put(OFF_GAS, new HydroUnit.Product(0.0637384, 313.15, 160000.0, 9.35121e-10));
+        out.put(NAPHTHA, new HydroUnit.Product(4.9137, 313.15, 160000.0, 3.38597e-9));
+        out.put(COLUMN_WATER, new HydroUnit.Product(0.901692, 313.15, 160000.0, 0));
+        out.put(JET, new HydroUnit.Product(4.10606, 504.542, 164903.0, 2.69893e-9));
+        out.put(DIESEL, new HydroUnit.Product(5.27396, 564.261, 168783.1, 8.8375e-10));
+        out.put(UNCONVERTED, new HydroUnit.Product(11.7982, 551.681, 173986.2, 7.71586e-10));
         return out;
     }
 
     private static Map<String, HydroUnit.Product> coked() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(SOUR_WATER, new HydroUnit.Product(1.80127, 318.225, 1.31e7, 3.62941e-16));
-        out.put(PURGE, new HydroUnit.Product(0.0176781, 318.225, 1.31e7, 8.11103e-12));
-        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.346775, 318.94, 500000.0, 5.52596e-11));
-        out.put(DRUM_GAS, new HydroUnit.Product(0.406787, 523.1, 200000.0, 2.63323e-8));
-        out.put(SOUR_WATER_2, new HydroUnit.Product(1.07173, 318.2, 1.42e7, 1.05136e-13));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.0722799, 325.513, 800000.0, 1.48409e-8));
-        out.put(OFF_GAS, new HydroUnit.Product(0.0426729, 313.15, 160000.0, 2.63065e-8));
-        out.put(NAPHTHA, new HydroUnit.Product(3.2565, 313.15, 160000.0, 9.94161e-8));
+        out.put(SOUR_WATER, new HydroUnit.Product(1.81032, 318.225, 1.31e7, 8.15189e-17));
+        out.put(PURGE, new HydroUnit.Product(0.0202613, 318.225, 1.31e7, 1.81911e-12));
+        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.346587, 318.94, 500000.0, 1.23992e-11));
+        out.put(DRUM_GAS, new HydroUnit.Product(0.406737, 523.1, 200000.0, 5.20403e-9));
+        out.put(SOUR_WATER_2, new HydroUnit.Product(1.07168, 318.2, 1.42e7, 2.34746e-14));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.0719513, 325.513, 800000.0, 3.32437e-9));
+        out.put(OFF_GAS, new HydroUnit.Product(0.043002, 313.15, 160000.0, 5.91934e-9));
+        out.put(NAPHTHA, new HydroUnit.Product(3.19795, 313.15, 160000.0, 2.24778e-8));
         out.put(COLUMN_WATER, new HydroUnit.Product(0.902036, 313.15, 160000.0, 0));
-        out.put(JET, new HydroUnit.Product(4.95578, 545.817, 164558.0, 3.92137e-8));
-        out.put(DIESEL, new HydroUnit.Product(5.97976, 586.814, 168138.0, 1.68234e-8));
-        out.put(UNCONVERTED, new HydroUnit.Product(11.8914, 560.592, 172985.0, 5.83574e-8));
+        out.put(JET, new HydroUnit.Product(4.94449, 543.683, 164558.0, 9.19963e-9));
+        out.put(DIESEL, new HydroUnit.Product(5.99299, 585.979, 168138.0, 4.34869e-9));
+        out.put(UNCONVERTED, new HydroUnit.Product(11.9379, 559.755, 172784.1, 1.42973e-8));
         return out;
     }
 
@@ -309,7 +311,7 @@ public final class HydroCrackerUnit {
         var out = new LinkedHashMap<String, HydroUnit.Bypass>();
         out.put(FEED_EXCHANGER, new HydroUnit.Bypass(FEED_PREHEAT, 0.833, 0.823, 0.853, 0.848));
         out.put(LETDOWN_EXCHANGER, new HydroUnit.Bypass(GAS_DRUM_TEMPERATURE, 0.52, 0.427, 0.554, 0.493));
-        out.put(OIL_EXCHANGER, new HydroUnit.Bypass(OIL_INLET, 0.622, 0.518, 0.605, 0.49));
+        out.put(OIL_EXCHANGER, new HydroUnit.Bypass(OIL_INLET, 0.624, 0.522, 0.602, 0.483));
         return out;
     }
 
