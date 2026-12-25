@@ -210,13 +210,36 @@ has to be in the code).
 |---|---|---|
 | A feed's oil liquid | A column in aqueous service splits each feed at its nozzle by the flash the network has: gas and aqueous liquid go to the stage, the oil liquid goes round the trays and joins the bottoms at constant enthalpy. Nothing is lost: the rich solvent leaves with its oil, a three-phase drum downstream skims it, and unskimmed oil comes round again with the lean solvent | the column's ports (C6) |
 | Oil that condenses inside | After each accepted solve every tray's vapour is flashed once on the cubic; the oil liquid that would form is that tray's condensing load. It stays in the solve's vapour (S14) | the absorber's driver (A1) |
-| The foaming tendency | A state of the column, set each cycle from the oil passing its trays per kg of solvent, and from the solvent's `degraded_amine`, salts and solids. **Open (M7):** the thresholds, from read sources | F1 |
-| The derated trays | The flood fraction is divided by a system factor: the clean amine service's value times the tendency's factor, where fouled trays derate today (`Rooms.trays`). HIGH LOAD and FLOODING come earlier; a FOAMING notice names the cause | F1, `Condition`, `ColumnStatus` |
-| Solvent carried over | Above a share of flood the absorber's gas takes liquid from the top tray: a liquid draw of the solve joined to the overhead product, sized from the last accepted profile as the efficiencies are. This is D9's entrainment loss | F1 on A1's driver |
+| The foaming tendency | `T = (c/850 + 0.375 s + 0.3 d) (1 + min(x, 200)/200)`, `F = T/(1 + T)`: c the weighted oil liquid passing the trays in mg per kg of solvent (feeds' oil and condensing load; at most 3000), s the salt anions and d the `degraded_amine` in wt%, x the solids in mg/kg. No state: it follows the cycle's flows | F1 |
+| The derated trays | The flood fraction is divided by a system factor `S = S0 − 0.40 F`, at least 0.50: `S0` 0.90 for an absorber, 0.95 for a regenerator; a sour water stripper 0.60 fixed. It acts where fouled trays derate today (`Rooms.trays`). HIGH LOAD and FLOODING come earlier; a FOAMING notice names the cause. The sizer designs on 0.80, 0.85 and 0.60. From 85 % of flood the trays' liquid head in the live pressure drop rises to twice at flood | F1, `Condition`, `ColumnStatus`, the column's sizing |
+| Solvent carried over | The top tray throws up `e = L ψ/(1 − ψ)`, ψ from Fair's entrainment chart (Souza 2025's fit, by percent of flood and flow parameter); a mist pad keeps 98 % of it up to 85 % of flood and none at flood. The rest leaves with the gas: a liquid draw of the solve joined to the overhead product, sized from the last accepted profile as the efficiencies are. This is D9's entrainment loss | F1 on A1's driver |
 | The cures | A knock-out drum ahead of the absorber, the lean solvent kept warmer than the gas, a three-phase flash drum on the rich line, a filter, a bleed: equipment and controls the mod has | the player |
 
+- The oil's weight in c, by what the laboratories found (`FOAMING_SOURCES.md`): heavy oil and aromatics foam a solvent,
+  light paraffins hardly do. Weight 1 for a compound boiling above 445 K (C10 and heavier) and for aromatics, 0.2 from
+  300 to 445 K (C5 to C9), 0 below. The slope 1/850 is a fit to one measured series (foam height 1.13, 1.55, 2.3, 3.1
+  and 4.4 times the clean solvent's at 100, 500, 1000, 1750 and 3500 mg/kg); above about 3000 mg/kg more oil adds no foam.
+- In numbers, a column sized at 80 % of flood on its design factor:
+
+  | Oil, mg/kg | Solids, mg/kg | Salts, wt% | Degraded, wt% | F | S | Percent of flood |
+  |---|---|---|---|---|---|---|
+  | 0 | 0 | 0 | 0 | 0 | 0.90 | 71 |
+  | 0 | 0 | 0.8 | 0 | 0.23 | 0.81 | 79 |
+  | 500 | 0 | 0 | 0 | 0.37 | 0.75 | 85 |
+  | 1000 | 0 | 0 | 0 | 0.54 | 0.68 | 94 |
+  | 1000 | 200 | 0.8 | 0.5 | 0.76 | 0.59 | 108 |
+  | 3000 | 0 | 0 | 0 | 0.78 | 0.59 | 109 |
+
+  A gas with 1000 mg/kg of liquid at half a kg of gas per kg of solvent brings 500 mg/kg each pass; behind an
+  overloaded separator more than that was measured. A sound column rides through one cause and floods when an oil
+  slug meets a dirty solvent. Carry-over at 80 % of flood is about 0.02 % of the gas by mass, the size of a plant's
+  normal loss.
+- Solid: the system factors for amine service (0.73 to 0.85 in the tray makers' tables) and how they apply; the
+  entrainment chart up to 90 % of flood; that clean amine does not foam and solids only stabilise a foam. Thin: the
+  weight 0.2, the slopes for salts and degradation products, the clean value 0.90, the mist pad's 98 %.
 - The regenerator foams by the same tendency and derates the same way; what it carries over returns as reflux.
-- Not built: antifoam.
+- Not built: antifoam, a carbon filter (oil is a second liquid, and a drum skims it), solids made by corrosion, the
+  loss of tray efficiency by entrained liquid.
 
 ## 3. Checks before a package builds
 
@@ -228,7 +251,7 @@ has to be in the code).
 | M4 | The sour water law on Edwards' tables | Done: D8 |
 | M5 | A regenerator solved by the column in test scope: 10 to 25 trays, 1.8 to 2.2 bar, duty ±50 %, lean loading against duty | Part of C4; nothing of C6 starts before it |
 | M6 | Loss and corrosion laws from read sources | Done: D9 |
-| M7 | Foaming: system factors, what amount of hydrocarbon, solids and salts foams a solvent, carry-over against flood | Sources being read |
+| M7 | Foaming: system factors, what amount of hydrocarbon, solids and salts foams a solvent, carry-over against flood | Done: D10 |
 
 ## 4. Packages and threads
 
@@ -239,10 +262,10 @@ package is reviewed.
 |---|---|---|---|
 | M1 | Kernel measurement, the amines' and bound compounds' records in an overlay | — | `amine-kernel`, Opus high; done, merged |
 | C1, C3 | Property model interface; total reflux | — | `column-service-property`, Opus high (solver code, exact results); in work |
-| J1 | The law in Java (`science/solute/AmineLaw`) with the strong anion input, tests against the script | — | `amine-law`, Opus medium; in work, its Gradle runs wait for a free lane |
+| J1 | The law in Java (`science/solute/AmineLaw`) with the strong anion input and the strength cap, tests against the script | — | `amine-law`, Opus medium; done, merged (14 tests) |
 | K1 | The enthalpy offset field; MDEA's acentric factor; the three amines and the six bound compounds in the catalog and the refinery package | M1 | `amine-kernel`; in work |
 | H1 | The dry end: why the flash loses a bound compound's liquid, and the engine fix | K1 | `amine-kernel`; a diagnosis first |
-| J2 | The sour water law in Java (Edwards' constants) for the stripper's stages | J1 | `amine-law` |
+| J2 | The sour water law in Java (`SourWaterLaw`, Edwards' constants, strong ions) for the stripper's stages | J1 | `amine-law`; in work |
 | C2, C4 | Chemistry property model, the aqueous seed, the regenerator and reboiled stripper in test scope | C1, C3, J1, K1 | `column-service-property` |
 | C5 | Extra process feeds, live steam | C4 | `column-service-property` |
 | A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the tray rate law (D6) | C2, C5 | `column-service-property` or a second solver thread |
@@ -251,7 +274,7 @@ package is reviewed.
 | W1 | Hydrogen sulfide's ionisation, the bisulfide tag, sour water on the sheet | J1 | Opus medium |
 | N1 | Vessel exchange for bound compounds | J1, K1 | Opus medium |
 | L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag, the anion in the law's call | J1, C6 | Opus medium |
-| F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1, M7 | Opus high |
+| F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1 | Opus high |
 | T1 | Reaction test world: three absorbers, the regeneration unit, the stripper, their controls | A2, C6, W1 | Opus high |
 | G1 | Pages, tutorial chapter, translations | A2 | Opus medium |
 
@@ -333,6 +356,8 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S12 | Above 35 wt% MEA, 40 wt% DEA or 50 wt% MDEA the interaction terms stay at the cap strength's (D1) | None inside the guideline strengths; beyond them the law stays monotonic instead of following the published fit |
 | S13 | The network's viscosity of an amine solution is the kernel's mixing rule, 36 to 88 % low; the tray rate law takes Weiland's correlation | Line pressure drops a little low; no effect on the absorber's rates |
 | S14 | Hydrocarbon that condenses inside an absorber counts for foaming but stays in the solve's vapour | The treated gas leaves with it and drops it in the next line, not in the rich solvent |
+| S15 | A light paraffin liquid (C5 to C9) foams a fifth as much as heavier oil or an aromatic | The laboratories find pentane to heptane neutral; plants report foam from condensate. A player who feeds pure hexane gets little foam. Kept by the owner, 2026-12-25 ("Keep it weaker") |
+| S16 | One foaming law for the three amines; no antifoam | The one comparison read has MDEA foaming more than MEA |
 
 Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total
 reflux specification and extra process feeds on every distillation column (C3, C5); heat stable salts through the
@@ -340,7 +365,7 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
 
 ## 7. Open items
 
-- M5 (a regenerator solved in test scope), M7 (foaming numbers), H1 (the dry end of the flash).
+- M5 (a regenerator solved in test scope), H1 (the dry end of the flash).
 - The H2S bound compounds' volume (no density data read; 20 mL/mol over the amine is an estimate).
 - No open single-gas H2S point over MEA, and nothing for DEA above 50 °C. A thesis that tabulates both opens in a
   browser only: https://repository.mines.edu/server/api/core/bitstreams/3e129898-6c0e-45d2-b6a5-1d347f11539d/content

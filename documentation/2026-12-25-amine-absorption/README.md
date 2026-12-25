@@ -26,6 +26,7 @@ and corrosion, the units in the reaction test world.
 | [WEILAND_PROPERTIES_DATA.md](WEILAND_PROPERTIES_DATA.md) | Weiland 1997 and 1998 as read: density and viscosity correlations with their checks, the measured density, viscosity and heat capacity rows of the single amines |
 | [MEASURED_LOADINGS_DATA.md](MEASURED_LOADINGS_DATA.md) | Measured partial pressures of CO2 and H2S over MEA, DEA and MDEA from open sources, with each source's cautions, and measured heats of absorption |
 | [TRAY_MASS_TRANSFER_DATA.md](TRAY_MASS_TRANSFER_DATA.md) | Sieve tray transfer units, interface area, enhancement factors and property correlations as read, two worked trays, reported tray efficiencies |
+| [FOAMING_SOURCES.md](FOAMING_SOURCES.md) | Foaming of amine solvents as read: system factors, hydrocarbon, solids and salts against foam height, plant events, Fair's entrainment fit, a proposed law |
 | [LOSS_CORROSION_SOURCES.md](LOSS_CORROSION_SOURCES.md) | Amine degradation, heat stable salts, losses and corrosion rates as read from 27 sources, with proposed laws |
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA, and what it needs |
@@ -57,6 +58,11 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: plan revision 3. The kernel measurement read and merged: form H with an enthalpy offset field (K1), the
   dry end of the flash to be fixed in the engine (H1). The owner: liquid hydrocarbon at the inlet makes foaming part
   of the batch (D10, package F1).
+- 2026-12-25: the foaming law set from read sources (plan D10, check M7): the tendency, the system factor, the carry-over.
+- 2026-12-25: J1, first half: the equilibrium law as the pure class `science/solute/AmineLaw` with `AmineLawTest`, no caller
+  yet. A Newton root on the logarithm of the charge ratio takes at most 50 charge evaluations at the 72 reference states.
+  It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
+  and caps the molality its interaction sum reads (extrapolation rule of D1).
 - 2026-12-25: C2 (`7ef675f5d`): `V3Chemistry` on the request and `V3AmineProperties`: apparent components on the axis, the
   law's gas fugacities, the package's enthalpy on the true composition; the liquid's density a method of the property
   model. Numbers by a probe, no test run yet: the gas fugacities within 2.4e-13 of the law; the heat of absorption at
