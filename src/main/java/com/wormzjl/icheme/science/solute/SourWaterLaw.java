@@ -5,14 +5,14 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 /**
  * The chemical equilibrium of ammonia, hydrogen sulfide and carbon dioxide in water (batch 2026-12-25-amine-absorption, plan
  * D8): the constants of Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, with the ion activity
- * coefficient of {@link #solve}. Pure: no catalog, no Minecraft class. Its reference is
+ * coefficient of {@link Speciation}. Pure: no catalog, no Minecraft class. Its reference is
  * {@code tools/amine-absorption/sour-water-law.mjs}, form {@code bromley}.
  *
  * <p>Units: mol per kg of water, Pa, K. Ten solute species ({@link Species}); {@code Kb = NH4 OH / NH3},
  * {@code Kc = NH2COO / (NH3 HCO3)}, {@code K1 = H HCO3 / CO2}, {@code K2 = H CO3 / HCO3}, {@code KS = H HS / H2S},
- * {@code Kw = H OH}, on activities. Molecules are ideal; an ion of charge z has
- * {@code log10 g = -0.511 z^2 sqrt(I) / (1 + sqrt(I))}. Water's activity, its mole fraction, is a result alone: the script's
- * equilibria do not read it.</p>
+ * {@code Kw = H OH}, on activities. Molecules are ideal; an ion of charge z has {@code log10 g = z^2 log10 g1} with
+ * {@code g1} the game's one form, {@link Speciation#gamma} at B = 0, so that a drum and a stripper's stage read the same
+ * pressure over one water. Water's activity, its mole fraction, is a result alone: the script's equilibria do not read it.</p>
  *
  * <p>The solve is {@link AmineLaw}'s: for a given ionic strength the ammonia and carbon balances leave one quadratic, every
  * molality is a closed form in {@code h = m(H+)}, and Newton in {@code ln h} inside a kept bracket solves the charge balance;
@@ -129,9 +129,9 @@ public final class SourWaterLaw {
         state.outsideRange = kelvin < MINIMUM_KELVIN || kelvin > MAXIMUM_KELVIN;
         while (state.passes < PASSES) {
             state.passes++;
-            double single = activity(1, ionic), square = single * single;
+            double single = Speciation.gamma(0, ionic), square = single * single;
             state.k1 = carbonic / square;
-            state.k2 = bicarbonate / activity(4, ionic);
+            state.k2 = bicarbonate / (square * square);
             state.ks = sulfide / square;
             state.kw = water / square;
             h = root(h, ammonia, hydrogenSulfide, carbonDioxide, strongCation - strongAnion, state);
@@ -148,8 +148,11 @@ public final class SourWaterLaw {
                 break;
             }
         }
-        double solutes = 0;
-        for (int i = 0; i < COUNT; i++) { state.activity[i] = activity(CHARGE_SQUARED[i], ionic); solutes += m[i]; }
+        double solutes = 0, single = Speciation.gamma(0, ionic), square = single * single;
+        for (int i = 0; i < COUNT; i++) {
+            state.activity[i] = CHARGE_SQUARED[i] == 0 ? 1 : CHARGE_SQUARED[i] == 1 ? single : square * square;
+            solutes += m[i];
+        }
         state.ionicStrength = ionic;
         state.waterActivity = WATER_MOL_PER_KG / (WATER_MOL_PER_KG + solutes);
         state.pH = -DeterministicMath.log10(state.activity[H] * m[H]);
@@ -164,13 +167,6 @@ public final class SourWaterLaw {
 
     private static double fugacity(double total, double molecular, Constant henry, double kelvin) {
         return total == 0 ? 0 : molecular * henry.at(kelvin) * Speciation.ATMOSPHERE;
-    }
-
-    /** An ion's activity coefficient; 1 for a molecule. */
-    private static double activity(int chargeSquared, double ionic) {
-        if (chargeSquared == 0) return 1;
-        double root = Math.sqrt(ionic);
-        return DeterministicMath.pow(10, -Speciation.DEBYE_HUCKEL * chargeSquared * root / (1 + root));
     }
 
     /** The hydrogen ion's molality that balances the charges at the state's constants, from {@code h}; leaves the molalities at it. */
