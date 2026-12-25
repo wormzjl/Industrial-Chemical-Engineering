@@ -527,7 +527,7 @@ ions are tags, not compounds. The six bound compounds are therefore offered as t
 **After the wide test run** (`select --since 98238351a`, 1 038 test classes of the merged tree):
 
 - The package's advisory line on the amines is out again. A column's audit takes 16 lines, the package had 15, and with a second note of the column's own
-  the audit refused a converged column (water and carbon dioxide columns, five tests).
+  the audit refused a converged column (water and carbon dioxide columns, four tests).
 - Recorded data that names the compound list was written again: the three flowsheet examples (the list), the three stored hydroprocessing cases (each flow and temperature the same
   to the bit), the engine digest (24 lines, water at place 61 instead of 52, every number the same). The held-island captures load on the list they were saved on.
 - A world saved before the amines loads with its facts; the state is built again (the fluid data's identity moved).
