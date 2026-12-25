@@ -24,6 +24,7 @@ and corrosion, the units in the reaction test world.
 |---|---|
 | [WEILAND_PROPERTIES_DATA.md](WEILAND_PROPERTIES_DATA.md) | Weiland 1997 and 1998 as read: density and viscosity correlations with their checks, the measured density, viscosity and heat capacity rows of the single amines |
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
+| [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA, and what it needs |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -34,6 +35,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   of Weiland, Chakravarty and Mather 1993 written as `tools/amine-absorption/dm-law.mjs`. Its Table I is on a kmol
   basis; the scan shows the hydrogen sulfide row's ln T coefficient in the wrong column and no minus sign on the two
   carbonic rows' first constant; both read against Edwards 1978 (ratios 0.73 to 1.06 at 25 and 100 °C).
+- 2026-12-25: the amines and the bound-gas compounds measured on the kernel (`AmineProbe`, no change to `src/`); the review holds the verdict.
 
 ## Open items
 
