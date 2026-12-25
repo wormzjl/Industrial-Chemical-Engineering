@@ -1,0 +1,186 @@
+package com.wormzjl.icheme.science.column.v3;
+
+import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
+import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
+import com.wormzjl.icheme.science.masstransfer.TrayRateLaw;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * The tray efficiencies of carbon dioxide and hydrogen sulfide in an amine absorber (plan D6 of batch
+ * 2026-12-25-amine-absorption): {@link TrayRateLaw} on every tray of a profile. They are inputs of a solve, never its unknowns:
+ * {@link #solve} takes them from the seed, solves, takes them from that profile and solves once more. A running column takes them
+ * from its last accepted profile ({@link #of(V3NeuralSeed, double)}).
+ *
+ * <p>What the law asks and where it is from: areas, weir and clear liquid from the column's {@link V3TrayHydraulics} at its
+ * diameter; flows, loadings and partial pressures from the profile; the liquid's density and its molecular amine from the
+ * column's property model; the gas's density from the model's own vapour. The column has no gas viscosity: it is the network's
+ * ({@link MixtureViscosity#vapor}, dilute) on the same package. The diffusion volume of the gas is Fuller's, by moles, from the
+ * molecule or its atoms, and for a compound without a formula (a crude cut) from as many CH2 groups as its molar mass holds.</p>
+ */
+final class V3AbsorberEfficiencies {
+    static final List<String> GASES = List.of("CarbonDioxide", "HydrogenSulfide");
+    /** Fuller's diffusion volumes, cm3/mol: simple molecules, and atoms for the rest. */
+    private static final Map<String, Double> MOLECULES = Map.of("Hydrogen", 6.12, "Nitrogen", 18.5, "Oxygen", 16.3, "CarbonMonoxide", 18.0,
+            "CarbonDioxide", 26.9, "Ammonia", 20.7, "Water", 13.1);
+    private static final Map<String, Double> ATOMS = Map.of("C", 15.9, "H", 2.31, "O", 6.11, "N", 4.54, "S", 22.9);
+    private static final double METHYLENE_KG_PER_MOL = 0.014027, METHYLENE_VOLUME = 15.9 + 2 * 2.31;
+    private static final double GAS_CONSTANT = 8.314462618;
+
+    private V3AbsorberEfficiencies() {}
+
+    /**
+     * A solved absorber: its request holds the efficiencies it was solved with, {@code implied} are those of its own profile.
+     */
+    record Solved(V3ColumnOutcome.Success success, V3NeuralSeed profile, V3TrayEfficiencies implied) {
+        V3TrayEfficiencies used() {
+            return profile.input().trayEfficiencies();
+        }
+    }
+
+    /**
+     * Solves {@code input}, whose own efficiencies are ignored: on those of the seed, then on those of that solution. The failure
+     * of the solve that failed where one does.
+     *
+     * @throws IllegalArgumentException when the request is no absorber with a chemistry and a diameter
+     */
+    static V3ColumnOutcome solve(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved) {
+        requireAmine(input);
+        V3ColumnProperties thermo = V3ColumnProperties.of(input);
+        V3ColumnInput stages = input.withTrayEfficiencies(null);
+        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(stages, V3CondenserPhaseBranch.VAPOR_ONLY);
+        V3DryMeshState seed = V3AbsorberInitializer.initialize(problem, thermo, thermo.newWorkspace());
+        Pass first = pass(input.withTrayEfficiencies(of(problem, seed, thermo, input.columnDiameterMetres())), control, null);
+        if (first.profile() == null) return first.outcome();
+        Pass second = pass(input.withTrayEfficiencies(of(first.profile(), input.columnDiameterMetres())), control, first.profile());
+        if (second.profile() == null) return second.outcome();
+        solved.set(new Solved((V3ColumnOutcome.Success) second.outcome(), second.profile(), of(second.profile(), input.columnDiameterMetres())));
+        return second.outcome();
+    }
+
+    private record Pass(V3ColumnOutcome outcome, V3NeuralSeed profile) {}
+
+    private static Pass pass(V3ColumnInput input, V3SolveControl control, V3NeuralSeed start) {
+        V3ColumnOutcome outcome = V3ColumnCalculator.calculateWithStrategy(input, control, V3SolveStrategy.DRIFT_SPEC, start,
+                V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+        return new Pass(outcome, outcome instanceof V3ColumnOutcome.Success success ? success.result().warmSeed().orElseThrow() : null);
+    }
+
+    /** The efficiencies that an accepted profile of an amine column implies in a column of this diameter. */
+    static V3TrayEfficiencies of(V3NeuralSeed profile, double diameterMetres) {
+        V3ColumnInput input = profile.input();
+        requireAmine(input);
+        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, profile.branch());
+        return of(problem, profile.stateFor(problem), V3ColumnProperties.of(input), diameterMetres);
+    }
+
+    static V3TrayEfficiencies of(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo, double diameterMetres) {
+        V3AmineProperties model = (V3AmineProperties) thermo;
+        V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(diameterMetres);
+        V3TrayHydraulics.Tray[] traffic = V3TrayHydraulics.traffic(problem, state, thermo);
+        double[] pressures = hydraulics.march(problem, traffic);
+        List<String> axis = problem.input().componentBasis().componentIds(), gases = new ArrayList<>(GASES);
+        gases.retainAll(axis);
+        int water = axis.indexOf("Water"), amine = axis.indexOf(problem.input().chemistry().amineId());
+        int carbon = axis.indexOf(GASES.get(0)), sulfur = axis.indexOf(GASES.get(1));
+        double amineMass = model.componentMolecularWeightKgPerMol(amine), waterMass = model.componentMolecularWeightKgPerMol(water);
+        Gas gas = new Gas(problem.input(), model);
+        V3ThermoWorkspace workspace = thermo.newWorkspace();
+        TrayRateLaw.Tray tray = new TrayRateLaw.Tray();
+        TrayRateLaw.State law = new TrayRateLaw.State();
+        tray.amine = model.amine();
+        tray.bubblingArea = hydraulics.bubblingArea();
+        tray.weirLength = hydraulics.weirLengthMetres();
+        tray.weirHeight = V3TrayHydraulics.WEIR_HEIGHT_METRES;
+        tray.freeArea = V3TrayHydraulics.HOLE_AREA_FRACTION;
+        double[][] values = new double[problem.topology().trayCount()][gases.size()];
+        double[] liquid = new double[axis.size()], vapor = new double[axis.size()];
+        for (int node = 1; node <= values.length; node++) {
+            for (int c = 0; c < state.componentCount(); c++) {
+                liquid[problem.activeComponentBasis().publicIndex(c)] = state.liquidFlow(node, c);
+                vapor[problem.activeComponentBasis().publicIndex(c)] = state.vaporFlow(node, c);
+            }
+            V3TrayHydraulics.Tray flows = traffic[node];
+            double vaporMoles = flows.vaporMolarFlowMolPerSecond();
+            tray.temperature = state.temperatureKelvin(node);
+            tray.pressure = pressures[node];
+            tray.clearLiquid = V3TrayHydraulics.clearLiquidMetres(hydraulics.terms(flows, pressures[node]), flows);
+            tray.liquidDensity = flows.liquidDensityKgPerCubicMetre();
+            tray.liquidFlow = flows.liquidMassFlowKgPerSecond() / tray.liquidDensity;
+            tray.gasFlow = vaporMoles * GAS_CONSTANT * tray.temperature / tray.pressure
+                    * thermo.fugacity(tray.temperature, tray.pressure, vapor, Root.VAPOR, workspace).compressibilityFactor();
+            tray.gasDensity = flows.vaporMassFlowKgPerSecond() / tray.gasFlow;
+            tray.gasViscosity = gas.viscosity(tray.temperature, vapor);
+            tray.gasMolarMass = flows.vaporMassFlowKgPerSecond() / vaporMoles;
+            tray.gasDiffusionVolume = gas.diffusionVolume(vapor);
+            tray.amineMassFraction = liquid[amine] * amineMass / (liquid[amine] * amineMass + liquid[water] * waterMass);
+            tray.carbonDioxideLoading = carbon < 0 ? 0.0 : liquid[carbon] / liquid[amine];
+            tray.hydrogenSulfideLoading = sulfur < 0 ? 0.0 : liquid[sulfur] / liquid[amine];
+            tray.freeAmine = model.molecularAmineShare(tray.temperature, liquid, workspace) * liquid[amine] / tray.liquidFlow;
+            tray.carbonDioxidePressure = carbon < 0 ? 0.0 : vapor[carbon] / vaporMoles * tray.pressure;
+            tray.hydrogenSulfidePressure = sulfur < 0 ? 0.0 : vapor[sulfur] / vaporMoles * tray.pressure;
+            TrayRateLaw.solve(tray, law);
+            for (int g = 0; g < gases.size(); g++) {
+                values[node - 1][g] = (gases.get(g).equals(GASES.get(0)) ? law.carbonDioxide : law.hydrogenSulfide).efficiency;
+            }
+        }
+        return V3TrayEfficiencies.of(gases, values);
+    }
+
+    private static void requireAmine(V3ColumnInput input) {
+        if (input.chemistry() == null || !input.usesTrayHydraulics()) {
+            throw new IllegalArgumentException("V3 tray efficiencies need an amine column with a diameter");
+        }
+    }
+
+    /** The gas's viscosity and diffusion volume from its flows on the column's axis. */
+    private static final class Gas {
+        private final MixtureViscosity viscosity;
+        private final int[] place;
+        private final double[] amounts, volumes;
+
+        Gas(V3ColumnInput input, V3ColumnProperties model) {
+            MaterialCatalog catalog = MaterialRuntime.current();
+            viscosity = new MixtureViscosity(catalog, input.packageId());
+            // The network's transport axis: the package's compounds, water last.
+            List<String> axis = new ArrayList<>(catalog.requirePackage(input.packageId()).components()), held = input.componentBasis().componentIds();
+            axis.remove("Water");
+            axis.add("Water");
+            amounts = new double[axis.size()];
+            place = held.stream().mapToInt(axis::indexOf).toArray();
+            volumes = new double[held.size()];
+            for (int c = 0; c < volumes.length; c++) volumes[c] = volume(catalog, held.get(c), model.componentMolecularWeightKgPerMol(c));
+        }
+
+        private static double volume(MaterialCatalog catalog, String component, double kilogramsPerMole) {
+            Double molecule = MOLECULES.get(component);
+            if (molecule != null) return molecule;
+            var elements = catalog.idealGasElements(component);
+            if (elements.isEmpty() || !ATOMS.keySet().containsAll(elements.get().keySet())) return kilogramsPerMole / METHYLENE_KG_PER_MOL * METHYLENE_VOLUME;
+            double volume = 0.0;
+            for (String element : elements.get().keySet().stream().sorted().toList()) volume += elements.get().get(element) * ATOMS.get(element);
+            return volume;
+        }
+
+        double viscosity(double kelvin, double[] vapor) {
+            for (int c = 0; c < vapor.length; c++) amounts[place[c]] = vapor[c];
+            return viscosity.vapor(kelvin, amounts);
+        }
+
+        double diffusionVolume(double[] vapor) {
+            double total = 0.0, sum = 0.0;
+            for (int c = 0; c < vapor.length; c++) {
+                total += vapor[c];
+                sum += vapor[c] * volumes[c];
+            }
+            return sum / total;
+        }
+    }
+}

@@ -219,6 +219,11 @@ public final class V3TrayHydraulics {
         return new Terms(dry, liquidDensity * STANDARD_GRAVITY * clearLiquidHeight, liquidVolumeFlow > 0.0 ? residual : 0.0, flood);
     }
 
+    /** The clear liquid on a tray's bubbling area, m, that {@code terms} takes its liquid drop from. */
+    static double clearLiquidMetres(Terms terms, Tray tray) {
+        return terms.liquidPascal() / (tray.liquidDensityKgPerCubicMetre() * STANDARD_GRAVITY);
+    }
+
     /** The total pressure drop of one tray at one pressure. */
     public double dropPascal(Tray tray, double pressurePascal) {
         return terms(tray, pressurePascal).totalPascal();

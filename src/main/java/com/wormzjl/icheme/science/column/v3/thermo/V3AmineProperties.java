@@ -170,6 +170,18 @@ public final class V3AmineProperties implements V3ColumnProperties {
         return scratch.state.outsideRange ? "holds a liquid outside the data of the amine's chemistry" : null;
     }
 
+    /** The amine of the chemistry. */
+    public AmineLaw.Amine amine() {
+        return law;
+    }
+
+    /** The molecular amine per mole of amine in a liquid of these flows on the public axis: what a gas reacts with. */
+    public double molecularAmineShare(double temperatureKelvin, double[] publicLiquidFlows, V3ThermoWorkspace workspace) {
+        Scratch scratch = scratch(workspace);
+        split(temperatureKelvin, publicLiquidFlows, Arrays.stream(publicLiquidFlows).sum(), scratch);
+        return scratch.state.molality(Species.AMINE) * scratch.waterKilograms / publicLiquidFlows[amine];
+    }
+
     /**
      * The true amounts of a liquid of apparent amounts {@code x} (any basis; {@code total} their sum) into the scratch, on
      * the inner list: the one conversion between the axis and the network's compounds.
