@@ -43,6 +43,11 @@ Four code reviews by reading, each filed here with a State column; every finding
 - Crude and ethanol columns: the probe columns are the same to the bit after every column package.
 - Corrosion: water without amine is unchanged (carbon steel at 60 °C under 1 bar of CO2, 1.39 mm/y). Water with amine
   is new: 0.20 mm/y at 0.5 wt% of MEA, 0.035 at 1 wt%.
+- A moved text, no number: a column's audit keeps 16 lines, and the world's package fills 15. A warning now takes the
+  place of the last plain line on every column, so a flooded crude column with a pumparound says in its audit that it
+  floods (the medium crude in a 5 m column, line 16: "smallest cooled-tray vapor leaving/entering ratio: tray 17 at
+  0.8587" becomes "Warning: tray pressure drop is too high: tray 34 is at 163% of flood ..."). No stored file holds
+  such a line; the solved state is the same to the bit.
 - Left out of the lane, run by name: four cold-start sweeps (216 regenerators, 1,296 absorbers, 1,458 sour water
   strippers, 648 foaming absorbers).
 
@@ -56,6 +61,8 @@ Four code reviews by reading, each filed here with a State column; every finding
 - Tools: `tools/amine-absorption/` stays (the batch goes on); no folder became single-use.
 - Code only tests reach (`main-reach.pl`): `V3AbsorberEfficiencies`, `V3FoamingProfile`, `TrayRateLaw`. They are
   product code whose caller is the absorber as equipment (A2); they stay in `src/main`. For the owner to confirm.
+- Seen in the code guide's check, not changed: the sizing has no check of its own against total reflux; it relies on
+  the column door always writing a reflux ratio.
 - Probes and rigs in `src/main`: none.
 - The final lane: see the README's last history line.
 

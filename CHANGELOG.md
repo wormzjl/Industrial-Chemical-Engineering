@@ -22,6 +22,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Fixed
 
 - A flash at the dry end (steam and boiling grids with a trace of a second liquid) that found no phase to add starts once more by descent on Gibbs energy and answers; older answered states are the same to the bit (batch `2026-12-25-amine-absorption`, commit `37f2468ce`).
+- A column's audit keeps 16 lines, and a warning now takes the place of the last plain line: a flooded crude column with a pumparound says in its audit that it floods, which the world's own 15 lines had crowded out (batch `2026-12-25-amine-absorption`, commit `6f9ecda0e`). The solved state is unchanged.
 
 ## [0.44.13] - 2026-12-25
 
