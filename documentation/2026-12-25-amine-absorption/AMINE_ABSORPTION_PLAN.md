@@ -421,6 +421,10 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
   it is near the measured by chance. It sets what a flash drum on a rich line gives off. Not changed.
 - A regenerator's steady lean line rests in 104 of 200 cycles: a trace of free CO2 at 2e-5 of the stream wakes the
   engine's rest rule. Outside this batch's packages so far.
+- A liquid plug in a gas line hardly drains (seen in `AmineColumnRunTest`'s plant, cause not looked for). An off-gas port
+  built full of rich DEA solvent (40.3 mol, about 1 litre; 0.2 m bore, 2.0 to 1.5 bar) still held 39.0 mol after 2,100
+  ticks and let 217 of the 2,874 mol of gas made pass, 0.5 to 6 mol/s of 29. The receiver filled and the feed fell
+  from 31 to 4 kg/s by tick 4,140. The test's port now starts with nitrogen. It matters where solvent gets into a gas line in play.
 - An ethanol column's air condenser is sized without the overhead's water (56.5 m² against 70.3): a follow-up that
   moves a result.
 - The test world's regeneration unit needs about 300 kJ of reboiler duty per kg of solvent to come up within 5
