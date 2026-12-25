@@ -27,8 +27,10 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -81,7 +83,7 @@ final class VacuumUnitPlantTest {
 
         var tagged = VacuumUnitPlant.sized(catalog, residue);
         for (var member : VacuumUnitPlant.Sized.class.getRecordComponents())
-            if (!member.getName().equals("simulatorCase") && !member.getName().equals("input")) assertEquals(member.getAccessor().invoke(sized), member.getAccessor().invoke(tagged), member.getName());
+            if (!member.getName().equals("simulatorCase") && !member.getName().equals("input")) assertEquals(digits(member.getAccessor().invoke(sized)), digits(member.getAccessor().invoke(tagged)), member.getName());
         assertEquals(sized.input().columnDiameterMetres(), tagged.input().columnDiameterMetres());
         assertEquals(sized.input().feedTemperatureKelvin(), tagged.input().feedTemperatureKelvin(), 1e-9);
 
@@ -99,6 +101,11 @@ final class VacuumUnitPlantTest {
         System.out.printf(java.util.Locale.ROOT, "VACUUM_TAGS gas oil %.2f kg/s, %.4f %% S, %.1f ppm N%n", mass, 100 * sulfur / mass, 1e6 * nitrogen / mass);
         assertEquals(1.38, 100 * sulfur / mass, .02, "the two gas oils' sulfur, %");
         assertEquals(753, 1e6 * nitrogen / mass, 10, "and nitrogen, ppm");
+    }
+
+    /** {@code value} with its numbers at twelve digits: the crude's acids and bases lengthen the compound list, and at zero they still move a sum's last digits. */
+    private static String digits(Object value) {
+        return Pattern.compile("\\d+\\.\\d+(E-?\\d+)?").matcher(String.valueOf(value)).replaceAll(number -> String.format(Locale.ROOT, "%.12g", Double.parseDouble(number.group())));
     }
 
     @Test
