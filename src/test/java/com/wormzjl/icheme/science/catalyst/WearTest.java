@@ -22,7 +22,7 @@ class WearTest {
     private static Wear.Conditions conditions(Random random, double oil) {
         double kelvin = 600 + 120 * random.nextDouble();
         return new Wear.Conditions(kelvin, 2e-4 + 2e-3 * random.nextDouble(), .5 + .5 * random.nextDouble(), 1e3 + 1e5 * random.nextDouble(), oil,
-                1 + 100 * random.nextDouble(), .4 * random.nextDouble(), .05 + .3 * random.nextDouble(), VANADIUM, NICKEL, ASPHALTENES, 5e-9);
+                1 + 100 * random.nextDouble(), .4 * random.nextDouble(), 1e-3 * random.nextDouble(), VANADIUM, NICKEL, ASPHALTENES, 5e-9);
     }
 
     @Test void depositAndCokeNeverExceedThePoreVolume() {
@@ -69,7 +69,7 @@ class WearTest {
         double metalHeld = (pellet.poreVolume() - open) / Wear.SULFIDE_VOLUME;
         var state = new CatalystState(0, metalHeld / 4, metalHeld * 3 / 4, 0, 0, 0, 1, 1000);
         double[] metal = {1e-4, 5e-5, 1e-4, 5e-5};
-        var c = new Wear.Conditions(673.15, 8.6e-4, 1, 1e5, 1e4, 20, .1, .15, VANADIUM, NICKEL, ASPHALTENES, 5e-9);
+        var c = new Wear.Conditions(673.15, 8.6e-4, 1, 1e5, 1e4, 20, .1, 1e-5, VANADIUM, NICKEL, ASPHALTENES, 5e-9);
         var pass = Wear.pass(pellet, state, CLASSES, metal, c);
         double laid = 0, carried = 0;
         for (int q = 0; q < metal.length; q++) { laid += pass.removed()[q]; carried += metal[q]; }
@@ -98,7 +98,7 @@ class WearTest {
             double d = limit * factor, fill = 1 - (d / pellet.poreDiameter()) * (d / pellet.poreDiameter());
             double mouth = fill * share * meso / Wear.SULFIDE_VOLUME;
             var state = new CatalystState(0, 0, mouth, mouth, share, 0, 1, 1000);
-            assertEquals(d, Activity.of(pellet, state, 1).mouthPore(), 1e-6 * d);
+            assertEquals(d, Activity.of(pellet, state).mouthPore(), 1e-6 * d);
             assertEquals(factor < 1, Regeneration.plugged(pellet, state, carrier), "deposit only, mouth " + d);
             assertEquals(factor < 1, Regeneration.spent(pellet, state, carrier), "deposit only: a burn opens nothing, mouth " + d);
         }
@@ -106,11 +106,11 @@ class WearTest {
         double coke = meso / 2 * Wear.COKE_DENSITY, core = pellet.poreDiameter() * Math.sqrt(.5), fill = 1 - (carrier / core) * (carrier / core);
         double mouth = fill * share * (meso / 2) / Wear.SULFIDE_VOLUME;
         var coked = new CatalystState(coke, 0, mouth, mouth, share, 0, 1, 1000);
-        assertEquals(carrier, Activity.of(pellet, coked, 1).mouthPore(), 1e-6 * carrier);
+        assertEquals(carrier, Activity.of(pellet, coked).mouthPore(), 1e-6 * carrier);
         assertTrue(Regeneration.plugged(pellet, coked, carrier), "plugged in service");
         assertFalse(Regeneration.spent(pellet, coked, carrier), "the burn takes the coke and reopens the mouth");
         var burnt = Regeneration.burn(pellet, coked, Regeneration.SHOP_KELVIN, Regeneration.SHOP_HOURS).state();
-        assertTrue(Activity.of(pellet, burnt, 1).mouthPore() > 3 * limit, "the burnt mouth " + Activity.of(pellet, burnt, 1).mouthPore());
+        assertTrue(Activity.of(pellet, burnt).mouthPore() > 3 * limit, "the burnt mouth " + Activity.of(pellet, burnt).mouthPore());
     }
 
     @Test void aBurnTakesCokeAndSulfideNeverMetals() {
@@ -120,9 +120,9 @@ class WearTest {
                 record.design().loadings(), record.design().additives(), CatalystDesign.Preparation.CHELATED, record.design().zeolite(),
                 record.design().delivery(), record.design().texture());
         var pellet = Pellet.of(chelated, CATALOG);
-        var worn = new CatalystState(.15, .01, .03, .02, .4, .1, 1, 3000);
+        var worn = new CatalystState(.15, .01, .03, .02, .4, .1, 1, 3000, 0, .3);
         var cool = Regeneration.burn(pellet, worn, 723.15, 24);
-        assertEquals(0, cool.state().coke()); assertEquals(0, cool.state().sulfided());
+        assertEquals(0, cool.state().coke()); assertEquals(0, cool.state().hardened(), "the sites under hardened coke come back"); assertEquals(0, cool.state().sulfided());
         assertEquals(worn.nickel(), cool.state().nickel()); assertEquals(worn.vanadium(), cool.state().vanadium());
         assertEquals(worn.mouthMetal(), cool.state().mouthMetal()); assertEquals(worn.mouthShare(), cool.state().mouthShare());
         assertEquals(worn.sintered(), cool.state().sintered(), "under the support's limit (773.15 K) a burn does not sinter");

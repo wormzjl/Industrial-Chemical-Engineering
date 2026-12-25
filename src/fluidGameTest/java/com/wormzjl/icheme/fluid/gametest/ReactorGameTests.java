@@ -55,6 +55,9 @@ public final class ReactorGameTests {
         String[] failure = {null};
         Vessel[] reactor = {null};
         long[] id = {0};
+        // The counters are the world's: every reactor's before this test in it (the hydroprocessing benches' rounding).
+        long overdrawnBefore = world.reactors().overdrawn();
+        double clampedBefore = world.reactors().clamped();
         var ends = new EnumMap<ReactorCut.Nozzle, BlockPos>(ReactorCut.Nozzle.class);
         // The effluent booked into its line's far void, mol, by accepted interval (a void's boundary moles are below 0 going in).
         double[] out = {0};
@@ -134,11 +137,12 @@ public final class ReactorGameTests {
                 .thenExecute(() -> {
                     if (failure[0] != null) return;
                     var shown = world.reactors().operation().shown(id[0]);
-                    IChemE.LOGGER.info("reactor tick={} {}", plant.level.getGameTime(), shown);
+                    IChemE.LOGGER.info("reactor tick={} clampedBefore={} clamped={} {}", plant.level.getGameTime(), clampedBefore, world.reactors().clamped(), shown);
                     if (world.islandOf(id[0]) != null) failure[0] = "the vessel compiled a node: island " + world.islandOf(id[0]);
                     else if (shown.converting()) failure[0] = "a reactor with no catalyst converted: " + shown;
                     else if (shown.notices().stream().noneMatch(n -> n.startsWith(ReactorOperation.NO_CATALYST))) failure[0] = "no NO CATALYST notice: " + shown.notices();
-                    else if (world.reactors().overdrawn() != 0 || world.reactors().clamped() != 0) failure[0] = "an account was overdrawn";
+                    else if (world.reactors().overdrawn() != overdrawnBefore || world.reactors().clamped() != clampedBefore)
+                        failure[0] = "an account was overdrawn: " + world.reactors().overdrawn() + " after " + overdrawnBefore + ", clamped " + world.reactors().clamped() + " mol after " + clampedBefore;
                     else if (world.reactors().ahead() != 0) failure[0] = "a composition read found a booking after its tick";
                 })
                 .thenWaitUntil(() -> {

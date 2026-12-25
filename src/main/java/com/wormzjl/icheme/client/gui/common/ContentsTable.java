@@ -14,8 +14,8 @@ import org.jetbrains.annotations.Nullable;
  * whole stream content below the composition"), and one carrier's own tags on its row's hover ("when mouse-over a
  * pseudocomponent, show its specific tags"). The whole stream's rows are the vessel's Contents rows ({@link FluidView.Contents})
  * in two groups (the owner's 2026-12-07 pick, batch 2026-12-07-contents-readings), each under its heading row where it has a
- * row. Oil, per kg of oil: sulfur, nickel, vanadium, asphaltenes and salt, the hydrolysable chloride under the salt, then
- * resins, the acid number, coke fines and the cracked share (these four and the hydrolysable chloride only above 0). Free
+ * row. Oil, per kg of oil: sulfur, nitrogen, nickel, vanadium, asphaltenes and salt, the hydrolysable chloride under the salt, then
+ * resins, the acid number, coke fines and the cracked share (these four and the hydrolysable chloride only above 0), its H/C ratio last. Free
  * water, per kg of that water: salt, hardness, dissolved salts, total dissolved solids and conductivity (batch
  * 2026-12-04-steam-generation, WP1), hydrogen chloride, ammonia and caustic (all but the salt only above 0), the pH last, a
  * result of them. A carrier's rows read each of its tags on that carrier alone, in its Contents row's unit (sulfur wt% of the cut,
@@ -52,6 +52,7 @@ public final class ContentsTable {
         if (c == null) return List.of();
         var oil = new ArrayList<Row>();
         row(oil, TagUnits.SULFUR, c.sulfur(), true);
+        row(oil, TagUnits.NITROGEN, c.nitrogen(), true);
         row(oil, TagUnits.NICKEL, c.nickel(), true);
         row(oil, TagUnits.VANADIUM, c.vanadium(), true);
         row(oil, TagUnits.ASPHALTENES, c.asphaltenes(), true);
@@ -61,6 +62,7 @@ public final class ContentsTable {
         row(oil, TagUnits.ACID, c.acidNumber(), false);
         row(oil, TagUnits.FINES, c.cokeFines(), false);
         row(oil, TagUnits.CRACKED, c.cracked(), false);
+        row(oil, TagUnits.HYDROGEN_CARBON, c.hydrogenCarbon(), false);
         var water = waterRows(c);
         var rows = new ArrayList<Row>();
         if (!oil.isEmpty()) { rows.add(Row.heading(OIL)); rows.addAll(oil); }

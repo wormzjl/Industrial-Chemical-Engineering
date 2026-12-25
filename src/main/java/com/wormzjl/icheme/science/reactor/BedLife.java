@@ -94,6 +94,34 @@ public final class BedLife {
         return new Life(rows, List.copyOf(states));
     }
 
+    /** The shortest step an aged bed is worn in, h: the coke's fast rise takes the first 200 h or so ({@code CokeLaw.SLOW_HOURS} 60 h). */
+    public static final double AGE_STEP_HOURS = 100;
+
+    /** The bed solve on the zones' {@code states} for a step of {@code span} hours. */
+    @FunctionalInterface
+    public interface Step {
+        Solved over(double span, List<CatalystState> states);
+    }
+
+    /**
+     * The zones' states after {@code hours} from {@code start}, each step half the age it starts at, never under {@link #AGE_STEP_HOURS}:
+     * a bed wears fast when it is fresh and slowly after. A year takes 12 solves. Against steps of 100 h the sites stand within 0.01
+     * and the sulfur left within 5 % of itself (a gas oil's beds after 8,760 h, a residue's after 1,000 and 4,000 h).
+     */
+    public static List<CatalystState> aged(List<Pellet> pellets, List<CatalystState> start, double hours, Step solve) {
+        if (pellets.size() != start.size()) throw new IllegalArgumentException("one pellet per zone, got " + pellets.size() + " for " + start.size());
+        var states = new ArrayList<>(start);
+        for (double t = 0, span; t < hours; t += span) {
+            span = Math.max(AGE_STEP_HOURS, t / 2);
+            // a last step of under a fifth of one joins the step before it
+            if (t + 1.2 * span > hours) span = hours - t;
+            var solved = solve.over(span, List.copyOf(states));
+            for (int z = 0; z < states.size(); z++)
+                states.set(z, Wear.lay(pellets.get(z), states.get(z), solved.classes(), solved.passes().get(z), solved.conditions().get(z)));
+        }
+        return List.copyOf(states);
+    }
+
     private static Row row(double t, Solved solved, List<CatalystState> states, List<Pellet> pellets, double freeCarrier) {
         int n = states.size();
         double sites = 0, metal = 0, coke = 0;

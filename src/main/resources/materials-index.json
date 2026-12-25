@@ -256,6 +256,7 @@
   "data/icheme/materials/reactions/hydrocracking.json",
   "data/icheme/materials/reactions/denitrogenation.json",
   "data/icheme/materials/reactions/denitrogenation_bound.json",
+  "data/icheme/materials/reactions/deoxygenation.json",
   "data/icheme/materials/components/monoethanolamine.json",
   "data/icheme/materials/properties/chemsep_monoethanolamine.json",
   "data/icheme/materials/components/monoethanolamine_carbon_dioxide.json",

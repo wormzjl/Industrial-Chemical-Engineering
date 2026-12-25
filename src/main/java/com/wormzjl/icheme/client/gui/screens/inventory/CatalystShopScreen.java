@@ -156,8 +156,8 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
                 var stack = menu.getSlot(0).getItem();
                 var design = stack.get(ModItems.CATALYST_DESIGN.get());
                 String input = stack.isEmpty() ? tr(CatalystShopColumn.KEY + "regenerate.empty")
-                        : design == null ? tr(CatalystShopColumn.KEY + "regenerate.blank") : tr(CatalystShopColumn.KEY + "regenerate.input", design.name());
-                yield CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate(input, canEdit() && design != null,
+                        : design == null ? tr(CatalystShopColumn.KEY + "regenerate.blank") : design.name();
+                yield CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate(input, design != null, canEdit() && design != null,
                         waiting ? tr(CatalystShopColumn.KEY + "waiting") : answer, waiting, refused), t);
             }
         };

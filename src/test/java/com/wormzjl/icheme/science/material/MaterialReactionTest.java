@@ -22,7 +22,7 @@ class MaterialReactionTest {
         assertTrue(failure.getMessage().startsWith(ROOT+path+": "+field),failure.getMessage());
     }
     private static Reaction record(String id){return CATALOG.reaction(id).orElseThrow(()->new AssertionError(id));}
-    // ALL: every site a tag-pass record can name; CATALYST_BED is a catalytic record's alone (K1 of batch 2026-12-12-catalyst-records).
+    // ALL: every site a tag-pass record can name; CATALYST_BED is a catalytic record's and thermal cracking's (K1 of batch 2026-12-12-catalyst-records).
     private static final Set<Site> ALL=EnumSet.complementOf(EnumSet.of(Site.CATALYST_BED)),VESSELS=EnumSet.of(Site.VESSEL,Site.COLUMN_BOTTOM);
     /** kg of sodium hydroxide per kg of chlorine: the two tags' molar masses. */
     private static final double CAUSTIC=0.039997/0.035453;
@@ -40,7 +40,7 @@ class MaterialReactionTest {
         // T2: core_coking at r3 (its heat none, owner's X4), asphaltene_reaction and resin_reaction at r2 (they make cracked too).
         for(var r:CATALOG.reactions()){
             if(r.law() instanceof Reaction.Catalytic||r.law() instanceof Reaction.Degradation)continue; // CatalyticRecordTest and DegradationTest hold them
-            String revision=r.id().equals("core_coking")?"-r3":r.id().equals("surface_coking")||r.id().equals("ammonium_chloride")||r.id().equals("asphaltene_reaction")||r.id().equals("resin_reaction")?"-r2":"-r1";
+            String revision=r.id().equals("core_coking")?"-r3":r.id().equals("surface_coking")||r.id().equals("ammonium_chloride")||r.id().equals("asphaltene_reaction")||r.id().equals("resin_reaction")||r.id().equals("thermal_cracking")?"-r2":"-r1";
             assertEquals(r.id()+revision,r.revision(),"surface_coking at r2 since WP4s's law, core_coking at r3 since T2 took its heat away, ammonium_chloride since its solid (WP4d-4), the asphaltenes' and resins' records since they make cracked (T2)");
             // Steam generation (plan 3.1a): hardness_in_water names its own batch (old assertion: every record names the solute batch).
             assertTrue(r.source().contains(r.id().equals("hardness_in_water")?"batch 2026-12-04-steam-generation":"batch 2026-11-16-solute-reaction-system"),r.id());

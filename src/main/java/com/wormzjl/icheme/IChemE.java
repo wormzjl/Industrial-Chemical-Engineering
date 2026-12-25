@@ -221,7 +221,8 @@ public final class IChemE {
         builder.pop();
         // A reactor's catalyst (batch 2026-12-11-catalyst-trickle-bed, W3.4; plan T6).
         builder.push("catalyst");
-        CATALYST_YEAR_HOURS = builder.comment("Process hours in one catalyst year: a bed's catalyst ages (metals and coke laid, sintering, sulfiding) a year in this many process hours on stream. The default 500 h is 125 h of play at the default fluid.timeScale 4.")
+        CATALYST_YEAR_HOURS = builder.comment("Process hours in one catalyst year, the pace of a reactor's catalyst: metals and coke laid, coke hardening, sintering, sulfiding and a burn all run a real year in this many process hours on stream.",
+                        "The default 500 h is 125 h of play at the default fluid.timeScale 4, as in corrosion and fouling. A diesel catalyst then lasts 2 to 4 catalyst years, a residue catalyst about one. A larger number makes catalysts last longer.")
                 .defineInRange("yearProcessHours", com.wormzjl.icheme.runtime.fluid.ReactorOperation.YEAR_PROCESS_HOURS, 0.01, 1e6);
         builder.pop();
         builder.push("erosion");

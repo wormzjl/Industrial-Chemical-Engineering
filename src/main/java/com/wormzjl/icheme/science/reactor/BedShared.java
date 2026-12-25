@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.reactor;
 
+import com.wormzjl.icheme.science.reaction.Cracking;
+import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,7 +11,7 @@ import java.util.function.Supplier;
 
 /**
  * What every reactor of a world shares, so that many reactors cost little memory: one {@link BedTable.Axis} per
- * component and tag set, and one {@link BedTable.KernelRows} per catalyst kernel and package cuts, each kept once by content in a
+ * component and tag set, and one {@link BedTable.CrackRows} per catalyst kernel or cracking law and package cuts, each kept once by content in a
  * bounded map ({@link #ENTRIES} entries, the least recently used out). A table holds its references, so an entry evicted while
  * in use stays alive with its holders. Safe on the engine's worker threads.
  */
@@ -30,7 +32,7 @@ final class BedShared {
     }
 
     private static final Map<AxisKey, BedTable.Axis> AXES = lru();
-    private static final Map<KernelKey, BedTable.KernelRows> KERNELS = lru();
+    private static final Map<RowsKey, BedTable.CrackRows> ROWS = lru();
     private static final Map<LawsKey, BedCycle.Laws> LAWS = lru();
 
     /** The shared axis equal in content to {@code axis} (it, the first time). */
@@ -41,15 +43,26 @@ final class BedShared {
         }
     }
 
-    /** The shared rows of a kernel ({@code b}, {@code c}) on {@code cuts} with the cuts' hydrogen shares; {@code make} builds them the first time. */
-    static BedTable.KernelRows kernel(List<StangelandKernel.Cut> cuts, double b, double c, double[] cutHydrogen, double butanes, double pentanes,
-                                      Supplier<BedTable.KernelRows> make) {
-        var key = new KernelKey(List.copyOf(cuts), b, c, cutHydrogen.clone(), butanes, pentanes);
-        synchronized (KERNELS) {
-            var rows = KERNELS.get(key);
+    /**
+     * The shared rows of a kernel ({@code b}, {@code c}, its light end) on {@code axis} (by identity) and {@code cuts} with the
+     * components' hydrogen shares; {@code make} builds them the first time.
+     */
+    static BedTable.CrackRows kernel(BedTable.Axis axis, List<StangelandKernel.Cut> cuts, double b, double c, List<Reaction.Cracking.Gas> lightEnd, double[] hydrogen,
+                                     Supplier<BedTable.CrackRows> make) {
+        return rows(new RowsKey(axis, List.of(List.copyOf(cuts), b, c, lightEnd), hydrogen.clone()), make);
+    }
+
+    /** The shared rows of thermal cracking by {@code law} on {@code axis} and its {@code species}; {@code make} builds them the first time. */
+    static BedTable.CrackRows thermal(BedTable.Axis axis, Reaction.Cracking law, List<Cracking.Species> species, Supplier<BedTable.CrackRows> make) {
+        return rows(new RowsKey(axis, List.of(law, List.copyOf(species)), new double[0]), make);
+    }
+
+    private static BedTable.CrackRows rows(RowsKey key, Supplier<BedTable.CrackRows> make) {
+        synchronized (ROWS) {
+            var rows = ROWS.get(key);
             if (rows == null) {
                 rows = make.get();
-                KERNELS.put(key, rows);
+                ROWS.put(key, rows);
             }
             return rows;
         }
@@ -77,8 +90,7 @@ final class BedShared {
             if (!(o instanceof AxisKey(BedTable.Axis b))) return false;
             return a.components().equals(b.components()) && Arrays.equals(a.molarMass(), b.molarMass()) && Arrays.equals(a.cut(), b.cut())
                     && a.tags().equals(b.tags()) && Arrays.equals(a.tagMolarMass(), b.tagMolarMass()) && Arrays.equals(a.partOf(), b.partOf())
-                    && a.hydrogen() == b.hydrogen() && a.hydrogenSulfide() == b.hydrogenSulfide() && a.ammonia() == b.ammonia()
-                    && a.butanes() == b.butanes() && a.pentanes() == b.pentanes();
+                    && Arrays.equals(a.bound(), b.bound()) && a.hydrogen() == b.hydrogen() && a.hydrogenSulfide() == b.hydrogenSulfide() && a.ammonia() == b.ammonia();
         }
 
         @Override
@@ -99,16 +111,15 @@ final class BedShared {
         }
     }
 
-    private record KernelKey(List<StangelandKernel.Cut> cuts, double b, double c, double[] hydrogen, double butanes, double pentanes) {
+    private record RowsKey(BedTable.Axis axis, List<Object> law, double[] hydrogen) {
         @Override
         public boolean equals(Object o) {
-            return o instanceof KernelKey k && cuts.equals(k.cuts) && Double.compare(b, k.b) == 0 && Double.compare(c, k.c) == 0
-                    && Arrays.equals(hydrogen, k.hydrogen) && Double.compare(butanes, k.butanes) == 0 && Double.compare(pentanes, k.pentanes) == 0;
+            return o instanceof RowsKey k && axis == k.axis && law.equals(k.law) && Arrays.equals(hydrogen, k.hydrogen);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(cuts, b, c, Arrays.hashCode(hydrogen), butanes, pentanes);
+            return Objects.hash(System.identityHashCode(axis), law, Arrays.hashCode(hydrogen));
         }
     }
 }

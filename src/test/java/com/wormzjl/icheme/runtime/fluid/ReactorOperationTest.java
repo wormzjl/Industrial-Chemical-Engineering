@@ -49,7 +49,7 @@ class ReactorOperationTest {
                 var zones = new java.util.ArrayList<com.wormzjl.icheme.science.reactor.BedTable.Zone>();
                 for (var z : t.zones())
                     zones.add(new com.wormzjl.icheme.science.reactor.BedTable.Zone(new com.wormzjl.icheme.science.reactor.BedTable.Entries(z.entries().mask(), new double[0],
-                            z.entries().kelvin(), z.entries().kernel()), z.inletKelvin(), z.halfKelvin(), z.outletKelvin(), z.meanKelvin(), z.heatPerKilogram(), z.wellKelvin(),
+                            z.entries().kelvin(), z.entries().kernel(), z.entries().thermal()), z.inletKelvin(), z.halfKelvin(), z.outletKelvin(), z.meanKelvin(), z.heatPerKilogram(), z.wellKelvin(),
                             z.pressureDrop(), z.wetting(), z.inletEnthalpyPerFeed(), z.inletHydrogenPerFeed(), z.hydrogenMolarEnthalpy(), z.inletCapacityPerFeed()));
                 var broken = new com.wormzjl.icheme.science.reactor.BedTable(t.axis(), t.records(), t.reference(), zones, t.notices(), t.laws());
                 outcome = new com.wormzjl.icheme.science.reactor.BedSolve.Solved(broken, s.passes(), s.conditions(), s.classes(), s.readings());

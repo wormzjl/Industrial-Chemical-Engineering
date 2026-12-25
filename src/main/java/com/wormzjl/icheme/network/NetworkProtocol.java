@@ -91,10 +91,12 @@ package com.wormzjl.icheme.network;
  * own, and the reactor's catalyst menu carries whether the reactor runs in place of a refusal's number.
  * {@code icheme-49} (batch 2026-12-23-test-world-hydroprocessing, PG): the fluid menu's controls and edits end with a gas purifier's product
  * pressure set, Pa absolute (null: no purifier).
+ * {@code icheme-50} (batch 2026-12-25-catalyst-life): a catalyst item's state ends with the share of its sites under hardened coke
+ * ({@code CatalystStateCodec.STREAM_CODEC}, ten doubles).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-49";
+    public static final String VERSION = "icheme-50";
 
     private NetworkProtocol() {
     }

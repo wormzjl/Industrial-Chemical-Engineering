@@ -57,12 +57,12 @@ public final class Wear {
     /**
      * What a bed section works on in a step: {@code kelvin}; the oil's {@code viscosity} (Pa s); the share of the rate a partly wetted
      * bed keeps ({@code wet}); the oil's {@code residence} on the bed section (kg of catalyst × s per m³ of oil); the kg of oil
-     * per kg of the bed section's catalyst over the step ({@code oil}); the step's {@code hours}; the coke {@code cokeLevel} and its
-     * {@code cokeReference} (kg/kg); the free metals' rates by metal ({@code vanadium}, {@code nickel}), the asphaltenes' rate
+     * per kg of the bed section's catalyst over the step ({@code oil}); the step's {@code hours}; the held coke's {@code cokeLevel}
+     * (kg/kg) and the {@code hardening} of the sites under coke (1/h; {@link CokeLaw.Level}); the free metals' rates by metal ({@code vanadium}, {@code nickel}), the asphaltenes' rate
      * ({@code asphaltenes}) and their clusters' diameter (m).
      */
     public record Conditions(double kelvin, double viscosity, double wet, double residence, double oil, double hours, double cokeLevel,
-                             double cokeReference, Rate vanadium, Rate nickel, Rate asphaltenes, double clusterDiameter) {}
+                             double hardening, Rate vanadium, Rate nickel, Rate asphaltenes, double clusterDiameter) {}
 
     /**
      * What one step's oil left on the bed section: each class's metal removed (kg per kg of oil), its effectiveness (at least
@@ -75,7 +75,7 @@ public final class Wear {
      * in the open pore volume: where it would not, every class is scaled down alike and the rest stays in the oil.
      */
     public static Pass pass(Pellet pellet, CatalystState state, List<MetalClass> classes, double[] metal, Conditions c) {
-        var activity = Activity.of(pellet, state, c.cokeReference());
+        var activity = Activity.of(pellet, state);
         double kA = c.asphaltenes().at(c.kelvin(), activity.metalSites());
         double deA = PoreDiffusion.effective(PoreDiffusion.bulk(c.kelvin(), c.viscosity(), c.clusterDiameter()), pellet, c.clusterDiameter(), activity.mouthPore());
         double etA = PoreDiffusion.effectiveness(pellet, kA, deA);
@@ -100,7 +100,7 @@ public final class Wear {
     /**
      * The bed section's state after the step: the mouth layer's share set on the first step (the thinnest shell a class reaches);
      * each class's deposit laid over its own shell, the mouth layer taking its share of each; the metals by metal; the coke
-     * toward its level, never above the open pore volume; the hours counted. The deposit is held to the pore volume open in
+     * toward its level, never above the open pore volume; the sites it hardens on; the hours counted. The deposit is held to the pore volume open in
      * {@code state} at this step's own oil: {@code pass} may have been made for less oil or an earlier state, and what the pores cannot take is not laid.
      */
     public static CatalystState lay(Pellet pellet, CatalystState state, List<MetalClass> classes, Pass pass, Conditions c) {
@@ -115,9 +115,10 @@ public final class Wear {
             mouth += laid * Math.min(1, mouthShare / pass.effectiveness()[q]);
             if (classes.get(q).metal() == Metal.NICKEL) nickel += laid; else vanadium += laid;
         }
-        var laid = new CatalystState(state.coke(), nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours(), state.reduced());
+        var laid = new CatalystState(state.coke(), nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours(), state.reduced(), state.hardened());
         double coke = CokeLaw.step(state.coke(), c.cokeLevel(), c.hours(), open(pellet, laid));
-        return new CatalystState(coke, nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours() + c.hours(), state.reduced());
+        return new CatalystState(coke, nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours() + c.hours(), state.reduced(),
+                CokeLaw.harden(state.hardened(), c.hardening(), c.hours()));
     }
 
     /** The pore volume still open in {@code state}, m³/kg: the pellet's less the metals' sulfides and the coke. */
@@ -132,7 +133,7 @@ public final class Wear {
     public static CatalystState sinter(Pellet pellet, CatalystState state, double kelvin, double hours) {
         if (!(kelvin > pellet.limitKelvin())) return state;
         double left = (1 - state.sintered()) * DeterministicMath.exp(-(kelvin - pellet.limitKelvin()) / SINTER_KELVIN * hours / SINTER_HOURS);
-        return new CatalystState(state.coke(), state.nickel(), state.vanadium(), state.mouthMetal(), state.mouthShare(), 1 - left, state.sulfided(), state.processHours(), state.reduced());
+        return new CatalystState(state.coke(), state.nickel(), state.vanadium(), state.mouthMetal(), state.mouthShare(), 1 - left, state.sulfided(), state.processHours(), state.reduced(), state.hardened());
     }
 
     /** A sulfided share change and the sulfur it took from the gas (kg per kg of catalyst; negative: given back). */
@@ -249,7 +250,7 @@ public final class Wear {
         var c = solved;
         if (hours != solved.hours()) {
             double scale = hours / solved.hours();
-            c = new Conditions(c.kelvin(), c.viscosity(), c.wet(), c.residence(), c.oil() * scale, hours, c.cokeLevel(), c.cokeReference(), c.vanadium(), c.nickel(),
+            c = new Conditions(c.kelvin(), c.viscosity(), c.wet(), c.residence(), c.oil() * scale, hours, c.cokeLevel(), c.hardening(), c.vanadium(), c.nickel(),
                     c.asphaltenes(), c.clusterDiameter());
         }
         var laid = lay(pellet, state, classes, pass, c);

@@ -40,14 +40,15 @@ public final class AssemblyColumn {
     public static final int TOP = 74, FOOT = 38, DIVIDER = 35;
     /** The parts list's narrowest and widest, the gap between the drawing and the list, a part's mark and its room before the name. */
     public static final int LIST_MIN = 110, LIST_MAX = 260, GAP = 10, MARK = 10;
-    /** The drawing's part of the glass, width over height: the list takes what a drawing of this shape leaves at the glass's height (the old drawing's 680 by 724, so the split stays where it stood). */
-    private static final int DRAWING_W = 680, DRAWING_H = 724;
+    /** The drawing's part of the glass, width over height: the list takes what a drawing of this shape leaves at the glass's height (585 by 724: the design size's list keeps a name and its state on one line). */
+    private static final int DRAWING_W = 585, DRAWING_H = 724;
 
     // ---- The frame ----
 
-    /** The door column's width on a door {@code width} wide: 134 to 190 px, so the parts list keeps room for its names (narrowed for its bar, the summary still in one line). */
+    /** The door column's width on a door {@code width} wide: 134 to 190 px, so the parts list keeps room for its names; at the design
+     * size 152, where "Corrosion allowance" stands beside its box (narrowed for its bar, the summary still in one line). */
     public static int width(int width) {
-        return Math.clamp(width * 9 / 32, 134, 190);
+        return Math.clamp(width * 21 / 64, 134, 190);
     }
 
     /** The door column's area: at the right, 10 px in, from {@link #TOP} to the footer. */
@@ -174,7 +175,8 @@ public final class AssemblyColumn {
         rows.add(new Column.Paragraph(t.get("vessel.title." + part.kind().name().toLowerCase(Locale.ROOT)), Palette.TEXT, null));
         if (part.exchangerType() != null)
             rows.add(new Column.Paragraph(t.get("exchanger.type." + part.exchangerType().key()), Palette.TEXT, null));
-        rows.add(new Column.Paragraph(DialogColumns.material(part.material(), t), Palette.TEXT, null));
+        rows.add(new Column.Words(t.get("fluid.wall_material"), t.get("metallurgy." + part.material().name().toLowerCase(Locale.ROOT)), t.get("fluid.wall_material.hint")));
+        rows.add(new Column.Reading(KEY + "spec.allowance", t.get(KEY + "spec.allowance"), com.wormzjl.icheme.science.equipment.UnitDesign.number(part.material().allowance()), "mm", null));
         part.values().forEach((key, value) -> {
             if (key == Value.WATER_BOOT || key == Value.DEMISTER) {
                 if (value > 0) rows.add(new Column.Paragraph(t.get(specKey(key)), Palette.TEXT, null));
