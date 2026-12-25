@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "zeolite_13x",
+  "revision": "zeolite_13x-r1",
+  "source": "Batch 2026-12-25-pressure-swing-adsorption (A2; values as tools/psa-law/adsorbents.json). READ: seen on the paper's page by the batch's main thread; READ-A: read by a search agent on the page image; TEXT: from a PDF's text layer; DERIVED: arithmetic on read values. Zeolite 13X as in Dhamanekar et al. 2025, arXiv:2502.02268. Isotherms and heats of nitrogen, oxygen and argon: TEXT, Table IV (3.252 mol/kg for each; b0 in 1/Pa and heats in J/mol: argon 1.58767e-9 and 13161.89, oxygen 2.02236e-9 and 12685.50, nitrogen 5.04224e-10 and 19085.62), written per atmosphere and as exp(k4 / T). Not yet confirmed: the table was read from the PDF's text layer, not checked on the page. The solid's densities, voids, pellet size and heat capacity: as entered in the law check, which states no separate source for them. Rate constants: DERIVED from the paper's macropore law, which gives 2 to 8 1/s for nitrogen and 7 to 24 1/s for oxygen between 5 and 1 bar; one value each is taken, argon's as oxygen's.",
+  "bulk_density_kg_per_m3": 722,
+  "pellet_density_kg_per_m3": 1133.43,
+  "bed_void": 0.363,
+  "pellet_void": 0.34,
+  "pellet_diameter_m": 0.0015,
+  "heat_capacity_j_per_kg_k": 1138,
+  "gases": {
+    "Nitrogen": { "sites": [[3.252, 0, 5.10904968e-05, 2295.4724648928595, 1, 0]], "heat_j_per_mol": 19085.62, "rate_per_s": 3 },
+    "Oxygen": { "sites": [[3.252, 0, 0.000204915627, 1525.714959922621, 1, 0]], "heat_j_per_mol": 12685.5, "rate_per_s": 10 },
+    "Argon": { "sites": [[3.252, 0, 0.00016087066275, 1583.0115071424812, 1, 0]], "heat_j_per_mol": 13161.89, "rate_per_s": 10 }
+  }
+}
