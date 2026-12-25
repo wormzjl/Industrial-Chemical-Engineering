@@ -33,7 +33,7 @@ Calibration 5 of `tools/catalyst-law/law.mjs`: constant on US 6,063,266 (Table 2
 
 - `pore_life.json` recorded again: 0.22 % at the most, the same plug hour.
 - U-300, U-400, U-500: the make-up hydrogen raised by what the acids take, so each purge stands where it did: 26.75 to 26.84 and 22.7 to 22.785 (coked), 317 to 317.5 and 289 to 289.55, 333 to 333.61
-  and 281 to 281.6 mol/s. The three stored cases made again. U-400's fuel oil 276 to 264 ppm sulfur (its first bed 0.6 K hotter).
+  and 281 to 281.6 mol/s. The three stored cases made again. U-400's fuel oil 276 to 264 ppm sulfur and its distillate 23.9 to 22.9 (its first bed 0.6 K hotter).
 - `ReactorCutTest`: the gas is measured against what is fed, not against what the oil left of it. `ReactorBurnTest`, `TrickleBedUnitTest`: the water made counts two for each acid group.
 
 ## Tests
