@@ -77,7 +77,14 @@ The law check's fixture: every number it held is bit-equal; four entries are new
 
 ## 6. Tests
 
-@TESTS@
+- Every class `affected.mjs select --since 71b185650` picks has passed on the final code (test, hold gates, column gates, equipment gates), but two that wait for the translation commit: `LanguageFilesTest`,
+  `SimulatorColumnsTest` (its Chinese case).
+- The three left-out unit tests, by name: Size all on fresh and on 1,000 h old catalyst gives U-300's, U-400's and U-500's sizes again, and each unit holds its specification on the old catalyst.
+- In the game (12 GameTests, batches `hydro-reactor`, `-residue`, `-treater`, `-cracker`, `hydro-purifier`, `reactor`, `catalyst`): R-301, R-401, R-501 and R-502 at full rate read what their sheets read.
+- New: `AcidRemovalTest`, `FixedPlugTest.theAcidPlugIsTheLawChecks` (1e-9 against the law check), the acids' books in `BedCycleConservationTest`.
+- Changed bounds: `ReactorCutTest` measures the gas against what is fed (1.1 times it; it was 1.3 times what the oil left of it). `BedCycleConservationTest`'s hydrogen book adds 1e-14 of the hydrogen the
+  stream holds, for the rounding of a hundred takes. `ReactorBurnTest` holds the water to 1e-6, for the trace of acids the coke keeps.
+- Not run: the other GameTests and the campaign's watch seeds, which the select names as due. They are the final lane's.
 
 ## 7. For the owner
 

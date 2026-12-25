@@ -38,11 +38,15 @@ Calibration 5 of `tools/catalyst-law/law.mjs`: constant on US 6,063,266 (Table 2
 
 ## Tests
 
-`select --since 71b185650`, every pick run once, then the units above: all pass but `LanguageFilesTest` and `SimulatorColumnsTest` (Chinese), which wait for the translation commit.
+All picks of `select --since 71b185650` pass, with the three left-out unit tests and 12 GameTests, but `LanguageFilesTest` and `SimulatorColumnsTest` (Chinese), which wait for the
+translation commit ([ACID_REMOVAL_REVIEW.md](ACID_REMOVAL_REVIEW.md), section 6).
 
 ## Open
 
-- U-500's coked make-up, 281.6, is an estimate: run the three left-out unit tests by name (`HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst`, the residue unit's, `HydroCrackerUnitTest.theUnitHoldsCokedCatalystAndIsSizedAgain`, 16 s, 40 s, 6 min).
-- `select --since` for the classes the make-up, the stored cases and the last test edits reach; GameTests of the three units; the campaign the select names.
-- `ACID_REMOVAL_REVIEW.md` (sources with links), the code guide (`trickle-bed.md`, `catalyst.md`, `solutes-reactions.md`), `tools/catalyst-law/README.md`.
-- Two texts: the Acid number's hint and the reactor's "serves" line could name acid removal.
+- The final lane before a merge: the other GameTests and the campaign's watch seeds are due.
+- The translation commit: the two texts here, and those of the readings branch under it.
+- For the owner: a cool acid feed on the Catalyst Shop's Test page, where the design's effect on acids would show.
+
+## History
+
+- 2026-12-25: designed, law check, built, reviewed (`1986b44ad` to the branch's head).
