@@ -47,6 +47,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   package; a strong anion as an input of the law. Threads: `amine-law` (J1) started.
 - 2026-12-25: the amines and the bound-gas compounds measured on the kernel (`AmineProbe`, no change to `src/`); the review holds the verdict
   and, in its section 6, what sets a bound compound's enthalpy.
+- 2026-12-25: plan revision 3. The kernel measurement read and merged: form H with an enthalpy offset field (K1), the
+  dry end of the flash to be fixed in the engine (H1). The owner: liquid hydrocarbon at the inlet makes foaming part
+  of the batch (D10, package F1).
 
 ## Open items
 

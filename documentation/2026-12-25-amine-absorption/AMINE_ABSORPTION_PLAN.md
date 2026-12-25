@@ -1,6 +1,6 @@
 # Amine absorption plan
 
-Batch `2026-12-25-amine-absorption`. Revision 2, 2026-12-25 (the checks M2, M3, M4 and M6 are in). Sections marked **open** wait for a check that is running;
+Batch `2026-12-25-amine-absorption`. Revision 3, 2026-12-25 (the checks M1 to M4 and M6 are in; liquid hydrocarbon and foaming added on the owner's word). Sections marked **open** wait for a check that is running;
 no package that rests on one starts before it is closed.
 
 ## 1. What is built
@@ -72,11 +72,28 @@ balances in closed form, the activity coefficients by repeated passes. It lives 
 **D2. The bound gas in the fluid network** is a compound: one per amine and gas, one mole of amine and one of gas each,
 non-volatile, in the aqueous liquid. A tag has no mass, and at a loading of 0.5 the bound gas with its protonated amine
 is about a quarter of a 30 wt% MEA solution. Pipes, pumps, exchangers and drums carry it as any liquid compound; it does
-not flash. The compound's enthalpy stands below its amine and its gas by the heat of absorption, so the heat travels with
-the stream and no site books it separately: MEA with CO2 −85 kJ/mol, DEA −68, MDEA −55 (the two measured ones, DEA from
-the law); with H2S −48, −42 and −35 (the law, 40 to 80 °C). **Open (M1):** the kernel measurement (thread `amine-kernel`): one aqueous
-liquid, none of it in vapour or oil, the measured densities and heat capacities. If no record passes, the fallback is
-electrolyte terms in the kernel, and that goes to the owner before any work.
+not flash. **Measured on the kernel (M1, `BOUND_GAS_COMPOUNDS_REVIEW.md`):**
+
+- The records that work ("form H"): the amine's own group counts, a critical temperature 1.8 to 2.3 times the amine's
+  with a small acentric factor, and a pair library (water with amine −0.10, water with bound −0.10, hydrocarbon with
+  bound +0.10). One aqueous liquid in every state of the grid, at most 1.4e-10 of a bound compound in a vapour and
+  1.4e-4 in an oil, density within 2 % and heat capacity within 5 % of Weiland's rows. All of it is data.
+- Two faults lay in the water and amine pair, not in the bound compound: the derived pair split MDEA and water into two
+  liquids from 80 °C and put the heat capacities 4 to 33 % high. The library pair cures both.
+- **The heat of absorption rides in the compound's enthalpy**, so it travels with the stream, a site converts at
+  constant enthalpy and books no heat. Every compound's enthalpy is 0 as an ideal gas at 298.15 K and no record field
+  moves it, so the property record gets one optional field, an enthalpy offset (package K1). Targets at 80 °C, kJ per
+  mol of gas: MEA with CO2 −85, DEA −68, MDEA −55 (MEA and MDEA measured, DEA the law's slope); with H2S −48, −42 and −35
+  (the law, 40 to 80 °C). Form H alone gives −91, −40 and −46 for both gases.
+- MDEA's record contradicts itself: the kernel's vapour pressure is 0.001 to 0.03 of the record's own equation. Its
+  acentric factor is corrected (K1), or MDEA's vapour loss would be wrong by that much.
+- **The dry end is a hole in the engine.** Where all the water has boiled off a loaded solution, the flash often has
+  no answer (superheated steam with a trace of a bound compound: 240, 85 and 76 of 420 states for MEA, DEA, MDEA).
+  A free amine and a heavy crude cut in the same place are answered. In the network that is a hold, and a hold is not
+  allowed for it: package H1 diagnoses and fixes the engine. Until then a lean solvent boiled dry holds its line.
+- Cost: nothing on a feed without amines; a gas, oil and loaded solvent flash takes 106 to 263 kernel evaluations
+  against 58 to 73 for water.
+- The mod has no viscosity law for aqueous amines: the network reads 36 to 88 % low (S13).
 
 **D3. A column solves on apparent components**: water, amine, total CO2, total H2S (sour water: total ammonia), and the
 light gases. A chemistry property model on the column's thermo boundary gives, for a liquid, the fugacity of each weak
@@ -177,16 +194,41 @@ sour water is not claimed.
 - Thin: DEA's degradation at a reboiler's loading; the corrosion law's loading and temperature terms (another amine's
   measurements); the share of H2S that keeps the film (a judgement).
 
+**D10. Liquid hydrocarbon and foaming** (owner, 2026-12-25: a player will let liquid hydrocarbon into the inlet, so foaming
+has to be in the code).
+
+- What happens in a plant. Liquid hydrocarbon reaches an amine column in the gas feed (no knock-out drum, or one that
+  carries over), by condensing inside where the solvent is colder than the gas's hydrocarbon dew point, or with a
+  solvent that picked it up before and was never skimmed. It does not dissolve; it rides as a second liquid and
+  stabilises the froth. The froth stands higher, the trays flood at a lower gas load, and near flood the gas carries
+  solvent out. Clean amine does not foam: solids, degradation products and salts stabilise a foam as well.
+- What the column would do without this package (read, not run): its trays hold one aqueous liquid. A feed's oil has no
+  place on them, and the check that exists (`ColumnWater`'s settling note, "two liquids on trays") only reports.
+- The design:
+
+| Part | Form | Where |
+|---|---|---|
+| A feed's oil liquid | A column in aqueous service splits each feed at its nozzle by the flash the network has: gas and aqueous liquid go to the stage, the oil liquid goes round the trays and joins the bottoms at constant enthalpy. Nothing is lost: the rich solvent leaves with its oil, a three-phase drum downstream skims it, and unskimmed oil comes round again with the lean solvent | the column's ports (C6) |
+| Oil that condenses inside | After each accepted solve every tray's vapour is flashed once on the cubic; the oil liquid that would form is that tray's condensing load. It stays in the solve's vapour (S14) | the absorber's driver (A1) |
+| The foaming tendency | A state of the column, set each cycle from the oil passing its trays per kg of solvent, and from the solvent's `degraded_amine`, salts and solids. **Open (M7):** the thresholds, from read sources | F1 |
+| The derated trays | The flood fraction is divided by a system factor: the clean amine service's value times the tendency's factor, where fouled trays derate today (`Rooms.trays`). HIGH LOAD and FLOODING come earlier; a FOAMING notice names the cause | F1, `Condition`, `ColumnStatus` |
+| Solvent carried over | Above a share of flood the absorber's gas takes liquid from the top tray: a liquid draw of the solve joined to the overhead product, sized from the last accepted profile as the efficiencies are. This is D9's entrainment loss | F1 on A1's driver |
+| The cures | A knock-out drum ahead of the absorber, the lean solvent kept warmer than the gas, a three-phase flash drum on the rich line, a filter, a bleed: equipment and controls the mod has | the player |
+
+- The regenerator foams by the same tendency and derates the same way; what it carries over returns as reflux.
+- Not built: antifoam.
+
 ## 3. Checks before a package builds
 
 | # | Check | State |
 |---|---|---|
-| M1 | Bound-gas compounds in the kernel: phases, volatility, density, heat capacity, enthalpy datum, cost | Running (thread `amine-kernel`) |
+| M1 | Bound-gas compounds in the kernel: phases, volatility, density, heat capacity, enthalpy datum, cost | Done: D2 |
 | M2 | The law against measured loadings of the six amine and gas pairs | Done: D1 |
 | M3 | Tray transfer units and the absorber's efficiencies in numbers | Done: D6. The test world's three absorbers are computed with A1's code |
 | M4 | The sour water law on Edwards' tables | Done: D8 |
 | M5 | A regenerator solved by the column in test scope: 10 to 25 trays, 1.8 to 2.2 bar, duty ±50 %, lean loading against duty | Part of C4; nothing of C6 starts before it |
 | M6 | Loss and corrosion laws from read sources | Done: D9 |
+| M7 | Foaming: system factors, what amount of hydrocarbon, solids and salts foams a solvent, carry-over against flood | Sources being read |
 
 ## 4. Packages and threads
 
@@ -195,18 +237,21 @@ package is reviewed.
 
 | Package | Content | Needs | Thread, model |
 |---|---|---|---|
-| M1 | Kernel measurement, the amines' and bound compounds' records in an overlay | — | `amine-kernel`, Opus high |
+| M1 | Kernel measurement, the amines' and bound compounds' records in an overlay | — | `amine-kernel`, Opus high; done, merged |
 | C1, C3 | Property model interface; total reflux | — | `column-service-property`, Opus high (solver code, exact results); in work |
 | J1 | The law in Java (`science/solute/AmineLaw`) with the strong anion input, tests against the script | — | `amine-law`, Opus medium; in work, its Gradle runs wait for a free lane |
-| K1 | The three amines and the bound compounds in the catalog and the refinery package | M1 | with J1 |
+| K1 | The enthalpy offset field; MDEA's acentric factor; the three amines and the six bound compounds in the catalog and the refinery package | M1 | `amine-kernel`; in work |
+| H1 | The dry end: why the flash loses a bound compound's liquid, and the engine fix | K1 | `amine-kernel`; a diagnosis first |
+| J2 | The sour water law in Java (Edwards' constants) for the stripper's stages | J1 | `amine-law` |
 | C2, C4 | Chemistry property model, the aqueous seed, the regenerator and reboiled stripper in test scope | C1, C3, J1, K1 | `column-service-property` |
 | C5 | Extra process feeds, live steam | C4 | `column-service-property` |
 | A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the tray rate law (D6) | C2, C5 | `column-service-property` or a second solver thread |
-| C6 | Aqueous service in the plant and on the sheet: ports, split table, assembly, door, sizing | C4 | Opus high |
+| C6 | Aqueous service in the plant and on the sheet: ports with a feed's oil liquid sent round the trays (D10), split table, assembly, door, sizing | C4 | Opus high |
 | A2 | The absorber as equipment, running unit, sheet tile and door, sizing, Send to block | A1, C6 | Opus medium, the look built in the main thread |
 | W1 | Hydrogen sulfide's ionisation, the bisulfide tag, sour water on the sheet | J1 | Opus medium |
 | N1 | Vessel exchange for bound compounds | J1, K1 | Opus medium |
 | L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag, the anion in the law's call | J1, C6 | Opus medium |
+| F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1, M7 | Opus high |
 | T1 | Reaction test world: three absorbers, the regeneration unit, the stripper, their controls | A2, C6, W1 | Opus high |
 | G1 | Pages, tutorial chapter, translations | A2 | Opus medium |
 
@@ -281,8 +326,10 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S8 | The published equilibrium parameters stand, though a refit halves MEA's misfit (D1) | CO2 over MEA reads 1.3 to 1.7 times high above a loading of 0.25: 0.01 to 0.03 in loading |
 | S9 | Degradation runs on the corrosion year, 17.5 times real time at the default | In real time a week of play loses under 0.1 % of the amine |
 | S10 | DEA's rate constant takes MEA's temperature factor | No DEA value above 25 °C in the zwitterion form |
-| S11 | No entrainment loss, no foaming, no reclaimer | Losses are the vapour's and the degradation's; clean-up is a bleed |
+| S11 | No reclaimer and no antifoam | Clean-up is a drum, a filter and a bleed |
 | S12 | Above 35 wt% MEA, 40 wt% DEA or 50 wt% MDEA the interaction terms stay at the cap strength's (D1) | None inside the guideline strengths; beyond them the law stays monotonic instead of following the published fit |
+| S13 | The network's viscosity of an amine solution is the kernel's mixing rule, 36 to 88 % low; the tray rate law takes Weiland's correlation | Line pressure drops a little low; no effect on the absorber's rates |
+| S14 | Hydrocarbon that condenses inside an absorber counts for foaming but stays in the solve's vapour | The treated gas leaves with it and drops it in the next line, not in the rich solvent |
 
 Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total
 reflux specification and extra process feeds on every distillation column (C3, C5); heat stable salts through the
@@ -290,7 +337,7 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
 
 ## 7. Open items
 
-- M1 (the bound compounds in the kernel) and M5 (a regenerator solved in test scope).
+- M5 (a regenerator solved in test scope), M7 (foaming numbers), H1 (the dry end of the flash).
 - The H2S bound compounds' volume (no density data read; 20 mL/mol over the amine is an estimate).
 - No open single-gas H2S point over MEA, and nothing for DEA above 50 °C. A thesis that tabulates both opens in a
   browser only: https://repository.mines.edu/server/api/core/bitstreams/3e129898-6c0e-45d2-b6a5-1d347f11539d/content
