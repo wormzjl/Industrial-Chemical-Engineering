@@ -18,8 +18,8 @@ Expected, from measured units and the model of section 5:
 
 | Service | Adsorbent | Pressures | Light product | Recovery |
 |---|---|---|---|---|
-| Hydrogen from reformer gas (75 % H2, CO2, CH4, CO, N2), 4 beds | activated carbon under zeolite 5A | 22 → 1.5 bar | 99.9 to 99.99 % | 69 to 76 % (10 to 12 beds: 86 to 90 %) |
-| Hydrogen from a hydrotreater purge (85 % H2, CH4, N2), 4 beds | the same | 25 → 1.5 bar | 99.9 to 99.998 % | 77 to 86 % |
+| Hydrogen from reformer gas (75 % H2, CO2, CH4, CO, N2), 4 beds | activated carbon | 22 → 1.5 bar | 99.9 to 99.98 % | 66 to 74 % (10 to 12 beds: 86 to 90 %) |
+| Hydrogen from a hydrotreater purge (85 % H2, CH4, N2), 4 beds | the same | 25 → 1.5 bar | 99.99 % and better | 69 to 76 % |
 | Oxygen from air, 2 beds | zeolite 13X | 6 → 1 bar | 92 % (argon stays with the oxygen: at most 95.7 %) | 42 % |
 | Oxygen, vacuum swing, 2 beds | zeolite 13X | 1.5 → 0.3 bar | 95 % | 20 % |
 | Nitrogen from air, 2 beds | carbon molecular sieve (by rate, not by equilibrium) | 8 → 1 bar | 5 to 3700 ppm oxygen | 47 to 58 % |
@@ -34,7 +34,7 @@ Three facts shape the design:
 
 One bed is simulated; the others are the same bed shifted in time (section 4). The reference form is `tools/psa-law/law.mjs` (classes and functions named below); package A1 ports it line for line.
 
-**State of a bed** (`Bed`): 20 cells from the feed end to the product end; one pressure `P`; per cell the gas `g[i]` (mol by compound), the loading `q[i]` (mol per kg of adsorbent) and one temperature `T` for gas and solid. A cell's gas volume is `epsT · A · dz`, `epsT = bedVoid + (1 − bedVoid) · pelletVoid`; its adsorbent mass is `bulkDensity · A · dz`. Layers of different adsorbent are cells with different constants.
+**State of a bed** (`Bed`): 20 cells from the feed end to the product end; one pressure `P`; per cell the gas `g[i]` (mol by compound), the loading `q[i]` (mol per kg of adsorbent) and one temperature `T` for gas and solid. A cell's gas volume is `epsT · A · dz`, `epsT = bedVoid + (1 − bedVoid) · pelletVoid`; its adsorbent mass is `bulkDensity · A · dz`. Layers of different adsorbent are cells with different constants: the law keeps them for the comparison with the measured, layered unit of section 5.1; a unit in the world holds one adsorbent (section 8).
 
 **Equilibrium** (loading ratio correlation, the form of the hydrogen papers): `q*_i = qm_i · B_i p_i^n_i / (1 + Σ B_j p_j^n_j)`, `qm = k1 + k2 T` (mol/kg), `B = k3 exp(k4 / T)` (per atm^n), `n = k5 + k6 / T`. Langmuir is `k5 = 1, k6 = 0`; a Sips record is written in the same six constants. `p_i` is the cell's partial pressure, ideal gas.
 
@@ -46,7 +46,7 @@ One bed is simulated; the others are the same bed shifted in time (section 4). T
 
 **Readings** (`readings`): superficial gas speed in the adsorption step, Ergun's pressure drop, the lifting speed (Wen and Yu's minimum fluidization speed for the pellet), bed volumes of feed a step.
 
-**Compounds.** The model's axis is the feed's compounds that have a record on at least one layer. A compound with no record on any layer leaves whole with the tail gas, outside the model (simplification S5). Gases the adsorbent does not hold (helium, neon) get a record that says so.
+**Compounds.** The model's axis is the feed's compounds that the adsorbent's record holds. A compound with no record leaves whole with the tail gas, outside the model (simplification S5). Gases the adsorbent does not hold (helium, neon) get a record that says so.
 
 ## 4. The cycle
 
@@ -107,7 +107,9 @@ Four beds of 2.6 m, carbon 3.6 m under 5A 1.6 m, 226 mol/s at 310 K (H2 75.5, CO
 | 2 beds, 3 beds (1 equalization) | 99.964 / 99.966 | 62.8 / 66.2 |
 | 10 / 40 cells | 99.869 / 99.928 | 76.0 / 76.4 |
 
-The key impurity is carbon monoxide. Gas speed 0.05 m/s against a lifting speed of 0.39 m/s. From a new bed: no product in the first cycle, full product from the third.
+The key impurity is carbon monoxide. Gas speed 0.05 m/s against a lifting speed of 0.39 m/s.
+
+**One adsorbent in place of the two layers** (same beds, 5.2 m): activated carbon alone gives 99.916 % at 74.4 % (`h2_carbon`; 99.982 % at 66.3 % on a 120 s step, 99.72 % at 79.6 % on 180 s), against the layered bed's 99.921 % at 76.2 %: about 2 points of recovery. Zeolite 5A alone gives 99.71 % at 79.1 % with 1900 ppm methane, and fails on a short cycle (93.7 % on a 60 s step: it gives its carbon dioxide back too slowly). On the purge gas of 5.3 carbon alone gives 99.996 % at 75.8 %. From a new bed: no product in the first cycle, full product from the third.
 
 ### 5.3 Loop pressure, and a let-down purge
 
@@ -131,7 +133,7 @@ Two beds of 0.93 m by 0.163 m, one equalization, 30 s step.
 
 The lines see three ports with steady flows; the swing is inside. The frame of `PurifierCut` stays; `PurifierOperation`'s table changes.
 
-**Facts** (appended to `PurifierFacts`, never dropped): the layers (adsorbent id, kg), the settings of section 7, and the **holdup** `H` (mol by compound, and its energy): what the beds hold, gas and adsorbed. A new unit holds nothing; nothing is minted.
+**Facts** (appended to `PurifierFacts`, never dropped): the charge (one adsorbent's id, kg), the settings of section 7, and the **holdup** `H` (mol by compound, and its energy): what the beds hold, gas and adsorbed. A new unit holds nothing; nothing is minted.
 
 **State** (rebuilt if lost): the model bed's profile, the equalization pressures, the sequencer's clock, the table in force.
 
@@ -166,11 +168,12 @@ Real units are run by a sequencer that switches the valves on a timer and stretc
 | Purge ratio | 0 to 3; 1.2 | section 4 |
 | Equalizations | 0 to the most for the bed count; the most | section 4 |
 
+- **Charged before use** (owner, 2026-12-25): a set with no adsorbent does not run. Its beds stay shut, it takes no feed, and it shows NO ADSORBENT.
 - **Hold**: with no feed in an engine cycle the sequencer stops its clock and the beds stay shut (checked: holdup unchanged over 90 cycles). A one-bed set holds with the alarm ONE BED (capability limit; the constructor offers 2 to 4 beds).
 - **Why the feed volume mode**: at half feed the timer keeps 23 to 29 kmol of 67.8 fed a cycle (the purge and the fill take the rest); the feed volume mode stretches the cycle from 584 to 1168 s and keeps 74.4 of 131.1 kmol at 99.988 %.
 - **A purity loop is the player's**: a composition sensor on the product line (`Sensor.Kind.COMPOSITION`), a controller or program block, and the handle "Adsorption time" or "Feed per step". This needs a data socket on the set (`EquipmentServices.serviced` true for `ADSORBER`).
 - **Handles** (`ControlOutput.Kind`, appended): `ADSORBER_PRODUCT_PRESSURE`, `ADSORBER_TAIL_PRESSURE` (PRESSURE), `ADSORBER_STEP_TIME`, `ADSORBER_STEP_FEED`, `ADSORBER_PURGE` (NUMBER), `ADSORBER_RUN` (STATE: off holds the sequencer). **Built-in readings** (`BuiltInInputs`): cycle time (NUMBER, s), product share of the feed (FRACTION), highest bed temperature (TEMPERATURE), gas speed over lifting speed (FRACTION).
-- **Alarms** (`EquipmentAlarm`): NO ADSORBENT (feed passes to the product unchanged, as a reactor without catalyst), NO NET PRODUCT, BED LIFTING (gas speed over the lifting speed; the take is capped at it), TAIL BLOCKED, ONE BED, NOT HELD (a feed compound above 0.1 % with no record: it leaves with the tail).
+- **Alarms** (`EquipmentAlarm`): NO ADSORBENT (the set is shut and takes no feed until it is charged), NO NET PRODUCT, BED LIFTING (gas speed over the lifting speed; the take is capped at it), TAIL BLOCKED, ONE BED, NOT HELD (a feed compound above 0.1 % with no record: it leaves with the tail).
 - **Page**: the settings above; the step chart of one bed with its pressures (AD, ED, PP, BD, PU, ER, FR written in full: "Adsorption", "Equalization", "Provide purge", "Blowdown", "Purge", "Final fill"); readings: cycle time, product share of feed, feed per step, gas speed and lifting speed, bed temperatures, what the beds hold. No abbreviations in labels.
 
 Player edits are queued engine events and take effect at the next bed cycle; the page shows them as pending.
@@ -178,33 +181,39 @@ Player edits are queued engine events and take effect at the next bed cycle; the
 ## 8. Equipment, adsorbents, loading
 
 - **Shape**: `AdsorberDesign` as it is (diameter 1 to 4.6 m, bed height `max(2.5, min(9, 2 D))`), beds 2 to 4 offered (1 stays readable). Six to twelve beds (recovery 86 to 90 %) are a later look package: the model already takes any count.
-- **A different adsorbent for each process, made in the catalyst shop** (owner, 2026-12-25). No adsorbent serves every process: each record holds only the gases it was measured with, and the shop offers adsorbents by the process they serve.
-- **Adsorbent records**: a new material kind, `data/icheme/materials/adsorbents/<id>.json` (pattern: `CatalystCatalog`; the kind is added to `MaterialCatalog`'s allowed set): `revision`, bulk and pellet density, bed and pellet void, pellet diameter, heat capacity, and per compound id the six constants, the heat of adsorption (J/mol) and the rate constant (1/s). First records: `activated_carbon`, `zeolite_5a`, `zeolite_13x`, `carbon_molecular_sieve`, with the values of `tools/psa-law/adsorbents.json`.
-- **Process records**: a second kind, `data/icheme/materials/adsorption_processes/<id>.json`: `revision`, the light product's compound id, its layers feed end first (adsorbent id, share of the bed height, what the layer holds), and a pilot trial (feed shares, temperature, product and tail pressure, beds, equalizations, step times, purge ratio, bed size, flow). A datapack adds a process with its adsorbents. First records:
+- **A different adsorbent for each process, made in the catalyst shop; a set is charged with one adsorbent before use** (owner, 2026-12-25). No adsorbent serves every process: each record holds only the gases it was measured with, and the shop offers adsorbents by the process they serve.
+- **Adsorbent records**: a new material kind, `data/icheme/materials/adsorbents/<id>.json` (pattern: `CatalystCatalog`; the kind is added to `MaterialCatalog`'s allowed set): `revision`, bulk and pellet density, bed and pellet void, pellet diameter, heat capacity, and per compound id the six constants, the heat of adsorption (J/mol) and the rate constant (1/s). First records: `activated_carbon`, `zeolite_13x`, `carbon_molecular_sieve`, with the values of `tools/psa-law/adsorbents.json`. Zeolite 5A stays in the law check (the measured unit is layered with it) and gets no record yet.
+- **Process records**: a second kind, `data/icheme/materials/adsorption_processes/<id>.json`: `revision`, the light product's compound id, its one adsorbent's id, and a pilot trial (feed shares, temperature, product and tail pressure, beds, equalizations, step time, purge ratio, bed size, flow). A datapack adds a process with its adsorbent. First records:
 
-| Process | Layers, feed end first | Pilot trial (the law check's case) |
-|---|---|---|
-| `hydrogen_purification` | activated carbon 0.7 (carbon dioxide, methane), zeolite 5A 0.3 (carbon monoxide, nitrogen) | `h2_reformer`: 99.92 % at 76 % |
-| `oxygen_from_air` | zeolite 13X | `o2_13x`: 91.8 % at 42 % |
-| `nitrogen_from_air` | carbon molecular sieve | `n2_cms`: 5 ppm oxygen at a product of 0.38 of the feed |
+| Process | Adsorbent | What it holds back | Pilot trial (the law check's case) |
+|---|---|---|---|
+| `hydrogen_purification` | activated carbon | carbon dioxide, methane, carbon monoxide, nitrogen | `h2_carbon`: 99.92 % at 74.4 % |
+| `oxygen_from_air` | zeolite 13X | nitrogen (argon passes with the oxygen) | `o2_13x`: 91.8 % at 42 % |
+| `nitrogen_from_air` | carbon molecular sieve | oxygen, by rate | `n2_cms`: 5 ppm oxygen at a product of 0.38 of the feed |
 
-  Later processes, each with its own adsorbent records: gas drying (activated alumina, silica gel), carbon dioxide from methane (13X or carbon molecular sieve with methane and carbon dioxide constants), oxygen by vacuum swing on a lithium zeolite.
+  Later processes, each with its own adsorbent record: gas drying (activated alumina or silica gel), carbon dioxide from methane, oxygen by vacuum swing on a lithium zeolite, hydrogen from a nitrogen-rich purge (zeolite 5A).
 - **The shop.** The catalyst shop (`CatalystShopBlock`) gets a product choice at its top, Catalyst or Adsorbent. For an adsorbent its pages are:
-  - **Design**: the process (a list), then that process's adsorbents with their place in the bed. The glass shows the chosen adsorbent's isotherms at 25 °C for the process's gases (loading against pressure, one line a gas: the selectivity is what the player sees), its bulk density, pellet size, and the loading and heat of each gas at the trial's feed.
+  - **Design**: the process (a list) and its adsorbent. The glass shows the adsorbent's isotherms at 25 °C for the process's gases (loading against pressure, one line a gas: the selectivity is what the player sees), its bulk density, pellet size, and the loading and heat of each gas at the trial's feed.
   - **Test**: `AdsorbentTrial` runs the process's pilot trial on the client, as `CatalystTrial` does, with `SwingSteady`: purity and recovery at three step times, the tail's shares, the gas speed against the lifting speed. It reads and writes no process state.
-  - **Make**: up to a stack of the chosen adsorbent into the output slot, at no cost, as a catalyst's Make.
+  - **Make**: up to a stack of the adsorbent into the output slot, at no cost, as a catalyst's Make.
   - No Regenerate page: an adsorbent does not wear (simplification S7); a wear law (water on a zeolite) would use it later.
   - An adsorbent has no free design variable; its pellet size is the record's (owner, 2026-12-25). A catalyst's pellet is derived from its support and phases; an adsorbent's isotherm is measured for one material and cannot be derived from a composition. So the shop keeps no saved adsorbent designs (`CatalystShopTags` unchanged).
-- **Item and loading**: `icheme:adsorbent` (`AdsorbentItem`), 100 kg an item, one component, the adsorbent's id (pattern: `CatalystItem`; no state component). Loaded through a menu like `ReactorCatalystMenu` in up to three layers, feed end first. A loading is for the whole set: each bed gets a share. The model bed is the loaded height. The set's page names the process whose layers the loading matches, or "Own layering".
-- **A wrong adsorbent fails in the open.** A feed gas the loaded layers have no record for raises NOT HELD and leaves with the tail (S5): zeolite 13X alone in a hydrogen unit gives no product, since its record holds no hydrogen. The shop's Design page lists the gases each adsorbent holds, so the player sees this before making it.
+- **Item**: `icheme:adsorbent` (`AdsorbentItem`), 100 kg an item, 64 to a stack, one component, the adsorbent's id (pattern: `CatalystItem`; no state component).
+- **Charging** (pattern: `ReactorCatalyst`, `ReactorCatalystMenu`, one zone):
+  - A set holds **one adsorbent**. It takes items into an empty set, or more of the adsorbent it holds; another adsorbent is refused until the set is emptied.
+  - The charge is for the whole set, each bed a share. Full is `floor(beds · π/4 · d² · bed height · bulk density / 100 kg)` items (a set of four 3.4 m beds: 1190 items of activated carbon). A part charge runs: the model bed is the charged height.
+  - Charging and discharging only while the set takes no feed (the reactor's one refusal). Discharge gives the items back; a removed set drops them.
+  - **An uncharged set does not run**: shut, no feed taken, NO ADSORBENT shown. A new set is built uncharged.
+  - The set's page names the adsorbent, the items held against full, and the process it serves.
+- **A wrong adsorbent fails in the open.** A feed gas the adsorbent has no record for raises NOT HELD and leaves with the tail (S5): zeolite 13X in a hydrogen unit gives no product, since its record holds no hydrogen. The shop's Design page lists the gases each adsorbent holds, so the player sees this before making it.
 
 ## 9. Simulator
 
-The tile `adsorber` (`science/flowsheet/unit/PurifierUnit`) takes the same layers and settings and runs `SwingSteady` (at most 60 cycles, warm from the tile's last solve). `AdsorberSizing` sizes for a gas speed at 60 % of the lifting speed and a stated adsorption time; it replaces the 0.1 m/s placeholder. Sizing is the simulator's; the world unit never sizes itself.
+The tile `adsorber` (`science/flowsheet/unit/PurifierUnit`) takes the same adsorbent, charge and settings and runs `SwingSteady` (at most 60 cycles, warm from the tile's last solve). `AdsorberSizing` sizes for a gas speed at 60 % of the lifting speed and a stated adsorption time; it replaces the 0.1 m/s placeholder. Sizing is the simulator's; the world unit never sizes itself.
 
 ## 10. Applications
 
-Served by the first four records: hydrogen from reformer, shift or gasifier gas; hydrogen from refinery off-gas and hydrotreater or hydrocracker purge; reformer net gas; ammonia and methanol loop purge; oxygen from air by pressure or vacuum swing; nitrogen from air for blanketing and purging (the mod's gas blanketing can use it); carbon dioxide from biogas or natural gas on carbon molecular sieve or 13X (methane as the light product).
+Served by the first three records: hydrogen from reformer, shift or gasifier gas; hydrogen from refinery off-gas and hydrotreater or hydrocracker purge; reformer net gas; ammonia and methanol loop purge; oxygen from air by pressure or vacuum swing; nitrogen from air for blanketing and purging (the mod's gas blanketing can use it); carbon dioxide from biogas or natural gas on carbon molecular sieve or 13X (methane as the light product).
 
 With further records, same unit: air and gas drying (heatless dryer, alumina or silica gel); carbon dioxide capture from flue gas by vacuum swing (13X; the heavy product is the tail); nitrogen rejection and helium or argon purification; coke oven gas; olefin from paraffin (propylene/propane on 4A or silver adsorbents); normal from iso-paraffins (5A); ethanol dehydration (3A, vapour phase); solvent vapour recovery; carbon monoxide recovery (copper adsorbents).
 
@@ -216,27 +225,27 @@ The three placeholder purifiers sit on the whole recycle gas at 46 to 144 bar; s
 
 | Part | Design | Numbers |
 |---|---|---|
-| Raw hydrogen | a source of shifted reformer gas at 23 bar and 310 K (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %), through a flow control valve whose set comes from the hydrogen header's pressure controller | about 1180 mol/s at full make-up |
+| Raw hydrogen | a source of shifted reformer gas at 23 bar and 310 K (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %), through a flow control valve whose set comes from the hydrogen header's pressure controller | about 1240 mol/s at full make-up |
 | Loop purges | each loop, after its absorber, bleeds through a flow control valve into the unit's feed header | 1 % of each recycle: about 2.7, 9.8 and 10.2 mol/s |
-| The unit | four beds of 3.4 m (bed 6.8 m); activated carbon 0.7 of the height under zeolite 5A 0.3: 83 t and 55 t (833 and 551 items), loaded by the rig | product 22 bar, tail 1.5 bar, step on feed volume at 1.35 bed volumes (60 s at full feed), purge ratio 1.2, 2 equalizations |
-| Make-up compressor | product to a hydrogen header at about 150 bar, two stages with an intercooler | 680 mol/s (1.37 kg/s); about 5.3 MW at 75 % efficiency |
+| The unit | four beds of 3.4 m (bed 6.8 m), charged by the rig with activated carbon: 119 t (1190 items) | product 22 bar, tail 1.5 bar, step on feed volume at 1.35 bed volumes (60 s at full feed), purge ratio 1.2, 2 equalizations |
+| Make-up compressor | product to a hydrogen header at about 150 bar, two stages with an intercooler | 690 mol/s (1.39 kg/s); about 5.4 MW at 75 % efficiency |
 | Make-up to the loops | each loop's make-up valve takes from the header in place of its generator | 26.75, 317 and 333 mol/s: 677 mol/s |
-| Tail gas | to a void at 1.5 bar (later fuel gas) | about 520 mol/s, 43 % hydrogen, 40 % carbon dioxide |
+| Tail gas | to a void at 1.5 bar (later fuel gas) | about 550 mol/s, 46 % hydrogen, 39 % carbon dioxide |
 
 What leaves the world: the purifiers X-301, X-401 and X-501 and the three make-up generators at loop pressure.
 
-**Expected** (`h2_shared_short`, `unit_shared_short`): 99.71 % hydrogen at 74.5 % recovery, product 0.567 of the feed (680 mol/s of 1200), carbon monoxide the main impurity, gas speed 0.155 m/s against a lifting speed of 0.39, Ergun's drop 0.10 bar. Built empty: first product 60 s of play after the feed starts, full product from 120 s; the purity passes through 99.2 % near the tenth bed cycle before it settles.
+**Expected** (`h2_shared_short`, `unit_shared_short`): 99.62 % hydrogen at 73.4 % recovery, product 0.559 of the feed (693 mol/s of 1240), carbon monoxide the main impurity, gas speed 0.16 m/s against a lifting speed of 0.28, Ergun's drop 0.10 bar. Charged and built without gas: first product 60 s of play after the feed starts, full product from 115 s; the purity passes through 98.9 % near the tenth bed cycle before it settles.
 
-**Why 3.4 m and not the largest beds.** Four beds of 4.6 m by 9 m (`h2_shared`) give 99.94 % at 75.6 % on a 150 s step, but full product only 5 minutes of play after the feed starts, and the three units wait for it. Hydrotreating does not need the last 0.2 point; the short cycle brings every unit up inside the 5 minutes the start rule asks.
+**Why 3.4 m and not the largest beds.** Four beds of 4.6 m by 9 m (`h2_shared`) give 99.91 % at 74.7 % on a 150 s step, but full product only 5 minutes of play after the feed starts, and the three units wait for it. Hydrotreating does not need the last 0.3 point; the short cycle brings every unit up inside the 5 minutes the start rule asks.
 
 **No scripted start.** The source, the valves' controllers, the unit's sequencer and the compressor are on from the build. The header's pressure controller raises the raw hydrogen as the loops take make-up.
 
-**For package T to settle on the rig**: the compressor's kind, driver and capacity control from the machines the mod has (the header's pressure is held by its speed or by a spill-back valve, an ordinary loop); whether the diesel unit (46 bar) takes from the 150 bar header through its valve or from between the stages; the power supply's 5.3 MW; the unit's tag in the world's scheme. A nitrogen unit on air for the tank blanketing is not part of it (a later, optional package).
+**For package T to settle on the rig**: the compressor's kind, driver and capacity control from the machines the mod has (the header's pressure is held by its speed or by a spill-back valve, an ordinary loop); whether the diesel unit (46 bar) takes from the 150 bar header through its valve or from between the stages; the power supply's 5.4 MW; the unit's tag in the world's scheme. A nitrogen unit on air for the tank blanketing is not part of it (a later, optional package).
 
 ## 12. Formats, memory, cost, determinism
 
-- **Facts**: appended to `FluidDeviceSpec.Purifier` and `PurifierFacts` inside the schema in force (37 today; defaults read as the placeholder never did: a set with no layers shows NO ADSORBENT), new corpus image `schema-37-adsorber/`. **State**: `PurifierUnit.State` changes its table's job: a new state format number (59 today, reserved per `COLLABORATION.md` section 3 before the first code commit; the amine batch may take numbers first). **Protocol**: the next `icheme-` number for the new controls. **Material package**: two new kinds (`adsorbents`, `adsorption_processes`), `revision` per record. **Item**: `icheme:adsorbent` with one component, the adsorbent's id. **Shop**: nothing new saved; `CatalystShopNetwork` gains one payload, Make adsorbent (container, adsorbent id, count), with the same protocol number. `FORMATS.md` rows change in the same commits.
-- **Memory per unit**: facts (layers, settings, holdup: under 1 kB), the table (2 C + 4 doubles), the model profile (20 · (2 C + 1) + 6 doubles: 4 kB at 12 compounds). Working arrays belong to the worker. A gate like `ReactorMemoryTest`, limit 16 kB.
+- **Facts**: appended to `FluidDeviceSpec.Purifier` and `PurifierFacts` inside the schema in force (37 today; defaults read as the placeholder never did: a set with no charge shows NO ADSORBENT and stays shut), new corpus image `schema-37-adsorber/`. **State**: `PurifierUnit.State` changes its table's job: a new state format number (59 today, reserved per `COLLABORATION.md` section 3 before the first code commit; the amine batch may take numbers first). **Protocol**: the next `icheme-` number for the new controls. **Material package**: two new kinds (`adsorbents`, `adsorption_processes`), `revision` per record. **Item**: `icheme:adsorbent` with one component, the adsorbent's id. **Shop**: nothing new saved; `CatalystShopNetwork` gains one payload, Make adsorbent (container, adsorbent id, count), with the same protocol number. `FORMATS.md` rows change in the same commits.
+- **Memory per unit**: facts (charge, settings, holdup: under 1 kB), the table (2 C + 4 doubles), the model profile (20 · (2 C + 1) + 6 doubles: 4 kB at 12 compounds). Working arrays belong to the worker. A gate like `ReactorMemoryTest`, limit 16 kB.
 - **Cost**: one worker solve per bed cycle, about 10 to 30 ms. Nothing on the tick.
 - **Determinism**: `DeterministicMath` for `exp` and `pow`; fixed cell count and step rule; the fixture pins single steps to 1e-12 relative and steady cycles to 1e-9.
 
@@ -266,6 +275,7 @@ Paywalled, for the owner to fetch, in order of need:
 | S7 | Adsorbent does not wear or poison | real life: 10 years and more unless wetted |
 | S8 | The product is steady across a bed cycle (the yield, not the step's own trace) | hides a purity ripple of about 0.01 point inside a cycle |
 | S9 | Feed-side drop fixed at 0.5 bar | as the placeholder |
+| S10 | One adsorbent a set (the owner's word); real hydrogen units layer carbon under a zeolite | about 2 points of recovery at one purity (74.4 against 76.2 %) |
 
 ## 15. Work packages
 
@@ -275,13 +285,13 @@ Every code package is a sub-thread in its own worktree on a branch off the batch
 |---|---|---|---|---|
 | A0 | Law check closed | `tools/psa-law/law.mjs`: a `--fixture` mode writing `src/test/resources/com/wormzjl/icheme/science/adsorption/psa-law.json` (per case: settings, 3 single steps of each end condition with full state before and after, one cycle's sums, the steady result; the two unit scenarios' per-cycle bookings). Constants of section 13 confirmed or corrected. | the fixture exists; a constant that moved is stated with old and new result | Opus medium (subagent, no Gradle) |
 | A1 | Laws | new `science/adsorption/`: `Adsorbent` (record), `AdsorbentCatalog`, `SwingBed` (state arrays, `step`), `CycleChart` (`adsorbing`, `mostEqualizations`, step list and times), `SwingCycle` (`run`), `SwingSteady`, `SwingSettings`, `SwingReadings`, `SwingBooking` (the four lines of section 6). Port of `law.mjs`; `DeterministicMath`; no allocation inside `step`. Tests `SwingBedTest`, `SwingCycleTest`, `SwingBookingTest` on the fixture. | steps equal to 1e-12, steady cases to 1e-9, booking balance exact; pitfalls: the closed end's rounding (`flow[n] = −b`), the ramp given per sub-step (`bc.at(dt)`), a cell with none of a gas has no slope | Opus high |
-| A2 | Records | `MaterialCatalog` (kinds `adsorbents` and `adsorption_processes`; hot file, one writer), four adsorbent and three process records, `science/adsorption/AdsorptionProcess`, `AdsorbentCatalogTest` (records equal the tool's JSON; a process names only adsorbents that exist, its shares sum to 1, its trial's gases have records) | records load; revision 1 | Opus medium |
-| S1 | Simulator | `science/flowsheet/unit/PurifierUnit` (params: layers, tail pressure, step mode, time, feed volumes, purge, equalizations, beds), `AdsorberSizing`, `client/gui/flowsheet/UnitDoors` and `Tiles`; `PurifierUnitTest` rewritten | the sheet reproduces 5.2's base case to 1e-6; `gui-creation` skill read | Opus medium |
-| W1 | Item, loading, facts | `world/item/AdsorbentItem` with its id component (`ModItems.ADSORBENT`), a loading menu on the pattern of `ReactorCatalystMenu`, `FluidDeviceSpec.Purifier` and `PurifierFacts` appended (layers, settings, holdup), `FluidFacts` section, corpus image `schema-37-adsorber/`, `FORMATS.md` | a saved set reads back equal; the old image `schema-37-purifiers/` still reads (no layers) | Opus medium |
-| C | Shop | `science/adsorption/AdsorbentTrial` (a process record's trial through `SwingSteady`, at three step times: 0.8, 1 and 1.2 of the record's); `network/CatalystShopNetwork` (Make adsorbent: the server checks the id against the catalog, at most a stack, the output slot empty); `client/gui/common/CatalystShopColumn` (the product choice, the adsorbent's Design, Test and Make pages), `CatalystShopDraft`, a new `IsothermGlass`, `AdsorbentTestRunner` (the form of `CatalystTestRunner`), `client/gui/screens/inventory/CatalystShopScreen`; `en_us.json`. `CatalystShopSlots`, `CatalystShopTags` and the catalyst's pages unchanged. Tests: `AdsorbentTrialTest` (the three trials equal the fixture's cases), `CatalystShopColumnTest` extended, GameTest batch `catalyst` gains Make adsorbent | a player makes each of the four adsorbents and reads its trial; the catalyst pages' renders unmoved; `gui-creation` skill read | Opus medium |
-| W2 | Runtime | `PurifierOperation` (the booking of section 6, the sequencer's clock, hold, modes), `PurifierCut` (tail set, take capped at the lifting speed), `ProcessSolveServices.submitPurifier` (one bed cycle on the worker), `PurifierUnit.State` (profile, pressures, clock, table; new state number), `GasPurifier` and `PurifierTable` removed with their tests, `PurifierWorldTest` rewritten, `AdsorberMemoryTest` | component and energy balance exact over 500 cycles with feed changes and a hold; a unit built empty gives full product by its third bed cycle; a lost state rebuilds and the holdup stands; 16 kB | Opus high |
+| A2 | Records | `MaterialCatalog` (kinds `adsorbents` and `adsorption_processes`; hot file, one writer), three adsorbent and three process records, `science/adsorption/AdsorptionProcess`, `AdsorbentCatalogTest` (records equal the tool's JSON; a process names an adsorbent that exists, and its trial's gases have records) | records load; revision 1 | Opus medium |
+| S1 | Simulator | `science/flowsheet/unit/PurifierUnit` (params: adsorbent, charge, tail pressure, step mode, time, feed volumes, purge, equalizations, beds), `AdsorberSizing`, `client/gui/flowsheet/UnitDoors` and `Tiles`; `PurifierUnitTest` rewritten | the sheet reproduces 5.2's base case to 1e-6; `gui-creation` skill read | Opus medium |
+| W1 | Item, charging, facts | `world/item/AdsorbentItem` with its id component (`ModItems.ADSORBENT`); `runtime/fluid/AdsorberCharge` (capacity, `load`, `unload`, `takeAll`, running: the form of `ReactorCatalyst`), its `FluidWorldAuthority` calls, a charging menu and screen on the pattern of `ReactorCatalystMenu` with one zone, the removal drop in `StructureRegistration`; `FluidDeviceSpec.Purifier` and `PurifierFacts` appended (the charge: one adsorbent id and kg; the settings; the holdup), `FluidFacts` section, corpus image `schema-37-adsorber/`, `FORMATS.md`. Tests `AdsorberChargeTest`, GameTest batch `adsorber` | one adsorbent a set, another refused; no move while it takes feed; unload and reload to the item; a saved set reads back equal; the old image `schema-37-purifiers/` still reads (no charge) | Opus medium |
+| C | Shop | `science/adsorption/AdsorbentTrial` (a process record's trial through `SwingSteady`, at three step times: 0.8, 1 and 1.2 of the record's); `network/CatalystShopNetwork` (Make adsorbent: the server checks the id against the catalog, at most a stack, the output slot empty); `client/gui/common/CatalystShopColumn` (the product choice, the adsorbent's Design, Test and Make pages), `CatalystShopDraft`, a new `IsothermGlass`, `AdsorbentTestRunner` (the form of `CatalystTestRunner`), `client/gui/screens/inventory/CatalystShopScreen`; `en_us.json`. `CatalystShopSlots`, `CatalystShopTags` and the catalyst's pages unchanged. Tests: `AdsorbentTrialTest` (the three trials equal the fixture's cases), `CatalystShopColumnTest` extended, GameTest batch `catalyst` gains Make adsorbent | a player makes each of the three adsorbents and reads its trial; the catalyst pages' renders unmoved; `gui-creation` skill read | Opus medium |
+| W2 | Runtime | `PurifierOperation` (the booking of section 6, the sequencer's clock, hold, modes), `PurifierCut` (tail set, take capped at the lifting speed), `ProcessSolveServices.submitPurifier` (one bed cycle on the worker), `PurifierUnit.State` (profile, pressures, clock, table; new state number), `GasPurifier` and `PurifierTable` removed with their tests, `PurifierWorldTest` rewritten, `AdsorberMemoryTest` | component and energy balance exact over 500 cycles with feed changes and a hold; an uncharged set takes no feed; a charged unit built without gas gives full product by its third bed cycle; a lost state rebuilds and the holdup stands; 16 kB | Opus high |
 | W3 | Control and page | `EquipmentServices` (data socket), `ControlOutput.Kind`, `ControlOutputs`, `ControlHosts`, `BuiltInInputs`, `EquipmentAlarm`; `PurifierColumn`, `FluidView.Purifier`, `FluidNetwork.Controls`; `en_us.json`; software renders | every setting editable, pending shown, handles writable from a program block; `PurifierColumnTest`; `gui-creation` skill read | Opus medium |
-| T | Test world | section 11's shared unit in `testworld/` (`HydroUnitRig`, `HydroUnit`, `ReactionTestWorld`): the raw hydrogen source, the three purges, the unit with its loading, the make-up compressor and header; the three purifiers and make-up generators removed; `HydroPurifierGameTests` rewritten; after the amine batch | product 680 mol/s within 10 % at 99.5 % or better; first product 60 s and full product 120 s of play after the feed, each hydro unit up within 5 minutes; no scripted start; GameTest batch run by name | Opus high |
+| T | Test world | section 11's shared unit in `testworld/` (`HydroUnitRig`, `HydroUnit`, `ReactionTestWorld`): the raw hydrogen source, the three purges, the unit with its charge of activated carbon, the make-up compressor and header; the three purifiers and make-up generators removed; `HydroPurifierGameTests` rewritten; after the amine batch | product 690 mol/s within 10 % at 99.4 % or better once settled; first product 60 s and full product 120 s of play after the feed, each hydro unit up within 5 minutes; no scripted start; GameTest batch run by name | Opus high |
 | U | Close | tutorial chapter, translation commit, code guide chapter, `CHANGELOG.md`, version proposal (`merge-prep` skill) | on the owner's word | Opus medium |
 
 Order: A0 → A1 and A2 side by side → S1, W1 side by side → C and W2 side by side → W3 → T → U. Look and sound of the set (valve skid, sequencer cabinet, switching sound, six to twelve beds) are built later in the main thread from references.
@@ -291,8 +301,9 @@ Ruled out: a fixed split per adsorbent (not mechanistic: no response to pressure
 ## 16. Decisions for the owner
 
 1. **Test world position**: decided by the owner on 2026-12-25: one shared unit (section 11).
-2. **Simplifications S1 to S9** of section 14.
-3. **My own additions**, each removable: the holdup as a saved fact; the "Feed volume" step mode; the hold without feed; the tail gas pressure set with vacuum allowed; the data socket with its handles and readings; the purity loop left to the player's composition sensor; adsorbent items of 100 kg without wear; process records with a pilot trial, and the shop's Test page for an adsorbent; no free design variable for an adsorbent; a one-bed set holds; unknown compounds to the tail; handles as plain numbers (the signal dimensions have no time).
+2. **Simplifications S1 to S9** of section 14 (S10 is the owner's own).
+3. **My own additions**, each removable: the holdup as a saved fact; the "Feed volume" step mode; the hold without feed; the tail gas pressure set with vacuum allowed; the data socket with its handles and readings; the purity loop left to the player's composition sensor; adsorbent items of 100 kg without wear; an uncharged set shut (my reading of "charged before use": the earlier draft passed the feed through); process records with a pilot trial, and the shop's Test page for an adsorbent; no free design variable for an adsorbent; a one-bed set holds; unknown compounds to the tail; handles as plain numbers (the signal dimensions have no time).
 4. **Bed counts above four** (recovery 86 to 90 % needs 10 to 12 beds): a later look package, or part of this batch.
 5. **Papers** of section 13, the first before package A2 closes.
-6. **Pellet size**: decided by the owner on 2026-12-25: fixed, the size each record's constants were measured at. The shop offers no pellet size.
+6. **One adsorbent a set, charged before use**: decided by the owner on 2026-12-25 (section 8; simplification S10).
+7. **Pellet size**: decided by the owner on 2026-12-25: fixed, the size each record's constants were measured at. The shop offers no pellet size.

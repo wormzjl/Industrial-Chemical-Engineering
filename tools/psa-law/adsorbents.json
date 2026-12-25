@@ -958,22 +958,18 @@
    }
   },
   "h2_shared": {
-   "title": "the test world's shared hydrogen unit: raw make-up hydrogen with the three loops' purges, four beds of 4.6 m by 9 m",
+   "title": "the test world's shared hydrogen unit: raw make-up hydrogen with the three loops' purges, four beds of activated carbon of 4.6 m by 9 m",
    "measured": "none: the sizing case of the plan's section 11. Wanted: 677 mol/s of hydrogen for the three units' make-up (26.75, 317 and 333 mol/s)",
    "light": "Hydrogen",
    "diameter": 4.6,
    "layers": [
     {
      "adsorbent": "activated_carbon",
-     "height": 6.3
-    },
-    {
-     "adsorbent": "zeolite_5a",
-     "height": 2.7
+     "height": 9.0
     }
    ],
    "feed": {
-    "flow": 1200,
+    "flow": 1240,
     "kelvin": 310,
     "shares": {
      "Hydrogen": 0.759,
@@ -993,32 +989,23 @@
    },
    "sweeps": {
     "adsorption": [
-     120,
-     180
-    ],
-    "flow": [
-     900,
-     1500
+     120
     ]
    }
   },
   "h2_shared_short": {
-   "title": "the same duty on four beds of 3.4 m by 6.8 m: a short cycle, so that product comes sooner after a start",
+   "title": "the same duty on four beds of activated carbon of 3.4 m by 6.8 m: a short cycle, so that product comes sooner after a start",
    "measured": "none: the second sizing case of the plan's section 11",
    "light": "Hydrogen",
    "diameter": 3.4,
    "layers": [
     {
      "adsorbent": "activated_carbon",
-     "height": 4.76
-    },
-    {
-     "adsorbent": "zeolite_5a",
-     "height": 2.04
+     "height": 6.8
     }
    ],
    "feed": {
-    "flow": 1200,
+    "flow": 1240,
     "kelvin": 310,
     "shares": {
      "Hydrogen": 0.759,
@@ -1042,7 +1029,44 @@
      70
     ],
     "flow": [
-     900
+     930
+    ]
+   }
+  },
+  "h2_carbon": {
+   "title": "hydrogen from reformer gas on activated carbon alone (a unit holds one adsorbent): the hydrogen process's pilot trial",
+   "measured": "none at this size. Plants: ten beds 99.999 % at 86 %, nine beds 99.99 % at 87 % (reformer gas, 18 to 21 bar); four beds on refinery gas 99.6 % at 86.3 % (Energies 18, 1887, Table 11). Simulated four beds, two equalizations: 99.995 % at 72.7 % (Luberti et al. 2014)",
+   "light": "Hydrogen",
+   "diameter": 2.6,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 5.2
+    }
+   ],
+   "feed": {
+    "flow": 226,
+    "kelvin": 310,
+    "shares": {
+     "Hydrogen": 0.755,
+     "CarbonDioxide": 0.175,
+     "Methane": 0.04,
+     "CarbonMonoxide": 0.025,
+     "Nitrogen": 0.005
+    }
+   },
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 150,
+    "purge": 1.2,
+    "high": 2200000.0,
+    "low": 150000.0
+   },
+   "sweeps": {
+    "adsorption": [
+     120,
+     180
     ]
    }
   }
@@ -1116,11 +1140,11 @@
    "scenario": [
     {
      "cycles": 300,
-     "flow": 1200
+     "flow": 1240
     },
     {
      "cycles": 300,
-     "flow": 900
+     "flow": 930
     }
    ]
   },
@@ -1135,7 +1159,7 @@
    "scenario": [
     {
      "cycles": 120,
-     "flow": 1200
+     "flow": 1240
     }
    ]
   }
