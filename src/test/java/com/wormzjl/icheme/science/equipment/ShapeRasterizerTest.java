@@ -589,7 +589,8 @@ class ShapeRasterizerTest {
         }
         // Bigger pipes draw bigger nozzles: the neck and the flange at the pipe's size.
         assertTrue(area[0] < area[1] && area[1] < area[2], List.of(area[0], area[1], area[2]).toString());
-        assertTrue(solid[0] < solid[1] && solid[1] < solid[2]);
+        // A thin neck collides as wide as the collision samples lie apart, so a small line is no way through.
+        assertTrue(solid[0] > 0 && solid[0] <= solid[1] && solid[1] < solid[2], List.of(solid[0], solid[1], solid[2]).toString());
         // A cell no nozzle reaches drops any codes, so body rows still share one key.
         int unreached = 0;
         for (var cell : ShapeRasterizer.layout(standing).shell())
@@ -598,6 +599,26 @@ class ShapeRasterizerTest {
                 assertEquals(ShapeRasterizer.key(standing, cell.x(), cell.y(), cell.z()), ShapeRasterizer.key(standing, cell.x(), cell.y(), cell.z(), large), cell.toString());
             }
         assertTrue(unreached > 0);
+    }
+
+    /**
+     * Owner report 2026-12-25: a line too thin for the collision samples on a cell's middle let a player through. Every
+     * neck is solid at the sample nearest its axis, however thin, half way to its flange.
+     */
+    @Test
+    void aThinNeckIsSolid() {
+        int thin = 0;
+        for (var shape : EquipmentLayoutGoldenTest.shapes())
+            for (var nozzle : shape.nozzles()) {
+                if (nozzle.defaultOd() > .17) continue;
+                thin++;
+                var at = nozzle.base().clone();
+                at[nozzle.axis()] += nozzle.sign() * nozzle.length() / 2;
+                var box = shape.transform().point(at);
+                for (int a = 0; a < 3; a++) box[a] = (Math.floor(box[a] * ShapeRasterizer.SOLID_RESOLUTION) + .5) / ShapeRasterizer.SOLID_RESOLUTION;
+                assertTrue(ShapeRasterizer.inside(shape, box[0], box[1], box[2]), shape + " " + nozzle.role());
+            }
+        assertTrue(thin > 50, "thin necks: " + thin);
     }
 
     /**

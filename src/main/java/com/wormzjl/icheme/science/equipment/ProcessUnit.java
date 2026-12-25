@@ -383,7 +383,7 @@ public final class ProcessUnit {
     // ---- Collision parts --------------------------------------------------------------------------------------------
 
     // The collision grid samples voxel centres. Thin tubes must reach one even when centred on two voxel boundaries.
-    private static final double MIN_TUBE_COLLISION_RADIUS = Math.sqrt(2) / (2 * ShapeRasterizer.SOLID_RESOLUTION);
+    static final double MIN_TUBE_COLLISION_RADIUS = Math.sqrt(2) / (2 * ShapeRasterizer.SOLID_RESOLUTION);
 
     /**
      * A solid part in the frame: an axis-aligned box ({@code radius} 0), or a cylinder along frame axis {@code axis}
@@ -1555,7 +1555,10 @@ public final class ProcessUnit {
         double po = Math.max(.04, .02 * r), px = x + .96 * r, py = y - .8 * r;
         var oil = Frame.of(new double[]{px, py, 0}, 2, 1);
         mesh.prism(oil, po, b0, b1, 10, Material.PIPE);
-        for (double zp : new double[]{b0 + .15 + po, b1 - .15 - po}) mesh.prism(Frame.of(new double[]{px, 0, zp}, 1, 1), po, y - r, py, 10, Material.PIPE);
+        for (double zp : new double[]{b0 + .15 + po, b1 - .15 - po}) {
+            mesh.prism(Frame.of(new double[]{px, 0, zp}, 1, 1), po, y - r, py, 10, Material.PIPE);
+            tee(mesh, oil, zp, po, po, po, Material.PIPE);
+        }
         // The HV bushing box low on the -x side by the drive end: its three bushings down to the bus duct.
         double terminal = Math.min(1.2, .3 + .4 * r), xt = x - r - .3 * terminal, zt1 = b1 - .02, zt0 = zt1 - Math.max(.6, .18 * length);
         box(new double[]{xt, y - .7 * r, zt0}, new double[]{x - .8 * r, y - .2 * r, zt1}, Material.MOTOR_PLAIN, false);
@@ -1924,7 +1927,7 @@ public final class ProcessUnit {
         solids.add(Solid.box(min, max));
     }
 
-    /** A line of radius {@code r} through {@code points}, a ball at each bend (a seal's flush tube); legs of no length are skipped. */
+    /** A line of radius {@code r} through {@code points}, a tangent long-radius bend at each turn (a seal's flush tube); legs of no length are skipped. */
     void line(double r, Material material, double[]... points) {
         line(r, tubeSides(r), material, points);
     }
@@ -1939,15 +1942,48 @@ public final class ProcessUnit {
     }
 
     private static void line(Mesh drawing, double r, int sides, Material material, double[]... points) {
-        for (int k = 0; k + 1 < points.length; k++) {
-            var along = sub(points[k + 1], points[k]);
-            double length = Math.sqrt(dot(along, along));
-            if (length < 1e-6) continue;
-            var dir = unit(along);
-            var ref = Math.abs(dir[1]) < .9 ? new double[]{0, 1, 0} : new double[]{1, 0, 0};
-            drawing.prism(new Frame(points[k], dir, unit(cross(dir, ref))), r, 0, length, sides, material);
-            if (k > 0) drawing.sphere(points[k], r * 1.05, sides, material);
+        if (points.length > 2) {
+            LineGeometry.tube(drawing, List.of(points), 2 * r, sides, material);
+            return;
         }
+        var along = sub(points[1], points[0]);
+        double length = Math.sqrt(dot(along, along));
+        if (length < 1e-6) return;
+        var dir = unit(along);
+        var ref = Math.abs(dir[1]) < .9 ? new double[]{0, 1, 0} : new double[]{1, 0, 0};
+        drawing.prism(new Frame(points[0], dir, unit(cross(dir, ref))), r, 0, length, sides, material);
+    }
+
+    /** How far a {@link #tee}'s body draws in to the line at each end, m; less on a tube. */
+    static final double TEE_END = .05;
+
+    /** The outside radius of a tee's body on a line of outside radius {@code r}, m: thick enough that an equal branch meets it in a round saddle, not in a point. */
+    static double teeBody(double r) {
+        return 1.12 * r + Math.min(.01, .1 * r);
+    }
+
+    /** Half a {@link #tee}'s length, m, on a line of outside radius {@code r} with a branch of outside radius {@code rb}. */
+    static double teeHalf(double r, double rb) {
+        return rb + Math.min(.06, .8 * rb) + Math.min(TEE_END, .6 * r);
+    }
+
+    /**
+     * A forged tee (ASME B16.9) on a line along {@code f}, its branch of outside radius {@code rb} at {@code at}: a body
+     * thicker than the run ({@link #teeBody}) with bevelled ends of the outside radii {@code r0} (behind) and {@code r1}
+     * (ahead). The caller draws the run and the branch into it. Returns its half length, the ends included; it does not collide.
+     */
+    static double tee(Mesh pipework, Frame f, double at, double r0, double r1, double rb, Material material) {
+        double r = Math.max(Math.max(r0, r1), rb), body = teeBody(r), whole = teeHalf(r, rb), half = whole - Math.min(TEE_END, .6 * r);
+        int n = PipeSizes.sides(2 * body);
+        pipework.frustum(f, r0, body, at - whole, at - half, n, material);
+        pipework.prism(f, body, at - half, at + half, n, material);
+        pipework.frustum(f, body, r1, at + half, at + whole, n, material);
+        return whole;
+    }
+
+    /** A {@link #tee(Mesh, Frame, double, double, double, double, Material)} of a straight line of outside radius {@code r} along frame axis {@code axis} through {@code at}. */
+    void tee(double[] at, int axis, double r, double rb, Material material) {
+        tee(mesh.pipework(), Frame.of(at, axis, 1), 0, r, r, rb, material);
     }
 
     /** Draws a fitted tube with tangent bends and the equipment line's existing material. */
@@ -2086,7 +2122,8 @@ public final class ProcessUnit {
         }
     }
 
-    private void pipeLegSolid(double radius, double[] start, double[] end, int axis, boolean lapStart, boolean lapEnd) {
+    private void pipeLegSolid(double drawn, double[] start, double[] end, int axis, boolean lapStart, boolean lapEnd) {
+        double radius = Math.max(drawn, MIN_TUBE_COLLISION_RADIUS);
         var origin = start.clone();
         origin[axis] = 0;
         double sign = Math.signum(end[axis] - start[axis]);
@@ -2119,10 +2156,13 @@ public final class ProcessUnit {
      * square to d0 and d1: returns its end.
      */
     double[] elbow(double[] start, double[] d0, double[] d1, double bend, double r, int n, int segments, Material material) {
+        return elbow(mesh.pipework(), start, d0, d1, bend, r, n, segments, material);
+    }
+
+    /** The same elbow drawn into {@code pipework}, whose finish it takes ({@link Mesh#pipework(Role)}). */
+    static double[] elbow(Mesh pipework, double[] start, double[] d0, double[] d1, double bend, double r, int n, int segments, Material material) {
         var centre = plus(start, scale(d1, bend));
-        boolean was = mesh.run(true);
-        mesh.bend(new Frame(centre, cross(d0, d1), neg(d1)), bend, r, 0, Math.PI / 2, segments, n, true, material);
-        mesh.run(was);
+        pipework.bend(new Frame(centre, cross(d0, d1), neg(d1)), bend, r, 0, Math.PI / 2, segments, n, true, material);
         return plus(centre, scale(d0, bend));
     }
 
@@ -2545,8 +2585,8 @@ public final class ProcessUnit {
     }
 
     /**
-     * A process header of {@code od} through {@code points} (a bend at each), with a flange pair where it leaves the first
-     * and enters the last; it collides as drawn.
+     * A process header of {@code od} through {@code points}, a long-radius elbow at each turn, with a flange pair where it
+     * leaves the first and enters the last; it collides as drawn.
      */
     void header(double od, double[]... points) {
         header(od, null, points);
@@ -2554,7 +2594,7 @@ public final class ProcessUnit {
 
     void header(double od, @Nullable Role finish, double[]... points) {
         double r = od / 2;
-        line(r, Material.PIPE, finish, points);
+        LineGeometry.tube(finish == null ? mesh.pipework() : mesh.pipework(finish), List.of(points), od, tubeSides(r), Material.PIPE);
         for (int k = 0; k + 1 < points.length; k++) {
             double[] p = points[k], q = points[k + 1];
             int axis = p[0] != q[0] ? 0 : p[1] != q[1] ? 1 : 2;
@@ -3917,7 +3957,8 @@ public final class ProcessUnit {
     /**
      * A control valve on a vertical line of radius {@code r} at (x, y, z): a cast body between two flanges, its yoke out
      * along the horizontal unit vector {@code out} to the diaphragm actuator (a quench valve station, an actuated ball
-     * valve); body and actuator collide. Returns the top flange height for the pipe leaving it.
+     * valve). Its body collides; its yoke and actuator do not (owner, 2026-12-25: they block the way). Returns the top flange
+     * height for the pipe leaving it.
      */
     double valve(double x, double y, double z, double r, double[] out) {
         var pipework = mesh.pipework();
@@ -3932,9 +3973,6 @@ public final class ProcessUnit {
         mesh.cylinder(f, cap, 0, .1, 12, Material.ACTUATOR);
         mesh.cylinder(f, .04, .1, .16, 8, Material.ACTUATOR);
         solids.add(span(new double[]{x - body, y - body, z - body}, new double[]{x + body, y + body, z + body}));
-        double[] far = {c1[0] + out[0] * .16, y, c1[2] + out[2] * .16};
-        solids.add(span(new double[]{Math.min(c0[0], far[0]) - cap * Math.abs(out[2]), y - cap, Math.min(c0[2], far[2]) - cap * Math.abs(out[0])},
-                new double[]{Math.max(c0[0], far[0]) + cap * Math.abs(out[2]), y + cap, Math.max(c0[2], far[2]) + cap * Math.abs(out[0])}));
         return y + body + VALVE_FLANGE;
     }
 
@@ -4110,7 +4148,8 @@ public final class ProcessUnit {
 
     /**
      * A steam stop valve on the vertical line through (a, z) at height {@code yv} (a crown valve, as on a shell boiler's top): a globe body
-     * round the line between its flanges, the bonnet out along +x on a yoke to the handwheel, whose rim stands across x.
+     * round the line between its flanges, the bonnet out along +x on a yoke to the handwheel, whose rim stands across x. Its
+     * body collides; its yoke and handwheel do not, as {@link #valve}'s.
      */
     static void stopValve(ProcessUnit u, double a, double yv, double z, double od) {
         double rl = od / 2, body = 1.5 * rl + .04, fr = Math.max(body + .02, PipeSizes.flange(od) / 2);
@@ -4132,8 +4171,6 @@ public final class ProcessUnit {
             u.mesh.bar(new double[]{a + reach + .055, yv, z}, new double[]{a + reach + .055, yv + (wheel - .02) * DeterministicMath.cos(t), z + (wheel - .02) * DeterministicMath.sin(t)}, .02,
                     new double[]{1, 0, 0}, Material.STEELWORK);
         }
-        // The handwheel reaches {@code wheel} every way round its stem: the box holds it below and in front as above and behind.
-        double around = Math.max(body, wheel);
-        u.solids.add(span(new double[]{a - body, yv - around, z - around}, new double[]{a + reach + .07, yv + around, z + around}));
+        u.solids.add(span(new double[]{a - body, yv - body, z - body}, new double[]{a + body, yv + body, z + body}));
     }
 }

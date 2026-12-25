@@ -1791,10 +1791,15 @@ public final class ShapeRasterizer {
          * from a vessel below with its elbow. A bottom outlet's riser stands inside its skirt, which holds its collision.
          */
         private boolean inNozzle(double[] p, int k, int code) {
-            if (inNeck(p, k, code)) return true;
+            return inNozzle(p, k, code, 0);
+        }
+
+        /** {@link #inNozzle(double[], int, int)}, its lines of outside radius {@code least} at least. */
+        private boolean inNozzle(double[] p, int k, int code, double least) {
+            if (inNeck(p, k, code, least)) return true;
             var nozzle = nozzles.get(k);
             if (!nozzle.hasRiser() || nozzle.riserSide() > 0) return false;
-            double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code), radius = od / 2, bend = od, run = PipeSizes.MAX_OUTSIDE - bend;
+            double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code), radius = Math.max(od / 2, least), bend = od, run = PipeSizes.MAX_OUTSIDE - bend;
             var base = nozzle.base();
             var dir = nozzle.direction();
             int side = nozzle.riserSide();
@@ -1815,21 +1820,25 @@ public final class ShapeRasterizer {
             return dx * dx + dz * dz <= radius * radius && p[1] >= Math.min(cy, nozzle.riser()) && p[1] <= Math.max(cy, nozzle.riser());
         }
 
-        /** Whether a frame point lies in nozzle {@code k}'s neck or flange at size {@code code}. */
-        private boolean inNeck(double[] p, int k, int code) {
+        /**
+         * Whether a frame point lies in nozzle {@code k}'s neck or flange at size {@code code}, each of outside radius
+         * {@code least} at least.
+         */
+        private boolean inNeck(double[] p, int k, int code, double least) {
             var nozzle = nozzles.get(k);
             double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code);
             var base = nozzle.base();
             double s = (p[nozzle.axis()] - base[nozzle.axis()]) * nozzle.sign(), rho2 = 0;
             for (int a = 0; a < 3; a++) if (a != nozzle.axis()) rho2 += (p[a] - base[a]) * (p[a] - base[a]);
             double t = PipeSizes.flangeThickness(od), flange = PipeSizes.flange(od) / 2;
-            double length = nozzle.length(), radius = od / 2;
+            double length = nozzle.length(), radius = Math.max(od / 2, least);
+            flange = Math.max(flange, least);
             var root = unit != null ? unit.nozzleRoots.get(k) : null;
             if (root != null) {
                 double end = root.end(length, od);
                 if (s < (root.keepFootprint() ? root.start() : 0)) return false;
                 if (s <= end) {
-                    double r = root.radiusAt(s, end, od);
+                    double r = Math.max(root.radiusAt(s, end, od), least);
                     return rho2 <= r * r;
                 }
             }
@@ -2240,14 +2249,19 @@ public final class ShapeRasterizer {
             return a >= 0 && a < bodyClasses.length ? bodyClasses[a] : -1;
         }
 
-        /** Whether a box point lies in the solid, the nozzles reaching its cell drawn at {@code codes} ({@link #cellCodes}). */
+        /**
+         * Whether a box point lies in the solid, the nozzles reaching its cell drawn at {@code codes} ({@link #cellCodes}). A
+         * neck thinner than the collision grid's spacing counts as wide as reaches its samples ({@link
+         * ProcessUnit#MIN_TUBE_COLLISION_RADIUS}): on a cell's middle it would fall between them, and a player would pass
+         * through the line.
+         */
         boolean inside(double x, double y, double z, long codes) {
             var p = transform.local(new double[]{x, y, z});
             if (solid(p)) return true;
             var reaching = reaching(new Cell(floor(x), floor(y), floor(z)));
             for (int k = 0, j = 0; k < nozzles.size(); k++) {
                 boolean keyed = j < reaching.length && reaching[j] == k;
-                if (inNozzle(p, k, keyed ? code(codes, j) : 0)) return true;
+                if (inNozzle(p, k, keyed ? code(codes, j) : 0, ProcessUnit.MIN_TUBE_COLLISION_RADIUS)) return true;
                 if (keyed) j++;
             }
             return false;

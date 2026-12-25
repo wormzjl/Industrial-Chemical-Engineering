@@ -985,19 +985,33 @@ public final class Mesh {
     /**
      * A 2:1 head as {@link #head(Frame, double, double, double, int, Material)} draws it, in {@code bands} bands of the
      * ellipsoid from its tangent line to its apex: a large vessel's heads keep their outline in fewer bands (the FCC's
-     * a sixth of its sides, four at least).
+     * a sixth of its sides, four at least). Jacketing ({@link Material#CLADDING}) is laid as on a real head: its straps
+     * are rings, the first on the tangent line, spaced along the dome, and its laps run up the dome in gores that narrow
+     * to the apex. Any other finish has no direction and keeps the box projection.
      */
     void head(Frame f, double r, double at, double depth, int n, int bands, Material material) {
         n = detail.sides(n);
         bands = detail.bands(bands);
         var base = f.along(at);
         var spheroid = new Spheroid(base, f.axis(), r, depth);
+        boolean jacket = material == Material.CLADDING;
+        double chord = 2 * r * DeterministicMath.sin(Math.PI / n), inscribed = DeterministicMath.cos(Math.PI / n), climbed = 0;
         for (int k = 0; k < bands; k++) {
             double p0 = Math.PI / 2 * k / bands, p1 = Math.PI / 2 * (k + 1) / bands;
             double r0 = r * DeterministicMath.cos(p0), r1 = k + 1 == bands ? 0 : r * DeterministicMath.cos(p1);
             double z0 = at + depth * DeterministicMath.sin(p0), z1 = at + depth * DeterministicMath.sin(p1);
+            double rise = Math.sqrt((z1 - z0) * (z1 - z0) + inscribed * inscribed * (r0 - r1) * (r0 - r1));
             for (int i = 0; i < n; i++) {
                 double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
+                TextureCoordinate u = null, v = null;
+                if (jacket) {
+                    // The facet's middle line up the dome; across it the body's own width, whatever the band's.
+                    double middle = (a0 + a1) / 2;
+                    double[] foot = f.at(middle, r0 * inscribed, z0), up = unit(sub(f.at(middle, r1 * inscribed, z1), foot));
+                    double[] across = unit(sub(f.at(a1, r0, z0), f.at(a0, r0, z0)));
+                    u = new Uv(foot, scale(across, -r / r0), -(i + .5) * chord, material.period());
+                    v = new Uv(foot, up, climbed, material.period());
+                }
                 var polygon = new ArrayList<double[]>(4);
                 polygon.add(f.at(a0, r0, z0));
                 polygon.add(f.at(a1, r0, z0));
@@ -1005,8 +1019,9 @@ public final class Mesh {
                     polygon.add(f.at(a1, r1, z1));
                     polygon.add(f.at(a0, r1, z1));
                 } else polygon.add(f.along(z1));
-                add(polygon, base, spheroid, material, null, null);
+                add(polygon, base, spheroid, material, u, v);
             }
+            climbed += rise;
         }
     }
 

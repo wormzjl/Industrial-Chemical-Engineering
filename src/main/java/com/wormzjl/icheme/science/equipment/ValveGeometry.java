@@ -60,8 +60,17 @@ public final class ValveGeometry {
      */
     public static List<Polygon> shutoff(LineGeometry.Key key,boolean open,boolean accessory,RenderDetail detail,boolean lever) {
         var mesh=new Mesh(detail);double od=PipeSizes.outsideOf(key.outside());
+        shutoffBody(mesh,key,accessory);
+        if(lever)lever(mesh,key,open);
+        if(!accessory)arms(mesh,key,shutoffHalf(od),od,Math.max(16,PipeSizes.sides(od)));
+        return LineGeometry.overhanging(mesh);
+    }
+
+    /** The shutoff valve's ball body with its bonnet, without lever and line. */
+    private static void shutoffBody(Mesh mesh,LineGeometry.Key key,boolean accessory) {
+        double od=PipeSizes.outsideOf(key.outside());
         int axis=key.facing()&~1,sides=Math.max(16,PipeSizes.sides(od));
-        double radius=shutoffRadius(od),half=Math.min(.31,Math.max(.085,.55*od));
+        double radius=shutoffRadius(od),half=shutoffHalf(od);
         double[] run=LineGeometry.step(axis|1),stem=axis==0?new double[]{0,0,-1}:new double[]{0,1,0};
         var body=new Frame(CENTRE,run,stem);
         mesh.prism(body,radius,-.78*half,.78*half,sides,Material.FLANGE);
@@ -81,9 +90,6 @@ public final class ValveGeometry {
         mesh.cylinder(bonnet,1.65*neck,.80*radius,radius+.30*rise,12,Material.FLANGE);
         mesh.cylinder(bonnet,neck,radius,radius+rise,12,Material.BOLT);
         mesh.cylinder(bonnet,1.35*neck,radius+.50*rise,radius+.66*rise,6,Material.BOLT);
-        if(lever)lever(mesh,key,open);
-        if(!accessory)arms(mesh,key,half,od,sides);
-        return LineGeometry.overhanging(mesh);
     }
 
     /** The shutoff valve's lever alone, open (along the run), block-local: what a turn rotates about the stem. */
@@ -92,7 +98,9 @@ public final class ValveGeometry {
     public static double[] shutoffStem(LineGeometry.Key key){return (key.facing()&~1)==0?new double[]{0,0,-1}:new double[]{0,1,0};}
     /** The point the lever turns about, block-local: the stem's top, where the lever's hub sits. */
     public static double[] shutoffPivot(LineGeometry.Key key){double[] stem=shutoffStem(key);double reach=shutoffRadius(PipeSizes.outsideOf(key.outside()))+shutoffRise(PipeSizes.outsideOf(key.outside()));return plus(CENTRE,scale(stem,reach));}
-    private static double shutoffRadius(double od){return casting(od,.065,.64,0,.495);}
+    static double shutoffRadius(double od){return casting(od,.065,.64,0,.495);}
+    /** The shutoff valve's body's half length along the run, m. */
+    static double shutoffHalf(double od){return Math.min(.31,Math.max(.085,.55*od));}
     private static double shutoffRise(double od){return Math.max(.055,.17*od);}
 
     /**
@@ -110,7 +118,27 @@ public final class ValveGeometry {
     public static List<Polygon> actuated(LineGeometry.Key key,boolean accessory){return actuated(key,accessory,RenderDetail.NORMAL);}
     public static List<Polygon> actuated(LineGeometry.Key key,boolean accessory,RenderDetail detail) {
         var out=new ArrayList<>(shutoff(key,true,accessory,detail,false));
-        var mesh=new Mesh(detail);var a=Actuator.of(key);double ar=a.radius;var side=cross(a.run,a.stem);
+        var mesh=new Mesh(detail);
+        actuator(mesh,key);
+        out.addAll(LineGeometry.overhanging(mesh));
+        return List.copyOf(out);
+    }
+    /**
+     * The automated shutoff valve on an equipment's own line along x, {@code od} across: the ball body and its package as
+     * {@link #actuated} draws them, the stem up, centred at {@code c} in the mesh's frame. The caller draws the line and its
+     * flanges.
+     */
+    static void automated(Mesh mesh,double[] c,double od) {
+        var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,0,PipeSizes.code(od),0,0,false);
+        var was=mesh.transform();
+        mesh.transform(was.after(new Transform(Transform.IDENTITY.matrix(),sub(c,CENTRE))));
+        shutoffBody(mesh.pipework(),key,false);
+        actuator(mesh,key);
+        mesh.transform(was);
+    }
+    /** The bracket, the actuator, the switch box and the pilot valve on the stem of {@code key}'s valve. */
+    private static void actuator(Mesh mesh,LineGeometry.Key key) {
+        var a=Actuator.of(key);double ar=a.radius;var side=cross(a.run,a.stem);
         // The bracket: a bottom and a top plate on two legs across the run, open to both sides; the coupling inside.
         double bh=.55*ar,t=Math.max(.006,.08*bh),b0=a.top,b1=a.top+a.bracket;
         slab(mesh,a,b0,b0+t,-bh,bh,-bh,bh,Material.STEELWORK);
@@ -145,8 +173,6 @@ public final class ValveGeometry {
             var q=plus(CENTRE,plus(scale(a.stem,tubeUp),plus(scale(a.run,end),scale(side,.76*ar))));
             mesh.bar(p,q,2*tube,a.stem,Material.INSTRUMENT_STEEL);
         }
-        out.addAll(LineGeometry.overhanging(mesh));
-        return List.copyOf(out);
     }
     /** A rack-and-pinion actuator's end cap thickness, m: about a sixth of its section, as cast caps are. */
     private static double rackCap(double ar){return Math.max(.015,.16*ar);}

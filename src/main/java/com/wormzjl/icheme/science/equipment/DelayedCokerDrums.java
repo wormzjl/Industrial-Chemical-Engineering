@@ -196,7 +196,13 @@ final class DelayedCokerDrums {
         u.mesh.annulus(up, 0, .13, deck + .505, 12, 1, Material.OPENING);
         // The overhead line, its flange over the nozzle, the tee into both headers; the blowdown branch's valve.
         double xo = x - p.rho, shoulder = headAt(p, p.rho);
-        u.pipe(p.overheadOd / 2, Material.CLADDING, true, new double[]{xo, shoulder - .1, z}, new double[]{xo, p.yVapour, z}, new double[]{xo, p.yVapour, p.zVapour});
+        double ro = p.overheadOd / 2, rb = p.blowdownOd / 2;
+        u.pipe(ro, Material.CLADDING, true, new double[]{xo, shoulder - .1, z}, new double[]{xo, p.yVapour, z});
+        u.pipe(ro, Material.CLADDING, true, new double[]{xo, p.yVapour, z}, new double[]{xo, p.yVapour, p.zVapour});
+        boolean toBack = p.zBlow > z;
+        ProcessUnit.tee(pipework, Frame.of(new double[]{xo, p.yVapour, 0}, 2, 1), z, toBack ? ro : rb, toBack ? rb : ro, ro, Material.CLADDING);
+        u.tee(new double[]{xo, p.yVapour, p.zVapour}, 0, p.vapourOd / 2, ro, Material.CLADDING);
+        u.tee(new double[]{xo, p.yVapour, p.zBlow}, 0, rb, rb, Material.PIPE);
         pipework.cylinder(Frame.of(new double[]{xo, 0, z}, 1, 1), p.overheadOd / 2 + .08, shoulder + .3, shoulder + .4, ProcessUnit.sides(p.overheadOd + .16), Material.FLANGE);
         u.pipe(p.blowdownOd / 2, Material.PIPE, true, new double[]{xo, p.yVapour, z}, new double[]{xo, p.yVapour, p.zBlow});
         double zv = z + .55 * (p.zBlow - z), body = .8 * p.blowdownOd / 2 + .12;
@@ -208,6 +214,7 @@ final class DelayedCokerDrums {
         u.pipeBox(new double[]{xr - .22, p.yRelief - .22, z - .22}, new double[]{xr + .22, p.yRelief + .22, z + .22}, Material.ACTUATOR, true);
         pipework.cylinder(Frame.of(new double[]{xr, 0, z}, 1, 1), .1, p.yRelief + .22, p.yRelief + .62, 12, Material.ACTUATOR);
         u.pipe(p.reliefOd / 2, Material.PIPE, true, new double[]{xr, p.yRelief, z + .2}, new double[]{xr, p.yRelief, p.zBlow});
+        u.tee(new double[]{xr, p.yRelief, p.zBlow}, 0, p.reliefOd / 2, p.reliefOd / 2, Material.PIPE);
     }
 
     /** The jacket's head's height at {@code rho} from a drum's axis. */
@@ -236,19 +243,21 @@ final class DelayedCokerDrums {
             u.pipe(p.feedOd / 2, Material.PIPE, true, new double[]{x, yf, zc - .5}, new double[]{x, yf, p.zFeed});
             u.pipe(p.waterOd / 2, Material.PIPE, true, new double[]{x, yf, zc + .5}, new double[]{x, yf, p.zWater});
             u.pipe(p.steamOd / 2, Material.PIPE, true, new double[]{x, p.ySteam, p.zSteam}, new double[]{x, p.ySteam, zc - 1}, new double[]{x, yf, zc - 1});
+            u.tee(new double[]{x, yf, p.zFeed}, 0, p.feedOd / 2, p.feedOd / 2, Material.PIPE);
+            u.tee(new double[]{x, yf, p.zWater}, 0, p.waterOd / 2, p.waterOd / 2, Material.PIPE);
+            u.tee(new double[]{x, p.ySteam, p.zSteam}, 0, p.steamOd / 2, p.steamOd / 2, Material.PIPE);
         }
-        double xf = feedX(p), lo = Math.min(p.xp[0], xf), hi = Math.max(p.xp[p.pairs - 1], xf);
-        if (hi - lo > .05) {
-            u.pipe(p.feedOd / 2, Material.PIPE, true, new double[]{lo, yf, p.zFeed}, new double[]{hi, yf, p.zFeed});
-            cap(u, new double[]{lo, yf, p.zFeed}, 0, -1, p.feedOd);
-            cap(u, new double[]{hi, yf, p.zFeed}, 0, 1, p.feedOd);
-        }
+        double xf = feedX(p), feedEnd = teeEnd(p.feedOd), lo = Math.min(p.xp[0], xf) - feedEnd, hi = Math.max(p.xp[p.pairs - 1], xf) + feedEnd;
+        u.tee(new double[]{xf, yf, p.zFeed}, 0, p.feedOd / 2, p.feedOd / 2, Material.PIPE);
+        u.pipe(p.feedOd / 2, Material.PIPE, true, new double[]{lo, yf, p.zFeed}, new double[]{hi, yf, p.zFeed});
+        cap(u, new double[]{lo, yf, p.zFeed}, 0, -1, p.feedOd);
+        cap(u, new double[]{hi, yf, p.zFeed}, 0, 1, p.feedOd);
         u.pipe(p.feedOd / 2, Material.PIPE, true, new double[]{xf, yf, p.zFeed}, new double[]{xf, yf, p.z0 + LINE_END});
-        double xw = waterX(p);
-        u.pipe(p.waterOd / 2, Material.PIPE, true, new double[]{p.xp[p.pairs - 1], yf, p.zWater}, new double[]{xw, yf, p.zWater}, new double[]{xw, yf, p.zb - LINE_END});
-        cap(u, new double[]{p.xp[p.pairs - 1], yf, p.zWater}, 0, 1, p.waterOd);
-        u.pipe(p.steamOd / 2, Material.PIPE, true, new double[]{p.x0 + LINE_END, p.ySteam, p.zSteam}, new double[]{p.xp[p.pairs - 1], p.ySteam, p.zSteam});
-        cap(u, new double[]{p.xp[p.pairs - 1], p.ySteam, p.zSteam}, 0, 1, p.steamOd);
+        double xw = waterX(p), waterEnd = p.xp[p.pairs - 1] + teeEnd(p.waterOd), steamEnd = p.xp[p.pairs - 1] + teeEnd(p.steamOd);
+        u.pipe(p.waterOd / 2, Material.PIPE, true, new double[]{waterEnd, yf, p.zWater}, new double[]{xw, yf, p.zWater}, new double[]{xw, yf, p.zb - LINE_END});
+        cap(u, new double[]{waterEnd, yf, p.zWater}, 0, 1, p.waterOd);
+        u.pipe(p.steamOd / 2, Material.PIPE, true, new double[]{p.x0 + LINE_END, p.ySteam, p.zSteam}, new double[]{steamEnd, p.ySteam, p.zSteam});
+        cap(u, new double[]{steamEnd, p.ySteam, p.zSteam}, 0, 1, p.steamOd);
         u.rootedNozzle(ProcessUnit.end(Role.FEED, new double[]{xf, yf, p.z0 + LINE_END}, 2, -1, p.feedOd), p.feedOd / 2, Material.PIPE);
         u.rootedNozzle(ProcessUnit.end(Role.WATER, new double[]{xw, yf, p.zb - LINE_END}, 2, 1, PipeSizes.od(p.waterOd, .1, p.waterOd)),
                 p.waterOd / 2, Material.PIPE);
@@ -279,13 +288,14 @@ final class DelayedCokerDrums {
      */
     static void overheads(ProcessUnit u, DelayedCokerPlan p) {
         double yv = p.yVapour, yr = p.yRelief, last = p.xd[p.drums - 1];
+        double vapourEnd = last - p.rho + ProcessUnit.teeHalf(p.vapourOd / 2, p.overheadOd / 2);
         double xa = p.x0 + LINE_END, xq = p.x0 + 1.5, xRel = p.x0 + 1.5;
-        u.pipe(p.vapourOd / 2, Material.CLADDING, true, new double[]{xa, yv, p.zVapour}, new double[]{last - p.rho + .1, yv, p.zVapour});
-        cap(u, new double[]{last - p.rho + .1, yv, p.zVapour}, 0, 1, p.vapourOd);
-        double b0 = p.xd[0] - p.rho - .1;
+        u.pipe(p.vapourOd / 2, Material.CLADDING, true, new double[]{xa, yv, p.zVapour}, new double[]{vapourEnd, yv, p.zVapour});
+        cap(u, new double[]{vapourEnd, yv, p.zVapour}, 0, 1, p.vapourOd);
+        double b0 = p.xd[0] - p.rho - teeEnd(p.blowdownOd);
         u.pipe(p.blowdownOd / 2, Material.PIPE, true, new double[]{b0, yv, p.zBlow}, new double[]{p.x1 - LINE_END, yv, p.zBlow});
         cap(u, new double[]{b0, yv, p.zBlow}, 0, -1, p.blowdownOd);
-        double r1 = last + p.rho + .1;
+        double r1 = last + p.rho + teeEnd(p.reliefOd);
         u.pipe(p.reliefOd / 2, Material.PIPE, true, new double[]{r1, yr, p.zBlow}, new double[]{xRel, yr, p.zBlow}, new double[]{xRel, yr, p.zb - LINE_END});
         cap(u, new double[]{r1, yr, p.zBlow}, 0, 1, p.reliefOd);
         double xr = p.x1 + .5;
@@ -302,6 +312,11 @@ final class DelayedCokerDrums {
         u.rootedNozzle(ProcessUnit.end(Role.RELIEF, new double[]{xRel, yr, p.zb - LINE_END}, 2, 1, PipeSizes.od(p.reliefOd, .1, p.reliefOd)),
                 p.reliefOd / 2, Material.PIPE);
         u.rootedNozzle(ProcessUnit.end(Role.CUTTING_WATER, new double[]{p.x1 + 1 - LINE_END, 1.5, p.zCut}, 0, 1, CUT_OD), CUT_OD / 2, Material.PIPE);
+    }
+
+    /** How far a header of {@code od} runs on past its last equal branch to its blind end: the branch's tee whole. */
+    private static double teeEnd(double od) {
+        return ProcessUnit.teeHalf(od / 2, od / 2);
     }
 
     /** A blind end of a line of {@code od} at {@code at}, facing {@code sign} along frame axis {@code axis}. */

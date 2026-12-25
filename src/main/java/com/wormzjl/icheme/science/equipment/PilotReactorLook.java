@@ -89,7 +89,6 @@ final class PilotReactorLook {
 
     /** Draws the pilot reactor {@code u} of zones {@code zones}. */
     static void build(ProcessUnit u, TrickleBedReactorDesign.Zones zones) {
-        var pipework = u.mesh.pipework();
         double d = u.shape.diameter(), wall = d / 2 + TrickleBedReactorDesign.wall(d) + insulation(d), a = AXIS;
         int s = u.shape.support();
         double yB = s, yT = s + zones.tangent();
@@ -101,8 +100,8 @@ final class PilotReactorLook {
 
         // ---- The vessel: the clad shell, both heads hemispherical under cladding, a bare flange pair at each tangent line.
         u.mesh.prism(up, wall, yB, yT, n, Material.CLADDING);
-        u.mesh.head(up, wall, yT, wall, n, Material.HEAD);
-        u.mesh.head(Frame.of(axis, 1, -1), wall, -yB, wall, n, Material.HEAD);
+        u.mesh.head(up, wall, yT, wall, n, Material.CLADDING);
+        u.mesh.head(Frame.of(axis, 1, -1), wall, -yB, wall, n, Material.CLADDING);
         u.solids.add(Solid.rod(axis, 1, yB, yT, wall, wall, wall));
         u.volumes.add(Solid.rod(axis, 1, yB, yT, .94 * wall, .94 * wall, .94 * wall));
         u.round(a, a, yB, yT, wall, 1);
@@ -113,8 +112,8 @@ final class PilotReactorLook {
 
         // ---- The top nozzle and its run to the front (drawn first: the frame's top stands over it).
         double p = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.15, .15 * d)), h2 = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.1, .1 * d));
-        var nozzle = topNozzle(u, a, a, yT + wall, p, top + Access.DECK);
-        double run = nozzle[0], zEnd = nozzle[1], zTee = Math.floor(zEnd - h2 / 2 - .08 - .5) + .5, teeRadius = p / 2;
+        var nozzle = topNozzle(u, a, a, yT + wall, p, top + Access.DECK, Role.FEED);
+        double run = nozzle[0];
         int crown = (int) Math.ceil(Math.max(top + 3, run + p / 2 + .3 + BEAM));
 
         // ---- The frame: six columns, the skid, the top's beams with the hoist beam over the axis, a diagonal a storey
@@ -162,9 +161,13 @@ final class PilotReactorLook {
         // the foot of its trunk, its header under the lowest floor and the lowest injection.
         int[] side = EquipmentShape.SIDES[u.shape.outlet()];
         double[] turn = {a, PORT_ROW, a};
-        u.pipe(effluent / 2, Material.PIPE, true, new double[]{a, yB - wall + .03, a}, turn);
-        pipework.sphere(turn, .52 * effluent, ProcessUnit.sides(effluent), Material.PIPE);
-        u.rootedNozzle(new Nozzle(Role.EFFLUENT, turn.clone(), side[0], side[1], AXIS, PipeSizes.od(effluent, .1, effluent), 0), effluent / 2, Material.PIPE);
+        double bend = 1.5 * effluent;
+        double[] facing = new double[3];
+        facing[side[0]] = side[1];
+        double[] foot = HydroprocessingParts.footElbow(u, Role.EFFLUENT, turn, facing, bend, effluent / 2), head = {a, yB - wall + .03, a};
+        u.line(effluent / 2, Material.PIPE, Role.EFFLUENT, foot, head);
+        u.pipeSolid(effluent / 2, foot, head);
+        u.rootedNozzle(new Nozzle(Role.EFFLUENT, turn.clone(), side[0], side[1], AXIS, PipeSizes.od(effluent, .1, effluent), 0), effluent / 2, Material.PIPE, bend);
         var line = TrickleBedReactorDesign.quenchPort(u, a, d, wall, u.shape.outlet() == 1, 0, AXIS);
         var plan = TrickleBedReactorDesign.platforms(zones, s);
         double lowest = Double.POSITIVE_INFINITY;
@@ -172,19 +175,13 @@ final class PilotReactorLook {
         // A trim riser is the trunk alone: its valve stands on it within reach of the ground.
         double header = Math.max(PORT_ROW + .3, Math.min(plan.trim() ? PORT_ROW + 1.4 : TrickleBedReactorDesign.header(s, floors, top), lowest - .25));
         var fittings = new ArrayList<double[]>();
-        TrickleBedReactorDesign.quenchRisers(u, pipework, a, wall, line, plan, header, fittings);
+        TrickleBedReactorDesign.quenchRisers(u, a, wall, line, plan, header, fittings);
         // The catalyst dump nozzle, 45° down from the bottom head at the front right, its neck from 0.1 m inside the head.
         double dump = Math.max(.06, .04 * d), out = .6 * wall;
         TrickleBedReactorDesign.dumpNozzle(u, a, out - .02, -3 * Math.PI / 4, yB - Math.sqrt(wall * wall - out * out) + .02, dump, .4 + 2 * dump);
 
         // ---- The top: the run's tee, the feed to the front face and the hydrogen to the left one.
-        int teeSides = ProcessUnit.sides(p);
-        pipework.prism(Frame.of(new double[]{a, run, 0}, 2, 1), teeRadius, zTee, zEnd, teeSides, Material.PIPE);
-        pipework.sphere(new double[]{a, run, zTee}, teeRadius, teeSides, Material.PIPE);
-        u.solids.add(Solid.rod(new double[]{a, run, 0}, 2, zTee - teeRadius, zEnd, teeRadius, 0));
-        u.rootedNozzle(new Nozzle(Role.FEED, new double[]{a, run, zTee + .03}, 2, -1, zTee + .03, PipeSizes.od(p, .1, p), 0), teeRadius, Material.PIPE);
-        u.rootedNozzle(new Nozzle(Role.HYDROGEN, new double[]{a, run, zTee}, 0, 1, WIDTH - a, PipeSizes.od(h2, .1, h2), 0),
-                Math.min(h2 / 2, .85 * teeRadius), Material.PIPE);
+        HydroprocessingParts.inletTee(u, a, run, nozzle[1], p, h2, 0, WIDTH);
 
         // ---- The thermowells, back left, off the floors and the lugs; the cladding's bands off the flanges and the lugs.
         for (double y : zones.wells(yT, yB)) {
