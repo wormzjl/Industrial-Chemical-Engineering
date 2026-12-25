@@ -128,6 +128,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   area is a blend of the spray and froth fits from half to twice their switch, where they do not meet.
 - 2026-12-25: C6 surveyed and planned (`COLUMN_PLANT_SERVICE_PLAN.md`, no code). A passing column gives its feed no reboiler
   heat today, so a cold amine loop could stay cold; the plan's Q2 answers it.
+- 2026-12-25: J3 (`TrayRateLaw`) merged; the C6 survey accepted and its questions answered (plan section 4). Threads
+  now: C6a (`amine-kernel`), N1 (`amine-law`), the shared `BoundGas` split, C5 and A1 (`column-service-property`).
 
 ## Open items
 
