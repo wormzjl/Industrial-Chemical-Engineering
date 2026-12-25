@@ -19,6 +19,9 @@ import java.util.List;
  * flashes there, the liquid at the feed's temperature, and the flashed vapour joins the overhead. Below it the temperature runs straight to the sump and the gas falls tray by tray by its stripping factor; above it the liquid is the
  * reflux, with the amine that rises from below washed back. The condenser is this model's flash of the overhead.</p>
  *
+ * <p>A process feed beside the solvent adds its liquid to the trays from its stage down and its vapour to the steam that rises;
+ * live steam into the sump is boil-up beside the reboiler's, and its water leaves with the bottoms.</p>
+ *
  * <p>A component the law does not bind (methane, hydrogen, nitrogen, a hydrocarbon) stands in neither boiling point: a feed
  * holds 1e-4 to 1e-3 of it dissolved, it leaves on the feed tray and moves no temperature by a kelvin, while the first bubble of
  * the whole feed would be its own, far below any tray's.</p>
@@ -45,11 +48,25 @@ final class V3AqueousInitializer {
         int nodes = topology.nodeCount(), sump = topology.reboilerNode(), feedNode = topology.feedTrayNumber();
         int water = input.componentBasis().componentIds().indexOf("Water");
         int amine = input.componentBasis().componentIds().indexOf(input.chemistry().amineId());
-        double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+        double[] first = input.feedComponentMolarFlowsMolPerSecond(), feed = input.totalFeedFlowsMolPerSecond();
         int components = feed.length;
+        // What the further feeds add to the liquid of a tray, water and amine alone, and the vapour they bring.
+        double[][] added = new double[nodes][components];
+        double liveSteam = 0.0;
+        for (V3FeedSpec further : input.furtherFeeds()) {
+            V3FlashResult flash = V3ProcessFeeds.flash(problem, thermo, further);
+            double[] flows = further.flows(), x = flash.liquidComposition();
+            double total = further.totalMolPerSecond();
+            liveSteam += flash.vaporFraction() * total;
+            for (int c : new int[] {water, amine}) {
+                for (int n = further.stageNumber(); n < sump; n++) added[n][c] += x.length == 0 ? 0.0 : total * (1.0 - flash.vaporFraction()) * x[c];
+                added[sump][c] += flows[c];
+            }
+        }
 
-        double[] boundFeed = withoutLightGases(input, feed);
+        double[] boundFeed = withoutLightGases(input, first);
         double[] lean = boundFeed.clone();
+        for (int c = 0; c < components; c++) lean[c] += added[sump][c];
         for (int c = 0; c < components; c++) if (c != water && c != amine) lean[c] *= SUMP_GAS_SHARE;
         double sumpKelvin = bubblePoint(thermo, problem.nodePressurePascal(sump), lean, workspace);
         // A feed above its bubble point brings its flashed vapour to the overhead and only its liquid to the trays below.
@@ -58,7 +75,7 @@ final class V3AqueousInitializer {
         V3FlashResult inlet = thermo.flashTP(input.feedTemperatureKelvin(), problem.nodePressurePascal(feedNode), boundFeed, workspace);
         if (inlet.vaporFraction() > 0.0 && inlet.vaporFraction() < 1.0) {
             for (int c = 0; c < components; c++) liquidFeed[c] = boundFeed[c] * liquidShare(inlet, c);
-            overheadWater = feed[water] - liquidFeed[water];
+            overheadWater = first[water] - liquidFeed[water];
             feedKelvin = Math.min(sumpKelvin, input.feedTemperatureKelvin());
         } else {
             feedKelvin = Math.min(sumpKelvin, bubblePoint(thermo, problem.nodePressurePascal(feedNode), boundFeed, workspace));
@@ -77,7 +94,7 @@ final class V3AqueousInitializer {
         double latent = thermo.molarEnthalpy(sumpKelvin, pressure, steamAlone, Root.VAPOR, workspace)
                 - thermo.molarEnthalpy(sumpKelvin, pressure, steamAlone, Root.LIQUID, workspace);
         double feedTotal = Arrays.stream(feed).sum();
-        double steam = Math.clamp(V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / latent,
+        double steam = Math.clamp(V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / latent + liveSteam,
                 0.02 * feedTotal, 0.8 * feed[water]);
 
         double[][] liquid = new double[nodes][components], vapor = new double[nodes][components];
@@ -86,7 +103,7 @@ final class V3AqueousInitializer {
         double[] gas = liquidFeed.clone();
         for (int n = feedNode; n < nodes; n++) {
             double[] down = liquid[n];
-            for (int c = 0; c < components; c++) down[c] = c == water ? liquidFeed[c] + (n == sump ? 0.0 : steam) : c == amine ? feed[c] : gas[c];
+            for (int c = 0; c < components; c++) down[c] = c == water ? liquidFeed[c] + added[n][c] + (n == sump ? 0.0 : steam) : c == amine ? first[c] + added[n][c] : gas[c];
             double[] k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), down, workspace);
             rise(vapor[n], k, down, steam, water);
             double liquidTotal = Arrays.stream(down).sum(), vaporTotal = Arrays.stream(vapor[n]).sum();
@@ -115,8 +132,11 @@ final class V3AqueousInitializer {
             vapor[n][amine] = overheadTotal * k[amine] * liquid[n][amine] / liquidTotal;
         }
         // A light gas rises from the feed tray; a tray's liquid holds what its vapour leaves in it, and the trays below a trace.
-        for (int c = 0; c < components; c++) if (boundFeed[c] != feed[c]) {
-            for (int n = 1; n <= feedNode; n++) {
+        double[] boundFeeds = withoutLightGases(input, feed);
+        for (int c = 0; c < components; c++) if (boundFeeds[c] != feed[c]) {
+            int lowest = first[c] > 0.0 ? feedNode : 1;
+            for (V3FeedSpec further : input.furtherFeeds()) if (further.componentMolarFlowsMolPerSecond().get(c) > 0.0) lowest = Math.max(lowest, further.stageNumber());
+            for (int n = 1; n <= lowest; n++) {
                 vapor[n][c] = feed[c];
                 if (!topology.hasLiquidPhase(n)) continue;
                 double k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), liquid[n], workspace)[c];
@@ -188,7 +208,7 @@ final class V3AqueousInitializer {
     }
 
     /** {@code K = y/x} of a liquid against the vapour it gives. */
-    private static double[] equilibrium(V3ColumnProperties thermo, double kelvin, double pascal, double[] liquid, V3ThermoWorkspace workspace) {
+    static double[] equilibrium(V3ColumnProperties thermo, double kelvin, double pascal, double[] liquid, V3ThermoWorkspace workspace) {
         double total = Arrays.stream(liquid).sum();
         V3FugacityResult below = thermo.fugacity(kelvin, pascal, liquid, Root.LIQUID, workspace);
         double[] k = new double[liquid.length], vapor = new double[liquid.length];

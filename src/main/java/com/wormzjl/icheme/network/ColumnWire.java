@@ -106,7 +106,7 @@ public final class ColumnWire {
 
     /** A saved design: the trays, the diameter and the components. */
     static void writeInput(RegistryFriendlyByteBuf buffer, V3ColumnInput input) {
-        if (input.chemistry() != null) throw new EncoderException("The column's wire form has no chemistry");
+        if (input.beyondThePlantForm() != null) throw new EncoderException("The column's wire form has no " + input.beyondThePlantForm());
         buffer.writeVarInt(input.schemaVersion());
         buffer.writeUtf(input.packageId(), MAX_IDENTIFIER_LENGTH);
         buffer.writeUtf(input.assayId(), MAX_IDENTIFIER_LENGTH);
@@ -361,6 +361,7 @@ public final class ColumnWire {
             case V3ColumnSpecification.CondenserOutletTemperature temperature -> temperature.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio reflux -> reflux.ratio();
             case V3ColumnSpecification.TotalReflux total -> throw new EncoderException("The column's wire form has no total reflux");
+            case V3ColumnSpecification.Absorber absorber -> throw new EncoderException("The column's wire form has no absorber");
             case V3ColumnSpecification.ReboilerDuty duty -> duty.watts();
         };
     }

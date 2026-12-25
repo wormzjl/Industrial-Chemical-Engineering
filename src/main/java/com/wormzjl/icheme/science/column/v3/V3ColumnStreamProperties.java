@@ -96,7 +96,7 @@ public record V3ColumnStreamProperties(
         Objects.requireNonNull(state, "state");
         molecularWeight = Objects.requireNonNull(molecularWeight, "molecularWeight");
         V3ColumnTopology topology = problem.topology();
-        if (!topology.hasLiquidPhase(topology.condenserNode()) && !V3IdleCondenser.of(problem)) {
+        if (!topology.hasLiquidPhase(topology.condenserNode()) && !V3IdleCondenser.of(problem) && !problem.input().absorber()) {
             throw new IllegalArgumentException("V3 presentation streams require an accepted condenser liquid phase");
         }
         V3Reflux reflux = V3Reflux.of(problem.input());

@@ -2,7 +2,8 @@ package com.wormzjl.icheme.science.column.v3;
 
 /** One typed V3.0 specification; no product-flow or condenser-duty specification exists. */
 public sealed interface V3ColumnSpecification permits V3ColumnSpecification.CondenserOutletTemperature,
-        V3ColumnSpecification.OrganicRefluxRatio, V3ColumnSpecification.TotalReflux, V3ColumnSpecification.ReboilerDuty {
+        V3ColumnSpecification.OrganicRefluxRatio, V3ColumnSpecification.TotalReflux, V3ColumnSpecification.ReboilerDuty,
+        V3ColumnSpecification.Absorber {
     ControlledQuantity controlledQuantity();
 
     /** A physical degree of freedom explicitly controlled by the narrow V3.0 specification set. */
@@ -56,6 +57,19 @@ public sealed interface V3ColumnSpecification permits V3ColumnSpecification.Cond
             requireNonNegativeFinite(watts, "Reboiler duty");
         }
 
+        @Override
+        public ControlledQuantity controlledQuantity() {
+            return ControlledQuantity.REBOILER_DUTY;
+        }
+    }
+
+    /**
+     * A column without a condenser and without a reboiler, the only specification of its request: the solvent enters tray one as
+     * a liquid, the gas enters under the last tray, the top tray's vapour is the gas product and the sump's liquid the
+     * solvent's. It states no quantity, since the two feeds close the heat balance; the duty it stands for is the sump's, 0.
+     * The wire form, the sizing, the operating point and the editor of a column do not carry it.
+     */
+    record Absorber() implements V3ColumnSpecification {
         @Override
         public ControlledQuantity controlledQuantity() {
             return ControlledQuantity.REBOILER_DUTY;

@@ -32,7 +32,7 @@ final class V3ActiveComponentBasis {
 
     static V3ActiveComponentBasis from(V3ColumnInput input) {
         input = Objects.requireNonNull(input, "input");
-        double[] publicFlows = input.feedComponentMolarFlowsMolPerSecond();
+        double[] publicFlows = input.totalFeedFlowsMolPerSecond();
         double total = 0.0;
         int count = 0;
         for (double flow : publicFlows) {
@@ -59,6 +59,7 @@ final class V3ActiveComponentBasis {
     int componentCount() { return publicIndices.length; }
     V3ComponentBasis publicBasis() { return publicBasis; }
     int publicIndex(int activeComponent) { return publicIndices[activeComponent]; }
+    /** The component's flow over all process feeds; {@link V3ColumnProblem#nodeFeedMolPerSecond} is what enters one node. */
     double feedFlowMolPerSecond(int activeComponent) { return feedFlowsMolPerSecond[activeComponent]; }
     double flowScale(int activeComponent) { return flowScales[activeComponent]; }
     double totalFeedFlowMolPerSecond() { return Arrays.stream(feedFlowsMolPerSecond).sum(); }

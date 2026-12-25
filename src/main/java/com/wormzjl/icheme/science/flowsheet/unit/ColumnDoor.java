@@ -236,6 +236,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
                 case V3ColumnSpecification.CondenserOutletTemperature c -> door.addProperty("condenser_temperature", c.kelvin());
                 case V3ColumnSpecification.OrganicRefluxRatio r -> door.addProperty("reflux", r.ratio());
                 case V3ColumnSpecification.TotalReflux total -> throw new IllegalArgumentException("The column's door has no total reflux");
+                case V3ColumnSpecification.Absorber absorber -> throw new IllegalArgumentException("The column's door has no absorber");
                 case V3ColumnSpecification.ReboilerDuty d -> door.addProperty("reboiler_duty", d.watts());
             }
         }

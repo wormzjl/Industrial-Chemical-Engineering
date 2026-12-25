@@ -102,7 +102,7 @@ final class V3FloorLift {
                             node, component);
                     if ((hasLiquid && liquid[node][component] >= floor)
                             || (hasVapor && vapor[node][component] >= floor)) {
-                        if (node != topology.feedTrayNumber()) {
+                        if (!problem.isFed(node, component)) {
                             capOversizedPoint(equilibrium.node(node), liquid, vapor, node, component, inflow,
                                     floor, hasLiquid, hasVapor);
                         }
@@ -136,9 +136,7 @@ final class V3FloorLift {
                 ? refluxFraction * liquid[0][component]
                 : withdrawalRetained[node - 1] * liquid[node - 1][component];
         if (node < topology.reboilerNode()) inflow += vapor[node + 1][component];
-        if (node == topology.feedTrayNumber()) {
-            inflow += problem.activeComponentBasis().feedFlowMolPerSecond(component);
-        }
+        if (problem.isFed(node, component)) inflow += problem.nodeFeedMolPerSecond(node, component);
         return inflow;
     }
 

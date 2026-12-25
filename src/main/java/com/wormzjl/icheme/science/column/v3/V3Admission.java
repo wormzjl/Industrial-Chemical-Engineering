@@ -31,6 +31,7 @@ final class V3Admission {
         static final String LIQUID_SUPPLY_SCREEN = "liquidSupplyScreen";
         static final String STATIC_COOLING_ADMISSION = "staticCoolingAdmission";
         static final String SUMP_BOILING_ADMISSION = "sumpBoilingAdmission";
+        static final String ABSORBER_FEEDS = "absorberFeeds";
 
         static final RequestAdmission ADMITTED = new RequestAdmission(null, null);
 
@@ -52,7 +53,8 @@ final class V3Admission {
      *   <li>{@code totalDraw >= totalFeed}, the column's overall material balance;</li>
      *   <li>{@link V3LiquidSupplyScreen}, the same balance per tray, at the authored calibrated ratio;</li>
      *   <li>{@link #staticCoolingAdmission}, the necessary bound on authored pumparound cooling;</li>
-     *   <li>{@link #sumpBoilingAdmission}, the least reboiler duty of a column with chemistry.</li>
+     *   <li>{@link #sumpBoilingAdmission}, the least reboiler duty of a column with chemistry;</li>
+     *   <li>{@link #absorberFeeds}, the solvent and the gas of a column without condenser and reboiler.</li>
      * </ol>
      *
      * <p>No solve, continuation or Newton step is performed. The first two gates read nothing but the request;
@@ -73,7 +75,7 @@ final class V3Admission {
         Objects.requireNonNull(input, "input");
         V3LiquidSupplyScreen.requireRatio(liquidSupplyScreenRatio);
         double totalDraw = input.sideDraws().stream().mapToDouble(V3SideDrawSpec::molarFlowMolPerSecond).sum();
-        double totalFeed = java.util.Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum();
+        double totalFeed = java.util.Arrays.stream(input.totalFeedFlowsMolPerSecond()).sum();
         if (totalDraw >= totalFeed) {
             return new RequestAdmission(RequestAdmission.TOTAL_DRAW_AT_LEAST_TOTAL_FEED,
                     terminalFailure(V3SolverFailureCode.INFEASIBLE_SPECIFICATION,
@@ -90,7 +92,34 @@ final class V3Admission {
         }
         V3ColumnOutcome.Failure coldSump = sumpBoilingAdmission(input, model);
         if (coldSump != null) return new RequestAdmission(RequestAdmission.SUMP_BOILING_ADMISSION, coldSump);
+        V3ColumnOutcome.Failure oneSided = absorberFeeds(input, model);
+        if (oneSided != null) return new RequestAdmission(RequestAdmission.ABSORBER_FEEDS, oneSided);
         return RequestAdmission.ADMITTED;
+    }
+
+    /**
+     * Refuses a column without condenser and reboiler that lacks its liquid or its gas: nothing else brings a liquid to the top
+     * tray or a vapour to the sump. Null when admitted or when the properties are unavailable.
+     */
+    static V3ColumnOutcome.Failure absorberFeeds(V3ColumnInput input, Function<V3ColumnInput, V3ColumnProperties> model) {
+        if (!input.absorber()) return null;
+        double liquid = 0.0, vapor = 0.0;
+        try {
+            V3ColumnProperties thermo = model.apply(input);
+            V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
+            for (V3FeedSpec feed : input.feeds()) {
+                double share = V3ProcessFeeds.flash(problem, thermo, feed).vaporFraction();
+                if (feed.stageNumber() == 1) liquid += feed.totalMolPerSecond() * (1.0 - share);
+                if (feed.stageNumber() == problem.topology().reboilerNode()) vapor += feed.totalMolPerSecond() * share;
+            }
+        } catch (V3ThermoException | IllegalArgumentException unavailableProperties) {
+            return null;
+        }
+        if (liquid > 0.0 && vapor > 0.0) return null;
+        return terminalFailure(V3SolverFailureCode.INFEASIBLE_SPECIFICATION, liquid > 0.0
+                        ? "V3 absorber has no gas: the feed under its last tray brings no vapor"
+                        : "V3 absorber has no solvent: the feed on its top tray brings no liquid",
+                "admission/absorber-feeds", List.of());
     }
 
     /**
@@ -120,7 +149,7 @@ final class V3Admission {
      * the properties are unavailable.
      */
     static V3ColumnOutcome.Failure sumpBoilingAdmission(V3ColumnInput input, Function<V3ColumnInput, V3ColumnProperties> model) {
-        if (input.chemistry() == null || !input.steamFeeds().isEmpty() || !input.sideDraws().isEmpty()) return null;
+        if (input.chemistry() == null || input.absorber() || !input.steamFeeds().isEmpty() || !input.sideDraws().isEmpty()) return null;
         double duty = V3ContinuationLadder.reboilerDutyWatts(input);
         V3HeatFeasibility.SumpBoiling needed;
         try {

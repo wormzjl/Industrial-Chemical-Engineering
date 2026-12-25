@@ -65,8 +65,8 @@ final class V3LearnedRoute {
         V3NeuralSeed selectedProfile = null;
         V3ColumnOutcome.Failure lastFailure = null;
         int candidatesTried = 0;
-        // No model is trained on a liquid with chemistry; the classical backup solves it.
-        model = input.chemistry() != null ? V3NeuralInitializer.UNAVAILABLE
+        // No model is trained on a liquid with chemistry or on a second feed; the classical backup solves them.
+        model = input.beyondThePlantForm() != null ? V3NeuralInitializer.UNAVAILABLE
                 : model.bind(com.wormzjl.icheme.science.material.MaterialRuntime.current(), input);
         String modelId = model.modelId();
         if (modelId == null || !modelId.matches("[A-Za-z0-9._:/-]{1,96}")) modelId = "invalid-id";

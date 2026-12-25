@@ -165,7 +165,7 @@ final class V3AnchorTransformerInitializer implements V3NeuralInitializer {
 
     /** {@link #supported(V3ColumnInput)} with the composition gate on {@code knownFeed}, the feed without its lumped unknowns. */
     boolean supported(V3ColumnInput input, double[] knownFeed) {
-        if (input.chemistry() != null) return false;
+        if (input.beyondThePlantForm() != null) return false;
         var catalog=com.wormzjl.icheme.science.material.MaterialRuntime.current();
         var registered=catalog.packages().get(input.packageId());
         if (registered == null || !registered.components().equals(model.components)
