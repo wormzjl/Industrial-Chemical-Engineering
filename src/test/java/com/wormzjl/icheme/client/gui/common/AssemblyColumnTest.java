@@ -274,6 +274,10 @@ class AssemblyColumnTest {
         var column = Column.place(rows, area.x(), area.y(), width, M, Column.Metrics.COMPACT);
         assertFits(column, "narrow selected pump");
         assertTrue(column.bounds().h() > area.h(), "the specifications use the shared door scroll");
+        var design = Column.place(rows, 0, 0, AssemblyColumn.width(464) - ScrollView.BAR - 4, M, Column.Metrics.COMPACT);
+        for (var p : design.rows())
+            if (p.row() instanceof Column.Reading r && (r.label().equals("Discharge bore") || r.label().equals("Outlet bore") || r.label().equals("Design flow")))
+                assertEquals(p.rect().y(), p.slots().values().iterator().next().y(), "beside its box at the design size: " + r.label());
     }
 
     private static Map<String, Rect> widgets(Column column) {
@@ -403,5 +407,7 @@ class AssemblyColumnTest {
                 assertTrue(split.list().w() >= AssemblyColumn.LIST_MIN && split.list().w() <= AssemblyColumn.LIST_MAX, at + ": the list " + split.list());
                 assertEquals(box.right(), split.list().right(), at);
             }
+        var design = AssemblyColumn.split(PanelSkin.LIGHT.well(canvas, AssemblyColumn.glass(464, 254, true)));
+        assertTrue(design.list().w() >= 145, "at the design size \"Receiver drum\" stands in one line beside its state: " + design.list());
     }
 }

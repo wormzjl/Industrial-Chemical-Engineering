@@ -41,7 +41,9 @@ some simulator doors and the control screens).
   a group; "Allowance left" under Corrosion; the furnace's, the exchanger's and the air cooler's sets are "Radiant target",
   "Tube target", "Shell target" and "Outlet target", as the pump's "Discharge target".
 - Two more names that stood in a sentence are `Column.Words`: the catalyst shop's Input on its Regenerate page, and the
-  assembly screen's Material under Design specs, its corrosion allowance a reading of its own.
+  assembly screen's Material under Design specs, its corrosion allowance a reading of its own. The assembly screen's
+  door column is 152 px at the design size, not 134, or "Diameter" stood above its box; the room comes from
+  the margin beside its drawing.
 - An entry at rest drops the zeros that end its number where its window is too narrow (10.200000 shows 10.2): nothing is
   rounded (`Format.entry`). A "Controller:" line shows its value to a meter's digits.
 
@@ -63,3 +65,5 @@ panes. In the small window (320 by 240) one word often does not fit beside its b
 - 2026-12-25: built; renders with `GuiPrototypes -Donly=reactor-overview-built`.
 - 2026-12-25: the 355 test classes `select` picked pass (2313 tests; the two that wait for the translations left out).
 - 2026-12-25: the wall's and the trim's names in windows; the classes `select` picked pass again.
+- 2026-12-25: the sweep. `select`'s classes: 2044 tests, one failure, the Chinese doors that wait for the translations. The
+  assembly screen's widths after it: the 57 classes `select` picked pass.
