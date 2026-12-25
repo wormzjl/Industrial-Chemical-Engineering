@@ -261,10 +261,15 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   stop rule that asks the carried solvent too, an accepted solution that outlives a failed pass, notices that keep their
   place. Run: 3,222 tests in 465 classes, 0 failed (picks since `77354cb38`), with the foaming sweep, 648 of 648
   in 2 to 4 solves (432, 95, 121). Game tests due, not run.
-  Open: the flooding warning of a crude column whose audit is full (review, section 4).
 - 2026-12-26: merge preparation, first part (`amine-law`): the Field Guide gains one read step (`hydrotreating/amine`) and two
   terms; the code guide's chapters and snapshots of the changed code, less the column chapters; `tools/amine-absorption/` stays.
   Only tests reach `V3AbsorberEfficiencies`, `V3FoamingProfile` and `TrayRateLaw` (`main-reach.pl`).
+- 2026-12-26: one rule for a full audit on every column (`6f9ecda0e`): a warning takes the place of the last plain line.
+  **Moved text**, no number: the medium crude on the world's package in a 5 m column, line 16: old "smallest cooled-tray vapor
+  leaving/entering ratio: tray 17 at 0.8587", new "Warning: tray pressure drop is too high: tray 34 is at 163% of flood (drop
+  1.84 kPa: dry 1.62, liquid 0.22 kPa); the vapor load is too high for a 5.0 m column; widen the column, or cut feed, steam,
+  reboiler duty or reflux". No stored file holds such a line. The column chapters of the code guide are at `6f9ecda0e`.
+  Run: 1,726 tests in 277 classes, 0 failed (picks since `ab513ce29`). Game tests due, not run.
 
 ## Open items
 
