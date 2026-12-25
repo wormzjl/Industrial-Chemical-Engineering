@@ -282,6 +282,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   a loaded four-zone reactor keeps 34,920 bytes (main 33,120; nine compounds in 25 arrays add 1,800), so `ReactorMemoryTest` holds it to 35 kB, not 34.
   Run: 5,555 tests (picks since `024b84476`), that one red until its bound moved, then green; 13 game tests of the pipe laying, reactor and purifier batches, all
   green, `aColumnNozzleTakesNoLargerPipeThanItsPlaceClears` among them. The campaign, the exact regression and the other game tests are due, not run.
+- 2026-12-26: the batch branch holds main 0.44.14 (`e0b1cdadd`); `ReactorMemoryTest`'s bound moved from 34 to 35 kB for the
+  nine compounds. What is left before the merge into `main`: the owner's version.
 
 ## Open items
 

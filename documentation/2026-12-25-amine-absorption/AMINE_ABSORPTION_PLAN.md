@@ -294,6 +294,9 @@ saved step (C6a step a4), the player's side of the column (C6b), the saved servi
 the sour water stripper as plant equipment. What goes on without them: the laws, the column models in test scope,
 the vessel exchange, loss and corrosion, foaming in the column's hydraulics.
 
+Main took wire `icheme-50` with 0.44.14 (the hydroprocessing batch). When this batch reserves its numbers, the wire is
+the next free one then (`icheme-51` as of 2026-12-26); state format 59 and shape fields 22 are still free on main.
+
 Decisions on C6 (2026-12-25, from the survey's questions): a column's service is a fact the player sets (hydrocarbon,
 amine solvent; sour water later), and which amine it is comes from the feed; a feed that does not fit is refused with
 its reason; no blended solvents in a column (a second amine above 1e-3 of the first is refused). In amine service a

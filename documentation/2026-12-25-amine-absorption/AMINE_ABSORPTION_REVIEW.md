@@ -48,6 +48,12 @@ Four code reviews by reading, each filed here with a State column; every finding
   floods (the medium crude in a 5 m column, line 16: "smallest cooled-tray vapor leaving/entering ratio: tray 17 at
   0.8587" becomes "Warning: tray pressure drop is too high: tray 34 is at 163% of flood ..."). No stored file holds
   such a line; the solved state is the same to the bit.
+- A moved bound: a loaded four-zone reactor keeps 34,920 bytes with this batch's nine compounds, against 33,120 on main
+  (72 bytes in each of 25 arrays); `ReactorMemoryTest`'s bound goes from 34 to 35 kB. Open to the owner's veto.
+- After the merge of 0.44.14 the three test world cases are main's, recorded again on the package's 62 compounds
+  (`u300.case` 22,260 to 22,333 bytes, `u400.case` 22,022 to 22,325, `u500.case` 47,622 to 48,091): every mass flow and
+  temperature equals main's to the bit. `engine-digest.txt` is as this batch recorded it; the package stays
+  `refinery-tier1-r7`.
 - Left out of the lane, run by name: four cold-start sweeps (216 regenerators, 1,296 absorbers, 1,458 sour water
   strippers, 648 foaming absorbers).
 
@@ -80,6 +86,11 @@ Four code reviews by reading, each filed here with a State column; every finding
 - Main moved to 0.44.14 (`a5f2579e9`) during the lane. The lane does not cover the join: that is covered by the tests
   `select --since 024b84476` picks on the merged tree and by the red game test's batch run by name there (the README's
   last history lines). No second lane ran.
+- The join with 0.44.14 (`fd737df26`, `f15a0c01e`; 14 conflicts, both sides kept): the picks of `select --since 024b84476`
+  pass, 5,555 tests (`test` 4,437, `holdGates` 148, `columnGates` 567, `equipmentGates` 403), no `FULL` line; 13 of 13
+  game tests pass in a fresh world (batches `pipe-laying`, `reactor`, the four `hydro-reactor` ones, `hydro-purifier`),
+  the lane's red one among them. Not run on the merged tree: the exact regression, the campaign and the full game test
+  step, which `select` marks due.
 
 ## 5. Not verified
 
