@@ -30,7 +30,7 @@ public final class AmineLaw {
     static final double TOLERANCE = 1e-13;
     /** The cap on the activity passes, and the passes between two checks that they converge. */
     static final int PASSES = 200, CHECK = 25;
-    /** The range of the law's data, K: outside it the correlations extrapolate and {@link State#outsideRange} is set. */
+    /** The temperature range of the law's data, K: outside it the correlations extrapolate and {@link State#outsideRange} is set. */
     public static final double MINIMUM_KELVIN = 273.15, MAXIMUM_KELVIN = 423.15;
 
     /** Newton's cap and the step in ln h below which its next iterate is exact to rounding (the error falls as its square). */
@@ -81,14 +81,18 @@ public final class AmineLaw {
 
     /**
      * One amine's parameters: {@code acid} the acid constant of its protonated form (mol/kg), {@code carbamate} the formation
-     * constant of its carbamate (kg/mol; null where it forms none), the two ion sizes (angstrom) and the interactions.
+     * constant of its carbamate (kg/mol; null where it forms none), the two ion sizes (angstrom), the interactions and
+     * {@code interactionCapMolality}, the amine total (mol per kg of water) up to which the interactions are used as published.
+     * Above it the interaction sum takes the molalities times {@code cap / total}, those of a solution at the cap with the same
+     * loadings; every other term keeps the real ones (extrapolation rule, batch plan D1).
      */
     public record Amine(String id, String revision, Constant acid, Constant carbamate, double protonatedSize, double carbamateSize,
-                        List<Interaction> interactions) {
+                        double interactionCapMolality, List<Interaction> interactions) {
         public Amine {
             Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(acid);
             if (!(protonatedSize >= 0) || Double.isInfinite(protonatedSize) || !(carbamateSize >= 0) || Double.isInfinite(carbamateSize))
                 throw new IllegalArgumentException("ion size: must be finite and not negative, got " + protonatedSize + " and " + carbamateSize);
+            if (!(interactionCapMolality > 0)) throw new IllegalArgumentException("interaction cap: must be above 0, got " + interactionCapMolality);
             interactions = List.copyOf(interactions);
             Set<Integer> seen = new HashSet<>();
             for (Interaction pair : interactions) {
@@ -111,24 +115,25 @@ public final class AmineLaw {
     static final Constant WATER = new Constant(-13445.9, -22.4773, 140.932, 0, 0, 0);
 
     // The amines: Weiland 1993, Table I (constants), Table II (sizes; it prints none for a protonated amine, the carbamate's
-    // is taken), Tables IV, VII and XIII (interactions, printed in kg/kmol).
+    // is taken), Tables IV, VII and XIII (interactions, printed in kg/kmol). The caps are 35 wt%
+    // of MEA (8.82 mol/kg), 40 of DEA (6.34) and 50 of MDEA (8.39), rounded up.
     public static final Amine MEA = new Amine("mea", "weiland-1993-r1",
             new Constant(-6166.11565, 0, -7.7986250, -.0009848156, 0, 1),
-            new Constant(9124.36, 0, -34.2088, .1314939, -1.99991e-4, -1), 4.5, 4.5, List.of(
+            new Constant(9124.36, 0, -34.2088, .1314939, -1.99991e-4, -1), 4.5, 4.5, 9, List.of(
             printed(Species.PROTONATED_AMINE, Species.BISULFIDE, 26.6175), printed(Species.PROTONATED_AMINE, Species.BICARBONATE, 7.9786),
             printed(Species.PROTONATED_AMINE, Species.CARBONATE, .2238), printed(Species.PROTONATED_AMINE, Species.CARBAMATE, -5.7057),
             printed(Species.AMINE, Species.BISULFIDE, -18.4323), printed(Species.AMINE, Species.BICARBONATE, -.9027),
             printed(Species.AMINE, Species.CARBAMATE, -1.7020), printed(Species.AMINE, Species.AMINE, 13.7760)));
     public static final Amine DEA = new Amine("dea", "weiland-1993-r1",
             new Constant(-4214.07610, 0, -16.1876337, .0099612100, 0, 1),
-            new Constant(6801.72909, 0, -8.5022397, 0, 0, -1), 6, 6, List.of(
+            new Constant(6801.72909, 0, -8.5022397, 0, 0, -1), 6, 6, 6.35, List.of(
             printed(Species.PROTONATED_AMINE, Species.BISULFIDE, 27.1859), printed(Species.PROTONATED_AMINE, Species.BICARBONATE, 7.0973),
             printed(Species.PROTONATED_AMINE, Species.CARBONATE, .4542), printed(Species.PROTONATED_AMINE, Species.CARBAMATE, 2.7478),
             printed(Species.AMINE, Species.BISULFIDE, -21.2732), printed(Species.AMINE, Species.BICARBONATE, .6493),
             printed(Species.AMINE, Species.CARBAMATE, -1.6789), printed(Species.AMINE, Species.AMINE, 4.3115)));
     /** A tertiary amine: no carbamate. */
     public static final Amine MDEA = new Amine("mdea", "weiland-1993-r1",
-            new Constant(0, 0, -39.16697, .04236757, 0, 1), null, 6, 6, List.of(
+            new Constant(0, 0, -39.16697, .04236757, 0, 1), null, 6, 6, 8.4, List.of(
             printed(Species.PROTONATED_AMINE, Species.HYDROGEN_SULFIDE, -26.1265), printed(Species.PROTONATED_AMINE, Species.BISULFIDE, -58.6444),
             printed(Species.PROTONATED_AMINE, Species.CARBON_DIOXIDE, 67.8732), printed(Species.PROTONATED_AMINE, Species.BICARBONATE, -98.1594),
             printed(Species.AMINE, Species.BISULFIDE, -76.6213), printed(Species.AMINE, Species.BICARBONATE, -1.4492),
@@ -154,7 +159,10 @@ public final class AmineLaw {
         public int evaluations, passes;
         /** Whether the passes converged; if not, the fields hold the last pass, which may be not finite far outside the range. */
         public boolean converged;
-        /** Whether the temperature lies outside {@link #MINIMUM_KELVIN} to {@link #MAXIMUM_KELVIN}. */
+        /**
+         * Whether the temperature lies outside {@link #MINIMUM_KELVIN} to {@link #MAXIMUM_KELVIN} or the amine total above
+         * {@link Amine#interactionCapMolality}.
+         */
         public boolean outsideRange;
 
         private final Iapws97Region1.Liquid water = new Iapws97Region1.Liquid();
@@ -191,7 +199,8 @@ public final class AmineLaw {
         for (int i = 0; i < COUNT; i++) { ln[i] = 0; last[i] = 0; }
         double waterActivity = 1, h = H_START, step = 1, checked = Double.POSITIVE_INFINITY;
         state.evaluations = 0; state.passes = 0; state.converged = false;
-        state.outsideRange = kelvin < MINIMUM_KELVIN || kelvin > MAXIMUM_KELVIN;
+        state.outsideRange = kelvin < MINIMUM_KELVIN || kelvin > MAXIMUM_KELVIN || amineTotal > amine.interactionCapMolality;
+        double scale = amineTotal > amine.interactionCapMolality ? amine.interactionCapMolality / amineTotal : 1;
         while (state.passes < PASSES) {
             state.passes++;
             for (int i = 0; i < COUNT; i++) g[i] = DeterministicMath.exp(ln[i]);
@@ -208,7 +217,7 @@ public final class AmineLaw {
                 if (m[i] != 0) moved = Math.max(moved, Math.abs(m[i] - last[i]) / m[i]);
                 last[i] = m[i];
             }
-            double nextWater = activities(amine, debyeA, debyeB, strongAnion, state);
+            double nextWater = activities(amine, scale, debyeA, debyeB, strongAnion, state);
             if (Double.isNaN(moved) || moved < TOLERANCE) {
                 state.converged = moved < TOLERANCE;
                 waterActivity = nextWater;
@@ -307,8 +316,8 @@ public final class AmineLaw {
         return DeterministicMath.log(cations / anions);
     }
 
-    /** The logarithms of the activity coefficients at the state's molalities into its {@code next}, and the ionic strength; returns water's activity. */
-    private static double activities(Amine amine, double debyeA, double debyeB, double strongAnion, State state) {
+    /** The logarithms of the activity coefficients at the state's molalities into its {@code next}, and the ionic strength; returns water's activity. {@code scale} multiplies the interactions' molalities. */
+    private static double activities(Amine amine, double scale, double debyeA, double debyeB, double strongAnion, State state) {
         double[] m = state.molality, next = state.next;
         double ionic = .5 * strongAnion, solutes = 0;
         for (int i = 0; i < COUNT; i++) { ionic += .5 * m[i] * CHARGE_SQUARED[i]; solutes += m[i]; }
@@ -322,8 +331,8 @@ public final class AmineLaw {
         for (int k = 0; k < interactions.size(); k++) {
             Interaction pair = interactions.get(k);
             int i = pair.first.ordinal(), j = pair.second.ordinal();
-            next[i] += 2 * pair.beta * m[j];
-            if (i != j) next[j] += 2 * pair.beta * m[i];
+            next[i] += 2 * pair.beta * (scale * m[j]);
+            if (i != j) next[j] += 2 * pair.beta * (scale * m[i]);
         }
         return 1 / (1 + WATER_KG_PER_MOL * solutes);
     }

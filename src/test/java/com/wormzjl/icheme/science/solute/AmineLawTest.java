@@ -232,6 +232,48 @@ final class AmineLawTest {
         }
     }
 
+    @Test void upToTheCapTheInteractionsAreThePublishedOnes() {
+        for (Amine amine : AMINES) {
+            double cap = amine.interactionCapMolality();
+            Amine open = new Amine(amine.id(), amine.revision(), amine.acid(), amine.carbamate(), amine.protonatedSize(), amine.carbamateSize(),
+                    Double.POSITIVE_INFINITY, amine.interactions());
+            for (double kelvin : new double[]{313.15, 393.15}) for (double loading : new double[]{.01, .5, 1}) {
+                for (double total : new double[]{cap, Math.nextDown(cap), .999 * cap}) {
+                    State state = solution(amine, kelvin, total, loading * total, .1 * total);
+                    assertFalse(state.outsideRange);
+                    assertArrayEquals(bits(solution(open, kelvin, total, loading * total, .1 * total)), bits(state), amine.id() + " at " + total);
+                }
+                double above = cap * (1 + 1e-9), below = cap * (1 - 1e-9);
+                State high = solution(amine, kelvin, above, loading * above, .1 * above), low = solution(amine, kelvin, below, loading * below, .1 * below);
+                assertTrue(high.outsideRange);
+                near(low.carbonDioxidePascal, high.carbonDioxidePascal, 1e-6, "carbon dioxide across the cap, " + amine.id());
+                near(low.hydrogenSulfidePascal, high.hydrogenSulfidePascal, 1e-6, "hydrogen sulfide across the cap, " + amine.id());
+            }
+        }
+    }
+
+    /** Without the cap the carbon dioxide fugacity over MDEA falls with loading from 56 wt% up (at 60 wt% from a loading of 0.38). */
+    @Test void aboveTheCapThePressuresStillRiseWithLoading() {
+        rises(AmineLaw.MDEA, .56, .6, .7);
+        rises(AmineLaw.MEA, .4, .5);
+        rises(AmineLaw.DEA, .5, .6);
+    }
+
+    private static void rises(Amine amine, double... massFractions) {
+        for (double fraction : massFractions) for (double celsius : new double[]{25, 40, 80, 120}) {
+            double total = molality(amine, fraction), carbon = 0, sulfur = 0;
+            for (int i = 0; i <= 24; i++) {
+                double loading = i == 24 ? 1.2 : .01 + .05 * i;
+                State c = solution(amine, celsius + 273.15, total, loading * total, 0), s = solution(amine, celsius + 273.15, total, 0, loading * total);
+                String what = amine.id() + " " + fraction + " at " + celsius + " C, loading " + loading;
+                assertTrue(c.converged && s.converged && c.outsideRange, what);
+                assertTrue(c.carbonDioxidePascal > carbon, "carbon dioxide, " + what);
+                assertTrue(s.hydrogenSulfidePascal > sulfur, "hydrogen sulfide, " + what);
+                carbon = c.carbonDioxidePascal; sulfur = s.hydrogenSulfidePascal;
+            }
+        }
+    }
+
     /** The column takes its derivatives by differences at relative steps of 1e-6. */
     @Test void theFugacitiesAreSmoothAtTheColumnsSteps() {
         double mea = molality(AmineLaw.MEA, .3), dea = molality(AmineLaw.DEA, .3), mdea = molality(AmineLaw.MDEA, .5);
@@ -299,7 +341,7 @@ final class AmineLawTest {
             assertThrows(IllegalArgumentException.class, () -> salted(AmineLaw.MEA, 300, 1, 1, 1, wrong));
         }
         var twice = List.of(new Interaction(Species.AMINE, Species.BISULFIDE, .1), new Interaction(Species.BISULFIDE, Species.AMINE, .2));
-        assertThrows(IllegalArgumentException.class, () -> new Amine("x", "r", AmineLaw.MEA.acid(), null, 4, 4, twice));
+        assertThrows(IllegalArgumentException.class, () -> new Amine("x", "r", AmineLaw.MEA.acid(), null, 4, 4, 1, twice));
     }
 
     /** MDEA's interactions times -2 make the undamped passes diverge, times -5 the damped ones too. */
@@ -315,7 +357,7 @@ final class AmineLawTest {
 
     private static Amine scaled(double factor) {
         Amine base = AmineLaw.MDEA;
-        return new Amine("scaled", "test", base.acid(), base.carbamate(), base.protonatedSize(), base.carbamateSize(),
+        return new Amine("scaled", "test", base.acid(), base.carbamate(), base.protonatedSize(), base.carbamateSize(), Double.POSITIVE_INFINITY,
                 base.interactions().stream().map(pair -> new Interaction(pair.first(), pair.second(), factor * pair.beta())).toList());
     }
 

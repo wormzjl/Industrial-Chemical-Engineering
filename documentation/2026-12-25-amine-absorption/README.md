@@ -46,7 +46,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   package; a strong anion as an input of the law. Threads: `amine-law` (J1) started.
 - 2026-12-25: J1, first half: the equilibrium law as the pure class `science/solute/AmineLaw` with `AmineLawTest`, no caller
   yet. A Newton root on the logarithm of the charge ratio takes at most 50 charge evaluations at the 72 reference states.
-  It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength.
+  It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
+  and caps the molality its interaction sum reads (extrapolation rule of D1).
 
 ## Open items
 
