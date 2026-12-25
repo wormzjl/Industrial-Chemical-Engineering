@@ -45,6 +45,10 @@ class V3AminePropertiesTest {
 
     private static V3AmineProperties model(Solvent solvent) { return V3AmineProperties.of(input(solvent)); }
 
+    private static AmineLaw.Amine law(Solvent solvent) {
+        return solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : solvent == V3AmineTestInputs.DEA ? AmineLaw.DEA : AmineLaw.MDEA;
+    }
+
     private static double[] normalized(double[] amounts) {
         double total = Arrays.stream(amounts).sum();
         return Arrays.stream(amounts).map(amount -> amount / total).toArray();
@@ -53,7 +57,7 @@ class V3AminePropertiesTest {
     @Test
     void theGasFugacitiesAreTheLaws() {
         for (Solvent solvent : SOLVENTS) {
-            var law = solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : AmineLaw.DEA;
+            var law = law(solvent);
             var model = model(solvent);
             var workspace = model.newWorkspace();
             var state = new AmineLaw.State();
@@ -117,7 +121,7 @@ class V3AminePropertiesTest {
                 var cubic = V3PengRobinsonThermo.fromRegisteredPackage(V3AmineTestInputs.PACKAGE_ID);
                 var held = cubic.componentBasis().componentIds();
                 var state = new AmineLaw.State();
-                var law = solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : solvent == V3AmineTestInputs.DEA ? AmineLaw.DEA : AmineLaw.MDEA;
+                var law = law(solvent);
                 for (double celsius : new double[] {40, 120}) for (double carbon : new double[] {0.1, 0.45}) {
                     double kelvin = 273.15 + celsius;
                     double[] x = normalized(solvent.moles(carbon, 0.1, 1e-2));
