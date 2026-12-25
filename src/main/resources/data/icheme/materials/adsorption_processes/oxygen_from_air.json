@@ -8,7 +8,7 @@
   "trial": {
     "feed": { "Nitrogen": 0.7811, "Oxygen": 0.2096, "Argon": 0.0093 },
     "feed_kelvin": 298.15,
-    "feed_mol_per_s": 0.25,
+    "feed_mol_per_s": 0.22,
     "adsorption_pascal": 600000.0,
     "tail_pascal": 101325.0,
     "beds": 2,
