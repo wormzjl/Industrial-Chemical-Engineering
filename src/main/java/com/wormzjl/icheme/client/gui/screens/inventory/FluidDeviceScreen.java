@@ -2228,10 +2228,15 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             String rest=status.substring(held.end());return rest.isBlank()?words:words+" · "+statusText(rest);
         }
         String notice=com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.suffix(status);
-        if(!notice.isEmpty())return statusText(status.substring(0,status.length()-notice.length()))+notice;
+        if(!notice.isEmpty())return statusText(status.substring(0,status.length()-notice.length()))+noticeText(notice);
         if(status.contains("HELD")||status.contains("ERROR")||status.contains("WAITING")||status.contains("closed")||status.contains("UNBOUND"))return status;
         var words=new ArrayList<String>();for(var clause:status.split(" / "))if(!clause.isBlank())words.add(clauseText(clause.strip()));
         return String.join(" · ",words);
+    }
+    /** The data-range notice with its sentences in the screen's language; a range left stands as the engine wrote it. */
+    private String noticeText(String notice){
+        return notice.replace(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.LITTLE_WATER,tr("status.amine_little_water"))
+                .replace(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.SECOND_AMINE,tr("status.second_amine"));
     }
     /** A held low limit and a heater's shortfall, as {@code FluidWorldAuthority} writes them (K). */
     private static final java.util.regex.Pattern LOW_LIMIT=java.util.regex.Pattern.compile("LOW LIMIT: the outlet is held at ([0-9.]+) K"),

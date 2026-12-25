@@ -202,6 +202,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   takes the amine once per gas with a clamp at zero, so a gas that displaces the other can make amine (read by the main
   thread); F2: the exchange stops outside the law's strength range, where the law extrapolates. Sent to `amine-law`.
   The owner answered "Not yet" on the format reservation: step a4 and C6b wait.
+- 2026-12-25: N1's review worked off (`VESSEL_EXCHANGE_REVIEW.md`, State column): F1, F2, F4, F6, F9 to F12 fixed, F3, F5,
+  F7 and F8 closed with a reason; S27 and S28 added; an island on an older saved list grows by itself.
 
 ## Open items
 

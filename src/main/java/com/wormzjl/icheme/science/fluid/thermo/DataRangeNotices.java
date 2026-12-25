@@ -18,7 +18,12 @@ public final class DataRangeNotices {
     /** What the island status line carries after its own status when the committed state lies outside a data range. */
     public static final String STATUS_MARKER = "; outside data range: ";
 
-    /** One data range left: {@code what} was extrapolated below or above {@code bound} ({@code unit}) at network node {@code node}. */
+    /** The notices that are a sentence and no range left; a screen shows them in its own language. */
+    public static final String LITTLE_WATER = "too little water for the amine to take up acid gas",
+            SECOND_AMINE = "only the larger of two amines takes up acid gas";
+
+    /** One data range left: {@code what} was extrapolated below or above {@code bound} ({@code unit}) at network node {@code node};
+     * a sentence ({@link #say}) has no unit and stands as {@code what} alone. */
     public record Notice(String what, boolean below, double bound, String unit, long node) {
         public Notice {
             Objects.requireNonNull(what);
@@ -27,6 +32,7 @@ public final class DataRangeNotices {
 
         /** The notice in words, {@code where} the node's label (empty when unknown). */
         public String text(String where) {
+            if (unit.isEmpty()) return what + (where == null || where.isEmpty() ? "" : " at " + where);
             return what + " extrapolated " + (below ? "below " : "above ") + amount(bound, unit)
                     + (where == null || where.isEmpty() ? "" : " at " + where);
         }
@@ -39,6 +45,9 @@ public final class DataRangeNotices {
         if (value < minimum) notices.putIfAbsent(what + " below", new Notice(what, true, minimum, unit, node));
         else if (value > maximum) notices.putIfAbsent(what + " above", new Notice(what, false, maximum, unit, node));
     }
+
+    /** Records the sentence {@code what} at {@code node}. */
+    public void say(String what, long node) { notices.putIfAbsent(what, new Notice(what, true, 0, "", node)); }
 
     /** The notices in the order they were first met. */
     public List<Notice> notices() { return List.copyOf(notices.values()); }
