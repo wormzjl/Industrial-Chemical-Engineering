@@ -103,7 +103,8 @@ final class V3AcceptanceAuditor {
         // The whole-column boundary closure guards the stage-heat sign and, on a wet column, the steam
         // enthalpy in against the water leaving tray one. The condenser node is closed by definition in
         // that sum, so its water outlets are guarded separately against the published condenser duty.
-        if (problem.hasPumparounds() || problem.hasSteamFeeds()) {
+        // A feed beside the first enters the trays' rows by its own flash, so it is guarded there as well.
+        if (problem.hasPumparounds() || problem.hasSteamFeeds() || !problem.input().furtherFeeds().isEmpty()) {
             checks.add(globalEnergyBalance(state, evaluator, workspace));
         }
         if (problem.hasSteamFeeds()) {
@@ -164,7 +165,7 @@ final class V3AcceptanceAuditor {
         // Water carried over from tray one leaves the trays as liquid and reaches the drum beside the vapour.
         if (carriedOver != 0.0) condenser -= carriedOver;
         double reflux = V3Reflux.of(problem.input()).returnedFraction();
-        double feed = problem.activeComponentBasis().totalFeedFlowMolPerSecond() * feedMolarEnthalpyJoulesPerMol;
+        double feed = V3ProcessFeeds.enthalpyWatts(problem, thermo, feedMolarEnthalpyJoulesPerMol);
         double reboiler = V3ColumnDutyLedger.reboilerDutyWatts(problem);
         double steam = V3ColumnDutyLedger.steamEnthalpyWatts(problem);
         double distillate = (1.0 - reflux) * liquidEnergy[0];

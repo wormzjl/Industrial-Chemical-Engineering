@@ -119,6 +119,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   fail. Open: 0.02 to 0.5 K below the switch most columns still fail, because the flash of an overhead at its dew point does
   not close (Newton does); it belongs with the flash work of A1. Tests on the merged tree (`041733f78`): the picks against the
   batch tip pass, 3,187 in 462 classes, and the sweep of 216.
+- 2026-12-25: C5: a column takes several process feeds, each at its stage or the sump (`V3FeedSpec`), so live steam into an
+  amine regenerator is a feed of water vapour at the sump. The reference regenerator on 187 mol/s of saturated steam at 3 bar
+  and no duty: lean loading 0.156 (0.162 reboiled), 16.1 % more water in the bottoms. A water and ethanol column with a second feed
+  above, on and below the first closes strictly. One-feed columns are the same to the bit: 14 columns (crude with draws,
+  steam and pumparounds, dry top, aqueous, amine) by a probe on the code before and after. Not solved: a second feed that is nearly all
+  vapour above the first in a column without reflux (the trays between are almost dry).
 
 ## Open items
 

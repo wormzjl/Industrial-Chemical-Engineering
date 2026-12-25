@@ -18,7 +18,8 @@ import java.util.Objects;
 final class V3MeshResidualEvaluator {
     private final V3ColumnProblem problem;
     private final V3ThermoModel thermo;
-    private final double feedMolarEnthalpyJoulesPerMol;
+    /** The enthalpy the process feeds bring to each node. */
+    private final double[] nodeFeedWatts;
     private final double organicRefluxFraction;
     private final double reboilerDutyWatts;
     private final double totalFeedFlow;
@@ -33,7 +34,7 @@ final class V3MeshResidualEvaluator {
         if (!Double.isFinite(feedMolarEnthalpyJoulesPerMol)) {
             throw new IllegalArgumentException("V3 MESH feed enthalpy must be finite");
         }
-        this.feedMolarEnthalpyJoulesPerMol = feedMolarEnthalpyJoulesPerMol;
+        this.nodeFeedWatts = V3ProcessFeeds.nodeEnthalpyWatts(problem, thermo, feedMolarEnthalpyJoulesPerMol);
         this.organicRefluxFraction = V3Reflux.of(problem.input()).returnedFraction();
         this.reboilerDutyWatts = specification(V3ColumnSpecification.ReboilerDuty.class).watts();
         this.activeComponentBasis = problem.activeComponentBasis();
@@ -357,7 +358,7 @@ final class V3MeshResidualEvaluator {
      * Writes the component material imbalance into {@code balance[0]} and its local throughput into {@code balance[1]}.
      *
      * <p>The throughput is the largest absolute term of the same balance at this state: liquid arriving from
-     * above after any side-draw withdrawal, vapour arriving from below, the feed term on the feed tray, and the
+     * above after any side-draw withdrawal, vapour arriving from below, a process feed on its node, and the
      * two outlets. It is the natural denominator of a relative material closure, and it is what makes a trace
      * component's imbalance visible: an imbalance is small only when it is small against the flows that produce
      * it, not when it is small against the component's feed.</p>
@@ -378,7 +379,7 @@ final class V3MeshResidualEvaluator {
                     ? organicRefluxFraction() * state.liquidFlow(0, component) : 0.0)
                     : retained(state, node - 1, retained) * state.liquidFlow(node - 1, component);
             double vaporIn = state.vaporFlow(node + 1, component);
-            double feed = node == topology.feedTrayNumber() ? activeComponentBasis.feedFlowMolPerSecond(component) : 0.0;
+            double feed = problem.nodeFeedMolPerSecond(node, component);
             double liquidOut = state.liquidFlow(node, component);
             double vaporOut = state.vaporFlow(node, component);
             balance[0] = liquidIn + vaporIn + feed - liquidOut - vaporOut;
@@ -387,7 +388,7 @@ final class V3MeshResidualEvaluator {
         }
         double liquidIn = (node == 1 ? organicRefluxFraction() : retained(state, node - 1, retained))
                 * state.liquidFlow(node - 1, component);
-        double feed = node == topology.feedTrayNumber() ? activeComponentBasis.feedFlowMolPerSecond(component) : 0.0;
+        double feed = problem.nodeFeedMolPerSecond(node, component);
         double liquidOut = state.liquidFlow(node, component);
         double vaporOut = state.vaporFlow(node, component);
         balance[0] = liquidIn + feed - liquidOut - vaporOut;
@@ -453,10 +454,9 @@ final class V3MeshResidualEvaluator {
                     ? (topology.hasLiquidPhase(0) ? organicRefluxFraction() * phaseEnergy(state, 0, true, properties) : 0.0)
                     : (1.0 - problem.liquidWithdrawalFraction(state, node - 1)) * phaseEnergy(state, node - 1, true, properties);
             double vaporIn = phaseEnergy(state, node + 1, false, properties);
-            double feed = node == topology.feedTrayNumber() ? totalFeedFlow * feedMolarEnthalpyJoulesPerMol : 0.0;
             // A prescribed pumparound duty is a constant source term with no state derivative, so no
             // unknown, equation, or Jacobian block changes when it is present.
-            double closure = liquidIn + vaporIn + feed + freeWaterIn + problem.steamFeedEnthalpyWatts(node)
+            double closure = liquidIn + vaporIn + nodeFeedWatts[node] + freeWaterIn + problem.steamFeedEnthalpyWatts(node)
                     + problem.stageHeatWatts(node) - phaseEnergy(state, node, true, properties)
                     - phaseEnergy(state, node, false, properties) - freeWaterEnergy(state, node);
             // Free water returned with the reflux enters tray one as liquid at the drum's temperature; its vapour is in W_1.
@@ -465,7 +465,7 @@ final class V3MeshResidualEvaluator {
         }
         // The sump is never wet, so free water arriving there leaves it entirely as vapour in W_R.
         return (node == 1 ? organicRefluxFraction() : 1.0 - problem.liquidWithdrawalFraction(state, node - 1)) * phaseEnergy(state, node - 1, true, properties) + reboilerDutyWatts
-                + (node == topology.feedTrayNumber() ? totalFeedFlow * feedMolarEnthalpyJoulesPerMol : 0.0)
+                + nodeFeedWatts[node]
                 + problem.steamFeedEnthalpyWatts(node) + freeWaterIn
                 - phaseEnergy(state, node, true, properties) - phaseEnergy(state, node, false, properties);
     }

@@ -66,7 +66,7 @@ public record V3ColumnDutyLedger(
                 reboilerDutyWatts(problem),
                 stageHeatTotal,
                 duties,
-                problem.activeComponentBasis().totalFeedFlowMolPerSecond() * feedMolarEnthalpyJoulesPerMol,
+                V3ProcessFeeds.enthalpyWatts(problem, thermo, feedMolarEnthalpyJoulesPerMol),
                 steamEnthalpyWatts(problem));
     }
 

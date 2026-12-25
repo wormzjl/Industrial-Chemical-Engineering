@@ -110,6 +110,50 @@ class V3AqueousColumnTest {
                 "the learned route gives the same reason");
     }
 
+    /**
+     * Two feeds (package C5 of batch 2026-12-25-amine-absorption), each at its own stage: 20 mol/s of 0.40 ethanol at 80 °C above,
+     * on or below the 100 mol/s of 0.10. All of them close strictly, and at a reflux of 1 the bottoms are the poorer the higher the
+     * strong feed enters.
+     */
+    @Test
+    void aSecondFeedEntersAtItsOwnStage() {
+        double before = 0.0;
+        for (int stage : new int[] {4, 10, 15, 16}) {
+            var solved = solve(twoFeeds(stage, 1.0));
+            assertTrue(solved.success().result().acceptanceAudit().accepted());
+            assertTrue(solved.success().result().acceptanceAudit().checks().stream()
+                    .anyMatch(check -> check.family().equals("GLOBAL_ENERGY_BALANCE") && check.passed()), "the feeds' enthalpies over the whole column");
+            assertTrue(solved.success().diagnostics().solvePath().endsWith("/feeds-2"), solved.success().diagnostics().solvePath());
+            assertCloses(solved);
+            double bottoms = solved.ethanol("bottoms_liquid");
+            assertTrue(bottoms > before, stage + ": " + bottoms + " after " + before);
+            before = bottoms;
+        }
+        assertEquals(0.0167, before, 0.001, "into the sump the feed passes no stripping tray");
+    }
+
+    /** One feed told as two halves on its stage is the same column. */
+    @Test
+    void aFeedInTwoHalvesIsTheFeed() {
+        var whole = rectifier();
+        double[] half = java.util.Arrays.stream(whole.feedComponentMolarFlowsMolPerSecond()).map(flow -> flow / 2).toArray();
+        var halves = solve(whole.copy().feed(half, whole.feedTemperatureKelvin())
+                .furtherFeeds(List.of(new V3FeedSpec(whole.feedStageNumber(), whole.feedTemperatureKelvin(), half))).build());
+        var one = solve(whole);
+        assertCloses(halves);
+        for (String id : List.of("distillate_liquid", "bottoms_liquid")) {
+            assertEquals(one.ethanol(id), halves.ethanol(id), 1e-8, id);
+            assertEquals(one.stream(id).molarFlowMolPerSecond(), halves.stream(id).molarFlowMolPerSecond(), 1e-6, id);
+        }
+    }
+
+    private static V3ColumnInput twoFeeds(int stage, double reflux) {
+        double[] strong = new double[IDS.size()];
+        strong[WATER] = 12;
+        strong[ETHANOL] = 8;
+        return input(15, 10, 359.9, reflux, 2.2e6, List.of()).withFurtherFeeds(List.of(new V3FeedSpec(stage, 353.15, strong)));
+    }
+
     private static V3ColumnInput input(int trays, int feedTray, double feedTemperature, double reflux, double duty, List<V3SteamFeedSpec> steam) {
         double[] feed = new double[IDS.size()];
         feed[WATER] = 90;
@@ -147,7 +191,7 @@ class V3AqueousColumnTest {
         for (var stream : solved.success().result().streams()) {
             for (var f : stream.moleFractions()) out[IDS.indexOf(f.componentId())] += f.moleFraction() * stream.molarFlowMolPerSecond();
         }
-        for (int i = 0; i < out.length; i++) assertEquals(input.feedComponentMolarFlowsMolPerSecond()[i], out[i], 1e-7, IDS.get(i));
+        for (int i = 0; i < out.length; i++) assertEquals(input.totalFeedFlowsMolPerSecond()[i], out[i], 1e-7, IDS.get(i));
         for (String family : List.of("LOCAL_COMPONENT_BALANCE", "ENERGY_BALANCE", "GLOBAL_ENERGY_BALANCE", "CONDENSER_ENERGY_BALANCE")) {
             var check = solved.success().result().acceptanceAudit().checks().stream().filter(c -> c.family().equals(family)).findFirst();
             check.ifPresent(c -> assertTrue(c.passed(), family + ": " + c.detail()));

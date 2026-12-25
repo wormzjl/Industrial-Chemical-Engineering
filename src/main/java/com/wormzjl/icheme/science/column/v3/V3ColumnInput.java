@@ -25,6 +25,9 @@ import java.util.Objects;
  *
  * <p>{@code chemistry} asks for the liquid chemistry of an amine ({@link V3Chemistry}); null, the default of every shorter
  * constructor, is a column on its package's own model. No wire or saved format carries it.</p>
+ *
+ * <p>{@code furtherFeeds} are the process feeds beside the first, which the feed fields state ({@link V3FeedSpec}); none is
+ * the default of every shorter constructor. No wire or saved format carries them.</p>
  */
 public record V3ColumnInput(
         int schemaVersion,
@@ -43,7 +46,8 @@ public record V3ColumnInput(
         List<V3PumparoundSpec> pumparounds,
         double columnDiameterMetres,
         double refluxFreeWaterMolPerSecond,
-        V3Chemistry chemistry) {
+        V3Chemistry chemistry,
+        List<V3FeedSpec> furtherFeeds) {
     public static final int SCHEMA_VERSION = 1;
     /** Internal interior-tray count. Public total tray count is stageCount + 2. */
     public static final int MIN_STAGE_COUNT = 0;
@@ -51,6 +55,7 @@ public record V3ColumnInput(
     public static final int MAX_SIDE_DRAWS = 4;
     public static final int MAX_STEAM_FEEDS = 2;
     public static final int MAX_PUMPAROUNDS = 4;
+    public static final int MAX_FURTHER_FEEDS = 4;
     /** Prescribed-drop mode: the historical uniform profile, bit-identical in every published field. */
     public static final double PRESCRIBED_DROP_DIAMETER = 0.0;
     /** Matches the shipped presets' ~100 kbpd throughput at about 69 % of flood on the default preset. */
@@ -93,6 +98,20 @@ public record V3ColumnInput(
                 specifications, sideDraws, steamFeeds, pumparounds, columnDiameterMetres, refluxFreeWaterMolPerSecond, null);
     }
 
+    /** Every input but the process feeds beside the first, which are none. */
+    public V3ColumnInput(
+            int schemaVersion, String packageId, String assayId, V3ComponentBasis componentBasis,
+            double[] feedComponentMolarFlowsMolPerSecond, double feedTemperatureKelvin, int stageCount,
+            int feedStageNumber, double topPressurePascal, double stagePressureDropPascal,
+            List<V3ColumnSpecification> specifications, List<V3SideDrawSpec> sideDraws,
+            List<V3SteamFeedSpec> steamFeeds, List<V3PumparoundSpec> pumparounds, double columnDiameterMetres,
+            double refluxFreeWaterMolPerSecond, V3Chemistry chemistry) {
+        this(schemaVersion, packageId, assayId, componentBasis, feedComponentMolarFlowsMolPerSecond,
+                feedTemperatureKelvin, stageCount, feedStageNumber, topPressurePascal, stagePressureDropPascal,
+                specifications, sideDraws, steamFeeds, pumparounds, columnDiameterMetres, refluxFreeWaterMolPerSecond,
+                chemistry, List.of());
+    }
+
     public V3ColumnInput {
         packageId = requireIdentifier(packageId, "packageId");
         assayId = requireIdentifier(assayId, "assayId");
@@ -121,6 +140,110 @@ public record V3ColumnInput(
         }
         // One zero: a -0.0 would read as zero everywhere but in the bits the record compares.
         if (refluxFreeWaterMolPerSecond == 0.0) refluxFreeWaterMolPerSecond = 0.0;
+        furtherFeeds = canonicalFurtherFeeds(furtherFeeds, componentBasis.componentCount());
+    }
+
+    /**
+     * What of this request the column's wire form, its sizing, its operating point and its editor do not carry, in words; null
+     * for a request they carry whole. Each of them refuses the others.
+     */
+    public String beyondThePlantForm() {
+        return chemistry != null ? "chemistry" : furtherFeeds.isEmpty() ? null : "second process feed";
+    }
+
+    /** The flow of every component over all process feeds. */
+    double[] totalFeedFlowsMolPerSecond() {
+        double[] total = feedComponentMolarFlowsMolPerSecond.clone();
+        for (V3FeedSpec feed : furtherFeeds) {
+            for (int c = 0; c < total.length; c++) total[c] += feed.componentMolarFlowsMolPerSecond().get(c);
+        }
+        return total;
+    }
+
+    /** The highest stage a process feed enters. */
+    int topFeedStageNumber() {
+        int top = feedStageNumber;
+        for (V3FeedSpec feed : furtherFeeds) top = Math.min(top, feed.stageNumber());
+        return top;
+    }
+
+    /** The first feed and the others as one list, in that order. */
+    List<V3FeedSpec> feeds() {
+        List<V3FeedSpec> feeds = new ArrayList<>(1 + furtherFeeds.size());
+        feeds.add(new V3FeedSpec(feedStageNumber, feedTemperatureKelvin, feedComponentMolarFlowsMolPerSecond));
+        feeds.addAll(furtherFeeds);
+        return feeds;
+    }
+
+    /** This request with the changes made to the copy: what is not changed there stays as it is here. */
+    Copy copy() {
+        return new Copy(this);
+    }
+
+    /** A request under change ({@link #copy}). */
+    static final class Copy {
+        private final V3ColumnInput source;
+        private double[] feedFlows;
+        private double feedKelvin, topPascal, diameterMetres, refluxFreeWater;
+        private int stages, feedStage;
+        private List<V3ColumnSpecification> specifications;
+        private List<V3SideDrawSpec> sideDraws;
+        private List<V3SteamFeedSpec> steamFeeds;
+        private List<V3PumparoundSpec> pumparounds;
+        private V3Chemistry chemistry;
+        private List<V3FeedSpec> furtherFeeds;
+
+        private Copy(V3ColumnInput source) {
+            this.source = source;
+            feedFlows = source.feedComponentMolarFlowsMolPerSecond;
+            feedKelvin = source.feedTemperatureKelvin;
+            stages = source.stageCount;
+            feedStage = source.feedStageNumber;
+            topPascal = source.topPressurePascal;
+            specifications = source.specifications;
+            sideDraws = source.sideDraws;
+            steamFeeds = source.steamFeeds;
+            pumparounds = source.pumparounds;
+            diameterMetres = source.columnDiameterMetres;
+            refluxFreeWater = source.refluxFreeWaterMolPerSecond;
+            chemistry = source.chemistry;
+            furtherFeeds = source.furtherFeeds;
+        }
+
+        /** The first feed, in place of the source's. */
+        Copy feed(double[] flows, double kelvin) { feedFlows = flows; feedKelvin = kelvin; return this; }
+        /** The column on another number of trays; every feed keeps its place in it, a sump feed the sump. */
+        Copy stages(int count) {
+            stages = count;
+            feedStage = scaledStage(source.feedStageNumber, source.stageCount, count);
+            furtherFeeds = furtherFeeds.stream().map(feed -> feed.atStage(scaledStage(feed.stageNumber(), source.stageCount, count))).toList();
+            return this;
+        }
+        Copy topPressure(double pascal) { topPascal = pascal; return this; }
+        Copy specifications(List<V3ColumnSpecification> set) { specifications = set; return this; }
+        /** The specification of one quantity, in place of the source's; total reflux and a ratio are one quantity. */
+        Copy specification(V3ColumnSpecification set) {
+            specifications = new ArrayList<>(specifications);
+            specifications.replaceAll(held -> held.controlledQuantity() == set.controlledQuantity() ? set : held);
+            return this;
+        }
+        Copy sideDraws(List<V3SideDrawSpec> set) { sideDraws = set; return this; }
+        Copy steamFeeds(List<V3SteamFeedSpec> set) { steamFeeds = set; return this; }
+        Copy pumparounds(List<V3PumparoundSpec> set) { pumparounds = set; return this; }
+        Copy diameter(double metres) { diameterMetres = metres; return this; }
+        Copy refluxFreeWater(double molPerSecond) { refluxFreeWater = molPerSecond; return this; }
+        Copy chemistry(V3Chemistry set) { chemistry = set; return this; }
+        Copy furtherFeeds(List<V3FeedSpec> set) { furtherFeeds = set; return this; }
+
+        V3ColumnInput build() {
+            return new V3ColumnInput(source.schemaVersion, source.packageId, source.assayId, source.componentBasis, feedFlows,
+                    feedKelvin, stages, feedStage, topPascal, source.stagePressureDropPascal, specifications, sideDraws,
+                    steamFeeds, pumparounds, diameterMetres, refluxFreeWater, chemistry, furtherFeeds);
+        }
+
+        private static int scaledStage(int stage, int from, int to) {
+            return stage == from + 1 ? to + 1 : Math.clamp((int) Math.round(to * stage / (double) from), 1, Math.max(1, to));
+        }
     }
 
     /** Whether the drum returns free water with the reflux. */
@@ -131,19 +254,17 @@ public record V3ColumnInput(
     /** The same request with {@code molPerSecond} of free water returned with the reflux. */
     public V3ColumnInput withRefluxFreeWater(double molPerSecond) {
         return Double.doubleToLongBits(molPerSecond) == Double.doubleToLongBits(refluxFreeWaterMolPerSecond) ? this
-                : new V3ColumnInput(schemaVersion, packageId, assayId, componentBasis,
-                        feedComponentMolarFlowsMolPerSecond, feedTemperatureKelvin, stageCount, feedStageNumber,
-                        topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
-                        pumparounds, columnDiameterMetres, molPerSecond, chemistry);
+                : copy().refluxFreeWater(molPerSecond).build();
     }
 
     /** The same request on {@code chemistry}; null for its package's own model. */
     public V3ColumnInput withChemistry(V3Chemistry chemistry) {
-        return Objects.equals(chemistry, this.chemistry) ? this
-                : new V3ColumnInput(schemaVersion, packageId, assayId, componentBasis,
-                        feedComponentMolarFlowsMolPerSecond, feedTemperatureKelvin, stageCount, feedStageNumber,
-                        topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
-                        pumparounds, columnDiameterMetres, refluxFreeWaterMolPerSecond, chemistry);
+        return Objects.equals(chemistry, this.chemistry) ? this : copy().chemistry(chemistry).build();
+    }
+
+    /** The same request with {@code feeds} beside its first process feed. */
+    public V3ColumnInput withFurtherFeeds(List<V3FeedSpec> feeds) {
+        return copy().furtherFeeds(feeds).build();
     }
 
     @Override
@@ -158,11 +279,7 @@ public record V3ColumnInput(
 
     /** The same request in prescribed-drop mode; the seam tests and legacy pins author their inputs through. */
     public V3ColumnInput withColumnDiameter(double diameterMetres) {
-        return diameterMetres == columnDiameterMetres ? this
-                : new V3ColumnInput(schemaVersion, packageId, assayId, componentBasis,
-                        feedComponentMolarFlowsMolPerSecond, feedTemperatureKelvin, stageCount, feedStageNumber,
-                        topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
-                        pumparounds, diameterMetres, refluxFreeWaterMolPerSecond, chemistry);
+        return diameterMetres == columnDiameterMetres ? this : copy().diameter(diameterMetres).build();
     }
 
     @Override
@@ -184,7 +301,8 @@ public record V3ColumnInput(
                 && sideDraws.equals(input.sideDraws)
                 && steamFeeds.equals(input.steamFeeds)
                 && pumparounds.equals(input.pumparounds)
-                && Objects.equals(chemistry, input.chemistry);
+                && Objects.equals(chemistry, input.chemistry)
+                && furtherFeeds.equals(input.furtherFeeds);
     }
 
     @Override
@@ -193,9 +311,10 @@ public record V3ColumnInput(
                 feedStageNumber, topPressurePascal, stagePressureDropPascal, specifications, sideDraws, steamFeeds,
                 pumparounds, columnDiameterMetres);
         result = 31 * result + Arrays.hashCode(feedComponentMolarFlowsMolPerSecond);
-        // Zero and null add nothing, so every input without returned water or chemistry keeps the hash it had.
+        // Zero, null and none add nothing, so every input without returned water, chemistry or further feeds keeps the hash it had.
         if (refluxFreeWaterMolPerSecond != 0.0) result = 31 * result + Double.hashCode(refluxFreeWaterMolPerSecond);
-        return chemistry == null ? result : 31 * result + chemistry.hashCode();
+        if (chemistry != null) result = 31 * result + chemistry.hashCode();
+        return furtherFeeds.isEmpty() ? result : 31 * result + furtherFeeds.hashCode();
     }
 
     @Override
@@ -205,7 +324,8 @@ public record V3ColumnInput(
                 + feedStageNumber + ", sideDraws=" + sideDraws + ", steamFeeds=" + steamFeeds
                 + ", pumparounds=" + pumparounds
                 + (refluxFreeWaterMolPerSecond == 0.0 ? "" : ", refluxFreeWater=" + refluxFreeWaterMolPerSecond)
-                + (chemistry == null ? "" : ", chemistry=" + chemistry) + "]";
+                + (chemistry == null ? "" : ", chemistry=" + chemistry)
+                + (furtherFeeds.isEmpty() ? "" : ", furtherFeeds=" + furtherFeeds) + "]";
     }
 
     private static double[] copyAndValidateFeed(double[] feed, int componentCount) {
@@ -247,6 +367,18 @@ public record V3ColumnInput(
                 throw new IllegalArgumentException("V3 permits only one side draw per tray");
             }
         }
+        return List.copyOf(copy);
+    }
+
+    private static List<V3FeedSpec> canonicalFurtherFeeds(List<V3FeedSpec> feeds, int componentCount) {
+        if (feeds == null || feeds.size() > MAX_FURTHER_FEEDS || feeds.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("V3 further feeds must be a non-null list of at most " + MAX_FURTHER_FEEDS);
+        }
+        if (feeds.stream().anyMatch(feed -> feed.componentMolarFlowsMolPerSecond().size() != componentCount)) {
+            throw new IllegalArgumentException("V3 feed vector does not match the component basis");
+        }
+        List<V3FeedSpec> copy = new ArrayList<>(feeds);
+        copy.sort(Comparator.comparingInt(V3FeedSpec::stageNumber));
         return List.copyOf(copy);
     }
 

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -56,6 +57,32 @@ class V3ColumnInputTest {
                 () -> V3ColumnProblemResolver.resolve(unsupportedSchema, V3CondenserPhaseBranch.TWO_PHASE));
         assertThrows(IllegalArgumentException.class,
                 () -> V3ColumnProblemResolver.resolve(invalidFeedTray, V3CondenserPhaseBranch.TWO_PHASE));
+    }
+
+    /** A list of one feed is the request it was: its digest, its hash and its text; a second feed changes all three. */
+    @Test
+    void furtherFeedsAppendToTheDigestAndStayInsideTheColumn() {
+        V3ColumnInput one = input(4.17);
+        V3ColumnInput none = one.withFurtherFeeds(List.of());
+        var feed = new V3FeedSpec(5, 500.0, one.feedComponentMolarFlowsMolPerSecond());
+        V3ColumnInput two = one.withFurtherFeeds(List.of(feed));
+        assertEquals(one, none);
+        assertEquals(one.hashCode(), none.hashCode());
+        assertEquals(one.toString(), none.toString());
+        assertEquals("01b75de7b9cf025b539686a42860cf132d67033ce0d37803243fd4fd2ffcd74f", digest(one), "the digest before the feeds were a list");
+        assertNotEquals(digest(one), digest(two));
+        assertNotEquals(digest(two), digest(one.withFurtherFeeds(List.of(new V3FeedSpec(5, 501.0, feed.flows())))));
+        assertNotEquals(digest(two), digest(one.withFurtherFeeds(List.of(feed.atStage(4)))));
+        assertNull(one.beyondThePlantForm());
+        assertEquals("second process feed", two.beyondThePlantForm());
+        assertThrows(IllegalArgumentException.class, () -> V3ColumnProblemResolver.validateInput(one.withFurtherFeeds(List.of(feed.atStage(6)))));
+        assertThrows(IllegalArgumentException.class, () -> one.withFurtherFeeds(List.of(new V3FeedSpec(3, 500.0, new double[] {1.0}))));
+        assertThrows(IllegalArgumentException.class, () -> new V3FeedSpec(0, 500.0, new double[] {1.0}));
+        assertThrows(IllegalArgumentException.class, () -> new V3FeedSpec(1, 500.0, new double[] {0.0}));
+    }
+
+    private static String digest(V3ColumnInput input) {
+        return V3InputDigest.of(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), "f", "p", "a").hexadecimalSha256();
     }
 
     @Test

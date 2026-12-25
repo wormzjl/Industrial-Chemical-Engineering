@@ -48,6 +48,13 @@ final class V3HeatFeasibility {
                 Root.LIQUID, workspace);
         double available = totalFeed * (feedFlash.referenceMolarEnthalpyJoulesPerMol() - coldLiquid)
                 + specification(input, V3ColumnSpecification.ReboilerDuty.class).watts();
+        for (V3FeedSpec further : input.furtherFeeds()) {
+            double[] flows = further.flows(), share = flows.clone();
+            for (int component = 0; component < share.length; component++) share[component] /= further.totalMolPerSecond();
+            available += further.totalMolPerSecond() * (thermo.flashTP(further.temperatureKelvin(), stagePascal(input, further.stageNumber()),
+                    flows, workspace).referenceMolarEnthalpyJoulesPerMol()
+                    - thermo.molarEnthalpy(condenserTemperature, input.topPressurePascal(), share, Root.LIQUID, workspace));
+        }
         for (V3SteamFeedSpec steam : input.steamFeeds()) {
             double injectionPressure = input.topPressurePascal()
                     + Math.max(0, Math.min(steam.stageNumber(), input.stageCount()) - 1) * input.stagePressureDropPascal();
@@ -64,19 +71,29 @@ final class V3HeatFeasibility {
     record SumpBoiling(double kelvin, double watts) {}
 
     /**
-     * The heat that brings the feed of a column with chemistry, all of it still liquid, to its bubble point at the sump. The
+     * The heat that brings the feeds of a column with chemistry, all of them liquid, to their bubble point at the sump, less what
+     * they bring themselves: live steam into the sump is such a feed, and with it the heat can be negative. The
      * bottoms never hold more acid gas than the feed, so they boil no colder and no smaller heat boils the sump. A dissolved light
      * gas is left out: it bubbles out of a cold solvent and strips nothing.
      */
     static SumpBoiling sumpBoiling(V3ColumnInput input, V3ColumnProperties thermo) {
-        double[] feed = V3AqueousInitializer.withoutLightGases(input, input.feedComponentMolarFlowsMolPerSecond());
+        double[] feed = V3AqueousInitializer.withoutLightGases(input, input.totalFeedFlowsMolPerSecond());
         double sumpPascal = input.topPressurePascal() + input.stageCount() * input.stagePressureDropPascal();
-        double feedPascal = input.topPressurePascal() + (input.feedStageNumber() - 1) * input.stagePressureDropPascal();
         V3ThermoWorkspace workspace = thermo.newWorkspace();
         double boiling = V3AqueousInitializer.bubblePoint(thermo, sumpPascal, feed, workspace);
-        double held = thermo.flashTP(input.feedTemperatureKelvin(), feedPascal, feed, workspace).referenceMolarEnthalpyJoulesPerMol();
-        return new SumpBoiling(boiling, java.util.Arrays.stream(feed).sum()
-                * (thermo.molarEnthalpy(boiling, sumpPascal, feed, Root.LIQUID, workspace) - held));
+        double boilingMolar = thermo.molarEnthalpy(boiling, sumpPascal, feed, Root.LIQUID, workspace), watts = 0.0;
+        for (V3FeedSpec one : input.feeds()) {
+            double[] flows = V3AqueousInitializer.withoutLightGases(input, one.flows());
+            double total = java.util.Arrays.stream(flows).sum();
+            if (total > 0.0) watts += total * (boilingMolar - thermo.flashTP(one.temperatureKelvin(), stagePascal(input, one.stageNumber()),
+                    flows, workspace).referenceMolarEnthalpyJoulesPerMol());
+        }
+        return new SumpBoiling(boiling, watts);
+    }
+
+    /** The authored pressure at a stage; the sump stands at the last tray's. */
+    private static double stagePascal(V3ColumnInput input, int stage) {
+        return input.topPressurePascal() + Math.max(0, Math.min(stage, input.stageCount()) - 1) * input.stagePressureDropPascal();
     }
 
     /** Human-readable diagnostic of a reboiler that cannot boil the sump. */

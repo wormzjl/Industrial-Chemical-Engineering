@@ -38,6 +38,7 @@ snapshot.
 | [`V3DegreeOfFreedomLedger`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3DegreeOfFreedomLedger.java) | Enumerates unknowns and rows, checks count and structural rank, fixes the order; int tables (an index table in `UnknownId` order, sorted references, Kuhn's matching); `Equation` records built only when `equations()` is read; `equationIds()`; nested `ContractDiagnostic` | 517 |
 | [`V3StageBlockLayout`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3StageBlockLayout.java) | Validates and exposes the ledger's contiguous per-node block layout, with the index of every row and column; one a solve | 234 |
 | [`V3ComponentBasis`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ComponentBasis.java), `V3ActiveComponentBasis` (pp) | The public axis (at most 64 compounds); the exact-zero elimination to active coordinates | 58, 65 |
+| [`V3FeedSpec`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3FeedSpec.java), `V3ProcessFeeds` (pp) | A process feed beside the first: flows, temperature, stage; what the feeds bring to each node in moles and watts, and the problem with all of them as one for the classical seed | 47, 83 |
 | `V3OperatingDomainValidator` (pp) | The pressure profile against the package envelope; may ask for pressure continuation (`PROPERTY_OUT_OF_RANGE`) | 129 |
 | **State and equations** | | |
 | `V3DryMeshState` (pp) | Internal state: component liquid and vapour flows, temperatures, free water; never leaves the solver; `Neighbour` builds a probe's state from the moved entries alone | 187 |
@@ -105,6 +106,13 @@ One rung, inside `V3AttemptLoop.solveSingleProblem` ([column-v3.md](column-v3.md
   hydrocarbon VLE with a log water-dilution correction, tray and sump energy balances (stage heat, steam enthalpy,
   free-water transport), one water-saturation row per solved wet tray. Summation is implicit through normalised
   compositions. Unknown counts depend on support and wet set: use the ledger, not a formula.
+- **Several feeds.** `V3ColumnInput` states its first feed in fields and the others in `furtherFeeds`, each at a tray or the
+  sump, flashed by the column's own model at its stage's pressure. The active axis is the union of the feeds. Rows, support
+  (`V3ColumnProblem.isFed`: a point a feed brings a component to is kept whole and is a root of its paths), ledger, audit
+  (which then closes the whole column's energy too) and digest take each at its stage. The classical seed knows one feed, so it
+  starts from all of them at the first one's stage; the aqueous seed takes each at its own. A copy of a request goes through
+  `V3ColumnInput.copy()`, which keeps every field it is not told to change. Live steam into a column whose liquid is water is
+  such a feed. `beyondThePlantForm` names what the wire, the sizing, the operating point and the editor refuse.
 - **Dry top.** The vapour-only prefix keeps component and energy balances and vapour flow, with liquid exactly zero and
   no VLE rows; the ledger derives a square system from the phase map. General dry middle sections are not an
   active-set feature. The initializer uses total component traffic across a missing-liquid section; `prepareAttempt`,

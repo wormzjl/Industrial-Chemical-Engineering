@@ -170,6 +170,31 @@ class V3AmineRegeneratorTest {
         }
     }
 
+    /**
+     * Live steam in place of the reboiler (package C5): 187 mol/s of saturated steam at 3 bar into the sump, 7.5 MW of latent
+     * heat, and no duty. The solvent leaves stripped as by the reboiler (calculated 0.156 against 0.162), with the steam's water
+     * in it: 16 % more water.
+     */
+    @Test
+    void liveSteamStripsAsTheReboilerDoesAndDilutesTheSolvent() {
+        double steam = 187;
+        var reboiled = solve(reference());
+        var input = V3AmineTestInputs.withDuty(reference(), 0.0).withFurtherFeeds(List.of(new V3FeedSpec(17, 406.7, new double[] {steam, 0, 0, 0, 0})));
+        var solved = solve(input);
+        assertCloses(solved);
+        assertTrue(solved.path().endsWith("/feeds-2"), solved.path());
+        assertEquals(0.156, solved.loading(CARBON_DIOXIDE), 0.005);
+        assertEquals(reboiled.loading(CARBON_DIOXIDE), solved.loading(CARBON_DIOXIDE), 0.02);
+        double before = flows(reboiled.stream("bottoms_liquid"))[WATER], after = flows(solved.stream("bottoms_liquid"))[WATER];
+        double lost = flows(solved.stream("overhead_vapor"))[WATER] - flows(reboiled.stream("overhead_vapor"))[WATER];
+        assertEquals(steam - lost, after - before, 1e-6 * steam);
+        assertEquals(0.16, (after - before) / before, 0.01);
+        // Without the steam the same request is refused only where its feed is colder: here the feed already boils at the sump.
+        var cold = V3AmineTestInputs.withDuty(V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 323.15, 16, 3, 2e5, 1e6), 0.0);
+        assertEquals(V3SolverFailureCode.INFEASIBLE_SPECIFICATION, assertInstanceOf(V3ColumnOutcome.Failure.class, V3TestInputs.calculate(cold)).code());
+        assertCloses(solve(cold.withFurtherFeeds(List.of(new V3FeedSpec(17, 406.7, new double[] {450, 0, 0, 0, 0})))));
+    }
+
     private static V3ColumnOutcome.Success warm(V3ColumnInput input, V3NeuralSeed seed) {
         return assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED,
                 V3SolveStrategy.AGGRESSIVE, seed, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
@@ -273,7 +298,7 @@ class V3AmineRegeneratorTest {
         assertTrue(result.datasetRevision().contains("weiland-1993"), result::datasetRevision);
         var overhead = solved.stream("overhead_vapor");
         var bottoms = solved.stream("bottoms_liquid");
-        double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+        double[] feed = input.totalFeedFlowsMolPerSecond();
         double[] top = flows(overhead), bottom = flows(bottoms);
         for (int c = 0; c < feed.length; c++) assertEquals(feed[c], top[c] + bottom[c], 1e-6 * feed[AMINE], "component " + c);
         var ledger = result.dutyLedger().orElseThrow();
@@ -282,7 +307,7 @@ class V3AmineRegeneratorTest {
         double out = overhead.molarFlowMolPerSecond() * model.molarEnthalpy(overhead.temperatureKelvin(), overhead.pressurePascal(), top, Root.VAPOR, workspace)
                 + bottoms.molarFlowMolPerSecond() * model.molarEnthalpy(bottoms.temperatureKelvin(), bottoms.pressurePascal(), bottom, Root.LIQUID, workspace);
         double duty = V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class);
-        assertEquals(out, ledger.feedEnthalpyWatts() + duty + ledger.condenserWatts(), 1e-5 * duty, "the column's energy");
+        assertEquals(out, ledger.feedEnthalpyWatts() + duty + ledger.condenserWatts(), 1e-6 * Math.abs(ledger.feedEnthalpyWatts()), "the column's energy");
         assertEquals(V3AqueousInitializer.bubblePoint(model, bottoms.pressurePascal(), bottom, workspace), bottoms.temperatureKelvin(), 0.5, "the sump boils");
         // The top tray's vapour in, the drum's vapour and its liquid out.
         double[] rising = solved.profile().vapor()[1], vapour = solved.profile().vapor()[0], liquid = solved.profile().liquid()[0];
@@ -290,7 +315,7 @@ class V3AmineRegeneratorTest {
         double lost = total(vapour) * model.molarEnthalpy(cold, drum, vapour, Root.VAPOR, workspace)
                 + total(liquid) * model.molarEnthalpy(cold, drum, liquid, Root.LIQUID, workspace)
                 - total(rising) * model.molarEnthalpy(solved.profile().temperatures()[1], drum, rising, Root.VAPOR, workspace);
-        assertEquals(lost, ledger.condenserWatts(), 1e-6 * duty, "the condenser's duty");
+        assertEquals(lost, ledger.condenserWatts(), 1e-6 * Math.abs(ledger.feedEnthalpyWatts()), "the condenser's duty");
         assertTrue(lost < 0);
     }
 

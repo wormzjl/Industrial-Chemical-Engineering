@@ -386,6 +386,7 @@ public final class V3ColumnCalculator {
     private static String requestSuffix(V3ColumnInput input, PreparedAttempt selected) {
         return (selected.problem().topology().condenserPhaseBranch() == V3CondenserPhaseBranch.LIQUID_ONLY ? "/liquid-only-condenser" : "")
                 + (V3IdleCondenser.of(selected.problem()) ? "/idle-condenser" : "")
+                + (input.furtherFeeds().isEmpty() ? "" : "/feeds-" + (1 + input.furtherFeeds().size()))
                 + (input.sideDraws().isEmpty() ? "" : "/draws-" + input.sideDraws().size())
                 + (input.steamFeeds().isEmpty() ? "" : "/steam-" + input.steamFeeds().size())
                 + (input.pumparounds().isEmpty() ? "" : "/heat-" + input.pumparounds().size());
@@ -689,12 +690,21 @@ public final class V3ColumnCalculator {
         for (int i = 0; i < a.length; i++) if (relativeDrift(a[i], b[i]) > limit) {
             return false;
         }
+        for (int f = 0; f < target.furtherFeeds().size(); f++) {
+            V3FeedSpec x = target.furtherFeeds().get(f), y = source.furtherFeeds().get(f);
+            if (relativeDrift(x.temperatureKelvin(), y.temperatureKelvin()) > limit) return false;
+            for (int i = 0; i < a.length; i++) {
+                if (relativeDrift(x.componentMolarFlowsMolPerSecond().get(i), y.componentMolarFlowsMolPerSecond().get(i)) > limit) return false;
+            }
+        }
         return relativeDrift(reboilerDuty(target), reboilerDuty(source)) <= limit;
     }
 
     private static boolean sameFeatureShape(V3ColumnInput a, V3ColumnInput b) {
         if (a.sideDraws().size() != b.sideDraws().size() || a.steamFeeds().size() != b.steamFeeds().size()
-                || a.pumparounds().size() != b.pumparounds().size()) return false;
+                || a.pumparounds().size() != b.pumparounds().size() || a.furtherFeeds().size() != b.furtherFeeds().size()) return false;
+        for (int i = 0; i < a.furtherFeeds().size(); i++)
+            if (a.furtherFeeds().get(i).stageNumber() != b.furtherFeeds().get(i).stageNumber()) return false;
         for (int i = 0; i < a.sideDraws().size(); i++)
             if (a.sideDraws().get(i).trayNumber() != b.sideDraws().get(i).trayNumber()) return false;
         for (int i = 0; i < a.steamFeeds().size(); i++)

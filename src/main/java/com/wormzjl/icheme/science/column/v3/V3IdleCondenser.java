@@ -22,7 +22,7 @@ final class V3IdleCondenser {
 
     /** {@code input} with no reflux. */
     static V3ColumnInput request(V3ColumnInput input) {
-        return with(input, new V3ColumnSpecification.OrganicRefluxRatio(0.0));
+        return input.copy().specification(new V3ColumnSpecification.OrganicRefluxRatio(0.0)).build();
     }
 
     /** Whether a problem is a column with chemistry whose condenser condenses nothing. */
@@ -43,7 +43,7 @@ final class V3IdleCondenser {
         V3DryMeshState state = pass.attempt().state();
         double top = state.temperatureKelvin(1), set = setKelvin(solved);
         V3ColumnProblem resolved = V3ColumnProblemResolver.resolve(
-                with(solved.input(), new V3ColumnSpecification.CondenserOutletTemperature(top)),
+                solved.input().copy().specification(new V3ColumnSpecification.CondenserOutletTemperature(top)).build(),
                 V3CondenserPhaseBranch.VAPOR_ONLY, solved.nodePressuresPascal());
         V3ColumnProblem problem = V3ColumnProblemResolver.withTruncation(resolved, solved.truncationSupport(), solved.wetTraySet());
         V3DryMeshState closed = atCondenser(state, problem.topology(), top);
@@ -76,7 +76,7 @@ final class V3IdleCondenser {
         V3AqueousInitializer.condense(thermo, temperatures[0], request.topPressurePascal(), overhead, liquid[0], vapor[0], thermo.newWorkspace());
         double returned = V3Reflux.of(request).returnedFraction();
         int amine = request.componentBasis().componentIds().indexOf(request.chemistry().amineId());
-        for (int n = 1; n < request.feedStageNumber(); n++) {
+        for (int n = 1; n < request.topFeedStageNumber(); n++) {
             for (int c = 0; c < overhead.length; c++) liquid[n][c] = returned * liquid[0][c];
             liquid[n][amine] = vapor[n][amine];
         }
@@ -99,15 +99,5 @@ final class V3IdleCondenser {
             }
         }
         return new V3DryMeshState(topology, components, liquid, vapor, temperatures);
-    }
-
-    /** {@code input} with {@code by} in place of its specification of that quantity; total reflux and a ratio are one quantity. */
-    private static V3ColumnInput with(V3ColumnInput input, V3ColumnSpecification by) {
-        List<V3ColumnSpecification> specifications = new ArrayList<>(input.specifications());
-        specifications.replaceAll(held -> held.controlledQuantity() == by.controlledQuantity() ? by : held);
-        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(),
-                input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(), input.feedStageNumber(),
-                input.topPressurePascal(), input.stagePressureDropPascal(), specifications, input.sideDraws(), input.steamFeeds(),
-                input.pumparounds(), input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond(), input.chemistry());
     }
 }

@@ -73,7 +73,7 @@ final class V3Admission {
         Objects.requireNonNull(input, "input");
         V3LiquidSupplyScreen.requireRatio(liquidSupplyScreenRatio);
         double totalDraw = input.sideDraws().stream().mapToDouble(V3SideDrawSpec::molarFlowMolPerSecond).sum();
-        double totalFeed = java.util.Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum();
+        double totalFeed = java.util.Arrays.stream(input.totalFeedFlowsMolPerSecond()).sum();
         if (totalDraw >= totalFeed) {
             return new RequestAdmission(RequestAdmission.TOTAL_DRAW_AT_LEAST_TOTAL_FEED,
                     terminalFailure(V3SolverFailureCode.INFEASIBLE_SPECIFICATION,

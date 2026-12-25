@@ -24,7 +24,7 @@ public final class V3ColumnProblemResolver {
      */
     public static boolean waterOnAxis(V3ColumnInput input) {
         int water = input.componentBasis().componentIds().indexOf(WATER);
-        return water >= 0 && input.feedComponentMolarFlowsMolPerSecond()[water] > 0.0;
+        return water >= 0 && input.totalFeedFlowsMolPerSecond()[water] > 0.0;
     }
 
     /**
@@ -61,7 +61,7 @@ public final class V3ColumnProblemResolver {
             case LIQUID_ONLY -> V3ColumnTopology.liquidOnly(input.stageCount(), input.feedStageNumber());
         };
         if (!V3Reflux.of(input).returnsLiquid()) {
-            int firstLiquid = input.feedStageNumber();
+            int firstLiquid = input.topFeedStageNumber();
             for (V3PumparoundSpec cooler : input.pumparounds()) if (cooler.dutyWatts() < 0.0) firstLiquid = Math.min(firstLiquid, cooler.returnTray());
             topology = topology.withFirstLiquidTray(firstLiquid);
         }
@@ -145,6 +145,9 @@ public final class V3ColumnProblemResolver {
         if (input.feedStageNumber() < 1 || input.feedStageNumber() > input.stageCount() + 1) {
             throw new IllegalArgumentException("V3 feed must enter below tray 1 and no lower than the last tray");
         }
+        for (V3FeedSpec feed : input.furtherFeeds()) {
+            if (feed.stageNumber() > input.stageCount() + 1) throw new IllegalArgumentException("V3 process feed stage is outside the column");
+        }
         if (nodePressuresPascal != null) requireProfileShape(nodePressuresPascal, input);
         double totalDraw = 0.0;
         for (V3SideDrawSpec draw : input.sideDraws()) {
@@ -153,7 +156,7 @@ public final class V3ColumnProblemResolver {
             }
             totalDraw += draw.molarFlowMolPerSecond();
         }
-        double totalFeed = java.util.Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum();
+        double totalFeed = java.util.Arrays.stream(input.totalFeedFlowsMolPerSecond()).sum();
         if (totalDraw >= totalFeed) {
             throw new IllegalArgumentException("V3 total side draw rate must be less than the feed rate");
         }

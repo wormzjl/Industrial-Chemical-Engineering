@@ -100,6 +100,11 @@ public record V3InputDigest(String hexadecimalSha256) {
             put(digest, "chemistry-amine", input.chemistry().amineId());
             put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().strongAnionPerAmine()));
         }
+        for (V3FeedSpec feed : input.furtherFeeds()) {
+            put(digest, "further-feed-stage", feed.stageNumber());
+            put(digest, "further-feed-temperature-bits", canonicalBits(feed.temperatureKelvin()));
+            for (double flow : feed.componentMolarFlowsMolPerSecond()) put(digest, "further-feed-flow-bits", canonicalBits(flow));
+        }
         put(digest, "top-pressure-bits", canonicalBits(input.topPressurePascal()));
         put(digest, "stage-drop-bits", canonicalBits(input.stagePressureDropPascal()));
         // Placement and the positive guard are intentional: a prescribed-drop request keeps its historical byte
