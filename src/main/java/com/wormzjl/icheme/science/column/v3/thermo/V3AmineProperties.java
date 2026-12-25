@@ -26,6 +26,10 @@ import java.util.Objects;
  * apparent mole, so the column's equations are those of any other model. The heat of absorption is the difference between the
  * bound compounds' enthalpy and their parts'; none is added.</p>
  *
+ * <p>A liquid whose speciation the law does not settle is a {@link V3ThermoException}, a rejected trial of the caller, never a
+ * value. Above the law's interaction cap (9.0, 6.35 and 8.40 mol of MEA, DEA and MDEA per kg of water) its fugacities are
+ * continuous and their slope in the amine is not: a difference taken across the cap mixes the two slopes.</p>
+ *
  * <p>No derivatives: the block Jacobian probes the model. The model holds no mutable state; the scratch is in the workspace.</p>
  */
 public final class V3AmineProperties implements V3ColumnProperties {
@@ -145,7 +149,6 @@ public final class V3AmineProperties implements V3ColumnProperties {
         double total = Arrays.stream(publicLiquidFlows).sum();
         split(temperatureKelvin, publicLiquidFlows, total, scratch);
         if (scratch.waterKilograms > publicLiquidFlows[water] * WATER_KG_PER_MOL) return "holds too little water for the amine's chemistry";
-        if (!scratch.state.converged) return "holds a liquid the amine's chemistry did not settle for";
         return scratch.state.outsideRange ? "holds a liquid outside the data of the amine's chemistry" : null;
     }
 
@@ -168,6 +171,9 @@ public final class V3AmineProperties implements V3ColumnProperties {
         double strongAnion = strongAnionPerAmine * amineTotal;
         AmineLaw.State state = scratch.state;
         AmineLaw.solve(law, temperature, amineTotal, carbon, sulfur, strongAnion, state);
+        if (!state.converged) {
+            throw new V3ThermoException(V3ThermoException.Code.DOMAIN, Root.LIQUID, "V3 amine chemistry does not settle for this liquid");
+        }
 
         double paired = state.molality(Species.PROTONATED_AMINE) + state.molality(Species.CARBAMATE);
         double hydrogen = state.molality(Species.HYDROGEN_ION), s = paired / (paired + hydrogen), rest = hydrogen / (paired + hydrogen);

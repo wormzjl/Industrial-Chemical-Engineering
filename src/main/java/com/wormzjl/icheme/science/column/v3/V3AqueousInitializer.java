@@ -146,12 +146,18 @@ final class V3AqueousInitializer {
         return k;
     }
 
-    /** The temperature at which {@code liquid} gives its first bubble, by bisection. */
+    /** The temperature at which {@code liquid} gives its first bubble, by bisection; where its chemistry does not settle it is too hot. */
     static double bubblePoint(V3ColumnProperties thermo, double pascal, double[] liquid, V3ThermoWorkspace workspace) {
         double total = Arrays.stream(liquid).sum(), low = COLDEST_KELVIN, high = HOTTEST_KELVIN;
         while (high - low > 1.0e-3) {
             double middle = 0.5 * (low + high);
-            double[] k = equilibrium(thermo, middle, pascal, liquid, workspace);
+            double[] k;
+            try {
+                k = equilibrium(thermo, middle, pascal, liquid, workspace);
+            } catch (V3ThermoException unsettled) {
+                high = middle;
+                continue;
+            }
             double sum = 0.0;
             for (int c = 0; c < k.length; c++) sum += k[c] * liquid[c] / total;
             if (!Double.isFinite(sum)) throw new V3ThermoException(V3ThermoException.Code.DOMAIN, null, "V3 seed bubble point is not finite");

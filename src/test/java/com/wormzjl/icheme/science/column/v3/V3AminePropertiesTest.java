@@ -16,6 +16,7 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoDerivatives;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.AmineTestCatalog;
@@ -225,6 +226,36 @@ class V3AminePropertiesTest {
             assertEquals("holds a liquid outside the data of the amine's chemistry",
                     model.liquidNotice(353.15, new double[] {1, 1, 0.1, 0, 0}, workspace));
         }
+    }
+
+    /**
+     * Where the law's passes do not converge (a few states of MDEA with tens of moles of gas per kg of water) the model gives a
+     * typed refusal, and a value everywhere else.
+     */
+    @Test
+    void aLiquidTheLawDoesNotSettleIsRefused() {
+        V3AmineTestInputs.in(() -> {
+            var model = model(new Solvent("Methyldiethanolamine", 0.45, 119.163));
+            var workspace = model.newWorkspace();
+            var state = new AmineLaw.State();
+            int refused = 0;
+            for (int molality = 20; molality <= 100; molality++) {
+                double[] liquid = {1 / WATER_KG_PER_MOL, molality, 97, 0, 0};
+                AmineLaw.solve(AmineLaw.MDEA, 423, molality, 97, 1e-14 * molality, state);
+                try {
+                    assertTrue(Double.isFinite(model.fugacity(423, PASCAL, liquid, Root.LIQUID, workspace).logFugacityCoefficient(CARBON_DIOXIDE)));
+                    assertTrue(state.converged, "molality " + molality);
+                } catch (V3ThermoException unsettled) {
+                    refused++;
+                    assertEquals(V3ThermoException.Code.DOMAIN, unsettled.code());
+                    assertFalse(state.converged, "molality " + molality);
+                    assertThrows(V3ThermoException.class, () -> model.molarEnthalpy(423, PASCAL, liquid, Root.LIQUID, workspace));
+                    assertThrows(V3ThermoException.class, () -> model.liquidDensityKgPerCubicMetre(423, liquid, workspace));
+                }
+            }
+            assertTrue(refused > 0, "no state left that the law does not settle");
+            return null;
+        });
     }
 
     /** One liquid evaluation is one law solve; a probe moves one unknown up and down and reads both phases of its stage. */
