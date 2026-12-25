@@ -28,7 +28,7 @@ import java.util.Objects;
  */
 public final class V3AmineProperties extends V3AqueousProperties {
     /** Identifies the split of {@link BoundGas} and the law's reading beside the law's own parameters. */
-    static final String REVISION = "amine-apparent-r1";
+    static final String REVISION = "amine-apparent-r2";
     /** The largest node pressure of a column, Pa: 70 bar and the drop of its trays. */
     private static final double MAXIMUM_PASCAL = 7.5e6;
     /** The acid gas per amine in the liquid a mostly gaseous feed is started from. */

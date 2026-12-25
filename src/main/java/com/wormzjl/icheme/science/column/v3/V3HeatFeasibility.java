@@ -78,7 +78,7 @@ final class V3HeatFeasibility {
      */
     static SumpBoiling sumpBoiling(V3ColumnInput input, V3ColumnProperties thermo) {
         double[] feed = V3AqueousInitializer.withoutLightGases(input, input.totalFeedFlowsMolPerSecond());
-        double sumpPascal = input.topPressurePascal() + input.stageCount() * input.stagePressureDropPascal();
+        double sumpPascal = stagePascal(input, input.stageCount() + 1);
         V3ThermoWorkspace workspace = thermo.newWorkspace();
         double boiling = V3AqueousInitializer.bubblePoint(thermo, sumpPascal, feed, workspace);
         double boilingMolar = thermo.molarEnthalpy(boiling, sumpPascal, feed, Root.LIQUID, workspace), watts = 0.0;
@@ -91,7 +91,7 @@ final class V3HeatFeasibility {
         return new SumpBoiling(boiling, watts);
     }
 
-    /** The authored pressure at a stage; the sump stands at the last tray's. */
+    /** The authored pressure at a stage, the mesh's own ({@link V3ColumnProblemResolver}): the sump stands at the last tray's. */
     private static double stagePascal(V3ColumnInput input, int stage) {
         return input.topPressurePascal() + Math.max(0, Math.min(stage, input.stageCount()) - 1) * input.stagePressureDropPascal();
     }

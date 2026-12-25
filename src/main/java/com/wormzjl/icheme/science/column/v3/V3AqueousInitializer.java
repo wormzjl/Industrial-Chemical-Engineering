@@ -143,6 +143,7 @@ final class V3AqueousInitializer {
             double[] held = overhead.clone();
             if (amine >= 0) held[amine] = Math.min(rising[amine], LARGEST_TRAY_RATIO * feed[amine]);
             liquid[n] = washed(thermo, temperatures[n], problem.nodePressurePascal(n), held, water, amine, workspace);
+            for (int c = 0; c < components; c++) liquid[n][c] += added[n][c];
             double[] k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), liquid[n], workspace);
             double liquidTotal = Arrays.stream(liquid[n]).sum(), overheadTotal = Arrays.stream(overhead).sum();
             vapor[n] = overhead.clone();

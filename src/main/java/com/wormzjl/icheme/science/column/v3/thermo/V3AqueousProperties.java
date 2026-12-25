@@ -266,7 +266,11 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
             // Far inside the band the other phase's own composition is nearer than its fugacities.
             if (drop.found) starts.add(drop.composed(-1.0));
             if (bubble.found) starts.add(bubble.composed(1.0));
-            starts.add(ofASplit());
+            try {
+                starts.add(ofASplit());
+            } catch (V3ThermoException noStart) {
+                refused = noStart;
+            }
             for (double least : new double[] {aqueous, 0.0}) {
                 leastSolvent = least;
                 for (double[] start : starts) if (split(start.clone())) return result();
