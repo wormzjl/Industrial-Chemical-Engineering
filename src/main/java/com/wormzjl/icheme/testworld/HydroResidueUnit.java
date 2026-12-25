@@ -195,7 +195,7 @@ public final class HydroResidueUnit {
         out.put(FUEL_OIL, new HydroUnit.Product(27.5616, 587.67, 160000.0, 2.63608e-4));
         out.put(OFF_GAS, new HydroUnit.Product(0.138106, 317.803, 140000.0, 1.03243e-10));
         out.put(OVERHEAD_WATER, new HydroUnit.Product(1.03973, 317.803, 140000.0, 4.45521e-20));
-        out.put(DISTILLATE, new HydroUnit.Product(4.09868, 318.057, 500000.0, 2.38862e-5));
+        out.put(DISTILLATE, new HydroUnit.Product(4.09868, 318.057, 500000.0, 2.29364e-05));
         return out;
     }
 
