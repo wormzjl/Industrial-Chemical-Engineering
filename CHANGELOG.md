@@ -13,7 +13,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - One line per batch of work, with its main commits and the name of its batch folder in the local `documentation/` index (`documentation/INDEX.md`).
 - `0.1.0` is the state of `main` before this changelog existed. Its section was backfilled from `git log --first-parent main --date=short` since 2026-08-01. No git tags exist for these versions; they are identified by commit id (`0.1.0` = `3c27271`).
 
-## [Unreleased]
+## [0.44.12] - 2026-12-25
 
 ### Changed
 
