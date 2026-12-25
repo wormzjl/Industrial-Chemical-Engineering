@@ -162,9 +162,10 @@ steady, and 6 K hotter its second bed rises 61 K. In the world U-400's hottest b
 
 | Unit | Run | Hottest bed | Outcome |
 |---|---|---|---|
-| U-400 | fresh, hydrogen and feed outages | 466 °C, starting | pass; recycle gas 97 % hydrogen, 0.5 to 0.6 % methane to propane; 1.3 % while starting |
-| U-400 | 500 h | 422 °C, starting | pass; vanadium removed 74 % and rising |
-@CRACKER@
+| U-400 | fresh, hydrogen and feed outages | 466 °C, starting (431 before) | pass; recycle gas 97 % hydrogen, 0.5 to 0.6 % methane to propane; 1.3 % while starting |
+| U-400 | 500 h | 422 °C, starting (414 before) | pass; vanadium removed 74 % and rising |
+| U-500 | fresh, two make-up outages and one of the oil pump | 471 °C, R-502 with its oil pump off (468 before) | pass |
+| U-500 | 7,000 h | 461 °C, R-501 starting (444 before) | pass; conversion 0.35 |
 
 - Every class that `affected.mjs select` picks runs in the final lane, the translations' tests among them.
 

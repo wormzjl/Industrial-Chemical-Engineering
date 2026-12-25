@@ -1,6 +1,6 @@
 # Catalyst life: the coke law revised
 
-Status: In progress since 2026-12-25, branch `claude/acid-removal` (over the readings branch), not merged.
+Merged 2026-12-26 (0.44.14), from branch `claude/acid-removal`.
 
 The owner: "Catalyst is deactivating too fast, current fouling & corrosion is calibrated for 500h operation. Adjust catalyst lifetime accordingly based on actual proportions (and make sure
 it's configurable)", "presence of hydrogen should suppress coking, that's the whole point of "hydro"cracking", "seems we are running into a kinetic model issue, you need to dig deeper and
@@ -21,3 +21,4 @@ moved references: [CATALYST_LIFE_REVIEW.md](CATALYST_LIFE_REVIEW.md).
 
 - 2026-12-25: designed, fitted in `tools/catalyst-law/law.mjs`, checked on the project's literature, built.
 - 2026-12-25: the test world's units settled again. Aged cases at a year (U-300), 500 h (U-400) and 7,000 h (U-500); no size or bore moves.
+- 2026-12-26: merged into main as 0.44.14.

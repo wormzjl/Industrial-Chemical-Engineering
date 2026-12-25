@@ -1,6 +1,6 @@
 # Acid removal on the catalyst bed
 
-Status: In progress since 2026-12-25, branch `claude/acid-removal` (from the readings branch, `71b185650`), not merged.
+Merged 2026-12-26 (0.44.14), from branch `claude/acid-removal`.
 
 The owner: "Acid number didn't change after hydroprocessing?", "Add it but think well first", "The most important thing is how it should interact with the
 catalyst system".
@@ -38,15 +38,13 @@ Calibration 5 of `tools/catalyst-law/law.mjs`: constant on US 6,063,266 (Table 2
 
 ## Tests
 
-All picks of `select --since 71b185650` pass, with the three left-out unit tests and 12 GameTests, but `LanguageFilesTest` and `SimulatorColumnsTest` (Chinese), which wait for the
-translation commit ([ACID_REMOVAL_REVIEW.md](ACID_REMOVAL_REVIEW.md), section 6).
+All picks of `select --since 71b185650` pass, with the three left-out unit tests and 12 GameTests ([ACID_REMOVAL_REVIEW.md](ACID_REMOVAL_REVIEW.md), section 6).
 
 ## Open
 
-- The final lane before a merge: the other GameTests and the campaign's watch seeds are due.
-- The translation commit: the two texts here, and those of the readings branch under it.
-- For the owner: a cool acid feed on the Catalyst Shop's Test page, where the design's effect on acids would show.
+- Nothing. The owner set aside a cool acid feed on the Catalyst Shop's Test page ("Not now").
 
 ## History
 
-- 2026-12-25: designed, law check, built, reviewed (`1986b44ad` to the branch's head).
+- 2026-12-25: designed, law check, built, reviewed (`1986b44ad` to `acad8ddc3`).
+- 2026-12-26: translated; merged into main as 0.44.14 with the readings, catalyst life and light gas batches.

@@ -1,6 +1,6 @@
 # Reactor readings tidied
 
-Status: In progress since 2026-12-25, branch `claude/eager-matsumoto-a20f60`, not merged.
+Merged 2026-12-26 (0.44.14), from branches `claude/eager-matsumoto-a20f60` and `claude/acid-removal`.
 
 The owner sent a crop of a trickle-bed reactor's Overview door: "tidy up the GUI". Two faults showed in it.
 
@@ -66,7 +66,6 @@ of five carbons up, as an analysis of a stabilised liquid does, or the gas over 
 
 ## Open
 
-- The translation commit: `LanguageFilesTest`, `UnitTextTest` and `SimulatorColumnsTest`'s Chinese doors (two new lines) wait for it. `git diff c4ed27224 -- en_us.json` lists the keys.
 - Six or more whole digits (176760 kg/h) are still text, not 7-segment digits: the window holds five. Seven or more are cut
   (6000000 Pa reads "600000"), as before this change.
 - `SimulatorRender` without `-Donly` stops at its second sheet: it asks for streams the crude unit example no longer has
@@ -84,3 +83,4 @@ of five carbons up, as an analysis of a stabilised liquid does, or the gas over 
   and the campaign as due (`AssemblyNetwork`, `FluidView`): not run.
 - 2026-12-25: the H/C ratio. `select`'s classes: 3445 tests, the same one failure; the equipment gates passed on a second run, the
   first stopped when the machine ran out of memory.
+- 2026-12-26: translated; merged into main as 0.44.14.
