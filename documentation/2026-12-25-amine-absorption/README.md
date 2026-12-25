@@ -30,6 +30,7 @@ and corrosion, the units in the reaction test world.
 | [LOSS_CORROSION_SOURCES.md](LOSS_CORROSION_SOURCES.md) | Amine degradation, heat stable salts, losses and corrosion rates as read from 27 sources, with proposed laws |
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
+| [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, a proposed fix (not built) |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -81,6 +82,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   cubic's enthalpy of water, the network adds its steam-table correction (69 to 82 J/mol, 40 to 120 °C): for C6.
   `V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyState…` (left out of the lane) fails, and with the same state
   and check on `91670ae4a`, before C1.
+- 2026-12-25: K1, the review fixes of C1 and C3, C2 and C4 merged into the batch branch (`0b91b6eec`). The dry end is
+  to be fixed by form A of `DRY_END_REVIEW.md` (a lost reseeded slot starts once more by descent; no answered state moves).
+  The sour water law takes `Speciation`'s activity form. One wide test run for the catalog and the flash is the kernel
+  thread's, on the merged tree.
+- 2026-12-25: C2 and C4 reviewed by reading (`AMINE_COLUMN_MODEL_REVIEW.md`): no PR78 result can move; the model is right; the seed never
+  flashes the feed and takes a light gas into its bubble points; the tests stood on the overlay records. Fixes with the column thread.
 - 2026-12-25: C2 and C4 on the shipped records (K1), `AmineTestCatalog` gone. MEA at 6, 7.5 and 9 MW: lean loadings 0.232,
   0.162 and 0.102 (0.239, 0.173 and 0.105 before the enthalpy offsets). Feeds that flash on their tray solve: the feed's
   flash was the model's own everywhere, the seed ignored its vapour, and tall columns stalled on a short front, which the
@@ -90,10 +97,5 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 
 ## Open items
 
-- The dry end: form A or B of `DRY_END_REVIEW.md`.
-- The six bound compounds are offered in the pickers: no mark exists that hides a compound.
-- Ammonia with an amine has no pair data (k_ij 0); the viscosity of amine solutions is 36 to 93 % low.
-
-- The plan (`AMINE_ABSORPTION_PLAN.md`) and its checks: the law against measured loadings, the bound-gas compounds in
-  the kernel, the column's changes.
+- The plan's section 7 holds the open items.
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.
