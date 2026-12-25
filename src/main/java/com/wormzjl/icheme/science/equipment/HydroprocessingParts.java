@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.equipment;
 
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Nozzle;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Ring;
@@ -9,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.wormzjl.icheme.science.equipment.Access.around;
+import static com.wormzjl.icheme.science.equipment.Mesh.cross;
 import static com.wormzjl.icheme.science.equipment.ProcessUnit.outward;
 import static com.wormzjl.icheme.science.equipment.ProcessUnit.tangential;
 
@@ -30,7 +33,7 @@ final class HydroprocessingParts {
     static final double TOP_DECK = 1.2, GIRDER_WIDTH = .15;
     /** The bottom ports' row: the cell centre 1.5 m over grade, clear of the base ring (survey: 0.8 to 1.2 m, 1.5 m). */
     static final double PORT_ROW = 1.5;
-    private static final double[] UP = {0, 1, 0};
+    private static final double[] UP = {0, 1, 0}, FRONT = {0, 0, -1};
 
     private HydroprocessingParts() {
     }
@@ -54,7 +57,7 @@ final class HydroprocessingParts {
         double[] axis = {a, 0, a};
         var up = Frame.of(axis, 1, 1);
         u.mesh.prism(up, wall, yB, yT, n, Material.CLADDING);
-        u.mesh.head(up, wall, yT, wall, n, Material.HEAD);
+        u.mesh.head(up, wall, yT, wall, n, Material.CLADDING);
         u.mesh.annulus(up, skirt, wall, yB, n, -1, Material.CLADDING);
         u.solids.add(Solid.rod(axis, 1, yB, yT, wall, wall));
         u.volumes.add(Solid.rod(axis, 1, yB, yT, .94 * wall, .94 * wall));
@@ -174,10 +177,11 @@ final class HydroprocessingParts {
      * ends above and below ({@link ProcessUnit#studs}: the signature, kept at every size); a hub down to the line; a spool
      * and a long-radius elbow (1.5 p) turning to the front (frame -z). The run's centre line lies on the lowest cell centre
      * where a line at a pipe's largest passes over the rails of the top deck walked at {@code deck} (owner decision
-     * 2026-10-21: a 1 m pipe has a 1 m root, other components give way). Returns {the run's height, the elbow's end along z}.
+     * 2026-10-21: a 1 m pipe has a 1 m root, other components give way). The hub, the spool and the elbow take the finish of
+     * the line that {@code port} joins. Returns {the run's height, the elbow's end along z}.
      */
-    static double[] topNozzle(ProcessUnit u, double x, double z, double apex, double p, double deck) {
-        var pipework = u.mesh.pipework();
+    static double[] topNozzle(ProcessUnit u, double x, double z, double apex, double p, double deck, Role port) {
+        Mesh pipework = u.mesh.pipework(), line = u.mesh.pipework(port);
         double rn = .65 * p, rf = 1.075 * p, tf = Math.max(.04, .45 * p), gap = .01 + .01 * p, hub = .5 * p, bend = 1.5 * p;
         double y0 = apex + .25 + .3 * p, y1 = y0 + tf + gap, y2 = y1 + tf + hub, over = deck + Access.OVER_RAIL + .05 + PipeSizes.MAX_OUTSIDE / 2;
         double run = Math.ceil(Math.max(y2 + .05 + bend, over) - .5) + .5, e0 = run - bend;
@@ -188,13 +192,55 @@ final class HydroprocessingParts {
         pipework.prism(up, .85 * rf, y0 + tf, y1, nf, Material.BOLT);
         pipework.cylinder(up, rf, y1, y1 + tf, nf, Material.FLANGE);
         u.studs(x, z, (rn + rf) / 2, y0, y1 + tf, p);
-        pipework.frustum(up, rn, p / 2, y1 + tf, y2, np, Material.PIPE);
-        if (e0 > y2 + .01) pipework.prism(up, p / 2, y2, e0, np, Material.PIPE);
-        u.elbow(new double[]{x, e0, z}, UP, new double[]{0, 0, -1}, bend, p / 2, np, 6, Material.PIPE);
+        line.frustum(up, rn, p / 2, y1 + tf, y2, np, Material.PIPE);
+        if (e0 > y2 + .01) line.prism(up, p / 2, y2, e0, np, Material.PIPE);
+        ProcessUnit.elbow(line, new double[]{x, e0, z}, UP, FRONT, bend, p / 2, np, 6, Material.PIPE);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, apex - .1, y1 + tf, rf, 0));
-        u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y1 + tf, e0, p / 2, 0));
-        u.solids.add(Solid.box(new double[]{x - p / 2, e0, z - bend}, new double[]{x + p / 2, run + p / 2, z + p / 2}));
+        u.pipeSolid(p / 2, new double[]{x, y1 + tf, z}, new double[]{x, e0, z});
+        u.solids.add(Solid.sweptElbow(new Frame(new double[]{x, e0, z - bend}, cross(UP, FRONT), new double[]{0, 0, 1}), bend,
+                Math.max(p / 2, ProcessUnit.MIN_TUBE_COLLISION_RADIUS)));
         return new double[]{run, z - bend};
+    }
+
+    /**
+     * The long-radius elbow of bend radius {@code bend} at the foot of a vertical line of radius {@code r} over
+     * {@code corner}, turning out along the horizontal {@code facing} to the nozzle of role {@code port}, whose finish it
+     * takes; it collides. Returns its upper end, where the vertical line starts; the nozzle's root starts {@code bend} out.
+     */
+    static double[] footElbow(ProcessUnit u, Role port, double[] corner, double[] facing, double bend, double r) {
+        double[] mouth = {corner[0] + bend * facing[0], corner[1], corner[2] + bend * facing[2]}, inward = {-facing[0], 0, -facing[2]};
+        u.solids.add(Solid.sweptElbow(new Frame(new double[]{mouth[0], corner[1] + bend, mouth[2]}, cross(inward, UP), new double[]{0, -1, 0}), bend,
+                Math.max(r, ProcessUnit.MIN_TUBE_COLLISION_RADIUS)));
+        return ProcessUnit.elbow(u.mesh.pipework(port), mouth, inward, UP, bend, r, ProcessUnit.sides(2 * r), 4, Material.PIPE);
+    }
+
+    /**
+     * The hydrogen's tee into the feed on a reactor's top run (line {@code p} across, at height {@code run} on the axis x =
+     * {@code a}, from the elbow's end {@code zEnd} to the front): a forged reducing tee (ASME B16.9), its body a little
+     * thicker than the run with bevelled ends, so the branch {@code h2} across meets it in a round saddle; the run straight
+     * through it to FEED on the plane {@code feedFace}, the branch to HYDROGEN on the plane {@code hydrogenFace} (+x). Both
+     * lines keep their size through the tee and change to the connected pipe's in a reducer beyond it. The run is FEED's and
+     * the branch HYDROGEN's in finish; both collide.
+     */
+    static void inletTee(ProcessUnit u, double a, double run, double zEnd, double p, double h2, double feedFace, double hydrogenFace) {
+        double r = p / 2, rb = Math.min(h2 / 2, .8 * r), body = 1.1 * r + .01, half = rb + .04, bevel = .04;
+        double zTee = Math.floor(zEnd - h2 / 2 - .08 - .5) + .5, zOut = zTee - half - bevel, xOut = a + body + .05;
+        int n = ProcessUnit.sides(p), nb = ProcessUnit.sides(2 * rb);
+        var along = Frame.of(new double[]{a, run, 0}, 2, 1);
+        var feed = u.mesh.pipework(Role.FEED);
+        feed.prism(along, r, zTee + half + bevel, zEnd, n, Material.PIPE);
+        feed.frustum(along, body, r, zTee + half, zTee + half + bevel, n, Material.PIPE);
+        feed.prism(along, body, zTee - half, zTee + half, n, Material.PIPE);
+        feed.frustum(along, r, body, zOut, zTee - half, n, Material.PIPE);
+        feed.annulus(along, .7 * r, r, zOut, n, -1, Material.PIPE);
+        u.mesh.pipework(Role.HYDROGEN).prism(Frame.of(new double[]{0, run, zTee}, 0, 1), rb, a, xOut, nb, Material.PIPE);
+        u.mesh.pipework(Role.HYDROGEN).annulus(Frame.of(new double[]{0, run, zTee}, 0, 1), .7 * rb, rb, xOut, nb, 1, Material.PIPE);
+        u.pipeSolid(body, new double[]{a, run, zOut}, new double[]{a, run, zEnd});
+        u.pipeSolid(rb, new double[]{a, run, zTee}, new double[]{xOut, run, zTee});
+        // Each neck starts inside the tee's end: its facets are the connected pipe's.
+        double zBase = zTee + .03;
+        u.rootedNozzle(new Nozzle(Role.FEED, new double[]{a, run, zBase}, 2, -1, zBase - feedFace, PipeSizes.od(p, .1, p), 0), r, Material.PIPE, zBase - zOut - .03);
+        u.rootedNozzle(new Nozzle(Role.HYDROGEN, new double[]{a, run, zTee}, 0, 1, hydrogenFace - a, PipeSizes.od(h2, .1, h2), 0), rb, Material.PIPE, xOut - a - .03);
     }
 
     /**

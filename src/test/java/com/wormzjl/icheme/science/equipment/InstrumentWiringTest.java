@@ -156,6 +156,34 @@ class InstrumentWiringTest {
             }
     }
 
+    /**
+     * Owner report 2026-12-25, "glitching wires": where the service case stood off its saddle, the shared cable ran on to
+     * the shell's end and came back across it slantwise. On a lying vessel a long visible leg follows one axis.
+     */
+    @Test
+    void aLyingVesselsCableNeverCrossesItSlantwise() {
+        var kinds = Set.of(EquipmentShape.Kind.EXCHANGER, EquipmentShape.Kind.KETTLE, EquipmentShape.Kind.SHELL_BOILER, EquipmentShape.Kind.DESALTER);
+        var shapes = new ArrayList<>(EquipmentLayoutGoldenTest.shapes().stream().filter(s -> kinds.contains(s.kind())).toList());
+        shapes.add(EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER, .75, 3, EquipmentShape.Heading.NORTH, 2));
+        for (double[] size : new double[][] {{1.5, 4}, {3, 8}, {5, 12}})
+            shapes.add(EquipmentShape.drum(size[0], (int) size[1], EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH,
+                    EquipmentShape.defaultSupport(size[0], EquipmentShape.Orientation.HORIZONTAL)));
+        for (var shape : shapes) {
+            var ids = EquipmentInstruments.of(shape).probes().stream().map(EquipmentInstruments.Probe::id).collect(Collectors.toSet());
+            var drawing = ShapeRasterizer.instrumentWiring(shape, ids, RenderDetail.NORMAL);
+            assertEquals(List.of(), drawing.unresolved(), shape.toString());
+            for (var run : drawing.runs()) {
+                if (run.source().startsWith("concealed:")) continue;
+                for (int i = 1; i < run.points().size(); i++) {
+                    double[] a = run.points().get(i - 1), b = run.points().get(i), d = new double[3];
+                    for (int k = 0; k < 3; k++) d[k] = Math.abs(b[k] - a[k]);
+                    // Along the vessel (z, its front north) and round it at once.
+                    assertFalse(d[2] > .3 && Math.max(d[0], d[1]) > .08, shape + " " + run.source() + " " + Arrays.toString(a) + " to " + Arrays.toString(b));
+                }
+            }
+        }
+    }
+
     @Test
     void theCableLeavesThroughAGlandUnderTheHeadInStraightLegs() {
         var shape =

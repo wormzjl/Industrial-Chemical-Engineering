@@ -35,6 +35,12 @@ public final class InstrumentWiring {
     /** The farthest a tank's service case stands off its shell on brackets, m. */
     private static final double CASE_GAP = .5;
 
+    /** The farthest a service case's back stands off the saddle's web it is mounted on, m. */
+    private static final double WEB_REACH = .1;
+
+    /** The farthest a case on its own post stands from the saddle beside it, m. */
+    private static final double SIDE_REACH = .8;
+
     /** Single-pair armoured IS cable, m across its sheath (real cables are 10 to 14 mm). */
     static final double CABLE = .012;
 
@@ -211,7 +217,15 @@ public final class InstrumentWiring {
             // leaves the shell at its station, or at the shell's end beyond which the case stands, and joins the case's back.
             boolean along = !roof && shape.kind() != EquipmentShape.Kind.TANK
                     && Math.abs(canonical.direction(LineGeometry.step(box.face()))[axis]) > .5;
-            if (along && shape.kind() != EquipmentShape.Kind.EXCHANGER) {
+            // The case stands a bracket's depth off the web: the cable comes round the shell to the web's own face, runs
+            // straight down it and enters the case from behind.
+            var web = along ? web(surface, target, axis) : null;
+            // A case beside a saddle, on its own post or just past the web's edge: down the web's side, then across to it.
+            var side = along || roof || shape.kind() == EquipmentShape.Kind.TANK || shape.kind() == EquipmentShape.Kind.EXCHANGER
+                    ? null : side(surface, target, canonical.direction(LineGeometry.step(box.face()))[0]);
+            if (web != null) exit = web[axis];
+            else if (side != null) exit = side[axis];
+            else if (along && shape.kind() != EquipmentShape.Kind.EXCHANGER) {
                 var skin = surface.bounds(Set.of(Material.SHELL));
                 exit = Math.clamp(exit, skin[axis] + .1, skin[axis + 3] - .1);
             }
@@ -282,8 +296,6 @@ public final class InstrumentWiring {
                             TRAY,
                             all);
                 }
-                var sectionTarget = target.clone();
-                sectionTarget[roof ? 0 : axis] = roof ? roofExit[0] : exitPoint[axis];
                 // A roof exit on a curved body and a leg/skirt entry can be in different X
                 // stations.
                 // Descend in Z for a roof, so X follows the physical head/skirt section rather than
@@ -297,6 +309,19 @@ public final class InstrumentWiring {
                     // down the shell and up again by the ringwall.
                     add(runs, "concealed:controller", List.of(roofExit, nearest), TRAY, all);
                     cables.addAll(legs(List.of(roofExit, nearest), detail));
+                } else if (web != null) {
+                    var under = surface.ray(1, web, -1, DRUM_BODY);
+                    var skin = carriers.stream().filter(p -> DRUM_BODY.contains(p.material())).toList();
+                    add(runs, "controller", section(skin, roofExit, under, axis, runs, "controller", joints, TRAY, all), TRAY, all);
+                    add(runs, "controller", List.of(under, web), TRAY, all);
+                    add(runs, "concealed:controller_entry", List.of(web, target), TRAY, all);
+                    nearest = target;
+                } else if (side != null) {
+                    add(runs, "controller", section(carriers, roofExit, side, axis, runs, "controller", joints, TRAY, all), TRAY, all);
+                    var across = List.of(side, new double[] {target[0], side[1], side[2]}, target);
+                    add(runs, "concealed:controller_entry", across, TRAY, all);
+                    cables.addAll(legs(across, detail));
+                    nearest = target;
                 } else add(
                         runs,
                         "controller",
@@ -360,6 +385,49 @@ public final class InstrumentWiring {
                         .toList(),
                 failures,
                 finishes);
+    }
+
+    /** How far beside a case's entry a saddle's steel is looked for, nearest first, m: within the case's own half width. */
+    private static final double[] BESIDE = {0, .03, -.03, .06, -.06, .1, -.1, .15, -.15};
+
+    /**
+     * The point of a saddle's web or flange behind a case's entry {@code target}, along {@code axis}, straight behind it or
+     * a little beside; null where none stands within the bracket's reach.
+     */
+    private static double[] web(ServiceSurface surface, double[] target, int axis) {
+        for (double beside : BESIDE) {
+            var from = target.clone();
+            from[2 - axis] += beside;
+            try {
+                var web = surface.rayNear(axis, from, 1, Set.of(Material.SUPPORT), target[axis]);
+                if (Math.abs(web[axis] - target[axis]) < WEB_REACH) return web;
+            } catch (IllegalArgumentException none) {
+                // No steel on this line.
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The point of a saddle's side towards a case that faces away from the vessel ({@code out} along x), at its entry's
+     * height, for a cable along z; null where the case stands on the saddle itself, whose own section leads to it.
+     */
+    private static double[] side(ServiceSurface surface, double[] target, double out) {
+        var body = surface.bounds(DRUM_BODY);
+        double datum = (body[0] + body[3]) / 2 + .1 * Math.signum(out);
+        for (double beside : BESIDE) {
+            var from = target.clone();
+            from[2] += beside;
+            try {
+                var side = surface.rayNear(0, from, 1, Set.of(Material.SUPPORT), datum);
+                double gap = (target[0] - side[0]) * Math.signum(out);
+                if (gap < -.01 || gap > SIDE_REACH) continue;
+                return beside == 0 && gap < WEB_REACH ? null : side;
+            } catch (IllegalArgumentException none) {
+                // No steel at this station.
+            }
+        }
+        return null;
     }
 
     /**

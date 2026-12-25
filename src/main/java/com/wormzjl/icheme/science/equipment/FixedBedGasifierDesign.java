@@ -47,11 +47,12 @@ final class FixedBedGasifierDesign extends UnitDesign {
     FixedBedGasifierDesign() {
         // minSupport: The ash lock's bottom valve 3 m up at least: the chute and the sluice or conveyor under it.
         // Layout 2: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
+        // Layout 3: its service lines' bends (batch 2026-12-25-model-fixes); no nozzle moved.
         super(new Sizes(2, 5, .25,
                 1, 1,
                 3, 5,
                 Orientation.VERTICAL, "fixed_bed_gasifier.diameter", null, "fixed_bed_gasifier.ash_lock", true,
-                2));
+                3));
     }
 
     @Override
