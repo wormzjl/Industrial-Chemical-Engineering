@@ -46,17 +46,18 @@ class V3ColumnPropertiesTest {
 
     @Test
     void aForwardingModelSolvesTheMediumCrudeBitForBit() {
-        assertForwards(MaterialRuntime.current(), V3TestInputs.mediumCrudeInput());
+        assertForwards(MaterialRuntime.current(), V3TestInputs.mediumCrudeInput(), true);
     }
 
     @Test
     void aForwardingModelSolvesTheDryCrudeBitForBit() {
-        assertForwards(MaterialRuntime.current(), V3TestInputs.mediumCrudeDry());
+        assertForwards(MaterialRuntime.current(), V3TestInputs.mediumCrudeDry(), true);
     }
 
+    /** A column this small (under 96 coordinates) takes the whole-system finite-difference Jacobian on every step. */
     @Test
     void aForwardingModelSolvesTheWaterAndEthanolColumnBitForBit() {
-        assertForwards(V3AqueousColumnTest.VIEW, V3AqueousColumnTest.rectifier());
+        assertForwards(V3AqueousColumnTest.VIEW, V3AqueousColumnTest.rectifier(), false);
     }
 
     @Test
@@ -74,11 +75,11 @@ class V3ColumnPropertiesTest {
         assertSolvesByProbes(V3AqueousColumnTest.VIEW, V3AqueousColumnTest.rectifier());
     }
 
-    private static void assertForwards(MaterialCatalog catalog, V3ColumnInput input) {
+    private static void assertForwards(MaterialCatalog catalog, V3ColumnInput input, boolean localBlocks) {
         Solved plain = plain(catalog, input);
         var calls = new AtomicInteger();
         Solved forwarded = on(catalog, input, model -> new Differentiating(model, calls));
-        assertTrue(calls.get() > 0, "the solve read the decorator's derivatives");
+        assertEquals(localBlocks, calls.get() > 0, "the local block Jacobian reads the decorator's derivatives");
         assertEquals(plain.success().result().inputDigest(), forwarded.success().result().inputDigest());
         assertEquals(plain.success().result().streams(), forwarded.success().result().streams());
         assertEquals(plain.success().diagnostics(), forwarded.success().diagnostics());
