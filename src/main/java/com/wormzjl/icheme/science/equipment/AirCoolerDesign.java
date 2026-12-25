@@ -249,6 +249,7 @@ final class AirCoolerDesign extends UnitDesign {
                 u.mesh.ring(f, stub / 2, PipeSizes.flange(stub) / 2, high, high + .03, ProcessUnit.sides(stub), 3, Material.FLANGE);
                 u.mesh.flangeBolts(f, stub, stub / 2, PipeSizes.flange(stub) / 2, high + .03, 1, Material.BOLT);
             }
+            u.tee(new double[]{a, ym, zIn}, 0, manifold / 2, manifold / 2, Material.PIPE);
             processNozzle(u, Role.PROCESS_INLET, a, zIn, ym, Math.ceil(ym + manifold / 2 + ProcessUnit.NECK), manifold, 0);
         }
         // One column's outlet turns down in an elbow, below which the nozzle's root starts.
@@ -262,7 +263,10 @@ final class AirCoolerDesign extends UnitDesign {
             u.mesh.flangeBolts(f, stub, stub / 2, PipeSizes.flange(stub) / 2, z0 + .03, 1, Material.BOLT);
             u.solids.add(Solid.rod(new double[]{mid, yo, 0}, 2, z0, zOut, stub / 2, 0));
         }
-        if (columns > 1) u.manifold(x0 + bw / 2, x1 - bw / 2, yo, zOut, manifold);
+        if (columns > 1) {
+            u.manifold(x0 + bw / 2, x1 - bw / 2, yo, zOut, manifold);
+            u.tee(new double[]{a, yo, zOut}, 0, manifold / 2, manifold / 2, Material.PIPE);
+        }
         processNozzle(u, Role.PROCESS_OUTLET, a, zOut, yo, Math.floor(yo - out / 2 - ProcessUnit.NECK), out, columns == 1 ? drop : 0);
         u.mesh.run(previousRun);
         var outline = new double[][]{{x0 + .05, high, .5 - h / 2}, {x1 - .05, high, .5 - h / 2}, {x1 - .05, high, end - .5 + h / 2}, {x0 + .05, high, end - .5 + h / 2}};

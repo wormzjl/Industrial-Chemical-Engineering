@@ -200,10 +200,10 @@ stretched once over their face.
 | `burner` | `BURNER` | body | register blades all over, the gaps in shadow (not black) |
 | `cabinet` | `CABINET` | body | sheet grain only |
 | `transformer` | `TRANSFORMER` | body | vertical cooling fins 125 mm apart |
-| `gearbox_casing` | `GEARBOX_CASING` | body | cast grain only |
-| `turbine_casting` | `TURBINE_CASTING` | body | smooth cast grain only (was the pump casting sprite) |
-| `compressor_frame` | `COMPRESSOR_FRAME` | body | cast grain only |
-| `valve_body` | `VALVE_BODY` | body | cast grain only |
+| `gearbox_casing` | `GEARBOX_CASING` | body | enamelled casting: soft broad tone, no speckle |
+| `turbine_casting` | `TURBINE_CASTING` | body | enamelled casting: soft broad tone, no speckle (was the pump casting sprite) |
+| `compressor_frame` | `COMPRESSOR_FRAME` | body | enamelled casting: soft broad tone, no speckle |
+| `valve_body` | `VALVE_BODY` | body | enamelled casting: soft broad tone, no speckle |
 | `generator_panel` | `GENERATOR_PANEL` | body | a generator frame's flat-bar ribs 250 mm apart, no openings or labels |
 | `intake_screen` | `INTAKE_SCREEN` | none (line device) | stainless wedge-wire bars and slots, two hoop bands |
 | `burner_casing` | `BURNER_CASING` | none (red enamel, #B8322A) | smooth cast grain only; a shell boiler's monoblock burner housing (batch `2026-12-12-boiler-finish`) |

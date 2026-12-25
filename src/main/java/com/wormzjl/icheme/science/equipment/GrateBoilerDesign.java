@@ -581,6 +581,7 @@ final class GrateBoilerDesign extends UnitDesign {
             var header = Frame.of(new double[]{fx1 + HEADER_OUT, feedwaterHeight(), 0}, 2, 1);
             u.mesh.pipework().cylinder(header, HEADER, zb + .3, zb + dp - .3, 12, Material.PIPE);
             u.solids.add(ProcessUnit.Solid.rod(header.origin(), 2, zb + .3, zb + dp - .3, HEADER, 0));
+            ProcessUnit.tee(u.mesh.pipework(), header, drumLine(), HEADER, HEADER, HEADER, Material.PIPE);
             for (double fraction : new double[]{.2, .8}) {
                 var clip = new Frame(header.along(zb + .3 + fraction * (dp - .6)), header.axis(), header.ref());
                 TubeSupport.draw(u.mesh, clip, HEADER, 12, new double[]{1, 0, 0}, HEADER_OUT);

@@ -196,6 +196,7 @@ final class CabinHeaterDesign extends UnitDesign {
             // Outer rows form the cross header from the inlet. Inner rows tee into it.
             // Each row turns up into its last burner, with enough straight length inside the muffler for the elbow.
             double startX = row == 0 || row == rows.size() - 1 ? a : x;
+            if (startX != a) u.tee(new double[]{x, yFuel, zHeader}, 0, pipe, pipe, Material.PIPE);
             u.fuelPipe(pipe, new double[]{startX, yFuel, zHeader}, new double[]{x, yFuel, zHeader},
                     new double[]{x, yFuel, zLast}, new double[]{x, y0 - ProcessUnit.BURNER_DROP + .15, zLast});
         }

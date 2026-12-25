@@ -271,7 +271,7 @@ final class FccConverterBuilder {
         u.solids.add(Solid.ring(x + O, O, y - od / 2, y + od / 2, ring - od / 2, ring + od / 2, 0, 2 * Math.PI));
         for (int k = 0; k < 4; k++) {
             double t = Math.PI / 4 + k * Math.PI / 2, c = DeterministicMath.cos(t), s = DeterministicMath.sin(t);
-            u.line(od / 2, np, Material.PIPE, p(x + ring * c, y, ring * s), p(x + (rs - .05) * c, y, (rs - .05) * s));
+            u.line(.36 * od, np, Material.PIPE, p(x + ring * c, y, ring * s), p(x + (rs - .05) * c, y, (rs - .05) * s));
         }
     }
 
@@ -353,6 +353,8 @@ final class FccConverterBuilder {
         double zF = -Math.sqrt(l.feedRing * l.feedRing - 1), zS = Math.sqrt(l.steamRing * l.steamRing - 1), zFront = -l.half - .3, zBack = l.half + .3;
         u.pipe(l.feedOd / 2, Material.PIPE, true, p(x + 1, l.feedY, zF), p(x + 1, yF, zF), p(x + 1, yF, zFront));
         u.pipe(l.steamOd / 2, Material.PIPE, true, p(x + 1, l.steamY, zS), p(x + 1, yS, zS), p(x + 1, yS, zBack));
+        ProcessUnit.tee(m.pipework(), new Frame(p(x + 1, l.feedY, zF), new double[]{-zF / l.feedRing, 0, 1 / l.feedRing}, UP), 0, l.feedOd / 2, l.feedOd / 2, l.feedOd / 2, Material.PIPE);
+        ProcessUnit.tee(m.pipework(), new Frame(p(x + 1, l.steamY, zS), new double[]{-zS / l.steamRing, 0, 1 / l.steamRing}, UP), 0, l.steamOd / 2, l.steamOd / 2, l.steamOd / 2, Material.PIPE);
         u.nozzles.add(ProcessUnit.front(Role.FEED, x + 1 + O, yF, zFront + O, l.feedOd));
         u.nozzles.add(ProcessUnit.end(Role.STEAM, p(x + 1, yS, zBack), 2, 1, l.steamOd));
     }

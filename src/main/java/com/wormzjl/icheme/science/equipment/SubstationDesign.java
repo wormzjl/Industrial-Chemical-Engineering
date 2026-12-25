@@ -33,12 +33,13 @@ final class SubstationDesign extends UnitDesign {
     static final double SLAB = .1, BASE = .15, KIOSK_HEIGHT = 2.3, KIOSK_DEPTH = 1.4, KIOSK_FRONT = .12, AISLE = 1;
 
     SubstationDesign() {
+        // Layout 2: the roof conductors bend where they met in balls (batch 2026-12-25-model-fixes); no nozzle moved.
         // sizeStep: a notional step; the sizes are the list ({@link #sizes()}).
         super(new Sizes(POWERS.getFirst(), POWERS.getLast(), .05,
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "substation.power", null, null, false,
-                1));
+                2));
     }
 
     @Override
@@ -235,13 +236,6 @@ final class SubstationDesign extends UnitDesign {
             double xa = from[0] + k * from[1], xb = to[0] + k * to[1], stub = .08 + .03 * q;
             double[][] run = {{xa, from[2], from[3]}, {xa, from[2] + stub, from[3]}, {xb, to[2] + .1, to[3]}, {xb, to[2], to[3]}};
             u.line(r, 6, Material.COPPER, run);
-            // The turns are sharp: the legs' ends show beside the ball there, so they are closed.
-            for (int leg = 0; leg < 3; leg++) {
-                double[] along = Mesh.sub(run[leg + 1], run[leg]), dir = Mesh.unit(along);
-                var f = new Frame(run[leg], dir, Mesh.unit(Mesh.cross(dir, Math.abs(dir[1]) < .9 ? new double[]{0, 1, 0} : new double[]{1, 0, 0})));
-                if (leg > 0) u.mesh.pipework().disc(f, r, 0, 6, -1, Material.COPPER);
-                if (leg < 2) u.mesh.pipework().disc(f, r, Math.sqrt(Mesh.dot(along, along)), 6, 1, Material.COPPER);
-            }
         }
     }
 

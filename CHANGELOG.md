@@ -13,6 +13,18 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - One line per batch of work, with its main commits and the name of its batch folder in the local `documentation/` index (`documentation/INDEX.md`).
 - `0.1.0` is the state of `main` before this changelog existed. Its section was backfilled from `git log --first-parent main --date=short` since 2026-08-01. No git tags exist for these versions; they are identified by commit id (`0.1.0` = `3c27271`).
 
+## [0.44.13] - 2026-12-25
+
+### Changed
+
+- Both test worlds' lines are painted by what they carry and their equipment by what it does, in the paint page's swatches (batch `2026-12-25-test-world-colours`; owner 2026-12-25: "Equipment & lines in the test world needs to be colored base on their function"). A world already built keeps its paint (commits `c481e46a3`, `2ec2b1834`).
+
+### Fixed
+
+- Equipment models (batch `2026-12-25-model-fixes`; owner 2026-12-25: "fix all you can find"; commits `b425dd3be`, `64ca98eb2`): pipework turns in bends and branches in tee bodies where it had balls, bare corners and points, on the gas purifier, the reactors and a dozen other kinds. The reactors' and the purifier's cladding runs on over their heads. The compressor's casing is painted steel, no longer like concrete.
+- A valve's handwheel or actuator no longer blocks the way, except a control valve's, which carries its data port; equipment's thin pipes collide.
+- An instrument cable on a lying exchanger, drum or shell boiler runs straight round the shell at its saddle.
+
 ## [0.44.12] - 2026-12-25
 
 ### Changed

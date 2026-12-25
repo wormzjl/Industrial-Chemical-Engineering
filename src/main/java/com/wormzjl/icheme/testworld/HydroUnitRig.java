@@ -396,7 +396,7 @@ public abstract class HydroUnitRig {
 
     private void lay(String name, List<BlockPos> cells, BlockPos before, BlockPos after, double bore) {
         for (var at : cells) if (tools.largest(at) < bore) throw new IllegalStateException(name + " at " + bore + " m is over its nozzle's " + tools.largest(at));
-        plant.lay(cells, before, after, bore);
+        plant.lay(name, cells, before, after, bore);
         lines.put(name, List.copyOf(cells));
         bores.put(name, bore);
         int bends = 0;

@@ -1913,11 +1913,11 @@ class ProcessUnitTest {
                     parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_BRINE_OUT)));
                 }
                 case FEED -> {
-                    double od = feed.defaultOd(), ball = .6 * od;
+                    double od = feed.defaultOd(), half = ProcessUnit.teeHalf(od / 2, Math.min(water.defaultOd(), od) / 2);
                     var valve = new ProcessUnit.ControlValve(new double[]{a, at, zTee + 1}, od, 3);
                     parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_IN)));
                     parts.addAll(drawn(shape, u -> DesalterDesign.staticMixer(u, a, at, zTee - 1, od)));
-                    parts.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
+                    parts.add(ProcessUnit.Solid.rod(new double[]{a, at, 0}, 2, zTee - half, zTee + half, ProcessUnit.teeBody(od / 2), 0));
                     branches.add(water);
                 }
                 case WATER -> {

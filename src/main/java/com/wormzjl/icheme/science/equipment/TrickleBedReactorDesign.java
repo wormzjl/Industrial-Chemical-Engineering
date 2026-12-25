@@ -532,23 +532,13 @@ public final class TrickleBedReactorDesign extends UnitDesign {
 
         // ---- The quench trunk, its ring header round the front left at the skirt's top and the risers (quenchRisers).
         var fittings = new ArrayList<double[]>();
-        quenchRisers(u, pipework, a, wall, line, plan, header(s, levels, level), fittings);
+        quenchRisers(u, a, wall, line, plan, header(s, levels, level), fittings);
 
         // ---- The top: the nozzle, its elbow's run to the front with the hydrogen tee, the davit.
         double p = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.15, .15 * d)), h2 = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.1, .1 * d)), edge = wall + TOP_DECK;
-        var top = topNozzle(u, a, a, yT + wall, p, level + Access.DECK);
-        double run = top[0], zEnd = top[1], zTee = Math.floor(zEnd - h2 / 2 - .08 - .5) + .5;
-        double teeRadius = p / 2;
-        int teeSides = ProcessUnit.sides(p);
-        pipework.prism(Frame.of(new double[]{a, run, 0}, 2, 1), teeRadius, zTee, zEnd, teeSides, Material.PIPE);
-        pipework.sphere(new double[]{a, run, zTee}, teeRadius, teeSides, Material.PIPE);
-        u.solids.add(Solid.rod(new double[]{a, run, 0}, 2, zTee - teeRadius, zEnd, teeRadius, 0));
-        double zFeed = Math.floor(a - edge - .05), xH2 = Math.ceil(a + edge + .05);
-        u.rootedNozzle(new Nozzle(Role.FEED, new double[]{a, run, zTee + .03}, 2, -1, zTee + .03 - zFeed, PipeSizes.od(p, .1, p), 0),
-                teeRadius, Material.PIPE);
-        u.rootedNozzle(new Nozzle(Role.HYDROGEN, new double[]{a, run, zTee}, 0, 1, xH2 - a, PipeSizes.od(h2, .1, h2), 0),
-                Math.min(h2 / 2, .85 * teeRadius), Material.PIPE);
-        double deck = level + Access.DECK;
+        var top = topNozzle(u, a, a, yT + wall, p, level + Access.DECK, Role.FEED);
+        double run = top[0], deck = level + Access.DECK;
+        inletTee(u, a, run, top[1], p, h2, Math.floor(a - edge - .05), Math.ceil(a + edge + .05));
         u.davit(a, a, 3 * Math.PI / 4, wall + .6, deck, Math.max(deck + 3, run + p / 2 + 1.4), -.2);
 
         // ---- Trunnions under the top deck's girders on the diagonal between the ladders and the risers.
@@ -564,8 +554,8 @@ public final class TrickleBedReactorDesign extends UnitDesign {
         u.round(a, a, 0, yB, skirt, 1);
     }
 
-    /** The quench line at the port row: its port's centre and facing, the line's, the risers' and the header's sizes, the trunk's angle and the risers' turn. */
-    record QuenchLine(double[] port, double[] facing, double q, double rq, double rr, double t0, double spread) {
+    /** The quench line at the port row: the point under its trunk and the port's facing, the line's, the risers' and the header's sizes, the trunk's angle, the risers' turn and the bend radius of the elbow from the port into the trunk. */
+    record QuenchLine(double[] port, double[] facing, double q, double rq, double rr, double t0, double spread, double bend) {
     }
 
     /**
@@ -583,32 +573,38 @@ public final class TrickleBedReactorDesign extends UnitDesign {
         port[qa] += qs * rr;
         facing[qa] = qs;
         double qFace = outline > 0 ? a + qs * outline : qs > 0 ? Math.ceil(a + reach) : Math.floor(a - reach);
-        u.rootedNozzle(new Nozzle(Role.QUENCH, port.clone(), qa, qs, Math.abs(qFace - port[qa]), PipeSizes.od(.05 * d, .1, q), 0),
-                .4 * q, Material.PIPE);
-        return new QuenchLine(port, facing, q, rq, rr, t0, spread);
+        double length = Math.abs(qFace - port[qa]), bend = Math.min(1.5 * q, length - PipeSizes.hub(q) - PipeSizes.flangeThickness(q) - .06);
+        u.rootedNozzle(new Nozzle(Role.QUENCH, port.clone(), qa, qs, length, PipeSizes.od(.05 * d, .1, q), 0), q / 2, Material.PIPE, bend);
+        return new QuenchLine(port, facing, q, rq, rr, t0, spread, bend);
     }
 
     /**
-     * The quench trunk up the left (the front where mirrored) from its port to the ring header at {@code yh}, a riser from
-     * it to each zone's nozzle with its valve 0.8 m over the zone's deck ({@link Platforms#valves}); the first riser is the
-     * trunk's. A single riser that trims the inlet has its valve on the trunk. Each height band a riser's nozzle takes is
+     * The quench trunk up the left (the front where mirrored) from its port through a long-radius elbow to the ring header at
+     * {@code yh}, a riser from it to each zone's nozzle with its valve 0.8 m over the zone's deck ({@link Platforms#valves}).
+     * The first riser is the trunk carried on through a reducing tee; the ring leaves the tee's side, each further riser stands
+     * on it in a branch fitting, and its far end is capped. The whole line takes the finish of QUENCH's. A single riser that trims the inlet has its valve on the trunk. Each height band a riser's nozzle takes is
      * added to {@code fittings}.
      */
-    static void quenchRisers(ProcessUnit u, Mesh pipework, double a, double wall, QuenchLine line, Platforms plan, double yh, List<double[]> fittings) {
+    static void quenchRisers(ProcessUnit u, double a, double wall, QuenchLine line, Platforms plan, double yh, List<double[]> fittings) {
+        var pipework = u.mesh.pipework(Role.QUENCH);
         double[] port = line.port(), facing = line.facing(), quench = plan.quench();
         double q = line.q(), rq = line.rq(), rr = line.rr(), t0 = line.t0(), spread = line.spread();
         int risers = quench.length;
         double step = (rq + .3) / rr;
         double[] branch = {port[0], yh, port[2]};
         int nq = ProcessUnit.sides(q);
-        u.line(q / 2, Material.PIPE, port, branch);
-        pipework.sphere(port, .52 * q, nq, Material.PIPE);
-        u.solids.add(Solid.rod(new double[]{port[0], 0, port[2]}, 1, PORT_ROW, yh, q / 2, 0));
+        double turn = line.bend();
+        double[] foot0 = footElbow(u, Role.QUENCH, port, facing, turn, q / 2);
+        // The trunk to the ring's tee, whose upper end is drawn in to the first riser.
+        double[] top = {port[0], yh, port[2]};
+        u.line(q / 2, Material.PIPE, Role.QUENCH, foot0, top);
+        ProcessUnit.tee(pipework, Frame.of(new double[]{port[0], 0, port[2]}, 1, 1), yh, q / 2, rq / 2, q / 2, Material.PIPE);
+        u.pipeSolid(q / 2, foot0, top);
         if (risers > 1) {
-            double last = t0 + spread * (risers - 1) * step, from = Math.min(t0, last), to = Math.max(t0, last);
+            // On past the last riser to the cap.
+            double last = t0 + spread * ((risers - 1) * step + .8 * q / rr), from = Math.min(t0, last), to = Math.max(t0, last);
             pipework.bend(new Frame(new double[]{a, yh, a}, new double[]{0, -1, 0}, new double[]{1, 0, 0}), rr, q / 2, from, to, (int) Math.ceil((to - from) / .35), nq, true, Material.PIPE);
-            pipework.sphere(branch, .52 * q, nq, Material.PIPE);
-            pipework.sphere(around(a, a, rr, last, yh), .52 * q, nq, Material.PIPE);
+            pipework.sphere(around(a, a, rr, last, yh), q / 2, nq, Material.PIPE);
             u.solids.add(Solid.ring(a, a, yh - q / 2, yh + q / 2, rr - q / 2, rr + q / 2, from - q / 2 / rr, to + q / 2 / rr));
         }
         double riserRadius = rq / 2;
@@ -617,21 +613,19 @@ public final class TrickleBedReactorDesign extends UnitDesign {
             // Riser k (from the trunk) at the k-th injecting distributor; its valve 0.8 m over the deck its injection ended with.
             double t = t0 + spread * (k - 1) * step, y = quench[k - 1];
             double[] foot = around(a, a, rr, t, yh), bend = around(a, a, rr, t, y), into = around(a, a, wall - .05, t, y);
-            if (k > 1) pipework.sphere(foot, .52 * q, nq, Material.PIPE);
+            if (k > 1) pipework.frustum(Frame.of(new double[]{foot[0], 0, foot[2]}, 1, 1), Math.min(.95 * q / 2, 1.5 * riserRadius), riserRadius, yh + .3 * q, yh + .5 * q + .06, riserSides, Material.PIPE);
             u.mesh.ring(new Frame(around(a, a, wall + .04, t, y), outward(t), UP), riserRadius, PipeSizes.flange(rq) / 2 + .02, 0, .08, 12, 3, Material.FLANGE);
-            u.solids.add(Solid.rod(new double[]{foot[0], 0, foot[2]}, 1, yh, y, riserRadius, 0));
+            u.pipeSolid(riserRadius, foot, bend);
             u.solids.add(Solid.ring(a, a, y - riserRadius, y + riserRadius, wall - .05, rr + riserRadius, t - riserRadius / wall, t + riserRadius / wall));
             fittings.add(new double[]{y - .2, y + .2});
             double[] start = foot;
-            // One riser alone is the trunk drawn on, thinner: a reducer between them.
-            if (risers == 1) u.reducer(foot, UP, q / 2, riserRadius, Math.min(.15, .5 * (y - yh)), ProcessUnit.tubeSides(q / 2), Material.PIPE, false);
             if (!plan.trim()) {
                 double flangeTop = u.valve(foot[0], plan.valves()[k - 1] + Access.DECK + .8, foot[2], riserRadius, outward(t));
                 start = new double[]{foot[0], flangeTop, foot[2]};
-                u.line(riserRadius, riserSides, Material.PIPE, foot, start);
+                LineGeometry.tube(pipework, List.of(foot, start), 2 * riserRadius, riserSides, Material.PIPE);
             }
             // The upper spool starts at the valve flange, limiting the bend to the clearance above it.
-            u.roundedTube(riserRadius, riserSides, Material.PIPE, start, bend, into);
+            LineGeometry.tube(pipework, List.of(start, bend, into), 2 * riserRadius, riserSides, Material.PIPE);
         }
         if (plan.trim() && yh - PORT_ROW >= 1.2) u.valve(port[0], (PORT_ROW + yh) / 2, port[2], q / 2, facing);
     }

@@ -40,11 +40,12 @@ final class AdsorberDesign extends UnitDesign {
         // minLength: The beds: 1 to 4 (1 + 1 is the usual dryer, 2 + 1 the larger; a single bed stands for a batch
         // guard bed).
         // Computed in its overrides: minSupport.
+        // Layout 4: tees, automated valves and the inlet lines' joints reach other cells (batch 2026-12-25-model-fixes); no nozzle moved.
         super(new Sizes(1, 4.6, .2,
                 1, 4,
                 Sizes.COMPUTED, 4,
                 Orientation.VERTICAL, "adsorber.diameter", "adsorber.beds", "adsorber.skirt", false,
-                3));
+                4));
     }
 
     /** A new set: two beds, one adsorbing while the other regenerates (survey default 1 + 1). */
@@ -211,15 +212,32 @@ final class AdsorberDesign extends UnitDesign {
 
     /**
      * A bed's top line: its nozzle on the head's apex, the flange pair, the lagged riser to the top headers' row, and
-     * from its tee the bare feed line left and the lagged regeneration outlet right, each through its valve.
+     * from its tee the bare feed line left and the lagged regeneration outlet right, each through its valve. The tee is
+     * jacketed as one body a little thicker than the riser, its ends drawn in to each line.
      */
     private static void topLines(ProcessUnit u, Plan p, double z) {
         double a = p.a, rm = p.main / 2, rr = rm + LAGGING, apex = p.head(0), y = p.yh;
         nozzle(u, new double[]{a, 0, z}, 1, apex, p.main);
         u.pipe(rr, Material.CLADDING, true, new double[]{a, apex + .27, z}, new double[]{a, y, z});
-        u.mesh.pipework().sphere(new double[]{a, y, z}, 1.03 * rr, ProcessUnit.sides(2 * rr), Material.CLADDING);
-        branch(u, a, y, z, 1, p.kt, rr, p.main, rm, Material.PIPE);
-        branch(u, a, y, z, -1, p.kt, rr, p.regen, p.regen / 2 + LAGGING, Material.CLADDING);
+        double ri = p.regen / 2 + LAGGING, body = ProcessUnit.teeBody(rr);
+        var along = Frame.of(new double[]{0, y, z}, 0, 1);
+        double half = ProcessUnit.tee(u.mesh.pipework(), along, a, ri, rm, rr, Material.CLADDING);
+        u.solids.add(ProcessUnit.Solid.rod(new double[]{0, y, z}, 0, a - half, a + half, body, 0));
+        branch(u, a, y, z, 1, p.kt, rr, p.main, rm, Material.PIPE, Role.FEED);
+        branch(u, a, y, z, -1, p.kt, rr, p.regen, ri, Material.CLADDING, null);
+        headerTee(u, a + p.kt, y, z, rm, rm, Material.PIPE, Role.FEED);
+        headerTee(u, a - p.kt, y, z, ri, ri, Material.CLADDING, null);
+    }
+
+    /**
+     * A forged tee (ASME B16.9) on a header along z of outside radius {@code r}, at a branch of outside radius {@code rb}:
+     * its body with bevelled ends, in the header's material and finish ({@code port}'s line, or none).
+     */
+    private static void headerTee(ProcessUnit u, double x, double y, double z, double r, double rb, Material material, Role port) {
+        var pipework = port == null ? u.mesh.pipework() : u.mesh.pipework(port);
+        var f = Frame.of(new double[]{x, y, 0}, 2, 1);
+        double half = ProcessUnit.tee(pipework, f, z, r, r, rb, material);
+        u.solids.add(ProcessUnit.Solid.rod(new double[]{x, y, 0}, 2, z - half, z + half, ProcessUnit.teeBody(r), 0));
     }
 
     /**
@@ -231,9 +249,12 @@ final class AdsorberDesign extends UnitDesign {
         double a = p.a, rm = p.main / 2, ri = p.regen / 2 + LAGGING, apex = p.bottom - p.d / 4 - .02, y = BOTTOM_ROW;
         nozzle(u, new double[]{a, 0, z}, -1, apex, p.main);
         u.pipe(rm, Material.PIPE, true, new double[]{a, y, z}, new double[]{a, apex - .27, z});
-        u.mesh.pipework().sphere(new double[]{a, y, z}, 1.03 * rm, ProcessUnit.sides(2 * rm), Material.PIPE);
-        branch(u, a, y, z, 1, p.kb, p.rs + .05, p.main, rm, Material.PIPE);
-        branch(u, a, y, z, -1, p.kb, p.rs + .05, p.regen, ri, Material.CLADDING);
+        double half = ProcessUnit.tee(u.mesh.pipework(Role.PRODUCT), Frame.of(new double[]{0, y, z}, 0, 1), a, ri, rm, rm, Material.PIPE);
+        u.solids.add(ProcessUnit.Solid.rod(new double[]{0, y, z}, 0, a - half, a + half, ProcessUnit.teeBody(Math.max(ri, rm)), 0));
+        branch(u, a, y, z, 1, p.kb, p.rs + .05, p.main, rm, Material.PIPE, Role.PRODUCT);
+        branch(u, a, y, z, -1, p.kb, p.rs + .05, p.regen, ri, Material.CLADDING, null);
+        headerTee(u, a + p.kb, y, z, rm, rm, Material.PIPE, Role.PRODUCT);
+        headerTee(u, a - p.kb, y, z, ri, ri, Material.CLADDING, null);
         for (int sx = -1; sx <= 1; sx += 2) {
             double r = sx > 0 ? rm : ri;
             u.mesh.ring(Frame.of(new double[]{a, y, z}, 0, sx), r + .02, r + .07, p.rs - .04, p.rs + .06, ProcessUnit.sides(2 * r + .14), 3, Material.SUPPORT);
@@ -256,39 +277,42 @@ final class AdsorberDesign extends UnitDesign {
 
     /**
      * A line from its tee at (a, y, z) out along x (side {@code sx}) to the header {@code k} away: its pipe ({@code r} out,
-     * {@code material}, lagged or bare) and its valve of {@code od} half way between {@code clear} and the header.
+     * {@code material}, lagged or bare, in the finish of the line {@code port} joins, if any) and its valve of {@code od} half
+     * way between {@code clear} and the header.
      */
-    private static void branch(ProcessUnit u, double a, double y, double z, int sx, double k, double clear, double od, double r, Material material) {
+    private static void branch(ProcessUnit u, double a, double y, double z, int sx, double k, double clear, double od, double r, Material material, Role port) {
         double lv = valveLength(od), mid = (clear + .1 + k - r - .1) / 2;
-        u.pipe(r, material, true, new double[]{a, y, z}, new double[]{a + sx * (mid - lv / 2), y, z});
-        valve(u, new double[]{a + sx * mid, y, z}, 0, od, lv);
-        u.pipe(r, material, true, new double[]{a + sx * (mid + lv / 2), y, z}, new double[]{a + sx * k, y, z});
+        double[][] runs = {{0, mid - lv / 2}, {mid + lv / 2, k}};
+        for (var run : runs) {
+            double[] from = {a + sx * run[0], y, z}, to = {a + sx * run[1], y, z};
+            if (port == null) u.pipe(r, material, true, from, to);
+            else u.pipe(r, material, true, port, from, to);
+        }
+        valve(u, new double[]{a + sx * mid, y, z}, od, lv);
     }
 
     /**
-     * An actuated ball valve (the survey's switching valves; detail cut to a box and a cylinder) on a line of {@code od}
-     * along frame axis {@code axis} (0 or 2), centred at c, {@code length} flange to flange: its flanges, its body, the
-     * yoke and the rack-and-pinion actuator on top with its position indicator.
+     * A switching valve (the survey's two per bed and header level) on a line of {@code od} along x, centred at c,
+     * {@code length} from pipe to pipe: at each end the pipe's flange bolted to the valve's, the valve's neck, and between
+     * them the automated ball valve of the pipelines with its rack-and-pinion (from 0.3 m scotch-yoke) actuator, switch box
+     * and pilot valve ({@link ValveGeometry#automated}). The valve collides to its flanges; its actuator does not (owner,
+     * 2026-12-25: a valve's operator blocks the way).
      */
-    private static void valve(ProcessUnit u, double[] c, int axis, double od, double length) {
+    private static void valve(ProcessUnit u, double[] c, double od, double length) {
         var pipework = u.mesh.pipework();
-        double fl = PipeSizes.flange(od) / 2, body = .6 * od + .05, half = length / 2, at = c[axis];
-        double[] origin = c.clone();
-        origin[axis] = 0;
-        var f = Frame.of(origin, axis, 1);
-        int n = ProcessUnit.sides(2 * fl);
-        pipework.cylinder(f, fl, at - half, at - half + .06, n, Material.FLANGE);
-        pipework.cylinder(f, fl, at + half - .06, at + half, n, Material.FLANGE);
-        pipework.cylinder(f, body, at - half + .06, at + half - .06, n, Material.VALVE_BODY);
-        pipework.cylinder(f, 1.15 * body, at - .35 * half, at + .35 * half, n, Material.VALVE_BODY);
-        double top = c[1] + 1.15 * body, yoke = .08 + .15 * od, box = .12 + .3 * od, y0 = top + yoke, y1 = y0 + .8 * box;
-        var vertical = Frame.of(new double[]{c[0], 0, c[2]}, 1, 1);
-        pipework.cylinder(vertical, .3 * body + .02, top - .02, y0, 10, Material.MACHINE);
-        double along = .8 * box, across = .45 * box;
-        double ex = axis == 0 ? along : across, ez = axis == 0 ? across : along;
-        u.box(new double[]{c[0] - ex, y0, c[2] - ez}, new double[]{c[0] + ex, y1, c[2] + ez}, Material.ACTUATOR, true);
-        u.mesh.cylinder(vertical, .25 * box, y1, y1 + .05 + .05 * box, 10, Material.MACHINE);
-        u.solids.add(ProcessUnit.Solid.rod(origin, axis, at - half, at + half, fl, 0));
+        double r = od / 2, fl = PipeSizes.flange(od) / 2, half = length / 2, plate = PipeSizes.flangeThickness(od), joint = .006;
+        double body = Math.min(ValveGeometry.shutoffHalf(od), half - 2 * plate - joint);
+        int n = PipeSizes.sides(od);
+        for (int side = -1; side <= 1; side += 2) {
+            var f = Frame.of(new double[]{c[0], c[1], c[2]}, 0, side);
+            pipework.cylinder(f, fl, half - plate, half, n, Material.FLANGE);
+            pipework.cylinder(f, fl, half - 2 * plate - joint, half - plate - joint, n, Material.FLANGE);
+            pipework.prism(f, (r + fl) / 2, half - plate - joint, half - plate, n, Material.OPENING);
+            pipework.prism(f, 1.1 * r, body - .02, half - 2 * plate - joint, n, Material.FLANGE);
+            pipework.flangeBolts(f, od, r + .01, fl, half, 1, Material.BOLT);
+        }
+        ValveGeometry.automated(u.mesh, c, od);
+        u.solids.add(ProcessUnit.Solid.rod(new double[]{0, c[1], c[2]}, 0, c[0] - half, c[0] + half, fl, 0));
     }
 
     /**
@@ -462,9 +486,10 @@ final class AdsorberDesign extends UnitDesign {
         u.rootedNozzle(new Nozzle(Role.VENT, new double[]{xb, yh, e0 + .03}, 2, -1, e0 + .03, usualVent, 0), vent / 2, Material.PIPE);
         u.rootedNozzle(new Nozzle(Role.REGENERATION_OUTLET, new double[]{xb, yh, e1 - .03}, 2, 1, END + .03, usualRegen, 0), rg, Material.PIPE);
         // Product and drain.
-        u.pipe(rm, Material.PIPE, true, new double[]{xc, yb, e0}, new double[]{xc, yb, e1 - .35});
-        cap(pipework, xc, yb, e0, rm, -1);
-        u.reducer(new double[]{xc, yb, e1 - .35}, Z, rm, .05, .25, PipeSizes.sides(2 * rm), Material.PIPE, true);
+        u.pipe(rm, Material.PIPE, true, Role.PRODUCT, new double[]{xc, yb, e0}, new double[]{xc, yb, e1 - .35});
+        cap(u.mesh.pipework(Role.PRODUCT), xc, yb, e0, rm, -1);
+        u.mesh.pipework(Role.PRODUCT).frustum(Frame.of(new double[]{xc, yb, 0}, 2, 1), rm, .05, e1 - .35, e1 - .1, PipeSizes.sides(2 * rm), Material.PIPE);
+        u.solids.add(ProcessUnit.Solid.rod(new double[]{xc, yb, 0}, 2, e1 - .35, e1 - .1, rm, 0));
         u.pipe(.05, Material.PIPE, true, Role.DRAIN, new double[]{xc, yb, e1 - .1}, new double[]{xc, yb, e1});
         cap(u.mesh.pipework(Role.DRAIN), xc, yb, e1, .05, 1);
         u.rootedNozzle(new Nozzle(Role.PRODUCT, new double[]{xc, yb, e0 + .03}, 2, -1, e0 + .03, usualMain, 0), rm, Material.PIPE);

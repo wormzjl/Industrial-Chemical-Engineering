@@ -102,6 +102,20 @@ fitting covers in the game, is reported too: look before you change one. Batch `
 python -I tools/equipment-drawings/faults.py tmp/equipment-drawings/<run>/geometry --jobs 8
 ```
 
+## Corner search
+
+`corners.py` searches exported geometry for pipe joints that read as mistakes: two pipes meeting at a bare or ball corner
+(`CORNER`) and a branch of the run's own bore with no tee body (`POINT`). It prints one line a joint. Run it on every scene a
+model change touches. A tight smooth bend can be reported too, and so are the placed pipe tees of an exchanger's bypass: look
+before you change one. Batch `2026-12-25-model-fixes`.
+
+```powershell
+python -I tools/equipment-drawings/corners.py tmp/equipment-drawings/<run>/geometry
+```
+
+The `_SMALLEST` and `_LARGEST` scenes draw a kind at the ends of its range, where a joint that closes at the reference size
+can open.
+
 ## Dependencies
 
 - Java 21 and this project's Gradle wrapper. The launcher uses `JAVA_HOME` or Java on `PATH` to invoke the project's wrapper JAR directly, avoiding Windows batch-shell quoting. It compiles current main sources and its own exporter through `export.init.gradle`; it starts no client or test suite. Respect the repository's concurrent Gradle limit. Gradle runs offline, so normal project dependencies must already be cached; bootstrap the project's ordinary build dependencies separately if needed.

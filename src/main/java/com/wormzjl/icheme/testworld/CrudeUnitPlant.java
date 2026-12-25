@@ -1393,6 +1393,7 @@ public final class CrudeUnitPlant {
         public Rig(PlantBuilder plant, Options options) {
             this.plant = plant;
             this.options = options;
+            if (plant.services == null) plant.services = options.vacuum() != null ? Service::vacuum : Service::crude;
         }
 
         /** The plant, its valves and its supplies: {@link #layout(boolean)}, then {@link #finish()}. */
@@ -1615,6 +1616,7 @@ public final class CrudeUnitPlant {
             var reflux = laid("reflux", plant.route(PlantBuilder.front(refluxPump, Role.DISCHARGE), front(column, Role.REFLUX, 0)));
             var before = new HashSet<>(plant.devices);
             plant.tee(reflux);
+            plant.paint("distillate", plant.devices.stream().filter(at -> !before.contains(at)).toList());
             // The tee's branch ends at a tank: the distillate leaves to a void instead.
             for (var at : new ArrayList<>(plant.devices))
                 if (!before.contains(at) && plant.level.getBlockState(at).is(ModBlocks.FLUID_RESERVOIR.get())) {
@@ -2122,6 +2124,7 @@ public final class CrudeUnitPlant {
         /** {@code path} kept as a path of the internal line {@code name} ({@link #routes}). */
         public List<BlockPos> laid(String name, List<BlockPos> path) {
             routes.computeIfAbsent(name, k -> new ArrayList<>()).add(path);
+            plant.paint(name, path);
             return path;
         }
 
@@ -3070,7 +3073,10 @@ public final class CrudeUnitPlant {
                 if (!plant.free(at, allowed))
                     throw new IllegalStateException(role + " line blocked at " + at.toShortString() + " (" + name + ", pipe " + k + " along " + d + "): " + plant.why(at, allowed));
             }
-            for (int k = 0; k < (end == null ? pipes - 1 : pipes); k++) plant.pipe(from.relative(d, k));
+            var run = new ArrayList<BlockPos>();
+            for (int k = 0; k < (end == null ? pipes - 1 : pipes); k++) run.add(from.relative(d, k));
+            for (var at : run) plant.pipe(at);
+            plant.paint(name, run);
             if (valve) plant.valves.put(from.relative(d), outward ? d : d.getOpposite());
             if (options.shutoffs()) {
                 shutoffs.put(from.relative(d, 3), d);

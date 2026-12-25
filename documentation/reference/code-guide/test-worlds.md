@@ -20,6 +20,25 @@ The mod ships two world types. A player picks one in Create World, World Type (`
 
 The two worlds share the plant builder, the column rig, the cable planner and the chunk ledger. Nothing passes between them: the reaction world's feeds are data in `HydroUnitSheets`, taken from the column world's products (its diesel, a third of its residue, its vacuum gas oils).
 
+## Colours
+
+Both worlds use one colour code (`Service`). A line is painted by what it carries, an equipment's body by what it does; flanges are bare and steelwork is #A6ADAE.
+
+| Line | RAL | | Equipment | RAL |
+|---|---|---|---|---|
+| Crude oil, a unit's feed oil | 3009 oxide red | | Pumps, compressors, ejector, motors | 5015 sky blue |
+| Residue, fuel oil | 7016 anthracite grey | | Fired heaters, boilers | 9007 grey aluminium |
+| Distilled or treated oil, its vapour, a column's circuits | 1015 light ivory | | Exchangers, air coolers, cooling tower | 6011 reseda green |
+| Reactor effluent to its separator | 2004 pure orange | | Reactors, gas purifiers | 2004 pure orange |
+| Hydrogen, the gas loop | 3000 flame red | | Columns, drums, desalter | light silver #C9CBCA |
+| Fuel gas, gas to the fuel main | 1023 traffic yellow | | Tanks, spheres | 9010 pure white |
+| Steam | 9010 pure white | | Generators, turbines, substation | 5010 gentian blue |
+| Cooling, boiler feed, makeup, wash water | 6011 reseda green | | | |
+| Sour water, brine, blowdown | 6005 moss green | | | |
+| Nitrogen (control yard) | 5015 sky blue | | | |
+
+A builder asks the plant's `services` for a line's name; each unit has its own table there, since one name (`charge`, `bottoms`) carries different oils in different units. A name without a service leaves the line plain and logs `no service for the line`: give a new line its service.
+
 ## Class map
 
 All in `src/main/java/com/wormzjl/icheme/testworld/`.
@@ -29,6 +48,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 | `ColumnTestWorld`, `CrudeUnitPlant`, `VacuumUnitPlant`, `SizingCache` | The column world's build and start; the crude unit's rig, which every column here is laid on (`CrudeUnitPlant.Rig`, `Options`); the vacuum unit; the sizes computed at Create World |
 | `ControlYard`, `YardStation`, `ControlExamples` | The yard. `ControlExamples` also holds the programs the reaction units use: `makeup` (a gas loop's make-up) and `trip` |
 | `PlantBuilder`, `RouteSearch`, `ForcedChunks` | Places structures, lays lines as the laying tool does (`lay`: each pipe joined only to its neighbours on the line), keeps service spaces clear (`keep`); the line search; the forced chunks with an owner a claim |
+| `Service` | The colour code: each service's line paint, `equipment(kind)`, and each unit's lines by name (`crude`, `vacuum`, `diesel`, `residue`, `cracker`) |
 | `YardKit`, `CableTree` | Fits sensors, writes panels, loops and programs, cables sockets; the pure planner of a data cable through a set of sockets |
 | `ReactionTestWorld` | The reaction world: `UNITS`, the row's layout, the build, each unit's settings, the messages, the saved flag |
 | `UnitPermissives` | The programs of the column world's controller boxes: the circulation pump's basin, a pump that turns without flow, the desalter's temperature |
@@ -44,7 +64,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 
 **The column world.** `ColumnTestWorld.started` builds the crude unit at spawn, then the yard, then the vacuum unit.
 
-- *The crude unit*, in the refinery's equipment and pipe finishes (`ColumnTestWorld.refineryBuilder`: bodies light silver #C9CBCA, support steel #A6ADAE, `EQUIPMENT_PAINT`; every plant of both worlds and the yard share them). A Process Simulator beside the spawn path holds the player's crude unit sheet (each heater's coils set apart) with its steady results. The start checks that the column's multistructure is complete ([COLUMN_TEST_WORLD.md](../../2026-11-16-review-plant-sizing/COLUMN_TEST_WORLD.md)).
+- *The crude unit*, in the worlds' colour code ([Colours](#colours); `ColumnTestWorld.refineryBuilder`). A Process Simulator beside the spawn path holds the player's crude unit sheet (each heater's coils set apart) with its steady results. The start checks that the column's multistructure is complete ([COLUMN_TEST_WORLD.md](../../2026-11-16-review-plant-sizing/COLUMN_TEST_WORLD.md)).
 - *Its utilities.* The plant makes its own utilities (`CrudeUnitPlant.Utilities`, [batch 2026-12-10-test-world-utilities](../../2026-12-10-test-world-utilities/README.md)): fuel-fired shell boilers east of the column, sized on the sizing sheet by Size all from the column's steam (`SteamGeneratorSizing`, the 20 % spare), their drums set to 5.2 bar (`CrudeUnitPlant.BOILER_SET`, the header's 5 bar plus `BoilerLaws.OUTLET_LOSS`; `Rig.drumsSet`), so their saturated steam leaves at 5 bar onto one header into the column's steam line (feedwater and methane from generators, blowdown to a void), and an induced-draft cooling tower west of the receiver, on a 4 m plinth so that its basin outlet is level with the circulation pump's suction (a flooded suction, the pump's eye under the basin's lowest operating water; D15), whose circulation pump (flow-regulated on its own motor) runs the condenser's tubes in a closed loop (makeup from a generator, blowdown to a void); both waters carry the intake water's hardness and dissolved salts. The world column's start table is solved on the delivered steam, not the preset's 533.15 K (D18).
 - *It comes up by itself.* `ColumnTestWorld.Start` waits for the engine to bind what was built (valves, joints, the column checked), then puts every setting in at once (`Rig.set`) and is done: the drums' set, each drive's target before it has power, the motors' power, the heaters, the column's Start. Supplies are on from the build. Both units' settings go in side by side. Nothing in the code waits for the process or gives it an order. An order the process needs is a permissive in a controller box (next point). The column takes no feed before it has steam and cooling water. `Rig.up` is for the reviews: it logs the tick each stage is first reached. The column tests' plants (`Options.REVIEW`) keep their steam and water generators. The pumps run on motors fed with FE: the reflux and pumparound motors regulate head, the charge and wash pumps hold their own discharge targets (with no desalter, the charge pump holds its set flow).
 - *Its controller boxes* (`Rig.guarded`, programs in `UnitPermissives`; the rules are in [CONTROL_SCHEME.md](../../2026-12-23-test-world-hydroprocessing/CONTROL_SCHEME.md)). The circulation pump's works its drive, lets go by itself and stands the pump without a reading: it runs over 60 % of the basin's level and stops under 50 %, where the water stands at its eye. The others only sound: NO FLOW at the charge pump, the wash pump and the vacuum unit's charge pump, after 120 s of process time turning under a tenth of their design flow; DESALTER COLD under 105 °C once it has been over 110 °C. An alarm on a low reading sounds only after the reading has been good. The column's own pumps need no box (the column books their flows), nor do the heaters (their fire follows the coil's flow).
@@ -90,7 +110,7 @@ Two saved flags on the overworld, `icheme_column_test_world` and `icheme_reactio
 
 ## Tests and gates
 
-Offline, task `test`: `ReactionTestWorldTest` (the presets, the row, the texts, the flag), `HydroControlsTest` (the units' programs on tables of readings), `ControlExamplesTest` (the make-up's among them), `CableTreeTest`, `UnitPermissivesTest` (the column world's programs through the refusal at Apply, and what they write). The unit classes are slow gates (`holdGates`): `HydroDieselUnitTest`, `HydroResidueUnitTest` and `HydroCrackerUnitTest` run each sheet, close its balances, and compare the products and the stored case with what the simulator gives. A stale case is written to `build/hydro-cases/`, to copy over the resource once its change is understood. Their tests that size the unit again and hold old catalyst are in `left-out.txt`: run them by name when the unit changes. `HydroReactorWorldTest`, `PurifierWorldTest` and `HydroLoopWorldTest` run the reactors, the purifier and U-300's gas loop in the fluid engine without a level ([verification-tests.md](verification-tests.md)).
+Offline, task `test`: `ServiceTest` (the colour code), `ReactionTestWorldTest` (the presets, the row, the texts, the flag), `HydroControlsTest` (the units' programs on tables of readings), `ControlExamplesTest` (the make-up's among them), `CableTreeTest`, `UnitPermissivesTest` (the column world's programs through the refusal at Apply, and what they write). The unit classes are slow gates (`holdGates`): `HydroDieselUnitTest`, `HydroResidueUnitTest` and `HydroCrackerUnitTest` run each sheet, close its balances, and compare the products and the stored case with what the simulator gives. A stale case is written to `build/hydro-cases/`, to copy over the resource once its change is understood. Their tests that size the unit again and hold old catalyst are in `left-out.txt`: run them by name when the unit changes. `HydroReactorWorldTest`, `PurifierWorldTest` and `HydroLoopWorldTest` run the reactors, the purifier and U-300's gas loop in the fluid engine without a level ([verification-tests.md](verification-tests.md)).
 
 GameTests of `icheme_fluid_test`, each piece alone on its sheet's streams: batches `hydro-reactor` (R-301), `hydro-reactor-residue` (R-401), `hydro-reactor-treater` (R-501), `hydro-reactor-cracker` (R-502), `hydro-purifier` (X-401).
 
@@ -123,4 +143,4 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 - A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
 - The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
-**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `2ec2b1834`, 2026-12-25 (batch 2026-12-25-test-world-colours).

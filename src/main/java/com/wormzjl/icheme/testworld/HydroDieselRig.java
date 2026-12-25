@@ -97,6 +97,7 @@ public final class HydroDieselRig extends HydroUnitRig {
     public static HydroDieselRig of(ServerLevel level, BlockPos base, boolean stripper) {
         MaterialCatalog catalog = MaterialRuntime.active();
         var plant = ColumnTestWorld.refineryBuilder(level, base, BELOW, ABOVE);
+        plant.services = Service::diesel;
         return new HydroDieselRig(plant, stripper ? new CrudeUnitPlant.Rig(plant, HydroUnit.options(catalog, HydroUnit.SIZED)) : new CrudeUnitPlant.Rig(plant), stripper);
     }
 

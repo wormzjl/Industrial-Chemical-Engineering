@@ -81,6 +81,14 @@ Use this sequence for new equipment or a substantial redraw. For a defect in a p
   poly when you can". Bolts, straps, pads, fins, louvres and panel frames are relief from one height field
   (`tools/pbr-textures/`; chunk sprites follow decision X5 A of `2026-11-10-custom-shader-system`). Polygons are
   for parts with a silhouette. Count a mesh's polygons by material before and after a change.
+- No dumb corners (owner, 2026-12-25: "fix all you can find"). Real pipework turns through a bend, branches at a tee and
+  changes size through a reducer. [Pipe corners and branches](#pipe-corners-and-branches)
+- Collision follows what a player would walk into. A thin line gets a solid (`ProcessUnit.MIN_TUBE_COLLISION_RADIUS`, set by
+  the kit). A valve's handwheel, yoke or actuator gets none: only its body is solid (owner, 2026-12-25: "they are blocking
+  the way"). The control valve keeps its actuator box, which holds the data cable's port. The widened radius is for
+  collision only; what hides a flow arrow is read from the drawn radius.
+- A finish runs on across a joint. The head of a clad vessel is `CLADDING` like its shell, with the jacket following the
+  dome, and an exposed pipe has the finish of the port it belongs to.
 - For a finish change, identify which part owns the finish, including equipment paint, a connected line or a fixed
   material. [Finish ownership](references/model-cues.md#finish-ownership)
 - Proportions come from the real machine. A stack is tall and slender above a transition piece, not a squat silo.
@@ -94,6 +102,25 @@ Use this sequence for new equipment or a substantial redraw. For a defect in a p
   steam turbine sections above 45 MW do, so that existing sizes keep their rows.
 - New kinds join the simulator and the constructor (`AGENTS.md`, "New equipment"): `FlowsheetCatalog`, the tile and lang
   line (`FlowsheetPaletteCoverageTest`), and a `ConstructorColumn.Equipment` category.
+
+### Pipe corners and branches
+
+A ball at a corner, two cylinders pushed into each other and an equal-bore branch without a body all read as mistakes.
+
+| Place | Use |
+| --- | --- |
+| A corner in a line | `ProcessUnit.line` (or `roundedTube`, `pipe`): one polyline through the corner, which draws a 1.5 D bend, tighter where a leg is short. Do not draw one cylinder per leg. |
+| A nozzle that turns at a vessel | `ProcessUnit.elbow`, or `HydroprocessingParts.footElbow` |
+| A branch about as wide as its run | `ProcessUnit.tee`: a body `teeBody(r)` wide and `teeHalf(r, rb)` to each side. At a reactor's top: `HydroprocessingParts.inletTee`. |
+| A small branch on a large run | The branch may enter the run directly. |
+| A change of bore | A frustum (reducer), never a step |
+| The end of a header | Past its last tee, with a cap |
+
+- Start a neck or line 0.03 m inside the fitting it leaves. Facets that only touch leave a slit.
+- An exposed corner must not move a nozzle's port. If the solid cells change, raise the kind's layout revision.
+- The instrument cable is routed, not drawn (`InstrumentWiring`). On a lying vessel it goes round the shell at the saddle's
+  station and straight down the web to the case. A long slantwise or returning leg means the route fell back to
+  `SurfaceJoints`: give it a station where the shell and the support meet. `InstrumentWiringTest` holds the lying vessels.
 
 ### Moving parts
 
@@ -117,6 +144,10 @@ Use this sequence for new equipment or a substantial redraw. For a defect in a p
   and pass the affected classes to `--tests`, within the task's scope. Include `EquipmentLayoutGoldenTest` when layout
   can change. Update only approved layout rows in `src/test/resources/compat/layouts/layouts.txt`. A shape-field change
   needs a corpus image under `src/test/resources/compat/`. [Measurement rules](../../../documentation/reference/rules/measurement.md) · [Save rules](../../../documentation/reference/rules/saves.md)
+- After a mesh change, export every kind (`python tools/equipment-drawings/update.py --geometry-only --output-dir <new folder>`,
+  about a minute), then run `corners.py` for ball, bare and pointed joints and `faults.py` for slits and loose parts. Compare
+  the smallest and the largest size with the start commit, since a joint that closes at one size can open at another.
+  [Drawing tools](../../../tools/equipment-drawings/README.md)
 - Native mesh and textured software views cover surfaces, joints, packaged sprites and baked shading. Geometry checks
   and headless scenarios can exercise occupied cells, hits and placement. For defects involving world light, depth,
   animated parts, chunk updates or reflections, check the affected render path and report what remains unverified in

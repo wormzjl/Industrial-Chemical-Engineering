@@ -132,11 +132,9 @@ public record BlanketValveGeometry(double[] foot, double centre, double seat, in
         mesh.cylinder(out, .035 * k, .41 * k, .43 * k, 12, Material.FLANGE);
         // The vent: a stub on the other side, turned down under a rain cap.
         var back = Frame.of(body, 0, -side);
-        mesh.cylinder(back, .035 * k, 0, .22 * k, 10, Material.PIPE);
-        double[] vent = body.clone();
-        vent[0] -= side * .22 * k;
+        double[] vent = back.along(.22 * k);
         var down = Frame.of(vent, 1, -1);
-        mesh.cylinder(down, .035 * k, -.035 * k, .08 * k, 10, Material.PIPE);
+        LineGeometry.tube(mesh, java.util.List.of(body, vent, down.along(.08 * k)), .07 * k, mesh.detail().sides(10), Material.PIPE);
         mesh.frustum(down, .035 * k, .08 * k, .08 * k, .11 * k, 12, Material.FLANGE);
         // The cap's inside, seen from below.
         for (int i = 0, n = mesh.detail().sides(12); i < n; i++) {
