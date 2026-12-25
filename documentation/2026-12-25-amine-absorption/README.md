@@ -176,6 +176,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   reading. F1: the floor lift, the splits and the audit judge an absent vapour by the equilibrium row alone, so a tray
   with an efficiency below 1 can lose a gas the row passes on; F2: the efficiency passes seed and call the rate law
   outside admission. Both read in the code by the main thread; sent to `column-service-property`.
+- 2026-12-25: N1: loaded solvent in a vessel exchanges its bound gas at an interval's start (`SoluteExchange.boundGas`,
+  `BoundGasBalance`, `BoundGasPlan`). The balance is taken at the end temperature, because under a large gas cap one at the
+  starting temperature swings. A liquid under half water by moles (MEA above about 77 wt%) is not labelled aqueous, so it
+  exchanges nothing and gives no notice. Tests: N1's own picks against `303df4972` pass, 5,534 of 5,535 in 863 classes; the
+  one red is `LanguageFilesTest`, which waits for the translation commit. Game tests, the solver regression and the campaign
+  are the final lane's.
 
 ## Open items
 
