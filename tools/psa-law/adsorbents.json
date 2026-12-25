@@ -64,7 +64,7 @@
    "notes": {
     "Hydrogen": "the reprinted Langmuir set's k1 misprint no longer matters: these are the measured unit's own constants",
     "pelletVoid": "READ-A: Jeong et al. 2005, Korean Chem. Eng. Res. 43(3)",
-    "Nitrogen": "ANOTHER CARBON, one site only: TEXT: Ramani et al. 2023, Materiaux et Techniques 111, 205, Table 1 (another carbon): 3.44 mol/kg, 0.00070 1/bar, 12.73 kJ/mol; ldf TEXT: Yang et al. 2025, Applied Sciences 15, 5505, Table 1",
+    "Nitrogen": "READ-A: Jee, Kim and Lee 2001 (Ind. Eng. Chem. Res. 40, 868), the same group's six constants for the same grade, as reprinted in Franco 2014 (MSc thesis, Univ. Porto, Tables 5.4 to 5.6): one site with its exponent; pressure in atm; heat printed in cal/mol. Before: Ramani et al. 2023, another carbon (0.40 mol/kg at 1 atm and 293 K against this grade's 0.20)",
     "Ethylene": "ANOTHER SOURCE, one site only: DERIVED from READ-A: Jeong et al. 2005, Table 2, Langmuir at 293.15, 303.15 and 313.15 K (qm 6.4167, 6.1738, 5.9669 mmol/g; B 1.3588, 1.1225, 0.8530 1/atm); heat from B's slope; ldf taken as methane's"
    },
    "gases": {
@@ -150,15 +150,15 @@
     },
     "Nitrogen": {
      "k": [
-      3.44,
-      0,
-      0.000709275,
-      1531.0670797221208,
-      1,
-      0
+      1.644,
+      -0.00073,
+      0.0545,
+      326,
+      0.908,
+      0.991
      ],
-     "heat": 12730,
-     "ldf": 0.22
+     "heat": 6945.4400000000005,
+     "ldf": 0.261
     },
     "Ethylene": {
      "k": [
@@ -184,7 +184,7 @@
    "heatCapacity": 879,
    "notes": {
     "pelletVoid": "TEXT: Arora and Hasan 2021, Sci. Rep., Table 2",
-    "Nitrogen": "ANOTHER ZEOLITE 5A, one site only: DERIVED from TEXT: Arora and Hasan 2021, Table 2 (two sites of 1.5 mol/kg, 26140.8 and 23284.3 J/mol on 1e-10 1/Pa) as one site of 3 mol/kg with the same Henry constant at 298.15 K and their 22886 J/mol; ldf TEXT: Luberti et al. 2014, Adsorption 20, 511, Table 2",
+    "Nitrogen": "READ-A: Jee, Kim and Lee 2001 (Ind. Eng. Chem. Res. 40, 868), the same group's six constants for the same grade, as reprinted in Franco 2014 (MSc thesis, Univ. Porto, Tables 5.4 to 5.6): one site with its exponent; pressure in atm; heat printed in cal/mol. Before: derived from Arora and Hasan 2021, another zeolite 5A",
     "Oxygen": "DERIVED the same way (22312.1 J/mol on both sites, heat 13221 J/mol); ldf as nitrogen's",
     "Hydrogen": "DERIVED: the table's second site for hydrogen (3.61e-6 mol/g, 1.96e-16 per atm, 20848.3 K) is left out: it holds 0.004 mol/kg and its constant would shut every other gas out of that site"
    },
@@ -263,15 +263,15 @@
     },
     "Nitrogen": {
      "k": [
-      3.0,
-      0,
-      2.4776780647996103e-05,
-      2752.610848288981,
-      1,
-      0
+      4.813,
+      -0.00668,
+      0.0005695,
+      1531,
+      0.842,
+      -7.467
      ],
      "heat": 22886.48,
-     "ldf": 0.17
+     "ldf": 0.099
     },
     "Oxygen": {
      "k": [

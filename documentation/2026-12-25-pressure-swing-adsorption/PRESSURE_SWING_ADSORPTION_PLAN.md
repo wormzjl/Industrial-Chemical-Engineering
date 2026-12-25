@@ -19,7 +19,7 @@ Expected, from measured units and the model of section 5:
 | Service | Adsorbent | Pressures | Light product | Recovery |
 |---|---|---|---|---|
 | Hydrogen from reformer gas (75 % H2, CO2, CH4, CO, N2), 4 beds | activated carbon | 22 → 1.5 bar | 99.99 to 99.999 % | 76 to 81 % (10 beds: 84 % at 99.93 %) |
-| Hydrogen from a recycle gas purge (85 % H2, C1 to C4, N2), 4 beds | the same | 25 → 1.5 bar | 99.96 to 99.9997 % | 79 to 86 % (10 beds: 85 % at 99.99 %) |
+| Hydrogen from a recycle gas purge (85 % H2, C1 to C4, N2), 4 beds | the same | 25 → 1.5 bar | 99.6 to 99.999 % | 79 to 86 % (10 beds: 85 % at 99.87 %) |
 | Oxygen from air, 2 beds | zeolite 13X | 6 → 1 bar | 92 % (argon stays with the oxygen: at most 95.7 %) | 42 % |
 | Oxygen, vacuum swing, 2 beds | zeolite 13X | 1.5 → 0.3 bar | 95 % | 20 % |
 | Nitrogen from air, 2 beds | carbon molecular sieve (by rate, not by equilibrium) | 8 → 1 bar | 5 to 3700 ppm oxygen | 47 to 58 % |
@@ -116,10 +116,12 @@ The gas: hydrogen 85 %, C1 to C4 counted as methane 13 % (no records yet for eth
 
 | Purge let down to 25 bar, tail 1.5 bar (`h2_purge`), 1.6 m beds, 40 mol/s a bed on feed | Hydrogen | Recovery |
 |---|---|---|
-| 4 beds, 2 equalizations, 240 s step | 99.9997 % | 78.5 % |
-| 4 beds, 360 s / 480 s | 99.96 / 98.88 | 86.2 / 89.9 |
-| 6 beds, 3 equalizations, 240 s | 99.994 | 82.6 |
-| 10 beds, 4 equalizations, 240 s | 99.986 | 85.2 |
+| 4 beds, 2 equalizations, 240 s step | 99.999 % | 78.8 % |
+| 4 beds, 360 s / 480 s | 99.58 / 98.28 | 86.3 / 89.9 |
+| 6 beds, 3 equalizations, 240 s | 99.95 | 82.8 |
+| 10 beds, 4 equalizations, 240 s | 99.87 | 85.4 |
+
+Nitrogen is the impurity that breaks through first here: this carbon holds little of it (0.2 mol/kg at 1 atm).
 
 Plants at this pressure report 85 to 90 % at 99.9 %.
 
@@ -132,9 +134,9 @@ Reformer gas on activated carbon, the same feed per bed on feed, 150 s step (`h2
 | Beds, equalizations | Hydrogen | Recovery |
 |---|---|---|
 | 4, 2 | 99.9986 % (99.99 % on 180 s) | 76.1 % (80.6 %) |
-| 6, 3 | 99.966 | 80.7 |
-| 10, 4 | 99.931 | 83.5 |
-| 10, 4, purge gas taken after the last equalization | 99.02 | 90.4 |
+| 6, 3 | 99.966 | 80.8 |
+| 10, 4 | 99.929 | 83.6 |
+| 10, 4, purge gas taken after the last equalization | 98.97 | 90.5 |
 
 Each added equalization buys 3 to 5 points. Ten beds reach 83.5 % at 99.93 %, where plants with 10 to 12 beds report 85 to 90 % at 99.9 %: 2 to 6 points under them, on one carbon and step times not tuned for ten beds.
 
@@ -279,7 +281,7 @@ What leaves the world: the purifiers X-301, X-401 and X-501 and the three make-u
 
 READ by me on the page: Yang et al. 2008 (cycle chart, runs, beds, solids, and its Table 5: the dual-site Langmuir constants of its own isotherms on Calgon PCB carbon and W R Grace zeolite 5A); Ko and Lee 2023, Trans. Korean Hydrogen New Energy Soc. 34(1), Table 1 (heats of adsorption and rate constants of the same group's carbon and 5A; its four-constant Langmuir set is no longer used). READ by an agent on the page: Dhamanekar et al. 2025 (arXiv:2502.02268, 13X: N2, O2, Ar); Marcinek 2021 (thesis, carbon molecular sieve CT-350); Arora and Hasan 2021 (5A: N2, O2); Ramani 2023 (N2 on another carbon); US 6,740,226 and US 11,091,704 (recycle gas, purge, plant recoveries). All open literature. No NIST data.
 
-To confirm in package A0: the temperature constants of Yang's Table 5 (its isotherms were measured at 293.15 K only, so they come from elsewhere), nitrogen on the same carbon (the value in use is another carbon's), argon on carbon molecular sieve (derived).
+To confirm in package A0: the temperature constants of Yang's Table 5 (its isotherms were measured at 293.15 K only, so they come from elsewhere), the six-constant table on the page (read so far by an agent), argon on carbon molecular sieve (derived).
 
 ### 13a. The raw data check (2026-12-25, on the owner's word that carbons differ)
 
@@ -287,9 +289,23 @@ To confirm in package A0: the temperature constants of Yang's Table 5 (its isoth
 2. **That table is not this carbon's measured isotherm.** It is a four-constant Langmuir set (the paper's section 2.3 names the form). Yang et al. 2008 measured the same grade to 20 atm at 293.15 K and fitted two sites (Table 5; its Fig. 4 and 5 show the points). At 293.15 K and 10 atm, mol/kg, reprinted set against measured fit: hydrogen 0.43 / 0.22, carbon monoxide 3.45 / 2.13, methane 4.76 / 3.79, carbon dioxide 6.38 / 7.10 (at 1 atm 2.08 / 3.02). The reprinted set doubles the hydrogen held and overstates the key impurity's capacity by half.
 3. **The measured fit is now the data**, checked against the figures' points (carbon dioxide 7.1, methane 3.7, carbon monoxide 2.1, hydrogen 0.2 mol/kg at 10 atm). On zeolite 5A hydrogen's second site (0.004 mol/kg, with a constant that would shut every other gas out of the site) is left out.
 4. **What moved**: four beds from 99.92 % at 74.4 % to 99.9986 % at 76.1 %; ten beds from 99.52 % at 83.1 % to 99.93 % at 83.5 %; the comparison of 5.1.
-5. **Still mixed**: heats and rate constants are the reprint's (the same group's values for the same grade); nitrogen on carbon and nitrogen and oxygen on 5A come from other materials; C2+ and water have no data.
-6. **Consequence for the records**: an adsorbent record is one named grade from one source (`activated_carbon_pcb`, not "activated carbon"), with its `grade` and `source` in the record; a gas borrowed from another material is marked in the record. A second carbon is a second record, and the shop lists both under the process.
-7. Pellet size: Table 1's "average pellet size" (1.15 and 1.57 mm) is read as the radius (6 to 16 mesh is 1.2 to 3.4 mm across).
+5. **The reprinted set is the same group's six-constant set with the exponent dropped, not a new fit** (an agent read the six constants in Franco 2014, MSc thesis, Univ. Porto, Tables 5.4 to 5.6, credited to Jee, Kim and Lee 2001: the first four equal the reprint's; the exponents at 303 K are 1.12 for hydrogen, 0.80 methane, 0.89 carbon monoxide, 0.88 carbon dioxide). Nitrogen on this carbon and on the 5A now comes from that table (same grade): 0.20 mol/kg at 1 atm on the carbon, where the borrowed value gave 0.40.
+6. **Carbons differ**, computed at 303 K from each source's own constants (the agent's arithmetic; PCB by the six-constant set):
+
+| mol/kg | Calgon PCB | Norit R2030 | AC5-KS (Porto) | Porto carbon (Ribeiro 2008) | Park 1998's carbon | Energies 2026 carbon |
+|---|---|---|---|---|---|---|
+| CO2, 1 bar | 1.73 | 2.30 | 2.49 | 2.07 | 2.64 | 1.73 |
+| CO2, 4 bar | 3.79 | 4.60 | 5.40 | 3.51 | 5.08 | 4.10 |
+| CH4, 1 bar | 0.93 | 0.92 | 1.12 | 0.92 | 1.09 | 0.93 |
+| CO, 1 bar | 0.44 | 0.70 | 0.50 | 0.43 | 0.50 | 0.43 |
+| N2, 1 bar | 0.19 | 0.30 | 0.34 | 0.29 | none | none |
+| H2, 10 bar | 0.48 | 0.24 | 0.33 | 0.28 | 0.14 | 0.34 |
+
+   Hydrogen held differs by a factor 3 between carbons and nitrogen by a factor 2; the carbon dioxide rate constant runs from 0.036 (PCB) through 0.064 to 0.19 1/s. PCB is at the weak end for nitrogen and carbon dioxide. Sources: Energies 2021, 14, 2450 (R2030, AC5-KS, after Lopes 2009); Franco 2014 (after Ribeiro 2008); Sci. Rep. 2025 (after Park 1998); Energies 2026, 19, 1074. A second hydrogen carbon is a second record once one of these sets is read on the page.
+7. **Plant figures by bed count** (reformer-type gas; the agent's reading of a vendor paper and patents): 4 beds 65 to 75 % in the first units and 77.5 % at 99.9999 % on a pilot (11.7 → 1.33 bar); 4, 5 and 6 beds 81.0, 85.5 and 88.0 % at 99.999 % (simulated, 26 bar); 10 beds 84 % (stated) to 91 % (simulated); the vendor's range 80 to 90 %. The model's 76 % on 4 beds and 83.6 % on 10 are inside these.
+8. **Still mixed**: heats and rate constants are the reprint's (the same group's values for the same grade); oxygen on 5A comes from another 5A; C2+ and water have no data.
+9. **Consequence for the records**: an adsorbent record is one named grade from one source (`activated_carbon_pcb`, not "activated carbon"), with its `grade` and `source` in the record; a gas borrowed from another material is marked in the record. A second carbon is a second record, and the shop lists both under the process.
+10. Pellet size: Table 1's "average pellet size" (1.15 and 1.57 mm) is read as the radius (6 to 16 mesh is 1.2 to 3.4 mm across).
 
 
 
