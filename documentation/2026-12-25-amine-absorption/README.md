@@ -171,6 +171,20 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: C5, A1 and `BoundGas` merged into the batch branch (`303df4972`); their code review started. Threads
   now: the sour water stripper's model (`column-service-property`), the `BoundGas` swap, the trip rule and L1
   (`amine-kernel`), N1's tests (`amine-law`). The format reservation on `main` waits for the owner.
+- 2026-12-25: A1.5 again: an absorber's first solve repeats until neither acid gas in the treated gas moves by 5 %, at most five
+  passes, with a notice where it still does. The 1,296 absorbers take 2 passes in 849, 3 in 372, 4 in 67 and 5 in 8; two of these
+  (MEA at 0.25 on six trays at 70 bar) still alternate by 6 %.
+- 2026-12-25: C2b, the sour water stripper's model on `SourWaterLaw` and its seed; the amine model and it share one base, and the
+  amine model's numbers are the same to the bit. 10 kg/s of water with 0.30 mol/kg of ammonia and 0.20 of hydrogen sulfide at 95 °C
+  on 10 ideal trays at 1.6 bar leaves 573, 155 and 47 mg/kg of ammonia and 68, 15 and 2.9 of hydrogen sulfide at 2.5, 3.0 and 3.5 MW.
+  The sulfide is not under 1 mg/kg as estimated: what ammonia is left holds it as bisulfide. 0.01 mol/kg of chloride keeps 295 mg/kg of
+  ammonia at 3 MW and 189 at 4.5 (170 is its equal), sodium frees it. The seed carries the ammonia that goes round: the drum at 85 °C
+  holds 5.8 mol/kg, and without it 9 columns of a sample of 133 did not converge.
+- C2b's sweep at the game's closure: 1,434 of 1,458 strippers solve, 7 Newton iterations at the median; 11 reboilers cannot boil the
+  feed and are refused; 13 fail, 6 where 2 MW barely boils an 80 °C feed at 3 bar and 7 on 16 trays under a feed of 105 °C at 1.2 bar,
+  which is a vapour there. The picks against `a1fa7349a` pass: 1,829 tests in 305 classes.
+- Simplifications of C2b: the ions carry no heat (about 4 % of the duty); they do not lower water's vapour pressure (3.5 % at 1 mol/kg of ammonium bisulfide);
+  the strong ions stand at the same strength above the feed, where there are none.
 
 ## Open items
 
