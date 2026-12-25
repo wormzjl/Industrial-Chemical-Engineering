@@ -252,7 +252,7 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 
 | Tick | Feed | What happens |
 |---|---|---|
-| 105 | 40.0 °C (design) | Refused: 6.34 MW needed. From tick 340 the solvent passes, heated to 90 °C |
+| 105 | 40.0 °C (design) | Refused: 6.33 MW needed. From tick 340 the solvent passes, heated to 90 °C |
 | 1,368 | 45.0 °C | First accepted solve: bottoms 98.8 °C, no condenser duty |
 | 1,968 on | 58 °C and up | One solve every 600 ticks; no pass |
 | 7,040 on | 109.5 to 110.5 °C | Settled: lean loading 0.207, bottoms 123.6 °C, condenser 1.37 MW, no further solve |
