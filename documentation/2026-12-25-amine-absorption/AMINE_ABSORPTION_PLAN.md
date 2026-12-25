@@ -262,10 +262,10 @@ package is reviewed.
 |---|---|---|---|
 | M1 | Kernel measurement, the amines' and bound compounds' records in an overlay | — | `amine-kernel`, Opus high; done, merged |
 | C1, C3 | Property model interface; total reflux | — | `column-service-property`, Opus high (solver code, exact results); in work |
-| J1 | The law in Java (`science/solute/AmineLaw`) with the strong anion input, tests against the script | — | `amine-law`, Opus medium; in work, its Gradle runs wait for a free lane |
+| J1 | The law in Java (`science/solute/AmineLaw`) with the strong anion input and the strength cap, tests against the script | — | `amine-law`, Opus medium; done, merged (14 tests) |
 | K1 | The enthalpy offset field; MDEA's acentric factor; the three amines and the six bound compounds in the catalog and the refinery package | M1 | `amine-kernel`; in work |
 | H1 | The dry end: why the flash loses a bound compound's liquid, and the engine fix | K1 | `amine-kernel`; a diagnosis first |
-| J2 | The sour water law in Java (Edwards' constants) for the stripper's stages | J1 | `amine-law` |
+| J2 | The sour water law in Java (`SourWaterLaw`, Edwards' constants, strong ions) for the stripper's stages | J1 | `amine-law`; in work |
 | C2, C4 | Chemistry property model, the aqueous seed, the regenerator and reboiled stripper in test scope | C1, C3, J1, K1 | `column-service-property` |
 | C5 | Extra process feeds, live steam | C4 | `column-service-property` |
 | A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the tray rate law (D6) | C2, C5 | `column-service-property` or a second solver thread |
@@ -356,7 +356,7 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S12 | Above 35 wt% MEA, 40 wt% DEA or 50 wt% MDEA the interaction terms stay at the cap strength's (D1) | None inside the guideline strengths; beyond them the law stays monotonic instead of following the published fit |
 | S13 | The network's viscosity of an amine solution is the kernel's mixing rule, 36 to 88 % low; the tray rate law takes Weiland's correlation | Line pressure drops a little low; no effect on the absorber's rates |
 | S14 | Hydrocarbon that condenses inside an absorber counts for foaming but stays in the solve's vapour | The treated gas leaves with it and drops it in the next line, not in the rich solvent |
-| S15 | A light paraffin liquid (C5 to C9) foams a fifth as much as heavier oil or an aromatic | The laboratories find pentane to heptane neutral; plants report foam from condensate. A player who feeds pure hexane gets little foam. If any liquid hydrocarbon is to foam alike, the weight becomes 1 |
+| S15 | A light paraffin liquid (C5 to C9) foams a fifth as much as heavier oil or an aromatic | The laboratories find pentane to heptane neutral; plants report foam from condensate. A player who feeds pure hexane gets little foam. Kept by the owner, 2026-12-25 ("Keep it weaker") |
 | S16 | One foaming law for the three amines; no antifoam | The one comparison read has MDEA foaming more than MEA |
 
 Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total
