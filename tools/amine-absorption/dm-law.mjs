@@ -17,6 +17,7 @@
 //   node dm-law.mjs heat MDEA 0.50            heats of absorption by Gibbs-Helmholtz
 
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const LN1000 = Math.log(1000);
 
@@ -64,7 +65,7 @@ function edwards(row, T) {
 }
 
 // Interaction parameters, kg/kmol as printed (Tables IV, VII, XIII); used times 1e-3 kg/mol.
-const BETA = {
+export const BETA = {
   MEA: {
     'AmH,HS': 26.6175, 'AmH,HCO3': 7.9786, 'AmH,CO3': 0.2238, 'AmH,AmCOO': -5.7057,
     'Am,HS': -18.4323, 'Am,HCO3': -0.9027, 'Am,AmCOO': -1.7020, 'Am,Am': 13.7760,
@@ -103,9 +104,10 @@ function debyeHueckel(T) {
   return { A: (1.8248e6 * root) / eT ** 1.5, B: (50.29 * root) / Math.sqrt(eT) };
 }
 
-function beta(amine, i, j) {
+function beta(amine, i, j, options) {
   const table = BETA[amine];
-  const value = table[`${i},${j}`] ?? table[`${j},${i}`];
+  const replaced = options.beta?.[`${i},${j}`] ?? options.beta?.[`${j},${i}`];
+  const value = replaced ?? table[`${i},${j}`] ?? table[`${j},${i}`];
   return value === undefined ? 0 : value * 1e-3;
 }
 
@@ -113,6 +115,7 @@ function activity(amine, T, m, options) {
   const { A, B } = debyeHueckel(T);
   let ionic = 0;
   for (const s of SPECIES) ionic += 0.5 * m[s] * CHARGE[s] ** 2;
+  ionic += 0.5 * (options.strong ?? 0);
   const root = Math.sqrt(ionic);
   const sizeOf = (s) => {
     if (s === 'AmH') return options.amh ?? CARBAMATE_SIZE[amine];
@@ -123,7 +126,7 @@ function activity(amine, T, m, options) {
   for (const s of SPECIES) {
     let ln = 0;
     if (CHARGE[s] !== 0) ln -= (2.303 * A * CHARGE[s] ** 2 * root) / (1 + B * sizeOf(s) * root);
-    if (!options.ideal) for (const j of SPECIES) ln += 2 * beta(amine, s, j) * m[j];
+    if (!options.ideal) for (const j of SPECIES) ln += 2 * beta(amine, s, j, options) * m[j];
     gamma[s] = Math.exp(ln);
   }
   let solutes = 0;
@@ -138,7 +141,7 @@ export function speciate(amine, T, A, C, S, options = {}) {
   const K2 = constant(TABLE_I.bicarbonate, T);
   const KS = constant(TABLE_I.sulfide, T);
   const Kw = edwards(EDWARDS.water, T);
-  const Kc = TABLE_I.carbamate[amine] ? constant(TABLE_I.carbamate[amine], T) : 0;
+  const Kc = TABLE_I.carbamate[amine] ? constant(TABLE_I.carbamate[amine], T) * Math.exp(options.lnKc ?? 0) : 0;
   const HC = constant(TABLE_I.henryCarbonDioxide, T);
   const HS = constant(TABLE_I.henrySulfide, T);
 
@@ -170,7 +173,7 @@ export function speciate(amine, T, A, C, S, options = {}) {
         Am: free, AmH: (free * h) / ka, AmCOO: q * free * co2, CO2: co2, HCO3: (co2 * k1) / h,
         CO3: (co2 * k1 * k2) / (h * h), H2S: h2s, HS: (h2s * ks) / h, H: h, OH: kw / h,
       };
-      const charge = s.AmH + s.H - s.HCO3 - 2 * s.CO3 - s.AmCOO - s.HS - s.OH;
+      const charge = s.AmH + s.H - s.HCO3 - 2 * s.CO3 - s.AmCOO - s.HS - s.OH - (options.strong ?? 0);
       return { s, charge };
     };
     let low = -15 * Math.LN10;
@@ -206,7 +209,9 @@ function parseOptions(args) {
   const rest = [];
   for (const arg of args) {
     if (arg === '--ideal') options.ideal = true;
+    else if (arg === '--summary') options.summary = true;
     else if (arg.startsWith('--amh=')) options.amh = Number(arg.slice(6));
+    else if (arg.startsWith('--strong=')) options.strong = Number(arg.slice(9));
     else rest.push(arg);
   }
   return { options, rest };
@@ -277,39 +282,54 @@ function heat(amine, w, options) {
   }
 }
 
-// CSV columns: source_key,amine,basis,concentration,T_C,loading_CO2,loading_H2S,gas,pressure_Pa
-// basis: wt (mass fraction of the unloaded solution) or molal (mol per kg of water).
-function check(path, options) {
+// CSV columns: source_key,amine,basis,concentration,T_C,loading_CO2,loading_H2S,gas,pressure_Pa,use
+// basis: wt (mass fraction of the unloaded solution) or molal (mol per kg of water). use: yes or weak (a weak row is
+// printed and stays out of the summaries). The file comes from measured-loadings.mjs.
+export function check(path, options) {
   const lines = readFileSync(path, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#') && !l.startsWith('source_key'));
-  const groups = new Map();
-  console.log('source          amine  conc    T C   aCO2    aH2S    gas  measured Pa  law Pa       measured/law');
+  const byPair = new Map();
+  const bySeries = new Map();
+  const add = (map, key, value) => {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(value);
+  };
+  if (!options.summary) console.log('source              amine  conc    T C    aCO2     aH2S     gas  measured Pa  law Pa       measured/law');
   for (const line of lines) {
-    const [key, amine, basis, conc, celsius, aC, aS, gas, pressure] = line.split(',').map((x) => x.trim());
+    const [key, amine, basis, conc, celsius, aC, aS, gas, pressure, use] = line.split(',').map((x) => x.trim());
+    if (options.only && amine !== options.only) continue;
     const A = basis === 'molal' ? Number(conc) : molality(amine, Number(conc));
     const state = speciate(amine, Number(celsius) + 273.15, A, Number(aC) * A, Number(aS) * A, options);
     const law = gas === 'CO2' ? state.carbonDioxidePa : state.sulfidePa;
     const ratio = Number(pressure) / law;
-    console.log(`${key.padEnd(15)} ${amine.padEnd(6)} ${conc.padEnd(7)} ${celsius.padEnd(5)} ${aC.padEnd(7)} ${aS.padEnd(7)} ${gas.padEnd(4)} ${fmt(Number(pressure)).padEnd(12)} ${fmt(law).padEnd(12)} ${fmt(ratio, 3)}`);
-    const group = `${amine} ${gas}`;
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(Math.log(ratio));
+    const weak = use === 'weak';
+    if (!options.summary) console.log(`${key.padEnd(19)} ${amine.padEnd(6)} ${conc.padEnd(7)} ${celsius.padEnd(6)} ${aC.padEnd(8)} ${aS.padEnd(8)} ${gas.padEnd(4)} ${fmt(Number(pressure)).padEnd(12)} ${fmt(law).padEnd(12)} ${fmt(ratio, 3)}${weak ? '  weak' : ''}`);
+    if (weak) continue;
+    const mixed = Number(aC) > 0.02 && Number(aS) > 0.02 ? ' mixed' : '';
+    add(byPair, `${amine} ${gas}${mixed}`, Math.log(ratio));
+    add(bySeries, `${amine} ${gas} ${key.split('/')[0]} ${basis === 'wt' ? (Number(conc) * 100).toFixed(0) + ' wt%' : Number(conc).toFixed(1) + ' m'} ${Number(celsius).toFixed(0)} C${mixed}`, Math.log(ratio));
   }
-  console.log('\ngroup        points  geometric mean of measured/law   factor of scatter (exp of the standard deviation of ln)');
-  for (const [group, logs] of groups) {
-    const mean = logs.reduce((a, b) => a + b, 0) / logs.length;
-    const sd = Math.sqrt(logs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, logs.length - 1));
-    console.log(`${group.padEnd(12)} ${String(logs.length).padEnd(7)} ${fmt(Math.exp(mean), 3).padEnd(32)} ${fmt(Math.exp(sd), 3)}`);
-  }
+  const table = (title, map) => {
+    console.log(`\n${title.padEnd(44)} points  mean of measured/law  scatter factor  lowest  highest`);
+    for (const [group, logs] of [...map].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const mean = logs.reduce((a, b) => a + b, 0) / logs.length;
+      const sd = Math.sqrt(logs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, logs.length - 1));
+      console.log(`${group.padEnd(44)} ${String(logs.length).padEnd(7)} ${fmt(Math.exp(mean), 3).padEnd(21)} ${fmt(Math.exp(sd), 3).padEnd(15)} ${fmt(Math.exp(Math.min(...logs)), 3).padEnd(7)} ${fmt(Math.exp(Math.max(...logs)), 3)}`);
+    }
+  };
+  table('amine and gas (geometric)', byPair);
+  table('series', bySeries);
 }
 
-const { options, rest } = parseOptions(process.argv.slice(2));
-const [command, ...args] = rest;
-if (command === 'constants') constants();
-else if (command === 'curve') curve(args[0], Number(args[1]), Number(args[2]), options);
-else if (command === 'point') {
-  const A = molality(args[0], Number(args[1]));
-  const state = speciate(args[0], Number(args[2]) + 273.15, A, Number(args[3]) * A, Number(args[4] ?? 0) * A, options);
-  console.log(JSON.stringify(state, null, 1));
-} else if (command === 'heat') heat(args[0], Number(args[1]), options);
-else if (command === 'check') check(args[0], options);
-else if (command !== undefined) console.log('commands: constants | curve <amine> <mass fraction> <C> | point ... | heat <amine> <mass fraction> | check <csv>   options: --ideal --amh=<angstrom>');
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { options, rest } = parseOptions(process.argv.slice(2));
+  const [command, ...args] = rest;
+  if (command === 'constants') constants();
+  else if (command === 'curve') curve(args[0], Number(args[1]), Number(args[2]), options);
+  else if (command === 'point') {
+    const A = molality(args[0], Number(args[1]));
+    const state = speciate(args[0], Number(args[2]) + 273.15, A, Number(args[3]) * A, Number(args[4] ?? 0) * A, options);
+    console.log(JSON.stringify(state, null, 1));
+  } else if (command === 'heat') heat(args[0], Number(args[1]), options);
+  else if (command === 'check') check(args[0], options);
+  else if (command !== undefined) console.log('commands: constants | curve <amine> <mass fraction> <C> | point ... | heat <amine> <mass fraction> | check <csv>   options: --ideal --amh=<angstrom> --strong=<mol of strong anion per kg water> --summary');
+}

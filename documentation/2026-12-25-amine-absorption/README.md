@@ -24,6 +24,9 @@ and corrosion, the units in the reaction test world.
 |---|---|
 | [AMINE_ABSORPTION_PLAN.md](AMINE_ABSORPTION_PLAN.md) | The plan: decisions D1 to D9, the checks before a build, the packages and threads, the column's changes with their code sites, the simplifications open to veto |
 | [WEILAND_PROPERTIES_DATA.md](WEILAND_PROPERTIES_DATA.md) | Weiland 1997 and 1998 as read: density and viscosity correlations with their checks, the measured density, viscosity and heat capacity rows of the single amines |
+| [MEASURED_LOADINGS_DATA.md](MEASURED_LOADINGS_DATA.md) | Measured partial pressures of CO2 and H2S over MEA, DEA and MDEA from open sources, with each source's cautions, and measured heats of absorption |
+| [TRAY_MASS_TRANSFER_DATA.md](TRAY_MASS_TRANSFER_DATA.md) | Sieve tray transfer units, interface area, enhancement factors and property correlations as read, two worked trays, reported tray efficiencies |
+| [LOSS_CORROSION_SOURCES.md](LOSS_CORROSION_SOURCES.md) | Amine degradation, heat stable salts, losses and corrosion rates as read from 27 sources, with proposed laws |
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -45,6 +48,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   ethanol with nitrogen, condenser at 320 K, solves cold at 0.885, 1.77 and 3.54 MW with no distillate stream. A ratio
   of 200 still loses 0.18 mol/s of distillate of 102 fed, so it stands 0.14 mol/s off total reflux; the distance falls
   as 1/(1 + R), to 1.4e-7 mol/s at 1e10. Network and door refuse the specification until C6.
+- 2026-12-25: plan revision 2. The law against 206 measured points (CO2 over MEA 1.3 to 1.7 times high above a loading
+  of 0.25; the published parameters stand, a refit was run and not taken); the tray rate law; the loss and corrosion
+  package; a strong anion as an input of the law. Threads: `amine-law` (J1) started.
 
 ## Open items
 
