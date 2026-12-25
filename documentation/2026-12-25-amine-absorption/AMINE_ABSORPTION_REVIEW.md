@@ -75,6 +75,6 @@ at the detailed information level only, like every data-range notice.
 
 ## 7. Open items
 
-The plan's section 7. New from the last packages: rich solvent that filled a gas port held the gas back for minutes in
-a test plant (the network clears a liquid plug slowly; cause not looked for); 13 of 1,458 sour water strippers fail in
+The plan's section 7. New from the last packages: rich solvent that filled a gas port in a test plant hardly drained (39.0 of 40.3 mol
+still there after 2,100 ticks, while 217 of 2,874 mol of gas got through; cause not looked for); 13 of 1,458 sour water strippers fail in
 two edge groups; 1 of 220 random regenerators fails a condenser check at 1.2e-8 against 1e-8.

@@ -406,8 +406,6 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
   inlet 733 to about 685 K) is T1's: the three unit classes and their cases are the acid-removal batch's files today,
   and T1's absorbers move the same set points again. So W1 stays on `claude/amine-kernel-probe-5b4aa4`, unmerged, and
   **T1 starts after the acid-removal batch has landed**.
-- Rich solvent that filled a gas port held the gas back for minutes in a test plant, with all three amines; at one
-  point it cut a DEA column to 4 kg/s. The network clears a liquid plug in a gas line slowly; the cause was not looked for.
 - The vessel's three amine notices (law extrapolated, too little water, a second amine) show at the detailed
   information level only, like every data-range notice: a player at the default level does not see why an amine takes
   up nothing.
