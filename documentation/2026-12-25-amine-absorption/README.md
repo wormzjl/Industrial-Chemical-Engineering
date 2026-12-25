@@ -190,6 +190,11 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   reading. F1: the floor lift, the splits and the audit judge an absent vapour by the equilibrium row alone, so a tray
   with an efficiency below 1 can lose a gas the row passes on; F2: the efficiency passes seed and call the rate law
   outside admission. Both read in the code by the main thread; sent to `column-service-property`.
+- 2026-12-25: the review of C5, A1 and `BoundGas` is closed: F1 to F17 fixed, the states in its table. Moved values: the least duty of a
+  regenerator is read at the mesh's sump pressure, one tray drop lower (30 kg/s of MEA at 0.45 and 50 °C, 16 trays of 700 Pa:
+  5.2391 to 5.2328 MW, its boiling point 97.58 to 97.52 °C; a feed at the sump 5.2389 to 5.2325 MW). `BoundGas` answers otherwise only where the
+  amine is under 1e-14 mol/kg, so the DEA and MDEA regenerators move by up to 2e-13 of a flow; every crude column of the probe is the
+  same to the bit. The sweeps repeat: 1,296 absorbers, 216 regenerators, 1,434 of 1,458 strippers.
 
 ## Open items
 
