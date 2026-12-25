@@ -189,4 +189,4 @@ The status words, the overview table, the Solids rows and a heat side's status w
 - `MachineScreen` keeps its own name entry (no follow, no Enter), unlike the screens on `NameEntry`.
 - `EquipmentConstructorScreen` and `PipelineToolScreen` do not draw their frame in one batch: their `PaintSwatch` widgets fill straight on `GuiGraphics`. `GaugeScreen`, `MachineScreen`, `ControlPanelScreen`, `FluidDeviceScreen` (and the assembly and datasheet screens) do.
 
-**Snapshot:** `1472dcb3b`, 2026-12-25 (batch 2026-12-25-amine-absorption).
+**Snapshot:** `fd737df26`, 2026-12-26 (batch 2026-12-25-amine-absorption, main 0.44.14 merged in).

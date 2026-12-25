@@ -86,7 +86,7 @@ no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no catalyst or
 unconverted and says why, each as a condition of its own (`BedCycle.Condition`). One table is in flight at a time, compared
 with the one in force; after a refusal every reason waits `SPACING_TICKS`. A load, an unload, a burn or a changed layout drops
 the table (`dropTables`): it was solved on another catalyst. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
-four-zone reactor keeps 33.1 kB (`ReactorMemoryTest`); a converting cycle allocates about 275 kB on the server thread
+four-zone reactor keeps 34.9 kB (`ReactorMemoryTest`); a converting cycle allocates about 275 kB on the server thread
 (`SolverDiagnostics.reactorCycleBytes`). A cycle is computed whole and checked finite before it books: one that throws or
 is not finite passes the intake unconverted (`CYCLE FAILED`), never the tick; a tag the bed's rounding leaves below 0 in the
 effluent is raised to 0 and booked as that much less consumed (`ReactorOperation.raised`);

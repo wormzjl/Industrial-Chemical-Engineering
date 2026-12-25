@@ -136,4 +136,4 @@ The classes that pin each area, by task (a run takes only what `select` picks):
 - A test that edits a structure cell goes through `EquipmentPermissionChecks`; plain writes are refused by the protection.
 - Benchmark worlds must be fresh: `prepareFluidBenchmark` refuses an existing one.
 
-**Snapshot:** `14ee496ff`, 2026-12-25 (batch 2026-12-25-amine-absorption).
+**Snapshot:** `fd737df26`, 2026-12-26 (batch 2026-12-25-amine-absorption, main 0.44.14 merged in).
