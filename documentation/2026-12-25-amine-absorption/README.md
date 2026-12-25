@@ -55,7 +55,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: J1, first half: the equilibrium law as the pure class `science/solute/AmineLaw` with `AmineLawTest`, no caller
   yet. A Newton root on the logarithm of the charge ratio takes at most 50 charge evaluations at the 72 reference states.
   It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
-  and caps the molality its interaction sum reads (extrapolation rule of D1).
+  and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
+- 2026-12-25: J2: the sour water law as the pure class `science/solute/SourWaterLaw` with `SourWaterLawTest`, no caller yet;
+  the script prints one state in full digits (`point`) and takes strong ions.
 
 ## Open items
 
