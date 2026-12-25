@@ -193,24 +193,30 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
      * shares of its gases the law gave at its solved state. The shares are fixed until the next solve, so a split stays in
      * proportion to the feed.
      *
-     * @param amine       the amine's compound id
+     * @param service     the amine on this table's axis, which the splits read
      * @param boundCarbon per product, the share of its carbon dioxide its amine holds
      * @param boundSulfur per product, the share of its hydrogen sulfide its amine holds
      * @param oil         kg of liquid hydrocarbon the feed brought per kg of its solvent, which went round the trays to the bottoms
      * @param anion       mol of a strong acid's anion per mol of the feed's amine, which the solve read
      * @param idle        whether the condenser condenses nothing: its duty is 0 and the bottoms close the balance
-     * @param boiling     J per mole of feed taken, network basis: the feed's enthalpy as a liquid at its boiling point in the sump, the
-     *                    most a reboiler gives a solvent it cannot boil; NaN unknown
+     * @param boiling     J per mole of feed taken, network basis: the solved feed's enthalpy and the heat that brings it to its boiling
+     *                    point in the sump, the column's own ({@link SolventFeed#boiling}); the most a reboiler gives a solvent it
+     *                    cannot boil. NaN unknown
      * @param unboiled    a column whose reboiler does not boil its solvent: no tray splits anything, all of the feed is the bottoms'
      */
-    public record Solvent(String amine, double[] boundCarbon, double[] boundSulfur, double oil, double anion, boolean idle, double boiling, boolean unboiled) {
+    public record Solvent(SolventService service, double[] boundCarbon, double[] boundSulfur, double oil, double anion, boolean idle, double boiling, boolean unboiled) {
         public Solvent {
-            Objects.requireNonNull(amine, "amine");
+            Objects.requireNonNull(service, "service");
             boundCarbon = boundCarbon.clone();
             boundSulfur = boundSulfur.clone();
             for (double[] shares : List.of(boundCarbon, boundSulfur))
                 for (double v : shares) if (!(v >= 0 && v <= 1)) throw new IllegalArgumentException("A bound share is 0 to 1");
             if (!(oil >= 0) || !Double.isFinite(oil) || !(anion >= 0) || !Double.isFinite(anion) || Double.isInfinite(boiling)) throw new IllegalArgumentException("Invalid solvent record");
+        }
+
+        /** The amine's compound id. */
+        public String amine() {
+            return service.amineId();
         }
 
         @Override
@@ -224,7 +230,7 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         }
 
         Solvent withIdle(boolean value) {
-            return new Solvent(amine, boundCarbon, boundSulfur, oil, anion, value, boiling, unboiled);
+            return new Solvent(service, boundCarbon, boundSulfur, oil, anion, value, boiling, unboiled);
         }
     }
 
@@ -245,7 +251,7 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         boolean[] held = new boolean[axis.size()];
         for (int i = 0; i < held.length; i++) held[i] = reference.feedFractions[i] > 0;
         return new SplitTable(axis, List.of(new Product(Port.BOTTOMS, 0, all, temperature, pressure)), reboilerPerFeed, new double[0], 0, reference, held, 0,
-                WATER_ALWAYS, new double[0], Flood.NONE, new double[0], Sump.NONE, new Solvent(amine, new double[1], new double[1], 0, anion, true, boiling, true));
+                WATER_ALWAYS, new double[0], Flood.NONE, new double[0], Sump.NONE, new Solvent(new SolventService(amine, axis), new double[1], new double[1], 0, anion, true, boiling, true));
     }
 
     /** Whether no tray of this table splits anything ({@link Solvent#unboiled}). */
@@ -452,7 +458,7 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
     public double[][] split(double[] taken) {
         if (taken.length != axis.size()) throw new IllegalArgumentException("Taken moles on the table's axis");
         if (solvent == null || solvent.unboiled) return rows(taken);
-        var service = new SolventService(solvent.amine, axis);
+        var service = solvent.service;
         double[][] out = rows(service.apparent(taken));
         for (int k = 0; k < out.length; k++) service.bind(out[k], solvent.boundCarbon[k], solvent.boundSulfur[k]);
         return out;

@@ -129,9 +129,9 @@ public final class BottomSite {
         }
         for (int r = 0; r < n && solvent != null; r++) {
             if (!(records.get(r).law() instanceof Reaction.Degradation law) || !law.amine().equals(solvent.amine()) || made[r] == null || !(kelvin >= records.get(r).window().minimumKelvin())) continue;
-            share[r] = law.lost(kelvin, solvent.loading(), solvent.molPerLitre(), law.seconds(hold));
-            // The free amine goes, never more than there is: what holds a gas gives it up first.
-            double lost = Math.min(bottoms[solvent.carrier()], share[r] * solvent.moles());
+            // The amine that holds no gas goes, never more than there is of it; the share is of all the amine.
+            double lost = Math.min(bottoms[solvent.carrier()], law.lost(kelvin, solvent.loading(), solvent.molPerLitre(), law.seconds(hold)) * solvent.moles());
+            share[r] = lost / solvent.moles();
             converted[r] = lost * model.molarMass()[solvent.carrier()];
             moles[solvent.carrier()] -= lost;
             delta[made[r][0]][model.water()] += converted[r];

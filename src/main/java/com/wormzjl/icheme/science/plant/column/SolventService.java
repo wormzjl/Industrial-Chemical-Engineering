@@ -21,10 +21,10 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>One amine: a solvent that holds a second one above {@link #SECOND_AMINE} of the first is refused, since the law reads no blend.</p>
  */
-public final class SolventService {
+public class SolventService {
     /** The gases an amine binds, by their ids. */
     public static final String CARBON_DIOXIDE = "CarbonDioxide", HYDROGEN_SULFIDE = "HydrogenSulfide";
-    /** The least share of a feed's moles that is a solvent's amine. */
+    /** The least share of a feed's moles that is a solvent's amine, or its water. */
     public static final double LEAST_AMINE = 1e-3;
     /** The most a second amine may be of the first, mole per mole. */
     public static final double SECOND_AMINE = 1e-3;
@@ -85,14 +85,14 @@ public final class SolventService {
         }
         if (!(first > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its feed holds no amine");
         int water = axis.indexOf(SplitTable.WATER);
-        if (water < 0 || !(feed[water] > 0)) throw new IllegalArgumentException("The column is set to amine solvent; its feed holds no water");
+        if (water < 0 || !(feed[water] > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its feed holds no water");
         if (second > SECOND_AMINE * first)
             throw new IllegalArgumentException("The column's solvent holds two amines, " + found + " and " + other + "; it runs on one");
         return found;
     }
 
     /** The note of a column in hydrocarbon service whose feed holds more than {@link #LEAST_AMINE} of an amine: its solve releases no bound gas. */
-    static final String UNSERVED = "The feed holds amine solvent; a column in hydrocarbon service releases no bound gas";
+    static final String UNSERVED = "Warning: the feed holds amine solvent; a column in hydrocarbon service releases no bound gas";
 
     /** Whether {@code feed} holds a solvent's worth of any amine, free or bound. */
     static boolean holdsAmine(List<String> axis, double[] feed) {
@@ -121,11 +121,12 @@ public final class SolventService {
         return out;
     }
 
-    /** The place of the amine, and whether {@code c} is the solvent itself: water, the amine or a bound compound. */
-    int amine() {
+    /** The place of the amine. */
+    public int amine() {
         return amine;
     }
 
+    /** Whether {@code c} is the solvent itself: water, the amine or a bound compound. */
     boolean solvent(int c) {
         return c == water || c == amine || c == boundCarbon || c == boundSulfur;
     }

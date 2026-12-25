@@ -54,6 +54,7 @@ class SolventServiceTest {
         assertEquals("Monoethanolamine", SolventService.amineOf(AXIS, new double[] {0, 0, 0, 20, 80, 0, .05, 1000}));
         assertRefused("holds no amine", new double[] {10, 0, 0, 0, 0, 0, 0, 1000});
         assertRefused("holds no water", new double[] {0, 0, 0, 10, 0, 0, 0, 0});
+        assertRefused("holds no water", new double[] {0, 0, 0, 10, 0, 0, 0, .005});
         assertRefused("two amines, Monoethanolamine and Diethanolamine", new double[] {0, 0, 0, 20, 80, 0, .2, 1000});
     }
 

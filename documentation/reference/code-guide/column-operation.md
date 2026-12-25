@@ -160,16 +160,21 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   short cooler settles its table in a few solves, its draw trays hotter and the condenser larger.
 - **Amine service** (a design that names a `V3Chemistry`; no saved fact yet). `SolventService` maps the network's bound
   compounds onto the column's apparent axis (water, the amine, all of each acid gas) and refuses a feed without amine or
-  water, or with two amines. `SolventFeed` reads the feed: its temperature is where the network's enthalpy of the column's
+  water, or with two amines; `ColumnSolve.run` refuses side draws in this service. `SolventFeed` reads the feed: its temperature is where the network's enthalpy of the column's
   own flashed phases is the enthalpy taken, so a flashing feed pays for the gas it releases; its liquid oil goes round the
   trays to the bottoms. The solve runs at total reflux. `SplitTable.Solvent` holds each product's bound shares
   (`BoundGas`), and `split` takes apart, splits and binds again. Four rules differ in the cycle:
   - an idle condenser (`idle`) has no duty; the bottoms' energy closes the balance, and the column passes where the
     reboiler does not boil its feed (`boils`);
-  - a passing cycle takes the reboiler's duty into the bottoms, up to the boiling enthalpy (`boiling`);
+  - a passing cycle takes the reboiler's duty into the bottoms, up to the boiling enthalpy (`boiling`): the solved feed's
+    enthalpy and the heat V3's own admission asks (`V3SumpBoiling`), so solve and cycle give one answer at the feed solved;
   - the trip weighs the condenser's departure on the reboiler's duty, not on the condenser's own;
   - a refusal for too little heat carries a table that splits nothing (`SplitTable.unboiled`), which the engine runs until a
-    solve is accepted.
+    solve is accepted. That refusal alone ends when the feed taken boils (`Refused.unboiled`); any other stands by its bands, and a
+    set point solve that gives no such table refuses the set points asked.
+
+  A table of this service is not saved: a reload starts without one and solves, as a fresh column does. A solve's lines that
+  begin with "Warning:" are the first of the four that reach the column's conditions.
 
   The hot bottom loses amine for good ([solutes-reactions.md](solutes-reactions.md), an amine's thermal loss).
 

@@ -110,8 +110,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         Pending(DriftBands.Trigger trigger,long tick,com.wormzjl.icheme.science.plant.column.Setpoints setpoints,SplitTable.Reference state,boolean[] held){this.trigger=trigger;this.tick=tick;this.setpoints=setpoints;this.state=state;this.held=held;}
         long applyAt(){return tick+APPLY_TICKS;}
     }
-    /** A state whose solve was refused (W2): no solve is asked again while the state taken stays inside its bands. */
-    record Refused(DriftBands.Trigger trigger,SplitTable.Reference state,boolean[] held,Condition.Active notice) {}
+    /**
+     * A state whose solve was refused (W2): no solve is asked again while the state taken stays inside its bands. {@code unboiled}:
+     * refused because the reboiler does not boil the solvent, which is behind once the feed taken boils, inside the bands or not.
+     */
+    record Refused(DriftBands.Trigger trigger,SplitTable.Reference state,boolean[] held,Condition.Active notice,boolean unboiled) {}
     /** A state whose PUMPAROUND solve found no duties but those the table in force had ({@link Run#settled}). */
     record Settled(SplitTable.Reference state,boolean[] held) {}
 
@@ -538,7 +541,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         long through=r.nextCycle-fence()-KEEP_TICKS;
         for(var e:r.levels.entrySet())asOf(e.getValue(),Level::tick,Math.min(through,readFrom(e.getKey())));
         for(var e:r.credits.entrySet())asOf(e.getValue(),Credit::tick,Math.min(through,readFrom(e.getKey())));
-        if(r.table==null){if(u.state()!=null)topology.column(u.withState(null));return;}
+        // A table of amine service has no saved form for its solvent's part: the reload solves again, as a fresh column does.
+        if(r.table==null||r.table.solvent()!=null){if(u.state()!=null)topology.column(u.withState(null));return;}
         var levels=new ArrayList<ColumnUnit.State.Level>();
         for(var e:new TreeMap<>(r.levels).entrySet()){for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
         var credits=new ArrayList<ColumnUnit.State.Credit>();
@@ -1325,7 +1329,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             r.retried=false;
             if(p.trigger==DriftBands.Trigger.SETPOINT){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,"the setpoint solve found "+f.text()+", the accepted set points kept");return true;}
             r.frozen=new Condition.Active(Condition.FROZEN,f.text());
-            r.refused=new Refused(p.trigger,p.state,p.held,r.frozen);
+            r.refused=new Refused(p.trigger,p.state,p.held,r.frozen,false);
             return true;
         }
         String refused=p.outcome instanceof ColumnSolve.Solved s?missingStation(u,s.table()):null;
@@ -1352,13 +1356,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         r.retried=false;
         // Amine service with no solved column in force: the reboiler heats the solvent it cannot boil, which goes through to the
         // bottoms (ColumnCycle.pass), at the set points the solve was asked with.
-        boolean solved=solved(r);
-        if(!solved&&failed.unboiled()!=null&&missingStation(u,failed.unboiled())==null)unboiled(r,p,failed.unboiled(),tick);
+        boolean solved=solved(r),unboiled=!solved&&failed.unboiled()!=null&&missingStation(u,failed.unboiled())==null;
+        if(unboiled)unboiled(r,p,failed.unboiled(),tick);
         String text=!solved?Refusal.FIRST_SOLVE.text(failed.reason())
                 :String.format(Locale.ROOT,"the %s solve failed (%s), the table of %d s of play ago kept",p.trigger.name().toLowerCase(Locale.ROOT),failed.reason(),(tick-r.tableTick)/20);
-        if(p.trigger==DriftBands.Trigger.SETPOINT&&(solved||r.table==null)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
+        if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
         // A start's state knows no slope, so no enthalpy band; the unboiled column's reference is the same state with it.
-        r.refused=new Refused(p.trigger,solved||r.table==null?p.state:r.table.reference(),p.held,new Condition.Active(Condition.SOLVE_REFUSED,text));
+        r.refused=new Refused(p.trigger,unboiled?r.table.reference():p.state,p.held,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);
         // A solve of a changed steam ratio was refused (zero steam without a reboiler, the draw wall): rule A, the inputs cut together.
         if(p.trigger==DriftBands.Trigger.STEAM_RATIO)r.ruleA=true;
         return true;
@@ -1405,7 +1409,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             read=feedIsland(u);
             state=state(read==null?taken:new ColumnSolve.Taken(on(read,feed),taken.feedEnthalpy(),taken.steam()));
             if(read!=null&&!carries(read,feed))growth.add(u.station(Port.FEED,0).device());
-        } else taken=taken(state,design,r.table==null||r.table.solvent()==null?null:r.table.solvent().amine(),r.anion);
+        } else taken=taken(state,design,r.table==null||r.table.solvent()==null?null:r.table.solvent().service(),r.anion);
         var setpoints=urgent?setpoints(u):running(u,r.table);
         double designDemand=time().seconds(u.setpoints().designFeedRate()*CYCLE_TICKS);
         boolean[] held;if(read!=null)held=read;else if(r.table!=null)held=r.table.held();else{held=new boolean[weights.length];Arrays.fill(held,true);}
@@ -1546,7 +1550,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The design's solvent as the network carries it, its gas bound: the unit's set points are per mole of that.
         var service=design.chemistry()==null?null:new SolventService(design.chemistry().amineId(),axis);
         if(service!=null) {
-            for(int c=0;c<flows.length;c++)feed[axis.indexOf(design.componentBasis().componentId(c))]+=flows[c];
+            for(int c=0;c<flows.length;c++){int i=axis.indexOf(design.componentBasis().componentId(c));if(i>=0)feed[i]+=flows[c];}
             feed=service.network(feed,design.feedTemperatureKelvin(),0);total=Arrays.stream(feed).sum();
         }
         double scale=total>0&&setpoints(u).feedRate()>0?setpoints(u).feedRate()/total:1;
@@ -1557,15 +1561,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int j=0;j<design.steamFeeds().size();j++)steam.add(new ColumnSolve.Steam(j<ratios.length?ratios[j]*rate:0,design.steamFeeds().get(j).temperatureKelvin(),Double.NaN));
         return new ColumnSolve.Taken(feed,Double.NaN,steam);
     }
-    /** Mol of a strong acid's anion per mol of {@code amine}, free or bound, in a feed of {@code moles} with {@code held} tags; 0 without either. */
-    private double anion(String amine,double[] moles,TagSet held) {
+    /** Mol of a strong acid's anion per mol of {@code service}'s amine, free or bound, in a feed of {@code moles} with {@code held} tags; 0 without either. */
+    private double anion(SolventService service,double[] moles,TagSet held) {
         double salts=0;var plan=tags.speciation();
         if(plan!=null)for(var e:plan.entries())if(e.law().strong())salts+=held.total(e.tag())/e.molarMass();
-        double n=new SolventService(amine,axis).apparent(moles)[axis.indexOf(amine)];
+        double n=service.apparent(moles)[service.amine()];
         return n>0&&salts>0?salts/n:0;
     }
-    /** What the cycle {@code step} took, as rates over the cycle; {@code anion} mol of a strong acid's per mol of its {@code amine} (null: no solvent). */
-    private ColumnSolve.Taken taken(ColumnCycle.Step step,V3ColumnInput design,@Nullable String amine,double anion) {
+    /** What the cycle {@code step} took, as rates over the cycle; {@code anion} mol of a strong acid's per mol of {@code service}'s amine (null: no solvent). */
+    private ColumnSolve.Taken taken(ColumnCycle.Step step,V3ColumnInput design,@Nullable SolventService service,double anion) {
         double seconds=cycleSeconds();var feed=step.feed().moles();
         int water=weights.length-1;var steam=new ArrayList<ColumnSolve.Steam>();
         for(int j=0;j<step.steam().size();j++) {
@@ -1578,7 +1582,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double total=0;for(double n:feed)total+=n;
         double energy=step.feed().energy();
         for(int i=0;i<feed.length;i++)feed[i]/=seconds;
-        double salts=amine==null||!(anion>0)?0:anion*new SolventService(amine,axis).apparent(feed)[axis.indexOf(amine)];
+        double salts=service==null||!(anion>0)?0:anion*service.apparent(feed)[service.amine()];
         return new ColumnSolve.Taken(feed,total>0?energy/step.feed().total():Double.NaN,steam,salts);
     }
     /** Whether every inlet island of {@code r} has booked through {@code tick} and every outlet's through the fence the cycle reads its room at (plan section 9). */
@@ -1744,7 +1748,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(r.rebuildProbes)request(r,u,tick,DriftBands.Trigger.START,null);
         var t=r.table;var feedStation=station(stations,Port.FEED,0);
         var feedAvailable=feedStation==null?Account.empty(weights.length):available.get(feedStation.device());
-        if(t.solvent()!=null&&tagged()&&feedAvailable.total()>0)r.anion=anion(t.solvent().amine(),feedAvailable.moles(),availableTags.get(feedStation.device()));
+        if(t.solvent()!=null&&tagged()&&feedAvailable.total()>0)r.anion=anion(t.solvent().service(),feedAvailable.moles(),availableTags.get(feedStation.device()));
         var steam=new ArrayList<Account>();
         for(int j=0;j<setpoints(u).steamPerFeed().length;j++){var s=station(stations,Port.STEAM,j);steam.add(s==null?Account.empty(weights.length):available.get(s.device()));}
         // The ejector's motive steam: what its account gives of the steam the ejector draws over the cycle.
@@ -1963,8 +1967,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var unmetered=levels(r,u,set,available,tick,true);
         // A refusal of set points the player has since moved from is forgotten: what now stands is solved once.
         if(r.refusedSetpoints!=null&&setpoints(u).intensivelyDiffers(r.refusedSetpoints)){r.refusedSetpoints=null;r.setpointRefusal=null;}
-        // The state that did not boil is behind: this one does, inside its bands or not.
-        if(t.unboiled()&&step.feedMoles()>0&&t.boils(step.feed().energy()/step.feedMoles()))r.refused=null;
+        // The state that did not boil is behind: this one does, inside its bands or not. Any other refusal stands by its bands.
+        if(r.refused!=null&&r.refused.unboiled()&&t.unboiled()&&step.feedMoles()>0&&t.boils(step.feed().energy()/step.feedMoles()))r.refused=null;
         // A new solve where the state taken left the table's bands, or the requested set points moved from the accepted ones
         // and were not refused (plan section 6, W2). A passing cycle (L1) took no steam: its solve is of the state it was
         // given, as a trip's, the closure's where no band was left.
@@ -1978,7 +1982,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** {@code bottoms} (mol) as {@code t}'s amine solvent, for the loss of its hot hold-up; null where the column has none. */
     private @org.jetbrains.annotations.Nullable BottomSite.Solvent solvent(SplitTable t,double[] bottoms) {
         if(t.solvent()==null)return null;
-        var apparent=new SolventService(t.solvent().amine(),axis).apparent(bottoms);int c=axis.indexOf(t.solvent().amine());
+        var service=t.solvent().service();var apparent=service.apparent(bottoms);int c=service.amine();
         double amine=apparent[c],litres=Arrays.stream(bottoms).sum()*t.sump().molarVolume()*1000;
         return amine>0&&litres>0?new BottomSite.Solvent(t.solvent().amine(),c,amine,apparent[axis.indexOf(SolventService.CARBON_DIOXIDE)]/amine,amine/litres):null;
     }
