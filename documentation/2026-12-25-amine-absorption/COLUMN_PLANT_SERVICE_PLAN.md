@@ -55,8 +55,8 @@ amine it is comes from the feed, so a change of solvent needs no rebuild. When t
 
 - **Amine service, no amine or no water**: the solve is refused with "The column is set to amine solvent; its feed holds no
   amine", through `ColumnSolve.Failed` to FIRST SOLVE or SOLVE REFUSED. A table in force stays and the feed passes.
-- **Amine service, a second amine** above 1e-3 of the first: refused, naming both (`V3Chemistry.requireAxis`, 41, refuses it
-  anyway). Below that share it follows the first amine's row.
+- **Amine service, a second amine** above 1e-3 of the first: refused, naming both. **Limit: a column runs no blended
+  solvent.** Below that share it follows the first amine's row.
 - **Hydrocarbon service, amine above 1e-3 of the feed**: an advisory, "The feed holds amine solvent; a column in
   hydrocarbon service releases no bound gas". Results do not move.
 
@@ -234,7 +234,65 @@ solvent and acid gas. The rig's islands do not grow their compound lists, so its
 **What could move an existing result.** a1, a2: only a changed shared line, which the bit-equal tests catch. a3: the heated
 pass is behind the service. Warnings: text only. b1: an absent field is hydrocarbon. C6b starts after C6a is reviewed.
 
-## 10. Questions for you
+## 10. C6a as built (2026-12-25)
+
+- `SolventService` (mapping, refusals), `SolventFeed` (the feed's temperature, its oil, the table's bound shares, the
+  prices), `SplitTable.Solvent` (the table's chemistry part). `BoundGas` holds the split rule; where it does not settle, a product's gas keeps the share the feed had bound and an advisory names the product.
+- **The boiling enthalpy** is the network's, of the feed as a liquid at the boiling point V3 finds in the sump
+  (`V3SumpBoiling`). A refusal carries it as an *unboiled* table: one product, the bottoms, at rows of 1.
+- **An idle column** has no condenser duty to trip on. It passes where feed and reboiler fall short of the boiling enthalpy.
+- **A refused state is asked again** once a cycle reaches the boiling point, though the feed stands inside the refusal's bands.
+- **The chloride** has a band of its own, 0.005 mol per mol of amine (0.0025 in lean loading).
+- **Set points are per mole of the network's feed**, its gas bound (1,313 mol/s for 1,379 apparent). C6b's Start must
+  convert the design's.
+- **The cold loop** (30 kg/s, 6 MW, 40 °C, a 600 m² exchanger; ticks of play, 20 a second):
+
+| Tick | Feed | What happens |
+|---|---|---|
+| 105 | 40.0 °C (design) | Refused: 6.34 MW needed. From tick 340 the solvent passes, heated to 90 °C |
+| 1,368 | 45.0 °C | First accepted solve: bottoms 98.8 °C, no condenser duty |
+| 1,968 on | 58 °C and up | One solve every 600 ticks; no pass |
+| 7,040 on | 109.5 to 110.5 °C | Settled: lean loading 0.207, bottoms 123.6 °C, condenser 1.37 MW, no further solve |
+
+- **The trip reads the reboiler's duty** (Q5, decided: B). In amine service a cycle passes where the condenser's departure is
+  more than half of the reboiler's duty (the condenser's own, if larger); every other column trips as before. Near idle the
+  solved condenser duty is a small remainder (9 kW at 58 °C), and half of that tripped on every step of the warming feed.
+- **How fast a loop comes up** (30 kg/s of rich solvent held at the start temperature, a 600 m² exchanger, one run each;
+  seconds of play after the start; no absorber or lean cooler, whose holdup would add to these). In brackets: on the
+  condenser's own duty, before the decision:
+
+| Start | Duty | First accepted solve | Lean loading within 0.02 of its end | Feed within 1 K of its end | End loading | Solves |
+|---|---|---|---|---|---|---|
+| 30 °C | 6 MW | 106 s | 325 s (445) | 390 s (510) | 0.208 | 15 (19) |
+| 40 °C | 6 MW | 66 s | 285 s (405) | 350 s (465) | 0.207 | 14 (18) |
+| 40 °C | 7.5 MW | 3 s | 225 s (315) | 275 s (375) | 0.140 | 11 (15) |
+| 40 °C | 9 MW | 3 s | 165 s (165) | 245 s (315) | 0.101 | 10 (12) |
+
+- **What sets that time.** The duty and the column's own accounts: they hold 1,098 kg of feed and 1,775 kg of bottoms, 37 s
+  and about 60 s of flow, so heat takes some 100 s to go round once through the exchanger. The exchanger's area hardly
+  matters: at 40 °C and 6 MW, before the decision, 420 s with 300 m² and 405 s with 600 or 1,200 m².
+- **At rest** the feed's and the gas's lines rest over 178 and 195 of 200 cycles, the lean line over 104, short of the 160
+  asked. Its free carbon dioxide is 2e-5 of the stream, above the engine's trace floor of 1e-6
+  (`PassiveStepSolver.TRACE_SHARE`), and drifts by its thousandth in about 25 cycles; 13 cycles then pass until it rests.
+- **Ethanol (not changed).** An air condenser over `ColumnWaterTest`'s rectifier is sized without the overhead's water:
+  56.5 m² of tube against 70.3, a duty of 1.39 MW against 1.73. The reflux pump's density is 743 kg/m³ against 759.
+
+- **Loss and corrosion (L1).** Where the source note and D9 differ, the note is built: the salts of carbon dioxide service count as
+  `1 + 0.95 S`, those of the sulfide film as `1 + 1.4 (S - 1.4)` above 1.4 wt%. Additions of this package, open to change:
+  - under 1 wt% of amine the water keeps its own mechanisms; above it sour water, wet carbon dioxide and acid chloride give way;
+  - the flat rates (MDEA 0.14, the film 0.04) rise linearly from no gas, to a loading of 0.05 and of 0.01;
+  - a kettle's hot hold-up is its pool to the top of the bundle, less the tubes.
+  - The bottom's hold-up is the law's choice: an amine's loss acts in the sump and the reboiler's kettles, every other record in
+    the sump alone.
+  - Not covered: a line has no wall in the mod, so a rich line does not thin; no velocity factor; a regenerator at total reflux has no
+    sour water product, so its wet overhead's wall is not read; a sheet does not run the loss.
+
+## 11. Open options, not built
+
+- **The trip on the larger of the condenser's and the reboiler's duty for every service.** A hydrocarbon column whose condenser
+  takes much less than its reboiler trips on small feed moves today. It would move results of crude columns.
+
+## 12. Questions for you
 
 | # | Question | Options | My pick |
 |---|---|---|---|

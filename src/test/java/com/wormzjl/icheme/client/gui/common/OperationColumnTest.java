@@ -1237,11 +1237,11 @@ public class OperationColumnTest {
         assertEquals(Set.of(), t.missing);
     }
 
-    /** Every record that acts at a column's bottom (the catalog's files with the COLUMN_BOTTOM site), each wholly converted, in a sump of 2 hours. */
+    /** Every record that acts at a crude column's bottom (the catalog's files with the COLUMN_BOTTOM site; an amine's loss shows alone, never beside them), each wholly converted, in a sump of 2 hours. */
     static OperationView.Bottom longestBottom() {
         try (var files = java.nio.file.Files.list(java.nio.file.Path.of("src/main/resources/data/icheme/materials/reactions"))) {
             var ids = files.filter(f -> { try { return java.nio.file.Files.readString(f).contains("\"column_bottom\""); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); } })
-                    .map(f -> f.getFileName().toString().replace(".json", "")).sorted().toList();
+                    .map(f -> f.getFileName().toString().replace(".json", "")).filter(id -> !id.endsWith("_degradation")).sorted().toList();
             assertTrue(ids.size() >= 7, "the bottom records: " + ids);
             return new OperationView.Bottom(7200, ids.stream().map(id -> new OperationView.Conversion(id, 1)).toList());
         } catch (java.io.IOException e) {

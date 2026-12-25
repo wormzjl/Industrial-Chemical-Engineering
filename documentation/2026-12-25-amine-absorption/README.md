@@ -134,6 +134,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the three bound hydrogen sulfide compounds weigh their parts' sum. They were 1.2e-7 kg/mol heavier, because
   the script held its own rounded mass of the gas (0.034081 for 0.03408088); it now reads the gas's record. Their standard
   densities follow, so their molar volumes are unchanged. The records keep their first revision: they are not on `main`.
+- 2026-12-25: C6a built: a running column in amine service. The network's rich solvent goes onto the column's apparent axis
+  and its products back; an idle condenser closes on the bottoms; a reboiler that cannot boil the solvent heats it as it
+  passes. A loop at 6 MW and 40 °C has its first accepted solve after 66 s and is within 1 K of its end after 6 minutes. Left: the saved table (state
+  format 59). As built: the plan's section 10.
 - 2026-12-25: C5: a column takes several process feeds, each at its stage or the sump (`V3FeedSpec`), so live steam into an
   amine regenerator is a feed of water vapour at the sump. The reference regenerator on 187 mol/s of saturated steam at 3 bar
   and no duty: lean loading 0.156 (0.162 reboiled), 16.1 % more water in the bottoms. A water and ethanol column with a second feed
@@ -182,6 +186,16 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   exchanges nothing and gives no notice. Tests: N1's own picks against `303df4972` pass, 5,534 of 5,535 in 863 classes; the
   one red is `LanguageFilesTest`, which waits for the translation commit. Game tests, the solver regression and the campaign
   are the final lane's.
+- 2026-12-25: the plant's amine service on the shared `BoundGas`; a gas that does not settle keeps the feed's share and the first notice names it.
+  In amine service the trip weighs the condenser's departure on the reboiler's duty (Q5, B): a loop at 40 °C and 6 MW is at its lean loading
+  after 285 s of play instead of 405.
+- 2026-12-25: L1. Loaded amine is a corrosion mechanism of carbon steel (15 wt% monoethanolamine at a loading of 0.35 and 100 °C 0.11 mm/y, 30 wt%
+  at 0.5 and 110 °C 0.98), read from each wall's own fluid; stainless steel 0.005. Hot solvent loses amine in a regenerator's
+  bottom and its reboiler's kettles on the corrosion year's clock, kg for kg into the tag `degraded_amine`: a sump at 125 °C and a
+  loading of 0.17 loses at a rate of 79 % of its amine a corrosion year. Everything dissolved in the solvent's water now leaves with the
+  lean solvent; the gas had taken 0.24 % of it.
+- 2026-12-25: the swap, the trip rule, the corrected bound hydrogen sulfide records and L1 on one tree (`7def93c46`): the picks against
+  `0d58310cd` less the two language tests pass, 1,432 filters over four tasks; no numeric reference moved.
 
 ## Open items
 

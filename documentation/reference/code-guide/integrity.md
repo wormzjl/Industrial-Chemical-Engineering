@@ -173,7 +173,7 @@ them in the cycle's own ledger update, beside the totals (numbers in `ColumnWear
    oil the oil and its free water the aqueous liquid wet the wall (all vapour: dry, no oil, rate 0), its tags the feed
    station's available tags times the share taken, each carrier's by its liquid share; a failed flash keeps the last feed
    spot (`columnFeedFlashFailures`), never a hold; a steam inlet is no spot; `BOTTOM` the bottoms product at the probes' bottom pressure (its water
-   aqueous, the rest oil); `DRAW` j each side draw, alike; `TOP` the off gas, distillate and sour water with the reflux
+   aqueous, the rest oil; an amine solvent is aqueous whole, `CorrosionStandard.solventPart`); `DRAW` j each side draw, alike; `TOP` the off gas, distillate and sour water with the reflux
    (the probes' kg per mol of feed over the distillate oil's molar mass) at the probes' top temperature and pressure, wet
    below 15 K over the water dew point of that vapour (`V3WaterProperties.saturationTemperatureKelvin` at `y_w P`), then a
    tenth of its water liquid and holding all the acid; `CONDENSER` the same three at the sour water's temperature and
@@ -229,6 +229,15 @@ stopped and leaving the trays' fouling, the column runs again), `FluidFactsCompa
   is above 0 and the colder end's vapour holds water. Both factors 1, 1, 0.3, 0.02.
 - M8 `0.25 · 2^((T − limit)/25)`; M10 `0.5 · 2^((T − T_H)/25)` above `max(T_floor, T_7 − s log10(p/7))`; M11
   `50 p_O2 / p_limit` above `max(0.3, p_150 2^(−(T − 150 °C)/100))`.
+- M14 loaded amine (`CorrosionLaw.loadedAmine`), wherever the aqueous liquid holds at least 1 wt% of an amine
+  (`CorrosionStandard.LEAST_AMINE`): `CorrosionDigest.Solvent` has the amine, its strength `w` in wt% (free and bound, over amine and
+  water), the loadings `a` of carbon dioxide and of hydrogen sulfide (bound and dissolved, mol per mol) and the salts `S`
+  in wt% (the acid chloride's chlorine). Carbon dioxide service, MEA:
+  `0.225 (w/30)^2.33 (a/0.4) exp(−3190 (1/T − 1/333.15)) (1 + 0.95 S)`; MDEA 0.14 flat times the same salts; DEA the two's
+  geometric mean. With hydrogen sulfide over 1/20 of the carbon dioxide a film holds 0.04 up to a total loading of 0.35 (MDEA 0.5), times
+  `1 + 1.4 (S − 1.4)` above 1.4 wt% of salts; past the limit the carbon dioxide form at the whole loading. Carbon and chrome
+  steel take it whole, stainless steel and nickel alloy at most 0.005. The hotter end or the colder one, the larger. In a solvent the
+  digest has no pH, and the water's own mechanisms (M3, M4, M12) give way: the amine holds the acid.
 - Erosion `(φ/0.01) (v/10)^2.6` mm/y; a trim `(φ/0.01) (v/30)^2.6` health per corrosion year, `v = sqrt(2Δp/ρ)`; a pump
   `clamp((φ − 0.001)/0.05, 0, 1)`.
 - A trim's cavitation (Tullis, NUREG/CR-6031): `((V − V_id)/6.30 m/s)^5` per corrosion year for `1.3 ≤ σ < σ_id`, V the
@@ -271,6 +280,8 @@ deposit and its mass in the ledger, a fast side's fines, a distillate or cool si
 
 ## Traps
 
+- A line has no wall record: only constructed equipment and columns wear, so a pipe with rich solvent never thins.
+- `CorrosionStandard` finds the amines and their bound compounds by formula, not by name.
 - Build a `CorrosionStandard` per compound list: an island's view has other indices than the world's.
 - The water is the last conserved entry and has no dataset record; its arrays read 0.
 - A compound with sulfur in its formula (H2S, mercaptans, COS) takes the formula's sulfur, never a sub-record.

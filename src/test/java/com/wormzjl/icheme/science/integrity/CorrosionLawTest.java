@@ -238,4 +238,62 @@ class CorrosionLawTest {
         assertEquals(CorrosionLaw.inside(CHROME_STEEL, h2Hot).rate(), CorrosionLaw.inside(CHROME_STEEL, h2Hot, CorrosionDigest.EMPTY).rate(), 1e-12);
         assertSame(CorrosionLaw.Inside.NONE, CorrosionLaw.inside(CARBON_STEEL, CorrosionDigest.EMPTY, CorrosionDigest.EMPTY));
     }
+
+    // ---------------- M14, the loaded amine (batch 2026-12-25-amine-absorption, L1) ----------------
+
+    private static CorrosionDigest amine(CorrosionDigest.Amine amine, double celsius, double strength, double carbon, double sulfur, double salts) {
+        return new CorrosionDigest(celsius + K, true, false, 0, 0, .1, .1, 0, 0, 0, 0, Double.NaN, false, true, new CorrosionDigest.Solvent(amine, strength, carbon, sulfur, salts));
+    }
+
+    /** The plan's numbers (D9) and the source note's rows (law 4). */
+    @Test
+    void loadedAmineAnchors() {
+        var mea = CorrosionDigest.Amine.MONOETHANOLAMINE;
+        var mdea = CorrosionDigest.Amine.METHYLDIETHANOLAMINE;
+        assertEquals(.225, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 60, 30, .4, 0, 0)), 1e-9, "the measured rate");
+        assertEquals(.448, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 60, 40, .4, 0, 0)), .01);
+        assertEquals(.740, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 60, 50, .4, 0, 0)), .01);
+        assertEquals(.11, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 100, 15, .35, 0, 0)), .005);
+        assertEquals(1.0, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 30, .5, 0, 0)), .03);
+        assertEquals(.14, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 120, 50, .3, 0, 0)), 1e-12);
+        assertEquals(.14, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 50, 50, .05, 0, 0)), 1e-12);
+        assertEquals(Math.sqrt(.14 * CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 30, .3, 0, 0))),
+                CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(CorrosionDigest.Amine.DIETHANOLAMINE, 110, 30, .3, 0, 0)), 1e-12, "the geometric mean");
+        for (var a : CorrosionDigest.Amine.values()) assertEquals(0, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(a, 120, 40, 0, 0, 3)), 0, "no gas, no attack: " + a);
+    }
+
+    /** Hydrogen sulfide's film up to its loading limit, and the salts in either service. */
+    @Test
+    void theSulfideFilmHoldsUpToItsLoadingLimit() {
+        var mea = CorrosionDigest.Amine.MONOETHANOLAMINE;
+        var mdea = CorrosionDigest.Amine.METHYLDIETHANOLAMINE;
+        assertEquals(.04, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, .1, 0)), 1e-12);
+        assertEquals(CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, 0, 0)), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, .01, 0)), 1e-12,
+                "a twentieth of the carbon dioxide makes no film");
+        assertEquals(CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .4, 0, 0)), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .1, .3, 0)), 1e-12,
+                "past the limit the bare rate at the whole loading");
+        assertEquals(.04, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 110, 50, 0, .5, 0)), 1e-12);
+        assertEquals(.14, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 110, 50, 0, .51, 0)), 1e-12);
+        assertEquals(.04, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 121, 45, 0, .01, 1.4)), 1e-12, "the film bears 1.4 wt% of salts");
+        assertEquals(.04 * (1 + 1.4 * 3.6), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 121, 45, 0, .01, 5)), 1e-12);
+        assertEquals(.14 * (1 + .95 * 1.58), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 120, 50, .3, 0, 1.58)), 1e-12, "measured 0.32");
+    }
+
+    /** The hotter end, the alloys, and the water's own mechanisms that a solvent's amine puts out. */
+    @Test
+    void theLoadedAmineOnAWall() {
+        var hot = amine(CorrosionDigest.Amine.MONOETHANOLAMINE, 110, 30, .5, 0, 0);
+        var cold = amine(CorrosionDigest.Amine.MONOETHANOLAMINE, 60, 30, .5, 0, 0);
+        double rate = CorrosionLaw.rate(Mechanism.LOADED_AMINE, hot);
+        for (var pair : new CorrosionDigest[][] {{hot, cold}, {hot, hot}, {cold, hot}}) {
+            var in = CorrosionLaw.inside(CARBON_STEEL, pair[0], pair[1]);
+            assertEquals(Mechanism.LOADED_AMINE, in.mechanism());
+            assertEquals(rate, in.rate(), 0);
+        }
+        assertEquals(rate, CorrosionLaw.inside(Metallurgy.CHROME_STEEL, hot).rate(), 0);
+        assertEquals(.005, CorrosionLaw.inside(STAINLESS_STEEL, hot).rate(), 0);
+        assertEquals(.005, CorrosionLaw.inside(NICKEL_ALLOY, hot).rate(), 0);
+        for (var m : new Mechanism[] {Mechanism.SOUR_WATER, Mechanism.WET_CO2, Mechanism.ACID_CHLORIDE}) assertEquals(0, CorrosionLaw.rate(m, hot), 0, m.toString());
+        assertEquals(0, CorrosionLaw.rate(Mechanism.LOADED_AMINE, acid(110, 2, true, false)), 0, "no solvent");
+    }
 }

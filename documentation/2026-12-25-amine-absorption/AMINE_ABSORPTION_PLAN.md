@@ -279,7 +279,7 @@ package is reviewed.
 | A2 | The absorber as equipment, running unit, sheet tile and door, sizing, Send to block | A1, C6 | Opus medium, the look built in the main thread |
 | W1 | Hydrogen sulfide's ionisation record, the bisulfide tag, sour water in vessels, sheet drums and receivers | J2 | `amine-kernel` (it knows the catalog's pins and recorded data); in work, parked on its branch until T1 (below) |
 | N1 | Vessel exchange for bound compounds in `SoluteExchange`: the law's fugacity equals the vessel's, at constant enthalpy; the split rule shared as `science/solute/BoundGas` | J1, K1 | `amine-law`; done, merged (`b04d25e1c`), under review. Its 13 tests pass, and 5,534 of the 5,535 its changes reach (the one red is the language file test, which waits for the translation commit) |
-| L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag (the anion is C6a's) | J1, C6a | `amine-kernel`; next on its branch |
+| L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag (the anion is C6a's) | J1, C6a | `amine-kernel`; built, merged, under review |
 | F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1 | Opus high |
 | T1 | Reaction test world: three absorbers, the regeneration unit, the stripper, their controls | A2, C6, W1 | Opus high |
 | G1 | Pages, tutorial chapter, translations | A2 | Opus medium |
@@ -385,8 +385,9 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S21 | An absorber's sump is a stage in heat and water equilibrium with the entering gas, with no acid gas transfer | The gas does not bubble through a sump; the stage costs the gas a little water and heat |
 | S22 | In amine service a passing column heats what passes with its reboiler, up to boiling; other services pass unheated as today | A regenerator fed below about 40 to 50 °C would never start otherwise. The same law for every service would move crude columns' passing states: an option, not built |
 | S23 | In amine service a column's trip measures its departure against the reboiler's duty, not the condenser's | A regenerator's condenser duty is a small remainder, so half of it is a tight trip: 12 to 29 passing cycles on the way up, with rich solvent sent to the lean line. The larger of the two duties for every service would move crude columns: an option |
-| S25 | In a vessel only the amine with more moles exchanges its gas; a liquid under half water by moles (MEA above about 77 wt%) and one outside the law's range exchange nothing | A blended or nearly dry solvent in a vessel keeps the gas it holds. The out-of-range case shows a notice; the nearly dry one does not yet |
+| S26 | In a vessel only the amine with more moles exchanges its gas; a liquid under half water by moles (MEA above about 77 wt%) and one outside the law's range exchange nothing | A blended or nearly dry solvent in a vessel keeps the gas it holds. The out-of-range case shows a notice; the nearly dry one does not yet |
 | S24 | Sour water's ions carry no enthalpy, in the network and in the stripper alike | No heat of ionisation: about 4 % of a stripper's duty |
+| S25 | Only an amine's loss acts in the reboiler's kettles as well as in the column's sump; every other bottom record acts in the sump alone | Option, not built: one hold-up, sump plus kettles, for every record. It moves crude and flowsheet results wherever a kettle meets a cracking or hydrolysis record |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |
 
 Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total

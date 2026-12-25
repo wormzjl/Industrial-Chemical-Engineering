@@ -26,6 +26,15 @@ public final class CorrosionStandard {
     /** Whether compound {@code i}'s sulfur is its formula's, which a stock's contents never replace. */
     private final boolean[] formulaSulfur;
     private final int h2s, co2, so2, nh3, o2, h2, water, hcl;
+    /** The formulas (C, H, N, O, S) of each amine of {@link CorrosionDigest.Amine}: free, with carbon dioxide bound, with hydrogen sulfide bound. */
+    private static final double[][][] AMINES = {{{2, 7, 1, 1, 0}, {3, 7, 1, 3, 0}, {2, 9, 1, 1, 1}}, {{4, 11, 1, 2, 0}, {5, 11, 1, 4, 0}, {4, 13, 1, 2, 1}},
+            {{5, 13, 1, 2, 0}, {6, 13, 1, 4, 0}, {5, 15, 1, 2, 1}}};
+    /** Per amine the places of its three compounds, -1 for none on the list; null where the list holds no amine. */
+    private final int[][] amines;
+    /** The least amine that makes an aqueous liquid a solvent, wt% of the amine and water: under it the water's own mechanisms act. */
+    public static final double LEAST_AMINE = 1;
+    /** The molar mass of a strong acid's anion, chloride, kg/mol. */
+    private static final double ANION_MOLAR_MASS = 35.453e-3;
 
     /**
      * All arrays have one length, one entry per compound, in the list's order.
@@ -64,6 +73,15 @@ public final class CorrosionStandard {
             if (iwater < 0 && is(f, 0, 2, 0, 1, 0)) iwater = i;
             if (ihcl < 0 && f.length >= 6 && f[5] == 1 && f[C] == 0 && f[H] == 1 && f[N] == 0 && f[O] == 0 && f[S] == 0) ihcl = i;
         }
+        var places = new int[AMINES.length][3];
+        boolean any = false;
+        for (int a = 0; a < places.length; a++) for (int part = 0; part < 3; part++) {
+            places[a][part] = -1;
+            var f = AMINES[a][part];
+            for (int i = 0; i < n && places[a][part] < 0; i++) if (is(formulas[i], f[C], f[H], f[N], f[O], f[S])) places[a][part] = i;
+            any |= part == 0 && places[a][0] >= 0;
+        }
+        amines = any ? places : null;
         h2s = ih2s; co2 = ico2; so2 = iso2; nh3 = inh3; o2 = io2; h2 = ih2; water = iwater; hcl = ihcl;
     }
 
@@ -91,6 +109,42 @@ public final class CorrosionStandard {
 
     /** The index of ammonia found by its formula, -1 for none. */
     public int ammonia() { return nh3; }
+
+    /**
+     * The part of a liquid of {@code moles} that is its amine solvent: the water, the amine with its bound compounds and the two
+     * molecular gases; null where it holds no solvent ({@link #LEAST_AMINE}).
+     */
+    public double[] solventPart(double[] moles) {
+        if (solvent(moles, 0) == null) return null;
+        var out = new double[size()];
+        for (int i : new int[] {water, co2, h2s}) if (i >= 0) out[i] = moles[i];
+        for (var a : amines) for (int i : a) if (i >= 0) out[i] = moles[i];
+        return out;
+    }
+
+    /** The amine solvent of an aqueous liquid of {@code moles} with {@code anion} mol of a strong acid's anion: its largest amine; null under {@link #LEAST_AMINE}. */
+    private CorrosionDigest.Solvent solvent(double[] moles, double anion) {
+        if (amines == null || water < 0 || moles == null) return null;
+        int best = -1;
+        double most = 0;
+        for (int a = 0; a < amines.length; a++) {
+            if (amines[a][0] < 0) continue;
+            double held = held(moles, amines[a][0]) + held(moles, amines[a][1]) + held(moles, amines[a][2]);
+            if (held > most) { most = held; best = a; }
+        }
+        if (best < 0) return null;
+        double amine = most * molarMass[amines[best][0]], strength = 100 * amine / (amine + held(moles, water) * molarMass[water]);
+        if (!(strength >= LEAST_AMINE)) return null;
+        double mass = 0;
+        for (int i = 0; i < moles.length; i++) mass += amount(moles[i]) * molarMass[i];
+        double salts = amount(anion) * ANION_MOLAR_MASS;
+        return new CorrosionDigest.Solvent(CorrosionDigest.Amine.values()[best], strength, (held(moles, amines[best][1]) + held(moles, co2)) / most,
+                (held(moles, amines[best][2]) + held(moles, h2s)) / most, 100 * salts / (mass + salts));
+    }
+
+    private static double held(double[] moles, int i) {
+        return i < 0 ? 0 : amount(moles[i]);
+    }
 
     /** Compound {@code i}'s sulfur, wt%: from its formula when that holds sulfur, else from its sub-record. */
     public double sulfur(int i) { return sulfur[i]; }
@@ -171,7 +225,9 @@ public final class CorrosionStandard {
         boolean isWet = wet > TRACE * total;
         double ph = Double.NaN;
         boolean strongAcid = false;
-        if (isWet && water >= 0 && aqueousMoles != null && kw > 0) {
+        // In an amine solvent a strong acid is the amine's salt: no pH of a water without the amine.
+        var solvent = isWet ? solvent(aqueousMoles, (hcl < 0 ? 0 : amount(moles[hcl])) + finite(acidAccountMol)) : null;
+        if (solvent == null && isWet && water >= 0 && aqueousMoles != null && kw > 0) {
             double a = (hcl < 0 ? 0 : amount(moles[hcl])) + finite(acidAccountMol), b = (nh3 < 0 ? 0 : amount(moles[nh3])) + finite(baseAccountMol);
             ph = Speciation.acidSidePh(a, b, finite(causticMol), Speciation.ALKALINITY_PER_HARDNESS * amount(hardnessMol),
                     amount(aqueousMoles[water]) * molarMass[water], kw, t);
@@ -186,7 +242,7 @@ public final class CorrosionStandard {
         return new CorrosionDigest(t, isWet, hasOil,
                 hasOil ? sulfurMass / mass : 0, hasOil ? acidMass / mass : 0,
                 partial(moles, h2s, total, p), partial(moles, co2, total, p), partial(moles, so2, total, p),
-                partial(moles, nh3, total, p), partial(moles, o2, total, p), partial(moles, h2, total, p), ph, steam, strongAcid);
+                partial(moles, nh3, total, p), partial(moles, o2, total, p), partial(moles, h2, total, p), ph, steam, strongAcid, solvent);
     }
 
     private static double finite(double x) {

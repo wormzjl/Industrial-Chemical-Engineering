@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.reaction.SiteReaction;
 import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A running column's bottom as a reaction site (batch 2026-11-16-solute-reaction-system, WP7d; plan 7.2, 8.2, 8.5). Pure and
@@ -30,6 +31,10 @@ import java.util.List;
  * bottoms-bound reacting mass (its bottoms moles' mass less the sump's spent tags and {@code cracked} on it), its products
  * by the law's yields where the list holds them all, else its {@code cracked}. The bottoms' moles change
  * ({@link Result#moles}) and the heat it took joins {@code heat}. A sheet passes no cracking record (it holds it back).</p>
+ *
+ * <p>An aqueous amine solvent (batch 2026-12-25-amine-absorption, L1, {@link Solvent}) loses amine by its {@code degradation}
+ * record: free amine leaves the bottoms' moles and becomes the record's tag on the water, kg for kg. How long a record acts is its
+ * law's answer to the {@link Reaction.Hold} ({@link Reaction.Law#seconds}).</p>
  */
 public final class BottomSite {
     private BottomSite() {}
@@ -45,11 +50,20 @@ public final class BottomSite {
      * took (positive: taken from the bottoms). {@code converted}: per record the kg of its first used tag it used.
      * {@code share}: per record its passage share {@code X} (a first-order record), its used share of the sump's first used
      * tag (an at-once record), the cracked mass's share of the reacting mass (the cracking record), 0 where it did not act.
-     * {@code moles}: the change of the bottoms' moles per carrier by the cracking (T3 stage 3), signed; all 0 without it.
+     * {@code moles}: the change of the bottoms' moles per carrier by the cracking (T3 stage 3), and an amine's loss,
+     * signed; all 0 without them.
      */
     public record Result(double[][] pooled, double[] consumed, double[] deposit, double heat, double[] converted, double[] share, double[] moles) {
         /** The deposit over every tag, kg. */
         public double depositKg() { double s = 0; for (double d : deposit) s += d; return s; }
+    }
+
+    /** The bottoms as an amine solvent: the amine, its carrier, its moles free and bound, mol of carbon dioxide per mol of it (bound and dissolved) and its mol per litre. */
+    public record Solvent(String amine, int carrier, double moles, double loading, double molPerLitre) {}
+
+    /** The same for a bottom that is no amine solvent, {@code tau} s in the sump alone. */
+    public static Result apply(TagModel model, List<Reaction> records, double[][] pooled, double[] pooledMoles, double[] bottoms, double kelvin, double tau) {
+        return apply(model, records, pooled, pooledMoles, bottoms, kelvin, new Reaction.Hold(Math.max(0, tau), 0, 1), null);
     }
 
     /**
@@ -59,9 +73,12 @@ public final class BottomSite {
      * @param pooledMoles the moles the cycle took, per carrier
      * @param bottoms     the bottoms product's moles of the cycle, per carrier
      * @param kelvin      the bottoms' temperature
-     * @param tau         the sump's residence time, s
+     * @param hold        how long the bottoms wait hot
+     * @param solvent     the bottoms as an amine solvent whose degradation record is among {@code records}, or null
      */
-    public static Result apply(TagModel model, List<Reaction> records, double[][] pooled, double[] pooledMoles, double[] bottoms, double kelvin, double tau) {
+    public static Result apply(TagModel model, List<Reaction> records, double[][] pooled, double[] pooledMoles, double[] bottoms, double kelvin,
+                               Reaction.Hold hold, @Nullable Solvent solvent) {
+        double tau = hold.sump();
         int tags = pooled.length, carriers = pooledMoles.length, n = records.size();
         var deposit = new double[tags];
         var converted = new double[n];
@@ -78,7 +95,7 @@ public final class BottomSite {
                 sump[t][c] = dissolved ? a : pooledMoles[c] > 0 ? a * (bottoms[c] / pooledMoles[c]) : 0;
             }
         }
-        if (!(tau > 0) || !oil) return new Result(copy(pooled), new double[tags], deposit, 0, converted, share, new double[carriers]);
+        if (!(tau > 0) || !oil && solvent == null) return new Result(copy(pooled), new double[tags], deposit, 0, converted, share, new double[carriers]);
         var used = new int[n][]; var made = new int[n][]; var acts = new boolean[n];
         for (int r = 0; r < n; r++) {
             var record = records.get(r);
@@ -109,6 +126,15 @@ public final class BottomSite {
             moles = cracked.moles(); heat += cracked.heat();
             converted[r] = cracked.crackedKg(); share[r] = cracked.reactingKg() > 0 ? cracked.crackedKg() / cracked.reactingKg() : 0;
             break;
+        }
+        for (int r = 0; r < n && solvent != null; r++) {
+            if (!(records.get(r).law() instanceof Reaction.Degradation law) || !law.amine().equals(solvent.amine()) || made[r] == null || !(kelvin >= records.get(r).window().minimumKelvin())) continue;
+            share[r] = law.lost(kelvin, solvent.loading(), solvent.molPerLitre(), law.seconds(hold));
+            // The free amine goes, never more than there is: what holds a gas gives it up first.
+            double lost = Math.min(bottoms[solvent.carrier()], share[r] * solvent.moles());
+            converted[r] = lost * model.molarMass()[solvent.carrier()];
+            moles[solvent.carrier()] -= lost;
+            delta[made[r][0]][model.water()] += converted[r];
         }
         var out = new double[tags][];
         var consumed = new double[tags];

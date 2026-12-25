@@ -234,4 +234,28 @@ class BottomSiteTest {
         assertEquals(r.converted()[h], sum(r.pooled()[ACID]), 1e-15 * r.converted()[h] + 1e-22, "acid chloride = hydrolysed");
         assertEquals(r.converted()[a], c.pooled()[ASPH][PC12] - sum(r.pooled()[ASPH]), 1e-15 * c.pooled()[ASPH][PC12], "asphaltenes used (to the starting amount's rounding)");
     }
+
+    /** Batch 2026-12-25-amine-absorption, L1: an amine solvent loses its own amine alone, for the hold-up its law answers, kg for kg into the tag on the water. */
+    @Test
+    void anAmineSolventLosesItsFreeAmine() {
+        int amine = MODEL.components().indexOf("Monoethanolamine"), tag = tag("degraded_amine"), r = record("monoethanolamine_degradation");
+        var pooled = new double[AXIS.tagCount()][M];
+        pooled[tag][WATER] = .01;
+        var moles = new double[M];
+        moles[amine] = 4; moles[WATER] = 38;
+        var solvent = new BottomSite.Solvent("Monoethanolamine", amine, 5, .2, 4.95);
+        var law = (Reaction.Degradation) RECORDS.get(r).law();
+        var hold = new Reaction.Hold(600, 1200, 17.52);
+        var out = BottomSite.apply(AXIS, RECORDS, pooled, moles, moles, 393.15, hold, solvent);
+        double share = law.lost(393.15, .2, 4.95, 1800 * 17.52);
+        assertEquals(share, out.share()[r], 0);
+        for (int k = 0; k < RECORDS.size(); k++) if (k != r) assertEquals(0, out.share()[k], 0, RECORDS.get(k).id());
+        assertEquals(-5 * share, out.moles()[amine], 1e-15);
+        assertEquals(.01 + 5 * share * MODEL.molecularWeight(amine), out.pooled()[tag][WATER], 1e-15);
+        assertEquals(-5 * share * MODEL.molecularWeight(amine), out.consumed()[tag], 1e-15);
+        assertEquals(0, out.heat(), 0);
+        // Never more than the free amine; none in a bottom that is no solvent.
+        assertEquals(-4, BottomSite.apply(AXIS, RECORDS, pooled, moles, moles, 420, new Reaction.Hold(1e9, 0, 17.52), solvent).moles()[amine], 0);
+        assertEquals(0, BottomSite.apply(AXIS, RECORDS, pooled, moles, moles, 393.15, 1800).moles()[amine], 0);
+    }
 }

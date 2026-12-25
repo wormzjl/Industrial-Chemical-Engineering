@@ -242,4 +242,42 @@ class CorrosionStandardTest {
             assertTrue(CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, hot) > 0, "net acid: the attack at its pH");
         }
     }
+
+    /** Batch 2026-12-25-amine-absorption, L1: the three amines of the bundled catalog, by their formulas, free and bound; a trace of one is no solvent. */
+    @Test
+    void theAmineSolventOfAWater() {
+        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
+        var model = com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, catalog.presets().network().packageId());
+        var axis = model.components();
+        var s = CorrosionStandards.of(catalog, catalog.presets().network().packageId(), axis, model.molecularWeights()).apply(axis);
+        var kinds = java.util.Map.of("Monoethanolamine", CorrosionDigest.Amine.MONOETHANOLAMINE, "Diethanolamine", CorrosionDigest.Amine.DIETHANOLAMINE,
+                "Methyldiethanolamine", CorrosionDigest.Amine.METHYLDIETHANOLAMINE);
+        int water = axis.indexOf("Water"), co2 = axis.indexOf("CarbonDioxide"), h2s = axis.indexOf("HydrogenSulfide");
+        for (var e : kinds.entrySet()) {
+            var n = new double[axis.size()];
+            int amine = axis.indexOf(e.getKey());
+            n[amine] = 5; n[axis.indexOf(e.getKey() + "CarbonDioxide")] = 3; n[axis.indexOf(e.getKey() + "HydrogenSulfide")] = 2;
+            n[co2] = .2; n[h2s] = .1; n[water] = 80;
+            var d = s.digest(n, 380, 2e5, null, n, null, null, 1e-13, .5, 0, 0);
+            double kg = 10 * model.molecularWeight(amine), mass = 0;
+            for (int i = 0; i < n.length; i++) mass += n[i] * model.molecularWeight(i);
+            assertEquals(e.getValue(), d.solvent().amine());
+            assertEquals(100 * kg / (kg + 80 * model.molecularWeight(water)), d.solvent().strength(), 1e-9);
+            assertEquals(.32, d.solvent().carbon(), 1e-12);
+            assertEquals(.21, d.solvent().sulfur(), 1e-12);
+            double salts = .5 * .035453;
+            assertEquals(100 * salts / (mass + salts), d.solvent().salts(), 1e-9);
+            assertTrue(Double.isNaN(d.ph()) && !d.strongAcid(), "the acid is the amine's salt");
+            // The gas over it, and a hydrocarbon beside it, are no part of the solvent.
+            assertNull(s.digest(n, 380, 2e5, null, null).solvent(), "no aqueous liquid");
+            n[axis.indexOf("N-hexane")] = 1;
+            var part = s.solventPart(n);
+            assertEquals(0, part[axis.indexOf("N-hexane")], 0);
+            assertEquals(5, part[amine], 0);
+            var trace = new double[axis.size()];
+            trace[water] = 80; trace[amine] = .1; trace[co2] = .1;
+            assertNull(s.digest(trace, 380, 2e5, null, trace).solvent(), "under 1 wt%: the water's own mechanisms");
+            assertNull(s.solventPart(trace));
+        }
+    }
 }

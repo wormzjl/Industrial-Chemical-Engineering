@@ -186,4 +186,23 @@ class ColumnPartsTest {
         assertEquals(ColumnParts.Rating.NONE, ColumnParts.rating(base, Metallurgy.CARBON_STEEL));
         assertEquals(ColumnParts.Rating.NONE, ColumnParts.rating(top, Metallurgy.CARBON_STEEL, false, p -> 0));
     }
+
+    /** Batch 2026-12-25-amine-absorption, L1: a regenerator's bottom is one aqueous solvent, not water beside an oil. */
+    @Test
+    void theBottomOfARegeneratorIsItsSolvent() {
+        double[] molar = {44.01e-3, 61.083e-3, 105.093e-3, 142.28e-3, 18.015e-3};
+        double[][] formulas = {{1, 0, 0, 2, 0}, {2, 7, 1, 1, 0}, {3, 7, 1, 3, 0}, {10, 22, 0, 0, 0}, {0, 2, 0, 1, 0}};
+        var standard = new CorrosionStandard(molar, formulas, new double[5], new double[5], new double[5]);
+        double[] lean = {.001, 4, 1, .1, 38};
+        var d = part(ColumnParts.read(standard, List.of(new ColumnParts.Product(ColumnParts.Stream.BOTTOMS, 0, lean, 393.15, 2e5, null, null, .05, 0, 0)), molar, null, Double.NaN, KW_OF_T, DEW),
+                ColumnParts.Kind.BOTTOM);
+        assertTrue(d.oil(), "the hydrocarbon it carried round the trays");
+        assertEquals(1.001 / 5, d.solvent().carbon(), 1e-12);
+        assertEquals(100 * 5 * .061083 / (5 * .061083 + 38 * .018015), d.solvent().strength(), 1e-9);
+        assertTrue(Double.isNaN(d.ph()));
+        var in = CorrosionLaw.inside(Metallurgy.CARBON_STEEL, d);
+        assertEquals(Mechanism.LOADED_AMINE, in.mechanism(), "never the acid chloride of an unbuffered water");
+        double s = d.solvent().strength(), law = .225 * Math.pow(s / 30, 2.33) * d.solvent().carbon() / .4 * Math.exp(-3190 * (1 / 393.15 - 1 / 333.15));
+        assertEquals(law * (1 + .95 * d.solvent().salts()), in.rate(), 1e-9, "30 wt% at a loading of 0.2 and 120 °C");
+    }
 }

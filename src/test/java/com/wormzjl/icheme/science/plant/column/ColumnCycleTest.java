@@ -698,4 +698,105 @@ class ColumnCycleTest {
         }
         assertEquals(200, rows.size());
     }
+
+    // ---------------- amine service (package C6 of batch 2026-12-25-amine-absorption) ----------------
+
+    private static final List<String> SOLVENT_AXIS = List.of("CarbonDioxide", "HydrogenSulfide", "Monoethanolamine", "MonoethanolamineCarbonDioxide",
+            "MonoethanolamineHydrogenSulfide", SplitTable.WATER);
+    private static final double BOILING = -40_000, FED = 500;
+
+    /** A regenerator of a rich solvent at -45 kJ/mol, whose sump boils at {@link #BOILING}, with an idle condenser. */
+    private static SplitTable regenerator(double reboiler) {
+        var set = new Setpoints(100, 100, 390, 1, reboiler, new double[0], new double[0], new double[0]);
+        var reference = new SplitTable.Reference(new double[] {0, 0, .06, .05, 0, .89}, -45_000, 80, new double[0], 1, set, 350, new double[0]);
+        var products = List.of(new SplitTable.Product(Port.OFF_GAS, 0, new double[] {.6, .7, 0, 0, 0, .02}, 380, 2e5),
+                new SplitTable.Product(Port.BOTTOMS, 0, new double[] {.4, .3, 1, 1, 1, .98}, 395, 2.1e5));
+        boolean[] held = {true, false, true, true, false, true};
+        return new SplitTable(SOLVENT_AXIS, products, reboiler, new double[0], 0, reference, held)
+                .withSolvent(new SplitTable.Solvent("Monoethanolamine", new double[] {0, .99}, new double[] {0, .9}, 0, 0, true, BOILING, false));
+    }
+
+    private static ColumnCycle.Step regenerate(SplitTable table, double enthalpy, ColumnCycle.Rooms rooms) {
+        double[] z = table.reference().feedFractions();
+        for (int i = 0; i < z.length; i++) z[i] *= FED;
+        double[] room = new double[table.products().size()];
+        java.util.Arrays.fill(room, Double.MAX_VALUE);
+        return ColumnCycle.step(table, table.reference().setpoints(), 5, new Account(z, enthalpy * FED), List.of(), room, rooms, (k, n) -> -30_000 * java.util.Arrays.stream(n).sum(), false);
+    }
+
+    /** The pass heats a solvent the reboiler cannot boil, up to its boiling point and no further than the utility gives. */
+    @Test
+    void aPassingSolventTakesTheReboilersHeatUpToItsBoilingPoint() {
+        var table = regenerator(6000);
+        // 47 kJ/mol under: 6 kJ/mol leave it 1 kJ/mol short of boiling, so nothing is stripped and all of the heat is in the bottoms.
+        var cold = regenerate(table, -47_000, ColumnCycle.Rooms.NONE);
+        assertTrue(cold.passing());
+        assertEquals(6000 * FED, cold.reboiler(), 1e-6);
+        assertEquals(-41_000 * FED, cold.products().get(1).energy(), 1e-6);
+        assertEquals(0, cold.products().get(0).total(), 0);
+        assertArrayEquals(cold.feed().moles(), cold.products().get(1).moles());
+        assertEquals(0, cold.condenser(), 0);
+        // A utility with room for a third of it.
+        var short3 = regenerate(table, -47_000, new ColumnCycle.Rooms(Double.POSITIVE_INFINITY, 2000 * FED, new double[0], Double.POSITIVE_INFINITY));
+        assertEquals(2000 * FED, short3.reboiler(), 1e-6);
+        // At the limit the two sides meet: just under it the bottoms leave at the boiling point, just over it the column strips.
+        var under = regenerate(table, -46_000 - 1e-6, ColumnCycle.Rooms.NONE);
+        assertTrue(under.passing());
+        assertEquals(BOILING * FED, under.products().get(1).energy(), 1e-2);
+        assertFalse(regenerate(table, -46_000 + 1e-6, ColumnCycle.Rooms.NONE).passing());
+        // A column that has no solved table passes every cycle, never past the boiling point.
+        var none = SplitTable.unboiled(SOLVENT_AXIS, table.reference(), 6000, "Monoethanolamine", 0, BOILING, 390, 2.1e5);
+        assertEquals(-41_000 * FED, regenerate(none, -47_000, ColumnCycle.Rooms.NONE).products().getFirst().energy(), 1e-6);
+        var hot = regenerate(none, -42_000, ColumnCycle.Rooms.NONE);
+        assertEquals(2000 * FED, hot.reboiler(), 1e-6);
+        assertEquals(BOILING * FED, hot.products().getFirst().energy(), 1e-6);
+    }
+
+    /** The trip of a solvent's column weighs the condenser's departure on the reboiler's duty; the same column without a solvent on the condenser's own. */
+    @Test
+    void aSolventsTripReadsTheReboilersDutyAndAHydrocarbonsTheCondensers() {
+        // Products at -36 kJ per mole of feed as split: with the reboiler's 6 kJ and a feed at -40.5 the condenser takes 1.5.
+        var idle = regenerator(6000);
+        double solved = -1500;
+        java.util.function.Function<SplitTable.Solvent, SplitTable> on = s -> new SplitTable(SOLVENT_AXIS, idle.products(), 6000, new double[0], solved, idle.reference(), idle.held()).withSolvent(s);
+        var amine = on.apply(idle.solvent().withIdle(false));
+        for (double[] c : new double[][] {{-700, 0, 0}, {-800, 0, 1}, {-2900, 0, 1}, {-3100, 1, 1}}) {
+            // The condenser duty is c[0] J per mole of feed past the solved one.
+            java.util.function.BiFunction<SplitTable, Double, ColumnCycle.Step> run = (table, over) -> {
+                double[] z = table.reference().feedFractions();
+                for (int i = 0; i < z.length; i++) z[i] *= FED;
+                double products = -36_000, feed = products - 6000 - (solved + over);
+                double[] room = {Double.MAX_VALUE, Double.MAX_VALUE};
+                double[][] made = table.split(z);
+                double all = java.util.Arrays.stream(made).flatMapToDouble(java.util.Arrays::stream).sum();
+                return ColumnCycle.step(table, table.reference().setpoints(), 5, new Account(z, feed * FED), List.of(), room, ColumnCycle.Rooms.NONE,
+                        (k, n) -> products * FED * java.util.Arrays.stream(n).sum() / all, false);
+            };
+            var solvent = run.apply(amine, c[0]);
+            assertEquals(c[1] > 0, solvent.passing(), "the solvent's column at " + c[0]);
+            if (!solvent.passing()) assertEquals((solved + c[0]) * FED, solvent.condenser(), 1e-6 * FED);
+            else assertTrue(solvent.conditions().getFirst().text().contains("52 % of the reboiler's"), solvent.conditions()::toString);
+            var other = run.apply(on.apply(null), c[0]);
+            assertEquals(c[2] > 0, other.passing(), "the hydrocarbon's at " + c[0]);
+            if (other.passing()) assertTrue(other.conditions().getFirst().text().contains(String.format(java.util.Locale.ROOT, "departs %.0f %% from the solved one", 100 * -c[0] / 1500)),
+                    other.conditions()::toString);
+        }
+    }
+
+    @Test
+    void anIdleCondenserClosesTheBalanceOnTheBottomsAndBindsTheGasItsLiquidHolds() {
+        var table = regenerator(6000);
+        for (double enthalpy : new double[] {-45_500, -45_000, -44_000}) {
+            var step = regenerate(table, enthalpy, ColumnCycle.Rooms.NONE);
+            assertFalse(step.passing());
+            assertEquals(0, step.condenser(), 0);
+            assertEquals((enthalpy + 6000) * FED, step.products().get(0).energy() + step.products().get(1).energy(), 1e-6);
+            double[] gas = step.products().get(0).moles(), bottoms = step.products().get(1).moles();
+            // 25 mol of bound gas arrive: 15 leave as gas, 9.9 stay bound and 0.1 dissolved; the amine they held is free.
+            assertEquals(15, gas[0], 1e-9);
+            assertEquals(9.9, bottoms[3], 1e-9);
+            assertEquals(.1, bottoms[0], 1e-9);
+            assertEquals(55 - 9.9, bottoms[2], 1e-9);
+        }
+    }
 }

@@ -80,6 +80,12 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 ## Contracts
 
+**Amine service** ([column-operation.md](column-operation.md)). `ColumnOperation` puts the refusal's unboiled table in force
+while the run has no solved one (`solved`, `unboiled`); the first solved table then moves the ports as a first table does. A
+cycle books the bound compounds it took apart and bound again through `WorldTopologyLedger.converted`, at no energy of
+their own (`rebound`). Set points are per mole of the network's feed, its gas bound. The table's solvent part is not saved
+yet.
+
 **Ports, stations and accounts.**
 
 - `ColumnUnit` has `id`, `master`, `running`, `setpoints`, `stations`, `totals`, `condensers`, `state`, `leaving` and

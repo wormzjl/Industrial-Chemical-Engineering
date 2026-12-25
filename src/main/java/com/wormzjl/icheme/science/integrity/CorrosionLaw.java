@@ -22,6 +22,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * ({@link CorrosionDigest#strongAcid}, batch 2026-12-04-steam-generation, Q7 B): hot neutral water draws none.</li>
  * <li><b>M13 under the salt</b> ({@link #underSalt}): 2.5 on a heat side whose wall holds salt and whose colder end's
  * vapour holds water.</li>
+ * <li><b>M14 loaded amine</b> (batch 2026-12-25-amine-absorption, {@code LOSS_CORROSION_SOURCES.md}, law 4): see {@link #loadedAmine}. In a
+ * solvent it takes the place of M3, M4 and M12, whose water has no amine to hold its acid.</li>
  * </ul>
  * The material's own laws, no factor: <b>M8 overheating</b> {@code 0.25 · 2^((T − T_limit)/25)} above
  * {@link Metallurgy#limit}; <b>M10 hydrogen attack</b> {@code 0.5 · 2^((T − T_H)/25)} above
@@ -60,6 +62,15 @@ public final class CorrosionLaw {
             CHLORIDE_REFERENCE = 311, CHLORIDE_TOP = 366, CHLORIDE_DOUBLING = 55;
     /** M13: the carbon steel rate under the salt, mm/y (the plan's recalled order; no temperature or amount term). */
     public static final double UNDER_SALT_RATE = 2.5;
+    /**
+     * M14: monoethanolamine's rate, mm/y, at 30 wt%, a carbon dioxide loading of 0.4 and 60 °C, its strength's exponent, its
+     * activation, K; methyldiethanolamine's one rate and the loading up to which it grows (the lowest measured); the rate under
+     * a sulfide film and the loading up to which that grows; the hydrogen sulfide per carbon dioxide above which the film
+     * holds; the salts' terms, per wt%, and the wt% a film bears; the rate of stainless steel and nickel alloy.
+     */
+    static final double AMINE_RATE = .225, AMINE_STRENGTH = 30, AMINE_EXPONENT = 2.33, AMINE_LOADING = .4, AMINE_REFERENCE = 333.15, AMINE_ACTIVATION = 3190,
+            TERTIARY_RATE = .14, TERTIARY_LOADING = .05, FILM_RATE = .04, FILM_LOADING = .01, FILM_SHARE = .05,
+            SALT_TERM = .95, FILM_SALT_TERM = 1.4, FILM_SALT_ONSET = 1.4, ALLOY_AMINE_RATE = .005;
     /** M9: the corrosive index from which the outside corrodes, and its cap. */
     public static final double AIR_ONSET = .01, AIR_CAP = 5;
 
@@ -68,7 +79,7 @@ public final class CorrosionLaw {
         public static final Inside NONE = new Inside(null, 0);
     }
 
-    /** The carbon steel rate of {@code mechanism} M1 to M7 or M12 on {@code d}, mm/y; 0 for any other mechanism. */
+    /** The carbon steel rate of {@code mechanism} M1 to M7, M12 or M14 on {@code d}, mm/y; 0 for any other mechanism. */
     public static double rate(Mechanism mechanism, CorrosionDigest d) {
         double t = d.temperature();
         if (!(t > 0) || !Double.isFinite(t)) return 0;
@@ -87,12 +98,12 @@ public final class CorrosionLaw {
             }
             case SOUR_WATER -> {
                 double p = positive(d.h2s());
-                if (!d.wet() || !(p > 0) || !(t < SOUR_WATER_TOP)) yield 0;
+                if (!d.wet() || d.solvent() != null || !(p > 0) || !(t < SOUR_WATER_TOP)) yield 0;
                 yield Math.min(1.5, .3 * Math.sqrt(p));
             }
             case WET_CO2 -> {
                 double p = positive(d.co2());
-                if (!d.wet() || !(p > 0)) yield 0;
+                if (!d.wet() || d.solvent() != null || !(p > 0)) yield 0;
                 double exponent = 5.8 - 1710 / Math.min(t, WATER_TEMPERATURE_CAP) + .67 * DeterministicMath.log10(Math.min(p, MAX_RATE));
                 yield Math.min(5, .3 * DeterministicMath.pow(10, exponent));
             }
@@ -113,13 +124,51 @@ public final class CorrosionLaw {
             }
             case ACID_CHLORIDE -> {
                 double ph = d.ph();
-                if (!d.wet() || !d.strongAcid() || !(ph <= CHLORIDE_ONSET_PH)) yield 0;
+                if (!d.wet() || d.solvent() != null || !d.strongAcid() || !(ph <= CHLORIDE_ONSET_PH)) yield 0;
                 double r0 = Math.min(CHLORIDE_CAP, CHLORIDE_RATE * DeterministicMath.pow(10, -CHLORIDE_DECADE * (ph - CHLORIDE_PH)));
                 yield r0 * DeterministicMath.pow(2, (Math.min(t, CHLORIDE_TOP) - CHLORIDE_REFERENCE) / CHLORIDE_DOUBLING);
             }
+            case LOADED_AMINE -> d.wet() && d.solvent() != null ? loadedAmine(d.solvent(), t) : 0;
             default -> 0;
         };
         return bounded(r);
+    }
+
+    /**
+     * M14 on carbon steel, mm/y: an amine alone does not attack steel, the acid gas it holds does.
+     * <ul>
+     * <li>Carbon dioxide, monoethanolamine: {@code 0.225 (w/30)^2.33 (a/0.4) exp(-3190 (1/T - 1/333.15))}, {@code w} the strength,
+     * wt%, {@code a} the loading; methyldiethanolamine 0.14 at any strength and temperature, less below a loading of 0.05;
+     * diethanolamine the geometric mean of the two. Times {@code 1 + 0.95 S}, {@code S} the salts' wt%.</li>
+     * <li>Hydrogen sulfide above a twentieth of the carbon dioxide: a sulfide film holds the rate at 0.04 up to the loading
+     * limit (0.35; 0.5 in methyldiethanolamine), times {@code 1 + 1.4 (S - 1.4)} above 1.4 wt% of salts. Past the limit the
+     * film is gone and the rate is the carbon dioxide's at the whole loading.</li>
+     * </ul>
+     */
+    static double loadedAmine(CorrosionDigest.Solvent s, double kelvin) {
+        double carbon = positive(s.carbon()), sulfur = positive(s.sulfur()), salts = positive(s.salts());
+        if (!(sulfur > FILM_SHARE * carbon)) return bare(s, carbon, kelvin) * (1 + SALT_TERM * salts);
+        double loading = carbon + sulfur, limit = s.amine() == CorrosionDigest.Amine.METHYLDIETHANOLAMINE ? .5 : .35;
+        double film = FILM_RATE * Math.min(1, loading / FILM_LOADING) * (1 + FILM_SALT_TERM * Math.max(0, salts - FILM_SALT_ONSET));
+        return loading <= limit ? film : Math.max(film, bare(s, loading, kelvin) * (1 + SALT_TERM * salts));
+    }
+
+    /** M14 without a film at {@code loading} mol of gas per mol of amine, before the salts. */
+    private static double bare(CorrosionDigest.Solvent s, double loading, double kelvin) {
+        double primary = AMINE_RATE * DeterministicMath.pow(positive(s.strength()) / AMINE_STRENGTH, AMINE_EXPONENT) * loading / AMINE_LOADING
+                * DeterministicMath.exp(-AMINE_ACTIVATION * (1 / kelvin - 1 / AMINE_REFERENCE));
+        double tertiary = TERTIARY_RATE * Math.min(1, loading / TERTIARY_LOADING);
+        return switch (s.amine()) {
+            case MONOETHANOLAMINE -> primary;
+            case DIETHANOLAMINE -> Math.sqrt(primary * tertiary);
+            case METHYLDIETHANOLAMINE -> tertiary;
+        };
+    }
+
+    /** M14 on {@code material}: the carbon steel rate on carbon and chrome steel, at most 0.005 on stainless steel and nickel alloy. */
+    private static double loadedAmine(Metallurgy material, CorrosionDigest d) {
+        double r = rate(Mechanism.LOADED_AMINE, d);
+        return material == Metallurgy.STAINLESS_STEEL || material == Metallurgy.NICKEL_ALLOY ? Math.min(r, ALLOY_AMINE_RATE) : r;
     }
 
     /** M8 on {@code material} at {@code temperature}, K: {@code 0.25 · 2^((T − T_limit)/25)} above its limit. */
@@ -168,6 +217,8 @@ public final class CorrosionLaw {
                 case HYDROGEN_ATTACK -> hotValid ? hydrogenAttack(material, t, hot.h2()) : 0;
                 case OXYGEN_FIRE -> hotValid ? oxygenFire(material, t, hot.o2()) : 0;
                 case CORROSIVE_AIR, EROSION, SALT_DEPOSIT -> 0;
+                // A liquid at both ends, faster where hotter: the end it attacks more.
+                case LOADED_AMINE -> Math.max(loadedAmine(material, hot), loadedAmine(material, cold));
                 default -> rate(m, m.wet() ? cold : hot) * material.factor(m, hydrogen);
             };
             if (r > best) {
