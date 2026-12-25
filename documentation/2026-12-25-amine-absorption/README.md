@@ -95,6 +95,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: J2: the sour water law as the pure class `science/solute/SourWaterLaw` with `SourWaterLawTest`, no caller yet;
   the script prints one state in full digits (`point`) and takes strong ions. The ions' activity is
   `Speciation.gamma` at B = 0 in both. Compiled and tested (10 tests; the 20 selected classes pass).
+- 2026-12-25: J2 (`SourWaterLaw`) and H1 (the three-slot flash's descent start) merged into the batch branch (`37f2468ce`).
+  Threads now: W1 (`amine-kernel`), J3 the tray rate law (`amine-law`), the review's fixes of C2 and C4 in the lane
+  (`column-service-property`).
 
 ## Open items
 
