@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static com.wormzjl.icheme.science.equipment.Mesh.*;
@@ -265,7 +266,11 @@ public final class LineGeometry {
         return overhanging(mesh);
     }
 
-    /** Adds an equipment tube or conduit to an equipment mesh, with the same fitted sweep; its ends can be oblique to a block face. */
+    /**
+     * Adds an equipment tube or conduit to an equipment mesh, with the same fitted sweep, its ends oblique to a block face
+     * where they are. Each corner takes its own bend, 1.5 OD or what its two legs leave it ({@link #bends}): a short leg
+     * tightens the corners beside it only, and no corner is a ball.
+     */
     static void tube(Mesh mesh, List<double[]> path, double outside, int sides, Material material) {
         sweep(mesh, path, outside, sides, true, material);
     }
@@ -283,7 +288,7 @@ public final class LineGeometry {
             var reference = obliqueEnds ? square(ref(a), first) : ref(a);
             mesh.prism(new Frame(fitted.points().getFirst(), first, reference), outside / 2, 0, fitted.lengths()[0], sides, material);
         } else if (obliqueEnds) {
-            line(mesh, fitted, a, b, outside, sides, false, neg(first), last, material);
+            line(mesh, fitted, a, b, outside, sides, neg(first), last, material, bends(fitted, outside), TUBE_STEP);
         } else {
             line(mesh, fitted, a, b, outside, sides, false);
         }
@@ -790,14 +795,10 @@ public final class LineGeometry {
     }
 
     private static void line(Mesh m, Fitted line, int a, int b, double od, int sides,boolean bounded) {
-        line(m, line, a, b, od, sides, bounded, step(a), step(b), Material.PIPE);
-    }
-
-    private static void line(Mesh m, Fitted line, int a, int b, double od, int sides, boolean bounded,
-            double[] axisA, double[] axisB, Material material) {
+        double[] axisA = step(a), axisB = step(b);
         var points = line.points();
         double[][] dirs = line.dirs();
-        double[] lengths = line.lengths(), tans = line.tans();
+        double[] lengths = line.lengths();
         int legs = lengths.length;
         double r = od / 2, bend = line.bend();
         var originA = sub(points.getFirst(), scale(axisA, .5));
@@ -809,21 +810,56 @@ public final class LineGeometry {
             for (int k = 1; k < legs; k++) {
                 var p = points.get(k);
                 double wall = Math.min(Math.min(Math.min(p[0], 1 - p[0]), Math.min(p[1], 1 - p[1])), Math.min(p[2], 1 - p[2]));
-                m.sphere(p, Math.min(bounded?wall:Double.POSITIVE_INFINITY, r / DeterministicMath.cos(Math.PI / sides)), sides, material);
+                m.sphere(p, Math.min(bounded?wall:Double.POSITIVE_INFINITY, r / DeterministicMath.cos(Math.PI / sides)), sides, Material.PIPE);
             }
-            arm(m, new Frame(originA, axisA, refA), .5 - lengths[0], od, line.ea(), sides, true, material);
+            arm(m, new Frame(originA, axisA, refA), .5 - lengths[0], od, line.ea(), sides, true);
             for (int k = 1; k < legs - 1; k++) {
                 var f = new Frame(points.get(k), dirs[k], perpendicular(dirs[k]));
-                m.annulus(f, 0, r, 0, sides, -1, material);
-                m.prism(f, r, 0, lengths[k], sides, material);
-                m.annulus(f, 0, r, lengths[k], sides, 1, material);
+                m.annulus(f, 0, r, 0, sides, -1, Material.PIPE);
+                m.prism(f, r, 0, lengths[k], sides, Material.PIPE);
+                m.annulus(f, 0, r, lengths[k], sides, 1, Material.PIPE);
             }
-            arm(m, new Frame(originB, axisB, refB), .5 - lengths[legs - 1], od, line.eb(), sides, true, material);
+            arm(m, new Frame(originB, axisB, refB), .5 - lengths[legs - 1], od, line.eb(), sides, true);
             return;
         }
-        double[] facets = refA;
-        arm(m, new Frame(originA, axisA, facets), .5 - lengths[0] + bend * tans[1], od, line.ea(), sides, false, material);
+        var bends = new double[legs + 1];
+        Arrays.fill(bends, bend);
+        line(m, line, a, b, od, sides, axisA, axisB, Material.PIPE, bends, 0);
+    }
+
+    /** The largest turn of one piece of an equipment tube's bend, rad: a wide line's bend keeps to six pieces a quarter turn. */
+    private static final double TUBE_STEP = Math.PI / 12;
+
+    /**
+     * A bend radius for each corner of a fitted path (index as {@link Fitted#tans}): 1.5 OD, less where a leg beside it is
+     * short, the two corners of a leg sharing it as their turns need. One of 1.05 radii at least, the tightest a torus takes.
+     */
+    private static double[] bends(Fitted line, double od) {
+        double[] tans = line.tans(), out = new double[tans.length];
+        Arrays.fill(out, 1.5 * od);
+        for (int k = 0; k < line.lengths().length; k++) {
+            double need = tans[k] + tans[k + 1];
+            if (need <= 0) continue;
+            double most = line.lengths()[k] / need;
+            for (int c = k; c <= k + 1; c++) out[c] = Math.max(.525 * od, Math.min(out[c], most));
+        }
+        return out;
+    }
+
+    /** The line with the bend radii {@code bends} at its corners, its pieces of a turn {@code step} at most, or by length alone where 0. */
+    private static void line(Mesh m, Fitted line, int a, int b, double od, int sides, double[] axisA, double[] axisB, Material material,
+            double[] bends, double step) {
+        var points = line.points();
+        double[][] dirs = line.dirs();
+        double[] lengths = line.lengths(), tans = line.tans();
+        int legs = lengths.length;
+        double r = od / 2;
+        var originA = sub(points.getFirst(), scale(axisA, .5));
+        var originB = sub(points.getLast(), scale(axisB, .5));
+        double[] facets = square(ref(a), axisA);
+        arm(m, new Frame(originA, axisA, facets), .5 - lengths[0] + bends[1] * tans[1], od, line.ea(), sides, false, material);
         for (int k = 1; k < legs; k++) {
+            double bend = bends[k];
             double[] u = dirs[k - 1], w = dirs[k];
             var inward = unit(sub(w, scale(u, dot(w, u))));
             var radial = neg(inward);
@@ -832,14 +868,16 @@ public final class LineGeometry {
             var c = cross(u, w);
             double turn = DeterministicMath.atan2(Math.sqrt(dot(c, c)), dot(u, w));
             double phase = DeterministicMath.atan2(dot(facets, axis), dot(facets, radial));
-            m.torus(new Frame(centre, axis, radial), bend, r, 0, turn, Math.max(3, (int) Math.ceil(turn * bend / .08)), sides, phase, material);
+            int pieces = (int) Math.ceil(turn * bend / .08);
+            if (step > 0) pieces = Math.min(pieces, (int) Math.ceil(turn / step - EPS));
+            m.torus(new Frame(centre, axis, radial), bend, r, 0, turn, Math.max(3, pieces), sides, phase, material);
             // The facet reference carried round the bend: at the same angle from the outward radial at its end.
             var out = plus(scale(radial, DeterministicMath.cos(turn)), scale(u, DeterministicMath.sin(turn)));
             facets = plus(scale(out, DeterministicMath.cos(phase)), scale(axis, DeterministicMath.sin(phase)));
-            double from = bend * tans[k], to = lengths[k] - bend * tans[k + 1];
+            double from = bend * tans[k], to = lengths[k] - bends[k + 1] * tans[k + 1];
             if (k < legs - 1 && to > from + EPS) m.prism(new Frame(points.get(k), w, facets), r, from, to, sides, material);
         }
-        arm(m, new Frame(originB, axisB, facets), .5 - lengths[legs - 1] + bend * tans[legs - 1], od, line.eb(), sides, false, material);
+        arm(m, new Frame(originB, axisB, facets), .5 - lengths[legs - 1] + bends[legs - 1] * tans[legs - 1], od, line.eb(), sides, false, material);
     }
 
     private static double[] square(double[] reference, double[] axis) {

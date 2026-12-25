@@ -513,8 +513,9 @@ final class PumpDesign extends UnitDesign {
         }
         // Each end of a line lies inside the part it joins: a housing is entered through its side, half its radius under the shaft.
         double zdh = (zb0 + zb1) / 2;
-        if (fine) u.line(.015, Material.PIPE, new double[]{xc, top + .3, zc - .03}, new double[]{xc, yl, zc - .03}, new double[]{xc, yl, zc}, new double[]{xc, y - .5 * rt, zc}, new double[]{a + .7 * rt, y - .5 * rt, zc});
-        if (fine) u.line(.015, Material.PIPE, new double[]{xc, yl, zc}, new double[]{xc, yl, zdh}, new double[]{xc, y - .5 * rb, zdh}, new double[]{a + .7 * rb, y - .5 * rb, zdh});
+        if (fine) u.line(.015, Material.PIPE, new double[]{xc, top + .3, zc - .03}, new double[]{xc, y - .5 * rt, zc - .03}, new double[]{a + .7 * rt, y - .5 * rt, zc - .03});
+        if (fine) u.tee(new double[]{xc, yl, zc - .03}, 1, .015, .015, Material.PIPE);
+        if (fine) u.line(.015, Material.PIPE, new double[]{xc, yl, zc - .03}, new double[]{xc, yl, zdh}, new double[]{xc, y - .5 * rb, zdh}, new double[]{a + .7 * rb, y - .5 * rb, zdh});
         // The pump's suction from the reservoir, along the baseplate.
         if (fine && tank > top + .1 && cz1 - cz0 > .4) {
             double suctionRun = (zc + .34 + cz0 + .1) / 2;

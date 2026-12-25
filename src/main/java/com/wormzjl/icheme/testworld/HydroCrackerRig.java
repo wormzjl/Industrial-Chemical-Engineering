@@ -127,6 +127,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
     public static HydroCrackerRig of(ServerLevel level, BlockPos base, boolean column, List<CatalystState> treater, List<CatalystState> cracker) {
         if (treater.isEmpty() != cracker.isEmpty()) throw new IllegalArgumentException("One reactor aged, one fresh");
         var plant = ColumnTestWorld.refineryBuilder(level, base, BELOW, ABOVE);
+        plant.services = Service::cracker;
         return new HydroCrackerRig(plant, column ? new CrudeUnitPlant.Rig(plant, options(MaterialRuntime.active(), SIZED)) : new CrudeUnitPlant.Rig(plant), column, List.copyOf(treater), List.copyOf(cracker));
     }
 

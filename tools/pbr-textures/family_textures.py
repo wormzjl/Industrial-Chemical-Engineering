@@ -24,11 +24,11 @@ faces and up a band, image up is world up. One height field in millimetres per s
   gaps between them in shadow.
 - cabinet: electrical cabinets, control and instrument boxes. Sheet grain only.
 - transformer: the transformer tank and its radiators. Vertical cooling fins (125 mm).
-- gearbox_casing: gearbox and bearing housings, airlock and feeder drives. Sand-cast grain only.
+- gearbox_casing: gearbox and bearing housings, airlock and feeder drives. Enamelled casting, soft tone only.
 - turbine_casting: turbine casings, pedestals, bearing standards, governors and trip valves (Material.TURBINE_CASTING,
-  until now the pump's casting sprite). Smooth cast grain only: the split flanges are drawn.
-- compressor_frame: compressor crankcases, crosshead guides, distance pieces and cylinders. Sand-cast grain only.
-- valve_body: valve bodies cast in one piece. Sand-cast grain only.
+  until now the pump's casting sprite). Enamelled casting, soft tone only: the split flanges are drawn.
+- compressor_frame: compressor crankcases, crosshead guides, distance pieces and cylinders. Enamelled casting, soft tone only.
+- valve_body: valve bodies cast in one piece. Enamelled casting, soft tone only.
 - generator_panel: the stiffened skirt panels of large generators. Flat-bar ribs 250 mm apart, no openings or labels.
 
 Tiled sprites carry only the finish their part has all over: a feature drawn into a sprite tiled by the metre comes back
@@ -56,7 +56,7 @@ stretched once over the face the design places them on (wrap off; their relief l
   2026-12-22-model-texture-review). A clamping ring with 16 bolts, the thin disc inside it scored crosswise.
 - intake_screen (bare only): a water intake's wedge-wire screen. Vertical bars with dark slots, two hoop bands.
 - burner_casing (tiled, unpainted): a monoblock burner's cast fan housing in its maker's red enamel (batch
-  2026-12-12-boiler-finish; owner's pick 2026-12-12, "Burner red"). Smooth cast grain only: its edges are drawn rounded.
+  2026-12-12-boiler-finish; owner's pick 2026-12-12, "Burner red"). Enamelled casting, soft tone only: its edges are drawn rounded.
 
 The electrical substation's (batch 2026-12-01-control-system, SUBSTATION_LOOK_REVIEW.md):
 - porcelain (tiled, unpainted): a bushing's or a post insulator's brown glazed porcelain. Small sheds round it, 125 mm
@@ -106,12 +106,25 @@ def hinge(f, x, y0, y1, deck):
     f.rect(x - 1.7, (y0 + y1) / 2 - .35, x + 1.7, (y0 + y1) / 2 + .35, deck + 2.6, None, None, 0, .3)
 
 
-def cast_grain(f, seed, depth=.35):
-    """Sand-cast pitting: a little height noise everywhere, two scales."""
+def tile_noise(x, y, w, h, cells, seed):
+    """Signed smooth noise on a lattice of `cells` squares across the sprite's width that wraps at both edges."""
+    rows = max(1, round(cells * h / w))
+    u, v = x * cells / w, y * rows / h
+    left, top = math.floor(u), math.floor(v)
+    u, v = u - left, v - top
+    u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+    at = lambda i, k: jhash(i % cells, k % rows, seed) - .5
+    return 2 * ((1 - v) * ((1 - u) * at(left, top) + u * at(left + 1, top)) + v * ((1 - u) * at(left, top + 1) + u * at(left + 1, top + 1)))
+
+
+def cast_grain(f, seed, shade=4.0):
+    """A machined and enamelled casting: the paint fills the sand grain, so what is left is broad and soft, a few shades
+    over some 250 and 100 mm, and no speckle. Noise from texel to texel reads as concrete at arm's length (owner,
+    2026-12-25: "compressor texture looks like concrete")."""
     for y in range(f.h):
         for x in range(f.w):
-            coarse = math.sin(2 * math.pi * (x + 2 * y) / 21 + seed) * math.sin(2 * math.pi * (3 * x - y) / 29 + seed)
-            f.height[y][x] += depth * (jhash(x, y, seed) - .5) * 2 + .6 * depth * coarse
+            tone = shade * (tile_noise(x + .5, y + .5, f.w, f.h, 4 * f.w // N, seed) + .45 * tile_noise(x + .5, y + .5, f.w, f.h, 10 * f.w // N, seed + 1))
+            f.base[y][x] = tuple(c + tone for c in f.base[y][x])
 
 
 # ---- The sprites: (Face, wrap)
@@ -215,17 +228,17 @@ def transformer():
 
 
 def gearbox_casing():
-    """Sand-cast grain only: the split flange, fins and cover are placed once on the gearbox (gearbox_flange, gearbox_fins,
+    """Enamelled casting, soft tone only: the split flange, fins and cover are placed once on the gearbox (gearbox_flange, gearbox_fins,
     gearbox_cover); bearing housings and drives show the bare casting."""
-    f = Face(N, N, GREY, CAST, 359, grain=4.0)
+    f = Face(N, N, GREY, CAST, 359, grain=.8)
     cast_grain(f, 359)
     return f, True
 
 
 def gearbox_fins():
     """The lower casing's cast cooling fins, vertical, 125 mm apart, 8 mm proud with rounded crowns, the cast wall between."""
-    f = Face(N, N, GREY, CAST, 361, grain=3.5)
-    cast_grain(f, 361, .3)
+    f = Face(N, N, GREY, CAST, 361, grain=.8)
+    cast_grain(f, 361)
     for y in range(N):
         for x in range(N):
             t = abs((x + .5) % 8 - 4) / 4                        # 0 on a fin's crown, 1 midway between fins
@@ -238,8 +251,8 @@ def gearbox_fins():
 def gearbox_flange():
     """A split flange's outer edge (64 x 16 for 1 m along and one flange deep, its own texel sizes): the lower and upper
     flange edges with the joint line between them, a cast bolt boss at each bolt (250 mm)."""
-    f = Face(N, 16, GREY, CAST, 363, grain=3.0)
-    cast_grain(f, 363, .3)
+    f = Face(N, 16, GREY, CAST, 363, grain=.8)
+    cast_grain(f, 363)
     for x in range(N):                                           # the joint line across the middle
         for y in (7, 8):
             f.height[y][x] -= 2.5 if y == 7 else 1.5
@@ -258,8 +271,8 @@ def gearbox_flange():
 def gearbox_cover():
     """Stretched once over the inspection cover on the gearbox's top: a bolted plate with a raised rim, ten hex bolts, a
     lifting handle and the maker's plate."""
-    f = Face(N, N, GREY, CAST, 367, grain=3.0)
-    cast_grain(f, 367, .25)
+    f = Face(N, N, GREY, CAST, 367, grain=.8)
+    cast_grain(f, 367)
     f.rect(3, 3, 61, 61, 3.0, None, None, 4.0, 1.5, add=True)    # the cover plate
     f.rect(9, 9, 55, 55, -1.0, None, None, 3.0, 1.5, add=True)   # its recessed field
     for x, y in ((7, 7), (32, 6), (57, 7), (6, 24), (58, 24), (6, 40), (58, 40), (7, 57), (32, 58), (57, 57)):
@@ -270,16 +283,16 @@ def gearbox_cover():
 
 
 def turbine_casting():
-    """Smooth cast grain only: the turbines' split flanges are drawn (the ledges), and pedestals and fittings show the
+    """Enamelled casting, soft tone only: the turbines' split flanges are drawn (the ledges), and pedestals and fittings show the
     bare casting."""
-    f = Face(N, N, GREY, CAST, 367, grain=2.5)
-    cast_grain(f, 367, .2)
+    f = Face(N, N, GREY, CAST, 367, grain=.8)
+    cast_grain(f, 367)
     return f, True
 
 
 def compressor_frame():
-    """Sand-cast grain only: the crankcase doors are placed once per throw (compressor_door)."""
-    f = Face(N, N, GREY, CAST, 373, grain=4.0)
+    """Enamelled casting, soft tone only: the crankcase doors are placed once per throw (compressor_door)."""
+    f = Face(N, N, GREY, PAINT, 373, grain=.8)
     cast_grain(f, 373)
     return f, True
 
@@ -287,7 +300,7 @@ def compressor_frame():
 def compressor_door():
     """Stretched once over a crankcase or crosshead door: a raised door with rounded corners, a ring of 12 studs and nuts,
     a lifting handle."""
-    f = Face(N, N, GREY, CAST, 375, grain=4.0)
+    f = Face(N, N, GREY, PAINT, 375, grain=.8)
     cast_grain(f, 375)
     f.rect(4, 4, 60, 60, 4.0, None, None, 9.0, 1.5, add=True)    # the door
     f.rect(12, 12, 52, 52, 1.5, None, None, 6.0, 2.0, add=True)  # its dished centre
@@ -320,9 +333,9 @@ def relief_disc():
 
 
 def valve_body():
-    """Sand-cast grain only (one flow arrow is placed per valve body where its line's flow has a direction, valve_arrow)."""
-    f = Face(N, N, GREY, CAST, 379, grain=4.0)
-    cast_grain(f, 379, .5)
+    """Enamelled casting, soft tone only (one flow arrow is placed per valve body where its line's flow has a direction, valve_arrow)."""
+    f = Face(N, N, GREY, CAST, 379, grain=.8)
+    cast_grain(f, 379)
     return f, True
 
 
@@ -330,8 +343,8 @@ def valve_arrow():
     """A valve body's cast surface (128 x 64), stretched once round its body and once along it: one raised flow arrow
     along the body's axis (image down: the flow runs down the line), centred a quarter of the way round, and a size boss
     on the opposite side."""
-    f = Face(2 * N, N, GREY, CAST, 381, grain=4.0)
-    cast_grain(f, 381, .5)
+    f = Face(2 * N, N, GREY, CAST, 381, grain=.8)
+    cast_grain(f, 381)
     cx = 32
     f.rect(cx - 2.2, 10, cx + 2.2, 40, 2.4, None, None, 0, .6, add=True)    # the arrow's shaft
     for y in range(N):
@@ -449,7 +462,7 @@ def porcelain():
 def burner_casing():
     """A burner's cast fan housing in red enamel, tiled: smooth cast grain under the paint, nothing else."""
     f = Face(N, N, BURNER_RED, PAINT, 407, grain=2.0)
-    cast_grain(f, 407, .2)
+    cast_grain(f, 407)
     return f, True
 
 

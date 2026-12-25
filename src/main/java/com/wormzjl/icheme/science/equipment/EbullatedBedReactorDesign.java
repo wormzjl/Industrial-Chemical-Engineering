@@ -274,12 +274,19 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         // through the front and back openings.
         double xF = a - offF;
         plenumLine(u, a, xF, a, yB, shell, odc, PORT_ROW);
-        pipework.sphere(new double[]{xF, PORT_ROW, a}, .55 * odc, ProcessUnit.sides(odc), Material.PIPE);
+        // A forged tee under it, each end drawn in by a reducer to its own line.
+        double teeRadius = ProcessUnit.teeBody(odc / 2), teeHalf = odc / 2 + .06, reducer = teeHalf + Math.max(.1, .6 * odc);
+        int nt = PipeSizes.sides(2 * teeRadius);
+        var through = Frame.of(new double[]{xF, PORT_ROW, 0}, 2, 1);
+        u.mesh.pipework(Role.FEED).prism(through, teeRadius, a - teeHalf, a + teeHalf, nt, Material.PIPE);
+        u.mesh.pipework(Role.FEED).frustum(through, odF / 2, teeRadius, a - reducer, a - teeHalf, nt, Material.PIPE);
+        u.mesh.pipework(Role.HYDROGEN).frustum(through, teeRadius, odH / 2, a + teeHalf, a + reducer, nt, Material.PIPE);
+        u.pipeSolid(teeRadius, new double[]{xF, PORT_ROW, a - teeHalf}, new double[]{xF, PORT_ROW, a + teeHalf});
         double corner = skirt + EquipmentShape.BASE_RING + .15, zFeed = Math.floor(a - corner), zH2 = Math.ceil(a + corner);
         u.rootedNozzle(new Nozzle(Role.FEED, new double[]{xF, PORT_ROW, a}, 2, -1, a - zFeed, PipeSizes.od(odF, .1, odF), 0),
-                odF / 2, Material.PIPE);
+                odF / 2, Material.PIPE, reducer - .02);
         u.rootedNozzle(new Nozzle(Role.HYDROGEN, new double[]{xF, PORT_ROW, a}, 2, 1, zH2 - a, PipeSizes.od(odH, .1, odH), 0),
-                odH / 2, Material.PIPE);
+                odH / 2, Material.PIPE, reducer - .02);
 
         // ---- The withdrawal vessel at grade to the left, as near the skirt as its line's sleeve keeps off the openings.
         double dv = catalystVessel(d), rv = dv / 2, tv = catalystVesselLength(d);
@@ -299,11 +306,12 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         u.solids.add(Solid.cone(new double[]{xv, 0, zv}, 1, yA, yV0, .07, rv, 0));
         u.round(xv, zv, yA, yV1, rv, 1);
         double xOut = Math.ceil(xv + rv + .3);
-        // Its outlet line straight down from the cone to the nozzle's row; the neck roots in the turn at every pipe size.
+        // Its outlet line straight down from the cone to the nozzle's row; an elbow at its foot turns into the neck.
         double[] outlet = {xv, .5, zv};
-        u.pipe(.05, Material.PIPE, true, new double[]{xv, yA - .03, zv}, outlet);
-        pipework.sphere(outlet, .052, ProcessUnit.sides(.1), Material.PIPE);
-        u.rootedNozzle(new Nozzle(Role.CATALYST_OUTLET, outlet.clone(), 0, 1, xOut - xv, .1, 0), .05, Material.PIPE);
+        double outBend = .15;
+        u.pipe(.05, Material.PIPE, true, Role.CATALYST_OUTLET, new double[]{xv, yA - .03, zv},
+                HydroprocessingParts.footElbow(u, Role.CATALYST_OUTLET, outlet, new double[]{1, 0, 0}, outBend, .05));
+        u.rootedNozzle(new Nozzle(Role.CATALYST_OUTLET, outlet.clone(), 0, 1, xOut - xv, .1, 0), .05, Material.PIPE, outBend);
         // The spent catalyst line: from the bottom head 0.8 of its radius out, a ball valve, through the skirt's sleeve,
         // over the vessel and down into it (a second valve where the drop has room); its leg out runs radially, so it
         // collides as a ring sector.
@@ -358,7 +366,7 @@ final class EbullatedBedReactorDesign extends UnitDesign {
 
         // ---- The top: the effluent nozzle, its elbow and run to the front; the davit at the front right.
         double p = Math.min(PipeSizes.MAX_OUTSIDE, .12 * d);
-        var run = topNozzle(u, a, a, yT + wall, p, deck);
+        var run = topNozzle(u, a, a, yT + wall, p, deck, Role.EFFLUENT);
         double zEff = Math.floor(a - wall - TOP_DECK - .05);
         u.rootedNozzle(new Nozzle(Role.EFFLUENT, new double[]{a, run[0], run[1]}, 2, -1, run[1] - zEff, PipeSizes.od(.12 * d, .1, p), 0),
                 p / 2, Material.PIPE);

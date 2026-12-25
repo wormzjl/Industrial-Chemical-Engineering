@@ -146,7 +146,9 @@ public class EngineeringExport {
     }
    }
    else if(kind==EquipmentShape.Kind.GRATE_BOILER || kind==EquipmentShape.Kind.FLUIDIZED_BED_BOILER
-     || kind==EquipmentShape.Kind.EBULLATED_BED_REACTOR || kind==EquipmentShape.Kind.FLARE_STACK){
+     || kind==EquipmentShape.Kind.EBULLATED_BED_REACTOR || kind==EquipmentShape.Kind.FLARE_STACK
+     || kind==EquipmentShape.Kind.ADSORBER || kind==EquipmentShape.Kind.COMPRESSOR || kind==EquipmentShape.Kind.FCC_CONVERTER
+     || kind==EquipmentShape.Kind.FIXED_BED_GASIFIER || kind==EquipmentShape.Kind.FLUIDIZED_BED_GASIFIER){
     emit(form.name(),s);
     var design=UnitDesign.of(kind);
     double first=kind==EquipmentShape.Kind.GRATE_BOILER?GrateBoilerDesign.BI_DRUM_WIDTH+design.sizeStep():design.minSize();

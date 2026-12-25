@@ -68,14 +68,21 @@ public final class OutfallGeometry {
         double mouth = mouthHeight(option);
         var down = Mesh.Frame.of(new double[]{.5, .5, .5}, 1, -1);
         // The leg down from the block's centre to the mouth, its lip, its open bore.
-        m.prism(down, r, -r, .5 - mouth, SIDES, Material.PIPE);
-        m.annulus(down, 0, r, -r, SIDES, -1, Material.PIPE);
+        // A line of its own size coming in from one side turns down in an elbow, as tight as the room over the mouth asks.
+        double turn = Math.min(Math.min(1.5 * od, .5 - mouth - .1), .3);
+        boolean elbow = in >= 2 && Integer.bitCount(key.connections()) == 1 && key.face(in) == 0 && turn > 1.05 * r;
+        if (elbow) {
+            var side = new Mesh.Frame(new double[]{.5, .5, .5}, axisVector(LineGeometry.axis(in), in % 2 == 0 ? -1 : 1), LineGeometry.ref(in));
+            // Into the flanged arm a little, whose facets may be fewer.
+            LineGeometry.tube(m, List.of(side.along(turn + .02), side.origin(), down.along(turn)), od, SIDES, Material.PIPE);
+        } else m.annulus(down, 0, r, -r, SIDES, -1, Material.PIPE);
+        m.prism(down, r, elbow ? turn : -r, .5 - mouth, SIDES, Material.PIPE);
         m.hoop(down, r, r + .025, .5 - mouth - .03, .5 - mouth, SIDES, Material.FLANGE);
         m.bore(down, r * .9, .5 - mouth - .08, .5 - mouth, SIDES, Material.PIPE);
         m.annulus(down, r * .9, r, .5 - mouth, SIDES, 1, Material.PIPE);
         m.disc(down, r * .9, .5 - mouth - .08, SIDES, 1, Material.OPENING);
         if (option == APRON) m.box(new double[]{.04, 0, .04}, new double[]{.96, APRON_T, .96}, 0b111110, Material.CONCRETE);
-        for (int face = 1; face < 6; face++) if (key.connected(face)) arm(m, key, face, 0);
+        for (int face = 1; face < 6; face++) if (key.connected(face)) arm(m, key, face, elbow ? turn : 0);
         return m;
     }
 
