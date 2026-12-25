@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "Methyldiethanolamine",
+  "kind": "chemical",
+  "translation_key": "material.icheme.methyldiethanolamine",
+  "fallback": "Methyldiethanolamine",
+  "properties": "icheme:chemsep_methyldiethanolamine",
+  "appearance": {
+    "color": "#F3F4EA",
+    "transparency": 0.85,
+    "estimated": true
+  },
+  "identifiers": {
+    "cas": "105-59-9",
+    "chemsep_id": "1722",
+    "smiles": "CN(CCO)CCO",
+    "formula": "CH3N(CH2CH2OH)2"
+  }
+}

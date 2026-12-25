@@ -1,0 +1,13 @@
+{
+ "schema_version": 1,
+ "id": "MonoethanolamineCarbonDioxide",
+ "kind": "chemical",
+ "translation_key": "material.icheme.monoethanolamine_carbon_dioxide",
+ "fallback": "MonoethanolamineCarbonDioxide",
+ "properties": "icheme:bound_monoethanolamine_carbon_dioxide",
+ "appearance": {
+  "color": "#E8E0C0",
+  "transparency": 0.8,
+  "estimated": true
+ }
+}

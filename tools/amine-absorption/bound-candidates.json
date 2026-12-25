@@ -1,0 +1,39 @@
+{
+  "comment": "Molar volumes of the amines at 25 C: ChemSep eq. 105. Added volumes: carbon dioxide from Weiland 1998's measured densities (WEILAND_PROPERTIES_DATA.md section 8); hydrogen sulfide 20 mL/mol is an estimate, no data.",
+  "amines": {
+    "Monoethanolamine": { "file": "chemsep_monoethanolamine.json", "molar_volume_25c_ml_per_mol": 60.3726, "added_ml_per_mol": { "CarbonDioxide": 2.0, "HydrogenSulfide": 20 } },
+    "Diethanolamine": { "file": "chemsep_diethanolamine.json", "molar_volume_25c_ml_per_mol": 96.1124, "added_ml_per_mol": { "CarbonDioxide": 2.5, "HydrogenSulfide": 20 } },
+    "Methyldiethanolamine": { "file": "chemsep_methyldiethanolamine.json", "molar_volume_25c_ml_per_mol": 115.3015, "added_ml_per_mol": { "CarbonDioxide": 6.7, "HydrogenSulfide": 20 } }
+  },
+  "gases": {
+    "CarbonDioxide": { "file": "chemsep_carbon_dioxide.json", "suffix": "CarbonDioxide", "file_suffix": "_carbon_dioxide", "molar_mass_kg_per_mol": 0.0440095 },
+    "HydrogenSulfide": { "file": "chemsep_hydrogen_sulfide.json", "suffix": "HydrogenSulfide", "file_suffix": "_hydrogen_sulfide", "molar_mass_kg_per_mol": 0.034081, "estimated_volume": true }
+  },
+  "default": ["A", "B", "C1", "C2", "H", "water"],
+  "candidates": {
+    "A": { "tc_factor": 1.3, "omega_add": 0.6 },
+    "B": { "tc_factor": 1.3, "omega_add": 0.6, "groups": {} },
+    "C1": { "tc_factor": 1.6, "omega_add": 0.6, "groups": {}, "by_amine": { "Monoethanolamine": { "omega_add": 1.4 }, "Diethanolamine": { "omega_add": 1.0 }, "Methyldiethanolamine": { "omega_add": 0.8 } } },
+    "C2": { "tc_factor": 1.6, "omega_add": 0.6, "groups": { "add": { "OH": 1 } }, "by_amine": { "Monoethanolamine": { "omega_add": 1.4 }, "Diethanolamine": { "omega_add": 1.0 }, "Methyldiethanolamine": { "omega_add": 0.8 } } },
+    "D": { "tc_factor": 1.4, "omega_add": 0.8, "groups": { "add": { "OH": 1 } }, "by_amine": { "Monoethanolamine": { "omega_add": 1.0 } } },
+    "E": { "tc_factor": 1.4, "omega_add": 0.8, "groups": {}, "by_amine": { "Monoethanolamine": { "omega_add": 1.0 } } },
+    "F": { "tc_factor": 1.4, "omega_add": 0.8, "by_amine": { "Monoethanolamine": { "omega_add": 1.0 } } },
+    "G": { "by_amine": {
+      "Monoethanolamine": { "tc_factor": 2.3, "omega": 0.40, "gas_cp_share": 0, "volume_correction_ml_per_mol": -4 },
+      "Diethanolamine": { "tc_factor": 1.9, "omega": 0.55, "volume_correction_ml_per_mol": -8 },
+      "Methyldiethanolamine": { "tc_factor": 1.8, "omega": 0.70, "volume_correction_ml_per_mol": -10 } } },
+    "H": { "groups": {}, "by_amine": {
+      "Monoethanolamine": { "tc_factor": 2.3, "omega": 0.40, "gas_cp_share": 0, "volume_correction_ml_per_mol": -4 },
+      "Diethanolamine": { "tc_factor": 1.9, "omega": 0.55, "volume_correction_ml_per_mol": -8 },
+      "Methyldiethanolamine": { "tc_factor": 1.8, "omega": 0.70, "volume_correction_ml_per_mol": -10 } } }
+  },
+  "amine_volume_correction_ml_per_mol": { "Monoethanolamine": -2.8, "Diethanolamine": -7.3, "Methyldiethanolamine": -10.3 },
+  "libraries": {
+    "D": { "water_amine": -0.10, "water_bound": -0.12 },
+    "E": { "water_amine": -0.10, "water_bound": 0.0 },
+    "F": { "water_amine": -0.10, "water_bound": 0.0, "amine_bound": -0.047, "hydrocarbon_bound": 0.1, "by_amine": { "Monoethanolamine": { "amine_bound": -0.07 } } },
+    "G": { "water_amine": -0.10, "water_bound": -0.10, "amine_bound": 0, "hydrocarbon_bound": 0.1 },
+    "H": { "water_amine": -0.10, "water_bound": -0.10, "amine_bound": 0, "hydrocarbon_bound": 0.1, "bound_bound": 0 },
+    "water": { "water_amine": -0.10 }
+  }
+}
