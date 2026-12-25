@@ -5923,7 +5923,7 @@
   "tutorial.icheme.term.thermowell": "thermowell",
   "tutorial.icheme.term.thermowell.def": "A closed tube into the bed that holds a thermometer, reading the temperature at its depth.",
   "tutorial.icheme.term.amine": "amine",
-  "tutorial.icheme.term.amine.def": "A compound such as monoethanolamine that binds acid gas in water. With too little water it takes up none; of two amines, only the larger does.",
+  "tutorial.icheme.term.amine.def": "A compound like monoethanolamine: in water it binds acid gas. With too little water it takes up none; of two amines only the larger does.",
   "tutorial.icheme.term.loaded_amine": "loaded amine",
   "tutorial.icheme.term.loaded_amine.def": "An amine solution that holds acid gas; it thins carbon steel. Hot, some of it is lost for good and stays as degraded amine.",
   "tutorial.icheme.term.quench": "quench",
