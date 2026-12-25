@@ -275,6 +275,11 @@ class AmineColumnRunTest {
                 kelvin - 273.15, r.loading(bottoms), molar, held, lost, hours, held * rate * hours * 8760 / 500, 100 * rate * 8760);
         assertTrue(lost > 0);
         assertEquals(held * rate * hours * 8760 / 500, lost, .01 * lost);
+        // The lost amine's enthalpy stands in the ledger's constructed total, in the record of its moles and its tag; closes() below
+        // holds the products' energy, the duties and that total together.
+        double joule = r.world.ledger.snapshot().constructed().totalEnergy(), given = r.column().totals().produced().energy();
+        System.out.printf(Locale.ROOT, "AMINE_LOSS the ledger holds %.3e J of %.3f kg lost, %.1e of the products' energy%n", joule, degraded(r), joule / given);
+        assertTrue(Math.abs(joule) > 1e-6 * Math.abs(given), "far above the closure's tolerance");
         assertEquals("monoethanolamine_degradation", r.ops.view(r.unit, r.world.ledger.onlineTick()).bottom().conversions().getFirst().id());
         var tags = r.world.model.tagModel();
         int q = java.util.stream.IntStream.range(0, tags.tagCount()).filter(i -> tags.tags().get(i).id().equals("degraded_amine")).findFirst().orElseThrow();

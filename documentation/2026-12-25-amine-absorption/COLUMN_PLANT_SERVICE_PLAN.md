@@ -282,6 +282,8 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
   - under 1 wt% of amine the water keeps its own mechanisms; above it sour water, wet carbon dioxide and acid chloride give way;
   - the flat rates (MDEA 0.14, the film 0.04) rise linearly from no gas, to a loading of 0.05 and of 0.01;
   - a kettle's hot hold-up is its pool to the top of the bundle, less the tubes.
+  - The bottom's hold-up is the law's choice: an amine's loss acts in the sump and the reboiler's kettles, every other record in
+    the sump alone.
   - Not covered: a line has no wall in the mod, so a rich line does not thin; no velocity factor; a regenerator at total reflux has no
     sour water product, so its wet overhead's wall is not read; a sheet does not run the loss.
 

@@ -45,10 +45,11 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         if (catalytic && !makes.isEmpty()) throw new IllegalArgumentException("makes: a catalytic law makes no tags, got " + makes.size());
         if (catalytic != sites.contains(Site.CATALYST_BED) || catalytic && sites.size() != 1)
             throw new IllegalArgumentException("sites: a catalytic law acts at catalyst_bed alone, and no other law acts there");
-        // The amine's thermal loss (batch 2026-12-25-amine-absorption, L1) names its compound and its tag in its law, and a column's
-        // bottom runs it.
+        // The amine's thermal loss (batch 2026-12-25-amine-absorption, L1) names its compound in its law and makes one tag of it,
+        // kg for kg; a column's bottom runs it.
         boolean degradation = law instanceof Degradation;
-        if (degradation && !makes.isEmpty()) throw new IllegalArgumentException("makes: a degradation law makes no tags, got " + makes.size());
+        if (degradation && (makes.size() != 1 || makes.getFirst().ratio() != 1 || makes.getFirst().placement() != Placement.SAME))
+            throw new IllegalArgumentException("makes: a degradation law makes one tag, kg for kg, on the same liquid");
         if (degradation && !sites.equals(Set.of(Site.COLUMN_BOTTOM))) throw new IllegalArgumentException("sites: a degradation law acts at column_bottom alone");
         int expected = ionisation || kinetic || cracking || catalytic || degradation ? 0 :law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
@@ -104,12 +105,26 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     }
 
     /**
+     * What a column's bottoms wait hot (batch 2026-12-25-amine-absorption, L1): {@code sump} s at the sump's normal level and
+     * {@code kettles} s in the pools of the reboiler's kettles; {@code wear} the seconds of wear one second of the process counts for
+     * (a year over the corrosion year's process hours).
+     */
+    public record Hold(double sump, double kettles, double wear) {
+        public Hold {
+            if (!(sump >= 0) || !(kettles >= 0) || !(wear > 0) || Double.isInfinite(sump + kettles + wear)) throw new IllegalArgumentException("Invalid hold " + sump + " s, " + kettles + " s, " + wear);
+        }
+    }
+
+    /**
      * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4), a salt's
      * {@link Equilibrium} (plan 7.5) or a compound's {@link Account} (WPK-2), which are no rates.
      */
     public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account, Kinetic, Cracking, Catalytic, Degradation {
         /** The law's JSON name. */
         String name();
+
+        /** The seconds of {@code hold} this law acts for in a column's bottom: those in the sump. */
+        default double seconds(Hold hold) { return hold.sump(); }
     }
 
     /**
@@ -198,31 +213,31 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     /**
      * {@code degradation} (batch 2026-12-25-amine-absorption, L1; {@code LOSS_CORROSION_SOURCES.md}, law 1): an amine lost for good in
      * hot solvent, in proportion to the carbon dioxide it holds; hydrogen sulfide alone degrades nothing. The compound
-     * {@code amine} becomes the tag {@code product}, kg for kg. No tag pass and no site term reads it: a column's bottom runs it
-     * in its own cycle.
+     * {@code amine} becomes the record's one made tag, kg for kg. No tag pass and no site term reads it: a column's bottom runs
+     * it in its own cycle, on the hot liquid of its sump and its reboiler's kettles, on the wear's clock.
      *
-     * <p>The share lost per hour is {@code perHour exp(-activationKelvin (1/T - 1/referenceKelvin)) min(a, loadingCap)
+     * <p>The share lost per second is {@code ratePerSecond exp(-activationKelvin (1/T - 1/referenceKelvin)) min(a, loadingCap)
      * C^concentrationOrder}: {@code a} mol of carbon dioxide per mol of amine, {@code C} the amine's mol per litre
      * ({@code loadingCap} infinite for none).</p>
      */
-    public record Degradation(String amine, String product, double perHour, double referenceKelvin, double activationKelvin, double loadingCap,
+    public record Degradation(String amine, double ratePerSecond, double referenceKelvin, double activationKelvin, double loadingCap,
                               int concentrationOrder) implements Law {
         public Degradation {
             if (amine == null || amine.isEmpty()) throw new IllegalArgumentException("amine: a component id");
-            if (product == null || product.isEmpty()) throw new IllegalArgumentException("product: a tag id");
-            if (!(perHour > 0) || Double.isInfinite(perHour)) throw new IllegalArgumentException("per_hour: must be finite and above 0, got " + perHour);
+            if (!(ratePerSecond > 0) || Double.isInfinite(ratePerSecond)) throw new IllegalArgumentException("rate_per_second: must be finite and above 0, got " + ratePerSecond);
             if (!(referenceKelvin > 0) || Double.isInfinite(referenceKelvin)) throw new IllegalArgumentException("reference_kelvin: must be finite and above 0, got " + referenceKelvin);
             if (!(activationKelvin > 0) || Double.isInfinite(activationKelvin)) throw new IllegalArgumentException("activation_kelvin: must be finite and above 0, got " + activationKelvin);
             if (!(loadingCap > 0)) throw new IllegalArgumentException("loading_cap: must be above 0, got " + loadingCap);
             if (concentrationOrder != 0 && concentrationOrder != 1) throw new IllegalArgumentException("concentration_order: 0 or 1, got " + concentrationOrder);
         }
         @Override public String name() { return "degradation"; }
-        /** The share of the amine lost in {@code hours} at {@code kelvin}, {@code loading} and {@code molPerLitre}, 0 to 1. */
-        public double lost(double kelvin, double loading, double molPerLitre, double hours) {
-            if (!(kelvin > 0) || !(loading > 0) || !(molPerLitre > 0) || !(hours > 0)) return 0;
-            double k = perHour * com.wormzjl.icheme.science.math.DeterministicMath.exp(-activationKelvin * (1 / kelvin - 1 / referenceKelvin))
+        @Override public double seconds(Hold hold) { return (hold.sump() + hold.kettles()) * hold.wear(); }
+        /** The share of the amine lost in {@code seconds} at {@code kelvin}, {@code loading} and {@code molPerLitre}, 0 to 1. */
+        public double lost(double kelvin, double loading, double molPerLitre, double seconds) {
+            if (!(kelvin > 0) || !(loading > 0) || !(molPerLitre > 0) || !(seconds > 0)) return 0;
+            double k = ratePerSecond * com.wormzjl.icheme.science.math.DeterministicMath.exp(-activationKelvin * (1 / kelvin - 1 / referenceKelvin))
                     * Math.min(loading, loadingCap) * (concentrationOrder == 1 ? molPerLitre : 1);
-            return passage(k, hours);
+            return passage(k, seconds);
         }
     }
 

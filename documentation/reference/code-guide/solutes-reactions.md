@@ -273,14 +273,15 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 - **The burn of a coked side** (`TagPlan.Burn`, six account tags and their kg per kg passed, `Decoke.term`):
   `Planned.settleBurns` gives each link's receiver `m kgPerKg[t]` of each account, a gain as a `DEPOSIT` entered and a source,
   a loss as a `DEPOSIT` left and a debt. The law is [combustion.md](combustion.md).
-- **An amine's thermal loss** (`Reaction.Degradation`, `{"type":"degradation"}`: `amine`, `product`, `per_hour`,
+- **An amine's thermal loss** (`Reaction.Degradation`, `{"type":"degradation"}`: `amine`, `rate_per_second`,
   `reference_kelvin`, `activation_kelvin`, optional `loading_cap` and `concentration_order`; bundled
-  `monoethanolamine_degradation`, `diethanolamine_degradation`, `methyldiethanolamine_degradation`). The share lost per hour is
-  `per_hour exp(−E (1/T − 1/Tref)) min(a, cap) C^order`, `a` mol of carbon dioxide per mol of amine, `C` mol of amine per
-  litre; hydrogen sulfide alone degrades nothing. Only a column's own cycle runs it (`ColumnOperation.degrade`), at the
-  bottoms' temperature over the residence in the sump and in the reboiler's kettles (`HeatSides.kettlePool`), on the
-  corrosion year's clock: times `8760 / corrosion.yearProcessHours`. The free amine becomes the water tag `degraded_amine`,
-  kg for kg; its moles, its enthalpy and the tag are booked by `WorldTopologyLedger.converted`. A sheet does not run it.
+  `monoethanolamine_degradation`, `diethanolamine_degradation`, `methyldiethanolamine_degradation`; no `uses`, one tag in `makes`).
+  The share lost per second is `rate_per_second exp(−E (1/T − 1/Tref)) min(a, cap) C^order`, `a` mol of carbon dioxide per mol of amine, `C` mol of amine per
+  litre; hydrogen sulfide alone degrades nothing. `BottomSite` runs it on a `Solvent` at the bottoms' temperature. How long a bottom's record acts is its law's answer to `Reaction.Hold`
+  (`Law.seconds`): this law's the sump and the reboiler's kettles (`HeatSides.kettlePool`) on the corrosion year's clock, times
+  `8760 / corrosion.yearProcessHours`; every other law's the sump. The free amine becomes the water tag `degraded_amine`,
+  kg for kg; its moles, its enthalpy and the tag are booked by `WorldTopologyLedger.converted`. A sheet holds it back (reading 0)
+  where the bottoms hold that amine.
 - **Thermal cracking** (`Reaction.Cracking`, `{"type":"cracking"}`: `size_rate` {`linear`, `offset`}, `reference_kelvin`,
   `activation_kelvin`, `scale`, `gas_share`, `size_exponent`, `gas` [{`compound`, `share`}], `lightest_liquid`,
   `heat_joule_per_mole_made`; bundled `thermal_cracking`). `Cracking.Table`: the ladder (the lightest liquid and the cuts by

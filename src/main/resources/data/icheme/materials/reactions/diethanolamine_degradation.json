@@ -2,14 +2,19 @@
   "schema_version": 1,
   "id": "diethanolamine_degradation",
   "revision": "diethanolamine_degradation-r1",
-  "source": "Batch 2026-12-25-amine-absorption, L1; LOSS_CORROSION_SOURCES.md, law 1: thermal loss in hot solvent, in proportion to the carbon dioxide it holds; hydrogen sulfide alone degrades nothing. The share of the amine lost per hour is per_hour * exp(-activation_kelvin * (1/T - 1/reference_kelvin)) * min(loading, loading_cap) * (mol of amine per litre)^concentration_order, the loading mol of carbon dioxide per mol of amine. 0.0055 per hour at 120 C and a loading of 0.5 or more, 13.9 kcal/mol: first-order constants of diethanolamine in a blend under 2.58 MPa of carbon dioxide, as reviewed by J. D. Davis, PhD thesis, University of Texas at Austin, 2009, table 2.3; no rise past a loading of 0.5 (its review of Kennard and Meisen). The proportion to the loading below that is this batch's judgement: thin at a reboiler's loading.",
+  "source": "Batch 2026-12-25-amine-absorption, L1; LOSS_CORROSION_SOURCES.md, law 1: thermal loss in hot solvent, in proportion to the carbon dioxide it holds; hydrogen sulfide alone degrades nothing. The share of the amine lost per second is rate_per_second * exp(-activation_kelvin * (1/T - 1/reference_kelvin)) * min(loading, loading_cap) * (mol of amine per litre)^concentration_order, the loading mol of carbon dioxide per mol of amine. 0.0055 per hour at 120 C and a loading of 0.5 or more, 13.9 kcal/mol: first-order constants of diethanolamine in a blend under 2.58 MPa of carbon dioxide, as reviewed by J. D. Davis, PhD thesis, University of Texas at Austin, 2009, table 2.3; no rise past a loading of 0.5 (its review of Kennard and Meisen). The proportion to the loading below that is this batch's judgement: thin at a reboiler's loading.",
   "uses": [],
-  "makes": [],
+  "makes": [
+    {
+      "tag": "degraded_amine",
+      "ratio": 1,
+      "placement": "same"
+    }
+  ],
   "law": {
     "type": "degradation",
     "amine": "Diethanolamine",
-    "product": "degraded_amine",
-    "per_hour": 0.011,
+    "rate_per_second": 3.055555555555555e-06,
     "reference_kelvin": 393.15,
     "activation_kelvin": 6995,
     "loading_cap": 0.5

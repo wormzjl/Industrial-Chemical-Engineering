@@ -381,6 +381,7 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S22 | In amine service a passing column heats what passes with its reboiler, up to boiling; other services pass unheated as today | A regenerator fed below about 40 to 50 °C would never start otherwise. The same law for every service would move crude columns' passing states: an option, not built |
 | S23 | In amine service a column's trip measures its departure against the reboiler's duty, not the condenser's | A regenerator's condenser duty is a small remainder, so half of it is a tight trip: 12 to 29 passing cycles on the way up, with rich solvent sent to the lean line. The larger of the two duties for every service would move crude columns: an option |
 | S24 | Sour water's ions carry no enthalpy, in the network and in the stripper alike | No heat of ionisation: about 4 % of a stripper's duty |
+| S25 | Only an amine's loss acts in the reboiler's kettles as well as in the column's sump; every other bottom record acts in the sump alone | Option, not built: one hold-up, sump plus kettles, for every record. It moves crude and flowsheet results wherever a kettle meets a cracking or hydrolysis record |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |
 
 Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total

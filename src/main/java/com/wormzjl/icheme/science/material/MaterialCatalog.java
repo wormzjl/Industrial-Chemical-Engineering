@@ -1324,12 +1324,11 @@ public final class MaterialCatalog {
         boolean cracking=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("cracking");
         // A catalytic law names its tags and compound in its law, and no tag of the tag pass.
         boolean catalytic=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("catalytic");
-        // An amine's thermal loss (batch 2026-12-25-amine-absorption, L1) names its compound and its tag in its law.
+        // An amine's thermal loss (batch 2026-12-25-amine-absorption, L1) names its compound in its law and uses no tag.
         boolean degradation=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("degradation");
         var uses=new ArrayList<Reaction.Use>();
         var usesArray=array(o,"uses");
         if(degradation&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a degradation record uses no tags");
-        if(degradation&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: a degradation record makes no tags");
         if(ionisation&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: an ionisation record uses no tags");
         if(ionisation&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: an ionisation record makes no tags");
         if(kinetic&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a kinetic record uses no tags");
@@ -1361,7 +1360,9 @@ public final class MaterialCatalog {
                     default->throw new IllegalArgumentException("placement: expected same or water_else_lightest_cut, got "+name);
                 };
                 var carriers=tags.get(tag).carriers();
-                if(placement==Reaction.Placement.SAME&&!carriers.containsAll(first.carriers()))
+                // Nothing used: the liquid the law's compound was in, an aqueous solvent.
+                if(first==null&&!carriers.contains(TagKind.Carrier.WATER))throw new IllegalArgumentException("tag: "+tag+" does not ride on the water");
+                if(placement==Reaction.Placement.SAME&&first!=null&&!carriers.containsAll(first.carriers()))
                     throw new IllegalArgumentException("placement: same puts "+tag+" on the carriers of "+first.id()+", "+first.carriers()+", and "+tag+" rides on "+carriers);
                 // The water or a cut: both carriers (WPK-2b: a compound carrier is not asked for).
                 if(placement==Reaction.Placement.WATER_ELSE_LIGHTEST_CUT&&!carriers.containsAll(EnumSet.of(TagKind.Carrier.WATER,TagKind.Carrier.PSEUDOCOMPONENTS)))
@@ -1423,13 +1424,11 @@ public final class MaterialCatalog {
                 case "catalytic"->readCatalytic(l,tags);
                 // Its compound is checked once the components are read (checkDegradation).
                 case "degradation"->{
-                    for(var key:l.keySet())if(!List.of("type","amine","product","per_hour","reference_kelvin","activation_kelvin","loading_cap","concentration_order").contains(key))
+                    for(var key:l.keySet())if(!List.of("type","amine","rate_per_second","reference_kelvin","activation_kelvin","loading_cap","concentration_order").contains(key))
                         throw new IllegalArgumentException(key+": unknown field");
-                    String product=reactionTag(tags,text(l,"product"));
-                    if(!tags.get(product).carriers().contains(TagKind.Carrier.WATER))throw new IllegalArgumentException("product: "+product+" does not ride on the water");
                     double order=l.has("concentration_order")?number(l,"concentration_order"):0;
                     if(order!=(int)order)throw new IllegalArgumentException("concentration_order: 0 or 1, got "+order);
-                    yield new Reaction.Degradation(text(l,"amine"),product,number(l,"per_hour"),number(l,"reference_kelvin"),number(l,"activation_kelvin"),
+                    yield new Reaction.Degradation(text(l,"amine"),number(l,"rate_per_second"),number(l,"reference_kelvin"),number(l,"activation_kelvin"),
                             l.has("loading_cap")?number(l,"loading_cap"):Double.POSITIVE_INFINITY,(int)order);
                 }
                 default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic, cracking, catalytic or degradation, got "+type);
