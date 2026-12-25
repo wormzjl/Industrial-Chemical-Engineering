@@ -281,11 +281,11 @@ public final class ReactorColumn {
         return new Column.Reading("reactor:" + key, t.get("reactor." + key), value == null ? "—" : value, unit, t.get("reactor." + key + ".hint"));
     }
 
-    /** The Overview's panes: {@link VesselOverview#boiler}'s, the schematic glass widened to {@link #FIGURE_WIDTH} from the right glass. */
+    /** The Overview's panes: {@link VesselOverview#boiler}'s, the schematic glass widened up to {@link #FIGURE_WIDTH} by what the right glass can spare. */
     public static VesselOverview.Layout layout(int width, int height) {
         var places = VesselOverview.boiler(width, height);
         if (places.compact() || places.figure().w() >= FIGURE_WIDTH) return places;
-        int grow = Math.min(FIGURE_WIDTH - places.figure().w(), Math.max(0, places.composition().w() - 120));
+        int grow = Math.min(FIGURE_WIDTH - places.figure().w(), Math.max(0, places.composition().w() - VesselOverview.COMPOSITION_LEAST));
         var figure = places.figure();
         var composition = places.composition();
         return new VesselOverview.Layout(places.readings(), new Rect(figure.x(), figure.y(), figure.w() + grow, figure.h()),

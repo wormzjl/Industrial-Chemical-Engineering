@@ -332,13 +332,15 @@ public class ReactorColumnTest {
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
-    /** Option B's panes: at the design size the schematic glass is 150 px, taken from the right glass; the panes stay in the screen. */
+    /** Option B's panes: the schematic glass takes up to 150 px from the right glass, which keeps the width its numbers need; the panes stay in the screen. */
     @Test
     void theOverviewWidensItsSchematicGlassFromTheRightGlass() {
         var design = ReactorColumn.layout(464, 254);
         var boiler = VesselOverview.boiler(464, 254);
         assertFalse(design.compact(), "the design size keeps three panes");
-        assertEquals(ReactorColumn.FIGURE_WIDTH, design.figure().w());
+        assertEquals(VesselOverview.COMPOSITION_LEAST, design.composition().w(), "the right glass gives what it can spare");
+        assertTrue(design.figure().w() > boiler.figure().w());
+        assertEquals(ReactorColumn.FIGURE_WIDTH, ReactorColumn.layout(490, 254).figure().w(), "whole in a slightly wider window");
         assertEquals(boiler.readings(), design.readings());
         assertEquals(boiler.composition().right(), design.composition().right());
         assertEquals(design.figure().right() + (boiler.composition().x() - boiler.figure().right()), design.composition().x());

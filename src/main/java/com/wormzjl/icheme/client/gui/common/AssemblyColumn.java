@@ -174,7 +174,8 @@ public final class AssemblyColumn {
         rows.add(new Column.Paragraph(t.get("vessel.title." + part.kind().name().toLowerCase(Locale.ROOT)), Palette.TEXT, null));
         if (part.exchangerType() != null)
             rows.add(new Column.Paragraph(t.get("exchanger.type." + part.exchangerType().key()), Palette.TEXT, null));
-        rows.add(new Column.Paragraph(DialogColumns.material(part.material(), t), Palette.TEXT, null));
+        rows.add(new Column.Words(t.get("fluid.wall_material"), t.get("metallurgy." + part.material().name().toLowerCase(Locale.ROOT)), t.get("fluid.wall_material.hint")));
+        rows.add(new Column.Reading(KEY + "spec.allowance", t.get(KEY + "spec.allowance"), com.wormzjl.icheme.science.equipment.UnitDesign.number(part.material().allowance()), "mm", null));
         part.values().forEach((key, value) -> {
             if (key == Value.WATER_BOOT || key == Value.DEMISTER) {
                 if (value > 0) rows.add(new Column.Paragraph(t.get(specKey(key)), Palette.TEXT, null));

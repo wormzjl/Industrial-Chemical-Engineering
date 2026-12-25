@@ -258,6 +258,8 @@ class AssemblyColumnTest {
         var meters = new LinkedHashMap<String, Column.Reading>();
         for (var row : group.rows())
             if (row instanceof Column.Reading reading) meters.put(reading.key(), reading);
+        assertTrue(group.rows().stream().anyMatch(row -> row instanceof Column.Words words && words.label().equals("Material") && words.value().equals("Stainless steel")), "the material in a window under its label");
+        assertEquals("mm", meters.get("assembly.spec.allowance").unit());
         assertEquals("0.15", meters.get("assembly.spec.discharge_bore").value());
         assertEquals("152.4", meters.get("assembly.spec.design_flow").value());
         assertEquals("21.8", meters.get("assembly.spec.shaft_power").value());

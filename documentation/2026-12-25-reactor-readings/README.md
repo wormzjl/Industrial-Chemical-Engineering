@@ -24,12 +24,38 @@ The owner sent a crop of a trickle-bed reactor's Overview door: "tidy up the GUI
   `Skin.words`), where a sentence in black stood close under the meters.
 - The help tour's fifth stop points at the first zone's group (`group:4`).
 
+## The sweep of the other screens (owner 2026-12-25: "Sweep other GUI and apply fix accordingly")
+
+Every column the render tools draw was placed by a copy of `Column` that logged each label's place, its value and the width
+it needs (22,602 rows of the device, machine, constructor, calculator and assembly screens, the shop, the reactor designer,
+some simulator doors and the control screens).
+
+- Cause of most labels above their box: at the design size, with its bar shown, the readings pane left a label 55 px, and
+  "temperature" takes 62. The pane is 166 px, not 152 (`VesselOverview.READINGS_WIDTH`), on every Overview and on the
+  Analyser, the reactor's Controls and its Catalyst page. The simulator's doors and the machine pages take 3 px more
+  (`FluidGuiLayout.side`).
+- The composition glass gives the 14 px and keeps at least 136 (`COMPOSITION_LEAST`), or its numbers break over two lines.
+  `VesselOverviewTest` held it wider than the readings; it now holds that floor. The reactor's schematic is 136 px at the
+  design size, not 150, and 150 again from a 490 px window.
+- Labels that repeated their plate: the furnace's Key data is a group a coil; the reactor designer's hydrogen pressures are
+  a group; "Allowance left" under Corrosion; the furnace's, the exchanger's and the air cooler's sets are "Radiant target",
+  "Tube target", "Shell target" and "Outlet target", as the pump's "Discharge target".
+- Two more names that stood in a sentence are `Column.Words`: the catalyst shop's Input on its Regenerate page, and the
+  assembly screen's Material under Design specs, its corrosion allowance a reading of its own.
+- An entry at rest drops the zeros that end its number where its window is too narrow (10.200000 shows 10.2): nothing is
+  rounded (`Format.entry`). A "Controller:" line shows its value to a meter's digits.
+
+Still above their box at the design size, by the kit's rule: "High pressure alarm" (boiler), "Clean conductance remaining"
+(a side's deposit), "Dissolved solids target" with its unit (simulator), rows with steppers, the column calculator's narrow
+panes. In the small window (320 by 240) one word often does not fit beside its box.
+
 ## Open
 
-- The translation commit: 4 new keys, 7 changed labels, 1 changed tour line, 2 removed keys (`device_group.reactor_zones`
-  and its hint), and 3 labels that lost their ": %s" (`wall_mechanism`, `wall_material`, `trim_wear`). `LanguageFilesTest` and `UnitTextTest` wait for it.
+- The translation commit: `LanguageFilesTest`, `UnitTextTest` and `SimulatorColumnsTest`'s Chinese doors (two new lines) wait for it. `git diff c4ed27224 -- en_us.json` lists the keys.
 - Six or more whole digits (176760 kg/h) are still text, not 7-segment digits: the window holds five. Seven or more are cut
   (6000000 Pa reads "600000"), as before this change.
+- `SimulatorRender` without `-Donly` stops at its second sheet: it asks for streams the crude unit example no longer has
+  (S-5, S-7 to S-9). The unit doors only it draws were checked by their labels' widths, not on a sheet.
 - Not seen in a client: judged by tests and software renders.
 
 ## History

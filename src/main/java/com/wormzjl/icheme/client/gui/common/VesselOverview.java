@@ -12,7 +12,16 @@ public final class VesselOverview {
     public static final int BODY_TOP = 76;
     private static final int EDGE = 8;
     private static final int GAP = 5;
-    private static final int READINGS_WIDTH = 152, COMPACT_READINGS_WIDTH = 124;
+    /**
+     * The readings' width where the three panes stand side by side: beside its bar, a label has 68 px, so "temperature" and
+     * "Through-flow" stand whole beside their boxes (owner, 2026-12-25: "Sweep other GUI and apply fix accordingly").
+     */
+    static final int READINGS_WIDTH = 166;
+    private static final int COMPACT_READINGS_WIDTH = 124;
+    /** The three panes stand side by side from this width and a figure's on; a narrower screen shows two, with tabs. */
+    static final int PANES = 331;
+    /** The composition glass's least width beside two panes: a narrower one breaks a number such as 441.900 over two lines. */
+    static final int COMPOSITION_LEAST = 136;
     static final int FIGURE_WIDTH = 114;
     /**
      * A shell boiler's and a steam kettle's figure, px (batch 2026-12-09-boiler-revision, D5, decision B): the elevation is
@@ -50,7 +59,7 @@ public final class VesselOverview {
     static Layout layout(int width, int height, int figureBaseWidth, int compactReadingsWidth) {
         int bottom = Math.max(BODY_TOP, height - 51);
         int bodyHeight = bottom - BODY_TOP;
-        if (width < 2 * (EDGE + GAP + READINGS_WIDTH) + figureBaseWidth + 1) {
+        if (width < PANES + figureBaseWidth) {
             var side = new Rect(EDGE, BODY_TOP + 18, compactReadingsWidth, Math.max(0, bodyHeight - 18));
             var composition = new Rect(side.right() + GAP, BODY_TOP, width - side.right() - GAP - EDGE, bodyHeight);
             int tabGap = 3;

@@ -534,6 +534,8 @@ class KitLayoutTest {
                 List.of("9.99996", "10.000"), List.of("99999.6", "100000"), List.of("-1.58594", "-1.586"), List.of("328.7", "328.7"), List.of("4680.0", "4680.0"),
                 List.of("—", "—"), List.of("None", "None"), List.of("1.23e-05", "1.23e-05")))
             assertEquals(c.get(1), Format.meter(c.get(0)), c.get(0));
+        for (var c : List.of(List.of("10.200000", "10.2"), List.of("220.0000", "220.0"), List.of("101.3250", "101.325"), List.of("-0.500000", "-0.5"), List.of("4200", "4200"), List.of("", ""), List.of("P-101.0", "P-101.0")))
+            assertEquals(c.get(1), Format.entry(c.get(0)), "an entry loses only the zeros that end it: " + c.get(0));
         for (var value : List.of("1.58594", "101.3250", "9.99996", "-1.58594"))
             assertTrue(PanelSkin.segmentsWidth(Format.meter(value)) <= Column.BOX - 6, value + " in 7-segment digits");
         var rows = List.<Column.Row>of(new Column.Reading("long", "Actual", "1.58594", "bar", "The bed's."), new Column.Reading("bare", "Allowed", "7.47196", "bar", null),
