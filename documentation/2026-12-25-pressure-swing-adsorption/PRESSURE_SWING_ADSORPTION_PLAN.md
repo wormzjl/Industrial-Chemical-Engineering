@@ -1,6 +1,6 @@
 # Pressure swing adsorption: plan
 
-Status: PLANNED 2026-12-25 (design and law check; no mod code). Class: PHYSICS (the placeholder gas purifier's fixed split is replaced by a bed model; every result of the adsorber set moves). Lanes: runtime, equipment, flowsheet and control, client, thermo (one hot file, `MaterialCatalog`). Start commit `c4ed27224` (0.44.12). It lands after the amine batch (`2026-12-25-amine-absorption`): its hydrogen feed is the absorber's sweet gas, with no hydrogen sulfide.
+Status: PLANNED 2026-12-25 (design and law check; no mod code); simplifications approved and the build released by the owner the same day, package A0 first. Class: PHYSICS (the placeholder gas purifier's fixed split is replaced by a bed model; every result of the adsorber set moves). Lanes: runtime, equipment, flowsheet and control, client, thermo (one hot file, `MaterialCatalog`). Start commit `c4ed27224` (0.44.12). It lands after the amine batch (`2026-12-25-amine-absorption`): its hydrogen feed is the absorber's sweet gas, with no hydrogen sulfide.
 
 Rules read for this plan: `rules/physics.md`, `rules/equipment.md`, `rules/engine-schedule.md`, `rules/saves.md`, `rules/documentation.md`, `COLLABORATION.md`. A build thread reads the same, and the skills its package names.
 
@@ -316,7 +316,7 @@ Paywalled, for the owner to fetch, in order of need:
 3. Lopes et al. 2009, Sep. Sci. Technol., DOI 10.1080/01496390902729130: water (the sweet gas is saturated).
 4. Park, Kim and Cho 2000, AIChE J., DOI 10.1002/aic.690460413: layered beds, a second measured unit.
 
-## 14. Simplifications (each for the owner's approval)
+## 14. Simplifications (S1 to S9 approved by the owner, 2026-12-25)
 
 | # | Simplification | Effect, in numbers |
 |---|---|---|
@@ -355,7 +355,7 @@ Ruled out: a fixed split per adsorbent (not mechanistic: no response to pressure
 ## 16. Decisions for the owner
 
 1. **Test world position**: decided by the owner on 2026-12-25: one shared unit (section 11).
-2. **Simplifications S1 to S9** of section 14 (S10 is the owner's own).
+2. **Simplifications S1 to S9** of section 14: approved by the owner on 2026-12-25 ("Approve all"). S10 is the owner's own.
 3. **My own additions**, each removable: the holdup as a saved fact; the "Feed volume" step mode; the hold without feed; the tail gas pressure set with vacuum allowed; the data socket with its handles and readings; the purity loop left to the player's composition sensor; adsorbent items of 100 kg without wear; an uncharged set shut (my reading of "charged before use": the earlier draft passed the feed through); process records with a pilot trial, and the shop's Test page for an adsorbent; no free design variable for an adsorbent; a one-bed set holds; unknown compounds to the tail; handles as plain numbers (the signal dimensions have no time).
 4. **Bed counts above four** (recovery 86 to 90 % needs 10 to 12 beds): a later look package, or part of this batch.
 5. **Papers** of section 13, the first before package A2 closes.
