@@ -81,6 +81,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   cubic's enthalpy of water, the network adds its steam-table correction (69 to 82 J/mol, 40 to 120 °C): for C6.
   `V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyState…` (left out of the lane) fails, and with the same state
   and check on `91670ae4a`, before C1.
+- 2026-12-25: C2 and C4 on the shipped records (K1), `AmineTestCatalog` gone. MEA at 6, 7.5 and 9 MW: lean loadings 0.232,
+  0.162 and 0.102 (0.239, 0.173 and 0.105 before the enthalpy offsets). Feeds that flash on their tray solve: the feed's
+  flash was the model's own everywhere, the seed ignored its vapour, and tall columns stalled on a short front, which the
+  stage grid places; the duty continuation went, never used. A reboiler too small to boil the solvent is refused before
+  the solve. Of 220 random columns 61 are refused so, 148 solve and 11 fail; 9 of the 11 have a condenser set hotter than
+  the top tray and solve with one at 30 °C.
 
 ## Open items
 

@@ -14,6 +14,9 @@ public sealed interface V3ColumnOutcome permits V3ColumnOutcome.Success, V3Colum
     /** The solve paths of the two admission gates on the side draws against the liquid the request can bring to their trays ({@link V3Admission}), each followed by the draw count. */
     String DRAW_BALANCE_PATH = "input/draws-", LIQUID_SUPPLY_PATH = "input/liquid-supply-";
 
+    /** The solve path of the admission gate on a reboiler too small to boil a solvent with chemistry ({@link V3Admission#sumpBoilingAdmission}). */
+    String SUMP_BOILING_PATH = "input/sump-boiling";
+
     V3SolverDiagnostics diagnostics();
 
     default boolean isSuccess() {

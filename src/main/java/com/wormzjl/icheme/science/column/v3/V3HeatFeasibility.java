@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
@@ -14,7 +15,7 @@ import java.util.Objects;
  * <p>None of these bounds is sufficient. They exist so that an impossible authored duty carries a typed
  * explanation instead of an unexplained nonconvergence.</p>
  *
- * <p>Only {@link #availableCoolingWatts} is computable from the request alone, and only its rejection is
+ * <p>Only {@link #availableCoolingWatts} and {@link #sumpBoiling} are computable from the request alone, and only their rejections are
  * published as {@code INFEASIBLE_SPECIFICATION}. {@link #condensationCapacityWatts} and the base-condenser
  * bound behind {@link #condenserBoundDetail} are evaluated on the last accepted continuation state, so their
  * verdict belongs to the initializer's path rather than to the specification; they are published as
@@ -57,6 +58,31 @@ final class V3HeatFeasibility {
                             input.topPressurePascal()));
         }
         return available;
+    }
+
+    /** A liquid's boiling point at the sump and the heat that brings the feed there. */
+    record SumpBoiling(double kelvin, double watts) {}
+
+    /**
+     * The heat that brings the feed of a column with chemistry, all of it still liquid, to its bubble point at the sump. The
+     * bottoms never hold more gas than the feed, so they boil no colder and no smaller heat gives the sump a vapour.
+     */
+    static SumpBoiling sumpBoiling(V3ColumnInput input, V3ColumnProperties thermo) {
+        double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+        double sumpPascal = input.topPressurePascal() + input.stageCount() * input.stagePressureDropPascal();
+        double feedPascal = input.topPressurePascal() + (input.feedStageNumber() - 1) * input.stagePressureDropPascal();
+        V3ThermoWorkspace workspace = thermo.newWorkspace();
+        double boiling = V3AqueousInitializer.bubblePoint(thermo, sumpPascal, feed, workspace);
+        double held = thermo.flashTP(input.feedTemperatureKelvin(), feedPascal, feed, workspace).referenceMolarEnthalpyJoulesPerMol();
+        return new SumpBoiling(boiling, java.util.Arrays.stream(feed).sum()
+                * (thermo.molarEnthalpy(boiling, sumpPascal, feed, Root.LIQUID, workspace) - held));
+    }
+
+    /** Human-readable diagnostic of a reboiler that cannot boil the sump. */
+    static String sumpBoilingDetail(V3ColumnInput input, double dutyWatts, SumpBoiling needed) {
+        return String.format(Locale.ROOT,
+                "The reboiler's %.2f MW cannot boil the solvent: the feed at %.1f °C takes %.2f MW to reach its boiling point of %.1f °C in the sump",
+                dutyWatts / 1.0e6, input.feedTemperatureKelvin() - 273.15, needed.watts() / 1.0e6, needed.kelvin() - 273.15);
     }
 
     /**
