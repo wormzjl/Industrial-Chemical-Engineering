@@ -98,6 +98,11 @@ class AmineColumnRunTest {
 
     /** The same with {@code salts} mol of chloride per mol of amine in the feed's water. */
     private static Rig rig(double feedKelvin, double designKelvin, double watts, double condenserKelvin, double exchanger, double salts) {
+        return rig(feedKelvin, designKelvin, watts, condenserKelvin, exchanger, salts, V3ColumnInput.PRESCRIBED_DROP_DIAMETER);
+    }
+
+    /** The same column of {@code diameter} m, whose sump holds the bottoms (0: a prescribed pressure drop, no sump). */
+    private static Rig rig(double feedKelvin, double designKelvin, double watts, double condenserKelvin, double exchanger, double salts, double diameter) {
         var world = new EventPathWorld();
         var model = world.model;
         int m = model.componentCount();
@@ -105,7 +110,7 @@ class AmineColumnRunTest {
         var d = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, .45, 0, designKelvin, 16, 3, 2e5, watts);
         var design = new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(), d.stageCount(),
                 d.feedStageNumber(), d.topPressurePascal(), d.stagePressureDropPascal(), List.of(new V3ColumnSpecification.CondenserOutletTemperature(condenserKelvin),
-                new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(watts)), List.of()).withChemistry(d.chemistry());
+                new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(watts)), List.of()).withChemistry(d.chemistry()).withColumnDiameter(diameter);
         var service = new SolventService(AMINE, axis);
         double[] rich = new double[m], flows = d.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) rich[axis.indexOf(d.componentBasis().componentId(c))] = flows[c];
@@ -227,10 +232,12 @@ class AmineColumnRunTest {
         var books = r.world.ledger.snapshot();
         for (int c = 0; c < out.length; c++) {
             products = Math.max(products, Math.abs(out[c] - made[c]));
-            parts = Math.max(parts, Math.abs(after[c] - before[c]));
+            // What heat has taken of the amine stands in its tag, kg for kg (L1).
+            double lost = c == r.axis().indexOf(AMINE) ? degraded(r) / r.world.model.molecularWeight(c) : 0;
+            parts = Math.max(parts, Math.abs(after[c] + lost - before[c]));
             if (c == r.axis().indexOf(AMINE + "CarbonDioxide")) booked = Math.abs(books.constructed().moles()[c] - books.destroyed().moles()[c] - (made[c] - taken[c]));
         }
-        double energy = totals.taken().energy() + totals.reboiler() + totals.condenser() - given;
+        double energy = totals.taken().energy() + totals.reboiler() + totals.condenser() - given + books.constructed().totalEnergy() - books.destroyed().totalEnergy();
         System.out.printf(Locale.ROOT, "AMINE_BOOKS taken %.4e mol; off by: feed %.2e, products %.2e, parts %.2e, ledger %.2e of it; energy %.2e of the reboiler's %.3e J%n",
                 scale, worst / scale, products / scale, parts / scale, booked / scale, energy / totals.reboiler(), totals.reboiler());
         assertTrue(worst < 1e-9 * scale && products < 1e-9 * scale && parts < 1e-9 * scale, "the moles close");
@@ -238,6 +245,62 @@ class AmineColumnRunTest {
         assertEquals(0, energy, 1e-9 * Math.abs(totals.produced().energy()), "the energy closes");
         assertTrue(r.world.held.isEmpty(), "no island held: " + r.world.held);
         assertEquals(0, r.ops.clamped(), "no account's clamp made moles");
+    }
+
+    /** The degraded amine the ledger booked, kg. */
+    private static double degraded(Rig r) {
+        return -r.world.ledger.snapshot().destroyed().tagMasses().getOrDefault("degraded_amine", 0.);
+    }
+
+    /**
+     * L1: the hot hold-up of a regenerator loses amine at the law's rate on the corrosion year's clock (500 process hours), and
+     * the lean solvent carries it as the tag, kg for kg.
+     */
+    @Test
+    void theHotBottomLosesAmineAtTheLawsRate() {
+        var r = rig(373.15, 373.15, 7.5e6, 323.15, 0, 0, 2.4);
+        run(r, 6_000, 10, "AMINE_LOSS");
+        var run = r.ops.run(r.unit);
+        var t = run.lastTable;
+        int k = t.product(Port.BOTTOMS, 0), amine = r.axis().indexOf(AMINE);
+        double kg = degraded(r);
+        long from = r.world.ledger.onlineTick();
+        r.world.runTo(from + 40 * ColumnOperation.CYCLE_TICKS);
+        double hours = 40 * seconds(r) / 3600, weight = r.world.model.molecularWeight(amine);
+        double[] bottoms = run.last.products().get(k).moles();
+        double moles = r.service.apparent(bottoms)[amine] / Arrays.stream(bottoms).sum(), molar = moles / t.sump().molarVolume() / 1000;
+        double kelvin = t.products().get(k).temperature(), rate = 2 * 1.05e16 * Math.exp(-17312 / kelvin) / 24 * molar * r.loading(bottoms);
+        double held = 1000 * molar * weight * t.sump().volume(), lost = degraded(r) - kg;
+        System.out.printf(Locale.ROOT, "AMINE_LOSS %.1f °C, loading %.3f, %.2f mol/L, %.0f kg of amine in the sump: %.4f kg in %.2f process hours, law %.4f kg; a corrosion year loses %.0f %% of the hold-up%n",
+                kelvin - 273.15, r.loading(bottoms), molar, held, lost, hours, held * rate * hours * 8760 / 500, 100 * rate * 8760);
+        assertTrue(lost > 0);
+        assertEquals(held * rate * hours * 8760 / 500, lost, .01 * lost);
+        assertEquals("monoethanolamine_degradation", r.ops.view(r.unit, r.world.ledger.onlineTick()).bottom().conversions().getFirst().id());
+        var tags = r.world.model.tagModel();
+        int q = java.util.stream.IntStream.range(0, tags.tagCount()).filter(i -> tags.tags().get(i).id().equals("degraded_amine")).findFirst().orElseThrow();
+        assertEquals(degraded(r), AccountTags.onAxis(r.column().station(Port.BOTTOMS, 0).tags(), tags).total(q) + r.tally.at(r.bottoms)[q], 1e-9 * degraded(r), "it leaves with the lean solvent");
+        closes(r);
+    }
+
+    /** The hot hold-up of a reboiler's kettle (L1): its pool to the top of its bundle, less the tubes. */
+    @Test
+    void aReboilersKettleHoldsHotSolventToo() {
+        var r = rig(373.15, 373.15, 7.5e6, 323.15, 0);
+        long tube = r.world.ledger.nextIdentity(), shell = tube + 1;
+        var geometry = HeatSides.kettleShell(1, 6);
+        double area = com.wormzjl.icheme.science.equipment.design.UnitRatings.tubeSurface(1, 6);
+        var nitrogen = FluidDeviceSpec.nitrogen(r.world.catalog);
+        var at = new PhysicalFluidTopology.Position(EventPathWorld.DIM, 40, 64, 40);
+        var pool = PhysicalFluidTopology.Device.builder(shell, at, Kind.RESERVOIR, Direction.NORTH, new PipeResistance.Geometry(1, BORE, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive())
+                .ports(List.of(new PhysicalFluidTopology.Port(at, Direction.WEST, PassiveNetwork.PhasePort.BULK))).heat(new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.SHELL, area, tube)).build();
+        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(tube, new WorldTopologyLedger.Registration(side(tube, 30, new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.TUBE, area, shell)), nitrogen, 0)),
+                new WorldTopologyLedger.Edit(shell, new WorldTopologyLedger.Registration(pool, new FluidDeviceSpec(geometry.capacity(), 298.15, 101325, nitrogen.composition(), nitrogen.solids(), geometry.height(), false, geometry, null), 0))),
+                shell + 1, null);
+        r.world.runTo(r.world.ledger.onlineTick() + 20);
+        var u = r.column();
+        assertEquals(0, r.ops.kettlePools(u), 0, "a column that states its duty has none");
+        assertEquals(HeatSides.kettlePool(geometry), r.ops.kettlePools(new ColumnUnit(u.id(), u.master(), u.running(), u.setpoints(), u.stations(), u.totals(), u.condensers(), u.state(), u.leaving(),
+                u.airSurface(), new ColumnUnit.Utilities(List.of(tube), List.of()), u.members(), u.trayFouling(), u.wallLoss(), u.material())), 0);
     }
 
     /** A feed at its design temperature: up by itself, the test-scope column's lean loading, and at rest. */

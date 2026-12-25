@@ -171,7 +171,10 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   - a refusal for too little heat carries a table that splits nothing (`SplitTable.unboiled`), which the engine runs until a
     solve is accepted.
 
-  A strong acid's anion holds amine (`Taken.strongAnion`, band `STRONG_ANION`) and stays in the bottoms.
+  The hot bottom loses amine for good ([solutes-reactions.md](solutes-reactions.md), an amine's thermal loss).
+
+  A strong acid's anion holds amine (`Taken.strongAnion`, band `STRONG_ANION`) and stays in the bottoms' water, as does
+  every other tag dissolved in the solvent's water but a weak ion: `TagSplit` alone would give the gas a share by its water vapour.
 
 ## Laws and constants
 

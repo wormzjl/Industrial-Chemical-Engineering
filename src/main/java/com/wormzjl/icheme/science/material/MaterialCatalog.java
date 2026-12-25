@@ -853,6 +853,7 @@ public final class MaterialCatalog {
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkAccount(reactionsById.get(text(o,"id")),names.keySet(),reactions,accounted));
         // The cracking law's compounds (T1) against the components; a refusal points at the record.
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCracking(reactionsById.get(text(o,"id")),names.keySet()));
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkDegradation(reactionsById.get(text(o,"id")),names.keySet()));
         // The catalyst records, read by their own catalog; then the catalytic laws' compounds and reference catalysts.
         var catalysts=com.wormzjl.icheme.science.catalyst.CatalystCatalog.parse(resources);
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCatalytic(reactionsById.get(text(o,"id")),names.keySet(),tagsById,catalysts.designs().keySet()));
@@ -1323,8 +1324,12 @@ public final class MaterialCatalog {
         boolean cracking=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("cracking");
         // A catalytic law names its tags and compound in its law, and no tag of the tag pass.
         boolean catalytic=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("catalytic");
+        // An amine's thermal loss (batch 2026-12-25-amine-absorption, L1) names its compound and its tag in its law.
+        boolean degradation=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("degradation");
         var uses=new ArrayList<Reaction.Use>();
         var usesArray=array(o,"uses");
+        if(degradation&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a degradation record uses no tags");
+        if(degradation&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: a degradation record makes no tags");
         if(ionisation&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: an ionisation record uses no tags");
         if(ionisation&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: an ionisation record makes no tags");
         if(kinetic&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a kinetic record uses no tags");
@@ -1340,7 +1345,7 @@ public final class MaterialCatalog {
                 uses.add(new Reaction.Use(reactionTag(tags,text(u,"tag")),number(u,"ratio")));
             } catch (RuntimeException invalid) { throw new IllegalArgumentException("uses["+k+"]."+invalid.getMessage(),invalid); }
         }
-        if(uses.isEmpty()&&!ionisation&&!kinetic&&!cracking&&!catalytic)throw new IllegalArgumentException("uses: at least one used tag");
+        if(uses.isEmpty()&&!ionisation&&!kinetic&&!cracking&&!catalytic&&!degradation)throw new IllegalArgumentException("uses: at least one used tag");
         var makes=new ArrayList<Reaction.Make>();
         var makesArray=array(o,"makes");
         var first=uses.isEmpty()?null:tags.get(uses.getFirst().tag());
@@ -1416,7 +1421,18 @@ public final class MaterialCatalog {
                 case "cracking"->readCracking(l);
                 // Its tags are checked here, its compound and reference catalyst once those are read (checkCatalytic).
                 case "catalytic"->readCatalytic(l,tags);
-                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic, cracking or catalytic, got "+type);
+                // Its compound is checked once the components are read (checkDegradation).
+                case "degradation"->{
+                    for(var key:l.keySet())if(!List.of("type","amine","product","per_hour","reference_kelvin","activation_kelvin","loading_cap","concentration_order").contains(key))
+                        throw new IllegalArgumentException(key+": unknown field");
+                    String product=reactionTag(tags,text(l,"product"));
+                    if(!tags.get(product).carriers().contains(TagKind.Carrier.WATER))throw new IllegalArgumentException("product: "+product+" does not ride on the water");
+                    double order=l.has("concentration_order")?number(l,"concentration_order"):0;
+                    if(order!=(int)order)throw new IllegalArgumentException("concentration_order: 0 or 1, got "+order);
+                    yield new Reaction.Degradation(text(l,"amine"),product,number(l,"per_hour"),number(l,"reference_kelvin"),number(l,"activation_kelvin"),
+                            l.has("loading_cap")?number(l,"loading_cap"):Double.POSITIVE_INFINITY,(int)order);
+                }
+                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic, cracking, catalytic or degradation, got "+type);
             };
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("law."+invalid.getMessage(),invalid); }
         // A salt's equilibrium (WP4d-1): two used tags, one mole of each per mole of salt, and no product tag; that both are
@@ -1637,6 +1653,10 @@ public final class MaterialCatalog {
         for(int k=0;k<law.gas().size();k++)if(!components.contains(law.gas().get(k).compound()))
             throw new IllegalArgumentException("law.gas["+k+"].compound: unknown compound "+law.gas().get(k).compound());
         if(!components.contains(law.lightestLiquid()))throw new IllegalArgumentException("law.lightest_liquid: unknown compound "+law.lightestLiquid());
+    }
+    /** A {@code degradation} record against the components: its amine is one. */
+    static void checkDegradation(Reaction r,Set<String> components) {
+        if(r.law() instanceof Reaction.Degradation law&&!components.contains(law.amine()))throw new IllegalArgumentException("law.amine: unknown compound "+law.amine());
     }
     /** A {@code kinetic} law (CK-1, {@link Reaction.Kinetic}); a refusal names the field. Its compounds are checked by {@link #checkKinetic}. */
     static Reaction.Kinetic readKinetic(JsonObject l,SolidMaterialCatalog solids) {

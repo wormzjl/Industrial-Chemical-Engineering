@@ -234,6 +234,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
          * share (BottomSite.Result.share, in the order of the catalog's bottom records; null: none). Memory only; the Operation page's Reactions table reads it (WP9 P3).
          */
         double residence;double[] conversions;
+        /** Amine service: the share of the bottoms' amine the last cycle lost to heat ({@link #degrade}); NaN where none ran. Memory only. */
+        double amineLoss=Double.NaN;
         /** The fan sides that had no power at the last cycle (W5): their fans stood. Memory only. */
         final Set<Long> unpoweredFans=new HashSet<>();
         final Map<Long,ArrayDeque<Span>> spans=new HashMap<>();
@@ -291,6 +293,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private final FluidThermodynamics thermo;
     /** The catalog's records whose sites hold the column's bottom (WP7d), in the catalog's order; none on a bare list. */
     private final List<com.wormzjl.icheme.science.reaction.Reaction> bottomRecords;
+    /** The records of an amine's thermal loss, by amine: the hot bottom of a column in its service runs its own ({@link #degrade}). */
+    private final Map<String,com.wormzjl.icheme.science.reaction.Reaction> degradations;
     /** The tag amounts an outlet gave beyond what its account held, each logged {@code OVERDRAWN} (WP7a): a count the tests read. */
     int overdrawnTags;
     /** The moles each account's clamps at 0 made (a generator's debit, an inlet's take), by port device: none in a sound run. */
@@ -404,7 +408,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     private ColumnOperation(WorldTopologyLedger topology,PhysicalRegistry registry,IslandCoordinator coordinator,List<String> axis,double[] weights,TagModel tags,FluidThermodynamics thermo) {
         this.thermo=thermo;
-        this.bottomRecords=thermo==null||thermo.catalog()==null?List.of():thermo.catalog().reactions().stream().filter(x->x.sites().contains(com.wormzjl.icheme.science.reaction.Reaction.Site.COLUMN_BOTTOM)).toList();
+        this.bottomRecords=thermo==null||thermo.catalog()==null?List.of():thermo.catalog().reactions().stream().filter(x->x.sites().contains(com.wormzjl.icheme.science.reaction.Reaction.Site.COLUMN_BOTTOM)&&!(x.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Degradation)).toList();
+        var lost=new HashMap<String,com.wormzjl.icheme.science.reaction.Reaction>();
+        if(thermo!=null&&thermo.catalog()!=null)for(var x:thermo.catalog().reactions())if(x.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Degradation law)lost.put(law.amine(),x);
+        this.degradations=Map.copyOf(lost);
         this.topology=Objects.requireNonNull(topology);this.registry=Objects.requireNonNull(registry);this.coordinator=Objects.requireNonNull(coordinator);this.weights=weights.clone();this.axis=List.copyOf(axis);if(axis.size()!=weights.length)throw new IllegalArgumentException("One weight per component");
         this.tags=Objects.requireNonNull(tags);if(tags.carrierCount()!=axis.size())throw new IllegalArgumentException("A tag axis on the column's list");
         refresh();
@@ -982,6 +989,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private com.wormzjl.icheme.science.plant.column.OperationView.Bottom bottom(Run r) {
         if(!(r.residence>0)||r.conversions==null)return null;
         var list=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Conversion>();
+        // A solvent's bottom loses amine; the crude's records have nothing to act on there.
+        if(!Double.isNaN(r.amineLoss)&&r.table!=null&&r.table.solvent()!=null) {
+            list.add(new com.wormzjl.icheme.science.plant.column.OperationView.Conversion(degradations.get(r.table.solvent().amine()).id(),Math.clamp(r.amineLoss,0,1)));
+            return new com.wormzjl.icheme.science.plant.column.OperationView.Bottom(r.residence,list);
+        }
         for(int i=0;i<Math.min(r.conversions.length,Math.min(bottomRecords.size(),com.wormzjl.icheme.science.plant.column.OperationView.Bottom.MAX_RECORDS));i++)
             list.add(new com.wormzjl.icheme.science.plant.column.OperationView.Conversion(bottomRecords.get(i).id(),Double.isFinite(r.conversions[i])?Math.clamp(r.conversions[i],0,1):0));
         return new com.wormzjl.icheme.science.plant.column.OperationView.Bottom(r.residence,list);
@@ -1812,7 +1824,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // WP7a: the tags the cycle took, by the same uniform share of each inlet as its moles (Account.part), split into the
         // products by plan 5.4's rule (TagSplit); what has no product to go to stays at the feed.
         TagSplit.Result tagShares=null;
-        var products=new ArrayList<>(step.products());r.sourPh=Double.NaN;r.residence=0;r.conversions=null;double deposit=0;
+        var products=new ArrayList<>(step.products());r.sourPh=Double.NaN;r.residence=0;r.conversions=null;r.amineLoss=Double.NaN;double deposit=0;
         // Amine service: the compounds the tower took apart and bound again, moles made and used at no energy of their own: the heat
         // of absorption stands in the bound compounds' enthalpy, which the products' prices hold.
         var bound=t.solvent()==null||step.passing()?null:rebound(t.solvent().amine(),step);
@@ -1860,17 +1872,30 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     topology.converted(made,joule,consumed);
                 }
             }
+            if(bottom>=0&&!step.passing()&&t.solvent()!=null) {
+                double lost=degrade(u,r,t,productMoles[bottom]);
+                if(lost>0) {
+                    int c=axis.indexOf(t.solvent().amine()),q=tags.indexOf(((com.wormzjl.icheme.science.reaction.Reaction.Degradation)degradations.get(t.solvent().amine()).law()).product());
+                    double kg=lost*weights[c],joule=lost*r.enthalpy[bottom][c];
+                    var a=products.get(bottom);var m=a.moles();m[c]-=lost;products.set(bottom,new Account(m,a.energy()-joule));
+                    productMoles[bottom][c]-=lost;pooledMoles[c]=Math.max(0,pooledMoles[c]-lost);pooled[q][axis.size()-1]+=kg;
+                    var made=new double[axis.size()];made[c]=-lost;
+                    topology.converted(made,-joule,Map.of(tags.tags().get(q).id(),-kg));
+                }
+            }
             // WP7c (plan 7.4, 8.3): the acid and base gases leave at the top and split on the sour water in the receiver; their
             // rows do not reach TagSplit. The products below are the step's with the compounds moved (energy at each product's
             // own price); the conversion is booked in the ledger.
             var plan=tags.speciation();TopSplit.Result top=null;
-            // In an amine solvent a strong acid is the amine's salt: it does not distil, and stands in the bottoms' water. A solvent
-            // that passes unboiled gives nothing to the top.
+            // In an amine solvent a strong acid is the amine's salt: it does not distil, and stands in the bottoms' water; so does
+            // everything else dissolved in that water (degraded amine, neutral salts) but a weak acid's or base's ion. A solvent that
+            // passes unboiled gives nothing to the top.
             double[] salts=null;
-            if(t.solvent()!=null&&plan!=null&&bottom>=0) {
-                salts=new double[tags.tagCount()];
-                for(var e:plan.entries())if(e.law().strong()){salts[e.tag()]=Arrays.stream(pooled[e.tag()]).sum();Arrays.fill(pooled[e.tag()],0);}
-                plan=step.passing()?null:SolventService.weak(plan);
+            if(t.solvent()!=null&&bottom>=0) {
+                salts=new double[tags.tagCount()];int water=axis.size()-1;var volatiles=new HashSet<Integer>();
+                if(plan!=null)for(var e:plan.entries())if(e.law().strong()){salts[e.tag()]=Arrays.stream(pooled[e.tag()]).sum();Arrays.fill(pooled[e.tag()],0);}else volatiles.add(e.tag());
+                for(int q=0;q<salts.length;q++)if(tags.tags().get(q).tagClass()==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED&&!tags.accountAt(q)&&!volatiles.contains(q)){salts[q]+=pooled[q][water];pooled[q][water]=0;}
+                if(plan!=null)plan=step.passing()?null:SolventService.weak(plan);
             }
             if(plan!=null&&thermo!=null) {
                 int gas=t.product(Port.OFF_GAS,0),liquid=t.product(Port.DISTILLATE,0),sour=t.product(Port.SOUR_WATER,0);
@@ -1969,6 +1994,38 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 :t.solvent()!=null&&Math.abs(r.anion-t.solvent().anion())>DriftBands.STRONG_ANION?DriftBands.Trigger.COMPOSITION:null);
         if(trigger!=null&&step.feedMoles()>0)request(r,u,tick,trigger,given);
         publish(r,step.conditions(),unmetered);
+    }
+    /**
+     * The free amine, mol, that {@code bottoms} (mol of a cycle's) lose for good in the hot bottom of a column in amine service
+     * (package L1 of batch 2026-12-25-amine-absorption, {@link com.wormzjl.icheme.science.reaction.Reaction.Degradation}): at the
+     * bottoms' temperature, loading and strength, over their residence in the sump at its normal level and in the reboiler's
+     * kettles. It runs on the corrosion year's clock, as the walls do: a year of loss in {@code yearProcessHours}. Sets the
+     * run's {@code residence} and {@code amineLoss}.
+     */
+    private double degrade(ColumnUnit u,Run r,SplitTable t,double[] bottoms) {
+        var record=degradations.get(t.solvent().amine());
+        if(record==null||!t.sump().known())return 0;
+        var law=(com.wormzjl.icheme.science.reaction.Reaction.Degradation)record.law();
+        double n=Arrays.stream(bottoms).sum(),tau=t.sump().residence(n,cycleSeconds())*(1+kettlePools(u)/t.sump().volume());
+        if(!(tau>0))return 0;
+        var apparent=new SolventService(law.amine(),axis).apparent(bottoms);
+        double amine=apparent[axis.indexOf(law.amine())];if(!(amine>0))return 0;
+        double kelvin=t.products().get(t.product(Port.BOTTOMS,0)).temperature();
+        if(!(kelvin>=record.window().minimumKelvin()))return 0;
+        r.residence=tau;if(r.conversions==null)r.conversions=new double[0];
+        r.amineLoss=law.lost(kelvin,apparent[axis.indexOf(SolventService.CARBON_DIOXIDE)]/amine,amine/(n*t.sump().molarVolume())/1000,
+                tau/3600*com.wormzjl.icheme.science.integrity.WallState.HOURS_PER_YEAR/integrity.get().yearProcessHours());
+        return Math.min(bottoms[axis.indexOf(law.amine())],r.amineLoss*amine);
+    }
+    /** The liquid in the reboiler's kettles, m³: each shell's pool to the top of its bundle, less the tubes; 0 without a kettle. */
+    double kettlePools(ColumnUnit u) {
+        double volume=0;
+        for(long side:u.utilities().reboiler()) {
+            var shell=topology.active().get(partnerOf(side));
+            if(shell==null||shell.device().heat()==null||shell.device().heat().unit()!=com.wormzjl.icheme.science.equipment.HeatSides.Unit.KETTLE||shell.spec().geometry()==null)continue;
+            volume+=com.wormzjl.icheme.science.equipment.HeatSides.kettlePool(shell.spec().geometry());
+        }
+        return volume;
     }
     /** What {@code step}'s products hold of the compounds of {@code amine}'s solvent less what it took, mol per compound of the axis. */
     private double[] rebound(String amine,ColumnCycle.Step step) {

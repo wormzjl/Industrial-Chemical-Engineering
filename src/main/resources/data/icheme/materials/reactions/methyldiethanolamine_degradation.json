@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "methyldiethanolamine_degradation",
+  "revision": "methyldiethanolamine_degradation-r1",
+  "source": "Batch 2026-12-25-amine-absorption, L1; LOSS_CORROSION_SOURCES.md, law 1: thermal loss in hot solvent, in proportion to the carbon dioxide it holds; hydrogen sulfide alone degrades nothing. The share of the amine lost per hour is per_hour * exp(-activation_kelvin * (1/T - 1/reference_kelvin)) * min(loading, loading_cap) * (mol of amine per litre)^concentration_order, the loading mol of carbon dioxide per mol of amine. F. Closmann, Oxidation and Thermal Degradation of Methyldiethanolamine/Piperazine in CO2 Capture, PhD thesis, University of Texas at Austin, 2011, figure 7.11: 4e10 exp(-12555/T) per hour times the loading, 120 to 150 C, R2 0.85, on a blend with piperazine. A loading of 0.01 loses 0.09 % in a week at 120 C and 0.3 % at 135 C.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "degradation",
+    "amine": "Methyldiethanolamine",
+    "product": "degraded_amine",
+    "per_hour": 0.0005409244697088226,
+    "reference_kelvin": 393.15,
+    "activation_kelvin": 12555
+  },
+  "window": {},
+  "sites": [
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

@@ -273,6 +273,14 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 - **The burn of a coked side** (`TagPlan.Burn`, six account tags and their kg per kg passed, `Decoke.term`):
   `Planned.settleBurns` gives each link's receiver `m kgPerKg[t]` of each account, a gain as a `DEPOSIT` entered and a source,
   a loss as a `DEPOSIT` left and a debt. The law is [combustion.md](combustion.md).
+- **An amine's thermal loss** (`Reaction.Degradation`, `{"type":"degradation"}`: `amine`, `product`, `per_hour`,
+  `reference_kelvin`, `activation_kelvin`, optional `loading_cap` and `concentration_order`; bundled
+  `monoethanolamine_degradation`, `diethanolamine_degradation`, `methyldiethanolamine_degradation`). The share lost per hour is
+  `per_hour exp(−E (1/T − 1/Tref)) min(a, cap) C^order`, `a` mol of carbon dioxide per mol of amine, `C` mol of amine per
+  litre; hydrogen sulfide alone degrades nothing. Only a column's own cycle runs it (`ColumnOperation.degrade`), at the
+  bottoms' temperature over the residence in the sump and in the reboiler's kettles (`HeatSides.kettlePool`), on the
+  corrosion year's clock: times `8760 / corrosion.yearProcessHours`. The free amine becomes the water tag `degraded_amine`,
+  kg for kg; its moles, its enthalpy and the tag are booked by `WorldTopologyLedger.converted`. A sheet does not run it.
 - **Thermal cracking** (`Reaction.Cracking`, `{"type":"cracking"}`: `size_rate` {`linear`, `offset`}, `reference_kelvin`,
   `activation_kelvin`, `scale`, `gas_share`, `size_exponent`, `gas` [{`compound`, `share`}], `lightest_liquid`,
   `heat_joule_per_mole_made`; bundled `thermal_cracking`). `Cracking.Table`: the ladder (the lightest liquid and the cuts by
@@ -350,6 +358,7 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 | The sour water equilibrium | `SourWaterLawTest` (20 states of the reference script, balances, order, smoothness, edges, bits) |
 | An absorber tray's efficiencies | `TrayRateLawTest` (twelve trays of the reference script, order, limits, smoothness, the passage from spray to froth, bits) |
 | Sites and plans | `ReactionsTest`, `CertifiedReactionsTest`, `ReactionHeatTest`, `SurfaceCokingTest`, `HeatSideCokingTest` |
+| An amine's thermal loss | `DegradationTest` (the weekly losses), `AmineColumnRunTest` (the hot hold-up's rate, kg for kg) |
 | Cracking | `CrackingTest`, `CrackingPlugTest`, `LightCrackingTest`, `CrackingExchangeTest`, `PassageCrackingTest`, `PassageCrackingSitesTest`, `CrackingEngineTest`, `LightCrackingEngineTest` |
 | The salt at entry, the desalter | `DesaltingTest`, `SaltEntryTest`, `SaltEntryEngineTest`, `DesalterFieldTest`, `DesalterFieldWorldTest`, `DesalterReservoirTest`, `DesalterStatusTest`, `DesalterDrawTest` |
 
@@ -359,7 +368,7 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A `HOLDUP` tag takes a target; a factor for it is ignored. A `PROFILE` tag takes a factor; a target for it refuses a
   sheet's feed with the tag's name, as does a tag stated per carrier that also has a factor or a target.
 - `TagModel.heaviestCut` needs a cut lower bound: the water and a pure compound are never a target.
-- A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
+- A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`, `Degradation`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
 **Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
