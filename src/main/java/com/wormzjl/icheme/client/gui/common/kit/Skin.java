@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.client.gui.common.kit;
 
+import java.util.List;
+
 /**
  * How a screen and the kit's rows draw (batch 2026-10-28-gui-toolkit, GUI_TOOLKIT_PLAN.md sections 8 to 10): the page,
  * its title and status, the buttons and fields, the well the drawing and the tables sit in, the dividers, and what the
@@ -214,6 +216,12 @@ public interface Skin {
      */
     default void meter(Canvas c, Rect r, String value) {
         field(c, r, value, "", false);
+    }
+
+    /** A meter's window {@code r} showing {@code lines} of words ({@link Column.Words}), the first where a meter's text stands. */
+    default void words(Canvas c, Rect r, List<String> lines) {
+        meter(c, r, "");
+        for (int i = 0; i < lines.size(); i++) c.text(lines.get(i), r.x() + 4, r.y() + 5 + i * Measure.LINE, fieldText());
     }
 
     /**

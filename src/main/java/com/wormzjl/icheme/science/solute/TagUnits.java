@@ -40,6 +40,8 @@ public final class TagUnits {
     public static final Unit ACID = new Unit("acid", ACID_UNIT, 1e3, 2);
     public static final Unit FINES = new Unit("fines", "mg/kg", 1e6, 1);
     public static final Unit CRACKED = new Unit("cracked", "wt%", 100, 2);
+    /** The oil's hydrogen atoms per carbon atom, a plain number. */
+    public static final Unit HYDROGEN_CARBON = new Unit("hydrogen_carbon", "", 1, 2);
     public static final Unit PH = new Unit("ph", "", 1, 2);
     /**
      * The free water's rows, mg per kg of the free water (batch 2026-12-07-contents-readings): its salt as sodium chloride, the
@@ -64,7 +66,7 @@ public final class TagUnits {
     public static final Unit WATER_CONDUCTIVITY = new Unit("water_conductivity", "µS/cm", 1e6 * CONDUCTIVITY_PER_TDS, 0);
 
     /** The rows of an oil's Contents, in their order (salt counts the hydrolysable chloride's chlorine too). */
-    public static final List<Unit> ROWS = List.of(SULFUR, NICKEL, VANADIUM, ASPHALTENES, SALT, HYDROLYSABLE, RESINS, ACID, FINES, CRACKED);
+    public static final List<Unit> ROWS = List.of(SULFUR, NITROGEN, NICKEL, VANADIUM, ASPHALTENES, SALT, HYDROLYSABLE, RESINS, ACID, FINES, CRACKED);
 
     /** The unit of each tag with a row of its own, by tag id; the cracked share counts what a hot coil cracked and paid the heat of too. */
     private static final Map<String, Unit> BY_TAG = Map.ofEntries(Map.entry("sulfur", SULFUR), Map.entry("nitrogen", NITROGEN),

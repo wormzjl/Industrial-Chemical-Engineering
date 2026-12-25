@@ -25,7 +25,7 @@ from its properties record. The water carries two tags of its own, `hardness` an
 brings 110 mg/kg of each through its conversion rule.
 
 A *transformation* is a `reactions` record (`Reaction`): what it uses and makes, by tag id, its law, its window and its
-sites (`VESSEL`, `HEAT_SIDE`, `COLUMN_BOTTOM`; `CATALYST_BED` for a `catalytic` record alone, which the trickle-bed reactor's cycle will run and nothing here reads). The server reads each site's last committed state at the walls' cadence
+sites (`VESSEL`, `HEAT_SIDE`, `COLUMN_BOTTOM`; `CATALYST_BED`: the `catalytic` records' only site, and thermal cracking's too; the trickle-bed reactor's cycle runs both, `MaterialCatalog.bedReactions`, and nothing here reads it). The server reads each site's last committed state at the walls' cadence
 (`runtime/fluid/Reactions`) and stores a coefficient per record; the island's next slice applies them in the tag pass
 through a `TagPlan`. The tag pass (`TagTransport`) runs once per interval after the solve: it moves every stock's tags by
 what the pipes moved, books what crossed the island's boundary (a take's `MINT` record removes the placeholder's
@@ -43,19 +43,19 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | Class | Role | Lines |
 |---|---|---|
 | [`TagKind`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagKind.java) | A `solutes` record: `Carrier` (`PSEUDOCOMPONENTS`, `WATER`, `COMPOUNDS`), `TagClass` (`BOUND`, `DISSOLVED`, ...), `Stranded` (`HEAVIEST_CUT`, `WATER`, `STAY`; exactly for a dissolved tag), molar mass, `particulate`, `Ion`, `Distribution` (`PROFILE`, `HOLDUP`), `maximumPerKgCarrier`, hazard, `Solid`, sum group, `BurnsTo`, `partOf` (a part tag's parent: same carriers, class, stranded rule and molar mass, no sum group or `burns_to`; K1 of batch 2026-12-12-catalyst-records) | 149 |
-| [`TagModel`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagModel.java) | The tag axis of one fluid model: `profile`, `molarMass`, `carries`, `cutLowerKelvin`, the holdup weights (`holdupAt`, `withHoldup`), the accounts (`accountAt`, `accountsOf`, `set`); the plans it carries (`speciation`, `solids`, `salts`, `accountPlan`, `cracking`); `perKg` and `mol`, the one home of a stock's per-kg and per-mol readings; `heaviestCut`, `cutWeights`, `spread`, `less` | 283 |
+| [`TagModel`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagModel.java) | The tag axis of one fluid model: `profile`, `molarMass`, `carries`, `cutLowerKelvin`, the holdup weights (`holdupAt`, `withHoldup`), the accounts (`accountAt`, `accountsOf`, `set`); the plans it carries (`speciation`, `solids`, `salts`, `accountPlan`, `cracking`); `perKg` and `mol`, the one home of a stock's per-kg and per-mol readings; `heaviestCut`, `cutWeights`, `spread`, `less` | 290 |
 | [`TagSet`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagSet.java) | A stock's amounts, immutable; `of` (strict, or with the account mask), `defaults`, `plus`, `rescaled`, `mapped`; `adopt` takes an array made for it without a copy; a row of zeros is one shared array | 163 |
 | [`ContentProfile`](../../../src/main/java/com/wormzjl/icheme/science/solute/ContentProfile.java) | A crude's contents from its numbers: `contents` (factor times profile, capped), `whole`, `fit` (the factor that gives a whole-crude target), `holdup` (a `HOLDUP` tag's row), `bounded` (sum groups), `parts` (each part its share times its parent's final row) | 210 |
-| [`StockContents`](../../../src/main/java/com/wormzjl/icheme/science/solute/StockContents.java) | A stock's readings: `Axis` (which carriers are oil, the tags' indices), `Stock`, `of` (a `Reading`: the oil's rows, the free water's rows and its pH; `water`, `withPh`, `asDefault`), `Ions` (the free water's acid, base, caustic and bicarbonate alkalinity, one count for its rows and its pH), `oilKg`, `carriers` (each carrier's own tags, `Carried`; account tags left out); `TRACE`; `Stock.kelvin` for a hard water's pH | 292 |
-| [`TagUnits`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagUnits.java) | Each tag's shown unit and its scale from kg per kg: `Unit`, the rows (`ROWS`), the free water's (`WATER_SALT`, `WATER_ACID`, `WATER_BASE`, `WATER_CAUSTIC`, `WATER_HARDNESS`, `WATER_DISSOLVED_SALTS`, `WATER_TDS`, mg/kg; `WATER_CONDUCTIVITY`, µS/cm), `of`, `other`, `salt`; `SODIUM_CHLORIDE_PER_CHLORINE`, `ACID_UNIT`, `CONDUCTIVITY_PER_TDS` | 93 |
+| [`StockContents`](../../../src/main/java/com/wormzjl/icheme/science/solute/StockContents.java) | A stock's readings: `Axis` (which carriers are oil, the tags' indices), `Stock`, `of` (a `Reading`: the oil's rows, the free water's rows and its pH; `water`, `withPh`, `asDefault`), `Ions` (the free water's acid, base, caustic and bicarbonate alkalinity, one count for its rows and its pH), `oilKg`, `carriers` (each carrier's own tags, `Carried`; account tags left out); `TRACE`; `Stock.kelvin` for a hard water's pH | 324 |
+| [`TagUnits`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagUnits.java) | Each tag's shown unit and its scale from kg per kg: `Unit`, the rows (`ROWS`), the free water's (`WATER_SALT`, `WATER_ACID`, `WATER_BASE`, `WATER_CAUSTIC`, `WATER_HARDNESS`, `WATER_DISSOLVED_SALTS`, `WATER_TDS`, mg/kg; `WATER_CONDUCTIVITY`, µS/cm), `of`, `other`, `salt`; `SODIUM_CHLORIDE_PER_CHLORINE`, `ACID_UNIT`, `CONDUCTIVITY_PER_TDS` | 95 |
 | [`PhaseSplit`](../../../src/main/java/com/wormzjl/icheme/science/solute/PhaseSplit.java) | A vessel's tags into its phase outlets by the tag's class (a sheet's drum and kettle) | 98 |
 | [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java), [`SpeciationPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SpeciationPlan.java) | The ionisation of volatile acids and bases on one holdup's free water and its pH (`solve`, `acidSidePh` in its closed form and, with a bicarbonate alkalinity, its seven-argument form; `netStrongAcid`, `baseIons`, `carbonicK1`, `carbonicK2`, `ALKALINITY_PER_HARDNESS`); a model's acids, bases, ions and caustic | 216, 65 |
-| [`AmineLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/AmineLaw.java) | The equilibrium of carbon dioxide and hydrogen sulfide with an aqueous amine: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the two fugacities); `Amine` (a parameter set with its `revision`: `MEA`, `DEA`, `MDEA`), `Constant`, `Interaction`, `Species` | 361 |
+| [`AmineLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/AmineLaw.java) | The equilibrium of carbon dioxide and hydrogen sulfide with an aqueous amine: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the two fugacities); `Amine` (a parameter set with its `revision`: `MEA`, `DEA`, `MDEA`), `Constant`, `Interaction`, `Species` | 364 |
 | [`BoundGas`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGas.java) | The one conversion between an amine liquid's totals and the network's compounds: `split` gives the bound and the molecular carbon dioxide and hydrogen sulfide, the free amine and the gases' fugacities into a caller-owned `State`; `amine` finds a compound's law; `splitWithTraces` is the column model's reading | 166 |
 | [`BoundGasPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGasPlan.java), [`BoundGasBalance`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGasBalance.java) | A model's amines, acid gases and bound compounds, and `close`, the rule that completes an island's list; the gas an amine's water holds bound at one temperature | 93, 117 |
 | [`SourWaterLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/SourWaterLaw.java) | The equilibrium of ammonia, hydrogen sulfide and carbon dioxide in water with a strong anion and a strong cation: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the three fugacities); `Constant`, `Species` | 258 |
 | [`SolidPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SolidPlan.java), [`SaltPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SaltPlan.java), [`AccountPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/AccountPlan.java) | A model's tags that become solids, its salt records with their two gases, its `account` records with their compounds | 47, 73, 47 |
-| [`CrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/CrackingPlan.java), [`LightCrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/LightCrackingPlan.java) | The cracking table mapped on a model's list (`ready`, `apply`, `spent`, `due`); the light compounds' kinetic steps (`light`) | 232, 118 |
+| [`CrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/CrackingPlan.java), [`LightCrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/LightCrackingPlan.java) | The cracking table mapped on a model's list (`ready`, `apply`, `spent`, `due`); the light compounds' kinetic steps (`light`) | 239, 138 |
 | [`Desalting`](../../../src/main/java/com/wormzjl/icheme/science/solute/Desalting.java) | The salt law at entry: `removal`, `meeting`, `land` (a removal's landing on a table's oil carriers: the sheet's desalter and the desalter unit's cycle call it); `WASH_SCALE`, `HYDROLYSABLE` | 107 |
 
 **`science/masstransfer/`** ([source](../../../src/main/java/com/wormzjl/icheme/science/masstransfer/)), pure.
@@ -69,7 +69,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 
 | Class | Role | Lines |
 |---|---|---|
-| [`Reaction`](../../../src/main/java/com/wormzjl/icheme/science/reaction/Reaction.java) | A `reactions` record: `Use`, `Make` (`Placement`), `Site`, `Window`, the laws `FirstOrder`, `Transfer` (at once, `Limit`), `ThresholdDeposit`, `Ionisation`, `Equilibrium`, `Account`, `Kinetic` (`Mechanism` `COMBUSTION` or `CRACKING`), `Cracking`, `Catalytic` (`Family`, `Size`, `Bound`, `Saturation`, `Kernel`: a trickle bed's reaction, site `CATALYST_BED` alone, read by no island, plan or site); `enthalpyJoulePerKg`, `order` | 620 |
+| [`Reaction`](../../../src/main/java/com/wormzjl/icheme/science/reaction/Reaction.java) | A `reactions` record: `Use`, `Make` (`Placement`), `Site`, `Window`, the laws `FirstOrder`, `Transfer` (at once, `Limit`), `ThresholdDeposit`, `Ionisation`, `Equilibrium`, `Account`, `Kinetic` (`Mechanism` `COMBUSTION` or `CRACKING`), `Cracking`, `Catalytic` (`Family`, `Size`, `Bound`, `Saturation`, `Kernel`: a trickle bed's reaction, site `CATALYST_BED` alone, read by no island, plan or site); `enthalpyJoulePerKg`, `order` | 713 |
 | [`TagPlan`](../../../src/main/java/com/wormzjl/icheme/science/reaction/TagPlan.java) | The coefficients the tag pass applies over one interval: per node and pipe the first-order terms, the at-once records, `Crack`, `Salt`, `Entry`, `Wash`, `Burn`, the hot pipes (`hotIds`) and the paid cracking (`withPaid`); `steady()`, `EMPTY` | 371 |
 | [`SiteReaction`](../../../src/main/java/com/wormzjl/icheme/science/reaction/SiteReaction.java) | Records acting on one site's tags for one residence time: a column's bottom and a sheet's heat side; `crack` | 235 |
 | [`SaltEquilibrium`](../../../src/main/java/com/wormzjl/icheme/science/reaction/SaltEquilibrium.java) | `reacted(pa, pb, K)`, `depositionKelvin` | 36 |
@@ -79,12 +79,12 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 
 | Class | Role | Lines |
 |---|---|---|
-| [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `minted`, the contents a mint's junctions take from the balance's flows, or at rest from what they are joined to; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1607 |
+| [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `minted`, the contents a mint's junctions take from the balance's flows, or at rest from what they are joined to; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1609 |
 | [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start: `account`, `salt`, `boundGas`, the speciation exchange (`exchange`, `speciate`, `fugacityPerMole`), `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE`, `BOUND_STEADY` | 851 |
 | [`science/fluid/network/SaltEntry`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SaltEntry.java) | The salt law's inputs at a vessel (`plan`) and what the pass did with it (`reading`) | 135 |
 | [`science/fluid/network/DesalterField`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/DesalterField.java) | A desalter's field: its power and the drops it leaves (`drops`); [process-control.md](process-control.md) | 113 |
-| [`science/fluid/network/CrackingCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrackingCoil.java), [`SurfaceCoking`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SurfaceCoking.java) | The hot coil in the engine's job (`apply`, `accounts`); what the threshold coking law reads from a fluid | 278, 99 |
-| [`runtime/fluid/Reactions`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Reactions.java) | The sites and their coefficients at the walls' cadence: `plan(island)`, `side`, `passage`, `gasPassage`, `volumeFlow`, `depositRate`, the decoking screen; `EVALUATIONS`, `MOVE`, `HOT`, `WARM`, `CRACK_SCREEN` | 1035 |
+| [`science/fluid/network/CrackingCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrackingCoil.java), [`SurfaceCoking`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SurfaceCoking.java) | The hot coil in the engine's job (`apply`, `accounts`); what the threshold coking law reads from a fluid | 302, 99 |
+| [`runtime/fluid/Reactions`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Reactions.java) | The sites and their coefficients at the walls' cadence: `plan(island)`, `side`, `passage`, `gasPassage`, `volumeFlow`, `depositRate`, the decoking screen; `EVALUATIONS`, `MOVE`, `HOT`, `WARM`, `CRACK_SCREEN` | 1054 |
 | [`science/fluid/conversion/ConversionRule`](../../../src/main/java/com/wormzjl/icheme/science/fluid/conversion/ConversionRule.java), [`ConversionRules`](../../../src/main/java/com/wormzjl/icheme/science/fluid/conversion/ConversionRules.java) | A fluid conversion rule; `ToIChemE.contents` (kg of each water tag per kg of the stream's water, by tag id), refused `UNKNOWN_TAG` or `CONTENTS`; `ConversionRules.contents(fluid)`, `Names.waterTag` (a water tag's `maximum_per_kg_carrier`) | 242, 143 |
 | [`runtime/fluid/Converters`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Converters.java), `Placement.waterIntake` | A converter's or a liquid hopper's fill states its rule's contents on its `PortPlan` (`Converters.tags`, through `FluidDeviceSpec.stated`); a placed water intake states `minecraft:water`'s in its spec's contents (a fact) | 577 |
 | [`runtime/fluid/AccountTags`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/AccountTags.java) | A column station's or a still's account tags by tag id, saved in the facts (`onAxis`, `of`) | 65 |
@@ -144,10 +144,11 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 ## Laws and constants
 
 - **A stock's readings** (`StockContents.of`). The oil is the hydrocarbon carriers (formula with carbon and no N, O, S or
-  Cl), by their whole moles. Sulfur, asphaltenes, resins and `cracked` (with `cracked_paid`) in wt% of the oil; nickel,
+  Cl), by their whole moles. Sulfur, nitrogen, asphaltenes, resins and `cracked` (with `cracked_paid`) in wt% of the oil; nickel,
   vanadium, hydrolysable chloride and coke fines in mg/kg; the acid number in mg KOH/g (shown "mg/g"); salt in mg of sodium
   chloride per kg of oil: the chlorine of `salt` and `hydrolysable_chloride` on the oil carriers over the oil's kg, times
-  58.443 / 35.453. No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`aqueousWaterKg`):
+  58.443 / 35.453. The H/C ratio counts the formulas' atoms from five carbons up, with `hydrogen_taken` added and
+  `hydrogen_given` taken off (`hydrogenCarbon`). No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`aqueousWaterKg`):
   its salt, the water carrier's `salt` and `hydrolysable_chloride` as sodium chloride (the oil's basis); hydrogen chloride
   and ammonia, each the speciation plan's compound moles plus its ion account's (a debt taken off, never below 0) times the
   compound's molar mass; the caustic tag's kg. The free water's pH is `Speciation.acidSidePh` on the same amounts
@@ -178,6 +179,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   bundled 0.016 on `crude_pc01` to 1 on `crude_pc12`), written by `tools/crude-grades/content-profile.mjs` from viscosity
   and oil-water tension. `MaterialCatalog.assayContent` and `SheetTags.crude` (targets per kg of the feed's oil) share the
   rule.
+- **What takes the acids.** The `acid` tag is consumed by one record, `deoxygenation` (`Catalytic`, site `CATALYST_BED`; [trickle-bed.md](trickle-bed.md)): one mole of
+  the tag is one acid group. Desalting, heat and distillation leave the tag as it is.
 - **Sulfur and acid number per cut.** The `sulfur` and `acid` tags' profile is each cut's `corrosion` block
   (`sulfur_mass_percent / 100`, `acid_number × 1e-3`; revision `corrosion-form-r3`, smooth forms of the mid boiling point
   scaled to the medium crude, `tools/fouling-corrosion/cut-forms.mjs`). Each assay states its own whole-crude sulfur and acid
@@ -300,8 +303,9 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   kg for kg; its moles, its enthalpy and the tag are booked by `WorldTopologyLedger.converted`. A sheet holds it back (reading 0)
   where the bottoms hold that amine.
 - **Thermal cracking** (`Reaction.Cracking`, `{"type":"cracking"}`: `size_rate` {`linear`, `offset`}, `reference_kelvin`,
-  `activation_kelvin`, `scale`, `gas_share`, `size_exponent`, `gas` [{`compound`, `share`}], `lightest_liquid`,
-  `heat_joule_per_mole_made`; bundled `thermal_cracking`). `Cracking.Table`: the ladder (the lightest liquid and the cuts by
+  `activation_kelvin`, `scale`, `gas_share`, `size_exponent`, `gas` [{`compound`, `share`, `saturated`}], `lightest_liquid`,
+  `heat_joule_per_mole_made`, `heat_joule_per_mole_hydrogen`; bundled `thermal_cracking`). `saturated` and the last heat are the catalyst bed's
+  ([trickle-bed.md](trickle-bed.md)); a cracking law names the site `catalyst_bed` exactly where it states that heat. `Cracking.Table`: the ladder (the lightest liquid and the cuts by
   carbon number), per cut its products (fragments 5 to `round(n) − 1` by the lever rule on the ladder, the gas share on the
   gas compounds), `rate(c, T) = scale kRef(n) kept exp(−E (1/T − 1/Tref))`, the heat per kg cracked and the hydrogen given
   per kg. `tools/cracking-law/` is its reference run and writes `CrackingTest`'s fixture.
@@ -391,4 +395,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`, `Degradation`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `3c14ef0be`, 2026-12-25 (batch 2026-12-25-amine-absorption).
+**Snapshot:** `fd737df26`, 2026-12-26 (batch 2026-12-25-amine-absorption, main 0.44.14 merged in).

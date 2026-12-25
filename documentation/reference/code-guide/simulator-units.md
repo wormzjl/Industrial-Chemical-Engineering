@@ -54,7 +54,7 @@ snapshot. "pp" = package-private.
 | [`StillBatch`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/StillBatch.java) | One batch, start to end, on the world's law (`BatchStill.step`): the recorded points, `Finish` (`SETTLED` among them) | 262 |
 | [`VesselUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/VesselUnit.java) | A drum or storage tank: a flash with one outlet per phase, optionally held at a set temperature; a saved duty mode is refused (`unit.setting heat`). | 81 |
 | [`DesalterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/DesalterUnit.java) | An electric desalter: crude in through `in` and its wash water through its own optional port `wash` (a crude that carries its wash water leaves it unwired), the two joined at the vessel's pressure (`feed`; a wash water below it is noted, `desalter.wash`, as its valve cannot pass it), oil and brine out, liquid-full at the crude's pressure less a drop or a set pressure; the door's `diameter` and `length` (`shape`, the constructor's 3.5 by 16 m by default) and `field` (on by default). The field draws `DesalterField.power` at the vessel's temperature (settled to 1e-9 in at most 6 flashes), which enters the liquid as the unit's duty; with the field off or gas in the vessel (a notice) no power and `NO_FIELD` drops. The oil carries the water its layer does not settle and the brine the oil its water layer does not (`Separation.carried` on `DesalterField.numbers`); gas leaves with the oil; the water's ions with the brine. The salt law at entry (`Desalting.removal`) at the unit's own N and W (`washRatio`, the law's free water over the oil): the oil's `salt` and `hydrolysable_chloride` lose `X_salt` and `X_hyd` to the brine's water, kg for kg (`land`); readings `chloride_in`, `chloride_removed`, `salt_removed` | 220 |
-| [`TrickleBedUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/TrickleBedUnit.java) | The `trickle_bed` tile: ports `feed` and `hydrogen` (required), `quench` (optional), `effluent`; settings `diameter`, `zones` (`height`, `catalyst` by the sheet library's name), `quench` (`on`, `capacity`, `flow`), `thermowells` (`zone`, `depth`), `pressure` (the outlet set), `age_hours`; `design(params, library)` (the setup as Send to block carries it, catalyst at 0 kg), `filled` (each named zone filled to its height), `life`, `pluggedAt`; `COMPOUNDS` the sheet adds; the readings' names (`zone`, `well`, `quenchFlow`) | 667 |
+| [`TrickleBedUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/TrickleBedUnit.java) | The `trickle_bed` tile: ports `feed` and `hydrogen` (required), `quench` (optional), `effluent`; settings `diameter`, `zones` (`height`, `catalyst` by the sheet library's name), `quench` (`on`, `capacity`, `flow`), `thermowells` (`zone`, `depth`), `pressure` (the outlet set), `age_hours`; `design(params, library)` (the setup as Send to block carries it, catalyst at 0 kg), `filled` (each named zone filled to its height), `life`, `pluggedAt`; `COMPOUNDS` the sheet adds; the readings' names (`zone`, `well`, `quenchFlow`) | 654 |
 | [`PurifierUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/PurifierUnit.java) | The `adsorber` tile, a gas purifier: ports `in`, `product`, `off_gas`; the door's `pressure_mode` (`inlet` or `set`) and `pressure`; `pressure(params, feed)`; the readings' names | 72 |
 | [`ValveUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ValveUnit.java) | A control valve, isenthalpic to a set outlet or a set drop | 35 |
 | [`MixerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/MixerUnit.java) | Adds amounts and enthalpy at the lowest inlet pressure, warning if they differ | 59 |
@@ -221,7 +221,7 @@ The column block, the one unit with more than one calculation:
   library (the sheet's `catalysts`, `WiredUnit.Utilities.catalyst(name)`: a design by value under a name;
   [process-simulator.md](process-simulator.md)) is filled with it to its height (`ReactorDesign.capacityKilograms`). One
   calculation: one `BedSolve` on fresh sulfided catalyst, or on catalyst worn over `age_hours` of this feed and setup
-  (`BedLife`, steps of at least `AGE_STEP_HOURS` 100 h, at most `MOST_AGE_STEPS` 40), then one steady cycle, `BedCycle.step`
+  (`BedLife.aged`: each step half the age it starts at, at least `AGE_STEP_HOURS` 100 h; 12 bed solves for a year), then one steady cycle, `BedCycle.step`
   on that table over one second with no limit on the outlet, so everything taken leaves. Each injecting
   distributor takes its flow set of the wired quench, kg/s, top first, as the built valve does. Quench wired beyond the sets
   goes around the bed to the effluent (`trickle_bed.quench_round`); short of them the lower distributors get less
@@ -233,7 +233,7 @@ The column block, the one unit with more than one calculation:
   table's notices and the cycle's conditions but `QUENCH_SHORT` warn as `trickle_bed.<name>`; a refused solve
   fails `unit.solve`; a library name the sheet lacks, or a setting out of `ReactorDesign.checked`'s range, fails
   `unit.setting` with its field. A sheet with a trickle bed carries `COMPOUNDS` (hydrogen, hydrogen sulfide, ammonia,
-  n-butane, n-pentane). Readings: the effluent's sulfur and nitrogen (kg per kg of its cuts) and the shares removed,
+  methane, ethane, propane, isobutane, n-butane, n-pentane, water). Readings: the effluent's sulfur and nitrogen (kg per kg of its cuts) and the shares removed,
   `conversion` (the cuts at or above 370 °C that left lighter), `hydrogen_consumed`, `pressure_drop`, `least_wetting`, the
   inlet, mixed inlet and mean temperatures, the effluent's temperature and pressure, the hydrogen's partial pressures in
   and out, each zone's rise, mean, outlet, inlet, half-way temperature, drop and wetting (`zone_<n>_<what>`), each
@@ -315,4 +315,4 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 - A kettle in steam service has no tile of its own: it is the `kettle` tile with `service` `steam`. Its drum's readings
   are on its shell calculation's report (`<id>/shell`), not the unit's.
 
-**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `1bc97c6aa`, 2026-12-26 (batch 2026-12-25-hydroprocessing-light-gas).

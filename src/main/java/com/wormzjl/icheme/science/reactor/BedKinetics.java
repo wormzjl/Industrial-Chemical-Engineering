@@ -99,7 +99,7 @@ public final class BedKinetics {
     }
 
     /**
-     * A desulfurisation or denitrogenation record's rate on {@code pellet} (whose fresh sites are counted against
+     * A desulfurisation, denitrogenation or deoxygenation record's rate on {@code pellet} (whose fresh sites are counted against
      * {@code reference}'s, the record's reference catalyst) worn to {@code pores}, for a molecule of {@code diameter} (m). The
      * law check's {@code hds} and {@code hdn}: {@code k = constant × arrhenius × sites/reference × (d direct + (1 - d)
      * hydrogenation) × term × share of sites working}; {@code η = tanh φ / φ} on the zone's effective diffusivity.

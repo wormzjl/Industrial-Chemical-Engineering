@@ -15,6 +15,10 @@ Status words:
 | Batch | Purpose | Status |
 |---|---|---|
 | [2026-12-25-amine-absorption/](2026-12-25-amine-absorption/README.md) | Amine absorption of hydrogen sulfide and carbon dioxide: the absorber, the regenerator and a sour water stripper on the distillation column | In progress since 2026-12-25 |
+| [2026-12-25-hydroprocessing-light-gas/](2026-12-25-hydroprocessing-light-gas/README.md) | Hydroprocessing makes light gas: thermal cracking in the catalyst bed, propane and isobutane from the acid sites | Merged 2026-12-26 (0.44.14) |
+| [2026-12-25-catalyst-life/](2026-12-25-catalyst-life/README.md) | The catalyst's coke law revised: hydrogen clears coke, coke hardens with time, a real life on the 500 h catalyst year | Merged 2026-12-26 (0.44.14) |
+| [2026-12-25-acid-removal/](2026-12-25-acid-removal/README.md) | Naphthenic acids turned to water on the catalyst bed, on the catalyst's hydrogenation sites | Merged 2026-12-26 (0.44.14) |
+| [2026-12-25-reactor-readings/](2026-12-25-reactor-readings/README.md) | Readings tidied on every equipment screen: labels beside their boxes, numbers to the digits their window holds | Merged 2026-12-26 (0.44.14) |
 | [2026-12-25-test-world-colours/](2026-12-25-test-world-colours/README.md) | Both test worlds' lines and equipment painted by their function | Merged 2026-12-25 (0.44.13) |
 | [2026-12-25-model-fixes/](2026-12-25-model-fixes/README.md) | Nine owner reports on equipment models: bends and tees for ball corners, clad heads, compressor finish, valve collision, instrument cables | Merged 2026-12-25 (0.44.13) |
 | [2026-12-23-test-world-hydroprocessing/](2026-12-23-test-world-hydroprocessing/README.md) | A reaction test world with three hydroprocessing units: diesel desulfurisation, residue demetallation and desulfurisation, vacuum gas oil hydrocracking, each with reactor and separation | Merged 2026-12-25 (0.44.11, 0.44.12) |

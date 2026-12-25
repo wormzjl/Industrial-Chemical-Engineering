@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * bed at 345 °C and 6 MPa; printed as {@code SHIFT} lines.
  */
 class BedShiftTest {
-    private static final EngineBedThermo THERMO = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).on(BedSolvePlugTest.AXIS.components(), false));
+    private static final EngineBedThermo THERMO = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).island(BedSolvePlugTest.AXIS.components()));
     private static final BedTable.Axis AXIS = THERMO.axis(CATALOG.tags());
 
     /** A stream on the plug test's axis moved onto the engine's, by component and tag name. */
@@ -274,7 +274,7 @@ class BedShiftTest {
      * bed is refused, with its reason.
      */
     @Test void aBedCarriesWaterVapour() {
-        var wet = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).on(BedSolvePlugTest.AXIS.components(), true));
+        var wet = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).island(BedSolvePlugTest.AXIS.components()));
         var axis = wet.axis(CATALOG.tags());
         int water = axis.components().indexOf("Water");
         assertTrue(water >= 0, "water is on the wet axis: " + axis.components());

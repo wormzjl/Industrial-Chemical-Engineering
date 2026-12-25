@@ -243,7 +243,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         cuts = new boolean[axis.size()];
         for (int i = 0; i < cuts.length; i++) cuts[i] = !axis.get(i).equals(CubicPhaseEvaluator.WATER) && "petroleum_fraction".equals(world.catalog().name(axis.get(i)).kind());
         tags = world.tagModel();
-        records = world.catalog().catalyticReactions();
+        records = world.catalog().bedReactions();
     }
 
     /** Where this world's tables are solved (by default at once, on the calling thread). */
@@ -1251,9 +1251,9 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             if (!w.matches(zone, z)) continue;
             var pass = w.passes().get(z);
             var c = w.conditions().get(z);
-            // the solve's conditions over the cycle's hours, at the cycle's oil
+            // the solve's conditions over the cycle's hours, at the cycle's oil; no oil lays and hardens no coke
             var at = new Wear.Conditions(c.kelvin(), c.viscosity(), c.wet(), c.residence(), c.oil() * flow * (hours / c.hours()), hours,
-                    flow > 0 ? c.cokeLevel() : zone.state().coke(), c.cokeReference(),
+                    flow > 0 ? c.cokeLevel() : zone.state().coke(), flow > 0 ? c.hardening() : 0,
                     c.vanadium(), c.nickel(), c.asphaltenes(), c.clusterDiameter());
             double kg = zone.catalystKilograms();
             var held = w.held().get(z);
@@ -1286,7 +1286,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                 var s = zone.state();
                 double was = before.zones().get(z).state().coke();
                 zones.set(z, new ReactorUnit.Zone(zone.catalystKilograms(), zone.design(), new CatalystState(was + share * (s.coke() - was), s.nickel(), s.vanadium(), s.mouthMetal(),
-                        s.mouthShare(), s.sintered(), s.sulfided(), s.processHours(), s.reduced())));
+                        s.mouthShare(), s.sintered(), s.sulfided(), s.processHours(), s.reduced(), s.hardened())));
             }
             laid *= share;
         }
@@ -1835,7 +1835,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         for (int z = 0; z < n; z++) {
             var zone = unit.zones().get(z);
             if (!w.matches(zone, z)) continue;
-            var a = Activity.of(w.pellets().get(z), zone.state(), w.conditions().get(z).cokeReference());
+            var a = Activity.of(w.pellets().get(z), zone.state());
             sites[z] = a.sites();
             fill[z] = a.mouthFill();
         }
@@ -1843,8 +1843,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     }
 
     /**
-     * Each zone's activity now (the activity band): its sites ({@link Activity#sites}) at its state, on the table's pellet
-     * and coke reference, as the solve counts them; the table's own where the zone's catalyst is not the table's.
+     * Each zone's activity now (the activity band): its sites ({@link Activity#sites}) at its state, on the table's pellet,
+     * as the solve counts them; the table's own where the zone's catalyst is not the table's.
      */
     private static double[] activity(InForce t, ReactorUnit unit) {
         var out = t.table().reference().zoneActivity().clone();
@@ -1852,7 +1852,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         for (int z = 0; z < out.length && z < unit.zones().size(); z++) {
             var zone = unit.zones().get(z);
             if (w.matches(zone, z))
-                out[z] = Activity.of(w.pellets().get(z), zone.state(), w.conditions().get(z).cokeReference()).sites();
+                out[z] = Activity.of(w.pellets().get(z), zone.state()).sites();
         }
         return out;
     }

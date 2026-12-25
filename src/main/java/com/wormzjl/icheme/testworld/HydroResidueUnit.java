@@ -57,8 +57,10 @@ public final class HydroResidueUnit {
     public static final double FEED_PRESSURE = 1.5e5, CHARGE_PRESSURE = 162e5;
     /** The oil out of the feed-effluent exchanger, which its bypass holds: the heater always has 30 K to add. */
     public static final double FEED_PREHEAT = 547.15;
-    /** The oil out of the heater: on fresh catalyst, and after {@link HydroUnitSheets#COKED_HOURS} process hours. Fresh catalyst at the second would rise 72 K in the first bed and leave the second at 454 °C. */
-    public static final double REACTOR_INLET = 577.15, COKED_INLET = 605.15;
+    /** The catalyst hours the aged case runs at: a residue's coke and metals wear a bed much faster than a gas oil's. On older catalyst the oil would have to be hotter, and the hot separator would pass its 340 °C as the unit starts. */
+    public static final double COKED_HOURS = 500;
+    /** The oil out of the heater: on fresh catalyst, and after {@link #COKED_HOURS}. Fresh catalyst at the second runs away: the beds pass 500 °C and take more hydrogen than the make-up brings. */
+    public static final double REACTOR_INLET = 577.15, COKED_INLET = 601.15;
     /** The reactor: its diameter, its beds from the top with their catalysts, its outlet's pressure. */
     public static final double REACTOR_DIAMETER = 4, REACTOR_PRESSURE = 150e5;
     /** The mod's own residue desulfurisation catalyst, from the catalog. */
@@ -75,11 +77,14 @@ public final class HydroResidueUnit {
     /** The wash water ahead of the air cooler, which dissolves the ammonium salts; the water's and the make-up hydrogen's temperature. */
     public static final double WASH_FLOW = 100, SUPPLY_TEMPERATURE = 313.15;
     /** The purifier: its product's set pressure, over its drop and its feed line's under the separator; the gas that gives the compressor its set flow. */
-    public static final double PURIFIER_PRESSURE = 144e5, PURIFIER_FLOW = 982;
-    /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on 1,000 h old catalyst, which takes less. */
-    public static final double LOOP_PRESSURE = 160e5, RECYCLE_FLOW = 950, MAKEUP_FLOW = 317, COKED_MAKEUP_FLOW = 289;
-    /** The two low-pressure drums, the steam flash, the overhead drum, the distillate at the unit's edge. */
-    public static final double FLASH_PRESSURE = 6e5, STEAM_FLASH_PRESSURE = 1.6e5, OVERHEAD_TEMPERATURE = 318.15, OVERHEAD_PRESSURE = 1.4e5, DISTILLATE_PRESSURE = 5e5;
+    public static final double PURIFIER_PRESSURE = 144e5, PURIFIER_FLOW = 990.7;
+    /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on 500 h old catalyst, which takes less. */
+    public static final double LOOP_PRESSURE = 160e5, RECYCLE_FLOW = 950, MAKEUP_FLOW = 335.1, COKED_MAKEUP_FLOW = 313.8;
+    /**
+     * The two low-pressure drums, the steam flash, the overhead drum, the distillate at the unit's edge. The overhead is cooled to 52 °C: colder, Size all
+     * gives A-402 one path through its bays, which loses more than the 0.2 bar between the flash and the drum.
+     */
+    public static final double FLASH_PRESSURE = 6e5, STEAM_FLASH_PRESSURE = 1.6e5, OVERHEAD_TEMPERATURE = 325.15, OVERHEAD_PRESSURE = 1.4e5, DISTILLATE_PRESSURE = 5e5;
     /** The steam the flash strips the fuel oil's hydrogen sulfide with. */
     public static final double STEAM_FLOW = 60, STEAM_TEMPERATURE = 623.15;
     /** The share of the effluent the sheet sends round the feed exchanger. */
@@ -87,8 +92,8 @@ public final class HydroResidueUnit {
 
     // -- sizes, as Size all gives them --
     /**
-     * U-400's sizes: what the simulator's Size all gave on 2026-12-24 (main 0.44.9), each item the larger of the fresh and the 1,000 h case.
-     * H-401 fires most at 1,000 h, not on the cold start. The reactor's catalysts are the bundled catalog's.
+     * U-400's sizes: what the simulator's Size all gave on 2026-12-25 (batch hydroprocessing-light-gas), each item the larger of the fresh and the 500 h case.
+     * H-401 fires most at 500 h, not on the cold start. The reactor's catalysts are the bundled catalog's.
      */
     public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), pumps(), lines(), fires(), null, fresh(), coked());
 
@@ -102,16 +107,16 @@ public final class HydroResidueUnit {
         out.put(REACTOR, new ReactorSizing.Size(reactor()));
         out.put(HYDROGEN_EXCHANGER, new ExchangerSizing.Size(false, 1, 0.75, 8, ExchangerType.CROSSFLOW));
         out.put(HOT_SEPARATOR, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 8, false));
-        out.put(FEED_EXCHANGER, new ExchangerSizing.Size(false, 1, 0.75, 4));
-        out.put(GAS_COOLER, new AirCoolerSizing.Size(3.5, 7, new ProcessUnit.Bank(5, 1), 1));
+        out.put(FEED_EXCHANGER, new ExchangerSizing.Size(false, 1, 0.75, 3));
+        out.put(GAS_COOLER, new AirCoolerSizing.Size(4.5, 9, new ProcessUnit.Bank(1, 3), 1));
         out.put(COLD_SEPARATOR, new DrumSizing.Size(UnitType.LYING_DRUM, 3.0, 8, true));
         out.put(PURIFIER, new AdsorberSizing.Size(1.8, 2));
         out.put(COMPRESSOR, new CompressorSizing.Size(UnitType.PISTON, 0.2, 2));
         out.put(HOT_LETDOWN, new ValveSizing.Size(0.15));
         out.put(HOT_FLASH, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 7, false));
         out.put(HOT_OIL_VALVE, new ValveSizing.Size(0.15));
-        out.put(COLD_LETDOWN, new ValveSizing.Size(0.05));
-        out.put(COLD_FLASH, new DrumSizing.Size(UnitType.STANDING_DRUM, 1.0, 2, false));
+        out.put(COLD_LETDOWN, new ValveSizing.Size(0.075));
+        out.put(COLD_FLASH, new DrumSizing.Size(UnitType.STANDING_DRUM, 1.0, 3, false));
         out.put(COLD_OIL_VALVE, new ValveSizing.Size(0.075));
         out.put(STEAM_FLASH, new DrumSizing.Size(UnitType.STANDING_DRUM, 2.0, 7, false));
         out.put(FLASH_GAS_VALVE, new ValveSizing.Size(0.15));
@@ -124,13 +129,13 @@ public final class HydroResidueUnit {
     private static Map<String, HydroUnit.Pump> pumps() {
         var out = new LinkedHashMap<String, HydroUnit.Pump>();
         out.put(CHARGE_PUMP, new HydroUnit.Pump(144.765, 1871.73));
-        out.put(DISTILLATE_PUMP, new HydroUnit.Pump(20.0959, 42.0412));
+        out.put(DISTILLATE_PUMP, new HydroUnit.Pump(24.0838, 42.8722));
         return out;
     }
 
     private static Map<String, HydroUnit.Fire> fires() {
         var out = new LinkedHashMap<String, HydroUnit.Fire>();
-        out.put(HEATER, new HydroUnit.Fire(5137930.0, 0.075));
+        out.put(HEATER, new HydroUnit.Fire(4772910.0, 0.075));
         return out;
     }
 
@@ -151,9 +156,9 @@ public final class HydroResidueUnit {
         out.put("hot gas 2", new LineSizing.Size(0.15, 1));
         out.put("hot gas 3", new LineSizing.Size(0.15, 1));
         out.put(SOUR_WATER, new LineSizing.Size(0.05, 1));
-        out.put("separator gas", new LineSizing.Size(0.15, 1));
+        out.put("separator gas", new LineSizing.Size(0.2, 1));
         out.put(PURGE, new LineSizing.Size(0.05, 1));
-        out.put(PURIFIER_FEED, new LineSizing.Size(0.15, 1));
+        out.put(PURIFIER_FEED, new LineSizing.Size(0.2, 1));
         out.put(PURIFIER_OFF_GAS, new LineSizing.Size(0.15, 1));
         out.put(RECYCLE, new LineSizing.Size(0.15, 1));
         out.put("recycle 2", new LineSizing.Size(0.15, 1));
@@ -163,14 +168,14 @@ public final class HydroResidueUnit {
         out.put("hydrogen 1", new LineSizing.Size(0.15, 1));
         out.put(HYDROGEN, new LineSizing.Size(0.15, 1));
         out.put("hot oil 1", new LineSizing.Size(0.15, 1));
-        out.put("hot oil 2", new LineSizing.Size(0.2, 1));
+        out.put("hot oil 2", new LineSizing.Size(0.25, 1));
         out.put("hot oil 3", new LineSizing.Size(0.15, 1));
         out.put("hot oil 4", new LineSizing.Size(0.15, 1));
-        out.put("cold oil 1", new LineSizing.Size(0.05, 1));
-        out.put("cold oil 2", new LineSizing.Size(0.05, 1));
+        out.put("cold oil 1", new LineSizing.Size(0.075, 1));
+        out.put("cold oil 2", new LineSizing.Size(0.075, 1));
         out.put(FLASH_GAS, new LineSizing.Size(0.05, 1));
         out.put("cold oil 3", new LineSizing.Size(0.075, 1));
-        out.put("cold oil 4", new LineSizing.Size(0.025, 2));
+        out.put("cold oil 4", new LineSizing.Size(0.05, 1));
         out.put(STEAM, new LineSizing.Size(0.25, 1));
         out.put("flash feed", new LineSizing.Size(0.35, 1));
         out.put(FUEL_OIL, new LineSizing.Size(0.15, 1));
@@ -188,33 +193,33 @@ public final class HydroResidueUnit {
 
     private static Map<String, HydroUnit.Product> fresh() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(SOUR_WATER, new HydroUnit.Product(1.8584, 318.196, 1.45e7, 1.00928e-19));
-        out.put(PURGE, new HydroUnit.Product(0.027701, 318.196, 1.45e7, 3.22622e-11));
-        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.747842, 317.79, 500000.0, 1.14921e-10));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.0125026, 324.798, 600000.0, 2.97029e-11));
-        out.put(FUEL_OIL, new HydroUnit.Product(27.5616, 587.67, 160000.0, 2.76157e-4));
-        out.put(OFF_GAS, new HydroUnit.Product(0.138106, 317.803, 140000.0, 1.03243e-10));
-        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.03973, 317.803, 140000.0, 4.45521e-20));
-        out.put(DISTILLATE, new HydroUnit.Product(4.09868, 318.057, 500000.0, 2.38862e-5));
+        out.put(SOUR_WATER, new HydroUnit.Product(1.8677, 318.196, 1.45e7, 2.16966e-10));
+        out.put(PURGE, new HydroUnit.Product(0.0313269, 318.196, 1.45e7, 3.56796e-6));
+        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(1.04657, 317.119, 500000.0, 1.01017e-5));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.0281662, 324.212, 600000.0, 1.11097e-5));
+        out.put(FUEL_OIL, new HydroUnit.Product(26.4034, 583.238, 160000.0, 0.000165945));
+        out.put(OFF_GAS, new HydroUnit.Product(0.250517, 324.752, 140000.0, 2.97138e-5));
+        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.02146, 324.752, 140000.0, 1.09079e-10));
+        out.put(DISTILLATE, new HydroUnit.Product(4.87189, 324.99, 500000.0, 3.87349e-5));
         return out;
     }
 
     private static Map<String, HydroUnit.Product> coked() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(SOUR_WATER, new HydroUnit.Product(1.8528, 318.197, 1.45e7, 7.73592e-19));
-        out.put(PURGE, new HydroUnit.Product(0.0239479, 318.197, 1.45e7, 2.13465e-10));
-        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.736156, 317.821, 500000.0, 7.69276e-10));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.0136351, 324.825, 600000.0, 2.25172e-10));
-        out.put(FUEL_OIL, new HydroUnit.Product(27.1909, 591.609, 160000.0, 6.68458e-4));
-        out.put(OFF_GAS, new HydroUnit.Product(0.137931, 317.834, 140000.0, 8.02251e-10));
-        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.03881, 317.834, 140000.0, 3.64479e-19));
-        out.put(DISTILLATE, new HydroUnit.Product(4.43406, 318.078, 500000.0, 5.83297e-5));
+        out.put(SOUR_WATER, new HydroUnit.Product(1.8618, 318.197, 1.45e7, 6.64881e-10));
+        out.put(PURGE, new HydroUnit.Product(0.0294137, 318.197, 1.45e7, 1.1131e-5));
+        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(1.04248, 317.13, 500000.0, 3.1596e-5));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.0307813, 324.236, 600000.0, 3.48043e-5));
+        out.put(FUEL_OIL, new HydroUnit.Product(26.0288, 586.133, 160000.0, 0.000506889));
+        out.put(OFF_GAS, new HydroUnit.Product(0.254495, 324.793, 140000.0, 9.44583e-5));
+        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.02057, 324.793, 140000.0, 3.49904e-10));
+        out.put(DISTILLATE, new HydroUnit.Product(5.20998, 325.024, 500000.0, 0.000119026));
         return out;
     }
 
     private static Map<String, HydroUnit.Bypass> bypasses() {
         var out = new LinkedHashMap<String, HydroUnit.Bypass>();
-        out.put(FEED_EXCHANGER, new HydroUnit.Bypass(FEED_PREHEAT, 0.757, 0.716, 0.765, 0.73));
+        out.put(FEED_EXCHANGER, new HydroUnit.Bypass(FEED_PREHEAT, 0.755, 0.662, 0.764, 0.685));
         return out;
     }
 

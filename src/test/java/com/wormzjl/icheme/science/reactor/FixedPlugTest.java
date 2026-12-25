@@ -78,6 +78,15 @@ class FixedPlugTest {
         }
     }
 
+    @Test void theAcidPlugIsTheLawChecks() {
+        var c = CASES.getAsJsonObject("acidPlug");
+        var pellet = pellet(c.get("pellet").getAsString());
+        var a = acids(feed(c), array(c.getAsJsonObject("feed").getAsJsonArray("acid")), pellet, op(c), properties(c), fresh(pellet));
+        var out = c.getAsJsonObject("out");
+        near(d(out, "a0"), a.in(), "acids in");
+        near(d(out, "out"), a.out(), "acids out");
+    }
+
     @Test void theBedCutsTwoFormsAreTheLawChecks() {
         var c = CASES.getAsJsonObject("bedCut");
         var f = feed(c);
@@ -114,6 +123,7 @@ class FixedPlugTest {
         var cokeReference = Properties.of(c.getAsJsonObject("cokeReferenceProperties"));
         CokeLaw.Level level = cokeLevel(f, pellet, o, properties(c), cokeReference);
         near(d(c, "cokeLevel"), level.level(), "the coke level");
+        near(d(c, "cokeAging"), level.hardening(), "the hardening");
         var course = c.getAsJsonArray("course");
         double[] marks = new double[course.size()];
         for (int k = 0; k < marks.length; k++) marks[k] = d(course.get(k).getAsJsonObject(), "hours");
@@ -136,6 +146,8 @@ class FixedPlugTest {
             near(d(e, "metalAverage"), row.metalAverage(), at + " metal, mean");
             near(d(e, "metalTop"), row.metalTopZone(), at + " metal, top");
             near(d(e, "cokeAverage"), row.cokeAverage(), at + " coke, mean");
+            // the life's states are after the last mark's own step
+            if (k == marks.length - 1) near(CokeLaw.harden(d(e, "aged"), level.hardening(), d(c, "stepHours")), life.states().getFirst().hardened(), at + " hardened");
             near(d(e, "mouthPoreTop"), row.mouthPoreTopZone() / NANOMETRE, at + " mouth pore, top, nm");
         }
     }

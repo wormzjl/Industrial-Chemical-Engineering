@@ -64,7 +64,9 @@ class CatalystBookkeepingTest {
         var stripped = CatalystState.mean(List.of(CatalystState.fresh(1).sulfidedTo(.6), CatalystState.fresh(1)), new double[]{300, 700});
         near(.12, stripped.reduced(), "the reduced share by mass");
         near(.88, stripped.sulfided(), "the sulfided share by mass");
-        assertThrows(IllegalArgumentException.class, () -> new CatalystState(0, 0, 0, 0, 0, 0, .8, 0, .3), "more reduced than is not sulfided");
+        assertThrows(IllegalArgumentException.class, () -> new CatalystState(0, 0, 0, 0, 0, 0, .8, 0, .3, 0), "more reduced than is not sulfided");
+        // the hardened share by mass
+        near(.12, CatalystState.mean(List.of(new CatalystState(.1, 0, 0, 0, 0, 0, 1, 0, 0, .4), CatalystState.fresh(1)), new double[]{300, 700}).hardened(), "the hardened share by mass");
     }
 
     @Test void aBurnStepClosesEachElementAndTheMass() {
@@ -196,9 +198,10 @@ class CatalystBookkeepingTest {
         assertEquals(CatalystState.fresh(0), step.state(), "an oxide again");
         assertEquals(0, Regeneration.burn(reference(), state, 723.15, 12).state().reduced());
         // with coke and sulfide beside it, in the coke's proportion, every element closed
-        var worn = new CatalystState(.1, 0, 0, 0, 0, 0, .5, 100, .3);
+        var worn = new CatalystState(.1, 0, 0, 0, 0, 0, .5, 100, .3, .4);
         var half = Regeneration.burnStep(reference(), worn, 1000, 50 * Regeneration.COKE_CARBON / C, 0, 723.15, 1, held, FORMATION::get, SOLIDS);
         near(.15, half.state().reduced(), "half the reduced share with half the coke");
+        near(.2, half.state().hardened(), "half the hardened share with half the coke");
         near(0, elements(half.conversion())[4] + half.conversion().solid(), "mass");
         near(-(1.5 * held.base() + held.promoter()) * (.25 + .15) * 1000 / S, elements(half.conversion())[2], "the solid's oxygen");
     }
@@ -231,7 +234,7 @@ class CatalystBookkeepingTest {
         var pellet = reference();
         var classes = List.of(new Wear.MetalClass(Wear.Metal.VANADIUM, .6, 1.5e-9, false), new Wear.MetalClass(Wear.Metal.NICKEL, .4, 1.5e-9, false));
         var rate = new Wear.Rate(3.4e-5, 125520, 653.15);
-        var c = new Wear.Conditions(653.15, 8e-4, .8, 2e4, 50, 500, .05, .15, rate, rate, rate, 5e-9);
+        var c = new Wear.Conditions(653.15, 8e-4, .8, 2e4, 50, 500, .05, 1e-5, rate, rate, rate, 5e-9);
         var early = new CatalystState(.05, .01, .02, .003, .2, 0, 1, 1000);
         var pass = Wear.pass(pellet, early, classes, new double[]{1e-4, 5e-5}, c);
         double wanted = 0;
@@ -250,7 +253,7 @@ class CatalystBookkeepingTest {
         var pellet = reference();
         var classes = List.of(new Wear.MetalClass(Wear.Metal.VANADIUM, .6, 1.5e-9, false), new Wear.MetalClass(Wear.Metal.NICKEL, .4, 1.5e-9, false));
         var rate = new Wear.Rate(3.4e-5, 125520, 653.15);
-        var c = new Wear.Conditions(653.15, 8e-4, .8, 2e4, 50, 500, .1, .15, rate, rate, rate, 5e-9);
+        var c = new Wear.Conditions(653.15, 8e-4, .8, 2e4, 50, 500, .1, 1e-5, rate, rate, rate, 5e-9);
         var state = new CatalystState(.05, .01, .02, .003, .2, 0, .5, 1000);
         var pass = Wear.pass(pellet, state, classes, new double[]{1e-4, 5e-5}, c);
         var held = held();
@@ -263,5 +266,6 @@ class CatalystBookkeepingTest {
         var fifth = Wear.zoneStep(pellet, state, classes, pass, c, 100, true, held, 2000);
         near((step.state().metal() - state.metal()) / 5, fifth.state().metal() - state.metal(), "the oil scaled to the step");
         near(state.processHours() + 100, fifth.state().processHours(), "the hours");
+        near(1 - Math.exp(-1e-3), fifth.state().hardened(), "the hardening over the step's own hours");
     }
 }

@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A built trickle-bed reactor's door columns (batch 2026-12-11-catalyst-trickle-bed, W4.6; CATALYST_SCREENS_PLAN.md 4, the owner's
- * option B): the Overview's Readings, Zones and Quench valves; the Controls page's sets; the Catalyst page's zones with their state
+ * option B): the Overview's readings by function, its zones and its Quench valves; the Controls page's sets; the Catalyst page's zones with their state
  * as one bar set a zone (one state a zone, plan T16) and the key that opens the loading menu. Every row count comes from the
  * reactor's facts (its zones and which distributors inject), never from a reading's array, so no widget moves while the readings
  * arrive or change. No Minecraft classes: the gates and the render tool place the rows the screen draws.
@@ -95,36 +95,41 @@ public final class ReactorColumn {
     }
 
     /**
-     * The Overview's door rows: Readings (the bed's inlet, outlet and mean temperature, its pressure drop and the most its
-     * catalysts allow, the feed and the hydrogen, the hydrogen consumed per volume of oil, the sulfur and nitrogen removed), Zones
-     * (each zone's rise and average temperature) and Quench valves (each valve's set, or what a controller holds it at; its flow,
+     * The Overview's door rows: Bed temperature (its inlet, its outlet and its weighted average), Pressure drop (the bed's and the
+     * most its catalysts allow), Flows (the feed and the hydrogen), Conversion (the hydrogen consumed per volume of oil, the sulfur
+     * and nitrogen removed), a group a zone (its temperature rise and its average temperature) and Quench valves (each valve's set, or what a controller holds it at; its flow,
      * its opening and the temperature under its distributor). The screen adds the fitted valves and the wall's Corrosion after
      * them. A quench valve has no pressure drop to show: its port takes at the set and its line fixes the pressure.
      */
     public static List<Column.Row> overview(Input in, Units u, HeatControlColumn.Texts t) {
         var page = in.page();
         String temperature = u.temperatureSymbol();
-        var readings = new ArrayList<Column.Row>();
-        readings.add(meter("inlet_temperature", page == null ? null : temperature(page.inletKelvin(), u), temperature, t));
-        readings.add(meter("outlet_temperature", page == null ? null : temperature(page.outletKelvin(), u), temperature, t));
-        readings.add(meter("average", page == null ? null : temperature(page.averageKelvin(), u), temperature, t));
-        readings.add(meter("pressure_drop", page == null || page.pressureDrop() == null ? null : u.pressure(page.pressureDrop()), u.pressureSymbol(), t));
+        var bed = new ArrayList<Column.Row>();
+        bed.add(meter("inlet_temperature", page == null ? null : temperature(page.inletKelvin(), u), temperature, t));
+        bed.add(meter("outlet_temperature", page == null ? null : temperature(page.outletKelvin(), u), temperature, t));
+        bed.add(meter("average", page == null ? null : temperature(page.averageKelvin(), u), temperature, t));
+        var drop = new ArrayList<Column.Row>();
+        drop.add(meter("pressure_drop", page == null || page.pressureDrop() == null ? null : u.pressure(page.pressureDrop()), u.pressureSymbol(), t));
         // No bound where no zone holds a catalyst whose strength is known.
-        readings.add(meter("allowed_drop", page == null ? null : page.allowedPressureDrop() == null ? t.get("reactor.no_bound") : u.pressure(page.allowedPressureDrop()), u.pressureSymbol(), t));
-        readings.add(meter("feed", page == null || page.feed() == null ? null : u.flow(page.feed()), u.flowSymbol(), t));
-        readings.add(meter("hydrogen", page == null || page.hydrogen() == null ? null : u.flow(page.hydrogen()), u.flowSymbol(), t));
-        readings.add(meter("hydrogen_use", page == null || page.hydrogenPerFeed() == null || in.oilVolume() == null ? null
+        drop.add(meter("allowed_drop", page == null ? null : page.allowedPressureDrop() == null ? t.get("reactor.no_bound") : u.pressure(page.allowedPressureDrop()), u.pressureSymbol(), t));
+        var flows = new ArrayList<Column.Row>();
+        flows.add(meter("feed", page == null || page.feed() == null ? null : u.flow(page.feed()), u.flowSymbol(), t));
+        flows.add(meter("hydrogen", page == null || page.hydrogen() == null ? null : u.flow(page.hydrogen()), u.flowSymbol(), t));
+        var conversion = new ArrayList<Column.Row>();
+        conversion.add(meter("hydrogen_use", page == null || page.hydrogenPerFeed() == null || in.oilVolume() == null ? null
                 : u.number(page.hydrogenPerFeed() * com.wormzjl.icheme.science.reactor.CatalystTrial.NORMAL_CUBIC_METRE / in.oilVolume()), "Nm³/m³", t));
-        readings.add(meter("sulfur_removed", page == null || page.sulfurRemoved() == null ? null : u.number(100 * page.sulfurRemoved()), "%", t));
-        readings.add(meter("nitrogen_removed", page == null || page.nitrogenRemoved() == null ? null : u.number(100 * page.nitrogenRemoved()), "%", t));
-        var zones = new ArrayList<Column.Row>();
+        conversion.add(meter("sulfur_removed", page == null || page.sulfurRemoved() == null ? null : u.number(100 * page.sulfurRemoved()), "%", t));
+        conversion.add(meter("nitrogen_removed", page == null || page.nitrogenRemoved() == null ? null : u.number(100 * page.nitrogenRemoved()), "%", t));
+        var rows = new ArrayList<Column.Row>(List.of(new Column.Group(t.get("device_group.reactor_bed"), null, bed),
+                new Column.Group(t.get("device_group.reactor_drop"), null, drop), new Column.Group(t.get("device_group.reactor_flows"), null, flows),
+                new Column.Group(t.get("device_group.reactor_conversion"), null, conversion)));
         for (int z = 0; z < in.zones().size(); z++) {
             int n = z + 1;
             Double rise = page == null ? null : at(page.zoneRise(), z), mean = page == null ? null : at(page.zoneMean(), z);
-            zones.add(new Column.Reading("reactor:zone_rise_" + n, t.get("reactor.zone_rise", n), rise == null ? "—" : u.number(rise), "K",
-                    t.get("reactor.zone_rise.hint")));
-            zones.add(new Column.Reading("reactor:zone_mean_" + n, t.get("reactor.zone_mean", n), FluidView.Reactor.kelvin(mean) == null ? "—" : u.temperature(mean), temperature,
-                    t.get("reactor.zone_mean.hint")));
+            rows.add(new Column.Group(t.get("device_group.reactor_zone", n), null, List.of(
+                    new Column.Reading("reactor:zone_rise_" + n, t.get("reactor.zone_rise"), rise == null ? "—" : u.number(rise), "K", t.get("reactor.zone_rise.hint")),
+                    new Column.Reading("reactor:zone_mean_" + n, t.get("reactor.zone_mean"), FluidView.Reactor.kelvin(mean) == null ? "—" : u.temperature(mean), temperature,
+                            t.get("reactor.zone_mean.hint")))));
         }
         var valves = new ArrayList<Column.Row>();
         int[] tags = in.valves();
@@ -140,9 +145,8 @@ public final class ReactorColumn {
             valves.add(new Column.Reading("reactor:valve_under_" + tags[k], t.get("reactor.valve_under", tag), under(page, k, u), temperature, t.get("reactor.under.hint", k + 1)));
         }
         if (valves.isEmpty()) valves.add(new Column.Line(t.get("reactor.no_quench"), Palette.MUTED));
-        return List.of(new Column.Group(t.get("device_group.readings"), null, readings),
-                new Column.Group(t.get("device_group.reactor_zones"), t.get("device_group.reactor_zones.hint"), zones),
-                new Column.Group(t.get("device_group.reactor_quench"), t.get("device_group.reactor_quench.hint"), valves));
+        rows.add(new Column.Group(t.get("device_group.reactor_quench"), t.get("device_group.reactor_quench.hint"), valves));
+        return List.copyOf(rows);
     }
 
     /** Distributor {@code k}'s valve's opening at the last cycle, %, or a dash. */
@@ -277,11 +281,11 @@ public final class ReactorColumn {
         return new Column.Reading("reactor:" + key, t.get("reactor." + key), value == null ? "—" : value, unit, t.get("reactor." + key + ".hint"));
     }
 
-    /** The Overview's panes: {@link VesselOverview#boiler}'s, the schematic glass widened to {@link #FIGURE_WIDTH} from the right glass. */
+    /** The Overview's panes: {@link VesselOverview#boiler}'s, the schematic glass widened up to {@link #FIGURE_WIDTH} by what the right glass can spare. */
     public static VesselOverview.Layout layout(int width, int height) {
         var places = VesselOverview.boiler(width, height);
         if (places.compact() || places.figure().w() >= FIGURE_WIDTH) return places;
-        int grow = Math.min(FIGURE_WIDTH - places.figure().w(), Math.max(0, places.composition().w() - 120));
+        int grow = Math.min(FIGURE_WIDTH - places.figure().w(), Math.max(0, places.composition().w() - VesselOverview.COMPOSITION_LEAST));
         var figure = places.figure();
         var composition = places.composition();
         return new VesselOverview.Layout(places.readings(), new Rect(figure.x(), figure.y(), figure.w() + grow, figure.h()),

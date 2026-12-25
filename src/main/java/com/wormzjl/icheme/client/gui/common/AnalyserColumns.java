@@ -27,7 +27,7 @@ public final class AnalyserColumns {
     public record Layout(Rect door, Rect glass) {
     }
 
-    private static final int EDGE = 8, GAP = 5, DOOR = 152, COMPACT_DOOR = 124, WIDE = 2 * (EDGE + GAP + DOOR) + 115;
+    private static final int EDGE = 8, GAP = 5, DOOR = VesselOverview.READINGS_WIDTH, COMPACT_DOOR = 124, WIDE = VesselOverview.PANES + VesselOverview.FIGURE_WIDTH;
 
     /** The page's places in a screen {@code width} by {@code height}: the Overview's body, its readings' width at the left. */
     public static Layout layout(int width, int height) {

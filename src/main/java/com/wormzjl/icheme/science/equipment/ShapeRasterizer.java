@@ -547,7 +547,7 @@ public final class ShapeRasterizer {
         for (int a = 0; a < s; a++)
             for (int b = 0; b < s; b++)
                 for (int d = 0; d < s; d++)
-                    filled[a][b][d] = g.inside(c[0] + (a + .5) / s, c[1] + (b + .5) / s, c[2] + (d + .5) / s, key.nozzles());
+                    filled[a][b][d] = g.inside(c[0] + (a + .5) / s, c[1] + (b + .5) / s, c[2] + (d + .5) / s, key.nozzles(), ProcessUnit.MIN_TUBE_COLLISION_RADIUS);
         var used = new boolean[s][s][s];
         var boxes = new ArrayList<Box>();
         for (int x = 0; x < s; x++)
@@ -568,23 +568,28 @@ public final class ShapeRasterizer {
 
     /** Whether a box-local point lies inside the faceted solid (vessel, supports, unconnected nozzles, a column's decks and rails). */
     public static boolean inside(EquipmentShape shape, double x, double y, double z) {
-        return geometry(shape).inside(x, y, z, 0);
+        return geometry(shape).inside(x, y, z, 0, ProcessUnit.MIN_TUBE_COLLISION_RADIUS);
     }
 
-    /** The solid test of one shape, box-local points as {@link #inside}. */
+    /** {@link #inside}, its thin necks as drawn: what stands in a pipe's way ({@link NozzleBore}), not what a player walks into. */
+    static boolean drawn(EquipmentShape shape, double x, double y, double z) {
+        return geometry(shape).inside(x, y, z, 0, 0);
+    }
+
+    /** The solid test of one shape, box-local points as {@link #drawn}. */
     interface Solid {
         boolean inside(double x, double y, double z);
     }
 
     /**
-     * {@code shape}'s solid for a caller's own questions: the cached geometry where the world holds one, else a geometry built for
+     * {@code shape}'s solid as {@link #drawn} for a caller's own questions: the cached geometry where the world holds one, else a geometry built for
      * the caller and not kept. A size the process simulator proposes is a shape no world places, and each new one would otherwise
      * stay in the cache (12 MB a column) until the facet bound clears the world's shapes with it.
      */
     static Solid solid(EquipmentShape shape) {
         var cached = GEOMETRIES.get(shape);
         var g = cached != null ? cached : new Geometry(shape);
-        return (x, y, z) -> g.inside(x, y, z, 0);
+        return (x, y, z) -> g.inside(x, y, z, 0, 0);
     }
 
     /** Whether a box-local point lies in the vessel, its supports or an unconnected nozzle: the solid without a column's access structure. */
@@ -2250,18 +2255,18 @@ public final class ShapeRasterizer {
         }
 
         /**
-         * Whether a box point lies in the solid, the nozzles reaching its cell drawn at {@code codes} ({@link #cellCodes}). A
-         * neck thinner than the collision grid's spacing counts as wide as reaches its samples ({@link
-         * ProcessUnit#MIN_TUBE_COLLISION_RADIUS}): on a cell's middle it would fall between them, and a player would pass
-         * through the line.
+         * Whether a box point lies in the solid, the nozzles reaching its cell drawn at {@code codes} ({@link #cellCodes}), each of
+         * outside radius {@code least} at least. The collision boxes take a neck thinner than their grid's spacing as wide as
+         * reaches its samples ({@link ProcessUnit#MIN_TUBE_COLLISION_RADIUS}): on a cell's middle it would fall between them, and
+         * a player would pass through the line. What asks for room ({@link #drawn}) reads the necks as drawn, 0.
          */
-        boolean inside(double x, double y, double z, long codes) {
+        boolean inside(double x, double y, double z, long codes, double least) {
             var p = transform.local(new double[]{x, y, z});
             if (solid(p)) return true;
             var reaching = reaching(new Cell(floor(x), floor(y), floor(z)));
             for (int k = 0, j = 0; k < nozzles.size(); k++) {
                 boolean keyed = j < reaching.length && reaching[j] == k;
-                if (inNozzle(p, k, keyed ? code(codes, j) : 0, ProcessUnit.MIN_TUBE_COLLISION_RADIUS)) return true;
+                if (inNozzle(p, k, keyed ? code(codes, j) : 0, least)) return true;
                 if (keyed) j++;
             }
             return false;
