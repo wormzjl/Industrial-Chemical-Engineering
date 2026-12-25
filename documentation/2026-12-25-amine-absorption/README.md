@@ -168,6 +168,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: `BoundGas` (`science/solute`), the split of an amine liquid into bound compounds and molecular gas, moved out of
   `V3AmineProperties` for the plant and the vessels to share. The model's numbers are the same to the bit: 96,000 random liquids (three
   amines, gases absent or zero, a strong acid's salt, little water) and the 14 columns of the probe.
+- 2026-12-25: C5, A1 and `BoundGas` merged into the batch branch (`303df4972`); their code review started. Threads
+  now: the sour water stripper's model (`column-service-property`), the `BoundGas` swap, the trip rule and L1
+  (`amine-kernel`), N1's tests (`amine-law`). The format reservation on `main` waits for the owner.
 
 ## Open items
 
