@@ -19,6 +19,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * the passes repeat the ionic strength until no molality moves by {@link #TOLERANCE}.</p>
  */
 public final class SourWaterLaw {
+    /** The revision of the constants and of the form of the activity coefficients. */
+    public static final String REVISION = "edwards-1978-r1";
     /** The largest relative change of a molality between two passes at which a solve has converged, and the cap on the passes. */
     static final double TOLERANCE = 1e-13;
     static final int PASSES = 200;

@@ -161,7 +161,7 @@ final class V3AbsorberEfficiencies {
     }
 
     private static void requireAmine(V3ColumnInput input) {
-        if (input.chemistry() == null || !input.usesTrayHydraulics()) {
+        if (input.chemistry() == null || input.chemistry().kind() != V3Chemistry.Kind.AMINE_SOLVENT || !input.usesTrayHydraulics()) {
             throw new IllegalArgumentException("V3 tray efficiencies need an amine column with a diameter");
         }
     }

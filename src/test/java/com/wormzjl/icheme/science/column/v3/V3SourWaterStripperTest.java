@@ -1,0 +1,216 @@
+package com.wormzjl.icheme.science.column.v3;
+
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.AMMONIA;
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.CARBON_DIOXIDE;
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.HYDROGEN_SULFIDE;
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.METHANE;
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.WATER;
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.moles;
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference;
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.stripper;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.TreeMap;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A refinery's sour water stripper on its cold start (package C2b of batch 2026-12-25-amine-absorption): 10 kg/s of water with 0.30
+ * mol/kg of ammonia and 0.20 of hydrogen sulfide at 95 °C onto tray 2 of 10 ideal ones, the top at 1.6 bar, a condenser at 85 °C.
+ */
+class V3SourWaterStripperTest {
+    private record Solved(V3ColumnInput input, V3ColumnResult result, V3NeuralSeed profile, String path) {
+        double[] bottoms() { return profile.liquid()[profile.liquid().length - 1]; }
+        double[] overhead() { return profile.vapor()[0]; }
+
+        /** A gas in the bottoms, mg per kg of water. */
+        double milligrams(int gas) {
+            double grams = switch (gas) { case AMMONIA -> 17.0305; case HYDROGEN_SULFIDE -> 34.0809; default -> 44.0095; };
+            return bottoms()[gas] * grams * 1e3 / (bottoms()[WATER] * V3SourWaterTestInputs.WATER_KG_PER_MOL);
+        }
+
+        double share(int component) { return overhead()[component] / total(overhead()); }
+    }
+
+    /**
+     * Hydrogen sulfide goes first and ammonia is the hard one, and falls steeply with the duty: at 2.5, 3.0 and 3.5 MW (116, 139 and
+     * 162 kg of steam per m³ of feed) the bottoms hold 573, 155 and 47 mg/kg of ammonia and 68, 15 and 2.9 of hydrogen sulfide. By
+     * hand the sulfide was under 1: the ammonia that is left holds it, 99 % of it as bisulfide, so it is halved a tray and no more.
+     */
+    @Test
+    void ammoniaFallsSteeplyWithTheDuty() {
+        double[] megawatts = {2.5, 3.0, 3.5}, ammonia = {573, 155, 46.8}, sulfide = {68, 14.7, 2.9};
+        for (int d = 0; d < megawatts.length; d++) {
+            var solved = solve(reference(megawatts[d]));
+            assertCloses(solved);
+            assertEquals("cold/aqueous/fine-fd", solved.path());
+            assertEquals(ammonia[d], solved.milligrams(AMMONIA), 0.03 * ammonia[d]);
+            assertEquals(sulfide[d], solved.milligrams(HYDROGEN_SULFIDE), 0.05 * sulfide[d]);
+            assertEquals(273.15 + 114.4, solved.profile().temperatures()[11], 0.3);
+            assertEquals(0.34, solved.share(WATER), 0.02, "the vapour is saturated at 85 °C");
+            assertTrue(solved.share(AMMONIA) > 0.36 && solved.share(HYDROGEN_SULFIDE) > 0.25);
+        }
+    }
+
+    /**
+     * 0.01 mol/kg of chloride keeps as much ammonia (170 mg/kg) whatever the duty, and the sulfide, which it frees, goes; as much
+     * sodium sets the ammonia free again.
+     */
+    @Test
+    void chlorideFixesAmmoniaAndSodiumFreesIt() {
+        double fixed = 0.01 * 17030.5;
+        var little = solve(reference(3).withChemistry(V3Chemistry.sourWater(0.01, 0)));
+        var much = solve(reference(4.5).withChemistry(V3Chemistry.sourWater(0.01, 0)));
+        assertCloses(little);
+        assertCloses(much);
+        assertEquals(295, little.milligrams(AMMONIA), 10);
+        assertTrue(much.milligrams(AMMONIA) > fixed && much.milligrams(AMMONIA) < 1.2 * fixed, () -> "at 4.5 MW " + much.milligrams(AMMONIA));
+        assertTrue(little.milligrams(HYDROGEN_SULFIDE) < 0.05);
+        var freed = solve(reference(3).withChemistry(V3Chemistry.sourWater(0.01, 0.01)));
+        assertCloses(freed);
+        assertEquals(solve(reference(3)).milligrams(AMMONIA), freed.milligrams(AMMONIA), 10);
+    }
+
+    /** 77 mol/s of steam at the sump, 3 MW of latent heat, and no duty: the bottoms are as clean and carry the steam. */
+    @Test
+    void liveSteamStripsAsTheReboilerDoesAndLeavesWithTheBottoms() {
+        double steam = 77;
+        var solved = solve(reference(0).withFurtherFeeds(List.of(new V3FeedSpec(11, 406.7, new double[] {steam, 0, 0, 0, 0}))));
+        assertCloses(solved);
+        assertEquals(96, solved.milligrams(AMMONIA), 5);
+        var reboiled = solve(reference(3));
+        double lost = solved.overhead()[WATER] - reboiled.overhead()[WATER];
+        assertEquals(steam - lost, solved.bottoms()[WATER] - reboiled.bottoms()[WATER], 1e-6 * steam);
+    }
+
+    /**
+     * A condenser set over the overhead's dew point idles: all the steam leaves with the gas and nothing washes ammonia back, so the
+     * bottoms are cleaner, 65 mg/kg. A cold one returns ammonium bisulfide of tens of moles per kg, and they are worse.
+     */
+    @Test
+    void theCondenserDecidesWhatComesBack() {
+        var idle = solve(condensingAt(reference(3), 115));
+        assertCloses(idle);
+        assertTrue(idle.path().contains("/idle-condenser"), idle.path());
+        assertEquals(65, idle.milligrams(AMMONIA), 3);
+        assertEquals(0.915, idle.share(WATER), 0.01);
+        double before = idle.milligrams(AMMONIA);
+        for (double celsius : new double[] {105, 85, 60, 40}) {
+            var solved = solve(condensingAt(reference(3), celsius));
+            assertCloses(solved);
+            assertTrue(solved.milligrams(AMMONIA) > before, celsius + " °C");
+            before = solved.milligrams(AMMONIA);
+            boolean strong = solved.profile().liquid()[0][AMMONIA] / solved.profile().liquid()[0][WATER] / V3SourWaterTestInputs.WATER_KG_PER_MOL > 10;
+            assertEquals(strong, solved.result().acceptanceAudit().advisoryEvidence().stream().anyMatch(line -> line.contains("sour water's chemistry")), celsius + " °C");
+        }
+    }
+
+    /** Carbon dioxide and a trace of methane go overhead; a tray diameter gives the pressures; a finite ratio draws ammonia water. */
+    @Test
+    void otherGasesTraysAndAFiniteReflux() {
+        var gases = solve(stripper(moles(0.30, 0.20, 0.05, 1e-3), 95, 10, 1.6, 3, V3Chemistry.sourWater(0, 0)));
+        assertCloses(gases);
+        assertTrue(gases.milligrams(CARBON_DIOXIDE) < 0.01);
+        assertEquals(1e-2, gases.overhead()[METHANE], 1e-8);
+        assertEquals(155, gases.milligrams(AMMONIA), 5);
+
+        var sized = solve(reference(3).copy().diameter(1.2).build());
+        assertTrue(sized.path().endsWith("/hyd"), sized.path());
+        assertTrue(sized.result().trayHydraulics().orElseThrow().maximumFloodFraction() < 1);
+        assertEquals(153, sized.milligrams(AMMONIA), 5);
+
+        var drawn = solve(reference(3).copy().specification(new V3ColumnSpecification.OrganicRefluxRatio(3)).build());
+        assertTrue(drawn.result().streams().stream().anyMatch(stream -> stream.streamId().equals("distillate_liquid")));
+        assertTrue(drawn.milligrams(AMMONIA) < 140);
+    }
+
+    /** At 1.2 bar water of 105 °C is a vapour: the condenser returns all of it, and the column solves. */
+    @Test
+    void aFeedThatFlashesSolves() {
+        for (double[] feed : new double[][] {moles(0.05, 1, 0.05, 0), moles(0.3, 0.2, 0, 0)}) {
+            for (double bar : new double[] {1.2, 1.6}) assertCloses(solve(stripper(feed, 105, 10, bar, 3, V3Chemistry.sourWater(0, 0))));
+        }
+    }
+
+    /**
+     * The game's closure over trays, pressure, duty, strengths, carbon dioxide and feed temperature: 1,458 columns. Each is accepted,
+     * or its reboiler cannot boil the feed, or it is of one of two kinds at the edge of a stripper: the reboiler barely boils the
+     * water (3 bar, 2 MW, a feed at 80 °C), or the feed is water a tenth of a kelvin over its boiling point (1.2 bar, 105 °C) on 16
+     * trays. Left out of the lane ({@code tools/merge-lane/left-out.txt}); run by name when the seed or the model changes.
+     */
+    @Test
+    void theGamesColdStartSolvesTheSweep() {
+        var other = new ArrayList<String>();
+        var edges = new ArrayList<String>();
+        var classes = new TreeMap<String, Integer>();
+        var iterations = new ArrayList<Integer>();
+        int cases = 0;
+        for (int trays : new int[] {6, 10, 16}) for (double bar : new double[] {1.2, 1.6, 3}) for (double megawatts : new double[] {2, 3, 4})
+            for (double ammonia : new double[] {0.05, 0.3, 1}) for (double sulfide : new double[] {0.05, 0.2, 1}) for (double carbon : new double[] {0, 0.05})
+                for (double celsius : new double[] {80, 95, 105}) {
+                    cases++;
+                    var outcome = V3ColumnCalculator.calculateWithStrategy(stripper(moles(ammonia, sulfide, carbon, 0), celsius, trays, bar, megawatts,
+                            V3Chemistry.sourWater(0, 0)), V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+                    if (outcome instanceof V3ColumnOutcome.Failure failure) {
+                        classes.merge(failure.code().name(), 1, Integer::sum);
+                        if (failure.code() == V3SolverFailureCode.INFEASIBLE_SPECIFICATION) continue;
+                        boolean edge = bar == 3 && megawatts == 2 && celsius == 80 || bar == 1.2 && celsius == 105 && trays == 16;
+                        (edge ? edges : other).add(trays + " trays, " + bar + " bar, " + megawatts + " MW, " + ammonia + ", " + sulfide + ", " + carbon + " mol/kg, "
+                                + celsius + " °C: " + failure.code() + " " + failure.summary());
+                    } else {
+                        classes.merge(outcome.diagnostics().solvePath(), 1, Integer::sum);
+                        iterations.add(outcome.diagnostics().newtonIterations());
+                    }
+                }
+        iterations.sort(null);
+        System.out.println("C2b sweep: " + iterations.size() + " of " + cases + " accepted, median " + iterations.get(iterations.size() / 2) + " and at most "
+                + iterations.getLast() + " Newton iterations, " + classes);
+        edges.forEach(line -> System.out.println("C2b sweep: " + line));
+        assertTrue(other.isEmpty(), () -> String.join("\n", other));
+        assertTrue(edges.size() <= 15, () -> String.join("\n", edges));
+    }
+
+    private static V3ColumnInput condensingAt(V3ColumnInput input, double celsius) {
+        return input.copy().specification(new V3ColumnSpecification.CondenserOutletTemperature(273.15 + celsius)).build();
+    }
+
+    private static Solved solve(V3ColumnInput input) {
+        var outcome = V3ColumnCalculator.calculateWithAcceptedProfile(input, V3SolveControl.UNBOUNDED, profile -> { });
+        var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString);
+        var solved = new Solved(input, success.result(), success.result().warmSeed().orElseThrow(), success.diagnostics().solvePath());
+        System.out.printf(Locale.ROOT, "C2b: %.1f MW, %s: bottoms %.4g mg/kg NH3, %.3g H2S, %.2f °C; overhead %.3f water, %.3f NH3, %.3f H2S; condenser %.3f MW; %d Newton iterations, %s%n",
+                V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / 1e6, input.chemistry().sourWater(), solved.milligrams(AMMONIA),
+                solved.milligrams(HYDROGEN_SULFIDE), solved.profile().temperatures()[input.stageCount() + 1] - 273.15, solved.share(WATER), solved.share(AMMONIA),
+                solved.share(HYDROGEN_SULFIDE), success.result().dutyLedger().orElseThrow().condenserWatts() / 1e6, success.diagnostics().newtonIterations(), solved.path());
+        return solved;
+    }
+
+    /** Accepted at the strict closure; every component and the energy close over the column. */
+    private static void assertCloses(Solved solved) {
+        var input = solved.input();
+        var result = solved.result();
+        assertTrue(result.acceptanceAudit().accepted());
+        assertEquals(V3ConvergenceEvidence.MAXIMUM_LOG_FLOW_CHANGE, result.closureTolerance());
+        assertEquals(List.of("overhead_vapor", "bottoms_liquid"), result.streams().stream().map(V3ColumnStreamProperties::streamId).toList());
+        double[] feed = input.totalFeedFlowsMolPerSecond(), top = solved.overhead(), bottom = solved.bottoms();
+        for (int c = 0; c < feed.length; c++) assertEquals(feed[c], top[c] + bottom[c], 1e-7 * feed[WATER], "component " + c);
+        var ledger = result.dutyLedger().orElseThrow();
+        var model = V3ColumnProperties.of(input);
+        var workspace = model.newWorkspace();
+        double out = 0;
+        for (var stream : result.streams()) {
+            boolean vapor = stream.streamId().equals("overhead_vapor");
+            out += stream.molarFlowMolPerSecond() * model.molarEnthalpy(stream.temperatureKelvin(), stream.pressurePascal(), vapor ? top : bottom, vapor ? Root.VAPOR : Root.LIQUID, workspace);
+        }
+        double duty = V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class);
+        assertEquals(out, ledger.feedEnthalpyWatts() + duty + ledger.condenserWatts(), 1e-6 * Math.abs(ledger.feedEnthalpyWatts()), "the column's energy");
+    }
+
+    private static double total(double[] flows) { return java.util.Arrays.stream(flows).sum(); }
+}

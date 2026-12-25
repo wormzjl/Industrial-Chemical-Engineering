@@ -79,10 +79,10 @@ final class V3IdleCondenser {
         temperatures[0] = V3ColumnCalculator.specValue(request, V3ColumnSpecification.CondenserOutletTemperature.class);
         V3AqueousInitializer.condense(thermo, temperatures[0], request.topPressurePascal(), overhead, liquid[0], vapor[0], thermo.newWorkspace());
         double returned = V3Reflux.of(request).returnedFraction();
-        int amine = request.componentBasis().componentIds().indexOf(request.chemistry().amineId());
+        int amine = V3AqueousInitializer.amine(request);
         for (int n = 1; n < request.topFeedStageNumber(); n++) {
             for (int c = 0; c < overhead.length; c++) liquid[n][c] = returned * liquid[0][c];
-            liquid[n][amine] = vapor[n][amine];
+            if (amine >= 0) liquid[n][amine] = vapor[n][amine];
         }
         return new V3NeuralSeed(request, idle.propertyRevision(), V3CondenserPhaseBranch.TWO_PHASE, liquid, vapor, temperatures, idle.freeWater(), idle.wetTrays());
     }
