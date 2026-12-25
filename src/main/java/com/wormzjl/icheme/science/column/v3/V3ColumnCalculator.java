@@ -703,12 +703,20 @@ public final class V3ColumnCalculator {
         return relativeDrift(reboilerDuty(target), reboilerDuty(source)) <= limit;
     }
 
+    /** Strong ions under this, mol per mol of amine or per kg of sour water, are as good as none. */
+    private static final double LEAST_SALT = 1.0e-6;
+
     /** One solvent whose strong ions have drifted: a running unit counts them again each cycle. */
     private static boolean sameChemistry(V3Chemistry a, V3Chemistry b, double limit) {
         if (a == null || b == null) return a == b;
-        if (!java.util.Objects.equals(a.amineId(), b.amineId()) || relativeDrift(a.strongAnionPerAmine(), b.strongAnionPerAmine()) > limit) return false;
-        return a.sourWater() == null || relativeDrift(a.sourWater().strongAnion(), b.sourWater().strongAnion()) <= limit
-                && relativeDrift(a.sourWater().strongCation(), b.sourWater().strongCation()) <= limit;
+        if (!java.util.Objects.equals(a.amineId(), b.amineId()) || !sameSalts(a.strongAnionPerAmine(), b.strongAnionPerAmine(), limit)) return false;
+        return a.sourWater() == null || sameSalts(a.sourWater().strongAnion(), b.sourWater().strongAnion(), limit)
+                && sameSalts(a.sourWater().strongCation(), b.sourWater().strongCation(), limit);
+    }
+
+    /** Strong ions are tenths of a mole and less, so their drift is of their own size, down to amounts that move nothing. */
+    private static boolean sameSalts(double a, double b, double limit) {
+        return Math.abs(a - b) <= limit * Math.max(LEAST_SALT, Math.max(a, b));
     }
 
     private static boolean sameFeatureShape(V3ColumnInput a, V3ColumnInput b) {

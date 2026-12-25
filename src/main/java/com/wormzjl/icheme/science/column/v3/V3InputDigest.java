@@ -7,6 +7,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 
 /** SHA-256 digest of the resolved scientific input and explicitly supplied revision identifiers. */
 public record V3InputDigest(String hexadecimalSha256) {
@@ -118,6 +119,7 @@ public record V3InputDigest(String hexadecimalSha256) {
         }
         if (input.foaming() != null) {
             V3Foaming foaming = input.foaming();
+            put(digest, "foaming-law-revision", FoamingLaw.REVISION);
             for (double value : new double[] {foaming.oil(), foaming.salts(), foaming.degradedAmine(), foaming.solids(), foaming.cleanFactor(),
                     foaming.carriedOverMolPerSecond()}) put(digest, "foaming-bits", canonicalBits(value));
             put(digest, "foaming-mist-pad", foaming.mistPad() ? 1 : 0);

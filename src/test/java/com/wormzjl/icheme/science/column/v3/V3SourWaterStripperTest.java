@@ -176,6 +176,19 @@ class V3SourWaterStripperTest {
         assertTrue(edges.size() <= 15, () -> String.join("\n", edges));
     }
 
+    /** The chloride and the sodium of a sour water drift apart from one another: 1 % of either starts warm, a change of its size does not. */
+    @Test
+    void sourWaterWhoseSaltsDriftStartsWarm() {
+        var seed = solve(reference(3).withChemistry(V3Chemistry.sourWater(0.01, 0.02))).result().warmSeed().orElseThrow();
+        double[][] salts = {{0.0101, 0.02}, {0.01, 0.0198}, {0.02, 0.02}, {0.01, 0}, {0, 0.02}};
+        for (int k = 0; k < salts.length; k++) {
+            var outcome = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(
+                    reference(3).withChemistry(V3Chemistry.sourWater(salts[k][0], salts[k][1])), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC, seed,
+                    V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+            assertEquals(k < 2, outcome.diagnostics().solvePath().startsWith("warm/"), salts[k][0] + ", " + salts[k][1] + ": " + outcome.diagnostics().solvePath());
+        }
+    }
+
     private static V3ColumnInput condensingAt(V3ColumnInput input, double celsius) {
         return input.copy().specification(new V3ColumnSpecification.CondenserOutletTemperature(273.15 + celsius)).build();
     }
