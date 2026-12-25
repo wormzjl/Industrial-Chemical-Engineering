@@ -60,6 +60,7 @@ public final class AmineProbe {
             case "scan" -> scan(args[1]);
             case "grid" -> grid(args[1]);
             case "edge" -> edge(args[1]);
+            case "whole" -> { whole(); blends(); }
             case "heat" -> { heat(args[1]); fields(args[1]); }
             default -> throw new IllegalArgumentException("t1 | t2 <candidate> [all] | t3 <candidate> | t4 | scan <candidate> | grid <candidate> | edge <candidate> | heat <candidate>");
         }
@@ -80,6 +81,14 @@ public final class AmineProbe {
     /** ... and the bound compounds' critical pressures times {@code size} (their co-volumes over it). */
     static MaterialCatalog catalog(String candidate, String library, Map<String, String> counts, double size) throws Exception {
         var resources = new LinkedHashMap<>(MaterialCatalog.bundled().resources());
+        if ("bundled".equals(System.getProperty("amines"))) {
+            // The shipped records as they are, under the probe's package name (no overlay, no other pair library).
+            JsonObject shipped = JsonParser.parseString(resources.get(REFINERY)).getAsJsonObject();
+            shipped.addProperty("id", PACKAGE);
+            resources.put("data/icheme/materials/packages/amine_probe.json", shipped.toString());
+            return MaterialCatalog.parse(resources);
+        }
+        withoutAmines(resources);
         var ids = new ArrayList<String>();
         overlay(resources, TOOL.resolve("records/" + System.getProperty("amines", "amines")), ids);
         if (candidate != null) overlay(resources, TOOL.resolve("records/bound-" + candidate), ids);
@@ -119,6 +128,20 @@ public final class AmineProbe {
 
     /** A change to every bound compound's property record before the catalog reads it (null: none). */
     static java.util.function.Consumer<JsonObject> edit;
+
+    static final String REFINERY = "data/icheme/materials/packages/refinery.json";
+
+    /** The bundled records as they were before the amines joined them (K1): the overlays bring the probe's own. */
+    static void withoutAmines(Map<String, String> resources) {
+        resources.keySet().removeIf(path -> path.contains("ethanolamine") || path.endsWith("/amine_water_pr78.json"));
+        for (String[] list : new String[][] {{REFINERY, "components"}, {"data/icheme/materials/methods/crude_pr78.json", "interactions"}}) {
+            JsonObject record = JsonParser.parseString(resources.get(list[0])).getAsJsonObject();
+            var kept = new JsonArray();
+            for (var e : record.getAsJsonArray(list[1])) if (!e.toString().contains("thanolamine") && !e.toString().contains("amine_water")) kept.add(e);
+            record.add(list[1], kept);
+            resources.put(list[0], record.toString());
+        }
+    }
 
     static void overlay(Map<String, String> resources, Path dir, List<String> ids) throws Exception {
         for (String kind : new String[] {"components", "properties"}) {
@@ -597,7 +620,7 @@ public final class AmineProbe {
             }
             // The same place with other compounds as the trace: superheated steam with a little of the amine alone, or of a bundled heavy cut.
             var longer = new ArrayList<>(MaterialCatalog.bundled().requirePackage("icheme:refinery").components());
-            longer.addAll(list(AMINES[a], c));
+            for (String own : list(AMINES[a], c)) if (!longer.contains(own)) longer.add(own);
             var w = new Model(source, longer);
             for (String trace : new String[] {c, AMINES[a], "crude_pc09", "crude_pc12"}) {
                 int states = 0, failed = 0;
@@ -616,7 +639,44 @@ public final class AmineProbe {
     }
 
     /** Planning values of the heat of absorption, kJ/mol: by amine, for carbon dioxide and hydrogen sulfide. */
-    static final double[][] TARGET = {{-85, -50}, {-70, -45}, {-55, -40}};
+    static final double[][] TARGET = {{-85, -48}, {-68, -42}, {-55, -35}};
+
+    /** Two amines in one solution, each bound to both gases: liquids found over strength, loading and temperature at 50 bar. */
+    static void blends() throws Exception {
+        System.setProperty("amines", "bundled");
+        var source = catalog(null);
+        for (int a = 0; a < 3; a++) for (int b = a + 1; b < 3; b++) {
+            var ids = new ArrayList<String>();
+            for (int k : new int[] {a, b}) for (String gas : new String[] {"", "CarbonDioxide", "HydrogenSulfide"}) ids.add(AMINES[k] + gas);
+            var m = new Model(source, ids);
+            int states = 0, split = 0, failed = 0;
+            for (double percent : new double[] {10, 30, 50}) for (double share : new double[] {0.2, 0.5, 0.8}) for (double load : new double[] {0, 0.3, 0.6}) for (double c = 0; c <= 140; c += 20) {
+                double[] n = m.amounts(WATER, (100 - percent) / 1000 / WATER_MASS);
+                for (int k : new int[] {a, b}) {
+                    double moles = percent * (k == a ? share : 1 - share) / 1000 / m.mass[m.index(AMINES[k])];
+                    n[m.index(AMINES[k])] = moles * (1 - load); n[m.index(AMINES[k] + "CarbonDioxide")] = n[m.index(AMINES[k] + "HydrogenSulfide")] = moles * load / 2;
+                }
+                var r = m.tp(c + KELVIN, 50 * BAR, n);
+                states++;
+                if (!r.converged()) failed++;
+                else if (r.phases().size() > 1) split++;
+            }
+            out("%s with %s | %d states, %d with two liquids, %d without an answer", SHORT[a], SHORT[b], states, split, failed);
+        }
+    }
+
+    /** The shipped network list with every compound: fits, pairs by source, identities, refused pairs by exception. */
+    static void whole() {
+        var wet = MaterialCatalog.bundled().withWater("icheme:refinery");
+        var ids = wet.requirePackage("icheme:refinery").components();
+        var all = DerivedPairs.derive(wet, "icheme:refinery", ids);
+        var sources = new TreeMap<String, Integer>();
+        for (var p : all.pairs()) if (p.first().contains("thanolamine") || p.second().contains("thanolamine")) sources.merge(p.source().name(), 1, Integer::sum);
+        out("%d compounds with water, %d pairs, %d fits, pairs of an amine or a bound compound %s", ids.size(), all.pairs().size(), all.fitsRun(), sources);
+        out("identity %d characters (at most %d), fluid %d", MaterialCatalog.bundled().requirePackage("icheme:refinery").scientificRevision().length(), MaterialCatalog.MAX_IDENTITY, MaterialCatalog.bundled().fluidRevision("icheme:refinery").length());
+        for (var n : all.notices()) out("notice | %s", n);
+        for (var p : all.pairs()) if ((p.first() + p.second()).contains("thanolamine") && p.source() == DerivedPairs.Source.MISSING) out("missing | %s / %s | %s", p.first(), p.second(), p.detail());
+    }
 
     /**
      * h_bound - h_amine - h_gas in the main solutions at loading 0.3 of the one gas, 5 bar: partial molar enthalpies in the liquid (central differences

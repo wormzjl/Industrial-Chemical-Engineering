@@ -753,7 +753,7 @@
   {
    "first": "Water",
    "second": "Methyldiethanolamine",
-   "kij": -0.1
+   "kij": -0.2
   },
   {
    "first": "Water",
@@ -1114,6 +1114,141 @@
    "first": "crude_pc12",
    "second": "MethyldiethanolamineHydrogenSulfide",
    "kij": 0.1
+  },
+  {
+   "first": "Monoethanolamine",
+   "second": "Diethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "Monoethanolamine",
+   "second": "DiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "Monoethanolamine",
+   "second": "DiethanolamineHydrogenSulfide",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineCarbonDioxide",
+   "second": "Diethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineCarbonDioxide",
+   "second": "DiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineCarbonDioxide",
+   "second": "DiethanolamineHydrogenSulfide",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineHydrogenSulfide",
+   "second": "Diethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineHydrogenSulfide",
+   "second": "DiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineHydrogenSulfide",
+   "second": "DiethanolamineHydrogenSulfide",
+   "kij": -0.045
+  },
+  {
+   "first": "Monoethanolamine",
+   "second": "Methyldiethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "Monoethanolamine",
+   "second": "MethyldiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "Monoethanolamine",
+   "second": "MethyldiethanolamineHydrogenSulfide",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineCarbonDioxide",
+   "second": "Methyldiethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineCarbonDioxide",
+   "second": "MethyldiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineCarbonDioxide",
+   "second": "MethyldiethanolamineHydrogenSulfide",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineHydrogenSulfide",
+   "second": "Methyldiethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineHydrogenSulfide",
+   "second": "MethyldiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "MonoethanolamineHydrogenSulfide",
+   "second": "MethyldiethanolamineHydrogenSulfide",
+   "kij": -0.045
+  },
+  {
+   "first": "Diethanolamine",
+   "second": "Methyldiethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "Diethanolamine",
+   "second": "MethyldiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "Diethanolamine",
+   "second": "MethyldiethanolamineHydrogenSulfide",
+   "kij": -0.045
+  },
+  {
+   "first": "DiethanolamineCarbonDioxide",
+   "second": "Methyldiethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "DiethanolamineCarbonDioxide",
+   "second": "MethyldiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "DiethanolamineCarbonDioxide",
+   "second": "MethyldiethanolamineHydrogenSulfide",
+   "kij": -0.045
+  },
+  {
+   "first": "DiethanolamineHydrogenSulfide",
+   "second": "Methyldiethanolamine",
+   "kij": -0.045
+  },
+  {
+   "first": "DiethanolamineHydrogenSulfide",
+   "second": "MethyldiethanolamineCarbonDioxide",
+   "kij": -0.045
+  },
+  {
+   "first": "DiethanolamineHydrogenSulfide",
+   "second": "MethyldiethanolamineHydrogenSulfide",
+   "kij": -0.045
   }
  ]
 }

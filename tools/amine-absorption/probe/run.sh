@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Compiles the probe with the mod's science sources (javac, no Gradle) into tmp/amine-probe/classes and runs it.
-# Usage, from the repository root: bash tools/amine-absorption/probe/run.sh t1 | t2 <candidate> [all] | t3 <candidate> | t4 | scan <candidate> | grid <candidate> | edge <candidate> | heat <candidate>
+# Usage, from the repository root: bash tools/amine-absorption/probe/run.sh t1 | t2 <candidate> [all] | t3 <candidate> | t4 | scan <candidate> | grid <candidate> | edge <candidate> | heat <candidate> | whole
 # PROBE_OPTS="-Dpairs=<file of records/pairs>" lays a pair library over the method; -Damines=<folder of records> reads other
-# amine records. t2, scan, grid and edge run their three amines side by side (one verdict line each).
+# amine records, -Damines=bundled the shipped ones. t2, scan, grid and edge run their three amines side by side (one verdict line each).
 set -e
 mkdir -p tmp/amine-probe/classes
 cache="$HOME/.gradle/caches/modules-2/files-2.1"
