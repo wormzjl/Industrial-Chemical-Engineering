@@ -21,18 +21,41 @@ final class V3AqueousRoute {
 
     static V3SolvePass solve(V3ColumnInput input, V3ColumnProblem problem, V3ColumnProperties thermo, V3SolveControl control,
             V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
-        V3SolvePass direct = rung(problem, thermo, seed(problem, thermo), control, "cold/aqueous/fine-fd", policy, condenserAttempts);
-        if (publishesSuccess(direct.attempt(), direct.audit())) return direct;
+        V3SolvePass direct = null;
+        RuntimeException refused = null;
+        try {
+            direct = rung(problem, thermo, seed(problem, thermo), control, "cold/aqueous/fine-fd", policy, condenserAttempts);
+            if (publishesSuccess(direct.attempt(), direct.audit())) return direct;
+        } catch (V3ThermoException | InitializationFailure failure) {
+            refused = failure;
+        }
+        V3SolvePass refined = null;
+        try {
+            refined = refined(input, problem, thermo, control, policy, condenserAttempts);
+        } catch (V3ThermoException | InitializationFailure failure) {
+            // A rung that did not start is a rung that failed: the whole request's own failure stands.
+        }
+        if (refined != null) return refined;
+        if (direct == null) throw refused;
+        return direct;
+    }
+
+    /** The request from a column of fewer trays, or null where a rung fails. */
+    private static V3SolvePass refined(V3ColumnInput input, V3ColumnProblem problem, V3ColumnProperties thermo, V3SolveControl control,
+            V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
         V3SolvePass pass = null;
         for (int count : V3ContinuationLadder.continuationStageCounts(input.stageCount())) {
-            if (pass == null && count == input.stageCount()) return direct;
+            if (pass == null && count == input.stageCount()) return null;
             control.checkpoint();
-            V3ColumnProblem stage = count == input.stageCount() ? problem : V3ColumnProblemResolver.resolve(
-                    V3ContinuationLadder.withStageGeometry(input, count), problem.topology().condenserPhaseBranch());
+            // A rung may have ended on the other condenser branch; the next one starts there.
+            V3CondenserPhaseBranch branch = (pass == null ? problem : pass.prepared().problem()).topology().condenserPhaseBranch();
+            V3ColumnProblem stage = count == input.stageCount() && branch == problem.topology().condenserPhaseBranch() ? problem
+                    : V3ColumnProblemResolver.resolve(count == input.stageCount() ? input
+                            : V3ContinuationLadder.withStageGeometry(input, count), branch);
             V3DryMeshState start = pass == null ? seed(stage, thermo) : V3ContinuationLadder.continuationSeed(
                     stage, pass.prepared().problem().topology(), pass.attempt().state(), thermo, control);
             pass = rung(stage, thermo, start, control, "cold/aqueous/stage-continuation/fine-fd", policy, condenserAttempts);
-            if (!publishesSuccess(pass.attempt(), pass.audit())) return direct;
+            if (!publishesSuccess(pass.attempt(), pass.audit())) return null;
         }
         return withoutFallback(pass, mergedEvents(
                 List.of("aqueous start failed; solved from a column of fewer trays"), pass.solverEvents()));
