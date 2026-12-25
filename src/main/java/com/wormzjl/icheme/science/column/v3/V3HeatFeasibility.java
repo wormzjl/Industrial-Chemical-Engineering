@@ -65,10 +65,11 @@ final class V3HeatFeasibility {
 
     /**
      * The heat that brings the feed of a column with chemistry, all of it still liquid, to its bubble point at the sump. The
-     * bottoms never hold more gas than the feed, so they boil no colder and no smaller heat gives the sump a vapour.
+     * bottoms never hold more acid gas than the feed, so they boil no colder and no smaller heat boils the sump. A dissolved light
+     * gas is left out: it bubbles out of a cold solvent and strips nothing.
      */
     static SumpBoiling sumpBoiling(V3ColumnInput input, V3ColumnProperties thermo) {
-        double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+        double[] feed = V3AqueousInitializer.withoutLightGases(input, input.feedComponentMolarFlowsMolPerSecond());
         double sumpPascal = input.topPressurePascal() + input.stageCount() * input.stagePressureDropPascal();
         double feedPascal = input.topPressurePascal() + (input.feedStageNumber() - 1) * input.stagePressureDropPascal();
         V3ThermoWorkspace workspace = thermo.newWorkspace();

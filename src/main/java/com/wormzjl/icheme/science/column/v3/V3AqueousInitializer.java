@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * The cold seed of a column with chemistry (package C4 of batch 2026-12-25-amine-absorption): a stripper of an aqueous
@@ -17,6 +18,14 @@ import java.util.Arrays;
  * vaporisation is the steam that rises through every tray. The feed tray holds the feed at its bubble point, or, of a feed that
  * flashes there, the liquid at the feed's temperature, and the flashed vapour joins the overhead. Below it the temperature runs straight to the sump and the gas falls tray by tray by its stripping factor; above it the liquid is the
  * reflux, with the amine that rises from below washed back. The condenser is this model's flash of the overhead.</p>
+ *
+ * <p>A component the law does not bind (methane, hydrogen, nitrogen, a hydrocarbon) stands in neither boiling point: a feed
+ * holds 1e-4 to 1e-3 of it dissolved, it leaves on the feed tray and moves no temperature by a kelvin, while the first bubble of
+ * the whole feed would be its own, far below any tray's.</p>
+ *
+ * <p>Range: boiling points of {@value #COLDEST_KELVIN} to {@value #HOTTEST_KELVIN} K, water's at 1.8 MPa; a feed of at least 2.5 % water. Outside it
+ * the seed fails, typed. Side draws, steam feeds and stage heat are not in the seed. The shares and limits below are choices of
+ * a start, not data.</p>
  */
 final class V3AqueousInitializer {
     /** The share of the feed's gas the sump's solvent still holds, for its boiling point alone. */
@@ -39,20 +48,22 @@ final class V3AqueousInitializer {
         double[] feed = input.feedComponentMolarFlowsMolPerSecond();
         int components = feed.length;
 
-        double[] lean = feed.clone();
+        double[] boundFeed = withoutLightGases(input, feed);
+        double[] lean = boundFeed.clone();
         for (int c = 0; c < components; c++) if (c != water && c != amine) lean[c] *= SUMP_GAS_SHARE;
         double sumpKelvin = bubblePoint(thermo, problem.nodePressurePascal(sump), lean, workspace);
-        double feedKelvin = Math.min(sumpKelvin, bubblePoint(thermo, problem.nodePressurePascal(feedNode), feed, workspace));
-        double condenserKelvin = V3ColumnCalculator.specValue(input, V3ColumnSpecification.CondenserOutletTemperature.class);
         // A feed above its bubble point brings its flashed vapour to the overhead and only its liquid to the trays below.
-        double[] liquidFeed = feed.clone();
-        double overheadWater = 0.0;
-        V3FlashResult inlet = thermo.flashTP(input.feedTemperatureKelvin(), problem.nodePressurePascal(feedNode), feed, workspace);
+        double[] liquidFeed = boundFeed.clone();
+        double overheadWater = 0.0, feedKelvin;
+        V3FlashResult inlet = thermo.flashTP(input.feedTemperatureKelvin(), problem.nodePressurePascal(feedNode), boundFeed, workspace);
         if (inlet.vaporFraction() > 0.0 && inlet.vaporFraction() < 1.0) {
-            for (int c = 0; c < components; c++) liquidFeed[c] = feed[c] * liquidShare(inlet, c);
+            for (int c = 0; c < components; c++) liquidFeed[c] = boundFeed[c] * liquidShare(inlet, c);
             overheadWater = feed[water] - liquidFeed[water];
             feedKelvin = Math.min(sumpKelvin, input.feedTemperatureKelvin());
+        } else {
+            feedKelvin = Math.min(sumpKelvin, bubblePoint(thermo, problem.nodePressurePascal(feedNode), boundFeed, workspace));
         }
+        double condenserKelvin = V3ColumnCalculator.specValue(input, V3ColumnSpecification.CondenserOutletTemperature.class);
         double[] temperatures = new double[nodes];
         temperatures[0] = condenserKelvin;
         for (int n = 1; n < nodes; n++) {
@@ -99,6 +110,14 @@ final class V3AqueousInitializer {
             vapor[n] = overhead.clone();
             vapor[n][amine] = overheadTotal * k[amine] * liquid[n][amine] / liquidTotal;
         }
+        // A light gas rises from the feed tray; a tray's liquid holds what its vapour leaves in it, and the trays below a trace.
+        for (int c = 0; c < components; c++) if (boundFeed[c] != feed[c]) {
+            for (int n = 1; n <= feedNode; n++) {
+                vapor[n][c] = feed[c];
+                double k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), liquid[n], workspace)[c];
+                liquid[n][c] = feed[c] / Arrays.stream(vapor[n]).sum() * Arrays.stream(liquid[n]).sum() / k;
+            }
+        }
         double[] top = vapor[1].clone();
         V3FlashResult drum = thermo.flashTP(condenserKelvin, problem.nodePressurePascal(0), top, workspace);
         double topTotal = Arrays.stream(top).sum(), share = drum.vaporFraction();
@@ -116,6 +135,14 @@ final class V3AqueousInitializer {
             seedVapor[n][c] = problem.hasVaporUnknown(n, c) ? Math.max(least, vapor[n][component]) : 0.0;
         }
         return new V3DryMeshState(topology, active.componentCount(), seedLiquid, seedVapor, temperatures);
+    }
+
+    /** {@code feed} with only the components the law reads: water, the amine and the two acid gases. */
+    static double[] withoutLightGases(V3ColumnInput input, double[] feed) {
+        List<String> read = List.of("Water", input.chemistry().amineId(), "CarbonDioxide", "HydrogenSulfide");
+        double[] bound = feed.clone();
+        for (int c = 0; c < bound.length; c++) if (!read.contains(input.componentBasis().componentIds().get(c))) bound[c] = 0.0;
+        return bound;
     }
 
     /** The share of a component that a two-phase flash leaves in its liquid. */
@@ -163,7 +190,12 @@ final class V3AqueousInitializer {
         return k;
     }
 
-    /** The temperature at which {@code liquid} gives its first bubble, by bisection; where its chemistry does not settle it is too hot. */
+    /**
+     * The temperature at which {@code liquid} gives its first bubble, by bisection; where its chemistry does not settle it is
+     * too hot.
+     *
+     * @throws V3ThermoException when it boils outside the bracket
+     */
     static double bubblePoint(V3ColumnProperties thermo, double pascal, double[] liquid, V3ThermoWorkspace workspace) {
         double total = Arrays.stream(liquid).sum(), low = COLDEST_KELVIN, high = HOTTEST_KELVIN;
         while (high - low > 1.0e-3) {
@@ -179,6 +211,10 @@ final class V3AqueousInitializer {
             for (int c = 0; c < k.length; c++) sum += k[c] * liquid[c] / total;
             if (!Double.isFinite(sum)) throw new V3ThermoException(V3ThermoException.Code.DOMAIN, null, "V3 seed bubble point is not finite");
             if (sum > 1.0) high = middle; else low = middle;
+        }
+        if (low == COLDEST_KELVIN || high == HOTTEST_KELVIN) {
+            throw new V3ThermoException(V3ThermoException.Code.DOMAIN, null, "V3 seed bubble point is outside "
+                    + (int) COLDEST_KELVIN + " to " + (int) HOTTEST_KELVIN + " K");
         }
         return 0.5 * (low + high);
     }
