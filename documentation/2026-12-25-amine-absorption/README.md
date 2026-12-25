@@ -38,6 +38,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the column solver read for the regenerator and the stripper (what goes through the thermo interface, the
   condenser's reflux fraction, feeds, the sump, the seeds, the plant side). Plan revision 1. Threads: `amine-kernel`
   (M1), `column-service` (C1, C3).
+- 2026-12-25: J1, first half: the equilibrium law as the pure class `science/solute/AmineLaw` with `AmineLawTest`, no caller
+  yet. A Newton root on the logarithm of the charge ratio takes at most 54 charge evaluations at the 72 reference states.
 
 ## Open items
 
