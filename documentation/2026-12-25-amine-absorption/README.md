@@ -38,6 +38,13 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the column solver read for the regenerator and the stripper (what goes through the thermo interface, the
   condenser's reflux fraction, feeds, the sump, the seeds, the plant side). Plan revision 1. Threads: `amine-kernel`
   (M1), `column-service` (C1, C3).
+- 2026-12-25: C1 (`9bd7867b5`, `7526a202a`): the column's route, audit and hydraulics read an interface,
+  `V3ColumnProperties`, from one factory; PR78 implements it. A forwarding model gives the crudes' and the water and
+  ethanol column's results bit for bit; one without derivatives gives them within the closure.
+- 2026-12-25: C3 (`8ecefa6db`): `V3ColumnSpecification.TotalReflux`, the split stated once in `V3Reflux`. Water and
+  ethanol with nitrogen, condenser at 320 K, solves cold at 0.885, 1.77 and 3.54 MW with no distillate stream. A ratio
+  of 200 still loses 0.18 mol/s of distillate of 102 fed, so it stands 0.14 mol/s off total reflux; the distance falls
+  as 1/(1 + R), to 1.4e-7 mol/s at 1e10. Network and door refuse the specification until C6.
 
 ## Open items
 
