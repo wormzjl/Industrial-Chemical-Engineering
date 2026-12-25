@@ -183,6 +183,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   bottom and its reboiler's kettles on the corrosion year's clock, kg for kg into the tag `degraded_amine`: a sump at 125 °C and a
   loading of 0.17 loses at a rate of 79 % of its amine a corrosion year. Everything dissolved in the solvent's water now leaves with the
   lean solvent; the gas had taken 0.24 % of it.
+- 2026-12-25: the swap, the trip rule, the corrected bound hydrogen sulfide records and L1 on one tree (`7def93c46`): the picks against
+  `0d58310cd` less the two language tests pass, 1,432 filters over four tasks; no numeric reference moved.
 
 ## Open items
 
