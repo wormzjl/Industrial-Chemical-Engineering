@@ -61,14 +61,15 @@ enum Service {
     }
 
     /**
-     * The paint of a {@code kind} by what it does: what moves a fluid sky blue, what fires oxide red, what exchanges heat reseda
-     * green, what reacts or purifies pure orange, what stores pure white, what makes or carries power gentian blue, and what
-     * separates, the columns and the drums, light silver.
+     * The paint of a {@code kind} by what it does: what moves a fluid sky blue, what fires grey aluminium, as heat-resistant
+     * paint is (owner, 2026-12-25, on oxide red: "looks a bit off"), what exchanges heat reseda green, what reacts or purifies
+     * pure orange, what stores pure white, what makes or carries power gentian blue, and what separates, the columns and the
+     * drums, light silver.
      */
     static Paint equipment(EquipmentShape.Kind kind) {
         return new Paint(switch (kind) {
             case PUMP, PLUNGER_PUMP, COMPRESSOR, CENTRIFUGAL_COMPRESSOR, LIQUID_RING_PUMP, DRY_SCREW_PUMP, EJECTOR, MOTOR, GEARBOX -> ral("5015");
-            case VERTICAL_HEATER, CABIN_HEATER, SHELL_BOILER, FLUIDIZED_BED_BOILER, GRATE_BOILER, FLARE_STACK, STEEL_STACK, BRICK_CHIMNEY -> ral("3009");
+            case VERTICAL_HEATER, CABIN_HEATER, SHELL_BOILER, FLUIDIZED_BED_BOILER, GRATE_BOILER, FLARE_STACK, STEEL_STACK, BRICK_CHIMNEY -> ral("9007");
             case EXCHANGER, KETTLE, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> ral("6011");
             case STIRRED_REACTOR, TRICKLE_BED_REACTOR, EBULLATED_BED_REACTOR, ADSORBER, FCC_CONVERTER, DELAYED_COKER, FLUIDIZED_BED_GASIFIER,
                     FIXED_BED_GASIFIER -> ral("2004");

@@ -27,7 +27,7 @@ Both worlds use one colour code (`Service`). A line is painted by what it carrie
 | Line | RAL | | Equipment | RAL |
 |---|---|---|---|---|
 | Crude oil, a unit's feed oil | 3009 oxide red | | Pumps, compressors, ejector, motors | 5015 sky blue |
-| Residue, fuel oil | 7016 anthracite grey | | Fired heaters, boilers | 3009 oxide red |
+| Residue, fuel oil | 7016 anthracite grey | | Fired heaters, boilers | 9007 grey aluminium |
 | Distilled or treated oil, its vapour, a column's circuits | 1015 light ivory | | Exchangers, air coolers, cooling tower | 6011 reseda green |
 | Reactor effluent to its separator | 2004 pure orange | | Reactors, gas purifiers | 2004 pure orange |
 | Hydrogen, the gas loop | 3000 flame red | | Columns, drums, desalter | light silver #C9CBCA |
