@@ -57,6 +57,16 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: plan revision 3. The kernel measurement read and merged: form H with an enthalpy offset field (K1), the
   dry end of the flash to be fixed in the engine (H1). The owner: liquid hydrocarbon at the inlet makes foaming part
   of the batch (D10, package F1).
+- 2026-12-25: C2 (`7ef675f5d`): `V3Chemistry` on the request and `V3AmineProperties`: apparent components on the axis, the
+  law's gas fugacities, the package's enthalpy on the true composition; the liquid's density a method of the property
+  model. Numbers by a probe, no test run yet: the gas fugacities within 2.4e-13 of the law; the heat of absorption at
+  80 °C and loading 0.3 is 90.6 (MEA), 39.3 (DEA) and 44.3 (MDEA, 45 wt%) kJ/mol of CO2.
+- 2026-12-25: C4: the regenerator's own seed (`V3AqueousInitializer`) and route (`V3AqueousRoute`), total reflux, no
+  crude rung. MEA 30 wt% at loading 0.45 on 16 trays: lean loadings 0.239, 0.173 and 0.105 at 6, 7.5 and 9 MW (plan:
+  0.25, 0.20 and 0.15, up to 0.03 leaner). The sweep of 144 columns solves from the seed alone with MEA, DEA and MDEA,
+  by a probe; the tests wait for the Gradle lane. Outside the sweep: a duty below the heat that brings the feed to its
+  boiling point has no two-phase solution and fails as `NONCONVERGENCE`; a feed above its bubble point fails in 12 of
+  72 random columns.
 
 ## Open items
 

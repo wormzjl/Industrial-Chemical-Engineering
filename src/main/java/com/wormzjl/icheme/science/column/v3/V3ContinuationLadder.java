@@ -206,7 +206,7 @@ final class V3ContinuationLadder {
 
     /** Whether a failed cold start of this request may rise from a lower pressure ({@link #solvePressureRise}). */
     static boolean risesInPressure(V3ColumnInput input) {
-        return input.topPressurePascal() > PRESSURE_RISE_TRIGGER_PASCAL;
+        return input.chemistry() == null && input.topPressurePascal() > PRESSURE_RISE_TRIGGER_PASCAL;
     }
 
     /**

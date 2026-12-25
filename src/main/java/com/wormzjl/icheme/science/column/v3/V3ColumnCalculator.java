@@ -369,6 +369,8 @@ public final class V3ColumnCalculator {
     /** A seed flash only orders the branch attempts; the solved liquid outlet is independently audited. */
     private static V3CondenserPhaseBranch preferredCondenserBranch(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy) {
         control.checkpoint();
+        // The overhead of a stripped solution holds its acid gas; the seed below is the classical one.
+        if (input.chemistry() != null) return V3CondenserPhaseBranch.TWO_PHASE;
         try {
             V3ColumnProperties thermo = policy.properties(input);
             V3ColumnInput noDrawInput = withoutPumparounds(withoutSteamWithSurrogateDuty(withoutSideDraws(input)));
@@ -412,6 +414,9 @@ public final class V3ColumnCalculator {
             V3SolvePass pass;
             V3SolvePass requestedColdFailure = null;
             pass = warmStartPass(input, problem, thermo, control, policy, strategy, warmStart);
+            if (pass == null && input.chemistry() != null) {
+                pass = V3AqueousRoute.solve(input, problem, thermo, control, policy, condenserAttempts);
+            }
             // Preserve the authored phase layout before trying an auxiliary column. A pot has no
             // smaller tray grid; a zero-reflux tower can lose its dry upper section in that auxiliary.
             if (pass == null && (problem.topology().dryTopTrayCount() > 0 || input.stageCount() < 2)) {
