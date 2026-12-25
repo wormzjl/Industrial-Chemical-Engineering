@@ -34,6 +34,9 @@ passes P1 to P4 and P6 for all three amines and P5 for MEA and DEA. It misses P5
 - **Viscosity** is 36 to 88 % low; no law for aqueous amines exists in the mod.
 - **Chosen, not measured:** every k_ij (from scans of miscibility and boiling), the bound compounds' Tc and ω, the H2S compounds'
   volume (+20 mL/mol), the homomorphs (N-butane for MEA, N-hexane for DEA and MDEA).
+- **Heat of absorption in the enthalpy** (section 6): the datum is fixed at 0 for the ideal gas at 298.15 K and no record field shifts it. The acentric factor
+  can: form I meets the planning values within 5.5 kJ/mol from 40 to 120 °C, but MEA + H2S then fails P2 (2.1e-8) and 8 grid states have no answer.
+  An offset field in the record would do it cleanly; that is new code.
 - **Cost:** the three extra compounds cost nothing on a feed without them (the same counters). A gas, oil and loaded-amine
   flash takes 170, 106, 112 kernel evaluations at 40 °C and 50 bar against 73 for water, and 263, 209, 201 against 58 at 122 °C and 2 bar.
 
@@ -41,7 +44,7 @@ passes P1 to P4 and P6 for all three amines and P5 for MEA and DEA. It misses P5
 
 1. Settle the dry end before building: either bound gas is released before the last water leaves (a rule of the exchange
    site), or the engine learns to start a liquid of the bound compound. As it stands, a line of steam with entrained amine holds.
-2. The records imply a heat of uptake; an exchange site must book the real heat less this one. kJ/mol of gas, 40 / 120 °C:
+2. The records imply a heat of uptake; an exchange site must book the real heat less this one, or the records must carry it (section 6). Integral from loading 0 to 0.3, kJ/mol of gas, 40 / 120 °C:
 
 | | Records of H, CO2 or H2S | Law of 1993, CO2 at loading 0.3 | Law of 1993, H2S at loading 0.3 |
 |---|---|---|---|
@@ -376,7 +379,66 @@ Kernel evaluations / derivative evaluations / flash iterations / Newton steps / 
 | 122 °C 2 bar, list + 3, feed with free amine | 222 / 8 / 24 / 0 / 77 | 176 / 8 / 24 / 0 / 93 | 210 / 7 / 26 / 0 / 92 |
 | 122 °C 2 bar, list + 3, feed with amine and both bound | 263 / 8 / 29 / 0 / 127 | 209 / 8 / 25 / 0 / 99 | 201 / 9 / 22 / 0 / 86 |
 
-## 6. Commands
+## 6. The enthalpy of a bound compound
+
+Asked later by the main thread: can the network's own enthalpy carry the heat of absorption, h_bound - h_amine - h_gas = ΔH, with no separate booking? Measured by `heat H` and `heat I`; code sites are
+read, not run.
+
+### What sets the datum
+
+- Every compound's enthalpy is 0 as an ideal gas at 298.15 K. `CoefficientIdealGas.enthalpy` integrates the record's `ideal_gas_cp` from there, the parser accepts no other `reference_kelvin`
+  (`MaterialCatalog.java:886`), and `V3PropertyComponent.idealGasEnthalpy` does the same in the column. **The property record has no enthalpy offset.** The liquid's enthalpy is that integral plus the cubic's
+  departure, so the difference asked for is, at 25 °C, all departure.
+- `TranslatedPengRobinson` already subtracts an offset per compound (`datumOffsets`), but `HydrocarbonModel` fills it only for a package with reference spines, with the spine's own formation enthalpy: zero again.
+- `thermochemistry.formation_enthalpy_j_per_mol` is read by no stream enthalpy. Its readers are reactions: combustion (`Mechanism`, `Reactor.java:93`), light cracking (`LightCrackingPlan.java:56`), the
+  catalyst's sulfiding (`ReactorOperation.formation`) and oxygen's burn on the bed (`Oxidation.of`). Set to -500 kJ/mol on the bound compounds, it moved nothing (table below).
+
+### How conversions book their heat today
+
+Because every datum is 0 at 298.15 K, making one compound from another carries no heat by itself, and each site adds a stated heat to the stream. `WorldTopologyLedger.converted(made, joule, consumed)` (line 649)
+only keeps the world's totals: moles made go to the constructed side, moles used to the destroyed side, `joule` to the constructed energy; it changes no stream. The trickle bed computes the heat from its
+records (J per mole of hydrogen, `BedCycle.java:626`), sets the effluent's enthalpy to the inlets' plus that heat (line 402), and `ReactorOperation.java:804` books the same joule; on the flowsheet
+`TrickleBedUnit.java:289` takes the difference of those enthalpies and shows it as `reaction_heat`. The column (`ColumnOperation.java:1810` and `:1834`) moves its products' moles at their partial molar enthalpies,
+takes the cracking's heat off the bottoms, and books both; its acid gas and ion conversion has no reaction heat. A vessel does it in `SoluteExchange.crack` (line 224): enthalpy after less before, less the heat, as one
+`SOLUTE` transfer. If a bound compound's enthalpy holds the heat, a site converts at constant total enthalpy, books `joule` 0, and the temperature follows; adding a heat as well would count it twice.
+
+### What H gives, and which field moves it
+
+Partial molar enthalpies in the main solutions at loading 0.3 of the one gas, 5 bar, less the ideal gas's, kJ/mol. Converting 0.01 mol instead gives the same within 0.1.
+
+| Compound | Planning value | H: 40 / 80 / 120 °C | Shift H needs | I: 40 / 80 / 120 °C | I: Tc over the amine's, ω |
+|---|---|---|---|---|---|
+| MEA + CO2 | -85 | -87.3 / -90.7 / -94.7 | +2 to +10 | -81.6 / -85.2 / -89.4 | 2.3, 0.374 |
+| MEA + H2S | -50 | -87.2 / -90.5 / -94.3 | +37 to +44 | -44.7 / -49.5 / -54.7 | 2.3, 0.21 |
+| DEA + CO2 | -70 | -34.8 / -39.5 / -44.7 | -35 to -25 | -66.2 / -69.7 / -73.8 | 1.9, 0.68 |
+| DEA + H2S | -45 | -34.8 / -39.5 / -44.7 | -10 to 0 | -40.1 / -44.7 / -49.6 | 1.9, 0.572 |
+| MDEA + CO2 | -55 | -41.7 / -45.8 / -50.3 | -13 to -5 | -51.1 / -54.9 / -59.0 | 1.8, 0.745 |
+| MDEA + H2S | -40 | -41.7 / -45.8 / -50.3 | +2 to +10 | -36.2 / -40.5 / -45.2 | 1.8, 0.674 |
+
+**Yes, a field moves it: the acentric factor**, about -20 to -25 kJ/mol per +0.1. It is not a free offset, for it moves the volatility and the cohesion too. In each cell: the difference at 40 / 80 / 120 °C for the CO2
+compound; its mole fraction in the vapour at the solution's bubble point at 130 °C.
+
+| Change on every bound compound of H | MEA | DEA | MDEA |
+|---|---|---|---|
+| as recorded | -87.3 / -90.7 / -94.7; 4.4e-13 | -34.9 / -39.6 / -44.7; 7.6e-13 | -41.7 / -45.8 / -50.3; 6.0e-13 |
+| thermochemistry.formation_enthalpy_j_per_mol of -500 000 | -87.3 / -90.7 / -94.7; 4.4e-13 | -34.9 / -39.6 / -44.7; 7.6e-13 | -41.7 / -45.8 / -50.3; 6.0e-13 |
+| fit range 393.15 to 394.15 K, polynomial holding -20 kJ/mol | -107.0 / -110.0 / -113.8; 4.4e-13 | -54.4 / -58.2 / -63.1; 7.6e-13 | -61.1 / -64.1 / -68.2; 6.0e-13 |
+| acentric factor + 0.1 | -109.6 / -112.2 / -115.4; 2.2e-14 | -59.0 / -62.8 / -67.1; 3.7e-14 | -62.6 / -65.9 / -69.6; 4.6e-14 |
+| acentric factor - 0.1 | -65.1 / -69.3 / -74.1; 8.4e-12 | -10.0 / -15.7 / -21.7; 1.7e-11 | -20.7 / -25.6 / -30.9; 7.8e-12 |
+| critical temperature x 1.05 | -96.1 / -99.6 / -103.7; 5.1e-14 | -43.9 / -48.8 / -54.2; 7.3e-14 | -51.9 / -56.1 / -60.7; 5.2e-14 |
+| critical temperature x 0.95 | -78.4 / -81.7 / -85.6; 3.8e-12 | -25.8 / -30.4 / -35.3; 7.8e-12 | -31.5 / -35.5 / -39.9; 6.7e-12 |
+| water-bound k_ij - 0.02 (library) | -92.2 / -95.5 / -99.5; 2.0e-13 | -41.4 / -46.0 / -51.0; 2.9e-13 | -46.5 / -50.5 / -54.9; 3.1e-13 |
+
+- **Form I** is H with ω set per compound to meet the planning value at 80 °C. It stays within 5.5 kJ/mol of it from 40 to 120 °C (it grows by 7 to 10 kJ/mol over that range).
+- I against the pass lines: P1, P3 and P6 pass; P5 as H. **P2 fails for MEA + H2S only, 2.1e-8** (limit 1e-9): a heat 36 kJ/mol weaker makes the compound that much more volatile. P4 fails in 3 of 576 states, and
+  the grid of 18 468 states leaves 8 without an answer against H's 1. The MDEA scan splits in 9 of 832 states, all at 0 °C.
+- Raising MEA + H2S's Tc to 2.8x with ω 0.05 does not rescue P2 (5.4e-9) and adds a split and an oil leak (tried once, record not kept).
+- **The fit with a false range** reaches any constant offset in the network: a fluid range of 393.15 to 394.15 K holds the heat capacity outside it and leaves the polynomial's integral from 298.15 K free. It cannot be used: the
+  column limits the fit by the package's range, not the compound's (`V3PengRobinsonSession.caloricTemperature`), so it would read the polynomial itself, and every state would carry a data-range notice.
+- **A constant offset would need code**, outside the kernel: one optional record field, read where `CoefficientIdealGas` and `V3PropertyComponent` integrate the fit. It would leave phases, volatility and
+  Cp of H as they are. That is a recommendation, not built or tested.
+
+## 7. Commands
 
 From the repository root, in order. The probe compiles into `tmp/amine-probe/classes`.
 
@@ -400,4 +462,5 @@ The first two make `records/amines/` (copied from the import's output, tracked).
 | The k_ij moves | `LIB_water_bound=-0.085 node tools/amine-absorption/bound-records.mjs H` (or `LIB_water_amine`), then `t2 H` and `grid H`; run `bound-records.mjs` once more afterwards |
 | G and the other steps | `node tools/amine-absorption/bound-records.mjs G`, then `grid G` with `-Dpairs=G.json` |
 | Counters | `t3 H` (with the options) |
+| Section 6 | `heat H`; `heat I`, `t2 I all`, `grid I` with `-Dpairs=I.json` |
 | Heat of the 1993 law | `node tools/amine-absorption/dm-law.mjs heat MEA 0.30` (`DEA 0.30`, `MDEA 0.50`) |
