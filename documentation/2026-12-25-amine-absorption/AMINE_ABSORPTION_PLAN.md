@@ -95,7 +95,12 @@ line, so no gas is lost to this rule ahead of the letdown.
 `ionisation` record and a bisulfide tag (the solute plan left both to this design), so a wet separator holds ammonia
 and hydrogen sulfide as ammonium bisulfide by the existing exchange. Constants: Edwards 1978, Tables 1 and 3. The
 stripper takes the tags as apparent moles and splits its products by the law. At 2 wt% of ammonium bisulfide 2 % of
-the water's mass rides as tags; an amine's 25 % does not (D2). **Open (M4):** the law on Edwards' Tables 7 and 8.
+the water's mass rides as tags; an amine's 25 % does not (D2). Checked (M4, `tools/amine-absorption/sour-water-law.mjs`):
+on Edwards' Table 8 (ammonia 5 to 9 molal with H2S at 80 °C) the law with the game's Bromley form gives the measured
+partial pressure of H2S times 0.54 to 0.90 and of ammonia times 0.73 to 0.92; Edwards' own model gives the total
+pressure times 0.78 to 0.96. At a refinery's strength (0.05 to 1 molal) the Bromley and the Debye-Hückel forms differ
+by 1 to 7 %. With carbon dioxide (Table 7, 100 °C) the law is 2.0 to 2.2 times high on its pressure: carbon dioxide in
+sour water is not claimed.
 
 **D9. Amine loss and corrosion** (**open**, M6, sources being read): vapour loss needs no law, the free amine is a
 component of the overhead and of the treated gas; thermal degradation in the reboiler and heat stable salts from
@@ -108,8 +113,8 @@ temperature, the velocity and the salts. A reclaimer is not built: a bleed and f
 |---|---|---|
 | M1 | Bound-gas compounds in the kernel: phases, volatility, density, heat capacity, enthalpy datum, cost | Running (thread `amine-kernel`) |
 | M2 | The law against measured loadings of the six amine and gas pairs | Data being collected from open sources |
-| M3 | Tray transfer units and the absorber's efficiencies in numbers | Not started |
-| M4 | The sour water law on Edwards' tables | Not started |
+| M3 | Tray transfer units and the absorber's efficiencies in numbers | Sources being read |
+| M4 | The sour water law on Edwards' tables | Done: D8 |
 | M5 | A regenerator solved by the column in test scope: 10 to 25 trays, 1.8 to 2.2 bar, duty ±50 %, lean loading against duty | Part of C4; nothing of C6 starts before it |
 | M6 | Loss and corrosion laws from read sources | Sources being read |
 
