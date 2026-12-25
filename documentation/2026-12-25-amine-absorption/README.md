@@ -272,6 +272,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   1.84 kPa: dry 1.62, liquid 0.22 kPa); the vapor load is too high for a 5.0 m column; widen the column, or cut feed, steam,
   reboiler duty or reflux". No stored file holds such a line. The column chapters of the code guide are at `6f9ecda0e`.
   Run: 1,726 tests in 277 classes, 0 failed (picks since `ab513ce29`). Game tests due, not run.
+- 2026-12-26: the final lane on `024b84476`: 5,805 tests without a failure, the regression exact, the campaign's 68 watch
+  seeds with no new hold, 203 of 204 game tests. The red one (`PipeLayingGameTests`, a column nozzle's largest pipe) comes
+  from main's 0.44.13 and is fixed on main in 0.44.14 (`2e8b4e4bc`). Main moved to 0.44.14 during the lane: `amine-kernel`
+  merges it into the batch (14 conflicts) and runs the picks and that game test's batch on the merged tree.
 
 ## Open items
 

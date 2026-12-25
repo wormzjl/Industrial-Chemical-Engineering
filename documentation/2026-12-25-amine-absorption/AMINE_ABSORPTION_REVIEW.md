@@ -64,7 +64,22 @@ Four code reviews by reading, each filed here with a State column; every finding
 - Seen in the code guide's check, not changed: the sizing has no check of its own against total reflux; it relies on
   the column door always writing a reflux ratio.
 - Probes and rigs in `src/main`: none.
-- The final lane: see the README's last history line.
+- The final lane, once, on `024b84476` (the batch with main at 0.44.13; `bash tools/merge-lane/lane.sh head`, output in
+  the law thread's `tmp/merge-lane/head/`):
+
+  | Step | Result |
+  |---|---|
+  | Selection | `test` 703 of 916 classes, `holdGates` 18 of 18, `columnGates` 93 of 99, `equipmentGates` 44 of 50; no `FULL` line |
+  | Tests | 5,805 tests, 0 failures, 0 errors, 0 skipped, the language tests among them |
+  | Regression | chain-100 exact; 33 of 33 junction lines identical |
+  | Game tests | 203 of 204 pass. Red: `PipeLayingGameTests.aColumnNozzleTakesNoLargerPipeThanItsPlaceClears` ("The 0.5 m column's reflux takes 0.0909 m, not 0.25 m") |
+  | Campaign | 68 watch seeds, 5 held, 0 refused; against the stored lane `50b4246e0` no new hold (cold 514; coking 6, 279, 621, 678, as before), every seed's result line identical |
+
+  The red game test is not this batch's: main's 0.44.13 model fixes (`b425dd3be`) made thin necks collide at 0.088 m, and
+  the fix (`2e8b4e4bc`) is on main since 0.44.14. The other batch's lane failed on the same test with the same message.
+- Main moved to 0.44.14 (`a5f2579e9`) during the lane. The lane does not cover the join: that is covered by the tests
+  `select --since 024b84476` picks on the merged tree and by the red game test's batch run by name there (the README's
+  last history lines). No second lane ran.
 
 ## 5. Not verified
 
