@@ -288,11 +288,11 @@ public final class PassiveIntervalSolver {
         }
     }
     /**
-     * The size after a solve of {@code step} seconds failed, the {@code inARow}th refusal since the last accepted step: half, and from the second
-     * on a quarter. A size refused twice is seldom one half too long (U-400 after an outage: 4 s refused, 0.25 and 0.125 s taken), and a refused
-     * size costs ten accepted ones; a step taken too short doubles again.
+     * The size after a solve of {@code step} seconds failed, the {@code inARow}th refusal in a row: half, and at the interval's start
+     * ({@code opening}) from the second on a quarter. The first size is a guess there, and one refused twice is seldom one half too long (U-400
+     * after an outage: 4 s refused, 0.25 and 0.125 s taken); a refused size costs ten accepted ones. Later the last accepted step is near.
      */
-    static double afterRefusal(double step,int inARow){return inARow<2?step*.5:step*.25;}
+    static double afterRefusal(double step,boolean opening,int inARow){return opening&&inARow>1?step*.25:step*.5;}
     private static final String TRANSITION_REJECTION="Solid transport transition inside the step";
     private static final String REOPEN_REJECTION="Backward-Euler boundary reopened";
 
@@ -408,7 +408,7 @@ public final class PassiveIntervalSolver {
                     if(coldSeedFor!=accepted){coldSeed=coldRateSeed(accepted,checkpoint);coldSeedFor=accepted;}
                     start=coldSeed;
                 }
-                implicit.refusals(consecutiveRejects);
+                implicit.refusals(last==null,consecutiveRejects);
                 var result=implicit.solve(start,step,checkpoint,carriedFlows(accepted)!=null?carriedModes:null);
                 if(elapsed!=reopenElapsed||step!=reopenStep){reopened.clear();reopenElapsed=elapsed;reopenStep=step;}
                 var candidates=new LinkedHashSet<>(implicit.reopenable(start,result));candidates.removeAll(reopened);
@@ -475,7 +475,7 @@ public final class PassiveIntervalSolver {
                 if(hold!=null){rejectionReasons.merge(hold.reasonKey(),1,Integer::sum);lastHold=hold;holdRejections++;}
                 else count(rejectionReasons,String.valueOf(rejected.getMessage()).replaceAll("[-+]?[0-9]+(?:\\.[0-9]+)?(?:[Ee][-+]?[0-9]+)?","#"));
                 lastWasHold=hold!=null;
-                rejectedCount++;consecutiveRejects++;h=rejected instanceof StateChangeRejection?step*.5:afterRefusal(step,consecutiveRejects);
+                rejectedCount++;consecutiveRejects++;h=rejected instanceof StateChangeRejection?step*.5:afterRefusal(step,last==null,consecutiveRejects);
                 if(consecutiveRejects==1)beforeRejects=step;
                 if(consecutiveRejects>=20||elapsed+h==elapsed) {
                     // Refinement exhausted: no step can be solved from this start. Once per start time the junction buffers

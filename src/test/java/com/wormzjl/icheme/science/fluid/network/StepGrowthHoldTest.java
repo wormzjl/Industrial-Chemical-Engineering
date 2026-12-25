@@ -17,7 +17,7 @@ class StepGrowthHoldTest {
         var hold=new PassiveIntervalSolver.GrowthHold();var out=new ArrayList<String>();double elapsed=0,h=start;int inARow=0;
         for(int attempt=0;attempt<400&&elapsed<duration;attempt++) {
             double step=Math.min(h,duration-elapsed);
-            if(fails.test(step,elapsed)){out.add(step+" refused");hold.refused(step);h=PassiveIntervalSolver.afterRefusal(step,++inARow);continue;}
+            if(fails.test(step,elapsed)){out.add(step+" refused");hold.refused(step);h=PassiveIntervalSolver.afterRefusal(step,elapsed==0,++inARow);continue;}
             out.add(step+" ok");elapsed+=step;inARow=0;
             h=Math.min(Math.min(maximum,Math.max(h,step)*2),hold.cap(step));
         }
@@ -49,10 +49,17 @@ class StepGrowthHoldTest {
                 "0.03125 ok","0.0625 ok","0.125 ok","0.25 ok","0.5 ok","1.0 ok","2.0 ok","4.0 ok","8.0 ok","4.03125 ok"),attempts);
     }
 
-    /** The first sizes in a row are given up early; one that comes after them has every pass a converged step was seen to need, 5 failed ones. */
+    /** Within an interval, three sizes in a row that fail are halves: the last accepted step was near. */
+    @Test void withinAnIntervalTheStepIsHalved() {
+        var attempts=attempts(8,1,20,(step,t)->t>=1&&t<1.5&&step>=.5);
+        assertEquals(List.of("1.0 ok","2.0 refused","1.0 refused","0.5 refused","0.25 ok"),attempts.subList(0,5));
+    }
+
+    /** The first sizes of an interval are given up early; one that comes after them has every pass a converged step was seen to need, 5 failed ones. */
     @Test void aShortStepIsNotGivenUpEarly() {
-        assertEquals(3,PassiveStepSolver.failuresAllowed(0));
-        for(int inARow=3;inARow<20;inARow++)assertTrue(PassiveStepSolver.failuresAllowed(inARow)>5);
+        assertEquals(3,PassiveStepSolver.failuresAllowed(true,0));
+        for(int inARow=3;inARow<20;inARow++)assertTrue(PassiveStepSolver.failuresAllowed(true,inARow)>5);
+        assertTrue(PassiveStepSolver.failuresAllowed(false,0)>5,"after an accepted step");
     }
 
     /** A smaller size refused once while the limit is held (2 s between t = 8 s and 9 s) leaves the limit standing: the
