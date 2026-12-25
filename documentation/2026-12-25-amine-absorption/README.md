@@ -31,6 +31,7 @@ and corrosion, the units in the reaction test world.
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
+| [SOUR_WATER_IONISATION_REVIEW.md](SOUR_WATER_IONISATION_REVIEW.md) | Hydrogen sulfide in free water (W1): the constant, the check against the sour water law, the column's top, what moved, the recipe for the hydroprocessing units |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -95,6 +96,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: J2: the sour water law as the pure class `science/solute/SourWaterLaw` with `SourWaterLawTest`, no caller yet;
   the script prints one state in full digits (`point`) and takes strong ions. The ions' activity is
   `Speciation.gamma` at B = 0 in both. Compiled and tested (10 tests; the 20 selected classes pass).
+- 2026-12-25: W1 built on `claude/amine-kernel-probe-5b4aa4`, not merged: hydrogen sulfide ionises in free water (tag `bisulfide`), a column keeps its own split
+  of it. The wide run (6,550 tests) fails in the three hydroprocessing units, whose retune waits for T1, and in the 13 tests on `AmineTestCatalog`.
 
 ## Open items
 
