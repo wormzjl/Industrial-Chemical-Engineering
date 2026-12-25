@@ -284,8 +284,9 @@ const mostEqualizations = beds => beds <= 3 ? 1 : Math.min(4, beds - adsorbing(b
 /**
  * One cycle of one bed. set: { beds, equalizations, adsorption (s on feed), purge (volume at the tail pressure per feed volume at the feed pressure),
  * high, low (Pa) }; feed: { flow (mol/s to the whole unit, averaged over the cycle), y, T }; carry.eq: the pressures the equalizations ended at last cycle.
+ * probe (the fixture's recorder, optional): before(x) is called ahead of every bed step and after(mark, dt) behind it; it changes no number.
  */
-function cycle(bed, set, feed, carry, dtMax) {
+function cycle(bed, set, feed, carry, dtMax, probe) {
   const C = bed.C, E = set.equalizations, beds = set.beds, tA = set.adsorption, times = set.times ?? {};
   // The time shares of Batta's four beds (adsorption 6, equalization 1, purge gas 4, blowdown 1, purge 4, filling 5 of 24), kept for every count.
   const unit = beds >= 3 ? (beds / adsorbing(beds) - 1) * tA / (2 * E + 14) : tA / 5;
@@ -295,13 +296,18 @@ function cycle(bed, set, feed, carry, dtMax) {
   const fed = sink(C), product = sink(C), tail = sink(C), spare = sink(C), pp = sink(C), ed = Array.from({ length: E }, () => sink(C));
   const inv = new Float64Array(C), mean = new Float64Array(C), now = new Float64Array(C);
   let clock = 0, meanT = 0, stepped = 0;
+  const names = new Map([[spare, 'spare'], [product, 'product'], [tail, 'tail'], [pp, 'purgeGas'], ...ed.map((s, k) => [s, 'equalization' + k])]);
   const run = (seconds, bc, out, ramp) => {
-    let t = 0, given = 0;
+    let t = 0, given = 0, index = 0;
     const from = bed.P;
     // a ramp's pressure at the end of the step actually taken: a halved step asks half the way
     if (ramp !== undefined) bc.at = dt => from + (ramp - from) * Math.min(1, (t + dt) / seconds);
     while (t < seconds - 1e-9) {
-      const dt = bed.step(Math.min(dtMax, seconds - t), bc, out);
+      const ask = Math.min(dtMax, seconds - t);
+      const mark = probe ? probe.before({ bed, bc, out, names, index, ask, elapsed: t, seconds, from, ramp }) : null;
+      const dt = bed.step(ask, bc, out);
+      if (mark) probe.after(mark, dt);
+      index++;
       t += dt;
       given += Math.max(bed.last.b, 0) * dt;
       bed.inventory(now);
@@ -318,7 +324,7 @@ function cycle(bed, set, feed, carry, dtMax) {
   };
   const none = { feedEnd: spare, productEnd: spare };
   // adsorption: the feed first brings the bed to its pressure, then the product leaves
-  run(tA, { mode: 'back', a: perBed, P: set.high, feed, fed: true }, { feedEnd: spare, productEnd: product });
+  run(tA, { name: 'adsorption', mode: 'back', a: perBed, P: set.high, feed, fed: true }, { feedEnd: spare, productEnd: product });
   const made = stream(product), madeMoles = total(product);
   let used = 0; // product a bed takes back
   // equalizations given from the product end; the purge gas after the first of them, by letting the bed down further
@@ -327,30 +333,30 @@ function cycle(bed, set, feed, carry, dtMax) {
   const wanted = set.purge * perBed * tA * set.low / set.high;
   const provide = () => {
     if (beds < 3) return;
-    if (set.purgeDrop) run(tPP, { mode: 'aP', a: 0, only: 'out' }, { feedEnd: spare, productEnd: pp }, Math.max(set.low, bed.P - set.purgeDrop));
-    else run(tPP, { mode: 'ab', a: 0, b: -wanted / tPP, stop: () => bed.P <= set.low }, { feedEnd: spare, productEnd: pp });
+    if (set.purgeDrop) run(tPP, { name: 'provide', mode: 'aP', a: 0, only: 'out' }, { feedEnd: spare, productEnd: pp }, Math.max(set.low, bed.P - set.purgeDrop));
+    else run(tPP, { name: 'provide', mode: 'ab', a: 0, b: -wanted / tPP, stop: () => bed.P <= set.low }, { feedEnd: spare, productEnd: pp });
   };
   const after = set.provideAfter ?? Math.min(E, 1);
   if (after === 0) provide();
   for (let k = 0; k < E; k++) {
     // an equalization that leaves `approach` of the two beds' first pressure difference (a test: 0, a complete one, is the law)
     const end = eq[k] + (set.approach ?? 0) * Math.max(0, bed.P - (carry.from?.[k] ?? eq[k]));
-    if (end < bed.P) run(tE, { mode: 'aP', a: 0, only: 'out' }, { feedEnd: spare, productEnd: ed[k] }, Math.max(end, set.low));
+    if (end < bed.P) run(tE, { name: 'give' + k, mode: 'aP', a: 0, only: 'out' }, { feedEnd: spare, productEnd: ed[k] }, Math.max(end, set.low));
     else clock += tE;
     if (after === k + 1) provide();
   }
   // blowdown to the tail
-  run(tBD, { mode: 'bP', b: 0 }, { feedEnd: tail, productEnd: spare }, set.low);
+  run(tBD, { name: 'blowdown', mode: 'bP', b: 0 }, { feedEnd: tail, productEnd: spare }, set.low);
   // purge
   let purged = 0;
   if (beds >= 3) {
     purged = total(pp);
-    if (purged > 0) run(tPU, { mode: 'bP', b: purged / tPU, P: set.low, back: stream(pp) }, { feedEnd: tail, productEnd: spare });
+    if (purged > 0) run(tPU, { name: 'purge', mode: 'bP', b: purged / tPU, P: set.low, back: stream(pp) }, { feedEnd: tail, productEnd: spare });
     else clock += tPU;
   } else {
     purged = Math.min(wanted, madeMoles);
     used += purged;
-    if (purged > 0) run(tPU, { mode: 'bP', b: purged / tPU, P: set.low, back: made }, { feedEnd: tail, productEnd: spare });
+    if (purged > 0) run(tPU, { name: 'purge', mode: 'bP', b: purged / tPU, P: set.low, back: made }, { feedEnd: tail, productEnd: spare });
     else clock += tPU;
   }
   // equalizations received, the last given first
@@ -358,14 +364,14 @@ function cycle(bed, set, feed, carry, dtMax) {
   for (let k = E - 1; k >= 0; k--) {
     const got = total(ed[k]);
     from[k] = bed.P;
-    if (got > 0) run(tE, { mode: 'ab', a: 0, b: got / tE, back: stream(ed[k]) }, none);
+    if (got > 0) run(tE, { name: 'take' + k, mode: 'ab', a: 0, b: got / tE, back: stream(ed[k]) }, none);
     else clock += tE;
     reached[k] = bed.P;
   }
   // the product fills the bed to its pressure, as far as the product goes (three beds and more)
   if (beds >= 3) {
     const left = madeMoles - used;
-    if (left > 0 && bed.P < set.high) used += Math.min(left, run(tFR, { mode: 'aP', a: 0, only: 'in', back: made, stop: given => given >= left }, none, set.high));
+    if (left > 0 && bed.P < set.high) used += Math.min(left, run(tFR, { name: 'fill', mode: 'aP', a: 0, only: 'in', back: made, stop: given => given >= left }, none, set.high));
     else clock += tFR;
   }
   if (spare.moles.some(x => Math.abs(x) > 1e-9 * (1 + madeMoles))) throw new Error('gas left by a closed end: ' + Array.from(spare.moles));
@@ -511,9 +517,10 @@ function unit(c, scenario, engineSeconds, o = {}) {
 
 // ---------------- the cases ----------------
 const CASES = DATA.cases;
+const FIXTURE = process.argv.includes('--fixture');
 const want = process.argv.slice(2).filter(a => !a.startsWith('-'));
 for (const [name, c] of Object.entries(CASES)) {
-  if (want.length && !want.includes(name)) continue;
+  if (FIXTURE || (want.length && !want.includes(name))) continue;
   console.log(`\n== ${name}: ${c.title}`);
   if (c.measured) console.log(`   reference: ${c.measured}`);
   const t0 = performance.now();
@@ -548,7 +555,7 @@ for (const [name, c] of Object.entries(CASES)) {
   }
 }
 for (const [name, u] of Object.entries(DATA.units ?? {})) {
-  if (want.length && !want.includes(name)) continue;
+  if (FIXTURE || (want.length && !want.includes(name))) continue;
   const c = { ...CASES[u.case], set: { ...CASES[u.case].set, ...u.set } };
   console.log(`\n== ${name}: ${u.title}`);
   const scenario = [];
@@ -562,4 +569,107 @@ for (const [name, u] of Object.entries(DATA.units ?? {})) {
   console.log(`   held at the end, kmol: ${r.comps.map((k, i) => `${k} ${fix(r.H[i] / 1e3, 2)}`).join(', ')}`);
   console.log(`   fed less product, tail and held, mol: ${r.closure.map(x => x.toExponential(1)).join(', ')} of ${fix(sum(r.sums.fed) / 1e3, 0)} kmol fed; ${fix(performance.now() - t0, 0)} ms`);
 }
+
+// ---------------- the fixture of the Java port ----------------
+// node tools/psa-law/law.mjs --fixture [file]: writes what the port's tests replay (README.md, "The fixture"). The cases and
+// scenarios are those of fixture.json: one adsorbent a bed, no wall, the sequencer's own step times.
+function fixture(file) {
+  const F = JSON.parse(fs.readFileSync(path.join(here, 'fixture.json'), 'utf8'));
+  const state = bed => ({ P: bed.P, T: Array.from(bed.T), g: Array.from(bed.g), q: Array.from(bed.q) });
+  const held = s => ({ moles: Array.from(s.moles), heat: s.heat, cap: s.cap });
+  const plain = r => JSON.parse(JSON.stringify(r, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v));
+  const built = (f, extra = {}) => {
+    const base = CASES[f.case], set = { ...base.set, ...(f.set ?? {}), ...extra };
+    for (const k of ['times', 'purgeDrop', 'approach', 'provideAfter']) delete set[k];
+    if (base.wall || base.layers.length !== 1) throw new Error(f.case + ': a fixture case has one adsorbent and no wall');
+    if (set.equalizations > mostEqualizations(set.beds)) throw new Error(f.case + ': too many equalizations for ' + set.beds + ' beds');
+    return { ...base, set, sweeps: undefined, feed: { ...base.feed, flow: (f.flow ?? base.feed.flow) * adsorbing(set.beds) / adsorbing(base.set.beds) } };
+  };
+  const describe = (c, comps, feed) => {
+    const layer = c.layers[0], a = DATA.adsorbents[layer.adsorbent];
+    return {
+      compounds: comps, heatCapacity: comps.map(k => DATA.compounds[k].cp), molarMass: comps.map(k => DATA.compounds[k].mw), viscosity: comps.map(k => DATA.compounds[k].mu),
+      light: c.light, diameter: c.diameter, height: layer.height, cells: c.cells ?? 20, maximumStep: c.dt ?? 1,
+      adsorbent: {
+        name: layer.adsorbent, bulkDensity: layer.bulkDensity ?? a.bulkDensity, pelletDensity: a.pelletDensity, bedVoid: a.bedVoid, pelletVoid: a.pelletVoid, pelletDiameter: a.pelletDiameter, heatCapacity: a.heatCapacity,
+        gases: Object.fromEntries(comps.filter(k => a.gases[k]).map(k => [k, { sites: a.gases[k].k2 ? [a.gases[k].k, a.gases[k].k2] : [a.gases[k].k], heat: a.gases[k].heat, ldf: a.gases[k].ldf }])),
+      },
+      feed: feed ? { flow: feed.flow, shares: feed.y, kelvin: feed.T } : undefined, set: c.set,
+    };
+  };
+  // Three steps in a row at the start of every run of a cycle, and the first three after 0.8 of the adsorption (the valve open by then).
+  const recorder = () => {
+    const groups = [], open = new Map();
+    return {
+      groups,
+      before(x) {
+        const late = x.bc.name === 'adsorption' && x.index >= 3 && x.elapsed >= .8 * x.seconds && (open.get('adsorption late')?.steps.length ?? 0) < 3;
+        if (!(x.index < 3 || late)) return null;
+        const key = x.bc.name + (late ? ' late' : '');
+        let g = open.get(key);
+        if (!g) {
+          const sinks = [...new Set([x.out.feedEnd, x.out.productEnd])];
+          g = {
+            run: x.bc.name, first: x.index, seconds: x.seconds, mode: x.bc.mode, a: x.bc.a ?? null, b: x.bc.b ?? null, P: x.bc.P ?? null, only: x.bc.only ?? null,
+            ramp: x.ramp === undefined ? null : { from: x.from, to: x.ramp },
+            feed: x.bc.feed ? { y: Array.from(x.bc.feed.y), T: x.bc.feed.T } : null, back: x.bc.back ? { y: Array.from(x.bc.back.y), T: x.bc.back.T } : null,
+            feedEnd: x.names.get(x.out.feedEnd), productEnd: x.names.get(x.out.productEnd),
+            sinks: Object.fromEntries(sinks.map(s => [x.names.get(s), held(s)])), states: [state(x.bed)], steps: [],
+          };
+          open.set(key, g);
+          groups.push(g);
+        }
+        return { g, x, sinks: [...new Set([x.out.feedEnd, x.out.productEnd])] };
+      },
+      after(mark, dt) {
+        const { g, x } = mark;
+        g.states.push(state(x.bed));
+        g.steps.push({ index: x.index, elapsed: x.elapsed, ask: x.ask, dt, a: x.bed.last.a, b: x.bed.last.b, sinks: Object.fromEntries(mark.sinks.map(s => [x.names.get(s), held(s)])) });
+      },
+    };
+  };
+  const out = {
+    note: 'Written by node tools/psa-law/law.mjs --fixture; never edited by hand. Format: tools/psa-law/README.md, "The fixture". A null number is NaN (no gas left by that end).',
+    constants: { gas: R, atmosphere: ATM, gravity: G, courant: CFL, startPascal: START_PASCAL, close: 2e-4, mostCycles: 400 }, chart: {}, cases: {}, units: {},
+  };
+  for (let beds = 2; beds <= 12; beds++) out.chart[beds] = { adsorbing: adsorbing(beds), mostEqualizations: mostEqualizations(beds) };
+  for (const [name, f] of Object.entries(F.cases)) {
+    const c = built(f), dt = c.dt ?? 1;
+    // the first cycle of a new bed
+    let m = make(c);
+    const first = cycle(m.bed, c.set, m.feed, {}, dt), firstSteps = m.bed.steps;
+    const entry = { ...describe(c, m.comps, m.feed), first: { steps: firstSteps, result: plain(first) } };
+    // single steps, in the cycle after `warm` cycles of a new bed
+    if (f.steps) {
+      m = make(c);
+      let carry = {};
+      for (let k = 0; k < f.steps.warm; k++) { const r = cycle(m.bed, c.set, m.feed, carry, dt); carry = { eq: r.eq, from: r.from }; }
+      const rec = recorder();
+      cycle(m.bed, c.set, m.feed, carry, dt, rec);
+      entry.steps = { warm: f.steps.warm, groups: rec.groups };
+    }
+    // the steady cycle
+    m = make(c);
+    const s = steady(m.bed, c.set, m.feed, { dt, most: c.most });
+    entry.steady = { cycles: s.cycles, result: plain(s.r), readings: plain(readings(m.bed, c.set, m.feed, s.r, c.light)) };
+    out.cases[name] = entry;
+    const rd = entry.steady.readings;
+    console.log(`${name}: ${c.light} ${pct(rd.purity, 4)} at ${pct(rd.recovery)}, ${s.cycles} cycles${f.steps ? ', ' + entry.steps.groups.length + ' step groups' : ''}`);
+  }
+  for (const [name, u] of Object.entries(F.units)) {
+    const c = built(u, u.sequencer), engineSeconds = u.engineSeconds ?? 20, comps = Object.keys(c.feed.shares), scenario = [];
+    for (const part of u.scenario) for (let k = 0; k < part.cycles; k++) scenario.push({ flow: part.flow, shares: part.shares ?? c.feed.shares, kelvin: c.feed.kelvin });
+    const r = unit(c, scenario, engineSeconds);
+    out.units[name] = {
+      ...describe(c, comps, null), kelvin: c.feed.kelvin, engineSeconds,
+      scenario: u.scenario.map(part => ({ cycles: part.cycles, flows: comps.map(k => ((part.shares ?? c.feed.shares)[k] ?? 0) * part.flow) })),
+      rows: plain(r.rows), held: r.H, fed: Array.from(r.sums.fed), product: Array.from(r.sums.product), tail: Array.from(r.sums.tail), closure: r.closure,
+    };
+    console.log(`${name}: ${r.rows.length} bed cycles, fed less product, tail and held ${r.closure.map(x => x.toExponential(1)).join(', ')} mol`);
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(out) + '\n');
+  console.log(`${file}: ${(fs.statSync(file).size / 1024).toFixed(0)} kB`);
+}
+if (FIXTURE) fixture(want[0] ?? path.join(here, '..', '..', 'src', 'test', 'resources', 'com', 'wormzjl', 'icheme', 'science', 'adsorption', 'psa-law.json'));
 export { Bed, cycle, steady, readings, make, unit, adsorbing, mostEqualizations };
