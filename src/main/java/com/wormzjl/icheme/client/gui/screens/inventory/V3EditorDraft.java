@@ -15,6 +15,7 @@ final class V3EditorDraft {
 
     V3EditorDraft(V3ColumnInput base){this(base,null);}
     V3EditorDraft(V3ColumnInput base,List<Double> weights){
+        if(base.chemistry()!=null)throw new IllegalArgumentException("A column with chemistry cannot be edited yet");
         this.base=base;
         double[] scalars={Arrays.stream(base.feedComponentMolarFlowsMolPerSecond()).sum()*3.6,
             base.feedTemperatureKelvin()-273.15,base.stageCount()+2,base.feedStageNumber()+1,
