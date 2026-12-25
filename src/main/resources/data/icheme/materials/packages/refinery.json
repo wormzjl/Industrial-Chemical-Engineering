@@ -54,7 +54,6 @@
     "icheme:crystal_carbon_dioxide_i"
   ],
   "advisory_evidence": [
-    "AMINES: MEA, DEA, MDEA and one non-volatile compound per amine with bound CO2 or H2S, set to Weiland 1998 solutions, not measured; pairs icheme:amine_water_pr78; MDEA omega from its vapour pressure; heat of absorption in enthalpy_offset_j_per_mol",
     "RECONSTRUCTED_PETROLEUM_PROPERTIES: shared cuts from the project's DWSIM characterisation of Tia Juana Light (Ledezma-Martinez 2019), not original HYSYS properties; 60 F standard-liquid basis assumed",
     "ESTIMATED_HEAVY_RESIDUE: empirical critical-property extrapolation retained for flagged petroleum fractions",
     "THERMAL_FIT: degree-five Cp fit, analytic H relative to 298.15 K; validated over 298.15..900 K",

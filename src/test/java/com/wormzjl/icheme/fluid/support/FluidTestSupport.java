@@ -61,6 +61,25 @@ public final class FluidTestSupport {
         return MaterialCatalog.parse(resources);
     }
 
+    /**
+     * The bundled data with the package list as before the amines (K1 of batch 2026-12-25-amine-absorption, refinery-tier1-r6):
+     * the data a world saved before them carries in its identity, so that its state is read and not built again.
+     */
+    public static MaterialCatalog beforeTheAmines() {
+        var resources = new java.util.HashMap<>(MaterialCatalog.bundled().resources());
+        String root = "data/icheme/materials/";
+        resources.keySet().removeIf(path -> path.contains("ethanolamine") || path.equals(root + "interactions/amine_water_pr78.json"));
+        for (String[] change : new String[][] {{"packages/refinery.json", "components", "refinery-tier1-r6"}, {"methods/crude_pr78.json", "interactions", "crude-pr78-r5"}}) {
+            var record = com.google.gson.JsonParser.parseString(resources.get(root + change[0])).getAsJsonObject();
+            var kept = new com.google.gson.JsonArray();
+            for (var e : record.getAsJsonArray(change[1])) if (!e.toString().contains("thanolamine") && !e.toString().contains("icheme:amine_water_pr78")) kept.add(e);
+            record.add(change[1], kept);
+            record.addProperty("revision", change[2]);
+            resources.put(root + change[0], record.toString());
+        }
+        return MaterialCatalog.parse(resources);
+    }
+
     /** A model of any bundled or test package: the default velocity cap, no trace truncation and the default solid
      * settings. Not the network model ({@link #networkModel}), whose trace cutoff and package resolution are the
      * configured ones. */
