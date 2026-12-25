@@ -54,6 +54,12 @@ balances in closed form, the activity coefficients by repeated passes. It lives 
   other by as much, and interaction parameters that large are what flattens the 50 wt% MDEA curve. A parameter set is
   data with a revision, so a later set changes no code. Weak places to know: CO2 in 50 wt% MDEA above a loading of
   0.3; anything in DEA above 50 °C (no open point).
+- **Beyond the fitted strengths.** From 56 wt% MDEA the published parameters make the fugacity of CO2 fall as the loading
+  rises (at 60 wt% and 40 °C from a loading of 0.38; 54 wt% is still sound): found by the `amine-law` thread's sweep of 0.1
+  to 60 wt%. A column could not solve on that. Rule: above a cap (MEA 35 wt%, DEA 40 wt%, MDEA 50 wt%) the interaction
+  terms are those of a solution at the cap strength with the same loadings; the rest of the law keeps the real
+  molalities, and the state carries an outside-range notice. Under the cap no number changes. Open until the thread's
+  sweep shows the fugacities rising with loading to 70 wt% (S12).
 - Heats of absorption, the law's own slope against calorimetry, kJ per mol:
 
   | Solution | Law, 40 / 80 / 120 °C | Measured |
@@ -276,6 +282,7 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S9 | Degradation runs on the corrosion year, 17.5 times real time at the default | In real time a week of play loses under 0.1 % of the amine |
 | S10 | DEA's rate constant takes MEA's temperature factor | No DEA value above 25 °C in the zwitterion form |
 | S11 | No entrainment loss, no foaming, no reclaimer | Losses are the vapour's and the degradation's; clean-up is a bleed |
+| S12 | Above 35 wt% MEA, 40 wt% DEA or 50 wt% MDEA the interaction terms stay at the cap strength's (D1) | None inside the guideline strengths; beyond them the law stays monotonic instead of following the published fit |
 
 Additions the request did not name: hydrogen sulfide's ionisation and the bisulfide tag in sour water (D8); the total
 reflux specification and extra process feeds on every distillation column (C3, C5); heat stable salts through the
