@@ -82,7 +82,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   `V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyState…` (left out of the lane) fails, and with the same state
   and check on `91670ae4a`, before C1.
 - 2026-12-25: K1, the review fixes of C1 and C3, C2 and C4 merged into the batch branch (`0b91b6eec`). The dry end is
-  fixed by form A of `DRY_END_REVIEW.md` (a lost reseeded slot starts once more by descent; no answered state moves).
+  to be fixed by form A of `DRY_END_REVIEW.md` (a lost reseeded slot starts once more by descent; no answered state moves).
   The sour water law takes `Speciation`'s activity form. One wide test run for the catalog and the flash is the kernel
   thread's, on the merged tree.
 
