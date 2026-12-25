@@ -124,6 +124,65 @@ class V3AmineRegeneratorTest {
         for (int c = 0; c < feed.length; c++) assertEquals(feed[c], top[c] + distillate[c] + bottom[c], 1e-6 * feed[AMINE], "component " + c);
     }
 
+    /**
+     * A condenser set hotter than the top tray, 120 °C against 100: it takes no duty, nothing condenses and the column runs
+     * without reflux. The overhead is the feed tray's vapour, with the 30 mol/s of water and the 0.17 mol/s of amine that the
+     * reflux returned. Warm, it solves from itself and hands over to the column with reflux.
+     */
+    @Test
+    void aCondenserSetHotterThanTheOverheadIdles() {
+        var refluxed = solve(reference());
+        for (V3ColumnSpecification reflux : new V3ColumnSpecification[] {null, new V3ColumnSpecification.OrganicRefluxRatio(3)}) {
+            for (double diameter : new double[] {V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 2.0}) {
+                var input = condensingAt(with(reference(), 0, diameter > 0 ? 400 : 700, diameter, reflux), 393.15);
+                var solved = solve(input);
+                assertTrue(solved.path().contains("/idle-condenser"), solved.path());
+                assertTrue(solved.result().acceptanceAudit().accepted());
+                assertTrue(solved.result().acceptanceAudit().advisoryEvidence().stream().anyMatch(line -> line.startsWith(
+                        "Warning: the condenser takes no duty at its set temperature of 120.0 °C: the overhead leaves uncondensed at 99.9 °C")));
+                assertEquals(0.0, solved.result().dutyLedger().orElseThrow().condenserWatts(), 1.0);
+                assertEquals(List.of("overhead_vapor", "bottoms_liquid"), solved.result().streams().stream().map(V3ColumnStreamProperties::streamId).toList());
+                double[] feed = input.feedComponentMolarFlowsMolPerSecond(), top = flows(solved.stream("overhead_vapor")), bottom = flows(solved.stream("bottoms_liquid"));
+                for (int c = 0; c < feed.length; c++) assertEquals(feed[c], top[c] + bottom[c], 1e-6 * feed[AMINE], "component " + c);
+                assertEquals(30.0, top[WATER], 1.0);
+                assertEquals(0.165, top[AMINE], 0.02);
+                assertEquals(refluxed.loading(CARBON_DIOXIDE), solved.loading(CARBON_DIOXIDE), 0.01);
+            }
+        }
+        var hot = condensingAt(reference(), 393.15);
+        var seed = solve(hot).result().warmSeed().orElseThrow();
+        assertTrue(warm(hot, seed).diagnostics().solvePath().startsWith("warm/"));
+        var back = warm(reference(), seed);
+        assertTrue(back.diagnostics().solvePath().startsWith("warm/"));
+        assertEquals(refluxed.result().dutyLedger().orElseThrow().condenserWatts(), back.result().dutyLedger().orElseThrow().condenserWatts(), 100.0);
+    }
+
+    /** Across the switch the condenser's duty goes to zero: 0.30 MW at 90 °C, and none from the top tray's 99.9 °C up. */
+    @Test
+    void theCondensersDutyEndsWhereItIdles() {
+        double before = 0.0;
+        for (double celsius : new double[] {130, 101, 97, 90, 70, 50}) {
+            var solved = solve(condensingAt(reference(), 273.15 + celsius));
+            double duty = solved.result().dutyLedger().orElseThrow().condenserWatts();
+            assertEquals(celsius > 99.9, solved.path().contains("/idle-condenser"), celsius + " °C " + solved.path());
+            assertTrue(celsius > 99.9 ? Math.abs(duty) < 1.0 : duty < before - 1.0e4, celsius + " °C: " + duty);
+            before = Math.min(before, duty);
+        }
+    }
+
+    private static V3ColumnOutcome.Success warm(V3ColumnInput input, V3NeuralSeed seed) {
+        return assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED,
+                V3SolveStrategy.AGGRESSIVE, seed, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+    }
+
+    private static V3ColumnInput condensingAt(V3ColumnInput input, double kelvin) {
+        var specifications = new ArrayList<>(input.specifications());
+        specifications.set(0, new V3ColumnSpecification.CondenserOutletTemperature(kelvin));
+        return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(),
+                input.feedTemperatureKelvin(), input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
+                specifications, List.of(), List.of(), List.of(), input.columnDiameterMetres(), 0.0, input.chemistry());
+    }
+
     private static V3ColumnInput reference() {
         return V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6);
     }

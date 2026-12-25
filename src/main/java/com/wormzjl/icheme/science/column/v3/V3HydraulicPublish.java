@@ -56,6 +56,7 @@ final class V3HydraulicPublish {
             V3ColumnProperties thermo, V3SolvePolicy policy, V3SolveControl control, String solvePath,
             List<String> solverEvents) {
         HydraulicPublication publication = trayHydraulics(input, pass, thermo, policy, control, solvePath, solverEvents);
+        if (V3IdleCondenser.of(publication.pass().prepared().problem())) publication = V3IdleCondenser.close(publication, thermo, control, policy);
         V3SolvePass published = publication.pass();
         V3ColumnProblem selected = published.prepared().problem();
         V3DryMeshState corrected = published.attempt().state();

@@ -97,10 +97,14 @@ final class V3AqueousInitializer {
                 }
             }
         }
-        // Above it: the steam and the stripped gas rise, the reflux washes the amine back.
+        // Above it: the steam and the stripped gas rise, the reflux washes the amine back; with no reflux the trays are dry.
         double[] overhead = new double[components];
         for (int c = 0; c < components; c++) overhead[c] = c == water ? overheadWater : c == amine ? 0.0 : Math.max(0.0, feed[c] - liquid[sump][c]);
         for (int n = feedNode - 1; n >= 1; n--) {
+            if (!topology.hasLiquidPhase(n)) {
+                vapor[n] = vapor[n + 1].clone();
+                continue;
+            }
             double[] rising = vapor[n + 1];
             double[] held = overhead.clone();
             held[amine] = Math.min(rising[amine], LARGEST_TRAY_RATIO * feed[amine]);
@@ -114,18 +118,14 @@ final class V3AqueousInitializer {
         for (int c = 0; c < components; c++) if (boundFeed[c] != feed[c]) {
             for (int n = 1; n <= feedNode; n++) {
                 vapor[n][c] = feed[c];
+                if (!topology.hasLiquidPhase(n)) continue;
                 double k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), liquid[n], workspace)[c];
                 liquid[n][c] = feed[c] / Arrays.stream(vapor[n]).sum() * Arrays.stream(liquid[n]).sum() / k;
             }
         }
         double[] top = vapor[1].clone();
-        V3FlashResult drum = thermo.flashTP(condenserKelvin, problem.nodePressurePascal(0), top, workspace);
-        double topTotal = Arrays.stream(top).sum(), share = drum.vaporFraction();
-        double[] x = drum.liquidComposition(), y = drum.vaporComposition();
-        for (int c = 0; c < components; c++) {
-            liquid[0][c] = x.length == 0 ? 0.0 : topTotal * (1.0 - share) * x[c];
-            vapor[0][c] = y.length == 0 ? 0.0 : topTotal * share * y[c];
-        }
+        if (!topology.hasLiquidPhase(0)) vapor[0] = top;
+        else condense(thermo, condenserKelvin, problem.nodePressurePascal(0), top, liquid[0], vapor[0], workspace);
 
         double[][] seedLiquid = new double[nodes][active.componentCount()], seedVapor = new double[nodes][active.componentCount()];
         for (int n = 0; n < nodes; n++) for (int c = 0; c < active.componentCount(); c++) {
@@ -135,6 +135,17 @@ final class V3AqueousInitializer {
             seedVapor[n][c] = problem.hasVaporUnknown(n, c) ? Math.max(least, vapor[n][component]) : 0.0;
         }
         return new V3DryMeshState(topology, active.componentCount(), seedLiquid, seedVapor, temperatures);
+    }
+
+    /** This model's flash of the overhead {@code top} at the condenser, into {@code liquid} and {@code vapor}. */
+    static void condense(V3ColumnProperties thermo, double kelvin, double pascal, double[] top, double[] liquid, double[] vapor, V3ThermoWorkspace workspace) {
+        V3FlashResult drum = thermo.flashTP(kelvin, pascal, top, workspace);
+        double topTotal = Arrays.stream(top).sum(), share = drum.vaporFraction();
+        double[] x = drum.liquidComposition(), y = drum.vaporComposition();
+        for (int c = 0; c < top.length; c++) {
+            liquid[c] = x.length == 0 ? 0.0 : topTotal * (1.0 - share) * x[c];
+            vapor[c] = y.length == 0 ? 0.0 : topTotal * share * y[c];
+        }
     }
 
     /** {@code feed} with only the components the law reads: water, the amine and the two acid gases. */

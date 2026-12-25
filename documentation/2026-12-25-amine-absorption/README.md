@@ -103,6 +103,11 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: F15, the flash at 7 MPa (no fix, for A1): a loaded solvent is one liquid. A gas-free solvent is called all
   vapour at 40 °C for the three amines, at 70 °C for DEA and MDEA and at 120 °C for MDEA: the cubic has one root there and
   both phases stand on it. At 7 MPa 243 of 1,800 mostly gaseous feeds do not close (275 before).
+- 2026-12-25: a condenser set hotter than the overhead idles (owner thread's decision): no duty, no reflux, a notice. The
+  reference column at 7.5 MW with its condenser at 120 °C: overhead 73.1 mol/s at 99.9 °C with 30.0 of water and 0.17 of
+  amine (45.3, 2.9 and 0 at 50 °C), lean loading 0.159 (0.162). Of the 220 random columns 61 are refused, 157 solve and 2
+  fail. Open: 0.02 to 0.5 K below the switch most columns still fail, because the flash of an overhead at its dew point does
+  not close (Newton does); it belongs with the flash work of A1.
 
 ## Open items
 
