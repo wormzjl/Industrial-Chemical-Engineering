@@ -4,7 +4,7 @@
   "revision": "hydrogen_purification-r1",
   "source": "Batch 2026-12-25-pressure-swing-adsorption (A2), PRESSURE_SWING_ADSORPTION_PLAN.md section 8. The trial is the law check's case h2_carbon (tools/psa-law/adsorbents.json).",
   "product": "Hydrogen",
-  "adsorbent": "activated_carbon_pcb",
+  "adsorbent": "activated_carbon",
   "trial": {
     "feed": { "Hydrogen": 0.755, "CarbonDioxide": 0.175, "Methane": 0.04, "CarbonMonoxide": 0.025, "Nitrogen": 0.005 },
     "feed_kelvin": 310,

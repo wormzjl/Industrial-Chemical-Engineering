@@ -80,7 +80,7 @@ class AdsorbentCatalogTest {
 
     @Test void theBundledAdsorbentsHoldTheLawChecksNumbers() throws IOException {
         var c = MaterialCatalog.bundled().adsorbents();
-        var names = Map.of("activated_carbon_pcb", "activated_carbon", "zeolite_13x", "zeolite_13x", "carbon_molecular_sieve_ct350", "carbon_molecular_sieve");
+        var names = Map.of("activated_carbon", "activated_carbon", "zeolite_13x", "zeolite_13x", "carbon_molecular_sieve", "carbon_molecular_sieve");
         assertEquals(names.keySet(), c.adsorbents().keySet());
         for (var a : c.adsorbents().values()) {
             var law = law().getAsJsonObject("adsorbents").getAsJsonObject(names.get(a.id()));
@@ -93,7 +93,7 @@ class AdsorbentCatalogTest {
             var gases = law.getAsJsonObject("gases");
             var held = new HashSet<>(gases.keySet());
             // The sieve holds no argon: the record says so, where the law check has no entry.
-            if (a.id().equals("carbon_molecular_sieve_ct350")) {
+            if (a.id().equals("carbon_molecular_sieve")) {
                 assertTrue(held.add("Argon"));
                 sameGas(new double[][] {{0, 0, 0, 0, 1, 0}}, 0, 0, a.gases().get("Argon"), a.id() + " Argon");
             }
@@ -109,10 +109,10 @@ class AdsorbentCatalogTest {
     @Test void theBundledTrialsAreTheLawChecksCases() throws IOException {
         var c = MaterialCatalog.bundled().adsorbents();
         assertEquals(List.of("hydrogen_purification", "nitrogen_from_air", "oxygen_from_air"), List.copyOf(c.processes().keySet()));
-        sameTrial(c.processes().get("hydrogen_purification"), "Hydrogen", "activated_carbon_pcb", "h2_carbon", 1.2);
+        sameTrial(c.processes().get("hydrogen_purification"), "Hydrogen", "activated_carbon", "h2_carbon", 1.2);
         sameTrial(c.processes().get("oxygen_from_air"), "Oxygen", "zeolite_13x", "o2_13x", 1);
         // Not the case's own ratio, 0.31, which goes with step times of its own.
-        sameTrial(c.processes().get("nitrogen_from_air"), "Nitrogen", "carbon_molecular_sieve_ct350", "n2_cms", 1);
+        sameTrial(c.processes().get("nitrogen_from_air"), "Nitrogen", "carbon_molecular_sieve", "n2_cms", 1);
     }
     private static void sameTrial(AdsorptionProcess process, String product, String adsorbent, String name, double purge) throws IOException {
         assertEquals(product, process.product()); assertEquals(adsorbent, process.adsorbent());
@@ -126,7 +126,7 @@ class AdsorbentCatalogTest {
     }
 
     @Test void theMaterialCatalogRefusesAGasThatIsNoComponent() {
-        String file = "data/icheme/materials/adsorbents/activated_carbon_pcb.json";
+        String file = "data/icheme/materials/adsorbents/activated_carbon.json";
         var resources = new HashMap<>(MaterialCatalog.bundled().resources());
         resources.put(file, AdsorbentJsonTest.edited(resources.get(file), o -> o.getAsJsonObject("gases").add("Unobtainium", o.getAsJsonObject("gases").get("Methane"))));
         var failure = assertThrows(IllegalArgumentException.class, () -> MaterialCatalog.parse(resources));

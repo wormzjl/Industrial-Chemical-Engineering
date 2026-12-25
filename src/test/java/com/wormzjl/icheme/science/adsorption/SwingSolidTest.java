@@ -74,7 +74,7 @@ class SwingSolidTest {
     }
 
     /** The bundled records on the axes of the law check's cases: the same numbers, loadings and bed step as the fixture's own adsorbent. */
-    @ParameterizedTest @CsvSource({"h2_carbon, activated_carbon_pcb", "o2_13x, zeolite_13x", "n2_cms, carbon_molecular_sieve_ct350"})
+    @ParameterizedTest @CsvSource({"h2_carbon, activated_carbon", "o2_13x, zeolite_13x", "n2_cms, carbon_molecular_sieve"})
     void aRecordIsTheLawChecksAdsorbent(String name, String id) {
         var c = SwingLaw.aCase(name);
         var compounds = c.getAsJsonArray("compounds").asList().stream().map(e -> e.getAsString()).toList();
@@ -113,7 +113,7 @@ class SwingSolidTest {
     }
 
     @Test void aCompoundTheRecordDoesNotKnowIsRefused() {
-        var sieve = MaterialCatalog.bundled().adsorbents().adsorbents().get("carbon_molecular_sieve_ct350");
+        var sieve = MaterialCatalog.bundled().adsorbents().adsorbents().get("carbon_molecular_sieve");
         refused("Methane", () -> SwingSolid.of(sieve, List.of("Nitrogen", "Methane")));
     }
 

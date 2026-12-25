@@ -4,7 +4,7 @@
   "revision": "nitrogen_from_air-r1",
   "source": "Batch 2026-12-25-pressure-swing-adsorption (A2), PRESSURE_SWING_ADSORPTION_PLAN.md section 8. The trial is the law check's case n2_cms (tools/psa-law/adsorbents.json) with a purge ratio of 1 (the case has 0.31) and the cycle chart's step times (the case sets its own).",
   "product": "Nitrogen",
-  "adsorbent": "carbon_molecular_sieve_ct350",
+  "adsorbent": "carbon_molecular_sieve",
   "trial": {
     "feed": { "Nitrogen": 0.7811, "Oxygen": 0.2096, "Argon": 0.0093 },
     "feed_kelvin": 293.15,
