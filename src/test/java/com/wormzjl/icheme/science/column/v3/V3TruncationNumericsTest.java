@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.wormzjl.icheme.science.column.v3.linalg.V3BandedMatrix;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
-import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.Arrays;
@@ -240,7 +239,7 @@ class V3TruncationNumericsTest {
 
     record Fixture(V3ColumnProblem original, V3ColumnProblem problem, V3DryMeshState exact, ManufacturedThermo thermo) {}
 
-    static final class ManufacturedThermo implements V3ThermoModel {
+    static final class ManufacturedThermo implements V3ManufacturedProperties {
         private final V3ComponentBasis basis;
         private final double[][] logK = new double[6][4];
         private final boolean[] traceNodes = new boolean[6];

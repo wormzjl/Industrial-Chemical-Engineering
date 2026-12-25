@@ -150,7 +150,7 @@ final class V3AnchorTransformerInitializer implements V3NeuralInitializer {
     /** Highest-scoring branch the model saw in training and the request's own specifications allow. */
     private int bestBranch(V3ColumnInput input, double[] logits) {
         int best = -1;
-        boolean reflux = input.specifications().stream().anyMatch(s -> s instanceof V3ColumnSpecification.OrganicRefluxRatio r && r.ratio() > 0);
+        boolean reflux = V3Reflux.of(input).returnsLiquid();
         for (int i = 0; i < 3; i++) if (model.branchesSeen[i] && !(i == 2 && reflux)
                 && (best < 0 || logits[i] > logits[best])) best = i;
         return best;
@@ -165,6 +165,7 @@ final class V3AnchorTransformerInitializer implements V3NeuralInitializer {
 
     /** {@link #supported(V3ColumnInput)} with the composition gate on {@code knownFeed}, the feed without its lumped unknowns. */
     boolean supported(V3ColumnInput input, double[] knownFeed) {
+        if (input.chemistry() != null) return false;
         var catalog=com.wormzjl.icheme.science.material.MaterialRuntime.current();
         var registered=catalog.packages().get(input.packageId());
         if (registered == null || !registered.components().equals(model.components)

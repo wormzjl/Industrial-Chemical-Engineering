@@ -2,7 +2,7 @@ package com.wormzjl.icheme.science.column.v3;
 
 /** One typed V3.0 specification; no product-flow or condenser-duty specification exists. */
 public sealed interface V3ColumnSpecification permits V3ColumnSpecification.CondenserOutletTemperature,
-        V3ColumnSpecification.OrganicRefluxRatio, V3ColumnSpecification.ReboilerDuty {
+        V3ColumnSpecification.OrganicRefluxRatio, V3ColumnSpecification.TotalReflux, V3ColumnSpecification.ReboilerDuty {
     ControlledQuantity controlledQuantity();
 
     /** A physical degree of freedom explicitly controlled by the narrow V3.0 specification set. */
@@ -24,12 +24,26 @@ public sealed interface V3ColumnSpecification permits V3ColumnSpecification.Cond
         }
     }
 
-    /** Organic liquid reflux divided by calculated condensed organic liquid. */
+    /**
+     * Organic liquid reflux over the liquid distillate, {@code L/D}: of the condensed organic liquid the fraction
+     * {@code R / (1 + R)} returns to tray one and the rest is the liquid product ({@link V3Reflux}).
+     */
     record OrganicRefluxRatio(double ratio) implements V3ColumnSpecification {
         public OrganicRefluxRatio {
             requireNonNegativeFinite(ratio, "Organic reflux ratio");
         }
 
+        @Override
+        public ControlledQuantity controlledQuantity() {
+            return ControlledQuantity.ORGANIC_REFLUX_RATIO;
+        }
+    }
+
+    /**
+     * All condensed organic liquid returns to tray one: the condenser's vapour is the only organic overhead product, so the
+     * condenser is two-phase. Free water a drum decants from steam feeds is still a product. The other setting of the reflux control, at which {@link OrganicRefluxRatio} has no finite value.
+     */
+    record TotalReflux() implements V3ColumnSpecification {
         @Override
         public ControlledQuantity controlledQuantity() {
             return ControlledQuantity.ORGANIC_REFLUX_RATIO;

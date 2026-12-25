@@ -227,10 +227,16 @@ public final class V3DegreeOfFreedomLedger {
             }
         }
         V3ColumnSpecification reflux = controls.get(ControlledQuantity.ORGANIC_REFLUX_RATIO);
+        boolean total = reflux instanceof V3ColumnSpecification.TotalReflux;
         if (topology.condenserPhaseBranch() == V3CondenserPhaseBranch.VAPOR_ONLY
-                && reflux instanceof V3ColumnSpecification.OrganicRefluxRatio ratio && ratio.ratio() > 0.0) {
+                && (total || reflux instanceof V3ColumnSpecification.OrganicRefluxRatio ratio && ratio.ratio() > 0.0)) {
             diagnostics.add(new ContractDiagnostic("VAPOR_ONLY_WITH_POSITIVE_REFLUX",
                     "A vapor-only condenser cannot supply positive organic reflux"));
+        }
+        // The same unknowns and rows as a finite ratio; without the vapour the overhead would have no product at all.
+        if (total && topology.condenserPhaseBranch() == V3CondenserPhaseBranch.LIQUID_ONLY) {
+            diagnostics.add(new ContractDiagnostic("TOTAL_REFLUX_WITHOUT_OVERHEAD_VAPOR",
+                    "A liquid-only condenser at total reflux has no overhead product"));
         }
         return diagnostics;
     }

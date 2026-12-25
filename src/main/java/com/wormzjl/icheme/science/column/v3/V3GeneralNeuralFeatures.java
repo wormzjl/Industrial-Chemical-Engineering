@@ -25,9 +25,10 @@ public final class V3GeneralNeuralFeatures {
         x[0] = DeterministicMath.log(total); x[1] = input.feedTemperatureKelvin();
         x[2] = input.topPressurePascal() / 1e5; x[3] = input.stagePressureDropPascal() / 1e3;
         x[4] = input.stageCount() / 64.0; x[5] = input.feedStageNumber() / span;
+        // Infinite at total reflux, which no model has seen: outside every trained bound.
+        x[7] = V3Reflux.of(input).ratio();
         for (V3ColumnSpecification spec : input.specifications()) {
             if (spec instanceof V3ColumnSpecification.CondenserOutletTemperature t) x[6] = t.kelvin();
-            if (spec instanceof V3ColumnSpecification.OrganicRefluxRatio r) x[7] = r.ratio();
             if (spec instanceof V3ColumnSpecification.ReboilerDuty q) x[8] = q.watts() / total / 1e3;
         }
         for (V3SteamFeedSpec steam : input.steamFeeds()) {

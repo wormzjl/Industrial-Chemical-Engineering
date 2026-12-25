@@ -7,6 +7,8 @@ import java.util.Objects;
 public final class V3ThermoWorkspace {
     private final V3PengRobinsonSession owner;
     final V3PengRobinsonSession.Session prSession;
+    /** The amine model's scratch, null in every other model's workspace. */
+    final V3AmineProperties.Scratch amine;
     final double[] normalizedOverall;
     final double[] wilsonK;
     final double[] logK;
@@ -16,16 +18,21 @@ public final class V3ThermoWorkspace {
 
     /** Creates generic caller-owned scratch for a non-PR test or alternate V3 thermodynamic model. */
     public V3ThermoWorkspace(int componentCount) {
-        this(null, componentCount);
+        this(null, null, componentCount);
+    }
+
+    V3ThermoWorkspace(V3AmineProperties.Scratch amine, int componentCount) {
+        this(null, Objects.requireNonNull(amine, "amine"), componentCount);
     }
 
     V3ThermoWorkspace(V3PengRobinsonSession owner) {
-        this(Objects.requireNonNull(owner, "owner"), owner.componentCount());
+        this(Objects.requireNonNull(owner, "owner"), null, owner.componentCount());
     }
 
-    private V3ThermoWorkspace(V3PengRobinsonSession owner, int componentCount) {
+    private V3ThermoWorkspace(V3PengRobinsonSession owner, V3AmineProperties.Scratch amine, int componentCount) {
         if (componentCount < 1) throw new IllegalArgumentException("V3 thermodynamic workspace needs a positive component count");
         this.owner = owner;
+        this.amine = amine;
         this.prSession = owner == null ? null : owner.newSession();
         this.normalizedOverall = new double[componentCount];
         this.wilsonK = new double[componentCount];
@@ -48,6 +55,7 @@ public final class V3ThermoWorkspace {
         Arrays.fill(liquidComposition, 0.0);
         Arrays.fill(vaporComposition, 0.0);
         if (prSession != null) prSession.clear();
+        if (amine != null) amine.inner.clear();
     }
 
     void requireOwner(V3PengRobinsonSession candidate) {

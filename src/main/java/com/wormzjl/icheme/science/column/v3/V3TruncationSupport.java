@@ -97,6 +97,7 @@ final class V3TruncationSupport {
     private final int onePhasePointCount;
     private final int closurePrunedCount;
     private final String note;
+    /** Reflux over liquid distillate; infinite at total reflux ({@link V3Reflux}). */
     private final double organicRefluxRatio;
     private final double[] nodeSideDrawRates;
     private final List<SinkEdge> sinkEdges;
@@ -392,7 +393,7 @@ final class V3TruncationSupport {
                 case LIQUID_TO_BELOW -> liquidDownflowFraction(state, edge.sourceNode())
                         * state.liquidFlow(edge.sourceNode(), edge.component());
                 case VAPOR_TO_ABOVE -> state.vaporFlow(edge.sourceNode(), edge.component());
-                case REFLUX_TO_TRAY_ONE -> organicRefluxRatio / (1.0 + organicRefluxRatio)
+                case REFLUX_TO_TRAY_ONE -> new V3Reflux(organicRefluxRatio).returnedFraction()
                         * state.liquidFlow(edge.sourceNode(), edge.component());
             };
         }
@@ -539,13 +540,14 @@ final class V3TruncationSupport {
      *
      * <p>So a one-phase point may not sit on the liquid side of such a pair unless the other end keeps its
      * equilibrium row; the upper stage, whose vapour the floor removed, is restored. The condenser pair is
-     * exempt because the reflux split makes the same determinant {@code 1 − R/(1+R)}, which is positive for
-     * every authored reflux ratio.</p>
+     * exempt at a reflux ratio, because the reflux split makes the same determinant {@code 1 − R/(1+R)}, which is
+     * positive for every authored ratio. At total reflux it is zero and the pair is a cycle like any other.</p>
      */
     private static void breakEquilibriumFreeCycles(V3ColumnProblem problem, byte[][] phases) {
         V3ColumnTopology topology = problem.topology();
         V3CondenserComponentPhases condenserPhases = problem.condenserComponentPhases();
-        for (int node = topology.condenserNode() + 1; node < topology.reboilerNode(); node++) {
+        int first = V3Reflux.of(problem.input()).total() ? topology.condenserNode() : topology.condenserNode() + 1;
+        for (int node = first; node < topology.reboilerNode(); node++) {
             for (int component = 0; component < phases[node].length; component++) {
                 boolean liquidDown = topology.hasLiquidPhase(node)
                         && condenserPhases.hasLiquid(topology, node, component)
@@ -799,10 +801,7 @@ final class V3TruncationSupport {
     }
 
     private static double refluxRatio(V3ColumnProblem problem) {
-        return problem.input().specifications().stream()
-                .filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast)
-                .findFirst().orElseThrow().ratio();
+        return V3Reflux.of(problem.input()).ratio();
     }
 
     static void requireCutoff(double cutoff) {

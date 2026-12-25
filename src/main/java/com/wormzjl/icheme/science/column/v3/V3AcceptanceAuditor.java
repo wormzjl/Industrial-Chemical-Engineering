@@ -4,7 +4,7 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
@@ -23,11 +23,11 @@ final class V3AcceptanceAuditor {
     private static final double TRUNCATION_DEFECT_BUDGET = 8.0;
 
     private final V3ColumnProblem problem;
-    private final V3ThermoModel thermo;
+    private final V3ColumnProperties thermo;
     private final double feedMolarEnthalpyJoulesPerMol;
     private final double closureTolerance;
 
-    V3AcceptanceAuditor(V3ColumnProblem problem, V3ThermoModel thermo, double feedMolarEnthalpyJoulesPerMol) {
+    V3AcceptanceAuditor(V3ColumnProblem problem, V3ColumnProperties thermo, double feedMolarEnthalpyJoulesPerMol) {
         this(problem, thermo, feedMolarEnthalpyJoulesPerMol, V3ConvergenceEvidence.MAXIMUM_LOG_FLOW_CHANGE);
     }
 
@@ -41,7 +41,7 @@ final class V3AcceptanceAuditor {
      * keep theirs.</p>
      */
     V3AcceptanceAuditor(
-            V3ColumnProblem problem, V3ThermoModel thermo, double feedMolarEnthalpyJoulesPerMol,
+            V3ColumnProblem problem, V3ColumnProperties thermo, double feedMolarEnthalpyJoulesPerMol,
             double closureTolerance) {
         this.problem = Objects.requireNonNull(problem, "problem");
         this.thermo = Objects.requireNonNull(thermo, "thermo");
@@ -111,18 +111,16 @@ final class V3AcceptanceAuditor {
                     V3ColumnDutyLedger.condenserDutyWatts(problem, state, evaluator, workspace), closureTolerance));
         }
         control.checkpoint();
-        List<String> advisoryEvidence = thermo instanceof V3PengRobinsonThermo registeredPackage
-                ? registeredPackage.advisoryEvidence() : List.of();
-        if (thermo instanceof V3PengRobinsonThermo registeredPackage) {
-            for (int node = 0; node < state.nodeCount(); node++) {
-                if (registeredPackage.outsideDataRange(state.temperatureKelvin(node), problem.nodePressurePascal(node))) {
-                    var notices = new ArrayList<>(advisoryEvidence);
-                    notices.add("Warning: tray " + (node + 1) + " uses continued properties outside the package data range");
-                    advisoryEvidence = List.copyOf(notices);
-                    break;
-                }
+        List<String> advisoryEvidence = thermo.advisoryEvidence();
+        for (int node = 0; node < state.nodeCount(); node++) {
+            if (thermo.outsideDataRange(state.temperatureKelvin(node), problem.nodePressurePascal(node))) {
+                var notices = new ArrayList<>(advisoryEvidence);
+                notices.add("Warning: tray " + (node + 1) + " uses continued properties outside the package data range");
+                advisoryEvidence = List.copyOf(notices);
+                break;
             }
         }
+        advisoryEvidence = withLiquidNotice(advisoryEvidence, state, workspace);
         if (problem.hasSteamFeeds()) advisoryEvidence = withSteamContinuationAdvisory(advisoryEvidence, state);
         if (problem.hasPumparounds()) advisoryEvidence = withCooledTrayAdvisory(advisoryEvidence, state);
         advisoryEvidence = withWetTrayAdvisory(advisoryEvidence, state);
@@ -165,7 +163,7 @@ final class V3AcceptanceAuditor {
         if (returnsRefluxFreeWater(problem)) condenser += independentRefluxFreeWaterWatts(problem, state);
         // Water carried over from tray one leaves the trays as liquid and reaches the drum beside the vapour.
         if (carriedOver != 0.0) condenser -= carriedOver;
-        double reflux = refluxRatio() / (1.0 + refluxRatio());
+        double reflux = V3Reflux.of(problem.input()).returnedFraction();
         double feed = problem.activeComponentBasis().totalFeedFlowMolPerSecond() * feedMolarEnthalpyJoulesPerMol;
         double reboiler = V3ColumnDutyLedger.reboilerDutyWatts(problem);
         double steam = V3ColumnDutyLedger.steamEnthalpyWatts(problem);
@@ -364,6 +362,24 @@ final class V3AcceptanceAuditor {
      * enthalpy is continued at its end heat capacity above the data's top temperature and below the triple point, its
      * saturation pressure is Wagner-Pruss continued below the triple point. A notice, never a hold (AGENTS.md, thermo validity).
      */
+    /** The property model's notice of the first tray whose liquid it has one for ({@link V3ColumnProperties#liquidNotice}). */
+    private List<String> withLiquidNotice(List<String> advisoryEvidence, V3DryMeshState state, V3ThermoWorkspace workspace) {
+        if (advisoryEvidence.size() >= 16) return advisoryEvidence;
+        double[] liquid = new double[problem.input().componentBasis().componentCount()];
+        for (int node = 0; node < state.nodeCount(); node++) {
+            double total = 0.0;
+            for (int component = 0; component < state.componentCount(); component++) {
+                total += liquid[problem.activeComponentBasis().publicIndex(component)] = state.liquidFlow(node, component);
+            }
+            String notice = total > 0.0 ? thermo.liquidNotice(state.temperatureKelvin(node), liquid, workspace) : null;
+            if (notice == null) continue;
+            List<String> evidence = new ArrayList<>(advisoryEvidence);
+            evidence.add("Warning: tray " + (node + 1) + " " + notice);
+            return List.copyOf(evidence);
+        }
+        return advisoryEvidence;
+    }
+
     private List<String> withSteamContinuationAdvisory(List<String> advisoryEvidence, V3DryMeshState state) {
         if (advisoryEvidence.size() >= 16) return advisoryEvidence;
         var water = com.wormzjl.icheme.science.material.MaterialRuntime.water();
@@ -405,14 +421,6 @@ final class V3AcceptanceAuditor {
                         : "smallest cooled-tray vapor leaving/entering ratio: tray %d at %.4g",
                 cappedTray + 1, smallestRatio));
         return List.copyOf(evidence);
-    }
-
-    private double refluxRatio() {
-        return problem.input().specifications().stream()
-                .filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("V3 acceptance audit requires a reflux specification"))
-                .ratio();
     }
 
     private V3AcceptanceAudit.Check waterProfile(V3DryMeshState state) {
@@ -633,13 +641,12 @@ final class V3AcceptanceAuditor {
         double carried = problem.carriedOverWaterMolPerSecond(state);
         String reading = String.format(Locale.ROOT,
                 "tray 2 carries %.1f kmol/h of free water over to the condenser drum", carried * 3.6);
-        if (!problem.input().usesTrayHydraulics() || !(thermo instanceof V3PengRobinsonThermo registered)) {
+        if (!problem.input().usesTrayHydraulics()) {
             return V3AcceptanceAudit.Check.pass(V3AuditFamily.CARRY_OVER, 0.0, 0.0,
                     reading + "; no entrainment limit without a column diameter");
         }
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(problem.input().columnDiameterMetres());
-        V3TrayHydraulics.Tray trayOne = V3TrayHydraulics.traffic(problem, state, V3TrayHydraulics.ComponentConstants.of(
-                registered, problem.input().componentBasis().componentCount()))[1];
+        V3TrayHydraulics.Tray trayOne = V3TrayHydraulics.traffic(problem, state, thermo)[1];
         double pressure = problem.nodePressurePascal(1);
         double flood = hydraulics.terms(trayOne, pressure).floodFraction();
         double limit = hydraulics.entrainmentLimitMolPerSecond(trayOne, pressure);
@@ -737,16 +744,14 @@ final class V3AcceptanceAuditor {
     /** Recomputes the carried sink edges from the candidate, never from a solver-cached defect or a new mask. */
     private V3AcceptanceAudit.Check truncationMassDefect(V3DryMeshState state) {
         double totalFeed = problem.activeComponentBasis().totalFeedFlowMolPerSecond();
-        double reflux = problem.input().specifications().stream()
-                .filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast).findFirst().orElseThrow().ratio();
+        double reflux = V3Reflux.of(problem.input()).returnedFraction();
         double fraction = 0.0;
         for (V3TruncationSupport.SinkEdge edge : problem.truncationSupport().sinkEdges()) {
             double flow = switch (edge.kind()) {
                 case VAPOR_TO_ABOVE -> state.vaporFlow(edge.sourceNode(), edge.component());
                 case LIQUID_TO_BELOW -> (1.0 - problem.liquidWithdrawalFraction(state, edge.sourceNode()))
                         * state.liquidFlow(edge.sourceNode(), edge.component());
-                case REFLUX_TO_TRAY_ONE -> reflux / (1.0 + reflux) * state.liquidFlow(edge.sourceNode(), edge.component());
+                case REFLUX_TO_TRAY_ONE -> reflux * state.liquidFlow(edge.sourceNode(), edge.component());
             };
             fraction += flow / totalFeed;
         }

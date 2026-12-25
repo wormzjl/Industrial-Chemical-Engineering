@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
  */
 class V3AqueousColumnTest {
     private static final String PILOT = PilotAqueousTestCatalog.PACKAGE_ID;
-    private static final MaterialCatalog VIEW = PilotAqueousTestCatalog.catalog().restrict(PILOT, List.of("Water", "Ethanol"));
+    static final MaterialCatalog VIEW = PilotAqueousTestCatalog.catalog().restrict(PILOT, List.of("Water", "Ethanol"));
     private static final List<String> IDS = VIEW.requirePackage(PILOT).components();
     private static final int WATER = IDS.indexOf("Water"), ETHANOL = IDS.indexOf("Ethanol");
     private static final double ATM = 101_325.0;
@@ -51,7 +51,7 @@ class V3AqueousColumnTest {
     @Test
     void e1ARectifierFollowsMcCabeThieleOnTheKernelsOwnKValues() {
         double feedTemperature = bubble(0.10)[0];
-        var solved = solve(input(10, 8, feedTemperature, 3, 1.77e6, List.of()));
+        var solved = solve(rectifier());
         double xd = solved.ethanol("distillate_liquid"), d = solved.stream("distillate_liquid").molarFlowMolPerSecond();
         double xb = solved.ethanol("bottoms_liquid"), b = solved.stream("bottoms_liquid").molarFlowMolPerSecond();
         double vapour = sum(solved.profile().vapor()[1]);
@@ -118,6 +118,11 @@ class V3AqueousColumnTest {
                 trays, feedTray, ATM, 0.0, List.of(new V3ColumnSpecification.CondenserOutletTemperature(343.15),
                 new V3ColumnSpecification.OrganicRefluxRatio(reflux), new V3ColumnSpecification.ReboilerDuty(duty)),
                 List.of(), steam, List.of(), V3ColumnInput.PRESCRIBED_DROP_DIAMETER);
+    }
+
+    /** E1's column: ten trays, the feed at its bubble point on tray 8, a reflux ratio of 3. */
+    static V3ColumnInput rectifier() {
+        return input(10, 8, bubble(0.10)[0], 3, 1.77e6, List.of());
     }
 
     private static Solved solve(V3ColumnInput input) {

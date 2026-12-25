@@ -1,0 +1,168 @@
+package com.wormzjl.icheme.science.column.v3;
+
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
+import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
+import com.wormzjl.icheme.science.math.DeterministicMath;
+import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
+import java.util.Arrays;
+
+/**
+ * The cold seed of a column with chemistry (package C4 of batch 2026-12-25-amine-absorption): a stripper of an aqueous
+ * solution, from what its liquid does rather than from the classical seed's constant splits.
+ *
+ * <p>The sump boils at the bubble point of the solvent with a tenth of its gas; the reboiler's duty over water's heat of
+ * vaporisation is the steam that rises through every tray. The feed tray holds the feed at its bubble point. Below it the
+ * temperature runs straight to the sump and the gas falls tray by tray by its stripping factor; above it the liquid is the
+ * reflux, with the amine that rises from below washed back. The condenser is this model's flash of the overhead.</p>
+ */
+final class V3AqueousInitializer {
+    /** The share of the feed's gas the sump's solvent still holds, for its boiling point alone. */
+    private static final double SUMP_GAS_SHARE = 0.1;
+    /** The gas a tray passes down: at most this share of its own, at least the other, whatever the stripping factor says. */
+    private static final double LARGEST_TRAY_RATIO = 0.9, SMALLEST_TRAY_RATIO = 0.3;
+    /** The least flow of a component in a phase, over its feed. */
+    private static final double LEAST_SHARE = 1.0e-12;
+    private static final double COLDEST_KELVIN = 280.0, HOTTEST_KELVIN = 480.0;
+
+    private V3AqueousInitializer() {}
+
+    static V3DryMeshState initialize(V3ColumnProblem problem, V3ColumnProperties thermo, V3ThermoWorkspace workspace) {
+        V3ColumnTopology topology = problem.topology();
+        V3ColumnInput input = problem.input();
+        V3ActiveComponentBasis active = problem.activeComponentBasis();
+        int nodes = topology.nodeCount(), sump = topology.reboilerNode(), feedNode = topology.feedTrayNumber();
+        int water = input.componentBasis().componentIds().indexOf("Water");
+        int amine = input.componentBasis().componentIds().indexOf(input.chemistry().amineId());
+        double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+        int components = feed.length;
+
+        double[] lean = feed.clone();
+        for (int c = 0; c < components; c++) if (c != water && c != amine) lean[c] *= SUMP_GAS_SHARE;
+        double sumpKelvin = bubblePoint(thermo, problem.nodePressurePascal(sump), lean, workspace);
+        double feedKelvin = Math.min(sumpKelvin, bubblePoint(thermo, problem.nodePressurePascal(feedNode), feed, workspace));
+        double condenserKelvin = V3ColumnCalculator.specValue(input, V3ColumnSpecification.CondenserOutletTemperature.class);
+        double[] temperatures = new double[nodes];
+        temperatures[0] = condenserKelvin;
+        for (int n = 1; n < nodes; n++) {
+            temperatures[n] = n <= feedNode ? feedKelvin
+                    : feedKelvin + (sumpKelvin - feedKelvin) * (n - feedNode) / (double) (sump - feedNode);
+        }
+
+        double[] steamAlone = new double[components];
+        steamAlone[water] = 1.0;
+        double pressure = problem.nodePressurePascal(sump);
+        double latent = thermo.molarEnthalpy(sumpKelvin, pressure, steamAlone, Root.VAPOR, workspace)
+                - thermo.molarEnthalpy(sumpKelvin, pressure, steamAlone, Root.LIQUID, workspace);
+        double feedTotal = Arrays.stream(feed).sum();
+        double steam = Math.clamp(V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / latent,
+                0.02 * feedTotal, 0.8 * feed[water]);
+
+        double[][] liquid = new double[nodes][components], vapor = new double[nodes][components];
+        // From the feed tray down: the solvent and the reflux, the gas by its stripping factor.
+        double[] gas = feed.clone();
+        for (int n = feedNode; n < nodes; n++) {
+            double[] down = liquid[n];
+            for (int c = 0; c < components; c++) down[c] = c == water ? feed[c] + (n == sump ? 0.0 : steam) : c == amine ? feed[c] : gas[c];
+            double[] k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), down, workspace);
+            rise(vapor[n], k, down, steam, water);
+            double liquidTotal = Arrays.stream(down).sum(), vaporTotal = Arrays.stream(vapor[n]).sum();
+            for (int c = 0; c < components; c++) {
+                if (c != water && c != amine) {
+                    double strippingFactor = k[c] * vaporTotal / liquidTotal;
+                    gas[c] *= Math.clamp(1.0 / strippingFactor, SMALLEST_TRAY_RATIO, LARGEST_TRAY_RATIO);
+                }
+            }
+        }
+        // Above it: the steam and the stripped gas rise, the reflux washes the amine back.
+        double[] overhead = new double[components];
+        for (int c = 0; c < components; c++) overhead[c] = c == water ? steam : c == amine ? 0.0 : Math.max(0.0, feed[c] - liquid[sump][c]);
+        for (int n = feedNode - 1; n >= 1; n--) {
+            double[] rising = vapor[n + 1];
+            double[] held = overhead.clone();
+            held[amine] = Math.min(rising[amine], LARGEST_TRAY_RATIO * feed[amine]);
+            liquid[n] = washed(thermo, temperatures[n], problem.nodePressurePascal(n), held, water, amine, workspace);
+            double[] k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), liquid[n], workspace);
+            double liquidTotal = Arrays.stream(liquid[n]).sum(), overheadTotal = Arrays.stream(overhead).sum();
+            vapor[n] = overhead.clone();
+            vapor[n][amine] = overheadTotal * k[amine] * liquid[n][amine] / liquidTotal;
+        }
+        double[] top = vapor[1].clone();
+        V3FlashResult drum = thermo.flashTP(condenserKelvin, problem.nodePressurePascal(0), top, workspace);
+        double topTotal = Arrays.stream(top).sum(), share = drum.vaporFraction();
+        double[] x = drum.liquidComposition(), y = drum.vaporComposition();
+        for (int c = 0; c < components; c++) {
+            liquid[0][c] = x.length == 0 ? 0.0 : topTotal * (1.0 - share) * x[c];
+            vapor[0][c] = y.length == 0 ? 0.0 : topTotal * share * y[c];
+        }
+
+        double[][] seedLiquid = new double[nodes][active.componentCount()], seedVapor = new double[nodes][active.componentCount()];
+        for (int n = 0; n < nodes; n++) for (int c = 0; c < active.componentCount(); c++) {
+            double least = LEAST_SHARE * active.flowScale(c);
+            int component = active.publicIndex(c);
+            seedLiquid[n][c] = problem.hasLiquidUnknown(n, c) ? Math.max(least, liquid[n][component]) : 0.0;
+            seedVapor[n][c] = problem.hasVaporUnknown(n, c) ? Math.max(least, vapor[n][component]) : 0.0;
+        }
+        return new V3DryMeshState(topology, active.componentCount(), seedLiquid, seedVapor, temperatures);
+    }
+
+    /** The vapour in equilibrium with {@code down} that carries {@code steam} of water. */
+    private static void rise(double[] vapor, double[] k, double[] down, double steam, int water) {
+        double perMole = steam / (k[water] * down[water]);
+        for (int c = 0; c < vapor.length; c++) vapor[c] = c == water ? steam : k[c] * down[c] * perMole;
+    }
+
+    /** A reflux of as much water as the steam that holds the amine of {@code held} and the gas its vapour leaves in it. */
+    private static double[] washed(V3ColumnProperties thermo, double kelvin, double pascal, double[] held, int water, int amine,
+            V3ThermoWorkspace workspace) {
+        double[] liquid = new double[held.length];
+        liquid[water] = held[water];
+        liquid[amine] = held[amine];
+        double total = Arrays.stream(held).sum();
+        // The gas by substitution on its own K, from a gas-free liquid; three passes are enough for a seed.
+        for (int pass = 0; pass < 3; pass++) {
+            double[] k = equilibrium(thermo, kelvin, pascal, liquid, workspace);
+            double liquidTotal = Arrays.stream(liquid).sum();
+            for (int c = 0; c < held.length; c++) {
+                if (c != water && c != amine) liquid[c] = Math.min(held[c] / total * liquidTotal / k[c], liquid[amine] + 1.0e-3 * liquidTotal);
+            }
+        }
+        return liquid;
+    }
+
+    /** {@code K = y/x} of a liquid against the vapour it gives. */
+    private static double[] equilibrium(V3ColumnProperties thermo, double kelvin, double pascal, double[] liquid, V3ThermoWorkspace workspace) {
+        double total = Arrays.stream(liquid).sum();
+        V3FugacityResult below = thermo.fugacity(kelvin, pascal, liquid, Root.LIQUID, workspace);
+        double[] k = new double[liquid.length], vapor = new double[liquid.length];
+        for (int c = 0; c < k.length; c++) k[c] = DeterministicMath.exp(below.logFugacityCoefficient(c));
+        for (int pass = 0; pass < 3; pass++) {
+            for (int c = 0; c < k.length; c++) vapor[c] = k[c] * liquid[c] / total;
+            V3FugacityResult above = thermo.fugacity(kelvin, pascal, vapor, Root.VAPOR, workspace);
+            for (int c = 0; c < k.length; c++) k[c] = DeterministicMath.exp(below.logFugacityCoefficient(c) - above.logFugacityCoefficient(c));
+        }
+        return k;
+    }
+
+    /** The temperature at which {@code liquid} gives its first bubble, by bisection; where its chemistry does not settle it is too hot. */
+    static double bubblePoint(V3ColumnProperties thermo, double pascal, double[] liquid, V3ThermoWorkspace workspace) {
+        double total = Arrays.stream(liquid).sum(), low = COLDEST_KELVIN, high = HOTTEST_KELVIN;
+        while (high - low > 1.0e-3) {
+            double middle = 0.5 * (low + high);
+            double[] k;
+            try {
+                k = equilibrium(thermo, middle, pascal, liquid, workspace);
+            } catch (V3ThermoException unsettled) {
+                high = middle;
+                continue;
+            }
+            double sum = 0.0;
+            for (int c = 0; c < k.length; c++) sum += k[c] * liquid[c] / total;
+            if (!Double.isFinite(sum)) throw new V3ThermoException(V3ThermoException.Code.DOMAIN, null, "V3 seed bubble point is not finite");
+            if (sum > 1.0) high = middle; else low = middle;
+        }
+        return 0.5 * (low + high);
+    }
+}

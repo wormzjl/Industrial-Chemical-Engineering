@@ -5,6 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
+import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
+import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
+import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -19,15 +25,18 @@ class V3TrayHydraulicsTest {
     private static final double TOP_PRESSURE_PASCAL = 1_500_000.0;
     private static final double STEAM_MOL_PER_SECOND = 10.0;
 
+    /** 750 kg/m3 at 60 F, a critical temperature of 650 K and an acentric factor of 0.45, at 420 K. */
+    private static final double LIQUID = V3PengRobinsonThermo.rackettDensityKgPerCubicMetre(90.0 / 0.12, 650.0, 0.45, 420.0);
+
     /** 1,200 mol/s of 50 g/mol vapour and 90 kg/s of 750 kg/m3 liquid at 420 K, 200 kPa, in an 8 m column. */
     private static final V3TrayHydraulics.Tray PINNED =
-            new V3TrayHydraulics.Tray(1_200.0, 60.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
+            new V3TrayHydraulics.Tray(1_200.0, 60.0, 420.0, 90.0, LIQUID, 0.0);
 
     @Test
     void thePinnedTrayReproducesTheIndependentlyEvaluatedTermsAndFloodFraction() {
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(8.0);
 
-        assertEquals(651.070213955397, hydraulics.liquidDensityKgPerCubicMetre(PINNED), 1.0e-9);
+        assertEquals(651.070213955397, LIQUID, 1.0e-9);
         V3TrayHydraulics.Terms terms = hydraulics.terms(PINNED, 200_000.0);
         assertEquals(63.89208937396111, terms.dryPascal(), 1.0e-9);
         assertEquals(395.01298527220723, terms.liquidPascal(), 1.0e-9);
@@ -42,7 +51,7 @@ class V3TrayHydraulicsTest {
     @Test
     void aTrayWithoutVaporKeepsOnlyItsFrothHeadAndTheBubbleResidual() {
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(8.0);
-        V3TrayHydraulics.Tray dry = new V3TrayHydraulics.Tray(0.0, 0.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
+        V3TrayHydraulics.Tray dry = new V3TrayHydraulics.Tray(0.0, 0.0, 420.0, 90.0, LIQUID, 0.0);
 
         V3TrayHydraulics.Terms terms = hydraulics.terms(dry, 200_000.0);
 
@@ -62,7 +71,7 @@ class V3TrayHydraulicsTest {
         double previousFlood = -1.0;
         for (double scale : new double[] {0.5, 1.0, 1.5, 2.0, 3.0}) {
             V3TrayHydraulics.Tray tray = new V3TrayHydraulics.Tray(1_200.0 * scale, 60.0 * scale, 420.0,
-                    90.0, 0.12, 650.0, 0.45, 0.0);
+                    90.0, LIQUID, 0.0);
             V3TrayHydraulics.Terms terms = hydraulics.terms(tray, 200_000.0);
             assertTrue(terms.dryPascal() > previous, "dry drop is monotone in the vapour load");
             assertTrue(terms.floodFraction() > previousFlood, "so is the flooding fraction");
@@ -102,7 +111,7 @@ class V3TrayHydraulicsTest {
         V3ColumnTopology topology = problem.topology();
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(8.0);
         V3TrayHydraulics.Tray[] trays = new V3TrayHydraulics.Tray[topology.nodeCount()];
-        V3TrayHydraulics.Tray uniform = new V3TrayHydraulics.Tray(0.0, 0.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
+        V3TrayHydraulics.Tray uniform = new V3TrayHydraulics.Tray(0.0, 0.0, 420.0, 90.0, LIQUID, 0.0);
         for (int tray = 1; tray <= topology.trayCount(); tray++) trays[tray] = uniform;
 
         double[] marched = hydraulics.march(problem, trays);
@@ -163,7 +172,7 @@ class V3TrayHydraulicsTest {
         V3DryMeshState state = new V3DryMeshState(problem.topology(), 2, flows(problem, 3.0), flows(problem, 7.0),
                 temperatures(problem, 420.0), freeWater);
 
-        V3TrayHydraulics.Tray[] trays = V3TrayHydraulics.traffic(problem, state, constants());
+        V3TrayHydraulics.Tray[] trays = V3TrayHydraulics.traffic(problem, state, model());
 
         // Component vapour is 2 x 7 mol/s everywhere; the sump feed rises through every tray.
         assertEquals(14.0 + STEAM_MOL_PER_SECOND, trays[2].vaporMolarFlowMolPerSecond(), 1.0e-12);
@@ -173,10 +182,9 @@ class V3TrayHydraulicsTest {
                 trays[3].vaporMassFlowKgPerSecond(), 1.0e-12);
         assertEquals(1.5, trays[2].freeWaterMolarFlowMolPerSecond(), 0.0);
         assertEquals(0.0, trays[3].freeWaterMolarFlowMolPerSecond(), 0.0);
-        // Liquid is hydrocarbon only, on Kay's rule over the registered constants.
+        // Liquid is hydrocarbon only, at the property model's density.
         assertEquals(6.0 * 0.05, trays[2].liquidMassFlowKgPerSecond(), 1.0e-12);
-        assertEquals(650.0, trays[2].liquidCriticalTemperatureKelvin(), 1.0e-12);
-        assertEquals(0.45, trays[2].liquidAcentricFactor(), 1.0e-12);
+        assertEquals(LIQUID, trays[2].liquidDensityKgPerCubicMetre(), 1.0e-9);
         assertEquals(420.0, trays[2].temperatureKelvin(), 0.0);
         // The free water joins the liquid volume of its own tray, never the vapour of it.
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(8.0);
@@ -188,7 +196,7 @@ class V3TrayHydraulicsTest {
         double[] carried = new double[carrying.topology().nodeCount()];
         carried[1] = 1.5;
         V3TrayHydraulics.Tray[] top = V3TrayHydraulics.traffic(carrying, new V3DryMeshState(carrying.topology(), 2,
-                flows(carrying, 3.0), flows(carrying, 7.0), temperatures(carrying, 420.0), carried), constants());
+                flows(carrying, 3.0), flows(carrying, 7.0), temperatures(carrying, 420.0), carried), model());
         assertEquals(14.0 + STEAM_MOL_PER_SECOND - 1.5, top[1].vaporMolarFlowMolPerSecond(), 1.0e-12);
         assertEquals(0.0, top[1].freeWaterMolarFlowMolPerSecond(), 0.0);
         assertEquals(14.0 + STEAM_MOL_PER_SECOND, top[2].vaporMolarFlowMolPerSecond(), 1.0e-12);
@@ -203,7 +211,7 @@ class V3TrayHydraulicsTest {
     @Test
     void aFloodedTrayNamesItsCauseAndItsRemedy() {
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(3.0);
-        V3TrayHydraulics.Tray heavy = new V3TrayHydraulics.Tray(1_200.0, 60.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
+        V3TrayHydraulics.Tray heavy = new V3TrayHydraulics.Tray(1_200.0, 60.0, 420.0, 90.0, LIQUID, 0.0);
         V3TrayHydraulics.Terms terms = hydraulics.terms(heavy, 200_000.0);
         assertTrue(terms.floodFraction() > 1.0, () -> Double.toString(terms.floodFraction()));
         V3TrayHydraulicsSummary summary = new V3TrayHydraulicsSummary(3.0, 8_000.0, 1_000.0,
@@ -227,9 +235,9 @@ class V3TrayHydraulicsTest {
         V3ColumnTopology topology = problem.topology();
         V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(8.0);
         V3TrayHydraulics.Tray[] trays = new V3TrayHydraulics.Tray[topology.nodeCount()];
-        trays[1] = new V3TrayHydraulics.Tray(1_200.0, 60.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
-        trays[2] = new V3TrayHydraulics.Tray(2_400.0, 120.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
-        trays[3] = new V3TrayHydraulics.Tray(600.0, 30.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
+        trays[1] = new V3TrayHydraulics.Tray(1_200.0, 60.0, 420.0, 90.0, LIQUID, 0.0);
+        trays[2] = new V3TrayHydraulics.Tray(2_400.0, 120.0, 420.0, 90.0, LIQUID, 0.0);
+        trays[3] = new V3TrayHydraulics.Tray(600.0, 30.0, 420.0, 90.0, LIQUID, 0.0);
         double[] profile = hydraulics.march(problem, trays);
 
         V3TrayHydraulicsSummary summary = hydraulics.summarise(problem, trays, profile, true, 0.004);
@@ -269,9 +277,20 @@ class V3TrayHydraulicsTest {
         assertEquals(half[topology.trayCount()], half[topology.reboilerNode()], 0.0);
     }
 
-    private static V3TrayHydraulics.ComponentConstants constants() {
-        return new V3TrayHydraulics.ComponentConstants(new double[] {0.05, 0.05}, new double[] {750.0, 750.0},
-                new double[] {650.0, 650.0}, new double[] {0.45, 0.45});
+    /** Two components of 50 g/mol whose liquid is {@link #LIQUID}; the traffic reads nothing else of a model. */
+    private static V3ColumnProperties model() {
+        return new V3ManufacturedProperties() {
+            @Override public V3ComponentBasis componentBasis() { return new V3ComponentBasis(List.of("component-a", "component-b")); }
+            @Override public V3ThermoWorkspace newWorkspace() { return new V3ThermoWorkspace(2); }
+            @Override public V3FugacityResult fugacity(double t, double p, double[] x, Root phase, V3ThermoWorkspace w) { throw new AssertionError(); }
+            @Override public double molarEnthalpy(double t, double p, double[] x, Root phase, V3ThermoWorkspace w) { throw new AssertionError(); }
+            @Override public V3FlashResult flashTP(double t, double p, double[] z, V3ThermoWorkspace w) { throw new AssertionError(); }
+            @Override public double componentMolecularWeightKgPerMol(int component) { return 0.05; }
+            @Override public double liquidDensityKgPerCubicMetre(double t, double[] flows, V3ThermoWorkspace w) {
+                assertEquals(420.0, t, 0.0);
+                return LIQUID;
+            }
+        };
     }
 
     private static V3ColumnProblem problem(List<V3SteamFeedSpec> steam) {

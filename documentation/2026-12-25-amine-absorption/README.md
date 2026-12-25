@@ -44,6 +44,13 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the column solver read for the regenerator and the stripper (what goes through the thermo interface, the
   condenser's reflux fraction, feeds, the sump, the seeds, the plant side). Plan revision 1. Threads: `amine-kernel`
   (M1), `column-service` (C1, C3).
+- 2026-12-25: C1 (`9bd7867b5`, `7526a202a`): the column's route, audit and hydraulics read an interface,
+  `V3ColumnProperties`, from one factory; PR78 implements it. A forwarding model gives the crudes' and the water and
+  ethanol column's results bit for bit; one without derivatives gives them within the closure.
+- 2026-12-25: C3 (`8ecefa6db`): `V3ColumnSpecification.TotalReflux`, the split stated once in `V3Reflux`. Water and
+  ethanol with nitrogen, condenser at 320 K, solves cold at 0.885, 1.77 and 3.54 MW with no distillate stream. A ratio
+  of 200 still loses 0.18 mol/s of distillate of 102 fed, so it stands 0.14 mol/s off total reflux; the distance falls
+  as 1/(1 + R), to 1.4e-7 mol/s at 1e10. Network and door refuse the specification until C6.
 - 2026-12-25: plan revision 2. The law against 206 measured points (CO2 over MEA 1.3 to 1.7 times high above a loading
   of 0.25; the published parameters stand, a refit was run and not taken); the tray rate law; the loss and corrosion
   package; a strong anion as an input of the law. Threads: `amine-law` (J1) started.
@@ -59,6 +66,21 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   and caps the molality its interaction sum reads (extrapolation rule of D1).
 - 2026-12-25: K1. The amines and their bound compounds are in the catalog (`refinery-tier1-r7`), with an optional enthalpy offset in the property
   record and MDEA's acentric factor from its own vapour pressure. H1: the dry end diagnosed, no fix built.
+- 2026-12-25: C2 (`7ef675f5d`): `V3Chemistry` on the request and `V3AmineProperties`: apparent components on the axis, the
+  law's gas fugacities, the package's enthalpy on the true composition; the liquid's density a method of the property
+  model. Numbers by a probe: the gas fugacities within 2.4e-13 of the law; the heat of absorption at
+  80 °C and loading 0.3 is 90.6 (MEA), 39.3 (DEA) and 44.3 (MDEA, 45 wt%) kJ/mol of CO2.
+- 2026-12-25: C4: the regenerator's own seed (`V3AqueousInitializer`) and route (`V3AqueousRoute`), total reflux, no
+  crude rung. MEA 30 wt% at loading 0.45 on 16 trays: lean loadings 0.239, 0.173 and 0.105 at 6, 7.5 and 9 MW (plan:
+  0.25, 0.20 and 0.15, up to 0.03 leaner). The sweep of 144 columns solves from the seed alone with MEA, DEA and MDEA,
+  the MEA one as a test left out of the lane. Outside the sweep: a duty below the heat that brings the feed to its
+  boiling point has no two-phase solution and fails as `NONCONVERGENCE`; a feed above its bubble point fails in 12 of
+  72 random columns.
+- 2026-12-25: A, C2 and C4 in the lane (`8402e4ce8`): the picks since `f5eeea0c2` pass, 4,037 tests at first and the 13 of
+  the amine classes after their catalog joined the column lane's class path; the sweep 144 of 144. A column reads the
+  cubic's enthalpy of water, the network adds its steam-table correction (69 to 82 J/mol, 40 to 120 °C): for C6.
+  `V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyState…` (left out of the lane) fails, and with the same state
+  and check on `91670ae4a`, before C1.
 
 ## Open items
 
