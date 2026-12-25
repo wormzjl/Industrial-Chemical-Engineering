@@ -192,11 +192,14 @@ class V3BlockJacobianAssemblerTest {
      * regime the overhead carries a fixed number of moles of water per mole of hydrocarbon vapour, so the
      * node's water is a function of the node's own unknowns, which is true nowhere else in the column.</p>
      *
+     * <p>"efficiency" gives three components a vapour efficiency, whose row reads the vapour of the tray below: the one
+     * coupling the assembler writes in closed form besides the free water's.</p>
+     *
      * <p>Every fixture agrees with the oracle to 4.9e-9 of its row maximum at the coarse resolution and to
      * 4.8e-8 at the fine one.</p>
      */
     @ParameterizedTest
-    @ValueSource(strings = {"plain", "draw", "heat", "steam", "wet", "wet-below", "capped-condenser"})
+    @ValueSource(strings = {"plain", "draw", "heat", "steam", "wet", "wet-below", "capped-condenser", "efficiency"})
     void analyticStageBlocksMatchTheColoredReferenceOnEveryRowFeature(String feature) {
         V3PengRobinsonThermo thermo = V3TestInputs.mediumCrudeThermo();
         V3ColumnProblem dry = V3ColumnProblemResolver.resolve(
@@ -322,11 +325,15 @@ class V3BlockJacobianAssemblerTest {
         };
         List<V3PumparoundSpec> pumparounds = feature.equals("heat") || feature.equals("everything")
                 ? List.of(new V3PumparoundSpec(8, 10, -3.0e6, V3PumparoundSpec.Split.UNIFORM)) : List.of();
-        return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, crude.packageId(), crude.assayId(),
+        V3ColumnInput input = new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, crude.packageId(), crude.assayId(),
                 crude.componentBasis(), flows, 638.15, 30, 24, 250_000.0, 750.0, List.of(
                         new V3ColumnSpecification.CondenserOutletTemperature(323.15),
                         new V3ColumnSpecification.OrganicRefluxRatio(2.0),
                         new V3ColumnSpecification.ReboilerDuty(8_000_000.0)), draws, steam, pumparounds, V3ColumnInput.PRESCRIBED_DROP_DIAMETER);
+        // Three components with a vapour efficiency, whose rows read the vapour of the tray below and the feed's: one passes through.
+        var ids = crude.componentBasis().componentIds();
+        return feature.equals("efficiency") ? input.withTrayEfficiencies(V3TrayEfficiencies.uniform(
+                List.of(ids.get(2), ids.get(8), ids.get(12)), 30, 0.87, 0.2, 0.0)) : input;
     }
 
     /**

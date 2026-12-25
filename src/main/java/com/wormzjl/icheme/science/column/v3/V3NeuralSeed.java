@@ -68,9 +68,7 @@ public final class V3NeuralSeed {
         for (int c = 0; c < active.length; c++) if (!active[c]) for (int n = 0; n < l.length; n++) {
             if (liquid[n][c] != 0 || vapor[n][c] != 0) throw new IllegalArgumentException("Flow on an inactive component");
         }
-        double specifiedTemperature = input.specifications().stream()
-                .filter(V3ColumnSpecification.CondenserOutletTemperature.class::isInstance)
-                .map(V3ColumnSpecification.CondenserOutletTemperature.class::cast).findFirst().orElseThrow().kelvin();
+        double specifiedTemperature = input.overheadKelvin(temperatures[1]);
         if (Math.abs(temperatures[0] - specifiedTemperature) > 1e-9)
             throw new IllegalArgumentException("Seed changed prescribed condenser temperature");
         return new V3DryMeshState(problem.topology(), count, l, v, temperatures, freeWater);

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties;
 
@@ -100,6 +101,17 @@ public record V3InputDigest(String hexadecimalSha256) {
             put(digest, "chemistry-amine", input.chemistry().amineId());
             put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().strongAnionPerAmine()));
         }
+        for (V3FeedSpec feed : input.furtherFeeds()) {
+            put(digest, "further-feed-stage", feed.stageNumber());
+            put(digest, "further-feed-temperature-bits", canonicalBits(feed.temperatureKelvin()));
+            for (double flow : feed.componentMolarFlowsMolPerSecond()) put(digest, "further-feed-flow-bits", canonicalBits(flow));
+        }
+        if (input.trayEfficiencies() != null) {
+            for (String component : input.trayEfficiencies().componentIds()) put(digest, "tray-efficiency-component", component);
+            for (List<Double> tray : input.trayEfficiencies().trays()) {
+                for (double value : tray) put(digest, "tray-efficiency-bits", canonicalBits(value));
+            }
+        }
         put(digest, "top-pressure-bits", canonicalBits(input.topPressurePascal()));
         put(digest, "stage-drop-bits", canonicalBits(input.stagePressureDropPascal()));
         // Placement and the positive guard are intentional: a prescribed-drop request keeps its historical byte
@@ -118,6 +130,7 @@ public record V3InputDigest(String hexadecimalSha256) {
                 case V3ColumnSpecification.OrganicRefluxRatio reflux ->
                         put(digest, "control-bits", canonicalBits(reflux.ratio()));
                 case V3ColumnSpecification.TotalReflux total -> put(digest, "control-form", "TOTAL_REFLUX");
+                case V3ColumnSpecification.Absorber absorber -> put(digest, "control-form", "ABSORBER");
                 case V3ColumnSpecification.ReboilerDuty duty -> put(digest, "control-bits", canonicalBits(duty.watts()));
             }
         }

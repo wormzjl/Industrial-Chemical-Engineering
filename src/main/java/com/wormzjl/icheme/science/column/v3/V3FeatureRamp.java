@@ -228,14 +228,12 @@ final class V3FeatureRamp {
             List<V3PumparoundSpec> heat = V3PumparoundSpec.scaled(input, rampStep.heatFraction());
             double reboilerDuty = reboilerDutyWatts(input)
                     + (1.0 - rampStep.steamFraction()) * surrogateSteamDutyWatts(input);
-            V3ColumnInput rampInput = new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(),
-                    input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(),
-                    input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
-                    withReboilerDuty(input, reboilerDuty), draws, steam, heat, input.columnDiameterMetres(),
-                    // The water the drum returns ramps with the steam it is part of.
-                    steam.isEmpty() || !input.returnsRefluxFreeWater() ? 0.0
-                            : rampStep.steamFraction() == 1.0 ? input.refluxFreeWaterMolPerSecond()
-                            : rampStep.steamFraction() * input.refluxFreeWaterMolPerSecond(), input.chemistry());
+            // The water the drum returns ramps with the steam it is part of.
+            double returnedWater = steam.isEmpty() || !input.returnsRefluxFreeWater() ? 0.0
+                    : rampStep.steamFraction() == 1.0 ? input.refluxFreeWaterMolPerSecond()
+                    : rampStep.steamFraction() * input.refluxFreeWaterMolPerSecond();
+            V3ColumnInput rampInput = input.copy().specifications(withReboilerDuty(input, reboilerDuty)).sideDraws(draws)
+                    .steamFeeds(steam).pumparounds(heat).refluxFreeWater(returnedWater).build();
             V3CondenserPhaseBranch branch = previous.prepared().problem().topology().condenserPhaseBranch();
             V3ColumnProblem problem = V3ColumnProblemResolver.resolve(rampInput, branch);
             rampAttempts.recordAttempt(branch);

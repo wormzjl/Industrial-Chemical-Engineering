@@ -1049,10 +1049,9 @@ final class V3SimultaneousColumnSolver {
             for (int point = 0; point < points; point++) {
                 byComponent[component[point]][filled[component[point]]++] = point;
             }
-            int feed = problem.topology().feedTrayNumber();
             boolean[] startedLive = new boolean[points];
             for (int point = 0; point < points; point++) {
-                startedLive[point] = node[point] != feed
+                startedLive[point] = !problem.isFed(node[point], component[point])
                         && level(initialCoordinates, first[point], second[point]) >= LIVE_LOG_FLOW;
             }
             return new SupportPoints(Arrays.copyOf(first, points), Arrays.copyOf(second, points),

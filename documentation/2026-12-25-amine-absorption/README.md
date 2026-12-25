@@ -133,6 +133,41 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the three bound hydrogen sulfide compounds weigh their parts' sum. They were 1.2e-7 kg/mol heavier, because
   the script held its own rounded mass of the gas (0.034081 for 0.03408088); it now reads the gas's record. Their standard
   densities follow, so their molar volumes are unchanged. The records keep their first revision: they are not on `main`.
+- 2026-12-25: C5: a column takes several process feeds, each at its stage or the sump (`V3FeedSpec`), so live steam into an
+  amine regenerator is a feed of water vapour at the sump. The reference regenerator on 187 mol/s of saturated steam at 3 bar
+  and no duty: lean loading 0.156 (0.162 reboiled), 16.1 % more water in the bottoms. A water and ethanol column with a second feed
+  above, on and below the first closes strictly. One-feed columns are the same to the bit: 14 columns (crude with draws,
+  steam and pumparounds, dry top, aqueous, amine) by a probe on the code before and after. Not solved: a second feed that is nearly all
+  vapour above the first in a column without reflux (the trays between are almost dry).
+- 2026-12-25: A1.1, the flash by role (closes F15). At 7 MPa and 40, 70 and 120 °C a solvent of each amine is one liquid, gas-free
+  or loaded, and a dry gas one vapour. The 7,200 mostly gaseous feeds from 1.2 to 70 bar all close (271 did not), and so do
+  35,280 solvents of any loading from 25 to 130 °C over the same pressures; the largest fugacity difference is 1e-12.
+- 2026-12-25: the band below the idle switch was a rule, not a flash. The dry trays above a feed drop the pressure, so the
+  overhead's dew point lies 0.04 to 0.37 K below the top tray; between the two a condenser cools and condenses nothing, and
+  the reflux column that was asked for does not exist. The condenser now idles down to the dew point, with its sensible duty
+  (20 to 400 W). The ten columns solve at each of 0.01 to 20 K below the switch, but for one state of one column (random column 190,
+  2 K below: the condenser check reads 1.2e-8 against 1e-8, because the trace floor drops 5e-9 mol/s of amine from the drum's
+  vapour). Of the 220 random columns 61 are refused, 158 solve and 1 fails; the sweeps solve 432 of 432, the hot feeds 72 of 72.
+- 2026-12-25: A1.2 to A1.4, the absorber: Murphree vapour efficiencies on the trays of any column, a column without condenser and
+  reboiler, its seed and route. The reference cases are in `V3AbsorberTest`. Of 1,296 absorbers (three amines, three gases, 6 to 20
+  trays, 5 to 70 bar, solvent at half to one and a half times the need, gas at 30 and 50 °C, two lean loadings) all solve, strictly
+  and at the game's closure, 1,288 of them directly and 8 from fewer trays; at the game's closure 5 Newton iterations at the median. Columns without the new fields are the same to the
+  bit: the 14 columns of the probe. A regenerator's lean loading does not know its trays' efficiency (0.001 at a quarter of it):
+  its trays are pinched at the feed and its reboiler sets the loading.
+- 2026-12-25: A1.5, the efficiencies from `TrayRateLaw` on a column's own profile, in two solves. Hydrogen sulfide into MDEA at 50 bar
+  0.83 to 0.90, carbon dioxide 0.043; carbon dioxide into MEA at 2 bar 0.09 to 0.23. The same 1,296 absorbers all solve on them. A
+  third pass moves the treated gas by less than 5 % in 1,221; the others are solvents at half the need and hydrogen sulfide
+  in ppm beside carbon dioxide (MEA, DEA), up to 62 %. The one tried further (DEA) settles in the fifth pass.
+- Against the plan's estimates: carbon dioxide into MEA leaves 9 to 11 % of it, not 1 %. The absorption heat boils water off the hot
+  trays and it condenses on the cool ones above, so the middle stands near 89 °C and the solvent there holds the gas back.
+  Dissolved methane is five times the plan's 1e-4: the model's Henry constant at 50 °C is 5.2 GPa in water, as measured, and 0.77 GPa
+  in 45 wt% MDEA. Hydrogen's is 119 GPa in water, 15 times the measured one, and 10 GPa in that solvent, near the plan's figure by
+  chance. Not changed; it sets what a flash drum on the rich line gives off.
+- 2026-12-25: tests of C5 and A1 on the merged tree: the picks against the batch tip `0d58310cd` pass, 4,042 in 593 classes, and the
+  sweep of 1,296. Game tests and the campaign are the final lane's.
+- 2026-12-25: `BoundGas` (`science/solute`), the split of an amine liquid into bound compounds and molecular gas, moved out of
+  `V3AmineProperties` for the plant and the vessels to share. The model's numbers are the same to the bit: 96,000 random liquids (three
+  amines, gases absent or zero, a strong acid's salt, little water) and the 14 columns of the probe.
 
 ## Open items
 

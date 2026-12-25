@@ -105,7 +105,7 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
 
     /** The operating point of a calculator input. */
     public static ColumnOperatingPoint of(V3ColumnInput input) {
-        if (input.chemistry() != null) throw new IllegalArgumentException("A column with chemistry cannot be held as an operating point yet");
+        if (input.beyondThePlantForm() != null) throw new IllegalArgumentException("A column with " + input.beyondThePlantForm() + " cannot be held as an operating point yet");
         var feed = new ArrayList<Double>();
         for (double f : input.feedComponentMolarFlowsMolPerSecond()) feed.add(f);
         return new ColumnOperatingPoint(input.packageId(), input.assayId(), input.componentBasis().componentIds(), feed, input.feedTemperatureKelvin(),

@@ -193,11 +193,11 @@ final class V3TruncationSupport {
             double liquidTotal = phaseTotal(problem, decidingState, node, true);
             double vaporTotal = phaseTotal(problem, decidingState, node, false);
             for (int component = 0; component < components; component++) {
-                // The feed tray is the root of every material path and is retained whole, whatever its
-                // flows are. The trays between it and a side draw are decided by the flow like any other
+                // A node a process feed brings the component to is a root of its material paths and is retained
+                // whole, whatever its flows are. The trays between it and a side draw are decided by the flow like any other
                 // tray: the draw's own supply is guaranteed by keeping the liquid it receives from above
                 // (see ensureSideDrawLiquid), and the path back to the feed by reachability pruning.
-                if (node == topology.feedTrayNumber()) {
+                if (problem.isFed(node, component)) {
                     phases[node][component] = PointPhases.BOTH.mask();
                     continue;
                 }
@@ -483,7 +483,7 @@ final class V3TruncationSupport {
                     throw new IllegalArgumentException(
                             "V3 truncation support cannot remove the liquid a side-draw tray receives");
                 }
-                if (node == topology.feedTrayNumber()) {
+                if (problem.isFed(node, component)) {
                     if (!retains(node, component)) {
                         throw new IllegalArgumentException("V3 truncation support cannot remove a feed-tray point");
                     }
@@ -670,7 +670,7 @@ final class V3TruncationSupport {
     }
 
     /**
-     * A recirculating group cannot supply itself: every retained point needs a directed path from the feed.
+     * A recirculating group cannot supply itself: every retained point needs a directed path from a feed.
      *
      * <p>The path is per present phase. Liquid can only leave a node whose liquid phase the support keeps,
      * and vapour only a node whose vapour phase it keeps, so a LIQUID_ONLY point passes material downward
@@ -686,17 +686,18 @@ final class V3TruncationSupport {
         return reachable;
     }
 
-    /** Marks in {@code reachable} the points of one component that have a retained path from the feed. */
+    /** Marks in {@code reachable} the points of one component that have a retained path from a feed that brings it. */
     private static void reachFromFeed(V3ColumnProblem problem, byte[][] phases, double refluxRatio, int component,
                                       boolean[][] reachable, int[] pending) {
         V3ColumnTopology topology = problem.topology();
         V3CondenserComponentPhases condenserPhases = problem.condenserComponentPhases();
-        int feed = topology.feedTrayNumber();
-        if (phases[feed][component] == PointPhases.ABSENT.mask()) return;
         int next = 0;
-        int count = 1;
-        pending[0] = feed;
-        reachable[feed][component] = true;
+        int count = 0;
+        for (int node = 1; node <= topology.reboilerNode(); node++) {
+            if (!problem.isFed(node, component) || phases[node][component] == PointPhases.ABSENT.mask()) continue;
+            pending[count++] = node;
+            reachable[node][component] = true;
+        }
         while (next < count) {
             int node = pending[next++];
             if (node > topology.condenserNode()
@@ -730,8 +731,8 @@ final class V3TruncationSupport {
      * removed (ABSENT, as the refresh leaves a point below its floor in both phases).
      *
      * <p>A removed point cuts a path when a point of its component that this support reaches from the feed is
-     * reached no longer: the refresh that drops the removed point would prune that one too. The feed tray is
-     * never removed, as {@link #derive} never removes it.</p>
+     * reached no longer: the refresh that drops the removed point would prune that one too. A point a feed
+     * brings the component to is never removed, as {@link #derive} never removes it.</p>
      */
     final class Reachability {
         private final V3ColumnProblem problem;
@@ -763,10 +764,9 @@ final class V3TruncationSupport {
          */
         boolean cuts(int component, boolean[] removed, boolean[] live) {
             int nodes = working.length;
-            int feed = topology.feedTrayNumber();
             for (int node = 0; node < nodes; node++) {
                 reachable[node][component] = false;
-                if (removed[node] && node != feed) working[node][component] = PointPhases.ABSENT.mask();
+                if (removed[node] && !problem.isFed(node, component)) working[node][component] = PointPhases.ABSENT.mask();
             }
             reachFromFeed(problem, working, refluxRatio, component, reachable, pending);
             boolean cut = false;

@@ -41,4 +41,8 @@ public final class V3AmineTestInputs {
                         new V3ColumnSpecification.ReboilerDuty(dutyWatts)), List.of(), List.of(), List.of(),
                 V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 0.0, new V3Chemistry(solvent.amine(), 0.0));
     }
+
+    static V3ColumnInput withDuty(V3ColumnInput input, double watts) {
+        return input.copy().specification(new V3ColumnSpecification.ReboilerDuty(watts)).build();
+    }
 }

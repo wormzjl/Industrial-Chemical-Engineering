@@ -171,6 +171,66 @@ class V3AminePropertiesTest {
         }
     }
 
+    /**
+     * At an absorber's 7 MPa, where a gas's root of the cubic can pass for a liquid's: a solvent is one liquid whatever its
+     * loading, a gas without water and amine one vapour, and a solvent with more methane than it dissolves is both.
+     */
+    @Test
+    void aPhaseIsKnownByItsRoleAtSevenMegapascal() {
+        double pascal = 7.0e6;
+        for (Solvent solvent : SOLVENTS) {
+            var model = model(solvent);
+            var workspace = model.newWorkspace();
+            for (double celsius : new double[] {40, 70, 120}) {
+                for (double[] loaded : new double[][] {{0, 0}, {0.05, 0}, {0.45, 0}, {0, 0.45}}) {
+                    var flash = model.flashTP(273.15 + celsius, pascal, solvent.moles(loaded[0], loaded[1], 0), workspace);
+                    assertEquals(V3FeedPhase.LIQUID, flash.phase(), solvent.amine() + " " + celsius + " °C " + Arrays.toString(loaded));
+                }
+                for (double[] gas : new double[][] {{0, 0, 1, 0, 0}, {0, 0, 0.3, 0.7, 0}, {0, 0, 0.03, 0.02, 0.95}}) {
+                    assertEquals(V3FeedPhase.VAPOR, model.flashTP(273.15 + celsius, pascal, gas, workspace).phase());
+                }
+            }
+            var both = model.flashTP(313.15, pascal, solvent.moles(0.45, 0, 0.5), workspace);
+            assertEquals(V3FeedPhase.TWO_PHASE, both.phase());
+            assertTrue(both.vaporComposition()[METHANE] > 0.99 && both.vaporFraction() > 0.02 && both.vaporFraction() < 0.06,
+                    solvent.amine() + " " + both.vaporFraction());
+        }
+    }
+
+    /**
+     * Mostly gaseous feeds from 1.2 to 70 bar with and without amine: each splits, its liquid the aqueous one and both phases
+     * at one fugacity, or is a vapour whose dew point it is above. Every tenth of the 7,200 the flash was proved on, all of
+     * which close.
+     */
+    @Test
+    void everyMostlyGaseousFeedCloses() {
+        int state = 0, split = 0;
+        for (Solvent solvent : SOLVENTS) {
+            var model = model(solvent);
+            var workspace = model.newWorkspace();
+            for (double kelvin : new double[] {303, 323, 353, 373, 393, 413}) for (double pascal : new double[] {1.2e5, 2e5, 1e6, 7e6})
+                for (double water : new double[] {1e-3, 0.01, 0.1, 0.3, 0.6}) for (double amine : new double[] {0, 1e-6, 1e-3, 0.02, 0.1})
+                    for (double sulfide : new double[] {0, 0.3}) for (double methane : new double[] {0, 0.5}) {
+                        if (state++ % 10 != 3) continue;
+                        double gas = 1 - water - amine * water;
+                        double[] z = {water, amine * water, gas * (1 - sulfide) * (1 - methane), gas * sulfide * (1 - methane), gas * methane};
+                        String at = solvent.amine() + " " + kelvin + " K " + pascal + " Pa " + Arrays.toString(z);
+                        var flash = model.flashTP(kelvin, pascal, z, workspace);
+                        if (flash.phase() == V3FeedPhase.VAPOR) continue;
+                        assertEquals(V3FeedPhase.TWO_PHASE, flash.phase(), at);
+                        split++;
+                        double[] x = flash.liquidComposition(), y = flash.vaporComposition();
+                        assertTrue(x[WATER] + x[AMINE] > 0.5, at);
+                        var liquid = model.fugacity(kelvin, pascal, x, Root.LIQUID, workspace);
+                        var vapor = model.fugacity(kelvin, pascal, y, Root.VAPOR, workspace);
+                        for (int c = 0; c < z.length; c++) if (z[c] > 0) {
+                            assertEquals(Math.log(y[c]) + vapor.logFugacityCoefficient(c), Math.log(x[c]) + liquid.logFugacityCoefficient(c), 1e-10, at);
+                        }
+                    }
+        }
+        assertTrue(split > 300 && split < 450, "split " + split);
+    }
+
     /** Loaded solutions between 100 and 125 °C, and a regenerator's overhead at 50 °C: water, gas and a trace of amine. */
     @Test
     void theFlashAgreesWithTheFugacities() {

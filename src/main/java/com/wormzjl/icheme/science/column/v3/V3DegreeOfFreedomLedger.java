@@ -215,6 +215,13 @@ public final class V3DegreeOfFreedomLedger {
             V3ColumnTopology topology, List<V3ColumnSpecification> specifications) {
         Map<ControlledQuantity, V3ColumnSpecification> controls = new EnumMap<>(ControlledQuantity.class);
         List<ContractDiagnostic> diagnostics = new ArrayList<>();
+        // No condenser and no reboiler: nothing is specified, and node 0 only passes the top tray's vapour on.
+        if (specifications.stream().anyMatch(V3ColumnSpecification.Absorber.class::isInstance)) {
+            if (specifications.size() > 1 || topology.condenserPhaseBranch() != V3CondenserPhaseBranch.VAPOR_ONLY) {
+                diagnostics.add(new ContractDiagnostic("ABSORBER_WITH_CONTROL", "A V3 absorber has no condenser or reboiler to control"));
+            }
+            return diagnostics;
+        }
         for (V3ColumnSpecification specification : specifications) {
             if (controls.putIfAbsent(specification.controlledQuantity(), specification) != null) {
                 diagnostics.add(new ContractDiagnostic("DUPLICATE_CONTROL",
