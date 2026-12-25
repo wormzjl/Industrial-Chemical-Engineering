@@ -32,13 +32,10 @@ final class V3AbsorberRoute {
             refused = failure;
         }
         for (boolean byTrays : new boolean[] {true, false}) {
-            try {
-                V3SolvePass pass = byTrays ? byTrays(input, thermo, control, policy, attempts) : byEfficiency(input, thermo, control, policy, attempts);
-                if (pass != null) return withEvents(pass, mergedEvents(List.of(byTrays ? "absorber start failed; solved from a column of fewer trays"
-                        : "absorber start failed; solved from equilibrium trays"), pass.solverEvents()));
-            } catch (V3ThermoException | InitializationFailure failure) {
-                // A rung that did not start is a rung that failed: the whole request's own failure stands.
-            }
+            V3SolvePass pass = V3AqueousRoute.fallback(() -> byTrays ? byTrays(input, thermo, control, policy, attempts)
+                    : byEfficiency(input, thermo, control, policy, attempts));
+            if (pass != null) return withEvents(pass, mergedEvents(List.of(byTrays ? "absorber start failed; solved from a column of fewer trays"
+                    : "absorber start failed; solved from equilibrium trays"), pass.solverEvents()));
         }
         if (direct == null) throw refused;
         return direct;
@@ -59,7 +56,7 @@ final class V3AbsorberRoute {
     }
 
     /** The request from its own equilibrium trays, or null where a step fails or it has no efficiencies. */
-    private static V3SolvePass byEfficiency(V3ColumnInput input, V3ColumnProperties thermo, V3SolveControl control, V3SolvePolicy policy, CondenserAttempts attempts) {
+    static V3SolvePass byEfficiency(V3ColumnInput input, V3ColumnProperties thermo, V3SolveControl control, V3SolvePolicy policy, CondenserAttempts attempts) {
         if (input.trayEfficiencies() == null) return null;
         V3SolvePass pass = null;
         for (int step = 0; step <= EFFICIENCY_STEPS; step++) {
@@ -90,7 +87,7 @@ final class V3AbsorberRoute {
                 false, events, pass.prepared());
     }
 
-    private static V3DryMeshState seed(V3ColumnProblem problem, V3ColumnProperties thermo) {
+    static V3DryMeshState seed(V3ColumnProblem problem, V3ColumnProperties thermo) {
         try {
             return V3AbsorberInitializer.initialize(problem, thermo, thermo.newWorkspace());
         } catch (V3ThermoException | IllegalArgumentException failure) {

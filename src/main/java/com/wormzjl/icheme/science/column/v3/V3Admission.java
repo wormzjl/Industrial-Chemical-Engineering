@@ -98,11 +98,14 @@ final class V3Admission {
     }
 
     /**
-     * Refuses a column without condenser and reboiler that lacks its liquid or its gas: nothing else brings a liquid to the top
+     * Refuses a column without condenser and reboiler that has no tray, or lacks its liquid or its gas: nothing else brings a liquid to the top
      * tray or a vapour to the sump. Null when admitted or when the properties are unavailable.
      */
     static V3ColumnOutcome.Failure absorberFeeds(V3ColumnInput input, Function<V3ColumnInput, V3ColumnProperties> model) {
         if (!input.absorber()) return null;
+        if (input.stageCount() < 1) {
+            return terminalFailure(V3SolverFailureCode.INFEASIBLE_SPECIFICATION, "V3 absorber has no tray", "admission/absorber-feeds", List.of());
+        }
         double liquid = 0.0, vapor = 0.0;
         try {
             V3ColumnProperties thermo = model.apply(input);
