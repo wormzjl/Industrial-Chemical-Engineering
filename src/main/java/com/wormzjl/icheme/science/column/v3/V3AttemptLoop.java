@@ -245,7 +245,7 @@ final class V3AttemptLoop {
         double temperature = problem.input().feedTemperatureKelvin();
         double pressure = problem.nodePressurePascal(problem.topology().feedTrayNumber());
         double[] feed = problem.input().feedComponentMolarFlowsMolPerSecond();
-        return V3SolveScratch.feedFlash(thermo.datasetRevision(), temperature, pressure, feed,
+        return V3SolveScratch.feedFlash(thermo.datasetRevision(), problem.input().chemistry(), temperature, pressure, feed,
                 () -> thermo.flashTP(temperature, pressure, feed, thermo.newWorkspace()));
     }
 

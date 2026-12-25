@@ -105,6 +105,8 @@ class V3ColumnInputTest {
         assertThrows(IllegalArgumentException.class, () -> V3ColumnProblemResolver.resolve(absorber.copy().specifications(
                 List.of(new V3ColumnSpecification.Absorber(), new V3ColumnSpecification.ReboilerDuty(0))).build(), V3CondenserPhaseBranch.VAPOR_ONLY));
         assertThrows(IllegalArgumentException.class, () -> absorber.copy().sideDraws(List.of(new V3SideDrawSpec(2, 1.0))).build());
+        assertThrows(IllegalArgumentException.class, () -> absorber.copy().specification(new V3ColumnSpecification.ReboilerDuty(1.0)), "an absorber sets no quantity");
+        assertNotEquals(digest(plain), V3InputDigest.of(V3ColumnProblemResolver.resolve(absorber, V3CondenserPhaseBranch.VAPOR_ONLY), "f", "p", "a").hexadecimalSha256());
     }
 
     private static String digest(V3ColumnInput input) {

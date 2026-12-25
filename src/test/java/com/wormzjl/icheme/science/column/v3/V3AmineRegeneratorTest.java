@@ -213,6 +213,53 @@ class V3AmineRegeneratorTest {
         assertCloses(solve(cold.withFurtherFeeds(List.of(new V3FeedSpec(17, 406.7, new double[] {450, 0, 0, 0, 0})))));
     }
 
+    /**
+     * Everything at once: a second solvent above the first, live steam into the sump, a heater of 0.5 MW on tray 9 and 40 mol/s drawn
+     * from tray 12. Each component closes over the three products, and the energy over them and the four duties.
+     */
+    @Test
+    void severalFeedsWithADrawAndStageHeatClose() {
+        double[] second = V3AmineTestInputs.MEA.moles(0.30, 0, 0);
+        for (int c = 0; c < second.length; c++) second[c] *= 5;
+        var solved = solve(V3AmineTestInputs.withDuty(reference(), 5e6).copy().furtherFeeds(List.of(new V3FeedSpec(2, 363.15, second),
+                        new V3FeedSpec(17, 406.7, new double[] {60, 0, 0, 0, 0}))).sideDraws(List.of(new V3SideDrawSpec(12, 40)))
+                .pumparounds(List.of(new V3PumparoundSpec(9, 9, 0.5e6, V3PumparoundSpec.Split.RETURN_TRAY))).build());
+        var input = solved.input();
+        assertTrue(solved.result().acceptanceAudit().accepted());
+        assertTrue(solved.path().endsWith("/feeds-3/draws-1/heat-1"), solved.path());
+        var model = V3ColumnProperties.of(input);
+        var workspace = model.newWorkspace();
+        double[] left = input.totalFeedFlowsMolPerSecond();
+        double out = 0;
+        assertEquals(3, solved.result().streams().size());
+        for (var stream : solved.result().streams()) {
+            double[] flows = flows(stream);
+            for (int c = 0; c < left.length; c++) left[c] -= flows[c];
+            out += total(flows) * model.molarEnthalpy(stream.temperatureKelvin(), stream.pressurePascal(), flows,
+                    stream.streamId().equals("overhead_vapor") ? Root.VAPOR : Root.LIQUID, workspace);
+        }
+        for (int c = 0; c < left.length; c++) assertEquals(0, left[c], 1e-6 * input.feedComponentMolarFlowsMolPerSecond()[AMINE], "component " + c);
+        var ledger = solved.result().dutyLedger().orElseThrow();
+        assertEquals(out, ledger.feedEnthalpyWatts() + 5e6 + 0.5e6 + ledger.condenserWatts(), 1e-6 * Math.abs(ledger.feedEnthalpyWatts()), "the column's energy");
+    }
+
+    /** The condenser is judged on the state that is published, whose trays' pressures the diameter has corrected. */
+    @Test
+    void theIdleCondenserIsThatOfThePublishedColumn() {
+        for (double celsius : new double[] {97, 99, 99.5, 100, 101}) {
+            var solved = solve(condensingAt(reference().copy().diameter(2.5).build(), 273.15 + celsius));
+            assertTrue(solved.result().acceptanceAudit().accepted());
+            if (solved.path().contains("/idle-condenser")) {
+                double[] overhead = solved.profile().vapor()[0];
+                var model = V3ColumnProperties.of(solved.input());
+                assertTrue(celsius + 273.15 >= solved.profile().temperatures()[1] || model.flashTP(273.15 + celsius, 2e5, overhead, model.newWorkspace()).vaporFraction() == 1,
+                        celsius + " °C");
+            } else {
+                assertTrue(total(solved.profile().liquid()[0]) > 0, celsius + " °C");
+            }
+        }
+    }
+
     private static V3ColumnOutcome.Success warm(V3ColumnInput input, V3NeuralSeed seed) {
         return assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED,
                 V3SolveStrategy.AGGRESSIVE, seed, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));

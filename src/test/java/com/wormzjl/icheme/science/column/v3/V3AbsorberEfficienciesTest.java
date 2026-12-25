@@ -5,11 +5,12 @@ import static com.wormzjl.icheme.science.column.v3.V3AbsorberTestInputs.H2S;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -78,14 +79,41 @@ class V3AbsorberEfficienciesTest {
         assertTrue(solved.get().success().result().acceptanceAudit().advisoryEvidence().getLast().endsWith("moved the treated gas's acid gas by 6 %"));
     }
 
-    /** A running unit brings its last cycle's efficiencies: one solve on exactly those, and its profile's own for the next. */
+    /** A running unit's next cycle is the calculator's: one solve on exactly the efficiencies its last profile implies. */
     @Test
-    void aRequestWithEfficienciesIsSolvedOnce() {
+    void theNextCycleIsTheCalculators() {
         var first = solve(V3AbsorberTestInputs.recycleGas(30));
-        var next = solve(first.profile().input().withTrayEfficiencies(first.implied()));
-        assertEquals(1, next.passes());
-        assertEquals(first.implied(), next.used());
-        assertEquals(left(first, H2S), left(next, H2S), 0.01 * left(first, H2S));
+        var next = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(
+                first.profile().input().withTrayEfficiencies(first.implied()), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC, first.profile(),
+                V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO)).result().warmSeed().orElseThrow();
+        assertEquals(first.implied(), next.input().trayEfficiencies());
+        int c = next.input().componentBasis().componentIds().indexOf(H2S);
+        assertEquals(left(first, H2S), next.vapor()[1][c], 0.01 * left(first, H2S));
+        assertEquals(first.implied().at(5, 1), V3AbsorberEfficiencies.of(next, 2).at(5, 1), 0.01);
+    }
+
+    /**
+     * A profile the rate law refuses after an accepted solve: the solution stands with the efficiencies it was solved with and a
+     * notice, after the first pass as after a later one.
+     */
+    @Test
+    void anAcceptedSolutionOutlivesARefusalOfTheLaw() {
+        var input = shortOfSolvent().copy().diameter(2).build();
+        for (int refusedPass : new int[] {1, 2}) {
+            var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+            var calls = new AtomicInteger();
+            var outcome = V3AbsorberEfficiencies.solve(input, V3SolveControl.UNBOUNDED, solved, profile -> {
+                if (calls.incrementAndGet() == refusedPass) throw new IllegalArgumentException("gas density: must be finite and above 0, got NaN");
+                return V3AbsorberEfficiencies.of(profile, 2);
+            });
+            var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome);
+            assertEquals(refusedPass, solved.get().passes());
+            assertEquals(solved.get().used(), solved.get().implied());
+            assertEquals(success, solved.get().success());
+            assertTrue(success.result().acceptanceAudit().accepted());
+            assertTrue(success.result().acceptanceAudit().advisoryEvidence().getLast().startsWith(
+                    "Warning: the tray efficiencies stand as this solve took them, since its profile gives none: gas density"));
+        }
     }
 
     /** A notice joins the audit of the result and of its diagnostics, and takes the last place of a full one. */
@@ -106,12 +134,28 @@ class V3AbsorberEfficienciesTest {
                 V3AbsorberTestInputs.flows(0, 0, 0, 30, 100, 870, 0), 30, 6, 70);
     }
 
-    /** The trays' geometry and the flows are the column's: no diameter, no efficiencies; and the law is of the amines. */
+    /** Every refusal is a typed failure before any solve: what the law needs, whose request it is, and what an absorber needs. */
     @Test
-    void theLawNeedsADiameterAndAnAmine() {
-        assertThrows(IllegalArgumentException.class, () -> V3AbsorberEfficiencies.solve(V3AbsorberTestInputs.recycleGas(0), V3SolveControl.UNBOUNDED, new AtomicReference<>()));
-        assertThrows(IllegalArgumentException.class, () -> V3AbsorberEfficiencies.solve(V3AbsorberTestInputs.oil().copy().diameter(2).build(),
-                V3SolveControl.UNBOUNDED, new AtomicReference<>()));
+    void everyRefusalIsTyped() {
+        var whole = V3AbsorberTestInputs.recycleGas(0).copy().diameter(2).build();
+        var gas = whole.furtherFeeds().getFirst();
+        double[] solvent = whole.feedComponentMolarFlowsMolPerSecond();
+        assertRefused(whole.copy().diameter(0).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need an amine column with a diameter");
+        assertRefused(V3AbsorberTestInputs.oil().copy().diameter(2).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need an amine");
+        assertRefused(V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6).copy().diameter(2).build(),
+                V3SolverFailureCode.INVALID_INPUT, "V3 first solve is for an absorber");
+        assertRefused(V3AbsorberTestInputs.with(whole, 0, 0.5), V3SolverFailureCode.INVALID_INPUT, "V3 first solve finds the tray efficiencies");
+        assertRefused(whole.withFurtherFeeds(List.of(new V3FeedSpec(11, 323.15, solvent))), V3SolverFailureCode.INFEASIBLE_SPECIFICATION, "V3 absorber has no gas");
+        assertRefused(whole.copy().feed(gas.flows(), 318.15).build(), V3SolverFailureCode.INFEASIBLE_SPECIFICATION, "V3 absorber has no solvent");
+    }
+
+    private static void assertRefused(V3ColumnInput input, V3SolverFailureCode code, String summary) {
+        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+        var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, V3AbsorberEfficiencies.solve(input, V3SolveControl.UNBOUNDED, solved));
+        assertEquals(code, failure.code(), failure::toString);
+        assertTrue(failure.summary().startsWith(summary), failure::summary);
+        assertEquals(0, failure.diagnostics().newtonIterations());
+        assertNull(solved.get());
     }
 
     /** What another solve, on the efficiencies the last profile implies, moves of a gas in the treated gas. */

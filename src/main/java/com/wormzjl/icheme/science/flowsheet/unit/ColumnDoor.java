@@ -223,6 +223,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
 
     /** The door a calculator's input fills in, its rows numbered from 1 in the input's order: the feed stays behind. */
     public static Params from(V3ColumnInput input, ColumnComponents.Condenser condenser) {
+        if (input.beyondThePlantForm() != null) throw new IllegalArgumentException("The column's door has no " + input.beyondThePlantForm());
         var door = new JsonObject();
         door.addProperty("assay", input.assayId());
         door.addProperty("stages", input.stageCount());

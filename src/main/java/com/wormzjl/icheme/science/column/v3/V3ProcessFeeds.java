@@ -25,7 +25,7 @@ final class V3ProcessFeeds {
         double pascal = problem.nodePressurePascal(feed.stageNumber());
         double[] flows = feed.flows();
         return thermo instanceof V3ColumnProperties model
-                ? V3SolveScratch.feedFlash(model.datasetRevision(), feed.temperatureKelvin(), pascal, flows,
+                ? V3SolveScratch.feedFlash(model.datasetRevision(), problem.input().chemistry(), feed.temperatureKelvin(), pascal, flows,
                         () -> thermo.flashTP(feed.temperatureKelvin(), pascal, flows, thermo.newWorkspace()))
                 : thermo.flashTP(feed.temperatureKelvin(), pascal, flows, thermo.newWorkspace());
     }

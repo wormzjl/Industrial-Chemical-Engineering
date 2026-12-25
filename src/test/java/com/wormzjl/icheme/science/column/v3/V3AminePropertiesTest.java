@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -426,6 +428,20 @@ class V3AminePropertiesTest {
         var digests = java.util.stream.Stream.of(input, plain, salted).map(request -> V3InputDigest.of(
                 V3ColumnProblemResolver.resolve(request, V3CondenserPhaseBranch.TWO_PHASE), "f", "p", "a").hexadecimalSha256()).distinct().toList();
         assertEquals(3, digests.size());
+    }
+
+    /** One calculation keeps the feed flashes of two strengths of a salt apart. */
+    @Test
+    void theStoreOfFeedFlashesKnowsTheSalt() {
+        var input = input(V3AmineTestInputs.MEA);
+        var salted = input.withChemistry(new V3Chemistry("Monoethanolamine", 0.05));
+        V3SolveScratch.within(() -> {
+            var clean = V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), V3AmineProperties.of(input), input.feeds().getFirst());
+            var other = V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(salted, V3CondenserPhaseBranch.TWO_PHASE), V3AmineProperties.of(salted), salted.feeds().getFirst());
+            assertNotSame(clean, other);
+            assertSame(clean, V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), V3AmineProperties.of(input), input.feeds().getFirst()));
+            return null;
+        });
     }
 
     /** A strong acid's anion holds amine: less gas is bound, so its fugacity rises. */

@@ -267,8 +267,11 @@ public record V3ColumnInput(
         }
         Copy topPressure(double pascal) { topPascal = pascal; return this; }
         Copy specifications(List<V3ColumnSpecification> set) { specifications = set; return this; }
-        /** The specification of one quantity, in place of the source's; total reflux and a ratio are one quantity. */
+        /** The specification of one quantity, in place of the source's; total reflux and a ratio are one quantity. An absorber sets none. */
         Copy specification(V3ColumnSpecification set) {
+            if (specifications.stream().anyMatch(V3ColumnSpecification.Absorber.class::isInstance)) {
+                throw new IllegalArgumentException("V3 absorber has no quantity to set");
+            }
             specifications = new ArrayList<>(specifications);
             specifications.replaceAll(held -> held.controlledQuantity() == set.controlledQuantity() ? set : held);
             return this;
