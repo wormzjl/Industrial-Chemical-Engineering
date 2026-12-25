@@ -1,21 +1,24 @@
 package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * The condenser of a column with chemistry that is set at or above the temperature of the top tray's vapour: a condenser
- * cannot heat, so it takes no duty, nothing condenses, and the overhead leaves as the top tray's vapour. The column then has
- * no reflux, and a regenerator loses the water its reflux returned.
+ * The condenser of a column with chemistry that condenses nothing: it is set above the dew point of the top tray's vapour. The
+ * column then has no reflux, and a regenerator loses the water its reflux returned. Set at or above the top tray's
+ * temperature the condenser takes no duty, since it cannot heat, and the overhead leaves at the top tray's temperature. Set
+ * between that and the dew point, which lies a few tenths of a kelvin lower where dry trays drop the pressure, it cools the
+ * overhead and leaves it a vapour.
  *
  * <p>It is solved as the request with a reflux ratio of 0 on {@link V3CondenserPhaseBranch#VAPOR_ONLY}, whose trays above the
  * feed are dry. With no liquid returned the condenser's temperature stands in no tray's equation, so the solved trays stand,
- * and the published condenser takes the top tray's temperature. A refluxed column has a cooler top tray than one without
+ * and the published condenser is no hotter than the top tray. A refluxed column has a cooler top tray than one without
  * reflux, so at one set temperature at most one of the two exists: {@link #idles} decides. The result's own request is the
- * column that was solved: reflux 0 and the condenser at the top tray's temperature.</p>
+ * column that was solved: reflux 0 and the condenser at the overhead's temperature.</p>
  */
 final class V3IdleCondenser {
     private V3IdleCondenser() {}
@@ -31,29 +34,34 @@ final class V3IdleCondenser {
                 && problem.topology().condenserPhaseBranch() == V3CondenserPhaseBranch.VAPOR_ONLY;
     }
 
-    /** Whether the condenser's set temperature is at or above the solved top tray's: below it, it would condense. */
-    static boolean idles(V3ColumnProblem problem, V3DryMeshState state) {
-        return setKelvin(problem) >= state.temperatureKelvin(1);
+    /** Whether the solved overhead stays a vapour at the condenser's set temperature. */
+    static boolean idles(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo) {
+        double set = setKelvin(problem);
+        if (set >= state.temperatureKelvin(1)) return true;
+        double[] overhead = new double[problem.input().componentBasis().componentCount()];
+        for (int c = 0; c < state.componentCount(); c++) overhead[problem.activeComponentBasis().publicIndex(c)] = state.vaporFlow(0, c);
+        return thermo.flashTP(set, problem.nodePressurePascal(0), overhead, thermo.newWorkspace()).phase() == V3FeedPhase.VAPOR;
     }
 
-    /** The publication with the condenser at the top tray's temperature, its duty zero, and the notice a plant shows. */
+    /** The publication with the condenser no hotter than the top tray, and the notice a plant shows. */
     static HydraulicPublication close(HydraulicPublication publication, V3ColumnProperties thermo, V3SolveControl control, V3SolvePolicy policy) {
         V3SolvePass pass = publication.pass();
         V3ColumnProblem solved = pass.prepared().problem();
         V3DryMeshState state = pass.attempt().state();
-        double top = state.temperatureKelvin(1), set = setKelvin(solved);
+        double set = setKelvin(solved), overhead = Math.min(set, state.temperatureKelvin(1));
         V3ColumnProblem resolved = V3ColumnProblemResolver.resolve(
-                solved.input().copy().specification(new V3ColumnSpecification.CondenserOutletTemperature(top)).build(),
+                solved.input().copy().specification(new V3ColumnSpecification.CondenserOutletTemperature(overhead)).build(),
                 V3CondenserPhaseBranch.VAPOR_ONLY, solved.nodePressuresPascal());
         V3ColumnProblem problem = V3ColumnProblemResolver.withTruncation(resolved, solved.truncationSupport(), solved.wetTraySet());
-        V3DryMeshState closed = atCondenser(state, problem.topology(), top);
+        V3DryMeshState closed = atCondenser(state, problem.topology(), overhead);
         V3AcceptanceAudit audit = V3AttemptLoop.audit(problem, thermo, pass.feedMolarEnthalpyJoulesPerMol(), closed, control, policy);
-        if (!audit.accepted()) throw new IllegalStateException("V3 idle condenser does not close at the top tray's temperature");
+        if (!audit.accepted()) throw new IllegalStateException("V3 idle condenser does not close at the overhead's temperature");
         List<String> evidence = new ArrayList<>(publication.audit().advisoryEvidence());
         // The package's own lines can fill the audit's sixteen; the notice then takes the place of the last of them.
         if (evidence.size() == 16) evidence.remove(15);
-        evidence.add(String.format(Locale.ROOT, "Warning: the condenser takes no duty at its set temperature of %.1f °C: "
-                + "the overhead leaves uncondensed at %.1f °C and the column has no reflux", set - 273.15, top - 273.15));
+        evidence.add(String.format(Locale.ROOT, "Warning: the condenser %s at its set temperature of %.1f °C: "
+                + "the overhead leaves uncondensed at %.1f °C and the column has no reflux",
+                set > overhead ? "takes no duty" : "condenses nothing", set - 273.15, overhead - 273.15));
         audit = new V3AcceptanceAudit(audit.checks(), evidence);
         var attempt = new V3SimultaneousColumnSolver.Attempt.Converged(closed, pass.attempt().evidence());
         var prepared = new PreparedAttempt(problem, pass.prepared().support(), pass.prepared().wetTrays(), closed);

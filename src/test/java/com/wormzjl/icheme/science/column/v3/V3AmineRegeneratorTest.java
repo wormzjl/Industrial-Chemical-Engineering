@@ -171,6 +171,24 @@ class V3AmineRegeneratorTest {
     }
 
     /**
+     * With the feed on tray 6 the five dry trays above it drop 3.5 kPa, so the overhead's dew point lies half a kelvin below the
+     * top tray. Set between the two the condenser cools the overhead and condenses nothing; set below, it condenses and returns.
+     */
+    @Test
+    void aCondenserSetAboveTheOverheadsDewPointOnlyCoolsIt() {
+        var input = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 6, 2e5, 7.5e6);
+        var idle = solve(condensingAt(input, 393.15));
+        double top = idle.stream("overhead_vapor").temperatureKelvin();
+        var cooled = solve(condensingAt(input, top - 0.1));
+        assertTrue(cooled.path().contains("/idle-condenser"), cooled.path());
+        assertEquals(top - 0.1, cooled.stream("overhead_vapor").temperatureKelvin(), 1e-9);
+        double watts = cooled.result().dutyLedger().orElseThrow().condenserWatts();
+        assertTrue(watts < -100 && watts > -1000, "sensible heat alone: " + watts);
+        assertTrue(cooled.result().acceptanceAudit().advisoryEvidence().stream().anyMatch(line -> line.startsWith("Warning: the condenser condenses nothing")));
+        assertTrue(solve(condensingAt(input, top - 3)).path().endsWith("/fine-fd"));
+    }
+
+    /**
      * Live steam in place of the reboiler (package C5): 187 mol/s of saturated steam at 3 bar into the sump, 7.5 MW of latent
      * heat, and no duty. The solvent leaves stripped as by the reboiler (calculated 0.156 against 0.162), with the steam's water
      * in it: 16 % more water.

@@ -305,8 +305,8 @@ public final class V3ColumnCalculator {
     }
 
     /**
-     * A column with chemistry: with its reflux, and where that fails without ({@link V3IdleCondenser}), its condenser set at or
-     * above the top tray's temperature. The column without reflux goes first where the last result was one, or where the set
+     * A column with chemistry: with its reflux, and where that fails without ({@link V3IdleCondenser}), its condenser set above
+     * the overhead's dew point. The column without reflux goes first where the last result was one, or where the set
      * temperature is above the feed's, which is about its top tray's; it stands only where its condenser would not condense,
      * and where it would, by a little, the solved column is a start for the one with reflux.
      */
@@ -585,7 +585,7 @@ public final class V3ColumnCalculator {
             if (pass.reachedRequestedProblem() && publishesRequestedGeometry(pass, input)
                     && attempt instanceof V3SimultaneousColumnSolver.Attempt.Converged converged && audit.accepted()
                     && converged.evidence().convergenceEvidence().satisfiesGates(policy.closureTolerance())) {
-                if (V3IdleCondenser.of(selected.problem()) && !V3IdleCondenser.idles(selected.problem(), attempt.state())) {
+                if (V3IdleCondenser.of(selected.problem()) && !V3IdleCondenser.idles(selected.problem(), attempt.state(), thermo)) {
                     condenserAttempts.recordCondensing(V3NeuralSeed.capture(selected.problem(), attempt.state(), thermo.datasetRevision()));
                     return terminalFailure(V3SolverFailureCode.NONCONVERGENCE, "The condenser would condense the overhead of this column",
                             solvePath, advisoryEvidence);

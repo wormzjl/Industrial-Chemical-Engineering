@@ -125,6 +125,15 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   above, on and below the first closes strictly. One-feed columns are the same to the bit: 14 columns (crude with draws,
   steam and pumparounds, dry top, aqueous, amine) by a probe on the code before and after. Not solved: a second feed that is nearly all
   vapour above the first in a column without reflux (the trays between are almost dry).
+- 2026-12-25: A1.1, the flash by role (closes F15). At 7 MPa and 40, 70 and 120 °C a solvent of each amine is one liquid, gas-free
+  or loaded, and a dry gas one vapour. The 7,200 mostly gaseous feeds from 1.2 to 70 bar all close (271 did not), and so do
+  35,280 solvents of any loading from 25 to 130 °C over the same pressures; the largest fugacity difference is 1e-12.
+- 2026-12-25: the band below the idle switch was a rule, not a flash. The dry trays above a feed drop the pressure, so the
+  overhead's dew point lies 0.04 to 0.37 K below the top tray; between the two a condenser cools and condenses nothing, and
+  the reflux column that was asked for does not exist. The condenser now idles down to the dew point, with its sensible duty
+  (20 to 400 W). The ten columns solve at each of 0.01 to 20 K below the switch, but for one state of one column (random column 190,
+  2 K below: the condenser check reads 1.2e-8 against 1e-8, because the trace floor drops 5e-9 mol/s of amine from the drum's
+  vapour). Of the 220 random columns 61 are refused, 158 solve and 1 fails; the sweeps solve 432 of 432, the hot feeds 72 of 72.
 
 ## Open items
 
