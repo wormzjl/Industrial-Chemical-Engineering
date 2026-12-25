@@ -23,6 +23,7 @@ and corrosion, the units in the reaction test world.
 | Document | Holds |
 |---|---|
 | [AMINE_ABSORPTION_PLAN.md](AMINE_ABSORPTION_PLAN.md) | The plan: decisions D1 to D9, the checks before a build, the packages and threads, the column's changes with their code sites, the simplifications open to veto |
+| [AMINE_ABSORPTION_REVIEW.md](AMINE_ABSORPTION_REVIEW.md) | Review of the first merge into `main`: what merges and what waits, the code reviews, what moves, the merge checklist, what is not verified |
 | [WEILAND_PROPERTIES_DATA.md](WEILAND_PROPERTIES_DATA.md) | Weiland 1997 and 1998 as read: density and viscosity correlations with their checks, the measured density, viscosity and heat capacity rows of the single amines |
 | [MEASURED_LOADINGS_DATA.md](MEASURED_LOADINGS_DATA.md) | Measured partial pressures of CO2 and H2S over MEA, DEA and MDEA from open sources, with each source's cautions, and measured heats of absorption |
 | [TRAY_MASS_TRANSFER_DATA.md](TRAY_MASS_TRANSFER_DATA.md) | Sieve tray transfer units, interface area, enhancement factors and property correlations as read, two worked trays, reported tray efficiencies |

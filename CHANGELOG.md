@@ -13,6 +13,16 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - One line per batch of work, with its main commits and the name of its batch folder in the local `documentation/` index (`documentation/INDEX.md`).
 - `0.1.0` is the state of `main` before this changelog existed. Its section was backfilled from `git log --first-parent main --date=short` since 2026-08-01. No git tags exist for these versions; they are identified by commit id (`0.1.0` = `3c27271`).
 
+## [Unreleased]
+
+### Added
+
+- Amine treating, first part (batch `2026-12-25-amine-absorption`; owner 2026-12-25: "Design and implement the absorption column as well as amine absorption process"; merges `0b91b6eec`, `303df4972`, `b04d25e1c`, `a380b3563`, `9ef0eaa60`, `3c14ef0be`). Monoethanolamine, diethanolamine and methyldiethanolamine are fluids, with six compounds that hold carbon dioxide or hydrogen sulfide bound to an amine. An amine solution in a vessel takes up acid gas and gives it back when heated. Loaded amine thins carbon steel as a corrosion mechanism of its own. The Field Guide gains a step on amines and two terms. Behind these, not yet reachable in a game: the column model for an amine regenerator, an absorber with tray efficiencies and a sour water stripper, a regenerator as a running column that comes up from cold by itself, amine lost to heat, and foaming with solvent carried over. The player's side of the column follows.
+
+### Fixed
+
+- A flash at the dry end (steam and boiling grids with a trace of a second liquid) that found no phase to add starts once more by descent on Gibbs energy and answers; older answered states are the same to the bit (batch `2026-12-25-amine-absorption`, commit `37f2468ce`).
+
 ## [0.44.13] - 2026-12-25
 
 ### Changed

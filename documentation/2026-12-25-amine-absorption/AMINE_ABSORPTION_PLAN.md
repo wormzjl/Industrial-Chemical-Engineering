@@ -406,6 +406,13 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
   inlet 733 to about 685 K) is T1's: the three unit classes and their cases are the acid-removal batch's files today,
   and T1's absorbers move the same set points again. So W1 stays on `claude/amine-kernel-probe-5b4aa4`, unmerged, and
   **T1 starts after the acid-removal batch has landed**.
+- Rich solvent that filled a gas port held the gas back for minutes in a test plant, with all three amines; at one
+  point it cut a DEA column to 4 kg/s. The network clears a liquid plug in a gas line slowly; the cause was not looked for.
+- The vessel's three amine notices (law extrapolated, too little water, a second amine) show at the detailed
+  information level only, like every data-range notice: a player at the default level does not see why an amine takes
+  up nothing.
+- 13 of 1,458 sour water strippers of the sweep fail in two edge groups (11 more are refused as infeasible).
+- Code only tests reach until the absorber is equipment: `V3AbsorberEfficiencies`, `V3FoamingProfile`, `TrayRateLaw`.
 - M5's edges after A1.1: 1 of 220 random regenerators fails (a condenser check at 1.2e-8 against 1e-8, where the trace
   floor drops 5e-9 mol/s of amine); the band below the idle switch is closed (a condenser idles down to the dew point).
 - CO2 into 30 wt% MEA at 2 bar leaves 9 to 11 % of it on 20 trays, not the 1 % of my hand estimate: the absorption
