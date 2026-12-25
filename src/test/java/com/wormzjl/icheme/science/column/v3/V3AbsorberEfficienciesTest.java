@@ -119,13 +119,14 @@ class V3AbsorberEfficienciesTest {
         }
     }
 
-    /** A notice joins the audit of the result and of its diagnostics; in a full one the last line that is no warning gives way to it. */
+    /** A notice joins the audit of the result and of its diagnostics. A full one takes no plain line, and its last plain line gives way to a warning. */
     @Test
     void aNoticeStandsInTheResult() {
         var success = solve(V3AbsorberTestInputs.recycleGas(0)).success();
+        var full = success.result().acceptanceAudit().advisoryEvidence();
         for (int k = 0; k < 20; k++) success = success.withNotice("notice " + k);
         var evidence = success.result().acceptanceAudit().advisoryEvidence();
-        assertEquals("notice 19", evidence.getLast());
+        assertEquals(full, evidence);
         assertEquals(16, evidence.size());
         assertEquals(evidence, success.diagnostics().acceptanceAudit().advisoryEvidence());
         assertTrue(success.result().warmSeed().isPresent());

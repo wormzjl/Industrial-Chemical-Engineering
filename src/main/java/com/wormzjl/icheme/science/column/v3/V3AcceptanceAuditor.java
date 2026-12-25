@@ -115,9 +115,8 @@ final class V3AcceptanceAuditor {
         List<String> advisoryEvidence = thermo.advisoryEvidence();
         for (int node = 0; node < state.nodeCount(); node++) {
             if (thermo.outsideDataRange(state.temperatureKelvin(node), problem.nodePressurePascal(node))) {
-                var notices = new ArrayList<>(advisoryEvidence);
-                notices.add("Warning: tray " + problem.input().trayNumber(node) + " uses continued properties outside the package data range");
-                advisoryEvidence = List.copyOf(notices);
+                advisoryEvidence = V3AcceptanceAudit.with(advisoryEvidence,
+                        "Warning: tray " + problem.input().trayNumber(node) + " uses continued properties outside the package data range");
                 break;
             }
         }
@@ -360,7 +359,6 @@ final class V3AcceptanceAuditor {
     /** Advisory only: a cooled tray that condenses nearly all of its arriving vapor is at its physical cap. */
     /** The property model's notice of the first tray whose liquid it has one for ({@link V3ColumnProperties#liquidNotice}). */
     private List<String> withLiquidNotice(List<String> advisoryEvidence, V3DryMeshState state, V3ThermoWorkspace workspace) {
-        if (advisoryEvidence.size() >= 16) return advisoryEvidence;
         double[] liquid = new double[problem.input().componentBasis().componentCount()];
         for (int node = 0; node < state.nodeCount(); node++) {
             double total = 0.0;
@@ -369,9 +367,7 @@ final class V3AcceptanceAuditor {
             }
             String notice = total > 0.0 ? thermo.liquidNotice(state.temperatureKelvin(node), liquid, workspace) : null;
             if (notice == null) continue;
-            List<String> evidence = new ArrayList<>(advisoryEvidence);
-            evidence.add("Warning: tray " + problem.input().trayNumber(node) + " " + notice);
-            return List.copyOf(evidence);
+            return V3AcceptanceAudit.with(advisoryEvidence, "Warning: tray " + problem.input().trayNumber(node) + " " + notice);
         }
         return advisoryEvidence;
     }
@@ -382,7 +378,6 @@ final class V3AcceptanceAuditor {
      * saturation pressure is Wagner-Pruss continued below the triple point. A notice, never a hold (AGENTS.md, thermo validity).
      */
     private List<String> withSteamContinuationAdvisory(List<String> advisoryEvidence, V3DryMeshState state) {
-        if (advisoryEvidence.size() >= 16) return advisoryEvidence;
         var water = com.wormzjl.icheme.science.material.MaterialRuntime.water();
         for (int node = 0; node < state.nodeCount(); node++) {
             double temperature = state.temperatureKelvin(node);
@@ -394,10 +389,8 @@ final class V3AcceptanceAuditor {
                 continue; // the water checks above report a split that is not one
             }
             if (!(steam > 0.0)) continue;
-            List<String> evidence = new ArrayList<>(advisoryEvidence);
-            evidence.add(String.format(Locale.ROOT, "Warning: the steam on tray %d at %.1f K uses water properties continued "
+            return V3AcceptanceAudit.with(advisoryEvidence, String.format(Locale.ROOT, "Warning: the steam on tray %d at %.1f K uses water properties continued "
                     + "past their data (%.2f to %.0f K)", node + 1, temperature, water.triplePoint(), water.maximumTemperature()));
-            return List.copyOf(evidence);
         }
         return advisoryEvidence;
     }
@@ -415,13 +408,11 @@ final class V3AcceptanceAuditor {
                 cappedTray = tray;
             }
         }
-        if (cappedTray == 0 || advisoryEvidence.size() >= 16) return advisoryEvidence;
-        List<String> evidence = new ArrayList<>(advisoryEvidence);
-        evidence.add(String.format(Locale.ROOT, smallestRatio < 1.0e-3
+        if (cappedTray == 0) return advisoryEvidence;
+        return V3AcceptanceAudit.with(advisoryEvidence, String.format(Locale.ROOT, smallestRatio < 1.0e-3
                         ? "cooled tray %d is condensation-capped: vapor leaving/entering %.4g"
                         : "smallest cooled-tray vapor leaving/entering ratio: tray %d at %.4g",
                 cappedTray + 1, smallestRatio));
-        return List.copyOf(evidence);
     }
 
     private V3AcceptanceAudit.Check waterProfile(V3DryMeshState state) {
@@ -618,15 +609,11 @@ final class V3AcceptanceAuditor {
      * over above the entrainment limit — as advisory evidence that names the tray; it never rejects the column.
      */
     private List<String> withCheckWarnings(List<String> advisoryEvidence, List<V3AcceptanceAudit.Check> checks) {
-        List<String> evidence = null;
         for (V3AcceptanceAudit.Check check : checks) {
             if (!check.passed() || !check.detail().startsWith("warning: ")) continue;
-            if (evidence == null) evidence = new ArrayList<>(advisoryEvidence);
-            if (evidence.size() >= 16) break;
-            String warning = "Warning: " + check.detail().substring("warning: ".length());
-            evidence.add(warning.length() <= 256 ? warning : warning.substring(0, 256));
+            advisoryEvidence = V3AcceptanceAudit.with(advisoryEvidence, "Warning: " + check.detail().substring("warning: ".length()));
         }
-        return evidence == null ? advisoryEvidence : List.copyOf(evidence);
+        return advisoryEvidence;
     }
 
     /**
@@ -666,20 +653,14 @@ final class V3AcceptanceAuditor {
 
     /** Advisory only: the free water the drum returns with the reflux, beside the water it decants as product. */
     private List<String> withRefluxFreeWaterAdvisory(List<String> advisoryEvidence, V3DryMeshState state) {
-        if (advisoryEvidence.size() >= 16) return advisoryEvidence;
         V3ColumnProblem.WaterCondenserSplit split = problem.waterCondenserSplit(state);
-        List<String> evidence = new ArrayList<>(advisoryEvidence);
-        evidence.add(String.format(Locale.ROOT, "free water returned with the reflux: %.1f kmol/h; decanted product: %.1f kmol/h",
+        return V3AcceptanceAudit.with(advisoryEvidence, String.format(Locale.ROOT, "free water returned with the reflux: %.1f kmol/h; decanted product: %.1f kmol/h",
                 split.refluxFreeWaterMolPerSecond() * 3.6, split.freeWaterFlowMolPerSecond() * 3.6));
-        return List.copyOf(evidence);
     }
 
     /** Advisory only: which trays carry a free-water phase and how much water they circulate. */
     private List<String> withWetTrayAdvisory(List<String> advisoryEvidence, V3DryMeshState state) {
-        if (!problem.hasWetTrays() || advisoryEvidence.size() >= 16) return advisoryEvidence;
-        List<String> evidence = new ArrayList<>(advisoryEvidence);
-        evidence.add(problem.wetTraySet().event(state));
-        return List.copyOf(evidence);
+        return problem.hasWetTrays() ? V3AcceptanceAudit.with(advisoryEvidence, problem.wetTraySet().event(state)) : advisoryEvidence;
     }
 
     private V3AcceptanceAudit.Check freeWaterSplit(V3DryMeshState state) {
