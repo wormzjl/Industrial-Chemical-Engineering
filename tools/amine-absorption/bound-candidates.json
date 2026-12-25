@@ -6,8 +6,8 @@
     "Methyldiethanolamine": { "file": "chemsep_methyldiethanolamine.json", "molar_volume_25c_ml_per_mol": 115.3015, "added_ml_per_mol": { "CarbonDioxide": 6.7, "HydrogenSulfide": 20 } }
   },
   "gases": {
-    "CarbonDioxide": { "file": "chemsep_carbon_dioxide.json", "suffix": "CarbonDioxide", "file_suffix": "_carbon_dioxide", "molar_mass_kg_per_mol": 0.0440095 },
-    "HydrogenSulfide": { "file": "chemsep_hydrogen_sulfide.json", "suffix": "HydrogenSulfide", "file_suffix": "_hydrogen_sulfide", "molar_mass_kg_per_mol": 0.034081, "estimated_volume": true }
+    "CarbonDioxide": { "file": "chemsep_carbon_dioxide.json", "suffix": "CarbonDioxide", "file_suffix": "_carbon_dioxide" },
+    "HydrogenSulfide": { "file": "chemsep_hydrogen_sulfide.json", "suffix": "HydrogenSulfide", "file_suffix": "_hydrogen_sulfide", "estimated_volume": true }
   },
   "default": ["H", "water"],
   "candidates": {

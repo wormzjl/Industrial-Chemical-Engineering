@@ -130,6 +130,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   heat today, so a cold amine loop could stay cold; the plan's Q2 answers it.
 - 2026-12-25: J3 (`TrayRateLaw`) merged; the C6 survey accepted and its questions answered (plan section 4). Threads
   now: C6a (`amine-kernel`), N1 (`amine-law`), the shared `BoundGas` split, C5 and A1 (`column-service-property`).
+- 2026-12-25: the three bound hydrogen sulfide compounds weigh their parts' sum. They were 1.2e-7 kg/mol heavier, because
+  the script held its own rounded mass of the gas (0.034081 for 0.03408088); it now reads the gas's record. Their standard
+  densities follow, so their molar volumes are unchanged. The records keep their first revision: they are not on `main`.
 
 ## Open items
 
