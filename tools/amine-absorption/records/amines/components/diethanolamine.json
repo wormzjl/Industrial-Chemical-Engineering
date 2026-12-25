@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "Diethanolamine",
+  "kind": "chemical",
+  "translation_key": "material.icheme.diethanolamine",
+  "fallback": "Diethanolamine",
+  "properties": "icheme:chemsep_diethanolamine",
+  "appearance": {
+    "color": "#F3F4EA",
+    "transparency": 0.85,
+    "estimated": true
+  },
+  "identifiers": {
+    "cas": "111-42-2",
+    "chemsep_id": "1724",
+    "smiles": "OCCNCCO",
+    "formula": "(HOCH2CH2)2NH"
+  }
+}
