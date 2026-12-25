@@ -19,12 +19,15 @@ The owner sent a crop of a trickle-bed reactor's Overview door: "tidy up the GUI
   (`Column.Field`) are not rounded.
 - `ReactorColumn.overview`: the Readings group is now Bed temperature, Pressure drop, Flows and Conversion, and the Zones
   group is one group a zone. The plates carry the words the labels repeated; no word is abbreviated. Quench valves unchanged.
+- A wall's damage mechanism and material, and a valve's trim wear, on every equipment (owner 2026-12-25, on the Corrosion
+  group: "this part can be made better"): a label with its name lit in a meter's window under it (`Column.Words`,
+  `Skin.words`), where a sentence in black stood close under the meters.
 - The help tour's fifth stop points at the first zone's group (`group:4`).
 
 ## Open
 
 - The translation commit: 4 new keys, 7 changed labels, 1 changed tour line, 2 removed keys (`device_group.reactor_zones`
-  and its hint). `LanguageFilesTest` and `UnitTextTest` wait for it.
+  and its hint), and 3 labels that lost their ": %s" (`wall_mechanism`, `wall_material`, `trim_wear`). `LanguageFilesTest` and `UnitTextTest` wait for it.
 - Six or more whole digits (176760 kg/h) are still text, not 7-segment digits: the window holds five. Seven or more are cut
   (6000000 Pa reads "600000"), as before this change.
 - Not seen in a client: judged by tests and software renders.
@@ -33,3 +36,4 @@ The owner sent a crop of a trickle-bed reactor's Overview door: "tidy up the GUI
 
 - 2026-12-25: built; renders with `GuiPrototypes -Donly=reactor-overview-built`.
 - 2026-12-25: the 355 test classes `select` picked pass (2313 tests; the two that wait for the translations left out).
+- 2026-12-25: the wall's and the trim's names in windows; the classes `select` picked pass again.

@@ -18,6 +18,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Changed
 
 - The trickle-bed reactor's Overview readings stand in groups by function (Bed temperature, Pressure drop, Flows, Conversion, one a zone), so every label stands beside its box (batch `2026-12-25-reactor-readings`; owner 2026-12-25: "tidy up the GUI").
+- A wall's damage mechanism and material, and what wears a valve's trim, show in a meter's window under their label on every equipment, not as a sentence under the meters.
 
 ### Fixed
 

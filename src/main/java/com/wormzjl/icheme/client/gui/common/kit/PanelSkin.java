@@ -257,6 +257,12 @@ public record PanelSkin(Door door, Face legend, Face key, Face lit, Face confirm
     }
 
     @Override
+    public void words(Canvas c, Rect r, List<String> lines) {
+        window(c, r, meter.glass());
+        for (int i = 0; i < lines.size(); i++) c.text(lines.get(i), r.x() + 4, r.y() + 5 + i * Measure.LINE, meter.on());
+    }
+
+    @Override
     public int fieldText() {
         return LCD.on();
     }

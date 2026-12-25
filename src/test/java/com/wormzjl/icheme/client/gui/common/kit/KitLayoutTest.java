@@ -506,6 +506,27 @@ class KitLayoutTest {
                 calls.stream().filter(call -> call.x() == suffixX && !call.value().isEmpty()).toList());
     }
 
+    /** A reading in words: its label above, clear of the row before it, then a window across the row that holds every line of its value whole. */
+    @Test
+    void wordsStandInAWindowUnderTheirLabel() {
+        var rows = List.<Column.Row>of(new Column.Reading("life", "Time to failure", "620.0", "min", null), new Column.Words("Material", "Chrome steel", "What it is made of."),
+                new Column.Words("Wall damage mechanism", "High-temperature hydrogen attack under salt", null));
+        for (int width = 96; width <= 240; width++) {
+            var column = Column.place(rows, 0, 0, width, M, Column.Metrics.COMPACT);
+            for (int i = 1; i <= 2; i++) {
+                var p = column.rows().get(i);
+                var window = p.mark();
+                assertEquals(List.of(p.rect().x(), p.rect().w()), List.of(window.x(), window.w()), "across the row at " + width);
+                assertTrue(window.y() >= p.rect().y() + Column.ABOVE_GAP + p.lead() * Measure.LINE && window.inside(p.rect()), "under its label at " + width);
+                int lines = p.texts().size() - p.lead();
+                assertEquals(Column.WIDGET + (lines - 1) * Measure.LINE, window.h(), "a line higher for each further line at " + width);
+                for (var line : p.texts().subList(p.lead(), p.texts().size())) assertTrue(M.width(line) <= window.w() - 8, "cut at " + width + ": " + line);
+                assertTrue(p.slots().isEmpty() && p.unitLines().isEmpty() && p.unitSlot() == null, "no widget, no unit");
+            }
+            assertEquals("Material\nWhat it is made of.", column.rows().get(1).hover());
+        }
+    }
+
     /** A meter shows a number to the digits its window holds, so every meter of a door reads in the same digits; the hover gives it in full. */
     @Test
     void aMeterShowsTheDigitsItsWindowHolds() {
