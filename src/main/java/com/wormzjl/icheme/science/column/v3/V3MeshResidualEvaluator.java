@@ -16,8 +16,6 @@ import java.util.Objects;
 
 /** Full dry MESH residual assembly; this class assembles equations only and cannot publish a solver result. */
 final class V3MeshResidualEvaluator {
-    /** The efficiency of a component that a tray's entering vapour does not hold at all. */
-    private static final double LEAST_EFFICIENCY = 1.0e-6;
     private final V3ColumnProblem problem;
     private final V3ThermoModel thermo;
     /** The enthalpy the process feeds bring to each node. */
@@ -26,10 +24,8 @@ final class V3MeshResidualEvaluator {
     private final double reboilerDutyWatts;
     private final double totalFeedFlow;
     private final V3ActiveComponentBasis activeComponentBasis;
-    /** The Murphree vapour efficiency of each component at each node, NaN where its row is the equilibrium; null without any. */
-    private final double[][] vaporEfficiencies;
-    /** The vapour the process feeds bring to each node; null without efficiencies. */
-    private final double[][] feedVapor;
+    /** The efficiencies of the equilibrium rows; null without any. */
+    private final V3VaporEfficiencies vaporEfficiencies;
 
     V3MeshResidualEvaluator(V3ColumnProblem problem, V3ThermoModel thermo, double feedMolarEnthalpyJoulesPerMol) {
         this.problem = Objects.requireNonNull(problem, "problem");
@@ -45,22 +41,7 @@ final class V3MeshResidualEvaluator {
         this.reboilerDutyWatts = V3ColumnDutyLedger.reboilerDutyWatts(problem);
         this.activeComponentBasis = problem.activeComponentBasis();
         this.totalFeedFlow = activeComponentBasis.totalFeedFlowMolPerSecond();
-        this.vaporEfficiencies = problem.input().trayEfficiencies() == null ? null : vaporEfficiencies(problem);
-        this.feedVapor = vaporEfficiencies == null ? null : V3ProcessFeeds.nodeVaporMolPerSecond(problem, thermo);
-    }
-
-    /** A named component's efficiency on the trays. A reboiler boils to equilibrium; an absorber's sump does not bubble its gas. */
-    private static double[][] vaporEfficiencies(V3ColumnProblem problem) {
-        V3TrayEfficiencies given = problem.input().trayEfficiencies();
-        V3ActiveComponentBasis basis = problem.activeComponentBasis();
-        double[][] efficiencies = new double[problem.topology().nodeCount()][basis.componentCount()];
-        for (double[] node : efficiencies) Arrays.fill(node, Double.NaN);
-        for (int c = 0; c < basis.componentCount(); c++) {
-            int index = given.componentIds().indexOf(problem.input().componentBasis().componentIds().get(basis.publicIndex(c)));
-            for (int tray = 1; index >= 0 && tray <= problem.topology().trayCount(); tray++) efficiencies[tray][c] = given.at(tray, index);
-            if (index >= 0 && problem.input().absorber()) efficiencies[problem.topology().reboilerNode()][c] = 0.0;
-        }
-        return efficiencies;
+        this.vaporEfficiencies = V3VaporEfficiencies.of(problem, thermo);
     }
 
     V3MeshResidual evaluate(V3DryMeshState state, V3ThermoWorkspace workspace) {
@@ -475,36 +456,20 @@ final class V3MeshResidualEvaluator {
      * equilibrium row, {@code ln y_n - ln(K_n x_n)}, returned as it is for a component without an efficiency.
      */
     private double efficiencyResidual(V3DryMeshState state, int node, int component, double equilibrium, NodeProperties properties) {
-        double entering = enteringVaporTotal(state, node);
-        if (Double.isNaN(vaporEfficiencies[node][component]) || !(entering > 0.0)) return equilibrium;
+        double efficiency = vaporEfficiencies.at(node, component), entering = vaporEfficiencies.enteringTotal(state, node);
+        if (Double.isNaN(efficiency) || !(entering > 0.0)) return equilibrium;
         double leaving = properties.vaporComposition()[activeComponentBasis.publicIndex(component)];
-        double passed = enteringVapor(state, node, component) / entering, efficiency = efficiency(node, component, passed);
+        double passed = vaporEfficiencies.passedOn(node, component, vaporEfficiencies.entering(state, node, component), entering);
         return DeterministicMath.log(leaving)
-                - DeterministicMath.log((1.0 - efficiency) * passed + efficiency * leaving * DeterministicMath.exp(-equilibrium));
+                - DeterministicMath.log(passed + efficiency * leaving * DeterministicMath.exp(-equilibrium));
     }
 
     /** The share of {@code (1 - E) y_in + E K x} that is the vapour passed on, or NaN for an equilibrium row. */
     private double passedShare(V3DryMeshState state, int node, int component, double equilibrium, double leaving) {
-        double entering = vaporEfficiencies == null ? 0.0 : enteringVaporTotal(state, node);
-        if (!(entering > 0.0) || Double.isNaN(vaporEfficiencies[node][component])) return Double.NaN;
-        double passed = enteringVapor(state, node, component) / entering, efficiency = efficiency(node, component, passed);
-        double through = (1.0 - efficiency) * passed;
-        return through / (through + efficiency * leaving * DeterministicMath.exp(-equilibrium));
-    }
-
-    /** A component the entering vapour lacks has only the liquid to come from, so its efficiency is never quite 0. */
-    private double efficiency(int node, int component, double passed) {
-        return passed > 0.0 ? vaporEfficiencies[node][component] : Math.max(vaporEfficiencies[node][component], LEAST_EFFICIENCY);
-    }
-
-    private double enteringVapor(V3DryMeshState state, int node, int component) {
-        return feedVapor[node][component] + (node + 1 < state.nodeCount() ? state.vaporFlow(node + 1, component) : 0.0);
-    }
-
-    private double enteringVaporTotal(V3DryMeshState state, int node) {
-        double total = 0.0;
-        for (int component = 0; component < state.componentCount(); component++) total += enteringVapor(state, node, component);
-        return total;
+        double entering = vaporEfficiencies == null ? 0.0 : vaporEfficiencies.enteringTotal(state, node);
+        if (!(entering > 0.0) || Double.isNaN(vaporEfficiencies.at(node, component))) return Double.NaN;
+        double through = vaporEfficiencies.passedOn(node, component, vaporEfficiencies.entering(state, node, component), entering);
+        return through / (through + vaporEfficiencies.at(node, component) * leaving * DeterministicMath.exp(-equilibrium));
     }
 
     /**
@@ -515,17 +480,17 @@ final class V3MeshResidualEvaluator {
     double[][] equilibriumByVaporBelow(Reference reference, int node) {
         if (vaporEfficiencies == null || node + 1 >= reference.state.nodeCount()) return null;
         V3DryMeshState state = reference.state;
-        double entering = enteringVaporTotal(state, node);
+        double entering = vaporEfficiencies.enteringTotal(state, node);
         double[][] derivatives = new double[state.componentCount()][];
         for (int component = 0; component < derivatives.length; component++) {
-            if (!problem.hasEquilibriumRow(node, component) || Double.isNaN(vaporEfficiencies[node][component])) continue;
+            if (!problem.hasEquilibriumRow(node, component) || Double.isNaN(vaporEfficiencies.at(node, component))) continue;
             equilibriumResidual(state, node, component, reference.properties[node]);
             double share = passedShare(state, node, component, reference.properties[node].equilibrium()[component],
                     reference.properties[node].vaporComposition()[activeComponentBasis.publicIndex(component)]);
             double[] row = derivatives[component] = new double[derivatives.length];
             if (Double.isNaN(share) || share == 0.0) continue;
             for (int j = 0; j < row.length; j++) row[j] = share * state.vaporFlow(node + 1, j) / entering;
-            row[component] -= share * state.vaporFlow(node + 1, component) / enteringVapor(state, node, component);
+            row[component] -= share * state.vaporFlow(node + 1, component) / vaporEfficiencies.entering(state, node, component);
         }
         return derivatives;
     }
