@@ -255,6 +255,24 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 | 7,740 | 105 °C | No pass from here on: lean loading 0.229 |
 | 10,740 on | 110.5 °C | Steady: lean loading 0.207, bottoms 123.6 °C, condenser 1.37 MW, no further solve |
 
+- **How fast a loop comes up** (30 kg/s of rich solvent held at the start temperature, one run each; seconds of play after
+  the start; no absorber or lean cooler in the loop, whose holdup would add to these):
+
+| Start | Duty | Exchanger | First accepted solve | Last pass | Lean loading within 0.02 of its end | End loading |
+|---|---|---|---|---|---|---|
+| 30 °C | 6 MW | 600 m² | 106 s | 325 s | 445 s | 0.208 |
+| 40 °C | 6 MW | 600 m² | 66 s | 375 s | 405 s | 0.207 |
+| 50 °C | 6 MW | 600 m² | 3 s | 285 s | 345 s | 0.207 |
+| 60 °C | 6 MW | 600 m² | 3 s | 285 s | 375 s | 0.207 |
+| 40 °C | 6 MW | 300 m² | 81 s | 300 s | 420 s | 0.212 |
+| 40 °C | 6 MW | 1,200 m² | 66 s | 315 s | 405 s | 0.207 |
+| 30 °C | 7.5 MW | 600 m² | 3 s | 295 s | 355 s | 0.139 |
+| 40 °C | 7.5 MW | 600 m² | 3 s | 285 s | 315 s | 0.139 |
+| 40 °C | 9 MW | 600 m² | 3 s | 165 s | 165 s | 0.101 |
+
+- **What sets that time.** The duty and the column's own accounts: they hold 1,098 kg of feed and 1,775 kg of bottoms, 37 s
+  and about 60 s of flow, so heat takes some 100 s to go round once through the exchanger. The exchanger's area hardly
+  matters. Solves every 5 s instead of every 30 s (one run, not kept) save 55 s at 6 MW and 35 s at 7.5 MW.
 - **Q5 measured.** Near idle the solved condenser duty is small (9 kW at 58 °C), so half of it is a very tight trip. With the
   departure measured against the reboiler duty (option B, one run, not kept) no pass follows the first strip at tick 1,740,
   the loop is steady some 2,400 ticks (2 minutes) sooner, and it takes 14 solves instead of 18. Same end state.
