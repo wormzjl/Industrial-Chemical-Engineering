@@ -57,7 +57,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
   and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
 - 2026-12-25: J2: the sour water law as the pure class `science/solute/SourWaterLaw` with `SourWaterLawTest`, no caller yet;
-  the script prints one state in full digits (`point`) and takes strong ions.
+  the script prints one state in full digits (`point`) and takes strong ions. The ions' activity is
+  `Speciation.gamma` at B = 0 in both. Compiled and tested (10 tests; the 20 selected classes pass).
 
 ## Open items
 
