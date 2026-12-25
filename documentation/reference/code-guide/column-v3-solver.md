@@ -106,6 +106,7 @@ One rung, inside `V3AttemptLoop.solveSingleProblem` ([column-v3.md](column-v3.md
   hydrocarbon VLE with a log water-dilution correction, tray and sump energy balances (stage heat, steam enthalpy,
   free-water transport), one water-saturation row per solved wet tray. Summation is implicit through normalised
   compositions. Unknown counts depend on support and wet set: use the ledger, not a formula.
+- **Tray efficiencies.** Where a request gives a component a vapour efficiency E on tray n, its equilibrium row is `ln y_n - ln[(1 - E) y_in + E K_n x_n]`, `y_in` the vapour from tray n + 1 with what a feed brings to tray n (`efficiencyResidual`). It is formed from the equilibrium row, so E = 1 is that row and no other column's numbers move. The reboiler is at equilibrium; an absorber's sump has E = 0, since it does not bubble its gas. A component that the entering vapour lacks keeps at least 1e-6. The row reads the vapour of the node below: `equilibriumByVaporBelow` writes that block in closed form, inside the band; the own-node derivatives follow from the equilibrium row's. The audit reads the same row.
 - **Several feeds.** `V3ColumnInput` states its first feed in fields and the others in `furtherFeeds`, each at a tray or the
   sump, flashed by the column's own model at its stage's pressure. The active axis is the union of the feeds. Rows, support
   (`V3ColumnProblem.isFed`: a point a feed brings a component to is kept whole and is a root of its paths), ledger, audit

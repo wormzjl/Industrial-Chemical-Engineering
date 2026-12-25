@@ -56,7 +56,7 @@ class V3AbsorberTest {
         assertEquals(56.6, solved.celsius(11), 0.5);
         assertEquals(62.1, solved.hottest(), 0.5);
         assertEquals(50.0, solved.celsius(1), 0.2);
-        // Hydrogen by Henry's law in water, 43 bar over 7.7 GPa, would be 5.6e-4; the cubic holds methane five times water's 9e-5.
+        // The model's Henry constants in 45 wt% MDEA are 10 GPa for hydrogen and 0.77 GPa for methane; in water methane's is 5.2.
         assertEquals(5.0e-4, solved.dissolved("Hydrogen"), 0.3e-4);
         assertEquals(5.0e-4, solved.dissolved("Methane"), 0.3e-4);
     }
