@@ -234,6 +234,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   oil, 200 of solids, 0.8 % of salts, 0.5 % degraded), whose trays drop 15.2 kPa instead of 7.0 and lose 1.5 % of the gas's mass in solvent instead of 0.02 %.
   Hexane that condenses on the cold trays (20 mol/s in the gas at 60 °C) counts 2.3 g/kg there. The sweep: 648 of 648 solve in 2 to 4 passes; no
   cause lowers the percent of flood; the carry-over is level once the top tray floods. Every column without the record is the same to the bit.
+  The picks against `aedbf3f36` pass with the sweep: 3,203 tests in 466 classes. Those against `1bc541496`, which add the merged plant and law
+  code, are nearly every test class and have not run.
 - Choices of F1a: a crude cut is known by having no group counts, and mercaptans do not count as oil; the condensing gas is split without its water
   and amine at the pressure the rest has; the entrainment fit's lower half is held under its upper half's start (they miss each other by 6 to 23 % at 60 % of
   flood and flow parameters from 0.05); the rate law reads the clean tray's clear liquid, so foam raises no efficiency; the carried share is of the top tray's whole liquid.
