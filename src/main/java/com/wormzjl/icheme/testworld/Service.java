@@ -1,0 +1,166 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.LinePaint;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.Paint;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
+
+/**
+ * The test worlds' colour code (owner, 2026-12-25: "Equipment & lines in the test world needs to be colored base on their
+ * function"). A line is painted by what it carries, an equipment's body by what it does ({@link #equipment}), so a stream can be
+ * followed across a unit and a machine told apart from afar. Every colour but the vessels' silver is one of the paint page's
+ * swatches ({@link Paint#PALETTE}), so a player matches a new line to the plant's. Water green, oil brown, gas yellow and
+ * steam white follow the usual pipe codes (BS 1710, GB 7231), hydrogen red its cylinders'.
+ *
+ * <p>Each unit names its lines; {@link #crude}, {@link #vacuum}, {@link #diesel}, {@link #residue} and {@link #cracker} say what
+ * a unit's line of that name carries, null for a name none of them knows. Flanges stay bare steel.
+ */
+enum Service {
+    /** Crude oil, and the oil a unit is there to treat, up to its reactor or column: oxide red. */
+    FEED_OIL("3009"),
+    /** Residue and fuel oil: anthracite grey. */
+    HEAVY_OIL("7016"),
+    /** Distilled or treated oil, its vapour on the way to a condenser, and a column's own circuits: light ivory. */
+    OIL("1015"),
+    /** What leaves a hydroprocessing reactor, oil and gas together, to its separator: pure orange. */
+    EFFLUENT("2004"),
+    /** Hydrogen and the gas loop round a reactor: flame red. */
+    HYDROGEN("3000"),
+    /** Fuel gas, and every gas that leaves a unit for the fuel gas main: traffic yellow. */
+    FUEL_GAS("1023"),
+    /** Steam: pure white. */
+    STEAM("9010"),
+    /** Clean water: cooling, boiler feed, makeup and wash water: reseda green. */
+    WATER("6011"),
+    /** Used water: sour water, brine, blowdown: moss green. */
+    WASTE_WATER("6005"),
+    /** Nitrogen: sky blue. */
+    NITROGEN("5015");
+
+    /** Neutral gray support steel, under every body colour. */
+    private static final int STRUCTURE = 0xA6ADAE;
+    /** Light silver, the common finish of plant vessels (owner, 2026-12-11: "a bit more metallic"). */
+    private static final int SILVER = 0xC9CBCA;
+
+    private final LinePaint paint;
+
+    Service(String ral) {
+        paint = new LinePaint(ral(ral), Paint.BARE);
+    }
+
+    /** The line's finish: the service's colour on the pipe, bare flanges. */
+    LinePaint paint() {
+        return paint;
+    }
+
+    private static int ral(String number) {
+        for (var swatch : Paint.PALETTE) if (swatch.ral().equals(number)) return swatch.rgb();
+        throw new IllegalArgumentException("No swatch RAL " + number);
+    }
+
+    /**
+     * The paint of a {@code kind} by what it does: what moves a fluid sky blue, what fires oxide red, what exchanges heat reseda
+     * green, what reacts or purifies pure orange, what stores pure white, what makes or carries power gentian blue, and what
+     * separates, the columns and the drums, light silver.
+     */
+    static Paint equipment(EquipmentShape.Kind kind) {
+        return new Paint(switch (kind) {
+            case PUMP, PLUNGER_PUMP, COMPRESSOR, CENTRIFUGAL_COMPRESSOR, LIQUID_RING_PUMP, DRY_SCREW_PUMP, EJECTOR, MOTOR, GEARBOX -> ral("5015");
+            case VERTICAL_HEATER, CABIN_HEATER, SHELL_BOILER, FLUIDIZED_BED_BOILER, GRATE_BOILER, FLARE_STACK, STEEL_STACK, BRICK_CHIMNEY -> ral("3009");
+            case EXCHANGER, KETTLE, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> ral("6011");
+            case STIRRED_REACTOR, TRICKLE_BED_REACTOR, EBULLATED_BED_REACTOR, ADSORBER, FCC_CONVERTER, DELAYED_COKER, FLUIDIZED_BED_GASIFIER,
+                    FIXED_BED_GASIFIER -> ral("2004");
+            case TANK, SPHERE, FLUID_CONVERTER, GAS_CONVERTER -> ral("9010");
+            case STEAM_TURBINE, COMBUSTION_ENGINE, GAS_TURBINE, GENERATOR, SUBSTATION -> ral("5010");
+            case COLUMN, DRUM, CYCLONE, DESALTER, BATCH_STILL -> SILVER;
+        }, STRUCTURE);
+    }
+
+    private static final Map<String, Service> CRUDE = Map.ofEntries(
+            Map.entry(CrudeUnitPlant.CRUDE, FEED_OIL), Map.entry("feed", FEED_OIL), Map.entry(CrudeUnitPlant.CHARGE, FEED_OIL),
+            Map.entry(CrudeUnitPlant.DESALTER_FEED, FEED_OIL), Map.entry(CrudeUnitPlant.DESALTED, FEED_OIL),
+            Map.entry(CrudeUnitPlant.BOTTOMS, HEAVY_OIL), Map.entry(CrudeUnitPlant.RESIDUE, HEAVY_OIL),
+            Map.entry(CrudeUnitPlant.WASH_WATER, WATER), Map.entry(CrudeUnitPlant.WASH, WATER), Map.entry(CrudeUnitPlant.BRINE, WASTE_WATER));
+
+    /** What the crude unit's line {@code name} carries. */
+    static @Nullable Service crude(String name) {
+        return name.matches("crude \\d+") ? FEED_OIL : CRUDE.containsKey(name) ? CRUDE.get(name) : column(name);
+    }
+
+    /** What the vacuum unit's line {@code name} carries. */
+    static @Nullable Service vacuum(String name) {
+        return switch (name) {
+            case VacuumUnitPlant.FEED, VacuumUnitPlant.PUMPED, "feed", CrudeUnitPlant.CHARGE, CrudeUnitPlant.BOTTOMS, CrudeUnitPlant.BOTTOMS + " suction" -> HEAVY_OIL;
+            default -> column(name.endsWith(" suction") ? name.substring(0, name.length() - " suction".length()) : name);
+        };
+    }
+
+    /** What a column's own line {@code name} carries on any unit ({@link CrudeUnitPlant.Rig}), its feed and bottoms the unit's to say. */
+    private static @Nullable Service column(String name) {
+        return switch (name) {
+            case "overhead", "receiver out", "reflux", "distillate" -> OIL;
+            case "offgas" -> FUEL_GAS;
+            case "motive", CrudeUnitPlant.STEAM_HEADER -> STEAM;
+            case CrudeUnitPlant.CONDENSER_WATER, "makeup", "heating" -> WATER;
+            case "water" -> WASTE_WATER;
+            default -> {
+                if (name.matches("draw\\d+|pa\\d+ (draw|return)")) yield OIL;
+                if (name.matches("steam\\d+")) yield STEAM;
+                if (name.matches("fuel.*|boiler\\d+ fuel")) yield FUEL_GAS;
+                if (name.matches("pa\\d+ water|boiler\\d+ feedwater")) yield WATER;
+                yield name.endsWith("blowdown") ? WASTE_WATER : null;
+            }
+        };
+    }
+
+    /** What U-300's line {@code name} carries. */
+    static @Nullable Service diesel(String name) {
+        return switch (name) {
+            case HydroUnit.FEED, "feed 1", "feed 2", "crossover", HydroUnit.CHARGE -> FEED_OIL;
+            case HydroUnit.EFFLUENT, "effluent 2", "effluent 3", "effluent 4", "effluent 6" -> EFFLUENT;
+            case HydroUnit.MAKEUP, HydroUnit.PURIFIER_FEED, HydroUnit.RECYCLE, HydroUnit.TREAT_GAS, HydroUnit.HYDROGEN, HydroUnit.QUENCH -> HYDROGEN;
+            case HydroDieselRig.FUEL, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, HydroUnit.FLASH_GAS -> FUEL_GAS;
+            case "separator oil", "flashed oil", HydroUnit.STRIPPER_FEED, "feed", CrudeUnitPlant.BOTTOMS -> OIL;
+            case HydroUnit.WASH_WATER -> WATER;
+            case HydroUnit.SOUR_WATER -> WASTE_WATER;
+            default -> column(name);
+        };
+    }
+
+    /** What U-400's line {@code name} carries. */
+    static @Nullable Service residue(String name) {
+        return switch (name) {
+            case HydroResidueUnit.FEED, "feed 1", "feed 2", "crossover", HydroResidueUnit.CHARGE, "hot oil 2", "hot oil 3", HydroResidueUnit.FUEL_OIL -> HEAVY_OIL;
+            case HydroResidueUnit.EFFLUENT, HydroResidueUnit.BYPASS, "effluent 4", "effluent 5", "hot gas 1", "hot gas 3" -> EFFLUENT;
+            case HydroResidueUnit.MAKEUP, HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.RECYCLE, HydroResidueUnit.TREAT_GAS, HydroResidueUnit.HYDROGEN,
+                    HydroResidueUnit.QUENCH -> HYDROGEN;
+            case HydroResidueRig.FUEL, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.OFF_GAS -> FUEL_GAS;
+            case "cold oil 2", "cold oil 3", "overhead 1", "overhead 2", "hot flash gas 2", "distillate 1", HydroResidueUnit.DISTILLATE -> OIL;
+            case HydroResidueUnit.STEAM -> STEAM;
+            case HydroResidueUnit.WASH_WATER -> WATER;
+            case HydroResidueUnit.SOUR_WATER, HydroResidueUnit.OVERHEAD_WATER -> WASTE_WATER;
+            default -> null;
+        };
+    }
+
+    /** What U-500's line {@code name} carries. */
+    static @Nullable Service cracker(String name) {
+        return switch (name) {
+            case HydroCrackerUnit.FEED, "feed 1", "feed 2", "crossover 1", HydroCrackerUnit.CHARGE -> FEED_OIL;
+            case HydroCrackerUnit.TREATED, "treated 4", "treated 5", "treated 8", "treated 10", HydroCrackerRig.FEED_BYPASS, HydroCrackerRig.LETDOWN_BYPASS,
+                    HydroCrackerUnit.CRACKED, "cracked 4", "cracked 5", "cracked 7", "cracked 8", HydroCrackerRig.OIL_BYPASS -> EFFLUENT;
+            case HydroCrackerUnit.MAKEUP, HydroCrackerUnit.PURIFIER_FEED, HydroCrackerUnit.RECYCLE, HydroCrackerUnit.TREAT_GAS, HydroCrackerUnit.TREATER_HYDROGEN,
+                    HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.RECYCLE_2, HydroCrackerUnit.TREAT_GAS_2, "hydrogen 4", "crossover 2", HydroCrackerUnit.CRACKER_HYDROGEN,
+                    HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.BLEED -> HYDROGEN;
+            case HydroCrackerRig.FUEL, HydroCrackerRig.GAS_HEATER_FUEL, HydroCrackerRig.COLUMN_FUEL, HydroCrackerUnit.PURGE, HydroCrackerUnit.PURIFIER_OFF_GAS,
+                    HydroCrackerUnit.DRUM_GAS, HydroCrackerUnit.FLASH_GAS -> FUEL_GAS;
+            case "flashing oil 1", HydroCrackerUnit.DRUM_FEED, HydroCrackerUnit.CLEAN_OIL, "clean oil 2", HydroCrackerUnit.CLEAN_CHARGE, "flashing oil 3", "product oil 1",
+                    "product oil 2", "crossover 3", HydroCrackerUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS -> OIL;
+            case HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_WATER_2 -> WATER;
+            case HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.SOUR_WATER_2 -> WASTE_WATER;
+            default -> column(name);
+        };
+    }
+}

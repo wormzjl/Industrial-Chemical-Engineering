@@ -31,6 +31,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.IChemE;
@@ -104,8 +105,10 @@ public final class PlantBuilder {
     private boolean removing;
     public final FluidWorldAuthority world;
     public final BlockPos base, low, high;
-    private final Paint equipmentPaint;
+    private final Function<EquipmentShape.Kind, Paint> equipmentPaint;
     private final @Nullable LinePaint pipePaint;
+    /** What each of the plant's lines carries, by its name: its colour ({@link #finish}). Null for a name it does not know. */
+    Function<String, Service> services;
     public final List<Vessel> structures = new ArrayList<>();
     public final LinkedHashSet<BlockPos> devices = new LinkedHashSet<>();
     public final Set<BlockPos> reserved = new HashSet<>();
@@ -129,10 +132,10 @@ public final class PlantBuilder {
      * {@code base} in the same box; nothing of the plant reads a GameTest's helper.
      */
     public PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above) {
-        this(level, base, below, above, Paint.DEFAULT, null);
+        this(level, base, below, above, kind -> Paint.DEFAULT, null);
     }
 
-    PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above, Paint equipmentPaint, @Nullable LinePaint pipePaint) {
+    PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above, Function<EquipmentShape.Kind, Paint> equipmentPaint, @Nullable LinePaint pipePaint) {
         this.level = level;
         world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         this.base = base;
@@ -353,7 +356,7 @@ public final class PlantBuilder {
     public Vessel place(EquipmentShape shape, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design, int dx, int dy, int dz) {
         if (design != null && !com.wormzjl.icheme.science.equipment.ReactorLayout.builds(design, shape)) throw new IllegalArgumentException("The shape is not the reactor design's");
         var origin = base.offset(dx, dy, dz);
-        EquipmentStructure.place(level, origin, shape, equipmentPaint, com.wormzjl.icheme.science.equipment.DeviceName.NONE, Integer.MAX_VALUE, null, design);
+        EquipmentStructure.place(level, origin, shape, equipmentPaint.apply(shape.kind()), com.wormzjl.icheme.science.equipment.DeviceName.NONE, Integer.MAX_VALUE, null, design);
         var vessel = new Vessel(origin, shape);
         structures.add(vessel);
         for (var p : ShapeRasterizer.ports(shape)) reserved.add(origin.offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz()));
@@ -482,12 +485,29 @@ public final class PlantBuilder {
         var state = ModBlocks.FLUID_PIPE.get().defaultBlockState();
         var facing = PhysicalFluidTopology.Direction.valueOf(state.getValue(FluidDeviceBlock.FACING).name());
         var connected = FluidDeviceBlock.withFaces(state, world.placedFaces(position(at), TopologyCompiler.Kind.PIPE, facing));
-        if (level.setBlock(at, connected, Block.UPDATE_ALL) && pipePaint != null
-                && level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) {
-            world.paint(pipe.fluidIdentity(), pipePaint.primary(), pipePaint.secondary());
-            pipe.applyLinePaint(pipePaint);
-        }
+        if (level.setBlock(at, connected, Block.UPDATE_ALL) && pipePaint != null) paint(at, pipePaint);
         devices.add(at.immutable());
+    }
+
+    /** The finish of the plant's line {@code line}: its service's colour, or the plant's plain one; null on a plant that paints none. */
+    private @Nullable LinePaint finish(String line) {
+        if (pipePaint == null || services == null) return pipePaint;
+        var service = services.apply(line);
+        if (service != null) return service.paint();
+        IChemE.LOGGER.warn("test plant: no service for the line \"{}\", left plain", line);
+        return pipePaint;
+    }
+
+    /** Paints the pipes among {@code cells}, laid already, as the line {@code line} ({@link #services}). */
+    void paint(String line, Collection<BlockPos> cells) {
+        var finish = finish(line);
+        if (finish != null) for (var at : cells) if (level.getBlockState(at).is(ModBlocks.FLUID_PIPE.get())) paint(at, finish);
+    }
+
+    private void paint(BlockPos at, LinePaint finish) {
+        if (!(level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe)) return;
+        world.paint(pipe.fluidIdentity(), finish.primary(), finish.secondary());
+        pipe.applyLinePaint(finish);
     }
 
     /**
@@ -542,9 +562,9 @@ public final class PlantBuilder {
     /**
      * A line laid as the pipe laying tool lays one: a pipe of bore {@code bore}, m, in each of {@code cells}, each joined only to
      * the next and the last, so a line beside it does not join it. {@code before} and {@code after} are what its ends meet: a
-     * nozzle's cell, a boundary block, or a pipe, which makes a tee and takes the joint too.
+     * nozzle's cell, a boundary block, or a pipe, which makes a tee and takes the joint too. It is painted as the line {@code line}.
      */
-    public void lay(List<BlockPos> cells, BlockPos before, BlockPos after, double bore) {
+    public void lay(String line, List<BlockPos> cells, BlockPos before, BlockPos after, double bore) {
         var laid = new ArrayList<FluidWorldAuthority.Laid>();
         for (int i = 0; i < cells.size(); i++) {
             var at = cells.get(i);
@@ -561,7 +581,8 @@ public final class PlantBuilder {
             int joints = host.joints() | 1 << toward(end[0], end[1]).ordinal();
             if (joints != host.joints()) hosts.put(host.id(), joints);
         }
-        var records = world.lay(laid, bore, hosts, pipePaint == null ? Paint.BARE : pipePaint.primary(), pipePaint == null ? Paint.BARE : pipePaint.secondary());
+        var finish = finish(line);
+        var records = world.lay(laid, bore, hosts, finish == null ? Paint.BARE : finish.primary(), finish == null ? Paint.BARE : finish.secondary());
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         // Registered already: the blocks bind to what the registry holds.
         FluidDeviceBlock.quietly(() -> {

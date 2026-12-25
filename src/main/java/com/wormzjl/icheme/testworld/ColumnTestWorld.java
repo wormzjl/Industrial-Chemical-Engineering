@@ -61,12 +61,7 @@ import java.util.function.Consumer;
 public final class ColumnTestWorld {
     private ColumnTestWorld() {}
 
-    /**
-     * Light silver equipment bodies and neutral gray support steel for the refinery and its control yard: a cool neutral
-     * gray between the earlier warm pale ivory (#E4E4DA) and RAL 9006 white aluminium (#A1A1A0), the common silver of
-     * plant vessels (owner, 2026-12-11: "a bit more metallic"; the satin finish, {@code ReflectionClass.PAINT}, is every paint's).
-     */
-    private static final Paint EQUIPMENT_PAINT = new Paint(0xC9CBCA, 0xA6ADAE);
+    /** A pipe no line of a plant names; the named ones and the equipment are coloured by what they do ({@link Service}). */
     private static final LinePaint PIPE_PAINT = new LinePaint(0xCED1CF, Paint.BARE);
 
     /** The preset's key. */
@@ -259,9 +254,9 @@ public final class ColumnTestWorld {
         return rig;
     }
 
-    /** Builder with the equipment and pipe finishes shared by the refinery and its control yard. */
+    /** Builder with the colour code shared by both test worlds' plants and the control yard ({@link Service}); a plant names its lines' services ({@link PlantBuilder#services}). */
     public static PlantBuilder refineryBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above) {
-        return new PlantBuilder(level, base, below, above, EQUIPMENT_PAINT, PIPE_PAINT);
+        return new PlantBuilder(level, base, below, above, Service::equipment, PIPE_PAINT);
     }
 
     /** A process simulator at {@code at} on clear ground, its screen to the north, holding the sheet {@code caseBody}. */

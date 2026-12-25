@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-25-test-world-colours/](2026-12-25-test-world-colours/README.md) | Both test worlds' lines and equipment painted by their function | In progress since 2026-12-25 |
 | [2026-12-25-model-fixes/](2026-12-25-model-fixes/README.md) | Nine owner reports on equipment models: bends and tees for ball corners, clad heads, compressor finish, valve collision, instrument cables | In progress since 2026-12-25 |
 | [2026-12-23-test-world-hydroprocessing/](2026-12-23-test-world-hydroprocessing/README.md) | A reaction test world with three hydroprocessing units: diesel desulfurisation, residue demetallation and desulfurisation, vacuum gas oil hydrocracking, each with reactor and separation | Merged 2026-12-25 (0.44.11, 0.44.12) |
 | [2026-12-23-boiler-rest/](2026-12-23-boiler-rest/README.md) | A steady boiler's feedwater, blowdown and fuel lines come to rest | Merged 2026-12-24 (0.44.10) |
