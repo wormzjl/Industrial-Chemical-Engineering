@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.integrity;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * The digest of a device's fluid that the corrosion and fouling laws read (batch 2026-11-16-fouling-corrosion, plan
  * section 6.1), from its node's last committed state ({@link CorrosionStandard#digest}).
@@ -21,13 +23,31 @@ package com.wormzjl.icheme.science.integrity;
  * @param strongAcid  the aqueous liquid holds strong acid after its caustic and base ({@code Speciation.netStrongAcid}
  *                    above 0; batch 2026-12-04-steam-generation, Q7 B): the acid chloride attack needs it, so hot neutral
  *                    water, whose pH reads under the onset above 157 °C with the mod's Kw, draws none
+ * @param solvent     the aqueous liquid's amine solvent, null where it holds none (batch 2026-12-25-amine-absorption, L1); its
+ *                    {@code ph} is NaN then: the pH laws read a water without the amine that holds its acid
  * (The oil liquid's fouling number left with FoulingLaw's oil rows, batch 2026-11-16-solute-reaction-system, WP4s.)
  */
 public record CorrosionDigest(double temperature, boolean wet, boolean oil, double sulfur, double acid, double h2s,
                               double co2, double so2, double nh3, double o2, double h2, double ph, boolean steam,
-                              boolean strongAcid) {
+                              boolean strongAcid, @Nullable Solvent solvent) {
+    /** The amines the law knows. */
+    public enum Amine { MONOETHANOLAMINE, DIETHANOLAMINE, METHYLDIETHANOLAMINE }
+
+    /**
+     * An amine solvent as a wall meets it: {@code strength} wt% of amine, free and bound, in the amine and water alone;
+     * {@code carbon} and {@code sulfur} mol of carbon dioxide and of hydrogen sulfide, bound and molecular, per mol of amine;
+     * {@code salts} wt% of a strong acid's anion in the liquid.
+     */
+    public record Solvent(Amine amine, double strength, double carbon, double sulfur, double salts) {}
+
     /** The digest of nothing: every rate 0. */
     public static final CorrosionDigest EMPTY = new CorrosionDigest(0, false, false, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    /** A digest without an amine solvent. */
+    public CorrosionDigest(double temperature, boolean wet, boolean oil, double sulfur, double acid, double h2s,
+                           double co2, double so2, double nh3, double o2, double h2, double ph, boolean steam, boolean strongAcid) {
+        this(temperature, wet, oil, sulfur, acid, h2s, co2, so2, nh3, o2, h2, ph, steam, strongAcid, null);
+    }
 
     /** A digest with a pH given by hand and no amounts behind it: the acid chloride law reads the pH alone, as before Q7 B. */
     public CorrosionDigest(double temperature, boolean wet, boolean oil, double sulfur, double acid, double h2s,
