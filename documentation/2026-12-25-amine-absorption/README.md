@@ -28,6 +28,7 @@ and corrosion, the units in the reaction test world.
 | [TRAY_MASS_TRANSFER_DATA.md](TRAY_MASS_TRANSFER_DATA.md) | Sieve tray transfer units, interface area, enhancement factors and property correlations as read, two worked trays, reported tray efficiencies |
 | [LOSS_CORROSION_SOURCES.md](LOSS_CORROSION_SOURCES.md) | Amine degradation, heat stable salts, losses and corrosion rates as read from 27 sources, with proposed laws |
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
+| [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA, and what it needs |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -44,6 +45,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: plan revision 2. The law against 206 measured points (CO2 over MEA 1.3 to 1.7 times high above a loading
   of 0.25; the published parameters stand, a refit was run and not taken); the tray rate law; the loss and corrosion
   package; a strong anion as an input of the law. Threads: `amine-law` (J1) started.
+- 2026-12-25: the amines and the bound-gas compounds measured on the kernel (`AmineProbe`, no change to `src/`); the review holds the verdict
+  and, in its section 6, what sets a bound compound's enthalpy.
 
 ## Open items
 

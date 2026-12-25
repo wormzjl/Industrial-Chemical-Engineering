@@ -1,0 +1,13 @@
+{
+ "schema_version": 1,
+ "id": "MethyldiethanolamineCarbonDioxide",
+ "kind": "chemical",
+ "translation_key": "material.icheme.methyldiethanolamine_carbon_dioxide",
+ "fallback": "MethyldiethanolamineCarbonDioxide",
+ "properties": "icheme:bound_methyldiethanolamine_carbon_dioxide",
+ "appearance": {
+  "color": "#E8E0C0",
+  "transparency": 0.8,
+  "estimated": true
+ }
+}
