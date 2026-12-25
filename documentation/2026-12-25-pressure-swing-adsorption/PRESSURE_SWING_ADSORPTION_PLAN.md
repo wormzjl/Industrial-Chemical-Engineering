@@ -72,7 +72,7 @@ One bed is simulated; the others are the same bed shifted in time (section 4). T
 
 ## 5. The law check (`tools/psa-law/`, run 2026-12-25)
 
-`node tools/psa-law/law.mjs` runs 13 cases and 2 unit scenarios; every number below is from that run. Constants and their marks are in `adsorbents.json` (section 13 lists the sources).
+`node tools/psa-law/law.mjs` runs 15 cases and 4 unit scenarios; every number below is from that run (the two sizing cases of section 11 and their unit scenarios were added and run the same day). Constants and their marks are in `adsorbents.json` (section 13 lists the sources).
 
 ### 5.1 Against a measured unit
 
@@ -208,15 +208,30 @@ Served by the first four records: hydrogen from reformer, shift or gasifier gas;
 
 With further records, same unit: air and gas drying (heatless dryer, alumina or silica gel); carbon dioxide capture from flue gas by vacuum swing (13X; the heavy product is the tail); nitrogen rejection and helium or argon purification; coke oven gas; olefin from paraffin (propylene/propane on 4A or silver adsorbents); normal from iso-paraffins (5A); ethanol dehydration (3A, vapour phase); solvent vapour recovery; carbon monoxide recovery (copper adsorbents).
 
-## 11. The test world (owner's choice)
+## 11. The test world: one shared hydrogen unit (owner, 2026-12-25)
 
-The three placeholder purifiers sit on the whole recycle gas at 46 to 144 bar; section 5.3 shows a real unit does not belong there. The amine absorber takes the hydrogen sulfide; the swing unit's job is the light ends and the make-up.
+The three placeholder purifiers sit on the whole recycle gas at 46 to 144 bar; section 5.3 shows a real unit does not belong there. The amine absorber takes the hydrogen sulfide; the swing unit's job is the make-up and the light ends. The owner chose one unit for the three hydroprocessing units. (Not taken: a purge unit on the hydrocracker only; units left in the loops.)
 
-- **A (recommended): one hydrogen unit for the three units.** Feed at 22 to 25 bar: raw make-up hydrogen (reformer gas from a source) and the three loops' purges after their absorbers, let down. Product through a make-up compressor to the three loops; tail to a void (later fuel gas). It replaces the make-up generators at loop pressure and the three in-loop purifiers.
-- **B: a purge unit on the hydrocracker only**, make-up as today. Less to build; shows the purge service alone.
-- **C: keep the units in the loops.** Not recommended: 14 % of the loop hydrogen lost per pass, or a purity gain of under one point.
+**What is built** (package T, after the amine batch merges):
 
-Either way a small nitrogen unit on air can feed the tank blanketing (optional, package T2). The test world's hydro rigs are the amine batch's until it merges; package T waits for it.
+| Part | Design | Numbers |
+|---|---|---|
+| Raw hydrogen | a source of shifted reformer gas at 23 bar and 310 K (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %), through a flow control valve whose set comes from the hydrogen header's pressure controller | about 1180 mol/s at full make-up |
+| Loop purges | each loop, after its absorber, bleeds through a flow control valve into the unit's feed header | 1 % of each recycle: about 2.7, 9.8 and 10.2 mol/s |
+| The unit | four beds of 3.4 m (bed 6.8 m); activated carbon 0.7 of the height under zeolite 5A 0.3: 83 t and 55 t (833 and 551 items), loaded by the rig | product 22 bar, tail 1.5 bar, step on feed volume at 1.35 bed volumes (60 s at full feed), purge ratio 1.2, 2 equalizations |
+| Make-up compressor | product to a hydrogen header at about 150 bar, two stages with an intercooler | 680 mol/s (1.37 kg/s); about 5.3 MW at 75 % efficiency |
+| Make-up to the loops | each loop's make-up valve takes from the header in place of its generator | 26.75, 317 and 333 mol/s: 677 mol/s |
+| Tail gas | to a void at 1.5 bar (later fuel gas) | about 520 mol/s, 43 % hydrogen, 40 % carbon dioxide |
+
+What leaves the world: the purifiers X-301, X-401 and X-501 and the three make-up generators at loop pressure.
+
+**Expected** (`h2_shared_short`, `unit_shared_short`): 99.71 % hydrogen at 74.5 % recovery, product 0.567 of the feed (680 mol/s of 1200), carbon monoxide the main impurity, gas speed 0.155 m/s against a lifting speed of 0.39, Ergun's drop 0.10 bar. Built empty: first product 60 s of play after the feed starts, full product from 120 s; the purity passes through 99.2 % near the tenth bed cycle before it settles.
+
+**Why 3.4 m and not the largest beds.** Four beds of 4.6 m by 9 m (`h2_shared`) give 99.94 % at 75.6 % on a 150 s step, but full product only 5 minutes of play after the feed starts, and the three units wait for it. Hydrotreating does not need the last 0.2 point; the short cycle brings every unit up inside the 5 minutes the start rule asks.
+
+**No scripted start.** The source, the valves' controllers, the unit's sequencer and the compressor are on from the build. The header's pressure controller raises the raw hydrogen as the loops take make-up.
+
+**For package T to settle on the rig**: the compressor's kind, driver and capacity control from the machines the mod has (the header's pressure is held by its speed or by a spill-back valve, an ordinary loop); whether the diesel unit (46 bar) takes from the 150 bar header through its valve or from between the stages; the power supply's 5.3 MW; the unit's tag in the world's scheme. A nitrogen unit on air for the tank blanketing is not part of it (a later, optional package).
 
 ## 12. Formats, memory, cost, determinism
 
@@ -266,7 +281,7 @@ Every code package is a sub-thread in its own worktree on a branch off the batch
 | C | Shop | `science/adsorption/AdsorbentTrial` (a process record's trial through `SwingSteady`, at three step times: 0.8, 1 and 1.2 of the record's); `network/CatalystShopNetwork` (Make adsorbent: the server checks the id against the catalog, at most a stack, the output slot empty); `client/gui/common/CatalystShopColumn` (the product choice, the adsorbent's Design, Test and Make pages), `CatalystShopDraft`, a new `IsothermGlass`, `AdsorbentTestRunner` (the form of `CatalystTestRunner`), `client/gui/screens/inventory/CatalystShopScreen`; `en_us.json`. `CatalystShopSlots`, `CatalystShopTags` and the catalyst's pages unchanged. Tests: `AdsorbentTrialTest` (the three trials equal the fixture's cases), `CatalystShopColumnTest` extended, GameTest batch `catalyst` gains Make adsorbent | a player makes each of the four adsorbents and reads its trial; the catalyst pages' renders unmoved; `gui-creation` skill read | Opus medium |
 | W2 | Runtime | `PurifierOperation` (the booking of section 6, the sequencer's clock, hold, modes), `PurifierCut` (tail set, take capped at the lifting speed), `ProcessSolveServices.submitPurifier` (one bed cycle on the worker), `PurifierUnit.State` (profile, pressures, clock, table; new state number), `GasPurifier` and `PurifierTable` removed with their tests, `PurifierWorldTest` rewritten, `AdsorberMemoryTest` | component and energy balance exact over 500 cycles with feed changes and a hold; a unit built empty gives full product by its third bed cycle; a lost state rebuilds and the holdup stands; 16 kB | Opus high |
 | W3 | Control and page | `EquipmentServices` (data socket), `ControlOutput.Kind`, `ControlOutputs`, `ControlHosts`, `BuiltInInputs`, `EquipmentAlarm`; `PurifierColumn`, `FluidView.Purifier`, `FluidNetwork.Controls`; `en_us.json`; software renders | every setting editable, pending shown, handles writable from a program block; `PurifierColumnTest`; `gui-creation` skill read | Opus medium |
-| T | Test world | section 11's choice in `testworld/` (`HydroUnitRig`, `HydroUnit`, `ReactionTestWorld`), `HydroPurifierGameTests` rewritten; after the amine batch | the unit comes up by itself within 5 minutes of play; GameTest batch run by name | Opus high |
+| T | Test world | section 11's shared unit in `testworld/` (`HydroUnitRig`, `HydroUnit`, `ReactionTestWorld`): the raw hydrogen source, the three purges, the unit with its loading, the make-up compressor and header; the three purifiers and make-up generators removed; `HydroPurifierGameTests` rewritten; after the amine batch | product 680 mol/s within 10 % at 99.5 % or better; first product 60 s and full product 120 s of play after the feed, each hydro unit up within 5 minutes; no scripted start; GameTest batch run by name | Opus high |
 | U | Close | tutorial chapter, translation commit, code guide chapter, `CHANGELOG.md`, version proposal (`merge-prep` skill) | on the owner's word | Opus medium |
 
 Order: A0 → A1 and A2 side by side → S1, W1 side by side → C and W2 side by side → W3 → T → U. Look and sound of the set (valve skid, sequencer cabinet, switching sound, six to twelve beds) are built later in the main thread from references.
@@ -275,7 +290,7 @@ Ruled out: a fixed split per adsorbent (not mechanistic: no response to pressure
 
 ## 16. Decisions for the owner
 
-1. **Test world position**: A, B or C of section 11 (A recommended).
+1. **Test world position**: decided by the owner on 2026-12-25: one shared unit (section 11).
 2. **Simplifications S1 to S9** of section 14.
 3. **My own additions**, each removable: the holdup as a saved fact; the "Feed volume" step mode; the hold without feed; the tail gas pressure set with vacuum allowed; the data socket with its handles and readings; the purity loop left to the player's composition sensor; adsorbent items of 100 kg without wear; process records with a pilot trial, and the shop's Test page for an adsorbent; no free design variable for an adsorbent; a one-bed set holds; unknown compounds to the tail; handles as plain numbers (the signal dimensions have no time).
 4. **Bed counts above four** (recovery 86 to 90 % needs 10 to 12 beds): a later look package, or part of this batch.

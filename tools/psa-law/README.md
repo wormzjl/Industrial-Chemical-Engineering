@@ -30,4 +30,4 @@ For each scenario in `units` it prints the unit as the lines see it, on 20 s eng
 
 ## History
 
-- 2026-12-25: written for the design and run on 13 cases and 2 unit scenarios (results in the plan's section 5). The hydrogen constants on activated carbon and zeolite 5A read on the page; hydrogen's `k1` on carbon still recalled. Compared with Yang et al. 2008's seven measured runs. No `--fixture` mode yet: package A0 adds it.
+- 2026-12-25: written for the design and run on 13 cases and 2 unit scenarios (results in the plan's section 5); two sizing cases of the test world's shared hydrogen unit and their unit scenarios added (`h2_shared`, `h2_shared_short`; plan section 11). The hydrogen constants on activated carbon and zeolite 5A read on the page; hydrogen's `k1` on carbon still recalled. Compared with Yang et al. 2008's seven measured runs. No `--fixture` mode yet: package A0 adds it.
