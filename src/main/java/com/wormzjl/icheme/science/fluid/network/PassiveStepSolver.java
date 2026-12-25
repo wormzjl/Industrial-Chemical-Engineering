@@ -156,10 +156,11 @@ public final class PassiveStepSolver {
     /**
      * How many passes in a row may fail in a step that goes on from an accepted one before it is refused: a shorter step starts closer to its
      * end. The captured steps of batch 2026-12-23-test-world-hydroprocessing that converged had at most 5; those that did not went on for up to 18.
-     * The first {@link #SHORT_TRIALS} sizes of an interval have {@link #SHORT_FAILURES}: after an outage, U-400's flows turn within the step, and
-     * nine tenths of its solve went into sizes that were refused in the end. A step that is refused at all of them has the full count again.
+     * The first {@link #SHORT_TRIALS} sizes of an interval have {@link #SHORT_FAILURES}: its first size is a guess, and after an outage, where
+     * U-400's flows turn within the step, nine tenths of the solve went into sizes that were refused in the end. A step refused at all of them
+     * has the full count again.
      */
-    private static final int FAILURES=6,SHORT_FAILURES=3,SHORT_TRIALS=3;
+    private static final int FAILURES=6,SHORT_FAILURES=2,SHORT_TRIALS=5;
     private int failuresAllowed=FAILURES;
     /** {@code inARow} sizes were refused since the last accepted step, or since the interval's start ({@code opening}). */
     void refusals(boolean opening,int inARow){failuresAllowed=failuresAllowed(opening,inARow);}
