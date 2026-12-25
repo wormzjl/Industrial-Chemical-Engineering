@@ -35,6 +35,7 @@ and corrosion, the units in the reaction test world.
 | [ABSORBER_COLUMN_REVIEW.md](ABSORBER_COLUMN_REVIEW.md) | Code review of the several feeds (C5), the absorber and its tray efficiencies (A1) and `BoundGas`: findings F1 to F17, claims without a test |
 | [VESSEL_EXCHANGE_REVIEW.md](VESSEL_EXCHANGE_REVIEW.md) | Code review of the vessel exchange for bound gas (N1): findings F1 to F12, claims without a test |
 | [COLUMN_PLANT_REVIEW.md](COLUMN_PLANT_REVIEW.md) | Code review of the plant's amine service (C6a), the trip rule and loss and corrosion (L1): findings F1 to F15, claims without a test |
+| [FOAMING_COLUMN_REVIEW.md](FOAMING_COLUMN_REVIEW.md) | Code review of foaming in the column model (F1a) and the warm start of a salted solvent: findings F1 to F12, claims without a test, points for F1b |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -246,6 +247,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the owner's word: the batch as it stands goes into `main` once the plant review's fixes and F1a are merged
   here; merge preparation may start (main is at 0.44.13, a trial merge conflicts in `documentation/INDEX.md` only). The
   vessel review's fixes (`40e364cd2`) and F1a with plant review F6 (`3c14ef0be`) are merged; F1a's code review runs.
+- 2026-12-26: code review of F1a (`FOAMING_COLUMN_REVIEW.md`): 2 defects, 5 risks, 5 cleanups, by reading and hand
+  calculation; conservation, the law's numbers and the column without a record are sound. F1: a later notice erases the
+  foaming notice from the 16 lines; F2: the condensing oil is flashed at the authored pressures, not the marched ones.
+  Sent to `column-service-property`.
 
 ## Open items
 
