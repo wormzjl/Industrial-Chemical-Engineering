@@ -229,6 +229,14 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   with an unboiled table in force every refusal is cleared each cycle (read by the main thread); F3: a failed set point
   solve is asked again without end. Sent to `amine-kernel`; F6 (warm starts of a salted solvent) to
   `column-service-property` with F1a, foaming in the column model.
+- 2026-12-25: F1a, foaming in the column model (`FoamingLaw`, `V3Foaming`, `V3FoamingProfile`), no plant code; and plant review F6, a salted
+  solvent starts warm. The recycle gas on MDEA in 1.4 m: 66 % of clean flood reads 73 % on a clean solvent and 111 % on a dirty one (1000 mg/kg of
+  oil, 200 of solids, 0.8 % of salts, 0.5 % degraded), whose trays drop 15.2 kPa instead of 7.0 and lose 1.5 % of the gas's mass in solvent instead of 0.02 %.
+  Hexane that condenses on the cold trays (20 mol/s in the gas at 60 °C) counts 2.3 g/kg there. The sweep: 648 of 648 solve in 2 to 4 passes; no
+  cause lowers the percent of flood; the carry-over is level once the top tray floods. Every column without the record is the same to the bit.
+- Choices of F1a: a crude cut is known by having no group counts, and mercaptans do not count as oil; the condensing gas is split without its water
+  and amine at the pressure the rest has; the entrainment fit's lower half is held under its upper half's start (they miss each other by 6 to 23 % at 60 % of
+  flood and flow parameters from 0.05); the rate law reads the clean tray's clear liquid, so foam raises no efficiency; the carried share is of the top tray's whole liquid.
 
 ## Open items
 
