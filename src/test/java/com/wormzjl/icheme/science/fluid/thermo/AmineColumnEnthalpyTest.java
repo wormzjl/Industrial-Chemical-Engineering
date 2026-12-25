@@ -6,7 +6,7 @@ import com.wormzjl.icheme.science.column.v3.V3AmineTestInputs;
 import com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.Solvent;
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
-import com.wormzjl.icheme.science.material.AmineTestCatalog;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.solute.AmineLaw.Species;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
@@ -20,27 +20,27 @@ import org.junit.jupiter.api.Test;
  * water, which the network corrects to the steam tables ({@code WaterShare}) and every column reads from the cubic.
  */
 class AmineColumnEnthalpyTest {
+    private static final String PACKAGE = "icheme:refinery";
     private static final double PASCAL = 2.0e5, WATER_KG_PER_MOL = 0.0180153;
     private static final int WATER = 0, AMINE = 1, CARBON_DIOXIDE = 2, HYDROGEN_SULFIDE = 3;
 
     /**
      * The apparent liquid's enthalpy is the network's on the true composition, which this test splits by the plan's formula,
      * less water's correction, read on pure water. What is left is the network's volume translation, proportional to the
-     * pressure: at 2 bar 21 J per mole of diethanolamine's bound carbon dioxide, 1.1 J per mole of this liquid.
+     * pressure: at 2 bar 21 J per mole of diethanolamine's bound carbon dioxide, 1.0 to 1.6 J per mole of these liquids.
      */
     @Test
     void theLiquidsEnthalpyIsTheNetworksOnTheTrueComposition() {
-        for (Solvent solvent : List.of(V3AmineTestInputs.MEA, V3AmineTestInputs.DEA)) {
-            var model = V3AmineTestInputs.in(() -> V3AmineProperties.of(
-                    V3AmineTestInputs.regenerator(solvent, 30.0, 0.45, 0.05, 373.15, 20, 3, PASCAL, 7.5e6)));
+        for (Solvent solvent : List.of(V3AmineTestInputs.MEA, V3AmineTestInputs.DEA, V3AmineTestInputs.MDEA)) {
+            var model = V3AmineProperties.of(V3AmineTestInputs.regenerator(solvent, 30.0, 0.45, 0.05, 373.15, 20, 3, PASCAL, 7.5e6));
             var workspace = model.newWorkspace();
             var ids = new ArrayList<>(solvent.basis().componentIds());
             ids.addAll(List.of(V3Chemistry.boundCarbonDioxide(solvent.amine()), V3Chemistry.boundHydrogenSulfide(solvent.amine()), "Nitrogen"));
             ids.remove("Water");
-            var network = FluidThermodynamics.forNetwork(AmineTestCatalog.view(ids), AmineTestCatalog.PACKAGE_ID);
+            var network = FluidThermodynamics.forNetwork(MaterialCatalog.bundled().restrict(PACKAGE, ids), PACKAGE);
             var order = network.components();
             var state = new AmineLaw.State();
-            var law = solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : AmineLaw.DEA;
+            var law = solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : solvent == V3AmineTestInputs.DEA ? AmineLaw.DEA : AmineLaw.MDEA;
             for (double celsius : new double[] {40, 80, 120}) for (double carbon : new double[] {0.1, 0.45}) for (double sulfur : new double[] {0.05, 0.3}) {
                 double kelvin = 273.15 + celsius;
                 double[] x = solvent.moles(carbon, sulfur, 1e-4);
@@ -63,7 +63,7 @@ class AmineColumnEnthalpyTest {
                 double correction = network.state(kelvin, PASCAL, new double[water.length], new double[water.length], water).enthalpy()
                         - model.molarEnthalpy(kelvin, PASCAL, new double[] {1, 0, 0, 0, 0}, Root.LIQUID, workspace);
                 assertEquals(76, correction, 8, "J per mole of water at " + celsius + " °C");
-                assertEquals(expected - x[WATER] * correction, model.molarEnthalpy(kelvin, PASCAL, x, Root.LIQUID, workspace), 1.5,
+                assertEquals(expected - x[WATER] * correction, model.molarEnthalpy(kelvin, PASCAL, x, Root.LIQUID, workspace), 2,
                         solvent.amine() + " " + celsius + " °C, " + carbon + ", " + sulfur);
             }
         }

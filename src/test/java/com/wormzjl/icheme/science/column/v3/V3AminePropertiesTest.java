@@ -18,7 +18,6 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoDerivatives;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
-import com.wormzjl.icheme.science.material.AmineTestCatalog;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
@@ -36,13 +35,13 @@ import org.junit.jupiter.api.Test;
 class V3AminePropertiesTest {
     private static final double PASCAL = 2.0e5, WATER_KG_PER_MOL = 0.0180153;
     private static final int WATER = 0, AMINE = 1, CARBON_DIOXIDE = 2, HYDROGEN_SULFIDE = 3, METHANE = 4;
-    private static final List<Solvent> SOLVENTS = List.of(V3AmineTestInputs.MEA, V3AmineTestInputs.DEA);
+    private static final List<Solvent> SOLVENTS = List.of(V3AmineTestInputs.MEA, V3AmineTestInputs.DEA, V3AmineTestInputs.MDEA);
 
     private static V3ColumnInput input(Solvent solvent) {
         return V3AmineTestInputs.regenerator(solvent, 30.0, 0.45, 0.05, 373.15, 20, 3, PASCAL, 7.5e6);
     }
 
-    private static V3AmineProperties model(Solvent solvent) { return V3AmineTestInputs.in(() -> V3AmineProperties.of(input(solvent))); }
+    private static V3AmineProperties model(Solvent solvent) { return V3AmineProperties.of(input(solvent)); }
 
     private static double[] normalized(double[] amounts) {
         double total = Arrays.stream(amounts).sum();
@@ -74,12 +73,12 @@ class V3AminePropertiesTest {
 
     /**
      * The heat of absorption is in the bound compounds' records: what a mole of gas adds to the solution at 80 °C and loading
-     * 0.3, less its ideal gas's enthalpy. Measured on the records of candidate H: -90.6 and -89.7 kJ/mol for MEA with carbon
-     * dioxide and hydrogen sulfide, -39.3 and -38.8 for DEA; they move with package K1's enthalpy offsets.
+     * 0.3, less its ideal gas's enthalpy. The records' enthalpy offsets set it: 85, 68 and 55 kJ/mol of carbon dioxide in MEA,
+     * DEA and MDEA, 48, 42 and 35 of hydrogen sulfide (package K1), read over a loading and not at this one, up to 1.3 more.
      */
     @Test
     void theHeatOfAbsorptionIsTheRecords() {
-        double[][] measured = {{-90.6e3, -89.7e3}, {-39.3e3, -38.8e3}};
+        double[][] measured = {{-85e3, -48e3}, {-68e3, -42e3}, {-55e3, -35e3}};
         for (int s = 0; s < SOLVENTS.size(); s++) {
             Solvent solvent = SOLVENTS.get(s);
             var model = model(solvent);
@@ -89,7 +88,7 @@ class V3AminePropertiesTest {
                 pure[gas] = 1;
                 double heat = (perAmine(model, solvent, gas, 0.31, workspace) - perAmine(model, solvent, gas, 0.30, workspace)) / 0.01
                         - model.molarEnthalpy(353.15, 1.0, pure, Root.VAPOR, workspace);
-                assertEquals(measured[s][gas - CARBON_DIOXIDE], heat, 2.0e3, solvent.amine() + " " + gas);
+                assertEquals(measured[s][gas - CARBON_DIOXIDE], heat, 1.5e3, solvent.amine() + " " + gas);
             }
         }
     }
@@ -171,7 +170,7 @@ class V3AminePropertiesTest {
 
     @Test
     void everyLiquidIsFinite() {
-        for (Solvent solvent : List.of(V3AmineTestInputs.MEA, V3AmineTestInputs.DEA, new Solvent("Methyldiethanolamine", 0.45, 119.163))) {
+        for (Solvent solvent : SOLVENTS) {
             var model = model(solvent);
             var workspace = model.newWorkspace();
             for (double[] x : new double[][] {solvent.moles(0, 0, 0), solvent.moles(0.3, 0, 0), solvent.moles(0, 0.3, 0), solvent.moles(1.2, 0, 0),
@@ -198,79 +197,70 @@ class V3AminePropertiesTest {
      */
     @Test
     void aLiquidTheLawDoesNotSettleIsRefused() {
-        V3AmineTestInputs.in(() -> {
-            var model = model(new Solvent("Methyldiethanolamine", 0.45, 119.163));
-            var workspace = model.newWorkspace();
-            var state = new AmineLaw.State();
-            int refused = 0;
-            for (int molality = 20; molality <= 100; molality++) {
-                double[] liquid = {1 / WATER_KG_PER_MOL, molality, 97, 0, 0};
-                AmineLaw.solve(AmineLaw.MDEA, 423, molality, 97, 1e-14 * molality, state);
-                try {
-                    assertTrue(Double.isFinite(model.fugacity(423, PASCAL, liquid, Root.LIQUID, workspace).logFugacityCoefficient(CARBON_DIOXIDE)));
-                    assertTrue(state.converged, "molality " + molality);
-                } catch (V3ThermoException unsettled) {
-                    refused++;
-                    assertEquals(V3ThermoException.Code.DOMAIN, unsettled.code());
-                    assertFalse(state.converged, "molality " + molality);
-                    assertThrows(V3ThermoException.class, () -> model.molarEnthalpy(423, PASCAL, liquid, Root.LIQUID, workspace));
-                    assertThrows(V3ThermoException.class, () -> model.liquidDensityKgPerCubicMetre(423, liquid, workspace));
-                }
+        var model = model(V3AmineTestInputs.MDEA);
+        var workspace = model.newWorkspace();
+        var state = new AmineLaw.State();
+        int refused = 0;
+        for (int molality = 20; molality <= 100; molality++) {
+            double[] liquid = {1 / WATER_KG_PER_MOL, molality, 97, 0, 0};
+            AmineLaw.solve(AmineLaw.MDEA, 423, molality, 97, 1e-14 * molality, state);
+            try {
+                assertTrue(Double.isFinite(model.fugacity(423, PASCAL, liquid, Root.LIQUID, workspace).logFugacityCoefficient(CARBON_DIOXIDE)));
+                assertTrue(state.converged, "molality " + molality);
+            } catch (V3ThermoException unsettled) {
+                refused++;
+                assertEquals(V3ThermoException.Code.DOMAIN, unsettled.code());
+                assertFalse(state.converged, "molality " + molality);
+                assertThrows(V3ThermoException.class, () -> model.molarEnthalpy(423, PASCAL, liquid, Root.LIQUID, workspace));
+                assertThrows(V3ThermoException.class, () -> model.liquidDensityKgPerCubicMetre(423, liquid, workspace));
             }
-            assertTrue(refused > 0, "no state left that the law does not settle");
-            return null;
-        });
+        }
+        assertTrue(refused > 0, "no state left that the law does not settle");
     }
 
     /** One liquid evaluation is one law solve; a probe moves one unknown up and down and reads both phases of its stage. */
     @Test
     void aLocalJacobianOfTwentyTraysCostsTwoProbesPerUnknown() {
-        V3AmineTestInputs.in(() -> {
-            var input = input(V3AmineTestInputs.MEA);
-            var model = V3AmineProperties.of(input);
-            assertFalse((V3ColumnProperties) model instanceof V3ThermoDerivatives);
-            var problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE);
-            var state = V3ColumnInitializer.initialize(problem, model, model.newWorkspace()).state();
-            var evaluations = new AtomicInteger();
-            var laws = new AtomicInteger();
-            var counting = new V3ColumnPropertiesTest.Forwarding(model, evaluations) {
-                @Override public V3FugacityResult fugacity(double t, double p, double[] x, Root phase, V3ThermoWorkspace w) {
-                    if (phase == Root.LIQUID) laws.incrementAndGet();
-                    return super.fugacity(t, p, x, phase, w);
-                }
-            };
-            var evaluator = new V3MeshResidualEvaluator(problem, counting, 0.0);
-            var coordinates = new V3DryMeshCoordinateMap(problem);
-            V3BlockJacobianAssembler.assembleLocal(problem, evaluator, coordinates, state, counting::newWorkspace,
-                    V3FiniteDifferenceJacobian.DifferenceScale.FINE, V3SolveControl.UNBOUNDED);
-            int nodes = problem.topology().nodeCount();
-            assertEquals(2 * coordinates.coordinateCount() + nodes, laws.get());
-            assertEquals(2 * laws.get(), evaluations.get());
-            return null;
-        });
+        var input = input(V3AmineTestInputs.MEA);
+        var model = V3AmineProperties.of(input);
+        assertFalse((V3ColumnProperties) model instanceof V3ThermoDerivatives);
+        var problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE);
+        var state = V3ColumnInitializer.initialize(problem, model, model.newWorkspace()).state();
+        var evaluations = new AtomicInteger();
+        var laws = new AtomicInteger();
+        var counting = new V3ColumnPropertiesTest.Forwarding(model, evaluations) {
+            @Override public V3FugacityResult fugacity(double t, double p, double[] x, Root phase, V3ThermoWorkspace w) {
+                if (phase == Root.LIQUID) laws.incrementAndGet();
+                return super.fugacity(t, p, x, phase, w);
+            }
+        };
+        var evaluator = new V3MeshResidualEvaluator(problem, counting, 0.0);
+        var coordinates = new V3DryMeshCoordinateMap(problem);
+        V3BlockJacobianAssembler.assembleLocal(problem, evaluator, coordinates, state, counting::newWorkspace,
+                V3FiniteDifferenceJacobian.DifferenceScale.FINE, V3SolveControl.UNBOUNDED);
+        int nodes = problem.topology().nodeCount();
+        assertEquals(2 * coordinates.coordinateCount() + nodes, laws.get());
+        assertEquals(2 * laws.get(), evaluations.get());
     }
 
     @Test
     void theSelectorAnswersTheAmineModelAndRefusesAWrongAxis() {
-        V3AmineTestInputs.in(() -> {
-            var input = input(V3AmineTestInputs.MEA);
-            var model = assertInstanceOf(V3AmineProperties.class, V3ColumnProperties.of(input));
-            assertEquals(input.componentBasis(), model.componentBasis());
-            assertTrue(model.datasetRevision().endsWith("mea@" + AmineLaw.MEA.revision()), model::datasetRevision);
-            var other = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
-            assertThrows(IllegalArgumentException.class, () -> model.fugacity(353.15, PASCAL, new double[] {1, 0, 0, 0, 0}, Root.LIQUID, other.newWorkspace()));
+        var input = input(V3AmineTestInputs.MEA);
+        var model = assertInstanceOf(V3AmineProperties.class, V3ColumnProperties.of(input));
+        assertEquals(input.componentBasis(), model.componentBasis());
+        assertTrue(model.datasetRevision().endsWith("mea@" + AmineLaw.MEA.revision()), model::datasetRevision);
+        var other = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
+        assertThrows(IllegalArgumentException.class, () -> model.fugacity(353.15, PASCAL, new double[] {1, 0, 0, 0, 0}, Root.LIQUID, other.newWorkspace()));
 
-            assertRefused(input.withChemistry(new V3Chemistry("Ethanolamine", 0)), "no law");
-            assertRefused(input.withChemistry(new V3Chemistry("Diethanolamine", 0)), "needs Diethanolamine");
-            assertRefused(on(input, "Methane", "Diethanolamine"), "one amine");
-            assertRefused(on(input, "Methane", "MonoethanolamineCarbonDioxide"), "total gases");
-            assertRefused(on(input, "Water", "Nitrogen"), "needs Water");
-            var cut = assertInstanceOf(V3ColumnOutcome.Failure.class, V3ColumnCalculator.calculate(input, V3SolveControl.UNBOUNDED, 1e-4, 0,
-                    V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
-            assertEquals(V3SolverFailureCode.INVALID_INPUT, cut.code());
-            assertTrue(cut.summary().contains("cutoff"), cut::summary);
-            return null;
-        });
+        assertRefused(input.withChemistry(new V3Chemistry("Ethanolamine", 0)), "no law");
+        assertRefused(input.withChemistry(new V3Chemistry("Diethanolamine", 0)), "needs Diethanolamine");
+        assertRefused(on(input, "Methane", "Diethanolamine"), "one amine");
+        assertRefused(on(input, "Methane", "MonoethanolamineCarbonDioxide"), "total gases");
+        assertRefused(on(input, "Water", "Nitrogen"), "needs Water");
+        var cut = assertInstanceOf(V3ColumnOutcome.Failure.class, V3ColumnCalculator.calculate(input, V3SolveControl.UNBOUNDED, 1e-4, 0,
+                V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+        assertEquals(V3SolverFailureCode.INVALID_INPUT, cut.code());
+        assertTrue(cut.summary().contains("cutoff"), cut::summary);
         assertThrows(IllegalArgumentException.class, () -> new V3Chemistry("Monoethanolamine", -0.1));
     }
 
@@ -311,7 +301,7 @@ class V3AminePropertiesTest {
         var solvent = V3AmineTestInputs.MEA;
         double[] x = normalized(solvent.moles(0.3, 0, 0));
         var clean = model(solvent);
-        var salted = V3AmineTestInputs.in(() -> V3AmineProperties.of(input(solvent).withChemistry(new V3Chemistry(solvent.amine(), 0.05))));
+        var salted = V3AmineProperties.of(input(solvent).withChemistry(new V3Chemistry(solvent.amine(), 0.05)));
         assertTrue(salted.fugacity(393.15, PASCAL, x, Root.LIQUID, salted.newWorkspace()).logFugacityCoefficient(CARBON_DIOXIDE)
                 > clean.fugacity(393.15, PASCAL, x, Root.LIQUID, clean.newWorkspace()).logFugacityCoefficient(CARBON_DIOXIDE) + 0.1);
         assertArrayEquals(clean.componentBasis().componentIds().toArray(), salted.componentBasis().componentIds().toArray());
