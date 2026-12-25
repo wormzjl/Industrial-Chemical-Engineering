@@ -1,0 +1,42 @@
+# Amine absorption: the absorber, the regenerator and the sour water stripper
+
+Status: **In progress since 2026-12-25** (planning). Branch `claude/gallant-bhaskara-bd89db`.
+
+## Purpose
+
+Remove hydrogen sulfide and carbon dioxide from gas with aqueous amines (MEA, DEA, MDEA): an absorption column, the
+amine regenerator and a sour water stripper on the distillation column, the bound gas in the fluid network, amine loss
+and corrosion, the units in the reaction test world.
+
+## Owner decisions (2026-12-25)
+
+- In the reaction test world the absorber stands ahead of the placeholder purifier; the purifier stays. A pressure swing
+  unit is a later package.
+- The distillation column is modified so that it runs the amine regenerator and the sour water stripper.
+- Amine loss and corrosion are in scope.
+- "Others as recommended": MEA, DEA and MDEA; sieve trays now, packing later; the bound gas as non-volatile compounds
+  (not tags), on a kernel measurement first; per-tray efficiencies for hydrogen sulfide and carbon dioxide in the
+  absorber; no Claus unit.
+
+## Documents
+
+| Document | Holds |
+|---|---|
+| [WEILAND_PROPERTIES_DATA.md](WEILAND_PROPERTIES_DATA.md) | Weiland 1997 and 1998 as read: density and viscosity correlations with their checks, the measured density, viscosity and heat capacity rows of the single amines |
+| [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
+
+Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
+`research/2026-12-25-amine-absorption/papers/`.
+
+## History
+
+- 2026-12-25: survey of the column, the speciation law and the unit pattern. The five papers read; the equilibrium law
+  of Weiland, Chakravarty and Mather 1993 written as `tools/amine-absorption/dm-law.mjs`. Its Table I is on a kmol
+  basis; the scan shows the hydrogen sulfide row's ln T coefficient in the wrong column and no minus sign on the two
+  carbonic rows' first constant; both read against Edwards 1978 (ratios 0.73 to 1.06 at 25 and 100 °C).
+
+## Open items
+
+- The plan (`AMINE_ABSORPTION_PLAN.md`) and its checks: the law against measured loadings, the bound-gas compounds in
+  the kernel, the column's changes.
+- Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.

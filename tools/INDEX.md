@@ -8,6 +8,7 @@ Keep the paths below stable: `build.gradle` applies `tools/development.gradle` w
 
 | Folder | Purpose | Batch | Status |
 |---|---|---|---|
+| [amine-absorption/](amine-absorption/README.md) | The amine equilibrium law as a script, run against measured loadings | `2026-12-25-amine-absorption` | In use since 2026-12-25 |
 | [catalyst-law/](catalyst-law/README.md) | The planned catalyst and trickle-bed laws run on the bundled cuts against read papers' points: sulfur classes, desulfurisation depth, the coke level on measured levels, a diesel's hydrogen and saturation, catalyst life at one product sulfur, the hydrocracking kernel with hydrogen by formula, particle size, scale, composition | `2026-12-11-catalyst-trickle-bed` | In use since 2026-12-11 (design check; writes the build's fixture, `catalyst-law.json`, with `--fixture`; `records.mjs` writes the catalytic records' constants from it, `--check` in a package that moves the fixture) |
 | [control-bench/](control-bench/README.md) | Control system bench: cadence CPU, allocation and bytes sent, heap, console page and display wall draw counts | `2026-12-01-control-system` | In use since 2026-12-03 (server phases and draw counts measured; timed pairs and the client run wait) |
 | [safety-signs/](safety-signs/README.md) | Draws the six safety sign plate sprites (simplified ISO 7010 forms) | `2026-12-01-equipment-visual-refinements` | In use since 2026-12-01 |
