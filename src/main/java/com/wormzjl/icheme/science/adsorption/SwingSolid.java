@@ -128,6 +128,29 @@ public final class SwingSolid {
         return compounds;
     }
 
+    /**
+     * The compound a bed keeps least of what is fed: the light gas, which leaves as the product. {@code shares} are the feed's,
+     * each over 0, at {@code pascal} and {@code kelvin}. By compound it compares the loading at equilibrium with the feed, as far
+     * as the compound's rate brings it in {@code seconds} on feed, per share of the feed. A compound under a tenth of the
+     * largest share is no product, however little the bed keeps of it (argon beside oxygen in air).
+     */
+    public int light(double[] shares, double pascal, double kelvin, double seconds) {
+        double[] partial = new double[compounds];
+        for (int i = 0; i < compounds; i++) partial[i] = shares[i] * pascal;
+        int light = 0;
+        double least = Double.POSITIVE_INFINITY, largest = 0;
+        for (double share : shares) largest = Math.max(largest, share);
+        for (int i = 0; i < compounds; i++) {
+            if (shares[i] < .1 * largest) continue;
+            double kept = loading(i, partial, kelvin) * (1 - DeterministicMath.exp(-rate[i] * seconds)) / shares[i];
+            if (kept < least) {
+                least = kept;
+                light = i;
+            }
+        }
+        return light;
+    }
+
     /** The loading of compound {@code i} at equilibrium with gas at the given partial pressures (Pa) and temperature, mol/kg. */
     public double loading(int i, double[] partialPascal, double kelvin) {
         double q = 0;

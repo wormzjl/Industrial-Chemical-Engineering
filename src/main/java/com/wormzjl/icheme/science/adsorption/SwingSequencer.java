@@ -98,11 +98,19 @@ public final class SwingSequencer {
         int beds = program.beds, equalizations = program.equalizations;
         double adsorption = program.adsorptionSeconds;
         if (program.mode == StepMode.FEED_VOLUME) {
-            double perStep = program.high * program.volumes * bedVolume / (GAS_CONSTANT * t); // mol a bed takes in its step
-            double cycle = beds * perStep / flow;
-            adsorption = beds >= 3 ? cycle * CycleChart.adsorbing(beds) / beds : cycle / (2 * (1 + equalizations / 5.0));
+            adsorption = adsorptionSeconds(beds, equalizations, program.volumes, program.high, bedVolume, flow, t);
         }
         return new Request(new Feed(flow, shares, t), new SwingSettings(beds, equalizations, adsorption, program.purge, program.high, program.low), eq, table == null);
+    }
+
+    /**
+     * The time a bed is on feed where a volume of feed ends its step, s: a bed takes {@code volumes} bed volumes (of
+     * {@code bedVolume} m3) at the pressure {@code high} (Pa) from a set that takes {@code flow} mol/s at {@code kelvin}.
+     */
+    public static double adsorptionSeconds(int beds, int equalizations, double volumes, double high, double bedVolume, double flow, double kelvin) {
+        double perStep = high * volumes * bedVolume / (GAS_CONSTANT * kelvin); // mol a bed takes in its step
+        double cycle = beds * perStep / flow;
+        return beds >= 3 ? cycle * CycleChart.adsorbing(beds) / beds : cycle / (2 * (1 + equalizations / 5.0));
     }
 
     /** Starts the bed cycle on its solved result. */
