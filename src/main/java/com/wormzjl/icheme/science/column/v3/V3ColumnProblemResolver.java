@@ -195,7 +195,7 @@ public final class V3ColumnProblemResolver {
         if (totalSteam > totalFeed) {
             throw new IllegalArgumentException("V3 total steam rate must not exceed the feed rate");
         }
-        double reboilerDuty = input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
+        double reboilerDuty = input.absorber() ? 0.0 : input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
                 .map(V3ColumnSpecification.ReboilerDuty.class::cast).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("V3 input is missing a reboiler-duty specification")).watts();
         if (!input.steamFeeds().isEmpty() && reboilerDuty == 0.0 && !V3SteamFeedSpec.hasSumpFeed(input)) {

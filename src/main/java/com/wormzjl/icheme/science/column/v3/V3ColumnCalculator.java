@@ -286,6 +286,8 @@ public final class V3ColumnCalculator {
         V3Admission.RequestAdmission admission = V3Admission.requestOnlyAdmission(input, liquidSupplyScreenRatio, policy.model());
         if (admission.typed()) return admission.failure();
         CondenserAttempts condenserAttempts = new CondenserAttempts();
+        // Without a condenser there is one phase branch.
+        if (input.absorber()) return calculateBranch(input, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, condenserAttempts, strategy, warmStart);
         V3ColumnOutcome outcome = input.chemistry() == null
                 ? calculateBranches(input, control, policy, condenserAttempts, strategy, warmStart)
                 : calculateChemistry(input, control, policy, condenserAttempts, strategy, warmStart);
@@ -386,6 +388,7 @@ public final class V3ColumnCalculator {
     private static String requestSuffix(V3ColumnInput input, PreparedAttempt selected) {
         return (selected.problem().topology().condenserPhaseBranch() == V3CondenserPhaseBranch.LIQUID_ONLY ? "/liquid-only-condenser" : "")
                 + (V3IdleCondenser.of(selected.problem()) ? "/idle-condenser" : "")
+                + (input.absorber() ? "/absorber" : "")
                 + (input.furtherFeeds().isEmpty() ? "" : "/feeds-" + (1 + input.furtherFeeds().size()))
                 + (input.sideDraws().isEmpty() ? "" : "/draws-" + input.sideDraws().size())
                 + (input.steamFeeds().isEmpty() ? "" : "/steam-" + input.steamFeeds().size())
@@ -452,7 +455,9 @@ public final class V3ColumnCalculator {
             V3SolvePass pass;
             V3SolvePass requestedColdFailure = null;
             pass = warmStartPass(input, problem, thermo, control, policy, strategy, warmStart);
-            if (pass == null && input.chemistry() != null) {
+            if (pass == null && input.absorber()) {
+                pass = V3AbsorberRoute.solve(input, problem, thermo, control, policy, condenserAttempts);
+            } else if (pass == null && input.chemistry() != null) {
                 pass = V3AqueousRoute.solve(input, problem, thermo, control, policy, condenserAttempts);
             }
             // Preserve the authored phase layout before trying an auxiliary column. A pot has no
@@ -663,9 +668,7 @@ public final class V3ColumnCalculator {
     private static V3DryMeshState retargetWarmSeed(V3ColumnInput input, V3ColumnProblem problem,
             V3NeuralSeed source) {
         double[] temperature = source.temperatures();
-        temperature[0] = input.specifications().stream()
-                .filter(V3ColumnSpecification.CondenserOutletTemperature.class::isInstance)
-                .map(V3ColumnSpecification.CondenserOutletTemperature.class::cast).findFirst().orElseThrow().kelvin();
+        temperature[0] = input.overheadKelvin(temperature[1]);
         double[] water = source.freeWater();
         for (double value : water) if (value != 0.0) throw new IllegalArgumentException("wet warm seed requires wet continuation");
         V3NeuralSeed retargeted = new V3NeuralSeed(input, source.propertyRevision(), source.branch(),
@@ -676,6 +679,7 @@ public final class V3ColumnCalculator {
     private static boolean warmCompatible(V3ColumnInput target, V3ColumnInput source, V3SolveStrategy strategy) {
         if (!target.packageId().equals(source.packageId()) || !target.componentBasis().equals(source.componentBasis())
                 || target.stageCount() != source.stageCount() || target.feedStageNumber() != source.feedStageNumber()
+                || target.absorber() != source.absorber()
                 || !java.util.Objects.equals(target.chemistry(), source.chemistry()) || !sameFeatureShape(target, source)) {
             return false;
         }
@@ -702,7 +706,8 @@ public final class V3ColumnCalculator {
 
     private static boolean sameFeatureShape(V3ColumnInput a, V3ColumnInput b) {
         if (a.sideDraws().size() != b.sideDraws().size() || a.steamFeeds().size() != b.steamFeeds().size()
-                || a.pumparounds().size() != b.pumparounds().size() || a.furtherFeeds().size() != b.furtherFeeds().size()) return false;
+                || a.pumparounds().size() != b.pumparounds().size() || a.furtherFeeds().size() != b.furtherFeeds().size()
+                || (a.trayEfficiencies() == null) != (b.trayEfficiencies() == null)) return false;
         for (int i = 0; i < a.furtherFeeds().size(); i++)
             if (a.furtherFeeds().get(i).stageNumber() != b.furtherFeeds().get(i).stageNumber()) return false;
         for (int i = 0; i < a.sideDraws().size(); i++)

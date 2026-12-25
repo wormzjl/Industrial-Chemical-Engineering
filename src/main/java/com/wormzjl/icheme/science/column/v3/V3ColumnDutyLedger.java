@@ -108,6 +108,7 @@ public record V3ColumnDutyLedger(
     }
 
     static double reboilerDutyWatts(V3ColumnProblem problem) {
+        if (problem.input().absorber()) return 0.0;
         return problem.input().specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
                 .map(V3ColumnSpecification.ReboilerDuty.class::cast).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("V3 duty ledger requires a reboiler-duty specification"))

@@ -361,6 +361,7 @@ public final class ColumnWire {
             case V3ColumnSpecification.CondenserOutletTemperature temperature -> temperature.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio reflux -> reflux.ratio();
             case V3ColumnSpecification.TotalReflux total -> throw new EncoderException("The column's wire form has no total reflux");
+            case V3ColumnSpecification.Absorber absorber -> throw new EncoderException("The column's wire form has no absorber");
             case V3ColumnSpecification.ReboilerDuty duty -> duty.watts();
         };
     }

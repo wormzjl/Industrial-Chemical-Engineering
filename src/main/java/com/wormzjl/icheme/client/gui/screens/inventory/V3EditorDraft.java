@@ -146,6 +146,7 @@ final class V3EditorDraft {
             case V3ColumnSpecification.CondenserOutletTemperature t->t.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio r->r.ratio();
             case V3ColumnSpecification.TotalReflux total->throw new IllegalArgumentException("The column editor has no total reflux");
+            case V3ColumnSpecification.Absorber absorber->throw new IllegalArgumentException("The column editor has no absorber");
             case V3ColumnSpecification.ReboilerDuty d->d.watts();
         }).findFirst().orElseThrow();
     }

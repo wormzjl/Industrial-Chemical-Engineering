@@ -30,6 +30,18 @@ final class V3ProcessFeeds {
                 : thermo.flashTP(feed.temperatureKelvin(), pascal, flows, thermo.newWorkspace());
     }
 
+    /** The vapour the feeds bring to each node, by component of the active axis: what enters a tray beside the vapour from below. */
+    static double[][] nodeVaporMolPerSecond(V3ColumnProblem problem, V3ThermoModel thermo) {
+        double[][] vapor = new double[problem.topology().nodeCount()][problem.activeComponentBasis().componentCount()];
+        for (V3FeedSpec feed : problem.input().feeds()) {
+            V3FlashResult flash = flash(problem, thermo, feed);
+            if (!(flash.vaporFraction() > 0.0)) continue;
+            double[] y = active(flash.vaporComposition(), problem.activeComponentBasis());
+            for (int c = 0; c < y.length; c++) vapor[feed.stageNumber()][c] += feed.totalMolPerSecond() * flash.vaporFraction() * y[c];
+        }
+        return vapor;
+    }
+
     /** The enthalpy the feeds bring to each node, in watts. */
     static double[] nodeEnthalpyWatts(V3ColumnProblem problem, V3ThermoModel thermo, double firstFeedMolarEnthalpyJoulesPerMol) {
         double[] watts = new double[problem.topology().nodeCount()];

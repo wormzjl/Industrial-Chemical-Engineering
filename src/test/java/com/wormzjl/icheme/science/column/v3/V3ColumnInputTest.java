@@ -81,6 +81,32 @@ class V3ColumnInputTest {
         assertThrows(IllegalArgumentException.class, () -> new V3FeedSpec(1, 500.0, new double[] {0.0}));
     }
 
+    /** Tray efficiencies and the absorber are in the digest, the hash and the text of a request that has them, and in no other's. */
+    @Test
+    void efficienciesAndTheAbsorberAreOutsideThePlantForm() {
+        V3ColumnInput plain = input(4.17);
+        V3ColumnInput given = plain.withTrayEfficiencies(V3TrayEfficiencies.uniform(List.of("methane"), 4, 0.8));
+        assertEquals(plain, given.withTrayEfficiencies(null));
+        assertEquals(plain.hashCode(), given.withTrayEfficiencies(null).hashCode());
+        assertNotEquals(plain, given);
+        assertNotEquals(digest(plain), digest(given));
+        assertNotEquals(digest(given), digest(plain.withTrayEfficiencies(V3TrayEfficiencies.uniform(List.of("methane"), 4, 0.7))));
+        assertNotEquals(digest(given), digest(plain.withTrayEfficiencies(V3TrayEfficiencies.uniform(List.of("n-pentane"), 4, 0.8))));
+        assertEquals("tray efficiency", given.beyondThePlantForm());
+        assertEquals(8, given.copy().stages(8).build().trayEfficiencies().trays().size(), "a grid of other trays keeps them by height");
+        assertThrows(IllegalArgumentException.class, () -> plain.withTrayEfficiencies(V3TrayEfficiencies.uniform(List.of("methane"), 3, 0.8)));
+        assertThrows(IllegalArgumentException.class, () -> plain.withTrayEfficiencies(V3TrayEfficiencies.uniform(List.of("water"), 4, 0.8)));
+        assertThrows(IllegalArgumentException.class, () -> V3TrayEfficiencies.uniform(List.of("methane"), 4, 1.1));
+
+        V3ColumnInput absorber = plain.copy().specifications(List.of(new V3ColumnSpecification.Absorber())).build();
+        assertEquals("no condenser or reboiler", absorber.beyondThePlantForm());
+        assertTrue(V3ColumnProblemResolver.resolve(absorber, V3CondenserPhaseBranch.VAPOR_ONLY).degreeOfFreedomLedger().isValid());
+        assertThrows(IllegalArgumentException.class, () -> V3ColumnProblemResolver.resolve(absorber, V3CondenserPhaseBranch.TWO_PHASE));
+        assertThrows(IllegalArgumentException.class, () -> V3ColumnProblemResolver.resolve(absorber.copy().specifications(
+                List.of(new V3ColumnSpecification.Absorber(), new V3ColumnSpecification.ReboilerDuty(0))).build(), V3CondenserPhaseBranch.VAPOR_ONLY));
+        assertThrows(IllegalArgumentException.class, () -> absorber.copy().sideDraws(List.of(new V3SideDrawSpec(2, 1.0))).build());
+    }
+
     private static String digest(V3ColumnInput input) {
         return V3InputDigest.of(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), "f", "p", "a").hexadecimalSha256();
     }

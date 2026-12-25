@@ -206,7 +206,7 @@ final class V3ContinuationLadder {
 
     /** Whether a failed cold start of this request may rise from a lower pressure ({@link #solvePressureRise}). */
     static boolean risesInPressure(V3ColumnInput input) {
-        return input.chemistry() == null && input.topPressurePascal() > PRESSURE_RISE_TRIGGER_PASCAL;
+        return input.chemistry() == null && !input.absorber() && input.topPressurePascal() > PRESSURE_RISE_TRIGGER_PASCAL;
     }
 
     /**
@@ -547,8 +547,7 @@ final class V3ContinuationLadder {
                         + fraction * (source.vaporFlow(upper, component) - source.vaporFlow(lower, component));
             }
         }
-        temperatures[target.topology().condenserNode()] = specification(
-                target.input(), V3ColumnSpecification.CondenserOutletTemperature.class).kelvin();
+        temperatures[target.topology().condenserNode()] = target.input().overheadKelvin(temperatures[1]);
         return new V3DryMeshState(target.topology(), components, liquid, vapor, temperatures);
     }
 
@@ -587,11 +586,6 @@ final class V3ContinuationLadder {
         double position = node * (double) source.reboilerNode() / target.reboilerNode();
         if (node >= target.feedTrayNumber()) return position;
         return Math.min(position, source.feedTrayNumber() - 1.0);
-    }
-
-    private static <S extends V3ColumnSpecification> S specification(V3ColumnInput input, Class<S> type) {
-        return input.specifications().stream().filter(type::isInstance).map(type::cast).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("V3 input is missing " + type.getSimpleName()));
     }
 
     private static String pressureEvent(double pressurePascal, String phase, V3SolvePass pass) {

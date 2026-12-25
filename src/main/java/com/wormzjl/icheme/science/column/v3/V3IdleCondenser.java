@@ -30,7 +30,7 @@ final class V3IdleCondenser {
 
     /** Whether a problem is a column with chemistry whose condenser condenses nothing. */
     static boolean of(V3ColumnProblem problem) {
-        return problem.input().chemistry() != null
+        return problem.input().chemistry() != null && !problem.input().absorber()
                 && problem.topology().condenserPhaseBranch() == V3CondenserPhaseBranch.VAPOR_ONLY;
     }
 

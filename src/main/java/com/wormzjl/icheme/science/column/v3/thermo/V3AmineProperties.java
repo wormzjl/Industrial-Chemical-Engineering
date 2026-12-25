@@ -53,6 +53,8 @@ public final class V3AmineProperties implements V3ColumnProperties {
     /** Water and amine are at least this share of the liquid. */
     private static final double AQUEOUS = 0.5;
     /** Two phases whose compositions are nowhere further apart than this, in ln K, are one. */
+    /** The largest node pressure of a column, Pa: 70 bar and the drop of its trays. */
+    private static final double MAXIMUM_PASCAL = 7.5e6;
     private static final double COLLAPSED = 1.0e-5;
     /**
      * A first liquid that does not settle and sums to less than this never forms: over a gas drier than its dew point it holds
@@ -146,7 +148,8 @@ public final class V3AmineProperties implements V3ColumnProperties {
     @Override public String datasetRevision() { return datasetRevision; }
     @Override public List<String> advisoryEvidence() { return inner.advisoryEvidence(); }
     @Override public double minimumPressurePascal() { return inner.minimumPressurePascal(); }
-    @Override public double maximumPressurePascal() { return inner.maximumPressurePascal(); }
+    /** The flash is proven to 7 MPa, an absorber's pressure at a hydrotreater; the cubic alone stops at its package's own limit. */
+    @Override public double maximumPressurePascal() { return Math.max(inner.maximumPressurePascal(), MAXIMUM_PASCAL); }
     @Override public V3ComponentBasis componentBasis() { return basis; }
     @Override public V3ThermoWorkspace newWorkspace() { return new V3ThermoWorkspace(new Scratch(this), basis.componentCount()); }
 

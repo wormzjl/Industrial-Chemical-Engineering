@@ -208,7 +208,7 @@ final class V3AqueousInitializer {
     }
 
     /** {@code K = y/x} of a liquid against the vapour it gives. */
-    private static double[] equilibrium(V3ColumnProperties thermo, double kelvin, double pascal, double[] liquid, V3ThermoWorkspace workspace) {
+    static double[] equilibrium(V3ColumnProperties thermo, double kelvin, double pascal, double[] liquid, V3ThermoWorkspace workspace) {
         double total = Arrays.stream(liquid).sum();
         V3FugacityResult below = thermo.fugacity(kelvin, pascal, liquid, Root.LIQUID, workspace);
         double[] k = new double[liquid.length], vapor = new double[liquid.length];
