@@ -32,6 +32,7 @@ and corrosion, the units in the reaction test world.
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
+| [ABSORBER_COLUMN_REVIEW.md](ABSORBER_COLUMN_REVIEW.md) | Code review of the several feeds (C5), the absorber and its tray efficiencies (A1) and `BoundGas`: findings F1 to F17, claims without a test |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -185,6 +186,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   which is a vapour there. The picks against `a1fa7349a` pass: 1,829 tests in 305 classes.
 - Simplifications of C2b: the ions carry no heat (about 4 % of the duty); they do not lower water's vapour pressure (3.5 % at 1 mol/kg of ammonium bisulfide);
   the strong ions stand at the same strength above the feed, where there are none.
+- 2026-12-25: code review of C5, A1 and `BoundGas` (`ABSORBER_COLUMN_REVIEW.md`): 2 defects, 7 risks, 8 cleanups, by
+  reading. F1: the floor lift, the splits and the audit judge an absent vapour by the equilibrium row alone, so a tray
+  with an efficiency below 1 can lose a gas the row passes on; F2: the efficiency passes seed and call the rate law
+  outside admission. Both read in the code by the main thread; sent to `column-service-property`.
 
 ## Open items
 
