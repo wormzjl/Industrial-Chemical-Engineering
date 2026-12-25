@@ -272,7 +272,7 @@ package is reviewed.
 | A1 | Absent condenser, Murphree rows, the absorber's driver and seed, the model's flash at absorber pressure (review F15); calls J3 | C2, C5, J3 | `column-service-property` or a second solver thread |
 | C6 | Aqueous service in the plant and on the sheet: ports with a feed's oil liquid sent round the trays (D10), split table, assembly, door, sizing | C4 | Opus high |
 | A2 | The absorber as equipment, running unit, sheet tile and door, sizing, Send to block | A1, C6 | Opus medium, the look built in the main thread |
-| W1 | Hydrogen sulfide's ionisation record, the bisulfide tag, sour water in vessels, sheet drums and receivers | J2 | `amine-kernel` (it knows the catalog's pins and recorded data); in work |
+| W1 | Hydrogen sulfide's ionisation record, the bisulfide tag, sour water in vessels, sheet drums and receivers | J2 | `amine-kernel` (it knows the catalog's pins and recorded data); in work, parked on its branch until T1 (below) |
 | N1 | Vessel exchange for bound compounds | J1, K1 | Opus medium |
 | L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag, the anion in the law's call | J1, C6 | Opus medium |
 | F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1 | Opus high |
@@ -369,6 +369,12 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
 
 ## 7. Open items
 
+- W1 moves the hydrocracking unit of the test world: its cold separator's water now takes the ammonia as ammonium
+  bisulfide (1.28 mol/s each), the ammonia reaching the second reactor falls from 0.0060 to 0.0005 mol/s, its
+  conversion rises from 0.59 to 0.71 and the treating loop runs empty at today's make-up. The retune (the hydrogen
+  inlet 733 to about 685 K) is T1's: the three unit classes and their cases are the acid-removal batch's files today,
+  and T1's absorbers move the same set points again. So W1 stays on `claude/amine-kernel-probe-5b4aa4`, unmerged, and
+  **T1 starts after the acid-removal batch has landed**.
 - M5's edges after the review's fixes (probes, not yet in the lane): of 220 random regenerators 148 solve, 61 are
   refused for too little duty, 11 fail (9 with a condenser hotter than the top tray, now decided).
 - At 7 MPa the model's flash calls a gas-free solvent all vapour and leaves 243 of 1,800 mostly gaseous feeds
