@@ -65,7 +65,6 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   yet. A Newton root on the logarithm of the charge ratio takes at most 50 charge evaluations at the 72 reference states.
   It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
   and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
-  and caps the molality its interaction sum reads (extrapolation rule of D1).
 - 2026-12-25: K1. The amines and their bound compounds are in the catalog (`refinery-tier1-r7`), with an optional enthalpy offset in the property
   record and MDEA's acentric factor from its own vapour pressure. H1: the dry end diagnosed, no fix built.
 - 2026-12-25: C2 (`7ef675f5d`): `V3Chemistry` on the request and `V3AmineProperties`: apparent components on the axis, the
