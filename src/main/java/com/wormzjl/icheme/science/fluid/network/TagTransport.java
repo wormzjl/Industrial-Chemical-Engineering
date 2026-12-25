@@ -562,6 +562,8 @@ public final class TagTransport {
             // solid (the salt plan's material) is its two compounds exchanged with the solid, and moves no tag. T2: one that moves
             // a cut's moles is the cracking part's (no other part moves a cut without solids).
             if (!boundary.solids().empty() && salt(model, boundary)) { for (int c = 0; c < carriers; c++) moles[c] += dn[c]; continue; }
+            // N1: gas bound to an amine, or given back, moves no tag.
+            if (SoluteExchange.binds(model, boundary)) { for (int c = 0; c < carriers; c++) moles[c] += dn[c]; continue; }
             if (!boundary.solids().empty()) pass.solidify(at, boundary, moles.clone());
             else if (SoluteExchange.cracks(model, boundary)) pass.crack(at, moles.clone());
             else {

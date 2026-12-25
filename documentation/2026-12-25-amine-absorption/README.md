@@ -133,6 +133,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the three bound hydrogen sulfide compounds weigh their parts' sum. They were 1.2e-7 kg/mol heavier, because
   the script held its own rounded mass of the gas (0.034081 for 0.03408088); it now reads the gas's record. Their standard
   densities follow, so their molar volumes are unchanged. The records keep their first revision: they are not on `main`.
+- 2026-12-25: N1: loaded solvent in a vessel exchanges its bound gas at an interval's start (`SoluteExchange.boundGas`,
+  `BoundGasBalance`, `BoundGasPlan`). The balance is taken at the end temperature, because under a large gas cap one at the
+  starting temperature swings. A liquid under half water by moles (MEA above about 77 wt%) is not labelled aqueous, so it
+  exchanges nothing and gives no notice.
 
 ## Open items
 
