@@ -204,6 +204,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   The owner answered "Not yet" on the format reservation: step a4 and C6b wait.
 - 2026-12-25: N1's review worked off (`VESSEL_EXCHANGE_REVIEW.md`, State column): F1, F2, F4, F6, F9 to F12 fixed, F3, F5,
   F7 and F8 closed with a reason; S27 and S28 added; an island on an older saved list grows by itself.
+  The merged tree compiles; the picks against `cd29008a4` less the two language tests pass on `14ee496ff` (6,889 tests in
+  1,073 classes over four tasks). Regression, game tests and campaign are due and not run.
 
 ## Open items
 
