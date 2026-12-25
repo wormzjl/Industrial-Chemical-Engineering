@@ -66,7 +66,8 @@ public final class CorrosionLaw {
      * M14: monoethanolamine's rate, mm/y, at 30 wt%, a carbon dioxide loading of 0.4 and 60 °C, its strength's exponent, its
      * activation, K; methyldiethanolamine's one rate and the loading up to which it grows (the lowest measured); the rate under
      * a sulfide film and the loading up to which that grows; the hydrogen sulfide per carbon dioxide from which the film
-     * holds, coming on from half of it; the loading past its limit over which the film goes; the salts' terms, per wt%, and the wt% a film bears; the rate of stainless steel and nickel alloy.
+     * holds, coming on from half of it; the loading past its limit over which the film goes; the salts' terms, per wt%, and the
+     * wt% a film bears; the rate of stainless steel and nickel alloy.
      */
     static final double AMINE_RATE = .225, AMINE_STRENGTH = 30, AMINE_EXPONENT = 2.33, AMINE_LOADING = .4, AMINE_REFERENCE = 333.15, AMINE_ACTIVATION = 3190,
             TERTIARY_RATE = .14, TERTIARY_LOADING = .05, FILM_RATE = .04, FILM_LOADING = .01, FILM_SHARE = .05, FILM_LOSS = .05,

@@ -150,8 +150,10 @@ class AmineColumnRunTest {
         if (!(exchanger > 0)) for (int x = 2; x < 5; x++) world.place(x, 64, 0, Kind.PIPE, Direction.EAST, line, BORE);
         world.place(5, 64, 0, Kind.PIPE, Direction.EAST, line, BORE);
         long feedValve = world.place(6, 64, 0, Kind.VALVE, Direction.EAST, line, BORE);
-        long gasValve = world.place(11, 64, 8, Kind.VALVE, Direction.EAST, line, BORE);
-        world.place(12, 64, 8, Kind.PIPE, Direction.EAST, line, BORE);
+        // The gas line starts with no liquid in it: a plug of solvent would hold the off gas back for minutes.
+        var empty = FluidDeviceSpec.nitrogen(world.catalog);
+        long gasValve = world.place(11, 64, 8, Kind.VALVE, Direction.EAST, empty, BORE);
+        world.place(12, 64, 8, Kind.PIPE, Direction.EAST, empty, BORE);
         world.place(13, 64, 8, Kind.VOID, Direction.EAST, new FluidDeviceSpec(1, 330, 150000, rich), BORE);
         long bottomsValve = world.place(12, 64, 12, Kind.VALVE, Direction.EAST, line, BORE);
         world.place(13, 64, 12, Kind.PIPE, Direction.EAST, line, BORE);
@@ -179,7 +181,7 @@ class AmineColumnRunTest {
                 new ColumnUnit.Station(Port.BOTTOMS, 0, bottoms, bottomsValve, Account.empty(m)));
         var edits = new ArrayList<>(List.of(
                 new WorldTopologyLedger.Edit(feed, new WorldTopologyLedger.Registration(port(feed, 7, 0, Kind.VOID, Direction.WEST, g), new FluidDeviceSpec(1, 330, 201400, rich), 0)),
-                new WorldTopologyLedger.Edit(gas, new WorldTopologyLedger.Registration(port(gas, 10, 8, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 200000, rich), 0)),
+                new WorldTopologyLedger.Edit(gas, new WorldTopologyLedger.Registration(port(gas, 10, 8, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 200000, empty.composition()), 0)),
                 new WorldTopologyLedger.Edit(bottoms, new WorldTopologyLedger.Registration(port(bottoms, 11, 12, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 211200, rich), 0))));
         long last = bottoms;
         if (exchanger > 0) {
@@ -523,8 +525,6 @@ class AmineColumnRunTest {
                 new Plant(V3AmineTestInputs.MDEA, .30, .20, 373.15, 373.15, 6e6, 323.15, 0, 0, 0, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, false))) {
             var r = rig(plant);
             run(r, 5_000, 10, "AMINE_" + r.amine);
-            System.out.println("AMINE_" + r.amine + " " + r.ops.status(r.unit) + " " + r.ops.conditions(r.unit));
-            for (long port : List.of(r.feed, r.gas, r.bottoms)) System.out.println("AMINE_" + r.amine + " " + port + " " + r.column().stations().stream().filter(s -> s.device() == port).findFirst().orElseThrow().account().total() + " " + r.world.coordinator.snapshots().stream().filter(s -> s.id() == r.world.registry.owner(port)).findFirst().orElseThrow().status());
             var last = r.ops.run(r.unit);
             assertFalse(last.last.passing(), () -> "it strips: " + r.ops.status(r.unit) + r.solves.log);
             double[] fed = r.service.apparent(last.last.feed().moles()), gas = last.last.products().get(last.lastTable.product(Port.OFF_GAS, 0)).moles();
