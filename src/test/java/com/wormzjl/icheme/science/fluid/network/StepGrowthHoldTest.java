@@ -57,6 +57,14 @@ class StepGrowthHoldTest {
                 "2.0 ok","2.0 ok","2.0 ok","2.0 ok","1.0 ok"),attempts);
     }
 
+    /** An interval's first sizes are given up early. One that comes after them, and every step after an accepted one, has the passes a converged step
+     * was seen to need, 5 failed ones: no network loses its short step. */
+    @Test void onlyAnIntervalsFirstSizesAreGivenUpEarly() {
+        assertEquals(3,PassiveStepSolver.failuresAllowed(true,0));
+        for(int inARow=5;inARow<20;inARow++)assertTrue(PassiveStepSolver.failuresAllowed(true,inARow)>5);
+        assertTrue(PassiveStepSolver.failuresAllowed(false,0)>5,"after an accepted step");
+    }
+
     /** A size that passes again clears its record: the limit moved, and the next refusal is a first one. */
     @Test void aSizeThatPassesClearsItsRecord() {
         // 4 s fails until t = 6 s, then 8 s fails from t = 14 s.

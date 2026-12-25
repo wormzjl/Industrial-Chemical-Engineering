@@ -13,6 +13,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - One line per batch of work, with its main commits and the name of its batch folder in the local `documentation/` index (`documentation/INDEX.md`).
 - `0.1.0` is the state of `main` before this changelog existed. Its section was backfilled from `git log --first-parent main --date=short` since 2026-08-01. No git tags exist for these versions; they are identified by commit id (`0.1.0` = `3c27271`).
 
+## [0.44.12] - 2026-12-25
+
+### Changed
+
+- A network whose supply comes back after an outage is solved faster (batch `2026-12-23-test-world-hydroprocessing`; owner 2026-12-25: "try optimize but don't go too far"): step sizes that will not do are given up sooner at the start of a solve. The residue unit's longest solve after its outages falls from 12.1 to 9.0 s (commit `50b4246e0`).
+
 ## [0.44.11] - 2026-12-25
 
 ### Added
