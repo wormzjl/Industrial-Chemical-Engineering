@@ -195,6 +195,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   5.2391 to 5.2328 MW, its boiling point 97.58 to 97.52 °C; a feed at the sump 5.2389 to 5.2325 MW). `BoundGas` answers otherwise only where the
   amine is under 1e-14 mol/kg, so the DEA and MDEA regenerators move by up to 2e-13 of a flow; every crude column of the probe is the
   same to the bit. The sweeps repeat: 1,296 absorbers, 216 regenerators, 1,434 of 1,458 strippers.
+  The picks against `aceb630bd` pass with them: 3,461 tests in 507 classes.
 
 ## Open items
 
