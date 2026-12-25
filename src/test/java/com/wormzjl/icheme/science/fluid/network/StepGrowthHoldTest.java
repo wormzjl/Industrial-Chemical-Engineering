@@ -60,7 +60,7 @@ class StepGrowthHoldTest {
     /** An interval's first sizes are given up early. One that comes after them, and every step after an accepted one, has the passes a converged step
      * was seen to need, 5 failed ones: no network loses its short step. */
     @Test void onlyAnIntervalsFirstSizesAreGivenUpEarly() {
-        assertEquals(2,PassiveStepSolver.failuresAllowed(true,0));
+        assertEquals(3,PassiveStepSolver.failuresAllowed(true,0));
         for(int inARow=5;inARow<20;inARow++)assertTrue(PassiveStepSolver.failuresAllowed(true,inARow)>5);
         assertTrue(PassiveStepSolver.failuresAllowed(false,0)>5,"after an accepted step");
     }

@@ -160,7 +160,7 @@ public final class PassiveStepSolver {
      * U-400's flows turn within the step, nine tenths of the solve went into sizes that were refused in the end. A step refused at all of them
      * has the full count again.
      */
-    private static final int FAILURES=6,SHORT_FAILURES=2,SHORT_TRIALS=5;
+    private static final int FAILURES=6,SHORT_FAILURES=3,SHORT_TRIALS=5;
     private int failuresAllowed=FAILURES;
     /** {@code inARow} sizes were refused since the last accepted step, or since the interval's start ({@code opening}). */
     void refusals(boolean opening,int inARow){failuresAllowed=failuresAllowed(opening,inARow);}
