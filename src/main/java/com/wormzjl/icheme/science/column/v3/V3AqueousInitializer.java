@@ -14,8 +14,8 @@ import java.util.Arrays;
  * solution, from what its liquid does rather than from the classical seed's constant splits.
  *
  * <p>The sump boils at the bubble point of the solvent with a tenth of its gas; the reboiler's duty over water's heat of
- * vaporisation is the steam that rises through every tray. The feed tray holds the feed at its bubble point. Below it the
- * temperature runs straight to the sump and the gas falls tray by tray by its stripping factor; above it the liquid is the
+ * vaporisation is the steam that rises through every tray. The feed tray holds the feed at its bubble point, or, of a feed that
+ * flashes there, the liquid at the feed's temperature, and the flashed vapour joins the overhead. Below it the temperature runs straight to the sump and the gas falls tray by tray by its stripping factor; above it the liquid is the
  * reflux, with the amine that rises from below washed back. The condenser is this model's flash of the overhead.</p>
  */
 final class V3AqueousInitializer {
@@ -44,6 +44,15 @@ final class V3AqueousInitializer {
         double sumpKelvin = bubblePoint(thermo, problem.nodePressurePascal(sump), lean, workspace);
         double feedKelvin = Math.min(sumpKelvin, bubblePoint(thermo, problem.nodePressurePascal(feedNode), feed, workspace));
         double condenserKelvin = V3ColumnCalculator.specValue(input, V3ColumnSpecification.CondenserOutletTemperature.class);
+        // A feed above its bubble point brings its flashed vapour to the overhead and only its liquid to the trays below.
+        double[] liquidFeed = feed.clone();
+        double overheadWater = 0.0;
+        V3FlashResult inlet = thermo.flashTP(input.feedTemperatureKelvin(), problem.nodePressurePascal(feedNode), feed, workspace);
+        if (inlet.vaporFraction() > 0.0 && inlet.vaporFraction() < 1.0) {
+            for (int c = 0; c < components; c++) liquidFeed[c] = feed[c] * liquidShare(inlet, c);
+            overheadWater = feed[water] - liquidFeed[water];
+            feedKelvin = Math.min(sumpKelvin, input.feedTemperatureKelvin());
+        }
         double[] temperatures = new double[nodes];
         temperatures[0] = condenserKelvin;
         for (int n = 1; n < nodes; n++) {
@@ -62,10 +71,11 @@ final class V3AqueousInitializer {
 
         double[][] liquid = new double[nodes][components], vapor = new double[nodes][components];
         // From the feed tray down: the solvent and the reflux, the gas by its stripping factor.
-        double[] gas = feed.clone();
+        overheadWater += steam;
+        double[] gas = liquidFeed.clone();
         for (int n = feedNode; n < nodes; n++) {
             double[] down = liquid[n];
-            for (int c = 0; c < components; c++) down[c] = c == water ? feed[c] + (n == sump ? 0.0 : steam) : c == amine ? feed[c] : gas[c];
+            for (int c = 0; c < components; c++) down[c] = c == water ? liquidFeed[c] + (n == sump ? 0.0 : steam) : c == amine ? feed[c] : gas[c];
             double[] k = equilibrium(thermo, temperatures[n], problem.nodePressurePascal(n), down, workspace);
             rise(vapor[n], k, down, steam, water);
             double liquidTotal = Arrays.stream(down).sum(), vaporTotal = Arrays.stream(vapor[n]).sum();
@@ -78,7 +88,7 @@ final class V3AqueousInitializer {
         }
         // Above it: the steam and the stripped gas rise, the reflux washes the amine back.
         double[] overhead = new double[components];
-        for (int c = 0; c < components; c++) overhead[c] = c == water ? steam : c == amine ? 0.0 : Math.max(0.0, feed[c] - liquid[sump][c]);
+        for (int c = 0; c < components; c++) overhead[c] = c == water ? overheadWater : c == amine ? 0.0 : Math.max(0.0, feed[c] - liquid[sump][c]);
         for (int n = feedNode - 1; n >= 1; n--) {
             double[] rising = vapor[n + 1];
             double[] held = overhead.clone();
@@ -106,6 +116,13 @@ final class V3AqueousInitializer {
             seedVapor[n][c] = problem.hasVaporUnknown(n, c) ? Math.max(least, vapor[n][component]) : 0.0;
         }
         return new V3DryMeshState(topology, active.componentCount(), seedLiquid, seedVapor, temperatures);
+    }
+
+    /** The share of a component that a two-phase flash leaves in its liquid. */
+    private static double liquidShare(V3FlashResult flash, int component) {
+        double liquid = (1.0 - flash.vaporFraction()) * flash.liquidComposition()[component];
+        double vapor = flash.vaporFraction() * flash.vaporComposition()[component];
+        return liquid + vapor > 0.0 ? liquid / (liquid + vapor) : 0.0;
     }
 
     /** The vapour in equilibrium with {@code down} that carries {@code steam} of water. */
