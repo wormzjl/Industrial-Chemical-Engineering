@@ -35,11 +35,12 @@ class ReflectionClassTest {
                 Mesh.Material.HANDRAIL, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
                 Mesh.Material.BURNER, Mesh.Material.CABINET, Mesh.Material.TRANSFORMER, Mesh.Material.CABINET_DOOR, Mesh.Material.GENERATOR_PANEL,
                 Mesh.Material.GENERATOR_BOX, Mesh.Material.GENERATOR_GRILLE, Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL,
-                Mesh.Material.MOTOR_TERMINAL_COVER, Mesh.Material.BURNER_CASING, Mesh.Material.TURBINE_HOOD, Mesh.Material.RELIEF_DISC);
+                Mesh.Material.MOTOR_TERMINAL_COVER, Mesh.Material.BURNER_CASING, Mesh.Material.TURBINE_HOOD, Mesh.Material.RELIEF_DISC,
+                Mesh.Material.COMPRESSOR_FRAME, Mesh.Material.COMPRESSOR_DOOR);
         var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
-                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME,
+                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.GEARBOX_CASING,
                 Mesh.Material.VALVE_BODY, Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER,
-                Mesh.Material.COMPRESSOR_DOOR, Mesh.Material.VALVE_ARROW);
+                Mesh.Material.VALVE_ARROW);
         var steel = EnumSet.of(Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.PUMP_FLANGE_RIM, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
                 Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE,
                 Mesh.Material.TURBINE_END_COVER, Mesh.Material.HEAT_RECOVERY_PANEL, Mesh.Material.HEAT_RECOVERY_HATCH, Mesh.Material.INTAKE_SCREEN);

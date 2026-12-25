@@ -240,10 +240,12 @@ final class CompressorDesign extends UnitDesign {
         // the outlet at the front of its middle.
         double xl = a - c.out(), xr = a + c.out(), zh = Math.ceil(lo + .1 + hs / 2 - .5) + .5, yh = Math.ceil(ysb + ds / 2 + .2 + hs / 2 - .5) + .5, into = ysb + .3 * ds;
         u.header(hs, Role.SUCTION, new double[]{xl, into, zh}, new double[]{xl, yh, zh}, new double[]{xr, yh, zh}, new double[]{xr, into, zh});
+        ProcessUnit.tee(u.mesh.pipework(Role.SUCTION), Frame.of(new double[]{0, yh, zh}, 0, 1), a, hs / 2, hs / 2, hs / 2, Material.PIPE);
         u.rootedNozzle(ProcessUnit.radial(Role.SUCTION, a, yh, hs / 2, ProcessUnit.sides(hs), zh, 1,
                 ColumnStructure.size(hs, hs)), .35 * hs, Material.PIPE);
         double head = lo - .7 * depth;
         u.header(hd, Role.DISCHARGE, new double[]{xl, ydb, head}, new double[]{xl, ydb, zd}, new double[]{xr, ydb, zd}, new double[]{xr, ydb, head});
+        ProcessUnit.tee(u.mesh.pipework(Role.DISCHARGE), Frame.of(new double[]{0, ydb, zd}, 0, 1), a, hd / 2, hd / 2, hd / 2, Material.PIPE);
         double start = zd + .03, face = Math.floor(zd - hd / 2 - ProcessUnit.NECK);
         u.rootedNozzle(new Nozzle(Role.DISCHARGE, new double[]{a, ydb, start}, 2, -1, start - face,
                 ColumnStructure.size(hd, hd), 0), .25 * hd, Material.PIPE);

@@ -102,7 +102,9 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     /** The unit at {@code base}, on fresh catalyst, or each zone's in its state of {@code aged}, 1,000 h old, where it is not empty; nothing is placed yet. */
     public static HydroResidueRig of(ServerLevel level, BlockPos base, List<CatalystState> aged) {
-        return new HydroResidueRig(ColumnTestWorld.refineryBuilder(level, base, BELOW, ABOVE), List.copyOf(aged));
+        var plant = ColumnTestWorld.refineryBuilder(level, base, BELOW, ABOVE);
+        plant.services = Service::residue;
+        return new HydroResidueRig(plant, List.copyOf(aged));
     }
 
     /** The units, the lines and the valves' bodies. */

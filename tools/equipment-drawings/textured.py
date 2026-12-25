@@ -116,7 +116,7 @@ def render(polys, sprite, direction, path, pixels=900):
     for p in polys:
         v = p['v']; q = v @ basis.T
         q[:, :2] = (q[:, :2] - low) * scale; q[:, 1] = ih - q[:, 1]
-        face = np.cross(v[1] - v[0], v[2] - v[0])
+        face = np.cross(v[1:-1] - v[0], v[2:] - v[0]).sum(0)  # the whole outline: a tile may repeat a corner
         if np.linalg.norm(face) < 1e-12 or face @ basis[2] < 0: continue  # the game culls back faces
         flat = FLAT.get(p['m']) or (tuple(int(p['m'][5 + i:7 + i], 16) for i in (0, 2, 4)) if p['m'].startswith('ARGB_') else None)
         tex = None if flat else sprite(p['m'])

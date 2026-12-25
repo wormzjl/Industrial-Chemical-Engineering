@@ -167,6 +167,14 @@ public final class ControlExamples {
     /** An example's rig in pad cells (x west to east from 0 to 8, z north to south from 0 to 11, y up from the pad's ground). */
     record Plan(ControlYard.Example example, List<Unit> units, List<Line> lines, List<Fitting> fittings, List<Probe> probes, @Nullable BlockPos box,
                 @Nullable BlockPos beacon, List<BlockPos> joins) {
+        /** What the line {@code name} carries: its supply's or its void's fluid; a line between two others, water. */
+        Service service(String name) {
+            for (var line : lines)
+                if (line.name.equals(name))
+                    for (var end : new End[] {line.start, line.finish}) if (end != null && end.fluid == Fluid.NITROGEN) return Service.NITROGEN;
+            return Service.WATER;
+        }
+
         Unit unit(String name) {
             for (var u : units) if (u.name.equals(name)) return u;
             throw new IllegalArgumentException(name);
@@ -465,8 +473,10 @@ public final class ControlExamples {
             plant = ColumnTestWorld.refineryBuilder(level, low, BlockPos.ZERO,
                     new BlockPos(ControlYard.PAD_WIDTH - 1, ControlYard.HEIGHT, ControlYard.PAD_DEPTH - 1));
             for (var u : plan.units) vessels.put(u.name, plant.place(u.shape, u.at.getX(), u.at.getY(), u.at.getZ()));
+            plant.services = plan::service;
             for (var line : plan.lines) {
                 for (var at : line.pipes) plant.pipe(world(at));
+                plant.paint(line.name, line.pipes.stream().map(this::world).toList());
                 for (var end : new End[] {line.start, line.finish}) if (end != null) end(end);
             }
             for (var line : plan.lines) {

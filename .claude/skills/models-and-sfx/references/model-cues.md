@@ -79,3 +79,9 @@ and native reflection material when both draw the part. For a seam, compare the 
 | A part floating with nothing under it | A duct, legs or steel down to what it feeds or stands on |
 | A smooth tapered body (it reads as a tank) | A casing flange with bolts, sections of different diameter, appendages (cans, valves) |
 | Every size drawn the same | Proportions and parts that change with the size class (high-speed and medium-speed, industrial and heavy-duty) |
+| A ball or a bare intersection at a pipe corner | A bend: `ProcessUnit.line`, `elbow` |
+| A pointed branch of the run's own bore | A tee body with a reducer on the branch where the bore changes: `ProcessUnit.tee` |
+| Speckle that changes per texel on a casting (it reads as concrete) | Broad, faint variation under a paint finish |
+| Cladding bands squeezed towards a dome's crown (they read as stripes) | A jacket whose texture follows the dome, as `Mesh.head` draws it |
+| A bare head on a clad shell | `CLADDING` on both |
+| A cable that passes its support and comes back slantwise | Round the shell at the support's station, then straight down it |

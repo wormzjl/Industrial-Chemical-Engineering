@@ -289,9 +289,8 @@ final class DesalterDesign extends UnitDesign {
         u.mesh.cylinder(riser, .022 * k, cover, yc - .7 * rc, 6, Material.PIPE);
         u.box(new double[]{xc - .125 * k, cover + .02 * k, z + .115 * k}, new double[]{xc - .055 * k, cover + .07 * k, z + .185 * k}, Material.CABINET, false);
         double zb = z - .61 * k;
-        u.mesh.cylinder(new Frame(new double[]{xc, yc, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}), .016 * k, zb, z - lc, 6, Material.PIPE);
+        u.roundedTube(.016 * k, 6, Material.PIPE, new double[]{xc, yc, z - lc}, new double[]{xc, yc, zb}, new double[]{xc, yc - .06 * k, zb});
         var breather = new Frame(new double[]{xc, 0, zb}, new double[]{0, 1, 0}, new double[]{1, 0, 0});
-        u.mesh.cylinder(breather, .016 * k, yc - .06 * k, yc + .016 * k, 6, Material.PIPE);
         u.mesh.cylinder(breather, .04 * k, cover + .015 * k, yc - .06 * k, 8, Material.ACTUATOR);
     }
 
@@ -333,16 +332,17 @@ final class DesalterDesign extends UnitDesign {
         double zTee = zMix + 1, zCrude = zTee + 1, xWash = a + 1;
         double crudePlane = Math.ceil(zCrude + ValveGeometry.pressureBodySize(od)[1] + ProcessUnit.VALVE_GAP + PipeSizes.hub(od) + PipeSizes.flangeThickness(od) - 1e-9);
         double washPlane = Math.ceil(xWash + ValveGeometry.pressureBodySize(washOd)[1] + ProcessUnit.VALVE_GAP + PipeSizes.hub(washOd) + PipeSizes.flangeThickness(washOd) - 1e-9);
-        double ball = .6 * od;
         u.nozzles.add(new Nozzle(Role.FEED, new double[]{a, at, start}, 2, 1, crudePlane - start, od, 0));
+        double wash = Math.min(washOd, od) / 2;
         u.rootedNozzle(new Nozzle(Role.WATER, new double[]{a, at, zTee}, 0, 1, washPlane - a, washOd, 0),
-                Math.min(washOd / 2, .8 * ball), Material.PIPE);
+                wash, Material.PIPE);
         staticMixer(u, a, at, zMix, od);
         new ProcessUnit.ControlValve(new double[]{a, at, zCrude}, od, 3).draw(u, Material.DESALTER_OIL_IN);
         new ProcessUnit.ControlValve(new double[]{xWash, at, zTee}, washOd, 5).draw(u, Material.DESALTER_WATER_IN);
-        // The tee: a ball where the wash branch meets the feed line.
-        u.mesh.pipework().sphere(new double[]{a, at, zTee}, ball, ProcessUnit.sides(2 * ball), Material.PIPE);
-        u.solids.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
+        // The tee where the wash branch meets the feed line.
+        var line = Frame.of(new double[]{a, at, 0}, 2, 1);
+        double half = ProcessUnit.tee(u.mesh.pipework(Role.FEED), line, zTee, od / 2, od / 2, wash, Material.PIPE);
+        u.solids.add(ProcessUnit.Solid.rod(new double[]{a, at, 0}, 2, zTee - half, zTee + half, ProcessUnit.teeBody(od / 2), 0));
     }
 
     /** The static mixer's body length between its flanges, m (D7; a fixed body, as the castings are). */

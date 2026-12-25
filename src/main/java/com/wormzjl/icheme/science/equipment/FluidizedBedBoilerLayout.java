@@ -247,6 +247,7 @@ final class FluidizedBedBoilerLayout {
      */
     void burners() {
         double x = a + hx, yb = g + 3, rb = .3 + .008 * w, header = x + .9, yh = g + 2.5, pipe = .05;
+        double turn = .15, out = zF - .2;
         for (double t : new double[]{.3, .7}) {
             double z = zF + WALL + s + t * (d - 2 * s);
             var f = Frame.of(new double[]{0, yb, z}, 0, 1);
@@ -254,10 +255,13 @@ final class FluidizedBedBoilerLayout {
             u.mesh.hoop(f, rb, rb + .04, x + .2, x + .3, 12, Material.BURNER);
             u.mesh.pipework().cylinder(f, .08, x + .55, x + .75, 8, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{0, yb, z}, 0, x, x + .75, rb + .04, 0));
-            u.roundedTube(pipe, 12, Material.PIPE, new double[]{x + .75, yb, z}, new double[]{header, yb, z}, new double[]{header, yh, z});
+            // The far burner's line turns into the header, the near one's stands on it.
+            double[] burner = {x + .75, yb, z}, over = {header, yb, z}, foot = {header, yh, z};
+            if (t < .5) {
+                u.roundedTube(pipe, 12, Material.PIPE, burner, over, foot);
+                u.tee(foot, 2, pipe, pipe, Material.PIPE);
+            } else u.roundedTube(pipe, 12, Material.PIPE, burner, over, foot, new double[]{header, yh, out}, new double[]{fuelX(), yh, out}, new double[]{fuelX(), yh, out - turn});
         }
-        double z1 = zF + WALL + s + .7 * (d - 2 * s);
-        u.roundedTube(pipe, 12, Material.PIPE, new double[]{header, yh, z1}, new double[]{header, yh, zF - .2}, new double[]{fuelX(), yh, zF - .2});
     }
 
     /** The fuel nozzle's x in front of the furnace: the cell centre a quarter of a metre either side of the left wall's plane, clear of the corner column. */
@@ -794,7 +798,8 @@ final class FluidizedBedBoilerLayout {
             TubeSupport.draw(u.mesh, Frame.of(new double[]{xd, g - fraction * hw, zd}, 1, 1),
                     .04, 6, new double[]{-1, 0, 0}, rh);
         u.nozzles.add(ProcessUnit.end(Role.DRAIN, new double[]{xd + .03, .5, zd}, 0, -1, .05));
-        u.nozzles.add(ProcessUnit.front(Role.FUEL, fuelX(), g + 2.5, zF - .2, .08));
+        // From the header's elbow on.
+        u.rootedNozzle(ProcessUnit.front(Role.FUEL, fuelX(), g + 2.5, zF - .2, .08), .05, Material.PIPE, .15);
         double zb = zF - binAt, roof = chutes > 1 ? binTop() + 1 : binTop();
         u.nozzles.add(ProcessUnit.end(Role.SOLIDS_INLET, new double[]{a, roof - .03, zb}, 1, 1, .3));
         u.nozzles.add(ProcessUnit.end(Role.SOLIDS_OUTLET, new double[]{outletX(), 1.63, ashZ}, 1, -1, .3));
