@@ -37,7 +37,8 @@ final class V3CatalogPropertyPackage implements V3PropertyPackage {
             var cp=p.cp(); var pr=p.pr();
             return new V3PropertyComponent(p.component(),catalog.name(p.component()).english(),p.molecularWeight(),p.normalBoilingPoint(),
                     pr.criticalTemperature(),pr.criticalPressure(),pr.acentricFactor(),p.density(),
-                    cp.get(0),cp.get(1),cp.get(2),cp.get(3),cp.get(4),cp.get(5),p.estimated());
+                    cp.get(0),cp.get(1),cp.get(2),cp.get(3),cp.get(4),cp.get(5),p.estimated(),
+                    p.enthalpyOffset()==null?0.0:p.enthalpyOffset());
         }).toList();
         // A learned model's lens (MaterialCatalog.inferenceView) carries the physics the model was trained on, its own
         // matrix: the model's anchor is computed on it as in training. Every other package takes the network's pairs.

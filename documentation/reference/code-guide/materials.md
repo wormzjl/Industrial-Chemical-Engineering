@@ -82,7 +82,7 @@ model continues, value and slope continuous.
 
 1. **Datapack JSON.** Minecraft's resource manager picks the highest-priority file at each path; a replacement is a
    whole record. Bundled files are in [`src/main/resources/data/icheme/materials/`](../../../src/main/resources/data/icheme/materials/);
-   [`materials-index.json`](../../../src/main/resources/materials-index.json) lists all 220 and serves `bundled()` only.
+   [`materials-index.json`](../../../src/main/resources/materials-index.json) lists all 272 and serves `bundled()` only.
 2. **`MaterialReloadListener.prepare`** keys every file as `data/<ns>/<path>`, calls `MaterialCatalog.parse`, then
    `V3ColumnPresets.validate` (each column preset's input and the column's problem check inside
    `MaterialRuntime.with`, a refusal named `<file>: <reason>`). A throw aborts the reload before `apply`. The parser
@@ -120,6 +120,9 @@ model continues, value and slope continuous.
   takes one; a `rule` needs model `pr78` and type `eppr78`.
 - Under a spine method each compound takes its spine record, with a molar mass within 1e-4 relative of the dataset's;
   `ideal_gas_cp` is absent under a spine method and required under a `fit` method (one ideal-gas source per species).
+- `enthalpy_offset_j_per_mol` (optional, beside `ideal_gas_cp`, refused without it): a constant on the ideal-gas enthalpy,
+  added in `CoefficientIdealGas.enthalpy` and `V3PropertyComponent.idealGasEnthalpy` and nowhere else. The bound-gas
+  compounds carry the heat of absorption in it; absent, the enthalpy keeps its bits.
 - Every assay is held by some package (one that has all its non-zero compounds); an assay's `package` field is refused.
 - A `freezing` sub-record agrees with every crystal of its compound within `Freezing.CRYSTAL_ANCHOR_TOLERANCE`; a water
   `ice` names a usable crystal of `Water` anchored at the water's triple point; with a `networks` record, the network
@@ -222,14 +225,15 @@ library added for other compounds moves no identity of a view without them. Assa
 | Viscosity: power sum 1..16 terms, table 2..2048 nodes, cap `MAXIMUM_VISCOSITY` | `ViscosityCorrelation` |
 | Solid reference 298.15 K | `SolidMaterialCatalog.SolidMaterial.REFERENCE_TEMPERATURE` |
 
-**Bundled data** (all `icheme:`). Packages, all on the method `crude_pr78` (`crude-pr78-r4`): `tjl20_methane` (methane,
+**Bundled data** (all `icheme:`). Packages, all on the method `crude_pr78` (`crude-pr78-r6`): `tjl20_methane` (methane,
 six light ends, the 12 cuts; the column presets' package), `tjl20_methane_nitrogen` (with Nitrogen) and the network
-package `refinery` (`refinery-tier1-r6`: the 24 Tier 1 compounds, CarbonDioxide, Ethanol, the rare gases Argon, Neon,
-Helium, Krypton and Xenon, HydrogenChloride, the CO2-I crystal; 52 compounds, the world list with water 53; the rare gases' pairs in
-`dwsim_refinery_pr78_rare_gases`). `FluidMaterialCatalog.NETWORK_PACKAGE` is `icheme:refinery`; the runtime
+package `refinery` (`refinery-tier1-r7`: the 24 Tier 1 compounds, CarbonDioxide, Ethanol, the rare gases Argon, Neon,
+Helium, Krypton and Xenon, HydrogenChloride, the amines Monoethanolamine, Diethanolamine and Methyldiethanolamine, each with one compound for
+bound carbon dioxide and one for bound hydrogen sulfide, the CO2-I crystal; 61 compounds, the world list with water 62;
+the rare gases' pairs in `dwsim_refinery_pr78_rare_gases`, the amines' in `amine_water_pr78`). `FluidMaterialCatalog.NETWORK_PACKAGE` is `icheme:refinery`; the runtime
 reads the network record (`networkPackage(catalog)`). The column runs on `refinery` and its views, CO2 among its
-components. Record counts: components 53, properties 53 (`cubic_water` among them: water's record for the
-cubic, critical constants, a Mathias-Copeman alpha, group counts), interactions 4, methods 1, group_interactions 2
+components. Record counts: components 62, properties 62 (`cubic_water` among them: water's record for the
+cubic, critical constants, a Mathias-Copeman alpha, group counts), interactions 5, methods 1, group_interactions 2
 (`eppr78_2022`, `modified_unifac_dortmund`), crystals 2 (`crystal_carbon_dioxide_i`, `crystal_ice_ih`), water 1
 (`water-iapws95-shomate-r4`, with `datum_vaporization_enthalpy`), packages 3, assays 4 (the generated grades of
 `tools/crude-grades/`), presets 9 (one column preset, `medium_crude`, and eight fluid ones), networks 1, transport 5,
@@ -298,4 +302,4 @@ Helpers: `MaterialTestBasis`, `SubRecords`, and the catalog extensions `TjlRefer
 - Ethanol's activity fits cost about four times water's, because a pair the group model gives one liquid also scans
   `SCAN_POINTS` points per trial (`DerivedPairs.Context.shape`, `oneLiquid`); a list without ethanol pays nothing.
 
-**Snapshot:** `9a9fd2ca2`, 2026-12-10 · **Updated:** 2026-12-12 (batch 2026-12-12-catalyst-records, K1: the catalyst records and `CatalystCatalog`, `saturable_hydrogen`, part tags in `contentProfile` and `assayContent`).
+**Snapshot:** `9a9fd2ca2`, 2026-12-10 · **Updated:** 2026-12-25 (batch 2026-12-25-amine-absorption, K1: the amines and their bound-gas compounds, `enthalpy_offset_j_per_mol`).

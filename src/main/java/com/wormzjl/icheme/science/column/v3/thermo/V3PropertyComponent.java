@@ -18,11 +18,12 @@ record V3PropertyComponent(
         double cpD,
         double cpE,
         double cpF,
-        boolean estimatedHeavyResidue) {
+        boolean estimatedHeavyResidue,
+        double enthalpyOffsetJoulePerMol) {
     /** Preserves the existing cubic datasets and their arithmetic exactly. */
     V3PropertyComponent(String id, String displayName, double mw, double nbp, double tc, double pc,
             double omega, double density, double cpA, double cpB, double cpC, double cpD, boolean estimated) {
-        this(id, displayName, mw, nbp, tc, pc, omega, density, cpA, cpB, cpC, cpD, 0.0, 0.0, estimated);
+        this(id, displayName, mw, nbp, tc, pc, omega, density, cpA, cpB, cpC, cpD, 0.0, 0.0, estimated, 0.0);
     }
     V3PropertyComponent {
         Objects.requireNonNull(id, "id");
@@ -33,7 +34,7 @@ record V3PropertyComponent(
                 || !Double.isFinite(acentricFactor) || !Double.isFinite(standardLiquidDensityKgPerCubicMetre)
                 || standardLiquidDensityKgPerCubicMetre <= 0.0 || !Double.isFinite(cpA) || !Double.isFinite(cpB)
                 || !Double.isFinite(cpC) || !Double.isFinite(cpD) || !Double.isFinite(cpE)
-                || !Double.isFinite(cpF)) {
+                || !Double.isFinite(cpF) || !Double.isFinite(enthalpyOffsetJoulePerMol)) {
             throw new IllegalArgumentException("Invalid V3 property component: " + id);
         }
     }
@@ -48,8 +49,16 @@ record V3PropertyComponent(
         return cubic + square * square * (cpE + cpF * delta);
     }
 
-    /** Analytic ideal-gas enthalpy relative to 298.15 K in J/mol. */
+    /**
+     * Analytic ideal-gas enthalpy relative to 298.15 K in J/mol, plus the record's {@code enthalpy_offset_j_per_mol} where it
+     * states one (the network's {@code CoefficientIdealGas} adds the same).
+     */
     double idealGasEnthalpy(double temperatureKelvin) {
+        double integral = enthalpyIntegral(temperatureKelvin);
+        return enthalpyOffsetJoulePerMol == 0.0 ? integral : integral + enthalpyOffsetJoulePerMol;
+    }
+
+    private double enthalpyIntegral(double temperatureKelvin) {
         double delta = temperatureKelvin - 298.15;
         double cubicIntegral = cpA * delta + 0.5 * cpB * delta * delta + cpC * delta * delta * delta / 3.0
                 + 0.25 * cpD * delta * delta * delta * delta;
