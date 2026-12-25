@@ -1040,7 +1040,8 @@ class BatchStillTest {
         double[] critical = new double[n];
         for (int i = 0; i < n; i++) critical[i] = column.criticalTemperature(i);
         // The light gases (critical under 400 K) left out: a pot at 1 atm holds none.
-        for (int i = 0, k = 0; i < n - 1; i++) if (critical[i] >= 400) total += z[i] = Math.pow(.85, k++);
+        // The amines, appended last (batch 2026-12-25-amine-absorption), are no part of a crude.
+        for (int i = 0, k = 0; i < REFINERY.components().indexOf("Monoethanolamine"); i++) if (critical[i] >= 400) total += z[i] = Math.pow(.85, k++);
         for (int i = 0; i < n - 1; i++) z[i] *= .98 / total;
         z[w] = .02;
         StillColumn.Profile warm = null;

@@ -30,8 +30,8 @@ and corrosion, the units in the reaction test world.
 | [LOSS_CORROSION_SOURCES.md](LOSS_CORROSION_SOURCES.md) | Amine degradation, heat stable salts, losses and corrosion rates as read from 27 sources, with proposed laws |
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
+| [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
-| [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, a proposed fix (not built) |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -86,6 +86,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   to be fixed by form A of `DRY_END_REVIEW.md` (a lost reseeded slot starts once more by descent; no answered state moves).
   The sour water law takes `Speciation`'s activity form. One wide test run for the catalog and the flash is the kernel
   thread's, on the merged tree.
+- 2026-12-25: H1 built (`8b0e9a504`): a reseed that gains no phase starts it once more by descent. No dry-end state is without an answer, and
+  the 7 392 older states are the same to the bit; 91 to 281 kernel evaluations a rescue. The wide test run on the merged tree
+  (6 564 tests) failed 57; 44 were recorded lists and one advisory line, corrected and run again. Left: the 13 tests on the column thread's `AmineTestCatalog` (the records it lays over are bundled now) and the two language tests.
 - 2026-12-25: C2 and C4 reviewed by reading (`AMINE_COLUMN_MODEL_REVIEW.md`): no PR78 result can move; the model is right; the seed never
   flashes the feed and takes a light gas into its bubble points; the tests stood on the overlay records. Fixes with the column thread.
   and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
