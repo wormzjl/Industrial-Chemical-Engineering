@@ -21,7 +21,7 @@ catalyst system".
 
 - An oxide catalyst takes none until it is sulfided. Half sulfided, or cobalt for nickel: 0.52 of the extent.
 - An ordinary hydrotreater (diesel, vacuum gas oil, residue) leaves no acid on any design.
-- Back on the bed: hydrogen, heat and water. The Catalyst Shop's shares of sulfur and nitrogen fall by 0.0004 at the most, a bed's rise grows by 0.4 K at the most, no plug hour moves.
+- Back on the bed: hydrogen, heat and water. The Catalyst Shop's shares of sulfur and nitrogen fall by 0.0004 at the most, the rise of its beds grows by 0.4 K at the most (0.6 K in the first beds of U-400 and U-500), no plug hour moves.
 - Left out: decarboxylation, the lift of hydrogen sulfide (1.3 to 1.9 times read), the acids' own cover of the sites, their water on the sulfide. Too fast under about 20 bar of hydrogen.
 
 ## The law
@@ -33,7 +33,7 @@ Calibration 5 of `tools/catalyst-law/law.mjs`: constant on US 6,063,266 (Table 2
 
 - `pore_life.json` recorded again: 0.22 % at the most, the same plug hour.
 - U-300, U-400, U-500: the make-up hydrogen raised by what the acids take, so each purge stands where it did: 26.75 to 26.84 and 22.7 to 22.785 (coked), 317 to 317.5 and 289 to 289.55, 333 to 333.61
-  and 281 to 281.6 mol/s. The three stored cases made again. U-400's fuel oil 276 to 264 ppm sulfur and its distillate 23.9 to 22.9 (its first bed 0.6 K hotter).
+  and 281 to 281.56 mol/s (left at 281, the coked purge would be 2.46 % of the make-up, under the unit's 2.5 %). The three stored cases made again. U-400's fuel oil 276 to 264 ppm sulfur and its distillate 23.9 to 22.9 (its first bed 0.6 K hotter).
 - `ReactorCutTest`: the gas is measured against what is fed, not against what the oil left of it. `ReactorBurnTest`, `TrickleBedUnitTest`: the water made counts two for each acid group.
 
 ## Tests

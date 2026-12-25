@@ -26,6 +26,8 @@ reactor's (`science/reactor`, package K3), not this package's.
   - the pair (nickel, cobalt, nickel-tungsten);
   - the preparation and phosphorus, of which the larger counts;
   - for hydrogenation, its own promoter curve and the top layer's share.
+
+  Sulfur runs on both routes; nitrogen, saturation and the oil's acids run on hydrogenation alone.
 - **Cracking activity.** `CatalystSupport.crackingActivity(design)`, relative to amorphous silica-alumina: 0 with no kernel;
   else the kernel's `activity × (zeolite share / reference_share)^share_power` (zeolite Y in alumina 1.35 at 0.2, power
   0.29, CATALYST_COMPOSITION_PLAN.md 3.8). The trickle bed multiplies the hydrocracking record's rate by it.

@@ -37,7 +37,7 @@ enthalpy is a fourth, uncounted TP flash in the solve); the quench enters at its
 
 | Class | Role | Lines |
 |---|---|---|
-| [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` (its field `March`, which takes once what no state changes) of `ln(1 + u)` (`u` a sulfur or nitrogen class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by one `Wear.pass` at the zone's mean temperature, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 1097 |
+| [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` (its field `March`, which takes once what no state changes) of `ln(1 + u)` (`u` a sulfur, nitrogen or acid class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by one `Wear.pass` at the zone's mean temperature, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 1097 |
 | [`BedKinetics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedKinetics.java) | A class's first-order rate on `Activity` and `PoreDiffusion`: intrinsic constant, effectiveness, hydrogen term; `Row.of` a catalytic record; `intrinsic` and `constant`, the two parts of the rate that the march calls | 130 |
 | [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`; shared), zones with their `Entries` in columns (a bit per record and component, one `double[]` in the cycle's order, one solve temperature, the shared `KernelRows`), the temperatures (inlet, half-way, outlet, mean, wells), each zone's inlet per kg of feed (enthalpy, hydrogen, hydrogen's molar enthalpy, heat capacity), notices in enum order, the shared `BedCycle.Laws`, the reference inlet (primitives and a component mask) | 269 |
 | [`BedShared`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedShared.java) | What every reactor shares: one `Axis` per component and tag set, one `KernelRows` per catalyst kernel and package cuts; bounded maps of 64, least recently used out | 114 |
@@ -167,7 +167,11 @@ one number everywhere, from the top down (`WellNumbers`): the designer, the page
 - **Catalyst in a zone** is a bulk solid counted by mass (`Zone.catalystKilograms`; the owner, 2026-12-12): the bed is
   `kg / (bulk density × area)`, and `checked(design, catalog)` refuses more than the zone's volume holds. Loading whole
   items and the inert rest of a zone are the loading's matter.
-- **The march.** Sulfur and nitrogen extents as `ln(1 + u)` at 1e-4; each class, each cut's saturation and its cracking on
+- **Acids.** `deoxygenation`: RCOOH + 3 H2 → RCH3 + 2 H2O, first order in the cut's `acid` tag, all on the hydrogenation function, the cut's own
+  molecule, dissolved hydrogen to the power 0.2. `Family.products` holds how many molecules a unit leaves as (an atom of sulfur or nitrogen 1, an acid
+  group 2), so `BedSolve` and `BedCycle` run the three families on one path (`Family.freesCompound`). `BedTable.COMPOUNDS` holds water: a bed's model
+  always knows it, and the water leaves as vapour with the gas.
+- **The march.** Sulfur, nitrogen and acid extents as `ln(1 + u)` at 1e-4; each class, each cut's saturation and its cracking on
   the carrier's liquid share at the half-way flash (vapour does not react). For a field without closed-form slopes, as the bed's, `StiffMarch` evaluates it at an accepted
   state and beside it once: the full step, its first half and each try after a rejection share it (`Start`), so a field
   must answer the same for the same state. Cracking in series: a cut's mass present is its
@@ -179,7 +183,8 @@ one number everywhere, from the top down (`WellNumbers`): the designer, the page
 properties' Henry constants, the kernel's carbon), `BedThermoTest` (the engine's round trip and refusal; the tests'
 `FixedBedThermo`), `ReactorDesignTest`. The fixture is read from `science/catalyst`'s resource folder. Part 2:
 `FixedPlug` (the law check's fixed scheme, test sources) and `FixedPlugTest` at 1e-9; `BedSolvePlugTest`,
-`BedLifeSolveTest` and `BedSolveAnchorsTest` against it and the engine at stated bands; `BedCycleConservationTest`,
+`BedLifeSolveTest` and `BedSolveAnchorsTest` against it and the engine at stated bands; `AcidRemovalTest` (a cool acid bed over its catalyst's life, the pellet's metals,
+sulfiding and coke, a diesel's bed); `BedCycleConservationTest`,
 `BedCycleShortageTest`, `BedBandsTest`. `BedMemoryTest` pins what a reactor keeps (primitives, primitive arrays sized by the
 zone's entries, shared references; at most 8 kB for four zones); `BedBits` (test sources) prints `BITS` hashes so that a change
 that only moves code shows it moved nothing.

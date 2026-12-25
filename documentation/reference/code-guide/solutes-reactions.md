@@ -168,6 +168,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   bundled 0.016 on `crude_pc01` to 1 on `crude_pc12`), written by `tools/crude-grades/content-profile.mjs` from viscosity
   and oil-water tension. `MaterialCatalog.assayContent` and `SheetTags.crude` (targets per kg of the feed's oil) share the
   rule.
+- **What takes the acids.** The `acid` tag is consumed by one record, `deoxygenation` (`Catalytic`, site `CATALYST_BED`; [trickle-bed.md](trickle-bed.md)): one mole of
+  the tag is one acid group. Desalting, heat and distillation leave the tag as it is.
 - **Sulfur and acid number per cut.** The `sulfur` and `acid` tags' profile is each cut's `corrosion` block
   (`sulfur_mass_percent / 100`, `acid_number × 1e-3`; revision `corrosion-form-r3`, smooth forms of the mid boiling point
   scaled to the medium crude, `tools/fouling-corrosion/cut-forms.mjs`). Each assay states its own whole-crude sulfur and acid
