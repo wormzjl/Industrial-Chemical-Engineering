@@ -167,6 +167,10 @@ steady, and 6 K hotter its second bed rises 61 K. In the world U-400's hottest b
 | U-500 | fresh, two make-up outages and one of the oil pump | 471 °C, R-502 with its oil pump off (468 before) | pass |
 | U-500 | 7,000 h | 461 °C, R-501 starting (444 before) | pass; conversion 0.35 |
 
-- Every class that `affected.mjs select` picks runs in the final lane, the translations' tests among them.
+- The final lane, once, at `e31e065bb`: 5,556 tests of 836 classes pass, the translations' among them; the chain-100 regression is exact; the campaign holds the seeds the last stored lane
+  holds, by the same classes (6, 279, 514, 621, 678). Two GameTests failed; after the fixes the picks of the change and those GameTest batches ran again:
+  - A 0.5 m column's reflux took 0.09 m, not 0.25 m. From main's 0.44.13 (`b425dd3be`): a thin neck's collision radius of 0.088 m also stood in the search for the largest pipe
+    (`NozzleBore`), so a 0.1 m neck met itself. The search reads the necks as drawn again (`ShapeRasterizer.drawn`); the collision stays.
+  - The empty pilot reactor's test read the world's clamp counter as its own. The benches before it in the world had left 1.4e-12 mol of rounding there; the test now counts what it adds: 0. Both fixes: `2e8b4e4bc`.
 
 **Tools.** None added: the probes stood in `tmp/`. `tools/catalyst-law` and `tools/cracking-law` changed in their texts only. Tutorial: no change (its steps say nothing of the gas a bed makes).

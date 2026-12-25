@@ -35,6 +35,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Fixed
 
 - A bed that ran away until its hydrogen was spent was refused for free water it did not hold (batch `2026-12-25-hydroprocessing-light-gas`).
+- A small column's side nozzles took no pipe larger than their design one since 0.44.13: the search for the largest pipe met the nozzle's own neck at its new collision size. A 0.5 m column's reflux takes 0.25 m again (commit `2e8b4e4bc`).
 - A meter whose number was longer than its window switched from 7-segment digits to small text, and could lose its last digits. Every meter now rounds to the digits its window holds and gives the full value in its hover. A set point drops the zeros that end it (10.200000 shows 10.2).
 
 ## [0.44.13] - 2026-12-25
