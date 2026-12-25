@@ -5,6 +5,8 @@ import java.util.Objects;
 
 /** Immutable acceptance evidence consumed by the sole future V3 success gate. */
 public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidence) {
+    private static final int MAXIMUM_EVIDENCE = 16;
+
     public V3AcceptanceAudit(List<Check> checks) {
         this(checks, List.of());
     }
@@ -15,10 +17,18 @@ public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidenc
             throw new IllegalArgumentException("A V3 acceptance audit must contain non-null checks");
         }
         advisoryEvidence = List.copyOf(advisoryEvidence);
-        if (advisoryEvidence.size() > 16 || advisoryEvidence.stream().anyMatch(
+        if (advisoryEvidence.size() > MAXIMUM_EVIDENCE || advisoryEvidence.stream().anyMatch(
                 evidence -> evidence == null || evidence.isBlank() || evidence.length() > 256)) {
             throw new IllegalArgumentException("V3 advisory evidence exceeds the bounded contract");
         }
+    }
+
+    /** This audit with one more notice; where the evidence is full it takes the place of the last line. */
+    V3AcceptanceAudit withNotice(String notice) {
+        List<String> evidence = new java.util.ArrayList<>(advisoryEvidence);
+        if (evidence.size() == MAXIMUM_EVIDENCE) evidence.removeLast();
+        evidence.add(notice);
+        return new V3AcceptanceAudit(checks, evidence);
     }
 
     public boolean accepted() {

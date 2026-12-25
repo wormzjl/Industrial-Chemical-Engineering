@@ -35,6 +35,14 @@ public sealed interface V3ColumnOutcome permits V3ColumnOutcome.Success, V3Colum
                 throw new IllegalArgumentException("A V3 success requires matching passing acceptance and convergence evidence");
             }
         }
+
+        /** This success with one more notice in its audit. */
+        Success withNotice(String notice) {
+            V3AcceptanceAudit audit = result.acceptanceAudit().withNotice(notice);
+            V3SolverDiagnostics d = diagnostics;
+            return new Success(result.withAudit(audit), new V3SolverDiagnostics(d.initializerIterations(), d.newtonIterations(), d.residualEvaluations(),
+                    d.linearSolves(), d.maximumScaledResidual(), d.finalStepNorm(), d.solvePath(), d.events(), audit, d.convergenceEvidence(), d.closureTolerance()));
+        }
     }
 
     /**

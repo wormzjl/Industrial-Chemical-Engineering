@@ -56,13 +56,9 @@ final class V3IdleCondenser {
         V3DryMeshState closed = atCondenser(state, problem.topology(), overhead);
         V3AcceptanceAudit audit = V3AttemptLoop.audit(problem, thermo, pass.feedMolarEnthalpyJoulesPerMol(), closed, control, policy);
         if (!audit.accepted()) throw new IllegalStateException("V3 idle condenser does not close at the overhead's temperature");
-        List<String> evidence = new ArrayList<>(publication.audit().advisoryEvidence());
-        // The package's own lines can fill the audit's sixteen; the notice then takes the place of the last of them.
-        if (evidence.size() == 16) evidence.remove(15);
-        evidence.add(String.format(Locale.ROOT, "Warning: the condenser %s at its set temperature of %.1f °C: "
+        audit = new V3AcceptanceAudit(audit.checks(), publication.audit().advisoryEvidence()).withNotice(String.format(Locale.ROOT, "Warning: the condenser %s at its set temperature of %.1f °C: "
                 + "the overhead leaves uncondensed at %.1f °C and the column has no reflux",
                 set > overhead ? "takes no duty" : "condenses nothing", set - 273.15, overhead - 273.15));
-        audit = new V3AcceptanceAudit(audit.checks(), evidence);
         var attempt = new V3SimultaneousColumnSolver.Attempt.Converged(closed, pass.attempt().evidence());
         var prepared = new PreparedAttempt(problem, pass.prepared().support(), pass.prepared().wetTrays(), closed);
         return new HydraulicPublication(new V3SolvePass(attempt, audit, pass.feedMolarEnthalpyJoulesPerMol(), pass.solvePath(), pass.recoverySeed(),
