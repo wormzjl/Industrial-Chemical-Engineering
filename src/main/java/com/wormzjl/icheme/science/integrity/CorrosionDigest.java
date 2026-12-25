@@ -23,8 +23,9 @@ import org.jetbrains.annotations.Nullable;
  * @param strongAcid  the aqueous liquid holds strong acid after its caustic and base ({@code Speciation.netStrongAcid}
  *                    above 0; batch 2026-12-04-steam-generation, Q7 B): the acid chloride attack needs it, so hot neutral
  *                    water, whose pH reads under the onset above 157 °C with the mod's Kw, draws none
- * @param solvent     the aqueous liquid's amine solvent, null where it holds none (batch 2026-12-25-amine-absorption, L1); its
- *                    {@code ph} is NaN then: the pH laws read a water without the amine that holds its acid
+ * @param solvent     the aqueous liquid's amine solvent, null where it holds none (batch 2026-12-25-amine-absorption, L1). Where
+ *                    its amine holds all the acid ({@link Solvent#unheld} 0) {@code ph} is NaN: the pH laws read a water
+ *                    without the amine
  * (The oil liquid's fouling number left with FoulingLaw's oil rows, batch 2026-11-16-solute-reaction-system, WP4s.)
  */
 public record CorrosionDigest(double temperature, boolean wet, boolean oil, double sulfur, double acid, double h2s,
@@ -36,9 +37,11 @@ public record CorrosionDigest(double temperature, boolean wet, boolean oil, doub
     /**
      * An amine solvent as a wall meets it: {@code strength} wt% of amine, free and bound, in the amine and water alone;
      * {@code carbon} and {@code sulfur} mol of carbon dioxide and of hydrogen sulfide, bound and molecular, per mol of amine;
-     * {@code salts} wt% of a strong acid's anion in the liquid.
+     * {@code salts} wt% of a strong acid's anion in the liquid; {@code unheld} the share of the liquid's acid, 0 to 1, that its amine
+     * is too little to hold: 0 where the amine is as many moles as the strong acid and the two gases together, or there is no
+     * acid, towards 1 where the amine is a trace. By that share the water's own mechanisms act, the amine's by the rest.
      */
-    public record Solvent(Amine amine, double strength, double carbon, double sulfur, double salts) {}
+    public record Solvent(Amine amine, double strength, double carbon, double sulfur, double salts, double unheld) {}
 
     /** The digest of nothing: every rate 0. */
     public static final CorrosionDigest EMPTY = new CorrosionDigest(0, false, false, 0, 0, 0, 0, 0, 0, 0, 0);

@@ -713,7 +713,7 @@ class ColumnCycleTest {
                 new SplitTable.Product(Port.BOTTOMS, 0, new double[] {.4, .3, 1, 1, 1, .98}, 395, 2.1e5));
         boolean[] held = {true, false, true, true, false, true};
         return new SplitTable(SOLVENT_AXIS, products, reboiler, new double[0], 0, reference, held)
-                .withSolvent(new SplitTable.Solvent("Monoethanolamine", new double[] {0, .99}, new double[] {0, .9}, 0, 0, true, BOILING, false));
+                .withSolvent(new SplitTable.Solvent(new SolventService("Monoethanolamine", SOLVENT_AXIS), new double[] {0, .99}, new double[] {0, .9}, 0, 0, true, BOILING, false));
     }
 
     private static ColumnCycle.Step regenerate(SplitTable table, double enthalpy, ColumnCycle.Rooms rooms) {

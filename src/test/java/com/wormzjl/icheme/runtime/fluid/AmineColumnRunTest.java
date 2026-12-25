@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
+import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.column.SolventService;
@@ -40,6 +41,8 @@ class AmineColumnRunTest {
         EventPathWorld world;
         long feed;
         int asked;
+        /** Why each solve fails in place of the column's own answer; null: the column's own. */
+        String fails;
 
         Solves(V3ColumnInput design) {
             this.design = design;
@@ -51,7 +54,7 @@ class AmineColumnRunTest {
 
         public boolean submit(long unit, ColumnSolve.Job job, java.util.function.Consumer<ColumnSolve.Outcome> done) {
             asked++;
-            var outcome = ColumnSolve.run(job, world.coordinator.model(world.registry.owner(feed)), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+            var outcome = fails != null ? new ColumnSolve.Failed(fails) : ColumnSolve.run(job, world.coordinator.model(world.registry.owner(feed)), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
             String said = outcome instanceof ColumnSolve.Solved s ? String.format(Locale.ROOT, "solved, feed %.1f °C, bottoms %.1f °C, condenser %.0f kW", s.table().reference().feedTemperature() - 273.15,
                     s.table().bottomsTemperature() - 273.15, s.table().condenserPerFeed() * s.table().reference().setpoints().feedRate() / 1e3) : ((ColumnSolve.Failed) outcome).reason();
             log.add(String.format(Locale.ROOT, "tick %d %s: %s", world.ledger.onlineTick(), job.trigger(), said.substring(0, Math.min(260, said.length()))));
@@ -60,7 +63,7 @@ class AmineColumnRunTest {
         }
     }
 
-    private record Rig(EventPathWorld world, ColumnOperation ops, ColumnTagsTest.Tally tally, Solves solves, SolventService service, long unit, long feed, long gas, long bottoms) {
+    private record Rig(EventPathWorld world, ColumnOperation ops, ColumnTagsTest.Tally tally, Solves solves, SolventService service, long unit, long feed, long gas, long bottoms, String amine) {
         List<String> axis() {
             return world.model.components();
         }
@@ -69,9 +72,10 @@ class AmineColumnRunTest {
             return world.ledger.column(unit);
         }
 
+        /** Mol of the two gases per mol of amine, bound or not. */
         double loading(double[] moles) {
             double[] n = service.apparent(moles);
-            return n[axis().indexOf("CarbonDioxide")] / n[axis().indexOf(AMINE)];
+            return (n[axis().indexOf("CarbonDioxide")] + n[axis().indexOf("HydrogenSulfide")]) / n[axis().indexOf(amine)];
         }
     }
 
@@ -81,11 +85,15 @@ class AmineColumnRunTest {
     }
 
     private static PhysicalFluidTopology.Device side(long id, int z, HeatUnit heat) {
-        var in = new PhysicalFluidTopology.Position(EventPathWorld.DIM, z == 0 ? 2 : 14, 64, z);
-        var out = new PhysicalFluidTopology.Position(EventPathWorld.DIM, z == 0 ? 4 : 16, 64, z);
+        return side(id, z, new PipeResistance.Geometry(3, BORE, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), heat);
+    }
+
+    private static PhysicalFluidTopology.Device side(long id, int z, PipeResistance.Geometry passage, HeatUnit heat) {
+        var in = new PhysicalFluidTopology.Position(EventPathWorld.DIM, z == 12 ? 14 : 2, 64, z);
+        var out = new PhysicalFluidTopology.Position(EventPathWorld.DIM, z == 12 ? 16 : 4, 64, z);
         var ports = List.of(new PhysicalFluidTopology.Port(in, Direction.WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.INLET),
                 new PhysicalFluidTopology.Port(out, Direction.EAST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.OUTLET));
-        return PhysicalFluidTopology.Device.builder(id, in, Kind.HEAT_SIDE, Direction.NORTH, new PipeResistance.Geometry(3, BORE, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive()).ports(ports).heat(heat).build();
+        return PhysicalFluidTopology.Device.builder(id, in, Kind.HEAT_SIDE, Direction.NORTH, passage, new FlowControl.Passive()).ports(ports).heat(heat).build();
     }
 
     /**
@@ -103,36 +111,63 @@ class AmineColumnRunTest {
 
     /** The same column of {@code diameter} m, whose sump holds the bottoms (0: a prescribed pressure drop, no sump). */
     private static Rig rig(double feedKelvin, double designKelvin, double watts, double condenserKelvin, double exchanger, double salts, double diameter) {
+        return rig(new Plant(V3AmineTestInputs.MEA, .45, 0, feedKelvin, designKelvin, watts, condenserKelvin, exchanger, salts, 0, diameter, false));
+    }
+
+    /**
+     * A plant round 30 kg/s of {@code solvent} at these loadings, with {@code salts} mol of chloride and {@code ammonia} mol of
+     * ammonia per mol of amine; {@code kettle}: steam through a kettle's tubes boils the sump.
+     */
+    private record Plant(V3AmineTestInputs.Solvent solvent, double carbon, double sulfur, double feedKelvin, double designKelvin, double watts, double condenserKelvin, double exchanger, double salts,
+                         double ammonia, double diameter, boolean kettle) {
+    }
+
+    private static final double KETTLE = 1.6, KETTLE_TUBES = 6;
+
+    private static Rig rig(Plant plant) {
+        double feedKelvin = plant.feedKelvin, watts = plant.watts, condenserKelvin = plant.condenserKelvin, exchanger = plant.exchanger, salts = plant.salts;
+        String amine = plant.solvent.amine();
         var world = new EventPathWorld();
         var model = world.model;
         int m = model.componentCount();
         List<String> axis = model.components();
-        var d = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, .45, 0, designKelvin, 16, 3, 2e5, watts);
+        var d = V3AmineTestInputs.regenerator(plant.solvent, 30, plant.carbon, plant.sulfur, plant.designKelvin, 16, 3, 2e5, watts);
         var design = new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(), d.stageCount(),
                 d.feedStageNumber(), d.topPressurePascal(), d.stagePressureDropPascal(), List.of(new V3ColumnSpecification.CondenserOutletTemperature(condenserKelvin),
-                new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(watts)), List.of()).withChemistry(d.chemistry()).withColumnDiameter(diameter);
-        var service = new SolventService(AMINE, axis);
+                new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(watts)), List.of()).withChemistry(d.chemistry()).withColumnDiameter(plant.diameter);
+        var service = new SolventService(amine, axis);
         double[] rich = new double[m], flows = d.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) rich[axis.indexOf(d.componentBasis().componentId(c))] = flows[c];
+        rich[axis.indexOf("Ammonia")] = plant.ammonia * rich[axis.indexOf(amine)];
         rich = service.network(rich, feedKelvin, 0);
         double rate = Arrays.stream(rich).sum();
         var line = new FluidDeviceSpec(1, 330, 150000, rich);
         var source = new FluidDeviceSpec(1, feedKelvin, 6e5, rich);
-        double chloride = salts * service.apparent(rich)[axis.indexOf(AMINE)] * .035453 / (rich[m - 1] * model.molecularWeight(m - 1));
+        double chloride = salts * service.apparent(rich)[axis.indexOf(amine)] * .035453 / (rich[m - 1] * model.molecularWeight(m - 1));
         if (salts > 0) source = source.withContents(java.util.Map.of("acid_chloride", java.util.Map.of("Water", chloride)));
         world.place(0, 64, 0, Kind.GENERATOR, Direction.EAST, source, BORE);
         world.place(1, 64, 0, Kind.PIPE, Direction.EAST, line, BORE);
         if (!(exchanger > 0)) for (int x = 2; x < 5; x++) world.place(x, 64, 0, Kind.PIPE, Direction.EAST, line, BORE);
         world.place(5, 64, 0, Kind.PIPE, Direction.EAST, line, BORE);
         long feedValve = world.place(6, 64, 0, Kind.VALVE, Direction.EAST, line, BORE);
-        long gasValve = world.place(11, 64, 8, Kind.VALVE, Direction.EAST, line, BORE);
-        world.place(12, 64, 8, Kind.PIPE, Direction.EAST, line, BORE);
+        // The gas line starts with no liquid in it: a plug of solvent would hold the off gas back for minutes.
+        var empty = FluidDeviceSpec.nitrogen(world.catalog);
+        long gasValve = world.place(11, 64, 8, Kind.VALVE, Direction.EAST, empty, BORE);
+        world.place(12, 64, 8, Kind.PIPE, Direction.EAST, empty, BORE);
         world.place(13, 64, 8, Kind.VOID, Direction.EAST, new FluidDeviceSpec(1, 330, 150000, rich), BORE);
         long bottomsValve = world.place(12, 64, 12, Kind.VALVE, Direction.EAST, line, BORE);
         world.place(13, 64, 12, Kind.PIPE, Direction.EAST, line, BORE);
         if (!(exchanger > 0)) for (int x = 14; x < 17; x++) world.place(x, 64, 12, Kind.PIPE, Direction.EAST, line, BORE);
         world.place(17, 64, 12, Kind.PIPE, Direction.EAST, line, BORE);
         world.place(18, 64, 12, Kind.VOID, Direction.EAST, new FluidDeviceSpec(1, 330, 120000, rich), BORE);
+        if (plant.kettle) {
+            double[] steam = new double[m];
+            steam[m - 1] = 1;
+            world.place(0, 64, 20, Kind.GENERATOR, Direction.EAST, new FluidDeviceSpec(1, 470, 1.2e6, steam), BORE);
+            world.place(1, 64, 20, Kind.PIPE, Direction.EAST, line, BORE);
+            world.place(5, 64, 20, Kind.PIPE, Direction.EAST, line, BORE);
+            world.place(6, 64, 20, Kind.VOID, Direction.EAST, new FluidDeviceSpec(1, 330, 1e6, steam), BORE);
+        }
         var ops = new ColumnOperation(world.ledger, world.registry, world.coordinator, model);
         var tally = new ColumnTagsTest.Tally(ops, model.tagModel().tagCount());
         tally.coordinator = world.coordinator;
@@ -146,7 +181,7 @@ class AmineColumnRunTest {
                 new ColumnUnit.Station(Port.BOTTOMS, 0, bottoms, bottomsValve, Account.empty(m)));
         var edits = new ArrayList<>(List.of(
                 new WorldTopologyLedger.Edit(feed, new WorldTopologyLedger.Registration(port(feed, 7, 0, Kind.VOID, Direction.WEST, g), new FluidDeviceSpec(1, 330, 201400, rich), 0)),
-                new WorldTopologyLedger.Edit(gas, new WorldTopologyLedger.Registration(port(gas, 10, 8, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 200000, rich), 0)),
+                new WorldTopologyLedger.Edit(gas, new WorldTopologyLedger.Registration(port(gas, 10, 8, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 200000, empty.composition()), 0)),
                 new WorldTopologyLedger.Edit(bottoms, new WorldTopologyLedger.Registration(port(bottoms, 11, 12, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 211200, rich), 0))));
         long last = bottoms;
         if (exchanger > 0) {
@@ -154,7 +189,14 @@ class AmineColumnRunTest {
             edits.add(new WorldTopologyLedger.Edit(shell, new WorldTopologyLedger.Registration(side(shell, 12, new HeatUnit(HeatSides.Unit.EXCHANGER, HeatSides.Side.SHELL, exchanger, tube)), line, 0)));
             last = shell;
         }
-        world.ledger.column(new ColumnUnit(unit, new PhysicalFluidTopology.Position(EventPathWorld.DIM, 8, 70, 0), true, setpoints, stations, ColumnUnit.Totals.empty(m)));
+        var column = new ColumnUnit(unit, new PhysicalFluidTopology.Position(EventPathWorld.DIM, 8, 70, 0), true, setpoints, stations, ColumnUnit.Totals.empty(m));
+        if (plant.kettle) {
+            long steamTubes = last + 1;
+            edits.addAll(kettle(world, steamTubes, unit));
+            last = steamTubes + 1;
+            column = heatedBy(column, steamTubes);
+        }
+        world.ledger.column(column);
         world.registry.submit(edits, last + 1, null);
         var solves = new Solves(design);
         solves.world = world;
@@ -167,7 +209,48 @@ class AmineColumnRunTest {
             ops.grow(e -> world.registry.submit(e, world.ledger.nextIdentity(), null));
             ops.move(e -> world.registry.submit(e, world.ledger.nextIdentity(), null));
         };
-        return new Rig(world, ops, tally, solves, service, unit, feed, gas, bottoms);
+        return new Rig(world, ops, tally, solves, service, unit, feed, gas, bottoms, amine);
+    }
+
+    /** A kettle's tubes, side {@code tube} on row 20, and its shell, held by {@code holder} (0: by nothing). */
+    private static List<WorldTopologyLedger.Edit> kettle(EventPathWorld world, long tube, long holder) {
+        long shell = tube + 1;
+        var geometry = HeatSides.kettleShell(KETTLE, KETTLE_TUBES);
+        double area = com.wormzjl.icheme.science.equipment.design.UnitRatings.tubeSurface(KETTLE, KETTLE_TUBES);
+        var nitrogen = FluidDeviceSpec.nitrogen(world.catalog);
+        var at = new PhysicalFluidTopology.Position(EventPathWorld.DIM, 40, 64, 40);
+        var pool = PhysicalFluidTopology.Device.builder(shell, at, Kind.RESERVOIR, Direction.NORTH, new PipeResistance.Geometry(1, BORE, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive())
+                .ports(List.of(new PhysicalFluidTopology.Port(at, Direction.WEST, PassiveNetwork.PhasePort.BULK))).heat(new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.SHELL, area, tube)).build();
+        if (holder != 0) pool = pool.withSuspendedBy(holder);
+        return List.of(new WorldTopologyLedger.Edit(tube, new WorldTopologyLedger.Registration(side(tube, 20, HeatSides.tubePassage(KETTLE, KETTLE_TUBES), new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.TUBE, area, shell)), nitrogen, 0)),
+                new WorldTopologyLedger.Edit(shell, new WorldTopologyLedger.Registration(pool, new FluidDeviceSpec(geometry.capacity(), 298.15, 101325, nitrogen.composition(), nitrogen.solids(), geometry.height(), false, geometry, null), 0)));
+    }
+
+    /** {@code u} with the tubes {@code tube} as its reboiler's heating side. */
+    private static ColumnUnit heatedBy(ColumnUnit u, long tube) {
+        return new ColumnUnit(u.id(), u.master(), u.running(), u.setpoints(), u.stations(), u.totals(), u.condensers(), u.state(), u.leaving(),
+                u.airSurface(), new ColumnUnit.Utilities(List.of(tube), List.of()), u.members(), u.trayFouling(), u.wallLoss(), u.material());
+    }
+
+    /** {@code r}'s world as a save holds it, read again, with new solves of its own. */
+    private static Rig reload(Rig r) {
+        var islands = r.world.entries();
+        var saved = FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(r.world.ledger.snapshot()), r.world.ledger.onlineTick(), k -> r.world.model);
+        var again = new EventPathWorld(1, saved, islands);
+        var ops = new ColumnOperation(again.ledger, again.registry, again.coordinator, again.model);
+        r.world.coordinator.transits().forEach(again.coordinator::transit);
+        var solves = new Solves(r.solves.design);
+        solves.world = again;
+        solves.feed = r.feed;
+        ops.solves(solves);
+        again.coordinator.ports(ops);
+        ops.refresh();
+        again.columns = ops;
+        again.beforeSolves = () -> {
+            ops.grow(e -> again.registry.submit(e, again.ledger.nextIdentity(), null));
+            ops.move(e -> again.registry.submit(e, again.ledger.nextIdentity(), null));
+        };
+        return new Rig(again, ops, r.tally, solves, r.service, r.unit, r.feed, r.gas, r.bottoms, r.amine);
     }
 
     /** Runs {@code r} to {@code tick}, a line per {@code every} cycles. */
@@ -233,9 +316,9 @@ class AmineColumnRunTest {
         for (int c = 0; c < out.length; c++) {
             products = Math.max(products, Math.abs(out[c] - made[c]));
             // What heat has taken of the amine stands in its tag, kg for kg (L1).
-            double lost = c == r.axis().indexOf(AMINE) ? degraded(r) / r.world.model.molecularWeight(c) : 0;
+            double lost = c == r.axis().indexOf(r.amine) ? degraded(r) / r.world.model.molecularWeight(c) : 0;
             parts = Math.max(parts, Math.abs(after[c] + lost - before[c]));
-            if (c == r.axis().indexOf(AMINE + "CarbonDioxide")) booked = Math.abs(books.constructed().moles()[c] - books.destroyed().moles()[c] - (made[c] - taken[c]));
+            if (r.axis().get(c).startsWith(r.amine) && c != r.axis().indexOf(r.amine)) booked = Math.max(booked, Math.abs(books.constructed().moles()[c] - books.destroyed().moles()[c] - (made[c] - taken[c])));
         }
         double energy = totals.taken().energy() + totals.reboiler() + totals.condenser() - given + books.constructed().totalEnergy() - books.destroyed().totalEnergy();
         System.out.printf(Locale.ROOT, "AMINE_BOOKS taken %.4e mol; off by: feed %.2e, products %.2e, parts %.2e, ledger %.2e of it; energy %.2e of the reboiler's %.3e J%n",
@@ -292,20 +375,11 @@ class AmineColumnRunTest {
     void aReboilersKettleHoldsHotSolventToo() {
         var r = rig(373.15, 373.15, 7.5e6, 323.15, 0);
         long tube = r.world.ledger.nextIdentity(), shell = tube + 1;
-        var geometry = HeatSides.kettleShell(1, 6);
-        double area = com.wormzjl.icheme.science.equipment.design.UnitRatings.tubeSurface(1, 6);
-        var nitrogen = FluidDeviceSpec.nitrogen(r.world.catalog);
-        var at = new PhysicalFluidTopology.Position(EventPathWorld.DIM, 40, 64, 40);
-        var pool = PhysicalFluidTopology.Device.builder(shell, at, Kind.RESERVOIR, Direction.NORTH, new PipeResistance.Geometry(1, BORE, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive())
-                .ports(List.of(new PhysicalFluidTopology.Port(at, Direction.WEST, PassiveNetwork.PhasePort.BULK))).heat(new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.SHELL, area, tube)).build();
-        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(tube, new WorldTopologyLedger.Registration(side(tube, 30, new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.TUBE, area, shell)), nitrogen, 0)),
-                new WorldTopologyLedger.Edit(shell, new WorldTopologyLedger.Registration(pool, new FluidDeviceSpec(geometry.capacity(), 298.15, 101325, nitrogen.composition(), nitrogen.solids(), geometry.height(), false, geometry, null), 0))),
-                shell + 1, null);
+        r.world.registry.submit(kettle(r.world, tube, 0), shell + 1, null);
         r.world.runTo(r.world.ledger.onlineTick() + 20);
         var u = r.column();
         assertEquals(0, r.ops.kettlePools(u), 0, "a column that states its duty has none");
-        assertEquals(HeatSides.kettlePool(geometry), r.ops.kettlePools(new ColumnUnit(u.id(), u.master(), u.running(), u.setpoints(), u.stations(), u.totals(), u.condensers(), u.state(), u.leaving(),
-                u.airSurface(), new ColumnUnit.Utilities(List.of(tube), List.of()), u.members(), u.trayFouling(), u.wallLoss(), u.material())), 0);
+        assertEquals(HeatSides.kettlePool(HeatSides.kettleShell(KETTLE, KETTLE_TUBES)), r.ops.kettlePools(heatedBy(u, tube)), 0);
     }
 
     /** A feed at its design temperature: up by itself, the test-scope column's lean loading, and at rest. */
@@ -364,6 +438,149 @@ class AmineColumnRunTest {
         assertFalse(r.ops.run(r.unit).last.passing());
         assertEquals(0, r.ops.run(r.unit).last.condenser(), 0);
         assertTrue(r.ops.run(r.unit).lastTable.solvent().idle());
+        assertTrue(r.ops.conditions(r.unit).stream().anyMatch(c -> c.condition() == Condition.ADVISORY && c.text().contains("the condenser takes no duty")), () -> "the player reads it: " + r.ops.conditions(r.unit));
+        closes(r);
+        // A reload solves the column again and it runs as before: its solvent's part of the table is not saved.
+        double lean = r.loading(r.ops.run(r.unit).last.products().get(r.ops.run(r.unit).lastTable.product(Port.BOTTOMS, 0)).moles());
+        var again = reload(r);
+        assertNull(again.ops.run(r.unit).table, "no table of an amine column is saved");
+        run(again, r.world.ledger.onlineTick() + 2_000, 5, "AMINE_IDLE_AGAIN");
+        var after = again.ops.run(r.unit);
+        assertTrue(again.solves.log.getFirst().contains("START"), again.solves.log::getFirst);
+        assertTrue(after.lastTable.solvent().idle() && !after.last.passing(), () -> again.ops.status(r.unit));
+        assertEquals(lean, again.loading(after.last.products().get(after.lastTable.product(Port.BOTTOMS, 0)).moles()), .002);
+        assertTrue(again.world.held.isEmpty(), "no island held: " + again.world.held);
+    }
+
+    /** A cold loop saved before its reboiler boils: the reload heats its solvent on and it boils as one never saved does. */
+    @Test
+    void aColdLoopReloadedUnboiledBoilsByItself() {
+        var r = rig(313.15, 313.15, 6e6, 323.15, 600);
+        run(r, 700, 4, "AMINE_SAVED");
+        assertTrue(r.ops.run(r.unit).lastTable.unboiled(), () -> "still cold: " + r.solves.log);
+        var again = reload(r);
+        assertNull(again.ops.run(r.unit).table);
+        run(again, 6_000, 8, "AMINE_LOADED");
+        var after = again.ops.run(r.unit);
+        assertFalse(after.lastTable.unboiled() || after.last.passing(), () -> "it boils: " + again.solves.log);
+        assertTrue(again.world.held.isEmpty(), "no island held: " + again.world.held);
+    }
+
+    /**
+     * An unboiled column whose solvent has reached its boiling point and whose solve then fails for another reason: asked once,
+     * the reason shown, as any refused state; and so for set points the player asks then.
+     */
+    @Test
+    void aRefusalThatIsNotTheBoilingOneStandsWhileTheColumnIsUnboiled() {
+        var r = rig(313.95, 313.15, 6.3e6, 323.15, 0);
+        r.world.runTo(400);
+        assertTrue(r.ops.run(r.unit).table.unboiled(), () -> "refused at its design's 40 °C: " + r.solves.log);
+        r.solves.fails = "NONCONVERGENCE: the test's own";
+        int before = r.solves.asked;
+        run(r, 1_500, 5, "AMINE_REFUSED");
+        int asked = r.solves.asked;
+        assertTrue(asked > before, "the feed boils, so its state is asked");
+        run(r, 6_000, 10, "AMINE_REFUSED");
+        assertEquals(asked, r.solves.asked, () -> "a refused state is not asked again: " + r.solves.log);
+        assertTrue(Condition.find(r.ops.conditions(r.unit), Condition.SOLVE_REFUSED).text().contains("the test's own"), () -> "with its reason: " + r.ops.conditions(r.unit));
+        var u = r.column();
+        r.world.ledger.column(u.withSetpoints(u.setpoints().withCondenserTemperature(328.15)));
+        run(r, 9_000, 10, "AMINE_EDITED");
+        assertEquals(asked + 1, r.solves.asked, () -> "refused set points are asked once: " + r.solves.log);
+        assertTrue(Condition.find(r.ops.conditions(r.unit), Condition.SETPOINT_REFUSED).text().contains("the test's own"), () -> "with their reason: " + r.ops.conditions(r.unit));
+        assertTrue(r.world.held.isEmpty(), "no island held: " + r.world.held);
+        // Set points the column can run at: asked, and it strips.
+        r.solves.fails = null;
+        r.world.ledger.column(r.column().withSetpoints(r.column().setpoints().withCondenserTemperature(326.15)));
+        run(r, 10_500, 10, "AMINE_EDITED");
+        assertFalse(r.ops.run(r.unit).lastTable.unboiled() || r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
+        closes(r);
+    }
+
+    /** A steady feed next to the least the reboiler boils: the column and its cycles agree, so it asks no solve after it has come up. */
+    @Test
+    void aSteadyFeedAtTheBoilingLimitAsksNoMoreSolves() {
+        double watts = 6.3e6;
+        var probe = rig(313.15, 313.15, 6e6, 323.15, 0);
+        probe.world.runTo(400);
+        var table = probe.ops.run(probe.unit).table;
+        // The temperature at which this reboiler just boils the feed, on the network's own heat.
+        var reference = table.reference();
+        double limit = reference.feedTemperature() + (table.solvent().boiling() - reference.feedEnthalpy() - watts / reference.setpoints().feedRate()) / reference.enthalpySlope();
+        for (double past : new double[] {-.25, .25}) {
+            var r = rig(limit + past, limit + past, watts, 323.15, 0);
+            run(r, 3_000, 10, "AMINE_EDGE " + past);
+            int asked = r.solves.asked;
+            r.world.runTo(9_000);
+            assertEquals(asked, r.solves.asked, () -> past + " K: " + r.solves.log);
+            assertEquals(past < 0, r.ops.run(r.unit).last.passing(), () -> past + " K: " + r.ops.status(r.unit) + r.solves.log);
+            closes(r);
+        }
+    }
+
+    /** The other two amines and hydrogen sulfide in a plant: each gas leaves with the off gas, and both bound compounds are in the books. */
+    @Test
+    void theOtherAminesReleaseBothGases() {
+        for (var plant : List.of(new Plant(V3AmineTestInputs.DEA, .05, .30, 373.15, 373.15, 5e6, 323.15, 0, 0, 0, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, false),
+                new Plant(V3AmineTestInputs.MDEA, .30, .20, 373.15, 373.15, 6e6, 323.15, 0, 0, 0, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, false))) {
+            var r = rig(plant);
+            run(r, 5_000, 10, "AMINE_" + r.amine);
+            var last = r.ops.run(r.unit);
+            assertFalse(last.last.passing(), () -> "it strips: " + r.ops.status(r.unit) + r.solves.log);
+            double[] fed = r.service.apparent(last.last.feed().moles()), gas = last.last.products().get(last.lastTable.product(Port.OFF_GAS, 0)).moles();
+            double[] lean = last.last.products().get(last.lastTable.product(Port.BOTTOMS, 0)).moles();
+            int sulfide = r.axis().indexOf("HydrogenSulfide"), carbon = r.axis().indexOf("CarbonDioxide");
+            System.out.printf(Locale.ROOT, "AMINE_%s: of the feed's hydrogen sulfide %.3f, of its carbon dioxide %.3f leave with the gas; lean loading %.4f, sulfur bound %.4f mol%n", r.amine,
+                    gas[sulfide] / fed[sulfide], gas[carbon] / fed[carbon], r.loading(lean), lean[r.axis().indexOf(r.amine + "HydrogenSulfide")]);
+            assertTrue(gas[sulfide] > .5 * fed[sulfide] && gas[carbon] > .3 * fed[carbon]);
+            assertTrue(lean[r.axis().indexOf(r.amine + "HydrogenSulfide")] > lean[sulfide], "what stays is bound");
+            assertEquals(0, gas[r.axis().indexOf(r.amine + "HydrogenSulfide")], 0);
+            closes(r);
+        }
+    }
+
+    /** Ammonia in an amine's feed is stripped with the acid gas; nothing of it is lost. */
+    @Test
+    void ammoniaLeavesWithTheGas() {
+        var r = rig(new Plant(V3AmineTestInputs.MEA, .45, 0, 373.15, 373.15, 7.5e6, 323.15, 0, 0, .005, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, false));
+        run(r, 5_000, 10, "AMINE_AMMONIA");
+        var tags = r.world.model.tagModel();
+        int ion = java.util.stream.IntStream.range(0, tags.tagCount()).filter(t -> tags.tags().get(t).id().equals("ammonium")).findFirst().orElseThrow(), ammonia = r.axis().indexOf("Ammonia");
+        var last = r.ops.run(r.unit);
+        assertFalse(last.last.passing(), () -> "it strips: " + r.ops.status(r.unit) + r.solves.log);
+        var u = r.column();
+        double[] held = new double[2], none = new double[r.axis().size()];
+        for (int k = 0; k < 2; k++) {
+            var s = u.station(k == 0 ? Port.OFF_GAS : Port.BOTTOMS, 0);
+            held[k] = s.account().moles()[ammonia] + r.tally.movedMoles.getOrDefault(s.device(), none)[ammonia]
+                    + (AccountTags.onAxis(s.tags(), tags).total(ion) + r.tally.at(s.device())[ion]) / .014007;
+        }
+        double fed = -r.tally.movedMoles.getOrDefault(r.feed, none)[ammonia] - u.station(Port.FEED, 0).account().moles()[ammonia]
+                - (r.tally.at(r.feed)[ion] + AccountTags.onAxis(u.station(Port.FEED, 0).tags(), tags).total(ion)) / .014007;
+        System.out.printf(Locale.ROOT, "AMINE_AMMONIA fed %.4f mol, in the gas %.4f, in the lean solvent %.4f%n", fed, held[0], held[1]);
+        assertTrue(fed > 0 && held[0] > .5 * fed, "most of it leaves with the gas");
+        assertEquals(fed, held[0] + held[1], 1e-9 * fed);
+        closes(r);
+    }
+
+    /** L1: a kettle on the reboiler loses amine from its own pool too, at the same rate. */
+    @Test
+    void aKettlesPoolLosesAmineWithTheSump() {
+        var r = rig(new Plant(V3AmineTestInputs.MEA, .45, 0, 373.15, 373.15, 7.5e6, 323.15, 0, 0, 0, 2.4, true));
+        run(r, 6_000, 10, "AMINE_KETTLE");
+        var run = r.ops.run(r.unit);
+        assertFalse(run.last.passing(), () -> r.ops.status(r.unit) + r.solves.log);
+        double[] bottoms = run.last.products().get(run.lastTable.product(Port.BOTTOMS, 0)).moles();
+        var t = run.lastTable;
+        double pool = r.ops.kettlePools(r.column()), before = degraded(r);
+        assertEquals(HeatSides.kettlePool(HeatSides.kettleShell(KETTLE, KETTLE_TUBES)), pool, 0);
+        r.world.runTo(r.world.ledger.onlineTick() + 40 * ColumnOperation.CYCLE_TICKS);
+        int amine = r.axis().indexOf(AMINE);
+        double kelvin = t.products().get(t.product(Port.BOTTOMS, 0)).temperature(), rate = 2 * 1.05e16 * Math.exp(-17312 / kelvin) / 24 * r.loading(bottoms);
+        double molar = r.service.apparent(bottoms)[amine] / Arrays.stream(bottoms).sum() / t.sump().molarVolume() / 1000;
+        double sump = 1000 * molar * r.world.model.molecularWeight(amine) * t.sump().volume() * rate * molar * 40 * seconds(r) / 3600 * 8760 / 500, lost = degraded(r) - before;
+        System.out.printf(Locale.ROOT, "AMINE_KETTLE sump %.2f m3, kettle %.2f m3: %.4f kg lost, the sump's own %.4f%n", t.sump().volume(), pool, lost, sump);
+        assertEquals(sump * (1 + pool / t.sump().volume()), lost, .01 * lost);
         closes(r);
     }
 

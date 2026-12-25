@@ -296,7 +296,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   The share lost per second is `rate_per_second exp(−E (1/T − 1/Tref)) min(a, cap) C^order`, `a` mol of carbon dioxide per mol of amine, `C` mol of amine per
   litre; hydrogen sulfide alone degrades nothing. `BottomSite` runs it on a `Solvent` at the bottoms' temperature. How long a bottom's record acts is its law's answer to `Reaction.Hold`
   (`Law.seconds`): this law's the sump and the reboiler's kettles (`HeatSides.kettlePool`) on the corrosion year's clock, times
-  `8760 / corrosion.yearProcessHours`; every other law's the sump. The free amine becomes the water tag `degraded_amine`,
+  `8760 / corrosion.yearProcessHours`; every other law's the sump. No more goes than the amine that holds no gas; it becomes the water tag `degraded_amine`,
   kg for kg; its moles, its enthalpy and the tag are booked by `WorldTopologyLedger.converted`. A sheet holds it back (reading 0)
   where the bottoms hold that amine.
 - **Thermal cracking** (`Reaction.Cracking`, `{"type":"cracking"}`: `size_rate` {`linear`, `offset`}, `reference_kelvin`,

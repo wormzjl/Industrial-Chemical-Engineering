@@ -51,21 +51,22 @@ final class SolventFeed {
     private final V3ColumnInput design;
 
     /**
+     * @param service the feed's amine on {@code model}'s list
      * @param feed    mol/s on {@code model}'s list, as the network carries it
      * @param anion   mol/s of a strong acid's anion in the feed
      * @param kelvin  the network's temperature of the feed at {@code pressure} Pa, where its oil is read
      */
-    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, String amineId, double[] feed, double anion, double pressure, double kelvin, Runnable checkpoint) {
+    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, SolventService service, double[] feed, double anion, double pressure, double kelvin, Runnable checkpoint) {
         this.model = model;
         this.design = design;
         this.pressure = pressure;
         List<String> axis = model.components();
-        service = new SolventService(amineId, axis);
+        this.service = service;
         rate = Arrays.stream(feed).sum();
         apparent = service.apparent(feed);
         arrived = service.arrived(feed);
         anionPerAmine = anion / apparent[service.amine()];
-        chemistry = new V3Chemistry(amineId, anionPerAmine);
+        chemistry = new V3Chemistry(service.amineId(), anionPerAmine);
         oil = oil(feed, kelvin, checkpoint);
         solvent = new double[feed.length];
         var ids = new ArrayList<String>();
@@ -128,13 +129,13 @@ final class SolventFeed {
     }
 
     /**
-     * The feed's enthalpy as a liquid at its boiling point in the sump, J per mole of feed taken: the most a reboiler gives a
-     * solvent it does not boil. NaN where the properties give none.
+     * The enthalpy, J per mole of feed taken, of a feed that boils in the sump: {@code enthalpy}, the feed's at {@code kelvin}, and
+     * the heat the column's own admission asks of its reboiler. So a cycle on the solved feed and the solve give one answer to
+     * whether a reboiler boils it, whatever the two property packages differ by. NaN where the properties give none.
      */
-    double boiling(String packageId, double kelvin) {
+    double boiling(String packageId, double kelvin, double enthalpy) {
         try {
-            var at = V3SumpBoiling.of(request(packageId, kelvin, 0));
-            return model.state(at.kelvin(), at.pascal(), new double[solvent.length], oil, service.network(solvent, at.kelvin(), anionPerAmine, arrived)).enthalpy() / rate;
+            return enthalpy + V3SumpBoiling.of(request(packageId, kelvin, 0)).watts() / rate;
         } catch (com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException | IllegalArgumentException none) {
             return Double.NaN;
         }
@@ -191,14 +192,14 @@ final class SolventFeed {
                 if (at[i] == s) sulfur[k] = share[1] * liquid[i] / whole;
             }
         }
-        var record = new SplitTable.Solvent(service.amineId(), carbon, sulfur, oilMass / solventMass, anionPerAmine, false, boiling, false);
+        var record = new SplitTable.Solvent(world, carbon, sulfur, oilMass / solventMass, anionPerAmine, false, boiling, false);
         return new SplitTable(solved.axis(), products, solved.reboilerPerFeed() * Arrays.stream(flows).sum() / rate, scaled(solved.pumparoundPerFeed(), Arrays.stream(flows).sum() / rate),
                 solved.condenserPerFeed() * Arrays.stream(flows).sum() / rate, solved.reference(), held).withSolvent(record);
     }
 
     /** What a solve says of the products whose bound gas the law did not settle; null where it settled them all. */
     @Nullable String notice() {
-        return unsettled.isEmpty() ? null : "The bound gas of the " + String.join(", ", unsettled) + " did not settle; it keeps the feed's share";
+        return unsettled.isEmpty() ? null : "Warning: the bound gas of the " + String.join(", ", unsettled) + " did not settle; it keeps the feed's share";
     }
 
     private static double[] scaled(double[] values, double by) {

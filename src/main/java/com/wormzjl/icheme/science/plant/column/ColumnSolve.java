@@ -286,7 +286,7 @@ public final class ColumnSolve {
      */
     public record Solved(SplitTable table, double[][] enthalpy, V3NeuralSeed seed, double solvedCondenser, String route, String note, com.wormzjl.icheme.science.column.v3.V3ColumnInspection inspection,
                          List<String> advisories, List<HeatCurve> drawCurves) implements Outcome {
-        /** The most advisories a solve carries to the column's conditions. */
+        /** The most advisories a solve carries to the column's conditions, its warnings before the rest. */
         public static final int MAX_ADVISORIES = 4;
         public Solved(SplitTable table,double[][] enthalpy,V3NeuralSeed seed,double duty,String route,String note){this(table,enthalpy,seed,duty,route,note,null);}
         public Solved(SplitTable table,double[][] enthalpy,V3NeuralSeed seed,double duty,String route,String note,com.wormzjl.icheme.science.column.v3.V3ColumnInspection inspection){this(table,enthalpy,seed,duty,route,note,inspection,List.of());}
@@ -294,7 +294,7 @@ public final class ColumnSolve {
         public Solved {
             Objects.requireNonNull(table, "table");
             drawCurves = java.util.Collections.unmodifiableList(new ArrayList<>(drawCurves));
-            advisories = List.copyOf(advisories.subList(0, Math.min(MAX_ADVISORIES, advisories.size())));
+            advisories = advisories.stream().sorted(java.util.Comparator.comparing(line -> !line.startsWith("Warning:"))).limit(MAX_ADVISORIES).toList();
             enthalpy = copy(enthalpy);
             if (enthalpy.length != table.products().size()) throw new IllegalArgumentException("One enthalpy row per product");
             for (double[] row : enthalpy) if (row.length != table.axis().size()) throw new IllegalArgumentException("A partial enthalpy per axis component");
@@ -338,6 +338,8 @@ public final class ColumnSolve {
             if (job.design().chemistry() != null) {
                 // Amine service: the list carries the solvent's five compounds whether or not the feed island does.
                 String amine = SolventService.amineOf(world, job.taken().feed());
+                // A draw's rate is per mole of the network's feed, the column's of apparent moles: none until that is stated.
+                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed("A column in amine service takes no side draws yet");
                 var compounds = new java.util.TreeSet<>(model.compounds());
                 compounds.addAll(SolventService.carried(world, job.taken().feed(), amine));
                 var service = model.whole().on(compounds, true);
@@ -347,7 +349,7 @@ public final class ColumnSolve {
             boolean onAxis = ColumnWater.onAxis(model.whole().catalog(), packageId, world, job.taken().feed());
             var catalog = onAxis ? wet.catalog() : model.on(model.compounds(), false).catalog();
             return MaterialRuntime.with(catalog, packageId, () -> solve(job, wet, packageId, screen, checkpoint, onAxis, catalog, null));
-        } catch (IllegalArgumentException refused) {
+        } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
             return new Failed(refused.getMessage());
         }
     }
@@ -581,7 +583,7 @@ public final class ColumnSolve {
         if (amine != null) {
             double network = Double.isNaN(taken.feedEnthalpy()) ? design.feedTemperatureKelvin() : temperature(specific, taken.feedEnthalpy(), design.feedTemperatureKelvin());
             if (Double.isNaN(network)) return new Failed("the feed's enthalpy has no temperature");
-            solvent = new SolventFeed(model, packageId, design, amine, feed, taken.strongAnion(), feedPressure, network, checkpoint);
+            solvent = new SolventFeed(model, packageId, design, new SolventService(amine, axis), feed, taken.strongAnion(), feedPressure, network, checkpoint);
             specific = solvent::specific;
         }
         double h = Double.isNaN(taken.feedEnthalpy()) ? specific.applyAsDouble(design.feedTemperatureKelvin()) : taken.feedEnthalpy();
@@ -670,7 +672,7 @@ public final class ColumnSolve {
         }
         if (answered.draws() < 1) note = with(note, String.format(java.util.Locale.ROOT, "side draws at %.0f %% of their set points: their trays' liquid", 100 * answered.draws()));
         var input = inputAt.apply(paRatios, answered.draws());
-        double boiling = solvent == null ? Double.NaN : solvent.boiling(packageId, t);
+        double boiling = solvent == null ? Double.NaN : solvent.boiling(packageId, t, h);
         // The table on the world list, its reference the state taken.
         int worldWater = world.indexOf(SplitTable.WATER);
         double[] z = new double[world.size()];

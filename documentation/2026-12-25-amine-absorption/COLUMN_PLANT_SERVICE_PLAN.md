@@ -238,10 +238,13 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 
 - `SolventService` (mapping, refusals), `SolventFeed` (the feed's temperature, its oil, the table's bound shares, the
   prices), `SplitTable.Solvent` (the table's chemistry part). `BoundGas` holds the split rule; where it does not settle, a product's gas keeps the share the feed had bound and an advisory names the product.
-- **The boiling enthalpy** is the network's, of the feed as a liquid at the boiling point V3 finds in the sump
-  (`V3SumpBoiling`). A refusal carries it as an *unboiled* table: one product, the bottoms, at rows of 1.
+- **The boiling enthalpy** is the solved feed's own on the network's basis plus the heat V3's admission asks to boil it
+  (`V3SumpBoiling`; review F4), so the solve and the cycle never differ on a feed at rest. A refusal carries it as an *unboiled* table: one product, the bottoms, at rows of 1.
 - **An idle column** has no condenser duty to trip on. It passes where feed and reboiler fall short of the boiling enthalpy.
-- **A refused state is asked again** once a cycle reaches the boiling point, though the feed stands inside the refusal's bands.
+- **A refused state is asked again** once a cycle reaches the boiling point, though the feed stands inside the refusal's bands;
+  only where too little heat was the refusal (review F2).
+- **A save holds no table of this service** until step a4: a reloaded column solves again (review F1).
+- **Side draws are refused** until C6b states their rate per mole of apparent feed (review F10).
 - **The chloride** has a band of its own, 0.005 mol per mol of amine (0.0025 in lean loading).
 - **Set points are per mole of the network's feed**, its gas bound (1,313 mol/s for 1,379 apparent). C6b's Start must
   convert the design's.
@@ -249,7 +252,7 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 
 | Tick | Feed | What happens |
 |---|---|---|
-| 105 | 40.0 °C (design) | Refused: 6.34 MW needed. From tick 340 the solvent passes, heated to 90 °C |
+| 105 | 40.0 °C (design) | Refused: 6.33 MW needed. From tick 340 the solvent passes, heated to 90 °C |
 | 1,368 | 45.0 °C | First accepted solve: bottoms 98.8 °C, no condenser duty |
 | 1,968 on | 58 °C and up | One solve every 600 ticks; no pass |
 | 7,040 on | 109.5 to 110.5 °C | Settled: lean loading 0.207, bottoms 123.6 °C, condenser 1.37 MW, no further solve |
@@ -279,7 +282,11 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 
 - **Loss and corrosion (L1).** Where the source note and D9 differ, the note is built: the salts of carbon dioxide service count as
   `1 + 0.95 S`, those of the sulfide film as `1 + 1.4 (S - 1.4)` above 1.4 wt%. Additions of this package, open to change:
-  - under 1 wt% of amine the water keeps its own mechanisms; above it sour water, wet carbon dioxide and acid chloride give way;
+  - the amine holds acid mole for mole; the amine's law acts by the held share of the acid and the water's own mechanisms (sour
+    water, wet carbon dioxide, acid chloride) by the rest, so nothing steps between water and solvent (review F7; before, a threshold
+    at 1 wt% of amine);
+  - the sulfide film comes on from 2.5 % to 5 % of hydrogen sulfide in the carbon dioxide and goes over 0.05 of loading past its limit
+    (review F8; before, two steps, the larger from 0.04 to 0.69 mm/y at 110 °C);
   - the flat rates (MDEA 0.14, the film 0.04) rise linearly from no gas, to a loading of 0.05 and of 0.01;
   - a kettle's hot hold-up is its pool to the top of the bundle, less the tubes.
   - The bottom's hold-up is the law's choice: an amine's loss acts in the sump and the reboiler's kettles, every other record in

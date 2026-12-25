@@ -251,6 +251,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   calculation; conservation, the law's numbers and the column without a record are sound. F1: a later notice erases the
   foaming notice from the 16 lines; F2: the condensing oil is flashed at the authored pressures, not the marched ones.
   Sent to `column-service-property`.
+- 2026-12-26: the review of C6a and L1 is closed but F6: F1 to F5 and F7 to F14 fixed, F15 closed, the states in its table. An
+  amine column's table is not saved: a reload solves again. The amine holds acid mole for mole (S27) and the sulfide film
+  comes and goes in line (S28), both open to the owner's veto. Moved values: carbon steel in water at 60 °C under 1 bar of carbon dioxide with
+  1 wt% of MEA 2e-4 to 0.035 mm/y, with 0.5 wt% 1.39 to 0.20; MDEA with hydrogen sulfide alone at a loading of 0.51 0.14 to
+  0.06; the heat a 40 °C feed takes to boil on the network's basis 6.344 to 6.329 MW (with the merged sump pressure). The picks since
+  `7def93c46`, the merged branches' with them, pass: 6,336 tests (`test` 5,467, `holdGates` 148, `columnGates` 561, `equipmentGates` 160), without the two language tests.
 
 ## Open items
 

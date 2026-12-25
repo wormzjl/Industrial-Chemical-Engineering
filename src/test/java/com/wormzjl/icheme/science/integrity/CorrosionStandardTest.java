@@ -243,7 +243,7 @@ class CorrosionStandardTest {
         }
     }
 
-    /** Batch 2026-12-25-amine-absorption, L1: the three amines of the bundled catalog, by their formulas, free and bound; a trace of one is no solvent. */
+    /** Batch 2026-12-25-amine-absorption, L1: the three amines of the bundled catalog, by their formulas, free and bound; a trace of one holds what acid it can. */
     @Test
     void theAmineSolventOfAWater() {
         var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
@@ -276,8 +276,63 @@ class CorrosionStandardTest {
             assertEquals(5, part[amine], 0);
             var trace = new double[axis.size()];
             trace[water] = 80; trace[amine] = .1; trace[co2] = .1;
-            assertNull(s.digest(trace, 380, 2e5, null, trace).solvent(), "under 1 wt%: the water's own mechanisms");
-            assertNull(s.solventPart(trace));
+            assertEquals(0, s.digest(trace, 380, 2e5, null, trace).solvent().unheld(), 0, "as much amine as gas holds it");
+            trace[co2] = .4;
+            assertEquals(.75, s.digest(trace, 380, 2e5, null, trace).solvent().unheld(), 1e-12, "a quarter of the gas has its amine");
+            assertEquals(.1, s.solventPart(trace)[amine], 0);
+            var oil = new double[axis.size()];
+            oil[axis.indexOf("N-hexane")] = 100; oil[h2s] = 1; oil[amine] = 1e-9; oil[water] = 1e-9;
+            assertNull(s.solventPart(oil), "a trace of water and amine is no liquid of its own");
         }
+    }
+
+    /**
+     * From water to a dilute amine the wall's rate has no step (batch 2026-12-25-amine-absorption, the review's F7): water at 60 °C
+     * under 1 bar of carbon dioxide falls from its own 1.39 mm/y as the amine takes up the gas; and an amine with twice its
+     * moles of a strong acid leaves half the acid's attack.
+     */
+    @Test
+    void aDiluteAmineTakesOverTheWatersAttackWithoutAStep() {
+        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
+        var model = com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, catalog.presets().network().packageId());
+        var axis = model.components();
+        var s = CorrosionStandards.of(catalog, catalog.presets().network().packageId(), axis, model.molecularWeights()).apply(axis);
+        var law = com.wormzjl.icheme.science.solute.BoundGas.amine("Monoethanolamine");
+        int water = axis.indexOf("Water"), co2 = axis.indexOf("CarbonDioxide"), mea = axis.indexOf("Monoethanolamine"), bound = axis.indexOf("MonoethanolamineCarbonDioxide");
+        double kelvin = 333.15, moles = 1 / model.molecularWeight(water), last = Double.NaN, first = 0;
+        for (int k = 0; k <= 400; k++) {
+            double strength = 2. * k / 400, amine = Math.max(1e-7, strength / (100 - strength) / model.molecularWeight(mea)), low = 0, high = 2 * amine + .1;
+            for (int i = 0; i < 60; i++) {
+                double mid = (low + high) / 2;
+                if (com.wormzjl.icheme.science.solute.BoundGas.split(law, kelvin, moles, amine, mid, 0, 0).carbonDioxidePascal() < 1e5) low = mid;
+                else high = mid;
+            }
+            var at = com.wormzjl.icheme.science.solute.BoundGas.split(law, kelvin, moles, amine, low, 0, 0);
+            var n = new double[axis.size()];
+            n[water] = moles; n[mea] = amine - at.boundCarbonDioxide(); n[bound] = at.boundCarbonDioxide(); n[co2] = at.molecularCarbonDioxide();
+            double total = 0;
+            for (double x : n) total += x;
+            // One bar of the gas on the digest's partial pressure.
+            var in = CorrosionLaw.inside(Metallurgy.CARBON_STEEL, s.digest(n, kelvin, 1e5 * total / n[co2], null, n, null, null, 1e-13, 0, 0, 0));
+            if (k == 0) {
+                n[mea] = 0; n[co2] += n[bound]; n[bound] = 0;
+                first = CorrosionLaw.inside(Metallurgy.CARBON_STEEL, s.digest(n, kelvin, 1e5 * total / n[co2], null, n, null, null, 1e-13, 0, 0, 0)).rate();
+                assertEquals(first, in.rate(), 1e-3 * first, "a trace of amine is water");
+            } else {
+                assertTrue(in.rate() < last + 1e-4, strength + " wt%: " + in + " after " + last);
+                assertTrue(last - in.rate() < .1 * first, strength + " wt%: " + in + " after " + last);
+            }
+            if (k % 20 == 0) System.out.printf(java.util.Locale.ROOT, "F7 %.1f wt%%: loading %.3f, %.5f mm/y, %s%n", strength, low / amine, in.rate(), in.mechanism());
+            last = in.rate();
+        }
+        assertEquals(1.39, first, .01);
+        assertTrue(last < 1e-3 * first);
+        var acid = new double[axis.size()];
+        acid[water] = 50;
+        double alone = CorrosionLaw.inside(Metallurgy.CARBON_STEEL, s.digest(acid, kelvin, 2e5, null, acid, null, null, 1e-13, 2, 0, 0)).rate();
+        acid[mea] = 1;
+        var in = CorrosionLaw.inside(Metallurgy.CARBON_STEEL, s.digest(acid, kelvin, 2e5, null, acid, null, null, 1e-13, 2, 0, 0));
+        assertEquals(Mechanism.ACID_CHLORIDE, in.mechanism());
+        assertTrue(alone > 0 && in.rate() >= .5 * alone, in + " beside " + alone);
     }
 }

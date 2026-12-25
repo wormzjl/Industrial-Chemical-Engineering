@@ -31,8 +31,6 @@ public final class CorrosionStandard {
             {{5, 13, 1, 2, 0}, {6, 13, 1, 4, 0}, {5, 15, 1, 2, 1}}};
     /** Per amine the places of its three compounds, -1 for none on the list; null where the list holds no amine. */
     private final int[][] amines;
-    /** The least amine that makes an aqueous liquid a solvent, wt% of the amine and water: under it the water's own mechanisms act. */
-    public static final double LEAST_AMINE = 1;
     /** The molar mass of a strong acid's anion, chloride, kg/mol. */
     private static final double ANION_MOLAR_MASS = 35.453e-3;
 
@@ -112,18 +110,30 @@ public final class CorrosionStandard {
 
     /**
      * The part of a liquid of {@code moles} that is its amine solvent: the water, the amine with its bound compounds and the two
-     * molecular gases; null where it holds no solvent ({@link #LEAST_AMINE}).
+     * molecular gases; null where it holds no amine, or of water and amine no more than a trace ({@link #TRACE}).
      */
     public double[] solventPart(double[] moles) {
         if (solvent(moles, 0) == null) return null;
         var out = new double[size()];
-        for (int i : new int[] {water, co2, h2s}) if (i >= 0) out[i] = moles[i];
-        for (var a : amines) for (int i : a) if (i >= 0) out[i] = moles[i];
+        double total = 0, solvent = held(moles, water);
+        out[water] = moles[water];
+        for (double n : moles) total += amount(n);
+        for (var a : amines) for (int i : a) if (i >= 0) { out[i] = moles[i]; solvent += held(moles, i); }
+        if (!(solvent > TRACE * total)) return null;
+        for (int i : new int[] {co2, h2s}) if (i >= 0) out[i] = moles[i];
         return out;
     }
 
-    /** The amine solvent of an aqueous liquid of {@code moles} with {@code anion} mol of a strong acid's anion: its largest amine; null under {@link #LEAST_AMINE}. */
+    /** {@link #solvent(double[], double, double)} of an acid no base takes. */
     private CorrosionDigest.Solvent solvent(double[] moles, double anion) {
+        return solvent(moles, anion, anion);
+    }
+
+    /**
+     * The amine solvent of an aqueous liquid of {@code moles} with {@code anion} mol of a strong acid's anion, of which
+     * {@code acid} mol is left to the amine after the liquid's other bases: its largest amine; null without amine.
+     */
+    private CorrosionDigest.Solvent solvent(double[] moles, double anion, double acid) {
         if (amines == null || water < 0 || moles == null) return null;
         int best = -1;
         double most = 0;
@@ -134,12 +144,12 @@ public final class CorrosionStandard {
         }
         if (best < 0) return null;
         double amine = most * molarMass[amines[best][0]], strength = 100 * amine / (amine + held(moles, water) * molarMass[water]);
-        if (!(strength >= LEAST_AMINE)) return null;
         double mass = 0;
         for (int i = 0; i < moles.length; i++) mass += amount(moles[i]) * molarMass[i];
         double salts = amount(anion) * ANION_MOLAR_MASS;
-        return new CorrosionDigest.Solvent(CorrosionDigest.Amine.values()[best], strength, (held(moles, amines[best][1]) + held(moles, co2)) / most,
-                (held(moles, amines[best][2]) + held(moles, h2s)) / most, 100 * salts / (mass + salts));
+        double carbon = held(moles, amines[best][1]) + held(moles, co2), sulfur = held(moles, amines[best][2]) + held(moles, h2s), acids = amount(acid) + carbon + sulfur;
+        return new CorrosionDigest.Solvent(CorrosionDigest.Amine.values()[best], strength, carbon / most, sulfur / most, 100 * salts / (mass + salts),
+                acids > most ? 1 - most / acids : 0);
     }
 
     private static double held(double[] moles, int i) {
@@ -225,10 +235,10 @@ public final class CorrosionStandard {
         boolean isWet = wet > TRACE * total;
         double ph = Double.NaN;
         boolean strongAcid = false;
-        // In an amine solvent a strong acid is the amine's salt: no pH of a water without the amine.
-        var solvent = isWet ? solvent(aqueousMoles, (hcl < 0 ? 0 : amount(moles[hcl])) + finite(acidAccountMol)) : null;
-        if (solvent == null && isWet && water >= 0 && aqueousMoles != null && kw > 0) {
-            double a = (hcl < 0 ? 0 : amount(moles[hcl])) + finite(acidAccountMol), b = (nh3 < 0 ? 0 : amount(moles[nh3])) + finite(baseAccountMol);
+        double a = (hcl < 0 ? 0 : amount(moles[hcl])) + finite(acidAccountMol), b = (nh3 < 0 ? 0 : amount(moles[nh3])) + finite(baseAccountMol);
+        // In an amine that holds all the acid, a strong one is the amine's salt: no pH of a water without the amine.
+        var solvent = isWet ? solvent(aqueousMoles, a, Speciation.netStrongAcid(a, b, finite(causticMol))) : null;
+        if ((solvent == null || solvent.unheld() > 0) && isWet && water >= 0 && aqueousMoles != null && kw > 0) {
             ph = Speciation.acidSidePh(a, b, finite(causticMol), Speciation.ALKALINITY_PER_HARDNESS * amount(hardnessMol),
                     amount(aqueousMoles[water]) * molarMass[water], kw, t);
             // Q7 B: the same netting (the caustic, then the base up to the acid); hot neutral water reads under the onset.

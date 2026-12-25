@@ -242,7 +242,7 @@ class CorrosionLawTest {
     // ---------------- M14, the loaded amine (batch 2026-12-25-amine-absorption, L1) ----------------
 
     private static CorrosionDigest amine(CorrosionDigest.Amine amine, double celsius, double strength, double carbon, double sulfur, double salts) {
-        return new CorrosionDigest(celsius + K, true, false, 0, 0, .1, .1, 0, 0, 0, 0, Double.NaN, false, true, new CorrosionDigest.Solvent(amine, strength, carbon, sulfur, salts));
+        return new CorrosionDigest(celsius + K, true, false, 0, 0, .1, .1, 0, 0, 0, 0, Double.NaN, false, true, new CorrosionDigest.Solvent(amine, strength, carbon, sulfur, salts, 0));
     }
 
     /** The plan's numbers (D9) and the source note's rows (law 4). */
@@ -268,15 +268,35 @@ class CorrosionLawTest {
         var mea = CorrosionDigest.Amine.MONOETHANOLAMINE;
         var mdea = CorrosionDigest.Amine.METHYLDIETHANOLAMINE;
         assertEquals(.04, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, .1, 0)), 1e-12);
-        assertEquals(CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, 0, 0)), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, .01, 0)), 1e-12,
-                "a twentieth of the carbon dioxide makes no film");
+        assertEquals(CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, 0, 0)), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, .005, 0)), 1e-12,
+                "a fortieth of the carbon dioxide makes no film");
+        assertEquals(.04, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, .01, 0)), 1e-12, "a twentieth makes it whole");
         assertEquals(CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .4, 0, 0)), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .1, .3, 0)), 1e-12,
-                "past the limit the bare rate at the whole loading");
+                "0.05 past the limit the bare rate at the whole loading");
         assertEquals(.04, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 110, 50, 0, .5, 0)), 1e-12);
-        assertEquals(.14, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 110, 50, 0, .51, 0)), 1e-12);
+        assertEquals(.06, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 110, 50, 0, .51, 0)), 1e-12, "a fifth of the way");
+        assertEquals(.14, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 110, 50, 0, .56, 0)), 1e-12);
         assertEquals(.04, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 121, 45, 0, .01, 1.4)), 1e-12, "the film bears 1.4 wt% of salts");
         assertEquals(.04 * (1 + 1.4 * 3.6), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 121, 45, 0, .01, 5)), 1e-12);
         assertEquals(.14 * (1 + .95 * 1.58), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 120, 50, .3, 0, 1.58)), 1e-12, "measured 0.32");
+    }
+
+    /** The film comes on over the sulfide's share and goes over the loading without a step. */
+    @Test
+    void theSulfideFilmHasNoStep() {
+        double step = 1e-4;
+        for (var a : CorrosionDigest.Amine.values()) for (double salts : new double[] {0, 3}) {
+            double limit = a == CorrosionDigest.Amine.METHYLDIETHANOLAMINE ? .5 : .35, last = Double.NaN;
+            for (double s = 0; s < .1; s += step) last = near(last, amine(a, 110, 30, .3, .3 * s, salts), .02);
+            last = Double.NaN;
+            for (double l = limit - .05; l < limit + .15; l += step) last = near(last, amine(a, 110, 30, .5 * l, .5 * l, salts), .02);
+        }
+    }
+
+    private static double near(double last, CorrosionDigest d, double most) {
+        double r = CorrosionLaw.rate(Mechanism.LOADED_AMINE, d);
+        if (!Double.isNaN(last)) assertEquals(last, r, most, d.toString());
+        return r;
     }
 
     /** The hotter end, the alloys, and the water's own mechanisms that a solvent's amine puts out. */
