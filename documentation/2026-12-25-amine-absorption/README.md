@@ -32,6 +32,7 @@ and corrosion, the units in the reaction test world.
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
+| [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -122,6 +123,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the review's fixes of C2 and C4 and the idle condenser merged (`0b879e4ba`). W1 built and parked on its
   branch (plan section 7). Threads now: C5 and A1 (`column-service-property`), J3's tests (`amine-law`), the plant
   side's survey and plan for C6 (`amine-kernel`).
+- 2026-12-25: C6 surveyed and planned (`COLUMN_PLANT_SERVICE_PLAN.md`, no code). A passing column gives its feed no reboiler
+  heat today, so a cold amine loop could stay cold; the plan's Q2 answers it.
 
 ## Open items
 
