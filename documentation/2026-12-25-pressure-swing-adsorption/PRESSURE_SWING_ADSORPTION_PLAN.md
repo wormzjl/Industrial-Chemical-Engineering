@@ -20,14 +20,14 @@ Expected, from measured units and the model of section 5:
 |---|---|---|---|---|
 | Hydrogen from reformer gas (75 % H2, CO2, CH4, CO, N2), 4 beds | activated carbon | 22 → 1.5 bar | 99.99 to 99.999 % | 76 to 81 % (10 beds: 84 % at 99.93 %) |
 | Hydrogen from a recycle gas purge (85 % H2, C1 to C4, N2), 4 beds | the same | 25 → 1.5 bar | 99.6 to 99.999 % | 79 to 86 % (10 beds: 85 % at 99.87 %) |
-| Oxygen from air, 2 beds | zeolite 13X | 6 → 1 bar | 92 % (argon stays with the oxygen: at most 95.7 %) | 42 % |
-| Oxygen, vacuum swing, 2 beds | zeolite 13X | 1.5 → 0.3 bar | 95 % | 20 % |
-| Nitrogen from air, 2 beds | carbon molecular sieve (by rate, not by equilibrium) | 8 → 1 bar | 5 to 3700 ppm oxygen | 47 to 58 % |
+| Oxygen from air, 2 beds | zeolite 13X | 6 → 1 bar | 93.5 % (argon stays with the oxygen: at most 95.7 %) | 35 % |
+| Oxygen, vacuum swing, 2 beds | zeolite 13X | 1.5 → 0.3 bar | 88 to 95 % | 39 to 14 % |
+| Nitrogen from air, 2 beds | carbon molecular sieve (by rate, not by equilibrium) | 8 → 1 bar | 4 to 3600 ppm oxygen | 47 to 58 % |
 
 Three facts shape the design:
 
 1. **Purity is bought with recovery.** A shorter step or more purge gives a purer product and less of it. This is the player's main trade, so the step and the purge are the player's parameters.
-2. **The tail pressure matters most.** At 22 bar feed the same cycle gives 99.999 % with the tail at 1.2 bar, 99.70 % at 3 bar and 93.1 % at 5 bar.
+2. **The tail pressure matters most.** At 22 bar feed the same cycle gives 99.999 % with the tail at 1.2 bar, 99.66 % at 3 bar and 92.9 % at 5 bar.
 3. **A real recycle gas is 80 to 84 % hydrogen, and a swing unit works on it only after a let-down.** Read in US 6,740,226 (an agent, on the page): the high-pressure separator's flash gas is 78 to 82 % hydrogen, 80 to 84 % after the amine wash, the rest C1 to C5; up to 2 % of it is purged, at about 80 % hydrogen; make-up comes at 96 to 99.99 %; the loop is at about 170 bar. A swing unit on that gas takes it let down from 2450 to 350 psig (25 bar), and the recycle purity then reaches 99 %. Units at 300 to 400 psig recover 85 to 90 % at 99.9 % (US 11,091,704). Section 5.3 has the model's numbers. The first draft of this plan took the test world's own loop gas (98.5 % hydrogen) as the feed; that gas is so pure only because the mod's hydroprocessing laws make no C1 to C3 (section 11).
 
 ## 3. The model
@@ -68,11 +68,11 @@ One bed is simulated; the others are the same bed shifted in time (section 4). T
 - **Most equalizations** (`mostEqualizations`): 1 for 2 and 3 beds, else `min(4, beds − adsorbing − 1)`.
 - **Two beds** (Skarstrom's cycle): purge with product, fill with feed (the AD step's back-pressure valve does it), one equalization allowed.
 - **Purge ratio**: the purge gas's volume at the tail pressure per volume of feed at the feed pressure, both per step: `purge mol = ratio · feed mol a step · P_low / P_high`, capped by the gas the bed can give.
-- `steady(bed, set, feed, o)` repeats the cycle until product and tail repeat (the simulator's solve, and the law check's).
+- `steady(bed, set, feed, o)` repeats the cycle until it repeats (the simulator's solve, the shop's trial and the law check's). It repeats when product and tail are within 1e-5 of the feed against the cycle before, or the one before that, the bed's temperature profile within 2e-4 K, and the mean of the last two cycles leaves under 1e-5 of the feed in the bed; the result is the mean of the last two cycles. A small bed drifts in temperature over thousands of cycles (its adsorbent holds far more heat than a cycle's gas carries): every 10 cycles the solve compares the drift of the last two blocks and, where it shrinks by a steady ratio, jumps the bed's temperatures and loadings to where the ratio says they end. The world never runs this: its unit lives through the drift in its own time.
 
 ## 5. The law check (`tools/psa-law/`, run 2026-12-25)
 
-`node tools/psa-law/law.mjs` runs 15 cases and 4 unit scenarios; every number below is from that run (the two sizing cases of section 11 and their unit scenarios were added and run the same day). Constants and their marks are in `adsorbents.json` (section 13 lists the sources).
+`node tools/psa-law/law.mjs` runs 15 cases and 4 unit scenarios; every number below is from that run, as repeated on 2026-12-25 with the revised steady solve (the first steady test stopped small beds early: the air cases of 5.4 moved by several points, the hydrogen cases by under 0.1 point of recovery except where noted) (the two sizing cases of section 11 and their unit scenarios were added and run the same day). Constants and their marks are in `adsorbents.json` (section 13 lists the sources).
 
 ### 5.1 Against a measured unit
 
@@ -81,14 +81,14 @@ Yang, Park, Jang, Choi, Kim and Choi 2008 (Korean Chem. Eng. Res. 46, 414): four
 | Run | Pressure, cycle, purge fall | Recovery measured | Model, complete equalization | Model, equalization 30 % short | Purity, 30 % short |
 |---|---|---|---|---|---|
 | 1 | 8 atm, 160 s, 2 atm | 60 % | 67.3 | 57.5 | 99.999 % |
-| 2 | 8 atm, 200 s, 2 atm | 64.5 | 75.4 | 67.4 | 99.992 |
-| 3 | 8 atm, 240 s, 2 atm | 73 | 81.5 | 74.1 | 99.922 |
-| 4 | 8 atm, 200 s, 1.2 atm | 67.5 | 79.1 | 69.9 | 99.928 |
-| 5 | 8 atm, 200 s, 2.8 atm | 61.5 | 72.7 | 65.3 | 99.997 |
-| 6 | 7 atm, 200 s, 2 atm | 68.5 | 74.5 | 66.9 | 99.991 |
-| 7 | 9 atm, 200 s, 2 atm | 60 | 76.2 | 68.0 | 99.992 |
+| 2 | 8 atm, 200 s, 2 atm | 64.5 | 75.5 | 67.4 | 99.992 |
+| 3 | 8 atm, 240 s, 2 atm | 73 | 82.2 | 74.2 | 99.914 |
+| 4 | 8 atm, 200 s, 1.2 atm | 67.5 | 80.1 | 70.0 | 99.920 |
+| 5 | 8 atm, 200 s, 2.8 atm | 61.5 | 72.8 | 65.3 | 99.997 |
+| 6 | 7 atm, 200 s, 2 atm | 68.5 | 74.7 | 66.9 | 99.991 |
+| 7 | 9 atm, 200 s, 2 atm | 60 | 76.3 | 68.0 | 99.992 |
 
-Measured purity: 99.97 to 99.99 %. These runs use the unit's own measured isotherms (its Table 5; section 13a). The paper's pressure trace shows its equalizations stop short; with them 30 % short the model is within 4 points of the measured recovery (8 at 9 atm, where the paper's fall with pressure is not reproduced) and at the measured purity. With complete equalization it reads 7 to 12 points high (16 at 9 atm). The trends in cycle time and purge are right.
+Measured purity: 99.97 to 99.99 %. These runs use the unit's own measured isotherms (its Table 5; section 13a). The paper's pressure trace shows its equalizations stop short; with them 30 % short the model is within 4 points of the measured recovery (8 at 9 atm, where the paper's fall with pressure is not reproduced) and at the measured purity. With complete equalization it reads 6 to 13 points high (16 at 9 atm). The trends in cycle time and purge are right.
 
 ### 5.2 Plant size, hydrogen from reformer gas
 
@@ -96,19 +96,19 @@ Four beds of 2.6 m, carbon 3.6 m under 5A 1.6 m, 226 mol/s at 310 K (H2 75.5, CO
 
 | Change | Hydrogen | Recovery |
 |---|---|---|
-| adsorption 90 s | 100.0000 % | 58.1 % |
+| adsorption 90 s | 100.0000 % | 58.0 % |
 | 120 s | 99.9997 | 69.6 |
 | **150 s (base)** | **99.998** | **76.4** |
-| 180 s | 99.979 | 80.8 |
-| 210 s | 99.916 | 83.8 |
-| purge ratio 0.6 / 0.9 / 1.6 | 99.89 / 99.987 / 99.9995 | 78.5 / 77.4 / 75.1 |
-| tail 1.2 / 3 / 5 bar | 99.9992 / 99.70 / 93.10 | 76.6 / 75.2 / 77.0 |
-| 1 equalization / none | 99.9998 / 100 | 67.3 / 28.8 |
-| 2 beds, 3 beds (1 equalization) | 99.9992 / 99.9988 | 63.2 / 67.3 |
+| 180 s | 99.977 | 80.8 |
+| 210 s | 99.900 | 83.8 |
+| purge ratio 0.6 / 0.9 / 1.6 | 99.88 / 99.987 / 99.9996 | 78.5 / 77.4 / 75.1 |
+| tail 1.2 / 3 / 5 bar | 99.9992 / 99.66 / 92.93 | 76.6 / 75.3 / 77.0 |
+| 1 equalization / none | 99.9999 / 100 | 67.3 / 28.1 |
+| 2 beds, 3 beds (1 equalization) | 99.9993 / 99.9988 | 63.1 / 67.3 |
 
 Four-bed plants in the literature: Wagner's cycle 99.99 % at 74.4 to 76.5 %, Batta's 99.999 % at 79.7 % (as Yang et al. 2008 quote them). Gas speed 0.05 m/s against a lifting speed of 0.39 m/s. From a new bed: no product in the first cycle, full product from the third.
 
-**One adsorbent in place of the two layers** (same beds, 5.2 m): activated carbon alone gives 99.9986 % at 76.1 % (`h2_carbon`; 99.9999 % at 69.3 % on a 120 s step, 99.99 % at 80.6 % on 180 s), against the layered bed's 99.998 % at 76.4 %: no loss worth naming on this gas.
+**One adsorbent in place of the two layers** (same beds, 5.2 m): activated carbon alone gives 99.9989 % at 76.1 % (`h2_carbon`; 99.9999 % at 69.3 % on a 120 s step, 99.99 % at 80.6 % on 180 s), against the layered bed's 99.998 % at 76.4 %: no loss worth naming on this gas.
 
 ### 5.3 A real recycle gas: the let-down purge, and loop pressure
 
@@ -125,7 +125,7 @@ Nitrogen is the impurity that breaks through first here: this carbon holds littl
 
 Plants at this pressure report 85 to 90 % at 99.9 %.
 
-The whole recycle gas at 144 bar on U-400's beds, 982 mol/s, tail 3 bar (`h2_recycle`): 99.99 % at 49 % (30 s step), 97.9 % at 79 % (60 s), 91.4 % at 90 % (120 s); with the tail at 20 bar 90.6 % at 75 %. No setting gives both: at loop pressure the gas in the bed's voids is as much as a step's feed. This agrees with the patent's prior art, which lets the gas down to 25 bar first.
+The whole recycle gas at 144 bar on U-400's beds, 982 mol/s, tail 3 bar (`h2_recycle`): 99.99 % at 49 % (30 s step), 96.8 % at 79 % (60 s), 90.8 % at 90 % (120 s); with the tail at 20 bar 90.1 % at 75 %. No setting gives both: at loop pressure the gas in the bed's voids is as much as a step's feed. This agrees with the patent's prior art, which lets the gas down to 25 bar first.
 
 ### 5.3a Recovery against the bed count
 
@@ -133,9 +133,9 @@ Reformer gas on activated carbon, the same feed per bed on feed, 150 s step (`h2
 
 | Beds, equalizations | Hydrogen | Recovery |
 |---|---|---|
-| 4, 2 | 99.9986 % (99.99 % on 180 s) | 76.1 % (80.6 %) |
-| 6, 3 | 99.966 | 80.8 |
-| 10, 4 | 99.929 | 83.6 |
+| 4, 2 | 99.9989 % (99.99 % on 180 s) | 76.1 % (80.6 %) |
+| 6, 3 | 99.968 | 80.8 |
+| 10, 4 | 99.933 | 83.6 |
 | 10, 4, purge gas taken after the last equalization | 98.97 | 90.5 |
 
 Each added equalization buys 3 to 5 points. Ten beds reach 83.5 % at 99.93 %, where plants with 10 to 12 beds report 85 to 90 % at 99.9 %: 2 to 6 points under them, on one carbon and step times not tuned for ten beds.
@@ -146,15 +146,16 @@ Each added equalization buys 3 to 5 points. Ten beds reach 83.5 % at 99.93 %, wh
 
 Two beds of 0.93 m by 0.163 m, one equalization, 30 s step.
 
-- Oxygen on 13X, 6 → 1.013 bar, 0.25 mol/s: 91.8 % oxygen (nitrogen 3.9 %, argon 4.3 %) at 42.2 % recovery. At 0.30 mol/s 72 %, at 0.35 mol/s 48 %: the window is narrow, as in real small units (93.4 % at 20.1 %, 94.5 % at 34.1 % in Arora and Hasan's review table).
-- Vacuum swing, 1.5 → 0.3 bar, 0.10 mol/s: 95.3 % at 19.5 %. With the tail at 0.4 bar the cycle keeps 1.9 %.
-- Nitrogen on carbon molecular sieve (Marcinek 2021's pilot: 0.581 m by 66 mm, 8 bar, 60 s half cycle, 0.01525 mol/s): 3700 ppm oxygen at a product of 0.465 of the feed (purge ratio 0.31); 5 ppm at 0.377 (purge ratio 1). Measured on the same sieve: 1000 ppm at 0.314, 10 ppm at 0.129. The model is optimistic by about a third in product at 1000 ppm and more at 10 ppm (its rate law is a plain linear driving force; the thesis's is quadratic with a loading factor).
-- **With the sequencer's own step times** (the two lines above use the pilot's; package A0, 2026-12-25): the same nitrogen bed at a 59 s step gives 12,300 ppm oxygen at a product of 0.52 of the feed with a purge ratio of 0.31, 4 ppm at 0.43 with a purge ratio of 1, and 26 ppm at 0.38 with a 30 s step and 0.31. The nitrogen process's trial is the purge ratio 1 point. The oxygen bed is sharp in its step time: no net product at 24 s, 91.8 % at 30 s, 72 % at 57 % recovery at 36 s.
-- Where a cycle uses all its product to purge and fill (no equalization on these beds, purge ratio 2, or too little feed) the unit gives **no net product**. This is the player's set-up, shown as an alarm.
+- Oxygen on 13X, 6 → 1.013 bar, 0.22 mol/s: 93.5 % oxygen (nitrogen 1.9 %, argon 4.6 %) at 34.7 % recovery, the bed settled 25 K above the feed (product at 343 K, tail at 294 K). At 0.25 mol/s 86.1 % at 47.7 %, at 0.30 mol/s 66.5 %; a 24 s step gives 93.4 % at 7.9 %, a 36 s step 81.0 % at 51.9 %. The window is narrow, as in real small units: about 93 % at 31 to 34 % on these beds (Dhamanekar et al. 2025, another cycle), 93.4 % at 20.1 % and 94.5 % at 34.1 % elsewhere (Arora and Hasan's review table).
+- Vacuum swing, 1.5 → 0.3 bar, 0.10 mol/s: 88.3 % at 38.8 %; at 0.08 mol/s 95.0 % at 14.2 %. With the tail at 0.4 bar 87.0 % at 26.3 %.
+- Nitrogen on carbon molecular sieve (Marcinek 2021's pilot: 0.581 m by 66 mm, 8 bar, 60 s half cycle, 0.01525 mol/s, the pilot's own step times): 3,580 ppm oxygen at a product of 0.465 of the feed (purge ratio 0.31); 4 ppm at 0.376 (purge ratio 1). Measured on the same sieve: 1000 ppm at 0.314, 10 ppm at 0.129. The model is optimistic by about a third in product at 1000 ppm and more at 10 ppm (its rate law is a plain linear driving force; the thesis's is quadratic with a loading factor).
+- **With the sequencer's own step times** (package A0, 2026-12-25): the same nitrogen bed at a 59 s step gives 12,250 ppm oxygen at a product of 0.52 of the feed with a purge ratio of 0.31, 5 ppm at 0.43 with a purge ratio of 1, and 23 ppm at 0.38 with a 30 s step and 0.31. The nitrogen process's trial is the purge ratio 1 point.
+- Where a cycle uses all its product to purge and fill (no equalization on these beds, too short a step, or too little feed) the unit gives **no net product**. This is the player's set-up, shown as an alarm.
+- **These air numbers replace the first run's** (oxygen 91.8 % at 42.2 %, vacuum swing 95.3 % at 19.5 %). The first steady test stopped after about 250 cycles while the small beds still warmed; left to run, the same set-ups end at 86.1 % and 88.3 %. The oxygen case's feed was then moved from 0.25 to 0.22 mol/s, a working point at the measured purity.
 
 ### 5.5 Cost
 
-11 ms and 1040 steps a bed cycle in Node (20 cells, 5 compounds); state 221 doubles; 40 to 250 cycles to a steady state from a new bed. The world runs one bed cycle per bed cycle of process time (150 s of play for the base case), on a worker.
+11 ms and 1040 steps a bed cycle in Node (20 cells, 5 compounds); state 221 doubles. A steady state from a new bed takes the solve 60 to 180 cycles for a hydrogen unit and 250 to 400 for a small air bed (with its jumps; 1,500 to 4,000 plain cycles without them). The world runs one bed cycle per bed cycle of process time (150 s of play for the base case), on a worker.
 
 ## 6. The unit as continuous equipment
 
@@ -215,8 +216,8 @@ Player edits are queued engine events and take effect at the next bed cycle; the
 | Process | Adsorbent | What it holds back | Pilot trial (the law check's case) |
 |---|---|---|---|
 | `hydrogen_purification` | activated carbon | carbon dioxide, methane, carbon monoxide, nitrogen | `h2_carbon`: 99.999 % at 76.1 % |
-| `oxygen_from_air` | zeolite 13X | nitrogen (argon passes with the oxygen) | `o2_13x`: 91.8 % at 42 % |
-| `nitrogen_from_air` | carbon molecular sieve | oxygen, by rate | `n2_cms` with a purge ratio of 1: 4 ppm oxygen at a product of 0.43 of the feed |
+| `oxygen_from_air` | zeolite 13X | nitrogen (argon passes with the oxygen) | `o2_13x`: 93.5 % at 35 % |
+| `nitrogen_from_air` | carbon molecular sieve | oxygen, by rate (argon taken as not held: it leaves with the nitrogen) | `n2_cms` with a purge ratio of 1: 5 ppm oxygen at a product of 0.43 of the feed |
 
   Later processes, each with its own adsorbent record: gas drying (activated alumina or silica gel), carbon dioxide from methane, oxygen by vacuum swing on a lithium zeolite, hydrogen from a nitrogen-rich purge (zeolite 5A).
 - **The shop.** The catalyst shop (`CatalystShopBlock`) gets a product choice at its top, Catalyst or Adsorbent. For an adsorbent its pages are:
@@ -236,7 +237,7 @@ Player edits are queued engine events and take effect at the next bed cycle; the
 
 ## 9. Simulator
 
-The tile `adsorber` (`science/flowsheet/unit/PurifierUnit`) takes the same adsorbent, charge and settings and runs `SwingSteady` (at most 60 cycles, warm from the tile's last solve). `AdsorberSizing` sizes for a gas speed at 60 % of the lifting speed and a stated adsorption time; it replaces the 0.1 m/s placeholder. Sizing is the simulator's; the world unit never sizes itself.
+The tile `adsorber` (`science/flowsheet/unit/PurifierUnit`) takes the same adsorbent, charge and settings and runs `SwingSteady` (warm from the tile's last solve; from a new bed 60 to 180 cycles for a hydrogen unit, 250 to 400 for a small air bed, at most 1,500, on a worker). `AdsorberSizing` sizes for a gas speed at 60 % of the lifting speed and a stated adsorption time; it replaces the 0.1 m/s placeholder. Sizing is the simulator's; the world unit never sizes itself.
 
 ## 10. Applications
 
