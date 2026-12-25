@@ -157,6 +157,24 @@ class V3AmineRegeneratorTest {
         assertEquals(refluxed.result().dutyLedger().orElseThrow().condenserWatts(), back.result().dutyLedger().orElseThrow().condenserWatts(), 100.0);
     }
 
+    /** A solvent's salts drift with every cycle's count: a rounding, 1 % and none left start warm; another amine does not. */
+    @Test
+    void aSaltedSolventStartsWarm() {
+        String amine = V3AmineTestInputs.MEA.amine();
+        var salted = reference().withChemistry(new V3Chemistry(amine, 0.03));
+        var seed = solve(salted).result().warmSeed().orElseThrow();
+        for (double anion : new double[] {Math.nextUp(0.03), 0.0303, 0.0297, 0}) {
+            var drifted = salted.withChemistry(new V3Chemistry(amine, anion));
+            var warm = warm(drifted, seed);
+            assertTrue(warm.diagnostics().solvePath().startsWith("warm/"), warm.diagnostics().solvePath());
+            assertEquals(anion, warm.result().problem().input().chemistry().strongAnionPerAmine());
+            // The warm solve is the drifted request's, not the seed's.
+            double cold = solve(drifted).loading(CARBON_DIOXIDE);
+            double[] bottoms = warm.result().warmSeed().orElseThrow().liquid()[17];
+            assertEquals(cold, bottoms[CARBON_DIOXIDE] / bottoms[AMINE], 1e-6);
+        }
+    }
+
     /** Across the switch the condenser's duty goes to zero: 0.30 MW at 90 °C, and none from the top tray's 99.9 °C up. */
     @Test
     void theCondensersDutyEndsWhereItIdles() {

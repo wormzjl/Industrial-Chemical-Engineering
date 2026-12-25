@@ -678,12 +678,13 @@ public final class V3ColumnCalculator {
         if (!target.packageId().equals(source.packageId()) || !target.componentBasis().equals(source.componentBasis())
                 || target.stageCount() != source.stageCount() || target.feedStageNumber() != source.feedStageNumber()
                 || target.absorber() != source.absorber()
-                || !java.util.Objects.equals(target.chemistry(), source.chemistry()) || !sameFeatureShape(target, source)) {
+                || !sameFeatureShape(target, source)) {
             return false;
         }
         double limit = strategy == V3SolveStrategy.AGGRESSIVE ? 0.50 : 0.15;
         if (relativeDrift(target.topPressurePascal(), source.topPressurePascal()) > limit
                 || relativeDrift(target.feedTemperatureKelvin(), source.feedTemperatureKelvin()) > limit
+                || !sameChemistry(target.chemistry(), source.chemistry(), limit)
                 || relativeDrift(specValue(target, V3ColumnSpecification.CondenserOutletTemperature.class),
                         specValue(source, V3ColumnSpecification.CondenserOutletTemperature.class)) > limit) {
             return false;
@@ -700,6 +701,14 @@ public final class V3ColumnCalculator {
             }
         }
         return relativeDrift(reboilerDuty(target), reboilerDuty(source)) <= limit;
+    }
+
+    /** One solvent whose strong ions have drifted: a running unit counts them again each cycle. */
+    private static boolean sameChemistry(V3Chemistry a, V3Chemistry b, double limit) {
+        if (a == null || b == null) return a == b;
+        if (!java.util.Objects.equals(a.amineId(), b.amineId()) || relativeDrift(a.strongAnionPerAmine(), b.strongAnionPerAmine()) > limit) return false;
+        return a.sourWater() == null || relativeDrift(a.sourWater().strongAnion(), b.sourWater().strongAnion()) <= limit
+                && relativeDrift(a.sourWater().strongCation(), b.sourWater().strongCation()) <= limit;
     }
 
     private static boolean sameFeatureShape(V3ColumnInput a, V3ColumnInput b) {
