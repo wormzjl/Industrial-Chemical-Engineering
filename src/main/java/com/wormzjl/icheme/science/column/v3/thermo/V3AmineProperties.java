@@ -24,7 +24,8 @@ import java.util.Objects;
  * on the true composition, where the bound part stands as the amine's two bound compounds, the ones the network's streams
  * carry. A fugacity coefficient is per apparent mole fraction, {@code ln phi_i = ln(f_i / (x_i P))}, and the enthalpy per
  * apparent mole, so the column's equations are those of any other model. The heat of absorption is the difference between the
- * bound compounds' enthalpy and their parts'; none is added.</p>
+ * bound compounds' enthalpy and their parts'; none is added. As on every column the cubic's enthalpy stands without the
+ * network's correction of water to the steam tables ({@code WaterShare}: 69 to 82 J per mole of liquid water, 40 to 120 °C).</p>
  *
  * <p>A liquid whose speciation the law does not settle is a {@link V3ThermoException}, a rejected trial of the caller, never a
  * value. Above the law's interaction cap (9.0, 6.35 and 8.40 mol of MEA, DEA and MDEA per kg of water) its fugacities are
@@ -85,6 +86,7 @@ public final class V3AmineProperties implements V3ColumnProperties {
      */
     public static V3AmineProperties of(V3ColumnInput input) {
         V3Chemistry chemistry = Objects.requireNonNull(input.chemistry(), "chemistry");
+        chemistry.requireAxis(input.componentBasis());
         MaterialCatalog catalog = MaterialRuntime.current();
         boolean namesWater = catalog.requirePackage(input.packageId()).components().contains("Water");
         List<String> held = new ArrayList<>(input.componentBasis().componentIds());

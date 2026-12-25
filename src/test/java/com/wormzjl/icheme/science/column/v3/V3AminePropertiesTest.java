@@ -18,10 +18,8 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoDerivatives;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
-import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.AmineTestCatalog;
 import com.wormzjl.icheme.science.solute.AmineLaw;
-import com.wormzjl.icheme.science.solute.AmineLaw.Species;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
 import java.util.ArrayList;
@@ -32,8 +30,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The property model of an aqueous amine column (package C2 of batch 2026-12-25-amine-absorption): its gas fugacities are the
- * law's, its enthalpy the network's on the true composition, its flash its own fugacities', and it is smooth and finite over
- * the states a column visits.
+ * law's, its flash its own fugacities', and it is smooth and finite over the states a column visits. That its enthalpy is the
+ * network's on the true composition is {@code AmineColumnEnthalpyTest}, in {@code test}: the column's lane has no network.
  */
 class V3AminePropertiesTest {
     private static final double PASCAL = 2.0e5, WATER_KG_PER_MOL = 0.0180153;
@@ -72,40 +70,6 @@ class V3AminePropertiesTest {
 
     private static double fugacity(V3FugacityResult phase, double[] x, int component) {
         return Math.exp(phase.logFugacityCoefficient(component)) * x[component] * PASCAL;
-    }
-
-    /** The apparent liquid's enthalpy is the network's on the true composition, which this test splits by the plan's formula. */
-    @Test
-    void theLiquidsEnthalpyIsTheNetworksOnTheTrueComposition() {
-        for (Solvent solvent : SOLVENTS) {
-            var model = model(solvent);
-            var workspace = model.newWorkspace();
-            var ids = new ArrayList<>(solvent.basis().componentIds());
-            ids.addAll(List.of(V3Chemistry.boundCarbonDioxide(solvent.amine()), V3Chemistry.boundHydrogenSulfide(solvent.amine()), "Nitrogen"));
-            ids.remove("Water");
-            var network = FluidThermodynamics.forNetwork(AmineTestCatalog.view(ids), AmineTestCatalog.PACKAGE_ID);
-            var order = network.components();
-            var state = new AmineLaw.State();
-            var law = solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : AmineLaw.DEA;
-            for (double celsius : new double[] {40, 80, 120}) for (double carbon : new double[] {0.1, 0.45}) for (double sulfur : new double[] {0.05, 0.3}) {
-                double kelvin = 273.15 + celsius;
-                double[] x = normalized(solvent.moles(carbon, sulfur, 1e-4));
-                double kilograms = x[WATER] * WATER_KG_PER_MOL;
-                AmineLaw.solve(law, kelvin, x[AMINE] / kilograms, x[CARBON_DIOXIDE] / kilograms, x[HYDROGEN_SULFIDE] / kilograms, state);
-                double boundCarbon = x[CARBON_DIOXIDE] - state.molality(Species.CARBON_DIOXIDE) * kilograms;
-                double boundSulfur = x[HYDROGEN_SULFIDE] - state.molality(Species.HYDROGEN_SULFIDE) * kilograms;
-                double[] amounts = new double[order.size()];
-                for (int c = 0; c < x.length; c++) amounts[order.indexOf(solvent.basis().componentIds().get(c))] = x[c];
-                amounts[order.indexOf(solvent.amine())] -= boundCarbon + boundSulfur;
-                amounts[order.indexOf("CarbonDioxide")] -= boundCarbon;
-                amounts[order.indexOf("HydrogenSulfide")] -= boundSulfur;
-                amounts[order.indexOf(V3Chemistry.boundCarbonDioxide(solvent.amine()))] = boundCarbon;
-                amounts[order.indexOf(V3Chemistry.boundHydrogenSulfide(solvent.amine()))] = boundSulfur;
-                double expected = network.state(kelvin, PASCAL, new double[amounts.length], new double[amounts.length], amounts).enthalpy();
-                assertEquals(expected, model.molarEnthalpy(kelvin, PASCAL, x, Root.LIQUID, workspace), 1e-9 * Math.abs(expected),
-                        solvent.amine() + " " + celsius + " °C, " + carbon + ", " + sulfur);
-            }
-        }
     }
 
     /**

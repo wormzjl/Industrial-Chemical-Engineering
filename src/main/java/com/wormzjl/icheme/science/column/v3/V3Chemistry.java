@@ -38,7 +38,7 @@ public record V3Chemistry(String amineId, double strongAnionPerAmine) {
      * @throws IllegalArgumentException for an amine without a law, an axis without water or the amine, with a second amine or
      *         with a bound compound
      */
-    void requireAxis(V3ComponentBasis basis) {
+    public void requireAxis(V3ComponentBasis basis) {
         if (!AMINES.contains(amineId)) throw new IllegalArgumentException("V3 chemistry has no law for the amine " + amineId);
         List<String> axis = basis.componentIds();
         for (String needed : List.of("Water", amineId)) {
