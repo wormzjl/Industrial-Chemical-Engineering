@@ -103,3 +103,4 @@ Choices made without the owner's word, open to veto:
 - 2026-12-25: the last runs on the merged code: the build batch, the three units together, each unit with its outages and the column test world's reviews pass; `review-reaction-build` measures rest in place of a count of solves.
 - 2026-12-25: fault 105 (dust reported as an overdraft). The final lane passed on `37963c9e2` but for chain-100, which moved with fault 12 and is recorded again.
 - 2026-12-25: merged into main as 0.44.11, the owner's choice of version. Nobody has looked at the new world in a client yet.
+- 2026-12-25: after the merge, owner: "try optimize but don't go too far": a slice's first step sizes are given up after 3 failed passes (`50b4246e0`). U-400's solves over 5 s after its two outages: two for four, 9.0 s at the most for 12.1. Waits for the merge.

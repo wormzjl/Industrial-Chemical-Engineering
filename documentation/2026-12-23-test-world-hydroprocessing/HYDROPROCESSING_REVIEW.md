@@ -2835,3 +2835,34 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
   Largest moves: pressure 150,699.031 to 150,699.071 Pa (2.65e-7), temperature 350.04426 to 350.04422 K, a phase's volume 1.6e-8 m³, a flow 3.9e-7. All lie inside the fixture's declared bounds (1e-6, 1e-4 K, 1e-3).
 - **Seed 678** is the one that main does not have. It held in one campaign of this batch on 24 December and its replay, and in none of the eight campaigns after that. Not traced.
 - **The 33 junction lines:** flows, masses and times as on main to 1e-6. Newton solves of the 12 mixed-gas cases 336 for 310. In three lines the junction's share of the worst balance error moved; that error is 1e-15 or less.
+
+## After 0.44.11: slow solves after an outage (2026-12-25, `50b4246e0`)
+
+Owner: "try optimize but don't go too far".
+
+- **Expected:** when a supply comes back the flows turn within seconds, so the solver has to go down to a short step once. The slice then costs that step and the growth after it.
+- **Instead** (*measured*, every pass of U-400's two captured slices after the feed outage): 85 to 90 % of the time went into step sizes that were refused in the end: 4, 2, 1, 0.5 and 0.25 s, each tried until 7 passes had failed in a row, 0.2 to 0.4 s a pass.
+- **Fix** (`PassiveStepSolver.failuresAllowed`): before an interval's first accepted step, where the size is a guess, the first five sizes are given up after 3 failed passes in a row. The sixth has the full 6 again, and so has every step after an accepted one: no network loses the short step it needs.
+
+| Newton iterations | 0.44.11 | now |
+|---|---:|---:|
+| U-400, tick 17,000 (7 steps, 4 refused, both) | 1,870 | 1,007 |
+| U-400, tick 16,900 (11 steps, 5 refused, both) | 1,263 | 1,125 |
+
+U-400's run with both outages, once each, one after the other on a free machine; both pass every mark and trip:
+
+| Solves over 5 s | 0.44.11 | now |
+|---|---|---|
+| After the hydrogen outage | 7.1 and 11.6 s | 5.5 and 9.0 s |
+| After the feed outage | 12.1 and 6.1 s | none |
+
+The seconds given for 0.44.11 above (15.8 at the most) are of a busier machine.
+
+- **Built and taken out:**
+  - A quarter of the step from the second refusal on. On U-400's two slices it saved more (804 and 686 iterations with it). Two plants of the watch seeds paid for it, bundled 678 and 941: 137,607 iterations for 79,710 without it, for it left them on steps far too short.
+    In its first form, which quartered at every step, bundled 678 used up the interval's 1,024 step attempts and held.
+  - 2 failed passes for 3. `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum` then took 25,976 checks for 17,931, with 5 refusals in its last second. With 3 it takes the 17,931.
+- **Not taken:** the start from a rate solve's flows (fault 104's section): a further start for every network.
+- **The final lane** (`50b4246e0`): 1,900 tests and 204 GameTests, none failed; chain-100 exact; the same 5 of 68 watch seeds hold as in 0.44.11, with the same Newton iterations to 0.04 %. The rule acts on a slice whose first sizes fail and on nothing else.
+- **Left:** the two solves after the hydrogen outage, 15 and 10 steps with 6 refused each. Their cause is not traced.
+- Tutorial: no change. Translations: no change.
