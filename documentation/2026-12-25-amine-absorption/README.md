@@ -22,6 +22,7 @@ and corrosion, the units in the reaction test world.
 
 | Document | Holds |
 |---|---|
+| [AMINE_ABSORPTION_PLAN.md](AMINE_ABSORPTION_PLAN.md) | The plan: decisions D1 to D9, the checks before a build, the packages and threads, the column's changes with their code sites, the simplifications open to veto |
 | [WEILAND_PROPERTIES_DATA.md](WEILAND_PROPERTIES_DATA.md) | Weiland 1997 and 1998 as read: density and viscosity correlations with their checks, the measured density, viscosity and heat capacity rows of the single amines |
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
 
@@ -34,6 +35,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   of Weiland, Chakravarty and Mather 1993 written as `tools/amine-absorption/dm-law.mjs`. Its Table I is on a kmol
   basis; the scan shows the hydrogen sulfide row's ln T coefficient in the wrong column and no minus sign on the two
   carbonic rows' first constant; both read against Edwards 1978 (ratios 0.73 to 1.06 at 25 and 100 °C).
+- 2026-12-25: the column solver read for the regenerator and the stripper (what goes through the thermo interface, the
+  condenser's reflux fraction, feeds, the sump, the seeds, the plant side). Plan revision 1. Threads: `amine-kernel`
+  (M1), `column-service` (C1, C3).
 
 ## Open items
 
