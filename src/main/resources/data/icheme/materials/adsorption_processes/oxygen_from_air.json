@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "oxygen_from_air",
+  "revision": "oxygen_from_air-r1",
+  "source": "Batch 2026-12-25-pressure-swing-adsorption (A2), PRESSURE_SWING_ADSORPTION_PLAN.md section 8. The trial is the law check's case o2_13x (tools/psa-law/adsorbents.json).",
+  "product": "Oxygen",
+  "adsorbent": "zeolite_13x",
+  "trial": {
+    "feed": { "Nitrogen": 0.7811, "Oxygen": 0.2096, "Argon": 0.0093 },
+    "feed_kelvin": 298.15,
+    "feed_mol_per_s": 0.25,
+    "adsorption_pascal": 600000.0,
+    "tail_pascal": 101325.0,
+    "beds": 2,
+    "equalizations": 1,
+    "adsorption_seconds": 30,
+    "purge_ratio": 1.0,
+    "bed_diameter_m": 0.1628,
+    "bed_height_m": 0.93
+  }
+}
