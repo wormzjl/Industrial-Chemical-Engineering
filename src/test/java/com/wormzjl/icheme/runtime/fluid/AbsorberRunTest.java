@@ -307,7 +307,10 @@ class AbsorberRunTest {
         assertEquals(323.15, solvent.temperature(), 1);
     }
 
-    /** S37: no condenser, no receiver: the treated gas is at 95 % of what the trays pass within five cycles of the first gas, whenever in a cycle its line solves. */
+    /**
+     * S37: no condenser, no receiver: the treated gas is at 95 % of what the trays pass within five cycles of the first gas, whenever in a
+     * cycle its line solves. What chose the buffer's four cycles: at every phase the line rests, and a gas that swings every 40 s is not cut.
+     */
     @Test
     void theTreatedGasFollowsItsMake() {
         for (int stands : new int[] {20, 40, 60, 80, 100}) {
@@ -326,6 +329,20 @@ class AbsorberRunTest {
                 assertTrue(held(r, Port.OFF_GAS) < 3 * 265 * r.seconds(), "no receiver fills: " + held(r, Port.OFF_GAS));
             }
             assertTrue(reached > 0 && reached <= 5, "line at " + stands + ": 95 % of the make in cycle " + reached);
+            r.cycles(50);
+            int rested = 0, cut = 0;
+            for (int c = 0; c < 200; c++) {
+                r.cycles(1);
+                if (r.world.coordinator.certified(r.world.registry.owner(r.ports[2]))) rested++;
+            }
+            for (int c = 0; c < 240; c++) {
+                r.hold(0, 1 + .2 * Math.sin(2 * Math.PI * c / 8));
+                r.cycles(1);
+                if (r.says(Condition.PRODUCT_FULL)) cut++;
+            }
+            System.out.printf(Locale.ROOT, "ABSORBER_PHASE line at %d: 95 %% of the make in cycle %d, at rest over %d of 200 cycles, a 40 s swing cut in %d of 240%n", stands, reached, rested, cut);
+            assertTrue(rested > 150, "line at " + stands + " rests over " + rested + " of 200 cycles");
+            assertEquals(0, cut, "line at " + stands + ": a 40 s swing is not cut");
             closes(r, "ABSORBER_MAKE");
         }
     }

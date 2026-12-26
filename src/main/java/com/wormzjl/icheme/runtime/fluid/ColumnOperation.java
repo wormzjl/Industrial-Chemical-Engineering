@@ -64,9 +64,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public static final int INLET_AIM_CYCLES=6,BUFFER_CYCLES=24;
     /**
      * The same of a treated gas that no condenser stands behind (S37 of batch 2026-12-25-amine-absorption): a product's buffer is its
-     * receiver's level, a reflux drum's or the sump's, and this gas has no receiver: it leaves as the trays pass it. Its outlet aims at half
-     * of this, a cycle's make and a cycle more, because the line's slices start up to a cycle after the column's: with less the account
-     * runs dry before the next credit, and the line never rests.
+     * receiver's level, a reflux drum's or the sump's, and this gas has no receiver. The outlet's island solves at its own phase, up to
+     * one cycle after the column's cycle, so the account covers one cycle of make and the phase: 2 cycles, and the aim is half the buffer.
      */
     public static final int GAS_CYCLES=4;
     /** The share of an outlet's available moles a slice may take: a margin over the valve's regulation tolerance (shared with the desalter unit). */
