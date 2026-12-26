@@ -20,7 +20,8 @@ import java.util.function.Function;
  * The tray efficiencies of carbon dioxide and hydrogen sulfide in an amine absorber (plan D6 of batch
  * 2026-12-25-amine-absorption): {@link TrayRateLaw} on every tray of a profile. They are inputs of a solve, never its unknowns:
  * {@link #solve} takes them from the seed, solves, takes them from that profile and solves again until the treated gas stands. A
- * running column brings those of its last cycle ({@link Solved#implied}, {@link #of(V3NeuralSeed)}) to the calculator.
+ * running column brings those of its last profile ({@link Solved#implied}) and solves once ({@link #solveOn}); both run
+ * through {@link V3AbsorberRun}.
  *
  * <p>A request that states its foaming ({@link V3Foaming}) rides on the same solves: each takes the oil that condenses on its
  * trays and the solvent its gas carries over from the profile before ({@link V3FoamingProfile}). The rate law reads the clean
@@ -54,12 +55,14 @@ final class V3AbsorberEfficiencies {
     /**
      * A solved absorber: its request holds the efficiencies it was solved with, {@code implied} are those of its own profile,
      * {@code passes} the solves it took and {@code moved} the share by which the last one moved the treated gas's acid gas (the
-     * larger of the two; NaN after a single pass). {@code foaming} is what the profile implies of the request's foaming, null for one
-     * without: a running column brings it to its next cycle with {@code implied}.
+     * larger of the two; NaN where no profile stood before). {@code foaming} is what the profile implies of the request's foaming,
+     * null for one without: a running column brings it to its next solve with {@code implied}. {@code settled} is false where another
+     * solve of the same request would move the result.
      */
-    record Solved(V3ColumnOutcome.Success success, V3NeuralSeed profile, V3TrayEfficiencies implied, int passes, double moved, V3Foaming foaming) {
-        private Solved withNotice(String notice) {
-            return new Solved(success.withNotice(notice), profile, implied, passes, moved, foaming);
+    record Solved(V3ColumnOutcome.Success success, V3NeuralSeed profile, V3TrayEfficiencies implied, int passes, double moved, V3Foaming foaming, boolean settled) {
+        /** This as the last word on its request: what another solve would bring is not to be had. */
+        private Solved standing(String notice) {
+            return new Solved(success.withNotice(notice), profile, implied, passes, moved, foaming, true);
         }
 
         V3TrayEfficiencies used() {
@@ -102,25 +105,34 @@ final class V3AbsorberEfficiencies {
     /** {@link #solve(V3ColumnInput, V3SolveControl, AtomicReference)} on the caller's readings of an accepted profile. */
     static V3ColumnOutcome solve(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved,
             Function<Profile, V3TrayEfficiencies> implied, V3FoamingProfile.OilSplit split) {
-        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied, split));
+        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied, split, null, null, MAXIMUM_PASSES));
+    }
+
+    /**
+     * One solve of {@code input}, which has no efficiencies, on those that the accepted profile {@code last} of a like request
+     * implies; the foaming of {@code input} holds that profile's condensing oil and carry-over. It starts warm from the profile. An unsettled answer is no fault here and gets no notice: {@link Solved#settled} says it.
+     */
+    static V3ColumnOutcome solveOn(V3ColumnInput input, V3NeuralSeed last, V3TrayEfficiencies efficiencies, V3SolveControl control, AtomicReference<Solved> solved) {
+        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, V3AbsorberEfficiencies::of, V3AmineProperties::oilFromGas,
+                last, efficiencies, 1));
     }
 
     private static V3ColumnOutcome solveInCatalog(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved,
-            Function<Profile, V3TrayEfficiencies> implied, V3FoamingProfile.OilSplit split) {
+            Function<Profile, V3TrayEfficiencies> implied, V3FoamingProfile.OilSplit split, V3NeuralSeed start, V3TrayEfficiencies taken, int most) {
         String refusal = !input.absorber() ? "V3 first solve is for an absorber" : refusal(input) != null ? refusal(input)
                 : input.trayEfficiencies() != null ? "V3 first solve finds the tray efficiencies: a request that has them is solved once, by the calculator" : null;
         if (refusal != null) return V3SolveReport.terminalFailure(V3SolverFailureCode.INVALID_INPUT, refusal, "input", List.of());
         var admission = V3Admission.requestOnlyAdmission(input, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
         if (admission.typed()) return admission.failure();
-        V3TrayEfficiencies efficiencies;
+        V3TrayEfficiencies efficiencies = taken;
         try {
-            efficiencies = ofTheSeed(input);
+            if (efficiencies == null) efficiencies = ofTheSeed(input);
         } catch (InitializationFailure | V3ThermoException | IllegalArgumentException refused) {
             return V3SolveReport.terminalFailure(V3SolverFailureCode.INITIALIZATION_FAILURE,
                     "The seed gives no tray efficiencies: " + V3SolveReport.boundedSummary(refused.getMessage()), "initialization", List.of());
         }
         V3Foaming foaming = input.foaming();
-        V3NeuralSeed profile = null;
+        V3NeuralSeed profile = start;
         Solved last = null;
         String unsplit = null;
         for (int pass = 1; ; pass++) {
@@ -128,7 +140,7 @@ final class V3AbsorberEfficiencies {
                     input.copy().trayEfficiencies(efficiencies).foaming(foaming).build(), control,
                     V3SolveStrategy.DRIFT_SPEC, profile, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
             if (outcome instanceof V3ColumnOutcome.Failure failure && last != null) {
-                solved.set(last.withNotice(String.format(Locale.ROOT, "Warning: solve %d, on what the profile of solve %d implies, failed (%s). "
+                solved.set(last.standing(String.format(Locale.ROOT, "Warning: solve %d, on what the profile of solve %d implies, failed (%s). "
                         + "This is solve %d, on the tray efficiencies, foaming and carried solvent it took", pass, pass - 1, failure.code(), pass - 1)));
                 return solved.get().success();
             }
@@ -152,17 +164,21 @@ final class V3AbsorberEfficiencies {
             } catch (V3ThermoException | IllegalArgumentException refused) {
                 success = success.withNotice("Warning: the tray efficiencies stand as this solve took them, since its profile gives none: "
                         + V3SolveReport.boundedSummary(refused.getMessage()));
-                solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming));
+                solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming, true));
                 return success;
             }
             boolean settled = moved < SETTLED && derated < SETTLED_FACTOR && carried < SETTLED;
-            last = new Solved(success, profile, efficiencies, pass, moved, foaming);
-            if (!settled && pass < MAXIMUM_PASSES) continue;
+            last = new Solved(success, profile, efficiencies, pass, moved, foaming, settled);
+            if (!settled && pass < most) continue;
+            if (start != null) {
+                solved.set(last);
+                return success;
+            }
             if (!(moved < SETTLED)) success = success.withNotice(String.format(Locale.ROOT, "Warning: the tray efficiencies have not settled: "
                     + "the last of %d solves still moved the treated gas's acid gas by %.0f %%", pass, 100.0 * moved));
             else if (!settled) success = success.withNotice(String.format(Locale.ROOT, "Warning: the foaming has not settled: "
                     + "the last of %d solves still moves a tray's system factor by %.2f and the solvent carried over by %.0f %%", pass, derated, 100.0 * carried));
-            solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming));
+            solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming, settled));
             return success;
         }
     }
