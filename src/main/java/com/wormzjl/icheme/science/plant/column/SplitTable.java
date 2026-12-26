@@ -808,8 +808,12 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
             var meeting = meet(reference.feedFractions, solvent);
             return Arrays.stream(products.get(k).port() == Port.OFF_GAS ? meeting.top : meeting.bottom).sum();
         }
-        // The moles of an amine's product are those it leaves with, its gas bound.
-        if (solvent != null) return Arrays.stream(split(reference.feedFractions)[k]).sum();
+        // The moles of an amine's product are those it leaves with, its gas bound; a sour water's live steam is water beside the feed's.
+        if (solvent != null) {
+            double[] taken = reference.feedFractions();
+            for (double steam : reference.steamRatios) taken[solvent.service.water] += steam;
+            return Arrays.stream(split(taken)[k]).sum();
+        }
         var p = products.get(k);
         var z = reference.feedFractions();
         double share = 0;
