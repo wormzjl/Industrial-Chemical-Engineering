@@ -15,6 +15,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.45.1] - 2026-12-26
+
+### Fixed
+
+- A world saved before 0.45.0 that holds a batch still with tagged contents loads its fluid network again: 0.45.0's nine compounds changed the compound list, the rebuild from the saved facts set a still's accounts on the new list before its tags, and the still refused them (batch `2026-12-25-amine-absorption`, commit `a78462f92`; found by batch `2026-12-25-pressure-swing-adsorption`). The corpus test that guards it compares every unit's accounts on the image's own compound list and runs in the lane again (`tools/merge-lane/left-out.txt`).
+
 ## [0.45.0] - 2026-12-26
 
 ### Added
