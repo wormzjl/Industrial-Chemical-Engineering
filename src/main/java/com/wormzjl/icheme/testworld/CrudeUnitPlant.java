@@ -286,8 +286,13 @@ public final class CrudeUnitPlant {
 
     /** The rig's receiver: a lying drum heading north on saddles {@code support} high, with its boot. */
     public static EquipmentShape receiver(double diameter, double length, int support) {
+        return receiver(diameter, length, support, true);
+    }
+
+    /** The same, without a {@code boot} where the column gives no water. */
+    static EquipmentShape receiver(double diameter, double length, int support, boolean boot) {
         return EquipmentShape.drum(diameter, length, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, support,
-                EquipmentShape.defaultConnections(diameter, length, EquipmentShape.Orientation.HORIZONTAL, support, true), true);
+                EquipmentShape.defaultConnections(diameter, length, EquipmentShape.Orientation.HORIZONTAL, support, boot), boot);
     }
 
     /** The height above the ground of the foot of the boundary line out of {@code shape}'s {@code role} nozzle ({@link Rig#line}: three pipes, then its end). */

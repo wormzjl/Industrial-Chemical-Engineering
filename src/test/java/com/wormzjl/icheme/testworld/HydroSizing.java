@@ -139,15 +139,17 @@ final class HydroSizing {
     /**
      * What a unit's sizing asks beside its two runs.
      *
-     * @param chargeHeater the heater whose hardest case may be the cold start
-     * @param coldCharge   the sheet of that case: the pump and the heater alone on {@link HydroUnit#START_SHARE} of the feed
+     * @param chargeHeater the heater whose hardest case may be the cold start, or null
+     * @param coldCharge   the sheet of that case: the pump and the heater alone on {@link HydroUnit#START_SHARE} of the feed; null without one
      * @param column       its column and the stream that feeds it, or null
      */
-    record Plant(String chargeHeater, Flowsheet coldCharge, @Nullable String column, @Nullable String columnFeed) {
+    record Plant(@Nullable String chargeHeater, @Nullable Flowsheet coldCharge, @Nullable String column, @Nullable String columnFeed) {
         static final Plant DIESEL = new Plant(HydroUnit.HEATER, HydroUnitSheets.dieselCharge(CATALOG, HydroUnitSheets.DIESEL.times(HydroUnit.START_SHARE)), HydroUnit.STRIPPER, HydroUnit.STRIPPER_FEED);
         static final Plant RESIDUE = new Plant(HydroResidueUnit.HEATER, HydroUnitSheets.residueCharge(CATALOG, HydroUnitSheets.RESIDUE.times(HydroResidueUnit.FEED_SHARE * HydroUnit.START_SHARE)), null, null);
         static final Plant CRACKER = new Plant(HydroCrackerUnit.HEATER, HydroUnitSheets.crackerCharge(CATALOG, HydroUnitSheets.GAS_OIL.times(HydroUnit.START_SHARE)), HydroCrackerUnit.COLUMN,
                 HydroCrackerUnit.COLUMN_FEED);
+        /** U-600 fires nothing and has no catalyst that ages. */
+        static final Plant TREATING = new Plant(null, null, TreatingUnit.REGENERATOR, TreatingUnit.COLUMN_FEED);
     }
 
     /** A unit as Size all gives it on fresh and on aged catalyst: each item the larger of the two, the charge heater on its hardest case. */
@@ -186,8 +188,10 @@ final class HydroSizing {
     private static HydroUnit.Column column(String column, String stream, Case fresh, Case coked) {
         double water = Math.max(fresh.reading(column, "condenser_water"), coked.reading(column, "condenser_water"));
         var feed = new LinkedHashMap<String, Double>();
+        // An amine column's water is its solvent; any other's is the trace a drum leaves in the oil.
+        boolean solvent = com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(MODEL.components(), fresh.stream(stream).amounts());
         for (String id : MODEL.components()) {
-            double n = id.equals("Water") ? 0 : fresh.moles(stream, id);
+            double n = id.equals("Water") && !solvent ? 0 : fresh.moles(stream, id);
             if (n > 0) feed.put(id, n);
         }
         return new HydroUnit.Column(Math.max(diameter(column, fresh), diameter(column, coked)), fresh.reading(column, "feed_temperature"), feed, water(water));
