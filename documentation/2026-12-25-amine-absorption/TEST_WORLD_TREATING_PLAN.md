@@ -351,6 +351,21 @@ junction term, with no report left out. U-300 comes up in 4,829 ticks and its oi
 5. **Joined, twelve networks were held twice** (ticks 4,200 and 4,600, *measured*): "no result within the solve limit", 45 s of real time for one job. The holds came with new network numbers, so after a rebuild (*candidate*: a list that grew). P-501 and P-502 stopped; P-501 came back,
    P-502 turns at full speed without flow to the end, D-502 fills to 100 %, and R-502 gets no oil. After it the log has 36 purifier OVERDRAWN and 19 reactor AHEAD errors; U-300 alone logs 4 AHEAD, the other single units none.
 
+**After the fixes** (*measured*, merge `df06dcd65`: the law, the make-up's sets, the absorbers' cold seed and S45). The ticks count from the settings.
+
+| Unit | Last mark, before the merge | on the merged engine | now | Hydrogen sulfide in the treated gas at 6,000, ppm: before, merged, now | Report |
+|---|---|---|---|---|---|
+| U-300 alone | 4,529 | 3,901 | 3,901 | 315, 2.7, 2.7 | clean, all six phases |
+| U-400 alone | distillate missing | 6,001 | 5,601 | 46, 1.6, 0.5 | not clean: D-402 at 138.1 bar, the check asks for the sheet's 145 |
+| U-500 alone | six marks missing | off gas missing | off gas missing | 10, 0.6, 291 | not reached |
+| Joined | not run | 8,301 (U-400), U-500 seven marks missing, 12 networks held | 7,502 (U-400), 6,201 (U-500) | U-300 0.8, U-400 0.1, U-500 0.6 | clean, nothing held, no OVERDRAWN or AHEAD line |
+
+- Items 1 to 3 are gone, item 5 too. Item 4 stands: T-501's solves are refused from 4,800 to the end and it passes its feed to 5,600; its off gas is 0.0012 kg/s at 6,000, the mark 0.0026. In the joined world the off gas comes at 5,257.
+- **New, U-500 alone:** T-502 passes hydrogen sulfide from 4,400 to 5,000, to 1,900 ppm. The oil's first gas brings some three times the gas for a cycle or two, with a quarter of the sulfide, and T-502's solve was asked in it. Its table is of that gas and stands until the next solve, 600 ticks later at the least.
+  Reproduced in kind with the ask moved onto the surge: 217 and 343 ppm in single cycles, 0.6 with the ask beside it. It does not happen with the settings 100 ticks later.
+- **New, joined:** U-400's oil is off from 2,700 to 3,700. K-401's swing at its start leaves 0.447 kg/s of hydrogen for one cycle, under the interlock's 0.451, and it then stands at 0.75 to 0.81, under the 0.811 the oil waits for, to 3,200. The make-up gives 0.63 where it gave 0.84.
+- T-401 calls PRODUCT_FULL for single cycles, and D-402 then goes to 144 or 145 bar for one or two.
+
 **Moved references.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
 
 | Reference | Old | New |
