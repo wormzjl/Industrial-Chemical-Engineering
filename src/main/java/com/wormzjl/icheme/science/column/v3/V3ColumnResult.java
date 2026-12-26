@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import java.util.Objects;
 import java.util.List;
 import java.util.Optional;
@@ -19,25 +19,24 @@ public final class V3ColumnResult {
     private final V3ColumnInspection inspection;
     /** Process-local accepted state used only as a warm seed for a later request; never serialized. */
     private V3NeuralSeed warmSeed;
+    /** Null for a request without foaming, and on the result paths that carry no state. */
+    private Foaming foaming;
 
     public Optional<V3ColumnInspection> inspection() { return Optional.ofNullable(inspection); }
 
-    /** Scientific identity captured during the solve; never reconstructed from a later live catalog. */
+    /** The identity of the property model that solved ({@link V3ColumnProperties#datasetRevision}); never reconstructed from a catalog. */
     public String datasetRevision() { return datasetRevision; }
 
     /** The full certificate; tests that need a result without a state state every field. */
     V3ColumnResult(V3ColumnProblem problem, V3InputDigest inputDigest, V3AcceptanceAudit acceptanceAudit,
             V3ConvergenceEvidence convergenceEvidence, List<V3ColumnStreamProperties> streams, String formulationRevision,
-            V3ColumnDutyLedger dutyLedger, V3TrayHydraulicsSummary trayHydraulics, V3ColumnInspection inspection) {
+            String datasetRevision, V3ColumnDutyLedger dutyLedger, V3TrayHydraulicsSummary trayHydraulics, V3ColumnInspection inspection) {
         this.inspection = inspection;
         this.warmSeed = null;
         this.trayHydraulics = trayHydraulics;
         this.dutyLedger = dutyLedger;
         this.problem = Objects.requireNonNull(problem, "problem");
-        var catalogPackage = com.wormzjl.icheme.science.material.MaterialRuntime.current().packages().get(problem.input().packageId());
-        this.datasetRevision = catalogPackage == null ? "unregistered-test-model"
-                : com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo.columnIdentity(
-                        com.wormzjl.icheme.science.material.MaterialRuntime.current(), problem.input().packageId());
+        this.datasetRevision = Objects.requireNonNull(datasetRevision, "datasetRevision");
         this.inputDigest = Objects.requireNonNull(inputDigest, "inputDigest");
         this.acceptanceAudit = Objects.requireNonNull(acceptanceAudit, "acceptanceAudit");
         this.convergenceEvidence = Objects.requireNonNull(convergenceEvidence, "convergenceEvidence");
@@ -60,23 +59,48 @@ public final class V3ColumnResult {
      */
     static V3ColumnResult accepted(
             V3ColumnProblem problem, V3InputDigest inputDigest, V3AcceptanceAudit acceptanceAudit,
-            V3ConvergenceEvidence convergenceEvidence, V3DryMeshState state, V3PengRobinsonThermo thermo,
+            V3ConvergenceEvidence convergenceEvidence, V3DryMeshState state, V3ColumnProperties thermo,
             String formulationRevision, V3ColumnDutyLedger dutyLedger, V3TrayHydraulicsSummary trayHydraulics) {
         V3ColumnResult result = new V3ColumnResult(problem, inputDigest, acceptanceAudit, convergenceEvidence,
-                V3ColumnStreamProperties.fromAccepted(problem, state, thermo), formulationRevision,
+                V3ColumnStreamProperties.fromAccepted(problem, state, thermo), formulationRevision, thermo.datasetRevision(),
                 Objects.requireNonNull(dutyLedger, "dutyLedger"), trayHydraulics,
                 V3ColumnInspection.fromAccepted(problem, state, acceptanceAudit));
         result.warmSeed = V3NeuralSeed.capture(problem, state, thermo.datasetRevision());
+        if (problem.input().foaming() != null) result.foaming = Foaming.of(problem, state, thermo);
         return result;
     }
 
-    static V3ColumnResult accepted(
-            V3ColumnProblem problem, V3InputDigest inputDigest, V3AcceptanceAudit acceptanceAudit,
-            V3ConvergenceEvidence convergenceEvidence, V3DryMeshState state,
-            double[] molecularWeightsKgPerMol, String formulationRevision) {
-        return new V3ColumnResult(problem, inputDigest, acceptanceAudit, convergenceEvidence,
-                V3ColumnStreamProperties.fromAccepted(problem, state, molecularWeightsKgPerMol),
-                formulationRevision, null, null, V3ColumnInspection.fromAccepted(problem, state, acceptanceAudit));
+    /** This result under {@code audit}, which differs from its own in its notices alone. */
+    V3ColumnResult withAudit(V3AcceptanceAudit audit) {
+        V3ColumnResult result = new V3ColumnResult(problem, inputDigest, audit, convergenceEvidence, streams, formulationRevision, datasetRevision,
+                dutyLedger, trayHydraulics, inspection == null ? null : new V3ColumnInspection(inspection.input(), inspection.nodes(), audit));
+        result.warmSeed = warmSeed;
+        result.foaming = foaming;
+        return result;
+    }
+
+    /**
+     * How the trays of a foaming solvent stood ({@link V3Foaming}): the tray of the lowest system factor, by the number the notices
+     * give it, with that factor and its weighted oil in mg/kg, and the solvent that left with an absorber's treated gas, null for
+     * none. {@code overhead_vapor} holds that solvent: it is stated apart as the column's entrainment loss. Where {@code workedOut}
+     * is false the request brought no condensing oil and no carry-over of its absorber and the solve did not look for them: the oil
+     * is the caller's alone, and a null solvent says nothing.
+     */
+    public record Foaming(int tray, double systemFactor, double oil, boolean workedOut, V3ColumnStreamProperties carriedOver) {
+        private static Foaming of(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo) {
+            V3ColumnInput input = problem.input();
+            int worst = 1;
+            for (int tray = 2; tray <= input.stageCount(); tray++) {
+                if (input.foaming().systemFactor(input.chemistry(), tray) < input.foaming().systemFactor(input.chemistry(), worst)) worst = tray;
+            }
+            return new Foaming(input.trayNumber(worst), input.foaming().systemFactor(input.chemistry(), worst), input.foaming().oilOn(worst), input.foamingWorkedOut(),
+                    V3ColumnStreamProperties.carriesOver(problem) ? V3ColumnStreamProperties.carryOver(problem, state, thermo) : null);
+        }
+    }
+
+    /** Present exactly for a request that states its foaming. */
+    public Optional<Foaming> foaming() {
+        return Optional.ofNullable(foaming);
     }
 
     public V3ColumnProblem problem() {

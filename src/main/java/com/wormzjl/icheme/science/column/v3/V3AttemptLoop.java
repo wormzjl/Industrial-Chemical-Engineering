@@ -1,7 +1,7 @@
 package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
 import java.util.ArrayList;
@@ -57,13 +57,13 @@ final class V3AttemptLoop {
     private V3AttemptLoop() {}
 
     /** One rung's solve that starts dry: the wet set is the solved problem's own dry one. */
-    static V3SolvePass solveSingleProblem(V3ColumnProblem problem, V3PengRobinsonThermo thermo,
+    static V3SolvePass solveSingleProblem(V3ColumnProblem problem, V3ColumnProperties thermo,
             V3DryMeshState seed, V3SolveControl control, String solvePath, RungOptions rung, V3SolvePolicy policy) {
         return solveSingleProblem(problem, thermo, seed, control, solvePath, rung, policy,
                 V3WetTraySet.dry(problem.topology()));
     }
 
-    static V3SolvePass solveSingleProblem(V3ColumnProblem problem, V3PengRobinsonThermo thermo,
+    static V3SolvePass solveSingleProblem(V3ColumnProblem problem, V3ColumnProperties thermo,
             V3DryMeshState seed, V3SolveControl control, String solvePath, RungOptions rung, V3SolvePolicy policy,
             V3WetTraySet initialWetTrays) {
         int maximumIterations = rung.maximumIterations();
@@ -231,7 +231,7 @@ final class V3AttemptLoop {
 
     /** The authored feed's flash at the feed tray, truncated exactly as this attempt's policy asks. */
     static V3FlashResult feedFlash(
-            V3ColumnProblem problem, V3PengRobinsonThermo thermo, V3SolveControl control, V3SolvePolicy policy) {
+            V3ColumnProblem problem, V3ColumnProperties thermo, V3SolveControl control, V3SolvePolicy policy) {
         return policy.attemptCutoff() > 0.0
                 ? thermo.flashTP(problem.input().feedTemperatureKelvin(),
                         problem.nodePressurePascal(problem.topology().feedTrayNumber()),
@@ -241,17 +241,17 @@ final class V3AttemptLoop {
     }
 
     /** The untruncated feed flash, once per calculation and feed-tray pressure (P6): it polls nothing, so caching skips no poll. */
-    private static V3FlashResult untruncatedFeedFlash(V3ColumnProblem problem, V3PengRobinsonThermo thermo) {
+    private static V3FlashResult untruncatedFeedFlash(V3ColumnProblem problem, V3ColumnProperties thermo) {
         double temperature = problem.input().feedTemperatureKelvin();
         double pressure = problem.nodePressurePascal(problem.topology().feedTrayNumber());
         double[] feed = problem.input().feedComponentMolarFlowsMolPerSecond();
-        return V3SolveScratch.feedFlash(thermo.datasetRevision(), temperature, pressure, feed,
+        return V3SolveScratch.feedFlash(thermo.datasetRevision(), problem.input().chemistry(), temperature, pressure, feed,
                 () -> thermo.flashTP(temperature, pressure, feed, thermo.newWorkspace()));
     }
 
     /** One warm condenser flash correction per rung; its candidate still needs the full fresh audit. */
     static PhaseCorrection correctCondenserPhase(
-            V3SolvePass pass, V3PengRobinsonThermo thermo, V3SolveControl control,
+            V3SolvePass pass, V3ColumnProperties thermo, V3SolveControl control,
             V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
         if (!hasCondenserPhaseMismatch(pass)) return new PhaseCorrection(pass, false);
         condenserAttempts.beginPhaseCorrection();
@@ -290,7 +290,7 @@ final class V3AttemptLoop {
      * pressure leg, the material-closed fallback and the coarse recovery do more between them or keep the
      * correction's verdict, so they run their own steps.</p>
      */
-    static V3SolvePass runRung(V3ColumnProblem problem, V3PengRobinsonThermo thermo, V3DryMeshState seed,
+    static V3SolvePass runRung(V3ColumnProblem problem, V3ColumnProperties thermo, V3DryMeshState seed,
             V3SolveControl control, String solvePath, RungOptions rung, V3SolvePolicy policy,
             CondenserAttempts condenserAttempts) {
         V3SolvePass solved = solveSingleProblem(problem, thermo, seed, control, solvePath, rung, policy);
@@ -316,7 +316,7 @@ final class V3AttemptLoop {
      * re-solves every energy row exactly at each of its steps rather than linearising them once.</p>
      */
     private static PreparedAttempt withWetEnergyShift(
-            PreparedAttempt prepared, V3PengRobinsonThermo thermo, double feedMolarEnthalpyJoulesPerMol,
+            PreparedAttempt prepared, V3ColumnProperties thermo, double feedMolarEnthalpyJoulesPerMol,
             V3SolveControl control, List<String> events) {
         V3EnergyShiftPredictor.Prediction prediction = V3EnergyShiftPredictor.predict(prepared.problem(), thermo,
                 feedMolarEnthalpyJoulesPerMol, prepared.seed(), thermo.newWorkspace(), control);
@@ -344,7 +344,7 @@ final class V3AttemptLoop {
      * tolerance. See {@link V3FreeWaterContinuation}.</p>
      */
     private static PreparedAttempt withFreeWaterContinuation(
-            V3ColumnProblem untruncated, V3PengRobinsonThermo thermo, double feedMolarEnthalpyJoulesPerMol,
+            V3ColumnProblem untruncated, V3ColumnProperties thermo, double feedMolarEnthalpyJoulesPerMol,
             PreparedAttempt prepared, V3SolveControl control, V3SolvePolicy policy, List<String> events) {
         if (!prepared.wetTrays().hasWetTrays()) return null;
         V3FreeWaterContinuation.Result result = V3FreeWaterContinuation.run(untruncated, prepared.support(),
@@ -375,7 +375,7 @@ final class V3AttemptLoop {
      * decision self-consistent at every rung instead of only at a refresh.</p>
      */
     static PreparedAttempt prepareAttempt(
-            V3ColumnProblem original, V3PengRobinsonThermo thermo, V3DryMeshState seed, V3SolvePolicy policy) {
+            V3ColumnProblem original, V3ColumnProperties thermo, V3DryMeshState seed, V3SolvePolicy policy) {
         return prepareAttempt(original, thermo, seed, policy, V3WetTraySet.dry(original.topology()), false);
     }
 
@@ -397,7 +397,7 @@ final class V3AttemptLoop {
      * predictor already follows for the same reason.</p>
      */
     static PreparedAttempt prepareAttempt(
-            V3ColumnProblem original, V3PengRobinsonThermo thermo, V3DryMeshState seed, V3SolvePolicy policy,
+            V3ColumnProblem original, V3ColumnProperties thermo, V3DryMeshState seed, V3SolvePolicy policy,
             V3WetTraySet currentWetTrays, boolean deriveWetTrays) {
         seed = seedForTopology(original, seed);
         V3DryMeshState lifted = V3FloorLift.liftFloorSupport(original, thermo, seed);
@@ -428,7 +428,7 @@ final class V3AttemptLoop {
             for (double flow : liquid[node]) liquidTotal += flow;
             double vaporTotal = 0.0, downstreamDraws = 0.0;
             for (double flow : vapor[node]) vaporTotal += flow;
-            for (V3SideDrawSpec draw : problem.input().sideDraws()) if (draw.trayNumber() >= node) downstreamDraws += draw.molarFlowMolPerSecond();
+            for (V3SideDrawSpec draw : problem.input().liquidDraws()) if (draw.trayNumber() >= node) downstreamDraws += draw.molarFlowMolPerSecond();
             double appearingLiquid = downstreamDraws + 0.01 * vaporTotal;
             for (int c = 0; c < seed.componentCount(); c++) {
                 if (!topology.hasLiquidPhase(node) && liquid[node][c] != 0.0) {
@@ -458,7 +458,7 @@ final class V3AttemptLoop {
      * solve produced is the first honest evidence about whether the decision was right.</p>
      */
     private static PreparedAttempt refreshFloorSupport(
-            V3ColumnProblem untruncated, V3PengRobinsonThermo thermo, PreparedAttempt prepared,
+            V3ColumnProblem untruncated, V3ColumnProperties thermo, PreparedAttempt prepared,
             V3DryMeshState state, V3SolvePolicy policy, boolean deriveWetTrays) {
         PreparedAttempt refreshed = prepareAttempt(
                 untruncated, thermo, state, policy, prepared.wetTrays(), deriveWetTrays);
@@ -468,7 +468,7 @@ final class V3AttemptLoop {
 
     static V3AcceptanceAudit audit(
             V3ColumnProblem problem,
-            V3PengRobinsonThermo thermo,
+            V3ColumnProperties thermo,
             double feedMolarEnthalpy,
             V3DryMeshState state,
             V3SolveControl control,

@@ -2,7 +2,7 @@ package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -90,7 +90,7 @@ final class V3FreeWaterContinuation {
             V3TruncationSupport support,
             V3WetTraySet wetTrays,
             V3DryMeshState seed,
-            V3PengRobinsonThermo thermo,
+            V3ColumnProperties thermo,
             double feedMolarEnthalpyJoulesPerMol,
             double closureTolerance,
             V3SolveControl control) {
@@ -117,7 +117,7 @@ final class V3FreeWaterContinuation {
     private static final class Continuation {
         private final V3ColumnProblem untruncated;
         private final V3TruncationSupport support;
-        private final V3PengRobinsonThermo thermo;
+        private final V3ColumnProperties thermo;
         private final double feedMolarEnthalpyJoulesPerMol;
         private final double closureTolerance;
         private final V3SolveControl control;
@@ -133,7 +133,7 @@ final class V3FreeWaterContinuation {
         private int lastMarginStep;
         private String note = "no sensitivity measured";
 
-        Continuation(V3ColumnProblem untruncated, V3TruncationSupport support, V3PengRobinsonThermo thermo,
+        Continuation(V3ColumnProblem untruncated, V3TruncationSupport support, V3ColumnProperties thermo,
                      double feedMolarEnthalpyJoulesPerMol, double closureTolerance, V3SolveControl control,
                      V3DryMeshState seed) {
             this.untruncated = untruncated;

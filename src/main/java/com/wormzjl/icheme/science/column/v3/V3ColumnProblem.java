@@ -11,6 +11,8 @@ public final class V3ColumnProblem {
     private final V3CondenserComponentPhases condenserComponentPhases;
     private final double[] nodePressuresPascal;
     private final double[] nodeSideDrawMolPerSecond;
+    /** The process feeds' component flows by node, on the active axis; null where none enters. */
+    private final double[][] nodeFeedsMolPerSecond;
     private final double[] nodeSteamFeedMolPerSecond;
     private final double[] nodeSteamFeedEnthalpyWatts;
     private final double[] nodeHeatDutyWatts;
@@ -35,9 +37,10 @@ public final class V3ColumnProblem {
         this.condenserComponentPhases = Objects.requireNonNull(condenserComponentPhases, "condenserComponentPhases");
         this.nodePressuresPascal = Objects.requireNonNull(nodePressuresPascal, "nodePressuresPascal").clone();
         this.nodeSideDrawMolPerSecond = new double[topology.nodeCount()];
-        for (V3SideDrawSpec draw : input.sideDraws()) {
+        for (V3SideDrawSpec draw : input.liquidDraws()) {
             this.nodeSideDrawMolPerSecond[draw.trayNumber()] = draw.molarFlowMolPerSecond();
         }
+        this.nodeFeedsMolPerSecond = nodeFeeds(input, topology, activeComponentBasis);
         this.nodeSteamFeedMolPerSecond = V3SteamFeedSpec.nodeFeedFlows(input, topology);
         this.nodeSteamFeedEnthalpyWatts = new double[topology.nodeCount()];
         // Steam enters alone at its node's pressure, the injection pressure the resolver checks its superheat at.
@@ -70,6 +73,29 @@ public final class V3ColumnProblem {
 
     public V3ColumnInput input() {
         return input;
+    }
+
+    private static double[][] nodeFeeds(V3ColumnInput input, V3ColumnTopology topology, V3ActiveComponentBasis active) {
+        double[][] nodes = new double[topology.nodeCount()][];
+        nodes[topology.feedTrayNumber()] = V3ProcessFeeds.active(input.feedComponentMolarFlowsMolPerSecond(), active);
+        for (V3FeedSpec feed : input.furtherFeeds()) {
+            double[] flows = V3ProcessFeeds.active(feed.flows(), active);
+            double[] held = nodes[feed.stageNumber()];
+            if (held == null) nodes[feed.stageNumber()] = flows;
+            else for (int c = 0; c < flows.length; c++) held[c] += flows[c];
+        }
+        return nodes;
+    }
+
+    /** What the process feeds bring of an active component to a node, 0 where none enters. */
+    double nodeFeedMolPerSecond(int node, int component) {
+        double[] feed = nodeFeedsMolPerSecond[node];
+        return feed == null ? 0.0 : feed[component];
+    }
+
+    /** Whether a process feed brings the component to the node: a root of its material paths, kept in both phases. */
+    boolean isFed(int node, int component) {
+        return nodeFeedMolPerSecond(node, component) > 0.0;
     }
 
     public V3ColumnTopology topology() {
@@ -123,7 +149,7 @@ public final class V3ColumnProblem {
     }
 
     public boolean hasSideDraws() {
-        return !input.sideDraws().isEmpty();
+        return !input.liquidDraws().isEmpty();
     }
 
     public double nodeSideDrawMolPerSecond(int node) {

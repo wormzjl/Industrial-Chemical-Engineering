@@ -61,10 +61,7 @@ final class V3FloorLift {
             V3ColumnProblem problem, V3ThermoModel thermo, V3DryMeshState state) {
         V3ColumnTopology topology = problem.topology();
         int components = problem.activeComponentBasis().componentCount();
-        double refluxRatio = problem.input().specifications().stream()
-                .filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast).findFirst().orElseThrow().ratio();
-        double refluxFraction = refluxRatio / (1.0 + refluxRatio);
+        double refluxFraction = V3Reflux.of(problem.input()).returnedFraction();
         double[][] liquid = new double[topology.nodeCount()][components];
         double[][] vapor = new double[topology.nodeCount()][components];
         double[] temperatures = new double[topology.nodeCount()];
@@ -81,8 +78,9 @@ final class V3FloorLift {
         for (int node = 0; node < topology.nodeCount(); node++) {
             withdrawalRetained[node] = 1.0 - problem.liquidWithdrawalFraction(state, node);
         }
-        // One-phase points first: a phase restored here can feed a removed neighbour in the sweeps below.
-        for (int node = 0; node < topology.nodeCount(); node++) {
+        // One-phase points first: a phase restored here can feed a removed neighbour in the sweeps below. From the sump up,
+        // since a row with an efficiency passes on the vapour restored under it.
+        for (int node = topology.nodeCount() - 1; node >= 0; node--) {
             for (int component = 0; component < components; component++) {
                 double floor = componentFloor(problem, component);
                 boolean hasLiquid = hasLiquidPhase(problem, node, component);
@@ -105,7 +103,7 @@ final class V3FloorLift {
                             node, component);
                     if ((hasLiquid && liquid[node][component] >= floor)
                             || (hasVapor && vapor[node][component] >= floor)) {
-                        if (node != topology.feedTrayNumber()) {
+                        if (!problem.isFed(node, component)) {
                             capOversizedPoint(equilibrium.node(node), liquid, vapor, node, component, inflow,
                                     floor, hasLiquid, hasVapor);
                         }
@@ -139,9 +137,7 @@ final class V3FloorLift {
                 ? refluxFraction * liquid[0][component]
                 : withdrawalRetained[node - 1] * liquid[node - 1][component];
         if (node < topology.reboilerNode()) inflow += vapor[node + 1][component];
-        if (node == topology.feedTrayNumber()) {
-            inflow += problem.activeComponentBasis().feedFlowMolPerSecond(component);
-        }
+        if (problem.isFed(node, component)) inflow += problem.nodeFeedMolPerSecond(node, component);
         return inflow;
     }
 
@@ -186,10 +182,7 @@ final class V3FloorLift {
         }
         // Without properties the even split is the only defensible allocation, exactly as for a reinsertion.
         double liquidShare = ratios == null ? 0.5 * supply
-                : supply / (1.0 + ratios.equilibriumRatio(component) * ratios.vaporTotalMolPerSecond()
-                        / ratios.liquidTotalMolPerSecond());
-        if (!Double.isFinite(liquidShare) || liquidShare < 0.0) liquidShare = 0.0;
-        liquidShare = Math.min(liquidShare, supply);
+                : ratios.liquidShareMolPerSecond(component, supply, vaporFromBelow(vapor, node, component));
         liquid[node][component] = Math.max(floor, Math.min(liquid[node][component], liquidShare));
         vapor[node][component] = Math.max(floor, Math.min(vapor[node][component], supply - liquidShare));
     }
@@ -205,12 +198,13 @@ final class V3FloorLift {
         }
         // Without properties the even split is the only defensible allocation, as it was before.
         double liquidShare = ratios == null ? 0.5 * inflow
-                : inflow / (1.0 + ratios.equilibriumRatio(component) * ratios.vaporTotalMolPerSecond()
-                        / ratios.liquidTotalMolPerSecond());
-        if (!Double.isFinite(liquidShare) || liquidShare < 0.0) liquidShare = 0.0;
-        liquidShare = Math.min(liquidShare, inflow);
+                : ratios.liquidShareMolPerSecond(component, inflow, vaporFromBelow(vapor, node, component));
         liquid[node][component] = Math.max(liquid[node][component], liquidShare);
         vapor[node][component] = Math.max(vapor[node][component], inflow - liquidShare);
+    }
+
+    private static double vaporFromBelow(double[][] vapor, int node, int component) {
+        return node + 1 < vapor.length ? vapor[node + 1][component] : 0.0;
     }
 
     static double componentFloor(V3ColumnProblem problem, int component) {
@@ -228,7 +222,8 @@ final class V3FloorLift {
      * <p>An inflow test is the wrong criterion here and the delivered material is the wrong value: the phase
      * that is present already carries the whole inflow, so splitting it again would put a bulk flow into a
      * phase the state says is empty. What decides a one-phase point is the flow its own equilibrium row
-     * would give the absent phase — {@code v* = K_c (V/L) l}, or {@code l* = v L / (K_c V)} — and lifting to
+     * would give the absent phase — {@code v* = K_c (V/L) l}, or {@code l* = v L / (K_c V)}, and with an efficiency the
+     * vapour the row passes on as well — and lifting to
      * exactly that value leaves the point's material row off by {@code v*} against a throughput of order
      * {@code l}, which is small by construction. It is also the quantity {@code PHASE_TRUNCATION_DEFECT}
      * audits, so a phase this rule declines to restore is one the audit can bound.</p>
@@ -238,8 +233,8 @@ final class V3FloorLift {
             int node, int component, double floor, boolean hasLiquid, boolean hasVapor, boolean liquidAbove) {
         if (ratios == null || !hasLiquid || !hasVapor) return;
         double implied = liquidAbove
-                ? ratios.impliedVaporFlowMolPerSecond(component, liquid[node][component])
-                : ratios.impliedLiquidFlowMolPerSecond(component, vapor[node][component]);
+                ? ratios.impliedVaporFlowMolPerSecond(component, liquid[node][component], vaporFromBelow(vapor, node, component))
+                : ratios.impliedLiquidFlowMolPerSecond(component, vapor[node][component], vaporFromBelow(vapor, node, component));
         if (implied < V3TruncationSupport.FLOOR_REINSERTION_FACTOR * floor) return;
         if (liquidAbove) vapor[node][component] = Math.max(vapor[node][component], implied);
         else liquid[node][component] = Math.max(liquid[node][component], implied);

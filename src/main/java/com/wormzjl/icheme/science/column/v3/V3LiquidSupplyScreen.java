@@ -85,10 +85,13 @@ final class V3LiquidSupplyScreen {
         Objects.requireNonNull(input, "input");
         if (input.sideDraws().isEmpty() || input.stageCount() < 1) return Verdict.NONE;
         Double reflux = organicRefluxRatio(input);
-        if (reflux == null) return Verdict.NONE;
+        // At total reflux the condenser's heat alone bounds the liquid it returns: no material cap to screen against.
+        if (reflux == null || reflux == Double.POSITIVE_INFINITY) return Verdict.NONE;
 
         double feed = 0.0;
         for (double flow : input.feedComponentMolarFlowsMolPerSecond()) feed += flow;
+        double furtherFeeds = 0.0;
+        for (V3FeedSpec further : input.furtherFeeds()) furtherFeeds += further.totalMolPerSecond();
         double steam = 0.0;
         for (V3SteamFeedSpec spec : input.steamFeeds()) steam += spec.molarFlowMolPerSecond();
         double draws = 0.0;
@@ -97,7 +100,7 @@ final class V3LiquidSupplyScreen {
 
         // Bottoms cannot be negative, so this is the largest distillate the material balance admits, and
         // R * D_max is therefore the largest liquid rate that can descend from the condenser.
-        double maximumDistillate = Math.max(0.0, feed + steam - draws);
+        double maximumDistillate = Math.max(0.0, feed + furtherFeeds + steam - draws);
         double worst = 0.0;
         int limitingTray = 0;
         double cumulativeDraw = 0.0;
@@ -109,6 +112,7 @@ final class V3LiquidSupplyScreen {
             double supply = reflux * maximumDistillate + steam
                     + coolingAboveWatts(input, tray) / PUMPAROUND_LATENT_HEAT_JOULES_PER_MOL
                     + (tray >= input.feedStageNumber() ? feed : 0.0);
+            for (V3FeedSpec further : input.furtherFeeds()) if (tray >= further.stageNumber()) supply += further.totalMolPerSecond();
             double ratio = supply > 0.0 ? cumulativeDraw / supply : Double.POSITIVE_INFINITY;
             if (ratio > worst) {
                 worst = ratio;
@@ -138,7 +142,7 @@ final class V3LiquidSupplyScreen {
 
     private static Double organicRefluxRatio(V3ColumnInput input) {
         for (V3ColumnSpecification specification : input.specifications()) {
-            if (specification instanceof V3ColumnSpecification.OrganicRefluxRatio reflux) return reflux.ratio();
+            if (specification.controlledQuantity() == V3ColumnSpecification.ControlledQuantity.ORGANIC_REFLUX_RATIO) return V3Reflux.of(input).ratio();
         }
         return null;
     }

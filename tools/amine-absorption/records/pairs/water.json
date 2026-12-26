@@ -1,0 +1,24 @@
+{
+ "schema_version": 1,
+ "id": "icheme:amine_water_pr78",
+ "model": "pr78",
+ "revision": "amine-water-water-r1",
+ "source": "Batch 2026-12-25-amine-absorption, kernel measurement: constant k_ij chosen by scan, not fitted to vapour-liquid data.",
+ "pairs": [
+  {
+   "first": "Water",
+   "second": "Monoethanolamine",
+   "kij": -0.1
+  },
+  {
+   "first": "Water",
+   "second": "Diethanolamine",
+   "kij": -0.1
+  },
+  {
+   "first": "Water",
+   "second": "Methyldiethanolamine",
+   "kij": -0.2
+  }
+ ]
+}

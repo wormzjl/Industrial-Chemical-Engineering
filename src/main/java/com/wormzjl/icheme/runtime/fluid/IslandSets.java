@@ -303,6 +303,13 @@ public final class IslandSets {
             for(int t=0;t<tags.tagCount();t++)if(tags.tags().get(t).id().equals(law.ion())){if(held.total(t)!=0)into.add(law.volatileId());break;}
         }
     }
+    /**
+     * Closes an island's finished compound {@code set} under the binding of an acid gas to an amine (batch
+     * 2026-12-25-amine-absorption, N1; {@link com.wormzjl.icheme.science.solute.BoundGasPlan#close}): read on the whole set and
+     * not node by node, since the amine and the gas may stand in two vessels or come from a column's port. A set without an
+     * amine keeps its compounds.
+     */
+    static void boundGas(Set<String> set,FluidThermodynamics model){com.wormzjl.icheme.science.solute.BoundGasPlan.close(set,model.whole().compounds());}
     static void crystals(com.wormzjl.icheme.science.fluid.state.SolidInventory solids,Set<String> into) {
         for(var p:solids.populations()){var crystal=p.material().crystal();if(crystal!=null)into.add(crystal.component());}
     }

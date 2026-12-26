@@ -77,8 +77,9 @@ class ReactorMemoryTest {
 
     /**
      * Gate: a loaded four-zone reactor with catalyst in each zone and a quench valve under each of the top three keeps at most
-     * 34 kB between two cycles once its table is in force (33.1 kB measured: 33 MB for 1,000 loaded reactors): facts, state, run and logs. The feed is one cut; heat cracks it
-     * in the first zone, so the zones under it keep entries for nine, as on a crude's oil (32 kB until the light gas batch, 2026-12-25). The count is printed apart for each
+     * 35 kB between two cycles once its table is in force (34,920 bytes measured: 35 MB for 1,000 loaded reactors): facts, state, run and logs. The feed is one cut; heat cracks it
+     * in the first zone, so the zones under it keep entries for nine, as on a crude's oil (32 kB until the light gas batch, 2026-12-25). The bound was 34 kB, 33,120 bytes
+     * measured, until the amines (batch 2026-12-25-amine-absorption): nine more compounds in each of the reactor's 25 arrays by compound, 1,800 bytes. The count is printed apart for each
      * part (REACTOR_MEMORY), the figure the batch reports.
      */
     @Test
@@ -86,8 +87,8 @@ class ReactorMemoryTest {
         var x = new FluidDeviceSpec.Reactor(.6, new double[]{.5, .5, .5, .5}, 0b111, new double[]{.02, .02, .02},
                 new int[]{0, 1, 2, 3}, new double[]{.25, .25, .25, .25}, true, ReactorWorldClosureTest.SET, new double[]{.001, .001, .001}, 0, 0);
         long clean = kept(ReactorWorldClosureTest.rig(x, 75), "no metals"), metals = kept(ReactorWorldClosureTest.rig(x, 75, 20e-6, 60e-6), "nickel and vanadium");
-        assertTrue(clean <= 34 * 1024, "a loaded four-zone reactor within 34 kB, got " + clean);
-        assertTrue(metals <= 34 * 1024, "a loaded four-zone reactor on a feed with two metals within 34 kB (review FR-26), got " + metals);
+        assertTrue(clean <= 35 * 1024, "a loaded four-zone reactor within 35 kB, got " + clean);
+        assertTrue(metals <= 35 * 1024, "a loaded four-zone reactor on a feed with two metals within 35 kB (review FR-26), got " + metals);
     }
 
     /** What {@code rig}'s reactor keeps between two cycles once its table is in force, printed by part. */

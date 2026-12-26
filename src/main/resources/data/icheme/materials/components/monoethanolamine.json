@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "Monoethanolamine",
+  "kind": "chemical",
+  "translation_key": "material.icheme.monoethanolamine",
+  "fallback": "Monoethanolamine",
+  "properties": "icheme:chemsep_monoethanolamine",
+  "appearance": {
+    "color": "#F3F4EA",
+    "transparency": 0.85,
+    "estimated": true
+  },
+  "identifiers": {
+    "cas": "141-43-5",
+    "chemsep_id": "1723",
+    "smiles": "NCCO",
+    "formula": "HOCH2CH2NH2"
+  }
+}

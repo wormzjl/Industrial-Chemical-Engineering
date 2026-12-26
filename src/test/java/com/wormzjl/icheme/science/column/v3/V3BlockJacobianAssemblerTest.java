@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.column.v3;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3CrudeFeed;
@@ -192,11 +193,14 @@ class V3BlockJacobianAssemblerTest {
      * regime the overhead carries a fixed number of moles of water per mole of hydrocarbon vapour, so the
      * node's water is a function of the node's own unknowns, which is true nowhere else in the column.</p>
      *
+     * <p>"efficiency" gives three components a vapour efficiency, whose row reads the vapour of the tray below: the one
+     * coupling the assembler writes in closed form besides the free water's.</p>
+     *
      * <p>Every fixture agrees with the oracle to 4.9e-9 of its row maximum at the coarse resolution and to
      * 4.8e-8 at the fine one.</p>
      */
     @ParameterizedTest
-    @ValueSource(strings = {"plain", "draw", "heat", "steam", "wet", "wet-below", "capped-condenser"})
+    @ValueSource(strings = {"plain", "draw", "heat", "steam", "wet", "wet-below", "capped-condenser", "efficiency"})
     void analyticStageBlocksMatchTheColoredReferenceOnEveryRowFeature(String feature) {
         V3PengRobinsonThermo thermo = V3TestInputs.mediumCrudeThermo();
         V3ColumnProblem dry = V3ColumnProblemResolver.resolve(
@@ -243,6 +247,28 @@ class V3BlockJacobianAssemblerTest {
         assertEquals(problem.topology().nodeCount(), tally.analyticNodes(), feature + " analytic nodes");
         assertEquals(0, tally.fallbackNodes(), feature + " probe fallbacks");
         assertEquilibratedRowsAgree(reference.values(), flattened, feature);
+    }
+
+    /**
+     * An amine absorber with efficiencies: the property model is probed, the vapour from below is written in closed form, and the
+     * two together are the oracle's band.
+     */
+    @Test
+    void probedStageBlocksMatchTheColoredReferenceOnAnAmineAbsorberWithEfficiencies() {
+        V3ColumnInput input = V3AbsorberTestInputs.with(V3AbsorberTestInputs.recycleGas(30), 0.04, 0.6);
+        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
+        V3ColumnProperties model = V3ColumnProperties.of(input);
+        V3DryMeshState state = V3AbsorberRoute.seed(problem, model);
+        V3MeshResidualEvaluator evaluator = new V3MeshResidualEvaluator(problem, model,
+                V3ProcessFeeds.flash(problem, model, input.feeds().getFirst()).referenceMolarEnthalpyJoulesPerMol());
+        V3DryMeshCoordinateMap coordinates = new V3DryMeshCoordinateMap(problem);
+        V3FiniteDifferenceJacobian.Jacobian reference = V3JacobianOracle.evaluateStageColored(
+                evaluator, coordinates, state, model::newWorkspace, V3FiniteDifferenceJacobian.DifferenceScale.COARSE);
+        V3BlockJacobianAssembler.AnalyticTally tally = new V3BlockJacobianAssembler.AnalyticTally();
+        V3BandedMatrix flattened = V3BlockJacobianAssembler.assembleLocal(problem, evaluator, coordinates, state, model::newWorkspace,
+                V3FiniteDifferenceJacobian.DifferenceScale.COARSE, V3SolveControl.UNBOUNDED, tally).toBandedMatrix();
+        assertEquals(0, tally.analyticNodes());
+        assertEquilibratedRowsAgree(reference.values(), flattened, "amine absorber");
     }
 
     /**
@@ -322,11 +348,15 @@ class V3BlockJacobianAssemblerTest {
         };
         List<V3PumparoundSpec> pumparounds = feature.equals("heat") || feature.equals("everything")
                 ? List.of(new V3PumparoundSpec(8, 10, -3.0e6, V3PumparoundSpec.Split.UNIFORM)) : List.of();
-        return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, crude.packageId(), crude.assayId(),
+        V3ColumnInput input = new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, crude.packageId(), crude.assayId(),
                 crude.componentBasis(), flows, 638.15, 30, 24, 250_000.0, 750.0, List.of(
                         new V3ColumnSpecification.CondenserOutletTemperature(323.15),
                         new V3ColumnSpecification.OrganicRefluxRatio(2.0),
                         new V3ColumnSpecification.ReboilerDuty(8_000_000.0)), draws, steam, pumparounds, V3ColumnInput.PRESCRIBED_DROP_DIAMETER);
+        // Three components with a vapour efficiency, whose rows read the vapour of the tray below and the feed's: one passes through.
+        var ids = crude.componentBasis().componentIds();
+        return feature.equals("efficiency") ? input.withTrayEfficiencies(V3TrayEfficiencies.uniform(
+                List.of(ids.get(2), ids.get(8), ids.get(12)), 30, 0.87, 0.2, 0.0)) : input;
     }
 
     /**

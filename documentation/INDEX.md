@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-25-amine-absorption/](2026-12-25-amine-absorption/README.md) | Amine absorption of hydrogen sulfide and carbon dioxide: the absorber, the regenerator and a sour water stripper on the distillation column | First part merged as 0.45.0 (2026-12-26); the player's side in progress |
 | [2026-12-25-hydroprocessing-light-gas/](2026-12-25-hydroprocessing-light-gas/README.md) | Hydroprocessing makes light gas: thermal cracking in the catalyst bed, propane and isobutane from the acid sites | Merged 2026-12-26 (0.44.14) |
 | [2026-12-25-catalyst-life/](2026-12-25-catalyst-life/README.md) | The catalyst's coke law revised: hydrogen clears coke, coke hardens with time, a real life on the 500 h catalyst year | Merged 2026-12-26 (0.44.14) |
 | [2026-12-25-acid-removal/](2026-12-25-acid-removal/README.md) | Naphthenic acids turned to water on the catalyst bed, on the catalyst's hydrogenation sites | Merged 2026-12-26 (0.44.14) |

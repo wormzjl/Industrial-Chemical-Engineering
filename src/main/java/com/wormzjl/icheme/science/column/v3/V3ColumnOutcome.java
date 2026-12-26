@@ -14,6 +14,9 @@ public sealed interface V3ColumnOutcome permits V3ColumnOutcome.Success, V3Colum
     /** The solve paths of the two admission gates on the side draws against the liquid the request can bring to their trays ({@link V3Admission}), each followed by the draw count. */
     String DRAW_BALANCE_PATH = "input/draws-", LIQUID_SUPPLY_PATH = "input/liquid-supply-";
 
+    /** The solve path of the admission gate on a reboiler too small to boil a solvent with chemistry ({@link V3Admission#sumpBoilingAdmission}). */
+    String SUMP_BOILING_PATH = "input/sump-boiling";
+
     V3SolverDiagnostics diagnostics();
 
     default boolean isSuccess() {
@@ -31,6 +34,14 @@ public sealed interface V3ColumnOutcome permits V3ColumnOutcome.Success, V3Colum
                     || !result.convergenceEvidence().equals(diagnostics.convergenceEvidence())) {
                 throw new IllegalArgumentException("A V3 success requires matching passing acceptance and convergence evidence");
             }
+        }
+
+        /** This success with one more notice in its audit. */
+        Success withNotice(String notice) {
+            V3AcceptanceAudit audit = result.acceptanceAudit().withNotice(notice);
+            V3SolverDiagnostics d = diagnostics;
+            return new Success(result.withAudit(audit), new V3SolverDiagnostics(d.initializerIterations(), d.newtonIterations(), d.residualEvaluations(),
+                    d.linearSolves(), d.maximumScaledResidual(), d.finalStepNorm(), d.solvePath(), d.events(), audit, d.convergenceEvidence(), d.closureTolerance()));
         }
     }
 

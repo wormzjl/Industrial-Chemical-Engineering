@@ -18,6 +18,9 @@ public final class WallState {
      */
     public static final double DEFAULT_YEAR_PROCESS_HOURS = 500;
 
+    /** The hours of a year, that {@code corrosion.yearProcessHours} stands for. */
+    public static final double HOURS_PER_YEAR = 8760;
+
     /** The stages of a wall; saved by name later: append-only. */
     public enum Stage { SOUND, THIN, WEEPING, THROUGH }
 

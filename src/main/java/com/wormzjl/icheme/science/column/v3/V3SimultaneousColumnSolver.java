@@ -305,7 +305,7 @@ final class V3SimultaneousColumnSolver {
             if (evaluated == null) {
                 try {
                     evaluated = evaluator.evaluated(state, workspaceFactory.newWorkspace());
-                } catch (IllegalArgumentException invalidState) {
+                } catch (IllegalArgumentException | V3ThermoException invalidState) {
                     String detail = invalidState.getMessage();
                     if (detail == null || detail.isBlank()) detail = "V3 MESH state is outside the logarithmic phase-flow domain";
                     if (detail.length() > 192) detail = detail.substring(0, 192);
@@ -428,11 +428,17 @@ final class V3SimultaneousColumnSolver {
             // A certificate refused at this state left the same fine Jacobian and direct solve this step takes.
             FineSystem verifiedSystem = differenceScale == V3FiniteDifferenceJacobian.DifferenceScale.FINE
                     && !usesFrozenFineJacobian ? verifiedAt[0] : null;
-            V3FiniteDifferenceJacobian.Jacobian jacobian = usesFrozenFineJacobian
-                    ? cachedFineJacobian
-                    : verifiedSystem != null ? verifiedSystem.jacobian()
-                    : V3FiniteDifferenceJacobian.evaluateCompact(
-                            evaluator, coordinates, state, residual, layout, workspaceFactory, differenceScale, control);
+            V3FiniteDifferenceJacobian.Jacobian jacobian;
+            try {
+                jacobian = usesFrozenFineJacobian
+                        ? cachedFineJacobian
+                        : verifiedSystem != null ? verifiedSystem.jacobian()
+                        : V3FiniteDifferenceJacobian.evaluateCompact(
+                                evaluator, coordinates, state, residual, layout, workspaceFactory, differenceScale, control);
+            } catch (V3ThermoException refusedOnBothSides) {
+                return new Attempt.Failure(V3AttemptCode.STATE_DOMAIN, state,
+                        new Evidence(iteration, maximumResidual, merit, 0.0, 0.0, refusedOnBothSides.getMessage(), lastConvergenceEvidence));
+            }
             trace.finiteDifferenceJacobian(iteration, usesFrozenFineJacobian);
             if (!usesFrozenFineJacobian && differenceScale == V3FiniteDifferenceJacobian.DifferenceScale.FINE) {
                 cachedFineJacobian = jacobian;
@@ -1043,10 +1049,9 @@ final class V3SimultaneousColumnSolver {
             for (int point = 0; point < points; point++) {
                 byComponent[component[point]][filled[component[point]]++] = point;
             }
-            int feed = problem.topology().feedTrayNumber();
             boolean[] startedLive = new boolean[points];
             for (int point = 0; point < points; point++) {
-                startedLive[point] = node[point] != feed
+                startedLive[point] = !problem.isFed(node[point], component[point])
                         && level(initialCoordinates, first[point], second[point]) >= LIVE_LOG_FLOW;
             }
             return new SupportPoints(Arrays.copyOf(first, points), Arrays.copyOf(second, points),

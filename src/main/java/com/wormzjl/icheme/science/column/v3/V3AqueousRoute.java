@@ -1,0 +1,96 @@
+package com.wormzjl.icheme.science.column.v3;
+
+import static com.wormzjl.icheme.science.column.v3.V3AttemptLoop.runRung;
+import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.MAXIMUM_NEWTON_ITERATIONS;
+import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.publishesSuccess;
+import static com.wormzjl.icheme.science.column.v3.V3SolveReport.boundedSummary;
+import static com.wormzjl.icheme.science.column.v3.V3SolveReport.mergedEvents;
+
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.function.Supplier;
+
+/**
+ * The cold start of a column with chemistry (package C4 of batch 2026-12-25-amine-absorption): the whole request from the
+ * aqueous seed ({@link V3AqueousInitializer}). Where that fails, a column of fewer trays, refined in warm steps to the
+ * request: a tall stripper holds a short front between two pinched sections, and Newton moves a front tray by tray, while a
+ * short column places it. None of the classical seeds, features and pressure anchors runs: they are those of a crude.
+ */
+final class V3AqueousRoute {
+    private V3AqueousRoute() {}
+
+    static V3SolvePass solve(V3ColumnInput input, V3ColumnProblem problem, V3ColumnProperties thermo, V3SolveControl control,
+            V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
+        V3SolvePass direct = null;
+        RuntimeException refused = null;
+        try {
+            direct = rung(problem, thermo, seed(problem, thermo), control, "cold/aqueous/fine-fd", policy, condenserAttempts);
+            if (publishesSuccess(direct.attempt(), direct.audit())) return direct;
+        } catch (V3ThermoException | InitializationFailure failure) {
+            refused = failure;
+        }
+        V3SolvePass refined = fallback(() -> refined(input, problem, thermo, control, policy, condenserAttempts));
+        if (refined != null) return refined;
+        if (direct == null) throw refused;
+        return direct;
+    }
+
+    /**
+     * What a chain of rungs answers, or null where it ends without starting: whatever it ends on, the failure that is published is
+     * the whole request's own.
+     */
+    static V3SolvePass fallback(Supplier<V3SolvePass> rungs) {
+        try {
+            return rungs.get();
+        } catch (CancellationException cancelled) {
+            throw cancelled;
+        } catch (V3ThermoException | InitializationFailure | PathDependentHeatBound | IllegalArgumentException | IllegalStateException failed) {
+            return null;
+        }
+    }
+
+    /** The request from a column of fewer trays, or null where a rung fails. */
+    private static V3SolvePass refined(V3ColumnInput input, V3ColumnProblem problem, V3ColumnProperties thermo, V3SolveControl control,
+            V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
+        V3SolvePass pass = null;
+        for (int count : V3ContinuationLadder.continuationStageCounts(input.stageCount())) {
+            if (pass == null && count == input.stageCount()) return null;
+            control.checkpoint();
+            // A rung may have ended on the other condenser branch; the next one starts there.
+            V3CondenserPhaseBranch branch = (pass == null ? problem : pass.prepared().problem()).topology().condenserPhaseBranch();
+            V3ColumnProblem stage = count == input.stageCount() && branch == problem.topology().condenserPhaseBranch() ? problem
+                    : V3ColumnProblemResolver.resolve(count == input.stageCount() ? input
+                            : V3ContinuationLadder.withStageGeometry(input, count), branch);
+            V3DryMeshState start = pass == null ? seed(stage, thermo) : V3ContinuationLadder.continuationSeed(
+                    stage, pass.prepared().problem().topology(), pass.attempt().state(), thermo, control);
+            pass = rung(stage, thermo, start, control, "cold/aqueous/stage-continuation/fine-fd", policy, condenserAttempts);
+            if (!publishesSuccess(pass.attempt(), pass.audit())) return null;
+        }
+        return withoutFallback(pass, mergedEvents(
+                List.of("aqueous start failed; solved from a column of fewer trays"), pass.solverEvents()));
+    }
+
+    private static V3SolvePass rung(V3ColumnProblem problem, V3ColumnProperties thermo, V3DryMeshState seed, V3SolveControl control,
+            String path, V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
+        V3SolvePass pass = runRung(problem, thermo, seed, control, path,
+                RungOptions.of(ContinuationJacobianPolicy.STAGE_LOCAL_BLOCKS, MAXIMUM_NEWTON_ITERATIONS), policy, condenserAttempts);
+        return withoutFallback(pass, pass.solverEvents());
+    }
+
+    /** The pass closed to the classical material-closed fallback. */
+    private static V3SolvePass withoutFallback(V3SolvePass pass, List<String> events) {
+        return new V3SolvePass(pass.attempt(), pass.audit(), pass.feedMolarEnthalpyJoulesPerMol(), pass.solvePath(),
+                pass.recoverySeed(), pass.terminalStageCount(), pass.reachedRequestedProblem(), pass.attemptedRequestedProblem(),
+                false, events, pass.prepared());
+    }
+
+    private static V3DryMeshState seed(V3ColumnProblem problem, V3ColumnProperties thermo) {
+        try {
+            return V3AqueousInitializer.initialize(problem, thermo, thermo.newWorkspace());
+        } catch (V3ThermoException | IllegalArgumentException failure) {
+            throw new InitializationFailure("V3 aqueous initialization failed: " + boundedSummary(failure.getMessage()), failure);
+        }
+    }
+}

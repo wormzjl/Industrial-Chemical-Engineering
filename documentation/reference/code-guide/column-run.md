@@ -40,7 +40,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`, `Kettles`; a pumparound kettle's side (`Due`, `owed`, `taken`, `serves`, `cycledThrough`, `kettleTakes`); `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2590 |
+| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`, `Kettles`; a pumparound kettle's side (`Due`, `owed`, `taken`, `serves`, `cycledThrough`, `kettleTakes`); `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2708 |
 | [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 261 |
 | [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity, each unit's wear and each station's tags (`AccountTags`) | 93 |
 | [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | `ColumnOperation.Power` over `ElectricStores` and `ShaftTrains`: fan sides on their store (`ElectricStores.member`), a casing's rated shaft power on the pumped liquid and its suction volume flow on its train (`ShaftTrains.held`), an in-line pump on its own store; `undriven` | 93 |
@@ -48,7 +48,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 | `runtime/fluid/FluidWorldAuthority` (`startColumn`, `stopColumn`, `editColumn`, `columnRemoved`, `columnView`, `columnCondenser`, `columnAlarms`, `columnLoop`, `columnInstrument`) | Start and Stop as one queued ledger event each; utility sides (`utilitySides`), held members; [runtime-registry.md](runtime-registry.md) | |
 | [`runtime/fluid/SavedEquipment`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/SavedEquipment.java) | Reads the built shape by origin for a solve and for assembly member inputs. Uses the registry's build facts and caches the saved-shell search for older worlds. | 118 |
 | [`science/fluid/network/PortPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PortPlan.java), `PassiveStepSolver.ports` | One slice's mass target on a port's valve; an outlet's generator stated at its product | 70 |
-| [`science/equipment/ColumnOperatingPoint`](../../../src/main/java/com/wormzjl/icheme/science/equipment/ColumnOperatingPoint.java) | The design's solved input, a shape field of `ColumnTrays` (`operating`): package, assay, components, feed, pressures, condenser, reflux, reboiler, steam, draws, pumparounds; `of(input)`, `fits`, `input(trays, diameter)` | 167 |
+| [`science/equipment/ColumnOperatingPoint`](../../../src/main/java/com/wormzjl/icheme/science/equipment/ColumnOperatingPoint.java) | The design's solved input, a shape field of `ColumnTrays` (`operating`): package, assay, components, feed, pressures, condenser, reflux, reboiler, steam, draws, pumparounds; `of(input)`, `fits`, `input(trays, diameter)` | 168 |
 | [`client/gui/common/OperationColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/OperationColumn.java) | The Operation page ([client-equipment-screens.md](client-equipment-screens.md)) | 595 |
 
 ## Main flow
@@ -79,6 +79,20 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
    layout refresh calls `removed` alone and keeps the unit. Reverting a report stops the column too.
 
 ## Contracts
+
+**Amine service** ([column-operation.md](column-operation.md)). `ColumnOperation` puts the refusal's unboiled table in force
+while the run has no solved one (`solved`, `unboiled`); the first solved table then moves the ports as a first table does. A
+cycle books the bound compounds it took apart and bound again through `WorldTopologyLedger.converted`, at no energy of
+their own (`rebound`). Set points are per mole of the network's feed, its gas bound. No column in a game is in this
+service yet: `SavedEquipment` rebuilds a design without its chemistry.
+- `save` stores no table of this service, so a reload asks a START solve and its accounts stand. The rest of the state (levels,
+  credits, probes) goes with the table.
+- `Run.anion` is the feed's strong acid per mole of amine, read from the feed account's tags each cycle; the job carries it
+  (`ColumnSolve.Taken.strongAnion`).
+- In the split of the tags, strong acids whole and every other dissolved tag on the water, but a weak ion, go to the
+  bottoms' water; `TopSplit` gets the weak entries alone (`SolventService.weak`), none in a passing cycle.
+- The bottom's site gets the solvent (`BottomSite.Solvent`) and the reboiler's kettles' hold-up (`kettlePools`: each kettle
+  partnered with a side of the reboiler), for the amine's thermal loss ([solutes-reactions.md](solutes-reactions.md)).
 
 **Ports, stations and accounts.**
 
@@ -277,7 +291,9 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
   for the outcome (`applied`). This is why results do not depend on the worker.
 - A failed solve keeps the old table with the text `the <trigger> solve failed (<reason>), the table of N s ago kept`
   (before any table: `Refusal.FIRST_SOLVE`, NOT READY). A refused SETPOINT solve gives SETPOINT_REFUSED and keeps the
-  accepted set points until Apply (`edited`) or a move away; any other refused solve stores the state as `Refused`; a
+  accepted set points until Apply (`edited`) or a move away; in amine service, one that puts an unboiled table in force stands as a
+  refused state. Any other refused solve stores the state as `Refused`, which ends as its bands are left or, where the reboiler
+  did not boil the solvent (`Refused.unboiled`), as the feed boils; a
   refused STEAM_RATIO solve sets rule A. A transient failure (`Failed.transientFailure`: deadline, worker failure,
   shutdown) is asked once more after `TRANSIENT_WAIT`. A solve that gives a product the column has no nozzle for is
   refused (`missingStation`, `Refusal.NO_NOZZLE`).
@@ -437,7 +453,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
   Facts schema 37: each station's tags after its solids, absent = null (`schema-37/`).
 - Each port's levels and credits are kept back to its island's committed tick less the fence (`readFrom`), not only to
   the cycle's: a held island's late job reads its port's log as a prompt one would have.
-- **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` after
+- **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` (none in amine service) after
   the queued events (table, enthalpies, `tableTick`, `applied`, `solvedCondenser`, levels and credits, the water and air
   fields, the probes, the `Flood` record, `pumparoundDraw`, the reference's pumparound duties; from format 54 each
   credit's solids and tags after its product, and the table's sump after its pumparounds' draw temperatures). A state that does not validate is dropped and that unit
@@ -471,6 +487,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
 | Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
 | The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the cracking, the sump's residence | `BottomSite`, `SiteReaction.crack`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`, `withoutAnOffGasTheCrackedGasStaysInTheBottoms`) |
 | The acid and base gases at the top: the sour water's ions and pH, the off gas, a total condenser, the ledger's conversion | `ColumnOperation`, `TopSplit`, `WorldTopologyLedger.converted` | `TopSplitTest`, `ColumnTagsTest` (`aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons`, `withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas`, `withoutASourWaterAllTheAcidIsItsGasInTheDistillate`) |
+| Amine service in the plant: a cold loop, the boiling limit, refusals, reloads, the three amines, salts, ammonia, the hot hold-up's loss | `ColumnOperation`, `SolventService` | `AmineColumnRunTest` |
 | Fresh solves with unloaded equipment | `SavedEquipment`, `ColumnOperation` | `ColumnRunTest` (`aColdReloadAsksForAFreshSolveFromTheRegistryOrAnOlderSavedShell`, `aLegacyShapeMissIsReadAgainWhenItsChunkLoads`) |
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |
@@ -514,4 +531,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `d6e5eb530`, 2026-12-25 (batch 2026-12-25-amine-absorption).

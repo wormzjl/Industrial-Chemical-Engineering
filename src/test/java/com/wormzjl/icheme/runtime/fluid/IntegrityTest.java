@@ -1040,11 +1040,15 @@ class IntegrityTest {
 
     /** A condenser's tube side between {@code hot} (its inlet) and {@code cold} (its outlet), of {@code metal}, flowing; evaluated once. */
     private static Rig condenser(FluidThermodynamics.State hot, FluidThermodynamics.State cold, Metallurgy metal, double saltLoad) {
+        return condenser(hot, cold, metal, saltLoad, ACID);
+    }
+
+    private static Rig condenser(FluidThermodynamics.State hot, FluidThermodynamics.State cold, Metallurgy metal, double saltLoad, FluidThermodynamics model) {
         var side = side();
         side = new WorldTopologyLedger.Registration(side.device(), side.spec().withMetallurgy(metal), side.revision());
         var nodes = List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325)), new PassiveNetwork.Reservoir(SUPPLY, 0, hot), new PassiveNetwork.Reservoir(DRAIN, 0, cold));
         var pipes = List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, HeatSides.tubePassage(1, 6)));
-        var rig = new Rig(1, List.of(side), new PassiveNetwork(nodes, pipes), new double[]{1}, ACID);
+        var rig = new Rig(1, List.of(side), new PassiveNetwork(nodes, pipes), new double[]{1}, model);
         rig.integrity.salts(RECORDS);
         if (saltLoad > 0) rig.integrity.set(SIDE, 0, 0, false, saltLoad);
         rig.epoch[0] = 1;
@@ -1239,5 +1243,33 @@ class IntegrityTest {
         assertEquals(.5, again.wall(CONVECTION).loss(), 1e-12);
         assertEquals(0, again.facts().get(CONVECTION).wallLoss());
         assertEquals(1e-4, again.facts().get(CONVECTION).fouling(), 1e-12);
+    }
+
+    // ---------------- the loaded amine (batch 2026-12-25-amine-absorption, L1) ----------------
+
+    /** A rich solvent of 30 wt% monoethanolamine at a loading of 0.45 in an exchanger and in a vessel at 110 C: carbon steel thins at the law's rate, stainless steel at 0.005. */
+    @Test
+    void aRichSolventThinsCarbonSteelAtTheLawsRateAndStainlessBarely() {
+        var solvent = FluidTestSupport.networkModel().on(List.of("Monoethanolamine", "CarbonDioxide", "HydrogenSulfide", "MonoethanolamineCarbonDioxide", "MonoethanolamineHydrogenSulfide", "Nitrogen"));
+        var axis = solvent.components();
+        var service = new com.wormzjl.icheme.science.plant.column.SolventService("Monoethanolamine", axis);
+        var n = new double[solvent.componentCount()];
+        n[axis.indexOf("Monoethanolamine")] = 30 / .061083; n[axis.indexOf("CarbonDioxide")] = .45 * 30 / .061083; n[n.length - 1] = 70 / .0180153;
+        java.util.function.DoubleFunction<FluidThermodynamics.State> at = kelvin -> solvent.flashTP(kelvin, 8e5, service.network(n, kelvin, 0), () -> {
+        });
+        var hot = at.apply(383.15);
+        double expected = .225 * .45 / .4 * Math.exp(-3190 * (1 / 383.15 - 1 / 333.15));
+        for (var metal : List.of(Metallurgy.CARBON_STEEL, Metallurgy.STAINLESS_STEEL)) {
+            var rig = condenser(hot, at.apply(333.15), metal, 0, solvent);
+            var wall = rig.integrity.wall(SIDE);
+            double rate = metal == Metallurgy.CARBON_STEEL ? expected : .005;
+            System.out.printf(Locale.ROOT, "L1_WALL %s %s %.5f mm/y (law %.5f)%n", metal, wall.mechanism(), wall.rate(), rate);
+            assertEquals(Mechanism.LOADED_AMINE, wall.mechanism());
+            assertEquals(rate, wall.rate(), .01 * rate);
+            // The loss over a span is the rate's share of a corrosion year.
+            double before = rig.integrity.wall(SIDE).loss();
+            rig.cadence(MachineHealth.CADENCE);
+            assertEquals(wall.rate() * MachineHealth.CADENCE / 20. / (500 * 3600), rig.integrity.wall(SIDE).loss() - before, 1e-12);
+        }
     }
 }

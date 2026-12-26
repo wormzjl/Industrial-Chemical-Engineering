@@ -37,16 +37,18 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
 | [`Port`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/Port.java) | `FEED`, `STEAM`, `OFF_GAS`, `SOUR_WATER`, `DISTILLATE`, `DRAW`, `BOTTOMS`; saved by name; `inlet()`, `gas()` | 20 |
 | [`Setpoints`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/Setpoints.java) | The player's numbers, a fact: design and set feed rate, condenser temperature, reflux ratio; reboiler, steam, draws and pumparounds per mole of feed; `of(point)`, `withFeedRate` (capped at the design rate), `withCondenserTemperature`, `withRefluxRatio`, `withReboilerPerFeed`, `withSteamPerFeed`, `withDrawPerFeed`, `withPumparoundPerFeed` (a controller's plans, brief 17), `intensivelyDiffers`, `compatible` | 115 |
 | [`PortConditions`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/PortConditions.java) | A port's pressure and temperature estimated from the design (`estimate`); a stage's pressure (`stage`) and a port's on a given tray interval (`pressure`) | 69 |
-| [`SplitTable`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/SplitTable.java) | The table: `axis`, `products` (`Product`: port, index, recovery by component, temperature, pressure), `reboilerPerFeed`, `pumparoundPerFeed`, `condenserPerFeed`, `reference` (`Reference`), `held`, `condenserWaterPerFeed`, `waterBelow`, `airArea` (`FAN_STEPS` fan speeds), `flood` (`Flood`, `NONE`), `pumparoundDraw`, `sump` (`Sump`: the normal level's volume, `ColumnTrays.sumpVolume` of the solve's diameter, and the bottoms' liquid molar volume; `NONE` at a prescribed drop; `residence`, the bottom site's time, [column-run.md](column-run.md)); `Reference.pumparounds` (the duties per feed it was solved at); `of`, `split`, `perFeed`, `product`, `waterShare`, `waterTakes`, `airFeed`, `fans`, `withFlood`, `withPumparoundDraw`, `drawTemperature`, `bottomsTemperature`; `WATER_ALWAYS`, `WATER_NEVER` | 512 |
-| [`ColumnCycle`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnCycle.java) | One cycle as arithmetic: `Account`, `Rooms` (what each utility can still pass, the air's most feed, unpowered fans and pumps, the trays' capacity left `trays`, 1 clean; `NONE`, `withTrays`), `Step` (`conditions`, `binding`, `tripped`, `passing`), `step`; `TRIP_DEPARTURE` | 528 |
+| [`SplitTable`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/SplitTable.java) | The table: `axis`, `products` (`Product`: port, index, recovery by component, temperature, pressure), `reboilerPerFeed`, `pumparoundPerFeed`, `condenserPerFeed`, `reference` (`Reference`), `held`, `condenserWaterPerFeed`, `waterBelow`, `airArea` (`FAN_STEPS` fan speeds), `flood` (`Flood`, `NONE`), `pumparoundDraw`, `sump` (`Sump`: the normal level's volume, `ColumnTrays.sumpVolume` of the solve's diameter, and the bottoms' liquid molar volume; `NONE` at a prescribed drop; `residence`, the bottom site's time, [column-run.md](column-run.md)); `Reference.pumparounds` (the duties per feed it was solved at); `of`, `split`, `perFeed`, `product`, `waterShare`, `waterTakes`, `airFeed`, `fans`, `withFlood`, `withPumparoundDraw`, `drawTemperature`, `bottomsTemperature`; `WATER_ALWAYS`, `WATER_NEVER`; in amine service `solvent` (`Solvent`: its `SolventService`, the bound shares per product, the oil, the anion, `idle`, `boiling`, `unboiled`), `boils`, null in any other | 615 |
+| [`ColumnCycle`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnCycle.java) | One cycle as arithmetic: `Account`, `Rooms` (what each utility can still pass, the air's most feed, unpowered fans and pumps, the trays' capacity left `trays`, 1 clean; `NONE`, `withTrays`), `Step` (`conditions`, `binding`, `tripped`, `passing`), `step`; `TRIP_DEPARTURE` | 555 |
 | [`Condition`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/Condition.java) | One constant per failure, each in one `Rank` (`NOT_READY`, `NOTICE`, `LIMIT`, `OFF_TABLE`, `TRIP`) with its status word. `Active` carries the condition, value, index and text. A full outlet also carries its port identity for the Operation readout. `binding`, `find`, `HIGH_LOAD_FRACTION`, `MAX_TEXT`, `RULE_A` | 154 |
 | [`ColumnStatus`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnStatus.java) | `phase` and `line` from a condition list: one pure formatter | 78 |
 | [`Refusal`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/Refusal.java) | Every Start and first-solve refusal as a constant with its text (`text(parameters)`): `FIRST_SOLVE`, `NO_NOZZLE`, `TOO_MANY_UTILITY_UNITS`, `NO_DRIVER` among them | 47 |
-| [`DriftBands`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/DriftBands.java) | The bands and `Trigger`; `check` (a table's, and a reference's without the closure); `reference` (a refused state as a reference) | 123 |
-| [`ColumnSolve`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnSolve.java) | The worker's job: `Job` (with the pumparound duties it solves at, and the feed's and each steam's pressure: the design's stage pressures by default, `stagePressure`, `steamPressures`), `Taken`, `Steam`, sealed `Outcome` (`Solved` with `advisories`, `MAX_ADVISORIES`, `drawCurves`: each pumparound's draw liquid, `drawCurve`, from `DRAW_CURVE_LOW`; `Failed` with `transientFailure`; `Frozen`, a product holding a crystal); `run`; `frozen` (the crystal test of a product); `calculate` (the one V3 solve of a column's input, for the running column and the sheet's column block alike) with its `ColdStart` (`CLASSICAL`, `LEARNED`); `descend` (a column with pumparounds: the asked duties, then a ladder of others, then one rise in pressure), `PUMPAROUND_SHARES`; `lowered` (the side draws cut to what their trays bring), `DRAW_SHARES`; `warm` (the seed screen); `closure` (the condenser duty as the energy closure on one basis); `trim` (an air-then-water condenser's water share), `airArea`; `SUPERHEAT` | 817 |
+| [`DriftBands`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/DriftBands.java) | The bands and `Trigger`; `check` (a table's, and a reference's without the closure); `reference` (a refused state as a reference); `STRONG_ANION`, which the engine reads | 126 |
+| [`ColumnSolve`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnSolve.java) | The worker's job: `Job` (with the pumparound duties it solves at, and the feed's and each steam's pressure: the design's stage pressures by default, `stagePressure`, `steamPressures`), `Taken`, `Steam`, sealed `Outcome` (`Solved` with `advisories`, warnings first, `MAX_ADVISORIES`, `drawCurves`: each pumparound's draw liquid, `drawCurve`, from `DRAW_CURVE_LOW`; `Failed` with `transientFailure` and, in amine service, the `unboiled` table; `Frozen`, a product holding a crystal); `run`; `frozen` (the crystal test of a product); `calculate` (the one V3 solve of a column's input, for the running column and the sheet's column block alike) with its `ColdStart` (`CLASSICAL`, `LEARNED`); `descend` (a column with pumparounds: the asked duties, then a ladder of others, then one rise in pressure), `PUMPAROUND_SHARES`; `lowered` (the side draws cut to what their trays bring), `DRAW_SHARES`; `warm` (the seed screen); `closure` (the condenser duty as the energy closure on one basis); `trim` (an air-then-water condenser's water share), `airArea`; `SUPERHEAT` | 958 |
+| [`SolventService`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/SolventService.java) | Amine solvent between the network's list and a column's: `amineOf` (the feed's one amine, or the refusal), `apparent`, `network`, `shares` (`BoundGas`), `bind`, `weak` (the speciation without its strong acids), `UNSERVED` (a hydrocarbon column's notice) | 208 |
+| [`SolventFeed`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/SolventFeed.java) | One amine solve's feed: its oil, V3's basis and flows, `specific` (the enthalpy its temperature is read by), `boiling`, `table` (the solved table as the network's), `price`, `notice` | 240 |
 | [`ColumnWater`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnWater.java) | Where a column's feed water goes and whether its liquids settle, the one rule of the running column and the sheet's column block: `onAxis` (`SHARE`), `settling` (`TRACE`, `Settling`) | 118 |
 | [`OperationView`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/OperationView.java) | What the Operation tab shows: `Phase`, `conditions`, `accepted`, `Stream`, `Duty` (`DutyKind`; booked, and asked at the set feed: a pumparound's set point), `Solve`, `Trays`, `Wear` (tray fouling; the column's one wall: its wall left, the rate at its worst spot and its material, and that spot's mechanism, wet flag and pH; no spot named), `compositions`, `airCondenser`, `ejector`, `sourPh` and `Bottom` (the sump's residence time and each bottom record's `Conversion`, from the last cycle; `withReactions`), `contents` (each stream's `Tagged`: its readings and its carriers' own tags, the feed's held stock and each product's newest credit, `ColumnOperation.contents`, added by `FluidWorldAuthority.columnView` on the contents axis; only the sour water passes its water as free water, its pH the column's own from `TopSplit` (`Reading.withPh`), so the off gas shows no free water; the Operation page shows them under the compositions; `AssemblyNetwork` writes each stream's fifteen readings, the free water's four after the eleven), `held` (each set point a data-network controller holds, by its entry's key, the value in force in SI; `withHeld`, from `ControlService.columnHeld`, empty where the set points refuse the plans), `idle`, `binding`, `ruleA`, `refused` | 432 |
-| [`PortAccounts`](../../../src/main/java/com/wormzjl/icheme/science/plant/port/PortAccounts.java) | The port arithmetic the column, the cut units and the batch stills share: `CYCLE_TICKS`, the one grid of the units' cycles (`cycleAfter`; `cycleAt` moves a saved tick onto it), `FENCE_TICKS`, `onIsland`, `onWorld`, `mass`, `less`, `idle`, `debit` (with `Overdrawn`), `keep` | 277 |
+| [`PortAccounts`](../../../src/main/java/com/wormzjl/icheme/science/plant/port/PortAccounts.java) | The port arithmetic the column, the cut units and the batch stills share: `CYCLE_TICKS`, the one grid of the units' cycles (`cycleAfter`; `cycleAt` moves a saved tick onto it), `FENCE_TICKS`, `onIsland`, `onWorld`, `mass`, `less`, `idle`, `debit` (with `Overdrawn`), `keep` | 279 |
 
 ## Main flow
 
@@ -69,7 +71,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    then the shares under it.
 2. `SplitTable.of` maps the V3 streams to ports and prices each product; `trim`, `airArea`, the `Flood` record and the
    pumparound draw temperatures complete it; `ColumnWater.settling` adds its notes.
-3. The `Outcome` (`Solved` or `Failed`) returns to the engine, which applies the table at its fixed tick.
+3. The `Outcome` (`Solved`, `Failed` or `Frozen`) returns to the engine, which applies the table at its fixed tick. An
+   `IllegalArgumentException` and a `V3ThermoException` are a `Failed` with their message, the state's refusal.
 
 **One cycle** (`ColumnCycle.step`, called by the engine's `cycle`):
 
@@ -84,7 +87,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    table's ratio and the pumparounds as booked.
 4. It trips (`CLOSURE`) where the condenser would heat the overhead or depart more than `TRIP_DEPARTURE` from the
    solved duty plus what the pumparounds left it. Every trip passes the feed (`PASSING`): the bottoms
-   take the feed's moles and energy as taken, with no duty and no steam, bounded by the feed and the bottoms' room, and
+   take the feed's moles and energy as taken, with no steam and no duty (an amine solvent takes the reboiler's), bounded by the feed and the bottoms' room, and
    the trip still asks its solve; a table without a bottoms holds instead (takes nothing). Otherwise
    it adds `HIGH_LOAD` where the worst tray stands at `HIGH_LOAD_FRACTION` of flood or more.
 5. `ColumnStatus.phase` and `line` make the status from the step's conditions.
@@ -98,7 +101,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   prices stay on the world list, mapped by id.
 - **Product prices.** `condenserPerFeed` is the closure on the network's energy basis (`ColumnSolve.closure`: out less
   in, the reboiler and the pumparounds), not V3's (V3's own duty stays as `solvedCondenser`). Each product is priced by one flash: its enthalpy per mass at its solved temperature, pressure
-  and composition, times each compound's molar mass. A cycle prices a product as Σ n_i h_i, so no property call runs on
+  and composition, times each compound's molar mass; in amine service `SolventFeed.price` states the phase the column gave
+  it in place of the flash. A cycle prices a product as Σ n_i h_i, so no property call runs on
   the server thread; the sum is exact at the solved composition, and off it the price is out by the compounds'
   differences in enthalpy per mass (`ColumnSolveTest` prints and bounds it); the cycle books the difference at the
   outlets.
@@ -133,8 +137,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   column's alarm channels all read it. LIMITs: `FEED_SHORT`, `STEAM_SHORT`, `PRODUCT_FULL`, `COOLING_SHORT`,
   `HEATING_SHORT`, `FLOODING`, `NO_POWER`. OFF_TABLE: `OFF_TABLE` (a solve pending, its trigger as
   text), `SOLVE_REFUSED`. TRIPs: `CLOSURE`, `FROZEN` (a product of the solve holds a crystal, `ColumnSolve.frozen`), `LEAKING`
-  (the unit's wall is through, [integrity.md](integrity.md)). NOTICEs: `SETPOINT_REFUSED`, `ADVISORY` (V3's advisory texts, at most
-  `MAX_ADVISORIES`), `FEED_WATER_ROUTED`, `UNMETERED`, `HIGH_LOAD`, `TRAYS_FOULED`, `THIN_WALL`, `WEEPING`, `PUMPAROUND_SHORT`,
+  (the unit's wall is through, [integrity.md](integrity.md)). NOTICEs: `SETPOINT_REFUSED`, `ADVISORY` (the solve's advisory texts, at most
+  `MAX_ADVISORIES`, those that begin with "Warning:" first), `FEED_WATER_ROUTED`, `UNMETERED`, `HIGH_LOAD`, `TRAYS_FOULED`, `THIN_WALL`, `WEEPING`, `PUMPAROUND_SHORT`,
   `PASSING` (its alarm UPSET). Fouled trays
   divide both flood fractions by `Rooms.trays`, so HIGH LOAD and FLOODING come earlier. `Condition.binding` takes the TRIP, else the LIMIT
   with the lowest share (the first of equal ones). No limit asks a solve. Engine state, saved nowhere.
@@ -158,6 +162,27 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   job's `fallbacks` follow (the half-way step, the set points, the table's own), then the rest of `descend`'s ladder. A solve that comes back to the table's own
   duties is not asked again until the state taken leaves its bands (`Run.settled`). So a
   short cooler settles its table in a few solves, its draw trays hotter and the condenser larger.
+- **Amine service** (a design that names a `V3Chemistry`; no saved fact yet). `SolventService` maps the network's bound
+  compounds onto the column's apparent axis (water, the amine, all of each acid gas) and refuses a feed without amine or
+  water, or with two amines; `ColumnSolve.run` refuses side draws in this service. `SolventFeed` reads the feed: its temperature is where the network's enthalpy of the column's
+  own flashed phases is the enthalpy taken, so a flashing feed pays for the gas it releases; its liquid oil goes round the
+  trays to the bottoms. The solve runs at total reflux. `SplitTable.Solvent` holds each product's bound shares
+  (`BoundGas`), and `split` takes apart, splits and binds again. Four rules differ in the cycle:
+  - an idle condenser (`idle`) has no duty; the bottoms' energy closes the balance, and the column passes where the
+    reboiler does not boil its feed (`boils`);
+  - a passing cycle takes the reboiler's duty into the bottoms, up to the boiling enthalpy (`boiling`): the solved feed's
+    enthalpy and the heat V3's own admission asks (`V3SumpBoiling`), so solve and cycle give one answer at the feed solved;
+  - the trip weighs the condenser's departure on the reboiler's duty, not on the condenser's own;
+  - a refusal for too little heat carries a table that splits nothing (`SplitTable.unboiled`), which the engine runs until a
+    solve is accepted. That refusal alone ends when the feed taken boils (`Refused.unboiled`); any other stands by its bands, and a
+    set point solve that gives no such table refuses the set points asked.
+
+  A table of this service is not saved: a reload starts without one and solves, as a fresh column does.
+
+  The hot bottom loses amine for good ([solutes-reactions.md](solutes-reactions.md), an amine's thermal loss).
+
+  A strong acid's anion holds amine (`Taken.strongAnion`, band `STRONG_ANION`) and stays in the bottoms' water, as does
+  every other tag dissolved in the solvent's water but a weak ion: `TagSplit` alone would give the gas a share by its water vapour.
 
 ## Laws and constants
 
@@ -175,7 +200,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
 
 The second form, `check(reference, held, step, demand)`, checks the first six against any reference without the
 closure: it decides whether a state stands inside a refused state's bands. `SETPOINT` comes first in the engine's
-cycle; `START` is the first solve.
+cycle; `START` is the first solve. Last, in amine service, a strong acid's anion per mole of amine over `STRONG_ANION` from the
+table's asks COMPOSITION, and a passing cycle that left no band asks CLOSURE.
 
 - A port's pressure (`PortConditions.estimate`): V3's stage pressure (`PortConditions.stage`), top pressure plus
   (j − 1) stage drops for tray j (j held to 1 to the tray count), the sump at the bottom tray's, the condenser's ports
@@ -207,6 +233,7 @@ Numbers: [FORMATS.md](../FORMATS.md).
 | What a cycle takes, a limit, a rule, the trip, the bands, the split's sum | `ColumnCycle`, `DriftBands` | `ColumnCycleTest` (components and energy close over a thousand cycles of drifting feed; rules A and B; a full buffer; the trip; every limit listed and the lowest binding; each utility's room bounds its own duty; flooding against a short feed; a booking difference to the water below the split) |
 | A table, its streams, prices, shares, flooding | `SplitTable.of`, `ColumnSolve.run`, `trim`, `airArea` | `ColumnSolveTest` (a START table closes a cycle on the network's basis; half the feed at a prescribed drop gives the same table; a saved point on a removed package starts; the trim rule; the air-then-water water share at receivers of 45, 38 and 30 °C; the pricing bound; `theFloodPerFeedIsLinearInTheThroughputBand`) |
 | Feed water, settling | `ColumnWater` | `ColumnWaterTest`, `ColumnSolveTest` |
+| Amine service: the feed, the bound shares, the idle condenser, the boiling limit, the refusals | `SolventService`, `SolventFeed`, `SplitTable.Solvent`, `ColumnSolve.run` | `ColumnSolveAmineTest`, `SolventServiceTest`, `ColumnCycleTest`; in the running world `AmineColumnRunTest` ([column-run.md](column-run.md)) |
 | A port's conditions | `PortConditions` | `PortConditionsTest` |
 | The shared port arithmetic | `PortAccounts` | `PortAccountsTest` (the lists' mapping, the mass, an account as of the fence, the debit, a dated log's window, the two constants) |
 | A new condition, its rank, word or alarm | `Condition`, `ColumnStatus`, `EquipmentAlarm.of`; the tab's key in `OperationColumn` | `OperationColumnTest`, `BuiltInInputsTest` |
@@ -226,4 +253,4 @@ Numbers: [FORMATS.md](../FORMATS.md).
 - The sheet's feed water still goes its own way: an aqueous liquid in the feed is refused there, and its water joins V3
   as steam at the feed tray with no superheat test, where this solve lets water V3 does not admit follow the distillate.
 
-**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `d6e5eb530`, 2026-12-25 (batch 2026-12-25-amine-absorption).

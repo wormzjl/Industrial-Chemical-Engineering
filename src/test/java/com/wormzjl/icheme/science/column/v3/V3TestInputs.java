@@ -194,6 +194,6 @@ public final class V3TestInputs {
             V3ConvergenceEvidence evidence) {
         return new V3ColumnResult(problem, digest, audit, evidence, List.of(),
                 V3ColumnLabels.formulationRevision(problem.input(), problem.truncationSupport().cutoffMoleFraction()),
-                null, null, null);
+                "stateless-test-model", null, null, null);
     }
 }

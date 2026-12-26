@@ -159,7 +159,7 @@ final class V3FiniteDifferenceJacobian {
         V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, moved, reference, workspaceFactory, control);
         V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, moved, reference, workspaceFactory, control);
         if (higherResidual == null && lowerResidual == null) {
-            throw new IllegalStateException("V3 MESH finite difference has no admissible perturbation");
+            throw new V3ThermoException(V3ThermoException.Code.DOMAIN, null, "V3 MESH finite difference has no admissible perturbation");
         }
         requireSameOrdering(baseResidual, higherResidual, lowerResidual);
         for (int row = 0; row < baseResidual.size(); row++) {

@@ -15,6 +15,7 @@ final class V3EditorDraft {
 
     V3EditorDraft(V3ColumnInput base){this(base,null);}
     V3EditorDraft(V3ColumnInput base,List<Double> weights){
+        if(base.beyondThePlantForm()!=null)throw new IllegalArgumentException("A column with "+base.beyondThePlantForm()+" cannot be edited yet");
         this.base=base;
         double[] scalars={Arrays.stream(base.feedComponentMolarFlowsMolPerSecond()).sum()*3.6,
             base.feedTemperatureKelvin()-273.15,base.stageCount()+2,base.feedStageNumber()+1,
@@ -144,6 +145,8 @@ final class V3EditorDraft {
         return input.specifications().stream().filter(s->s.controlledQuantity()==quantity).mapToDouble(s->switch(s){
             case V3ColumnSpecification.CondenserOutletTemperature t->t.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio r->r.ratio();
+            case V3ColumnSpecification.TotalReflux total->throw new IllegalArgumentException("The column editor has no total reflux");
+            case V3ColumnSpecification.Absorber absorber->throw new IllegalArgumentException("The column editor has no absorber");
             case V3ColumnSpecification.ReboilerDuty d->d.watts();
         }).findFirst().orElseThrow();
     }

@@ -94,6 +94,11 @@ final class V3PengRobinsonSession {
         return new V3PengRobinsonSession(V3CatalogPropertyPackage.require(packageId));
     }
 
+    /** Package {@code packageId} of {@code catalog}, which need not be the current one. */
+    static V3PengRobinsonSession onCatalog(com.wormzjl.icheme.science.material.MaterialCatalog catalog, String packageId) {
+        return new V3PengRobinsonSession(new V3CatalogPropertyPackage(catalog, packageId));
+    }
+
     String packageId() { return propertyPackage.packageId(); }
     String datasetRevision() { return propertyPackage.datasetRevision(); }
     V3ComponentBasis componentBasis() { return componentBasis; }

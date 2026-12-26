@@ -46,7 +46,7 @@ class PilotCryogenicCatalogTest {
     private static final String[][] BUNDLED_PINS = {
         {"icheme:tjl20_methane", "icheme:tjl20_methane@crude-regrouped-r3"},
         {"icheme:tjl20_methane_nitrogen", "icheme:tjl20_methane_nitrogen@crude-regrouped-r3"},
-        {"icheme:refinery", "icheme:refinery@refinery-tier1-r6"},
+        {"icheme:refinery", "icheme:refinery@refinery-tier1-r7"},
     };
     private static final String TJL20 = "icheme:tjl20_methane";
     /**

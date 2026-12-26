@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -122,7 +122,7 @@ final class V3FeatureRamp {
      * runs the one 16-rung coupled homotopy instead of the sequential schedule.
      */
     static V3SolvePass recoverWithDrawRamp(
-            V3ColumnProblem requested, V3PengRobinsonThermo thermo, V3SolvePass seedBase,
+            V3ColumnProblem requested, V3ColumnProperties thermo, V3SolvePass seedBase,
             V3SolveControl control, V3SolvePolicy policy, CondenserAttempts condenserAttempts, boolean coupled) {
         V3ColumnInput input = requested.input();
         seedBase = Objects.requireNonNull(seedBase, "seedBase");
@@ -228,14 +228,12 @@ final class V3FeatureRamp {
             List<V3PumparoundSpec> heat = V3PumparoundSpec.scaled(input, rampStep.heatFraction());
             double reboilerDuty = reboilerDutyWatts(input)
                     + (1.0 - rampStep.steamFraction()) * surrogateSteamDutyWatts(input);
-            V3ColumnInput rampInput = new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(),
-                    input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(),
-                    input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
-                    withReboilerDuty(input, reboilerDuty), draws, steam, heat, input.columnDiameterMetres(),
-                    // The water the drum returns ramps with the steam it is part of.
-                    steam.isEmpty() || !input.returnsRefluxFreeWater() ? 0.0
-                            : rampStep.steamFraction() == 1.0 ? input.refluxFreeWaterMolPerSecond()
-                            : rampStep.steamFraction() * input.refluxFreeWaterMolPerSecond());
+            // The water the drum returns ramps with the steam it is part of.
+            double returnedWater = steam.isEmpty() || !input.returnsRefluxFreeWater() ? 0.0
+                    : rampStep.steamFraction() == 1.0 ? input.refluxFreeWaterMolPerSecond()
+                    : rampStep.steamFraction() * input.refluxFreeWaterMolPerSecond();
+            V3ColumnInput rampInput = input.copy().specifications(withReboilerDuty(input, reboilerDuty)).sideDraws(draws)
+                    .steamFeeds(steam).pumparounds(heat).refluxFreeWater(returnedWater).build();
             V3CondenserPhaseBranch branch = previous.prepared().problem().topology().condenserPhaseBranch();
             V3ColumnProblem problem = V3ColumnProblemResolver.resolve(rampInput, branch);
             rampAttempts.recordAttempt(branch);
@@ -403,7 +401,7 @@ final class V3FeatureRamp {
      * the same for the projected state and for the untruncated one the attempt will prepare for itself.</p>
      */
     private static V3DryMeshState withEnergyShiftPrediction(
-            V3ColumnProblem problem, V3PengRobinsonThermo thermo, V3DryMeshState seed, V3SolveControl control,
+            V3ColumnProblem problem, V3ColumnProperties thermo, V3DryMeshState seed, V3SolveControl control,
             V3SolvePolicy policy, RampStep rampStep, EnergyShiftLog log, double[] feedEnthalpyCache) {
         int slot = policy.attemptCutoff() > 0.0 ? 1 : 0;
         if (Double.isNaN(feedEnthalpyCache[slot])) {
@@ -654,7 +652,7 @@ final class V3FeatureRamp {
      * stage heat, so any authored heating is credited to it before the gross cooling is measured against it.</p>
      */
     private static void requireCoolingBelowBaseCondenserDuty(
-            V3ColumnInput input, V3PengRobinsonThermo thermo, V3SolvePass heatFreeBase) {
+            V3ColumnInput input, V3ColumnProperties thermo, V3SolvePass heatFreeBase) {
         double cooling = -V3PumparoundSpec.totalCoolingWatts(input);
         if (!(cooling > 0.0)) return;
         double heating = V3HeatFeasibility.heatingCreditWatts(input);
@@ -675,7 +673,7 @@ final class V3FeatureRamp {
 
     /** First tray whose arriving vapor cannot release the duty of the next heat rung; zero when none. */
     private static int condensationCappedTray(
-            V3SolvePass accepted, V3PengRobinsonThermo thermo, V3ColumnInput input, double heatFraction) {
+            V3SolvePass accepted, V3ColumnProperties thermo, V3ColumnInput input, double heatFraction) {
         V3ColumnProblem problem = accepted.prepared().problem();
         var workspace = thermo.newWorkspace();
         for (int tray = 1; tray <= Math.min(problem.topology().trayCount(), input.stageCount()); tray++) {
@@ -688,7 +686,7 @@ final class V3FeatureRamp {
         return 0;
     }
 
-    private static double condensationCapacityWatts(V3SolvePass accepted, V3PengRobinsonThermo thermo, int tray) {
+    private static double condensationCapacityWatts(V3SolvePass accepted, V3ColumnProperties thermo, int tray) {
         return V3HeatFeasibility.condensationCapacityWatts(accepted.prepared().problem(), accepted.attempt().state(),
                 thermo, thermo.newWorkspace(), tray);
     }
