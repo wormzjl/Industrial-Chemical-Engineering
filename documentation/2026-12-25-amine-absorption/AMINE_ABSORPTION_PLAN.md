@@ -424,6 +424,12 @@ in the route's start (T1 of the review): an absorber's first solve fails where t
 gas 45 °C, solvent 25 to 45 °C fails, from 47 °C solves); until then its gas goes by untreated. T2 and T3 of the review are open items.
 `amine-kernel` has Gradle and builds U-600 (T1.1 to T1.4, written); the column thread writes T1's fix, then the sour water service's plan.
 
+Decided, 2026-12-26 17:00, on `SOUR_WATER_SERVICE_PLAN.md` (the column thread, `ace51fb19` on its branch): the stripper as a player's column
+is a third service of the tray column, `SOUR_WATER`. The feed's ions become moles in the inlet's account each cycle and ions again in
+the bottoms, both booked as conversions. No new format number. A kettle or live steam at the sump, both; the bottoms' ions by the
+network's own records, the trays by Edwards' law; no drawn ammonia water; solid ammonium bisulfide at a cold condenser gets a notice
+and no deposit, and the notice only if its temperature comes from a sourced constant.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
