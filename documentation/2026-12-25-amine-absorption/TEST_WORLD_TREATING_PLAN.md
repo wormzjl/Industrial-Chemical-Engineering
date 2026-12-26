@@ -364,7 +364,7 @@ junction term, with no report left out. U-300 comes up in 4,829 ticks and its oi
 
 The compressors take 165, 376 and 427 kW on the sheets (K-301, K-401, K-501). U-400's recycle is a little smaller so that K-401's frame keeps its fifth to spare on a warmer suction; its overhead is 2 K warmer so that A-402 keeps two paths.
 
-## 7. The sour water stripper (T1.8; S1 to S4 decided 2026-12-26, S5's charge open)
+## 7. The sour water stripper (T1.8; decided 2026-12-26)
 
 **Expected.** The wash water leaves the three cold separators with the feeds' nitrogen as ammonium bisulfide, about 1 mol/kg. Heated to 114 °C the salt comes apart, and steam carries both gases out at the top.
 Five waters, 6.4 kg/s, hold 6.6 mol/s of ammonia and 6.3 of hydrogen sulfide; the water leaves with 37 mg/kg of ammonia and 2 of sulfide. It takes 2.4 MW, 1.1 kg/s of steam.
@@ -422,6 +422,7 @@ goes up on a rack and down again; its receiver stands on saddles, so the top of 
 | Device | Control | Set |
 |---|---|---|
 | The units' five water valves | As today, each on its drum's boot level | |
+| D-701's storage valve | D-701's level, fills only | 35 % |
 | D-701's gas valve; nitrogen on the same line | Pressure; the pad fills the drum before the gas can | 1.2 bar; 1.1 bar |
 | P-701 | Runs at its duty while D-701 holds liquid (`lowLevel`) | on over 6 %, off under 3 % |
 | T-701's feed | D-701's level (`feedLevel`), at most 1.2 times the sheet. With the level on the pump's flow the column read FEED_SHORT for good (*measured*) | 40 % |
@@ -429,23 +430,21 @@ goes up on a rack and down again; its receiver stands on saddles, so the top of 
 | Condensate valve | At most | 1.6 kg/s |
 | Alarm | AMMONIA IN STRIPPED WATER over 100 mg/kg, from a composition sensor on the line, armed once it has been under | |
 
-**Coming up** (*computed*). Alone, on a source of the five waters as they stand on the sheets: the drum to its level in 440 s of process time (2,200 ticks), the column's own start as `SourWaterColumnRunTest`'s. In the whole world the
-water comes with the units: U-500's first not before 2,900 ticks (its oil's mark, *measured*). At 11 % of its feed the stripper stands ready, and its water is as clean.
+**The start (S5, ruled 2026-12-26).** The 6,000 ticks count from the settings, alone and in the joined world. Sour water from storage (`STORED SOUR WATER`, the five waters' mix at 3 bar) fills D-701 to 35 %, 2.2 t, through a level
+valve that is on from the build, as D-602's solution make-up; the column's feed holds 40 %, 2.6 t, over it, so the valve shuts once the units' waters hold that level.
 
-**Alone it comes up (2026-12-26, *measured*, game test `sour-water`)**: last mark 3,201 ticks (off gas), the drum at its level at 2,056; three reports in a row at 14,000 to 15,600. The water leaves with 37.3 mg/kg of ammonia, the sheet's
-37.1; it is under 100 from some 6,000. Water closes to round-off, ammonia and sulfide to 0.3 % (the ions in the lines and the column are not counted).
+- Ruled out: a drum placed with its charge (owner decision D54: a placed vessel holds nothing), and none at all: U-300's and U-400's 2.5 kg/s fill 2.6 t in 5,200 ticks.
+- A charge at the set would not feed T-701 anyway: with no water coming in the level control shuts the feed. T-701 comes up on the waters that have arrived.
+- *Measured*, joined, before U-700 is there: U-300's and U-400's sour waters run from some 550 ticks, U-400's overhead from 2,601, U-500's first from some 4,100 in bursts; its second never came (alone, 5,801).
+- T1.8e reports when each water arrives, when T-701 first holds its marks on what it has (U-300's and U-400's waters are 55 % of its feed, a valid load), and the margin to 6,000. No mark or layout is changed to meet it; a miss goes to
+  the owner with those numbers.
 
-**The start's charge (S5), open.** The ruling: the limit counts from the settings everywhere, and in the joined world D-701 is built at its running level with enough sour water to carry T-701 until U-500's last water, 5,000 ticks or 1,000 s.
-
-- *Read*: a placed vessel holds nothing (owner decision D54, `FluidDeviceSpec.initialize`), so a charge at build needs a new entry in the engine.
-- *Computed*: 1,000 s at 6.38 kg/s are 6.4 t, and they must stand **over** the 40 % the level control holds, or it lets nothing out: a drum of 2 by 6 m at 70 %, 13.9 t. As built, 1.5 by 4 m, 40 % is 2.6 t.
-- *Measured*, joined: U-300's and U-400's sour waters run from some 550 ticks, U-400's overhead from 2,601, U-500's first from some 4,100 in bursts; U-500's second never came (alone, 5,801).
-- Options: **A (my pick)** sour water from storage through a level valve that fills the drum to 35 %, as D-602's solution make-up does; it shuts for good once the units' waters hold 40 %. B a vessel placed with contents, the owner's
-  word against D54. C no charge: U-300's and U-400's 2.5 kg/s fill the drum's 2.6 t in 5,200 ticks, too late.
+**Alone it comes up (*measured*, game test `sour-water`)**: last mark 1,901 ticks (off gas), without the storage 3,201; the drum at its level at 756. The storage gives 21 kg/s, then nothing from 900 on. The water is under 100 mg/kg of
+ammonia from some 4,300 and goes to 37, the sheet's 37.1; three reports in a row stand at 6,600 to 7,800. Water closes to round-off, ammonia and sulfide to 0.05 %; while the lines fill, up to 16 %, as the ions in them are not counted.
 
 ### 7.1 Decisions
 
-Ruled 2026-12-26: S1 A, S2 B, S3 A, S4 A as picked. S5: from the settings in every world, with the drum's charge above.
+Ruled 2026-12-26: S1 A, S2 B, S3 A, S4 A as picked. S5: from the settings in every world, the drum filled from storage as above.
 
 | # | Question | Options | My pick |
 |---|---|---|---|

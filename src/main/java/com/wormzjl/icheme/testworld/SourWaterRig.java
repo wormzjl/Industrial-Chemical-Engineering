@@ -31,7 +31,7 @@ import static net.minecraft.core.Direction.*;
  *                                               gas, nitrogen
  *                              stripped water
  * </pre>
- * The waters collect in D-701, whose level the column's feed holds; P-701 runs at its duty behind that valve. Its pressure, with the kettle on high saddles, brings the stripped water through E-701 and out without
+ * The waters collect in D-701, whose level the column's feed holds; P-701 runs at its duty behind that valve. Sour water from storage fills the drum to just under that level. Its pressure, with the kettle on high saddles, brings the stripped water through E-701 and out without
  * a pump. Alone, the unit takes the five waters as one stream of its own. The offsets below are from the stripper's column. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder; its feed and its
  * kettle's product and heat are this unit's, as {@link TreatingRig}'s are.
  */
@@ -88,6 +88,7 @@ public final class SourWaterRig extends HydroUnitRig {
         var steam = edge(SourWaterUnit.STEAM, generator(), 12, 0, -27, SOUTH, 4);
         var condensate = edge(SourWaterUnit.CONDENSATE, sink(), 20, 0, -27, SOUTH, 4);
         var sour = openEdge(SourWaterUnit.FEED, generator(), SOUR_END, SOUTH, 4);
+        var stored = edge(SourWaterUnit.STORED, generator(), 50, 0, -27, SOUTH, 4);
         var stripped = edge(SourWaterUnit.STRIPPED, sink(), 34, 0, 40, NORTH, 4);
         var gas = edge(SourWaterUnit.DRUM_GAS, sink(), 40, 0, 40, NORTH, 4);
         var nitrogen = edge(SourWaterUnit.NITROGEN, generator(), 47, 0, 40, NORTH, 4);
@@ -111,6 +112,7 @@ public final class SourWaterRig extends HydroUnitRig {
         line(SourWaterUnit.CONDENSATE, steamOut, condensate, CONDENSATE_BORE);
 
         line(SourWaterUnit.FEED, sour, drumIn, sized.bore(SourWaterUnit.FEED));
+        tee(SourWaterUnit.STORED, stored, SourWaterUnit.FEED, false, sized.bore(SourWaterUnit.FEED));
         line(SourWaterUnit.DRUM_GAS, drumGas, gas, NITROGEN_BORE);
         tee(SourWaterUnit.NITROGEN, nitrogen, SourWaterUnit.DRUM_GAS, true, NITROGEN_BORE);
         line("sour 1", drumOut, suction, sized.bore("sour 1"));
@@ -125,6 +127,9 @@ public final class SourWaterRig extends HydroUnitRig {
         valve(SourWaterUnit.CONDENSATE, SourWaterUnit.CONDENSATE, false, Duty.FLOW, SourWaterUnit.STEAM_MOST);
         valve(SourWaterUnit.DRUM_GAS, SourWaterUnit.DRUM_GAS, false, Duty.PRESSURE, SourWaterUnit.DRUM_PRESSURE);
         lowLevel(SourWaterUnit.FEED_PUMP, SourWaterUnit.DRUM, 52, 26);
+        // The drum stands ready for the units' waters; they hold it over this set, and the valve stays shut.
+        valve(SourWaterUnit.STORED, SourWaterUnit.STORED, true, Duty.LEVEL, 0);
+        fill(SourWaterUnit.DRUM, SourWaterUnit.STORED, SourWaterUnit.STORED_LEVEL);
         feedLevel(SourWaterUnit.DRUM, SourWaterUnit.DRUM_LEVEL, 38, 26);
     }
 
@@ -147,9 +152,10 @@ public final class SourWaterRig extends HydroUnitRig {
         sink(SourWaterUnit.DRUM_GAS, NITROGEN_BORE, CrudeUnitPlant.ATMOSPHERE, nitrogen);
         sink(SourWaterUnit.SOUR_GAS, sized.bore(SourWaterUnit.SOUR_GAS), CrudeUnitPlant.ATMOSPHERE, nitrogen);
         sink(SourWaterUnit.STRIPPED, sized.bore(SourWaterUnit.STRIPPED), CrudeUnitPlant.ATMOSPHERE, water);
-        if (joined) return;
         var sour = SourWaterUnitSheets.sour();
-        supply(SourWaterUnit.FEED, new FluidDeviceSpec(1, sour.temperature(), SOUR_SUPPLY, fractions(sour.amounts())).withContents(SourWaterUnitSheets.ions()), sized.bore(SourWaterUnit.FEED), true);
+        var waters = new FluidDeviceSpec(1, sour.temperature(), SOUR_SUPPLY, fractions(sour.amounts())).withContents(SourWaterUnitSheets.ions());
+        supply(SourWaterUnit.STORED, waters, sized.bore(SourWaterUnit.FEED), true);
+        if (!joined) supply(SourWaterUnit.FEED, waters, sized.bore(SourWaterUnit.FEED), true);
     }
 
     @Override
@@ -202,7 +208,7 @@ public final class SourWaterRig extends HydroUnitRig {
 
     /** What the unit took in less what it gave since its first tick: its water and gases by their compounds, kg; its ammonia and its sulfide, mol, each with its ion. */
     public Map<String, Double> imbalance() {
-        var streams = new ArrayList<>(List.of(SourWaterUnit.FEED, SourWaterUnit.NITROGEN));
+        var streams = new ArrayList<>(List.of(SourWaterUnit.FEED, SourWaterUnit.STORED, SourWaterUnit.NITROGEN));
         streams.addAll(OUT);
         var out = new LinkedHashMap<String, Double>();
         out.put("ammonia", streams.stream().mapToDouble(s -> bookedMoles(s, SourWaterUnit.AMMONIA) + booked(s, "ammonium") / SourWaterUnitSheets.NITROGEN).sum());
@@ -215,10 +221,18 @@ public final class SourWaterRig extends HydroUnitRig {
     public Map<String, Double> held() {
         var drum = List.of(SourWaterUnit.DRUM);
         var out = new LinkedHashMap<String, Double>();
-        out.put("ammonia", heldMoles(drum, SourWaterUnit.AMMONIA) + relaxedMoles(SourWaterUnit.AMMONIA) + heldTag(SourWaterUnit.DRUM, "ammonium") / SourWaterUnitSheets.NITROGEN);
-        out.put("sulfide", heldMoles(drum, SourWaterUnit.SULFIDE) + relaxedMoles(SourWaterUnit.SULFIDE) + heldTag(SourWaterUnit.DRUM, "bisulfide") / SourWaterUnitSheets.SULFUR);
+        out.put("ammonia", heldMoles(drum, SourWaterUnit.AMMONIA) + relaxedMoles(SourWaterUnit.AMMONIA) + ions("ammonium") / SourWaterUnitSheets.NITROGEN);
+        out.put("sulfide", heldMoles(drum, SourWaterUnit.SULFIDE) + relaxedMoles(SourWaterUnit.SULFIDE) + ions("bisulfide") / SourWaterUnitSheets.SULFUR);
         out.put("water", heldMoles(drum, "Water") + relaxedMoles("Water"));
         return out;
+    }
+
+    /** What the drum and the column's accounts hold of the ion {@code tag}, kg of its atom. */
+    private double ions(String tag) {
+        double sum = heldTag(SourWaterUnit.DRUM, tag);
+        var unit = plant.world.column(plant.position(plant.column.origin()));
+        if (unit != null) for (var s : unit.stations()) if (s.tags() != null && s.tags().byId().containsKey(tag)) sum += java.util.Arrays.stream(s.tags().byId().get(tag)).sum();
+        return sum;
     }
 
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */
@@ -228,7 +242,7 @@ public final class SourWaterRig extends HydroUnitRig {
                 levelPercent(SourWaterUnit.DRUM, false), duty(SourWaterUnit.FEED_PUMP), view == null ? "stands" : view.phase(), view == null ? "" : view.conditions().stream().map(c -> c.condition().name()).toList(),
                 view == null || !view.refused() ? "" : " REFUSED", temperature(SourWaterUnit.COLUMN_FEED) - 273.15, temperature("stripped 1") - 273.15, 1e6 * strippedAmmonia(), 1e6 * strippedSulfide()));
         out.append("; kg/s");
-        for (var stream : List.of(SourWaterUnit.FEED, SourWaterUnit.STEAM, SourWaterUnit.NITROGEN, SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.STRIPPED, SourWaterUnit.CONDENSATE))
+        for (var stream : List.of(SourWaterUnit.FEED, SourWaterUnit.STORED, SourWaterUnit.STEAM, SourWaterUnit.NITROGEN, SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.STRIPPED, SourWaterUnit.CONDENSATE))
             out.append(String.format(Locale.ROOT, " %s %.3f", stream, crossing(stream)));
         return out.toString();
     }

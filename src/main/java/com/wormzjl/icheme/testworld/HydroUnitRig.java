@@ -831,7 +831,8 @@ public abstract class HydroUnitRig {
     /** Each drum's body and boot, of those a loop here holds, that stands over a tenth of its set away from it, with its level and its set, percent. */
     public List<String> offLevels() {
         var out = new ArrayList<String>();
-        for (var l : levels) offLevel(out, l.drum(), l.boot(), l.percent());
+        // A supply that fills a drum to under what the drum's outlet holds has nothing to do there.
+        for (var l : levels) if (!l.fills() || feeds.stream().noneMatch(f -> f.drum().equals(l.drum()) && f.percent() > l.percent())) offLevel(out, l.drum(), l.boot(), l.percent());
         for (var l : feeds) offLevel(out, l.drum(), false, l.percent());
         for (var k : permits) if (k.regulates()) offLevel(out, k.holds(), false, k.percent());
         return out;
@@ -892,7 +893,7 @@ public abstract class HydroUnitRig {
             valves.forEach(this::fit);
             for (var l : levels) sensor(l.reading(), l.drum(), l.boot() ? "level_boot" : "level_body");
             for (var l : feeds) {
-                sensor(l.drum() + " level", l.drum(), "level_body");
+                if (!readings.containsKey(l.drum() + " level")) sensor(l.drum() + " level", l.drum(), "level_body");
                 YardKit.panel(plant, l.box(), Direction.NORTH, false);
             }
             for (var c : cascades) {
@@ -936,7 +937,8 @@ public abstract class HydroUnitRig {
             fitted = true;
         }
         for (var l : levels) if (!wired(l.reading(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
-        for (var l : feeds) if (!wired(l.drum() + " level", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
+        // Its own name: the drum may have a level valve too, whose cable has the reading's.
+        for (var l : feeds) if (!wired(l.drum() + " level to the feed", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
         for (var c : cascades) if (!wired(c.reading(), c.probe(), valves.get(c.valve()).at(), c.box())) return false;
         for (var r : refills) {
             var hosts = new ArrayList<>(List.of(unit(r.drum()).controller(), valves.get(r.valve()).at(), r.box()));

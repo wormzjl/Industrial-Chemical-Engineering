@@ -37,7 +37,7 @@ public final class SourWaterUnit {
             KETTLE = SheetSizing.member(STRIPPER, "reboiler");
 
     /** The streams across the unit's edge; the nitrogen is the plant's alone. */
-    public static final String FEED = "SOUR WATER", DRUM_GAS = "DRUM GAS", SOUR_GAS = "SOUR GAS", STRIPPED = "STRIPPED WATER", STEAM = "REBOILER STEAM", CONDENSATE = "REBOILER CONDENSATE", NITROGEN = "NITROGEN";
+    public static final String FEED = "SOUR WATER", DRUM_GAS = "DRUM GAS", SOUR_GAS = "SOUR GAS", STRIPPED = "STRIPPED WATER", STEAM = "REBOILER STEAM", CONDENSATE = "REBOILER CONDENSATE", NITROGEN = "NITROGEN", STORED = "STORED SOUR WATER";
     /** The stripper's feed. */
     public static final String COLUMN_FEED = "stripper feed";
 
@@ -74,7 +74,7 @@ public final class SourWaterUnit {
     /** The hydrogen dissolved in the five waters, mol/s; what they mix to, behind the units' level valves. */
     public static final double HYDROGEN = .025, FEED_TEMPERATURE = 319.7, LINE_PRESSURE = 1.3e5;
     /** The drum that lets the hydrogen go: under U-400's overhead drum, 1.4 bar, whose water has no pump. What its nitrogen holds it at until there is gas, and its level, percent. */
-    public static final double DRUM_PRESSURE = 1.2e5, DRUM_BLANKET = 1.1e5, DRUM_LEVEL = 40;
+    public static final double DRUM_PRESSURE = 1.2e5, DRUM_BLANKET = 1.1e5, DRUM_LEVEL = 40, STORED_LEVEL = 35;
     /** Behind the pump: the feed stays water in the exchanger. The feed out of it, under the boiling point its gases leave it; the stripped water off the kettle, the sheet's first estimate. */
     public static final double PUMP_PRESSURE = 4e5, FEED_PREHEAT = 368.15, WATER_BOILS = 387;
     /** The stripper: its trays, its feed's from the top, its top's pressure, and its condenser: warm, so no ammonium bisulfide falls out of the gas, which it does under 40 °C. */

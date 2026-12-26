@@ -32,7 +32,7 @@ public final class SourWaterGameTests {
         });
     }
 
-    /** The share of what crossed the unit in a report its books may miss by: the ions in the lines' buffers and in the column's accounts are not counted. */
+    /** The share of what crossed the unit in a report its books may miss by: the ions in the lines' buffers are not counted. */
     private static final double CLOSURE = .01;
 
     private static final class Stripping extends UnitRun<SourWaterRig> {
