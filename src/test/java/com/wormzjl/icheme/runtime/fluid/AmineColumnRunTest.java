@@ -19,6 +19,7 @@ import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.SplitTable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -440,16 +441,30 @@ class AmineColumnRunTest {
         assertTrue(r.ops.run(r.unit).lastTable.solvent().idle());
         assertTrue(r.ops.conditions(r.unit).stream().anyMatch(c -> c.condition() == Condition.ADVISORY && c.text().contains("the condenser takes no duty")), () -> "the player reads it: " + r.ops.conditions(r.unit));
         closes(r);
-        // A reload solves the column again and it runs as before: its solvent's part of the table is not saved.
+        // A reload resumes on the saved table, its solvent's part with it, and asks no solve.
         double lean = r.loading(r.ops.run(r.unit).last.products().get(r.ops.run(r.unit).lastTable.product(Port.BOTTOMS, 0)).moles());
         var again = reload(r);
-        assertNull(again.ops.run(r.unit).table, "no table of an amine column is saved");
+        same(r.ops.run(r.unit).table, again.ops.run(r.unit).table);
         run(again, r.world.ledger.onlineTick() + 2_000, 5, "AMINE_IDLE_AGAIN");
         var after = again.ops.run(r.unit);
-        assertTrue(again.solves.log.getFirst().contains("START"), again.solves.log::getFirst);
+        assertEquals(0, again.solves.asked, () -> "no solve after the reload: " + again.solves.log);
         assertTrue(after.lastTable.solvent().idle() && !after.last.passing(), () -> again.ops.status(r.unit));
         assertEquals(lean, again.loading(after.last.products().get(after.lastTable.product(Port.BOTTOMS, 0)).moles()), .002);
         assertTrue(again.world.held.isEmpty(), "no island held: " + again.world.held);
+    }
+
+    /** {@code read} holds the solvent's part of {@code saved}, to the bit. */
+    private static void same(SplitTable saved, SplitTable read) {
+        var a = saved.solvent();
+        var b = read.solvent();
+        assertEquals(a.amine(), b.amine());
+        assertArrayEquals(a.boundCarbon(), b.boundCarbon());
+        assertArrayEquals(a.boundSulfur(), b.boundSulfur());
+        assertArrayEquals(new double[] {a.oil(), a.anion(), a.boiling()}, new double[] {b.oil(), b.anion(), b.boiling()});
+        assertEquals(List.of(a.idle(), a.unboiled()), List.of(b.idle(), b.unboiled()));
+        for (int k = 0; k < saved.products().size(); k++) assertArrayEquals(saved.products().get(k).recovery(), read.products().get(k).recovery());
+        assertEquals(saved.reboilerPerFeed(), read.reboilerPerFeed());
+        assertEquals(saved.condenserPerFeed(), read.condenserPerFeed());
     }
 
     /** A cold loop saved before its reboiler boils: the reload heats its solvent on and it boils as one never saved does. */
@@ -459,7 +474,7 @@ class AmineColumnRunTest {
         run(r, 700, 4, "AMINE_SAVED");
         assertTrue(r.ops.run(r.unit).lastTable.unboiled(), () -> "still cold: " + r.solves.log);
         var again = reload(r);
-        assertNull(again.ops.run(r.unit).table);
+        same(r.ops.run(r.unit).table, again.ops.run(r.unit).table);
         run(again, 6_000, 8, "AMINE_LOADED");
         var after = again.ops.run(r.unit);
         assertFalse(after.lastTable.unboiled() || after.last.passing(), () -> "it boils: " + again.solves.log);
