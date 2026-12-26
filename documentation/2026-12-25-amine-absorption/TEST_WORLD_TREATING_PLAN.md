@@ -329,14 +329,19 @@ junction term, with no report left out. U-300 comes up in 4,829 ticks and its oi
 | U-500 | five products not by 6,000 | **off gas alone not by 6,000**; the other products 5,801 (4) | six products and the levels not by 12,000 (5) | 0.55 ppm |
 | U-600 | passes | 1,901, passes | 3,729 | |
 
-1. **T-302's solve fails for good** after the oil's outage (*measured*): "a point that sank below its support floor left the Newton system singular", from tick 21,001 to the end 24,000 ticks later, always from the table of
-   680 s before. The gas itself is right again (5,744 ppm in, 1.5 to 3 ppm out). It did not happen before the merge or in the joined world. An engine fault, not looked into.
+1. **T-302 keeps a refusal for good** after the oil's outage (*measured*): one solve, asked at tick 20,700 of the leaner gas after the outage, was refused at 20,900: "a point that sank below its support floor left the Newton system
+   singular". None was asked again to the end 24,000 ticks later (corrected: not a failure at every attempt). *Read*: the notice goes only with an accepted solve, and once the gas is back in the bands of the table in force no solve is asked.
+   The gas is right again (5,744 ppm in, 1.5 to 3 ppm out). Facts for the column thread: `tmp/merged-engine-faults/README.md`.
 2. **U-400's oil overheats and its pump trips** (*measured*): 498 °C in R-401 at 5,401, limit 500; P-401's box stops the oil, alone at 5,700 and joined at 9,500. The feed exchanger's bypass should hold the oil at its set;
    it stood at 10.85 kg/s from 2,901 to 4,401 while the oil out of E-401 went from 302 to 331 °C and the heater, at no duty, let it through. Before the merge it went to 26 kg/s by 4,801 and the bed stayed at 410 °C.
-   *Read*: `SearchLaw` waits for a reading to settle before its next move, and here the reading runs away because the reactor heats its own feed. So the loop waits while the bed climbs. *Candidate*, not proved by a trace of the loop.
+   *Traced* on both engines (`tmp/merged-engine-faults/TRACE.md`): the law, the limits and the set are the same; what differs is the gas. T-401's treated gas now leaves its account four to six times faster at the start, so K-401 is at full flow by 2,000
+   (2,560 before), the make-up falls to 0.83 kg/s at once and R-401 gets 0.95 kg/s of hydrogen instead of 3.4 to 1.5: its hottest well is at 325 °C at 2,100 against 255. The oil passes its set at 2,800 (2,900 before).
+   The first step (+0.85 kg/s) is then answered by a reading that rises. The law waits for it to rest: looks at 40, 80 and 160 s, the last at 159.8 s, 0.2 s short of the wait's end, so the next is at 320 s. It drops the answer as one against the action,
+   steps 0.85 again without a gain, and makes its first full move (+4.25) at 5,199. Before the merge the reading happened to fall by 0.9 K at the first look, the law took that for its gain and was at 19.35 kg/s by 3,184.
    The distillate itself waits for D-406's oil to reach the 6 % at which P-402 starts: 1.7 % at 5,400, 6.6 % at 6,000.
-3. **T-401 stays LIMITED** (*measured*): PRODUCT_FULL from 3,901 and FLOODING from 6,900, at the sheet's gas flow within 1 %; so the test's report never comes clean. *Read*: `ColumnCycle.contact` counts the gas still waiting in the
-   account as gas on the trays, so a full outlet reads as a flood; the inlet at 138 bar takes all D-402 gives and the compressor beyond takes a fixed flow. Which outlet is full is not in the log.
+3. **T-401 stays LIMITED** (*measured*): PRODUCT_FULL from 3,801 and FLOODING from 6,900. The full outlet is the treated gas. It gives what K-401 draws, some 19,000 mol a cycle, and the column is offered 20,000 to 30,000; what it cannot take stays in the inlet's account, and
+   `ColumnCycle.contact` reads the flood on that account. The surplus is older than the merge: the make-up's program wants D-402 at 144.5 bar, while T-401's open inlet holds it at 138.1, so it adds 0.21 kg/s for good (*computed*, 0.835 against 0.837 logged).
+   Forty cycles of buffer hid it (full near tick 17,000), four show it by 2,600.
 4. **U-500's off gas** waits for T-501's table: the fractionator passes its first feed to the bottoms while its solves are refused (5,301 to 5,901, feed moving with R-502's warming). It gave 0.0006 kg/s at 5,901; the mark is 0.0026.
 5. **Joined, twelve networks were held twice** (ticks 4,200 and 4,600, *measured*): "no result within the solve limit", 45 s of real time for one job. The holds came with new network numbers, so after a rebuild (*candidate*: a list that grew). P-501 and P-502 stopped; P-501 came back,
    P-502 turns at full speed without flow to the end, D-502 fills to 100 %, and R-502 gets no oil. After it the log has 36 purifier OVERDRAWN and 19 reactor AHEAD errors; U-300 alone logs 4 AHEAD, the other single units none.
