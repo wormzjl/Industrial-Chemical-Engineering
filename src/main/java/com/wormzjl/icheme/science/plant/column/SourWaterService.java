@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
 import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.solute.Speciation;
 import com.wormzjl.icheme.science.solute.SpeciationPlan;
 import com.wormzjl.icheme.science.solute.TagSet;
@@ -50,7 +51,7 @@ public final class SourWaterService extends AqueousService {
         double total = Arrays.stream(moles).sum(), ammonia = amount(axis, moles, AMMONIA), sulfide = amount(axis, moles, HYDROGEN_SULFIDE);
         if (!(ammonia > 0) || !(sulfide > 0)) return 0;
         double each = pascal / ATMOSPHERE / total;
-        return SALT_SLOPE / (SALT_INTERCEPT - Math.log10(ammonia * each * (sulfide * each)));
+        return SALT_SLOPE / (SALT_INTERCEPT - DeterministicMath.log10(ammonia * each * (sulfide * each)));
     }
 
     /** The least share of a feed's moles that is its water, and of a sour gas. */

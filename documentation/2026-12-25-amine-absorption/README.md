@@ -369,10 +369,13 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   account and ions again in the bottoms; no new format number.
 - 2026-12-26: its steps W-a to W-f and their tests written (`b11eb6784` to `3e440bca1`), not compiled, not run.
 - 2026-12-26: Q1 to Q4 decided as picked. W-g (live steam into the sump), the mass per station in the tests and the salt's notice from Lewis 1969 written, not compiled, not run. The guessed 50 °C is 38.8 °C.
+- 2026-12-26: the sour water service and T1 run. On its own branch: every class selected since `767c314e8` passes, 5,753 tests in 849 classes, after four classes failed in the first run and were put right (test lists that gave an absorber the new service, a class missing from the equipment gates' list in `build.gradle`, a `Math.log10`), and the ten column batches of the world tests pass; 16 regenerators' tables and 96 cycles are the same bits as before.
+  T1: the diesel treater's first solve settles at every solvent temperature from 25 to 45 °C at 1.0, 1.35 and 2.7 kg/s, in one call each. The stripper's numbers are in its plan, section 8.
 
 ## Open items
 
 - The plan's section 7 holds the open items.
+- The column model holds a strong ion at the sump's molality on every tray (`SOUR_WATER_SERVICE_PLAN.md`, section 8): with a kettle and 0.10 mol/kg of chloride the bottoms read up to about 150 mg/kg of ammonia too much.
 - The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.
 - An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
 - A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).

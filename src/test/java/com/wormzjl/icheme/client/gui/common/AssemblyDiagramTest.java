@@ -50,9 +50,20 @@ class AssemblyDiagramTest {
                                     }
                     }
         out.addAll(amines());
+        out.addAll(strippers());
         // An absorber, on an amine and on an oil.
-        for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values())
+        for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values()) if (service.absorbs())
             out.add(new ColumnTrays(TRAYS, SUMP, List.of(), List.of(), List.of(), new ColumnComponents(Condenser.NONE, Pump.STANDARD, List.of(), false, false).withService(service)));
+        return out;
+    }
+
+    /** Sour water strippers: on a kettle, on live steam into the sump, on both. */
+    private static List<ColumnTrays> strippers() {
+        var out = new ArrayList<ColumnTrays>();
+        for (var condenser : List.of(Condenser.AIR_COOLER, Condenser.EXCHANGER, Condenser.AIR_THEN_WATER))
+            for (var pump : Pump.values())
+                for (int heat = 0; heat < 3; heat++)
+                    out.add(new ColumnTrays(TRAYS, 2, List.of(), heat == 0 ? List.of() : List.of(SUMP), List.of(), new ColumnComponents(condenser, pump, List.of(), false, heat != 1).withService(com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER)));
         return out;
     }
 
@@ -96,7 +107,7 @@ class AssemblyDiagramTest {
             assertEquals(new HashSet<>(blueprint.slots()), new HashSet<>(parts.stream().map(AssemblyDiagram.Part::slot).toList()), trays::toString);
             checked++;
         }
-        assertEquals(1400 * 3 + amines().size() + 2, checked);
+        assertEquals(1400 * 3 + amines().size() + strippers().size() + 2, checked);
     }
 
     /**

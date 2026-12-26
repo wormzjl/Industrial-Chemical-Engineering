@@ -1,6 +1,6 @@
 # The sour water stripper as a player's column. Build plan
 
-2026-12-26, on `4b9f13780`. The parent accepted it the same day (section 7). W-a to W-h are written, not compiled, not run. Paths are under `src/main/java/com/wormzjl/icheme/`. A statement about the code is **read**
+2026-12-26, on `4b9f13780`. The parent accepted it the same day (section 7). W-a to W-h are built and run (section 8). Paths are under `src/main/java/com/wormzjl/icheme/`. A statement about the code is **read**
 unless marked. *Reasoned*: not checked by a run. *Pick*: my proposal.
 
 ## 0. What decides the package
@@ -54,6 +54,8 @@ without a table has taken nothing and converts nothing. What the cycle leaves in
 
 **The strong ions.** Chloride and caustic stay tags and go down with the water (`SolventService.salts`, as in amine service). They
 reach the solve as moles of charge per kg of the feed's water. Each has a band of its own for a new solve, as the amine's strong acid has.
+
+To the trays' law they stand in all the water that leaves the sump, live steam's too: 0.10 mol per kg of feed is 0.088 with 77 mol/s of steam.
 
 **The products.** The off gas leaves as molecules. In the bottoms the gases ionise again: the solve reads the bottoms' split once and the
 table keeps the ionised share of each gas until the next solve. The cycle takes that share out of the bottoms as moles, at the bottoms'
@@ -150,3 +152,26 @@ Accepted by the parent on 2026-12-26, all four as picked, Q4 on the condition th
 | Q3 | The side products: a drawn ammonia water (finite reflux) | **Not offered.** The model solves it; the player gets one off gas, as in the treating plan |
 | Q4 | The off gas below the condenser's salt point: ammonium bisulfide falls out as a solid under about 50 °C at these pressures (*reasoned*) | **A notice, no deposit**, from the constant of section 3: 38.8 °C for the reference, not 50. The default stands at 85 °C. A deposit is `ammonium_chloride`'s way and a package of its own |
 
+## 8. Measured (2026-12-26)
+
+Ammonia in all its forms and hydrogen sulfide in the bottoms, mg per kg of their water. Table: section 2. Solve: one solve on the network's feed. Running: the column in a plant.
+
+| Heat | Ammonia, table | Solve | Running | Hydrogen sulfide, table | Solve |
+|---|---|---|---|---|---|
+| 2.5 MW | 573 | 572.7 | 571.1 | 68 | 68.06 |
+| 3.0 MW | 155 | 154.9 | 154.9 | 15 | 14.73 |
+| 3.5 MW | 47 | 46.8 | | 2.9 | 2.86 |
+| 77 mol/s of live steam, no kettle | 96 | within 5 | 97.2 | | |
+| 3.0 MW, 0.10 mol/kg of chloride | | | 1904.8 | | |
+| The same with a third of the ammonia arriving as ammonium | | | 1904.8 | | |
+| 77 mol/s of live steam, 0.10 mol/kg of chloride | | 0.0900 mol/kg over 0.0878 of chloride | 1531.6 | | |
+
+- Mass at the inlets, at the products, between the two and over the ledger, every compound and the energy hold within the tests' 1e-9 of what came in (the printed mass, moles and energy within 1e-14), on a kettle, on live steam, and while the column passes its feed.
+- A steady column asks one solve, two with chloride in its feed (its first is of the design's water), and none after.
+- 16 regenerators, four of them unboiled, and 96 of their cycles are the same bits as in the build of `767c314e8`.
+- **Found by the runs:** the solve gave the trays the chloride per kg of feed water while live steam thinned it, so 0.088 mol/kg of chloride held 0.102 of ammonia. Corrected; now 0.090.
+
+**Left in the column model.** Its trays hold a strong ion at one molality, the sump's, while the water on them is about 11 % more than in a kettle's sump. So with a kettle
+the model frees ammonium in the sump that chloride should hold: at 0.10 mol/kg of chloride the free ammonia of the bottoms reads 0.011 mol/kg, on
+steam alone, where the two waters are alike, 0.002. The excess is at most about 0.01 mol/kg, 150 mg/kg of 1905, and falls with the chloride (*reasoned* from the
+two runs; not checked by a tray balance of the chloride). The bottoms read less clean than they are.
