@@ -162,7 +162,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   job's `fallbacks` follow (the half-way step, the set points, the table's own), then the rest of `descend`'s ladder. A solve that comes back to the table's own
   duties is not asked again until the state taken leaves its bands (`Run.settled`). So a
   short cooler settles its table in a few solves, its draw trays hotter and the condenser larger.
-- **Amine service** (a design that names a `V3Chemistry`; no saved fact yet). `SolventService` maps the network's bound
+- **Amine service** (a design that names a `V3Chemistry`; the built column's `ColumnService`). `SolventService` maps the network's bound
   compounds onto the column's apparent axis (water, the amine, all of each acid gas) and refuses a feed without amine or
   water, or with two amines; `ColumnSolve.run` refuses side draws in this service. `SolventFeed` reads the feed: its temperature is where the network's enthalpy of the column's
   own flashed phases is the enthalpy taken, so a flashing feed pays for the gas it releases; its liquid oil goes round the
@@ -177,7 +177,10 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
     solve is accepted. That refusal alone ends when the feed taken boils (`Refused.unboiled`); any other stands by its bands, and a
     set point solve that gives no such table refuses the set points asked.
 
-  A table of this service is not saved: a reload starts without one and solves, as a fresh column does.
+  The table is saved with its solvent part (state format 59); a part that does not read drops the state, and the column solves again.
+
+  `ColumnPoint.of` reads a built column's saved point: the request and the set points, per mole of the network's feed, or why its
+  service runs on neither. A steam ejector is refused in this service under vacuum: its condensed steam has no outlet.
 
   The hot bottom loses amine for good ([solutes-reactions.md](solutes-reactions.md), an amine's thermal loss).
 

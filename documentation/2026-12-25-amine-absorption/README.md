@@ -340,6 +340,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   its amine changed (F1), loses the ejector's steam under vacuum (F2); the feed's target in kg/s reads 4.8 % low (F3); a template drops the service (F4).
 - 2026-12-26: the absorber's gas set weighed (`ABSORBER_EQUIPMENT_PLAN.md` section 12): proposed no gas set, the solvent's flow a set of its own;
   open for the main thread's decision before A2.4.
+- 2026-12-26: that review's findings fixed (`e3ea05adf`, its State column): in amine service a vacuum column takes a vacuum pump, not a steam ejector
+  (S33); a template keeps the service; a saved point its service cannot run on says why (`ColumnPoint`). The picks since `8f1030805` pass (5,106 tests, 741 classes).
 
 ## Open items
 
