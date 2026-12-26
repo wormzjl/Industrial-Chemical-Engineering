@@ -415,7 +415,7 @@ final class StepEquations implements SparseNewton.Equations {
             var pipe=graph.pipes().get(edge);
             var start=seeds.get(pipe.first());var end=seeds.get(pipe.second());
             // Each end's column is what its own port stands in the connection (decision D34, {@link PortStreams#columnDensity}).
-            double first=PortStreams.columnDensity(model,start,pipe.firstPort(),pipe.volume()),second=PortStreams.columnDensity(model,end,pipe.secondPort(),pipe.volume());
+            double first=PortStreams.columnDensity(model,start,PortEnd.first(graph,pipe)),second=PortStreams.columnDensity(model,end,PortEnd.second(graph,pipe));
             // Decisions D54 and D59 (5): an end that may not fill the connection (a dry end, a void, a generator's far
             // end, a blocked way) has nothing to stand in it; it stands in what the other end sends ({@link PassiveStepSolver#donates}).
             int only=-1;
@@ -1817,7 +1817,7 @@ final class StepEquations implements SparseNewton.Equations {
         // read), never the destination's (decision D6). The column end is the pass's; its density is the trial's, the
         // column that end's port stands in the connection ({@link PortStreams#columnDensity}, owner decision D34).
         double column=pipe.control() instanceof FlowControl.Mover?suction.density
-                :columnEnds[edge]==0?PortStreams.columnDensity(model,st[a],pipe.firstPort(),pipe.volume()):PortStreams.columnDensity(model,st[b],pipe.secondPort(),pipe.volume());
+                :columnEnds[edge]==0?PortStreams.columnDensity(model,st[a],PortEnd.first(graph,pipe)):PortStreams.columnDensity(model,st[b],PortEnd.second(graph,pipe));
         double driving=PortStreams.columnEndPressure(model,graph.reservoirs().get(a),pipe.firstPort(),st[a],column)-PortStreams.columnEndPressure(model,graph.reservoirs().get(b),pipe.secondPort(),st[b],column)-column*GRAVITY*dz+signedHead;
         // Every pressure-dimensioned row of this edge is stated in the island's own pressure,
         // never in a fixed 1e5 Pa unit; see {@link #pressureScales}. The throttled-inlet row

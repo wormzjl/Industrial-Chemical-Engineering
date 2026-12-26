@@ -200,9 +200,9 @@ public final class CrackingCoil {
         if (reactants.isEmpty() && gas == null) return null;
         var feed = new CrackingPlug.Feed(cracking.table(), reactants.stream().mapToInt(Integer::intValue).toArray(), shares.stream().mapToDouble(Double::doubleValue).toArray(), gas);
         // The donor stream's heat curve, as the step solver samples a side's.
-        var port = pipe.portAt(donorIndex);
-        double[] amounts = PortStreams.endMoles(model, state, port, pipe.volume());
-        double hIn = PortStreams.endSpecificEnthalpy(model, state, port, pipe.volume()), tIn = state.temperature();
+        var end = PortEnd.of(donor, pipe.portAt(donorIndex), pipe);
+        double[] amounts = PortStreams.endMoles(model, state, end);
+        double hIn = PortStreams.endSpecificEnthalpy(model, state, end), tIn = state.temperature();
         double low = Math.max(NumericalBox.MINIMUM_TEMPERATURE, Math.min(tIn, law.coldest()) - 10), high = Math.min(NumericalBox.MAXIMUM_TEMPERATURE, Math.max(tIn, law.hottest()) + 10);
         if (!(high > low)) return null;
         var curve = HeatCurve.sample(model, amounts, state.pressure(), low, high, law.films(), NetworkReduction.particles(model, donor), checkpoint);

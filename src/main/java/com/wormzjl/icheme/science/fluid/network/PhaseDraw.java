@@ -66,15 +66,15 @@ final class PhaseDraw {
     }
     /**
      * The volume shares (indexed by phase; the gas's 0) of the liquid a {@link #mixedLiquids} port draws at a vanishing
-     * flow: what first fills {@code volume} of its connection (decision D34's reference) under the equal-volume draw. The
+     * flow: what first fills the volume of {@code end}'s connection (decision D34's reference) under the equal-volume draw. The
      * two liquids go in equal volumes until the smaller is spent and the larger takes the rest. When together they fill
      * less than the connection, both go in whole. So the stream is half and half while each liquid fills half the
      * connection, and it is continuous in either amount. Read as the rate's limit (always half and half), a 8.7e-24 m3 film
      * over 1 m3 of water drew a stream half oil, and the junction it fed seeded far from what any step delivers (seed 236).
      * Half and half when the connection has no volume.
      */
-    static double[] mixedShares(FluidThermodynamics.State state,double volume){
-        double[] shares=new double[3];
+    static double[] mixedShares(FluidThermodynamics.State state,PortEnd end){
+        double[] shares=new double[3];double volume=end.volume();
         if(!(volume>0)){shares[OIL]=shares[AQUEOUS]=.5;return shares;}
         double oil=FluidThermodynamics.phaseVolume(state,OIL),water=FluidThermodynamics.phaseVolume(state,AQUEOUS);
         double shared=Math.min(volume/2,Math.min(oil,water)),rest=volume-2*shared;

@@ -340,12 +340,12 @@ final class PhaseActiveSet {
         double[] arriving=null;double mass=0,volume=0;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);if(flows[edge]==0||(flows[edge]>0?pipe.second():pipe.first())!=node)continue;
-            var donor=states.get(flows[edge]>0?pipe.first():pipe.second());var port=pipe.drawPort(flows[edge]);double own=PortStreams.endMass(model,donor,port,pipe.volume());
+            var donor=states.get(flows[edge]>0?pipe.first():pipe.second());var end=PortEnd.drawn(graph,pipe,flows[edge]);double own=PortStreams.endMass(model,donor,end);
             if(!(own>0))continue;
-            var moles=PortStreams.endMoles(model,donor,port,pipe.volume());double rate=Math.abs(flows[edge]);
+            var moles=PortStreams.endMoles(model,donor,end);double rate=Math.abs(flows[edge]);
             if(arriving==null)arriving=new double[moles.length];
             for(int c=0;c<moles.length;c++)arriving[c]+=rate*moles[c]/own;
-            mass+=rate;volume+=rate/PortStreams.endDensity(model,donor,port,pipe.volume());
+            mass+=rate;volume+=rate/PortStreams.endDensity(model,donor,end);
         }
         if(arriving==null||ends<=filled.ends(mass))return false;
         var held=solver.constants.inputStates.get(node);double density=mass/volume,liquid=0;if(density>=held.mass()/held.volume())return false;

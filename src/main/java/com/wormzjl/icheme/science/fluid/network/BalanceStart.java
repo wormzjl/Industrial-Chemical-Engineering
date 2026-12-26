@@ -89,7 +89,7 @@ final class BalanceStart {
             boolean supplies=true;
             for(int k=0;k<walk.links().length&&supplies;k++){var link=graph.pipes().get(walk.links()[k]);supplies=boundaryAllowed(graph,link,link.first()==walk.donors()[k]?1:-1);}
             var supplier=graph.reservoirs().get(walk.node());var last=graph.pipes().get(walk.via());
-            var seed=supplies?PortStreams.endStream(model,supplier.state(),last.portAt(walk.node()),last.volume()):null;
+            var seed=supplies?PortStreams.endStream(model,supplier.state(),PortEnd.at(graph,last,walk.node())):null;
             if(seed==null)continue;
             double q=supplyFlow(graph,last,walk.node());if(!(q>0))q=1;
             for(int k=-1;k<walk.links().length-1;k++) {
@@ -108,9 +108,9 @@ final class BalanceStart {
                 if(!graph.reservoirs().get(junction).junction()||seeded[junction]||s.junction())continue;
                 double q=driven?supplyFlow(graph,pipe,supplier):boundaryAllowed(graph,pipe,end==0?1:-1)?1:0;
                 if(!(q>0))continue;
-                var port=pipe.portAt(supplier);double[] n=PortStreams.endMoles(model,s.state(),port,pipe.volume());double m=PortStreams.endMass(model,s.state(),port,pipe.volume());
+                var port=pipe.portAt(supplier);var drawnEnd=PortEnd.of(s,port,pipe);double[] n=PortStreams.endMoles(model,s.state(),drawnEnd);double m=PortStreams.endMass(model,s.state(),drawnEnd);
                 for(int c=0;c<count;c++)amounts[junction][c]+=q*n[c]/m;
-                var through=solver.delivered(graph,pipe,PortStreams.endSpecificEnthalpy(model,s.state(),port,pipe.volume()),s.state().temperature(),end==0?q:-q,checkpoint);
+                var through=solver.delivered(graph,pipe,PortStreams.endSpecificEnthalpy(model,s.state(),drawnEnd),s.state().temperature(),end==0?q:-q,checkpoint);
                 heat[junction]+=q*through[0];pressureSum[junction]+=q*PortStreams.endPressure(model,s,port,s.state());
                 mass[junction]+=q;tLow[junction]=Math.min(tLow[junction],through[1]);tHigh[junction]=Math.max(tHigh[junction],through[1]);
             }
@@ -189,16 +189,16 @@ final class BalanceStart {
     private double supplyFlow(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int supplier) {
         boolean first=pipe.first()==supplier;
         if(!boundaryAllowed(graph,pipe,first?1:-1))return 0;
-        var s=graph.reservoirs().get(supplier);var port=pipe.portAt(supplier);
+        var s=graph.reservoirs().get(supplier);var port=pipe.portAt(supplier);var end=PortEnd.of(s,port,pipe);
         if(pipe.control() instanceof FlowControl.Mover pump)
-            return first?Math.min(PortStreams.suctionMassFlow(model,pump.targetVolumeFlow(),s.state(),port,pipe.volume()),solver.massFlowLimit(pipe,s.state(),port)):0;
-        double rho=PortStreams.endDensity(model,s.state(),port,pipe.volume()),mu=solver.endViscosity(supplier,s.state(),port,pipe.volume());
+            return first?Math.min(PortStreams.suctionMassFlow(model,pump.targetVolumeFlow(),s.state(),end),solver.massFlowLimit(pipe,s.state(),end)):0;
+        double rho=PortStreams.endDensity(model,s.state(),end),mu=solver.endViscosity(supplier,s.state(),end);
         double drive=PortStreams.endPressure(model,s,port,s.state())-PhaseLayout.AMBIENT_PRESSURE
-                -PortStreams.columnDensity(model,s.state(),port,pipe.volume())*GRAVITY*(graph.reservoirs().get(first?pipe.second():pipe.first()).elevation()-s.elevation());
+                -PortStreams.columnDensity(model,s.state(),end)*GRAVITY*(graph.reservoirs().get(first?pipe.second():pipe.first()).elevation()-s.elevation());
         if(!(drive>0))return 0;
         double lo=0,hi=1;while(pipe.pressureDrop(hi,rho,mu)<drive&&hi<1e6)hi*=2;
         for(int j=0;j<50;j++){double mid=(lo+hi)/2;if(pipe.pressureDrop(mid,rho,mu)>drive)hi=mid;else lo=mid;}
-        return saturated((lo+hi)/2,solver.massFlowLimit(pipe,s.state(),port));
+        return saturated((lo+hi)/2,solver.massFlowLimit(pipe,s.state(),end));
     }
     /**
      * The balance start of one solve: rounds of (1) the quasi-steady balance of the island on its start states, the
@@ -263,7 +263,7 @@ final class BalanceStart {
             // unconverged balance's last iterate is no state of the island, and the closure holds for the whole solve.
             var a=current.reservoirs().get(pipe.first());var b=current.reservoirs().get(pipe.second());
             double dz=b.elevation()-a.elevation(),difference=pa-pb,band=reopenBand(pa,pb);
-            double forward=difference-PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume())*GRAVITY*dz,reverse=difference-PortStreams.columnDensity(model,b.state(),pipe.secondPort(),pipe.volume())*GRAVITY*dz;
+            double forward=difference-PortStreams.columnDensity(model,a.state(),PortEnd.first(current,pipe))*GRAVITY*dz,reverse=difference-PortStreams.columnDensity(model,b.state(),PortEnd.second(current,pipe))*GRAVITY*dz;
             boolean fwd=boundaryAllowed(current,pipe,1),rev=boundaryAllowed(current,pipe,-1);
             if(forward>band&&!fwd&&!(reverse<-band&&rev)||reverse<-band&&!rev&&!(forward>band&&fwd)){closed[e]=true;law[e]=0;}
         }
@@ -431,9 +431,9 @@ final class BalanceStart {
         private void prepare(int e,Runnable checkpoint) {
             var pipe=graph.pipes().get(e);var mode=modes.get(e);
             for(int dir=0;dir<2;dir++) {
-                int donor=dir==0?pipe.first():pipe.second();var node=graph.reservoirs().get(donor);var port=pipe.portAt(donor);var s=node.state();
-                rho[e][dir]=PortStreams.endDensity(model,s,port,pipe.volume());mu[e][dir]=solver.endViscosity(donor,s,port,pipe.volume());cap[e][dir]=solver.massFlowLimit(pipe,s,port);
-                column[e][dir]=PortStreams.columnDensity(model,s,port,pipe.volume());allowed[e][dir]=boundaryAllowed(graph,pipe,dir==0?1:-1);
+                int donor=dir==0?pipe.first():pipe.second();var node=graph.reservoirs().get(donor);var end=PortEnd.at(graph,pipe,donor);var s=node.state();
+                rho[e][dir]=PortStreams.endDensity(model,s,end);mu[e][dir]=solver.endViscosity(donor,s,end);cap[e][dir]=solver.massFlowLimit(pipe,s,end);
+                column[e][dir]=PortStreams.columnDensity(model,s,end);allowed[e][dir]=boundaryAllowed(graph,pipe,dir==0?1:-1);
                 endP[e][dir]=PortStreams.endPressure(model,graph,pipe,donor);
                 if(pipe.filter()!=null){double loading=pipe.filter().loading();filterR[e][dir]=cakeResistance(pipe.filter(),solver.carrierViscosity(s,solver.particles(donor)),loading)/rho[e][dir];}
                 rhoMax=Math.max(rhoMax,column[e][dir]);scale=Math.max(scale,cap[e][dir]);
@@ -785,7 +785,7 @@ final class BalanceStart {
                         double target=valve.targetPressure();
                         if(mode==FlowControl.Mode.CLOSED) {
                             double pa=endAt(e,0,p),pb=endAt(e,1,p),dz=graph.reservoirs().get(b).elevation()-graph.reservoirs().get(a).elevation();
-                            double drive=pa-pb-PortStreams.columnDensity(model,graph.reservoirs().get(a).state(),pipe.firstPort(),pipe.volume())*GRAVITY*dz;
+                            double drive=pa-pb-PortStreams.columnDensity(model,graph.reservoirs().get(a).state(),PortEnd.first(graph,pipe))*GRAVITY*dz;
                             if(pa>target+.01&&drive>.01){closed[e]=false;modes.set(e,FlowControl.Mode.VALVE_REGULATING);prepare(e,checkpoint);anchor[a]=target;changed=true;}
                         } else if(mode==FlowControl.Mode.VALVE_REGULATING) {
                             double stated=prescribed[e],inflow=inflowExcept(a,e,p);prescribed[e]=Double.NaN;double pass=flow(e,target,endAt(e,1,p));
@@ -930,8 +930,8 @@ final class BalanceStart {
             for(int e=0;e<edges;e++) {
                 var pipe=graph.pipes().get(e);double flow=q[e];
                 if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=j)continue;
-                int donor=flow>=0?pipe.first():pipe.second();var stream=states.get(donor);var port=pipe.drawPort(flow);
-                double rate=Math.abs(flow),streamMass=PortStreams.endMass(model,stream,port,pipe.volume());double[] moles=PortStreams.endMoles(model,stream,port,pipe.volume());
+                int donor=flow>=0?pipe.first():pipe.second();var stream=states.get(donor);var end=PortEnd.drawn(graph,pipe,flow);
+                double rate=Math.abs(flow),streamMass=PortStreams.endMass(model,stream,end);double[] moles=PortStreams.endMoles(model,stream,end);
                 if(!(streamMass>0))continue;
                 for(int c=0;c<count;c++)amounts[c]+=rate*moles[c]/streamMass;
                 var through=solver.delivered(graph,pipe,stream,sampled[e],flow,pressure,checkpoint);

@@ -91,21 +91,22 @@ class ProcessOutletTest extends PortFixture {
      */
     @Test void aTraceFilmDoesNotTurnTheBottomStreamHalfOil(){
         int n=mw.length-1,pentane=index("N-pentane");double t=298.15,p=250000,waterMoles=997/mw[water],line=.002;
+        var end=new PortEnd(PassiveNetwork.PhasePort.LIQUID,VesselGeometry.prism(2,1),.05,line);
         double[] film=new double[n];film[pentane]=7e-20;
         var filmed=TestPhases.state(model,t,p,film,new double[n],waterMoles,0);var clean=TestPhases.state(model,t,p,new double[n],new double[n],waterMoles,0);
         assertTrue(FluidThermodynamics.holdsPhase(filmed,FluidThermodynamics.OIL)&&PhaseDraw.mixedLiquids(filmed,PassiveNetwork.PhasePort.LIQUID));
         double oil=FluidThermodynamics.phaseVolume(filmed,FluidThermodynamics.OIL);assertTrue(oil<1e-22);
-        assertEquals(oil/line,PhaseDraw.mixedShares(filmed,line)[FluidThermodynamics.OIL],1e-12*oil/line);
-        double rho=PortStreams.endDensity(model,clean,PassiveNetwork.PhasePort.LIQUID,line);
-        assertEquals(rho,PortStreams.endDensity(model,filmed,PassiveNetwork.PhasePort.LIQUID,line),1e-12*rho);
+        assertEquals(oil/line,PhaseDraw.mixedShares(filmed,end)[FluidThermodynamics.OIL],1e-12*oil/line);
+        double rho=PortStreams.endDensity(model,clean,end);
+        assertEquals(rho,PortStreams.endDensity(model,filmed,end),1e-12*rho);
         var scratch=new com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace();
         double mu=model.phaseViscosity(clean,FluidThermodynamics.AQUEOUS,scratch,null,model.defaultParticles());
-        assertEquals(mu,PortStreams.mixedViscosity(model,filmed,line,scratch,model.defaultParticles()),1e-12*mu);
+        assertEquals(mu,PortStreams.mixedViscosity(model,filmed,end,scratch,model.defaultParticles()),1e-12*mu);
         double previous=0;
         boolean half=false;
         for(double moles:new double[]{1e-6,1e-3,.1,1,5,8,10,20,100}){
             double[] layer=new double[n];layer[pentane]=moles;var state=TestPhases.state(model,t,p,layer,new double[n],waterMoles,0);
-            double share=PhaseDraw.mixedShares(state,line)[FluidThermodynamics.OIL],held=FluidThermodynamics.phaseVolume(state,FluidThermodynamics.OIL);
+            double share=PhaseDraw.mixedShares(state,end)[FluidThermodynamics.OIL],held=FluidThermodynamics.phaseVolume(state,FluidThermodynamics.OIL);
             assertTrue(share>=previous&&share<=.5,"the oil share grows with the film and stops at half");
             if(held>=line/2){assertEquals(.5,share);half=true;}else assertEquals(held/line,share,1e-12);
             previous=share;

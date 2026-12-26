@@ -119,7 +119,7 @@ final class SolidEventIntegrator {
         // their shares of each one's.
         var port=pipe.drawPort(flow);
         if(PhaseDraw.mixedLiquids(donor,port)) {
-            var shares=PhaseDraw.mixedShares(donor,pipe.volume());double drawnMass=0;
+            var shares=PhaseDraw.mixedShares(donor,PortEnd.of(graph.reservoirs().get(upstream),port,pipe));double drawnMass=0;
             for(int liquid:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})drawnMass+=shares[liquid]*model.phaseMass(donor,liquid)/FluidThermodynamics.phaseSolidShare(donor,liquid);
             return SolidMobility.check(prepared[upstream],donor,pipe,flow,SolidMobility.Outlet.MIXED,drawnMass);
         }

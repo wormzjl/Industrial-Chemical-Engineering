@@ -70,7 +70,7 @@ final class StepObservations {
             var pipe=e.graph.pipes().get(edge);int a=pipe.first(),b=pipe.second(),donor=flows[edge]>=0?a:b;
             var carried=e.drawn(edge,flows[edge]>=0?0:1,e.cachedTransport[donor],flows[edge]);
             var suction=e.drawn(edge,0,e.cachedTransport[a],flows[edge]);
-            double column=pipe.control() instanceof FlowControl.Mover?suction.density():e.columnEnds[edge]==0?PortStreams.columnDensity(model,states.get(a),pipe.firstPort(),pipe.volume()):PortStreams.columnDensity(model,states.get(b),pipe.secondPort(),pipe.volume());
+            double column=pipe.control() instanceof FlowControl.Mover?suction.density():e.columnEnds[edge]==0?PortStreams.columnDensity(model,states.get(a),PortEnd.first(e.graph,pipe)):PortStreams.columnDensity(model,states.get(b),PortEnd.second(e.graph,pipe));
             double head=pipe.control() instanceof FlowControl.Mover?heads[edge]:-heads[edge];
             var lengths=new ArrayList<Double>();var losses=new ArrayList<Double>();
             for(var section:pipe.sections()){lengths.add(section.length());losses.add(PipeResistance.pressureDrop(section,lawFlows[edge],carried.density(),carried.viscosity()));}
