@@ -154,6 +154,28 @@ By hand: 1.4 MW for the heat of absorption, 1.6 to warm the feed by 17 K, the re
   system, as today for the purifiers' off gas, which carries the same sulfur. A flare would make 1.9 kg/s of sulfur dioxide beside the spawn.
 - **Flash gas** (1.3 mol/s of hydrogen, some methane and hydrogen sulfide): the fuel gas main's void.
 
+### 3.1 U-600 as written (T1.1 to T1.4, 2026-12-26; not compiled, not run)
+
+Where this differs from the table above, this holds.
+
+| Item | As written | Why |
+|---|---|---|
+| P-601 | **Left out** | The assembly takes the bottoms valve directly behind the kettle. The kettle on 4 m saddles and the column on a skirt of 7 m bring the lean solvent to D-602 by pressure and height (*computed*; *candidate* until it has run) |
+| E-602 | An air cooler, **A-601**, to 50 °C | No water source beside the condenser's |
+| D-602 | 1.1 bar of nitrogen, vent at 1.2 (1.5 above) | The lean solvent's way without a pump |
+| D-601 | Nitrogen at 6.7 bar on the gas line; the gas valve holds 7 | The solvent gives up 1 mol/s of hydrogen: alone it would take two hours to fill the drum |
+| Rich source, alone | 98 % of the solvent the absorbers ask, 12 bar | A level loop that only fills needs a little less coming back than it sends |
+| Steam | 5 bar, a flow valve on the condensate, at most 4.2 kg/s | 8 MW take 3.8 |
+| Reboiler on the sheet | 8 MW / 1.2 | A running column's duty goes with its feed: the design, 1.2 times the sheet, takes 8 MW |
+| Make-ups | Both tee onto the lean line ahead of D-602; the strength is read behind them | What is read is what the pumps will send. The amine bound to sulfide is not counted: 0.15 wt% low at the lean loading |
+| Solution make-up | No most in the loop; a 0.15 m line limits it (0.2 before) | A valve's own level loop has none |
+| Lean pumps | One liquid outlet of D-602, the largest pump's line; the other two tee onto it. Alone, each lean line ends in a void 5 bar under its pump, behind a flow valve | The absorbers' valves take that place in T1.6 |
+| Skimming | Opens only while the body stands over 0.3 m | An empty drum reads 0 on both levels |
+| Place | Box 167 by 76 blocks; a second row, `Unit.behind`, 8 blocks south of U-500, its east edge in line with the row's (section 6 named the free ground south of U-300 and U-400) | One rule for any unit that serves the row; the row does not move. The joining lines (T1.7) get longer: to be weighed there |
+
+**Provisional**: every size in `TreatingUnit.SIZED` (by hand from section 3), and `test_world/u600.case` does not exist. The first build records both. T1.3 is
+committed ahead of T1.2, whose rig uses it. The alarm on the treated gas comes with T1.6.
+
 ## 4. Controls
 
 Everything is on from the build; nothing in the code gives an order. Rules and forms: `CONTROL_SCHEME.md`.

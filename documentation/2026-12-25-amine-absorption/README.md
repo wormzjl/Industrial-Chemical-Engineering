@@ -374,6 +374,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: S34 proved (`BOTTOM_NOZZLE_DRAW_PLAN.md` section 11): step 1 with W1's due picks (6,999 tests), the tip's picks, the held job, the
   campaign (the same five holds, none new). U-500 no longer holds. Its rig's D-501 holds 10 %, not 5, so no wash water goes on with the oil; the fresh
   and aged U-500 and U-400 pass in the built world. W1 and its retune are closed.
+- 2026-12-26: U-600, the regeneration unit of the reaction test world, written without a build (T1.1 to T1.4 of `TEST_WORLD_TREATING_PLAN.md`, section 3.1:
+  sheet, rig, controls, world entry, tests). Not compiled, not run; sizes provisional, its stored case not recorded.
 
 ## Open items
 
