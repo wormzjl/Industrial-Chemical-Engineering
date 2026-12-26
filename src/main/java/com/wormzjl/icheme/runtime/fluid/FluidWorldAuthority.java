@@ -1102,6 +1102,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** Adsorber set {@code set}'s input and output slots for its adsorbent; null for a unit that is no adsorber set. */
     public net.neoforged.neoforge.items.IItemHandler adsorberCharge(long set){owned();return adsorberCharge.handler(set);}
+    /** The beds adsorber set {@code set} draws, 0 where its structure is not known. */
+    public int adsorberBeds(long set){owned();var size=adsorberSize(set);return size==null?0:size.beds();}
     /** The adsorbent items adsorber set {@code set} holds, 0 for none. */
     public int adsorberChargeItems(long set){owned();return adsorberCharge.items(set);}
     /** The items that fill adsorber set {@code set} of the adsorbent it holds; 0 for an uncharged set. */

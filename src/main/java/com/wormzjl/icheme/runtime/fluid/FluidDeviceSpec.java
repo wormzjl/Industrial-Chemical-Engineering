@@ -114,6 +114,8 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         /** The least tail pressure and a new set's, Pa absolute. */
         public static final double LEAST_TAIL=5e3,TAIL=1.5e5;
         public static final double ADSORPTION_SECONDS=150,FEED_VOLUMES=1.4,PURGE=1.2;
+        /** The ranges of the feed a step takes, in bed volumes, and the most purge. */
+        public static final double LEAST_FEED_VOLUMES=.2,MOST_FEED_VOLUMES=20,MOST_PURGE=3;
         /** The {@code equalizations} that ask for the most the beds have. */
         public static final int MOST_EQUALIZATIONS=-1;
         public static final Purifier NONE=new Purifier(0);
@@ -121,7 +123,7 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
             Objects.requireNonNull(stepMode);
             if(!(productSet>=0)||!Double.isFinite(productSet))throw new IllegalArgumentException("Invalid purifier pressure");
             if(!(tailSet>=LEAST_TAIL)||!Double.isFinite(tailSet))throw new IllegalArgumentException("Invalid purifier tail pressure");
-            if(!(adsorptionSeconds>=com.wormzjl.icheme.science.adsorption.SwingSequencer.SHORTEST_STEP&&adsorptionSeconds<=com.wormzjl.icheme.science.adsorption.SwingSequencer.LONGEST_STEP)||!(feedVolumes>=.2&&feedVolumes<=20)||!(purge>=0&&purge<=3)||equalizations<MOST_EQUALIZATIONS||equalizations>4)
+            if(!(adsorptionSeconds>=com.wormzjl.icheme.science.adsorption.SwingSequencer.SHORTEST_STEP&&adsorptionSeconds<=com.wormzjl.icheme.science.adsorption.SwingSequencer.LONGEST_STEP)||!(feedVolumes>=LEAST_FEED_VOLUMES&&feedVolumes<=MOST_FEED_VOLUMES)||!(purge>=0&&purge<=MOST_PURGE)||equalizations<MOST_EQUALIZATIONS||equalizations>4)
                 throw new IllegalArgumentException("Invalid purifier sequencer settings");
         }
         /** A set with its product's pressure alone: every other setting at its default. */

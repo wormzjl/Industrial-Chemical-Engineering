@@ -185,6 +185,16 @@ final class PurifierWorldTest {
             return w.registry.portOwner(PurifierCut.identity(id, nozzle, true));
         }
 
+        /** The pressure each port node stands at on its island, Pa: the feed's, the product's, the tail gas's. */
+        List<Double> ports() {
+            var out = new ArrayList<Double>();
+            for (var nozzle : List.of(PurifierCut.Nozzle.FEED, PurifierCut.Nozzle.PRODUCT, PurifierCut.Nozzle.REGENERATION_OUTLET)) {
+                long node = PurifierCut.identity(id, nozzle, true);
+                for (var r : w.coordinator.snapshot(island(nozzle)).graph().reservoirs()) if (r.id() == node) out.add(r.state().pressure());
+            }
+            return out;
+        }
+
         /** What the unit holds, accounts and beds: the moles by component, the energy, then each tag by carrier. */
         double[] held() {
             int n = w.model.components().size(), q = w.model.tagModel().tagCount();
@@ -456,6 +466,18 @@ final class PurifierWorldTest {
         assertTrue(rig.shown().notices().isEmpty(), "the beds are let down: " + rig.shown().notices());
         assertEquals(rate(GAS, FLOW), rig.shown().feed(), .01 * rate(GAS, FLOW), "it takes the metered feed");
         rig.sound("a changed program");
+    }
+
+    /** A pressure set is its port's: an edit of the tail's recompiles the tail port at it as an edit of the product's does the product's, and no other port moves. */
+    @Test void anEditedPressureSetMovesItsPort() {
+        var rig = alone();
+        rig.cycles(3);
+        assertEquals(List.of(SET + 5e4, SET, TAIL), rig.ports());
+        rig.set(new FluidDeviceSpec.Purifier(SET, 2 * TAIL, FluidDeviceSpec.Purifier.StepMode.TIME, 150, 1.4, 1.2, 2, true));
+        assertEquals(List.of(SET + 5e4, SET, 2 * TAIL), rig.ports());
+        rig.set(new FluidDeviceSpec.Purifier(.9 * SET, 2 * TAIL, FluidDeviceSpec.Purifier.StepMode.TIME, 150, 1.4, 1.2, 2, true));
+        assertEquals(List.of(.9 * SET + 5e4, .9 * SET, 2 * TAIL), rig.ports());
+        rig.sound("edited pressure sets");
     }
 
     /** A set that cannot run takes no feed and says why; what it lacks starts it. */

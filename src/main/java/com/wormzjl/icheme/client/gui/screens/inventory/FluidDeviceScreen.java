@@ -780,7 +780,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             for(int k=0;k<c.reactor().quench().length;k++)fields.put(com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+(k+1),new NumericDraft(c.reactor().quench()[k],flowRateUnit));
         }
         // A gas purifier's product pressure set.
-        if(c.purifier()!=null)fields.put(PurifierColumn.SET,new NumericDraft(c.purifier(),pressureUnit));
+        if(c.purifier()!=null)fields.put(PurifierColumn.SET,new NumericDraft(c.purifier().productSet(),pressureUnit));
         if(c.boiler()!=null){
             fields.put(BoilerColumn.SET,new NumericDraft(c.boiler().set(),pressureUnit));
             fields.put(BoilerColumn.TDS,new NumericDraft(BoilerColumn.milligrams(c.boiler().tds())));
@@ -1967,7 +1967,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A gas purifier's page as published, or null for a device that is none or before its first view. */
     private @Nullable com.wormzjl.icheme.runtime.fluid.FluidView.Purifier purifierPage(){var data=menu.clientData();return data==null?null:data.view().purifier();}
     /** The purifier's product pressure set to send: the entry as it stands. */
-    private @Nullable Double purifierForm(){var data=menu.clientData();return data==null||data.controls().purifier()==null?null:Double.valueOf(fields.get(PurifierColumn.SET).si());}
+    private FluidNetwork.@Nullable PurifierSets purifierForm(){var data=menu.clientData();return data==null||data.controls().purifier()==null?null:data.controls().purifier().withProductSet(fields.get(PurifierColumn.SET).si());}
     /** A boiler's set points as published (WP8), or null for a device that is no boiler. */
     private @Nullable FluidNetwork.BoilerSets boilerSets(){var data=menu.clientData();return data==null?null:data.controls().boiler();}
     /** The boiler's pane: its Controls and Readings (BoilerColumn), then its relief valve and its wall's Corrosion. */
