@@ -430,7 +430,12 @@ factor asks a solve (`FOAMING`), and the sizing designs on 0.85.
 | 4 | 3 to 5 | 188 to 200 | 0 | 4 to 5 |
 | 6 | 5 to 10 | 180 to 200 | 0 | 5 to 6 |
 
-  The swings of the table above ask the same solves and show the same hydrogen sulfide as with 24 cycles.
+  The swings of the table above ask the same solves and show the same hydrogen sulfide as with 24 cycles. After the cycle that takes the first gas, the
+  line gives half of the make within 100 ticks at each of twenty phases, and 95 % within 100 to 400 (*measured*).
+- An outlet of any column gives what its line's list carries of its account, at that share of its rate, while the list lacks a compound of it
+  (`ColumnOperation.outletPlan`, `waiting`). The rest waits in the account at its own enthalpy. Before, the outlet stood for up to a cycle, first where the first
+  solved table put the solvent's vapour in the treated gas. A hydrocarbon column stays to the bit. A regenerator's and a stripper's off gas moves by the
+  three ticks after its first gas, in which it gives the water it already lists: its account at tick 12,000 is 5e-6 and 1e-7 larger, the bottoms the same (*measured*).
 
 **One absorber through the three paths** (15 trays, 1 m, 47 bar, 265 mol/s with 0.58 % hydrogen sulfide on 1.35 kg/s of 45 wt% MDEA; *measured*): the
 running unit's treated gas holds 3.61 ppm, the sheet's 3.63 ppm. Rich loading 0.305; flood 16.8 % clean and 20.7 % with salts. Sizing picks 1.0 m, and

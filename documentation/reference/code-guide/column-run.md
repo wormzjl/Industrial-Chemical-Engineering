@@ -124,6 +124,8 @@ their own (`rebound`). Set points are per mole of the network's feed, its gas bo
   Water), the feed inlet the compounds of its design's feed as the last start read them (`Run.designCompounds`, memory
   only). `grow(submit)` queues one registration edit per port whose island lacks one of them (an outlet's account, or a
   start's feed island that does not carry the design's feed), so the island recompiles with it on the engine's schedule.
+  Until then an outlet gives what the list carries of its account, at that share of its rate; the rest waits in the account at
+  its own enthalpy (`waiting`: the table's price), and a booking debits only the part the list carries.
 - Ports at their stage pressure: a run's first table (`firstTable`) gives each port its stage pressure on the table's
   drop shared over the trays, interval = `flood.drop(1)` / (stages − 1) (`PortConditions.pressure`); a port more than
   `MOVE_PASCAL` (1 Pa) off its registered pressure waits in `Run.moves` (memory only: a run restored with its table

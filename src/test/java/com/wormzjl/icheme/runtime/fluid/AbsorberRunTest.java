@@ -743,6 +743,48 @@ class AbsorberRunTest {
         assertFalse(r.says(Condition.SOLVE_REFUSED));
     }
 
+    /**
+     * The treated gas's line runs on when the first solved table puts the solvent's vapour in it, and when the gas brings a trace of a compound
+     * its line never carried, whenever in a cycle it solves: it gives what its list carries, and the rest waits in the account.
+     */
+    @Test
+    void aNewCompoundDoesNotStopTheTreatedGas() {
+        for (int stands : new int[] {20, 40, 60, 80, 100}) {
+            var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
+            long treated = r.ports[2];
+            r.cycles(40);
+            assertFalse(r.run().table.untreated());
+            assertTrue(carries(r, treated, AbsorberTestCase.MDEA), "its line carries the solvent's vapour");
+            assertEquals(List.of(), r.tally.stood.get(treated), "line at " + stands + ": slices the treated gas stood in as the first solved table took force");
+            closes(r, "ABSORBER_GROWS");
+
+            int propane = AbsorberTestCase.AXIS.indexOf("Propane");
+            double[] gas = r.plant.gas().clone();
+            assertEquals(0, gas[propane], 0);
+            gas[propane] = 1e-4 * Arrays.stream(gas).sum();
+            var source = r.world.ledger.latestAt(new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, 64, 0));
+            var spec = source.spec();
+            r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(source.device().id(), new WorldTopologyLedger.Registration(source.device(), new FluidDeviceSpec(1, spec.temperature(), spec.pressure(), gas), source.revision() + 1))),
+                    r.world.ledger.nextIdentity(), null);
+            int waited = 0;
+            // Tick by tick through the cycles in which the propane waits for the list.
+            for (int t = 0; t < 600; t++) {
+                r.world.runTo(r.world.ledger.onlineTick() + 1);
+                if (r.column().station(Port.OFF_GAS, 0).account().moles()[propane] > 0 && !carries(r, treated, "Propane") && waited++ % 10 == 0) closes(r, "ABSORBER_WAITS");
+            }
+            r.cycles(24);
+            System.out.printf(Locale.ROOT, "ABSORBER_GROWS line at %d: the propane waited %d ticks, %.0f ppm of it in the treated gas; slices stood in %s%n", stands, waited, r.top("Propane"), r.tally.stood.get(treated));
+            assertTrue(waited > 0, "the case has a compound that waits");
+            assertTrue(carries(r, treated, "Propane"), "its line carries the propane");
+            assertEquals(List.of(), r.tally.stood.get(treated), "line at " + stands + ": slices the treated gas stood in as the propane came");
+            closes(r, "ABSORBER_GROWS");
+        }
+    }
+
+    private static boolean carries(Rig r, long port, String compound) {
+        return r.world.coordinator.model(r.world.registry.owner(port)).components().contains(compound);
+    }
+
     /** Row 7, Q6: a lean oil in the solvent's place. */
     @Test
     void aLeanOilsAbsorberRuns() {

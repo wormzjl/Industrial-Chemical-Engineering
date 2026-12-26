@@ -406,6 +406,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the review's fixes and G1 run with Gradle; the equipment gates' list lacked the stripper's test inputs. S37 built: an absorber's treated gas is buffered for 4 cycles of its make, not 24.
   `HeavyOilInAGasLineTest` had a valve next to a void, which join nothing; with a pipe between it shows the stop from 10 mg/kg of `crude_pc11` or `crude_pc12`.
   Every class selected since `a1b9ea314` passes but `LanguageFilesTest` (it waits for the translations), and so do the ten column batches of the world tests; amine tables, and a running hydrocarbon column, regenerator and stripper, stay to the bit.
+- 2026-12-26: an outlet of any column runs on while its line learns a compound: it gives what the line's list carries, and the rest waits (from the plant thread's `4e5775eaf`).
 
 ## Open items
 

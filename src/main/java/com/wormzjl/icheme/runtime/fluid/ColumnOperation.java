@@ -2473,21 +2473,39 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         int product=table==null?-1:table.product(s.port(),s.index());
         if(product>=0&&total<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*table.perFeed(product))total=0;
         if(table!=null)for(var p:table.products())if(p.port()==s.port()&&p.index()==s.index())temperature=p.temperature();
+        if(!(total>0))return PortAccounts.idle(node,s.valve());
         // The port gives on its island's own compound list (V2): a product compound the island does not carry yet first grows
-        // the island (a topology event, queued on the engine's tick, grow), and the account holds the moles until then.
-        var mine=total>0?onIsland(island,available):null;
-        if(total>0&&mine==null)growth.add(s.device());
-        if(!(total>0)||mine==null)return PortAccounts.idle(node,s.valve());
+        // the island (a topology event, queued on the engine's tick, grow). Until then the port gives what the list carries of its account,
+        // at that share of its rate, and the rest waits in the account at its own enthalpy.
+        var mine=onIsland(island,available);double share=1;
+        if(mine==null) {
+            growth.add(s.device());
+            var rest=waiting(r,s,island,available,energy);double whole=mass(available);
+            PortAccounts.less(available,rest.moles());energy-=rest.energy();total=0;for(double n:available)total+=n;
+            share=mass(available)/whole;mine=total>0&&share*whole>TRACE_KG?onIsland(island,available):null;
+            if(mine==null)return PortAccounts.idle(node,s.valve());
+        }
         // The tags of the carriers it plans moles of (a carrier with none keeps its tags in the account), on the island's axis.
         var model=coordinator.model(island);
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
-        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=level!=null?level.kilogramsPerSecond():giveRate(made,mass,bufferSeconds(u,s.port()));
+        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(u,s.port())));
         double target=Math.min(cap,rate);
         var plan=new PortPlan(node.id(),s.valve(),target,temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,Math.min(1,target/cap));
         // A solvent's column gives what it makes, as the cut units' outlets do: the account's own makeup, set at each wake, swung by
         // the deadband and back, and the rich solvent's line never came to rest (batch 2026-12-25-amine-absorption).
         return made!=null&&table!=null&&(table.absorber()||table.solvent()!=null)&&solids.empty()&&made.solids().empty()?credited(plan,island,made,available,held,temperature,target*slice.seconds(time())):plan;
+    }
+    /**
+     * What of {@code moles} at {@code energy} in outlet {@code s}'s account the list of island {@code island} lacks, at its own
+     * enthalpy: the price of the table in force, and before a solved one the account's mean.
+     */
+    private Account waiting(@Nullable Run r,ColumnUnit.Station s,long island,double[] moles,double energy) {
+        var list=coordinator.model(island).components();var rest=new double[moles.length];double total=0,joule=0;
+        int product=r==null||r.table==null||r.table.untreated()?-1:r.table.product(s.port(),s.index());
+        for(double n:moles)total+=n;
+        for(int i=0;i<moles.length;i++)if(moles[i]!=0&&!list.contains(axis.get(i))){rest[i]=moles[i];joule+=moles[i]*(product<0?energy/total:r.enthalpy[product][i]);}
+        return new Account(rest,joule);
     }
     /** {@code plan} at the makeup of the last credit {@code made} where that is within the deadband of it ({@link UnitCut#give}), {@code kg} of the account's {@code available} mol and {@code held} tags given; else {@code plan}. */
     private PortPlan credited(PortPlan plan,long island,Credit made,double[] available,com.wormzjl.icheme.science.solute.@Nullable TagSet held,double temperature,double kg) {
@@ -2578,7 +2596,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
             if(defaults)for(var e:moles.entrySet()){var n=e.getValue().clone();for(int i=0;i<n.length;i++)n[i]=Math.abs(n[i]);moved.put(e.getKey(),tags.defaults(n));}
         }
-        if(moles!=null)credit(moles,energy,solids,moved,start,end);
+        if(moles!=null)credit(island,moles,energy,solids,moved,start,end);
         // A cycle waiting on this island's bookings may run, whether or not anything moved: at the decision point that follows,
         // never here, inside the island's materialisation (defect 5 of batch 2026-11-11-drum-operation-holds).
         for(var r:runs.values())bookedWhileDue|=r.nextCycle<=coordinator.now();
@@ -2593,7 +2611,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(!bookedWhileDue)return;bookedWhileDue=false;due();bookedWhileDue=false;
     }
     /** Books what the ports gave and took over {@code start} to {@code end}: an inlet's arrivals as a span, an outlet's gift as a debit. */
-    private void credit(Map<Long,double[]> moles,Map<Long,Double> energy,Map<Long,SolidInventory> solids,Map<Long,TagSet> moved,long start,long end) {
+    private void credit(long island,Map<Long,double[]> moles,Map<Long,Double> energy,Map<Long,SolidInventory> solids,Map<Long,TagSet> moved,long start,long end) {
         for(var e:moles.entrySet()) {
             long device=e.getKey();long unit=portUnits.get(device);var u=topology.column(unit);var r=runs.get(unit);
             ColumnUnit.Station s=null;for(var st:u.stations())if(st.device()==device)s=st;
@@ -2611,10 +2629,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 topology.column(port);
                 if(r!=null)r.spans.computeIfAbsent(device,d->new ArrayDeque<>()).addLast(new Span(start,end,account,inert,came==null?none():came));
             } else {
-                // A generator gives: debit exactly that, component by component; the energy by the same share of the account.
-                var port=s.port();
-                var debit=PortAccounts.debit(s.account(),n,(i,held,g)->com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port={} component={} held={} given={}",unit,port,i,held,g));
-                double given=debit.moles(),debited=debit.energy();var account=debit.account();clamp(device,debit.clamped());
+                // A generator gives: debit exactly that, component by component; the energy by the same share of the account, or of the
+                // part of it that the island's list carries ({@link #outletPlan}).
+                var port=s.port();var whole=s.account();
+                var rest=onIsland(island,whole.moles())==null?waiting(r,s,island,whole.moles(),whole.energy()):null;
+                var debit=PortAccounts.debit(rest==null?whole:whole.less(rest),n,(i,held,g)->com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port={} component={} held={} given={}",unit,port,i,held,g));
+                double given=debit.moles(),debited=debit.energy();var account=rest==null?debit.account():debit.account().plus(rest);clamp(device,debit.clamped());
                 var t=u.totals();
                 // WP7a: the tags the generator gave, as its moles: off the account, an account row signed, every other never
                 // below 0 (beyond what it held: OVERDRAWN, with the tag).
