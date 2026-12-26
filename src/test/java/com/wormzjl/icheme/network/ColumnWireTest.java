@@ -387,7 +387,8 @@ class ColumnWireTest {
         RegistryFriendlyByteBuf buffer = buffer();
         try {
             writeInput(buffer, sideDrawInput(0));
-            int index = buffer.writerIndex() - countsFromEnd;
+            // After the counts stands the flag of an amine solvent's chemistry.
+            int index = buffer.writerIndex() - countsFromEnd - 1;
             assertEquals(0, buffer.getByte(index), () -> "expected the empty " + field + " count at this offset");
             buffer.setByte(index, forgedCount);
             Throwable cause = failure(() -> readInput(buffer));

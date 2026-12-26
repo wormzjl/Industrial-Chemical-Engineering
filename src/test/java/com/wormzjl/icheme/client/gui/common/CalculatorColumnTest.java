@@ -334,6 +334,7 @@ class CalculatorColumnTest {
         for (int width : widths())
             for (int height : HEIGHTS)
                 for (var in : columnInputs()) {
+                    if (in.service().refluxesAll()) continue;
                     String at = width + " by " + height + " " + in;
                     var rows = CalculatorColumn.column(in, t);
                     var areas = CalculatorColumn.door(width, height, rows.two());
@@ -488,7 +489,7 @@ class CalculatorColumnTest {
         var t = texts();
         for (int width : new int[]{320, 463, 464, 600, 767, 960}) {
             var groups = new LinkedHashMap<String, List<Rows>>();
-            for (var in : columnInputs()) groups.computeIfAbsent("column " + in.conflict() + " " + in.selected(), k -> new ArrayList<>()).add(CalculatorColumn.column(in, t));
+            for (var in : columnInputs()) groups.computeIfAbsent("column " + in.conflict() + " " + in.selected() + " " + in.service(), k -> new ArrayList<>()).add(CalculatorColumn.column(in, t));
             for (boolean conflict : new boolean[]{false, true})
                 for (var v : View.values()) {
                     var list = new ArrayList<Rows>();

@@ -1872,9 +1872,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // passes unboiled gives nothing to the top.
             double[] salts=null;
             if(t.solvent()!=null&&bottom>=0) {
-                salts=new double[tags.tagCount()];int water=axis.size()-1;var volatiles=new HashSet<Integer>();
-                if(plan!=null)for(var e:plan.entries())if(e.law().strong()){salts[e.tag()]=Arrays.stream(pooled[e.tag()]).sum();Arrays.fill(pooled[e.tag()],0);}else volatiles.add(e.tag());
-                for(int q=0;q<salts.length;q++)if(tags.tags().get(q).tagClass()==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED&&!tags.accountAt(q)&&!volatiles.contains(q)){salts[q]+=pooled[q][water];pooled[q][water]=0;}
+                salts=SolventService.salts(tags,pooled);
                 if(plan!=null)plan=step.passing()?null:SolventService.weak(plan);
             }
             if(plan!=null&&thermo!=null) {

@@ -4,8 +4,11 @@ import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.solute.BoundGas;
 import com.wormzjl.icheme.science.solute.SpeciationPlan;
+import com.wormzjl.icheme.science.solute.TagKind;
+import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
@@ -247,6 +250,31 @@ public class SolventService {
         moles[carbon] = Math.max(0, moles[carbon] - nc);
         moles[sulfur] = Math.max(0, moles[sulfur] - ns);
         moles[amine] = Math.max(0, moles[amine] - nc - ns);
+    }
+
+    /**
+     * What stays dissolved in an amine column's bottoms, kg per tag, taken out of {@code pooled} ({@code [tag][carrier]}, water
+     * last): a strong acid whole, on whatever it came, and what else the water holds (degraded amine, neutral salts) but a weak
+     * acid's or base's ion, which {@link TopSplit} strips. It stands in the bottoms' water.
+     */
+    public static double[] salts(TagModel tags, double[][] pooled) {
+        double[] salts = new double[tags.tagCount()];
+        var volatiles = new HashSet<Integer>();
+        if (tags.speciation() != null) for (var e : tags.speciation().entries()) {
+            if (!e.law().strong()) {
+                volatiles.add(e.tag());
+                continue;
+            }
+            salts[e.tag()] = Arrays.stream(pooled[e.tag()]).sum();
+            Arrays.fill(pooled[e.tag()], 0);
+        }
+        for (int t = 0; t < salts.length; t++) {
+            int water = pooled[t].length - 1;
+            if (tags.tags().get(t).tagClass() != TagKind.TagClass.DISSOLVED || tags.accountAt(t) || volatiles.contains(t)) continue;
+            salts[t] += pooled[t][water];
+            pooled[t][water] = 0;
+        }
+        return salts;
     }
 
     /** {@code plan} without its strong acids, null where no other is left: in an amine solvent a strong acid is the amine's salt and never leaves as its gas. */

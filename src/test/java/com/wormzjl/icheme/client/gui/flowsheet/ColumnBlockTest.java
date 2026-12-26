@@ -208,7 +208,7 @@ class ColumnBlockTest {
                 for (var absent : List.of("reflux_tee", "distillate_valve", "water_valve", "water_pump")) assertFalse(parts.contains(absent), absent + " " + parts);
                 for (var there : List.of("reflux_pump", "reflux_valve", "offgas_valve", "receiver")) assertTrue(parts.contains(there), there + " " + parts);
                 assertNull(block.parts().stream().filter(p -> p.slot().equals(ColumnBlueprint.RECEIVER)).findFirst().orElseThrow().boot());
-                for (var port : com.wormzjl.icheme.science.flowsheet.UnitTypes.model("column").ports(new Params(json))) assertNotNull(block.spot(port.id()), port.id());
+                for (var port : List.of("feed", "overhead", "bottoms")) assertNotNull(block.spot(port), port);
                 assertNull(block.spot("distillate"));
                 assertNull(block.spot("water"));
             }

@@ -195,13 +195,20 @@ public final class SheetTags {
      * {@code report} as leaving there ({@link Report#leaves}), so the unit's balances close. The entries' ion rows go on the
      * sour water's water; a kept debt (D15) leaves on the sour water's water where it has flow, else on the bottoms on its
      * carriers as pooled, so each entry closes over the unit. The sour water's pH is the reading {@link #PH}. With
-     * {@code pooled} null, or no speciation in the model, this is {@link #split}. In amine service ({@code solvent}) a strong
-     * acid is the amine's salt and stays with the bottoms ({@link com.wormzjl.icheme.science.plant.column.SolventService#weak}).
+     * {@code pooled} null, or no speciation in the model, this is {@link #split}. In amine service ({@code solvent}) what
+     * stays dissolved in the solvent stands in the bottoms' water ({@link com.wormzjl.icheme.science.plant.column.SolventService#salts}).
      */
     public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, boolean solvent) {
         var plan = pooled == null ? null : thermo.tagModel().speciation();
-        if (solvent && plan != null) plan = com.wormzjl.icheme.science.plant.column.SolventService.weak(plan);
-        return top(thermo, pooled, products, report, plan);
+        if (!solvent || pooled == null || products.get(BOTTOMS).empty()) return top(thermo, pooled, products, report, plan);
+        var model = thermo.tagModel();
+        double[][] kg = pooled.kg(), rows = new double[kg.length][pooled.carriers()];
+        double[] salts = com.wormzjl.icheme.science.plant.column.SolventService.salts(model, kg);
+        for (int t = 0; t < rows.length; t++) rows[t][pooled.carriers() - 1] = salts[t];
+        if (plan != null) plan = com.wormzjl.icheme.science.plant.column.SolventService.weak(plan);
+        var out = new ArrayList<>(top(thermo, model.set(kg), products, report, plan));
+        out.set(BOTTOMS, out.get(BOTTOMS).withTags(out.get(BOTTOMS).tags().plus(model.set(rows))));
+        return out;
     }
 
     /** {@link #top(FlowThermo, TagSet, List, Report, boolean)} in hydrocarbon service. */

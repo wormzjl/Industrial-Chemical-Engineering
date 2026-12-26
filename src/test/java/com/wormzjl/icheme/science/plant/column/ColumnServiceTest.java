@@ -1,4 +1,4 @@
-package com.wormzjl.icheme.science.equipment;
+package com.wormzjl.icheme.science.plant.column;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -7,8 +7,9 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
-import com.wormzjl.icheme.science.plant.column.Setpoints;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnService;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;

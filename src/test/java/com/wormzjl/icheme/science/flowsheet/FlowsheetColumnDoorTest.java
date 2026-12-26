@@ -43,7 +43,13 @@ final class FlowsheetColumnDoorTest {
      * its products are the off gas and the bottoms alone. A template puts the door back in hydrocarbon service.
      */
     @Test void anAmineColumnHasTwoProducts() {
-        var input = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6);
+        var full = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6);
+        // The door names the compounds its feed holds; the test column's basis has two more, at zero.
+        double[] flows = full.feedComponentMolarFlowsMolPerSecond();
+        int[] held = java.util.stream.IntStream.range(0, flows.length).filter(c -> flows[c] > 0).toArray();
+        var input = new V3ColumnInput(full.schemaVersion(), full.packageId(), full.assayId(), new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(java.util.Arrays.stream(held).mapToObj(full.componentBasis()::componentId).toList()),
+                java.util.Arrays.stream(held).mapToDouble(c -> flows[c]).toArray(), full.feedTemperatureKelvin(), full.stageCount(), full.feedStageNumber(), full.topPressurePascal(), full.stagePressureDropPascal(),
+                full.specifications(), List.of()).withChemistry(full.chemistry());
         var params = ColumnDoor.from(input, ColumnComponents.Condenser.EXCHANGER);
         var door = ColumnDoor.of(params);
         assertEquals(com.wormzjl.icheme.science.equipment.ColumnService.AMINE, door.service());

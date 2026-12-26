@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.flowsheet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,6 +15,10 @@ import com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.plant.column.ColumnSolve;
+import com.wormzjl.icheme.science.plant.column.DriftBands;
+import com.wormzjl.icheme.science.plant.column.Setpoints;
+import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.plant.column.SolventService;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -76,18 +81,32 @@ final class FlowsheetAmineColumnTest {
         assertEquals(run.heatIn(), run.heatOut(), 1e-6 * run.duties(), "energy");
     }
 
+    /** What a running column of {@code design} solves on {@code feed} as the stream holds it: its lean loading and its condenser's duty, W. */
+    private static double[] running(V3ColumnInput design, FlowStream feed, double watts) {
+        double rate = java.util.Arrays.stream(feed.amounts()).sum();
+        var set = new Setpoints(rate, rate, 323.15, 1, watts / rate, new double[0], new double[0], new double[0]);
+        var job = new ColumnSolve.Job(DriftBands.Trigger.COMPOSITION, design, set, new ColumnSolve.Taken(feed.amounts(), feed.enthalpy() / rate, List.of(), 0), null, ColumnComponents.Condenser.EXCHANGER);
+        var outcome = ColumnSolve.run(job, MODEL.on(List.of("Monoethanolamine", "MonoethanolamineCarbonDioxide")), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {
+        });
+        var table = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString).table();
+        var world = new SolventService("Monoethanolamine", table.axis());
+        double[] lean = world.apparent(table.split(feed.amounts())[table.product(com.wormzjl.icheme.science.plant.column.Port.BOTTOMS, 0)]);
+        return new double[]{lean[table.axis().indexOf("CarbonDioxide")] / lean[table.axis().indexOf("Monoethanolamine")], -table.condenserPerFeed() * rate};
+    }
+
     @Test
     void theSheetsRegeneratorIsTheRunningOne() {
-        double[] megawatts = {6, 7.5, 9}, lean = {0.232, 0.162, 0.102};
+        double[] megawatts = {6, 7.5, 9};
         FlowsheetRun last = null;
         for (int n = 0; n < megawatts.length; n++) {
             var run = run(sheet(design(megawatts[n] * 1e6, 323.15), null), null);
             closes(run);
-            assertEquals(lean[n], loading(run.streams().get("bottoms")), 0.002, megawatts[n] + " MW");
+            double[] running = running(design(megawatts[n] * 1e6, 323.15), run.streams().get("feed"), megawatts[n] * 1e6);
+            assertEquals(running[0], loading(run.streams().get("bottoms")), 1e-5, megawatts[n] + " MW");
+            assertEquals(running[1], run.reports().get("T").readings().get("condenser"), 1e-4 * running[1], megawatts[n] + " MW, condenser");
             assertEquals(323.15, run.streams().get("overhead").temperature(), 1e-6, "the gas leaves the receiver");
             var report = run.reports().get("T");
             assertEquals(megawatts[n] * 1e6, report.readings().get("reboiler"), 1);
-            assertTrue(report.readings().get("condenser") > 1e6, "condenser " + report.readings().get("condenser"));
             last = n == 1 ? run : last;
         }
         // The same column again sets out from its own last state.
@@ -119,15 +138,18 @@ final class FlowsheetAmineColumnTest {
         double kilograms = 0.03 * amine * salt.molarMass();
         var run = run(sheet(design, new Flowsheet.Crude("salted", Map.of(), new JsonObject(), Map.of(), Map.of(id, Map.of("Water", kilograms / water)))), null);
         closes(run);
-        assertEquals(kilograms, run.streams().get("bottoms").tags().total(salt.tag()), 1e-6 * kilograms, id + " in the bottoms");
-        double lean = loading(run.streams().get("bottoms"));
-        assertTrue(lean < 0.160, "leaner than without the acid: " + lean);
+        double fed = run.streams().get("feed").tags().total(salt.tag());
+        assertTrue(fed > 0.9 * kilograms, id + " fed: " + fed);
+        assertEquals(fed, run.streams().get("bottoms").tags().total(salt.tag()), 1e-12 * fed, id + " in the bottoms");
+        assertEquals(0, run.streams().get("overhead").tags().total(salt.tag()), 0, "none in the gas");
+        double lean = loading(run.streams().get("bottoms")), without = loading(run(sheet(design, null), null).streams().get("bottoms"));
+        assertTrue(lean < without - 0.001, "leaner than without the acid: " + lean + " against " + without);
     }
 
     /** Size all gives the column a diameter and trays its loads fit, and reads the solvent as the column solves it. */
     @Test
     void sizeAllSizesTheRegenerator() {
-        var sheet = sheet(design(7.5e6, 323.15), null);
+        var sheet = sheet(design(7.5e6, 323.15).withColumnDiameter(2), null);
         var all = FlowsheetRuns.sizeAll(sheet, run(sheet, null), THERMO);
         var unit = all.sized().units().get("T");
         var size = (ColumnSizing.Size) unit.size();

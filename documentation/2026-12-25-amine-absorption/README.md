@@ -289,6 +289,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the first part is in `main` as 0.45.0 (`e09b1f9d6`). The owner: the job is half done until a player can build
   the unit, and no part is proposed for a merge again; "reserve them and continue". State format 59, shape fields 22 and
   wire `icheme-51` are reserved on `main` (`bf76304cd`). The second part's order of work is in the plan's section 4.
+- 2026-12-26: C6a step a4 (`a053b1305`) and C6b (`db9e3ed8a`): a running amine column's table is saved (state 59), and a player sets
+  a column's service, sizes it on a sheet, builds it and starts it (shape fields 22, `icheme-51`). As built: `COLUMN_PLANT_SERVICE_PLAN.md`
+  section 10.
 
 ## Open items
 
