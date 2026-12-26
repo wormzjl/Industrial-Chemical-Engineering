@@ -219,8 +219,8 @@ class SourWaterColumnRunTest {
         assertEquals(0, off, 1e-9 * Math.abs(totals.produced().energy()), "the energy closes");
         mass(r, books);
         // What a debit may round away of a stream (PortPlan.DUST); the ledger books it as the port's. The bottoms' molecular sulfide is a trace of a trace.
-        double given = Arrays.stream(r.tally.movedMoles.getOrDefault(r.bottoms, new double[0])).sum();
-        assertTrue(r.ops.clamped() <= com.wormzjl.icheme.science.fluid.network.PortPlan.DUST * given, () -> "no account's clamp made moles: " + r.ops.clamped);
+        double left = Arrays.stream(r.tally.movedMoles.getOrDefault(r.bottoms, new double[0])).sum();
+        assertTrue(r.ops.clamped() <= com.wormzjl.icheme.science.fluid.network.PortPlan.DUST * left, () -> "no account's clamp made moles: " + r.ops.clamped);
         assertTrue(r.world.held.isEmpty(), "no island held: " + r.world.held);
     }
 
