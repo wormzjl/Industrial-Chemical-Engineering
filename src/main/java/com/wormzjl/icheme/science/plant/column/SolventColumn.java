@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnOutcome;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.util.ArrayList;
@@ -44,19 +45,20 @@ public final class SolventColumn {
      * @param feed     mol/s on {@code model}'s list
      * @param enthalpy the feed's, W
      * @param anion    mol/s of a strong acid's anion in the feed
+     * @param dirt     what else foams it, kg/s
      * @param pressure the feed tray's, Pa
      * @param kelvin   the network's temperature of the feed there
      * @throws IllegalArgumentException the refusal a player reads
      */
-    public static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, double[] feed, double enthalpy, double anion, double pressure, double kelvin,
+    public static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, double[] feed, double enthalpy, double anion, SolventFoaming.Dirt dirt, double pressure, double kelvin,
                                @Nullable V3NeuralSeed seed, double screen, Runnable checkpoint) {
         String packageId = design.packageId();
         var axis = model.components();
         var service = new SolventService(SolventService.amineOf(axis, feed), axis);
-        return MaterialRuntime.with(catalog, packageId, () -> solve(model, catalog, design, service, feed, enthalpy, anion, pressure, kelvin, seed, screen, checkpoint));
+        return MaterialRuntime.with(catalog, packageId, () -> solve(model, catalog, design, service, feed, enthalpy, anion, dirt, pressure, kelvin, seed, screen, checkpoint));
     }
 
-    private static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, SolventService service, double[] feed, double enthalpy, double anion, double pressure,
+    private static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, SolventService service, double[] feed, double enthalpy, double anion, SolventFoaming.Dirt dirt, double pressure,
                                 double kelvin, @Nullable V3NeuralSeed seed, double screen, Runnable checkpoint) {
         String packageId = design.packageId();
         var axis = model.components();
@@ -65,7 +67,8 @@ public final class SolventColumn {
         double t = ColumnSolve.temperature(solvent::specific, h, kelvin);
         if (Double.isNaN(t)) throw new IllegalArgumentException("the feed's enthalpy has no temperature");
         var input = new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), solvent.basis(), solvent.flows(), t, design.stageCount(), design.feedStageNumber(),
-                design.topPressurePascal(), design.stagePressureDropPascal(), design.specifications(), List.of(), List.of(), design.pumparounds(), design.columnDiameterMetres()).withChemistry(solvent.chemistry());
+                design.topPressurePascal(), design.stagePressureDropPascal(), design.specifications(), List.of(), List.of(), design.pumparounds(), design.columnDiameterMetres()).withChemistry(solvent.chemistry())
+                .withFoaming(design.columnDiameterMetres() > 0 ? solvent.foaming(packageId, dirt, FoamingLaw.REGENERATOR).request() : null);
         var outcome = ColumnSolve.calculate(input, seed, catalog, screen, ColumnSolve.ColdStart.LEARNED, checkpoint);
         if (!(outcome instanceof V3ColumnOutcome.Success success)) return new Answer(outcome, List.of(), t, null);
         double watts = 0, receiver = 0;

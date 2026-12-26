@@ -65,6 +65,10 @@ final class BuiltInInputs {
             for (var role : com.wormzjl.icheme.science.plant.column.Port.values()) {
                 // The ejector's motive steam is a line of its own to meter: only a column on an ejector has it.
                 if (role == com.wormzjl.icheme.science.plant.column.Port.MOTIVE) continue;
+                // An absorber has a solvent inlet, and no water or distillate; no other column has a solvent.
+                boolean absorber = shape.trays() != null && shape.trays().components() != null && shape.trays().components().absorber();
+                if (absorber ? role == com.wormzjl.icheme.science.plant.column.Port.SOUR_WATER || role == com.wormzjl.icheme.science.plant.column.Port.DISTILLATE
+                        : role == com.wormzjl.icheme.science.plant.column.Port.SOLVENT) continue;
                 int count =
                         role == com.wormzjl.icheme.science.plant.column.Port.STEAM
                                 ? counts.getOrDefault(EquipmentShape.Role.STEAM, 0)

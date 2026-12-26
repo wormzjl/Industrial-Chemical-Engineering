@@ -63,6 +63,21 @@ public class OperationColumnTest {
             new OperationColumn.Units(TemperatureUnit.KELVIN, PressureUnit.PASCAL, FlowRateUnit.PER_MINUTE),
             new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_SECOND, true));
 
+    /** An absorber (batch 2026-12-25-amine-absorption) has its solvent's flow alone, in kilograms on the time key whatever the basis. */
+    @Test
+    void anAbsorberSetsItsSolventAlone() {
+        var s = Setpoints.absorber(265, 1.35);
+        assertEquals(List.of("Gas", "Feed"), List.of(OperationColumn.ports(running(s, Phase.RUNNING), UNITS.get(0), new HeatControlColumnTest.Recording("gui.icheme.")).get(1)[0],
+                OperationColumn.ports(running(setpoints(0, 0, 0, true), Phase.RUNNING), UNITS.get(0), new HeatControlColumnTest.Recording("gui.icheme.")).get(1)[0]));
+        assertEquals(List.of("solvent"), OperationColumn.fields(s));
+        assertEquals("4860.00", OperationColumn.values(s, UNITS.get(0)).get("solvent"));
+        assertEquals("kg/h", OperationColumn.unit("solvent", UNITS.get(0)));
+        assertEquals("81.00", OperationColumn.values(s, UNITS.get(1)).get("solvent"));
+        assertEquals(List.of(1.35), OperationColumn.parse(s, OperationColumn.values(s, UNITS.get(0)), UNITS.get(0)), "an unedited entry sends what it holds");
+        assertEquals(1.5, OperationColumn.parse(s, java.util.Map.of("solvent", "90"), UNITS.get(1)).getFirst(), 1e-12);
+        assertEquals(List.of(1.5), OperationColumn.payload(s, java.util.Map.of("solvent", OperationColumn.Draft.edit("solvent", "1.5", UNITS.get(2)))));
+    }
+
     /** A design's set points: {@code steam} inlets, {@code draws}, {@code pumparounds}, a reboiler where {@code reboiler}. */
     public static Setpoints setpoints(int steam, int draws, int pumparounds, boolean reboiler) {
         double[] s = new double[steam], d = new double[draws], p = new double[pumparounds];
@@ -1305,7 +1320,7 @@ public class OperationColumnTest {
     void conditionRowsKeepTheirShareMemberAndSeverity() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var view = loaded(designs().get(1));
-        var conditions = OperationColumn.conditions(view.conditions(), t);
+        var conditions = OperationColumn.conditions(view.conditions(), false, t);
         assertEquals(1 + Arrays.stream(Condition.values()).filter(c -> c.rank != Condition.Rank.TRIP).count(), conditions.size());
         assertArrayEquals(new String[]{"Condition", "Share", "At"}, conditions.getFirst());
         assertArrayEquals(new String[]{"Flooding", "80 %", "Tray 28"}, labelled(conditions, "Flooding"));
@@ -1314,7 +1329,8 @@ public class OperationColumnTest {
         assertArrayEquals(new String[]{"Steam short", "95 %", "Steam 2"}, labelled(conditions, "Steam short"));
         assertArrayEquals(new String[]{"Outlet full", "95 %", "Aqueous phase"}, labelled(conditions, "Outlet full"));
         assertEquals("95 %", labelled(conditions, "Pumparound cooling short")[1]);
-        assertEquals(List.of(), OperationColumn.conditions(List.of(), t));
+        assertArrayEquals(new String[]{"High load", "100 %", "Tray 27"}, labelled(OperationColumn.conditions(view.conditions(), true, t), "High load"), "an absorber counts from its top tray");
+        assertEquals(List.of(), OperationColumn.conditions(List.of(), false, t));
         assertEquals(Palette.RED, OperationColumn.colour(Condition.Rank.TRIP));
         assertEquals(Palette.WARN, OperationColumn.colour(Condition.Rank.LIMIT));
         assertEquals(Palette.MUTED, OperationColumn.colour(Condition.Rank.NOTICE));
@@ -1356,7 +1372,7 @@ public class OperationColumnTest {
             var outlet = new OperationView(Phase.LIMITED, List.of(condition), .45, null,
                     "LIMITED: outlet, 45 %", true, true, s, null, List.of(), List.of(), null);
             assertEquals("Limited: outlet (" + entry.getValue() + "), 45 % of the feed", OperationColumn.status(outlet, t).text());
-            assertArrayEquals(new String[]{"Outlet full", "45 %", entry.getValue()}, OperationColumn.conditions(List.of(condition), t).getLast());
+            assertArrayEquals(new String[]{"Outlet full", "45 %", entry.getValue()}, OperationColumn.conditions(List.of(condition), false, t).getLast());
         }
         var solving = new OperationView(Phase.RUNNING, List.of(new Condition.Active(Condition.OFF_TABLE, "composition")), 1, DriftBands.Trigger.COMPOSITION,
                 "RE-SOLVING: composition; RUNNING", true, true, s, null, List.of(), List.of(), null);

@@ -109,7 +109,7 @@ A cycle takes `g` (gas) and `s` (solvent), moles per compound, and reads `x`, it
 - **Bands** (`DriftBands`), beside those of today: acid gas per amine over both inlets 0.02 (5 % of a rich loading of 0.40; the
   present 0.005 of a mole fraction would let 0.58 % of hydrogen sulfide grow by 70 % unseen); the solvent's own acid gas per amine
   by 10 % or 0.002; each inlet's enthalpy by 1 K of that inlet; the ratio by 5 %; throughput as today.
-- **Set points** (section 12 proposes another form). `feedRate` is the gas; `solventPerFeed` is new, the solvent per mole of the set gas. The solvent inlet asks
+- **Set points** (replaced by section 12: no gas set, the solvent's flow in kg/s). `feedRate` is the gas; `solventPerFeed` is new, the solvent per mole of the set gas. The solvent inlet asks
   for `solventPerFeed × feedRate` whether the gas comes or not, so the loop fills. The condenser temperature is 0 (none), the reboiler 0.
 
 ## 5. Frame (c): the lagged numbers
@@ -247,13 +247,13 @@ Answered by the batch's main thread on 2026-12-26; Q1 is recorded there as simpl
 | Q5 | Foam between two solves | A band that asks a solve. `Rooms.trays` stays the fouling's capacity alone; section 6 replaces frame (e) here |
 | Q6 | Lean oil absorber | Allowed without water on the axis, with one run case (`AbsorberRunTest` 7). If it needs code of its own beyond the refusals, it is refused with a reason instead |
 | Q7 | The margin of section 4 | 5 % |
-| Q8 | The gas set | Open. Proposed: none; the solvent's flow is the set (section 12, form (b)) |
+| Q8 | The gas set | None (section 12, form (b)): the gas inlet takes what its line gives. The player sets the solvent's flow, `solventFlow` in kg/s, an optional field of facts schema 37, written only when above 0. It replaces `solventPerFeed` and Q3's "the fact stays the ratio" |
 
 ## 12. The absorber's gas set (before A2.4)
 
-Proposed on 2026-12-26 by the column thread; the main thread decides. *Read* on `e1754b11e`; nothing was run.
+Proposed on 2026-12-26 by the column thread; the main thread took form (b) the same day (Q8). *Read* on `e1754b11e`; nothing was run.
 
-**Pick: (b).** The gas inlet has no set and takes what its line gives, as the trickle-bed reactor's feed does. The solvent's flow is a set of its
+**Form (b).** The gas inlet has no set and takes what its line gives, as the trickle-bed reactor's feed does. The solvent's flow is a set of its
 own, in kg/s. The trays' flood, the off gas's room and the lines limit the gas, and nothing the player has to know.
 
 ### The physics
@@ -343,3 +343,58 @@ Two more forms, both ruled out:
   a player and is not in A2.
 - **Hunting** (*candidate*): an open valve between a separator and a fixed pressure follows the separator's swings. The reactor's feed runs this way in the same three
   loops. Watch the throughput band in the first run: a loop that swings by more than 20 % would ask solve after solve.
+
+## 13. As built (2026-12-26)
+
+Sections 2 to 7 and section 12's form (b) are built. No number beyond state 59, shape fields 22, facts 37 and `icheme-51` was needed.
+
+| Where | What differs from the plan, or was added |
+|---|---|
+| A2.1 | `refluxesAll()` is gone. `ColumnTrays.overhead()` answers `REFLUX_RATIO`, `RETURNS_ALL` or `NONE` |
+| A2.3 | The solve is `AbsorberColumn`, a class of its own. After a fifth call in a row that does not settle, the unit keeps its table and a notice says so |
+| A2.3 | The amine is read from the solvent's inlet. `ColumnPoint` says why where the point has no solvent, or a solvent without amine |
+| A2.5 | An outlet of a column with a solvent takes the last credit's flow while its level stands within the deadband. Without it the rich line never rested |
+| A2.4, A2.5 | The bands and the rule for a short solvent changed after the first runs; the next table |
+| A2.5 | A notice names the gas line's pressure and the column's, bar, where the line stands under the column |
+| F1b | A foamed solvent whose boiling enthalpy is not known writes 0 for it in the table and reads it back as not known |
+| A2.6 | `AbsorberBlockSolve` beside `ColumnBlockSolve`. The rich solvent's loading is a reading of the run. A column is sized on the solvent's design factor, 0.80 for an absorber and 0.85 for a regenerator |
+| A2.6 | `column.unserved` shows on the door from the feed's compounds before a run, and a run that fails on such a feed names the service |
+| A2.7 | The Equipment page's None makes an absorber; its trays count from the top one on every page, in the notices and on the constructor |
+| A2.7 | A template holds a column with a condenser. An absorber is refused with a reason that points to Save design |
+| A2.7 | In amine service the Results page names the liquid Solvent and the gas Vapor |
+
+**The solvent's band.** Section 4's rule sent gas by untreated from 5 % short of solvent, and either side of 5 % asked a solve. With the gas at 1 ± 0.2 of the
+design a run asked 40 solves in 240 cycles, the most the spacing allows, and the plant read up to 785 ppm where a fresh solve at the peak gives 54. An
+amine takes nearly all the acid gas until it is loaded: fresh solves on more and more gas level off at a rich loading of 0.376. So for an amine:
+
+- Gas goes by only past the solvent's limit: 5 % under the loading at which the acid gas over the solvent in the sump reaches its pressure in the feed gas
+  (0.386 here, so 0.367). The 5 % is the cycle's own margin (`SplitTable.CONTACT_MARGIN`), put on the limit loading. With the limit itself 1.3 times the
+  gas read 122 ppm for a fresh 340, too clean; with the margin it reads 410, on the dirty side. The limit is saved with the table (state 59).
+- 5 % short of solvent, or a gas 20 % over the solved rate, asks a solve once it has stood for 6 cycles. The table reads the gas cleaner than it is there.
+- 5 % over, or a gas 20 % under, asks once it has stood for 60 cycles, 5 minutes of play. The table reads the gas dirtier than it is there.
+- More than 50 % over asks after 6 cycles too. Where the gas came first, the first table is solved of a solvent whose line still fills, and would read
+  1476 ppm for 5 minutes instead of 3.6.
+- The standing is a property of the band (`DriftBands.Crossing`), 0 for every other band, so no other column moves.
+
+| Swing of ± 20 %, 240 cycles | Solves before | Solves now | Treated gas now | At most under a fresh solve |
+|---|---|---|---|---|
+| 60 s | 40 | 0 | 3.6 ppm | 40 ppm |
+| 300 s | 40 | 8 | 3.5 to 42 ppm | 44 ppm |
+| 1200 s | not measured | 8 | 2.9 to 47 ppm | 44 ppm |
+
+A lasting rise to 1.15 has its table after 9 cycles, the turn-down back after 63 (the spacing of solves and the solve's own cycle included).
+
+What it costs: in a swing too short to ask, the peak reads 3.6 ppm where a fresh solve gives up to 54. An oil absorber keeps section 4's 5 % margin for the gas
+that goes by, and has the same standing.
+
+| Gas on the table solved at 1.0 | 0.8 | 1.0 | 1.1 | 1.2 | 1.3 | 1.5 |
+|---|---|---|---|---|---|---|
+| Treated gas, ppm | 3.6 | 3.6 | 3.6 | 3.6 | 410 | 1127 |
+| A fresh solve, ppm | 2.9 | 3.6 | 6.7 | 54 | 340 | 1019 |
+
+Found on the way in the simulator's column door, for every column: the products' keys showed their internal ids, and the pressure drop's heading passed one
+value to a text of two. Both are fixed.
+
+**One absorber through the three paths** (15 trays, 1 m, 47 bar, 265 mol/s with 0.58 % hydrogen sulfide on 1.35 kg/s of 45 wt% MDEA; *measured*): the
+running unit's treated gas holds 3.61 ppm, the sheet's 3.63 ppm. Rich loading 0.305; flood 16.8 % clean and 20.7 % with salts. Sizing picks 1.0 m, and
+1.5 m at five times the flow.

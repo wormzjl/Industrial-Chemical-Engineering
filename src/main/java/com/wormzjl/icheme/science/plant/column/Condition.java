@@ -78,7 +78,23 @@ public enum Condition {
      * The steam ejector of a vacuum column gets less motive steam than it draws (batch 2026-12-22-test-world-vacuum-unit): it
      * holds that share of its vacuum, so the column takes that share of its feed. The text says what steam it needs.
      */
-    MOTIVE_SHORT(Rank.LIMIT, "motive steam");
+    MOTIVE_SHORT(Rank.LIMIT, "motive steam"),
+    /**
+     * An absorber's gas leaves as it came (batch 2026-12-25-amine-absorption): there is no solvent, or no solve stands yet and the
+     * two pass each other. The text says which.
+     */
+    UNTREATED(Rank.NOTICE, "untreated"),
+    /** An absorber has no gas to treat: its solvent, where there is one, runs down as it came. */
+    IDLE(Rank.NOTICE, "idle"),
+    /** An absorber's solvent account holds less than its set flow; the value is the share it holds. It takes what there is. */
+    SOLVENT_SHORT(Rank.NOTICE, "solvent"),
+    /** The solvent foams: its trays keep a share of their capacity, the value, 0 to 1; the text says what foams it. */
+    FOAMING(Rank.NOTICE, "foaming"),
+    /**
+     * The gas line in front of an absorber stands under the column's own pressure there, so no gas enters: the text names both
+     * pressures. The column's pressure is its design's.
+     */
+    LOW_LINE(Rank.NOTICE, "gas line");
 
     /** The flood fraction from which a cycle reports {@link #HIGH_LOAD}. */
     public static final double HIGH_LOAD_FRACTION = .85;

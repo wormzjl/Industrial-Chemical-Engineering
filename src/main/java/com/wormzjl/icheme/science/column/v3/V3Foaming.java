@@ -38,6 +38,11 @@ public record V3Foaming(double oil, double salts, double degradedAmine, double s
         this(oil, salts, degradedAmine, solids, cleanFactor, mistPad, List.of(), 0.0);
     }
 
+    /** How much each of {@code components} foams a solvent as liquid oil, per kg ({@link FoamingLaw#oilWeight}); 0 for what is no hydrocarbon. */
+    public static double[] oilWeights(com.wormzjl.icheme.science.material.MaterialCatalog catalog, String packageId, List<String> components) {
+        return V3FoamingProfile.weights(catalog, packageId, components);
+    }
+
     V3Foaming with(List<Double> condensingOil, double carriedOverMolPerSecond) {
         return new V3Foaming(oil, salts, degradedAmine, solids, cleanFactor, mistPad, condensingOil, carriedOverMolPerSecond);
     }

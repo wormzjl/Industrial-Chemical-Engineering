@@ -343,7 +343,7 @@ real one does behind its compressor and as a trickle-bed reactor's feed does in 
 throttle a recycle loop unless the player set it above the loop's flow and designed the column for that. The test world's plan loses
 its factor of 1.2. A column whose design pressure is above what the loop gives takes no gas: the player is told so by a notice.
 
-Decided, 2026-12-26 11:45: **the draw of two liquids at a bottom nozzle** (found by `amine-kernel` on the hydrocracking unit retuned
+Decided, 2026-12-26 11:45 (the form superseded at 13:35, below): **the draw of two liquids at a bottom nozzle** (found by `amine-kernel` on the hydrocracking unit retuned
 for W1, `83febe3bd`: the island of both stages holds while the unit comes up). *Read* by me in `PhaseDraw.Segment.mixed` and
 `StepEquations.capacities`: a bottom nozzle asks each liquid for its equal-volume share and takes the one that runs out at its stock
 over the step, so 5 kg of free water under a draw of 34 kg/s leave within one step of any length, and a halved step doubles the
@@ -353,6 +353,58 @@ S34 (the thread's form A): the smaller liquid's share of the nozzle's volume flo
 most one half; the stock over the step stays only as an upper limit. A boot on D-504 is not the fix (no plant is laid out around an
 engine fault). It is built by `amine-kernel` after the absorber, from a plan (`BOTTOM_NOZZLE_DRAW_PLAN.md`) that I review first; it
 changes the network solver's files (`PhaseDraw`, `StepEquations`), so the pressure swing batch gets a notice before it is built.
+
+Decided, 2026-12-26 13:35: **S34 becomes the draw by layer** (`BOTTOM_NOZZLE_DRAW_PLAN.md`, `c9deb6d32` on `claude/amine-column-plant`,
+by reading). The plan found the owner's decision D3 B of 2026-11-17 (`2026-11-17-dynamic-settling/DYNAMIC_SETTLING_PLAN.md`, sections 5
+and 7, taken and never built): a settled vessel's bottom outlet gives the heavier liquid first. So the lower liquid's share of the
+nozzle's volume flow is its layer's height over the window the nozzle sees (its bore, or the liquid's whole height where that is
+less), up to all of the flow; my "at most one half" is withdrawn. For a thin layer (D-504: 1.6 mm at 0.4 kg/s of water) the numbers
+are the same. It changes what a bottom nozzle gives from every vessel that holds two liquids: the lower one, then the mix within
+one bore of the interface, then the upper one. The bore is the run's narrowest section. D3 B's own package names one hold campaign
+of at most 200 seeds; it runs once, in the build, after the absorber.
+The plan as revised (`738ea50b0`, filed in this folder) is accepted. The turbid half of D3 B is not in the fluid step (no vessel
+holds a dispersion band), so it stays an open item of the dynamic settling batch. No test world drum settles differently under it.
+
+Decided, 2026-12-26 (during A2, on the column thread's plant test of a running absorber): **when an absorber asks a new solve** (S35).
+*Measured* by the thread: a gas swinging by 20 % of the design asked 40 solves in 240 cycles, the most the spacing allows; and fresh
+solves at a fixed solvent give 3.6 ppm of hydrogen sulfide at the design gas, 6.7 at 1.1 times, 54 at 1.2, 340 at 1.3, while the rule
+of section 4 (gas by from 5 % short of solvent) read 252 at 1.1 and 711 at 1.2. So: gas goes by untreated only where the solvent
+would pass its limit loading (0.376 there, from the amine model at the sump's temperature, saved with the table); and a band's
+crossing counts once it has stood, 6 cycles toward a heavier load and 60 toward a lighter one. The standing count is a property of a
+band, 0 for every band of today's columns. The thread's script gives about 1 solve in 240 cycles for the swing and at most 47 ppm of
+error; the plant test measured 0 to 8 solves and at most 48 ppm shown (the S35 row has the numbers).
+
+Decided by the owner, 2026-12-26 13:35: **the full scope stays** ("Keep full scope", to my proposal to move the bottom nozzle's draw
+law with W1's retune and the stripper's plant side to follow-up batches). The order below holds. From here: no package outside it is
+opened (a finding off the path is noted, not built), and a package gets one review, by the other thread, with its fixes in the
+thread that wrote it.
+
+Decided by the owner, 2026-12-26 13:40: **a waiting thread may write code without running Gradle** ("Yes, write only"). So "one active
+build thread" means one thread that compiles and tests at a time. `amine-kernel` writes the draw law's code now (its plan's steps 1 and
+2, on `claude/amine-column-plant`, not compiled, not run) while the absorber is built; it compiles and proves it when it is the build
+thread. The pressure swing batch has its notice (its branches change no file under `science/fluid/network`, read 13:40).
+
+Decided by the owner, 2026-12-26: the absorber keeps the tray column's model ("Keep tray column"); no 3D model of its own.
+
+State, 2026-12-26 13:20: the fixes of `COLUMN_PLAYER_SIDE_REVIEW.md` (F1 to F11, `e3ea05adf`, `7f001e98c`) are merged into the batch
+branch (`16196ecd9`); select's picks since `8f1030805` passed on them (741 classes, 5,106 tests, the thread's stored results). Step 1 of
+the order below is done; step 2, the absorber as equipment, is next. `amine-kernel` holds and writes `BOTTOM_NOZZLE_DRAW_PLAN.md`.
+
+State, 2026-12-26 15:05: **the absorber as equipment is merged into the batch branch** (A2.1 to A2.7, F1b and its band, `049a52383` to
+`83032723e`; as built: `ABSORBER_EQUIPMENT_PLAN.md` section 13). The thread reports select's 435 picked classes green, 10 world tests
+by batch name, among them one that builds an absorber and presses Start; its stored results show no failure. No client look yet. A
+reviewer reads the diff; the fixes are the column thread's. `amine-kernel` now builds and proves the draw law (S34), then W1's retune.
+
+Decided, 2026-12-26 15:25, on `ABSORBER_EQUIPMENT_REVIEW.md` (a reviewer's read of A2: 5 defects, 3 risks, 12 notes; conservation, wire,
+engine schedule and crude columns found right). All findings are fixed by the column thread. Rulings beyond the proposed fixes:
+
+- F2: liquid hydrocarbon that arrives with the gas is split at the gas nozzle and joins the bottoms, as D10's first row says, and it
+  counts in the foaming tendency with the solvent's own oil, as D10's third row says ("feeds' oil and condensing load").
+- F6: the first solve is asked once both streams have been taken for 6 cycles in a row; the rule "more than 50 % over" goes; a changed
+  solvent set asks a solve at once, as every set point does. S35's two standings stay.
+- F7: the loading band takes the two standings; the composition and enthalpy bands stay as they are.
+- N1: regenerators do move with A2 (foam and the clean factor in the request, the sizing on 0.85): each moved value is stated with its
+  old value, new value and bound in the review's State column.
 
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
@@ -480,7 +532,8 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S31 | The amine model runs to 200 bar (75 before, the pressure of its proofs) without a pressure term on the dissolved gas | The true pressure of hydrogen sulfide and carbon dioxide over the solvent is 7 % above the shown one at 50 bar, 21 % at 145 bar and 30 % at 200 bar (35 cm³/mol, 45 °C); the shown one reads low by 6, 17 and 23 %. A treated gas shown at 1.0 ppm is 1.2 at the residue unit's pressure, and the solvent holds some 10 % more than it would. The term would move every absorber's result |
 | S32 | An absorber's tray hydraulics take an ideal gas's density, and the tray rate law a partial pressure where a fugacity belongs (both older than the 200 bar limit, which makes them larger; `ABSORBER_RUN_REVIEW.md` F10) | In a hydrogen loop at 145 bar the gas's compressibility is 1.05: flood reads 2 % low. In a gas of 30 % carbon dioxide in methane at 145 bar it is 0.74: flood reads 16 % high, and the hydrogen sulfide at the interface about twice too high, so its tray efficiency reads low. The equilibrium itself uses the cubic's fugacities. Not changed: the three test world loops are hydrogen |
 | S33 | A column in amine service under vacuum takes a vacuum pump; a steam ejector is refused there, with its reason | A column that returns all its condensate has no water outlet for the ejector's condensed steam: it would thin the solvent (the review's estimate, not run: 1 to 2 kg/s into 30 kg/s) and take about 0.3 MW off the condenser's reading. A regenerator runs at 1.5 to 2 bar; few players put one under vacuum |
-| S34 | Built 2026-12-26 (`BOTTOM_NOZZLE_DRAW_PLAN.md`, section 11): where a vessel holds two liquids, a bottom nozzle draws the lower one at its layer's height over the nozzle's bore as a share of the volume flow, alone where the layer covers the bore | A real nozzle draws both layers once the interface is within about one bore of it (the critical height for 0.045 m³/s is about 0.17 m); the bore stands for that height. D-504 of the hydrocracking unit then settles at a 2 mm layer and 0.4 kg/s of water in 34 kg/s (the thread's figure, computed). Today the smaller liquid leaves at its stock over the step, which depends on the step |
+| S34 | Built 2026-12-26 (`BOTTOM_NOZZLE_DRAW_PLAN.md`, section 11): where a vessel holds two liquids, a bottom nozzle draws the lower one at its layer's height over the window the nozzle sees (its bore, taken as the run's narrowest section, or the liquid's whole height where that is less), up to all of the flow. It carries out the owner's D3 B of 2026-11-17 | A real nozzle draws both layers once the interface is within a critical height of it (about 0.17 m for 0.045 m³/s); the bore stands for that height. D-504 of the hydrocracking unit settles at a 1.6 mm layer and 0.4 kg/s of water in 34 kg/s (the thread's figures, computed). Today both liquids leave in equal volumes and the scarcer one at its stock over the step, which depends on the step |
+| S35 | In build: an absorber's table stands on the heaviest load it has seen. A load 5 % heavier asks a new solve once it has stood 6 cycles, a lighter one once it has stood 60; between solves gas goes by untreated only from 5 % under the solvent's equilibrium loading (the cycle's own margin) | *Measured* by the column thread in `AbsorberRunTest`, gas at 1 ± 0.2 of the design over 240 cycles: 0 solves at a period of 40 or 60 s and 8 at 300 and 1200 s, where the rule before asked 40. The treated gas then reads 3.5 to 42 ppm of hydrogen sulfide (300 s) and 2.9 to 48 (1200 s); the rule before read up to 785. A swing shorter than the standing time reads the mean load's table: 3.6 ppm at a peak that a settled solve puts at 54. A real column's solvent hold-up evens such a swing out, so neither number is the truth there. On the table solved at the design gas, 1.3 times the gas reads 410 ppm for a fresh solve's 340, and 1.5 times 1,127 for 1,019 |
 | S24 | Sour water's ions carry no enthalpy, in the network and in the stripper alike | No heat of ionisation: about 4 % of a stripper's duty |
 | S25 | Only an amine's loss acts in the reboiler's kettles as well as in the column's sump; every other bottom record acts in the sump alone | Option, not built: one hold-up, sump plus kettles, for every record. It moves crude and flowsheet results wherever a kettle meets a cracking or hydrolysis record |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |

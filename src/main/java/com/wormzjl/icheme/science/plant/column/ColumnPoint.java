@@ -41,6 +41,7 @@ public record ColumnPoint(@Nullable V3ColumnInput input, @Nullable Setpoints set
 
     private static Setpoints readings(ColumnOperatingPoint point) {
         double f = point.feedRate();
+        if (point.solvent() != null) return Setpoints.absorber(f, 0);
         return new Setpoints(f, f, point.condenserTemperature(), point.refluxRatio(), point.reboilerDuty() / f, new double[0], new double[0], new double[0]);
     }
 }

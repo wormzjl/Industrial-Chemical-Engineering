@@ -39,10 +39,11 @@ and corrosion, the units in the reaction test world.
 | [COLUMN_PLANT_REVIEW.md](COLUMN_PLANT_REVIEW.md) | Code review of the plant's amine service (C6a), the trip rule and loss and corrosion (L1): findings F1 to F15, claims without a test |
 | [FOAMING_COLUMN_REVIEW.md](FOAMING_COLUMN_REVIEW.md) | Code review of foaming in the column model (F1a) and the warm start of a salted solvent: findings F1 to F12, claims without a test, points for F1b |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Code review of a player's column in amine service (C6a step a4, C6b): findings F1 to F11, the 26 places the absorber's package changes, behaviour without a test |
+| [ABSORBER_EQUIPMENT_REVIEW.md](ABSORBER_EQUIPMENT_REVIEW.md) | Review of the absorber as equipment (A2), by reading: 5 defects, 3 risks, 12 notes; the 26 sites of the player's side, each handled or not |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
-| [BOTTOM_NOZZLE_DRAW_PLAN.md](BOTTOM_NOZZLE_DRAW_PLAN.md) | S34, build plan: what a bottom nozzle draws from two liquids; the law, code sites, D-504 in numbers, tests that move |
+| [BOTTOM_NOZZLE_DRAW_PLAN.md](BOTTOM_NOZZLE_DRAW_PLAN.md) | S34: what a bottom nozzle draws from a vessel of two liquids (the draw by layer, the owner's D3 B of 2026-11-17); code sites, vessels in numbers, tests that move, proof runs, as built |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -334,6 +335,18 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   sets the solvent's flow in kg/s (`ABSORBER_EQUIPMENT_PLAN.md` section 12).
 - 2026-12-26: the hydrocracking unit retuned for W1 holds while it comes up (`amine-kernel`, its branch only). A bottom nozzle's draw of
   two liquids depends on the step; the law to replace it is decided (S34) and built after the absorber. The plan's section 4.
+- 2026-12-26: the fixes of the review of the player's side (F1 to F11) merged (`16196ecd9`): a sheet runs again after its amine
+  changed, an amine column under vacuum takes a vacuum pump, the feed's target reads the solvent's mass, a template keeps the service,
+  and a saved point its service cannot run on says why.
+- 2026-12-26: the absorber as equipment in build (`column-service-property`); the owner: it keeps the tray column's model. The plan of
+  the bottom nozzle's draw (`BOTTOM_NOZZLE_DRAW_PLAN.md`, on `claude/amine-column-plant`) reviewed: S34 is the draw by layer, the
+  owner's D3 B of 2026-11-17.
+- 2026-12-26: the owner keeps the full scope (the draw law, W1's retune and the stripper's plant side stay in the batch). The draw
+  plan is accepted as revised (`738ea50b0`).
+- 2026-12-26: the absorber as equipment merged into the batch branch: a player sets a tray column without a condenser, feeds lean solvent
+  at the top and gas under the bottom tray, sets the solvent's flow and starts it. Under review; no client look yet.
+- 2026-12-26: the absorber as equipment reviewed (`ABSORBER_EQUIPMENT_REVIEW.md`): 5 defects, 3 risks, 12 notes. Books, wire and engine
+  schedule right; a hidden cap at twice the design's gas (F1), oil that comes with the gas leaves at the wrong end (F2). Fixes: the column thread.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
@@ -351,6 +364,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   open for the main thread's decision before A2.4.
 - 2026-12-26: that review's findings fixed (`e3ea05adf`, its State column): in amine service a vacuum column takes a vacuum pump, not a steam ejector
   (S33); a template keeps the service; a saved point its service cannot run on says why (`ColumnPoint`). The picks since `8f1030805` pass (5,106 tests, 741 classes).
+- 2026-12-26: the absorber as equipment, A2.1 to A2.7 and F1b (`69309ed3f` to `72d4a5b96`): a column without a condenser and a reboiler is designed on a sheet, built, started and run with its
+  gas and its solvent; no new format number. As built: `ABSORBER_EQUIPMENT_PLAN.md` section 13. The solvent ratio's band as ruled (S35): a gas that swings by 20 % asks 0 to 8 solves in 240 cycles
+  instead of 40.
 - 2026-12-26: S34 planned (`BOTTOM_NOZZLE_DRAW_PLAN.md`, by reading, nothing built). The same day form A gave way to form W, the draw by
   layer: it carries out the settled half of the owner's D3 B of 2026-11-17 (`2026-11-17-dynamic-settling`). Built after the absorber.
 - 2026-12-26: S34's code written with its tests and the guide's lines (`amine-kernel`, its branch), in two steps: `PortEnd` with the law as

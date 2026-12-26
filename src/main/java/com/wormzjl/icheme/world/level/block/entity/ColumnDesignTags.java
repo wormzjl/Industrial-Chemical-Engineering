@@ -144,6 +144,11 @@ public final class ColumnDesignTags {
             hydraulics.putInt("MaximumFloodTray", reference.maximumFloodTray());
         }
         tag.put("Hydraulics", hydraulics);
+        // An absorber's solvent (shape fields 22); written only where the column has no condenser.
+        if (point.solvent() != null) {
+            tag.put("SolventFlows", doubles(point.solvent().rates()));
+            tag.putDouble("SolventTemperature", point.solvent().temperature());
+        }
         return tag;
     }
 
@@ -167,7 +172,7 @@ public final class ColumnDesignTags {
                 number(tag, "RefluxRatio"), number(tag, "ReboilerDuty"), readDoubles(tag, "SteamFlows", ColumnTrays.MAX_STEAM + 1),
                 readDoubles(tag, "SteamTemperatures", ColumnTrays.MAX_STEAM + 1), readDoubles(tag, "Draws", ColumnTrays.MAX_DRAWS + 1),
                 readDoubles(tag, "PumparoundDuties", ColumnTrays.MAX_PUMPAROUNDS + 1), strings(tag, "PumparoundSplits", ColumnTrays.MAX_PUMPAROUNDS + 1),
-                reference);
+                reference, tag.contains("SolventFlows") ? new ShapeRepair.SavedSolvent(readDoubles(tag, "SolventFlows", limit), number(tag, "SolventTemperature")) : null);
     }
 
     private static ListTag doubles(double[] values) {

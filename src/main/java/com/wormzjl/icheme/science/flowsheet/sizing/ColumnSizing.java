@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.science.flowsheet.sizing;
 
+import com.wormzjl.icheme.science.column.v3.V3AbsorberRun;
 import com.wormzjl.icheme.science.column.v3.V3ColumnDisplayResult;
+import com.wormzjl.icheme.science.column.v3.V3Foaming;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInspection;
 import com.wormzjl.icheme.science.column.v3.V3ColumnOutcome;
@@ -17,7 +19,9 @@ import com.wormzjl.icheme.science.flowsheet.FlowThermo;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,6 +43,8 @@ import java.util.Optional;
 public final class ColumnSizing {
     /** The step between the diameters the constructor builds, m. */
     private static final double STEP = .5;
+    /** The solves an absorber's trial may take to come to rest. */
+    private static final int SETTLING = 8;
 
     private ColumnSizing() {
     }
@@ -98,9 +104,9 @@ public final class ColumnSizing {
             if (inspection == null || hydraulics == null) return null;
             // A condenser that idles leaves the request it closed on in the profile; the column is the door's, all of its condensate back.
             var ran = inspection.input();
-            var solved = ran.chemistry() == null ? ran : new V3ColumnInput(ran.schemaVersion(), ran.packageId(), ran.assayId(), ran.componentBasis(), ran.feedComponentMolarFlowsMolPerSecond(),
+            var solved = ran.chemistry() == null || ran.absorber() ? ran : new V3ColumnInput(ran.schemaVersion(), ran.packageId(), ran.assayId(), ran.componentBasis(), ran.feedComponentMolarFlowsMolPerSecond(),
                     ran.feedTemperatureKelvin(), ran.stageCount(), ran.feedStageNumber(), ran.topPressurePascal(), ran.stagePressureDropPascal(), door.specifications(), ran.sideDraws(), ran.steamFeeds(),
-                    ran.pumparounds(), ran.columnDiameterMetres()).withChemistry(ran.chemistry());
+                    ran.pumparounds(), ran.columnDiameterMetres()).withChemistry(ran.chemistry()).withFoaming(ran.foaming());
             ColumnTrays layout;
             try {
                 // The shell carries the door's steam rows: water the feed brings joins V3's steam on the feed tray, through the feed nozzle.
@@ -168,8 +174,14 @@ public final class ColumnSizing {
         return thermo.atTemperature(temperature, pressure, amounts, SolidInventory.EMPTY);
     }
 
-    /** {@code input} at {@code diameter}, with {@code steam}. */
+    /**
+     * {@code input} at {@code diameter}, with {@code steam}, as a design states it: without what a solve works out of its own, the
+     * efficiencies of an absorber's trays and its solvent's foam.
+     */
     private static V3ColumnInput at(V3ColumnInput input, List<V3SteamFeedSpec> steam, double diameter) {
+        if (input.foaming() != null) input = input.withFoaming(null);
+        if (input.trayEfficiencies() != null) input = input.withTrayEfficiencies(null);
+        if (input.absorber()) return input.withColumnDiameter(diameter);
         String beyond = com.wormzjl.icheme.science.equipment.ColumnService.beyond(input);
         if (beyond != null) throw new IllegalArgumentException("A column with " + beyond + " cannot be sized yet");
         return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(),
@@ -187,10 +199,17 @@ public final class ColumnSizing {
         private final Runnable checkpoint;
         private final Map<Double, Optional<V3TrayHydraulicsSummary>> done = new HashMap<>();
         private @Nullable V3NeuralSeed seed;
+        private V3AbsorberRun.@Nullable Lagged lagged;
         private int solves;
 
         /** @param start where the run's own solve of the column ended, or null: the first trial then starts cold, as the running column does */
         public Trials(Load load, MaterialCatalog catalog, Runnable checkpoint, @Nullable V3NeuralSeed start) {
+            this(load, catalog, checkpoint, start, null);
+        }
+
+        /** @param left what an absorber's own solve in the run left to its next, or null */
+        Trials(Load load, MaterialCatalog catalog, Runnable checkpoint, @Nullable V3NeuralSeed start, V3AbsorberRun.@Nullable Lagged left) {
+            lagged = left;
             this.load = load;
             this.catalog = catalog;
             this.checkpoint = checkpoint;
@@ -203,7 +222,11 @@ public final class ColumnSizing {
             var known = done.get(diameter);
             if (known != null) return known.orElse(null);
             solves++;
-            var outcome = ColumnSolve.calculate(ColumnSizing.at(load.solved(), load.solved().steamFeeds(), diameter), seed, catalog, ColumnUnit.SCREEN, ColumnSolve.ColdStart.LEARNED, checkpoint);
+            // The solvent foams at another diameter as it does at the run's; what its trays carry is that solve's own.
+            var foam = load.solved().foaming();
+            var asked = ColumnSizing.at(load.solved(), load.solved().steamFeeds(), diameter)
+                    .withFoaming(foam == null ? null : new V3Foaming(foam.oil(), foam.salts(), foam.degradedAmine(), foam.solids(), foam.cleanFactor(), foam.mistPad()));
+            var outcome = asked.absorber() ? absorber(asked) : ColumnSolve.calculate(asked, seed, catalog, ColumnUnit.SCREEN, ColumnSolve.ColdStart.LEARNED, checkpoint);
             V3TrayHydraulicsSummary hydraulics = null;
             if (outcome instanceof V3ColumnOutcome.Success success) {
                 seed = success.result().warmSeed().orElse(seed);
@@ -211,6 +234,16 @@ public final class ColumnSizing {
             }
             done.put(diameter, Optional.ofNullable(hydraulics));
             return hydraulics;
+        }
+
+        /** An absorber on the profile of its last trial, solved until its trays rest. */
+        private V3ColumnOutcome absorber(V3ColumnInput asked) {
+            return MaterialRuntime.with(catalog, asked.packageId(), () -> {
+                var answer = V3AbsorberRun.solve(asked, lagged, checkpoint::run);
+                for (int k = 1; k < SETTLING && answer.next() != null && !answer.settled(); k++) answer = V3AbsorberRun.solve(asked, answer.next(), checkpoint::run);
+                if (answer.next() != null) lagged = answer.next();
+                return answer.outcome();
+            });
         }
 
         /** How many solves the trials took. */
@@ -231,6 +264,17 @@ public final class ColumnSizing {
         }
     }
 
+    /**
+     * How much sooner {@code solved}'s trays flood by the system factor a design uses than by the one of the solvent it ran on, at least 1
+     * (F1b of batch 2026-12-25-amine-absorption): a new solvent is clean and does not stay so. 1 for a column without a solvent.
+     */
+    static double dirtyLater(V3ColumnInput solved) {
+        var foam = solved.foaming();
+        if (foam == null) return 1;
+        double design = solved.absorber() ? FoamingLaw.ABSORBER_DESIGN : FoamingLaw.REGENERATOR_DESIGN;
+        return Math.max(1, FoamingLaw.systemFactor(foam.cleanFactor(), FoamingLaw.foam(foam.oil(), foam.salts(), foam.degradedAmine(), foam.solids())) / design);
+    }
+
     /** Every limit of {@code load} read at {@code size}: the door's diameter on the run's own solve, another on its trial. */
     public static Rating rate(Load load, Size size, Trials trials) {
         var shape = UnitSize.built(size);
@@ -242,7 +286,7 @@ public final class ColumnSizing {
         var hydraulics = trials.at(d);
         readings.add(Limit.COLUMN_SOLVES.read(hydraulics == null ? 0 : 1));
         if (hydraulics != null) {
-            double flood = 100 * hydraulics.maximumFloodFraction() * load.design();
+            double flood = 100 * hydraulics.maximumFloodFraction() * load.design() * dirtyLater(load.solved());
             readings.add(Limit.COLUMN_FLOOD_WORLD.read(flood));
             readings.add(Limit.COLUMN_FLOOD.read(flood));
             // The dry tray loses the square of its vapour's speed; the liquid's head on it stands as solved.
@@ -259,7 +303,7 @@ public final class ColumnSizing {
         var rated = new HashMap<Double, Rating>();
         java.util.function.DoubleFunction<Rating> rating = d -> rated.computeIfAbsent(d, at -> rate(load, load.size(at), trials));
         double low = EquipmentShape.MIN_DIAMETER, high = EquipmentShape.MAX_COLUMN_DIAMETER;
-        double flood = 100 * load.hydraulics().maximumFloodFraction() * load.design();
+        double flood = 100 * load.hydraulics().maximumFloodFraction() * load.design() * dirtyLater(load.solved());
         double d = Math.max(low, Math.min(high, Math.ceil(load.diameter() * Math.sqrt(flood / Limit.COLUMN_FLOOD.value()) / STEP - 1e-9) * STEP));
         if (rating.apply(d).settled()) while (d - STEP >= low - 1e-9 && rating.apply(d - STEP).settled()) d -= STEP;
         else while (d + STEP <= high + 1e-9 && !rating.apply(d += STEP).settled()) {

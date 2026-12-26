@@ -337,7 +337,7 @@ public final class ConstructorColumn {
         String shown = sent.count() > 1 ? t.get(KEY + "import.count", name, sent.count()) : name;
         var shape = sent.shape();
         var column = sent.column();
-        String hint = column != null ? t.get(KEY + "import.column_hint", name, UnitDesign.number(column.diameter()), column.trays().trays() + 2)
+        String hint = column != null ? t.get(KEY + (column.trays().absorber() ? "import.absorber_hint" : "import.column_hint"), name, UnitDesign.number(column.diameter()), column.trays().count())
                 : t.get(KEY + "import.unit_hint", name, kind(shape, t), UnitDesign.number(shape.diameter()), UnitDesign.number(shape.tangentLength()), sent.count());
         return new Listed(shown, hint);
     }
@@ -402,7 +402,7 @@ public final class ConstructorColumn {
     public record Zone(double height, double volume) {
     }
 
-    /** A column's imported design as the column calculator counts it: its diameter, its trays with the condenser and reboiler, its feed tray from the condenser. */
+    /** A column's imported design as the column calculator counts it: its diameter, its trays with the condenser and reboiler, its feed tray from the condenser; an absorber's trays alone, and 0 for its gas, which enters under them. */
     public record Imported(double diameter, int trays, int feed) {
     }
 
@@ -497,7 +497,7 @@ public final class ConstructorColumn {
                 var c = in.column() != null ? in.column() : new Imported(in.diameter(), 0, 0);
                 size.add(shown("size", "diameter", size(c.diameter()), "m", t));
                 size.add(shown("trays", "trays", Integer.toString(c.trays()), "", t));
-                size.add(shown("feed", "feed", Integer.toString(c.feed()), "", t));
+                if (c.feed() > 0 || in.column() == null) size.add(shown("feed", "feed", Integer.toString(c.feed()), "", t));
                 size.add(step("support", "skirt", support, "m", t));
                 size.add(new Column.Buttons(List.of(importKey(in.reach(), t),
                         new Column.Button("templates", t.get(KEY + "templates"), true, t.get(KEY + "templates.hint")))));

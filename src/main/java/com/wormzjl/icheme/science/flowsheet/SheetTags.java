@@ -211,6 +211,21 @@ public final class SheetTags {
         return out;
     }
 
+    /**
+     * An absorber's two products, its treated gas and its bottoms, after its trays: what is dissolved goes down with the solvent
+     * where that holds water ({@link com.wormzjl.icheme.science.plant.column.SolventService#dissolved}), the rest by {@link #split}.
+     */
+    public static List<FlowStream> contact(FlowThermo thermo, @Nullable TagSet pooled, FlowStream gas, FlowStream bottoms) {
+        var outlets = List.of(gas, bottoms);
+        if (pooled == null || !(bottoms.amountsView()[thermo.water()] > 0)) return split(thermo, pooled, outlets, 1);
+        var model = thermo.tagModel();
+        double[][] kg = pooled.kg(), rows = new double[kg.length][pooled.carriers()];
+        double[] salts = com.wormzjl.icheme.science.plant.column.SolventService.dissolved(model, kg);
+        for (int t = 0; t < rows.length; t++) rows[t][pooled.carriers() - 1] = salts[t];
+        var out = split(thermo, model.set(kg), outlets, 1);
+        return List.of(out.get(0), out.get(1).withTags(out.get(1).tags().plus(model.set(rows))));
+    }
+
     /** {@link #top(FlowThermo, TagSet, List, Report, boolean)} in hydrocarbon service. */
     public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report) {
         return top(thermo, pooled, products, report, false);

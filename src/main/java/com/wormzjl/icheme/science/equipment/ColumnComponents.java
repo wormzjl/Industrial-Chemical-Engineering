@@ -104,11 +104,17 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
      * that cools it from there to the receiver (batch 2026-11-02-process-simulator, {@code COOLER_MODEL_PLAN.md} section 6).
      */
     public enum Condenser {
-        AIR_COOLER, EXCHANGER, AIR_THEN_WATER;
+        AIR_COOLER, EXCHANGER, AIR_THEN_WATER,
+        /**
+         * No condenser: the column is an absorber (batch 2026-12-25-amine-absorption, shape fields 22). Its solvent enters at the reflux
+         * nozzle and its treated gas leaves at the vapour outlet; it has no receiver, reflux, kettle, side draw, steam, pumparound or
+         * vacuum. A constant that is renamed keeps its old name as an alias in {@link ShapeRepair}, as {@link ColumnService}'s do.
+         */
+        NONE;
 
         /** Whether water takes some of the duty, so the condenser has a water side: an exchanger's whole, a trim's share. */
         public boolean waterCooled() {
-            return this != AIR_COOLER;
+            return this == EXCHANGER || this == AIR_THEN_WATER;
         }
     }
 
@@ -203,6 +209,20 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
         if (Objects.requireNonNull(coolerKinds, "coolerKinds").size() > pumparoundPumps.size()) throw new IllegalArgumentException("More cooler kinds than pumparounds");
         coolerKinds = fitKinds(coolerKinds, pumparoundPumps.size());
         Objects.requireNonNull(service, "service");
+        if (condenser == Condenser.NONE && (kettle || ejector || !pumparoundPumps.isEmpty())) throw new IllegalArgumentException(ABSORBER_ALONE);
+    }
+
+    /** What an absorber is refused with, for the player. */
+    public static final String ABSORBER_ALONE = "a column without a condenser is an absorber: it takes no reboiler, side draw, stripping steam, pumparound or vacuum";
+
+    /** What stands on the column's top. */
+    public Overhead overhead() {
+        return Overhead.of(condenser, service);
+    }
+
+    /** Whether the column is an absorber: no condenser, a solvent on its top tray. */
+    public boolean absorber() {
+        return condenser == Condenser.NONE;
     }
 
     /** A design of one unit on every member step. */

@@ -1799,11 +1799,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();for(var u:topology.columns().values())if(u.master().equals(master))return u;
         return null;
     }
-    /** What column unit {@code unit}'s design runs on; the package's own model where it has none. */
-    public com.wormzjl.icheme.science.equipment.ColumnService columnService(long unit) {
+    /** What stands on the top of column unit {@code unit}, by its design: which set points its controls may work; a reflux ratio's column where it has none. */
+    public com.wormzjl.icheme.science.equipment.Overhead columnOverhead(long unit) {
         var u=columnUnit(unit);var shape=u==null?null:SavedEquipment.at(this,u.master());
         var components=shape==null||shape.trays()==null?null:shape.trays().components();
-        return components==null?com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON:components.service();
+        return components==null?com.wormzjl.icheme.science.equipment.Overhead.REFLUX_RATIO:components.overhead();
     }
     /** Column unit {@code unit}, or null (control system brief 17: a set point plan's saved set points). */
     public @org.jetbrains.annotations.Nullable ColumnUnit columnUnit(long unit){owned();return topology.column(unit);}
@@ -1912,7 +1912,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Whether set points {@code a} fit the design {@code b} was taken from: its rate and as many steam inlets, draws and pumparounds. */
     static boolean compatible(com.wormzjl.icheme.science.plant.column.Setpoints a,com.wormzjl.icheme.science.plant.column.Setpoints b) {
         return a.designFeedRate()==b.designFeedRate()&&a.steamPerFeed().length==b.steamPerFeed().length&&a.drawsPerFeed().length==b.drawsPerFeed().length
-                &&a.pumparoundsPerFeed().length==b.pumparoundsPerFeed().length&&(a.reboilerPerFeed()==0)==(b.reboilerPerFeed()==0);
+                &&a.pumparoundsPerFeed().length==b.pumparoundsPerFeed().length&&(a.reboilerPerFeed()==0)==(b.reboilerPerFeed()==0)&&a.absorber()==b.absorber();
     }
     /** Whether the unit at this position accepts the proposed setpoints. Reads only its existing design and facts. */
     public boolean columnSetpointsFit(PhysicalFluidTopology.Position master, Setpoints value) {

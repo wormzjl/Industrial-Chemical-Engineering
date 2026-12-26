@@ -1,0 +1,189 @@
+package com.wormzjl.icheme.science.plant.column;
+
+import static com.wormzjl.icheme.science.plant.column.AbsorberTestCase.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
+import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
+import java.util.Arrays;
+import org.junit.jupiter.api.Test;
+
+/** The running absorber's solve (step A2.3 of batch 2026-12-25-amine-absorption): the network's gas and solvent in, its table out. */
+class ColumnSolveAbsorberTest {
+    private static final double SECONDS = 5;
+
+    private static ColumnSolve.Solved solved(AbsorberTestCase c, SolventFoaming.Dirt dirt) {
+        var outcome = c.solve(dirt, null);
+        return assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
+    }
+
+    /** A cycle of the solved streams, whose books close: every compound with its bound gas taken apart, and the energy. */
+    private static ColumnCycle.Step cycle(AbsorberTestCase c, ColumnSolve.Solved solved) {
+        var ref = solved.table().reference();
+        var gas = new Account(times(c.gas(), SECONDS), ref.feedEnthalpy() * Arrays.stream(c.gas()).sum() * SECONDS);
+        var solvent = new Account(times(c.solvent(), SECONDS), ref.solvent().enthalpy() * Arrays.stream(c.solvent()).sum() * SECONDS);
+        var h = solved.enthalpy();
+        var step = ColumnCycle.contact(solved.table(), SECONDS, gas, solvent, solvent.total(), new double[] {1e9, 1e9}, 1, (k, n) -> {
+            double t = 0;
+            for (int i = 0; i < n.length; i++) t += h[k][i] * n[i];
+            return t;
+        });
+        double[] in = gas.plus(solvent).moles(), out = step.products().get(0).plus(step.products().get(1)).moles();
+        if (c.amine() != null) {
+            var service = new SolventService(c.amine(), AXIS);
+            in = service.apparent(in);
+            out = service.apparent(out);
+        }
+        for (int i = 0; i < in.length; i++) assertEquals(in[i], out[i], 1e-9 * Math.max(1e-3, in[i]), AXIS.get(i));
+        double energy = gas.energy() + solvent.energy();
+        assertEquals(energy, step.products().get(0).energy() + step.products().get(1).energy(), 1e-9 * Math.abs(energy));
+        return step;
+    }
+
+    private static double[] times(double[] moles, double by) {
+        return Arrays.stream(moles).map(n -> n * by).toArray();
+    }
+
+    private static double share(Account a, String id) {
+        return a.moles()[AXIS.indexOf(id)] / a.total();
+    }
+
+    @Test
+    void theTreaterLeavesAFewPartsPerMillion() {
+        var c = treater();
+        var solved = solved(c, SolventFoaming.Dirt.NONE);
+        var table = solved.table();
+        assertTrue(table.absorber() && !table.untreated() && solved.settled());
+        assertEquals(318.15, table.reference().feedTemperature(), .01);
+        assertEquals(323.15, table.reference().solvent().temperature(), .01);
+        var step = cycle(c, solved);
+        var treated = step.products().get(table.product(Port.OFF_GAS, 0));
+        var rich = step.products().get(table.product(Port.BOTTOMS, 0));
+        double loading = new SolventService(MDEA, AXIS).loading(rich.moles());
+        System.out.printf("ABSORBER treated gas %.2f ppm at %.1f °C, rich loading %.4f at %.1f °C, flood %.3f on tray %d%n", 1e6 * share(treated, H2S), table.products().get(table.product(Port.OFF_GAS, 0)).temperature() - 273.15,
+                loading, table.bottomsTemperature() - 273.15, table.flood().fraction(265), table.trayNumber(table.flood().tray()));
+        assertEquals(3.7, 1e6 * share(treated, H2S), 1.5, "the plan's section 9");
+        assertEquals(.305, loading, .005);
+        assertEquals(0, treated.moles()[AXIS.indexOf(MDEA + H2S)], 0, "nothing bound leaves with the gas");
+        assertTrue(rich.moles()[AXIS.indexOf(MDEA + H2S)] > 20 * rich.moles()[AXIS.indexOf(H2S)], "the rich solvent carries its gas bound");
+        assertTrue(DriftBands.check(table, step, Arrays.stream(c.gas()).sum() * SECONDS).isEmpty(), "at rest in its own bands");
+        assertTrue(step.conditions().isEmpty(), step.conditions()::toString);
+        // The heat of absorption leaves with the solvent: the rest of the energy is a liquid at the column's own sump temperature.
+        double kelvin = ColumnSolve.temperature(WORLD, rich.moles(), 47e5, rich.energy() / rich.total(), 325, () -> {});
+        assertEquals(table.bottomsTemperature(), kelvin, 3, "the network's temperature of the rich solvent beside the column's");
+        // The next solve of the same streams is one, and gives the same.
+        var again = assertInstanceOf(ColumnSolve.Solved.class, c.solve(SolventFoaming.Dirt.NONE, solved.lagged()));
+        assertTrue(again.settled());
+        assertEquals(1e6 * share(treated, H2S), 1e6 * share(cycle(c, again).products().get(0), H2S), .05 * 1e6 * share(treated, H2S));
+    }
+
+    /** F1b: what foams the solvent is in the solved flood, once, and named by its largest part. */
+    @Test
+    void aDirtySolventFloodsSooner() {
+        var c = treater();
+        var clean = solved(c, SolventFoaming.Dirt.NONE).table();
+        assertEquals(FoamingLaw.ABSORBER, clean.solvent().foaming().factor(), 1e-12);
+        assertFalse(clean.solvent().foaming().foams());
+        double[] oily = c.solvent().clone();
+        int oil = AXIS.indexOf("crude_pc12");
+        oily[oil] = 1.35 * 2000e-6 / WORLD.molecularWeight(oil);
+        var dirty = solved(c.with(c.gas(), oily), new SolventFoaming.Dirt(1.35 * .01, 1.35 * .01, 1.35 * 50e-6)).table();
+        var foam = dirty.solvent().foaming();
+        System.out.println("ABSORBER dirty: " + foam + ", " + foam.text());
+        assertEquals(2000, foam.oil(), 100, "all of a heavy oil is liquid");
+        assertEquals(FoamingLaw.Cause.OIL, foam.cause());
+        assertTrue(foam.foams());
+        assertEquals(clean.flood().perFeed() * FoamingLaw.ABSORBER / foam.factor(), dirty.flood().perFeed(), .03 * clean.flood().perFeed(), "the flood holds the factor");
+        assertEquals(1, dirty.products().get(dirty.product(Port.BOTTOMS, 0)).share(oil), 1e-12, "the oil goes round the trays");
+    }
+
+    /**
+     * An amine's table at other ratios than its own: the solvent takes all the acid gas up to its limit, then gas goes by; the treated gas
+     * beside fresh solves at the same gas rate; and which ratios leave the bands at once, which only once they last.
+     */
+    @Test
+    void anAmineTakesItsGasUpToItsLimit() {
+        var c = treater();
+        var table = solved(c, SolventFoaming.Dirt.NONE).table();
+        var service = table.reference().solvent().service();
+        double limit = table.reference().solvent().limit(), demand = Arrays.stream(c.gas()).sum();
+        System.out.printf("ABSORBER limit loading %.4f%n", limit);
+        assertEquals(.376, limit, .015, "by the 0.376 where fresh solves on more and more gas level off");
+        double[][] fresh = {{.8, 2.9}, {1, 3.6}, {1.1, 6.7}, {1.2, 54}, {1.3, 340}, {1.5, 1019}};
+        double last = 0;
+        for (double[] at : fresh) {
+            var met = table.meet(times(c.gas(), at[0]), c.solvent());
+            double ppm = 1e6 * met.top()[AXIS.indexOf(H2S)] / Arrays.stream(met.top()).sum();
+            System.out.printf("ABSORBER gas %.2f: %.1f ppm on the table of 1.00, %.1f of a fresh solve, %.4f of the gas in contact%n", at[0], ppm, at[1], met.phi());
+            assertEquals(at[1], ppm, Math.max(60, .3 * at[1]), "gas " + at[0]);
+            assertTrue(ppm >= .99 * last);
+            assertTrue(service.loading(met.bottom()) <= limit * (1 + 1e-3));
+            last = ppm;
+        }
+        // Nothing jumps where the limit is reached.
+        double low = 1, high = 1.5;
+        while (high - low > 1e-10) if (table.meet(times(c.gas(), .5 * (low + high)), c.solvent()).phi() < 1) high = .5 * (low + high); else low = .5 * (low + high);
+        double[] under = table.meet(times(c.gas(), low), c.solvent()).top(), over = table.meet(times(c.gas(), high), c.solvent()).top();
+        for (int i = 0; i < under.length; i++) assertEquals(under[i], over[i], 1e-6, AXIS.get(i));
+        // A load past its band asks once it has stood: 6 cycles toward a heavier one, 60 toward a lighter one short of half as much solvent again, from new on either side.
+        for (double[] at : new double[][] {{1.04, 0}, {1.07, 6}, {.97, 0}, {.9, 60}, {.7, 60}, {.6, 6}}) {
+            var step = taken(table, c, at[0]);
+            int standing = DriftBands.check(table, step, demand * SECONDS).map(DriftBands.Crossing::standing).orElse(0);
+            assertEquals((int) at[1], standing, "gas " + at[0]);
+            var stood = new DriftBands.Standing();
+            assertTrue(DriftBands.asks(table, taken(table, c, at[0] > 1 ? .9 : 1.1), demand * SECONDS, stood).isEmpty());
+            int asked = 0;
+            for (int cycle = 1; cycle <= 100 && asked == 0; cycle++) if (DriftBands.asks(table, step, demand * SECONDS, stood).isPresent()) asked = cycle;
+            assertEquals((int) at[1], asked, "gas " + at[0]);
+        }
+        // More of both streams alike is the throughput's.
+        double more = 1.25;
+        var step = ColumnCycle.contact(table, SECONDS, account(times(c.gas(), more), table.reference().feedEnthalpy()), account(times(c.solvent(), more), table.reference().solvent().enthalpy()),
+                more * Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);
+        var crossing = DriftBands.check(table, step, demand * SECONDS).orElseThrow();
+        assertEquals(DriftBands.Trigger.THROUGHPUT, crossing.trigger());
+        assertEquals(DriftBands.HEAVIER_STANDING, crossing.standing());
+    }
+
+    private static ColumnCycle.Step taken(SplitTable table, AbsorberTestCase c, double gas) {
+        return ColumnCycle.contact(table, SECONDS, account(times(c.gas(), gas), table.reference().feedEnthalpy()), account(c.solvent(), table.reference().solvent().enthalpy()),
+                Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);
+    }
+
+    private static Account account(double[] perSecond, double enthalpy) {
+        double[] moles = times(perSecond, SECONDS);
+        return new Account(moles, enthalpy * Arrays.stream(moles).sum());
+    }
+
+    @Test
+    void aSolventWithoutAmineSaysSo() {
+        var c = treater();
+        double[] water = new double[AXIS.size()];
+        water[AXIS.size() - 1] = 70;
+        var refused = assertInstanceOf(ColumnSolve.Failed.class, c.with(c.gas(), water).solve(SolventFoaming.Dirt.NONE, null));
+        assertEquals("The column is set to amine solvent; its solvent holds no amine", refused.reason());
+    }
+
+    /** Q6: an oil in the solvent's place, on the package's own model. */
+    @Test
+    void aLeanOilTakesPropane() {
+        var c = oil();
+        var solved = solved(c, SolventFoaming.Dirt.NONE);
+        var step = cycle(c, solved);
+        var treated = step.products().get(solved.table().product(Port.OFF_GAS, 0));
+        double left = treated.moles()[AXIS.indexOf("Propane")] / (10 * SECONDS);
+        System.out.printf("ABSORBER oil: %.3f of the propane leaves with the gas%n", left);
+        assertTrue(left > .01 && left < .7, "propane left " + left);
+        assertNull(solved.table().solvent());
+        assertTrue(DriftBands.check(solved.table(), step, 100 * SECONDS).isEmpty());
+        // Water that no tray dissolves stays in the stream that brought it.
+        double[] wet = c.gas().clone();
+        wet[AXIS.size() - 1] = .1;
+        var damp = solved(c.with(wet, c.solvent()), SolventFoaming.Dirt.NONE);
+        assertEquals(.1 * SECONDS, cycle(c.with(wet, c.solvent()), damp).products().get(damp.table().product(Port.OFF_GAS, 0)).moles()[AXIS.size() - 1], 1e-12);
+        // One that would dissolve is refused.
+        double[] sour = c.gas().clone();
+        sour[AXIS.indexOf(MDEA)] = 1;
+        assertEquals(AbsorberColumn.WET_OIL, assertInstanceOf(ColumnSolve.Failed.class, c.with(sour, c.solvent()).solve(SolventFoaming.Dirt.NONE, null)).reason());
+    }
+}

@@ -414,9 +414,8 @@ class AmineColumnRunTest {
         }
         System.out.println("AMINE_REST the feed's, the gas's and the lean line's islands rested over " + Arrays.toString(rested) + " of 200 cycles; solves " + asked + " then " + r.solves.asked);
         assertTrue(rested[0] >= 160 && rested[1] >= 160, "the feed's and the gas's lines rest: " + Arrays.toString(rested));
-        // The lean line wakes on its dissolved carbon dioxide, 2e-5 of its moles, whose account drifts by a thousandth of itself in some
-        // 25 cycles (PassiveStepSolver.stands), and takes 13 to rest again.
-        assertTrue(rested[2] >= 90, "the lean line rests about half of the time: " + Arrays.toString(rested));
+        // The lean line gives the last credit's makeup, so its dissolved carbon dioxide does not swing it.
+        assertTrue(rested[2] >= 160, "the lean line rests: " + Arrays.toString(rested));
         assertEquals(asked, r.solves.asked, "no solve at a steady feed");
         closes(r);
     }

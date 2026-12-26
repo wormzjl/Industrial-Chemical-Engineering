@@ -121,6 +121,56 @@ class ColumnServiceTest {
         assertEquals(Refusal.NO_OPERATING_POINT.text(), ColumnPoint.of(null).refusal());
     }
 
+    /** An absorber's design keeps its request, its solvent beside the gas; its set point is the solvent's flow in kg/s. */
+    @Test
+    void anAbsorberGivesBackItsRequestAndItsSolventsFlow() {
+        for (var c : List.of(AbsorberTestCase.treater(), AbsorberTestCase.oil())) {
+            var trays = design(c.design()).trays();
+            assertTrue(trays.components().absorber(), "whatever condenser the choices name");
+            assertEquals(c.amine() == null ? ColumnService.HYDROCARBON : ColumnService.AMINE, trays.components().service());
+            assertEquals(c.design(), trays.operating().input(trays, c.design().columnDiameterMetres()));
+            var point = ColumnPoint.of(built(trays));
+            assertNull(point.refusal());
+            assertTrue(point.setpoints().absorber());
+            assertEquals(Arrays.stream(c.gas()).sum(), point.setpoints().feedRate(), 1e-9);
+            if (c.amine() != null) assertEquals(1.35, point.setpoints().solventFlow(), .01);
+            // The operating point through its saved tags.
+            var tag = new net.minecraft.nbt.CompoundTag();
+            com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity.writeShape(tag, built(trays));
+            var read = com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity.readShape(tag);
+            assertEquals(built(trays), read.shape());
+            assertEquals(List.of(), read.repairs());
+        }
+    }
+
+    /** The amine comes in with the solvent: a gas alone, or a solvent without amine, is told so. */
+    @Test
+    void anAbsorberWithoutAnAmineSaysSo() {
+        var c = AbsorberTestCase.treater();
+        var trays = design(c.design()).trays();
+        var o = trays.operating();
+        var flows = new java.util.ArrayList<>(o.solvent().flows());
+        flows.set(o.components().indexOf(AbsorberTestCase.MDEA), 0.0);
+        var water = new com.wormzjl.icheme.science.equipment.ColumnOperatingPoint(o.packageId(), o.assayId(), o.components(), o.feed(), o.feedTemperature(), o.topPressure(), o.stageDrop(), 0, 0, 0,
+                List.of(), List.of(), List.of(), null, new com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.Solvent(flows, o.solvent().temperature()));
+        said("The column is set to amine solvent; its solvent holds no amine", trays.withOperating(water));
+    }
+
+    /** What an absorber has none of. */
+    @Test
+    void anAbsorberTakesNoExchangerAndNoVacuum() {
+        var none = ColumnComponents.Condenser.NONE;
+        for (var refused : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> new ColumnComponents(none, ColumnComponents.Pump.STANDARD, List.of(), false, true),
+                () -> new ColumnComponents(none, ColumnComponents.Pump.STANDARD, List.of(), true, false),
+                () -> new ColumnComponents(none, ColumnComponents.Pump.STANDARD, List.of(ColumnComponents.Pump.STANDARD), false, false)))
+            assertEquals(ColumnComponents.ABSORBER_ALONE, assertThrows(IllegalArgumentException.class, refused).getMessage());
+        var c = AbsorberTestCase.treater();
+        refused(ColumnComponents.ABSORBER_ALONE, AbsorberTestCase.design(.5e5, 15, 1, 100, AbsorberTestCase.MDEA, c.gas(), 318.15, new SolventService(AbsorberTestCase.MDEA, AbsorberTestCase.AXIS).apparent(c.solvent()), 323.15));
+        // The kind without a condenser follows the request alone.
+        assertThrows(IllegalArgumentException.class, () -> ColumnDesign.of(REGENERATOR, ColumnComponents.Choices.DEFAULT.withCondenser(none)));
+    }
+
     private static void said(String reason, ColumnTrays trays) {
         var point = ColumnPoint.of(built(trays));
         assertEquals(reason, point.refusal());

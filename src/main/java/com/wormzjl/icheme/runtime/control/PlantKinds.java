@@ -353,6 +353,7 @@ public final class PlantKinds {
             case "water_valve" -> "water";
             case "distillate_valve" -> "distillate";
             case "feed_valve" -> "feed";
+            case "solvent_valve" -> "solvent";
             case "bottoms_valve" -> "bottoms";
             case "motive_valve" -> "motive";
             case "steam_valve" -> rowPort(door, "steam", slot.index(), "steam/", "");

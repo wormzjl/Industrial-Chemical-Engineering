@@ -540,7 +540,9 @@ public final class AssemblyService {
         return merged;
     }
 
+    /** The set points in the entries' order ({@code OperationColumn.fields}): an absorber's is its solvent's flow alone. */
     private static List<Double> orderedValues(Setpoints setpoints) {
+        if (setpoints.absorber()) return List.of(setpoints.solventFlow());
         var values = new ArrayList<>(List.of(setpoints.feedRate(), setpoints.condenserTemperature(),
                 setpoints.refluxRatio(), setpoints.reboilerPerFeed()));
         for (double[] group : List.of(setpoints.steamPerFeed(), setpoints.drawsPerFeed(), setpoints.pumparoundsPerFeed()))
@@ -558,6 +560,10 @@ public final class AssemblyService {
     }
 
     private static Setpoints decodeSetpoints(Setpoints s, List<Double> values) {
+        if (s.absorber()) {
+            if (values.size() != 1) throw new IllegalArgumentException("the set points do not fit the column's design");
+            return s.withSolventFlow(values.getFirst());
+        }
         int steam = s.steamPerFeed().length, draws = s.drawsPerFeed().length, pa = s.pumparoundsPerFeed().length;
         if (values.size() != 4 + steam + draws + pa) throw new IllegalArgumentException("the set points do not fit the column's design");
         double[] v = values.stream().mapToDouble(Double::doubleValue).toArray();
@@ -608,6 +614,8 @@ public final class AssemblyService {
                     case DRAW -> view.setpoints().drawsPerFeed().length;
                     // The ejector's own reading, below.
                     case MOTIVE -> 0;
+                    case SOLVENT -> view.setpoints().absorber() ? 1 : 0;
+                    case SOUR_WATER, DISTILLATE -> view.setpoints().absorber() ? 0 : 1;
                     default -> 1;
                 };
                 for (int i = 0; i < count; i++) fluids.add(new Composition(CompositionKind.of(port), i, List.of()));

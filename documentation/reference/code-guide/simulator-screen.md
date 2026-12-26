@@ -116,6 +116,9 @@ Lines at the snapshot.
   stream, the other takes only the other role. Two ends of one passage wired the same way give `PASSAGE`; two fixed
   ports of one direction `PORT_SIDE`. Where nothing decides, the stream leaves the end it is drawn out of, so a pill is a
   product. A column side entered by its second end turns its pipes' arrows (`ColumnBlock.of(unit, door, reversed)`).
+- A column without a condenser is an absorber: the Equipment page's None (`condenser:none`) drops its draws, pumparounds and steam; a condenser
+  chosen again fills the defaults. Its block is the tower with four valves, its trays count from the top one (`ColumnDoor.number`), and
+  no template holds it (Save design does).
 - **Files.** A sheet is saved as `.minecraft/IChemE/flowsheets/<name>.json`; an autosave writes `<name>.autosave.json`
   beside a named file, or `autosave-<sheet id>.json`; a player cannot use these names; a reader never autosaves. The
   autosave has one writer thread for the client (no daemon, started when there is work); a failed write hands its sheet

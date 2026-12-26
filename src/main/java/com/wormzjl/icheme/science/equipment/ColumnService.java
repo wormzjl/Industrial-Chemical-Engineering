@@ -26,8 +26,8 @@ public enum ColumnService {
         return input.chemistry() != null && input.chemistry().kind() == V3Chemistry.Kind.AMINE_SOLVENT ? AMINE : HYDROCARBON;
     }
 
-    /** Whether the condensate all goes back to the column, so it has no reflux ratio, no liquid distillate and no water product. */
-    public boolean refluxesAll() {
+    /** Whether a condenser in this service returns all of its condensate ({@link Overhead#RETURNS_ALL}). */
+    boolean returnsCondensate() {
         return this == AMINE;
     }
 
@@ -36,22 +36,27 @@ public enum ColumnService {
      * condensate has no water outlet for a steam ejector's condensed steam, so under vacuum it takes a vacuum pump (S33).
      */
     public boolean refusesEjector(double topPressure, ColumnComponents.Vacuum vacuum) {
-        return refluxesAll() && ColumnComponents.ejectorRequired(topPressure) && !vacuum.pump();
+        return returnsCondensate() && ColumnComponents.ejectorRequired(topPressure) && !vacuum.pump();
     }
 
     /**
-     * The chemistry a column in this service solves a feed of {@code flows} on {@code components} with; null for the package's own
-     * model. A strong acid in the feed is the solve's to add.
+     * The chemistry a column in this service solves a solvent of {@code flows} on {@code components} with, its feed or an absorber's
+     * solvent; null for the package's own model. A strong acid in the feed is the solve's to add.
      *
      * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service
      */
     public @Nullable V3Chemistry chemistry(List<String> components, double[] flows) {
-        return this == AMINE ? new V3Chemistry(SolventService.amineOf(components, flows), 0) : null;
+        return chemistry(components, flows, "feed");
+    }
+
+    /** The same of the stream a player knows as {@code stream}: an absorber reads the amine of its solvent, for its gas holds none. */
+    public @Nullable V3Chemistry chemistry(List<String> components, double[] flows, String stream) {
+        return this == AMINE ? new V3Chemistry(SolventService.amineOf(components, flows, stream), 0) : null;
     }
 
     /** The specification of a column's reflux at {@code ratio}. */
     public V3ColumnSpecification reflux(double ratio) {
-        return refluxesAll() ? new V3ColumnSpecification.TotalReflux() : new V3ColumnSpecification.OrganicRefluxRatio(ratio);
+        return returnsCondensate() ? new V3ColumnSpecification.TotalReflux() : new V3ColumnSpecification.OrganicRefluxRatio(ratio);
     }
 
     /**
@@ -59,6 +64,13 @@ public enum ColumnService {
      * whole. Each of them refuses the others.
      */
     public static @Nullable String beyond(V3ColumnInput input) {
+        if (input.absorber()) {
+            if (input.chemistry() != null && of(input) != AMINE) return "chemistry";
+            if (input.foaming() != null) return "foaming";
+            if (input.trayEfficiencies() != null) return "tray efficiency";
+            return input.feedStageNumber() == 1 && input.furtherFeeds().size() == 1 && input.furtherFeeds().getFirst().stageNumber() == input.stageCount() + 1 ? null
+                    : "feeds elsewhere than a solvent on the top tray and a gas under the last";
+        }
         if (of(input) == HYDROCARBON) return input.beyondThePlantForm();
         if (input.foaming() != null) return "foaming";
         String other = input.withChemistry(null).beyondThePlantForm();
