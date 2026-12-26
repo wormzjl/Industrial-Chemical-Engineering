@@ -191,7 +191,7 @@ public final class HydroUnit {
 
     // -- sizes, as Size all gives them --
     /** U-300's sizes: what the simulator's Size all gave on 2026-12-24 (main 0.44.9), each item the larger of the fresh and the one-year case. The heater fires most on half of the feed with no hot effluent. */
-    public static final Sized SIZED = new Sized(units(), pumps(), lines(), fires(), new Column(3.0, 499.644, columnFeed(), 0.2), fresh(), coked());
+    public static final Sized SIZED = new Sized(units(), pumps(), lines(), fires(), new Column(3.0, 499.675, columnFeed(), 0.2), fresh(), coked());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
@@ -216,7 +216,7 @@ public final class HydroUnit {
     private static Map<String, Pump> pumps() {
         var out = new LinkedHashMap<String, Pump>();
         out.put(CHARGE_PUMP, new Pump(133.022, 950.085));
-        out.put(REFLUX_PUMP, new Pump(21.096, 23.3133));
+        out.put(REFLUX_PUMP, new Pump(21.0918, 23.3115));
         return out;
     }
 
@@ -269,48 +269,48 @@ public final class HydroUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Methane", 7.40497e-5);
-        out.put("Ethane", 0.00234052);
+        out.put("Methane", 7.40707e-5);
+        out.put("Ethane", 0.00234064);
         out.put("Propane", 0.024433);
         out.put("Isobutane", 0.0241908);
-        out.put("N-butane", 0.0658757);
+        out.put("N-butane", 0.0658755);
         out.put("Isopentane", 0.0850573);
         out.put("N-pentane", 0.122783);
         out.put("crude_pc01", 0.590395);
         out.put("crude_pc02", 2.71974);
-        out.put("crude_pc03", 8.56851);
-        out.put("crude_pc04", 68.7643);
-        out.put("crude_pc05", 50.9384);
-        out.put("crude_pc06", 0.00588616);
-        out.put("Hydrogen", 0.924901);
-        out.put("HydrogenSulfide", 0.892526);
-        out.put("Ammonia", 0.00895605);
+        out.put("crude_pc03", 8.56845);
+        out.put("crude_pc04", 68.7627);
+        out.put("crude_pc05", 50.9353);
+        out.put("crude_pc06", 0.00588535);
+        out.put("Hydrogen", 0.925447);
+        out.put("HydrogenSulfide", 0.874768);
+        out.put("Ammonia", 6.80612e-4);
         return out;
     }
 
     private static Map<String, Product> fresh() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.7062, 318.219, 4700000.0, 1.70759e-13));
-        out.put(PURGE, new Product(0.00172988, 318.219, 4700000.0, 6.58473e-9));
-        out.put(PURIFIER_OFF_GAS, new Product(0.0800404, 321.239, 500000.0, 4.97182e-8));
-        out.put(FLASH_GAS, new Product(0.0194334, 320.511, 700000.0, 2.42944e-8));
-        out.put(OFF_GAS, new Product(0.0324163, 313.15, 200000.0, 1.33582e-7));
-        out.put(NAPHTHA, new Product(1.37079, 313.15, 200000.0, 1.37137e-7));
-        out.put(STRIPPER_WATER, new Product(0.362644, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2753, 472.337, 205170.0, 2.68368e-8));
+        out.put(SOUR_WATER, new Product(0.70561, 318.219, 4700000.0, 1.69789e-13));
+        out.put(PURGE, new Product(0.00172722, 318.219, 4700000.0, 6.60141e-9));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0788671, 321.238, 500000.0, 5.0494e-8));
+        out.put(FLASH_GAS, new Product(0.0192888, 320.513, 700000.0, 2.44707e-8));
+        out.put(OFF_GAS, new Product(0.0316568, 313.15, 200000.0, 1.35312e-7));
+        out.put(NAPHTHA, new Product(1.3706, 313.15, 200000.0, 1.37292e-7));
+        out.put(STRIPPER_WATER, new Product(0.362659, 313.15, 200000.0, 0));
+        out.put(PRODUCT, new Product(21.2755, 472.339, 205170.0, 2.68425e-8));
         return out;
     }
 
     private static Map<String, Product> coked() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.706003, 318.225, 4700000.0, 1.22757e-12));
-        out.put(PURGE, new Product(0.00160896, 318.225, 4700000.0, 5.17396e-8));
-        out.put(PURIFIER_OFF_GAS, new Product(0.080005, 321.243, 500000.0, 3.90816e-7));
-        out.put(FLASH_GAS, new Product(0.0194228, 320.518, 700000.0, 1.8732e-7));
-        out.put(OFF_GAS, new Product(0.0323418, 313.15, 200000.0, 9.59912e-7));
-        out.put(NAPHTHA, new Product(1.37068, 313.15, 200000.0, 1.89296e-6));
-        out.put(STRIPPER_WATER, new Product(0.362646, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2688, 472.33, 205170.0, 6.99869e-7));
+        out.put(SOUR_WATER, new Product(0.705588, 318.225, 4700000.0, 1.22258e-12));
+        out.put(PURGE, new Product(0.00160701, 318.225, 4700000.0, 5.1821e-8));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0791806, 321.243, 500000.0, 3.95001e-7));
+        out.put(FLASH_GAS, new Product(0.0193212, 320.519, 700000.0, 1.88236e-7));
+        out.put(OFF_GAS, new Product(0.0318138, 313.15, 200000.0, 9.68212e-7));
+        out.put(NAPHTHA, new Product(1.37057, 313.15, 200000.0, 1.89384e-6));
+        out.put(STRIPPER_WATER, new Product(0.362656, 313.15, 200000.0, 0));
+        out.put(PRODUCT, new Product(21.2689, 472.332, 205170.0, 7.00055e-7));
         return out;
     }
 

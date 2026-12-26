@@ -86,11 +86,11 @@ final class HydroCrackerUnitTest {
         HydroChecks.closes(fresh, EDGE);
         // The wash waters enter below their lines' pressure on the sheet, D-502's oil boils, the quench lines carry more than the valves take.
         assertEquals(Set.of(HydroCrackerUnit.WASH_MIXER + " mixer.pressures", HydroCrackerUnit.WASH_MIXER_2 + " mixer.pressures", HydroCrackerUnit.OIL_PUMP + " pump.bubble_point",
-                HydroCrackerUnit.TREATER + " trickle_bed.quench_round", HydroCrackerUnit.TREATER + " trickle_bed.solubility_extrapolated", HydroCrackerUnit.CRACKER + " trickle_bed.quench_round",
-                HydroCrackerUnit.CRACKER + " trickle_bed.solubility_extrapolated"), HydroChecks.warnings(fresh.run()));
+                HydroCrackerUnit.TREATER + " trickle_bed.quench_round", HydroCrackerUnit.TREATER + " trickle_bed.solubility_extrapolated", HydroCrackerUnit.CRACKER + " trickle_bed.quench_round"),
+                HydroChecks.warnings(fresh.run()));
     }
 
-    /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %; the cracker's first bed, 7 K there, rises 8.2 K since the catalyst life and light gas batches (2026-12-25): its oil brings less nitrogen. */
+    /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %; the cracker's first bed, 7 K there, rises 7.3 K: D-501's water holds the ammonia as ammonium bisulfide, so nothing slows the bed and its hydrogen comes at 405 °C, not 460 (2026-12-26). */
     @Test
     void theSheetMakesThePlansProducts() {
         assertEquals(.58, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.CONVERSION), .058, "conversion");
@@ -106,7 +106,7 @@ final class HydroCrackerUnitTest {
         assertEquals(5.4, fresh.stream(HydroCrackerUnit.DIESEL).mass(), .54);
         assertEquals(11.5, fresh.stream(HydroCrackerUnit.UNCONVERTED).mass(), 1.15);
         assertEquals(48, fresh.reading(HydroCrackerUnit.TREATER, TrickleBedUnit.zone(1, TrickleBedUnit.RISE)), 4.8);
-        assertEquals(8.2, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .82);
+        assertEquals(7.3, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .73);
         HydroChecks.loses(fresh, HydroCrackerUnit.PURGE, HydroCrackerUnit.PURIFIER_OFF_GAS, 24.5);
         inSpecification(fresh, .45);
         HydroChecks.products(HydroCrackerUnit.SIZED.fresh(), HydroSizing.products(fresh));

@@ -394,7 +394,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         // The wash waters take the ammonia out of what the oils gave: without oil they only fill the lines, which the gas then has to push clear.
         ratio(WASH_WATER, List.of(CHARGE_PUMP), WASH_KILOGRAMS / FEED_KILOGRAMS, WASH_KILOGRAMS, -66, TREATING - 28);
         ratio(WASH_WATER_2, List.of(OIL_PUMP), WASH_KILOGRAMS_2 / CLEAN_KILOGRAMS, WASH_KILOGRAMS_2, -95, -26);
-        // With no oil R-502 takes its gas's heat, 460 °C: H-502 goes out with the oil's flow.
+        // With no oil R-502 takes its gas's heat, 405 °C, on aged catalyst 430 °C: H-502 goes out with the oil's flow.
         fuel(GAS_HEATER, FUEL_SHUTOFF, "clean oil 2", FUEL_ON * CLEAN_KILOGRAMS, FUEL_OFF * CLEAN_KILOGRAMS, -120, 14);
     }
 
@@ -404,12 +404,12 @@ public final class HydroCrackerRig extends HydroUnitRig {
      */
     static final double FEED_VOLUME = .03393, OIL_VOLUME = .03344, TREATER_VOLUME = .2191, CRACKER_VOLUME = .3121;
     /**
-     * The most each exchanger's valve is asked for, kg/s: a little over the most its exchanger needs, fresh or aged, clean or fouled (4.6, 14.9 and 15.1). A loop
+     * The most each exchanger's valve is asked for, kg/s: a little over the most its exchanger needs, fresh or aged, clean or fouled (4.6, 14.9 and 14.5). A loop
      * that may ask for far more than the open valve passes gets no answer to its moves and stays where it is.
      */
     static final double FEED_HEAT_MOST = 6, LETDOWN_HEAT_MOST = 18, OIL_HEAT_MOST = 16;
     /**
-     * The least E-503's valve is asked for, kg/s: three quarters of the 10.6 its exchanger needs on fresh catalyst. R-502 heats its own oil through E-503, and
+     * The least E-503's valve is asked for, kg/s: two thirds of the 11.7 its exchanger needs on fresh catalyst. R-502 heats its own oil through E-503, and
      * the loop takes over while only the gas goes through, at 3 kg/s: left there, the bed stood at 340 °C and converted 1 % for 3,000 ticks.
      */
     static final double OIL_HEAT_LEAST = 8;
