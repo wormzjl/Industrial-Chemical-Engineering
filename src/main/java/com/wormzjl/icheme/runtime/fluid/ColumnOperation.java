@@ -224,6 +224,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         String oilPackage;
         /** The state whose solve was refused, or null; the requested set points whose solve was refused and why, or null (W2, memory only). */
         Refused refused;com.wormzjl.icheme.science.plant.column.Setpoints refusedSetpoints;Condition.Active setpointRefusal;
+        /** Whether the last cycle that took feed took a state inside every band of the solved table in force: a refusal of another state says nothing of it. */
+        boolean served;
         /**
          * The state at which the last PUMPAROUND solve came back to the duties the table already had, or null: the duties stand
          * at the last the column solves there, and no other PUMPAROUND solve is asked while the state taken stays inside its
@@ -1175,7 +1177,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var list=new ArrayList<>(step);
         if(r.pending!=null)list.add(new Condition.Active(Condition.OFF_TABLE,r.pending.trigger.name().toLowerCase(Locale.ROOT)));
         if(r.missing!=null)list.add(r.missing);
-        if(r.refused!=null)list.add(r.refused.notice());
+        // The refusal is remembered, so that its state is not asked again; it is said while the table kept does not serve what the column takes.
+        if(r.refused!=null&&!r.served)list.add(r.refused.notice());
         if(r.frozen!=null&&(r.refused==null||r.refused.notice()!=r.frozen))list.add(r.frozen);
         if(r.setpointRefusal!=null)list.add(r.setpointRefusal);
         var planRefusal=planRefusal(topology.column(r.unit));if(planRefusal!=null)list.add(planRefusal);
@@ -1389,7 +1392,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             r.retried=false;
             if(p.trigger==DriftBands.Trigger.SETPOINT&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,"the setpoint solve found "+f.text()+", the accepted set points kept");return true;}
             r.frozen=new Condition.Active(Condition.FROZEN,f.text());
-            r.refused=new Refused(p.trigger,p.asked,r.frozen,false);
+            r.refused=new Refused(p.trigger,p.asked,r.frozen,false);r.served=false;
             return true;
         }
         String refused=p.outcome instanceof ColumnSolve.Solved s?missingStation(u,s.table()):null;
@@ -1424,7 +1427,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // An absorber's solvent runs at its new flow whatever the solve says: its refusal is of that state, as any other.
         if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
         // A start's state knows no slope, so no enthalpy band; the unboiled column's reference is the same state with it.
-        r.refused=new Refused(p.trigger,unboiled?new Asked(r.table.reference(),p.asked.held(),p.asked.beside()):p.asked,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);
+        r.refused=new Refused(p.trigger,unboiled?new Asked(r.table.reference(),p.asked.held(),p.asked.beside()):p.asked,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);r.served=false;
         // A solve of a changed steam ratio was refused (zero steam without a reboiler, the draw wall): rule A, the inputs cut together.
         if(p.trigger==DriftBands.Trigger.STEAM_RATIO)r.ruleA=true;
         return true;
@@ -2095,6 +2098,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // A passing cycle (L1) took no steam, or what its sump condensed: its solve is of the state it was given.
         var given=step.passing()?attempted(set,feedAvailable,steam):step;
         if(r.refused!=null&&r.refused.unboiled()&&t.unboiled()&&step.feedMoles()>0&&ColumnCycle.boils(t,step.feed(),given.steam(),given.feedMoles()))r.refused=null;
+        // Rule A holds the inputs inside the bands itself: its short steam is still refused.
+        if(step.feedMoles()>0)r.served=solved(r)&&!r.ruleA&&!step.passing()&&DriftBands.check(t,given,designDemand).isEmpty()&&beside(r,t,step)==null;
         // A new solve where the state taken left the table's bands, or the requested set points moved from the accepted ones
         // and were not refused (plan section 6, W2); a passing cycle's is as a trip's, the closure's where no band was left.
         // An absorber's first solve takes the set points as they stand, once both of its streams run.

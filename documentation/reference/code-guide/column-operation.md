@@ -144,6 +144,9 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   `PASSING` (its alarm UPSET). Fouled trays
   divide both flood fractions by `Rooms.trays`, so HIGH LOAD and FLOODING come earlier. `Condition.binding` takes the TRIP, else the LIMIT
   with the lowest share (the first of equal ones). No limit asks a solve. Engine state, saved nowhere.
+  A refused solve's `SOLVE_REFUSED` is said while the table kept does not serve what the column takes (`Run.served`); the refusal itself is remembered until
+  a solve is accepted, so that its state is not asked again. An absorber says `FLOODING` where the trays cut the gas, and `PRODUCT_FULL` alone where
+  the treated gas's outlet cuts it more: gas that waits in the inlet's account passes no tray.
 - **Status words** (`ColumnStatus`): STARTING or NOT READY before a table; UPSET for a TRIP, LIMITED for a LIMIT, else
   RUNNING; `LIMITED: <word>, N %` (the binding condition's word: `condenser`, `reboiler`, `flooding`, `power`, …),
   `RE-SOLVING: <trigger>; …`, then the refusals and notices. A passing cycle reads RUNNING, `PASSING: <trip text>; the

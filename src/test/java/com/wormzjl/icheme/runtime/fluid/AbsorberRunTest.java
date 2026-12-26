@@ -633,6 +633,33 @@ class AbsorberRunTest {
         closes(r, "ABSORBER_RICH");
     }
 
+    /**
+     * A refusal is of a state (merged-engine faults, 2026-12-26): it is said while the table kept does not serve what the column takes, and no longer once the gas is back
+     * inside that table's bands.
+     */
+    @Test
+    void aRefusalLeavesWithItsState() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        run(r, 50, 50, "ABSORBER_OUTAGE");
+        var table = r.run().table;
+        double[] poor = r.plant.gas().clone();
+        poor[AbsorberTestCase.AXIS.indexOf(H2S)] *= .6;
+        r.solves.fails = "no such column";
+        for (int outage = 0; outage < 2; outage++) {
+            source(r, 0, spec -> new FluidDeviceSpec(1, r.plant.gasKelvin() - 12, spec.pressure(), poor));
+            int asked = r.solves.asked();
+            run(r, 30, 10, "ABSORBER_OUTAGE");
+            assertTrue(r.says(Condition.SOLVE_REFUSED), r.ops.conditions(r.unit)::toString);
+            assertTrue(r.ops.status(r.unit).contains("no such column"), r.ops.status(r.unit));
+            assertTrue(r.solves.asked() - asked <= 2, "the gas on its way and the gas that came, not one a cycle: " + (r.solves.asked() - asked));
+            source(r, 0, spec -> new FluidDeviceSpec(1, r.plant.gasKelvin(), spec.pressure(), r.plant.gas()));
+            run(r, 30, 10, "ABSORBER_BACK");
+            assertSame(table, r.run().table, "the table of before serves");
+            assertFalse(r.says(Condition.SOLVE_REFUSED), r.ops.conditions(r.unit)::toString);
+        }
+        closes(r, "ABSORBER_OUTAGE");
+    }
+
     /** The gas's or the solvent's source ({@code line} 0 or 1) with another make-up. */
     private static void source(Rig r, int line, java.util.function.UnaryOperator<FluidDeviceSpec> change) {
         var at = r.world.registry.registrations().values().stream().filter(x -> x.device().kind() == Kind.GENERATOR && x.device().position().x() == 0 && x.device().position().z() == 20 * line).findFirst().orElseThrow();

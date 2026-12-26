@@ -536,7 +536,7 @@ public final class ColumnCycle {
      * gas leaves at the top and the solvent at the bottom in any case, and only the shares that meet pass mass ({@link SplitTable#meet}).
      *
      * <p>The off gas's room and the trays' flood cut the gas, the bottoms' room cuts the solvent, each its own stream: a blocked bottoms
-     * line stops the solvent and the gas goes by. The solvent is never cut by flood.</p>
+     * line stops the solvent and the gas goes by. The solvent is never cut by flood. Of the gas's two the one that cuts more is said.</p>
      *
      * <p>The bottoms are what the treated gas leaves, in moles per component and in energy, so both close exactly. The gas the trays
      * treated has the table's price, a share that met no solvent its own energy.</p>
@@ -556,7 +556,6 @@ public final class ColumnCycle {
         var conditions = new java.util.ArrayList<Condition.Active>();
         var flood = table.flood();
         double offered = flood.fraction(held / seconds) / trays, a = offered > 1 ? 1 / offered : 1, b = lean > 0 ? Math.min(1, Math.max(0, demand) / lean) : 0;
-        if (offered > 1) conditions.add(new Condition.Active(Condition.FLOODING, share(a * held, arrived), flood.tray(), ""));
         double topRoom = Math.max(0, room[top]), bottomRoom = Math.max(0, room[bottoms]), topCut = 1, bottomCut = 1;
         Account takenGas = gas.part(a), takenSolvent = solvent.part(b);
         var met = table.meet(takenGas.moles(), takenSolvent.moles());
@@ -571,7 +570,9 @@ public final class ColumnCycle {
             takenSolvent = solvent.part(b * bottomCut);
             met = table.meet(takenGas.moles(), takenSolvent.moles());
         }
+        // The trays flood on what passes them: gas that a full outlet keeps in the inlet's account passes none.
         if (topCut < 1) conditions.add(fullOutlet(table, top, share(a * topCut * held, arrived)));
+        else if (offered > 1) conditions.add(new Condition.Active(Condition.FLOODING, share(a * held, arrived), flood.tray(), ""));
         if (bottomCut < 1) conditions.add(fullOutlet(table, bottoms, bottomCut));
         double there = demand > 0 ? lean / demand : 1;
         // What is there, not what was taken: a full outlet holds a stream back and says so itself.

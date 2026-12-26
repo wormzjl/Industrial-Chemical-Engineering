@@ -270,6 +270,35 @@ class ColumnSolveAbsorberTest {
         assertTrue(foam.text().endsWith("oil that condenses from the gas; a warmer solvent keeps it a gas"), foam.text());
     }
 
+    /**
+     * T-302 of the diesel hydrotreater round an outage of its oil (merged-engine faults, 2026-12-26): the gas it took in two cycles of the oil's
+     * return, whose hydrogen sulfide had fallen by a fifth and by two fifths. No start solved either, and the first refusal stood to the run's end.
+     * Each is solved from nothing and from the table the outage found, and to one answer.
+     */
+    @Test
+    void theGasOfAnOutageIsSolvedFromAnyStart() {
+        double[] solvent = moles(H2S, 45.28 * 4.84e-8, MDEA, 45.28 * .110, MDEA + H2S, 45.28 * .000363, "Water", 45.28 * .8896);
+        // mol/s, J/mol, and the shares of hydrogen, hydrogen sulfide, methane, water: before the outage, then two cycles of the return.
+        double[][] gases = {{260, 597.8, .9912, .0058, 8e-6, .0025}, {240.96, 555.8, .9927, .00455, 5.4e-6, .00232}, {248.41, 564.7, .9938, .00344, 3.9e-6, .00235}};
+        ColumnSolve.Solved before = null;
+        for (double[] g : gases) {
+            double[] gas = moles("Hydrogen", g[0] * g[2], H2S, g[0] * g[3], "Methane", g[0] * g[4], "Water", g[0] * g[5]);
+            var c = new AbsorberTestCase(design(46.4e5, 15, 1, 700, MDEA, gas, 318.15, new SolventService(MDEA, AXIS).apparent(solvent), 323.15), gas, 318.15 + (g[1] - 597.8) / 32, solvent, 323.15, MDEA);
+            var cold = solved(c, SolventFoaming.Dirt.NONE);
+            double ppm = 1e6 * share(cycle(c, cold).products().get(0), H2S);
+            System.out.printf(java.util.Locale.ROOT, "ABSORBER outage: %.0f mol/s with %.0f ppm leaves %.3f ppm%n", g[0], 1e6 * g[3], ppm);
+            assertTrue(ppm > .3 && ppm < 5, "treated to " + ppm);
+            if (before == null) {
+                before = cold;
+                continue;
+            }
+            var outcome = c.solve(SolventFoaming.Dirt.NONE, before.lagged());
+            var warm = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
+            // One solve on the values of the state before stands within what the profile's further solves settle.
+            assertEquals(ppm, 1e6 * share(cycle(c, warm).products().get(0), H2S), .1 * ppm);
+        }
+    }
+
     @Test
     void aSolventWithoutAmineSaysSo() {
         var c = treater();

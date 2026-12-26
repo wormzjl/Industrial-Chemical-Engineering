@@ -44,6 +44,7 @@ and corrosion, the units in the reaction test world.
 | [NETWORK_SOLUTE_SURVEY.md](NETWORK_SOLUTE_SURVEY.md) | Survey by reading, 2026-12-26: how the network's solutes, speciation and every other reaction model stand today (tags, records, the plan per compound list, where the laws run, books, formats, the owner's earlier decisions), for the one model of `UNIFIED_AQUEOUS_MODEL_PLAN.md` |
 | [UNIFIED_AQUEOUS_MODEL_PLAN.md](UNIFIED_AQUEOUS_MODEL_PLAN.md) | Plan, 2026-12-26: one water chemistry for the whole network and every column, by the owner's rule. Species and reactions as records, one solver, a plan per compound list whose matrix and active set pick the algebra; two links to the phases; where the ions live; simplifications S38 to S44; stages A1 to A6 |
 | [UNIFIED_AQUEOUS_A1_REVIEW.md](UNIFIED_AQUEOUS_A1_REVIEW.md) | Review by reading, 2026-12-26, of stage A1 (`science/aqueous`, 41 records): 4 defects, 5 risks, what A2 needs; constants and algebra found right |
+| [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md) | Two faults of the absorbers on the merged engine, 2026-12-26: T-302's refused solve (the cold seed) and its notice, T-401's flooding notice; what a full treated gas outlet does, with options |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -421,6 +422,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: `COLUMN_SERVICE_READERS.md`: every reader of a column's service, the texts that name one, and the amine law beside the sour water law.
 - 2026-12-26: stage A1 of `UNIFIED_AQUEOUS_MODEL_PLAN.md`: `science/aqueous`, one law for any set of bases and acids, from records and a plan per list of compounds; nothing calls it yet.
 - 2026-12-26: the review of stage A1 fixed: homes, capacities, revisions, the passes over a strong acid's film, and each constant's own range.
+- 2026-12-26: an absorber's cold seed reads its K against the gas that enters, which solves the refused gases of T-302's outage; the start from a warmer solvent, a cure of the same fault, is removed. A refusal's notice leaves with its state, and gas waiting behind a full outlet is no flood (`COLUMN_FAULTS_REVIEW.md`).
 
 ## Open items
 

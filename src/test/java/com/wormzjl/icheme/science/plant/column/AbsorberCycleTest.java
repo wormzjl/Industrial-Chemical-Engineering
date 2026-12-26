@@ -186,6 +186,17 @@ class AbsorberCycleTest {
         assertNull(Condition.find(held.conditions(), Condition.UNTREATED), "the solvent is there");
     }
 
+    /** Gas that a full outlet keeps in the inlet's account passes no tray: the outlet is what limits, and the trays flood only on what passes them. */
+    @Test
+    void whatWaitsBehindAFullOutletDoesNotFlood() {
+        // 5000 mol a cycle at the flood: six cycles of gas wait, the treated gas's line leaves room for 990 mol.
+        var step = cycle(TABLE, gas(6), solvent(1), 990, FREE, 1);
+        assertTrue(step.feedMoles() < 1050, "taken " + step.feedMoles());
+        assertEquals(List.of(Condition.PRODUCT_FULL), found(step));
+        // With room for more than the trays pass, the trays are what limits.
+        assertEquals(List.of(Condition.FLOODING, Condition.HIGH_LOAD), found(cycle(TABLE, gas(6), solvent(1), 5500, FREE, 1)));
+    }
+
     private static DriftBands.Trigger asked(ColumnCycle.Step step) {
         return DriftBands.check(TABLE, step, 1000).map(DriftBands.Crossing::trigger).orElse(null);
     }
