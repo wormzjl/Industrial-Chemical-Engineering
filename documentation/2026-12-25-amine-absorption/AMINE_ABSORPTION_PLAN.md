@@ -516,6 +516,13 @@ column and outlet: an outlet gives what its line's list carries of its account, 
 own enthalpy until the list has grown, as the cut units have it. Not taken: an absorber's outlets naming every compound the unit
 holds, which would put the amine and the bound compounds on the recycle gas loop's list. The column thread builds it after S37.
 
+**Owner's decision, 2026-12-26 20:30: one model for all.** Asked what a column does with a mixture of everything, the answer was that
+the player sets one of three services and a feed outside it is refused or solved with part of its chemistry left out. The owner
+chose against that: the service a player sets goes, and one water chemistry covers the amines, ammonia, hydrogen sulfide, carbon
+dioxide and the strong ions together, with oil as a second liquid; a column takes its chemistry from what it holds. Its plan is
+`UNIFIED_AQUEOUS_MODEL_PLAN.md` (in work, the merged law run on real inputs first). What stands under any model goes on meanwhile:
+S37, the fix of the gas stop, the sour water review's fixes, the equipment of T1.5 to T1.8.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
