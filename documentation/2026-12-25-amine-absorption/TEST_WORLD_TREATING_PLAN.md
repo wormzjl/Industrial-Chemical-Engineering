@@ -363,8 +363,9 @@ junction term, with no report left out. U-300 comes up in 4,829 ticks and its oi
 - Items 1 to 3 are gone, item 5 too. Item 4 stands: T-501's solves are refused from 4,800 to the end and it passes its feed to 5,600; its off gas is 0.0012 kg/s at 6,000, the mark 0.0026. In the joined world the off gas comes at 5,257.
 - **New, U-500 alone:** T-502 passes hydrogen sulfide from 4,400 to 5,000, to 1,900 ppm. The oil's first gas brings some three times the gas for a cycle or two, with a quarter of the sulfide, and T-502's solve was asked in it. Its table is of that gas and stands until the next solve, 600 ticks later at the least.
   Reproduced in kind with the ask moved onto the surge: 217 and 343 ppm in single cycles, 0.6 with the ask beside it. It does not happen with the settings 100 ticks later.
-- **New, joined:** U-400's oil is off from 2,700 to 3,700. K-401's swing at its start leaves 0.447 kg/s of hydrogen for one cycle, under the interlock's 0.451, and it then stands at 0.75 to 0.81, under the 0.811 the oil waits for, to 3,200. The make-up gives 0.63 where it gave 0.84.
+- **New, joined:** U-400's oil is off from 2,100 to 3,100. K-401's swing at its start leaves 0.447 kg/s of hydrogen for one cycle, under the interlock's 0.451, and it then stands at 0.75 to 0.81, under the 0.811 the oil waits for, to 2,600. The make-up gives 0.63 where it gave 0.84.
 - T-401 calls PRODUCT_FULL for single cycles, and D-402 then goes to 144 or 145 bar for one or two.
+- U-300 alone: R-301's effluent network is held once, for 200 ticks at 10,600 ("Fluid TP equilibrium did not converge: evaluation refused: Invalid composition"), and clears itself; such a hold was in both runs before, too. Saves: `tmp/merged-engine-faults/saves/U-300-11001`, `-11103`.
 
 **Moved references.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
 
