@@ -205,7 +205,7 @@ against today's Bromley form, as a ratio of the pressure over the acid (the coef
 
 | # | Simplification | Effect |
 |---|---|---|
-| S38 | The molecule's own solubility is the cubic's in a vessel and the law's Henry constant on a tray | At most 8 % apart at 25 to 125 °C, on the molecular share alone: under 0.1 % of an amine's gas at a loading of 0.3. The ions' side is one law. Ammonia's has no number yet: A2 measures it first |
+| S38 | The molecule's own solubility is the cubic's in a vessel and the law's Henry constant on a tray | At most 8 % apart at 25 to 125 °C, on the molecular share alone: under 0.1 % of an amine's gas at a loading of 0.3. The ions' side is one law. **Ammonia** (*measured* by the column thread, 2026-12-26): the cubic's is 0.72 of Edwards' at 40 and 110 °C at infinite dilution (its pair with water is E-PPR78's constant, not a Henry record). Ruled: ammonia's compound record takes `henry_in_water` from the law's own constant, first thing in A2; target within 5 % |
 | S39 | Hydrogen chloride's activity in the one form | Its pressure within 5 % of today's up to 3 mol/kg (10 wt%), −14 % at 4, −30 % at 6. A notice above 3 mol/kg |
 | S40 | A weak acid or a base alone in water is not solved | At most 0.4 % of the dissolved gas is ionised (CO2 or H2S at 1 bar, 25 °C; ammonia at 1 mol/kg). Today's rule |
 | S41 | Strong ions stand at the sump's strength per kg of water on every water tray (S36, now for amine columns too) | *Candidate*: 1 to 2 % of the lean end's CO2 pressure at 0.05 mol of anion per mol of amine. A3 measures it on the sweep. None where a column holds no strong ion (the test world) |
@@ -278,8 +278,14 @@ Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound ga
 - The tag `bicarbonate`; `Speciation.solve`, `Speciation.gamma`, `SpeciationPlan`, `BoundGasPlan`, `BoundGasBalance`,
   `Reaction.Ionisation` removed. `Speciation.acidSidePh` stays until A4.
 - Counters: `speciations` and `boundGasSolves` become one count; the budget per vessel is at most today's sum.
-- **Measure first**: ammonia over water from the cubic against Edwards' Henry constant at 40 and 110 °C (S38). Above 15 %:
-  stop and report.
+- **First**: ammonia's Henry record (S38; measured 0.72). Print the source of every pair of ammonia before and after (only the
+  water pair may change), then the cubic against Edwards at 40 and 110 °C, at infinite dilution, 1 and 5 mol/kg. More than 10 %
+  off at 1 or 5 mol/kg: stop and report.
+- A sheet's drum closes as the world's vessel does, bound gas included: one closure, called from both.
+- No answer from the law (also above 100 mol of ions per kg of water): the vessel keeps its split until the next start,
+  counted, and `pending` skips it. A debt is clamped by the caller and stays on its tag.
+- The range that raises the out-of-range notice stands on a set record (each amine's pair set, ammonia's set): 0 to 150 °C, as
+  the two laws state today. A constant's printed range (the amines' acid constants end at 50 to 60 °C) is a fact of its source.
 - **Tests**: the survey's section 9 list, moved to the one law; a vessel that holds MDEA, ammonia, both gases and chloride
   (one pH, every element closes, the amine's bound gas falls as ammonia rises); the left-out save and compatibility tests by
   name (a tag is added).
