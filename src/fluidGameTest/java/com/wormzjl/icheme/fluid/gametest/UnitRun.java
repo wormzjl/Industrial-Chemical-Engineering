@@ -316,8 +316,17 @@ abstract class UnitRun<R extends HydroUnitRig> {
         return Double.isFinite(value) ? value : 0;
     }
 
-    /** Runs what {@code made} gives to its end as {@code helper}'s test. */
+    /** Runs what {@code made} gives to its end as {@code helper}'s test, and leaves it standing: a review world. */
     static void run(GameTestHelper helper, Supplier<UnitRun<?>> made) {
+        run(helper, made, false);
+    }
+
+    /** {@link #run}, the plant removed at the end, before the test's result: a gate's, whose world the next test uses. */
+    static void runAndRemove(GameTestHelper helper, Supplier<UnitRun<?>> made) {
+        run(helper, made, true);
+    }
+
+    private static void run(GameTestHelper helper, Supplier<UnitRun<?>> made, boolean removes) {
         String[] failure = {null};
         boolean[] done = {false};
         UnitRun<?>[] run = {null};
@@ -345,8 +354,11 @@ abstract class UnitRun<R extends HydroUnitRig> {
                 }
                 IChemE.LOGGER.info("unit_run {} over phase={} reports={} reached={} failure={}", r.unit, r.phase, r.reports, r.reached, failure[0]);
                 r.rig.plant.world.observe(null);
-                r.rig.plant.release();
+                if (removes) r.rig.plant.remove();
+                else r.rig.plant.release();
             }
+        }).thenWaitUntil(() -> helper.assertTrue(!removes || run[0] == null || run[0].rig.plant.removed(), "Waiting for the plant to leave")).thenExecute(() -> {
+            if (removes && run[0] != null) run[0].rig.plant.release();
             helper.assertTrue(failure[0] == null, failure[0]);
         }).thenSucceed();
     }

@@ -418,7 +418,9 @@ public final class HydroUnit {
         EquipmentShape kettle = null;
         BlockPos kettleAt = null;
         if (design.components().kettle()) {
-            kettle = s.shape(SheetSizing.member(tower.tag(), "reboiler"));
+            var built = s.shape(SheetSizing.member(tower.tag(), "reboiler"));
+            kettle = EquipmentShape.designed(built.kind(), built.diameter(), (int) Math.round(built.tangentLength()), built.front(), Math.max(KETTLE_SUPPORT, built.support()), built.bank())
+                    .withExchangerType(built.exchangerType());
             kettleAt = new BlockPos(c[1] + KETTLE_GAP - CrudeUnitPlant.extent(kettle)[0], 0, 0);
             put(boxes, "kettle", kettle, kettleAt);
         }
@@ -435,6 +437,11 @@ public final class HydroUnit {
                 layout, input.columnDiameterMetres(), reflux, List.of(), List.of(), products, lines, CrudeUnitPlant.BEND_COST, null, ColumnDesignSpecs.EMPTY);
     }
 
+    /**
+     * A kettle whose product goes on without a pump, m: its saddles, and the skirt that lets its column's sump, a metre or more over the kettle's pool, run into it
+     * ({@link CrudeUnitPlant.Rig#skirt}). The solvent leaves the pool boiling, at the column's pressure: the height keeps the drum it goes to from asking for a head.
+     */
+    static final int KETTLE_SUPPORT = 4, KETTLE_SKIRT = 7;
     /** Blocks between a column's box and its kettle's: its feed line and its valve stand between. */
     private static final int KETTLE_GAP = 9;
 

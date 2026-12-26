@@ -45,7 +45,8 @@ public final class TreatingUnitSheets {
         s.unit(TreatingUnit.LEAN_COOLER, "cooler", 100, 260, HydroUnitSheets.cooler(TreatingUnit.LEAN_TEMPERATURE, .2e5));
         s.unit(TreatingUnit.MAKEUP_MIXER, "mixer", 190, 300, "{\"inlets\":2}");
         s.unit(TreatingUnit.SURGE_DRUM, "drum", 260, 290, HydroUnitSheets.drum(TreatingUnit.SURGE_PRESSURE));
-        s.stream("lean 1", TreatingUnit.REGENERATOR, ColumnUnit.BOTTOMS, TreatingUnit.EXCHANGER, "shell_a");
+        s.guess("lean 1", TreatingUnit.REGENERATOR, ColumnUnit.BOTTOMS, TreatingUnit.EXCHANGER, "shell_a",
+                solvent(catalog, TreatingUnit.LEAN_LOADING, 0, 0, TreatingUnit.LEAN_BOILS, TreatingUnit.COLUMN_PRESSURE + TreatingUnit.TRAYS * HydroUnit.TRAY_DROP));
         s.stream("lean 2", TreatingUnit.EXCHANGER, "shell_b", TreatingUnit.LEAN_COOLER, "a");
         s.stream("lean 3", TreatingUnit.LEAN_COOLER, "b", TreatingUnit.MAKEUP_MIXER, "in/1");
         s.feed(TreatingUnit.WATER_MAKEUP, TreatingUnit.MAKEUP_MIXER, "in/2", water(HydroUnit.SUPPLY_TEMPERATURE, TreatingUnit.SUPPLY_PRESSURE, TreatingUnit.WATER_LOST));
@@ -83,17 +84,23 @@ public final class TreatingUnitSheets {
      * amine as the network carries it.
      */
     static Flowsheet.Feed rich(MaterialCatalog catalog) {
+        double amine = TreatingUnit.SOLVENT_FLOW * TreatingUnit.AMINE_SHARE / AMINE_MASS;
+        return solvent(catalog, TreatingUnit.LEAN_LOADING + TreatingUnit.SULFIDE_TAKEN / amine, TreatingUnit.WATER_TAKEN, TreatingUnit.HYDROGEN_TAKEN, TreatingUnit.RICH_TEMPERATURE, TreatingUnit.RICH_PRESSURE);
+    }
+
+    /** The absorbers' solvent at {@code loading}, mol of hydrogen sulfide per mol of amine, with {@code water} and {@code hydrogen} beside its own, mol/s. */
+    private static Flowsheet.Feed solvent(MaterialCatalog catalog, double loading, double water, double hydrogen, double temperature, double pressure) {
         var axis = FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog)).components();
         double[] apparent = new double[axis.size()];
         double amine = TreatingUnit.SOLVENT_FLOW * TreatingUnit.AMINE_SHARE / AMINE_MASS;
         apparent[axis.indexOf(TreatingUnit.AMINE)] = amine;
-        apparent[axis.indexOf("Water")] = TreatingUnit.SOLVENT_FLOW * (1 - TreatingUnit.AMINE_SHARE) / WATER_MASS + TreatingUnit.WATER_TAKEN;
-        apparent[axis.indexOf(SolventService.HYDROGEN_SULFIDE)] = TreatingUnit.SULFIDE_TAKEN + TreatingUnit.LEAN_LOADING * amine;
-        double[] moles = new SolventService(TreatingUnit.AMINE, axis).network(apparent, TreatingUnit.RICH_TEMPERATURE, 0);
-        moles[axis.indexOf("Hydrogen")] = TreatingUnit.HYDROGEN_TAKEN;
+        apparent[axis.indexOf("Water")] = TreatingUnit.SOLVENT_FLOW * (1 - TreatingUnit.AMINE_SHARE) / WATER_MASS + water;
+        apparent[axis.indexOf(SolventService.HYDROGEN_SULFIDE)] = loading * amine;
+        double[] moles = new SolventService(TreatingUnit.AMINE, axis).network(apparent, temperature, 0);
+        moles[axis.indexOf("Hydrogen")] = hydrogen;
         var out = new LinkedHashMap<String, Double>();
         for (int c = 0; c < moles.length; c++) if (moles[c] > 0) out.put(axis.get(c), moles[c]);
-        return new Flowsheet.Feed(TreatingUnit.RICH_TEMPERATURE, TreatingUnit.RICH_PRESSURE, out, List.of(), new JsonObject(), null);
+        return new Flowsheet.Feed(temperature, pressure, out, List.of(), new JsonObject(), null);
     }
 
     /** Fresh solution, mol per mole, as its supply holds it: {@link TreatingUnit#AMINE_SHARE} of amine by mass in water. */

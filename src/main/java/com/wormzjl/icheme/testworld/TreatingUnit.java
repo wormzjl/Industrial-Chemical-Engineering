@@ -42,7 +42,7 @@ public final class TreatingUnit {
 
     /** The streams across the unit's edge. The flash drum gives no oil at the set points; the solution and the nitrogen are the plant's alone. */
     public static final String RICH = "RICH SOLVENT", FLASH_GAS = "FLASH GAS", SKIMMED_OIL = "SKIMMED OIL", ACID_GAS = "ACID GAS", STEAM = "REBOILER STEAM", CONDENSATE = "REBOILER CONDENSATE", WATER_MAKEUP = "WATER MAKE-UP",
-            SOLUTION_MAKEUP = "SOLUTION MAKE-UP", NITROGEN = "NITROGEN", VENT = "NITROGEN VENT";
+            SOLUTION_MAKEUP = "SOLUTION MAKE-UP", NITROGEN = "NITROGEN", VENT = "NITROGEN VENT", FLASH_NITROGEN = "FLASH DRUM NITROGEN";
     /** The regenerator's feed; the lean solvent at the three pumps' suctions. */
     public static final String COLUMN_FEED = "regenerator feed", LEAN = "lean 5";
 
@@ -73,10 +73,13 @@ public final class TreatingUnit {
     public static final double SOLVENT_FLOW = LEAN_PUMPS.stream().mapToDouble(LeanPump::flow).sum(), AMINE_SHARE = .45;
     /** What the solvent takes up in the three absorbers after the wash water's ionisation, mol/s: hydrogen sulfide (1.50, 15.97 and 7.52), hydrogen, water; and the acid gas per amine it comes with. */
     public static final double SULFIDE_TAKEN = 24.99, HYDROGEN_TAKEN = 1.09, WATER_TAKEN = 2, LEAN_LOADING = .0033;
-    /** The rich solvent at the unit's edge, let down at the absorbers; the flash drum, whose pressure lifts it into the column. */
-    public static final double RICH_TEMPERATURE = 327.15, RICH_PRESSURE = 7.5e5, FLASH_PRESSURE = 7e5;
-    /** The rich solvent out of its exchanger. */
-    public static final double FEED_PREHEAT = 378.15;
+    /**
+     * The rich solvent at the unit's edge, let down at the absorbers; the flash drum, whose pressure lifts it into the column, and what its nitrogen holds it at: the
+     * hydrogen the solvent gives up, 1 mol/s, would take two hours to fill the drum.
+     */
+    public static final double RICH_TEMPERATURE = 327.15, RICH_PRESSURE = 9e5, FLASH_PRESSURE = 7e5, FLASH_BLANKET = 6.7e5;
+    /** The rich solvent out of its exchanger; the lean solvent out of the kettle, the sheet's first estimate. */
+    public static final double FEED_PREHEAT = 378.15, LEAN_BOILS = 395.15;
     /** The regenerator: its trays, its feed's from the top, its top's pressure, its condenser: at 60 °C the acid gas takes more water than the absorbers bring. */
     public static final int TRAYS = 16, FEED_TRAY = 3;
     public static final double COLUMN_PRESSURE = 1.8e5, CONDENSER_TEMPERATURE = 333.15;
@@ -91,8 +94,8 @@ public final class TreatingUnit {
      * supplies of water and solution stand at; the water the acid gas takes beyond what the absorbers bring, mol/s.
      */
     public static final double SURGE_PRESSURE = 1.1e5, VENT_PRESSURE = 1.2e5, SUPPLY_PRESSURE = 4e5, WATER_LOST = 1.1;
-    /** The levels the flash drum and the surge drum are held at, percent; the most solution and water their valves pass. */
-    public static final double FLASH_LEVEL = 40, SURGE_LEVEL = 40, SOLUTION_MOST = 90, WATER_MOST = 1;
+    /** The levels the flash drum and the surge drum are held at, percent; the most water its valve passes, kg/s. */
+    public static final double FLASH_LEVEL = 40, SURGE_LEVEL = 40, WATER_MOST = 1;
 
     // -- sizes --
     /**
@@ -144,8 +147,8 @@ public final class TreatingUnit {
         return new LineSizing.Size(bore, 1);
     }
 
-    /** The lines the sheet does not size, m: the skimmed oil's; the solution's, which fills the loop; the surge drum's nitrogen; the reboiler's condensate, which carries steam until the column takes heat. */
-    public static final double SKIM_BORE = .05, SOLUTION_BORE = .2, NITROGEN_BORE = .05, CONDENSATE_BORE = .2;
+    /** The lines the sheet does not size, m: the skimmed oil's; the solution's, which fills the loop; the two drums' nitrogen; the reboiler's condensate, which carries steam until the column takes heat. */
+    public static final double SKIM_BORE = .05, SOLUTION_BORE = .15, NITROGEN_BORE = .05, CONDENSATE_BORE = .2;
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();

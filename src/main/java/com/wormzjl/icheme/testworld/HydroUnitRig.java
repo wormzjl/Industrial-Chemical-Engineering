@@ -93,8 +93,8 @@ public abstract class HydroUnitRig {
     public record Valve(BlockPos at, Direction outlet, Duty duty, double set) {
     }
 
-    /** A drum level's loop: the valve that works it, its set, percent of the height; {@code boot}: the water's in its boot, percent of the boot's depth. */
-    private record Level(String drum, String valve, double percent, boolean boot) {
+    /** A drum level's loop: the valve that works it, its set, percent of the height; {@code boot}: the water's in its boot, percent of the boot's depth; {@code fills}: the valve lets liquid in, not out. */
+    private record Level(String drum, String valve, double percent, boolean boot, boolean fills) {
         String reading() {
             return drum + (boot ? " boot" : " level");
         }
@@ -114,15 +114,34 @@ public abstract class HydroUnitRig {
     /**
      * What lets pump {@code pump} run ({@link HydroControls}), from a controller box: the hydrogen read on the pipe {@code meter} over and under its marks, kg/s, room in the
      * drum {@code drum} behind it and the bed of {@code reactor} not hot, by its thermowells (all null: a low level permissive on the drum {@code holds} alone); {@code holds}: the drum
-     * ahead of it, whose level its flow holds at {@code percent}, m³/s at most {@code most} (null: its flow is its page's own).
+     * ahead of it, whose level its flow holds at {@code percent}, m³/s at most {@code most} (null: its flow is its page's own; {@code most} 0: the level stops the pump and its flow does not hold it).
      */
     private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable String holds, double percent, double most, BlockPos box) {
         String reading() {
             return pump + " hydrogen";
         }
 
+        /** Whether the pump's flow holds the level of the drum ahead of it. */
+        boolean regulates() {
+            return holds != null && most > 0;
+        }
+
         String title() {
-            return pump + (meter == null ? " low level and flow" : holds == null ? " permissive" : " permissive and flow");
+            return pump + (meter == null ? regulates() ? " low level and flow" : " low level" : holds == null ? " permissive" : " permissive and flow");
+        }
+    }
+
+    /** The skimming of drum {@code drum}'s oil through the automated shutoff valve {@code valve}; from a controller box. */
+    private record Skim(String drum, String valve, BlockPos box) {
+        String title() {
+            return drum + " oil skimming";
+        }
+    }
+
+    /** A solution's strength read on the pipe {@code sample}, {@code compound}'s share of its water by mass, held at {@code share} by the water through valve {@code valve}, at most {@code most} kg/s; from a controller box. */
+    private record Strength(String valve, BlockPos sample, String compound, double share, double most, BlockPos box) {
+        String reading() {
+            return valve + " strength";
         }
     }
 
@@ -167,6 +186,8 @@ public abstract class HydroUnitRig {
     private final List<FeedLevel> feeds = new ArrayList<>();
     private final List<Cascade> cascades = new ArrayList<>();
     private final List<Permit> permits = new ArrayList<>();
+    private final List<Skim> skims = new ArrayList<>();
+    private final List<Strength> strengths = new ArrayList<>();
     private final List<Fuel> fuels = new ArrayList<>();
     private final List<Ratio> ratios = new ArrayList<>();
     private final List<Refill> refills = new ArrayList<>();
@@ -252,6 +273,19 @@ public abstract class HydroUnitRig {
     public Vessel pump(String tag, Heading front, int x, int z) {
         var vessel = place(tag, sized.shape(tag).withFront(front), x, 0, z);
         motor(tag, plant.motor(vessel));
+        return vessel;
+    }
+
+    /**
+     * A plunger pump whose drive holds its discharge at {@code discharge}, Pa ({@link #discharges}), with a motor on FE beyond its coupling: of the pump's own speed, with the torque
+     * that pressure asks of it at any speed. A plunger's torque goes with its pressure, not its flow.
+     */
+    public Vessel plunger(String tag, Heading front, double discharge, int x, int z) {
+        var vessel = place(tag, sized.shape(tag).withFront(front), x, 0, z);
+        var law = com.wormzjl.icheme.science.equipment.UnitDesign.plungerPump(vessel.shape());
+        double shaft = law.maximumShaftPower() * discharge / law.reliefRise();
+        motor(tag, plant.motor(vessel, com.wormzjl.icheme.science.machine.Motor.ratingFor(shaft) / 1000, 8, law.ratedSpeed()));
+        discharges(tag, discharge);
         return vessel;
     }
 
@@ -541,13 +575,19 @@ public abstract class HydroUnitRig {
     /** Drum {@code drum}'s body level held at {@code percent} of its height by valve {@code valve} on its liquid's way out, shut below it. */
     public void level(String drum, String valve, double percent) {
         if (valves.get(valve).duty() != Duty.LEVEL) throw new IllegalArgumentException(valve + " is no level valve");
-        levels.add(new Level(drum, valve, percent, false));
+        levels.add(new Level(drum, valve, percent, false, false));
     }
 
     /** The water in drum {@code drum}'s boot held at {@code percent} of the boot's depth by valve {@code valve} on its drain, shut below it. */
     public void boot(String drum, String valve, double percent) {
         if (valves.get(valve).duty() != Duty.LEVEL) throw new IllegalArgumentException(valve + " is no level valve");
-        levels.add(new Level(drum, valve, percent, true));
+        levels.add(new Level(drum, valve, percent, true, false));
+    }
+
+    /** Drum {@code drum}'s body level held at {@code percent} of its height by valve {@code valve} on a supply that fills it. */
+    public void fill(String drum, String valve, double percent) {
+        if (valves.get(valve).duty() != Duty.LEVEL) throw new IllegalArgumentException(valve + " is no level valve");
+        levels.add(new Level(drum, valve, percent, false, true));
     }
 
     /**
@@ -607,6 +647,23 @@ public abstract class HydroUnitRig {
         permits.add(new Permit(pump, null, 0, 0, null, null, drum, percent, most, box(x, z)));
     }
 
+    /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid; what its drive holds is its own ({@link #discharges}). A controller box at the offset ({@code x}, 0, {@code z}). */
+    public void lowLevel(String pump, String drum, int x, int z) {
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, 0, 0, box(x, z)));
+    }
+
+    /** The oil on the water of the lying drum {@code drum} leaves through the shutoff valve {@code valve} on its oil outlet, by its two levels: {@link HydroControls#skim}. */
+    public void skim(String drum, String valve, int x, int z) {
+        if (valves.get(valve).duty() != Duty.SHUTOFF) throw new IllegalArgumentException(valve + " is no shutoff valve");
+        skims.add(new Skim(drum, valve, box(x, z)));
+    }
+
+    /** The solution on the line {@code line}, read near its end, held at {@code share} of {@code compound} by mass by the water through metered valve {@code valve}, at most {@code most} kg/s: {@link HydroControls#dilute}. */
+    public void strength(String valve, String line, String compound, double share, double most, int x, int z) {
+        if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
+        strengths.add(new Strength(valve, sensed(line, false, "a composition sensor"), compound, share, most, box(x, z)));
+    }
+
     /** Fuel to the heater {@code heater} through {@code shutoff} while its coil's oil, read near the end of the line {@code line}, passes over {@code high} kg/s, none under {@code low}: {@link HydroControls#fuel}. */
     public void fuel(String heater, String shutoff, String line, double high, double low, int x, int z) {
         if (valves.get(shutoff).duty() != Duty.SHUTOFF) throw new IllegalArgumentException(shutoff + " is no shutoff valve");
@@ -627,10 +684,12 @@ public abstract class HydroUnitRig {
         for (var c : cascades) program(c.box(), HydroControls.cascade(readings.get(c.reading()), readings.get(c.valve()), device(c.valve()), c.kelvin(), c.least(), c.most(), c.warms()), c.valve());
         for (var k : permits) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
-            var holds = k.holds() == null ? null : new HydroControls.Holds(readings.get(k.holds() + " level"), k.percent(), k.most());
+            var holds = !k.regulates() ? null : new HydroControls.Holds(readings.get(k.holds() + " level"), k.percent(), k.most());
             program(k.box(), k.meter() == null ? HydroControls.lowLevel(k.pump(), driver, drum(k.holds()), holds) : HydroControls.permissive(k.pump(), driver,
                     new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), bed(k), holds), k.title());
         }
+        for (var k : skims) program(k.box(), HydroControls.skim(readings.get(k.drum() + " level"), readings.get(k.drum() + " boot"), unit(k.drum()).shape().fluidGeometry().bootDepth(), device(k.valve())), k.title());
+        for (var k : strengths) program(k.box(), HydroControls.dilute(readings.get(k.reading()), device(k.valve()), k.share(), k.most()), k.reading());
         for (var f : fuels) program(f.box(), HydroControls.fuel(readings.get(f.reading()), device(f.shutoff()), f.high(), f.low()), f.heater() + " fuel permissive");
         for (var r : ratios) program(r.box(), HydroControls.ratio(r.oils().stream().map(oil -> valves.containsKey(oil) ? readings.get(oil) : casing(oil, "flow_rate")).toList(), device(r.valve()), r.share(), r.most()), r.valve() + " in ratio");
         for (var r : refills) {
@@ -688,7 +747,7 @@ public abstract class HydroUnitRig {
         var out = new ArrayList<String>();
         for (var l : levels) offLevel(out, l.drum(), l.boot(), l.percent());
         for (var l : feeds) offLevel(out, l.drum(), false, l.percent());
-        for (var k : permits) if (k.holds() != null) offLevel(out, k.holds(), false, k.percent());
+        for (var k : permits) if (k.regulates()) offLevel(out, k.holds(), false, k.percent());
         return out;
     }
 
@@ -763,6 +822,17 @@ public abstract class HydroUnitRig {
                 for (var drum : new String[]{k.drum(), k.holds()}) if (drum != null) sensor(drum + " level", drum, "level_body");
                 YardKit.panel(plant, k.box(), Direction.NORTH, false);
             }
+            for (var k : skims) {
+                sensor(k.drum() + " level", k.drum(), "level_body");
+                sensor(k.drum() + " boot", k.drum(), "level_boot");
+                YardKit.panel(plant, k.box(), Direction.NORTH, false);
+            }
+            for (var k : strengths) {
+                var tag = YardKit.analysed(plant, k.sample(), new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.AQUEOUS, Sensor.Basis.MASS, k.compound()), k.reading());
+                if (tag == null) throw new IllegalStateException("No composition sensor for " + k.reading());
+                readings.put(k.reading(), tag);
+                YardKit.panel(plant, k.box(), Direction.NORTH, false);
+            }
             for (var f : fuels) {
                 metered(f.meter(), f.reading());
                 YardKit.panel(plant, f.box(), Direction.NORTH, false);
@@ -785,6 +855,8 @@ public abstract class HydroUnitRig {
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
+        for (var k : skims) if (!wired(k.title(), unit(k.drum()).controller(), valves.get(k.valve()).at(), k.box())) return false;
+        for (var k : strengths) if (!wired(k.reading(), k.sample(), valves.get(k.valve()).at(), k.box())) return false;
         for (var f : fuels) if (!wired(f.reading(), f.meter(), valves.get(f.shutoff()).at(), f.box())) return false;
         for (var r : ratios) {
             var hosts = new ArrayList<>(List.of(valves.get(r.valve()).at(), r.box()));
@@ -794,12 +866,26 @@ public abstract class HydroUnitRig {
         return true;
     }
 
-    /** The flow, m³/s at suction, each pump's and each frame's drive holds: {@link CrudeUnitPlant.Rig#regulate}. */
-    private final Map<String, Double> flows = new LinkedHashMap<>();
+    /** What a machine's drive holds: its flow, m³/s at suction, or its discharge pressure, Pa; the other is 0. */
+    private record Target(double flow, double pressure) {
+    }
+
+    /** What each pump's and each frame's drive holds: {@link CrudeUnitPlant.Rig#regulate}. */
+    private final Map<String, Target> targets = new LinkedHashMap<>();
 
     /** {@code tag}'s drive to hold {@code flow}, m³/s at suction, while it runs: a pump of {@link #permissive} by its box, any other machine from the build on. */
     public void holds(String tag, double flow) {
-        flows.put(tag, flow);
+        targets.put(tag, new Target(flow, 0));
+    }
+
+    /** {@code tag}'s drive to hold its discharge at {@code pressure}, Pa, while it runs, as {@link #holds} holds a flow: valves beyond it hold the flows. */
+    public void discharges(String tag, double pressure) {
+        targets.put(tag, new Target(0, pressure));
+    }
+
+    private boolean regulated(String tag) {
+        var target = targets.get(tag);
+        return tools.regulate(unit(tag), target.flow(), target.pressure());
     }
 
     /** Whether {@code tag}'s drive runs by a box of its own. */
@@ -813,9 +899,9 @@ public abstract class HydroUnitRig {
     public boolean ready() {
         if (built) return true;
         // The drives are told to stand before they have power, then cabled to their machines.
-        for (var f : flows.entrySet()) if (tools.plant.world.shafts().driverOf(tools.fluidId(unit(f.getKey()))) == null) return false;
+        for (var tag : targets.keySet()) if (tools.plant.world.shafts().driverOf(tools.fluidId(unit(tag))) == null) return false;
         boolean driven = true;
-        for (var f : flows.entrySet()) driven &= tools.regulate(unit(f.getKey()), f.getValue(), 0);
+        for (var tag : targets.keySet()) driven &= regulated(tag);
         return built = fitted() & tools.motorsWired() & driven;
     }
 
@@ -841,7 +927,7 @@ public abstract class HydroUnitRig {
         settings();
         controls();
         programs();
-        for (var tag : flows.keySet()) if (!permitted(tag)) tools.drive(unit(tag), true);
+        for (var tag : targets.keySet()) if (!permitted(tag)) tools.drive(unit(tag), true);
         if (plant.column != null) {
             String[] refused = {null};
             tools.start(refused);
@@ -860,6 +946,11 @@ public abstract class HydroUnitRig {
 
     protected abstract List<String> products();
 
+    /** What the unit takes at its full rate, kg/s, which its products are measured against: its first reactor's oil. */
+    protected double charge() {
+        return oils().values().iterator().next();
+    }
+
     /** The share of its full rate a reactor's oil counts as on at, and the share of the unit's feed a product counts as made at. */
     private static final double FULL = .95, MADE = 1e-4;
 
@@ -867,7 +958,7 @@ public abstract class HydroUnitRig {
     public Map<String, java.util.function.BooleanSupplier> marks() {
         var out = new LinkedHashMap<String, java.util.function.BooleanSupplier>();
         for (var k : permits) if (k.meter() != null) out.put("hydrogen to " + k.reactor(), () -> passing(k.meter()) >= k.high());
-        double feed = oils().values().iterator().next();
+        double feed = charge();
         oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= FULL * rate));
         if (plant.column != null) out.put("the column on its table", this::columnRuns);
         for (var product : products()) out.put(product, () -> crossing(product) >= MADE * feed);
@@ -889,7 +980,7 @@ public abstract class HydroUnitRig {
         if (!installed()) out.add("the valves");
         else if (!fitted()) out.add("the data socket of " + unbound + ", " + cabled + " cabled");
         if (!tools.motorsWired()) out.add("the motors' power");
-        for (var f : flows.entrySet()) if (!tools.regulate(unit(f.getKey()), f.getValue(), 0)) out.add(f.getKey() + "'s drive");
+        for (var tag : targets.keySet()) if (!regulated(tag)) out.add(tag + "'s drive");
         return String.join(", ", out);
     }
 
@@ -988,7 +1079,7 @@ public abstract class HydroUnitRig {
         for (var l : levels) {
             var v = valves.get(l.valve());
             long id = tools.id(v.at());
-            YardKit.hosted(plant.world, id, v.at(), dimension, new ControlSettings(l.reading(), true, readings.get(l.reading()), id, Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
+            YardKit.hosted(plant.world, id, v.at(), dimension, new ControlSettings(l.reading(), true, readings.get(l.reading()), id, Sensor.Unit.HEIGHT_PERCENT, l.percent(), l.fills() ? ControlSettings.Action.INLET : ControlSettings.Action.OUTLET));
         }
     }
 
@@ -1150,7 +1241,8 @@ public abstract class HydroUnitRig {
             long to = snapshot.clock().committedTick();
             if (result == null || !(result.advancedSeconds() > 0) || to <= bookedTo.getOrDefault(snapshot.id(), Long.MIN_VALUE)) continue;
             bookedTo.put(snapshot.id(), to);
-            var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
+            var model = plant.world.diagnosticModel(snapshot.id());
+            var mass = model.molecularWeights();
             var rates = new HashMap<Long, Double>();
             var fresh = new java.util.HashSet<Long>();
             for (var b : result.boundaries()) if (to > crossedTo.getOrDefault(b.nodeId(), Long.MIN_VALUE)) fresh.add(b.nodeId());
@@ -1162,6 +1254,8 @@ public abstract class HydroUnitRig {
                 rates.merge(b.nodeId(), kilograms / result.advancedSeconds(), Double::sum);
                 if (!fresh.contains(b.nodeId())) continue;
                 total.merge(b.nodeId(), kilograms, Double::sum);
+                var by = moles.computeIfAbsent(b.nodeId(), id -> new HashMap<>());
+                for (int c = 0; c < n.length; c++) if (n[c] != 0) by.merge(model.components().get(c), n[c], Double::sum);
                 if (com.wormzjl.icheme.runtime.fluid.UnitPorts.owner(b.nodeId()) == 0 && ends.values().stream().noneMatch(at -> tools.id(at) == b.nodeId())) elsewhere.merge(b.kind().name(), kilograms, Double::sum);
             }
             crossed.put(snapshot.id(), rates);
@@ -1169,6 +1263,27 @@ public abstract class HydroUnitRig {
         }
     }
 
+
+    /** By boundary, each compound it gave the plant (above 0) or took since the first {@link #book}, mol. */
+    private final Map<Long, Map<String, Double>> moles = new HashMap<>();
+
+    /** The compound {@code compound} that crossed the boundary {@code stream} since the first {@link #book}, mol: above 0 into the plant. */
+    public double bookedMoles(String stream, String compound) {
+        return moles.getOrDefault(tools.id(ends.get(stream)), Map.of()).getOrDefault(compound, 0.0);
+    }
+
+    /** What the drums {@code tags} and the column's accounts hold of {@code compound}, mol. */
+    public double heldMoles(Iterable<String> tags, String compound) {
+        int at = model().components().indexOf(compound);
+        double sum = 0;
+        for (var tag : tags) {
+            var state = state(tag);
+            if (state != null) for (var phase : state.phaseMoles()) sum += phase[at];
+        }
+        var unit = plant.column == null ? null : plant.world.column(plant.position(plant.column.origin()));
+        if (unit != null) for (var s : unit.stations()) sum += s.account().moles()[at];
+        return sum;
+    }
 
     /** By boundary, each tag it gave the plant (above 0) or took since the first {@link #book}, kg. */
     private final Map<Long, Map<String, Double>> tagged = new HashMap<>();

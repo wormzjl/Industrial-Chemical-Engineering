@@ -177,7 +177,7 @@ enum Service {
             case TreatingUnit.STEAM -> STEAM;
             case TreatingUnit.CONDENSATE, TreatingUnit.WATER_MAKEUP -> WATER;
             case "receiver out", "reflux" -> WASTE_WATER;
-            case TreatingUnit.NITROGEN, TreatingUnit.VENT -> NITROGEN;
+            case TreatingUnit.NITROGEN, TreatingUnit.VENT, TreatingUnit.FLASH_NITROGEN -> NITROGEN;
             default -> column(name);
         };
     }
