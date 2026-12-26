@@ -87,9 +87,10 @@ public final class HydroCrackerRig extends HydroUnitRig {
     private static final double BOOT_LEVEL = 50;
     /**
      * The drums' levels, percent of their height, half a minute to a minute of the oil each: the four stand in series, and each fills to its set before the next gets
-     * any. The first oil's nitrogen washes out of D-501 and D-502 the faster for them.
+     * any. The first oil's nitrogen washes out of D-501 and D-502 the faster for them. D-501 needs its 10: at 5 its oil lay too narrow for the wash
+     * water's drops to settle (number 0.84), a sixth of that water went on to D-502, and its ammonia with the clean oil to R-502's catalyst.
      */
-    private static final Map<String, Double> LEVELS = Map.of(TREATER_SEPARATOR, 5., GAS_DRUM, 10., CRACKER_SEPARATOR, 10., FLASH_DRUM, 10.);
+    private static final Map<String, Double> LEVELS = Map.of(TREATER_SEPARATOR, 10., GAS_DRUM, 10., CRACKER_SEPARATOR, 10., FLASH_DRUM, 10.);
     /** The shutoff valve on H-502's fuel, and the valve at the column feed's end without a column. */
     static final String FUEL_SHUTOFF = "XV-502", OIL_VALVE = "LV-504";
     /** The heaters' fuel gas lines. */
