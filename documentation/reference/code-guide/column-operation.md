@@ -152,7 +152,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   clears it; so does a cycle, tried first under rule B, whose steam is no longer short or whose shortage left the
   refused state's bands.
 - **Set points.** `Setpoints.intensivelyDiffers` decides a SETPOINT solve; a change of feed rate alone is not one,
-  because the column's equations are homogeneous in their extensive inputs (only THROUGHPUT reads the rate). A
+  because the column's equations are homogeneous in their extensive inputs (only THROUGHPUT reads the rate). An absorber's `solventFlow` is one. A
   controller's plans stand in the saved set points at every read (`ColumnOperation.setpoints`, brief 17; [process-control.md](process-control.md)),
   so a planned set point outside the drift bands solves once, and the saved ones return when the plan goes.
 - **Pumparound duty.** The cycle asks each pumparound its set point; its cooler decides what it takes. Booked off the
