@@ -1118,7 +1118,7 @@ final class FluidFacts {
                     energy+=left-held.energy();kept.add(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,left));
                 }
                 // WP7b: the accounts' tags by the same map, an amount on a dropped compound to the removed tags.
-                u=u.withAccounts(kept.get(0),kept.get(1)).withTags(axis.tagsById(u.headTags(),removed),axis.tagsById(u.ventingTags(),removed));
+                u=u.withAccounts(kept.get(0),kept.get(1),axis.tagsById(u.headTags(),removed),axis.tagsById(u.ventingTags(),removed));
             }
             stills.put(u.id(),u);
         }

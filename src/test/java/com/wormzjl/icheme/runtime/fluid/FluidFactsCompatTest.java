@@ -306,16 +306,18 @@ class FluidFactsCompatTest {
     /** The corpus world's sequencer settings, every one off its default. */
     private static final FluidDeviceSpec.Purifier SEQUENCED=new FluidDeviceSpec.Purifier(145.5e5,2.5e5,FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME,240,2.25,.8,1,false);
     /** The gas purifiers: by unit, its product's set pressure, then each account in nozzle order, its moles and energy; its settings, charge and holdup where they are not a set's saved before them. */
-    private static String purifiers(WorldTopologyLedger.Snapshot world) {
+    private static String purifiers(WorldTopologyLedger.Snapshot world){return purifiers(world,world.basis().components());}
+    /** The same with every account and holdup on {@code axis}, by component id: a corpus image is compared on its own saved axis, as its stills are. */
+    private static String purifiers(WorldTopologyLedger.Snapshot world,List<String> axis) {
         var text=new StringBuilder();
         for(var e:new TreeMap<>(world.purifiers()).entrySet()) {
             if(text.length()>0)text.append(';');
             text.append(e.getKey()).append('=').append(world.active().get(e.getKey()).spec().purifier().productSet());
-            for(var h:e.getValue().accounts())text.append('|').append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+            for(var h:e.getValue().accounts())text.append('|').append(Arrays.toString(onto(h.account().moles(),world.basis().components(),axis))).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
             var spec=world.active().get(e.getKey()).spec().purifier();var u=e.getValue();
             if(!spec.equals(new FluidDeviceSpec.Purifier(spec.productSet())))text.append('/').append(spec);
             if(!u.charge().equals(PurifierUnit.Charge.NONE))text.append('/').append(u.charge());
-            if(!u.holdup().equals(PurifierUnit.Holdup.NONE))text.append("/held=").append(Arrays.toString(u.holdup().moles())).append('@').append(u.holdup().energy());
+            if(!u.holdup().equals(PurifierUnit.Holdup.NONE))text.append("/held=").append(Arrays.toString(onto(u.holdup().moles(),world.basis().components(),axis))).append('@').append(u.holdup().energy());
         }
         return text.toString();
     }
@@ -324,7 +326,9 @@ class FluidFactsCompatTest {
      * mask, valves, thermowells, designed, outlet set, quench sets, port steps), each zone's catalyst kilograms, whether it
      * holds the bundled cobalt-molybdenum design, and its state, then each account in nozzle order, its moles, energy and tags.
      */
-    private static String reactors(WorldTopologyLedger.Snapshot world) {
+    private static String reactors(WorldTopologyLedger.Snapshot world){return reactors(world,world.basis().components());}
+    /** The same with every account on {@code axis}, by component id: a corpus image is compared on its own saved axis, as its stills are. */
+    private static String reactors(WorldTopologyLedger.Snapshot world,List<String> axis) {
         var text=new StringBuilder();var bundled=ReactorWorldClosureTest.design();
         for(var e:new TreeMap<>(world.reactors()).entrySet()) {
             if(text.length()>0)text.append(';');
@@ -337,7 +341,7 @@ class FluidFactsCompatTest {
                     // The reduced share (final review FR-15) and the hardened one (batch 2026-12-25-catalyst-life) are appended: named only
                     // where a zone holds some, as an older image has none.
                     .append(String.valueOf(z.state()).replace(", hardened=0.0]","]").replace(", reduced=0.0]","]"));
-            for(var h:e.getValue().accounts())text.append('|').append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+            for(var h:e.getValue().accounts())text.append('|').append(Arrays.toString(onto(h.account().moles(),world.basis().components(),axis))).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
         }
         return text.toString();
     }
@@ -391,12 +395,14 @@ class FluidFactsCompatTest {
         world.ledger.tower(unit);
     }
     /** The tower units (facts schema 37, WP7): by unit, its four ports, then each account in order, its moles, energy and tags by id. */
-    private static String towerUnits(WorldTopologyLedger.Snapshot world) {
+    private static String towerUnits(WorldTopologyLedger.Snapshot world){return towerUnits(world,world.basis().components());}
+    /** The same with every account on {@code axis}, by component id: a corpus image is compared on its own saved axis, as its stills are. */
+    private static String towerUnits(WorldTopologyLedger.Snapshot world,List<String> axis) {
         var text=new StringBuilder();
         for(var u:new TreeMap<>(world.towers()).values()) {
             if(text.length()>0)text.append(';');
             text.append(u.id()).append('=').append(u.makeupIn()).append(',').append(u.makeupGive()).append(',').append(u.blowdownTake()).append(',').append(u.blowdownOut());
-            for(var h:u.accounts())text.append('|').append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+            for(var h:u.accounts())text.append('|').append(Arrays.toString(onto(h.account().moles(),world.basis().components(),axis))).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
         }
         return text.toString();
     }
@@ -412,7 +418,9 @@ class FluidFactsCompatTest {
      * 2026-12-09-boiler-revision, D4) is left out of the accounts and named after them where it holds anything (an image written
      * before it reads it empty).
      */
-    private static String boilers(WorldTopologyLedger.Snapshot world) {
+    private static String boilers(WorldTopologyLedger.Snapshot world){return boilers(world,world.basis().components());}
+    /** The same with every account on {@code axis}, by component id: a corpus image is compared on its own saved axis, as its stills are. */
+    private static String boilers(WorldTopologyLedger.Snapshot world,List<String> axis) {
         var text=new StringBuilder();
         for(var e:new TreeMap<>(world.boilers()).entrySet()) {
             if(text.length()>0)text.append(';');
@@ -422,10 +430,10 @@ class FluidFactsCompatTest {
             for(int k=0;k<holdings.size();k++) {
                 var h=holdings.get(k);
                 if(k>0)text.append('|');
-                text.append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+                text.append(Arrays.toString(onto(h.account().moles(),world.basis().components(),axis))).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
             }
             if(Arrays.stream(relief.account().moles()).anyMatch(n->n!=0)||relief.account().energy()!=0)
-                text.append("/relief=").append(Arrays.toString(relief.account().moles())).append('@').append(relief.account().energy());
+                text.append("/relief=").append(Arrays.toString(onto(relief.account().moles(),world.basis().components(),axis))).append('@').append(relief.account().energy());
             text.append('/').append(e.getValue().scaleKg()).append('/').append(e.getValue().heatLeft());
             if(e.getValue().fuelStack()!=null)text.append("/fuel=").append(e.getValue().fuelStack());
             // D7: the other slots and the pit where any holds something (an image written before them reads them empty).
@@ -446,7 +454,9 @@ class FluidFactsCompatTest {
         return text.toString();
     }
     /** The desalter units' holdings (facts schema 37): by unit, each account in nozzle order then the contents, its moles, energy and tags by id. */
-    private static String desalters(WorldTopologyLedger.Snapshot world) {
+    private static String desalters(WorldTopologyLedger.Snapshot world){return desalters(world,world.basis().components());}
+    /** The same with every account on {@code axis}, by component id: a corpus image is compared on its own saved axis, as its stills are. */
+    private static String desalters(WorldTopologyLedger.Snapshot world,List<String> axis) {
         var text=new StringBuilder();
         for(var e:new TreeMap<>(world.desalters()).entrySet()) {
             if(text.length()>0)text.append(';');
@@ -455,7 +465,7 @@ class FluidFactsCompatTest {
             for(int k=0;k<holdings.size();k++) {
                 var h=holdings.get(k);
                 if(k>0)text.append('|');
-                text.append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+                text.append(Arrays.toString(onto(h.account().moles(),world.basis().components(),axis))).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
             }
         }
         return text.toString();
@@ -1339,13 +1349,6 @@ class FluidFactsCompatTest {
         assertEquals(Map.of("Retired",500.),beds.world().restated().removedMoles(),"the ledger books what left the beds");
         assertEquals(-adsorbedLeaves,beds.world().restated().energy()-restated.apply(0.,0.).world().restated().energy(),1e-6,"and its energy");
     }
-    /** The image of an adsorber set's settings, charge and holdup reads them as it was written (batch 2026-12-25-pressure-swing-adsorption, W1). */
-    @Test void theAdsorberImageReadsItsSettingsChargeAndHoldup() throws IOException {
-        var folder=CORPUS.resolve("schema-37-adsorber");var expected=new Properties();try(var in=Files.newBufferedReader(folder.resolve("expected.properties"))){expected.load(in);}
-        var ledger=load(edited(read(folder),core->core.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG).world().orElseThrow();
-        assertTrue(expected.getProperty("purifiers").contains("activated_carbon"));
-        assertEquals(expected.getProperty("purifiers"),purifiers(ledger));
-    }
     /** Queued events do not survive the facts path: a unit's queued Start, Stop or removal settles on what stands (merge review, finding 15). */
     @Test void aColumnsQueuedEventsSettleOnWhatStands() {
         var stoppedHolding=corpusWorld();var unit=stoppedHolding.ledger.columns().values().iterator().next();
@@ -1926,11 +1929,13 @@ class FluidFactsCompatTest {
                 assertEquals(Long.parseLong(expected.getProperty("demisters","0")),demisters(ledger),folder+": demisters");
                 // An image written before a vessel's internals (batch 2026-12-09-boiler-revision, D3) reads every vessel without them.
                 assertEquals(expected.getProperty("internals",""),internals(ledger),folder+": vessel internals");
-                assertEquals(expected.getProperty("desalters",""),desalters(ledger),folder+": desalter units");
+                // Every unit's accounts on the image's own saved axis, as the stills' are: a compound added since (the amines of 0.45.0)
+                // lengthens the current axis and must not change an image's lines.
+                assertEquals(expected.getProperty("desalters",""),desalters(ledger,savedBasis(image)),folder+": desalter units");
                 // An image written before the reactors (batch 2026-12-11-catalyst-trickle-bed, W2.8) reads no reactor unit.
-                assertEquals(expected.getProperty("reactors",""),reactors(ledger),folder+": reactor units");
+                assertEquals(expected.getProperty("reactors",""),reactors(ledger,savedBasis(image)),folder+": reactor units");
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
-                assertEquals(expected.getProperty("purifiers",""),purifiers(ledger),folder+": gas purifiers");
+                assertEquals(expected.getProperty("purifiers",""),purifiers(ledger,savedBasis(image)),folder+": gas purifiers");
                 for(var u:ledger.purifiers().values()) {
                     boolean appended=folder.endsWith("schema-37-adsorber");
                     assertEquals(appended?SEQUENCED:new FluidDeviceSpec.Purifier(145.5e5),ledger.active().get(u.id()).spec().purifier(),folder+": sequencer settings");
@@ -1940,10 +1945,10 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
                 // An image written before the boilers section (steam generation batch, WP3) reads no boiler unit.
                 // An image written before the boiler's one pressure (0.43.2, S1) names the delivery setting the spec no longer has.
-                assertEquals(expected.getProperty("boilers","").replaceAll("delivery=[^,]*, ",""),boilers(ledger),folder+": boiler units");
+                assertEquals(expected.getProperty("boilers","").replaceAll("delivery=[^,]*, ",""),boilers(ledger,savedBasis(image)),folder+": boiler units");
                 // An image written before the towers' blowdown target (steam generation batch, WP7) reads the default, 550 mg/kg, on every tower.
                 // An image written before the tower units (steam generation batch, WP7) reads none.
-                assertEquals(expected.getProperty("towerUnits",""),towerUnits(ledger),folder+": tower units");
+                assertEquals(expected.getProperty("towerUnits",""),towerUnits(ledger,savedBasis(image)),folder+": tower units");
                 if(expected.getProperty("towers")!=null)assertEquals(expected.getProperty("towers"),towers(ledger),folder+": tower blowdown targets");
                 else for(var r:ledger.active().values())if(r.spec().tower()!=null)assertEquals(com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_DEFAULT,r.spec().towerTarget(),folder+": tower "+r.device().id()+" reads the default target");
                 long vessels=rebuilt.checkpoint().islands().stream().flatMap(e->e.snapshot().graph().reservoirs().stream()).filter(n->n.kind()==PassiveNetwork.NodeKind.RESERVOIR).count();
