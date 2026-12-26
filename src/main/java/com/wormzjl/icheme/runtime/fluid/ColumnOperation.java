@@ -2197,7 +2197,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** One cycle of an absorber on table {@code t}: all of its gas, its solvent at the set flow ({@link ColumnCycle#contact}). */
     private ColumnCycle.Step contact(Run r,SplitTable t,Setpoints set,Account gas,Account solvent,double[] room,double trays) {
         double each=solventMolarMass(t,solvent),seconds=cycleSeconds();var price=r.enthalpy;
-        return ColumnCycle.contact(t,seconds,gas,solvent,each>0?set.solventFlow()/each*seconds:0,room,trays,(k,n)->{double e=0;for(int i=0;i<n.length;i++)e+=n[i]*price[k][i];return e;});
+        // What came since the last cycle: the account less what that one left in it.
+        var feed=topology.column(r.unit).station(Port.FEED,0);var log=feed==null?null:r.levels.get(feed.device());var left=log==null?null:log.peekLast();
+        double arrived=Math.max(0,gas.total()-(left==null?0:left.held()));
+        return ColumnCycle.contact(t,seconds,gas,arrived,solvent,each>0?set.solventFlow()/each*seconds:0,room,trays,(k,n)->{double e=0;for(int i=0;i<n.length;i++)e+=n[i]*price[k][i];return e;});
     }
     /**
      * Puts an absorber's first table in force ({@link SplitTable#untreated}): its gas and its solvent pass each other from the first cycle, so
@@ -2270,7 +2273,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private ColumnCycle.Step noted(Run r,ColumnUnit u,ColumnCycle.Step step,@Nullable ColumnUnit.Station feed) {
         var notes=new ArrayList<Condition.Active>();
         if(r.table.solvent()!=null&&r.foaming!=null&&r.foaming.foams())notes.add(new Condition.Active(Condition.FOAMING,r.foaming.kept(),-1,r.foaming.text()));
-        if(absorber(u)&&feed!=null) {
+        if(absorber(u)&&feed!=null&&!(step.feedMoles()>0)) {
             double line=before(feed,false),own=registered(u,Port.FEED,0,Double.NaN);
             if(line<own)notes.add(new Condition.Active(Condition.LOW_LINE,line/own,-1,String.format(Locale.ROOT,"the gas line stands at %.2f bar, under the column's %.2f bar",line/1e5,own/1e5)));
         }

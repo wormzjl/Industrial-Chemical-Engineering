@@ -296,13 +296,19 @@ public final class OperationColumn {
         return status(v, t, InformationDetail.NORMAL);
     }
 
+    /** The line of a limit that names its member: an absorber's says which of its two streams the share is of. */
+    private static String limited(Condition.Active binding, boolean absorber) {
+        if (!absorber) return "status.limited_member";
+        return binding.outlet() != null && binding.outlet().port() == Port.BOTTOMS ? "status.limited_solvent" : "status.limited_gas";
+    }
+
     public static AssemblyColumn.Status status(OperationView v, HeatControlColumn.Texts t, InformationDetail detail) {
         var binding = v.binding();
         String name = v.phase() == OperationView.Phase.LIMITED && binding != null ? member(binding, v.setpoints().absorber(), t) : null;
         // The binding member where the condition names one (the outlet that is full, the tray that floods), as the conditions table names it.
         String text = v.phase() == OperationView.Phase.LIMITED && binding != null
                 ? name != null
-                        ? t.get(KEY + "status.limited_member", t.get(KEY + "limit." + limit(binding.condition())), name, Math.round(100 * v.alpha()))
+                        ? t.get(KEY + limited(binding, v.setpoints().absorber()), t.get(KEY + "limit." + limit(binding.condition())), name, Math.round(100 * v.alpha()))
                         : t.get(KEY + "status.limited", t.get(KEY + "limit." + limit(binding.condition())), Math.round(100 * v.alpha()))
                 : t.get(KEY + "status." + v.phase().name().toLowerCase(Locale.ROOT));
         if (v.ruleA()) text = t.get(KEY + "status.rule_a", text);
@@ -419,9 +425,9 @@ public final class OperationColumn {
         for (var a : conditions) {
             var c = a.condition();
             // A share: a LIMIT's of the set feed, a high load's of flood, the trays' capacity left, the allowance a thin or weeping wall
-            // used, the duty a short pumparound cooler takes.
+            // used, the duty a short pumparound cooler takes, the set solvent that is there, the capacity a foaming solvent leaves.
             boolean share = c.rank == Condition.Rank.LIMIT || c == Condition.HIGH_LOAD || c == Condition.TRAYS_FOULED || c == Condition.THIN_WALL || c == Condition.WEEPING
-                    || c == Condition.PUMPAROUND_SHORT;
+                    || c == Condition.PUMPAROUND_SHORT || c == Condition.SOLVENT_SHORT || c == Condition.FOAMING;
             out.add(new String[]{t.get(KEY + "condition." + c.name().toLowerCase(Locale.ROOT)),
                     share ? fixed(100 * a.value(), 0) + " %" : "—", Objects.requireNonNullElse(member(a, absorber, t), "—")});
         }
