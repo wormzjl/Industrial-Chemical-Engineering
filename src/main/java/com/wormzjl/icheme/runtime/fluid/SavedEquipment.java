@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position;
-import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
@@ -100,19 +99,6 @@ public final class SavedEquipment {
         if (cell.length != 3 || !EquipmentShellBlockEntity.validSavedCell(cell[0], cell[1], cell[2])) return null;
         var shape = EquipmentShellBlockEntity.readShape(tag).shape();
         return shape == null ? null : new Vessel(at.offset(-cell[0], -cell[1], -cell[2]), shape);
-    }
-
-    /** The design input using the built diameter and trays, absent for a shell without an operating point. */
-    static @Nullable V3ColumnInput columnInput(@Nullable EquipmentShape shape) {
-        var trays = shape == null ? null : shape.trays();
-        var point = trays == null ? null : trays.operating();
-        if (point == null || !point.fits(trays)) return null;
-        try {
-            return point.input(trays, shape.diameter());
-        } catch (IllegalArgumentException misfit) {
-            // A saved feed its service cannot run on: no point the column runs at.
-            return null;
-        }
     }
 
     /** The condenser of the built design, with the existing water-cooled default. */

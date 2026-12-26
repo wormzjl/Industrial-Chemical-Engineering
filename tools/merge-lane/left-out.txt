@@ -357,7 +357,7 @@ com.wormzjl.icheme.network.EquipmentNetworkCodecTest.aColumnTemplateCrossesWithI
 com.wormzjl.icheme.runtime.fluid.HoldClassWorldsTest.aLowCrudeGeneratorInAValveIslandDoesNotHoldTheSteps  # 1.1 s, no failure in 20 lanes
 com.wormzjl.icheme.science.fluid.network.LevelHeadTest.cushionsHeldApartStandAtALevelDifferenceOfDpOverRhoG  # 1.1 s, no failure in 19 lanes
 com.wormzjl.icheme.science.fluid.network.LevelHeadTest.aPumpIntoABottomPortClosesTheLevelHeadEarlier  # 1.1 s, no failure in 19 lanes
-com.wormzjl.icheme.science.equipment.CrossflowEquipmentTest.constructorCorpusKeepsBuiltAndDormantConfigurations  # 1.1 s, fails since 2026-11-23, known own task (OBSOLETE_COMPAT_REVIEW K1, K2)
+com.wormzjl.icheme.science.equipment.CrossflowEquipmentTest.constructorCorpusKeepsBuiltAndDormantConfigurations  # 1.1 s, passes by name, 2026-12-26
 com.wormzjl.icheme.science.equipment.LineGeometryTest.aViewerOutsideTheBlockSeesOnlyOuterFaces  # 1.1 s, no failure in 11 lanes
 com.wormzjl.icheme.runtime.fluid.LiquidCo2LetDownTest.liquidCo2LetDownThroughFourMillimetresMakesDryIceAtOneBar  # 1.1 s, no failure in 19 lanes
 com.wormzjl.icheme.science.column.v3.V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyStatePassesFreshExactInputHotStart  # 1.1 s, no failure in 14 lanes

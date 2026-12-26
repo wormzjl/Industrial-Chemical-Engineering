@@ -4,7 +4,9 @@ import com.google.gson.*;
 import com.wormzjl.icheme.science.column.v3.*;
 import com.wormzjl.icheme.runtime.fluid.SlurryFeed;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.ControlledQuantity;
+import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.fluid.state.ParticleSize;
+import com.wormzjl.icheme.science.plant.column.SolventService;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -113,7 +115,12 @@ final class V3ClientPresets {
             if(schema<kind.oldest||schema>kind.schema||!string(o,"kind").equals(kind.id))throw new IllegalArgumentException("Unsupported preset schema");
             String name=string(o,"name"),key=string(o,"translation_key");
             if(name.isBlank()||name.length()>128||key.length()>128)throw new IllegalArgumentException("Invalid preset name");
-            if(kind==Kind.COLUMN)return new Column(name,key,V3ColumnTemplate.read(o));
+            if(kind==Kind.COLUMN){
+                var template=V3ColumnTemplate.read(o);
+                // An unknown service is refused here, by its name: the file stays, and is listed as one that does not read.
+                service(template);
+                return new Column(name,key,template);
+            }
             String basis=string(o,"basis");
             if(!Set.of("mole","mass").contains(basis))throw new IllegalArgumentException("Invalid mixture basis");
             Map<String,Double> amounts=new LinkedHashMap<>();double total=0;
@@ -153,14 +160,18 @@ final class V3ClientPresets {
     static String columnJson(String name,V3ColumnInput input){
         JsonObject o=header(name,Kind.COLUMN);template(input).write(o);return JSON.toJson(o);
     }
-    /** The column of {@code input}, with its feed as the design feed. */
+    /** What {@code template}'s column runs on. */
+    static ColumnService service(V3ColumnTemplate template){return template.service().isEmpty()?ColumnService.HYDROCARBON:ColumnService.valueOf(template.service());}
+    /** The column of {@code input}, with its feed as the design feed: a solvent's as its stream carries it, its gas bound. */
     private static V3ColumnTemplate template(V3ColumnInput input){
-        return new V3ColumnTemplate(Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum()*3.6,input.stageCount()+2,input.feedStageNumber()+1,
+        var service=ColumnService.of(input);double[] flows=input.feedComponentMolarFlowsMolPerSecond();
+        double feed=service==ColumnService.AMINE?SolventService.networkMoles(input.componentBasis().componentIds(),flows,input.feedTemperatureKelvin()):Arrays.stream(flows).sum();
+        return new V3ColumnTemplate(feed*3.6,input.stageCount()+2,input.feedStageNumber()+1,
             V3EditorDraft.value(input,ControlledQuantity.CONDENSER_OUTLET_TEMPERATURE),V3EditorDraft.value(input,ControlledQuantity.REBOILER_DUTY)/1e6,
             V3EditorDraft.value(input,ControlledQuantity.ORGANIC_REFLUX_RATIO),input.topPressurePascal()/1e5,input.columnDiameterMetres(),
             input.sideDraws().stream().map(d->new V3ColumnTemplate.Draw(d.trayNumber()+1,d.molarFlowMolPerSecond()*3.6)).toList(),
             input.steamFeeds().stream().map(t->new V3ColumnTemplate.Steam(t.stageNumber()+1,t.molarFlowMolPerSecond()*3.6,t.temperatureKelvin())).toList(),
-            input.pumparounds().stream().map(c->new V3ColumnTemplate.Pumparound(c.drawTray()+1,c.returnTray()+1,-c.dutyWatts()/1e6,c.split())).toList());
+            input.pumparounds().stream().map(c->new V3ColumnTemplate.Pumparound(c.drawTray()+1,c.returnTray()+1,-c.dutyWatts()/1e6,c.split())).toList(),service==ColumnService.HYDROCARBON?"":service.name());
     }
     private static JsonObject header(String name,Kind kind){
         var o=new JsonObject();o.addProperty("schema_version",kind.schema);o.addProperty("kind",kind.id);o.addProperty("name",name);o.addProperty("translation_key","");return o;

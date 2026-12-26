@@ -17,6 +17,7 @@ import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.plant.column.ColumnPoint;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
 import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
@@ -551,9 +552,9 @@ public final class AssemblyService {
         var unit = world.column(master);
         // A column that never ran takes set points on its design's (W7).
         if (unit != null) return unit.setpoints();
-        var trays = designTrays(world, master);
-        if (trays == null || trays.operating() == null) throw new IllegalArgumentException("the column has no operating point");
-        return Setpoints.of(trays.operating(), trays.components().service());
+        var point = ColumnPoint.of(SavedEquipment.at(world, master));
+        if (point.refusal() != null) throw new IllegalArgumentException(point.refusal());
+        return point.setpoints();
     }
 
     private static Setpoints decodeSetpoints(Setpoints s, List<Double> values) {
@@ -566,7 +567,8 @@ public final class AssemblyService {
 
     /**
      * The Operation tab's snapshot of the column at {@code origin} (C7): its unit's, a read of the engine's last cycle; where
-     * it never ran, stopped on its design's set points, or not ready where its last Start was refused ({@code refusal}). Null where its design has no operating point.
+     * it never ran, stopped on its design's set points, or not ready where its last Start was refused ({@code refusal}) or its
+     * service cannot run on the design ({@link ColumnPoint}). Null where its design has no operating point.
      */
     public static @Nullable OperationView operation(ServerLevel level, BlockPos origin, @Nullable String refusal) {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
@@ -577,8 +579,11 @@ public final class AssemblyService {
         var trays = shape == null ? null : shape.trays();
         if (view != null && (view.running() || refusal == null)) return readouts(level, world, origin, trays, view);
         var point = trays == null ? null : trays.operating();
-        var setpoints = view != null ? view.setpoints() : point == null ? null : Setpoints.of(point, trays.components().service());
+        var saved = view != null ? null : ColumnPoint.of(shape);
+        var setpoints = view != null ? view.setpoints() : saved.setpoints();
         if (setpoints == null) return null;
+        boolean editable = saved == null || saved.refusal() == null;
+        if (!editable) refusal = saved.refusal();
         var phase = OperationView.Phase.STOPPED;
         String engine = "STOPPED";
         if (refusal != null) {
@@ -586,7 +591,7 @@ public final class AssemblyService {
             engine = refusal;
         }
         var hydraulics = view != null ? view.trays() : OperationView.Trays.design(point == null ? null : point.hydraulicsAt(shape.diameter()));
-        var idle = new OperationView(phase, List.of(), 0, null, engine, false, true, setpoints, null,
+        var idle = new OperationView(phase, List.of(), 0, null, engine, false, editable, setpoints, null,
                 List.of(), List.of(), null, hydraulics, view == null ? null : view.wear())
                 .withService(trays == null || trays.components() == null ? com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON : trays.components().service());
         return readouts(level, world, origin, trays, idle);
@@ -663,12 +668,6 @@ public final class AssemblyService {
                 if (id > 0) return world.columnEjector(id);
         }
         return null;
-    }
-
-    /** The trays of the column whose structure stands at {@code origin}, or null. */
-    private static @Nullable ColumnTrays designTrays(FluidWorldAuthority world, PhysicalFluidTopology.Position master) {
-        var shape = SavedEquipment.at(world, master);
-        return shape == null ? null : shape.trays();
     }
 
     private static com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position position(ServerLevel level, long at) {

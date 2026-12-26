@@ -399,6 +399,12 @@ class AmineColumnRunTest {
         var sump = alone.result().streams().stream().filter(q -> q.streamId().equals("bottoms_liquid")).findFirst().orElseThrow().moleFractions();
         assertEquals(sump.get(2).moleFraction() / sump.get(1).moleFraction(), lean, .002, "the lean loading of the column alone");
         closes(r);
+        // The operation page's feed target beside the design, per mole of the network's feed: the design's mass, not 4.8 % less (review F3).
+        // 30 kg/s of solvent and the carbon dioxide it holds: 147.3 mol/s of amine at 0.45, 2.92 kg/s.
+        var view = r.ops.view(r.unit, r.world.ledger.onlineTick(), com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(r.solves.design), 3, com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var fed = view.streams().stream().filter(s -> s.port() == Port.FEED).findFirst().orElseThrow();
+        assertEquals(30 + 30 * .3 / 61.083 * .45 * 44.0095, fed.targetMassRate(), 1e-2);
+        assertEquals(fed.massRate(), fed.targetMassRate(), .3, "at rest it runs at its set point");
         int asked = r.solves.asked;
         var ports = List.of(r.feed, r.gas, r.bottoms);
         int[] rested = new int[ports.size()];
@@ -465,6 +471,29 @@ class AmineColumnRunTest {
         for (int k = 0; k < saved.products().size(); k++) assertArrayEquals(saved.products().get(k).recovery(), read.products().get(k).recovery());
         assertEquals(saved.reboilerPerFeed(), read.reboilerPerFeed());
         assertEquals(saved.condenserPerFeed(), read.condenserPerFeed());
+    }
+
+    /** A saved amine this build does not know drops the column's table and nothing else: the unit stands with its facts and solves again. */
+    @Test
+    void aSolventPartThatDoesNotReadDropsTheTableAlone() {
+        var r = rig(373.15, 373.15, 7.5e6, 323.15, 0);
+        run(r, 700, 4, "AMINE_UNREAD");
+        var u = r.column();
+        assertNotNull(u.state().table().solvent());
+        var state = FluidFacts.topologyState(List.of(), java.util.Map.of(u.id(), u));
+        assertNotNull(FluidFacts.topologyState(state, 0, state.length).columns().get(u.id()), "as written it reads");
+        // The solvent's part starts with the amine's name, the last place the state names it; one letter makes it no amine.
+        byte[] name = AMINE.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int at = -1;
+        for (int i = 0; i + name.length <= state.length; i++) if (Arrays.equals(state, i, i + name.length, name, 0, name.length)) at = i;
+        assertTrue(at > 0, "the amine's name in the state");
+        state[at] = 'X';
+        assertNull(FluidFacts.topologyState(state, 0, state.length).columns().get(u.id()), "the state is dropped");
+        var again = reload(r);
+        again.world.ledger.column(again.column().withState(null));
+        assertEquals(u.setpoints(), again.column().setpoints());
+        assertEquals(u.stations().stream().map(s -> List.of(s.port(), s.device(), s.valve(), s.account().total())).toList(),
+                again.column().stations().stream().map(s -> List.of(s.port(), s.device(), s.valve(), s.account().total())).toList());
     }
 
     /** A cold loop saved before its reboiler boils: the reload heats its solvent on and it boils as one never saved does. */

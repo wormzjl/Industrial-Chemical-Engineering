@@ -101,6 +101,38 @@ class DoorUnitsTest {
         assertEquals(ratio, back.reflux(), 0);
     }
 
+    /** In amine service under vacuum the door's Ejector key is off with its reason, and the status line says it until a vacuum pump is set (S33). */
+    @Test
+    void anAmineColumnUnderVacuumTakesAPump() {
+        var editor = SheetFixture.editor(SheetFixture.sample());
+        var json = editor.unit("T-101").params().json().deepCopy();
+        json.addProperty(ColumnDoor.SERVICE, "AMINE");
+        json.addProperty("top_pressure", .5e5);
+        json.addProperty("reboiler_duty", 7.5e6);
+        json.remove("draws");
+        json.remove("steam");
+        editor.setParams("T-101", new com.wormzjl.icheme.science.flowsheet.Params(json), null);
+        var view = new Door.View();
+        view.tab = CalculatorColumn.Page.EQUIPMENT.ordinal();
+        var x = context(editor, SheetUnits.DEFAULT);
+        var door = ColumnDoors.door(x, "T-101", view);
+        assertEquals(x.text("door.status.amine_ejector"), door.status());
+        var keys = new java.util.HashMap<String, Column.Button>();
+        for (var rows : door.columns()) buttons(rows, keys);
+        assertFalse(keys.get("vacuum:ejector").active());
+        assertEquals(x.text("door.status.amine_ejector"), keys.get("vacuum:ejector").hint());
+        door.actions().button("vacuum:liquid_ring");
+        x = context(editor, SheetUnits.DEFAULT);
+        assertNotEquals(x.text("door.status.amine_ejector"), ColumnDoors.door(x, "T-101", view).status());
+    }
+
+    private static void buttons(List<Column.Row> rows, java.util.Map<String, Column.Button> into) {
+        for (var row : rows) {
+            if (row instanceof Column.Group group) buttons(group.rows(), into);
+            else if (row instanceof Column.Buttons keys) for (var key : keys.buttons()) into.put(key.key(), key);
+        }
+    }
+
     private static List<String> values(List<List<String>> pairs) {
         return pairs.stream().map(pair -> pair.get(1)).toList();
     }

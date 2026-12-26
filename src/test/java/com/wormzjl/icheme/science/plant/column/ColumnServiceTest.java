@@ -10,6 +10,8 @@ import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -30,9 +32,14 @@ class ColumnServiceTest {
     }
 
     private static V3ColumnInput fed(double[] flows) {
+        return fed(flows, REGENERATOR.chemistry());
+    }
+
+    private static V3ColumnInput fed(double[] flows, com.wormzjl.icheme.science.column.v3.V3Chemistry chemistry) {
         var r = REGENERATOR;
         return new V3ColumnInput(r.schemaVersion(), r.packageId(), r.assayId(), r.componentBasis(), flows, r.feedTemperatureKelvin(), r.stageCount(), r.feedStageNumber(),
-                r.topPressurePascal(), r.stagePressureDropPascal(), r.specifications(), List.of(), List.of(), List.of(), r.columnDiameterMetres()).withChemistry(r.chemistry());
+                r.topPressurePascal(), r.stagePressureDropPascal(), chemistry != null ? r.specifications() : List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15),
+                new V3ColumnSpecification.OrganicRefluxRatio(2), new V3ColumnSpecification.ReboilerDuty(DUTY)), List.of(), List.of(), List.of(), r.columnDiameterMetres()).withChemistry(chemistry);
     }
 
     /** What the player saves gives back the request it was solved at, chemistry and total reflux with it. */
@@ -66,6 +73,59 @@ class ColumnServiceTest {
         double[] flows = REGENERATOR.feedComponentMolarFlowsMolPerSecond();
         flows[1] = 0;
         refused("The column is set to amine solvent; its feed holds no amine", fed(flows));
+    }
+
+    private static V3ColumnInput at(double top) {
+        var r = REGENERATOR;
+        return new V3ColumnInput(r.schemaVersion(), r.packageId(), r.assayId(), r.componentBasis(), r.feedComponentMolarFlowsMolPerSecond(), r.feedTemperatureKelvin(), r.stageCount(), r.feedStageNumber(),
+                top, r.stagePressureDropPascal(), r.specifications(), List.of(), List.of(), List.of(), r.columnDiameterMetres()).withChemistry(r.chemistry());
+    }
+
+    private static EquipmentShape built(ColumnTrays trays) {
+        return EquipmentShape.column(3, trays, EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(3));
+    }
+
+    /** Under vacuum a column in amine service takes a vacuum pump; a steam ejector's condensed steam has no outlet there (S33). */
+    @Test
+    void underVacuumItTakesAVacuumPump() {
+        refused(SolventService.NO_EJECTOR, at(.5e5));
+        for (var vacuum : ColumnComponents.Vacuum.values()) {
+            assertEquals(!vacuum.pump(), ColumnService.AMINE.refusesEjector(.5e5, vacuum));
+            assertFalse(ColumnService.AMINE.refusesEjector(2e5, vacuum), "no vacuum to hold");
+            assertFalse(ColumnService.HYDROCARBON.refusesEjector(.5e5, vacuum));
+            if (vacuum.pump()) assertEquals(vacuum, ColumnDesign.of(at(.5e5), ColumnComponents.Choices.DEFAULT.withVacuum(vacuum)).components().vacuum());
+        }
+    }
+
+    /** What a built column asks of its saved point is one reading: the request and the set points Start takes, or why its service runs on neither. */
+    @Test
+    void aSavedPointAsksOrSaysWhyNot() {
+        var trays = design(REGENERATOR).trays();
+        var good = ColumnPoint.of(built(trays));
+        assertNull(good.refusal());
+        assertEquals(REGENERATOR, good.input());
+        assertEquals(Setpoints.of(trays.operating(), ColumnService.AMINE), good.setpoints(), "per mole of the network's feed");
+
+        // A steam ejector saved before it was refused.
+        var ejector = ColumnDesign.of(at(.5e5), ColumnComponents.Choices.DEFAULT.withVacuum(ColumnComponents.Vacuum.LIQUID_RING)).trays();
+        said(SolventService.NO_EJECTOR, ejector.withComponents(ejector.components().withVacuum(ColumnComponents.Vacuum.EJECTOR)).withOperating(ejector.operating()));
+
+        // A feed without amine, as an absorber's gas is.
+        double[] flows = REGENERATOR.feedComponentMolarFlowsMolPerSecond();
+        flows[1] = 0;
+        var gas = design(fed(flows, null)).trays();
+        assertNull(ColumnPoint.of(built(gas)).refusal(), "a hydrocarbon column runs on it");
+        said("The column is set to amine solvent; its feed holds no amine", gas.withComponents(gas.components().withService(ColumnService.AMINE)).withOperating(gas.operating()));
+
+        assertEquals(new ColumnPoint(null, null, Refusal.NO_OPERATING_POINT.text()), ColumnPoint.of(built(trays.withOperating(null))));
+        assertEquals(Refusal.NO_OPERATING_POINT.text(), ColumnPoint.of(null).refusal());
+    }
+
+    private static void said(String reason, ColumnTrays trays) {
+        var point = ColumnPoint.of(built(trays));
+        assertEquals(reason, point.refusal());
+        assertNull(point.input());
+        assertEquals(trays.operating().feedRate(), point.setpoints().feedRate(), 0, "what the page still shows");
     }
 
     private static void refused(String reason, V3ColumnInput input) {
