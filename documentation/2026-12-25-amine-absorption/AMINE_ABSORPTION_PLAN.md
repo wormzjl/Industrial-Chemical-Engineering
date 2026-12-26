@@ -324,6 +324,19 @@ solving whole). In work: the review of C6b by the column thread (`COLUMN_PLAYER_
 thread's part by a fresh reviewer, and at `amine-kernel` the test world's treating plan (`TEST_WORLD_TREATING_PLAN.md`),
 then W1 and the hydrocracking unit's retune. The C6b files stay `amine-kernel`'s until that review's findings are closed.
 
+Decided, 2026-12-26 10:25:
+
+- `COLUMN_PLAYER_SIDE_REVIEW.md` (the column thread's read of a4 and C6b: 4 defects, 2 risks, 5 notes, 26 sites for A2). `amine-kernel`
+  fixes F1, F3, F4 and F7 to F11 before the absorber's plant side starts. F2 and F6: a column in amine service under vacuum takes
+  a vacuum pump, and the steam ejector is refused there with its reason (S33). F5: an unknown service name is repaired to
+  hydrocarbon, as a kettle's service is, with the alias rule written at the enum; the letter of the saves rule ("never discard a
+  fact") is not kept there, by that precedent: open to the owner's veto.
+- `TEST_WORLD_TREATING_PLAN.md` (`amine-kernel`): its six questions as picked. No knock-out drum; the acid gas ends in a void that
+  stands for the Claus unit; the let-down is at the absorber; the condenser stands at 60 °C so that the loop loses water and one
+  make-up is enough; 8 MW of constant reboiler duty; the regeneration unit (T1.1 to T1.4) is built before the absorbers.
+- Order at `amine-kernel`: the review's fixes, then W1 with the hydrocracking unit's retune, then T1.1 to T1.4. W1 reaches the batch
+  branch only with its retune.
+
 One thread at a time owns the plant's column files: `amine-kernel` through C6b, then `column-service-property` through A2,
 F1b and the sour water service.
 
@@ -439,6 +452,7 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S30 | The strong acid's anion in a vessel is all of the water's `acid_chloride`; ammonium in the water is not taken off it | Solvent that has taken up ammonium chloride binds a little less gas than it should |
 | S31 | The amine model runs to 200 bar (75 before, the pressure of its proofs) without a pressure term on the dissolved gas | The true pressure of hydrogen sulfide and carbon dioxide over the solvent is 7 % above the shown one at 50 bar, 21 % at 145 bar and 30 % at 200 bar (35 cm³/mol, 45 °C); the shown one reads low by 6, 17 and 23 %. A treated gas shown at 1.0 ppm is 1.2 at the residue unit's pressure, and the solvent holds some 10 % more than it would. The term would move every absorber's result |
 | S32 | An absorber's tray hydraulics take an ideal gas's density, and the tray rate law a partial pressure where a fugacity belongs (both older than the 200 bar limit, which makes them larger; `ABSORBER_RUN_REVIEW.md` F10) | In a hydrogen loop at 145 bar the gas's compressibility is 1.05: flood reads 2 % low. In a gas of 30 % carbon dioxide in methane at 145 bar it is 0.74: flood reads 16 % high, and the hydrogen sulfide at the interface about twice too high, so its tray efficiency reads low. The equilibrium itself uses the cubic's fugacities. Not changed: the three test world loops are hydrogen |
+| S33 | A column in amine service under vacuum takes a vacuum pump; a steam ejector is refused there, with its reason | A column that returns all its condensate has no water outlet for the ejector's condensed steam: it would thin the solvent (the review's estimate, not run: 1 to 2 kg/s into 30 kg/s) and take about 0.3 MW off the condenser's reading. A regenerator runs at 1.5 to 2 bar; few players put one under vacuum |
 | S24 | Sour water's ions carry no enthalpy, in the network and in the stripper alike | No heat of ionisation: about 4 % of a stripper's duty |
 | S25 | Only an amine's loss acts in the reboiler's kettles as well as in the column's sump; every other bottom record acts in the sump alone | Option, not built: one hold-up, sump plus kettles, for every record. It moves crude and flowsheet results wherever a kettle meets a cracking or hydrolysis record |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |
