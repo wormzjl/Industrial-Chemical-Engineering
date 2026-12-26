@@ -16,8 +16,13 @@ package com.wormzjl.icheme.science.control;
  * of what the gain foretold. A process that answers at once is so held by the plain secant, on its target at the third scan.</li>
  * <li>Verify: any other answer shows a process that is slow or late (an exchanger's sides are two networks: two scans), and from
  * then on the law waits. It looks after one quiet time (how long a move takes to show at all), then each time the wait has doubled.
- * The reading has settled when the last half of the wait added less than {@link #REST} of all it moved. After {@link #LOOKS} quiet
- * times it waits no longer: a level never settles.</li>
+ * The reading has settled when the last half of the wait added less than {@link #REST} of all it moved. The look nearest to
+ * {@link #LOOKS} quiet times ends the wait: a level never settles.</li>
+ * <li>A process that feeds on itself (a reactor that heats its own feed) never rests either, and the longer the law waits the more it
+ * needs. A reading that a later look finds further from its target than at the move, and still going away, is so answered at once by
+ * another step the same way. Without a gain it is twice the last one, up to {@link #MOVE}. With a gain, the answers still on their
+ * way are taken as come: the steps together ask for no more than the error does, so a late process is not moved twice for one error.
+ * This teaches nothing: no answer came. AUTO waits: a reading that goes away is what shows it the way.</li>
  * <li>A reading still on its way is taken where it will be after as long a wait again: each half wait adds the same share of the one
  * before, as a lag does. The part of an answer that was already on its way before the move is not the move's.</li>
  * <li>The gain follows each answer, by at most {@link #FACTOR} a move. A slow process is moved only {@link #SHARE} of the way, as its
@@ -153,11 +158,11 @@ public final class SearchLaw implements Scan.Regulator {
         if (!auto && c[GAIN] > 0 != rising) c[GAIN] = Double.NaN;
         double u = c[OUT];
         if (!(seconds > 0)) return u;
-        double was = target - c[FROM], age = c[AGE] += seconds, coming = 0;
+        double was = target - c[FROM], age = c[AGE] += seconds, coming = 0, runs = 0;
         if (c[BEFORE] != u) {
             // A move waits for its answer.
             double du = u - c[BEFORE], moved = x - c[FROM], first = moved / du / c[GAIN];
-            boolean shows = Math.abs(moved) > band, question = !(Math.abs(du) < SMALL * span), settled = true;
+            boolean shows = Math.abs(moved) > band, question = !(Math.abs(du) < SMALL * span), settled = true, early = false;
             if (shows && c[SHOWN] == 0) {
                 c[SHOWN] = 1;
                 if (question) c[QUIET] = Math.max(c[QUIET] * FADE, age);
@@ -166,16 +171,26 @@ public final class SearchLaw implements Scan.Regulator {
                 c[SLOW] = 1;
                 double last = x - c[MARK], earlier = moved - last;
                 if (age - c[MARK_AGE] < Math.max(c[MARK_AGE], c[QUIET])) return u;
+                boolean away = c[MARK_AGE] > 0 && !auto && off * was > 0 && Math.abs(off) > Math.abs(was) + band && last * off < 0;
                 c[MARK] = x;
                 c[MARK_AGE] = age;
                 settled = shows && Math.abs(last) <= REST * Math.abs(moved);
-                if (!settled && age < LOOKS * Math.max(c[QUIET], SCANS * seconds)) return u;
-                double share = earlier * last > 0 ? Math.min(1, last / earlier) : 1;
-                coming = last * share * (1 + share);
+                // The scan nearest to the end of the wait: one that falls short of it by less than half a scan is the last look.
+                early = !settled && age + seconds / 2 < LOOKS * Math.max(c[QUIET], SCANS * seconds);
+                if (early) {
+                    if (!away) return u;
+                    // What is still on its way: this move's answer, and of the moves before what runs to the target.
+                    if (!Double.isNaN(c[GAIN])) coming = c[GAIN] * du + (c[COMING] * off > 0 ? c[COMING] : 0);
+                    if ((off - coming) * Math.signum(off) <= band || (off > 0 == rising ? u >= high : u <= low)) return u;
+                } else {
+                    double share = earlier * last > 0 ? Math.min(1, last / earlier) : 1;
+                    coming = last * share * (1 + share);
+                }
+                if (away && !settled) runs = du;
             }
             double own = moved - c[COMING], slope = own / du, ratio = slope / c[GAIN];
             double most = 1 + (FACTOR - 1) * Math.min(1, Math.abs(du) / (SMALL * span));
-            if (!Double.isNaN(du) && Math.abs(own) > band && (auto || slope > 0 == rising)) {
+            if (!early && !Double.isNaN(du) && Math.abs(own) > band && (auto || slope > 0 == rising)) {
                 if (ratio > 0) c[GAIN] *= Math.min(most, Math.max(1 / most, ratio));
                 else if (question || Double.isNaN(c[GAIN])) c[GAIN] = slope;
             }
@@ -189,6 +204,8 @@ public final class SearchLaw implements Scan.Regulator {
         if (Math.abs(off) <= band || Math.abs(error) <= band) return u;
         boolean blind = Double.isNaN(c[GAIN]);
         double step = error > 0 == (block.action() != Block.Hold.Action.REVERSE) ? STEP * span : -STEP * span;
+        // The last move the same way did not stop a reading that goes away.
+        if (runs * step > 0) step = Math.copySign(Math.min(MOVE * span, 2 * Math.abs(runs)), step);
         double way = blind ? step : Math.min(MOVE * span, Math.max(-MOVE * span, (c[SLOW] != 0 ? SHARE : 1) * error / c[GAIN]));
         double out = Math.min(high, Math.max(low, u + way));
         if (out == u) {

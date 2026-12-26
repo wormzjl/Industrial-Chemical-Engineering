@@ -251,4 +251,124 @@ class SearchLawTest {
         loop.running = true;
         loop.settles(160, "after a plant that stood still");
     }
+
+    // ---- what a wait may not do ----------------------------------------------------------------------------------------------
+
+    /** A process that rests after each step is moved as it was before the law knew of others: every move, to the bit. */
+    @Test
+    void aProcessThatRestsIsMovedAsBefore() {
+        double[][] moves = {{0, 7.5}, {20, 8.25}, {32, 9.115529128051456}, {44, 9.287937067766816}, {56, 9.324467800424094}, {68, 9.331584551409357},
+                {101, 10.33815819681715}, {113, 11.487252395095474}, {125, 11.783696737016077}, {137, 11.823138274617762}, {149, 11.831418624771935},
+                {200, 8.299723780566193}, {212, 7.669809192443789}, {224, 7.532806556187805}, {236, 7.506489305813341}, {248, 7.501269053570393}};
+        var loop = new Late(Block.Hold.Action.REVERSE);
+        int next = 0;
+        for (int scan = 0; scan < 300; scan++) {
+            if (scan == 100) loop.load = 15;
+            if (scan == 200) loop.target = 300;
+            double before = loop.out;
+            loop.scan();
+            if (scan > 0 && loop.out == before) continue;
+            assertEquals(moves[next][0], scan, 0);
+            assertEquals(moves[next++][1], loop.out, 0);
+        }
+        assertEquals(moves.length, next);
+    }
+
+    private static double held(Block.Hold hold, double[] cells, double reading, double target, double seconds, double stands) {
+        return SearchLaw.LAW.hold(hold, Signal.of(reading, Dimension.NUMBER), Signal.of(target, Dimension.NUMBER), cells, seconds, stands).out().value();
+    }
+
+    /** The look 0.2 s before the end of a wait of 160 s is the last one; the next would come after 320 s. */
+    @Test
+    void theLookAtTheEndOfTheWaitEndsIt() {
+        var hold = new Block.Hold("h", 0, 10, Block.Hold.Action.DIRECT, Dimension.NUMBER);
+        var cells = hold.initialCells();
+        held(hold, cells, 0, 100, 20, 5);
+        assertEquals(5.5, held(hold, cells, 0, 100, 20, 5), 0);
+        // The answer comes late, and the reading then climbs on and on, as a level does.
+        double[] seconds = {16.6, .4, 2.8, 20, 20, 20, 20, 20, 20, 20};
+        for (int scan = 0; scan < seconds.length; scan++) {
+            double out = held(hold, cells, scan, 100, seconds[scan], 5);
+            if (scan < seconds.length - 1) assertEquals(5.5, out, 0, "it waits: " + scan);
+            else assertTrue(out > 5.5, "after 159.8 s");
+        }
+    }
+
+    /**
+     * U-400's feed exchanger, from the traces of 2026-12-26: the oil leaves it at 262 °C with all of 27 kg/s past it, at 283 with 19.35 and at 307
+     * with 10.85; over 290 °C the reactor heats its own feed, and all this climbs. Hydrogen cools the bed in the first 50 s. The law's second scan
+     * found the reading still at the move's. With the law before, the steps came after 320 and 480 s, and the oil passed 339 °C after 635 s.
+     */
+    @Test
+    void aProcessThatFeedsOnItselfIsCaught() {
+        var hold = new Block.Hold("h", 10, 27, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW);
+        var cells = hold.initialCells();
+        double target = 274, reading = 306, before = reading, out = held(hold, cells, reading, target, .2, 10), climbed = 0, peak = reading;
+        assertEquals(10, out, 0);
+        var moves = new java.util.ArrayList<Integer>();
+        for (int scan = 0; scan < 120; scan++) {
+            if (scan == 1) held(hold, cells, before, target, 16.6, 10);
+            double next = held(hold, cells, reading, target, scan == 0 ? .2 : scan == 1 ? 3.2 : 20, 10);
+            if (next != out) {
+                moves.add(scan);
+                if (moves.size() < 5) assertTrue(next > out, "more past the exchanger");
+            }
+            out = next;
+            before = reading;
+            for (int s = 0; s < 20; s++) {
+                climbed = Math.max(0, climbed + (reading > 290 ? reading - 290 : -climbed) / 400);
+                reading += (climbed + 262 + 2.8 * (27 - out) - (20 * scan + s < 50 ? 12 : 0) - reading) / 20;
+            }
+            peak = Math.max(peak, reading);
+            if (scan > 30) assertEquals(target, reading, 2, "scan " + scan);
+        }
+        assertEquals(java.util.List.of(0, 4), moves.subList(0, 2), "the second step after 80 s, at the second look");
+        assertTrue(peak < 310, "peak " + peak);
+    }
+
+    /**
+     * A load that came and stays, on a process slower than the looks: the reading goes away for as long as no answer can have come. The steps meanwhile
+     * do not carry it past the target by more than one full step does, and it settles.
+     */
+    @Test
+    void aLoadOnALateProcessIsNotPaidTwice() {
+        for (double[] late : new double[][] {{60, 30}, {140, 100}}) {
+            var hold = new Block.Hold("h", 0, 15, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW);
+            var cells = hold.initialCells();
+            var way = new java.util.ArrayDeque<Double>();
+            for (int s = 0; s < late[0]; s++) way.add(5.);
+            double reading = 300, out = 5, lowest = reading;
+            for (int scan = 0; scan < 160; scan++) {
+                double next = held(hold, cells, reading, 300, 20, 5);
+                assertTrue(Math.abs(next - out) <= SearchLaw.MOVE * 15 + 1e-12, "a full step at most");
+                out = next;
+                for (int s = 0; s < 20; s++) {
+                    way.add(out);
+                    reading += (350 - 6 * (way.remove() - 5) - reading) / late[1];
+                }
+                lowest = Math.min(lowest, reading);
+                if (scan > 110) assertEquals(300, reading, 1, "late by " + late[0]);
+            }
+            assertTrue(300 - lowest <= 6 * SearchLaw.MOVE * 15, "late by " + late[0] + ": " + lowest);
+        }
+    }
+
+    /** Once the gain is known, all steps on a reading that goes away unanswered together ask for no more than the error. */
+    @Test
+    void stepsWithoutAnAnswerDoNotPassTheError() {
+        var hold = new Block.Hold("h", 0, 100, Block.Hold.Action.REVERSE, Dimension.NUMBER);
+        var cells = hold.initialCells();
+        double out = 20;
+        for (int scan = 0; scan < 10; scan++) out = held(hold, cells, 420 - 6 * out, 280, 20, 20);
+        double rest = 420 - 6 * out, stood = out;
+        assertEquals(280, rest, .1);
+        int moves = 0;
+        for (int scan = 1; scan <= 30; scan++) {
+            double reading = rest + 2 * scan, next = held(hold, cells, reading, 280, 20, 20);
+            if (next != out) moves++;
+            out = next;
+            assertTrue(6 * (out - stood) <= reading - 280 + 1e-6, "scan " + scan + ": " + out);
+        }
+        assertTrue(moves > 5, "it goes on stepping: " + moves);
+    }
 }
