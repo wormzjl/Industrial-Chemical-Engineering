@@ -189,10 +189,10 @@ final class HydroSizing {
     private static HydroUnit.Column column(String column, String stream, Case fresh, Case coked) {
         double water = Math.max(fresh.reading(column, "condenser_water"), coked.reading(column, "condenser_water"));
         var feed = new LinkedHashMap<String, Double>();
-        // An amine column's water is its solvent; any other's is the trace a drum leaves in the oil.
+        // An amine column's water is its solvent; any other's is the trace a drum leaves in the oil, as its amine is what the absorber's gas carries.
         boolean solvent = com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(MODEL.components(), fresh.stream(stream).amounts());
         for (String id : MODEL.components()) {
-            double n = id.equals("Water") && !solvent ? 0 : fresh.moles(stream, id);
+            double n = (id.equals("Water") || id.equals(TreatingUnit.AMINE)) && !solvent ? 0 : fresh.moles(stream, id);
             if (n > 0) feed.put(id, n);
         }
         return new HydroUnit.Column(Math.max(diameter(column, fresh), diameter(column, coked)), fresh.reading(column, "feed_temperature"), feed, water(water));

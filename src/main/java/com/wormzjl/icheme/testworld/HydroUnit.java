@@ -275,50 +275,50 @@ public final class HydroUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Methane", 7.40707e-5);
-        out.put("Ethane", 0.00234064);
-        out.put("Propane", 0.024433);
-        out.put("Isobutane", 0.0241908);
-        out.put("N-butane", 0.0658755);
-        out.put("Isopentane", 0.0850573);
+        out.put("Methane", 7.40765e-5);
+        out.put("Ethane", 0.00234074);
+        out.put("Propane", 0.0244335);
+        out.put("Isobutane", 0.0241910);
+        out.put("N-butane", 0.0658759);
+        out.put("Isopentane", 0.0850575);
         out.put("N-pentane", 0.122783);
-        out.put("crude_pc01", 0.590395);
+        out.put("crude_pc01", 0.590396);
         out.put("crude_pc02", 2.71974);
-        out.put("crude_pc03", 8.56845);
-        out.put("crude_pc04", 68.7627);
+        out.put("crude_pc03", 8.56846);
+        out.put("crude_pc04", 68.7628);
         out.put("crude_pc05", 50.9353);
         out.put("crude_pc06", 0.00588535);
-        out.put("Hydrogen", 0.925447);
-        out.put("HydrogenSulfide", 0.874768);
-        out.put("Ammonia", 6.80612e-4);
+        out.put("Hydrogen", 0.925464);
+        out.put("HydrogenSulfide", 0.874265);
+        out.put("Ammonia", 0.000682591);
         return out;
     }
 
     private static Map<String, Product> fresh() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.70561, 318.219, 4700000.0, 1.69789e-13));
-        out.put(PURGE, new Product(0.00172722, 318.219, 4700000.0, 6.60141e-9));
-        out.put(PURIFIER_OFF_GAS, new Product(0.028, 321.238, 500000.0, 5.0494e-8));
-        out.put(LoopAbsorber.RICH, new Product(1.368, 319, 4650500.0, 0));
-        out.put(FLASH_GAS, new Product(0.0192888, 320.513, 700000.0, 2.44707e-8));
-        out.put(OFF_GAS, new Product(0.0316568, 313.15, 200000.0, 1.35312e-7));
-        out.put(NAPHTHA, new Product(1.3706, 313.15, 200000.0, 1.37292e-7));
-        out.put(STRIPPER_WATER, new Product(0.362659, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2755, 472.339, 205170.0, 2.68425e-8));
+        out.put(SOUR_WATER, new Product(0.705614, 318.221, 4700000.0, 1.68442e-13));
+        out.put(PURGE, new Product(0.00166624, 318.221, 4700000.0, 6.54853e-9));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0317903, 329.518, 500000.0, 1.23980e-7));
+        out.put(LoopAbsorber.RICH, new Product(1.36769, 319.288, 4647050.0, 6.50522e-12));
+        out.put(FLASH_GAS, new Product(0.0192858, 320.515, 700000.0, 2.42782e-8));
+        out.put(OFF_GAS, new Product(0.0316413, 313.150, 200000.0, 1.34266e-7));
+        out.put(NAPHTHA, new Product(1.37060, 313.150, 200000.0, 1.35940e-7));
+        out.put(STRIPPER_WATER, new Product(0.362660, 313.150, 200000.0, 0));
+        out.put(PRODUCT, new Product(21.2755, 472.340, 205170.0, 2.66428e-8));
         return out;
     }
 
     private static Map<String, Product> coked() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.705588, 318.225, 4700000.0, 1.22258e-12));
-        out.put(PURGE, new Product(0.00160701, 318.225, 4700000.0, 5.1821e-8));
-        out.put(PURIFIER_OFF_GAS, new Product(0.028, 321.243, 500000.0, 3.95001e-7));
-        out.put(LoopAbsorber.RICH, new Product(1.368, 319, 4650500.0, 0));
-        out.put(FLASH_GAS, new Product(0.0193212, 320.519, 700000.0, 1.88236e-7));
-        out.put(OFF_GAS, new Product(0.0318138, 313.15, 200000.0, 9.68212e-7));
-        out.put(NAPHTHA, new Product(1.37057, 313.15, 200000.0, 1.89384e-6));
-        out.put(STRIPPER_WATER, new Product(0.362656, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2689, 472.332, 205170.0, 7.00055e-7));
+        out.put(SOUR_WATER, new Product(0.705593, 318.225, 4700000.0, 1.21675e-12));
+        out.put(PURGE, new Product(0.00155436, 318.225, 4700000.0, 5.15461e-8));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0318180, 329.557, 500000.0, 9.75536e-7));
+        out.put(LoopAbsorber.RICH, new Product(1.36798, 319.288, 4647050.0, 5.08587e-11));
+        out.put(FLASH_GAS, new Product(0.0193178, 320.519, 700000.0, 1.87278e-7));
+        out.put(OFF_GAS, new Product(0.0317991, 313.150, 200000.0, 9.63822e-7));
+        out.put(NAPHTHA, new Product(1.37056, 313.150, 200000.0, 1.88017e-6));
+        out.put(STRIPPER_WATER, new Product(0.362657, 313.150, 200000.0, 0));
+        out.put(PRODUCT, new Product(21.2689, 472.332, 205170.0, 6.91133e-7));
         return out;
     }
 

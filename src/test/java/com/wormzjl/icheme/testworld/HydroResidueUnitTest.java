@@ -68,7 +68,7 @@ final class HydroResidueUnitTest {
         removes(fresh, .99, .89, .815);
         double reacted = EDGE.reacted(fresh), purged = fresh.moles(HydroResidueUnit.PURGE, "Hydrogen"), off = fresh.moles(HydroResidueUnit.PURIFIER_OFF_GAS, "Hydrogen");
         assertEquals(289, reacted, 28.9, "hydrogen reacted");
-        assertEquals(10, purged, 1, "hydrogen purged");
+        assertEquals(8.6, purged, .86, "hydrogen purged");
         assertEquals(9.6, off, .96, "hydrogen in the purifier's off gas");
         assertEquals(27, HydroResidueUnit.MAKEUP_FLOW - reacted - purged - off, 2.7, "hydrogen dissolved");
         assertEquals(HydroResidueUnit.RECYCLE_FLOW, fresh.stream(HydroResidueUnit.RECYCLE).total(), .002 * HydroResidueUnit.RECYCLE_FLOW, "the compressor's set flow");
