@@ -249,7 +249,7 @@ public final class OperationColumn {
             var held = v.held().get(key);
             if (held != null) entries.add(ControllerHeld.row(entryText(key, held, in.units()) + " " + unit(key, in.units()), t, "fluid."));
         }
-        return List.of(new Column.Group(t.get(KEY + "group.setpoints"), t.get(KEY + (v.editable() ? "group.setpoints.hint" : "group.setpoints.reader")), entries, 50));
+        return List.of(new Column.Group(t.get(KEY + "group.setpoints"), t.get(KEY + (!v.editable() ? "group.setpoints.reader" : v.setpoints().absorber() ? "group.setpoints.absorber.hint" : "group.setpoints.hint")), entries, 50));
     }
 
     /** Whether Apply acts: the column takes set points and every entry reads as a number. */

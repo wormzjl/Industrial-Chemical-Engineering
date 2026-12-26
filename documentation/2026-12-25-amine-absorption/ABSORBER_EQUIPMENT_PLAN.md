@@ -372,8 +372,10 @@ amine takes nearly all the acid gas until it is loaded: fresh solves on more and
   gas read 122 ppm for a fresh 340, too clean; with the margin it reads 410, on the dirty side. The limit is saved with the table (state 59).
 - 5 % short of solvent, or a gas 20 % over the solved rate, asks a solve once it has stood for 6 cycles. The table reads the gas cleaner than it is there.
 - 5 % over, or a gas 20 % under, asks once it has stood for 60 cycles, 5 minutes of play. The table reads the gas dirtier than it is there.
-- More than 50 % over asks after 6 cycles too. Where the gas came first, the first table is solved of a solvent whose line still fills, and would read
-  1476 ppm for 5 minutes instead of 3.6.
+- The acid gas in either stream is a load as the flows are, and its band has the same two standings (review, F7).
+- The first solve is asked once both streams have been taken for 6 cycles in a row (review, F6). Asked in the first cycle that had both, it was of a
+  solvent whose line still filled, and the table read 1476 ppm for 3.6.
+- A changed solvent flow is a set point: it runs at once and asks its solve at once.
 - The standing is a property of the band (`DriftBands.Crossing`), 0 for every other band, so no other column moves.
 
 | Swing of ± 20 %, 240 cycles | Solves before | Solves now | Treated gas now | At most under a fresh solve |

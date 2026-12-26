@@ -514,6 +514,107 @@ class AbsorberRunTest {
         closes(r, "ABSORBER_SALTS");
     }
 
+    /** A changed solvent flow is a set point: it runs at once and asks its solve at once, up and down. */
+    @Test
+    void aChangedSolventAsksAtOnce() {
+        var r = rig(AbsorberTestCase.treater(), new Built(1, 2, 5e5, Map.of()));
+        run(r, 60, 60, "ABSORBER_SET");
+        for (double kilograms : new double[] {1.8, 1.35}) {
+            int asked = r.solves.asked();
+            var u = r.column();
+            r.world.ledger.column(u.withSetpoints(u.setpoints().withSolventFlow(kilograms)));
+            r.ops.edited(r.unit);
+            r.cycles(3);
+            System.out.printf(Locale.ROOT, "ABSORBER_SET %.2f kg/s: %d solves, treated %.3f ppm; %s%n", kilograms, r.solves.asked() - asked, r.top(H2S), r.ops.status(r.unit));
+            assertEquals(kilograms, mass(r.run().last.solvent().moles()) / r.seconds(), .01);
+            assertEquals(DriftBands.Trigger.SETPOINT, r.solves.jobs.get(asked).trigger());
+            assertEquals(kilograms, r.run().table.reference().setpoints().solventFlow(), 0);
+            r.cycles(60);
+            assertTrue(r.solves.asked() - asked <= 1 + ColumnOperation.PROFILE_SOLVES, "asked " + (r.solves.asked() - asked));
+        }
+        // A solve of it that fails keeps the table and the new flow, and is not asked every cycle.
+        r.solves.fails = "no such column";
+        int asked = r.solves.asked();
+        var u = r.column();
+        r.world.ledger.column(u.withSetpoints(u.setpoints().withSolventFlow(1.5)));
+        r.ops.edited(r.unit);
+        r.cycles(30);
+        assertEquals(1.5, mass(r.run().last.solvent().moles()) / r.seconds(), .01);
+        assertTrue(r.solves.asked() - asked <= 2, "asked " + (r.solves.asked() - asked));
+        assertTrue(r.says(Condition.SOLVE_REFUSED), r.ops.conditions(r.unit)::toString);
+        closes(r, "ABSORBER_SET");
+    }
+
+    /** Proof 2's other half: the rich solvent's line shut and opened. The solvent stands, the gas goes by. */
+    @Test
+    void aBlockedBottomsStopsTheSolventAlone() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        run(r, 50, 50, "ABSORBER_RICH");
+        double before = r.top(H2S);
+        r.hold(3, 0);
+        run(r, 80, 10, "ABSORBER_RICH");
+        assertEquals(0, r.run().last.solvent().total(), 1e-6);
+        assertEquals(265, r.run().last.feedMoles() / r.seconds(), 3, "the gas goes by");
+        assertEquals(1e6 * 1.528 / 264.978, r.top(H2S), 50, "untreated");
+        var said = Condition.find(r.ops.conditions(r.unit), Condition.PRODUCT_FULL);
+        assertNotNull(said, r.ops.conditions(r.unit)::toString);
+        assertEquals(Port.BOTTOMS, said.outlet().port());
+        assertEquals(0, said.value(), 1e-9);
+        r.hold(3, 1000);
+        run(r, 60, 10, "ABSORBER_RICH_FREED");
+        assertEquals(before, r.top(H2S), .05 * before);
+        closes(r, "ABSORBER_RICH");
+    }
+
+    /** The gas's or the solvent's source ({@code line} 0 or 1) with another make-up. */
+    private static void source(Rig r, int line, java.util.function.UnaryOperator<FluidDeviceSpec> change) {
+        var at = r.world.registry.registrations().values().stream().filter(x -> x.device().kind() == Kind.GENERATOR && x.device().position().x() == 0 && x.device().position().z() == 20 * line).findFirst().orElseThrow();
+        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(at.device().id(), new WorldTopologyLedger.Registration(at.device(), change.apply(at.spec()), at.revision() + 1))), r.world.ledger.nextIdentity(), null);
+    }
+
+    /** F1b while it runs: the solvent turns salty, the foam's band asks a solve, and the new table holds the factor. */
+    @Test
+    void aSolventThatTurnsSaltyAsksASolve() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        run(r, 50, 50, "ABSORBER_TURNS");
+        int asked = r.solves.asked();
+        double clean = r.run().table.flood().perFeed();
+        assertFalse(r.says(Condition.FOAMING));
+        source(r, 1, spec -> spec.withContents(Map.of("acid_chloride", Map.of("Water", .03), "degraded_amine", Map.of("Water", .02))));
+        run(r, 80, 20, "ABSORBER_TURNS");
+        System.out.println("ABSORBER_TURNS " + r.solves.log.subList(asked, r.solves.asked()) + "; " + r.run().foaming);
+        assertTrue(r.solves.jobs.subList(asked, r.solves.asked()).stream().anyMatch(j -> j.trigger() == DriftBands.Trigger.FOAMING || j.trigger() == DriftBands.Trigger.COMPOSITION), "the salts ask");
+        assertTrue(r.says(Condition.FOAMING), r.ops.conditions(r.unit)::toString);
+        assertTrue(r.run().table.flood().perFeed() > 1.05 * clean, "the trays flood sooner");
+        assertEquals(r.run().foaming.factor(), r.run().table.solvent().foaming().factor(), DriftBands.SYSTEM_FACTOR);
+        closes(r, "ABSORBER_TURNS");
+    }
+
+    /** F7 in a plant: the hydrogen sulfide of the gas moves by a tenth and back every few cycles, and asks no solve. */
+    @Test
+    void aSwingOfTheGassSulfurAsksNoSolve() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        run(r, 50, 50, "ABSORBER_SULFUR");
+        int asked = r.solves.asked(), h2s = AbsorberTestCase.AXIS.indexOf(H2S);
+        double least = 1, most = 0;
+        for (int half = 0; half < 24; half++) {
+            double[] gas = r.plant.gas().clone();
+            gas[h2s] *= half % 2 == 0 ? 1.1 : .9;
+            source(r, 0, spec -> new FluidDeviceSpec(1, r.plant.gasKelvin(), spec.pressure(), gas));
+            for (int c = 0; c < 4; c++) {
+                r.cycles(1);
+                double[] taken = r.run().last.feed().moles();
+                double share = taken[h2s] / Arrays.stream(taken).sum();
+                least = Math.min(least, share);
+                most = Math.max(most, share);
+            }
+        }
+        System.out.printf(Locale.ROOT, "ABSORBER_SULFUR %.4f to %.4f %% in the gas; asked %s%n", 100 * least, 100 * most, r.solves.log.subList(asked, r.solves.asked()));
+        assertTrue(most > 1.15 * least, "the gas did swing");
+        assertEquals(asked, r.solves.asked());
+        closes(r, "ABSORBER_SULFUR");
+    }
+
     /** The owner's case, D10: liquid oil in the gas leaves with the rich solvent, the books close and the notice names it. */
     @Test
     void oilInTheGasLeavesWithTheRichSolvent() {

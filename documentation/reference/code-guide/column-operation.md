@@ -201,9 +201,11 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
     bottoms' room cuts the solvent. Before the first solve the gas passes untreated (`UNTREATED`), and the loop fills.
   - Its bands beside a column's: `SOLVENT_RATIO`, `LOADING` (the solvent's own, and what both inlets bring), the solvent's composition and
     enthalpy, `PROFILE` (the efficiencies not settled yet) and `FOAMING`. Each asks at once but the
-    load (solvent per gas, then throughput), which has to stand (`Crossing.standing`, counted by `DriftBands.asks`): 6 cycles toward a
+    load (solvent per gas, throughput, and the acid gas either stream brings, `LOADING`), which has to stand (`Crossing.standing`, counted by `DriftBands.asks`): 6 cycles toward a
     heavier one (`HEAVIER_STANDING`), where the table reads the gas too clean; 60 toward a lighter one (`LIGHTER_STANDING`), where it reads too
-    dirty; 6 again past half as much solvent again (`FAR_LIGHTER`), as after a start whose solvent line still filled.
+    dirty. The first solve waits until both streams have been taken for 6 cycles in a row. A changed `solventFlow` is a set point and asks at once.
+    A limit names the share of its own stream: of the gas that arrived in the cycle, or of the set solvent. A limit that lasts throttles its
+    inlet, so that share rises to 100 %. After a long block several cycles of gas go through at once, and part of it goes by untreated.
   - In amine service the solvent is read by `SolventService` from its own inlet, never from the gas. In hydrocarbon service the solvent
     is an oil without water. Under ambient pressure an absorber is refused.
 - **Foaming in a plant** (`SolventFoaming`, F1b): each solve of an amine column or absorber takes what the solvent holds that foams it (oil,

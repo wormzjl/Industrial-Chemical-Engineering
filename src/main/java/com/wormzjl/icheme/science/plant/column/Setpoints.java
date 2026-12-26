@@ -136,18 +136,18 @@ public record Setpoints(double designFeedRate, double feedRate, double condenser
     }
 
     /**
-     * Whether another solve is needed for {@code other}: any value but the feed rate differs (a throughput alone never solves). An
-     * absorber's solvent is none of them: what its cycle takes is, and the band of its ratio to the gas asks ({@link DriftBands}).
+     * Whether another solve is needed for {@code other}: any value but the feed rate differs (a throughput alone never solves), an
+     * absorber's solvent flow among them.
      */
     public boolean intensivelyDiffers(Setpoints other) {
         return condenserTemperature != other.condenserTemperature || refluxRatio != other.refluxRatio || reboilerPerFeed != other.reboilerPerFeed
                 || !Arrays.equals(steamPerFeed, other.steamPerFeed) || !Arrays.equals(drawsPerFeed, other.drawsPerFeed)
-                || !Arrays.equals(pumparoundsPerFeed, other.pumparoundsPerFeed);
+                || !Arrays.equals(pumparoundsPerFeed, other.pumparoundsPerFeed) || solventFlow != other.solventFlow;
     }
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof Setpoints s && designFeedRate == s.designFeedRate && feedRate == s.feedRate && solventFlow == s.solventFlow && !intensivelyDiffers(s);
+        return o instanceof Setpoints s && designFeedRate == s.designFeedRate && feedRate == s.feedRate && !intensivelyDiffers(s);
     }
 
     @Override

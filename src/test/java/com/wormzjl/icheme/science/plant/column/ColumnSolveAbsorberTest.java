@@ -109,13 +109,15 @@ class ColumnSolveAbsorberTest {
         double limit = table.reference().solvent().limit(), demand = Arrays.stream(c.gas()).sum();
         System.out.printf("ABSORBER limit loading %.4f%n", limit);
         assertEquals(.376, limit, .015, "by the 0.376 where fresh solves on more and more gas level off");
-        double[][] fresh = {{.8, 2.9}, {1, 3.6}, {1.1, 6.7}, {1.2, 54}, {1.3, 340}, {1.5, 1019}};
+        // The gas; the table's treated gas and a fresh solve's, ppm.
+        double[][] fresh = {{.8, 3.6, 2.9}, {1, 3.6, 3.6}, {1.1, 3.6, 6.7}, {1.2, 3.6, 54}, {1.3, 409, 340}, {1.5, 1127, 1019}};
         double last = 0;
         for (double[] at : fresh) {
             var met = table.meet(times(c.gas(), at[0]), c.solvent());
             double ppm = 1e6 * met.top()[AXIS.indexOf(H2S)] / Arrays.stream(met.top()).sum();
-            System.out.printf("ABSORBER gas %.2f: %.1f ppm on the table of 1.00, %.1f of a fresh solve, %.4f of the gas in contact%n", at[0], ppm, at[1], met.phi());
-            assertEquals(at[1], ppm, Math.max(60, .3 * at[1]), "gas " + at[0]);
+            System.out.printf("ABSORBER gas %.2f: %.1f ppm on the table of 1.00, %.1f of a fresh solve, %.4f of the gas in contact%n", at[0], ppm, at[2], met.phi());
+            assertEquals(at[1], ppm, Math.max(.1, .03 * at[1]), "gas " + at[0]);
+            assertTrue(at[2] - ppm < 51, "too clean only near the limit: gas " + at[0]);
             assertTrue(ppm >= .99 * last);
             assertTrue(service.loading(met.bottom()) <= limit * (1 + 1e-3));
             last = ppm;
@@ -125,8 +127,8 @@ class ColumnSolveAbsorberTest {
         while (high - low > 1e-10) if (table.meet(times(c.gas(), .5 * (low + high)), c.solvent()).phi() < 1) high = .5 * (low + high); else low = .5 * (low + high);
         double[] under = table.meet(times(c.gas(), low), c.solvent()).top(), over = table.meet(times(c.gas(), high), c.solvent()).top();
         for (int i = 0; i < under.length; i++) assertEquals(under[i], over[i], 1e-6, AXIS.get(i));
-        // A load past its band asks once it has stood: 6 cycles toward a heavier one, 60 toward a lighter one short of half as much solvent again, from new on either side.
-        for (double[] at : new double[][] {{1.04, 0}, {1.07, 6}, {.97, 0}, {.9, 60}, {.7, 60}, {.6, 6}}) {
+        // A load past its band asks once it has stood: 6 cycles toward a heavier one, 60 toward a lighter one however light, from new on either side.
+        for (double[] at : new double[][] {{1.04, 0}, {1.07, 6}, {.97, 0}, {.9, 60}, {.5, 60}}) {
             var step = taken(table, c, at[0]);
             int standing = DriftBands.check(table, step, demand * SECONDS).map(DriftBands.Crossing::standing).orElse(0);
             assertEquals((int) at[1], standing, "gas " + at[0]);
@@ -143,6 +145,54 @@ class ColumnSolveAbsorberTest {
         var crossing = DriftBands.check(table, step, demand * SECONDS).orElseThrow();
         assertEquals(DriftBands.Trigger.THROUGHPUT, crossing.trigger());
         assertEquals(DriftBands.HEAVIER_STANDING, crossing.standing());
+    }
+
+    /** F7: the acid gas in the gas is a load as its flow is. A content that swings asks nothing, one that lasts asks after 6 cycles up and 60 down, and more of it is seen through more solvent. */
+    @Test
+    void theGassSulfurIsALoad() {
+        var c = treater();
+        var table = solved(c, SolventFoaming.Dirt.NONE).table();
+        double demand = Arrays.stream(c.gas()).sum() * SECONDS;
+        var stood = new DriftBands.Standing();
+        for (int cycle = 0; cycle < 240; cycle++) {
+            var asked = DriftBands.asks(table, taken(table, sulfur(c, 1 + .12 * Math.sin(2 * Math.PI * cycle / 10)), 1), demand, stood);
+            assertTrue(asked.isEmpty(), "cycle " + cycle + ": " + asked);
+        }
+        for (double[] at : new double[][] {{1.12, 1, 6}, {.88, 1, 60}, {1.05, 1, 0}, {1.12, .9, 6}}) {
+            stood = new DriftBands.Standing();
+            int asked = 0;
+            for (int cycle = 1; cycle <= 100 && asked == 0; cycle++) {
+                var crossing = DriftBands.asks(table, taken(table, sulfur(c, at[0]), at[1]), demand, stood);
+                if (crossing.isEmpty()) continue;
+                asked = cycle;
+                assertEquals(DriftBands.Trigger.LOADING, crossing.get().trigger());
+            }
+            assertEquals((int) at[2], asked, "sulfur " + at[0] + ", gas " + at[1]);
+        }
+    }
+
+    /** {@code c} with {@code by} times the hydrogen sulfide in its gas. */
+    private static AbsorberTestCase sulfur(AbsorberTestCase c, double by) {
+        double[] gas = c.gas().clone();
+        gas[AXIS.indexOf(H2S)] *= by;
+        return c.with(gas, c.solvent());
+    }
+
+    /** F6: a first solve is asked once both streams have been taken for 6 cycles in a row. */
+    @Test
+    void theFirstSolveWaitsForBothStreams() {
+        var c = treater();
+        var solved = solved(c, SolventFoaming.Dirt.NONE).table();
+        var table = SplitTable.untreated(AXIS, solved.reference(), 47e5, 47.1e5);
+        double demand = Arrays.stream(c.gas()).sum() * SECONDS;
+        var stood = new DriftBands.Standing();
+        var both = taken(table, c, 1);
+        for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, both, demand, stood).isEmpty());
+        assertTrue(DriftBands.asks(table, taken(table, c, 0), demand, stood).isEmpty(), "the gas fails once");
+        for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, both, demand, stood).isEmpty(), "and the count begins again");
+        assertEquals(DriftBands.Trigger.START, DriftBands.asks(table, both, demand, stood).orElseThrow().trigger());
+        // The table it gives begins a count of its own.
+        assertTrue(DriftBands.asks(solved, taken(solved, c, 1.2), demand, stood).isEmpty());
     }
 
     private static ColumnCycle.Step taken(SplitTable table, AbsorberTestCase c, double gas) {

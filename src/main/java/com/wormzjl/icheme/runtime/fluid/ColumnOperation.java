@@ -618,7 +618,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var bookedTable=step==null?null:r.lastTable;
         double seconds=r.lastSeconds;
         // The cycle demands its inlets at the accepted set points (W2); the view shows the requested ones beside them where they differ.
-        var demanded=running(u,t);var accepted=t!=null&&set.intensivelyDiffers(t.reference().setpoints())?demanded:null;
+        var demanded=running(u,t);var accepted=t!=null&&!absorber(u)&&set.intensivelyDiffers(t.reference().setpoints())?demanded:null;
         var stations=new ArrayList<>(u.stations());stations.removeIf(s->s.device()==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
         var streams=new ArrayList<OperationView.Stream>();
         var compositions=new ArrayList<OperationView.Composition>();
@@ -1360,7 +1360,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // that would freeze it are refused as any set points whose solve fails: the accepted ones stay.
         if(p.outcome instanceof ColumnSolve.Frozen f) {
             r.retried=false;
-            if(p.trigger==DriftBands.Trigger.SETPOINT){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,"the setpoint solve found "+f.text()+", the accepted set points kept");return true;}
+            if(p.trigger==DriftBands.Trigger.SETPOINT&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,"the setpoint solve found "+f.text()+", the accepted set points kept");return true;}
             r.frozen=new Condition.Active(Condition.FROZEN,f.text());
             r.refused=new Refused(p.trigger,p.state,p.held,r.frozen,false);
             return true;
@@ -1394,7 +1394,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(unboiled)unboiled(r,p,failed.unboiled(),tick);
         String text=!solved?Refusal.FIRST_SOLVE.text(failed.reason())
                 :String.format(Locale.ROOT,"the %s solve failed (%s), the table of %d s of play ago kept",p.trigger.name().toLowerCase(Locale.ROOT),failed.reason(),(tick-r.tableTick)/20);
-        if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
+        // An absorber's solvent runs at its new flow whatever the solve says: its refusal is of that state, as any other.
+        if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
         // A start's state knows no slope, so no enthalpy band; the unboiled column's reference is the same state with it.
         r.refused=new Refused(p.trigger,unboiled?r.table.reference():p.state,p.held,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);
         // A solve of a changed steam ratio was refused (zero steam without a reboiler, the draw wall): rule A, the inputs cut together.
@@ -2027,8 +2028,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // and were not refused (plan section 6, W2). A passing cycle (L1) took no steam: its solve is of the state it was
         // given, as a trip's, the closure's where no band was left.
         var given=step.passing()?attempted(set,feedAvailable,steam):step;
-        DriftBands.Trigger trigger=r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
-                :t.untreated()?DriftBands.Trigger.START
+        // An absorber's first solve takes the set points as they stand, once both of its streams run.
+        DriftBands.Trigger trigger=!t.untreated()&&r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
                 :DriftBands.asks(t,given,designDemand,r.standing).map(DriftBands.Crossing::trigger).orElse(step.passing()?DriftBands.Trigger.CLOSURE:drifted(r,t));
         // An absorber's solve takes both of its streams (V3 refuses one by its kind): what stands serves until they are there.
         if(trigger!=null&&step.feedMoles()>0&&(!t.absorber()||step.solvent().total()>0))request(r,u,tick,trigger,given);
