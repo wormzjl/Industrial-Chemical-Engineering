@@ -307,6 +307,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   point itself, is still refused by type. Up to 10 bar no answer moved.
 - 2026-12-26: run on the absorber's entry, the 200 bar, the strippers and the flash: the picks since `2944f8e62` (1,805 tests), then those since `5094b5f3f`
   (655), none failed; the sweeps by name: 1,296 absorbers, 216 regenerators, 1,447 of 1,458 strippers. Due, not run: the game tests and the campaign.
+- 2026-12-26: the absorber's equipment plan (`ABSORBER_EQUIPMENT_PLAN.md`, on the column thread's branch) accepted with its
+  seven questions answered; S31 (the amine model to 200 bar without a pressure term) is new and open to the owner's veto.
+- 2026-12-26: the pressure swing batch reported a load defect that 0.45.0's nine compounds expose (a saved batch still with
+  tagged accounts; the plan's section 7, first item). Its guard test is left out of the lane and did not run before the merge.
 
 ## Open items
 
