@@ -395,6 +395,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the sour water service and T1 run. On its own branch: every class selected since `767c314e8` passes, 5,753 tests in 849 classes, after four classes failed in the first run and were put right (test lists that gave an absorber the new service, a class missing from the equipment gates' list in `build.gradle`, a `Math.log10`), and the ten column batches of the world tests pass; 16 regenerators' tables and 96 cycles are the same bits as before.
   T1: the diesel treater's first solve settles at every solvent temperature from 25 to 45 °C at 1.0, 1.35 and 2.7 kg/s, in one call each. The stripper's numbers are in its plan, section 8.
 - 2026-12-26: the batch branch (W1, the draw by layer, the regeneration unit) merged into the sour water service: a feed whose sulfide comes as bisulfide is stripped as its molecules are. The package's classes run once on the merge.
+- 2026-12-26: G1, the Field Guide's chapter "Gas treating": seven read steps, 16 terms, seven advancements; five refusals and warnings of the sheet now say what to do. No Gradle run: the guide's test methods were called directly on the source tree and pass, and the chapter was rendered. Translations wait for the batch's translation commit.
 
 ## Open items
 

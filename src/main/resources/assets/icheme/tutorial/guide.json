@@ -60,7 +60,23 @@
     "scale": "steam/scale",
     "condensate": "steam/scale",
     "superheat": "steam/superheat",
-    "makeup": "steam/towers"
+    "makeup": "steam/towers",
+    "acid_gas": "gas_treating/why",
+    "monoethanolamine": "gas_treating/why",
+    "diethanolamine": "gas_treating/why",
+    "methyldiethanolamine": "gas_treating/why",
+    "absorber": "gas_treating/absorber",
+    "lean_solvent": "gas_treating/absorber",
+    "regenerator": "gas_treating/regenerator",
+    "rich_solvent": "gas_treating/regenerator",
+    "loading": "gas_treating/regenerator",
+    "surge_drum": "gas_treating/loop",
+    "spillback": "gas_treating/loop",
+    "foaming": "gas_treating/trouble",
+    "heat_stable_salt": "gas_treating/trouble",
+    "sour_water": "gas_treating/stripper",
+    "stripped_water": "gas_treating/stripper",
+    "ammonium_hydrosulfide": "gas_treating/stripper"
   },
   "chapters": [
     {
@@ -227,6 +243,19 @@
         { "id": "burn", "media": "read" },
         { "id": "unload", "media": "read" },
         { "id": "regenerate", "media": "read" }
+      ]
+    },
+    {
+      "id": "gas_treating",
+      "photos": ["unit"],
+      "steps": [
+        { "id": "why", "media": "read" },
+        { "id": "absorber", "media": "read" },
+        { "id": "regenerator", "media": "read" },
+        { "id": "loop", "media": "read" },
+        { "id": "trouble", "media": "read" },
+        { "id": "stripper", "media": "read" },
+        { "id": "waste", "media": "read" }
       ]
     }
   ]

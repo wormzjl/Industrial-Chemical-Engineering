@@ -1,0 +1,30 @@
+{
+  "parent": "icheme:tutorial/gas_treating/stripper",
+  "display": {
+    "icon": {
+      "id": "icheme:field_guide",
+      "count": 1
+    },
+    "title": {
+      "translate": "tutorial.icheme.advancement.gas_treating.waste"
+    },
+    "description": {
+      "translate": "tutorial.icheme.advancement.gas_treating.waste.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "icheme:guide_step",
+      "conditions": {
+        "step": "gas_treating/waste"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}
