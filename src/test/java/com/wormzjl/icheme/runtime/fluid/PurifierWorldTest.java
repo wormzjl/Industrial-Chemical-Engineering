@@ -652,16 +652,7 @@ final class PurifierWorldTest {
     @Test void aLostStateRebuildsOnTheHoldup() {
         var rig = alone();
         rig.cycles(75);
-        var store = FluidCheckpointStore.memory();
-        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(rig.w.entries()), Optional.of(rig.w.ledger.snapshot()), rig.w.ledger.onlineTick(), key -> key.on(MODEL)));
-        var core = store.image().core().copy();
-        core.putInt("StateFormat", FluidCheckpointCodec.VERSION + 1);
-        CheckpointImages.reseal(core);
-        var loaded = FluidCheckpointStore.memory(new FluidCheckpointCodec.Image(core, store.image().packs())).load(core, key -> key.on(MODEL), EventPathWorld.CATALOG);
-        assertEquals(FluidCheckpointStore.Route.FACTS, loaded.route(), loaded.reason());
-        var w = new EventPathWorld(1, loaded.world().orElseThrow(), loaded.checkpoint().islands());
-        w.beds.put(rig.id, BEDS);
-        w.purifiers();
+        var w = onFacts(rig, BEDS);
         var was = rig.unit();
         assertEquals(was.holdup(), w.ledger.purifier(rig.id).holdup(), "the holdup is a fact");
         assertEquals(was.charge(), w.ledger.purifier(rig.id).charge());
@@ -673,6 +664,104 @@ final class PurifierWorldTest {
         print("lost, loaded", w.purifiers.operation().shown(rig.id));
         assertTrue(w.held.isEmpty(), "no held island on the facts: " + w.held);
         assertEquals(product, w.purifiers.operation().shown(rig.id).product(), .05 * product, "the product comes back by itself");
+    }
+
+    /** The world of {@code rig}, a set of {@code beds}, loaded on its facts alone. */
+    private static EventPathWorld onFacts(Rig rig, AdsorberCharge.Size beds) {
+        var store = FluidCheckpointStore.memory();
+        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(rig.w.entries()), Optional.of(rig.w.ledger.snapshot()), rig.w.ledger.onlineTick(), key -> key.on(MODEL)));
+        var core = store.image().core().copy();
+        core.putInt("StateFormat", FluidCheckpointCodec.VERSION + 1);
+        CheckpointImages.reseal(core);
+        var loaded = FluidCheckpointStore.memory(new FluidCheckpointCodec.Image(core, store.image().packs())).load(core, key -> key.on(MODEL), EventPathWorld.CATALOG);
+        assertEquals(FluidCheckpointStore.Route.FACTS, loaded.route(), loaded.reason());
+        var w = new EventPathWorld(1, loaded.world().orElseThrow(), loaded.checkpoint().islands());
+        w.beds.put(rig.id, beds);
+        w.purifiers();
+        return w;
+    }
+
+    /**
+     * The booked tail's temperature by bed cycle beside the model bed's own, K: {lowest, mean, highest, model} of each of the next
+     * {@code bedCycles} bed cycles of unit {@code id}.
+     */
+    private static List<double[]> tails(EventPathWorld w, long id, int bedCycles, String label) {
+        var out = new ArrayList<double[]>();
+        SwingJob.Readings now = null;
+        double low = 0, high = 0, sum = 0;
+        int n = 0;
+        while (out.size() < bedCycles) {
+            w.runTo(w.ledger.onlineTick() + CYCLE);
+            var state = w.ledger.purifier(id).state();
+            if (state == null || state.swing() == null) continue;
+            var read = state.swing().readings();
+            double tail = w.purifiers.operation().shown(id).bed().tailTemperature();
+            if (!read.equals(now)) {
+                if (n > 0) {
+                    out.add(new double[]{low, sum / n, high, now.tailKelvin()});
+                    System.out.printf(Locale.ROOT, "PURIFIER_TAIL %s bed cycle %d: booked %.1f, %.1f, %.1f K, the model's %.1f K, product %.1f K%n", label, out.size(), low, sum / n, high, now.tailKelvin(), now.productKelvin());
+                }
+                now = read;
+                low = Double.MAX_VALUE;
+                high = sum = n = 0;
+            }
+            if (Double.isNaN(tail)) continue;
+            low = Math.min(low, tail);
+            high = Math.max(high, tail);
+            sum += tail;
+            n++;
+        }
+        return out;
+    }
+
+    /**
+     * Over a start the tail gas is booked near the model bed's own temperature: what the beds store is kept apart from what their gas
+     * carries. The small beds, driven at the lifting speed, give product of up to 60 K over their feed there; each of their bed cycles is
+     * solved on the feed of the one before, and their feed rises by a third over the start and falls to a sixth for a while after a loss.
+     */
+    @Test void theTailGasIsAsWarmAsTheModelsOverAStart() {
+        var rig = alone();
+        for (var t : tails(rig.w, rig.id, 8, "2.6 m")) assertEquals(t[3], t[1], 10, "the booked tail of a bed cycle");
+        rig.sound("the 2.6 m beds' start");
+
+        var small = new AdsorberCharge.Size(1, BEDS.beds());
+        var lifted = alone(GAS, FLOW, settings(true), full(small), small);
+        double lowest = Double.MAX_VALUE;
+        for (var t : tails(lifted.w, lifted.id, 8, "1 m")) {
+            assertEquals(t[3], t[1], 30, "the booked tail of a bed cycle");
+            lowest = Math.min(lowest, t[0]);
+        }
+        // The state is dropped, the holdup and its energy kept: the tail goes on without a step.
+        var w = onFacts(lifted, small);
+        double after = Double.MAX_VALUE;
+        for (var t : tails(w, lifted.id, 8, "1 m, its state lost")) {
+            assertEquals(t[3], t[1], 30, "the booked tail of a bed cycle after the loss");
+            after = Math.min(after, t[0]);
+        }
+        System.out.printf(Locale.ROOT, "PURIFIER_TAIL lowest %.1f K over the start, %.1f K after the loss%n", lowest, after);
+        assertTrue(lowest > 250 && after > 250, "no cold tail: " + lowest + ", " + after);
+        assertTrue(w.held.isEmpty(), "no held island on the facts: " + w.held);
+        lifted.sound("the 1 m beds' start");
+    }
+
+    /** At a steady state the reservoir stands: over a bed cycle the tail gas carries what the product leaves of the feed's energy. */
+    @Test void theReservoirStandsAtASteadyState() {
+        var small = new AdsorberCharge.Size(1, BEDS.beds());
+        var rig = alone(GAS, 90, settings(true), full(small), small);
+        rig.cycles(900);
+        double feed = 0, product = 0, tail = 0, moles = 0;
+        for (int k = 0; k < 30; k++) {
+            rig.cycles(1);
+            var c = rig.last();
+            feed += c.feedEnergy();
+            product += c.productEnergy();
+            tail += c.tailEnergy();
+            moles += sum(c.tail());
+        }
+        var read = rig.unit().state().swing().readings();
+        System.out.printf(Locale.ROOT, "PURIFIER_TAIL steady: %.3f J/mol booked, %.3f J/mol by the balance, %.2f K and the model's %.2f K%n", tail / moles, (feed - product) / moles, read.tailKelvin(tail / moles), read.tailKelvin());
+        assertEquals((feed - product) / moles, tail / moles, 1, "J/mol");
+        rig.sound("steady");
     }
 
     /** A changed charge drops the bed cycle and keeps what the beds hold; a gas another adsorbent does not hold leaves with the next tail gas. */

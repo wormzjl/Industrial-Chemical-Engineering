@@ -663,8 +663,7 @@ final class FluidFacts {
      * cycle in force (a list of none or one): what it was computed for (the adsorbent's id and revision, the beds, their diameter and
      * the adsorbent's height, the held gases by id), the sequencer (its program in force and, a list of none or one, the one that
      * waits; what the beds held before, the feed taken, its time and temperature; the table; the equalizations' pressures; the place
-     * in the cycle; a list of none or one, the table of a bed cycle that ends within the next booking), the model bed (pressure, gas,
-     * loading, temperature), the readings, the product's share, the feed's mass per mole of held gas and the product's enthalpy in the
+     * in the cycle; a list of none or one, the table of a bed cycle that ends within the next booking; the unit's reservoir), the model bed (pressure, gas, loading, temperature, the first fill's temperature), the readings, the product's share, the feed's mass per mole of held gas and the product's enthalpy in the
      * bed cycle before; its accounts' logs.
      */
     private static void purifierState(Fields f,PurifierUnit.State s) {
@@ -675,15 +674,15 @@ final class FluidFacts {
         var b=s.basis();q.text(b.adsorbent()).text(b.revision()).i32(b.beds()).f64(b.diameter()).f64(b.height()).list(b.held(),(t,id)->t.text(id));
         var r=s.sequencer();program(q,r.program());q.list(r.pending()==null?List.<SwingSequencer.Program>of():List.of(r.pending()),FluidFacts::program);
         number(q.doubles(r.before()).doubles(r.taken()).f64(r.takenSeconds()),r.kelvin());
-        table(q,r.table());q.doubles(r.eq()).f64(r.phase()).list(r.ended()==null?List.<SwingSequencer.Table>of():List.of(r.ended()),FluidFacts::table);
-        var p=s.profile();q.f64(p.pressure()).doubles(p.gas()).doubles(p.loading()).doubles(p.kelvin());
+        table(q,r.table());q.doubles(r.eq()).f64(r.phase()).list(r.ended()==null?List.<SwingSequencer.Table>of():List.of(r.ended()),FluidFacts::table).f64(r.reservoir());
+        var p=s.profile();q.f64(p.pressure()).doubles(p.gas()).doubles(p.loading()).doubles(p.kelvin()).f64(p.reference());
         var x=s.readings();q.f64(x.feedKelvin()).f64(x.flow()).f64(x.productEnthalpy());
         for(double reading:new double[]{x.productKelvin(),x.tailKelvin(),x.tailEnthalpy(),x.tailSlope(),x.purity(),x.recovery()})number(q,reading);
         q.f64(x.speed()).f64(x.lift()).f64(x.drop()).f64(x.hottest()).f64(x.volumes()).i64(x.steps());
         q.f64(s.share()).f64(s.kilograms()).f64(s.endedEnthalpy());
     }
     private static void table(Fields q,SwingSequencer.Table t) {
-        number(q.name(t.mode()).doubles(t.yield()).doubles(t.held()).f64(t.cycleSeconds()).f64(t.perCycle()),t.productKelvin());
+        number(q.name(t.mode()).doubles(t.yield()).doubles(t.held()).f64(t.cycleSeconds()).f64(t.perCycle()),t.productKelvin()).f64(t.reservoir()).f64(t.rise());
     }
     /** A number that may be none (NaN): an array of none or one. */
     private static Fields number(Fields q,double x){return q.doubles(Double.isNaN(x)?new double[0]:new double[]{x});}
@@ -696,22 +695,22 @@ final class FluidFacts {
         String adsorbent=q.text(""),revision=q.text("");int beds=q.i32(0);double diameter=q.f64(0),height=q.f64(0);var held=q.list(List.<String>of(),t->t.text(""));
         var program=program(q);var pending=q.list(List.<SwingSequencer.Program>of(),FluidFacts::program);
         double[] none=new double[0],before=q.doubles(none),taken=q.doubles(none);double seconds=q.f64(0),kelvin=number(q);
-        var table=table(q);double[] eq=q.doubles(none);double phase=q.f64(0);var ended=q.list(List.<SwingSequencer.Table>of(),FluidFacts::table);
-        double pressure=q.f64(0);double[] gas=q.doubles(none),loading=q.doubles(none),cells=q.doubles(none);
+        var table=table(q);double[] eq=q.doubles(none);double phase=q.f64(0);var ended=q.list(List.<SwingSequencer.Table>of(),FluidFacts::table);double reservoir=q.f64(0);
+        double pressure=q.f64(0);double[] gas=q.doubles(none),loading=q.doubles(none),cells=q.doubles(none);double reference=q.f64(0);
         double feedKelvin=q.f64(0),flow=q.f64(0),productEnthalpy=q.f64(0),made=number(q),tailKelvin=number(q),tailEnthalpy=number(q),tailSlope=number(q),purity=number(q),recovery=number(q),
                 speed=q.f64(0),lift=q.f64(0),drop=q.f64(0),hottest=q.f64(0),volumes=q.f64(0);long steps=q.i64(0);
         double share=q.f64(0),kilograms=q.f64(0),endedEnthalpy=q.f64(0);
         if(program==null||pending.size()>1||pending.contains(null)||ended.size()>1||ended.contains(null))return null;
         try {
             return new PurifierUnit.Swing(new PurifierUnit.Basis(adsorbent,revision,beds,diameter,height,held),
-                    new SwingSequencer.Saved(program,pending.isEmpty()?null:pending.getFirst(),before,taken,seconds,kelvin,table,eq,phase,ended.isEmpty()?null:ended.getFirst()),
-                    new SwingJob.Profile(pressure,gas,loading,cells),
+                    new SwingSequencer.Saved(program,pending.isEmpty()?null:pending.getFirst(),before,taken,seconds,kelvin,table,eq,phase,ended.isEmpty()?null:ended.getFirst(),reservoir),
+                    new SwingJob.Profile(pressure,gas,loading,cells,reference),
                     new SwingJob.Readings(feedKelvin,flow,productEnthalpy,made,tailKelvin,tailEnthalpy,tailSlope,purity,recovery,speed,lift,drop,hottest,volumes,steps),share,kilograms,endedEnthalpy);
         } catch(RuntimeException invalid){return null;}
     }
     private static SwingSequencer.Table table(Record q) {
-        var mode=q.name(SwingSequencer.StepMode.class,null);double[] none=new double[0],yield=q.doubles(none),holds=q.doubles(none);double cycle=q.f64(0),perCycle=q.f64(0),productKelvin=number(q);
-        try{return new SwingSequencer.Table(mode,yield,holds,cycle,perCycle,productKelvin);}catch(RuntimeException invalid){return null;}
+        var mode=q.name(SwingSequencer.StepMode.class,null);double[] none=new double[0],yield=q.doubles(none),holds=q.doubles(none);double cycle=q.f64(0),perCycle=q.f64(0),productKelvin=number(q),reservoir=q.f64(0),rise=q.f64(0);
+        try{return new SwingSequencer.Table(mode,yield,holds,cycle,perCycle,productKelvin,reservoir,rise);}catch(RuntimeException invalid){return null;}
     }
     private static SwingSequencer.Program program(Record q) {
         int beds=q.i32(0),equalizations=q.i32(0);var mode=q.name(SwingSequencer.StepMode.class,null);double seconds=q.f64(0),volumes=q.f64(0),purge=q.f64(0),high=q.f64(0),low=q.f64(0);

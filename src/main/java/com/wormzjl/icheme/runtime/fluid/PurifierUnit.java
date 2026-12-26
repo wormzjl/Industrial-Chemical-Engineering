@@ -34,7 +34,9 @@ public record PurifierUnit(long id, List<DesalterUnit.Held> accounts, Charge cha
         }
     }
 
-    /** What the beds hold, gas and adsorbed: mol on the accounts' list and its energy, J; {@link #NONE}, on no list, for nothing. */
+    /** What the beds hold, gas and adsorbed: mol on the accounts' list, and the beds' energy, J: all that came in less all that left, so the
+     * held gas's with what the beds store beside it ({@code SwingSequencer.reservoir}: the adsorbent's heat, less the heat of adsorption and the
+     * pressure's work); {@link #NONE}, on no list, for nothing. */
     public record Holdup(double[] moles, double energy) {
         public static final Holdup NONE = new Holdup(new double[0], 0);
 

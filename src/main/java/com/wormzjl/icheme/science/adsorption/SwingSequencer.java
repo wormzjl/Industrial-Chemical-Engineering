@@ -62,11 +62,12 @@ public final class SwingSequencer {
         }
     }
 
-    /** The table in force: what ends its steps, product per mole of feed and what the beds hold (mol) by compound, the bed cycle (s), its feed (mol). */
-    public record Table(StepMode mode, double[] yield, double[] held, double cycleSeconds, double perCycle, double productKelvin) {
+    /** The table in force: what ends its steps, product per mole of feed and what the beds hold (mol) by compound, the bed cycle (s), its feed (mol), the model beds'
+     * reservoir in it and how much that is over the bed cycle before's (J). */
+    public record Table(StepMode mode, double[] yield, double[] held, double cycleSeconds, double perCycle, double productKelvin, double reservoir, double rise) {
         public Table {
             Objects.requireNonNull(mode);
-            if (yield.length != held.length || !(cycleSeconds > 0) || !(perCycle >= 0)) throw new IllegalArgumentException("Invalid bed cycle table");
+            if (yield.length != held.length || !(cycleSeconds > 0) || !(perCycle >= 0) || !Double.isFinite(reservoir) || !Double.isFinite(rise)) throw new IllegalArgumentException("Invalid bed cycle table");
         }
 
         /** The part of the bed cycle that {@code all} mol in {@code engineSeconds} go through; without feed the clock stands. */
@@ -79,12 +80,13 @@ public final class SwingSequencer {
      * A sequencer as it is saved, its holdup aside: the program in force, the one that waits (null: none), what the beds held
      * by the table before, the feed taken since the bed cycle began with its time (s) and last temperature (K; NaN before the
      * first), the table in force with the equalization pressures carried (null, both, before the first), the place in the
-     * bed cycle and the table of a bed cycle that ends within the next booking (null: none does). The arrays are the caller's to leave alone.
+     * bed cycle and the table of a bed cycle that ends within the next booking (null: none does); the unit's
+     * reservoir, J. The arrays are the caller's to leave alone.
      */
-    public record Saved(Program program, Program pending, double[] before, double[] taken, double takenSeconds, double kelvin, Table table, double[] eq, double phase, Table ended) {
+    public record Saved(Program program, Program pending, double[] before, double[] taken, double takenSeconds, double kelvin, Table table, double[] eq, double phase, Table ended, double reservoir) {
         public Saved {
             Objects.requireNonNull(program);
-            if (before.length != taken.length || (table == null) != (eq == null) || table != null && table.held.length != taken.length || ended != null && (table == null || ended.held.length != taken.length) || !(takenSeconds >= 0) || !(phase >= 0 && phase <= 1))
+            if (before.length != taken.length || (table == null) != (eq == null) || table != null && table.held.length != taken.length || ended != null && (table == null || ended.held.length != taken.length) || !(takenSeconds >= 0) || !(phase >= 0 && phase <= 1) || !Double.isFinite(reservoir))
                 throw new IllegalArgumentException("Invalid saved sequencer");
         }
     }
@@ -107,6 +109,8 @@ public final class SwingSequencer {
     private double phase;
     /** The table of the bed cycle that ends within the next booking; null where none does. */
     private Table ended;
+    /** What the beds' energy has over that of the held moles as gas at the tail's temperature, J. */
+    private double reservoir;
     /** The share of the last booking's product that the bed cycle which ended in it made. */
     private double endedProduct;
 
@@ -140,12 +144,23 @@ public final class SwingSequencer {
         s.eq = saved.eq;
         s.phase = saved.phase;
         s.ended = saved.ended;
+        s.reservoir = saved.reservoir;
         return s;
     }
 
     /** What {@link #restore} needs besides {@link #holdup}. */
     public Saved saved() {
-        return new Saved(program, pending, before.clone(), taken.clone(), takenSeconds, kelvin, table, eq, phase, ended);
+        return new Saved(program, pending, before.clone(), taken.clone(), takenSeconds, kelvin, table, eq, phase, ended, reservoir);
+    }
+
+    /**
+     * Sets, before the first bed cycle, the reservoir (J) the unit starts from: what its energy has over its holdup as gas at the
+     * feed's molar enthalpy. A new unit has none; one whose saved form is lost keeps what its beds stored, and the new model bed's
+     * changes are added to it, so its tail goes on without a step.
+     */
+    public void starts(double reservoir) {
+        if (table != null) throw new IllegalStateException("a bed cycle has started");
+        this.reservoir = reservoir;
     }
 
     /** Sets the program from the next bed cycle on; the last one set counts. */
@@ -223,7 +238,7 @@ public final class SwingSequencer {
         if (table == null) System.arraycopy(holdup, 0, before, 0, compounds);
         double[] yield = new double[compounds];
         for (int i = 0; i < compounds; i++) yield[i] = fedAll > 0 ? Math.max(0, r.product()[i]) / fedAll : 0;
-        table = new Table(program.mode, yield, r.held().clone(), r.cycleSeconds(), fedAll * r.cycleSeconds(), r.productKelvin());
+        table = new Table(program.mode, yield, r.held().clone(), r.cycleSeconds(), fedAll * r.cycleSeconds(), r.productKelvin(), r.reservoir(), r.reservoir() - (table == null ? 0 : table.reservoir));
         eq = r.eq().clone();
     }
 
@@ -249,6 +264,9 @@ public final class SwingSequencer {
      * <p>Feed is booked by the table of the bed cycle it falls in; an engine cycle that spans two bed cycles is split by its share
      * of each. The new cycle's part stops at that cycle's own end, where it is as long as an engine cycle or shorter: the next one
      * starts with the next engine cycle.
+     *
+     * <p>The reservoir moves with the feed: the product carries its heat by the mole, so a bed cycle that takes a share of the feed
+     * it was solved on takes that share of the model's change. The tail then keeps the model's temperature at any feed.
      */
     public void book(double[] f, double engineSeconds, double feedKelvin, double[] product, double[] tail) {
         if (table == null) throw new IllegalStateException("no bed cycle has started");
@@ -270,6 +288,7 @@ public final class SwingSequencer {
             taken[i] += f[i];
         }
         endedProduct = oldMade > 0 ? oldMade / (oldMade + newMade) : 0;
+        reservoir += (1 - old) * all / table.perCycle * table.rise + (ended == null ? 0 : old * all / ended.perCycle * ended.rise);
         ended = null;
         takenSeconds += engineSeconds;
         kelvin = feedKelvin;
@@ -278,6 +297,11 @@ public final class SwingSequencer {
     /** The share of the last booking's product that the bed cycle which ended in it made: 0 where none did. */
     public double endedProduct() {
         return endedProduct;
+    }
+
+    /** What the beds' energy has over that of the held moles as gas at the tail's temperature, J ({@link SwingCycle.Result#reservoir}). */
+    public double reservoir() {
+        return reservoir;
     }
 
     /** What the unit holds, mol by compound: a copy. */

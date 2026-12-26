@@ -153,6 +153,6 @@ public final class SwingSteady {
         return new Result(mean(a.cycleSeconds(), b.cycleSeconds()), mean(a.unit(), b.unit()), mean(a.perBed(), b.perBed()), mean(a.fed(), b.fed()), mean(a.product(), b.product()),
                 mean(a.tail(), b.tail()), mean(a.productKelvin(), b.productKelvin()), mean(a.tailKelvin(), b.tailKelvin()), mean(a.eq(), b.eq()), mean(a.reached(), b.reached()),
                 mean(a.purged(), b.purged()), mean(a.wanted(), b.wanted()), mean(a.used(), b.used()), mean(a.madeMoles(), b.madeMoles()), mean(a.held(), b.held()),
-                mean(a.bedKelvin(), b.bedKelvin()), mean(a.end(), b.end()), mean(a.tailEnd(), b.tailEnd()));
+                mean(a.bedKelvin(), b.bedKelvin()), mean(a.end(), b.end()), mean(a.tailEnd(), b.tailEnd()), mean(a.reservoir(), b.reservoir()));
     }
 }

@@ -394,7 +394,12 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         var s = r.swing;
         s.sequencer.program(set.program);
         var feed = feed(r, r.nextCycle);
-        if (feed == null || r.refused == r.nextCycle) return true;
+        if (feed == null) return true;
+        if (s.readings == null) {
+            var stands = cut.unit(r.unit).holdup();
+            s.sequencer.starts(stands.energy() - total(stands.moles()) * (feed.energy() / total(feed.moles())));
+        }
+        if (r.refused == r.nextCycle) return true;
         double[] f = held(s, feed.moles());
         double seconds = coordinator.time().seconds(CYCLE_TICKS);
         if (!(total(f) > 0) || !s.sequencer.due(f, seconds)) return true;
@@ -521,7 +526,8 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         double old = s.sequencer.endedProduct();
         double energy = gone + kept > 0 ? gas * (s.readings == null ? 0 : old * s.endedEnthalpy + (1 - old) * s.readings.productEnthalpy()) : pool;
         pool -= energy;
-        double out = gone + kept > 0 ? kept > 0 ? pool * (gone / (gone + kept)) : pool : 0;
+        // The tail gas and the held gas share one molar enthalpy; what the beds store beside their gas stays.
+        double out = gone + kept > 0 ? kept > 0 ? (pool - s.sequencer.reservoir()) * (gone / (gone + kept)) : pool : 0;
         TagSet none = feed.tags() == null ? null : tags.adopt(new double[tags.tagCount()][n]);
         cut.moved(r.unit, PurifierCut.Nozzle.FEED, tick, false, in, feed.energy(), feed.solids(), feed.tags());
         cut.moved(r.unit, PurifierCut.Nozzle.PRODUCT, tick, true, product, energy, SolidInventory.EMPTY, none);

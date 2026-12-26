@@ -80,7 +80,7 @@ class SwingSequencerTest {
         var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject(name);
         var unit = new Unit(u);
         int c = unit.bed.compounds, row = -1;
-        double seconds = d(u, "engineSeconds"), kelvin = d(u, "kelvin"), rowFed = 0;
+        double seconds = d(u, "engineSeconds"), kelvin = d(u, "kelvin"), rowFed = 0, rowReservoir = 0;
         double[] fed = new double[c], product = new double[c], tail = new double[c], rowProduct = new double[c], rowTail = new double[c];
         var rows = u.getAsJsonArray("rows");
         for (var e : u.getAsJsonArray("scenario")) {
@@ -91,7 +91,7 @@ class SwingSequencerTest {
             for (int k = 0; k < part.get("cycles").getAsInt(); k++) {
                 if (!(all > 0)) continue;
                 if (unit.take(f, seconds, kelvin, name)) {
-                    if (row >= 0) sameRow(rows.get(row).getAsJsonObject(), rowFed, rowProduct, rowTail, name + " bed cycle " + row);
+                    if (row >= 0) sameRow(rows.get(row).getAsJsonObject(), rowFed, rowReservoir, rowProduct, rowTail, name + " bed cycle " + row);
                     row++;
                     var expected = rows.get(row).getAsJsonObject();
                     near(d(expected, "Tc"), unit.sequencer.cycleSeconds(), name + " bed cycle " + row + " seconds");
@@ -101,6 +101,7 @@ class SwingSequencerTest {
                     java.util.Arrays.fill(rowTail, 0);
                 }
                 rowFed += all;
+                rowReservoir = unit.sequencer.reservoir();
                 for (int i = 0; i < c; i++) {
                     rowProduct[i] += unit.product[i];
                     rowTail[i] += unit.tail[i];
@@ -110,7 +111,7 @@ class SwingSequencerTest {
                 }
             }
         }
-        sameRow(rows.get(row).getAsJsonObject(), rowFed, rowProduct, rowTail, name + " bed cycle " + row);
+        sameRow(rows.get(row).getAsJsonObject(), rowFed, rowReservoir, rowProduct, rowTail, name + " bed cycle " + row);
         assertEquals(rows.size(), row + 1, name + " bed cycles");
         near(array(u, "fed"), fed, name + " fed");
         near(array(u, "product"), product, name + " product");
@@ -118,8 +119,9 @@ class SwingSequencerTest {
         near(array(u, "held"), unit.sequencer.holdup(), name + " held");
     }
 
-    private static void sameRow(JsonObject expected, double fed, double[] product, double[] tail, String what) {
+    private static void sameRow(JsonObject expected, double fed, double reservoir, double[] product, double[] tail, String what) {
         near(d(expected, "fed"), fed, what + " fed");
+        assertEquals(d(expected, "reservoir"), reservoir, 1e-9 * Math.abs(d(expected, "reservoir")) + 1, what + " reservoir");
         near(array(expected, "product"), product, what + " product");
         near(array(expected, "tail"), tail, what + " tail");
     }
@@ -191,7 +193,7 @@ class SwingSequencerTest {
     /** A bed cycle of {@code seconds} on 2 mol/s that makes {@code yield} of its feed and holds {@code held}. */
     private static SwingCycle.Result solved(double seconds, double[] yield, double[] held) {
         double[] fed = {1, 1}, product = {2 * yield[0], 2 * yield[1]};
-        return new SwingCycle.Result(seconds, 0, 0, fed, product, new double[2], 300, 300, new double[0], new double[0], 0, 0, 0, 0, held, 300, held, 1e5);
+        return new SwingCycle.Result(seconds, 0, 0, fed, product, new double[2], 300, 300, new double[0], new double[0], 0, 0, 0, 0, held, 300, held, 1e5, 1e6 * held[0]);
     }
 
     private static Program program(StepMode mode, double adsorption) {
@@ -232,9 +234,11 @@ class SwingSequencerTest {
         assertEquals(.25, sequencer.endedProduct(), 1e-12);
         assertEquals(.2, sequencer.phase(), 1e-12);
         assertArrayEquals(new double[]{30 + .2 * 30, 40 + .2 * 50}, sequencer.holdup(), 1e-12);
+        assertEquals(30e6 + .2 * 30e6, sequencer.reservoir(), 1e-3, "the reservoir moves with the feed");
         assertArrayEquals(out, book(saved, 40), "saved between its start and its booking");
         assertArrayEquals(sequencer.holdup(), saved.holdup());
         assertEquals(sequencer.endedProduct(), saved.endedProduct());
+        assertEquals(sequencer.reservoir(), saved.reservoir());
     }
 
     /** A bed cycle no longer than an engine cycle: the new part stops at its own end, and the next engine cycle starts the next one. */
@@ -264,15 +268,31 @@ class SwingSequencerTest {
         }
     }
 
+    /** A bed cycle that takes half the feed it was solved on moves the reservoir by half the model's change; the holdup goes all the way. */
+    @Test void theReservoirMovesWithTheFeed() {
+        for (double share : new double[]{.5, 1, 1.5}) {
+            var sequencer = new SwingSequencer(program(StepMode.TIME, 40), 20, 2);
+            sequencer.start(solved(80, new double[]{.1, 0}, new double[]{30, 40}));
+            for (int k = 0; k < 4; k++) sequencer.book(new double[]{20 * share, 20 * share}, 20, 300, new double[2], new double[2]);
+            assertEquals(1, sequencer.phase(), 1e-12);
+            assertEquals(share * 30e6, sequencer.reservoir(), 1e-3, "at " + share + " of the feed");
+        }
+    }
+
     /** Without a table before, a new unit and a rebuilt one book their first engine cycle by the new table alone, from what they hold. */
     @Test void theFirstBedCycleHasNoneBefore() {
         for (double[] stood : new double[][]{{0, 0}, {10, 70}}) {
             var sequencer = new SwingSequencer(program(StepMode.TIME, 40), 20, stood);
+            double stored = -1e5 * stood[1];
+            sequencer.starts(stored);
+            assertEquals(stored, sequencer.reservoir());
             sequencer.start(solved(80, new double[]{.1, 0}, new double[]{30, 40}));
             double[] out = book(sequencer, 20);
             assertEquals(.25, sequencer.phase(), 1e-12);
             assertEquals(0, sequencer.endedProduct());
             assertEquals(.1 * 40, out[0], 1e-12);
+            assertEquals(stored + .25 * 30e6, sequencer.reservoir(), 1e-3, "the model bed's is counted from what stood");
+            assertThrows(IllegalStateException.class, () -> sequencer.starts(0));
             assertArrayEquals(new double[]{stood[0] + .25 * (30 - stood[0]), stood[1] + .25 * (40 - stood[1])}, sequencer.holdup(), 1e-12);
         }
     }

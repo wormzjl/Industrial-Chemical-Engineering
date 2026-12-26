@@ -19,16 +19,16 @@ import org.jetbrains.annotations.Nullable;
  * bed and its working arrays live in here only: what stays is its {@link Profile}.
  */
 public final class SwingJob {
-    /** Where the model bed's last cycle left it, as {@link SwingBed#state} gives it: pressure, Pa; gas, mol, and loading, mol/kg, by cell then compound; temperature by cell, K. The arrays are the caller's to leave alone. */
-    public record Profile(double pressure, double[] gas, double[] loading, double[] kelvin) {
+    /** Where the model bed's last cycle left it, as {@link SwingBed#state} gives it: pressure, Pa; gas, mol, and loading, mol/kg, by cell then compound; temperature by cell, K; the temperature its adsorbent's heat is counted from, K. The arrays are the caller's to leave alone. */
+    public record Profile(double pressure, double[] gas, double[] loading, double[] kelvin, double reference) {
         public Profile {
-            if (!(pressure > 0) || kelvin.length == 0 || gas.length != loading.length || gas.length % kelvin.length != 0) throw new IllegalArgumentException("Invalid model bed profile");
+            if (!(pressure > 0) || !(reference > 0) || kelvin.length == 0 || gas.length != loading.length || gas.length % kelvin.length != 0) throw new IllegalArgumentException("Invalid model bed profile");
         }
 
         static Profile of(SwingBed bed) {
             double[] g = new double[bed.cells * bed.compounds], q = new double[g.length], t = new double[bed.cells];
             bed.state(g, q, t);
-            return new Profile(bed.pressure(), g, q, t);
+            return new Profile(bed.pressure(), g, q, t, bed.reference);
         }
     }
 
@@ -155,6 +155,7 @@ public final class SwingJob {
         if (profile == null) bed.fill(request.feed().shares(), SwingSequencer.START_PASCAL, request.feed().kelvin());
         else {
             bed.restore(profile.pressure, profile.gas, profile.loading, profile.kelvin);
+            bed.reference = profile.reference;
             letDown(bed, request.settings(), checkpoint);
         }
         return cycle.run(bed, request.settings(), request.feed(), request.carriedEq(), checkpoint);

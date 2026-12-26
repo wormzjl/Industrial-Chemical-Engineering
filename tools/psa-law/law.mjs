@@ -84,6 +84,7 @@ class Bed {
   fill(y, P, T, loaded) {
     const { C, n } = this;
     this.P = P;
+    this.reference = T;
     for (let j = 0; j < n; j++) {
       this.T[j] = T;
       const tot = P * this.vg[j] / (R * T), L = this.layerOf[j];
@@ -100,6 +101,21 @@ class Bed {
     out.fill(0);
     for (let j = 0; j < n; j++) for (let i = 0; i < C; i++) out[i] += this.g[j * C + i] + this.mass[j] * this.q[j * C + i];
     return out;
+  }
+
+  /**
+   * What the bed stores besides its gas's own heat, J: the adsorbent's heat from the first fill's temperature, less the heat of adsorption
+   * given off, less the pressure's work (flows carry enthalpy, the gas holds P V less). With the held gas's heat it is what a step conserves.
+   */
+  stored() {
+    const { C, n } = this;
+    let s = 0;
+    for (let j = 0; j < n; j++) {
+      const L = this.layerOf[j];
+      s += this.solid[j] * (this.T[j] - this.reference) - this.P * this.vg[j];
+      for (let i = 0; i < C; i++) s -= L.heat[i] * this.mass[j] * this.q[j * C + i];
+    }
+    return s;
   }
 
   /**
@@ -299,7 +315,7 @@ function cycle(bed, set, feed, carry, dtMax, probe) {
   const perBed = feed.flow * Tc / (beds * tA); // mol/s while the bed is on feed
   const fed = sink(C), product = sink(C), tail = sink(C), spare = sink(C), pp = sink(C), ed = Array.from({ length: E }, () => sink(C));
   const inv = new Float64Array(C), mean = new Float64Array(C), now = new Float64Array(C);
-  let clock = 0, meanT = 0, stepped = 0;
+  let clock = 0, meanT = 0, stepped = 0, stored = 0;
   const names = new Map([[spare, 'spare'], [product, 'product'], [tail, 'tail'], [pp, 'purgeGas'], ...ed.map((s, k) => [s, 'equalization' + k])]);
   const run = (seconds, bc, out, ramp) => {
     let t = 0, given = 0, index = 0;
@@ -319,6 +335,7 @@ function cycle(bed, set, feed, carry, dtMax, probe) {
       let tb = 0;
       for (let j = 0; j < bed.n; j++) tb += bed.T[j];
       meanT += tb / bed.n * dt;
+      stored += bed.stored() * dt;
       stepped += dt;
       if (bc.fed) for (let i = 0; i < C; i++) fed.moles[i] += Math.max(bed.last.a, 0) * dt * feed.y[i];
       if (bc.stop && bc.stop(given)) break;
@@ -383,10 +400,13 @@ function cycle(bed, set, feed, carry, dtMax, probe) {
   const scale = beds / Tc; // one bed's cycle to the unit's rates, mol/s
   bed.inventory(inv);
   const timed = sum(mean) > 0 ? clock : 1;
+  // The reservoir: the beds' energy less that of the same moles as gas at the cycle's tail temperature (the feed's without tail), the time mean.
+  const held = Array.from(mean, x => x / stepped * beds), leaves = Number.isNaN(kelvin(tail)) ? feed.T : kelvin(tail);
+  const reservoir = stored / stepped * beds + sum(held.map((x, i) => x * bed.cp[i])) * (meanT / stepped - leaves);
   return {
     Tc, unit, perBed, fed: Array.from(fed.moles, x => x * scale), product: net.map(x => x * scale), tail: Array.from(tail.moles, x => x * scale),
     productKelvin: made.T, tailKelvin: kelvin(tail), eq: reached.map((p, k) => .5 * (p + (eq[k] ?? p))), from, reached, purged: beds >= 3 ? total(pp) : purged, wanted, used, madeMoles,
-    held: Array.from(mean, x => x / stepped * beds), bedKelvin: meanT / stepped, end: Array.from(inv), tailEnd: bed.P,
+    held, bedKelvin: meanT / stepped, end: Array.from(inv), tailEnd: bed.P, reservoir,
   };
 }
 
@@ -512,6 +532,8 @@ function make(c, cells) {
  * The set of beds as the lines see it: a continuous unit. Every engine cycle it takes what its feed account took and books a product and a
  * tail; what it holds is a fact (H). One bed cycle is simulated when the sequencer starts it, on the feed of the cycle before, and gives a
  * table: the product per mole of feed, compound by compound, and what the beds hold. The tail closes the balance, so components close to the bit.
+ * The energy is booked by the engine; for it the table also gives the beds'
+ * reservoir and its rise over the bed cycle before's: the unit's moves by the rise times the feed per feed the cycle was solved on.
  *   mode 'time': a bed stays on feed `adsorption` seconds. mode 'feed': until it took `volumes` bed volumes of feed at the feed's pressure.
  * A cycle advances only while the unit takes feed (the sequencer holds the beds shut without it).
  */
@@ -523,7 +545,7 @@ function unit(c, scenario, engineSeconds, o = {}) {
   const set = { ...c.set }, H = new Float64Array(C), before = new Float64Array(C), target = new Float64Array(C), sums = { fed: new Float64Array(C), product: new Float64Array(C), tail: new Float64Array(C) };
   const taken = new Float64Array(C);
   // the place in the bed cycle, 0 to 1
-  let table = null, phase = 0, carry = {}, takenSeconds = 0, cycles = 0, kelvin = c.feed.kelvin, row = null;
+  let table = null, reservoir = 0, phase = 0, carry = {}, takenSeconds = 0, cycles = 0, kelvin = c.feed.kelvin, row = null;
   const rows = [], bedVolume = bed.area * bed.length;
   for (let k = 0; k < scenario.length; k++) {
     const sc = scenario[k], f = comps.map(x => (sc.shares[x] ?? 0) * sc.flow * engineSeconds), all = sum(f);
@@ -547,7 +569,7 @@ function unit(c, scenario, engineSeconds, o = {}) {
         carry = { eq: r.eq };
         const fedAll = sum(r.fed);
         before.set(table ? table.held : H);
-        table = { yield: r.product.map(x => fedAll > 0 ? Math.max(0, x) / fedAll : 0), held: Float64Array.from(r.held), Tc: r.Tc, perCycle: fedAll * r.Tc, productKelvin: r.productKelvin };
+        table = { yield: r.product.map(x => fedAll > 0 ? Math.max(0, x) / fedAll : 0), held: Float64Array.from(r.held), Tc: r.Tc, perCycle: fedAll * r.Tc, productKelvin: r.productKelvin, reservoir: r.reservoir, rise: r.reservoir - (table ? table.reservoir : 0) };
         taken.fill(0);
         takenSeconds = 0;
         cycles++;
@@ -563,6 +585,8 @@ function unit(c, scenario, engineSeconds, o = {}) {
         taken[i] += f[i];
       }
       row.fed += all;
+      reservoir += (1 - old) * all / table.perCycle * table.rise + (ended ? old * all / ended.perCycle * ended.rise : 0);
+      row.reservoir = reservoir;
       takenSeconds += engineSeconds;
       kelvin = sc.kelvin ?? kelvin;
     }
@@ -570,6 +594,23 @@ function unit(c, scenario, engineSeconds, o = {}) {
   if (row) rows.push(row);
   const closure = comps.map((_, i) => sums.fed[i] - sums.product[i] - sums.tail[i] - H[i]);
   return { rows, comps, closure, H: Array.from(H), sums };
+}
+
+/** The first law on the model bed over `cycles` cycles from a new one, all beds, J: what crossed the ends in total against what the bed holds more. */
+function firstLaw(c, cycles) {
+  const { bed, feed } = make(c), rows = [], C = bed.C;
+  bed.fill(feed.y, START_PASCAL, feed.T, 0);
+  const holds = () => { let s = bed.stored(); for (let j = 0; j < bed.n; j++) for (let i = 0; i < C; i++) s += (bed.g[j * C + i] + bed.mass[j] * bed.q[j * C + i]) * bed.cp[i] * (bed.T[j] - feed.T); return s * c.set.beds; };
+  const first = holds();
+  let carry = {}, crossed = 0; // the feed comes at the temperature the heats are counted from
+  for (let k = 0; k < cycles; k++) {
+    const r = cycle(bed, c.set, feed, carry, c.dt ?? 1);
+    carry = { eq: r.eq };
+    const heat = (rates, T) => Number.isNaN(T) ? 0 : r.Tc * rates.reduce((s, x, i) => s + x * bed.cp[i], 0) * (T - feed.T);
+    crossed -= heat(r.product, r.productKelvin) + heat(r.tail, r.tailKelvin);
+    rows.push({ crossed, holds: holds() - first });
+  }
+  return rows;
 }
 
 // ---------------- the cases ----------------
@@ -710,6 +751,8 @@ function fixture(file) {
     const s = steady(m.bed, c.set, m.feed, { dt });
     entry.steady = { cycles: s.cycles, jumps: s.jumps, settled: s.settled, result: plain(s.r), readings: plain(readings(m.bed, c.set, m.feed, s.r, c.light)) };
     out.cases[name] = entry;
+    const law = firstLaw(c, 8), last = law[law.length - 1];
+    console.log(`${name}: the first law over 8 cycles, all beds: ${fix(last.crossed / 1e6, 2)} MJ crossed the ends, ${fix(last.holds / 1e6, 2)} MJ more held`);
     const rd = entry.steady.readings;
     console.log(`${name}: ${c.light} ${pct(rd.purity, 4)} at ${pct(rd.recovery)}, ${s.cycles} cycles, ${s.jumps} jumps${s.settled ? '' : ', NOT SETTLED'}${f.steps ? ', ' + entry.steps.groups.length + ' step groups' : ''}`);
   }

@@ -44,10 +44,13 @@ public final class SwingCycle {
      * @param bedKelvin the beds' temperature, mean over cells and time, K
      * @param end what the bed holds by compound at the cycle's end
      * @param tailEnd the bed's pressure at the cycle's end, Pa
+     * @param reservoir the energy of all beds less that of the same moles as gas at the cycle's tail temperature (the feed's
+     *                  without tail gas), the time mean, J: S - Q - P V + sum(held cp) (T bed - T tail), with S the adsorbent's
+     *                  heat from the first fill's temperature, Q the heat of adsorption given off and P V the pressure's work
      */
     public record Result(double cycleSeconds, double unit, double perBed, double[] fed, double[] product, double[] tail, double productKelvin,
                          double tailKelvin, double[] eq, double[] reached, double purged, double wanted, double used, double madeMoles, double[] held,
-                         double bedKelvin, double[] end, double tailEnd) {
+                         double bedKelvin, double[] end, double tailEnd, double reservoir) {
     }
 
     /** What ends a run of steps before its time. */
@@ -67,7 +70,7 @@ public final class SwingCycle {
     private final double[] now, mean, made, back;
 
     // the cycle in hand: the time the chart has run, the time stepped, and the temperature's integral
-    private double largest, clock, stepped, meanKelvin, peakKelvin;
+    private double largest, clock, stepped, meanKelvin, peakKelvin, stored;
     private SwingBed bed;
     private Runnable checkpoint;
 
@@ -113,6 +116,7 @@ public final class SwingCycle {
             }
             if (checkpoint != null && bed.steps % CHECKED == 0) checkpoint.run();
             meanKelvin += tb / bed.cells * dt;
+            stored += bed.stored() * dt;
             stepped += dt;
             if (end.feedShares != null) for (int i = 0; i < compounds; i++) fed.moles[i] += Math.max(bed.lastA(), 0) * dt * end.feedShares[i];
             if (stop == Stop.AT_PRESSURE && bed.pressure() <= limit || stop == Stop.AT_AMOUNT && given >= limit) break;
@@ -163,7 +167,7 @@ public final class SwingCycle {
         this.bed = bed;
         this.checkpoint = checkpoint;
         largest = CycleChart.largestStep(adsorption);
-        clock = stepped = meanKelvin = peakKelvin = 0;
+        clock = stepped = meanKelvin = peakKelvin = stored = 0;
         Arrays.fill(mean, 0);
         fed.clear();
         product.clear();
@@ -256,10 +260,12 @@ public final class SwingCycle {
             held[i] = mean[i] / stepped * beds;
         }
         bed.inventory(left);
+        double leaves = Double.isNaN(tail.kelvin()) ? feed.kelvin : tail.kelvin();
+        double reservoir = stored / stepped * beds + bed.capacity(held) * (meanKelvin / stepped - leaves), end = bed.pressure();
         for (int k = 0; k < equalizations; k++) eq[k] = .5 * (reached[k] + eq[k]);
         this.bed = null;
         this.checkpoint = null;
         return new Result(cycleSeconds, unit, perBed, fedRate, productRate, tailRate, madeKelvin, tail.kelvin(), eq, reached, purged, wanted, used, madeMoles,
-                held, meanKelvin / stepped, left, bed.pressure());
+                held, meanKelvin / stepped, left, end, reservoir);
     }
 }

@@ -113,11 +113,14 @@ public final class SwingBed {
     private final SwingSolid solid;
     private final double[] cp;
     /** Per cell: the adsorbent, kg; the volume the gas fills, m3; the adsorbent's heat capacity, J/K. */
-    private final double[] mass, vg, solidCapacity;
+    final double[] mass;
+    private final double[] vg, solidCapacity;
 
     /** The state: gas, mol, and loading, mol/kg, at index {@code cell * compounds + i}; temperature, K; pressure, Pa. */
     final double[] g, q, kelvin;
     double pressure;
+    /** The temperature the adsorbent's heat in {@link #stored} is counted from, K: the first fill's. */
+    double reference = Double.NaN;
     /** The steps taken since the bed was made. */
     long steps;
     private double lastA, lastB;
@@ -180,6 +183,7 @@ public final class SwingBed {
     /** Fills the bed with gas of shares {@code y} at a pressure (Pa) and temperature (K), the adsorbent clean. */
     public void fill(double[] y, double pascal, double kelvin) {
         pressure = pascal;
+        reference = kelvin;
         for (int j = 0; j < cells; j++) {
             this.kelvin[j] = kelvin;
             double tot = pascal * vg[j] / (GAS_CONSTANT * kelvin);
@@ -194,6 +198,27 @@ public final class SwingBed {
     public void inventory(double[] out) {
         Arrays.fill(out, 0, compounds, 0);
         for (int j = 0; j < cells; j++) for (int i = 0; i < compounds; i++) out[i] += g[j * compounds + i] + mass[j] * q[j * compounds + i];
+    }
+
+    /**
+     * What the bed stores besides its gas's own heat, J: the adsorbent's heat from the first fill's temperature, less the heat of
+     * adsorption given off, less the pressure's work (flows carry enthalpy, the gas holds P V less). With the heat of all the gas it
+     * holds, at the bed's gas heat capacities, it is the energy {@link #step} conserves.
+     */
+    double stored() {
+        double s = 0;
+        for (int j = 0; j < cells; j++) {
+            s += solidCapacity[j] * (kelvin[j] - reference) - pressure * vg[j];
+            for (int i = 0; i < compounds; i++) s -= solid.heat[i] * mass[j] * q[j * compounds + i];
+        }
+        return s;
+    }
+
+    /** The heat that brings {@code moles}, by compound, up by one kelvin as gas, J/K. */
+    double capacity(double[] moles) {
+        double s = 0;
+        for (int i = 0; i < compounds; i++) s += moles[i] * cp[i];
+        return s;
     }
 
     /** The volume of the bed, m3: a "bed volume" of feed. */
