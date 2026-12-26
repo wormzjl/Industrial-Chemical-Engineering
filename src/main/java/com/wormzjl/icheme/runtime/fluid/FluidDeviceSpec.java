@@ -101,11 +101,38 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     /**
      * A gas purifier's facts (batch 2026-12-23-test-world-hydroprocessing, PG; null for every other device, as before the field existed,
      * inside facts schema 37): the adsorber set, a unit off every island ({@link PurifierCut}). {@code productSet}: the player's set
-     * pressure at its product, Pa absolute; 0 for none, and it then takes nothing.
+     * pressure at its product, Pa absolute; 0 for none, and it then takes nothing. The sequencer's settings (batch
+     * 2026-12-25-pressure-swing-adsorption, W1, plan section 7; appended, nothing reads them yet): {@code tailSet}, the pressure the
+     * beds are let down to, Pa absolute; what ends a step ({@code stepMode}); a bed's time on feed, s ({@code adsorptionSeconds}, for
+     * {@link StepMode#TIME}); the bed volumes of feed a step takes ({@code feedVolumes}, for {@link StepMode#FEED_VOLUME}); the purge
+     * gas's volume over the step's feed volume ({@code purge}); the pressure equalizations ({@link #MOST_EQUALIZATIONS}: the most the
+     * beds have); whether the sequencer runs ({@code run}).
      */
-    public record Purifier(double productSet) {
+    public record Purifier(double productSet,double tailSet,StepMode stepMode,double adsorptionSeconds,double feedVolumes,double purge,int equalizations,boolean run) {
+        /** What ends a bed's step on feed, saved by name. */
+        public enum StepMode{TIME,FEED_VOLUME}
+        /** The least tail pressure and a new set's, Pa absolute. */
+        public static final double LEAST_TAIL=5e3,TAIL=1.5e5;
+        public static final double ADSORPTION_SECONDS=150,FEED_VOLUMES=1.4,PURGE=1.2;
+        /** The {@code equalizations} that ask for the most the beds have. */
+        public static final int MOST_EQUALIZATIONS=-1;
         public static final Purifier NONE=new Purifier(0);
-        public Purifier {if(!(productSet>=0)||!Double.isFinite(productSet))throw new IllegalArgumentException("Invalid purifier pressure");}
+        public Purifier {
+            Objects.requireNonNull(stepMode);
+            if(!(productSet>=0)||!Double.isFinite(productSet))throw new IllegalArgumentException("Invalid purifier pressure");
+            if(!(tailSet>=LEAST_TAIL&&tailSet<=mostTail(productSet))||!Double.isFinite(tailSet))throw new IllegalArgumentException("Invalid purifier tail pressure");
+            if(!(adsorptionSeconds>=10&&adsorptionSeconds<=3600)||!(feedVolumes>=.2&&feedVolumes<=20)||!(purge>=0&&purge<=3)||equalizations<MOST_EQUALIZATIONS||equalizations>4)
+                throw new IllegalArgumentException("Invalid purifier sequencer settings");
+        }
+        /** A set with its product's pressure alone: every other setting at its default. */
+        public Purifier(double productSet){this(productSet,defaultTail(productSet),StepMode.TIME,ADSORPTION_SECONDS,FEED_VOLUMES,PURGE,MOST_EQUALIZATIONS,true);}
+        /**
+         * The highest tail pressure with {@code productSet}, Pa: half of it; no bound with none. Never under {@link #LEAST_TAIL}, so a
+         * product set under twice that, which a set may hold, still stands.
+         */
+        public static double mostTail(double productSet){return productSet>0?Math.max(LEAST_TAIL,productSet/2):Double.POSITIVE_INFINITY;}
+        /** The tail pressure of a set whose player gave none, Pa: {@link #TAIL}, or the highest its product set allows where that is less. */
+        public static double defaultTail(double productSet){return Math.min(TAIL,mostTail(productSet));}
     }
     /** These settings as a gas purifier's ({@code value}), or as no purifier's (null). */
     public FluidDeviceSpec withPurifier(Purifier value){return Objects.equals(value,purifier)?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio,boiler,towerTds,reactor,value);}

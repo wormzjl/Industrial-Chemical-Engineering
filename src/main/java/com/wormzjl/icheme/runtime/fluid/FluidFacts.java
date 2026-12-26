@@ -294,6 +294,11 @@ final class FluidFacts {
             return world.build();
         });
     }
+    /** A purifier's settings; those after its product set are appended (batch 2026-12-25-pressure-swing-adsorption, W1), each absent one at its default. */
+    private static FluidDeviceSpec.Purifier purifier(Record q) {
+        double product=q.f64(0);var none=new FluidDeviceSpec.Purifier(product);
+        return new FluidDeviceSpec.Purifier(product,q.f64(none.tailSet()),q.name(FluidDeviceSpec.Purifier.StepMode.class,none.stepMode()),q.f64(none.adsorptionSeconds()),q.f64(none.feedVolumes()),q.f64(none.purge()),q.i32(none.equalizations()),q.bool(none.run()));
+    }
     /** A tower's facts; its blowdown target {@code tds} (steam generation batch, WP7) appended after the optional mark, written only when set (0 reads 550 mg/kg). */
     private static void tower(Fields f,com.wormzjl.icheme.science.fluid.network.CoolingTower t,double tds) {
         f.name(t.draft()).f64(t.width()).f64(t.fillDepth()).f64(t.height()).count(t.columns()).count(t.rows())
@@ -334,7 +339,9 @@ final class FluidFacts {
                     if(x!=null)q.record(e->reactor(e,x));
                     // A gas purifier's product set (batch 2026-12-23-test-world-hydroprocessing, PG), appended after the reactor's record
                     // inside schema 37: written only for a purifier, an empty record then standing for no reactor.
-                    if(purifier!=null)q.record(e->{}).f64(purifier.productSet());})
+                    if(purifier!=null)q.record(e->{}).f64(purifier.productSet())
+                            // The sequencer's settings (batch 2026-12-25-pressure-swing-adsorption, W1), appended.
+                            .f64(purifier.tailSet()).name(purifier.stepMode()).f64(purifier.adsorptionSeconds()).f64(purifier.feedVolumes()).f64(purifier.purge()).i32(purifier.equalizations()).bool(purifier.run());})
                 .count(r.revision()).count(d.joints()).count(d.slots()).count(d.points())
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
@@ -397,7 +404,7 @@ final class FluidFacts {
             // An empty record: no reactor, a purifier's set follows it.
             boolean[] purifies=new boolean[1];
             var reactor=q.record(null,r->{if(!r.empty())return reactor(r);purifies[0]=true;return null;});
-            var purifier=purifies[0]?valid(q,"purifier",()->new FluidDeviceSpec.Purifier(q.f64(0))):null;
+            var purifier=purifies[0]?valid(q,"purifier",()->purifier(q)):null;
             required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst().tower(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio,boiler,towers.isEmpty()?0:towers.getFirst().tds(),reactor,purifier));});
         long revision=f.count(0);
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);
