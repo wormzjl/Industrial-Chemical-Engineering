@@ -330,6 +330,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   sets the solvent's flow in kg/s (`ABSORBER_EQUIPMENT_PLAN.md` section 12).
 - 2026-12-26: the hydrocracking unit retuned for W1 holds while it comes up (`amine-kernel`, its branch only). A bottom nozzle's draw of
   two liquids depends on the step; the law to replace it is decided (S34) and built after the absorber. The plan's section 4.
+- 2026-12-26: the fixes of the review of the player's side (F1 to F11) merged (`16196ecd9`): a sheet runs again after its amine
+  changed, an amine column under vacuum takes a vacuum pump, the feed's target reads the solvent's mass, a template keeps the service,
+  and a saved point its service cannot run on says why.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
