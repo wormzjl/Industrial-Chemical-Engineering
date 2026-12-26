@@ -17,11 +17,15 @@ final class CondenserAttempts {
     private boolean unresolvedPhaseMismatch;
     private boolean requestedDrawRampFailed;
     private boolean pathDependentHeatBound;
+    /** The Newton iterations of the aqueous route's rungs ({@link V3AqueousRoute}). */
+    private int iterations;
 
     void recordAttempt(V3CondenserPhaseBranch branch) { branches.add(Objects.requireNonNull(branch, "branch")); }
     boolean hasAttempted(V3CondenserPhaseBranch branch) { return branches.contains(branch); }
     void recordCondensing(V3NeuralSeed solved) { condensing = solved; }
     V3NeuralSeed condensing() { return condensing; }
+    void recordIterations(int spent) { iterations += spent; }
+    int iterations() { return iterations; }
     void beginPhaseCorrection() { unresolvedPhaseMismatch = true; }
     void finishPhaseCorrection(boolean auditedSuccess) {
         if (auditedSuccess) unresolvedPhaseMismatch = false;

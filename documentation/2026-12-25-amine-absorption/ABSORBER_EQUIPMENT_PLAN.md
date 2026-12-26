@@ -109,7 +109,7 @@ A cycle takes `g` (gas) and `s` (solvent), moles per compound, and reads `x`, it
 - **Bands** (`DriftBands`), beside those of today: acid gas per amine over both inlets 0.02 (5 % of a rich loading of 0.40; the
   present 0.005 of a mole fraction would let 0.58 % of hydrogen sulfide grow by 70 % unseen); the solvent's own acid gas per amine
   by 10 % or 0.002; each inlet's enthalpy by 1 K of that inlet; the ratio by 5 %; throughput as today.
-- **Set points.** `feedRate` is the gas; `solventPerFeed` is new, the solvent per mole of the set gas. The solvent inlet asks
+- **Set points** (section 12 proposes another form). `feedRate` is the gas; `solventPerFeed` is new, the solvent per mole of the set gas. The solvent inlet asks
   for `solventPerFeed × feedRate` whether the gas comes or not, so the loop fills. The condenser temperature is 0 (none), the reboiler 0.
 
 ## 5. Frame (c): the lagged numbers
@@ -118,7 +118,8 @@ Per tray the two efficiencies and the condensing oil, and one carried flow: 3 n 
 the last accepted profile (`V3AbsorberEfficiencies.of`, `V3FoamingProfile.of`).
 
 - **Where they live**: with the profile. `ColumnOperation.Run` holds the warm seed already; step 2's entry returns both as one
-  object (`V3AbsorberRun.Lagged`) that replaces the bare seed there. Nothing is added per unit but those numbers.
+  object (`V3AbsorberRun.Lagged`) that replaces the bare seed there. A column holds the profile it already keeps, those 3 n + 1 numbers and,
+  in the profile's request, the 3 n + 1 it was solved with: 442 + 46 + 46 numbers on 15 trays with 12 components.
 - **Saved: no.** A reload resumes on the saved table (C6a, a4) and asks no solve. The next one has no profile and runs
   the first solve's passes, 2 or 3 solves in place of 1, once per column and reload. *Pick*; the other form is 500 bytes per
   column under state 59 that save one or two solves.
@@ -190,7 +191,7 @@ factor 0.90. U-400 and U-500 are solved on a scratch copy of the model without t
 
 **The highest pressure.** A1's absorbers solve to 75 bar, by the model's limit and not by the solver (*measured*): the three gases on
 MDEA, DEA and MEA, 6, 10 and 20 trays, a pick-up of 0.25, 0.40 and 0.55, two diameters each, clean and dirty solvent, solve 324 of 324 at
-each of 47, 75, 100, 131, 145, 160 and 200 bar, every one settled. The flash alone, on 9,720 mixtures per pressure of 0.1 to 85 % water: no
+each of 47, 75, 100, 131, 145, 160 and 199 bar, every one settled (a top at 200 bar has its sump over the limit). The flash alone, on 9,720 mixtures per pressure of 0.1 to 85 % water: no
 failure at 70 and 100 bar, 1 at 131, 3 at 145 and at 200, 9 at 300, each a gas with 0.1 to 1 % water ("did not converge");
 where it splits, both phases stand at one fugacity to 1e-12. Corrected since (README, 2026-12-26): no failure from 1.2 to 200 bar, 1 at 300.
 
@@ -239,10 +240,106 @@ Answered by the batch's main thread on 2026-12-26; Q1 is recorded there as simpl
 
 | # | Question | Decided |
 |---|---|---|
-| Q1 | The amine model's pressure limit, 75 bar | Raised to 200 bar (`86e704d9f`); above it the solve stays refused with a reason. No pressure term on the dissolved gas. At 45 °C and 35 cm³/mol the gas's pressure over the solvent reads low by 7 % at 50 bar, 21 % at 145 bar and 30 % at 200 bar |
+| Q1 | The amine model's pressure limit, 75 bar | Raised to 200 bar (`86e704d9f`); above it the solve stays refused with a reason. No pressure term on the dissolved gas. At 45 °C and 35 cm³/mol the gas's pressure over the solvent reads low by 6 % at 50 bar, 17 % at 145 bar and 23 % at 200 bar |
 | Q2 | Where "no condenser" is a fact | `Condenser.NONE`: a half-built crude column must not read as an absorber |
 | Q3 | `solventPerFeed` in the facts | An optional field in facts schema 37, after the record's optional mark, written only when above 0. The facts row of `FORMATS.md` names it in the same commit. The fact stays the ratio; the screens show and take the solvent's flow in kg/s |
 | Q4 | The lagged numbers over a reload | Not saved |
 | Q5 | Foam between two solves | A band that asks a solve. `Rooms.trays` stays the fouling's capacity alone; section 6 replaces frame (e) here |
 | Q6 | Lean oil absorber | Allowed without water on the axis, with one run case (`AbsorberRunTest` 7). If it needs code of its own beyond the refusals, it is refused with a reason instead |
 | Q7 | The margin of section 4 | 5 % |
+| Q8 | The gas set | Open. Proposed: none; the solvent's flow is the set (section 12, form (b)) |
+
+## 12. The absorber's gas set (before A2.4)
+
+Proposed on 2026-12-26 by the column thread; the main thread decides. *Read* on `e1754b11e`; nothing was run.
+
+**Pick: (b).** The gas inlet has no set and takes what its line gives, as the trickle-bed reactor's feed does. The solvent's flow is a set of its
+own, in kg/s. The trays' flood, the off gas's room and the lines limit the gas, and nothing the player has to know.
+
+### The physics
+
+An absorber does not set its gas flow. The compressor does, and the difference in pressure over the trays and the lines follows. The operator sets the
+solvent. Too much gas floods the trays; too little is no fault. A cap on the gas is a valve that no real absorber carries.
+
+### What the plan as written asks of a player
+
+| # | Step | Read in |
+|---|---|---|
+| 1 | Set the gas above what the loop will ever carry. At the loop's own flow, the gas valve is a flow controller in series with the compressor's | `ColumnOperation.levels`, `inletTarget` |
+| 2 | Design the column for that larger flow: a set over the design's rate is refused or cut to it. T1's 1.2 is then a second design beside the sheet's, as the strippers' `DESIGN_MARGIN` is today | `Setpoints`, `AssemblyService.decodeSetpoints` |
+| 3 | Divide the solvent's ratio by the same 1.2, or the solvent rises with the set | `solventPerFeed × feedRate`, section 4 |
+| 4 | Read "limited: feed, 83 %" as normal, for as long as the unit runs well | `ColumnCycle.step`, `FEED_SHORT` |
+
+Without steps 1 and 2 the loop is held at the set. The separator ahead keeps what the absorber does not take; its pressure rises to where the purge opens,
+0.2 bar over the make-up's hold in U-300 and U-500 and 0.5 bar in U-400. How much the three units would purge is not measured.
+
+### The forms
+
+| | (a) A gas set that caps | (b) No gas set, the solvent a flow | (c) A cap at the trays' flood |
+|---|---|---|---|
+| Gas a cycle offers to section 4 | At most set × time | All the account holds | At most the flood flow × time |
+| What cuts it | The set, the off gas's room, flood | The off gas's room, flood | The same, flood twice |
+| The gas valve | The set, corrected by the account | Open while the cycle empties the account; else what the last cycle took, corrected by the account | As (a), on the flood flow |
+| "Feed short" | Always, at 83 % | Never for the gas | Always: the trays carry 5.9, 2.6 and 1.9 times the design's gas in U-300, U-400 and U-500 |
+| Before the first table | The set | All passes untreated | No flood known, so a second rule |
+| Solvent asked, gas or not | `solventPerFeed × feedRate` | The set flow | Either |
+| What a player must know | The four steps above | Nothing | Nothing, but reads a limit that is none |
+
+Two more forms, both ruled out:
+- **The solvent follows the gas taken**, as a column's steam does: without gas no solvent runs, so the loop never fills, and the regenerator waits for the
+  absorber.
+- **(b) with an optional "at most" on the gas**: the same trap for whoever fills it in. A player who wants less gas, on a header for example, puts a
+  valve with a flow set in the line; that one is seen where it stands.
+
+### Form (b) in the cycle
+
+- **Section 4's rule keeps its equations.** `x`, `phi` and `psi` read what was taken, never a set. Only where `g` comes from changes:
+  `g = min(account, off gas room, flood flow × time)`, `s = min(account, set × time, bottoms room)`.
+- **The solvent inlet** asks for its set flow whenever the column runs, with a table or without. Without gas `psi` = 0 and it all goes to the bottoms:
+  the loop fills and circulates before the first gas.
+- **The gas inlet's valve.** The cycle left the account empty: open (the reactor's `MOST_INTAKE`). It left some, for a full off gas or flooding: what the cycle
+  took, by `inletTarget`'s correction, 0 where it took nothing. A blocked off gas so closes the inlet within a few cycles, and the account stays near
+  six cycles of flow.
+- **Stopped, leaking or frozen**: both inlets close, as today.
+- **Throughput.** `designFeedRate` stays the design's gas: the scale of the buffers, the least stream and the throughput band. The flow may stand above it.
+  Past 20 % off the last solve the band asks a new one.
+- **Notices.** Flooding and high load as section 6 has them, on the gas offered. New for every form: `SOLVENT_SHORT`, a notice with the share, where the
+  solvent account holds less than the set.
+- **Nothing follows the gas down.** At half the gas the solvent stays, the gas leaves cleaner and the regenerator works as before. That is what the player set.
+
+### Facts, screens, control
+
+| Place | Change against the plan as written |
+|---|---|
+| Facts schema 37, optional field | `solventFlow`, kg/s, in place of `solventPerFeed`: what the player typed, and no molar mass needed to keep it. This replaces Q3's "the fact stays the ratio" before anything is saved in that form |
+| `Setpoints` | `feedRate` of an absorber is the design's rate and nothing reads it as a demand. `solventFlow` is no intensive set: the ratio's band asks the solve |
+| Operation tab | No gas entry; the gas row shows its flow and no target. "Solvent", kg/s, is the one entry. The products' rows show no target |
+| Control boxes | A column's feed output is not offered on an absorber. A solvent output is not part of A2: a player's loop works a valve in the solvent's line |
+| Sheet and constructor | Unchanged: a sheet's column takes its whole gas stream today, so (b) is also the form in which sheet and plant agree. The design is the sheet's at the loop's own flow |
+| T1 | The 1.2 of its section 2 goes, and with it the second design. The gas and off gas valves open by themselves |
+
+### Cost in sites (*counted by reading*)
+
+- **Shared by all forms**: the field, its codec, wire, entry and handle.
+- **(b) over (a), ten sites**: `ColumnCycle.contact` (the gas offered); in `ColumnOperation` `levels` (the gas rate), `view` (targets of the gas and the products),
+  `feedRate` and `feedPlan` (no plan), `attempted` (a frozen column's state) and `running` (the solvent's set passed on); `ControlOutputs` and
+  `ControlLaw` (no feed output); `OperationColumn.shown` (no gas entry).
+- **(b) saves**: the solvent's design molar mass as a saved scale (it stays the stand-in for an account that has held nothing); T1's design factor; the rule
+  that ties the solvent to the gas set.
+- **(c)** costs (b)'s sites, the flood flow's own rule before the first table, and a demand that jumps with every new table.
+- Every site is behind `Condenser.NONE`: other columns keep their feed set to the bit.
+
+### Proof, added to `AbsorberRunTest` and `ColumnCycleTest`
+
+1. The gas at 0.5, 1.0 and 1.5 times the design's: all of it is taken, no "feed short", the account does not grow.
+2. The off gas blocked and freed: the gas inlet closes, the solvent goes on, and both come back without a start.
+3. More gas than the trays carry: flooding is named, the gas is cut to the flood flow, the account stays bounded.
+4. Solvent alone from the start: its set flow reaches the bottoms within the account's lag.
+
+### What stays open
+
+- **The column's pressure is the design's.** Both gas ports stand at fixed pressures, so a column built for more than its separator gives takes nothing, in every
+  form. That is true of every column of the mod. T1 has 0.3 bar to place it in; a notice "the gas line stands under the column's pressure" would help
+  a player and is not in A2.
+- **Hunting** (*candidate*): an open valve between a separator and a fixed pressure follows the separator's swings. The reactor's feed runs this way in the same three
+  loops. Watch the throughput band in the first run: a loop that swings by more than 20 % would ask solve after solve.

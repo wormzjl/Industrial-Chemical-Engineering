@@ -70,13 +70,23 @@ public final class V3AmineProperties extends V3AqueousProperties {
         V3Chemistry chemistry = Objects.requireNonNull(input.chemistry(), "chemistry");
         chemistry.requireAxis(input.componentBasis());
         MaterialCatalog catalog = MaterialRuntime.current();
-        boolean namesWater = catalog.requirePackage(input.packageId()).components().contains("Water");
-        List<String> held = new ArrayList<>(input.componentBasis().componentIds());
-        if (!namesWater) held.remove("Water");
-        held.add(V3Chemistry.boundCarbonDioxide(chemistry.amineId()));
-        held.add(V3Chemistry.boundHydrogenSulfide(chemistry.amineId()));
-        MaterialCatalog view = catalog.restrict(input.packageId(), held).withWater(input.packageId());
+        MaterialCatalog view = catalog.restrict(input.packageId(), held(catalog, input)).withWater(input.packageId());
         return new V3AmineProperties(V3PengRobinsonThermo.onCatalog(view, input.packageId()), input.componentBasis(), chemistry);
+    }
+
+    /** What the model of {@code input} takes from its package on {@code catalog}: the axis, without water the package does not name, and the amine's two bound compounds. */
+    private static List<String> held(MaterialCatalog catalog, V3ColumnInput input) {
+        String amine = input.chemistry().amineId();
+        List<String> held = new ArrayList<>(input.componentBasis().componentIds());
+        if (!catalog.requirePackage(input.packageId()).components().contains("Water")) held.remove("Water");
+        held.add(V3Chemistry.boundCarbonDioxide(amine));
+        held.add(V3Chemistry.boundHydrogenSulfide(amine));
+        return held;
+    }
+
+    /** Whether the package of {@code input}, which has an amine chemistry, holds on {@code catalog} every compound its model takes; {@link #of} throws where it does not. */
+    public static boolean covers(MaterialCatalog catalog, V3ColumnInput input) {
+        return catalog.requirePackage(input.packageId()).components().containsAll(held(catalog, input));
     }
 
     private static AmineLaw.Amine law(String amineId) {

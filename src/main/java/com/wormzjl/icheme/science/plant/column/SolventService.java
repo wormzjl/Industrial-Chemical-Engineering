@@ -33,9 +33,10 @@ public class SolventService {
     /** The most a second amine may be of the first, mole per mole. */
     public static final double SECOND_AMINE = 1e-3;
 
-    /** Why a column in amine service takes no side draw, no stripping steam, and needs a duty under its condenser. */
+    /** Why a column in amine service takes no side draw, no stripping steam and no steam ejector, and needs a duty under its condenser. */
     public static final String NO_DRAWS = "a column in amine service takes no side draws: its solvent leaves at the bottoms",
             NO_STEAM = "a column in amine service takes no stripping steam: its reboiler boils its own water",
+            NO_EJECTOR = "a column in amine service under vacuum takes a vacuum pump: it has no water outlet for a steam ejector's condensed steam",
             NO_DUTY = "without reboiler duty a column in amine service boils no gas out of its solvent";
 
     private final String amineId;

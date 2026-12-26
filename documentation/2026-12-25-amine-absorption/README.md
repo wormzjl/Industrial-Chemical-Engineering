@@ -38,8 +38,11 @@ and corrosion, the units in the reaction test world.
 | [VESSEL_EXCHANGE_REVIEW.md](VESSEL_EXCHANGE_REVIEW.md) | Code review of the vessel exchange for bound gas (N1): findings F1 to F12, claims without a test |
 | [COLUMN_PLANT_REVIEW.md](COLUMN_PLANT_REVIEW.md) | Code review of the plant's amine service (C6a), the trip rule and loss and corrosion (L1): findings F1 to F15, claims without a test |
 | [FOAMING_COLUMN_REVIEW.md](FOAMING_COLUMN_REVIEW.md) | Code review of foaming in the column model (F1a) and the warm start of a salted solvent: findings F1 to F12, claims without a test, points for F1b |
+| [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Code review of a player's column in amine service (C6a step a4, C6b): findings F1 to F11, the 26 places the absorber's package changes, behaviour without a test |
+| [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
+| [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
+| [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
-| [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | Package T1, build plan: the absorbers in the three hydroprocessing units, the regeneration unit U-600, its controls and water balance, the lines between units, the steps with their tests, six questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -299,7 +302,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: `V3AbsorberRun`, the entry for a running absorber: one solve a call on the last profile's efficiencies, condensing oil and
   carry-over, a first solve without one. After a quarter less solvent and a dirty one three calls stand within 0.1 % of a first solve.
 - 2026-12-26: the amine column model goes to 200 bar (75 before): the loops of the residue and the cracking unit stand at 145 and 131. On
-  their gases 324 of 324 absorbers solve at each of eight pressures from 47 to 250 bar.
+  their gases 324 of 324 absorbers solve at each of 47, 75, 100, 131, 145, 160 and 199 bar; a top at 200 bar has its sump over the limit.
 - 2026-12-26: the 13 sour water strippers no start found solve (`V3AqueousRoute.fromAnotherDuty`). All are real columns: six boil gas alone in
   a sump 6 K under water's boiling point, seven take a feed that is all steam. The last start is the column on another duty. The sweep:
   1,447 of 1,458 solve, 11 are refused because the reboiler cannot boil the feed.
@@ -316,6 +319,23 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the pressure swing batch reported a load defect that 0.45.0's nine compounds expose (a saved batch still with
   tagged accounts; the plan's section 7, first item). Its guard test is left out of the lane and did not run before the merge.
 - 2026-12-26: that defect is fixed in `main` as 0.45.1 (`c13fb8a00`, the owner: "Yes, 0.45.1"); the batch branch holds it.
+- 2026-12-26: C6a step a4 and C6b merged (`amine-kernel`; 1,653 picked tests pass on its tip), and the column thread's second part
+  (the absorber's equipment plan, `V3AbsorberRun`, 200 bar, the flash fix; 769 picked tests pass). Both under review; the state is
+  in the plan's section 4.
+- 2026-12-26: the column thread's second part reviewed (`ABSORBER_RUN_REVIEW.md`: 2 defects, 8 risks, 7 notes; F1 and the flash's
+  fall-back line read in the code by the main thread). S31's figures corrected (the shown pressure reads low by 17 %, not 21 %, at
+  145 bar); S32 new.
+- 2026-12-26: the player's side reviewed by the column thread (`COLUMN_PLAYER_SIDE_REVIEW.md`: 4 defects, 2 risks, 5 notes) and the test
+  world's treating plan written by `amine-kernel` (`TEST_WORLD_TREATING_PLAN.md`); both decided on, the plan's section 4. S33 new.
+- 2026-12-26: the owner: "use only 1 active build thread". The packages run one after another from here; the order is in the plan's
+  section 4.
+- 2026-12-26: the review of the running absorber worked off and merged (`e1754b11e`). Decided: an absorber has no gas set, the player
+  sets the solvent's flow in kg/s (`ABSORBER_EQUIPMENT_PLAN.md` section 12).
+- 2026-12-26: the hydrocracking unit retuned for W1 holds while it comes up (`amine-kernel`, its branch only). A bottom nozzle's draw of
+  two liquids depends on the step; the law to replace it is decided (S34) and built after the absorber. The plan's section 4.
+- 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
+  profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
+  `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
 - 2026-12-26: C6a step a4 (`a053b1305`) and C6b (`db9e3ed8a` to `98b12d5e8`): a running amine column's table is saved (state 59), and a player sets
   a column's service, sizes it on a sheet, builds it and starts it (shape fields 22, `icheme-51`). As built: `COLUMN_PLANT_SERVICE_PLAN.md`
   section 10.
@@ -324,6 +344,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: W1 merged (`b537c8baa`) and the hydrocracking unit retuned for it (`83febe3bd`): R-502's hydrogen enters at 678 K fresh and 703 K
   aged (733 and 753 before); the three cases are recorded again. In the built world the fresh unit is still held while it comes up; the
   aged one and U-400 pass. The hold and the moved references: `SOUR_WATER_IONISATION_REVIEW.md`, last section. The picks are due, not run.
+- 2026-12-26: code review of C6a step a4 and C6b (`COLUMN_PLAYER_SIDE_REVIEW.md`), by reading: 4 defects, 2 risks, 5 notes. A sheet cannot run after
+  its amine changed (F1), loses the ejector's steam under vacuum (F2); the feed's target in kg/s reads 4.8 % low (F3); a template drops the service (F4).
+- 2026-12-26: the absorber's gas set weighed (`ABSORBER_EQUIPMENT_PLAN.md` section 12): proposed no gas set, the solvent's flow a set of its own;
+  open for the main thread's decision before A2.4.
+- 2026-12-26: that review's findings fixed (`e3ea05adf`, its State column): in amine service a vacuum column takes a vacuum pump, not a steam ejector
+  (S33); a template keeps the service; a saved point its service cannot run on says why (`ColumnPoint`). The picks since `8f1030805` pass (5,106 tests, 741 classes).
 
 ## Open items
 

@@ -11,6 +11,9 @@ import org.jetbrains.annotations.Nullable;
  * The property model a column runs on (batch 2026-12-25-amine-absorption, shape fields 22): a fact the player sets with the
  * column's components, saved by name. It says nothing of what stands round the column: an absorber and a regenerator are both in
  * amine service. Which amine it is comes from the feed.
+ *
+ * <p>A shape read with a name that is no constant here falls back to {@link #HYDROCARBON} with a repair ({@code ShapeRepair}), and the
+ * next write drops the name. So a constant that is renamed keeps its old name as an alias in that reader.</p>
  */
 public enum ColumnService {
     /** The package's own model. */
@@ -26,6 +29,14 @@ public enum ColumnService {
     /** Whether the condensate all goes back to the column, so it has no reflux ratio, no liquid distillate and no water product. */
     public boolean refluxesAll() {
         return this == AMINE;
+    }
+
+    /**
+     * Whether a column in this service cannot stand at {@code topPressure}, Pa, on {@code vacuum}: one that returns all of its
+     * condensate has no water outlet for a steam ejector's condensed steam, so under vacuum it takes a vacuum pump (S33).
+     */
+    public boolean refusesEjector(double topPressure, ColumnComponents.Vacuum vacuum) {
+        return refluxesAll() && ColumnComponents.ejectorRequired(topPressure) && !vacuum.pump();
     }
 
     /**

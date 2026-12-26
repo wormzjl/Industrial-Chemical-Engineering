@@ -11,6 +11,7 @@ import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.referen
 import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.stripper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
@@ -20,6 +21,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -175,22 +178,52 @@ class V3SourWaterStripperTest {
     /**
      * Two strippers at the edge, which no seed finds, reached from another duty. At 3 bar 2 MW bring water of 80 °C to 127 °C, 6 K under its
      * boiling point: gas alone bubbles in the sump, and the condenser idles. At 1.2 bar water of 105 °C is steam: the condenser returns all
-     * of it, and the sixteen trays strip the ammonia it dissolves.
+     * of it, and the sixteen trays strip the ammonia it dissolves. Each says so: its path, an event with the duty it came from, and the iterations of
+     * the way; its own duty is the one asked.
      */
     @Test
     void aStripperAtTheEdgeIsReachedFromAnotherDuty() {
-        var barely = game(stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.sourWater(0, 0)));
+        var barely = reached(stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.sourWater(0, 0)));
         assertEquals(127.4, barely.temperatures()[7] - 273.15, 0.1);
         assertEquals(4.06, Arrays.stream(barely.vapor()[7]).sum(), 0.1);
         assertEquals(V3CondenserPhaseBranch.VAPOR_ONLY, barely.branch());
-        var steam = game(stripper(moles(1, 0.2, 0, 0), 105, 16, 1.2, 2, V3Chemistry.sourWater(0, 0)));
+        var steam = reached(stripper(moles(1, 0.2, 0, 0), 105, 16, 1.2, 2, V3Chemistry.sourWater(0, 0)));
         assertEquals(V3CondenserPhaseBranch.TWO_PHASE, steam.branch());
         assertEquals(0.00987, steam.liquid()[17][AMMONIA] / steam.liquid()[17][WATER] / WATER_KG_PER_MOL, 0.0001);
     }
 
-    private static V3NeuralSeed game(V3ColumnInput input) {
-        var outcome = V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
-        return assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString).result().warmSeed().orElseThrow();
+    private static V3NeuralSeed reached(V3ColumnInput input) {
+        var success = assertInstanceOf(V3ColumnOutcome.Success.class, game(input, V3SolveControl.UNBOUNDED));
+        var diagnostics = success.diagnostics();
+        assertTrue(diagnostics.solvePath().startsWith("cold/aqueous/duty-continuation"), diagnostics.solvePath());
+        assertEquals(1, diagnostics.events().stream().filter(event -> event.matches(".*reached from the same column on (4\\.000|0\\.6000) MW of reboiler duty")).count(),
+                () -> diagnostics.events().toString());
+        assertTrue(diagnostics.newtonIterations() > 50, "iterations " + diagnostics.newtonIterations());
+        var seed = success.result().warmSeed().orElseThrow();
+        assertEquals(2e6, V3ColumnCalculator.specValue(seed.input(), V3ColumnSpecification.ReboilerDuty.class));
+        return seed;
+    }
+
+    private static V3ColumnOutcome game(V3ColumnInput input, V3SolveControl control) {
+        return V3ColumnCalculator.calculateWithStrategy(input, control, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+    }
+
+    /** A deadline in the start from another duty leaves the failure of the seeds, by type and with its text; one before it is the deadline. */
+    @Test
+    void aDeadlineInTheLastStartLeavesTheFailureThatIsKnown() {
+        var input = stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.sourWater(0, 0));
+        var polls = new AtomicInteger();
+        assertInstanceOf(V3ColumnOutcome.Success.class, game(input, polls::incrementAndGet));
+        int all = polls.get();
+        var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, game(input, expiresAfter(all - 1)));
+        assertEquals(V3SolverFailureCode.NONCONVERGENCE, failure.code());
+        assertEquals("no admissible Armijo-reducing Newton or descent step", failure.summary());
+        assertThrows(CancellationException.class, () -> game(input, expiresAfter(all / 20)));
+    }
+
+    private static V3SolveControl expiresAfter(int polls) {
+        var left = new AtomicInteger(polls);
+        return () -> { if (left.decrementAndGet() < 0) throw new CancellationException("deadline"); };
     }
 
     /** The chloride and the sodium of a sour water drift apart from one another: 1 % of either starts warm, a change of its size does not. */

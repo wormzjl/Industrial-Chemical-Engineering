@@ -814,7 +814,7 @@ class ColumnRunTest {
         var design=new ColumnOperatingPoint("test:column","",List.of(components.get(other),SplitTable.WATER),List.of(1.0,3.0),
                 490,150_000,500,320,1,0,List.of(),List.of(),List.of()).withHydraulics(
                 new ColumnOperatingPoint.DesignHydraulics(2,18_300,.72,4));
-        var withDesign=ops.view(unit,now,design,2);
+        var withDesign=ops.view(unit,now,design,2,com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON);
         var designedFeed=withDesign.streams().getFirst();
         assertEquals(feed.targetRate()*(weights[other]+3*weights[water])/4,designedFeed.targetMassRate(),1e-12);
         assertEquals(feed.massRate(),designedFeed.massRate(),0,"the design composition does not affect the actual rate");
@@ -827,7 +827,7 @@ class ColumnRunTest {
         assertEquals(18_300,withDesign.trays().designDrop(),0);
         assertEquals(.72,withDesign.trays().designFlood(),0);
         assertEquals(4,withDesign.trays().designTray());
-        assertTrue(Double.isNaN(ops.view(unit,now,design,2.5).trays().designDrop()),"a different built diameter has no design comparison");
+        assertTrue(Double.isNaN(ops.view(unit,now,design,2.5,com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON).trays().designDrop()),"a different built diameter has no design comparison");
         world.ledger.column(before.withStations(false,before.stations().stream().map(s->s.withDevice(0)).toList()));
         assertEquals(OperationView.Phase.STOPPED,ops.view(unit,now).phase(),"a stopped unit reads stopped");
     }
@@ -1378,7 +1378,7 @@ class ColumnRunTest {
                 }
 
                 @Override public V3ColumnInput design(ColumnUnit column) {
-                    return SavedEquipment.columnInput(structure(column));
+                    return com.wormzjl.icheme.science.plant.column.ColumnPoint.of(structure(column)).input();
                 }
 
                 @Override public ColumnComponents.Condenser condenser(ColumnUnit column) {

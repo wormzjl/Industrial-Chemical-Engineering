@@ -645,7 +645,9 @@ public final class SimulatorRender {
                 int dx = place.side().dx * 12, dy = place.side().dy * (place.side().dy < 0 ? 24 : 12);
                 p.wire(new int[]{place.x(), place.y(), place.x() + dx, place.y() + dy}, false, false, Palette.MUTED);
                 p.square(place.x(), place.y(), SheetLayout.PORT, place.rgb());
-                String name = StreamDoors.portName(scene.context(), place.port());
+                // An end of a reversible passage by the role it plays, as the game names it.
+                var passage = layout.wiring().passage(place.unit(), place.port());
+                String name = StreamDoors.portName(scene.context(), passage == null ? place.port() : place.port().equals(passage.a()) ? passage.in() : passage.out());
                 if (dy == 0) p.label(name, place.x() + dx + (dx < 0 ? -3 : 3), place.y(), dx < 0 ? 1f : 0f, Palette.MUTED);
                 else p.label(name, place.x(), place.y() + dy + (dy < 0 ? -6 : 7), place.x() < b.rect().x() + b.rect().w() / 2 - 4 ? 1f : place.x() > b.rect().x() + b.rect().w() / 2 + 4 ? 0f : .5f, Palette.MUTED);
             }

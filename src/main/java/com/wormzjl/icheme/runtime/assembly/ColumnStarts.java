@@ -8,10 +8,10 @@ import com.wormzjl.icheme.runtime.fluid.ProductDelivery;
 import com.wormzjl.icheme.runtime.fluid.SavedEquipment;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.plant.column.ColumnPoint;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.PortConditions;
 import com.wormzjl.icheme.science.plant.column.Refusal;
-import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.NozzlePorts;
@@ -58,6 +58,8 @@ public final class ColumnStarts {
         var trays = shape.trays();
         var point = trays.operating();
         if (point == null) return refused(Refusal.NO_SAVED_POINT.text());
+        var asked = ColumnPoint.of(shape);
+        if (asked.refusal() != null) return refused(asked.refusal());
         var entry = AssemblyStore.of(level).entry(origin.asLong());
         if (entry == null || entry.status() != Status.COMPLETE || entry.report() == null) return refused(Refusal.INCOMPLETE.text());
         String dimension = master.dimension();
@@ -129,7 +131,7 @@ public final class ColumnStarts {
         // The pumps' movers (W5): the reflux pump's, each pumparound pump's and each product pump's, a casing's or an in-line pump's.
         var members = new ColumnUnit.Members(fans, lifted.reflux(), lifted.pumparounds(), lifted.products());
         // The column's material of construction (WP8 of batch 2026-11-16-fouling-corrosion): its unit's wall corrodes and wears as it.
-        return new Built(new FluidWorldAuthority.ColumnStart(master, Setpoints.of(point, trays.components().service()), nozzles, spots, condenser, air, reboiler, pumparounds, members,
+        return new Built(new FluidWorldAuthority.ColumnStart(master, asked.setpoints(), nozzles, spots, condenser, air, reboiler, pumparounds, members,
                 shape.material()), null);
     }
 

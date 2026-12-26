@@ -209,8 +209,10 @@ public final class ColumnDoors {
                 if (ColumnComponents.ejectorRequired(door.topPressure())) {
                     var held = door.ejector().vacuum();
                     var keys = new ArrayList<Column.Button>();
-                    for (var vacuum : ColumnComponents.Vacuum.values())
-                        keys.add(Door.position("vacuum:" + vacuum.name().toLowerCase(java.util.Locale.ROOT), x.text("door.option.vacuum_" + vacuum.name().toLowerCase(java.util.Locale.ROOT)), vacuum == held));
+                    for (var vacuum : ColumnComponents.Vacuum.values()) {
+                        String key = "vacuum:" + vacuum.name().toLowerCase(java.util.Locale.ROOT), name = x.text("door.option.vacuum_" + vacuum.name().toLowerCase(java.util.Locale.ROOT));
+                        keys.add(door.service().refusesEjector(door.topPressure(), vacuum) ? new Column.Button(key, name, false, x.text("door.status.amine_ejector"), vacuum == held) : Door.position(key, name, vacuum == held));
+                    }
                     var group = new ArrayList<Column.Row>(List.of(new Column.Buttons(keys)));
                     if (!held.pump()) {
                         group.add(Door.entry("ejector_discharge", x.text("door.discharge"), x.units().pressure().symbol()));
@@ -313,7 +315,8 @@ public final class ColumnDoors {
     private static SheetState.Status status(SheetContext x, String id, ColumnDoor door, @Nullable V3ColumnDisplayResult display, Page page) {
         // What a column in amine service does not carry, before a run refuses it.
         if (door.service() == ColumnService.AMINE && page != Page.RESULTS) {
-            String refused = !door.draws().isEmpty() ? "draws" : !door.steam().isEmpty() ? "steam" : !ColumnComponents.kettleRequired(door.reboilerDuty()) ? "duty" : null;
+            String refused = !door.draws().isEmpty() ? "draws" : !door.steam().isEmpty() ? "steam" : !ColumnComponents.kettleRequired(door.reboilerDuty()) ? "duty"
+                    : door.service().refusesEjector(door.topPressure(), door.ejector().vacuum()) ? "ejector" : null;
             if (refused != null) return new SheetState.Status(x.text("door.status.amine_" + refused), Palette.WARN);
         }
         if (display == null) return new SheetState.Status(x.text("door.status.not_solved"), Palette.MUTED);

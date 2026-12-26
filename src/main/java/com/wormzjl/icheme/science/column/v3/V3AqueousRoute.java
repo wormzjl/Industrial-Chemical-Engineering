@@ -9,6 +9,7 @@ import static com.wormzjl.icheme.science.column.v3.V3SolveReport.mergedEvents;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CancellationException;
 import java.util.function.Supplier;
 
@@ -24,6 +25,7 @@ final class V3AqueousRoute {
     /** The reboiler's duty the last start is made at, by the request's own: well over it, then well under it. */
     private static final double[] DUTIES = {2.0, 0.3};
     private static final int DUTY_STEPS = 2;
+    private static final String FROM_DUTY = "cold/aqueous/duty-continuation/fine-fd";
 
     private V3AqueousRoute() {}
 
@@ -79,16 +81,18 @@ final class V3AqueousRoute {
     }
 
     /**
-     * The solved request, reached from the same column on another duty in {@value #DUTY_STEPS} warm steps; null where none is. The duty
+     * The solved request, reached from the same column on another duty in {@value #DUTY_STEPS} warm steps; null where none is. An event
+     * names that duty, and the iterations are all of {@code spent}, which holds those of every rung on the way. The duty
      * says where on the trays the gas leaves the liquid. A column near a boundary (a reboiler that barely boils its feed, a feed that is
      * all steam) holds that place loosely and no seed finds it; on twice the duty the gas leaves at the top, on a third of it the
      * trays below stand full of it, and both are easy to start. A column without a reboiler has no such path.
      */
-    static V3NeuralSeed fromAnotherDuty(V3ColumnInput input, V3CondenserPhaseBranch branch, V3SolveControl control, V3SolvePolicy policy) {
+    static V3SolvePass fromAnotherDuty(V3ColumnInput input, V3CondenserPhaseBranch branch, V3SolveControl control, V3SolvePolicy policy,
+            CondenserAttempts spent) {
         double duty = V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class);
         if (!(duty > 0.0)) return null;
         for (double factor : DUTIES) {
-            V3NeuralSeed solved = fallback(() -> {
+            V3SolvePass solved = fallback(() -> {
                 V3SolvePass pass = null;
                 for (int step = 0; step <= DUTY_STEPS; step++) {
                     double share = step / (double) DUTY_STEPS;
@@ -96,21 +100,51 @@ final class V3AqueousRoute {
                             .specification(new V3ColumnSpecification.ReboilerDuty(duty * (factor + (1.0 - factor) * share))).build();
                     V3ColumnProperties thermo = policy.properties(stage);
                     V3ColumnProblem problem = V3ColumnProblemResolver.resolve(stage, branch);
-                    pass = pass == null ? solve(stage, problem, thermo, control, policy, new CondenserAttempts())
-                            : rung(problem, thermo, pass.attempt().state(), control, "cold/aqueous/duty-continuation/fine-fd", policy, new CondenserAttempts());
+                    CondenserAttempts attempts = new CondenserAttempts();
+                    try {
+                        pass = pass == null ? solve(stage, problem, thermo, control, policy, attempts)
+                                : rung(problem, thermo, pass.attempt().state(), control, FROM_DUTY, policy, attempts);
+                    } finally {
+                        spent.recordIterations(attempts.iterations());
+                    }
                     if (!publishesSuccess(pass.attempt(), pass.audit())) return null;
                 }
-                return V3NeuralSeed.capture(pass.prepared().problem(), pass.attempt().state(), policy.properties(input).datasetRevision());
+                return pass;
             });
-            if (solved != null) return solved;
+            if (solved != null) return withIterations(withoutFallback(solved, mergedEvents(List.of(String.format(Locale.ROOT,
+                    "no seed solved the request; reached from the same column on %.4g MW of reboiler duty", factor * duty / 1.0e6)),
+                    solved.solverEvents())), spent.iterations());
         }
         return null;
+    }
+
+    /**
+     * {@code input}, with its reflux, from its column without: {@code idle} of {@link #fromAnotherDuty}, whose {@code solved} state its
+     * condenser would condense. Null where it does not solve.
+     */
+    static V3SolvePass refluxed(V3ColumnInput input, V3SolvePass idle, V3NeuralSeed solved, V3SolveControl control, V3SolvePolicy policy,
+            CondenserAttempts spent) {
+        V3ColumnProperties thermo = policy.properties(input);
+        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE);
+        V3SolvePass pass = rung(problem, thermo, V3IdleCondenser.refluxed(input, solved, thermo).stateFor(problem), control, FROM_DUTY, policy, spent);
+        if (!publishesSuccess(pass.attempt(), pass.audit())) return null;
+        return withIterations(withoutFallback(pass, mergedEvents(idle.solverEvents(), pass.solverEvents())), spent.iterations());
+    }
+
+    private static V3SolvePass withIterations(V3SolvePass pass, int iterations) {
+        var evidence = pass.attempt().evidence();
+        var attempt = new V3SimultaneousColumnSolver.Attempt.Converged(pass.attempt().state(), new V3SimultaneousColumnSolver.Evidence(iterations,
+                evidence.maximumScaledResidual(), evidence.scaledMerit(), evidence.acceptedStep(), evidence.pivotGrowth(), evidence.termination(),
+                evidence.convergenceEvidence()));
+        return new V3SolvePass(attempt, pass.audit(), pass.feedMolarEnthalpyJoulesPerMol(), pass.solvePath(), pass.recoverySeed(), pass.terminalStageCount(),
+                pass.reachedRequestedProblem(), pass.attemptedRequestedProblem(), pass.allowsFreshMaterialClosedFallback(), pass.solverEvents(), pass.prepared());
     }
 
     private static V3SolvePass rung(V3ColumnProblem problem, V3ColumnProperties thermo, V3DryMeshState seed, V3SolveControl control,
             String path, V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
         V3SolvePass pass = runRung(problem, thermo, seed, control, path,
                 RungOptions.of(ContinuationJacobianPolicy.STAGE_LOCAL_BLOCKS, MAXIMUM_NEWTON_ITERATIONS), policy, condenserAttempts);
+        condenserAttempts.recordIterations(pass.attempt().evidence().iterations());
         return withoutFallback(pass, pass.solverEvents());
     }
 

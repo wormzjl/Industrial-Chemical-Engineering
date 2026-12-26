@@ -317,6 +317,8 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
   the operation entries and the control outputs leave out what the column does not have.
 - **Choices this package forced.** `ColumnDesign.of` asks an amine column for reboiler duty (without it nothing boils the gas out).
   The solve refuses a column with neither condenser nor reboiler before that. Package A2 lifts both for the absorber.
+- **Under vacuum** a column in this service takes a vacuum pump. A steam ejector is refused, with its reason: its condensed steam has no
+  outlet there (S33). A column template names the service when it is not hydrocarbon.
 - **Left as it is.** A sheet's own feed takes the compounds as typed: carbon dioxide typed beside an amine is not bound until
   the column solves it. The default column on a sheet is the crude template, so its draws and steam are removed by hand.
   No bundled column template or example sheet is an amine column.

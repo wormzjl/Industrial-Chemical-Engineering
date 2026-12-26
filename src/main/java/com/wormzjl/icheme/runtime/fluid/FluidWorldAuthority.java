@@ -191,6 +191,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         columns=new ColumnOperation(topology,registry,runtime.coordinator(),model);runtime.coordinator().ports(columns);
         columns.solves(new ColumnOperation.Solves() {
             @Override public com.wormzjl.icheme.science.column.v3.V3ColumnInput design(ColumnUnit unit){return columnDesign(unit.master());}
+            @Override public String undesigned(ColumnUnit unit){return com.wormzjl.icheme.science.plant.column.ColumnPoint.of(SavedEquipment.at(FluidWorldAuthority.this,unit.master())).refusal();}
             @Override public com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser condenser(ColumnUnit unit){return columnCondenser(unit.master());}
             /** The job runs on its feed island's model (V4), taken here on the engine thread; a feed port in no island yet is asked again at the next decision points (R-ST4). */
             @Override public boolean submit(long unit,com.wormzjl.icheme.science.plant.column.ColumnSolve.Job job,java.util.function.Consumer<com.wormzjl.icheme.science.plant.column.ColumnSolve.Outcome> done) {
@@ -1945,8 +1946,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var shape=SavedEquipment.at(this,master);
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
-        var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
-        if(view!=null&&trays!=null&&trays.components()!=null)view=view.withService(trays.components().service());
+        var service=trays==null||trays.components()==null?com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON:trays.components().service();
+        var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter(),service);
+        if(view!=null)view=view.withService(service);
         if(view!=null&&controls!=null)view=view.withHeld(controls.columnHeld(u.id(),u.setpoints()));
         return view==null||contentsAxis==null?view:view.withContents(columns.contents(u.id(),contentsAxis));
     }
@@ -2188,10 +2190,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /**
      * The calculator input of the design of the column at {@code master}, as built (its shell's diameter), or null where it
-     * has no saved operating point. Legacy shell data is read without loading the chunk.
+     * has no saved operating point its service runs on. Legacy shell data is read without loading the chunk.
      */
     private com.wormzjl.icheme.science.column.v3.V3ColumnInput columnDesign(PhysicalFluidTopology.Position master) {
-        return SavedEquipment.columnInput(SavedEquipment.at(this,master));
+        return com.wormzjl.icheme.science.plant.column.ColumnPoint.of(SavedEquipment.at(this,master)).input();
     }
     private com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser columnCondenser(PhysicalFluidTopology.Position master) {
         return SavedEquipment.columnCondenser(SavedEquipment.at(this,master));

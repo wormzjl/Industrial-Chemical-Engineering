@@ -316,6 +316,54 @@ run the unit; nothing more merges into `main` before that, and no part is propos
 | 3 | T1, second part: the three absorbers, then the stripper | `amine-kernel` | when A2 is merged; the stripper after its package |
 | 4 | G1: the pages, the Field Guide chapter, the bound compounds' names, the notices a player reads, translations | `amine-law` | when A2 is merged |
 
+State, 2026-12-26 10:15. Merged into the batch branch (`ef3a07299`): C6a step a4 and C6b (`amine-kernel`: a player sets a
+column's service, sizes it on a sheet, builds it and starts it; state format 59, shape fields 22, `icheme-51`, and the
+simulator's run results at format 5, which holds a column's request in the wire's bytes), and the column thread's part
+(`ABSORBER_EQUIPMENT_PLAN.md`, `V3AbsorberRun`, the amine model to 200 bar, a high-pressure flash fix, the sour water sweep
+solving whole). In work: the review of C6b by the column thread (`COLUMN_PLAYER_SIDE_REVIEW.md`), the review of the column
+thread's part by a fresh reviewer, and at `amine-kernel` the test world's treating plan (`TEST_WORLD_TREATING_PLAN.md`),
+then W1 and the hydrocracking unit's retune. The C6b files stay `amine-kernel`'s until that review's findings are closed.
+
+Decided, 2026-12-26 10:25:
+
+- `COLUMN_PLAYER_SIDE_REVIEW.md` (the column thread's read of a4 and C6b: 4 defects, 2 risks, 5 notes, 26 sites for A2). `amine-kernel`
+  fixes F1, F3, F4 and F7 to F11 before the absorber's plant side starts. F2 and F6: a column in amine service under vacuum takes
+  a vacuum pump, and the steam ejector is refused there with its reason (S33). F5: an unknown service name is repaired to
+  hydrocarbon, as a kettle's service is, with the alias rule written at the enum; the letter of the saves rule ("never discard a
+  fact") is not kept there, by that precedent: open to the owner's veto.
+- `TEST_WORLD_TREATING_PLAN.md` (`amine-kernel`): its six questions as picked. No knock-out drum; the acid gas ends in a void that
+  stands for the Claus unit; the let-down is at the absorber; the condenser stands at 60 °C so that the loop loses water and one
+  make-up is enough; 8 MW of constant reboiler duty; the regeneration unit (T1.1 to T1.4) is built before the absorbers.
+- Order at `amine-kernel`: the review's fixes, then W1 with the hydrocracking unit's retune, then T1.1 to T1.4. W1 reaches the batch
+  branch only with its retune.
+
+Decided, 2026-12-26 11:30 (`ABSORBER_EQUIPMENT_PLAN.md` section 12, Q8): **an absorber has no gas set.** It takes the gas that comes, as a
+real one does behind its compressor and as a trickle-bed reactor's feed does in the mod; the player sets the solvent's flow, in kg/s
+(`solventFlow`, the optional field of facts schema 37, in place of the ratio `solventPerFeed` decided before). A gas set that caps would
+throttle a recycle loop unless the player set it above the loop's flow and designed the column for that. The test world's plan loses
+its factor of 1.2. A column whose design pressure is above what the loop gives takes no gas: the player is told so by a notice.
+
+Decided, 2026-12-26 11:45: **the draw of two liquids at a bottom nozzle** (found by `amine-kernel` on the hydrocracking unit retuned
+for W1, `83febe3bd`: the island of both stages holds while the unit comes up). *Read* by me in `PhaseDraw.Segment.mixed` and
+`StepEquations.capacities`: a bottom nozzle asks each liquid for its equal-volume share and takes the one that runs out at its stock
+over the step, so 5 kg of free water under a draw of 34 kg/s leave within one step of any length, and a halved step doubles the
+water's share of the line (up to about 55 % by mass under 0.27 s). *Measured* by the thread on the saved hold: the feed line at 50 %
+water, 512 K for 609 K; the job solves once the draw is limited. *Candidate*: that this loop started the hold. The law is to become
+S34 (the thread's form A): the smaller liquid's share of the nozzle's volume flow is its layer's height over the nozzle's bore, at
+most one half; the stock over the step stays only as an upper limit. A boot on D-504 is not the fix (no plant is laid out around an
+engine fault). It is built by `amine-kernel` after the absorber, from a plan (`BOTTOM_NOZZLE_DRAW_PLAN.md`) that I review first; it
+changes the network solver's files (`PhaseDraw`, `StepEquations`), so the pressure swing batch gets a notice before it is built.
+
+**One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
+longer run side by side. The order, one thread building at a time, the other holding or reading:
+
+1. `amine-kernel`: the fixes of `COLUMN_PLAYER_SIDE_REVIEW.md`; it then stops.
+2. `column-service-property`: the fixes of `ABSORBER_RUN_REVIEW.md`, then A2.1 to A2.7 and F1b (the absorber as equipment).
+3. `amine-kernel`: the draw of two liquids at a bottom nozzle (S34), W1 with the hydrocracking unit's retune, T1.1 to T1.4 (the
+   regeneration unit), then T1.5 to T1.7 (the absorbers in the three units, the lines between them).
+4. `column-service-property`: the sour water service on the plant side; then `amine-kernel`: T1.8, the stripper in the world.
+5. `amine-law`: G1 (pages, the Field Guide chapter, translations).
+
 One thread at a time owns the plant's column files: `amine-kernel` through C6b, then `column-service-property` through A2,
 F1b and the sour water service.
 
@@ -429,7 +477,10 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S28 | The sulfide film comes on in line from 2.5 % to 5 % of H2S in the CO2, and goes in line over 0.05 of loading past its limit | The sources give a rule of thumb, not a law. 30 wt% MEA at 110 °C: 0.04 mm/y at 0.35, 0.39 at 0.375, 0.79 at 0.40; before, a step from 0.04 to 0.69 at 0.35 |
 | S29 | A vessel that is not rigid keeps its internal energy when an amine takes up or gives back gas: the ambient's work on the changed volume is not applied | 3 to 4 % of the heat of absorption, in an open tank only; a rigid vessel is exact. The account exchange does the same |
 | S30 | The strong acid's anion in a vessel is all of the water's `acid_chloride`; ammonium in the water is not taken off it | Solvent that has taken up ammonium chloride binds a little less gas than it should |
-| S31 | The amine model runs to 200 bar (75 before, the pressure of its proofs) without a pressure term on the dissolved gas | The hydrogen sulfide's and carbon dioxide's pressure over the solvent reads low by 7 % at 50 bar, 21 % at 145 bar and 30 % at 200 bar (35 cm³/mol, 45 °C): a treated gas shown at 1.0 ppm is 1.2 at the residue unit's pressure, and the solvent holds some 10 % more than it would. The term would move every absorber's result |
+| S31 | The amine model runs to 200 bar (75 before, the pressure of its proofs) without a pressure term on the dissolved gas | The true pressure of hydrogen sulfide and carbon dioxide over the solvent is 7 % above the shown one at 50 bar, 21 % at 145 bar and 30 % at 200 bar (35 cm³/mol, 45 °C); the shown one reads low by 6, 17 and 23 %. A treated gas shown at 1.0 ppm is 1.2 at the residue unit's pressure, and the solvent holds some 10 % more than it would. The term would move every absorber's result |
+| S32 | An absorber's tray hydraulics take an ideal gas's density, and the tray rate law a partial pressure where a fugacity belongs (both older than the 200 bar limit, which makes them larger; `ABSORBER_RUN_REVIEW.md` F10) | In a hydrogen loop at 145 bar the gas's compressibility is 1.05: flood reads 2 % low. In a gas of 30 % carbon dioxide in methane at 145 bar it is 0.74: flood reads 16 % high, and the hydrogen sulfide at the interface about twice too high, so its tray efficiency reads low. The equilibrium itself uses the cubic's fugacities. Not changed: the three test world loops are hydrogen |
+| S33 | A column in amine service under vacuum takes a vacuum pump; a steam ejector is refused there, with its reason | A column that returns all its condensate has no water outlet for the ejector's condensed steam: it would thin the solvent (the review's estimate, not run: 1 to 2 kg/s into 30 kg/s) and take about 0.3 MW off the condenser's reading. A regenerator runs at 1.5 to 2 bar; few players put one under vacuum |
+| S34 | Planned, not built: where a vessel holds two liquids, a bottom nozzle draws the smaller one at its layer's height over the nozzle's bore as a share of the volume flow, at most one half | A real nozzle draws both layers once the interface is within about one bore of it (the critical height for 0.045 m³/s is about 0.17 m); the bore stands for that height. D-504 of the hydrocracking unit then settles at a 2 mm layer and 0.4 kg/s of water in 34 kg/s (the thread's figure, computed). Today the smaller liquid leaves at its stock over the step, which depends on the step |
 | S24 | Sour water's ions carry no enthalpy, in the network and in the stripper alike | No heat of ionisation: about 4 % of a stripper's duty |
 | S25 | Only an amine's loss acts in the reboiler's kettles as well as in the column's sump; every other bottom record acts in the sump alone | Option, not built: one hold-up, sump plus kettles, for every record. It moves crude and flowsheet results wherever a kettle meets a cracking or hydrolysis record |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |

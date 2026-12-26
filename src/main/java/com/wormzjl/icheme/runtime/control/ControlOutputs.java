@@ -35,10 +35,14 @@ final class ControlOutputs {
         long unit = world.columnLoop(host, master);
         var out = channels(host, device, refluxes, unit != 0,
                 served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, hosts.unitRecord(host, record), master, unit));
-        // A column whose service returns all of its condensate has no reflux ratio to set.
         var column = master != null ? world.column(master) : null;
         long own = column != null ? column.id() : unit;
-        return own != 0 && world.columnService(own).refluxesAll() ? out.stream().filter(o -> o.kind() != ControlOutput.Kind.COLUMN_REFLUX).toList() : out;
+        return own == 0 ? out : inService(out, world.columnService(own));
+    }
+
+    /** What of {@code out} a column in {@code service} offers: one that returns all of its condensate has no reflux ratio to set. */
+    static List<ControlOutput> inService(List<ControlOutput> out, com.wormzjl.icheme.science.equipment.ColumnService service) {
+        return service.refluxesAll() ? out.stream().filter(o -> o.kind() != ControlOutput.Kind.COLUMN_REFLUX).toList() : out;
     }
 
     /**

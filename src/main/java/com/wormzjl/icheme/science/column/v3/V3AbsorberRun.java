@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -31,8 +32,9 @@ public final class V3AbsorberRun {
 
     /**
      * Solves {@code input}, which states its solvent's foaming or none and no tray efficiencies. {@code last} is the
-     * {@link Answer#next} of the solve before, or null. One of another set of components or trays is no start; one on which the
-     * request fails gives way to a first solve, whose answer or failure is the request's own.
+     * {@link Answer#next} of the solve before, or null. One of another set of components or trays is no start, nor one that carries over all
+     * that is fed; one on which the request fails gives way to a first solve, whose answer or failure is the request's own. A request
+     * refused as such is not asked again.
      */
     public static Answer solve(V3ColumnInput input, Lagged last, V3SolveControl control) {
         if (input.absorber() && input.chemistry() == null && input.trayEfficiencies() == null) return withoutChemistry(input, last, control);
@@ -42,7 +44,9 @@ public final class V3AbsorberRun {
             V3Foaming foaming = input.foaming() == null ? null
                     : input.foaming().with(last.foaming().condensingOil(), last.foaming().carriedOverMolPerSecond());
             V3ColumnOutcome outcome = V3AbsorberEfficiencies.solveOn(input.copy().foaming(foaming).build(), last.profile(), last.efficiencies(), control, solved);
-            if (outcome instanceof V3ColumnOutcome.Success) return answer(outcome, solved.get(), 1);
+            if (outcome instanceof V3ColumnOutcome.Success || outcome instanceof V3ColumnOutcome.Failure failure && V3ColumnCalculator.endsTheRequest(failure)) {
+                return answer(outcome, solved.get(), 1);
+            }
             passes = 1;
         }
         V3ColumnOutcome outcome = V3AbsorberEfficiencies.solve(input, control, solved);
@@ -61,9 +65,10 @@ public final class V3AbsorberRun {
         return new Answer(outcome, new Lagged(success.result().warmSeed().orElseThrow(), null, null), 1, true);
     }
 
-    /** Whether the values stand on this request's trays, for its gases, with its foaming. */
+    /** Whether the values stand on this request's trays, for its gases, with its foaming, and leave it solvent. */
     private static boolean serves(Lagged last, V3ColumnInput input) {
         return last != null && last.efficiencies() != null && (input.foaming() == null || last.foaming() != null)
-                && last.profile().input().stageCount() == input.stageCount() && last.profile().input().componentBasis().equals(input.componentBasis());
+                && last.profile().input().stageCount() == input.stageCount() && last.profile().input().componentBasis().equals(input.componentBasis())
+                && (input.foaming() == null || last.foaming().carriedOverMolPerSecond() < Arrays.stream(input.totalFeedFlowsMolPerSecond()).sum());
     }
 }

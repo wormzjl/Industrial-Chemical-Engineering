@@ -235,6 +235,76 @@ class V3AminePropertiesTest {
     }
 
     /**
+     * A loop gas at 145 bar and 45 °C as its water grows from dry to 1 %: a vapour up to its dew point, then a split whose phases
+     * stand at one fugacity and whose liquid grows from nothing. Its enthalpy is that of its phases, runs on across the dew point, and
+     * then falls by the heat of the water that condenses, 43 kJ/mol.
+     */
+    @Test
+    void aLoopGasCrossesItsDewPoint() {
+        var input = V3AbsorberTestInputs.amine("Methyldiethanolamine", V3AbsorberTestInputs.flows(800, 100, 1, 1, 0, 0, 0), 40,
+                V3AbsorberTestInputs.flows(0, 0, 5, 5, 40, 90, 0), 40, 10, 50);
+        var model = V3AmineProperties.of(input);
+        var workspace = model.newWorkspace();
+        List<String> axis = input.componentBasis().componentIds();
+        double low = 1e-4, high = 1e-2;
+        while (high / low > 1 + 1e-9) {
+            double water = Math.sqrt(low * high);
+            if (model.flashTP(318.15, 1.45e7, loopGas(axis, water), workspace).phase() == V3FeedPhase.VAPOR) low = water; else high = water;
+        }
+        // Steam tables: 0.0959 bar of water at 45 °C, 0.66 per mille of 145 bar; the pressure on the liquid and the gas's own pull raise it.
+        assertTrue(low > 0.7e-3 && low < 1.4e-3, "dew point at " + low);
+        double dew = model.flashTP(318.15, 1.45e7, loopGas(axis, low), workspace).molarEnthalpyJoulesPerMol();
+        double before = low;
+        double[] last = {dew};
+        for (double over : new double[] {1 + 1e-6, 1.01, 1.5, 4}) {
+            double[] feed = loopGas(axis, low * over);
+            var flash = model.flashTP(318.15, 1.45e7, feed, workspace);
+            assertEquals(V3FeedPhase.TWO_PHASE, flash.phase(), "water " + low * over);
+            double liquid = 1 - flash.vaporFraction();
+            assertEquals(low * (over - 1), liquid, 0.02 * low * (over - 1) + 1e-9, "the water over the dew point condenses");
+            var x = model.fugacity(318.15, 1.45e7, flash.liquidComposition(), Root.LIQUID, workspace);
+            var y = model.fugacity(318.15, 1.45e7, flash.vaporComposition(), Root.VAPOR, workspace);
+            for (int c = 0; c < feed.length; c++) {
+                if (feed[c] > 0) assertEquals(Math.log(flash.liquidComposition()[c]) + x.logFugacityCoefficient(c), Math.log(flash.vaporComposition()[c]) + y.logFugacityCoefficient(c), 1e-9, axis.get(c));
+            }
+            assertEquals(liquid * x.molarEnthalpyJoulesPerMol() + (1 - liquid) * y.molarEnthalpyJoulesPerMol(), flash.molarEnthalpyJoulesPerMol(), 1e-6);
+            if (over < 1.0001) assertEquals(dew, flash.molarEnthalpyJoulesPerMol(), 0.01, "no jump at the dew point");
+            else assertEquals(-43e3 * (low * over - before), flash.molarEnthalpyJoulesPerMol() - last[0], 3e3 * (low * over - before) + 0.02, "water " + low * over);
+            last[0] = flash.molarEnthalpyJoulesPerMol();
+            before = low * over;
+        }
+    }
+
+    /** A gas of 2 % hydrogen sulfide in hydrogen with this share of water. */
+    private static double[] loopGas(List<String> axis, double water) {
+        double[] gas = new double[axis.size()];
+        gas[axis.indexOf("Water")] = water;
+        gas[axis.indexOf("HydrogenSulfide")] = 0.0204;
+        gas[axis.indexOf("Methane")] = 0.0089;
+        gas[axis.indexOf("Hydrogen")] = 1 - water - 0.0204 - 0.0089;
+        return gas;
+    }
+
+    /**
+     * The solvent an absorber takes at 47 to 200 bar is a liquid: hundreds of times over its bubble pressure, where its own vapour would be steam and
+     * is none. A solution with more gas than it holds at that pressure gives it off.
+     */
+    @Test
+    void anAbsorbersSolventStandsOverItsBubblePressure() {
+        for (Solvent solvent : SOLVENTS) {
+            var model = model(solvent);
+            var workspace = model.newWorkspace();
+            for (double pascal : new double[] {4.7e6, 1.45e7, 2e7}) for (double kelvin : new double[] {303, 323, 353}) {
+                for (double loading : new double[] {0, 1e-6, 0.005, 0.1, 0.5}) {
+                    var lean = model.flashTP(kelvin, pascal, new double[] {0.88, 0.12, 0.06 * loading, 0.06 * loading, 0}, workspace);
+                    assertEquals(V3FeedPhase.LIQUID, lean.phase(), solvent.amine() + " " + pascal + " " + kelvin + " " + loading);
+                }
+                assertEquals(V3FeedPhase.TWO_PHASE, model.flashTP(kelvin, pascal, new double[] {0.88, 0.12, 0.01, 0.01, 0.05}, workspace).phase());
+            }
+        }
+    }
+
+    /**
      * Mostly gaseous feeds from 1.2 to 70 bar with and without amine: each splits, its liquid the aqueous one and both phases
      * at one fugacity, or is a vapour whose dew point it is above. Every tenth of the 7,200 the flash was proved on, all of
      * which close.

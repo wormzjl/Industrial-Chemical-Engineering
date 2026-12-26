@@ -45,6 +45,12 @@ final class V3AbsorberEfficiencies {
     static final double SETTLED = 0.05;
     static final int MAXIMUM_PASSES = 5;
     /**
+     * A single solve of a running column stands on its efficiencies where none is this far from the one its own profile implies. Over
+     * 756 steps of the solvent or the gas (47 to 145 bar without and 5 to 70 bar with carbon dioxide, three amines, 6 to 20 trays) one 0.0075 off
+     * left the treated gas's acid gas up to 5 % from its end, and one 0.005 off up to 2.7 %.
+     */
+    static final double SETTLED_EFFICIENCY = 0.005;
+    /**
      * With foaming a first solve also ends only when no tray's system factor moves by the first, and the carried solvent moves by
      * less than {@link #SETTLED} of itself or by less than the second of the treated gas's mass.
      */
@@ -110,10 +116,19 @@ final class V3AbsorberEfficiencies {
 
     /**
      * One solve of {@code input}, which has no efficiencies, on those that the accepted profile {@code last} of a like request
-     * implies; the foaming of {@code input} holds that profile's condensing oil and carry-over. It starts warm from the profile. An unsettled answer is no fault here and gets no notice: {@link Solved#settled} says it.
+     * implies; the foaming of {@code input} holds that profile's condensing oil and carry-over. It starts warm from the profile. An unsettled
+     * answer is no fault here and gets no notice: {@link Solved#settled} says it. The change of the treated gas is here also that of the request, so
+     * it is settled only where the efficiencies it took are those its profile implies, too ({@link #SETTLED_EFFICIENCY}); one whose
+     * profile the rate law refuses is not.
      */
     static V3ColumnOutcome solveOn(V3ColumnInput input, V3NeuralSeed last, V3TrayEfficiencies efficiencies, V3SolveControl control, AtomicReference<Solved> solved) {
-        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, V3AbsorberEfficiencies::of, V3AmineProperties::oilFromGas,
+        return solveOn(input, last, efficiencies, control, solved, V3AbsorberEfficiencies::of);
+    }
+
+    /** {@link #solveOn(V3ColumnInput, V3NeuralSeed, V3TrayEfficiencies, V3SolveControl, AtomicReference)} on the caller's reading of the accepted profile. */
+    static V3ColumnOutcome solveOn(V3ColumnInput input, V3NeuralSeed last, V3TrayEfficiencies efficiencies, V3SolveControl control, AtomicReference<Solved> solved,
+            Function<Profile, V3TrayEfficiencies> implied) {
+        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied, V3AmineProperties::oilFromGas,
                 last, efficiencies, 1));
     }
 
@@ -147,7 +162,7 @@ final class V3AbsorberEfficiencies {
             if (!(outcome instanceof V3ColumnOutcome.Success success)) return outcome;
             V3NeuralSeed before = profile;
             profile = success.result().warmSeed().orElseThrow();
-            double moved = before == null ? Double.NaN : moved(before, profile), derated = 0.0, carried = 0.0;
+            double moved = before == null ? Double.NaN : moved(before, profile), derated = 0.0, carried = 0.0, apart = 0.0;
             if (unsplit != null) success = success.withNotice(unsplit);
             try {
                 Profile reading = Profile.of(profile);
@@ -160,14 +175,15 @@ final class V3AbsorberEfficiencies {
                     if (unsplit == null && next.unsplit() != null) success = success.withNotice(next.unsplit());
                     unsplit = next.unsplit();
                 }
+                if (start != null) apart = apart(efficiencies, own);
                 efficiencies = own;
             } catch (V3ThermoException | IllegalArgumentException refused) {
                 success = success.withNotice("Warning: the tray efficiencies stand as this solve took them, since its profile gives none: "
                         + V3SolveReport.boundedSummary(refused.getMessage()));
-                solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming, true));
+                solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming, start == null));
                 return success;
             }
-            boolean settled = moved < SETTLED && derated < SETTLED_FACTOR && carried < SETTLED;
+            boolean settled = moved < SETTLED && derated < SETTLED_FACTOR && carried < SETTLED && apart < SETTLED_EFFICIENCY;
             last = new Solved(success, profile, efficiencies, pass, moved, foaming, settled);
             if (!settled && pass < most) continue;
             if (start != null) {
@@ -200,20 +216,29 @@ final class V3AbsorberEfficiencies {
         return moved;
     }
 
+    /** The largest difference of an efficiency between two sets of one column. */
+    private static double apart(V3TrayEfficiencies taken, V3TrayEfficiencies implied) {
+        double apart = 0.0;
+        for (int tray = 1; tray <= taken.trays().size(); tray++) {
+            for (int gas = 0; gas < taken.componentIds().size(); gas++) apart = Math.max(apart, Math.abs(taken.at(tray, gas) - implied.at(tray, gas)));
+        }
+        return apart;
+    }
+
     private static V3TrayEfficiencies ofTheSeed(V3ColumnInput input) {
         V3ColumnProperties thermo = V3ColumnProperties.of(input);
         V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
         return of(Profile.of(problem, V3AbsorberRoute.seed(problem, thermo), (V3AmineProperties) thermo));
     }
 
-    /** The largest relative change of an acid gas in the treated gas between two profiles of one request. */
+    /** The largest relative change of an acid gas in the treated gas between two profiles; one that appears or goes has moved by all of it. */
     private static double moved(V3NeuralSeed before, V3NeuralSeed after) {
         List<String> axis = after.input().componentBasis().componentIds();
         double[] from = before.vapor()[0], to = after.vapor()[0];
         double moved = 0.0;
         for (String gas : GASES) {
             int c = axis.indexOf(gas);
-            if (c >= 0 && from[c] > 0.0) moved = Math.max(moved, Math.abs(to[c] / from[c] - 1.0));
+            if (c >= 0 && from[c] != to[c]) moved = Math.max(moved, from[c] > 0.0 ? Math.abs(to[c] / from[c] - 1.0) : 1.0);
         }
         return moved;
     }
