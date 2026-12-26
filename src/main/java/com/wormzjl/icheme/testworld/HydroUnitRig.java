@@ -460,11 +460,8 @@ public abstract class HydroUnitRig {
 
     /** The line {@code name} from {@code from} to {@code to} at bore {@code bore}, m. */
     public void line(String name, Lead from, Lead to, double bore) {
-        var joins = new HashSet<>(from.cells());
-        joins.addAll(to.cells());
-        joins.add(from.meets());
-        joins.add(to.meets());
-        lay(name, between(name, from.cells().getLast(), to.cells().getLast(), joins, from, to), from.meets(), to.meets(), bore);
+        // The runs stay reserved from their own line too: it leaves the one's end and comes to the other's.
+        lay(name, between(name, from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), from, to), from.meets(), to.meets(), bore);
     }
 
     /** {@code from}'s cells, the route from its last to {@code to}'s last, and {@code to}'s cells back. */
@@ -509,12 +506,9 @@ public abstract class HydroUnitRig {
             for (var side : Direction.values()) {
                 var t = at.relative(side);
                 if (side.getAxis() == along || !plant.free(t, PlantBuilder.around(at))) continue;
-                var joins = new HashSet<>(from.cells());
-                joins.add(from.meets());
-                joins.add(at);
                 List<BlockPos> route;
                 try {
-                    route = plant.path(from.cells().getLast(), t, joins, true);
+                    route = plant.path(from.cells().getLast(), t, Set.of(from.meets(), at), true);
                 } catch (IllegalStateException none) {
                     continue;
                 }

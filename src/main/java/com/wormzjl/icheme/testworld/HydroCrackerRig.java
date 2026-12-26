@@ -170,7 +170,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         exchanger(FEED_EXCHANGER, Heading.SOUTH, -84, TREATING);
         exchanger(TREAT_GAS_EXCHANGER, Heading.SOUTH, -77, TREATING);
         exchanger(LETDOWN_EXCHANGER, Heading.SOUTH, -68, TREATING);
-        cooler(TREATER_COOLER, Heading.NORTH, -59, TREATING - 15);
+        cooler(TREATER_COOLER, Heading.NORTH, -59, TREATING - 30);
         drum(TREATER_SEPARATOR, Heading.SOUTH, 4, -36, TREATING);
         purifier(PURIFIER, Heading.NORTH, -46, TREATING + 18);
         absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.NORTH, -28, TREATING + 18);
