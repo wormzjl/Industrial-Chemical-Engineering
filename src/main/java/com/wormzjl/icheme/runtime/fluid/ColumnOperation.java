@@ -1208,14 +1208,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     static final Condition.Active LEAKING=new Condition.Active(Condition.LEAKING,1,-1,"the wall is through: stop the column and repair it with the Equipment Constructor");
     /**
      * The spots of {@code u}'s wall as the cycle reads them (WP7e; WP7g, {@link com.wormzjl.icheme.science.integrity.ColumnParts}): the feed as it entered, the
-     * table's feed temperature and pressure with the moles the cycle took ({@code feed}) and their tags ({@code feedKg}, kg
-     * {@code [tag][carrier]}; null: the static contents); each product of table {@code t} with its moles after the top's split
+     * table's feed temperature at what the cycle took ({@code feed}) and the port's pressure, with its moles as the network carries them ({@code carried}: a
+     * sour water's ions are none) and their tags ({@code feedKg}, kg {@code [tag][carrier]}; null: the static contents); each product of table {@code t} with its moles after the top's split
      * ({@code products}), its solved temperature and pressure, and its tags ({@code shares}, kg {@code [product][tag][carrier]};
      * null: the standard's static contents and no accounts) read as {@link Integrity} reads a stock's; the top at the probes'
      * readings with the reflux, their kg per mol of feed over the distillate oil's molar mass; the bottom at the probes' bottom
      * pressure. Null without the network's standard. A steam inlet is no spot.
      */
-    private List<com.wormzjl.icheme.science.integrity.ColumnParts.Read> spots(Run r,SplitTable t,Account feed,double feedPascal,double[][] feedKg,List<Account> products,double[][][] shares,double feedMoles) {
+    private List<com.wormzjl.icheme.science.integrity.ColumnParts.Read> spots(Run r,SplitTable t,Account feed,double[] carried,double feedPascal,double[][] feedKg,List<Account> products,double[][][] shares,double feedMoles) {
         var standard=standards.apply(axis);
         if(standard==null||standard.size()!=axis.size())return null;
         // The builder a sheet's column calls too (WP8d, science/plant/column).
@@ -1229,8 +1229,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double kelvin=t.reference().feedTemperature(feed.energy()/feed.total());
             try {
                 com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.count(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.columnFeedFlashes);
-                var state=thermo.flashTP(kelvin,feedPascal,feed.moles(),()->{});
-                list.add(com.wormzjl.icheme.science.plant.column.ColumnPartsInput.feed(tags,at,0,feed.moles(),kelvin,feedPascal,state.liquidAmountsView().clone(),state.aqueousAmountsView().clone(),feedKg));
+                var state=thermo.flashTP(kelvin,feedPascal,carried.clone(),()->{});
+                list.add(com.wormzjl.icheme.science.plant.column.ColumnPartsInput.feed(tags,at,0,carried,kelvin,feedPascal,state.liquidAmountsView().clone(),state.aqueousAmountsView().clone(),feedKg));
                 flashed=true;
             } catch(RuntimeException refused) {
                 com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.count(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.columnFeedFlashFailures);
@@ -2059,10 +2059,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // cycle's own share (none on a cycle that took no feed), added to it before the largest is taken, every cycle. Without
         // the network's standard the bottom's erosion alone.
         if(step.feedMoles()>0) {
-            double[][] feedKg=null;
-            if(tagged()&&feedStation!=null&&feedStation.device()!=0&&feedAvailable.total()>0)feedKg=times(availableTags.get(feedStation.device()),step.feed().total()/feedAvailable.total()).kg();
+            double[][] feedKg=null;var carried=step.feed().moles();
+            if(tagged()&&feedStation!=null&&feedStation.device()!=0&&feedAvailable.total()>0) {
+                double part=step.feed().total()/feedAvailable.total();var held=availableTags.get(feedStation.device());
+                // What came as ions wets the nozzle as ions, as it did the pipe.
+                if(freed!=null){held=held.plus(tags.set(freed.kg()));var gas=freed.moles();for(int i=0;i<gas.length;i++)carried[i]=Math.max(0,carried[i]-part*gas[i]);}
+                feedKg=times(held,part).kg();
+            }
             var feedDevice=feedStation==null||feedStation.device()==0?null:topology.active().get(feedStation.device());
-            var spots=spots(r,t,step.feed(),feedDevice==null?Double.NaN:feedDevice.spec().pressure(),feedKg,products,tagShares==null?null:tagShares.products(),step.feedMoles());
+            var spots=spots(r,t,step.feed(),carried,feedDevice==null?Double.NaN:feedDevice.spec().pressure(),feedKg,products,tagShares==null?null:tagShares.products(),step.feedMoles());
             r.spots=spots==null?List.of():spots;
         }
         double eroded=settings.erosion()&&step.feedMoles()+step.solvent().total()>0?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0;
