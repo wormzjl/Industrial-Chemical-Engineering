@@ -7,6 +7,8 @@ Use `-Donly=operation-outlet-limit` for a distillate outlet limit at standard an
 
 Use `-Donly=process-equipment-overview-remaining-` to render the kettle pool and tubes, still pot and condenser, steam ejector, one-block reservoir, inline filter, control valve, diverter, instrumented pipe and pipe safety valve. Each sheet shows the shared Overview components with illustrative data in both themes. The compact sheets show both Diagram and Readings. Use `tmp/remaining-overview/renders` for output.
 
+Use `-Donly=adsorber-charge` (gson on the class path) for the adsorber set's adsorbent screen (`AdsorberChargePrototypes.java`): a part-charged set, an uncharged one on feed and one offered another adsorbent, light and dark, down to 320 by 240.
+
 Use `-Donly=catalyst-shop-built` (gson on the class path) for the shipped catalyst shop (`CatalystShopRender.java`): its four pages from `CatalystShopColumn` and `PelletGlass`, at 464 by 254 and 304 by 224, light and dark, scrolled to the column's end; the renders of 2026-12-21 compiled the tool with `javac -sourcepath tools/heat-gui-renders -d tmp/shop-screen/classes` and ran `GuiPrototypes` from those classes. Use `tmp/shop-screen/renders` for output.
 
 The shipped reactor designer is `SimulatorRender.java -Donly=reactor-designer`; the built reactor's pages are `-Donly=reactor-overview-built` (`ReactorOverviewRender.java`).

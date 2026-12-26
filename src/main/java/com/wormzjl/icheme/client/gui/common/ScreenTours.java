@@ -33,6 +33,8 @@ public final class ScreenTours {
     public static final String FEEDER = "feeder.slots";
     /** A trickle-bed reactor's catalyst (batch 2026-12-11-catalyst-trickle-bed, W3.2's screen): its slots, zones, catalyst, display and inventory. */
     public static final String REACTOR_CATALYST = "reactor_catalyst.slots";
+    /** An adsorber set's adsorbent (batch 2026-12-25-pressure-swing-adsorption, W1): its slots, the processes, the adsorbent, display and inventory. */
+    public static final String ADSORBER_CHARGE = "adsorber_charge.slots";
     /** The catalyst shop's four pages (batch 2026-12-11-catalyst-trickle-bed): {@code catalyst_shop.design}, {@code .test}, {@code .make}, {@code .regenerate}. */
     public static String catalystShop(CatalystShopColumn.Page page) {
         return "catalyst_shop." + page.key();

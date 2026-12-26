@@ -423,6 +423,24 @@ public class ScreenToursTest {
         stands(ScreenTours.REACTOR_CATALYST, List.of(reactorCatalyst(M)));
     }
 
+    /** The adsorber set's adsorbent screen, uncharged and charged: the title and the door's frame. */
+    public static List<Variant> adsorberCharge(Measure m) {
+        var out = new ArrayList<Variant>();
+        for (var in : List.of(new AdsorberChargeLayout.Input(null, List.of(), 0, 0, AdsorberChargeLayout.Message.READY),
+                new AdsorberChargeLayout.Input("Carbon molecular sieve", List.of("Nitrogen from air"), 310, 1190, AdsorberChargeLayout.Message.RUNNING))) {
+            var frame = new LinkedHashMap<>(AdsorberChargeLayout.tourFrame());
+            frame.put("title", TitleStrip.placeKeys(ReactorCatalystLayout.WIDTH, 2, "Adsorbent", m).plate());
+            out.add(new Variant(in.items() + " items", ReactorCatalystLayout.WIDTH, ReactorCatalystLayout.HEIGHT, frame,
+                    List.of(AdsorberChargeLayout.place(in, T, 0, 0, m), AdsorberChargeLayout.placeProcesses(in, T, 0, 0, m)), ReactorCatalystLayout.INVENTORY));
+        }
+        return out;
+    }
+
+    @Test
+    void theAdsorberChargeTourStands() {
+        stands(ScreenTours.ADSORBER_CHARGE, List.of(adsorberCharge(M)));
+    }
+
     /** The catalyst shop's page: its door's rows, whichever side a compact screen shows, in each state of {@link CatalystShopColumnTest#states}. */
     public static List<Variant> catalystShop(CatalystShopColumn.Page page, int width, int height, Measure m) {
         var out = new ArrayList<Variant>();

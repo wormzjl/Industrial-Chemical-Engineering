@@ -7,13 +7,16 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * A gas purifier's pane (batch 2026-12-23-test-world-hydroprocessing, PG): its product's pressure set, the one thing its player sets, under
- * Controls; then what its last cycle took and made, and how clean and how whole the hydrogen left. No Minecraft classes: the gates place the
+ * A gas purifier's pane (batch 2026-12-23-test-world-hydroprocessing, PG): its product's pressure set, under Controls with the key
+ * to its adsorbent (batch 2026-12-25-pressure-swing-adsorption, W1); then what its last cycle took and made, and how clean and how whole the hydrogen left. No Minecraft classes: the gates place the
  * rows the screen draws.
  */
 public final class PurifierColumn {
     /** The entry's key: the form's field. */
     public static final String SET = "purifier_set";
+
+    /** The key that opens the set's adsorbent menu. */
+    public static final String OPEN_CHARGE = "adsorber_charge_open";
 
     private PurifierColumn() {
     }
@@ -23,7 +26,8 @@ public final class PurifierColumn {
         String label = t.get("purifier.product_pressure"), hint = t.get("purifier.product_pressure.hint"), p = u.pressureSymbol(), flow = u.flowSymbol();
         Column.Row set = canEdit ? new Column.Field(SET, label, p, hint)
                 : new Column.Reading("meter:" + SET, label, page.productSet() > 0 ? u.pressure(page.productSet()) : "—", p, hint);
-        return List.of(new Column.Group(t.get("device_group.boiler_controls"), null, List.of(set)),
+        return List.of(new Column.Group(t.get("device_group.boiler_controls"), null, List.of(set,
+                        new Column.Buttons(List.of(new Column.Button(OPEN_CHARGE, t.get("purifier.adsorbent"), canEdit, t.get("purifier.adsorbent.hint")))))),
                 new Column.Group(t.get("device_group.boiler_flows"), null, List.of(meter("feed", flow(page.feed(), u), flow, t), meter("product", flow(page.product(), u), flow, t),
                         meter("off_gas", flow(page.offGas(), u), flow, t), meter("temperature", page.temperature() == null ? null : u.temperature(page.temperature()), u.temperatureSymbol(), t))),
                 new Column.Group(t.get("device_group.purifier_hydrogen"), null, List.of(meter("hydrogen", number(page.hydrogen(), 1, u), "mol/s", t), meter("hydrogen_lost", number(page.hydrogenLost(), 1, u), "mol/s", t))),

@@ -357,6 +357,17 @@
       { "anchor": "inventory" }
     ]
   },
+  "adsorber_charge.slots": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "load" },
+      { "anchor": "unload" },
+      { "anchor": "processes" },
+      { "anchor": "adsorbent" },
+      { "anchor": "display" },
+      { "anchor": "inventory" }
+    ]
+  },
   "catalyst_shop.design": {
     "show": "hydrotreating/shop",
     "stops": [

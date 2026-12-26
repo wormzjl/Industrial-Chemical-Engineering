@@ -2540,6 +2540,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         else if(action.equals(com.wormzjl.icheme.client.gui.common.ReactorColumn.OPEN_LOADING)){
             ReactorCatalystScreen.request(menu.containerId);
         }
+        // An adsorber set's Adsorbent key: its charging menu's own screen replaces the page, as a reactor's does.
+        else if(action.equals(PurifierColumn.OPEN_CHARGE))AdsorberChargeScreen.request(menu.containerId);
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
         else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
         // A driver's own switch and mode (DriverDoor): drafts until Apply.
