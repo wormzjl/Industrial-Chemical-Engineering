@@ -43,7 +43,10 @@ public final class CatalystShopNetwork {
     public static final double BURN_KELVIN = Regeneration.SHOP_KELVIN, BURN_HOURS = Regeneration.SHOP_HOURS;
     /** Answer keys, under {@code message.icheme.catalyst_shop.}. */
     public static final String SAVED = "saved", DELETED = "deleted", MADE = "made", REGENERATED = "regenerated", NOT_OPEN = "not_open", REFUSED = "refused",
-            FULL = "full", NO_DESIGN = "no_design", COUNT = "count", OUTPUT_TAKEN = "output_taken", INPUT_EMPTY = "input_empty", SPENT = "spent";
+            FULL = "full", NO_DESIGN = "no_design", COUNT = "count", OUTPUT_TAKEN = "output_taken", INPUT_EMPTY = "input_empty", SPENT = "spent",
+            ADSORBENT_MADE = "adsorbent_made", NO_ADSORBENT = "no_adsorbent";
+    /** The longest adsorbent id on the wire. */
+    public static final int LONGEST_ADSORBENT = 64;
 
     private CatalystShopNetwork() {
     }
@@ -53,6 +56,7 @@ public final class CatalystShopNetwork {
         registrar.playToServer(SaveDesign.TYPE, SaveDesign.STREAM_CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer s) receive(s, p); });
         registrar.playToServer(DeleteDesign.TYPE, DeleteDesign.STREAM_CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer s) receive(s, p); });
         registrar.playToServer(Make.TYPE, Make.STREAM_CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer s) receive(s, p); });
+        registrar.playToServer(MakeAdsorbent.TYPE, MakeAdsorbent.STREAM_CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer s) receive(s, p); });
         registrar.playToServer(Regenerate.TYPE, Regenerate.STREAM_CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer s) receive(s, p); });
         registrar.playToClient(Answer.TYPE, Answer.STREAM_CODEC, CatalystShopNetwork::answer);
         registrar.playToClient(Designs.TYPE, Designs.STREAM_CODEC, CatalystShopNetwork::designs);
@@ -159,6 +163,19 @@ public final class CatalystShopNetwork {
         public static final StreamCodec<FriendlyByteBuf, Make> STREAM_CODEC = StreamCodec.of(
                 (b, p) -> { b.writeVarInt(p.container); CatalystDesignCodec.STREAM_CODEC.encode(b, p.design); b.writeVarInt(p.count); },
                 b -> new Make(b.readVarInt(), readDesign(b), b.readVarInt()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Make {@code count} items of the adsorbent {@code adsorbent}, a record's id, into the empty output slot; no cost (batch 2026-12-25-pressure-swing-adsorption, C). */
+    public record MakeAdsorbent(int container, String adsorbent, int count) implements CustomPacketPayload {
+        public static final Type<MakeAdsorbent> TYPE = new Type<>(id("catalyst_shop_make_adsorbent"));
+        public static final StreamCodec<FriendlyByteBuf, MakeAdsorbent> STREAM_CODEC = StreamCodec.of(
+                (b, p) -> { b.writeVarInt(p.container); b.writeUtf(p.adsorbent, LONGEST_ADSORBENT); b.writeVarInt(p.count); },
+                b -> new MakeAdsorbent(b.readVarInt(), b.readUtf(LONGEST_ADSORBENT), b.readVarInt()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -279,18 +296,37 @@ public final class CatalystShopNetwork {
         return out;
     }
 
-    /** Make from {@code player}: the server checks the design and makes the items; the output slot must be empty. */
-    public static void receive(ServerPlayer player, Make make) {
-        var shop = shop(player, make.container);
-        if (shop == null) return;
-        if (make.count < 1 || make.count > MOST_MADE) {
-            reply(player, Answer.refused(make.container, COUNT, Integer.toString(make.count)));
-            return;
+    /** {@link #shop} where it can make {@code count} items now: 1 to {@link #MOST_MADE}, its output slot empty; else null, the refusal answered. */
+    private static @Nullable CatalystShopBlockEntity making(ServerPlayer player, int container, int count) {
+        var shop = shop(player, container);
+        if (shop == null) return null;
+        if (count < 1 || count > MOST_MADE) {
+            reply(player, Answer.refused(container, COUNT, Integer.toString(count)));
+            return null;
         }
         if (!shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT).isEmpty()) {
-            reply(player, Answer.refused(make.container, OUTPUT_TAKEN, ""));
+            reply(player, Answer.refused(container, OUTPUT_TAKEN, ""));
+            return null;
+        }
+        return shop;
+    }
+
+    /** Make adsorbent from {@code player}: an adsorbent of the server's own records, into the empty output slot. */
+    public static void receive(ServerPlayer player, MakeAdsorbent make) {
+        var shop = making(player, make.container, make.count);
+        if (shop == null) return;
+        if (!MaterialRuntime.active().adsorbents().adsorbents().containsKey(make.adsorbent)) {
+            reply(player, Answer.refused(make.container, NO_ADSORBENT, make.adsorbent));
             return;
         }
+        shop.slots().setStackInSlot(CatalystShopBlockEntity.OUTPUT, com.wormzjl.icheme.world.item.AdsorbentItem.stack(make.adsorbent, make.count));
+        reply(player, Answer.done(make.container, ADSORBENT_MADE));
+    }
+
+    /** Make from {@code player}: the server checks the design and makes the items; the output slot must be empty. */
+    public static void receive(ServerPlayer player, Make make) {
+        var shop = making(player, make.container, make.count);
+        if (shop == null) return;
         try {
             var made = CatalystItem.fresh(checked(make.design, MaterialRuntime.active().catalysts()), make.count);
             shop.slots().setStackInSlot(CatalystShopBlockEntity.OUTPUT, made);
@@ -360,6 +396,10 @@ public final class CatalystShopNetwork {
 
     public static void sendMake(int container, CatalystDesign design, int count) {
         PacketDistributor.sendToServer(new Make(container, design, count));
+    }
+
+    public static void sendMakeAdsorbent(int container, String adsorbent, int count) {
+        PacketDistributor.sendToServer(new MakeAdsorbent(container, adsorbent, count));
     }
 
     public static void sendRegenerate(int container) {

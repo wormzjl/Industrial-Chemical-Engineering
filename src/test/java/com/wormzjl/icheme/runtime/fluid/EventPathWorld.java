@@ -132,17 +132,24 @@ class EventPathWorld {
     }
     /** The gas purifier units, where a test runs them ({@link #purifiers()}; batch 2026-12-23-test-world-hydroprocessing, PG). */
     PurifierCut purifiers;
-    /** Runs the purifier units beside the desalters, as FluidWorldAuthority wires them; tables solved at once. */
+    /** The adsorber sets' beds by identity: what the structure's shape gives in a world. A set with none is shut. */
+    final Map<Long,AdsorberCharge.Size> beds=new HashMap<>();
+    /** Runs the purifier units beside the desalters, as FluidWorldAuthority wires them; bed cycles solved at once. */
     PurifierCut purifiers() {
         purifiers=new PurifierCut(ledger,coordinator,registry::portOwner,model);
+        purifiers.operation().sizes(beds::get);
         coordinator.ports(IslandCoordinator.Ports.both(cut,purifiers));
         return purifiers;
     }
-    /** A gas purifier as a structure registers it: an empty reservoir of {@code geometry} with its ports and its product's set pressure, Pa. */
+    /** An adsorber set as a structure registers it: an empty reservoir of {@code geometry} with its ports and its product's set pressure, Pa. It is uncharged. */
     long placePurifier(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double set) {
+        return placePurifier(node,ports,geometry,new FluidDeviceSpec.Purifier(set));
+    }
+    /** {@link #placePurifier(PhysicalFluidTopology.Position,List,com.wormzjl.icheme.science.fluid.network.VesselGeometry,double)} with every setting of {@code settings}. */
+    long placePurifier(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Purifier settings) {
         long id=ledger.nextIdentity();
         var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
-        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null).withPurifier(new FluidDeviceSpec.Purifier(set));
+        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null).withPurifier(settings);
         registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
         return id;
     }

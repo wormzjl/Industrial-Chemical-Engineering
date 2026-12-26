@@ -86,6 +86,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final Stills stills;
     private final StillFuelInventory stillFuel = new StillFuelInventory(this);
     private final ReactorCatalyst reactorCatalyst = new ReactorCatalyst(() -> ((FluidWorldAuthority) this).topology, id -> ((FluidWorldAuthority) this).reactors == null ? ((FluidWorldAuthority) this).topology.reactor(id) : ((FluidWorldAuthority) this).reactors.unit(id), id -> ((FluidWorldAuthority) this).reactors == null ? null : ((FluidWorldAuthority) this).reactors.operation().shown(id), this::reactorCatalystChanged);
+    /** The adsorber sets' adsorbent (batch 2026-12-25-pressure-swing-adsorption, W1). */
+    private final AdsorberCharge adsorberCharge = new AdsorberCharge(() -> ((FluidWorldAuthority) this).topology, id -> ((FluidWorldAuthority) this).purifiers == null ? ((FluidWorldAuthority) this).topology.purifier(id) : ((FluidWorldAuthority) this).purifiers.unit(id), id -> ((FluidWorldAuthority) this).purifiers == null ? null : ((FluidWorldAuthority) this).purifiers.operation().shown(id), this::adsorberSize, this::adsorberChargeChanged);
     private final SavedChunkData chunkData = new SavedChunkData();
     private final SavedEquipment savedEquipment = new SavedEquipment();
     SavedEquipment savedEquipment(){return savedEquipment;}
@@ -280,8 +282,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.ReactorRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.ReactorTarget(dimension,unit),0,done);
             return com.wormzjl.icheme.runtime.ProcessSolveServices.submitReactor(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.ReactorCommand(inputs,unitModel)).accepted();
         });
-        // The gas purifier units: their port nodes share the port hooks; their tables on the workers, so the server thread runs no flash.
+        // The adsorber sets: their port nodes share the port hooks; their bed cycles on the workers, so the server thread solves none.
         purifiers=new PurifierCut(topology,runtime.coordinator(),registry::portOwner,model);
+        purifiers.operation().sizes(this::adsorberSize);
         purifiers.operation().solves((unit,unitModel,job,done)->{
             var at=registrations().get(unit);if(at==null)return false;
             var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.PurifierRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.PurifierTarget(dimension(at.device().position().dimension()),unit),0,done);
@@ -333,6 +336,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
         towers.controlPlans(id->unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.TOWER_TDS));
         // A reactor's planned quench sets: the handle's index is the distributor's place from the top, from 1.
         reactors.controlPlans((id,k)->controls==null?Double.NaN:controls.unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.REACTOR_QUENCH,k+1));
+        // An adsorber set's planned step, purge and run: read when a bed cycle's program is built.
+        purifiers.controlPlans(new PurifierCut.Plans(){
+            public double stepTime(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.ADSORBER_STEP_TIME);}
+            public double stepFeed(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.ADSORBER_STEP_FEED);}
+            public double purge(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.ADSORBER_PURGE);}
+            public double run(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.ADSORBER_RUN);}
+        });
         boilers.controlPlans(new BoilerCut.Plans(){
             public double pressure(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
             public double tds(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}
@@ -555,8 +565,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /**
      * The presentation cadence's noise levels (S2 A): only while someone asks. The islands with a device within
      * {@link Noise#RANGE} blocks of a watcher are read once each (as stored), and an island's levels are computed again only
-     * when it committed a new interval since; the gearboxes near a watcher are read from their shaft trains. A knock is a
-     * one-shot: it stays one cadence.
+     * when it committed a new interval since; the gearboxes near a watcher are read from their shaft trains, the
+     * shell boilers and adsorber sets from their last cycles, here because each is a cut unit and no island's member. A knock
+     * and a set's switch are one-shots: each stays one cadence.
      */
     private void publishNoise() {
         long now=topology.onlineTick();var watchers=noise.watchers(now);
@@ -593,6 +604,19 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var p=r.device().position();var pos=cell(r);
             boolean heard=false;for(var s:stands)heard|=s.serverLevel().dimension().location().toString().equals(p.dimension())&&s.position().distanceToSqr(pos.getCenter())<=Noise.RANGE*Noise.RANGE;
             if(heard)boilerNoise(gears.computeIfAbsent(p.dimension(),d->new ArrayList<>()),pos,r.spec().boiler().heater(),r.spec().boiler().rating(),boilers.operation().reading(id));
+        }
+        // The adsorber sets near a watcher (batch 2026-12-25-pressure-swing-adsorption), cut units too: a set whose bed cycle came to
+        // another step since the last publication opened a bed to its tail gas header. Without feed the phase stands, and it is silent.
+        var steps=new HashMap<Long,Integer>();
+        for(var unit:topology.purifiers().values()) {
+            var r=registrations().get(unit.id());var swing=unit.state()==null?null:unit.state().swing();if(r==null||swing==null)continue;
+            var p=r.device().position();var pos=cell(r);
+            boolean heard=false;for(var s:stands)heard|=s.serverLevel().dimension().location().toString().equals(p.dimension())&&s.position().distanceToSqr(pos.getCenter())<=Noise.RANGE*Noise.RANGE;
+            if(heard)steps.put(unit.id(),Noise.step(swing.sequencer().phase(),swing.sequencer().program().beds()));
+        }
+        for(long id:noise.switches(steps)) {
+            var r=registrations().get(id);var cycle=topology.purifier(id).state().swing().sequencer();var program=cycle.program();
+            Noise.add(gears.computeIfAbsent(r.device().position().dimension(),d->new ArrayList<>()),cell(r),Noise.Kind.ADSORBER_SWITCH,Noise.blowdown(program.equalizations(),cycle.eq(),program.high(),program.low()),1);
         }
         noise.machines(gears);
     }
@@ -1092,6 +1116,23 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public boolean reactorRunning(long reactor){owned();return reactorCatalyst.running(reactor);}
     /** A removed reactor's catalyst as items, its zones emptied. */
     public List<net.minecraft.world.item.ItemStack> takeReactorCatalyst(long reactor){owned();return reactorCatalyst.takeAll(reactor);}
+    /** The beds of adsorber set {@code set}, of the structure recorded at its node; null where none is. */
+    private AdsorberCharge.Size adsorberSize(long set) {
+        var r=registrations().get(set);
+        return r==null?null:AdsorberCharge.Size.of(SavedEquipment.atFluidNode(this,r.device().position()));
+    }
+    /** Adsorber set {@code set}'s input and output slots for its adsorbent; null for a unit that is no adsorber set. */
+    public net.neoforged.neoforge.items.IItemHandler adsorberCharge(long set){owned();return adsorberCharge.handler(set);}
+    /** The beds adsorber set {@code set} draws, 0 where its structure is not known. */
+    public int adsorberBeds(long set){owned();var size=adsorberSize(set);return size==null?0:size.beds();}
+    /** The adsorbent items adsorber set {@code set} holds, 0 for none. */
+    public int adsorberChargeItems(long set){owned();return adsorberCharge.items(set);}
+    /** The items that fill adsorber set {@code set} of the adsorbent it holds; 0 for an uncharged set. */
+    public int adsorberChargeCapacity(long set){owned();return adsorberCharge.capacityItems(set);}
+    /** Whether adsorber set {@code set} runs (its last cycle took feed): its adsorbent moves only while it does not. */
+    public boolean adsorberRunning(long set){owned();return adsorberCharge.running(set);}
+    /** A removed adsorber set's adsorbent as items, the set left uncharged. */
+    public List<net.minecraft.world.item.ItemStack> takeAdsorberCharge(long set){owned();return adsorberCharge.takeAll(set);}
     /** A solid fire's ash pit's fill, 0 to 1 (D5: the boiler's Overview), a read of the facts; null for a unit with no slots. */
     public Double stillAshFill(long pot){owned();return stillFuel.pitFill(pot);}
     /** A solid fire's feeder inlet (D7): its fuel slots, insert only, fuel items only; null for a unit with none. */
@@ -1430,6 +1471,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     void stillFuelChanged(long pot){owned();data.setDirty();Long island=registry.owner(pot);if(island!=null)runtime.coordinator().controlsMoved(List.of(island));}
     /** A reactor zone's catalyst moved: the facts are saved. */
     void reactorCatalystChanged(long reactor){owned();data.setDirty();}
+    /** An adsorber set's adsorbent moved: the facts are saved. */
+    void adsorberChargeChanged(long set){owned();data.setDirty();}
     /** The network package's formulas (atoms of C, H, N, O, S) in {@code model}'s conserved order, by component name. */
     static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.formulas(catalog,model);}
     /** The stock readings' axis of {@code model} ({@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#contents}); null where the catalog cannot give them. */

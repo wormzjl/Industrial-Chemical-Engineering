@@ -426,6 +426,28 @@ class EquipmentServicesTest {
     }
 
     /**
+     * An adsorber set's readings, alarms and handles are reached by a data cable (batch 2026-12-25-pressure-swing-adsorption, W3): at every
+     * size and bed count one case on its first bed's skirt, on no post.
+     */
+    @Test
+    void anAdsorberSetsSocketIsOnItsFirstBedsSkirt() {
+        var beds = new TreeSet<Integer>();
+        for (var shape : ProcessUnitTest.everySize()) {
+            if (shape.kind() != EquipmentShape.Kind.ADSORBER) continue;
+            var place = ShapeRasterizer.services(shape).place();
+            assertNotNull(place, shape.toString());
+            assertNotNull(place.support(), shape + ": on a post");
+            assertNull(standardCase(shape), shape.toString());
+            var axis = shape.transform().point(ProcessUnit.of(shape).fluidPoint);
+            double out = Math.hypot(place.support()[0] - axis[0], place.support()[2] - axis[2]);
+            assertEquals(shape.diameter() / 2, out, .15, shape + ": off the first bed's skirt");
+            beds.add((int) shape.tangentLength());
+        }
+        assertTrue(beds.size() > 1, "bed counts checked: " + beds);
+        for (int n = 2; n <= 4; n++) assertNull(standardCase(EquipmentShape.unit(EquipmentShape.Kind.ADSORBER, 2, n, EquipmentShape.Heading.NORTH, 2)), n + " beds");
+    }
+
+    /**
      * Only the electric still has a data port and takes a controller (owner, 2026-11-09), and an FE socket (batch
      * 2026-11-09-batch-distiller, W6); a cable reaches both its glands, nothing of the still in front of them or on their
      * leads (owner, 2026-11-10: the FE socket faced the skirt; the K-A gate), at every pot, option and heading.

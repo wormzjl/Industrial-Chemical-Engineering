@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-25-pressure-swing-adsorption/](2026-12-25-pressure-swing-adsorption/README.md) | The adsorber set becomes a mechanistic pressure swing adsorption unit: a bed model with adsorbent records, a sequencer the player sets, continuous at its ports; hydrogen purification and air separation | Merged 2026-12-27 (0.46.0) without its test world package: the reaction test world's three sets stay uncharged and shut until that package |
 | [2026-12-25-amine-absorption/](2026-12-25-amine-absorption/README.md) | Amine absorption of hydrogen sulfide and carbon dioxide: the absorber, the regenerator and a sour water stripper on the distillation column | First part merged as 0.45.0 (2026-12-26); the player's side in progress |
 | [2026-12-25-hydroprocessing-light-gas/](2026-12-25-hydroprocessing-light-gas/README.md) | Hydroprocessing makes light gas: thermal cracking in the catalyst bed, propane and isobutane from the acid sites | Merged 2026-12-26 (0.44.14) |
 | [2026-12-25-catalyst-life/](2026-12-25-catalyst-life/README.md) | The catalyst's coke law revised: hydrogen clears coke, coke hardens with time, a real life on the 500 h catalyst year | Merged 2026-12-26 (0.44.14) |

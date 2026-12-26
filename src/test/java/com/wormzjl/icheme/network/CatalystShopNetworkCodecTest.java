@@ -34,13 +34,15 @@ class CatalystShopNetworkCodecTest {
 
     @Test
     void everyPayloadRoundTrips() {
-        assertEquals("icheme-50", NetworkProtocol.VERSION);
+        assertEquals("icheme-52", NetworkProtocol.VERSION);
         var save = new CatalystShopNetwork.SaveDesign(7, "Residue, second bed", DESIGN);
         assertEquals(save, roundTrip(CatalystShopNetwork.SaveDesign.STREAM_CODEC, save));
         var delete = new CatalystShopNetwork.DeleteDesign(7, "Residue, second bed");
         assertEquals(delete, roundTrip(CatalystShopNetwork.DeleteDesign.STREAM_CODEC, delete));
         var make = new CatalystShopNetwork.Make(7, DESIGN, 64);
         assertEquals(make, roundTrip(CatalystShopNetwork.Make.STREAM_CODEC, make));
+        var adsorbent = new CatalystShopNetwork.MakeAdsorbent(7, "carbon_molecular_sieve", 64);
+        assertEquals(adsorbent, roundTrip(CatalystShopNetwork.MakeAdsorbent.STREAM_CODEC, adsorbent));
         var regenerate = new CatalystShopNetwork.Regenerate(7);
         assertEquals(regenerate, roundTrip(CatalystShopNetwork.Regenerate.STREAM_CODEC, regenerate));
         var answer = new CatalystShopNetwork.Answer(7, false, CatalystShopNetwork.REFUSED, "size_metres: in 8.0E-4 to 0.006, got 0.01");
@@ -49,9 +51,10 @@ class CatalystShopNetworkCodecTest {
         assertEquals(designs, roundTrip(CatalystShopNetwork.Designs.STREAM_CODEC, designs));
         var none = new CatalystShopNetwork.Designs(7, java.util.List.of());
         assertEquals(none, roundTrip(CatalystShopNetwork.Designs.STREAM_CODEC, none));
-        var ids = Set.of(CatalystShopNetwork.SaveDesign.TYPE.id(), CatalystShopNetwork.DeleteDesign.TYPE.id(), CatalystShopNetwork.Make.TYPE.id(),
+        var ids = Set.of(CatalystShopNetwork.SaveDesign.TYPE.id(), CatalystShopNetwork.DeleteDesign.TYPE.id(), CatalystShopNetwork.Make.TYPE.id(), CatalystShopNetwork.MakeAdsorbent.TYPE.id(),
                 CatalystShopNetwork.Regenerate.TYPE.id(), CatalystShopNetwork.Answer.TYPE.id(), CatalystShopNetwork.Designs.TYPE.id());
-        assertEquals(6, ids.size());
+        assertEquals(7, ids.size());
+        assertEquals("icheme:catalyst_shop_make_adsorbent", CatalystShopNetwork.MakeAdsorbent.TYPE.id().toString());
     }
 
     @Test
@@ -61,6 +64,26 @@ class CatalystShopNetworkCodecTest {
             buffer.writeVarInt(7);
             buffer.writeUtf("x".repeat(CatalystDesign.LONGEST_NAME + 1));
             assertThrows(DecoderException.class, () -> CatalystShopNetwork.DeleteDesign.STREAM_CODEC.decode(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    /** An adsorbent id of the longest length crosses; one character more is refused on both sides. */
+    @Test
+    void anAdsorbentIdOverTheMostFailsBothWays() {
+        int most = CatalystShopNetwork.LONGEST_ADSORBENT;
+        assertEquals(64, most);
+        var whole = new CatalystShopNetwork.MakeAdsorbent(7, "x".repeat(most), 1);
+        assertEquals(whole, roundTrip(CatalystShopNetwork.MakeAdsorbent.STREAM_CODEC, whole));
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            assertThrows(io.netty.handler.codec.EncoderException.class, () -> CatalystShopNetwork.MakeAdsorbent.STREAM_CODEC.encode(buffer, new CatalystShopNetwork.MakeAdsorbent(7, "x".repeat(most + 1), 1)));
+            buffer.clear();
+            buffer.writeVarInt(7);
+            buffer.writeUtf("x".repeat(most + 1));
+            buffer.writeVarInt(1);
+            assertThrows(DecoderException.class, () -> CatalystShopNetwork.MakeAdsorbent.STREAM_CODEC.decode(buffer));
         } finally {
             buffer.release();
         }

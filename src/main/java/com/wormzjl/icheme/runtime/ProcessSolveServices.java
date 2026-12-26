@@ -115,7 +115,7 @@ public final class ProcessSolveServices {
         return submit(server,request,command,command.model().hydrocarbon.revision());
     }
 
-    /** A gas purifier's table (batch 2026-12-23-test-world-hydroprocessing, PG): {@link com.wormzjl.icheme.science.purifier.PurifierTable#solve} under the solve deadline. */
+    /** A bed cycle of an adsorber set (batch 2026-12-25-pressure-swing-adsorption, W2): {@link com.wormzjl.icheme.science.adsorption.SwingJob#solve} under the solve deadline. */
     public static AdmissionResult submitPurifier(MinecraftServer server,PurifierRequest request,PurifierCommand command) {
         requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
         return submit(server,request,command,command.model().hydrocarbon.revision());
@@ -473,12 +473,12 @@ public final class ProcessSolveServices {
     public record PurifierTarget(ResourceKey<Level> dimension,long unit) implements SolveTarget {
         public PurifierTarget {Objects.requireNonNull(dimension);if(unit<=0)throw new IllegalArgumentException("Invalid purifier identity");}
     }
-    /** Server-only delivery context of a purifier's table; the handler gets the outcome, null for a worker failure or a shutdown. */
-    public record PurifierRequest(long requestId,PurifierTarget target,long inputRevision,java.util.function.Consumer<com.wormzjl.icheme.science.purifier.PurifierTable.Outcome> handler) implements ProcessSolveRequest {
+    /** Server-only delivery context of an adsorber set's bed cycle; the handler gets the outcome, null for a worker failure or a shutdown. */
+    public record PurifierRequest(long requestId,PurifierTarget target,long inputRevision,java.util.function.Consumer<com.wormzjl.icheme.science.adsorption.SwingJob.Outcome> handler) implements ProcessSolveRequest {
         public PurifierRequest {Objects.requireNonNull(target);Objects.requireNonNull(handler);if(requestId<=0||inputRevision<0)throw new IllegalArgumentException("Invalid purifier request stamp");}
     }
     /** {@code outcome}: null where the worker did not finish the table. */
-    public record PurifierCompletion(PurifierRequest request,com.wormzjl.icheme.science.purifier.PurifierTable.Outcome outcome) implements ProcessSolveCompletion {
+    public record PurifierCompletion(PurifierRequest request,com.wormzjl.icheme.science.adsorption.SwingJob.Outcome outcome) implements ProcessSolveCompletion {
         public PurifierCompletion {Objects.requireNonNull(request);}
     }
 

@@ -31,7 +31,11 @@ public enum EquipmentAlarm {
     // A trickle-bed reactor's (batch 2026-12-11-catalyst-trickle-bed, W4.3): its table's EXCURSION and PRESSURE_DROP_HIGH, its
     // cycle's HYDROGEN_SHORT, a zone's catalyst plugged in service, a zone's catalyst not sulfided.
     EXCURSION("TEMPERATURE EXCURSION"), PRESSURE_DROP_HIGH("PRESSURE DROP HIGH"), HYDROGEN_SHORT("HYDROGEN SHORT"),
-    CATALYST_PLUGGED("CATALYST PLUGGED"), NOT_SULFIDED("CATALYST NOT SULFIDED");
+    CATALYST_PLUGGED("CATALYST PLUGGED"), NOT_SULFIDED("CATALYST NOT SULFIDED"),
+    // An adsorber set's (batch 2026-12-25-pressure-swing-adsorption, W3), each PurifierOperation.Notice of its name.
+    NO_ADSORBENT("NO ADSORBENT"), LOW_CHARGE("LOW CHARGE"), ONE_BED("ONE BED"), SEQUENCER_STOPPED("SEQUENCER STOPPED"),
+    TAIL_PRESSURE("TAIL PRESSURE HIGH"), CYCLE_REFUSED("CYCLE REFUSED"), NOT_HELD("GAS NOT HELD"), BED_LIFTING("BED LIFTING"),
+    NO_NET_PRODUCT("NO NET PRODUCT"), LONGEST_STEP("LONGEST STEP"), SHORTEST_STEP("SHORTEST STEP");
 
     public final String text;
 
@@ -51,7 +55,7 @@ public enum EquipmentAlarm {
     public static final List<EquipmentAlarm> CONVERTER = List.of(NO_RULE, OFF_SPEC, SOURCE_EMPTY, DESTINATION_FULL, LEVEL_HIGH, LEVEL_LOW);
     /**
      * A substation's alarms (batch 2026-12-01-control-system, brief 18): NO POWER when its store holds less than one tick of
-     * its rated power, LEVEL LOW under {@link #LOW_CHARGE} of its capacity, OVER CAPACITY when its rated power cut a pass in
+     * its rated power, LEVEL LOW under {@link #LOW_BUFFER} of its capacity, OVER CAPACITY when its rated power cut a pass in
      * the last cadence ({@link ElectricStores#bufferAlarms}).
      */
     public static final List<EquipmentAlarm> BUFFER = List.of(NO_POWER, LEVEL_LOW, OVER_CAPACITY);
@@ -65,8 +69,10 @@ public enum EquipmentAlarm {
      * ({@code FluidView.Reactor}).
      */
     public static final List<EquipmentAlarm> REACTOR = List.of(EXCURSION, PRESSURE_DROP_HIGH, HYDROGEN_SHORT, CATALYST_PLUGGED, NOT_SULFIDED);
+    /** An adsorber set's alarms (batch 2026-12-25-pressure-swing-adsorption, W3), each raised while its page's list names it ({@code FluidView.Purifier.alarms}). */
+    public static final List<EquipmentAlarm> ADSORBER = List.of(NO_ADSORBENT, LOW_CHARGE, ONE_BED, SEQUENCER_STOPPED, TAIL_PRESSURE, CYCLE_REFUSED, NOT_HELD, BED_LIFTING, NO_NET_PRODUCT, LONGEST_STEP, SHORTEST_STEP);
     /** The charge, a share of its capacity, under which a substation raises LEVEL LOW. */
-    public static final double LOW_CHARGE = .2;
+    public static final double LOW_BUFFER = .2;
 
     /** The alarm a converter's status raises, or null: off, idle, balanced and converting raise none. */
     public static EquipmentAlarm of(Converters.Status status) {

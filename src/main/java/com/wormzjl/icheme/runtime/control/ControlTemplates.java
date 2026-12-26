@@ -51,7 +51,7 @@ final class ControlTemplates {
                             new Block.Handle(OUT, output.id(), Block.Handle.Fail.HOLD, 0)),
                     List.of(new Wire(PV, 0, COMPARE, 0), new Wire(SP, 0, COMPARE, 1), new Wire(COMPARE, 0, OUT, 0)));
             // A run handle takes a program's state wire only (briefs 8, 9 and 17): no loop resolves to one.
-            case DRIVE_RUN, GENERATOR_RUN, MOVER_RUN, CONVERTER_RUN -> throw new IllegalStateException("No loop acts on " + output.kind());
+            case DRIVE_RUN, GENERATOR_RUN, MOVER_RUN, CONVERTER_RUN, ADSORBER_RUN -> throw new IllegalStateException("No loop acts on " + output.kind());
             default -> {
                 var hold = new Block.Hold(HOLD, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Block.Hold.Action.AUTO, output.dimension());
                 var out = output.kind() == ControlOutput.Kind.STILL_REFLUX || output.kind() == ControlOutput.Kind.COLUMN_FEED
