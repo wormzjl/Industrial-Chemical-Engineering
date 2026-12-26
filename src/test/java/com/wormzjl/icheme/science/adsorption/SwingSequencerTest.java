@@ -298,6 +298,22 @@ class SwingSequencerTest {
         }
     }
 
+    /** A bed cycle run once more makes the same product at the same temperature, so it moves the reservoir as it did the first time. */
+    @Test void aRepeatedBedCycleMovesTheReservoirAgain() {
+        var sequencer = new SwingSequencer(program(StepMode.TIME, 40), 20, 2);
+        sequencer.start(solved(80, new double[]{.1, 0}, new double[]{30, 40}));
+        for (int k = 0; k < 4; k++) book(sequencer, 20);
+        sequencer.start(solved(80, new double[]{.2, 0}, new double[]{50, 40})); // a rise of 20 MJ
+        for (int k = 0; k < 4; k++) book(sequencer, 20);
+        assertEquals(50e6, sequencer.reservoir(), 1e-3);
+        for (int again = 1; again <= 2; again++) {
+            assertTrue(sequencer.due(new double[]{20, 20}, 20));
+            sequencer.again();
+            for (int k = 0; k < 4; k++) assertEquals(.2 * 40, book(sequencer, 20)[0], 1e-12);
+            assertEquals(50e6 + again * 20e6, sequencer.reservoir(), 1e-3);
+        }
+    }
+
     /** Without a table before, a new unit and a rebuilt one book their first engine cycle by the new table alone, from what they hold. */
     @Test void theFirstBedCycleHasNoneBefore() {
         for (double[] stood : new double[][]{{0, 0}, {10, 70}}) {

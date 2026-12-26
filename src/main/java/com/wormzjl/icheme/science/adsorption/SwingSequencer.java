@@ -249,7 +249,10 @@ public final class SwingSequencer {
         eq = r.eq().clone();
     }
 
-    /** The bed cycle in force runs once more on its table: its solve was refused. A program that waits still waits. */
+    /**
+     * The bed cycle in force runs once more on its table: its solve was refused. A program that waits still waits. The table's rise is
+     * booked again with it: the same product leaves with the same heat, and with the reservoir standing the tail gas would pay for it.
+     */
     public void again() {
         if (table == null) throw new IllegalStateException("no bed cycle has started");
         asked = null;

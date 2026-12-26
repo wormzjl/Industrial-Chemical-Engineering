@@ -781,6 +781,28 @@ final class PurifierWorldTest {
         }
     }
 
+    /** Refused solves in the middle of a start, where the small beds' product is hottest: five repeats of that bed cycle and the ones after book no cold tail. */
+    @Test void refusedBedCyclesInAStartBookNoColdTail() {
+        var small = new AdsorberCharge.Size(1, BEDS.beds());
+        var rig = alone(GAS, FLOW, settings(true), full(small), small);
+        int[] calls = {0};
+        rig.operation().solves((unit, model, job, done) -> {
+            int k = ++calls[0];
+            done.accept(k >= 5 && k <= 9 ? new SwingJob.Refused("the test's") : SwingJob.solve(model, job, () -> { }));
+            return true;
+        });
+        double lowest = Double.MAX_VALUE;
+        while (calls[0] < 16) {
+            rig.cycles(1);
+            if (rig.unit().state() == null || rig.unit().state().swing() == null) continue;
+            double tail = rig.shown().bed().tailTemperature();
+            if (!Double.isNaN(tail)) lowest = Math.min(lowest, tail);
+        }
+        System.out.printf(Locale.ROOT, "PURIFIER_TAIL refused in a start: lowest %.1f K, energy %.0f MJ%n", lowest, rig.unit().holdup().energy() / 1e6);
+        assertTrue(lowest > 250, "no cold tail: " + lowest);
+        rig.sound("refused in a start");
+    }
+
     /** At a steady state the reservoir stands: over a bed cycle the tail gas carries what the product leaves of the feed's energy. */
     @Test void theReservoirStandsAtASteadyState() {
         var small = new AdsorberCharge.Size(1, BEDS.beds());
