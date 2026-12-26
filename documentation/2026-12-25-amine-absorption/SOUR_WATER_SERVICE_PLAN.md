@@ -58,8 +58,8 @@ reach the solve as moles of charge per kg of the feed's water. Each has a band o
 To the trays' law they stand in all the water that leaves the sump, live steam's too: 0.10 mol per kg of feed is 0.088 with 77 mol/s of steam.
 
 **The products.** The off gas leaves as molecules. In the bottoms the gases ionise again: the solve reads the bottoms' split once and the
-table keeps the ionised share of each gas until the next solve. The cycle takes that share out of the bottoms as moles, at the bottoms'
-own price, and writes the tag on its water. A cycle that passes the feed unsplit gives back exactly the ions it took, at the energy it took them.
+table keeps the ionised share of each gas until the next solve. The cycle takes that share out of the bottoms as moles, at the
+molecule's enthalpy dissolved in them, which leaves the water's temperature as it was, and writes the tag on its water. The sheet takes the same price from the same table. A cycle that passes the feed unsplit gives back exactly the ions it took, at the energy it took them.
 
 **Which law splits the bottoms.** The network's records (`Speciation`), not `SourWaterLaw`: a stream must not change when it enters the next
 vessel at its own temperature. The trays keep `SourWaterLaw`. **So at the sump, and there alone, the two laws meet, and they differ by 7 to 13 % in
@@ -78,7 +78,8 @@ stands with the acid that gave it.
 
 With chloride the proton stands in the chloride tag, as hydrogen chloride, on both sides of the column: chloride never turns into a compound here,
 so ammonium that becomes ammonia in the inlet adds .01703 kg per mole and none of it is the proton. Caustic counts whole. The totals of a unit
-hold the weak gases as compounds and never the strong ions. `SourWaterColumnRunTest` holds the mass at each station and over the ledger so counted.
+never hold the strong ions. What it has taken counts the feed's weak ions as their compounds; what it has produced is after the bottoms' ions left the
+compounds, so the two differ by those ions, which the ledger books as converted. `SourWaterColumnRunTest` holds the mass at each station and over the ledger so counted.
 
 **Live steam.** The sump's steam row is the one a hydrocarbon column has. The request keeps it as a row; the solve reads it as a process feed of
 water at the sump (`V3ColumnInput.withSteamOnAxis`), for on this axis water is a compound like any other. The table holds the steam's water in the
@@ -86,7 +87,7 @@ bottoms' and the off gas's rows. A sump under its boiling point condenses the st
 steam alone warms its feed as one on a kettle does. In the cycle each mole of condensed steam counts at the boiling sump's own enthalpy per mole. That is
 exact at the solved state and off by the sump's share of dissolved gas, about 1 % of the condensate's heat, away from it.
 
-**The off gas's salt.** Under `p(NH3) p(H2S) = K` ammonium hydrosulfide falls out of the gas. K: `log10 (K / atm²) = 14.82 - 4705 K / T`, J. S. Lewis,
+**The off gas's salt.** Under `p(NH3) p(H2S) = K` ammonium bisulfide (also called hydrosulfide) falls out of the gas. K: `log10 (K / atm²) = 14.82 - 4705 K / T`, J. S. Lewis,
 *The clouds of Jupiter and the NH3-H2O and NH3-H2S systems*, Icarus 10 (1969), read as printed in equation 30 of Li, Ingersoll and Oyafuso (arXiv:1801.05529).
 Moeckel et al. (arXiv:2209.03513, CC BY 4.0, equation 15) print 14.83 and 4715 for it, also base 10; a third paper (arXiv:2509.04034, equation 11) prints
 the numbers of the first as a natural logarithm. Base 10 is the right one: its slope is 90 kJ per mole of solid, two gases' worth; a natural one's 39.
@@ -115,7 +116,7 @@ interface **`AqueousService`** (water's place, apparent moles, what is solvent, 
 | Step | Files | What |
 |---|---|---|
 | W-a | `ColumnService`, `SourWaterService` (new), `ColumnDesign`, `ColumnOperatingPoint`, `Setpoints` | The constant; its chemistry, its refusals; the feed's ions to moles and the bottoms' ions as pure functions |
-| W-b | `AqueousService` (new), `SolventService`, `SolventFeed`, `SplitTable.Solvent`, `ColumnSolve`, `SolventColumn` | The solve and its table: ionised shares per product, the dissolved molecules' enthalpy, both charges |
+| W-b | `AqueousService` (new), `SolventService`, `SolventFeed`, `SplitTable.Solvent`, `ColumnSolve`, `SolventColumn` | The solve and its table: per ionisation record the share that is an ion in the bottoms and the molecule's enthalpy dissolved in the feed and in the bottoms; both charges |
 | W-c | `ColumnOperation` | The inlet's conversion, the bottoms' ions, the charges' bands, the start |
 | W-d | `FluidFacts`, `ColumnWire`, `ColumnDesignTags`, `FORMATS.md` | The table's optional state; the request's charges |
 | W-e | `ColumnDoor`, `ColumnBlockSolve`, `SheetTags`, `SheetCompounds`, `ColumnSizing` | The sheet: the same service, the same two conversions, Size all with the factor 0.60 |
@@ -128,7 +129,7 @@ interface **`AqueousService`** (water's place, apparent moles, what is solvent, 
 | Format | Change | Number |
 |---|---|---|
 | Shape | a third name of the column's service | 22, as reserved |
-| State | the table's solvent: ionised shares, dissolved enthalpies, the cation; absent for an amine | 59, as reserved. State only: a mismatch asks one solve |
+| State | the table's solvent: the cation and one entry per weak acid's or base's record (its compound, the ionised share, the two dissolved enthalpies); absent for an amine | 59, as reserved. State only: a mismatch asks one solve |
 | Wire | the request: a flag and two doubles | icheme-51, as reserved |
 | Facts | none. The inlet's conversion moves tags to moles of the same station | 37 |
 
@@ -136,8 +137,8 @@ interface **`AqueousService`** (water's place, apparent moles, what is solvent, 
 
 - `SourWaterServiceTest`: ions to moles and back close per gas; chloride and caustic to charges; each refusal.
 - `ColumnSolveSourWaterTest`: the reference as the network carries it, with ammonium in tags, solves to the model's bottoms; the bottoms' shares are the network's law; heat closes.
-- `SourWaterColumnRunTest`: the running column. Ammonia, sulfide, water, chloride and energy close over inlets, products and ledger, and the mass at each station; the same on live steam, and on too little of it to boil; a feed whose ammonia arrives half as ions gives the products of one that arrives as molecules; a passed cycle gives back its ions; the duty moves the bottoms' ammonia.
-- `ColumnBlockSolveTest`: the sheet and the running column agree on the same feed.
+- `SourWaterColumnRunTest`: the running column. Ammonia, sulfide, water, chloride and energy close over inlets, products and ledger, and the mass at each station; the same on live steam, and on too little of it to boil; a feed whose ammonia arrives half as ions gives the products of one that arrives as molecules; a passed cycle gives back its ions; the duty moves the bottoms' ammonia; a refused solve is asked again as the chloride moves, and once only while it stands; a steam line that empties is named; caustic frees the chloride's ammonia.
+- `SourWaterColumnRunTest.theSheetAndTheRunningColumnGiveOneAnswer`: the sheet and the running column agree on one feed with ions and chloride, down to the bottoms' temperature, their ammonium and the corrosion rate at the feed nozzle. `FlowsheetSourWaterTest` holds the sheet to the model's numbers.
 - With W1 merged: the same with bisulfide, by the same tests, whose feeds are speciated by the network.
 - Moved references expected: none. Every hydrocarbon and amine table keeps its values to the bit: beside the tests, 12 regenerators' tables and 72 of their cycles are compared as bits with the build of `767c314e8`. One that moves goes to the parent before anything else.
 
@@ -173,7 +174,26 @@ Ammonia in all its forms and hydrogen sulfide in the bottoms, mg per kg of their
   hydrogen sulfide and 154.9 of ammonia, the same as of a feed of molecules; 97.5 % of that sulfide and 6.8 % of the ammonia leave as ions (0 and 3.9 % without the record). Every number of the table stays.
 - **Found by the runs:** the solve gave the trays the chloride per kg of feed water while live steam thinned it, so 0.088 mol/kg of chloride held 0.102 of ammonia. Corrected; now 0.090.
 
-**Left in the column model.** Its trays hold a strong ion at one molality, the sump's, while the water on them is about 11 % more than in a kettle's sump. So with a kettle
+**Left in the column model: simplification S36** (`AMINE_ABSORPTION_PLAN.md`, section 6; accepted as built, open to the owner's veto). Its trays hold a strong ion at one molality, the sump's, while the water on them is about 11 % more than in a kettle's sump. So with a kettle
 the model frees ammonium in the sump that chloride should hold: at 0.10 mol/kg of chloride the free ammonia of the bottoms reads 0.011 mol/kg, on
-steam alone, where the two waters are alike, 0.002. The excess is at most about 0.01 mol/kg, 150 mg/kg of 1905, and falls with the chloride (*reasoned* from the
-two runs; not checked by a tray balance of the chloride). The bottoms read less clean than they are.
+steam alone, where the two waters are alike, 0.002. The review's tray balance puts the excess at 157 mg/kg of 1,920 at 0.10 mol/kg of chloride, 78 of 990 at 0.05 and
+16 of 246 at 0.01; more duty does not remove it. The bottoms read less clean than they are.
+
+## 9. After the review
+
+The fixes of `SOUR_WATER_SERVICE_REVIEW.md` by the rulings in the batch plan's section 4, in the code since 2026-12-26. They were compiled with `javac` and their classes run
+without Gradle; the Gradle run is due.
+
+- **F1.** `ColumnOperation.Asked` is the state a solve was asked of: the reference, the compounds held, and `Beside`, the two charges and the foam's system factor. One method, `same`,
+  tells a refused state, a settled one and rule A's from another; it and the table in force share `drifted`. **What a player sees change:** a stripper whose first solve, of the design's
+  water, was refused for too little heat is asked again once its feed's chloride or caustic is read. At 0.20 MW on 0.10 mol/kg of chloride it now runs, as a flash with 5,101 of 5,109 mg/kg of ammonia
+  left, where it passed its feed for good. An amine column is asked again in the same way.
+- **F2.** The service words what does not boil ("the heat in the sump does not boil the water") and what a departure is a share of. A passing cycle names each set steam that did not come, by rule B,
+  in every service; rule A never cuts one. The solve's own refusal names live steam, the reboiler, both or neither, and says water, not solvent.
+- **F3.** The nozzle takes the feed's moles without the ions' and its tags with them. Sheet and running column give 0.0340 mm/year both, at the port's 1.6 bar.
+- **F4.** `SplitTable.perFeed` adds the reference's steam ratios to the water. 16 regenerators and 96 cycles keep their bits against `767c314e8`.
+- **R2.** A feed holds gas where one of the two stands over `DriftBands.NEW_COMPONENT`. **R3.** Both last starts say "The last start ran out of time; a changed set point tries again" before the known failure.
+- **N1.** The draws' refusal, live steam, the foam, the salt and whether there are ions are the service's. **N2, N7.** `Solvent.Ions` holds one entry per record, with both enthalpies.
+  **N5.** At a 30 °C condenser the solve and the sheet warn, with the off gas's temperature and the salt's point, 40 °C for that drier gas.
+
+Chloride and as much caustic, 0.10 mol/kg each, leave 186 mg/kg of ammonia at 3 MW where water without them has 155: the law's activity of the salt, not a defect.

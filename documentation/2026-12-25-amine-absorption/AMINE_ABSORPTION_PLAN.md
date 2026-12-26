@@ -448,6 +448,90 @@ and the other two do not move. Counted by me: its last stored run, 55 classes, 3
 tests the first solve's fix (T1 of the absorber's review) and the sour water service it wrote (`SOUR_WATER_SERVICE_PLAN.md`, W-a to
 W-h); `amine-kernel` writes the three absorbers and the lines between the units (T1.5 to T1.7).
 
+State, 2026-12-26 17:55: **the batch branch holds the sour water service (W-a to W-h, live steam included) and the fix of an absorber's
+first solve** (merge of `a1b9ea314`). By the column thread's report: the treater's first solve settles in one call with solvent from
+25 to 45 °C at 1.0, 1.35 and 2.7 kg/s; 16 regenerators and 96 of their cycles are the bits of the build before; the reference stripper
+leaves 572.7, 154.9 and 46.8 mg/kg of ammonia at 2.5, 3.0 and 3.5 MW (plan 573, 155, 47), the same with its sulfide arriving as
+bisulfide; moles, mass per station, the ledger and energy close within 1e-9; 5,753 tests in 849 classes and ten world test batches.
+Counted by me: its last stored runs only, 31 classes, 263 tests, no failure (the earlier ones are overwritten). Not rendered: the
+service's screens. In review: the sour water service (a reviewer, read-only). In work: `amine-kernel` has Gradle and builds T1.5 to
+T1.7 (the three absorbers and the lines to U-600, written); the column thread writes the guide package G1 (the thread it was planned
+for is archived).
+
+Decided, 2026-12-26 17:55: **a valve edit's buffer refill is not booked** (`amine-kernel`'s question). Read: `PassiveNetwork.withJunctionStates`
+sizes a carried junction's buffer again and books nothing, by the owner's decisions D46 (2026-10-13: a buffer is a virtual holdup, not
+inventory) and of 2026-10-19. The mint rule is for a junction's first fill. No engine change; the treating unit's test closes its
+balance over vessels and boundaries with the junction term, as the engine's own tests do.
+
+Decided, 2026-12-26 18:05: **a sheet with a solved absorber could not be stored** (`amine-kernel`, *measured* in the unit tests of U-300
+and U-500: `EncoderException`, "The column's wire form has no tray efficiency"; a defect the absorber as equipment left). *Read*: an
+absorber's solve leaves the Murphree efficiencies it found in its result's input, `ColumnWire.writeInput` refuses such an input, and
+nothing under `client/` or `science/flowsheet/` reads them but `ColumnSizing`, which takes them off. The rule: a display's input is
+what was asked, a fact; the efficiencies are state of the solve. The sheet's absorber makes its display from the asked input, as the
+calculator's and the plant's absorbers are sent; the wire's refusal stays, because an input that holds efficiencies is solved once
+with them (`V3AbsorberEfficiencies`), and a stored one that reached a request would solve a changed gas with old values. No wire or
+format number. Built by `amine-kernel` in its Gradle turn, with a test that stores and reads back such a sheet.
+
+Decided, 2026-12-26 18:20, on `SOUR_WATER_SERVICE_REVIEW.md` (a reviewer, by reading: 4 defects, 4 risks, 12 notes; conservation, the
+saved formats, the engine schedule, the two laws at the sump and the salt constant found right; F1, F2 and F4 read by me as well):
+- F1: a refused state holds what `drifted` reads (the two charges, the gas content, the amine's anion, the foaming factor), and one
+  method answers "the same state?" for the table in force and for a refused state, in both services.
+- F2: the service gives the words for what does not boil; a passing column whose set steam did not come says so (STEAM_SHORT).
+- F3: the feed nozzle's corrosion spot takes the feed as the network carries it, its ions in the tags, as a pipe and the sheet do.
+  Open item for the owner, not built: no line counts ionised sulfide for the ammonium bisulfide attack (0.06 mm/year for 0.27 with
+  the ions counted, the reference water at 5 bar), since W1 made most of a sour water's sulfide an ion.
+- F4: the bottoms' moles per mole of feed count the live steam's water. R2: one threshold says whether a feed holds gas.
+- R1: accepted as simplification S36 (section 6). R3: the known failure stays at a deadline, as ruled for the duty continuation
+  (`ABSORBER_RUN_REVIEW.md` F6), and its reason says the last start ran out of time; both callers.
+- R4 and the notes N1 to N3, N5 to N9, N12: as proposed. N4, N10, N11: nothing.
+The column thread writes the fixes after the guide package, and tests them in its next Gradle turn.
+
+State, 2026-12-26 18:45: both threads stopped on the usage limit and the app was restarted; both work again. On `claude/amine-column-plant`
+(`amine-kernel`, Gradle): a sheet with a solved absorber is stored (`bdde14f90`), T1.5 to T1.7 compile and the three sheets settle
+(`bfa03d080`); the world runs are open. On `claude/determined-bhabha-7db0eb` (the column thread, no Gradle): the guide package G1 (the
+Field Guide's chapter Gas treating, seven read steps, 16 terms; five refusals of the sheet say what to do) and every ruling of the
+sour water review, written and not run by Gradle. Decided on its open points: seven steps stand; the salt is named ammonium bisulfide
+everywhere, as the tag and the corrosion mechanism are; this batch's refusals written in Java end with what the player can do; a
+running amine column shows the acid gas in the solvent that leaves, in mol per mol of amine, as the sheet does.
+
+Decided, 2026-12-26 19:50: **U-400 and U-500 miss the 6,000 ticks with their absorbers in the loop** (`amine-kernel`, *measured*, each
+unit alone, tip `1312f1f0d` of `claude/amine-column-plant`: U-300's last mark at 4,829 ticks for 4,257; U-400's distillate and
+levels and U-500's products not by 6,000; sheets, stored cases, 2,262 picked tests, six game test batches and U-300's review pass;
+the joined world not run). Two causes. (1) *Read* by me: `ColumnOperation.giveRate` aims every outlet at half of a 24-cycle buffer,
+a time constant of 12 cycles, so the recycle compressor gets its treated gas about 1,000 ticks late. That is a receiver's level,
+and the top vapour of a column with no condenser has no receiver: simplification S37 (section 6), built by the column thread.
+(2) *Measured* by the thread, cause not known: the treated gas stops for 100 to 200 ticks when a solved table takes force (T-401,
+T-502, and T-502 again at tick 3,700, after which R-501 loses its hydrogen and P-501 stands about 1,000 ticks). `amine-kernel`
+diagnoses it by reading and its stored traces. The limit of 6,000 ticks is the owner's rule and is not raised. The plant thread's
+branch is not merged until T1.5 to T1.7 are proved. `bdde14f90` (a display's input is what was asked) is accepted. The column
+thread has Gradle: its review fixes, the guide package, then S37.
+
+Decided, 2026-12-26 20:15: **the treated gas's stop at a new table** (`amine-kernel`, by reading and its traces; commit `4e5775eaf` on its
+branch, a first form, not run). *Read*: a column's outlet gives nothing while its line's network lacks one compound of its account
+(`ColumnOperation.outletPlan`) and asks for the longer list; in the cycle where a new table takes force the ask comes with the next
+planned slice, up to one cycle later. An absorber is the first column whose product flows before its first solved table. *Measured*:
+X-401's and X-501's inlets got no hydrogen in that cycle; R-501 then fell under its hydrogen permissive and P-501 stood about 1,000
+ticks (400 without gas, 300 the permissive's timer, 300 the pump and the empty line: the permissive stays). The rule, one for every
+column and outlet: an outlet gives what its line's list carries of its account, at that share of its rate, and the rest waits at its
+own enthalpy until the list has grown, as the cut units have it. Not taken: an absorber's outlets naming every compound the unit
+holds, which would put the amine and the bound compounds on the recycle gas loop's list. The column thread builds it after S37.
+
+**Owner's decision, 2026-12-26 20:30: one model for all.** Asked what a column does with a mixture of everything, the answer was that
+the player sets one of three services and a feed outside it is refused or solved with part of its chemistry left out. The owner
+chose against that: the service a player sets goes, and one water chemistry covers the amines, ammonia, hydrogen sulfide, carbon
+dioxide and the strong ions together, with oil as a second liquid; a column takes its chemistry from what it holds. Its plan is
+`UNIFIED_AQUEOUS_MODEL_PLAN.md` (in work, the merged law run on real inputs first). What stands under any model goes on meanwhile:
+S37, the fix of the gas stop, the sour water review's fixes, the equipment of T1.5 to T1.8.
+
+**Owner's rule, 2026-12-26 21:00, for every reaction model.** "All reaction model needs to be developed with this in mind. Actually
+computed combination in practice can be based on compound matrix of a given system for the sake of performance." So the one water
+chemistry is not a law written for four bases: reactions and species are records, one solver solves them, and a plan compiled once
+per system from the compounds it holds says which species and reactions exist there and which exact algebra is the cheapest. The
+amine law and the sour water law become records of it. Asked whether that is the column's tray liquid alone, the owner answered:
+"Yeah I mean whole network". So the one model serves the fluid network's drums, pipes and vessels and the columns alike; the
+network's own ionisation records and its plan per island are its starting point. `UNIFIED_AQUEOUS_MODEL_PLAN.md` puts the stages
+and what each moves to the owner.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
@@ -576,6 +660,8 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S33 | A column in amine service under vacuum takes a vacuum pump; a steam ejector is refused there, with its reason | A column that returns all its condensate has no water outlet for the ejector's condensed steam: it would thin the solvent (the review's estimate, not run: 1 to 2 kg/s into 30 kg/s) and take about 0.3 MW off the condenser's reading. A regenerator runs at 1.5 to 2 bar; few players put one under vacuum |
 | S34 | Built 2026-12-26 (`BOTTOM_NOZZLE_DRAW_PLAN.md`, section 11): where a vessel holds two liquids, a bottom nozzle draws the lower one at its layer's height over the window the nozzle sees (its bore, taken as the run's narrowest section, or the liquid's whole height where that is less), up to all of the flow. It carries out the owner's D3 B of 2026-11-17 | A real nozzle draws both layers once the interface is within a critical height of it (about 0.17 m for 0.045 m³/s); the bore stands for that height. D-504 of the hydrocracking unit settles at a 1.6 mm layer and 0.4 kg/s of water in 34 kg/s (the thread's figures, computed). Today both liquids leave in equal volumes and the scarcer one at its stock over the step, which depends on the step |
 | S35 | In build: an absorber's table stands on the heaviest load it has seen. A load 5 % heavier asks a new solve once it has stood 6 cycles, a lighter one once it has stood 60; between solves gas goes by untreated only from 5 % under the solvent's equilibrium loading (the cycle's own margin) | *Measured* by the column thread in `AbsorberRunTest`, gas at 1 ± 0.2 of the design over 240 cycles: 0 solves at a period of 40 or 60 s and 8 at 300 and 1200 s, where the rule before asked 40. The treated gas then reads 3.5 to 42 ppm of hydrogen sulfide (300 s) and 2.9 to 48 (1200 s); the rule before read up to 785. A swing shorter than the standing time reads the mean load's table: 3.6 ppm at a peak that a settled solve puts at 54. A real column's solvent hold-up evens such a swing out, so neither number is the truth there. On the table solved at the design gas, 1.3 times the gas reads 410 ppm for a fresh solve's 340, and 1.5 times 1,127 for 1,019 |
+| S36 | Built 2026-12-26, open to the owner's veto: in sour water service every tray holds the strong ions (chloride, caustic) at the sump's strength per kg of water. The stripping trays carry about 13 % more water than the bottoms (3 MW on 10 kg/s), so the trays pass down more ammonium than the bottoms' chloride holds, and the sump strips little of the surplus | The stripped water reads high in ammonia by about 8 % of what the chloride holds: 157 mg/kg of 1,920 at 0.10 mol/kg of chloride, 78 of 990 at 0.05, 16 of 246 at 0.01 (the reviewer's tray balance, 9 stages; the run gave 1,905). More duty does not remove it; it errs to the dirty side. The exact form gives each tray the ions by its own water and moves every salted reference by up to 9 % |
+| S37 | In build, open to the owner's veto: the top vapour of a column without a condenser has no receiver. Its account holds 4 cycles of its make and not 24 (the column thread's measurement, 2026-12-26: the outlet's island solves up to one cycle after the column's cycle, so at 2 cycles the line never rests and one phase of five cuts a 40 s swing; at 4 it rests and nothing is cut); every product that leaves a reflux drum or a sump keeps 24. The model holds no vapour on any column's trays, nor in a reactor | The treated gas reaches 95 % of its make in 3 to 5 cycles; under the old rule the third cycle gave 24 %, and a shut outlet closed the gas inlet in cycle 15, now in cycle 4 to 5. Neglected: the gas that pressurises the absorber's shell at the start, about 50 kmol in a 10 m³ shell at 138 bar, near 55 s of U-400's recycle gas (my estimate, not run). No steady flow or composition moves; only absorbers change |
 | S24 | Sour water's ions carry no enthalpy, in the network and in the stripper alike | No heat of ionisation: about 4 % of a stripper's duty |
 | S25 | Only an amine's loss acts in the reboiler's kettles as well as in the column's sump; every other bottom record acts in the sump alone | Option, not built: one hold-up, sump plus kettles, for every record. It moves crude and flowsheet results wherever a kettle meets a cracking or hydrolysis record |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |

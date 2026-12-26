@@ -308,6 +308,8 @@ public final class OperationReadouts {
                 boolean compactPorts = Arrays.stream(OperationColumn.widths(ports, width, m)).sum() > width;
                 tables.add(new Table(ports, new int[0], compactPorts));
                 if (!v.duties().isEmpty() || v.airCondenser() != null) tables.add(new Table(OperationColumn.duties(v, t)));
+                var solvent = OperationColumn.solvent(v, t);
+                if (!solvent.isEmpty()) tables.add(new Table(solvent));
                 if (v.ejector() != null) tables.add(new Table(OperationColumn.ejector(v.ejector(), u, t)));
                 addConditions(tables, v, t, page, detail);
             }

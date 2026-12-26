@@ -21,6 +21,11 @@ public final class V3SourWaterTestInputs {
     }
 
     /** 10 kg/s of water with {@code perKilogram} onto tray 2, a condenser at 85 °C that returns all it condenses. */
+    /** The reference at 3 MW with its condenser at {@code kelvin}. */
+    public static V3ColumnInput condensedAt(double kelvin) {
+        return reference(3).copy().specification(new V3ColumnSpecification.CondenserOutletTemperature(kelvin)).build();
+    }
+
     public static V3ColumnInput stripper(double[] perKilogram, double feedCelsius, int trays, double bar, double megawatts, V3Chemistry chemistry) {
         double[] flows = perKilogram.clone();
         for (int c = 0; c < flows.length; c++) flows[c] *= 10;

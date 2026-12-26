@@ -213,7 +213,7 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
     }
 
     /** What an absorber is refused with, for the player. */
-    public static final String ABSORBER_ALONE = "a column without a condenser is an absorber: it takes no reboiler, side draw, stripping steam, pumparound or vacuum";
+    public static final String ABSORBER_ALONE = "a column without a condenser is an absorber: it takes no reboiler, side draw, stripping steam, pumparound or vacuum; remove them, or give it a condenser";
 
     /** What stands on the column's top. */
     public Overhead overhead() {

@@ -387,7 +387,7 @@ public final class ColumnSolve {
                 // The list carries an amine's five compounds, and a sour water's freed gases, whether or not the feed island does.
                 var service = AqueousService.serving(job.design().chemistry(), world, job.taken().feed());
                 // A draw's rate is per mole of the network's feed, the column's of apparent moles, so none is taken.
-                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed(service.amineId() == null ? SourWaterService.NO_DRAWS : SolventService.NO_DRAWS);
+                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed(service.noDraws());
                 var compounds = new java.util.TreeSet<>(model.compounds());
                 compounds.addAll(service.carried(world, job.taken().feed()));
                 var own = model.whole().on(compounds, true);
@@ -692,7 +692,7 @@ public final class ColumnSolve {
         }
         // On the axis a steam row with a flow is refused (W5 D2, owner choice 2 a): steam would model that water a second time. A sour
         // water's is a feed of the axis itself (V3ColumnInput.withSteamOnAxis).
-        boolean live = service != null && service.amineId() == null;
+        boolean live = service != null && service.takesSteam();
         if (onAxis && !live) for (var s : job.taken().steam()) if (s.rate() > 0) return new Failed(V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS);
         var steamFeeds = new ArrayList<V3SteamFeedSpec>();
         double[] steamRatios = new double[taken.steam().size()];
@@ -782,7 +782,7 @@ public final class ColumnSolve {
             // The reboiler heats what it cannot boil: the bottoms leave at the feed's enthalpy and its duty.
             double heated = t + Math.min(setpoints.reboilerPerFeed(), Math.max(0, boiling - h)) / feedSlope;
             if (live && steamRatios.length > 0) heated = solvent.warmed(boiling, h, setpoints.reboilerPerFeed(), t, feedSlope);
-            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), service, solvent.strongAnion(), solvent.ions(t, at, new double[world.size()]), boiling, heated, Job.stagePressure(design, design.stageCount())));
+            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), service, solvent.strongAnion(), solvent.ions(t, at), boiling, heated, Job.stagePressure(design, design.stageCount())));
         }
         var success = (V3ColumnOutcome.Success) outcome;
         // A liquid that would settle into two is a notice, never a failure (W5 D5).

@@ -40,6 +40,8 @@ and corrosion, the units in the reaction test world.
 | [FOAMING_COLUMN_REVIEW.md](FOAMING_COLUMN_REVIEW.md) | Code review of foaming in the column model (F1a) and the warm start of a salted solvent: findings F1 to F12, claims without a test, points for F1b |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Code review of a player's column in amine service (C6a step a4, C6b): findings F1 to F11, the 26 places the absorber's package changes, behaviour without a test |
 | [ABSORBER_EQUIPMENT_REVIEW.md](ABSORBER_EQUIPMENT_REVIEW.md) | Review of the absorber as equipment (A2), by reading: 5 defects, 3 risks, 12 notes; the 26 sites of the player's side, each handled or not |
+| [SOUR_WATER_SERVICE_REVIEW.md](SOUR_WATER_SERVICE_REVIEW.md) | Review of the sour water service and of the absorber's first solve (T1), by reading: 4 defects, 4 risks, 12 notes; the rulings are in the plan's section 4 |
+| [NETWORK_SOLUTE_SURVEY.md](NETWORK_SOLUTE_SURVEY.md) | Survey by reading, 2026-12-26: how the network's solutes, speciation and every other reaction model stand today (tags, records, the plan per compound list, where the laws run, books, formats, the owner's earlier decisions), for the one model of `UNIFIED_AQUEOUS_MODEL_PLAN.md` |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -353,6 +355,15 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   first solve fails on a solvent no warmer than its gas (fix in work); `ABSORBER_EQUIPMENT_REVIEW.md` T1 to T3.
 - 2026-12-26: W1 with the hydrocracking unit's retune, the draw by layer (S34) and the regeneration unit U-600 (T1.1 to T1.4) merged into
   the batch branch. U-600 comes up by itself; its lean pumps run on a set flow with spillbacks. The sour water service is written, not run.
+- 2026-12-26: the sour water service of the tray column (`SOUR_WATER_SERVICE_PLAN.md`, W-a to W-h) and the fix of an absorber's first
+  solve on a cold solvent merged, tested by the column thread. The service is in review; its screens are not rendered.
+- 2026-12-26: the sour water service reviewed (`SOUR_WATER_SERVICE_REVIEW.md`): 4 defects, 4 risks, 12 notes; books, formats and the engine
+  schedule found right. Rulings in the plan; the chloride on the trays is simplification S36. Fixes not written yet.
+- 2026-12-26: the three absorbers in the test world (T1.5 to T1.7): sheets, cases and unit tests pass, U-300 comes up; U-400 and U-500
+  miss the 6,000 ticks. Causes: the off gas's 24-cycle account (S37, in build) and a gas stop at a new table (in diagnosis).
+- 2026-12-26: the owner's rule: one reaction model for any mixture, for the whole network and the columns, its computed set from each
+  system's compounds. The service a player sets goes. Survey filed (`NETWORK_SOLUTE_SURVEY.md`); the merged law prototyped in
+  `tools/amine-absorption/aqueous-law.mjs`; the plan in work.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
@@ -399,7 +410,14 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the sour water service and T1 run. On its own branch: every class selected since `767c314e8` passes, 5,753 tests in 849 classes, after four classes failed in the first run and were put right (test lists that gave an absorber the new service, a class missing from the equipment gates' list in `build.gradle`, a `Math.log10`), and the ten column batches of the world tests pass; 16 regenerators' tables and 96 cycles are the same bits as before.
   T1: the diesel treater's first solve settles at every solvent temperature from 25 to 45 °C at 1.0, 1.35 and 2.7 kg/s, in one call each. The stripper's numbers are in its plan, section 8.
 - 2026-12-26: the batch branch (W1, the draw by layer, the regeneration unit) merged into the sour water service: a feed whose sulfide comes as bisulfide is stripped as its molecules are. The package's classes run once on the merge.
-- 2026-12-26: why the treated gas stopped at a new table: its outlet waited for its line's compound list. An absorber's lists now name what the unit holds, and the gas runs on meanwhile (`4e5775eaf`, compiled with javac, not run).
+- 2026-12-26: G1, the Field Guide's chapter "Gas treating": seven read steps, 16 terms, seven advancements; five refusals and warnings of the sheet now say what to do. No Gradle run: the guide's test methods were called directly on the source tree and pass, and the chapter was rendered. Translations wait for the batch's translation commit.
+- 2026-12-26: the fixes of `SOUR_WATER_SERVICE_REVIEW.md` written, each its own commit (`SOUR_WATER_SERVICE_PLAN.md`, section 9). No Gradle run: compiled with `javac`, and the touched column classes run on that build pass; an amine column's bits stay. The Gradle run follows the plant thread's.
+- 2026-12-26: the salt of a cold off gas is ammonium bisulfide everywhere; the refusals and warnings the batch wrote in Java end with what the player can do; a running absorber or regenerator shows the loading of its bottoms on Basic info, and the guide's term "loading" names it. No Gradle run: compiled with `javac`, the touched classes run on that build.
+- 2026-12-26: the review's fixes and G1 run with Gradle; the equipment gates' list lacked the stripper's test inputs. S37 built: an absorber's treated gas is buffered for 4 cycles of its make, not 24.
+  `HeavyOilInAGasLineTest` had a valve next to a void, which join nothing; with a pipe between it shows the stop from 10 mg/kg of `crude_pc11` or `crude_pc12`.
+  Every class selected since `a1b9ea314` passes but `LanguageFilesTest` (it waits for the translations), and so do the ten column batches of the world tests; amine tables, and a running hydrocarbon column, regenerator and stripper, stay to the bit.
+- 2026-12-26: an outlet of any column runs on while its line learns a compound: it gives what the line's list carries, and the rest waits (from the plant thread's `4e5775eaf`).
+- 2026-12-26: why the treated gas stopped at a new table: its outlet waited for its line's compound list. First fixed for absorbers alone (`4e5775eaf`), then for every column, as the line above says.
 - 2026-12-26: T1.8, the sour water stripper, planned as U-700 with its numbers from the game's own sheet: five waters, 6.4 kg/s, 2.4 MW, 37 mg/kg of ammonia left. Five decisions open (`TEST_WORLD_TREATING_PLAN.md` section 7.1).
 - 2026-12-26: on their picks, U-700's sheet, sizes, stored case, unit test, plant and game test written (T1.8b, T1.8c), compiled with javac, not run.
 - 2026-12-26: what the four units' waters and the stripper's hold that the one water chemistry must carry at once, read from the stored cases (`TEST_WORLD_TREATING_PLAN.md` section 7.3).
@@ -407,7 +425,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 ## Open items
 
 - The plan's section 7 holds the open items.
-- The column model holds a strong ion at the sump's molality on every tray (`SOUR_WATER_SERVICE_PLAN.md`, section 8): with a kettle and 0.10 mol/kg of chloride the bottoms read up to about 150 mg/kg of ammonia too much.
+- S36, open to the owner's veto: the column model holds a strong ion at the sump's molality on every tray (`SOUR_WATER_SERVICE_PLAN.md`, section 8); with a kettle and 0.10 mol/kg of chloride the bottoms read 157 mg/kg of ammonia too much, of 1,920.
+- The owner's: no line, sheet or nozzle counts ionised sulfide for the attack of ammonium bisulfide (`CorrosionStandard`), and since W1 most of a sour water's sulfide is an ion: the reference water at 5 bar reads 0.06 mm/year where 0.27 would stand with its ions counted.
 - The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.
 - An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
 - A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).
@@ -416,4 +435,5 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   250 bar). The owner's: whether that mode is refused on a plunger pump, with a reason.
 - `SoluteExchange` splits a vessel's ions and compounds at the interval's start only: ions that arrive in a hot drum without free water stay ions
   until the next interval, and a part leaves with the oil. Seen at U-500's D-502 with a sixth of D-501's wash water carried over. Not built.
+- Refusals older than this batch that name no remedy, not touched: `Refusal`'s, `ColumnDesign.misfit` ("has no free row"), `V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS` and `ColumnSolve`'s "no feed" and "the feed's / the steam's enthalpy has no temperature".
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.

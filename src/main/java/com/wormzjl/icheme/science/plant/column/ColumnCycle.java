@@ -368,7 +368,7 @@ public final class ColumnCycle {
         if (room.length != table.products().size()) throw new IllegalArgumentException("One room per product");
         double demand = setpoints.feedRate() * seconds;
         if (!(demand > 0)) return idle(table, steam.size(), List.of());
-        if (table.unboiled()) return pass(table, steam, steamPerFeed, feed, room, rooms, demand, "the reboiler does not boil the solvent");
+        if (table.unboiled()) return pass(table, steam, steamPerFeed, feed, room, rooms, demand, table.solvent().service().unboiled());
         // The throughput the outlets allow, from the products of a full take at the set demand: the feed at its composition and
         // each steam at its ratio, whatever the accounts hold, so every share is a share of the set feed (a short feed with a
         // tight outlet weighs the outlet against the whole demand, and the cut never overfills its buffer).
@@ -508,11 +508,11 @@ public final class ColumnCycle {
         boolean heats = fed > 0 && condenser > 0;
         // An idle condenser closes nothing, so the heat says it: under the boiling point no vapour rises to strip the solvent.
         if (fed > 0 && solvent != null && solvent.idle() && !boils(table, takenFeed, takenSteam, fed))
-            trip = new Condition.Active(Condition.CLOSURE, 0, -1, "the reboiler does not boil the solvent");
+            trip = new Condition.Active(Condition.CLOSURE, 0, -1, solvent.service().unboiled());
         else if (heats) trip = new Condition.Active(Condition.CLOSURE, departure, -1, "the condenser would heat the overhead");
         else if (fed > 0 && solved != 0 && Math.abs(condenser - solved) > TRIP_DEPARTURE * scale)
             trip = new Condition.Active(Condition.CLOSURE, departure, -1,
-                    String.format(java.util.Locale.ROOT, solvent == null ? "the condenser duty departs %.0f %% from the solved one" : "the condenser duty departs from the solved one by %.0f %% of the reboiler's",
+                    String.format(java.util.Locale.ROOT, solvent == null ? "the condenser duty departs %.0f %% from the solved one" : "the condenser duty departs from the solved one by %.0f %% of " + solvent.service().heat(),
                             100 * Math.abs(condenser - solved) / scale));
         if (trip != null) {
             var passed = pass(table, steam, steamPerFeed, feed, room, rooms, demand, trip.text());
@@ -626,7 +626,7 @@ public final class ColumnCycle {
      * The pass (L1 of batch 2026-11-17-column-cold-feed): the feed as available up to the set {@code demand}, bounded by the
      * bottoms' room, all of it to the bottoms at its own moles and energy; every other product and every steam empty, no
      * duty, the condenser 0. Conditions: {@link Condition#PASSING} with the trip's {@code text}, then FEED_SHORT and
-     * PRODUCT_FULL where they bound. Mass, components and energy close by construction. Null where the table has no
+     * PRODUCT_FULL where they bound, and STEAM_SHORT, by rule B, of each set steam that did not come. Mass, components and energy close by construction. Null where the table has no
      * bottoms: the cycle holds.
      *
      * <p>In amine service the reboiler goes on heating: the solvent that passes takes the reboiler's duty, as far as its utility
@@ -650,6 +650,7 @@ public final class ColumnCycle {
         var empty = Account.empty(m);
         var products = new java.util.ArrayList<Account>(java.util.Collections.nCopies(table.products().size(), empty));
         double fed = taken.total(), heat = 0;
+        for (int j = 0; j < steam.size(); j++) if (steamPerFeed[j] * fed > steam.get(j).total()) conditions.add(new Condition.Active(Condition.STEAM_SHORT, 1, j, ""));
         var condensed = new java.util.ArrayList<Account>(java.util.Collections.nCopies(steam.size(), empty));
         var out = taken;
         if (ratio > 0 && fed > 0) {

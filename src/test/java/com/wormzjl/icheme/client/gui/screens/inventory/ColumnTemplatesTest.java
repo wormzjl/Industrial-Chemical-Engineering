@@ -101,7 +101,7 @@ class ColumnTemplatesTest {
         var listed = templates().templates().getLast();
         assertEquals("Regenerator", listed.name());
         assertFalse(listed.usable());
-        assertEquals("The column is set to amine solvent; its feed holds no amine", listed.problem());
+        assertEquals("The column is set to amine solvent; its feed holds no amine: add one, or set another service", listed.problem());
         assertThrows(IllegalArgumentException.class, () -> V3ClientPresets.decode(json.replace("AMINE", "BRINE"), V3ClientPresets.Kind.COLUMN));
     }
 

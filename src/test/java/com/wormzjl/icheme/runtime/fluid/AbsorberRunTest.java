@@ -138,6 +138,11 @@ class AbsorberRunTest {
 
     /** Two sources with their flow valves, the column's four valves and ports, the treated gas's and the rich solvent's lines to voids. */
     private static Rig rig(AbsorberTestCase plant, Built built) {
+        return rig(plant, built, 40);
+    }
+
+    /** The same with the column built at tick {@code stands}, after its lines: their slices start as much after its cycles. */
+    private static Rig rig(AbsorberTestCase plant, Built built, int stands) {
         var world = new EventPathWorld();
         var model = world.model;
         assertEquals(AbsorberTestCase.AXIS, model.components());
@@ -173,7 +178,7 @@ class AbsorberRunTest {
         tally.coordinator = world.coordinator;
         tally.worldList = model.components();
         world.coordinator.ports(tally);
-        world.runTo(40);
+        world.runTo(stands);
         long unit = world.ledger.reserve(1), first = world.ledger.nextIdentity();
         long[] ports = {first, first + 1, first + 2, first + 3};
         var g = world.registry.registrations().get(own[0]).device().geometry();
@@ -295,9 +300,57 @@ class AbsorberRunTest {
         var gas = view.streams().stream().filter(s -> s.port() == Port.FEED).findFirst().orElseThrow();
         var solvent = view.streams().stream().filter(s -> s.port() == Port.SOLVENT).findFirst().orElseThrow();
         assertTrue(Double.isNaN(gas.targetMassRate()), "the gas has no set");
+        var bottoms = view.compositions().stream().filter(c -> c.kind() == com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS).findFirst().orElseThrow().fractions();
+        assertEquals(r.loading(), SolventService.loading(bottoms.stream().map(f -> f.component()).toList(), bottoms.stream().mapToDouble(f -> f.moleFraction()).toArray()), .005, "the page's loading is the bottoms' own");
         assertEquals(r.plant.setpoints().solventFlow(), solvent.targetMassRate(), 0);
         assertTrue(view.duties().isEmpty());
         assertEquals(323.15, solvent.temperature(), 1);
+    }
+
+    /**
+     * S37: no condenser, no receiver: the treated gas is at 95 % of what the trays pass within five cycles of the first gas, whenever in a
+     * cycle its line solves. What chose the buffer's four cycles: at every phase the line rests, and a gas that swings every 40 s is not cut.
+     */
+    @Test
+    void theTreatedGasFollowsItsMake() {
+        for (int stands : new int[] {20, 40, 60, 80, 100}) {
+            var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
+            double gave = given(r, Port.OFF_GAS);
+            int first = -1, reached = -1;
+            for (int c = 0; c < 9; c++) {
+                r.cycles(1);
+                var run = r.run();
+                double made = run.last == null ? 0 : run.last.products().get(run.lastTable.product(Port.OFF_GAS, 0)).total(), all = given(r, Port.OFF_GAS), out = all - gave;
+                gave = all;
+                if (first < 0 && made > 0) first = c;
+                if (first < 0) continue;
+                System.out.printf(Locale.ROOT, "ABSORBER_MAKE line at %d, cycle %d: made %.1f mol/s, given %.1f, held %.0f mol%n", stands, c - first, made / r.seconds(), out / r.seconds(), held(r, Port.OFF_GAS));
+                if (reached < 0 && out >= .95 * made) reached = c - first;
+                assertTrue(held(r, Port.OFF_GAS) < 3 * 265 * r.seconds(), "no receiver fills: " + held(r, Port.OFF_GAS));
+            }
+            assertTrue(reached > 0 && reached <= 5, "line at " + stands + ": 95 % of the make in cycle " + reached);
+            r.cycles(50);
+            int rested = 0, cut = 0;
+            for (int c = 0; c < 200; c++) {
+                r.cycles(1);
+                if (r.world.coordinator.certified(r.world.registry.owner(r.ports[2]))) rested++;
+            }
+            for (int c = 0; c < 240; c++) {
+                r.hold(0, 1 + .2 * Math.sin(2 * Math.PI * c / 8));
+                r.cycles(1);
+                if (r.says(Condition.PRODUCT_FULL)) cut++;
+            }
+            System.out.printf(Locale.ROOT, "ABSORBER_PHASE line at %d: 95 %% of the make in cycle %d, at rest over %d of 200 cycles, a 40 s swing cut in %d of 240%n", stands, reached, rested, cut);
+            assertTrue(rested > 150, "line at " + stands + " rests over " + rested + " of 200 cycles");
+            assertEquals(0, cut, "line at " + stands + ": a 40 s swing is not cut");
+            closes(r, "ABSORBER_MAKE");
+        }
+    }
+
+    /** Mol a port's line has taken from its account since the rig stood. */
+    private static double given(Rig r, Port port) {
+        var moved = r.tally.movedMoles.get(r.column().station(port, 0).device());
+        return moved == null ? 0 : Arrays.stream(moved).sum();
     }
 
     /** Row 2 and proof 4 of section 12: whichever stream comes first passes, and the same column stands at the end. */
@@ -391,20 +444,23 @@ class AbsorberRunTest {
         double[] truth = new double[13];
         for (int i = 0; i < truth.length; i++) truth[i] = fresh(r.plant, .8 + .4 * i / 12);
         System.out.println("ABSORBER_SWING fresh solves from 0.8 to 1.2 of the gas: " + Arrays.toString(truth));
-        for (int period : new int[] {12, 60, 240}) {
+        for (int period : new int[] {8, 12, 60, 240}) {
             int asked = r.solves.asked();
             double worst = 0, best = 1e9, under = 0;
+            int full = 0;
             for (int c = 0; c < 240; c++) {
                 r.hold(0, 1 + .2 * Math.sin(2 * Math.PI * c / period));
                 r.cycles(1);
                 double shown = r.top(H2S), at = Math.max(0, Math.min(11.999, (r.run().last.feedMoles() / r.seconds() / 265 - .8) * 30));
                 worst = Math.max(worst, shown);
                 best = Math.min(best, shown);
+                if (r.says(Condition.PRODUCT_FULL)) full++;
                 under = Math.max(under, truth[(int) at] * (1 - at % 1) + truth[(int) at + 1] * (at % 1) - shown);
             }
             int count = r.solves.asked() - asked;
-            System.out.printf(Locale.ROOT, "ABSORBER_SWING of 20 %% every %.0f s: %d solves in %.0f process seconds, the treated gas between %.2f and %.2f ppm, at most %.1f under a fresh solve%n",
-                    period * r.seconds(), count, 240 * r.seconds(), best, worst, under);
+            System.out.printf(Locale.ROOT, "ABSORBER_SWING of 20 %% every %.0f s: %d solves in %.0f process seconds, the treated gas between %.2f and %.2f ppm, at most %.1f under a fresh solve, cut by a full buffer in %d cycles%n",
+                    period * r.seconds(), count, 240 * r.seconds(), best, worst, under, full);
+            assertEquals(0, full, "the treated gas's short buffer never cuts a swing (S37)");
             for (var line : r.solves.log.subList(asked, r.solves.asked())) System.out.println("ABSORBER_SWING   " + line);
             assertTrue(count <= (period < 24 ? 0 : 12), "a swing of " + period + " cycles asked " + count);
             assertTrue(worst < 80, "a fresh solve at the peak gives 54 ppm: " + worst);
@@ -478,7 +534,14 @@ class AbsorberRunTest {
         run(r, 50, 50, "ABSORBER_BLOCK");
         double before = r.top(H2S);
         r.hold(2, 0);
-        run(r, 80, 10, "ABSORBER_BLOCK");
+        int cut = 0;
+        while (cut < 40 && r.run().last.feedMoles() > 1e-6) {
+            r.cycles(1);
+            cut++;
+            System.out.printf(Locale.ROOT, "ABSORBER_SHUT cycle %d: gas taken %.1f mol/s, treated gas held %.0f mol%n", cut, r.run().last.feedMoles() / r.seconds(), held(r, Port.OFF_GAS));
+        }
+        assertTrue(cut <= 5, "the gas has no receiver to fill (S37): " + cut + " cycles");
+        run(r, 80 - cut, 10, "ABSORBER_BLOCK");
         assertEquals(0, r.run().last.feedMoles(), 1e-6);
         assertTrue(r.says(Condition.PRODUCT_FULL), r.ops.conditions(r.unit)::toString);
         assertEquals(1.35, mass(r.run().last.solvent().moles()) / r.seconds(), .01, "the solvent goes on");
@@ -497,7 +560,7 @@ class AbsorberRunTest {
         assertEquals(0, r.run().last.feedMoles(), 1e-6);
         var said = Condition.find(r.ops.conditions(r.unit), Condition.LOW_LINE);
         assertNotNull(said, r.ops.conditions(r.unit)::toString);
-        assertEquals("the gas line stands at 45.00 bar, under the column's 47.10 bar", said.text());
+        assertEquals("the gas line stands at 45.00 bar, under the column's 47.10 bar: raise its pressure", said.text());
     }
 
     /** F1b in a plant: a solvent full of salts foams, the trays say so and by what, and the solve holds it. */
@@ -682,36 +745,44 @@ class AbsorberRunTest {
 
     /**
      * The treated gas's line runs on when the first solved table puts the solvent's vapour in it, and when the gas brings a trace of a compound
-     * its line never carried. It stood for a whole cycle at each (review-hydro-residue, tick 2,800; review-hydro-cracker, ticks 2,400 and 3,600).
+     * its line never carried, whenever in a cycle it solves: it gives what its list carries, and the rest waits in the account.
      */
     @Test
     void aNewCompoundDoesNotStopTheTreatedGas() {
-        var r = rig(AbsorberTestCase.treater(), Built.FULL);
-        long treated = r.ports[2];
-        run(r, 40, 10, "ABSORBER_GROWS");
-        assertFalse(r.run().table.untreated());
-        assertTrue(r.world.coordinator.model(r.world.registry.owner(treated)).components().contains(AbsorberTestCase.MDEA), "its line carries the solvent's vapour");
-        assertEquals(List.of(), r.tally.stood.get(treated), "slices the treated gas stood in as the first solved table took force");
+        for (int stands : new int[] {20, 40, 60, 80, 100}) {
+            var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
+            long treated = r.ports[2];
+            r.cycles(40);
+            assertFalse(r.run().table.untreated());
+            assertTrue(carries(r, treated, AbsorberTestCase.MDEA), "its line carries the solvent's vapour");
+            assertEquals(List.of(), r.tally.stood.get(treated), "line at " + stands + ": slices the treated gas stood in as the first solved table took force");
+            closes(r, "ABSORBER_GROWS");
 
-        int propane = AbsorberTestCase.AXIS.indexOf("Propane");
-        double[] gas = r.plant.gas().clone();
-        assertEquals(0, gas[propane], 0);
-        gas[propane] = 1e-4 * Arrays.stream(gas).sum();
-        var source = r.world.ledger.latestAt(new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, 64, 0));
-        var spec = source.spec();
-        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(source.device().id(), new WorldTopologyLedger.Registration(source.device(), new FluidDeviceSpec(1, spec.temperature(), spec.pressure(), gas), source.revision() + 1))),
-                r.world.ledger.nextIdentity(), null);
-        double least = Double.POSITIVE_INFINITY;
-        for (int c = 0; c < 30; c++) {
-            double before = Arrays.stream(r.tally.movedMoles.get(treated)).sum();
-            r.cycles(1);
-            least = Math.min(least, (Arrays.stream(r.tally.movedMoles.get(treated)).sum() - before) / r.seconds());
+            int propane = AbsorberTestCase.AXIS.indexOf("Propane");
+            double[] gas = r.plant.gas().clone();
+            assertEquals(0, gas[propane], 0);
+            gas[propane] = 1e-4 * Arrays.stream(gas).sum();
+            var source = r.world.ledger.latestAt(new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, 64, 0));
+            var spec = source.spec();
+            r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(source.device().id(), new WorldTopologyLedger.Registration(source.device(), new FluidDeviceSpec(1, spec.temperature(), spec.pressure(), gas), source.revision() + 1))),
+                    r.world.ledger.nextIdentity(), null);
+            int waited = 0;
+            // Tick by tick through the cycles in which the propane waits for the list.
+            for (int t = 0; t < 600; t++) {
+                r.world.runTo(r.world.ledger.onlineTick() + 1);
+                if (r.column().station(Port.OFF_GAS, 0).account().moles()[propane] > 0 && !carries(r, treated, "Propane") && waited++ % 10 == 0) closes(r, "ABSORBER_WAITS");
+            }
+            r.cycles(24);
+            System.out.printf(Locale.ROOT, "ABSORBER_GROWS line at %d: the propane waited %d ticks, %.0f ppm of it in the treated gas; slices stood in %s%n", stands, waited, r.top("Propane"), r.tally.stood.get(treated));
+            assertTrue(waited > 0, "the case has a compound that waits");
+            assertTrue(carries(r, treated, "Propane"), "its line carries the propane");
+            assertEquals(List.of(), r.tally.stood.get(treated), "line at " + stands + ": slices the treated gas stood in as the propane came");
+            closes(r, "ABSORBER_GROWS");
         }
-        System.out.printf(Locale.ROOT, "ABSORBER_GROWS at least %.1f mol/s of treated gas in every cycle, %.0f ppm of propane in it%n", least, r.top("Propane"));
-        assertTrue(r.world.coordinator.model(r.world.registry.owner(treated)).components().contains("Propane"), "its line carries the propane");
-        assertEquals(List.of(), r.tally.stood.get(treated), "slices the treated gas stood in as the propane came");
-        assertEquals(r.run().last.products().get(r.run().lastTable.product(Port.OFF_GAS, 0)).total() / r.seconds(), least, .05 * least, "every cycle passes the make");
-        closes(r, "ABSORBER_GROWS");
+    }
+
+    private static boolean carries(Rig r, long port, String compound) {
+        return r.world.coordinator.model(r.world.registry.owner(port)).components().contains(compound);
     }
 
     /** Row 7, Q6: a lean oil in the solvent's place. */

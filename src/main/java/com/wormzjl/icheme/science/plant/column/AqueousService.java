@@ -59,6 +59,18 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
     /** The amine it reads; null for sour water. */
     public abstract @Nullable String amineId();
 
+    /** Why its column takes no side draws, as a player reads it. */
+    abstract String noDraws();
+
+    /** What a player reads of a sump that does not boil: the heat, and the liquid it leaves cold. */
+    abstract String unboiled();
+
+    /** The heat a condenser's departure is a share of, as a player reads it. */
+    abstract String heat();
+
+    /** Whether its column takes live steam into the sump, whose water leaves with its own. */
+    abstract boolean takesSteam();
+
     /** The chemistry its column solves with {@code anion} and {@code cation} mol of strong charge per {@link #basis}. */
     abstract V3Chemistry chemistry(double anion, double cation);
 
@@ -67,6 +79,9 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
 
     /** The share of its capacity a clean column keeps, whose water foams by what it is. */
     abstract double cleanFactor();
+
+    /** Whether what its water holds beside its gases foams it further. */
+    abstract boolean foamsByDirt();
 
     /** {@code moles} as a column's axis counts them: each gas whole. */
     public abstract double[] apparent(double[] moles);
@@ -87,6 +102,16 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
 
     /** Binds the shares {@code c} and {@code s} of {@code moles}' two gases, in place. */
     abstract void bind(double[] moles, double c, double s);
+
+    /** Whether the network keeps what its water holds of a gas as ions, which its table then has ({@link SplitTable.Solvent.Ions}). */
+    boolean ionises() {
+        return false;
+    }
+
+    /** The temperature, K, under which an off gas of {@code moles} on {@code axis} at {@code pascal} drops a salt; 0 for one that drops none. */
+    double salt(List<String> axis, double[] moles, double pascal) {
+        return 0;
+    }
 
     /** Whether {@code c} is the liquid itself, which no flash calls an oil. */
     abstract boolean solvent(int c);

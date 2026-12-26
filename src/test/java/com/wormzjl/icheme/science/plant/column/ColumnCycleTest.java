@@ -716,6 +716,34 @@ class ColumnCycleTest {
                 .withSolvent(new SplitTable.Solvent(new SolventService("Monoethanolamine", SOLVENT_AXIS), new double[] {0, .99}, new double[] {0, .9}, 0, 0, true, BOILING, false));
     }
 
+    /** A product's moles per mole of feed are its make: a sour water's live steam is part of its bottoms, and an amine, which takes none, has the split of its feed to the bit. */
+    @Test
+    void theMakePerFeedCountsTheLiveSteam() {
+        var amine = regenerator(6000);
+        for (int k = 0; k < 2; k++) assertEquals(java.util.Arrays.stream(amine.split(amine.reference().feedFractions())[k]).sum(), amine.perFeed(k), 0);
+        var axis = List.of("Ammonia", "HydrogenSulfide", SplitTable.WATER);
+        var set = new Setpoints(560, 560, 358, 0, 0, new double[] {.1375}, new double[0], new double[0]);
+        var reference = new SplitTable.Reference(new double[] {.005, .004, .991}, -280_000, 76, new double[] {.1375}, 1, set, 368, new double[] {407});
+        var sour = new SplitTable(axis, List.of(new SplitTable.Product(Port.OFF_GAS, 0, new double[] {.98, .99, .004}, 358, 1.6e5), new SplitTable.Product(Port.BOTTOMS, 0, new double[] {.02, .01, .996}, 387, 1.7e5)),
+                0, new double[0], -5000, reference, new boolean[] {true, true, true})
+                .withSolvent(new SplitTable.Solvent(new SourWaterService(axis), new double[2], new double[2], 0, 0, false, -277_000, false, null, new SplitTable.Solvent.Ions(0, List.of())));
+        assertEquals(.02 * .005 + .01 * .004 + .996 * (.991 + .1375), sour.perFeed(1), 1e-12);
+        assertEquals(1.1375, sour.perFeed(0) + sour.perFeed(1), 1e-12);
+    }
+
+    /** A set steam that does not come is named beside the pass, as the stripping cycle names it, in every service; one that does is not. */
+    @Test
+    void aPassSaysWhichSteamDidNotCome() {
+        var table = table();
+        var cold = new Account(FEED.moles(), -1e10);
+        var none = ColumnCycle.step(table, setpoints(), 5, cold, List.of(Account.empty(4)), OPEN, (k, n) -> energy(table, k, n), false);
+        assertTrue(none.passing(), () -> none.conditions().toString());
+        assertEquals(new Condition.Active(Condition.STEAM_SHORT, 1, 0, ""), Condition.find(none.conditions(), Condition.STEAM_SHORT));
+        var there = ColumnCycle.step(table, setpoints(), 5, cold, List.of(STEAM), OPEN, (k, n) -> energy(table, k, n), false);
+        assertTrue(there.passing());
+        assertNull(Condition.find(there.conditions(), Condition.STEAM_SHORT));
+    }
+
     private static ColumnCycle.Step regenerate(SplitTable table, double enthalpy, ColumnCycle.Rooms rooms) {
         double[] z = table.reference().feedFractions();
         for (int i = 0; i < z.length; i++) z[i] *= FED;

@@ -208,7 +208,7 @@ class V3SourWaterStripperTest {
         return V3ColumnCalculator.calculateWithStrategy(input, control, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
     }
 
-    /** A deadline in the start from another duty leaves the failure of the seeds, by type and with its text; one before it is the deadline. */
+    /** A deadline in the start from another duty leaves the failure of the seeds, by type and with its text after the deadline's; one before it is the deadline. */
     @Test
     void aDeadlineInTheLastStartLeavesTheFailureThatIsKnown() {
         var input = stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.sourWater(0, 0));
@@ -217,7 +217,7 @@ class V3SourWaterStripperTest {
         int all = polls.get();
         var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, game(input, expiresAfter(all - 1)));
         assertEquals(V3SolverFailureCode.NONCONVERGENCE, failure.code());
-        assertEquals("no admissible Armijo-reducing Newton or descent step", failure.summary());
+        assertEquals("The last start ran out of time; a changed set point tries again. no admissible Armijo-reducing Newton or descent step", failure.summary());
         assertThrows(CancellationException.class, () -> game(input, expiresAfter(all / 20)));
     }
 

@@ -72,7 +72,7 @@ class ColumnServiceTest {
                 with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.OrganicRefluxRatio(2), new V3ColumnSpecification.ReboilerDuty(DUTY)), List.of(), List.of()));
         double[] flows = REGENERATOR.feedComponentMolarFlowsMolPerSecond();
         flows[1] = 0;
-        refused("The column is set to amine solvent; its feed holds no amine", fed(flows));
+        refused("The column is set to amine solvent; its feed holds no amine: add one, or set another service", fed(flows));
     }
 
     private static V3ColumnInput at(double top) {
@@ -115,7 +115,7 @@ class ColumnServiceTest {
         flows[1] = 0;
         var gas = design(fed(flows, null)).trays();
         assertNull(ColumnPoint.of(built(gas)).refusal(), "a hydrocarbon column runs on it");
-        said("The column is set to amine solvent; its feed holds no amine", gas.withComponents(gas.components().withService(ColumnService.AMINE)).withOperating(gas.operating()));
+        said("The column is set to amine solvent; its feed holds no amine: add one, or set another service", gas.withComponents(gas.components().withService(ColumnService.AMINE)).withOperating(gas.operating()));
 
         assertEquals(new ColumnPoint(null, null, Refusal.NO_OPERATING_POINT.text()), ColumnPoint.of(built(trays.withOperating(null))));
         assertEquals(Refusal.NO_OPERATING_POINT.text(), ColumnPoint.of(null).refusal());
@@ -153,7 +153,7 @@ class ColumnServiceTest {
         flows.set(o.components().indexOf(AbsorberTestCase.MDEA), 0.0);
         var water = new com.wormzjl.icheme.science.equipment.ColumnOperatingPoint(o.packageId(), o.assayId(), o.components(), o.feed(), o.feedTemperature(), o.topPressure(), o.stageDrop(), 0, 0, 0,
                 List.of(), List.of(), List.of(), null, new com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.Solvent(flows, o.solvent().temperature()));
-        said("The column is set to amine solvent; its solvent holds no amine", trays.withOperating(water));
+        said("The column is set to amine solvent; its solvent holds no amine: add one, or set another service", trays.withOperating(water));
     }
 
     /** What an absorber has none of. */

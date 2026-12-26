@@ -402,6 +402,8 @@ class AmineColumnRunTest {
         // The operation page's feed target beside the design, per mole of the network's feed: the design's mass, not 4.8 % less (review F3).
         // 30 kg/s of solvent and the carbon dioxide it holds: 147.3 mol/s of amine at 0.45, 2.92 kg/s.
         var view = r.ops.view(r.unit, r.world.ledger.onlineTick(), com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(r.solves.design), 3, com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var bottoms = view.compositions().stream().filter(c -> c.kind() == com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS).findFirst().orElseThrow().fractions();
+        assertEquals(lean, SolventService.loading(bottoms.stream().map(f -> f.component()).toList(), bottoms.stream().mapToDouble(f -> f.moleFraction()).toArray()), .005, "the page's loading is the bottoms' own");
         var fed = view.streams().stream().filter(s -> s.port() == Port.FEED).findFirst().orElseThrow();
         assertEquals(30 + 30 * .3 / 61.083 * .45 * 44.0095, fed.targetMassRate(), 1e-2);
         assertEquals(fed.massRate(), fed.targetMassRate(), .3, "at rest it runs at its set point");

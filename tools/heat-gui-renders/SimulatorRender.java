@@ -1513,6 +1513,8 @@ public final class SimulatorRender {
                     running.add((d, s) -> OperationPrototypes.door(d, OperationPrototypes.absorber(), page, open, false, OperationPrototypes.UNITS));
                 }
             grid(out, size[0] == 464 ? "07-absorber-operation" : "08-absorber-operation-smallest", size[0], size[1], titles, running);
+            sheet(out, size[0] == 464 ? "09-absorber-basic-info-tall" : "10-absorber-basic-info-tall-narrow", size[0], 440, List.of("A running absorber: its whole Basic info"),
+                    List.of((d, s) -> OperationPrototypes.door(d, OperationPrototypes.absorber(), com.wormzjl.icheme.client.gui.common.OperationReadouts.Page.BASIC_INFO, false, false, OperationPrototypes.UNITS)));
         }
     }
 

@@ -70,7 +70,7 @@ class ColumnSolveSourWaterTest {
             assertEquals(List.of(Port.OFF_GAS, Port.BOTTOMS), table.products().stream().map(SplitTable.Product::port).sorted().toList());
             System.out.printf(Locale.ROOT, "SOUR_WATER_SOLVE %.1f MW: ammonia %.1f mg/kg, hydrogen sulfide %.2f, bottoms %.1f °C, condenser %.0f kW, ionised %.4f of the ammonia and %.4f of the sulfide%n", megawatts[n],
                     milligrams(solved, feed, AMMONIA), milligrams(solved, feed, SULFIDE), table.bottomsTemperature() - 273.15, table.condenserPerFeed() * Arrays.stream(feed).sum() / 1e3,
-                    table.solvent().ions().share()[AMMONIA], table.solvent().ions().share()[SULFIDE]);
+                    table.solvent().ions().share(AMMONIA), table.solvent().ions().share(SULFIDE));
             assertEquals(ammonia[n], milligrams(solved, feed, AMMONIA), .03 * ammonia[n]);
             assertEquals(sulfide[n], milligrams(solved, feed, SULFIDE), .05 * sulfide[n]);
             assertNull(table.solvent().amine());
@@ -133,6 +133,27 @@ class ColumnSolveSourWaterTest {
         assertEquals(step.feed().energy() + brought.getFirst().energy() + step.condenser(), given, 1e-9 * Math.abs(given));
     }
 
+    /** The buffers' size: what the bottoms take per mole of feed counts the live steam, as the cycle's own bottoms do. */
+    @Test
+    void theBottomsPerFeedCountTheLiveSteam() {
+        var design = steamed(0, 77);
+        double[] pooled = feed(design);
+        double rate = Arrays.stream(pooled).sum();
+        var table = solved(design, 0, 0).table();
+        pooled[WATER] += 77;
+        for (int k = 0; k < 2; k++) assertEquals(Arrays.stream(table.split(pooled)[k]).sum() / rate, table.perFeed(k), 1e-12);
+        assertEquals(1 + 77 / rate, table.perFeed(0) + table.perFeed(1), 1e-12);
+        assertTrue(table.perFeed(table.product(Port.BOTTOMS, 0)) > 1.1, "630 mol/s of 560");
+    }
+
+    /** A condenser at 30 °C is under the point of the salt, about 40 °C for its drier gas at 1.6 bar: the solve warns with both temperatures. */
+    @Test
+    void anOffGasThatSaltsIsAWarningOfTheSolve() {
+        var cold = solved(V3SourWaterTestInputs.condensedAt(303.15), 0, 0);
+        assertTrue(cold.advisories().getFirst().startsWith("Warning: the off gas leaves at 30.0 °C; under about 40 °C"), () -> cold.advisories().toString());
+        assertTrue(solved(V3SourWaterTestInputs.reference(3), 0, 0).advisories().stream().noneMatch(line -> line.contains("off gas leaves")));
+    }
+
     /** Live steam thins the chloride: 0.1 mol per kg of the feed's water stands as 0.088 in the bottoms, and holds that much ammonia and no more. */
     @Test
     void liveSteamThinsTheChloride() {
@@ -183,10 +204,10 @@ class ColumnSolveSourWaterTest {
         assertEquals(milligrams(clean, feed, AMMONIA), milligrams(freed, feed, AMMONIA), 10);
         var ions = fixed.table().solvent().ions();
         double[] bottoms = fixed.table().split(feed)[fixed.table().product(Port.BOTTOMS, 0)];
-        assertTrue(ions.share()[AMMONIA] * bottoms[AMMONIA] >= .099, "the chloride's ammonium, 0.1 mol/s: " + ions.share()[AMMONIA] * bottoms[AMMONIA]);
+        assertTrue(ions.share(AMMONIA) * bottoms[AMMONIA] >= .099, "the chloride's ammonium, 0.1 mol/s: " + ions.share(AMMONIA) * bottoms[AMMONIA]);
         assertEquals(.01, fixed.table().solvent().anion(), 1e-9);
         assertEquals(.01, freed.table().solvent().ions().cation(), 1e-9);
-        assertNotEquals(0, ions.dissolved()[AMMONIA]);
+        assertNotEquals(0, ions.arriving(AMMONIA));
     }
 
     /** Too little duty to boil the water: the column passes it, heated, as a regenerator does. */
