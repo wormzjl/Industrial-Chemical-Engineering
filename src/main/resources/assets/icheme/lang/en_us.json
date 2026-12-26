@@ -7276,6 +7276,7 @@
   "gui.icheme.flowsheet.door.nitrogen_out": "Nitrogen out",
   "gui.icheme.flowsheet.door.conversion": "Conversion",
   "gui.icheme.flowsheet.door.hydrogen_consumed": "Hydrogen consumed",
+  "gui.icheme.flowsheet.door.bed_drop": "Bed pressure drop",
   "gui.icheme.flowsheet.door.least_wetting": "Least wetting",
   "gui.icheme.flowsheet.door.zone_rise": "Zone %s rise",
   "gui.icheme.flowsheet.door.zone_average": "Zone %s average",
