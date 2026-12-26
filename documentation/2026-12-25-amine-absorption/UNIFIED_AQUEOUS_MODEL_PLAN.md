@@ -250,6 +250,10 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
   5. The plan: the matrix printed for "MDEA, NH3, CO2, H2S" as the script prints it; the structure chosen per mask; a list
      without a master gives null.
   6. Hydrogen chloride against the table of section 4.
+- **Shared files**: A1 changes neither `MaterialCatalog.java` nor `Reaction.java`. `AqueousRecords` has its own reader and its
+  files stand in `data/icheme/materials/aqueous/`, which the catalog does not read. The catalog's hook (about 10 lines) comes in
+  A2: the pressure swing adsorption batch held the file as its hot file and released it on 2026-12-26 (its commit `7f0f570c4`
+  on `claude/psa-look`); that batch merges this one and resolves where the two changes meet.
 - **Pitfalls**: the root form (2.3); a share that must be exactly 1.0 with one cation; `-0.0` in a total; a master at zero
   must not enter a logarithm; the cap applies to the pair terms alone.
 - **Done**: the six tests pass; `AmineLaw` and `SourWaterLaw` untouched and still used.
