@@ -365,10 +365,15 @@ of at most 200 seeds; it runs once, in the build, after the absorber.
 The plan as revised (`738ea50b0`, filed in this folder) is accepted. The turbid half of D3 B is not in the fluid step (no vessel
 holds a dispersion band), so it stays an open item of the dynamic settling batch. No test world drum settles differently under it.
 
-Decided by the owner, 2026-12-26 14:05: **the full scope stays** ("Keep full scope", to my proposal to move the bottom nozzle's draw
+Decided by the owner, 2026-12-26 13:35: **the full scope stays** ("Keep full scope", to my proposal to move the bottom nozzle's draw
 law with W1's retune and the stripper's plant side to follow-up batches). The order below holds. From here: no package outside it is
 opened (a finding off the path is noted, not built), and a package gets one review, by the other thread, with its fixes in the
 thread that wrote it.
+
+Decided by the owner, 2026-12-26 13:40: **a waiting thread may write code without running Gradle** ("Yes, write only"). So "one active
+build thread" means one thread that compiles and tests at a time. `amine-kernel` writes the draw law's code now (its plan's steps 1 and
+2, on `claude/amine-column-plant`, not compiled, not run) while the absorber is built; it compiles and proves it when it is the build
+thread. The pressure swing batch has its notice (its branches change no file under `science/fluid/network`, read 13:40).
 
 Decided by the owner, 2026-12-26: the absorber keeps the tray column's model ("Keep tray column"); no 3D model of its own.
 
