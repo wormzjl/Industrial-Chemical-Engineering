@@ -5511,7 +5511,7 @@
   "tutorial.icheme.advancement.control.reserve.description": "Read the substation's page.",
   "tutorial.icheme.guide.gas_treating": "Gas treating",
   "tutorial.icheme.guide.gas_treating.why": "Cold and under pressure an amine binds {acid_gas:acid gas}; heat frees it. {monoethanolamine:Monoethanolamine} binds hardest, {diethanolamine:diethanolamine} less, {methyldiethanolamine:methyldiethanolamine} takes hydrogen sulfide before carbon dioxide.",
-  "tutorial.icheme.guide.gas_treating.absorber": "On the simulator's column, set {condenser:Condenser} to None: an {absorber:absorber}. Choose Amine, bring gas under the last tray and {lean_solvent:lean solvent} onto the top tray.",
+  "tutorial.icheme.guide.gas_treating.absorber": "On the simulator's column, set {condenser:Condenser} to None: an {absorber:absorber}. Choose Amine, bring gas under the last tray and {lean_solvent:lean solvent} onto the top tray. Its flow is the one setting.",
   "tutorial.icheme.guide.gas_treating.regenerator": "A {regenerator:regenerator}, a second column in Amine service, boils the {rich_solvent:rich solvent}: acid gas leaves at the top. More reboiler duty gives a lower {loading:loading}.",
   "tutorial.icheme.guide.gas_treating.loop": "Cool the lean solvent, pump it from a {surge_drum:surge drum} to the absorber with a {spillback:spillback}. Keep it warmer than the gas, or oil condenses.",
   "tutorial.icheme.guide.gas_treating.trouble": "{foaming:Foaming} lowers the trays' capacity: keep liquid oil and {heat_stable_salt:salts} out. If hydrogen sulfide slips through, the solvent may hold no more: raise its flow.",
