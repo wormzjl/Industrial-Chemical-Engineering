@@ -29,7 +29,8 @@ const pattern = s => new RegExp('^' + s.split(HOLE).map(x => x.replace(/[.*+?^${
 // name the key when a test ran code holding all of them.
 export function namer(strings, keys) {
   const list = [...strings.keys()].filter(s => s.length > 2 && KEYISH.test(s) && /[A-Za-z]/.test(s));
-  const plain = list.filter(s => !s.includes(HOLE)), holes = list.filter(s => s.includes(HOLE)).map(s => [s, pattern(s), /^\w+\./.test(s) ? pattern(HOLE + '.' + s) : null]);
+  const longest = s => s.split(HOLE).reduce((a, b) => b.length > a.length ? b : a, '');
+  const plain = new Set(list.filter(s => !s.includes(HOLE))), holes = list.filter(s => s.includes(HOLE)).map(s => [s, pattern(s), /^\w+\./.test(s) ? pattern(HOLE + '.' + s) : null, longest(s)]);
   const counts = new Map();
   const count = (id, test) => { if (!counts.has(id)) { let n = 0; for (const k of keys) if (test(k)) n++; counts.set(id, n); } return counts.get(id); };
   const evidence = (key, nearest) => {
@@ -47,14 +48,18 @@ export function namer(strings, keys) {
     }
     const family = key.slice(0, key.lastIndexOf('.') + 1);
     const part = (s, n) => close.push({ s, n, few: n <= FEW || family.split('.').length > 4 && (s === family || s + '.' === family || s === family + HOLE) });
-    for (const s of plain) {
-      if (s === key || s.length >= key.length) continue;
-      if (s.includes('.') && key.startsWith(s) && (s.endsWith('.') || key[s.length] === '.')) { const p = s.endsWith('.') ? s : s + '.'; part(s, count('p' + p, k => k.startsWith(p))); }
-      else if (s.includes('.') && key.endsWith(s) && (s[0] === '.' || key[key.length - s.length - 1] === '.')) { const p = s[0] === '.' ? s : '.' + s; part(s, count('s' + p, k => k.endsWith(p))); }
+    // The key's parts between dots, with and without the dot on either side, looked up among the strings: those it
+    // starts with, those it ends with, and those within it behind a prefix that a screen puts before every key it asks
+    // for ("metric." + the metric's name).
+    const dots = [-1]; for (let i = key.indexOf('.'); i > 0; i = key.indexOf('.', i + 1)) dots.push(i); dots.push(key.length);
+    for (let i = 0; i < dots.length - 1; i++) for (let j = i + 1; j < dots.length; j++) {
+      const s = key.slice(dots[i] + 1, dots[j]), first = i === 0, last = j === dots.length - 1;
+      if (first && last) continue;
+      if (first) { if (plain.has(s + '.')) part(s + '.', count('p' + s, k => k.startsWith(s + '.'))); if (s.includes('.') && plain.has(s)) part(s, count('p' + s, k => k.startsWith(s + '.'))); }
+      else if (last) { for (const x of [s, '.' + s]) if (x.includes('.') && plain.has(x)) part(x, count('s' + s, k => k.endsWith('.' + s))); }
+      else if (plain.has(s + '.')) part(s + '.', count('m' + s, k => k.includes('.' + s + '.')));
     }
-    // Within the key, behind a prefix that a screen puts before every key it asks for ("metric." + the metric's name).
-    for (const s of plain) if (s.length < key.length && s.endsWith('.') && key.includes('.' + s)) part(s, count('m' + s, k => k.includes('.' + s)));
-    for (const [s, re, within] of holes) if (re.test(key)) part(s, count('h' + s, k => re.test(k))); else if (within?.test(key)) part(s, count('w' + s, k => within.test(k)));
+    for (const [s, re, within, piece] of holes) if (key.includes(piece)) { if (re.test(key)) part(s, count('h' + s, k => re.test(k))); else if (within?.test(key)) part(s, count('w' + s, k => within.test(k))); }
     // nearest: no code of the mod names the key as one of few (a name from data), so the mod's closest strings stand for it.
     const mine = close.filter(c => strings.get(c.s));
     const limit = nearest && mine.length ? Math.max(FEW, Math.min(...mine.map(c => c.n))) : FEW;
