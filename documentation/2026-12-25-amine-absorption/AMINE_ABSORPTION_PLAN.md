@@ -430,6 +430,15 @@ the bottoms, both booked as conversions. No new format number. A kettle or live 
 network's own records, the trays by Edwards' law; no drawn ammonia water; solid ammonium bisulfide at a cold condenser gets a notice
 and no deposit, and the notice only if its temperature comes from a sourced constant.
 
+Decided, 2026-12-26 17:15: **the lean solvent pumps of the test world** (`amine-kernel`, building U-600: it comes up by itself, all marks
+at 1,986 ticks, lean loading 0.0033 at rest, measured by the thread). *Measured* by it: a plunger pump whose drive holds a discharge
+pressure does not speed up when the valve behind it asks for more flow (P-603 stayed at 14.02 kg/s for a set of 17). A plunger pump's
+speed sets its flow, and its pressure is the system's: 250 bar for 0.4 % of speed against a valve that holds a flow. So the plant
+takes the scheme a real one has: each lean pump runs at its design flow with the 20 % spare, and a spillback line to D-602 with a
+valve that holds the discharge pressure carries the rest; the absorber's solvent valve is the one knob. No engine change: a fix that
+read the valve's set through the pipe is against the owner's rule on control links. That a pressure-holding drive on a plunger pump
+says nothing to the player is an open item for the owner.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
