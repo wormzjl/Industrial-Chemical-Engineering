@@ -1,0 +1,172 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.flowsheet.sizing.DrumSizing;
+import com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing;
+import com.wormzjl.icheme.science.flowsheet.sizing.LineSizing;
+import com.wormzjl.icheme.science.flowsheet.sizing.PumpSizing;
+import com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing;
+import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
+import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.ToDoubleFunction;
+
+/**
+ * U-700, the sour water stripper of the reaction test world's three hydroprocessing units (batch 2026-12-25-amine-absorption, T1.8b): its tags, streams, set points and
+ * sizes, and its column's rig options. The wash water takes the feeds' nitrogen out of the units as ammonium bisulfide, 6 mol/s of it in 6.4 kg/s of water; at 114 °C the salt comes apart, and 2.4 MW
+ * of steam carry both gases out of the column's top. The flowsheet is {@link SourWaterUnitSheets#stripping}. As {@link TreatingUnit}: the test {@code SourWaterUnitTest} sizes the unit again.
+ */
+public final class SourWaterUnit {
+    private SourWaterUnit() {}
+
+    /** The two gases the water holds. */
+    public static final String AMMONIA = "Ammonia", SULFIDE = "HydrogenSulfide";
+
+    /** The unit's tags. */
+    public static final String DRUM = "D-701", FEED_PUMP = "P-701", EXCHANGER = "E-701", STRIPPER = "T-701";
+    /** The stripper's members, as the sizing names them. */
+    public static final String CONDENSER = SheetSizing.member(STRIPPER, "condenser"), RECEIVER = SheetSizing.member(STRIPPER, "receiver"), REFLUX_PUMP = SheetSizing.member(STRIPPER, "reflux pump"),
+            KETTLE = SheetSizing.member(STRIPPER, "reboiler");
+
+    /** The streams across the unit's edge; the nitrogen is the plant's alone. */
+    public static final String FEED = "SOUR WATER", DRUM_GAS = "DRUM GAS", SOUR_GAS = "SOUR GAS", STRIPPED = "STRIPPED WATER", STEAM = "REBOILER STEAM", CONDENSATE = "REBOILER CONDENSATE", NITROGEN = "NITROGEN";
+    /** The stripper's feed. */
+    public static final String COLUMN_FEED = "stripper feed";
+
+    /**
+     * A sour water of the three units, mol/s, as its unit's sheet gives it on fresh catalyst.
+     *
+     * @param unit    the unit
+     * @param stream  its name there
+     * @param water   its water
+     * @param ammonia its ammonia beside the salt's
+     * @param sulfide its hydrogen sulfide beside the salt's
+     * @param salt    its ammonium bisulfide, as ammonium and bisulfide
+     */
+    public record Water(String unit, String stream, double water, double ammonia, double sulfide, double salt) {
+    }
+
+    /**
+     * The waters U-700 takes. U-300's stripper water and U-500's column water hold neither gas on their sheets, and their rigs' columns end them: they stay where they are.
+     */
+    public static final List<Water> WATERS = List.of(new Water("U-300", HydroUnit.SOUR_WATER, 39.143, .0027835, .011541, .051967), new Water("U-400", HydroResidueUnit.SOUR_WATER, 99.315, .38273, .20170, 4.5147),
+            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 55.994, .082929, .0042490, .14108), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 99.244, .10976, .085219, 1.2806),
+            new Water("U-500", HydroCrackerUnit.SOUR_WATER_2, 59.440, 3.5e-6, .0016676, 6.3e-4));
+
+    /** What {@code part} of the waters adds up to, mol/s; their water. */
+    public static double sum(ToDoubleFunction<Water> part) {
+        return WATERS.stream().mapToDouble(part).sum();
+    }
+
+    public static double water() {
+        return sum(Water::water);
+    }
+
+    // The set points: Pa absolute, K, kg/s, mol/s where a comment says so.
+    /** The hydrogen dissolved in the five waters, mol/s; what they mix to, behind the units' level valves. */
+    public static final double HYDROGEN = .025, FEED_TEMPERATURE = 319.7, LINE_PRESSURE = 1.3e5;
+    /** The drum that lets the hydrogen go: under U-400's overhead drum, 1.4 bar, whose water has no pump. What its nitrogen holds it at until there is gas, and its level, percent. */
+    public static final double DRUM_PRESSURE = 1.2e5, DRUM_BLANKET = 1.1e5, DRUM_LEVEL = 40;
+    /** Behind the pump: the feed stays water in the exchanger. The feed out of it, under the boiling point its gases leave it; the stripped water off the kettle, the sheet's first estimate. */
+    public static final double PUMP_PRESSURE = 4e5, FEED_PREHEAT = 368.15, WATER_BOILS = 387;
+    /** The stripper: its trays, its feed's from the top, its top's pressure, and its condenser: warm, so no ammonium bisulfide falls out of the gas, which it does under 40 °C. */
+    public static final int TRAYS = 12, FEED_TRAY = 2;
+    public static final double COLUMN_PRESSURE = 1.6e5, CONDENSER_TEMPERATURE = 358.15;
+    /** Its reboiler at the sheet's feed, W: 380 kJ per kg of water; the steam it takes, the sheet's first guess, and what the valve on its condensate passes at most: the design takes 1.35. */
+    public static final double REBOILER_DUTY = 2.4e6, STEAM_FLOW = 1.1, STEAM_MOST = 1.6;
+    /** What the stripped water may hold of ammonia in all its forms, a mass share: the alarm's limit. The sheet leaves some 40 % of it. */
+    public static final double STRIPPED_AMMONIA = 100e-6;
+
+    // -- sizes --
+    /** The receiver, whose size is the player's: it lies. */
+    static final DrumSizing.Size RECEIVER_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false);
+
+    /** U-700's sizes: what Size all gives of the sheet, but for the receiver; {@code SourWaterUnitTest} makes them again. */
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.578, 28.878), REFLUX_PUMP, new HydroUnit.Pump(3.0141, 22.381)), lines(), Map.of(),
+            new HydroUnit.Column(1.5, 367.81, columnFeed(), .15), products(), products());
+
+    private static Map<String, UnitSize> units() {
+        var out = new LinkedHashMap<String, UnitSize>();
+        out.put(DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false));
+        out.put(FEED_PUMP, new PumpSizing.Size(.065));
+        out.put(EXCHANGER, new ExchangerSizing.Size(false, 1, .75, 3));
+        out.put(CONDENSER, new ExchangerSizing.Size(false, 1, .75, 3));
+        out.put(KETTLE, new ExchangerSizing.Size(true, 1, .5, 4));
+        out.put(RECEIVER, RECEIVER_SIZE);
+        out.put(REFLUX_PUMP, new PumpSizing.Size(.05));
+        return out;
+    }
+
+    private static Map<String, LineSizing.Size> lines() {
+        var out = new LinkedHashMap<String, LineSizing.Size>();
+        out.put(FEED, line(.075));
+        out.put(DRUM_GAS, line(.025));
+        out.put("sour 1", line(.1));
+        out.put("sour 2", line(.075));
+        out.put(COLUMN_FEED, line(.075));
+        out.put(SOUR_GAS, line(.15));
+        out.put(STEAM, line(.15));
+        out.put(CONDENSATE, line(.05));
+        out.put("stripped 1", line(.15));
+        out.put(STRIPPED, line(.075));
+        out.put(SheetSizing.member(STRIPPER, "overhead"), line(.2));
+        out.put(SheetSizing.member(STRIPPER, "receiver out"), line(.05));
+        out.put(SheetSizing.member(STRIPPER, "pump out"), line(.075));
+        out.put(SheetSizing.member(STRIPPER, "reflux"), line(.075));
+        return out;
+    }
+
+    private static LineSizing.Size line(double bore) {
+        return new LineSizing.Size(bore, 1);
+    }
+
+    /** Its feed, mol/s, each ion counted as the gas it comes from: ammonium as ammonia, bisulfide as hydrogen sulfide. */
+    private static Map<String, Double> columnFeed() {
+        var out = new LinkedHashMap<String, Double>();
+        out.put("Hydrogen", 7.44e-5);
+        out.put(SULFIDE, 6.2186);
+        out.put(AMMONIA, 6.5669);
+        out.put("Water", 353.13);
+        return out;
+    }
+
+    private static Map<String, HydroUnit.Product> products() {
+        var out = new LinkedHashMap<String, HydroUnit.Product>();
+        out.put(DRUM_GAS, new HydroUnit.Product(.0027759, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
+        out.put(SOUR_GAS, new HydroUnit.Product(.44383, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(CONDENSATE, new HydroUnit.Product(1.1253, 424.52, 4.9344e5, 0));
+        out.put(STRIPPED, new HydroUnit.Product(6.2416, 338.16, 1.655e5, 0));
+        return out;
+    }
+
+    /** The settled sheet with its sizes and results: the body a process simulator loads ({@code SheetBody}). */
+    public static final String CASE = "/data/icheme/test_world/u700.case";
+
+    /** {@link #CASE}'s bytes. */
+    public static byte[] simulatorCase() {
+        return HydroUnit.simulatorCase(CASE);
+    }
+
+    /** T-701's design on {@code s}: the sheet's column at {@link HydroUnit#DESIGN_MARGIN} times its feed, whose ions count as their gases, and its reboiler's duty, at the sized diameter. */
+    public static V3ColumnInput stripper(MaterialCatalog catalog, HydroUnit.Sized s) {
+        String network = FluidMaterialCatalog.networkPackage(catalog);
+        var axis = FluidThermodynamics.forNetwork(catalog, network).components();
+        var column = Objects.requireNonNull(s.column());
+        double[] feed = new double[axis.size()];
+        column.feed().forEach((id, n) -> feed[axis.indexOf(id)] = HydroUnit.DESIGN_MARGIN * n);
+        return ColumnDoor.of(CrudeUnitPlant.json(SourWaterUnitSheets.column(HydroUnit.DESIGN_MARGIN))).solvent(network, axis, feed, column.feedTemperature()).withColumnDiameter(column.diameter());
+    }
+
+    /** T-701's rig on {@code s} ({@link HydroUnit#options(HydroUnit.Tower, HydroUnit.Sized)}), its feed from E-701, its water to E-701's shell. */
+    public static CrudeUnitPlant.Options options(MaterialCatalog catalog, HydroUnit.Sized s) {
+        return HydroUnit.options(new HydroUnit.Tower(STRIPPER, stripper(catalog, s), COLUMN_FEED, Map.of("offgas", SOUR_GAS, CrudeUnitPlant.BOTTOMS, "stripped 1")), s);
+    }
+}
