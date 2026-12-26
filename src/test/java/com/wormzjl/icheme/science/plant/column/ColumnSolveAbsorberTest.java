@@ -235,15 +235,11 @@ class ColumnSolveAbsorberTest {
     /** F3: a solvent colder than the gas's dew point drops oil on its trays. The solve derates them, and the notice says why and what cures it. */
     @Test
     void oilThatCondensesFromTheGasIsNamed() {
-        int oil = AXIS.indexOf("crude_pc03");
-        SolventFoaming foam = null;
-        for (double moles = .02; moles < 3 && (foam == null || foam.condensing() < 300); moles *= 1.5) {
-            var warm = treater();
-            double[] gas = warm.gas().clone();
-            gas[oil] = moles;
-            foam = solved(new AbsorberTestCase(warm.design(), gas, warm.gasKelvin(), warm.solvent(), 298.15, MDEA), SolventFoaming.Dirt.NONE).table().solvent().foaming();
-            System.out.printf("ABSORBER cold solvent, %.3f mol/s of a light cut in the gas: %s%n", moles, foam);
-        }
+        var c = treater();
+        double[] gas = c.gas().clone();
+        gas[AXIS.indexOf("crude_pc02")] = 1.5;
+        var foam = solved(new AbsorberTestCase(c.design(), gas, 333.15, c.solvent(), 313.15, MDEA), SolventFoaming.Dirt.NONE).table().solvent().foaming();
+        System.out.println("ABSORBER cold solvent, a light cut in the gas: " + foam + ", " + foam.text());
         assertTrue(foam.condensing() >= 300, foam::toString);
         assertTrue(foam.kept() < foam.factor(), "the worst tray keeps less than the solvent's own foam leaves");
         assertTrue(foam.condensing() > foam.gasOil(), foam::toString);

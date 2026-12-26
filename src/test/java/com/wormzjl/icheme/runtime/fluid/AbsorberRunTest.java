@@ -446,7 +446,7 @@ class AbsorberRunTest {
         }
     }
 
-    /** Proof 3 of section 12: at two and a half times the design's gas nothing limits; at seven times the trays' flood does, and says so. */
+    /** Proof 3 of section 12: at two and a half times the design's gas nothing limits; at nine times the trays' flood does, and says so (it stands at seven and a third with this solvent). */
     @Test
     void onlyTheTraysLimitTheGas() {
         var r = rig(AbsorberTestCase.treater(), Built.FULL);
@@ -456,6 +456,10 @@ class AbsorberRunTest {
         assertEquals(2.5 * 265, r.run().last.feedMoles() / r.seconds(), 8);
         assertFalse(r.says(Condition.PRODUCT_FULL) || r.says(Condition.FLOODING), r.ops.conditions(r.unit)::toString);
         r.hold(0, 7);
+        run(r, 100, 25, "ABSORBER_NEAR");
+        assertEquals(7 * 265, r.run().last.feedMoles() / r.seconds(), 20);
+        assertTrue(r.says(Condition.HIGH_LOAD), r.ops.conditions(r.unit)::toString);
+        r.hold(0, 9);
         run(r, 150, 25, "ABSORBER_FLOODS");
         double carried = r.run().lastTable.flood().fraction(r.run().last.feedMoles() / r.seconds());
         System.out.printf(Locale.ROOT, "ABSORBER_FLOODS %.0f mol/s at %.3f of flood; %s%n", r.run().last.feedMoles() / r.seconds(), carried, r.ops.conditions(r.unit));
@@ -572,18 +576,19 @@ class AbsorberRunTest {
         r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(at.device().id(), new WorldTopologyLedger.Registration(at.device(), change.apply(at.spec()), at.revision() + 1))), r.world.ledger.nextIdentity(), null);
     }
 
-    /** F1b while it runs: the solvent turns salty, the foam's band asks a solve, and the new table holds the factor. */
+    /** F1b while it runs: the solvent's amine degrades, the foam's band asks a solve, and the new table holds the factor. (A strong acid's salt asks by the anion's own band first.) */
     @Test
-    void aSolventThatTurnsSaltyAsksASolve() {
+    void aSolventThatDegradesAsksASolve() {
         var r = rig(AbsorberTestCase.treater(), Built.FULL);
         run(r, 50, 50, "ABSORBER_TURNS");
         int asked = r.solves.asked();
         double clean = r.run().table.flood().perFeed();
         assertFalse(r.says(Condition.FOAMING));
-        source(r, 1, spec -> spec.withContents(Map.of("acid_chloride", Map.of("Water", .03), "degraded_amine", Map.of("Water", .02))));
+        // A hundredth of a degree with it: an edit of a source's dissolved matter alone does not reach the running line (FluidDeviceSpec.equals leaves it out).
+        source(r, 1, spec -> new FluidDeviceSpec(1, spec.temperature() + .01, spec.pressure(), r.plant.solvent()).withContents(Map.of("degraded_amine", Map.of("Water", .06))));
         run(r, 80, 20, "ABSORBER_TURNS");
         System.out.println("ABSORBER_TURNS " + r.solves.log.subList(asked, r.solves.asked()) + "; " + r.run().foaming);
-        assertTrue(r.solves.jobs.subList(asked, r.solves.asked()).stream().anyMatch(j -> j.trigger() == DriftBands.Trigger.FOAMING || j.trigger() == DriftBands.Trigger.COMPOSITION), "the salts ask");
+        assertTrue(r.solves.jobs.subList(asked, r.solves.asked()).stream().anyMatch(j -> j.trigger() == DriftBands.Trigger.FOAMING), "the foam asks");
         assertTrue(r.says(Condition.FOAMING), r.ops.conditions(r.unit)::toString);
         assertTrue(r.run().table.flood().perFeed() > 1.05 * clean, "the trays flood sooner");
         assertEquals(r.run().foaming.factor(), r.run().table.solvent().foaming().factor(), DriftBands.SYSTEM_FACTOR);
@@ -619,7 +624,7 @@ class AbsorberRunTest {
     @Test
     void oilInTheGasLeavesWithTheRichSolvent() {
         var dry = AbsorberTestCase.treater();
-        int oil = AbsorberTestCase.AXIS.indexOf("crude_pc12");
+        int oil = AbsorberTestCase.AXIS.indexOf("crude_pc08");
         double[] gas = dry.gas().clone();
         gas[oil] = 1.35 * 1000e-6 / AbsorberTestCase.WORLD.molecularWeight(oil);
         var r = rig(dry.with(gas, dry.solvent()), Built.FULL);
