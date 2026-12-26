@@ -86,7 +86,9 @@ ground south of U-300 and U-400 beside U-500's second row is free: 340 blocks wi
   outlet gives only the solvent the column has made, so no gas breaks through and no level loop is needed (*read*: the bottoms account). Valves already take such
   steps: V-401 147.5 to 6 bar, V-501 131 to 2.2 bar. The rich lines stand at the loop's pressure up to that valve only.
 
-**Lean pumps**, in the regeneration unit, each holding its discharge pressure (`REGULATE_PRESSURE`); the absorber's solvent valve holds the flow:
+**Lean pumps**, in the regeneration unit. A plunger pump's speed is its flow, and its pressure is what stands behind it. So each drive holds a flow, a fifth over
+its absorber's solvent, and a spillback to D-602 carries the rest through a valve that holds the discharge pressure. The absorber's solvent valve is the one knob
+a player turns, up to 120 %:
 
 | Pump | Flow | From, to | Head | Shaft (*computed*) | Machine (`PumpSizing.type`: under 100 m³/h and over 2 MPa is a plunger pump) |
 |---|---|---|---|---|---|
@@ -169,7 +171,7 @@ Where this differs from the table above, this holds.
 | Reboiler on the sheet | 8 MW / 1.2 | A running column's duty goes with its feed: the design, 1.2 times the sheet, takes 8 MW |
 | Make-ups | Both tee onto the lean line ahead of D-602; the strength is read behind them | What is read is what the pumps will send. The amine bound to sulfide is not counted: 0.15 wt% low at the lean loading |
 | Solution make-up | No most in the loop; a 0.15 m line limits it (0.2 before) | A valve's own level loop has none |
-| Lean pumps | One liquid outlet of D-602, the largest pump's line; the other two tee onto it. Alone, each lean line ends in a void 5 bar under its pump, behind a flow valve | The absorbers' valves take that place in T1.6 |
+| Lean pumps | Set flow and spillback (section 2); the three spillbacks tee onto the lean line ahead of D-602. One liquid outlet of D-602, the largest pump's line; the other two tee onto it. Alone, each lean line ends in a void 5 bar under its pump, behind a flow valve | The absorbers' valves take that place in T1.6 |
 | Skimming | Opens only while the body stands over 0.3 m | An empty drum reads 0 on both levels |
 | Place | Box 167 by 76 blocks; a second row, `Unit.behind`, 8 blocks south of U-500, its east edge in line with the row's (section 6 named the free ground south of U-300 and U-400) | One rule for any unit that serves the row; the row does not move. The joining lines (T1.7) get longer: to be weighed there |
 
@@ -186,15 +188,17 @@ Where this differs from the table above, this holds.
 | P-602, P-603, P-604 | Models 2, 4, 4 | 2, 4, 3 |
 | Reflux pump | 12 m³/h, 25 m | 7.1 m³/h, 24 m |
 
-**Run** (*measured*). Alone (batch `treating`): every mark by 1,986 ticks, at all its sets from 4,200, three reports in a row at 5,400; mass, amine and sulfide
-close to rounding once the lines are full. At rest: lean loading 0.0033, strength 45.0 wt%, 121.4 °C at the kettle, column feed 111 °C, acid gas 0.89 kg/s.
-In the whole world (`review-reaction-world`): the last mark of U-300 at 4,257 ticks, U-400 5,701, U-500 5,585, U-600 1,986, no network held. The pipes and
-units of U-400 and U-500 lie as before, line for line.
+**Run** (*measured*). Alone (batch `treating`): every mark by 1,986 ticks, three reports in a row at its sets at 6,600; mass, amine and sulfide close to
+rounding, but for a report in which a line's buffer is minted (its first flow, an edit of its valve: buffers are no inventory and are booked nowhere). At rest: lean loading
+0.0033, strength 45.0 wt%, 121.4 °C at the kettle, column feed 111 °C, acid gas 0.89 kg/s.
 
-**Open, the engine's: a plunger pump that holds a pressure does not follow its valve up.** P-603's valve set from 14.1 to 17 kg/s: the pump stays at 148 of 300 rpm, 14.02 kg/s,
-the valve wide open and the rise 143.7 bar for a set discharge of 150. The three lean flows rest 0.55 % under their sets for the same reason, after the solvent has warmed from 40 to
-50 °C. `ShaftTrains.Duty.pressureShare` asks for the speed at the flow last booked; the pump's slip is 0.4 % over 250 bar, so the step lies under `ShaftTrain.SPEED_DEADBAND`
-(*read*). To be settled before T1.6, where a player sets an absorber's solvent flow.
+**The lean pumps** (*measured*). The lean flows stand on their sets. U-400's solvent 15 % up: 16.215 kg/s, the other two unmoved, P-603's spillback 2.9 to 0.8 kg/s. At a half: 7.05 kg/s, 10.0 back.
+P-603 turns at 179 of 300 rpm throughout and its rise stays at 148.7 to 148.8 bar, of a relief at 250. P-604 turns at 280 of 300. *Heat*: P-603 takes 281 kW and its spillback brings about 48 kW back (*computed*);
+D-602 stands 0.8 K over the cooler's 50.0 °C. The solvent leaves for the absorbers at 51.1 to 51.7 °C, 6 to 7 K over the 45 °C gas. After a cut D-602 stays up to 7 % high
+until the make-up is needed again: its valve can only fill.
+
+**In the whole world** (`review-reaction-world`): the last mark of U-300 at 4,257 ticks, U-400 5,701, U-500 5,785, U-600 1,986, no network held. The pipes and units of U-400 and U-500
+lie as before, line for line. U-500's last mark came at 5,585 in the run before with nothing of U-500 changed between the two: it moves by 200 ticks from run to run.
 
 ## 4. Controls
 
@@ -204,7 +208,8 @@ Everything is on from the build; nothing in the code gives an order. Rules and f
 |---|---|---|
 | Each absorber's solvent valve | Its own: the solvent's flow (`solventFlow`) | 1.32, 14.1, 6.64 kg/s |
 | Each absorber's gas and off gas valves | Their own; no set | |
-| P-602 to P-604 | Drive holds the discharge pressure. Permissive: D-602's level, on over 6 %, off under 3 % (`HydroControls.lowLevel` without its flow hold). Alarm LEAN PUMP OFF: LOW LEVEL | 52, 150, 136 bar |
+| P-602 to P-604 | Drive holds 1.2 times the absorber's solvent. Permissive: D-602's level, on over 6 %, off under 3 % (`HydroControls.lowLevel` without its flow hold). Alarm LEAN PUMP OFF: LOW LEVEL | 1.55, 16.5, 7.8 l/s |
+| Their spillback valves | Hold the pressure ahead of them, the pumps' discharge | 52, 150, 136 bar |
 | LV-601 and T-601's feed | D-601's level sets the column's feed (`HydroUnitRig.feedLevel`, as D-302 does T-301's) | 40 % |
 | D-601's gas valve | Holds the drum's pressure | 7 bar |
 | D-601's oil valve | The skimming program above | 0.10, 0.05 m |

@@ -379,7 +379,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: U-600, the regeneration unit of the reaction test world, written without a build (T1.1 to T1.4 of `TEST_WORLD_TREATING_PLAN.md`, section 3.1:
   sheet, rig, controls, world entry, tests).
 - 2026-12-26: U-600 built and proved: it comes up by itself in 1,986 ticks and gives lean solvent at a loading of 0.0033; sizes from Size all, `u600.case` stored. The world's
-  four units come up side by side. Found: a plunger pump on a set pressure does not follow its valve up (section 3.1 of that plan, open).
+  four units come up side by side. The lean pumps run at a set flow with a spillback that holds their discharge.
 - 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
   numbers and keeps its number; the facts image is `schema-37-absorber`. Three older faults found on the way stand open there (T1 to T3): an absorber's first solve
   fails on a solvent no warmer than its gas.
@@ -387,6 +387,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 ## Open items
 
 - The plan's section 7 holds the open items.
+- A plunger pump whose drive holds a discharge pressure does not answer, and a player gets no word of it. Measured on P-603: its valve set from 14.1 to 17 kg/s, the pump stays at 148 of 300 rpm
+  and 14.02 kg/s, the valve wide open, 143.7 bar of rise for a set discharge of 150. `ShaftTrains.Duty.pressureShare` asks for a step of speed under `ShaftTrain.SPEED_DEADBAND` (0.4 % of slip over
+  250 bar). The owner's: whether that mode is refused on a plunger pump, with a reason.
 - `SoluteExchange` splits a vessel's ions and compounds at the interval's start only: ions that arrive in a hot drum without free water stay ions
   until the next interval, and a part leaves with the oil. Seen at U-500's D-502 with a sixth of D-501's wash water carried over. Not built.
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.
