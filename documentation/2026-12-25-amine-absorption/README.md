@@ -42,6 +42,7 @@ and corrosion, the units in the reaction test world.
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
+| [BOTTOM_NOZZLE_DRAW_PLAN.md](BOTTOM_NOZZLE_DRAW_PLAN.md) | S34, build plan: what a bottom nozzle draws from two liquids; the law, code sites, D-504 in numbers, tests that move |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -350,6 +351,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   open for the main thread's decision before A2.4.
 - 2026-12-26: that review's findings fixed (`e3ea05adf`, its State column): in amine service a vacuum column takes a vacuum pump, not a steam ejector
   (S33); a template keeps the service; a saved point its service cannot run on says why (`ColumnPoint`). The picks since `8f1030805` pass (5,106 tests, 741 classes).
+- 2026-12-26: S34 planned (`BOTTOM_NOZZLE_DRAW_PLAN.md`, by reading, nothing built). Open: form A or a draw by layer, which the owner
+  decided on 2026-11-17 (D3 B of `2026-11-17-dynamic-settling`) and which is not built.
 
 ## Open items
 
