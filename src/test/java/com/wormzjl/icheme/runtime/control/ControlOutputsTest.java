@@ -160,6 +160,9 @@ class ControlOutputsTest {
         assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED, ControlOutput.Kind.COLUMN_CONDENSER, ControlOutput.Kind.COLUMN_REFLUX,
                         ControlOutput.Kind.COLUMN_REBOILER),
                 kinds(ControlOutputs.channels(HOST, null, false, true, false, false, new ControlOutputs.Sets(reboiled, false, false))));
+        // A regenerator returns all of its condensate (batch 2026-12-25-amine-absorption): no ratio to set.
+        assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED, ControlOutput.Kind.COLUMN_CONDENSER, ControlOutput.Kind.COLUMN_REBOILER),
+                kinds(ControlOutputs.inService(ControlOutputs.channels(HOST, null, false, true, false, false, new ControlOutputs.Sets(reboiled, false, false)), com.wormzjl.icheme.science.equipment.ColumnService.AMINE)));
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(reboiled, false, false))),
                 "no column loop output: none");
         assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED), kinds(ControlOutputs.channels(HOST, null, false, true, false, false, ControlOutputs.Sets.NONE)),

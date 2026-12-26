@@ -67,6 +67,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
             if (!input.sideDraws().isEmpty()) throw new IllegalArgumentException(SolventService.NO_DRAWS);
             if (!input.steamFeeds().isEmpty()) throw new IllegalArgumentException(SolventService.NO_STEAM);
             if (!ColumnComponents.kettleRequired(duty)) throw new IllegalArgumentException(SolventService.NO_DUTY);
+            if (service.refusesEjector(input.topPressurePascal(), choices.vacuum())) throw new IllegalArgumentException(SolventService.NO_EJECTOR);
         }
         if (!ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
             throw new IllegalArgumentException("without reboiler duty the column needs stripping steam into its bottom tray");

@@ -4095,6 +4095,7 @@
   "gui.icheme.flowsheet.door.status.column": "Solved: %s, %s, %s.",
   "gui.icheme.flowsheet.door.status.amine_draws": "A column in amine service takes no side draws. Remove them.",
   "gui.icheme.flowsheet.door.status.amine_steam": "A column in amine service takes no stripping steam. Remove it.",
+  "gui.icheme.flowsheet.door.status.amine_ejector": "Under vacuum, a column in amine service takes a vacuum pump. It has no water outlet for a steam ejector's condensed steam.",
   "gui.icheme.flowsheet.door.status.amine_duty": "A column in amine service needs reboiler duty to drive the gas out.",
   "gui.icheme.flowsheet.door.count.steams": "%s steam feeds",
   "gui.icheme.flowsheet.door.count.steam": "%s steam feed",

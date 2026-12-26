@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A column's door as a sheet holds it (batch 2026-11-02-process-simulator, plan sections 3.3 and 3.11): the calculator's Column
@@ -77,12 +78,17 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     /** The setting of what the column runs on, a {@link ColumnService} by name; hydrocarbon where absent. */
     public static final String SERVICE = "service";
 
+    /** What the column with settings {@code p} runs on: the one reader of {@link #SERVICE}, a name in any case; null for a name that is no service. */
+    public static @Nullable ColumnService serviceOf(Params p) {
+        String name = p.text(SERVICE, ColumnService.HYDROCARBON.name());
+        for (var service : ColumnService.values()) if (service.name().equalsIgnoreCase(name)) return service;
+        return null;
+    }
+
     private static ColumnService service(Params p) {
-        try {
-            return ColumnService.valueOf(p.text(SERVICE, ColumnService.HYDROCARBON.name()).toUpperCase(java.util.Locale.ROOT));
-        } catch (IllegalArgumentException unknown) {
-            throw new FlowsheetFailure("unit.setting", SERVICE);
-        }
+        var service = serviceOf(p);
+        if (service == null) throw new FlowsheetFailure("unit.setting", SERVICE);
+        return service;
     }
 
     /** The setting of what holds the vacuum, a {@link ColumnComponents.Vacuum} by name; the ejector where absent. */
@@ -138,12 +144,13 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
      * This column on a feed of {@code flows}, mol/s on {@code axis}, water among them, as its service solves it: in amine service on
      * the solvent's apparent compounds with its chemistry.
      *
-     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service, a draw or a steam row in amine service
+     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service, a draw, a steam row or a steam ejector in amine service
      */
     public V3ColumnInput solvent(String packageId, List<String> axis, double[] flows, double temperature) {
         if (service != ColumnService.AMINE) throw new IllegalStateException("A column in " + service + " service");
         if (!draws.isEmpty()) throw new IllegalArgumentException(SolventService.NO_DRAWS);
         if (!steam.isEmpty()) throw new IllegalArgumentException(SolventService.NO_STEAM);
+        if (service.refusesEjector(topPressure, ejector.vacuum())) throw new IllegalArgumentException(SolventService.NO_EJECTOR);
         var request = SolventService.request(axis, flows);
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId.isEmpty() ? packageId : assayId, request.basis(), request.flows(), temperature, stages, feedStage, topPressure, stageDrop,
                 specifications(), List.of(), List.of(), coolers(), diameter).withChemistry(request.chemistry());
@@ -309,18 +316,19 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
 
     /**
      * {@code door} with {@code template}'s column in it: what the door's own Equipment and Basis settings say stays. The template
-     * names no feed, and is a hydrocarbon column. Rows take the old rows' places in order, so a stream on a row's port stays on it and what a row held but a
+     * names no feed; it names its service, whose door keeps its reflux ratio where the service has none. Rows take the old rows' places in order, so a stream on a row's port stays on it and what a row held but a
      * template does not name, a cooler's drop or a pump, stands; rows past the template's go, and their streams wait as open pills.
      */
     public static Params template(Params door, V3ColumnTemplate template) {
         var json = door.json().deepCopy();
-        json.remove(SERVICE);
+        if (template.service().isEmpty()) json.remove(SERVICE);
+        else json.addProperty(SERVICE, template.service());
         json.addProperty("stages", template.trays() - 2);
         json.addProperty("feed_stage", template.feedTray() - 1);
         json.addProperty("top_pressure", template.topPressure() * 1e5);
         json.addProperty("diameter", template.diameter());
         json.addProperty("condenser_temperature", template.topTemperature());
-        json.addProperty("reflux", template.refluxRatio());
+        if (!service(new Params(json)).refluxesAll()) json.addProperty("reflux", template.refluxRatio());
         json.addProperty("reboiler_duty", template.reboilerDuty() * 1e6);
         var draws = new JsonArray();
         for (var draw : template.draws()) {

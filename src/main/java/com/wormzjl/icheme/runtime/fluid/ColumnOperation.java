@@ -94,6 +94,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public interface Solves {
         /** The calculator input of unit {@code unit}'s design, or null where it has none. */
         V3ColumnInput design(ColumnUnit unit);
+        /** Why unit {@code unit} has no design to solve ({@link com.wormzjl.icheme.science.plant.column.ColumnPoint}), for the player. */
+        default String undesigned(ColumnUnit unit){return Refusal.NO_OPERATING_POINT.text();}
         /** Unit {@code unit}'s condenser, which says what share of its duty the cooling water takes: water-cooled where it has no design. */
         default com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser condenser(ColumnUnit unit){return com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser.EXCHANGER;}
         /** Submits {@code job}; {@code done} gets its outcome on the server thread. False: not admitted now; the same job is asked again at the next decision points until it is (R-ST4). */
@@ -196,7 +198,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
          * bands (batch 2026-12-22-test-world-vacuum-unit). Memory only: a reload asks once more.
          */
         Settled settled;
-        /** The design had no operating point at the last request while no table stands: NOT READY, or null. */
+        /** The design had no operating point its service runs on at the last request, and why; NOT READY while no table stands. Null where it had one. */
         Condition.Active missing;
         /**
          * The compounds of the design's feed on the world list (those with a flow), as the last start's request read the
@@ -594,10 +596,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * batch 2026-11-17-column-cold-feed: the duty the cycle asks of its cooler). Null where the ledger has no such unit.
      */
     OperationView view(long unit,long now) {
-        return view(unit,now,null,0);
+        return view(unit,now,null,0,com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON);
     }
 
-    OperationView view(long unit,long now,@Nullable ColumnOperatingPoint design,double diameter) {
+    /** As above, beside the column's own design {@code design} at {@code diameter} m in {@code service}. */
+    OperationView view(long unit,long now,@Nullable ColumnOperatingPoint design,double diameter,com.wormzjl.icheme.science.equipment.ColumnService service) {
         var u=topology.column(unit);if(u==null)return null;
         var r=u.running()?runs.get(unit):null;var saved=u.setpoints();var set=setpoints(u);
         var trays=OperationView.Trays.design(design==null?null:design.hydraulicsAt(diameter));
@@ -638,7 +641,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 if(aim>0)held=s.account().total()/aim;
                 if(feed) {
                     target=set.feedRate();
-                    targetMass=target==0?0:target*designFeedMolarMass(design);
+                    targetMass=target==0?0:target*designFeedMolarMass(design,saved,service);
                 } else if(s.index()<steamTargets.length) {
                     target=set.feedRate()*steamTargets[s.index()];
                     targetMass=target==0?0:water<0?Double.NaN:target*weights[water];
@@ -964,8 +967,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return table.split(pooled);
     }
 
-    /** Molar mass of the original design's feed on the network axis, kg/mol, or NaN when unavailable. */
-    private double designFeedMolarMass(@Nullable ColumnOperatingPoint design) {
+    /**
+     * The original design's feed, kg per mole its set points {@code set} count: the design's own moles, but in amine service the
+     * network's, whose gas is bound and which are fewer ({@link com.wormzjl.icheme.science.plant.column.Setpoints#of}). NaN when unavailable.
+     */
+    private double designFeedMolarMass(@Nullable ColumnOperatingPoint design,com.wormzjl.icheme.science.plant.column.Setpoints set,com.wormzjl.icheme.science.equipment.ColumnService service) {
         if(design==null)return Double.NaN;
         double mass=0;
         for(int c=0;c<design.components().size();c++) {
@@ -975,7 +981,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(k<0)return Double.NaN;
             mass+=rate*weights[k];
         }
-        return mass/design.feedRate();
+        return mass/(service.refluxesAll()?set.designFeedRate():design.feedRate());
     }
     /**
      * The bottom's reaction site of {@code r}'s last cycle as the Operation page's Reactions table shows it (WP9 P3): its
@@ -1115,7 +1121,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private void publish(Run r,List<Condition.Active> step,Condition.Active unmetered) {
         var list=new ArrayList<>(step);
         if(r.pending!=null)list.add(new Condition.Active(Condition.OFF_TABLE,r.pending.trigger.name().toLowerCase(Locale.ROOT)));
-        if(r.table==null&&r.missing!=null)list.add(r.missing);
+        if(r.missing!=null)list.add(r.missing);
         if(r.refused!=null)list.add(r.refused.notice());
         if(r.frozen!=null&&(r.refused==null||r.refused.notice()!=r.frozen))list.add(r.frozen);
         if(r.setpointRefusal!=null)list.add(r.setpointRefusal);
@@ -1392,7 +1398,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         boolean urgent=trigger==DriftBands.Trigger.SETPOINT||trigger==DriftBands.Trigger.START;
         if(!urgent&&tick<r.lastSolve+SOLVE_SPACING)return;
         var design=solves.design(u);
-        if(design==null){if(r.table==null)r.missing=new Condition.Active(Condition.SOLVE_REFUSED,Refusal.NO_OPERATING_POINT.text());return;}
+        if(design==null){r.missing=new Condition.Active(Condition.SOLVE_REFUSED,solves.undesigned(u));return;}
         r.missing=null;
         // A start (no state: the first start, a restart, a rebuildProbes solve) solves at the design's stage pressures; a
         // taken state at its ports' registered pressures (WP8 of batch 2026-11-27-port-lines-and-desalter-unit).
