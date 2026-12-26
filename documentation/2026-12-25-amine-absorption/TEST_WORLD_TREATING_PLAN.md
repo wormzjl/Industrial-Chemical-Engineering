@@ -67,7 +67,8 @@ ground south of U-300 and U-400 beside U-500's second row is free: 340 blocks wi
   stays at the separator, whose pressure its valve holds. The purifier, the compressor and the make-up keep their places.
 - **Pressure.** The absorber takes 15 trays of about 700 Pa, 0.1 bar, and two open valves. *Read*: U-300's make-up holds D-301 at 46.8 bar
   and X-301 takes gas from 46.5; U-500's holds D-501 at 130.8 and X-501 takes gas from 130.5; U-400 has 1 bar. So X-301's and X-501's product
-  set goes from 46.0 to 45.5 and from 130.0 to 129.5 bar. The compressors then work 1 % (U-300) and 0.4 % (U-500) harder on the ratio.
+  set goes from 46.0 to 45.5 and from 130.0 to 129.5 bar. The compressors then work 6 % (U-300) and
+  4 % (U-500) harder: the rise is small, so half a bar counts (section 6.1).
 - **The absorber has no gas set.** It takes what the line gives; the compressor sets the loop's flow, and the feed and off gas valves open by themselves. The
   sheet's design is the loop's own flow. The one set is the solvent's flow, kg/s. It runs from the start, gas or not, so the loop fills before the first gas.
 - **What the unit does with a changed load**: gas goes by untreated only from 5 % under the solvent's equilibrium loading. A load 5 % heavier asks a new solve
@@ -267,6 +268,30 @@ Mol/s, *measured* on the absorbers at a lean temperature of 50 °C and the regen
 - **Forced chunks, flag, station**: as for a fourth unit. The joining lines' chunks are held by U-600's entry.
 - **Base positions**: `ReactionTestWorld.bases` lays a row. U-600 needs a place of its own: a field of `Unit` (south of the row, its east edge against U-500's box). The row's own positions do not move.
 
+### 6.1 The absorbers and the lines as written (T1.5 to T1.7, 2026-12-26; not compiled, not run)
+
+Where this differs from sections 2 and 6, this holds. Every number here is *computed* until the runs.
+
+| Item | As written | Why |
+|---|---|---|
+| Sheets | `LoopAbsorber`: one absorber per unit, 15 trays, tops at 46.4, 144.6 and 130.4 bar; X-301, X-401, X-501 give 45.5, 144 and 129.5 bar. In U-500 the cracking loop's bleed joins ahead of it | |
+| U-400 in the plant | T-401's top at 138 bar, not the sheet's 144.6 | X-401 may let the drums fall to 137.5 bar in an outage, and a column takes no gas from a line under its own pressure |
+| Motors | K-301 200 kW, K-501 450 kW; the recycle sets for the absorber's pressure | The compressors' work goes up |
+| Solvent off | X-301, X-401 and X-501 and their off gas lines keep their sizes: they carry the whole hydrogen sulfide then | |
+| Start | The assembly is checked and started with the unit's settings, once (`HydroUnitRig.set`) | An absorber takes its line's gas and asks its solvent from the start |
+| Alarm | A composition sensor on the treated gas; TREATED GAS OVER 50 ppm on the station's board once it has been under | |
+| Rich lines | 0.075, 0.15 and 0.10 m, one size over the sheets' | Gas comes out behind the let-down |
+| Places, from the units' bases | T-302 (-34, 20), T-401 (117, 20), T-502 (-28, -62) | Beside the purifiers |
+| Solvent's ends | U-300 and U-400 on the south edge; U-500 on the **east** edge of its treating row; U-600's **all on its north edge** (the lean ones stood on the south edge) | The south edge of U-500's treating row faces its cracking row |
+| Lines | In the gap north of U-600: lean on racks 4 blocks up, a lane each; rich 6 blocks up, U-400's through to U-600 and the other two ending on it. Raised together, up to 8 more, where something stands in the way | Lean and rich never meet; a player walks under |
+| Lengths | Lean 489, 308 and 145 pipes for U-300, U-400 and U-500; rich 286, 245 and 205 | From the units' places; no cell shared, no other unit's box crossed |
+| Alone | A supply of lean solvent as its pump sends it, a void at 7 bar for the rich | |
+| Joined | Only `ReactionTestWorld.UNITS` whole: U-600 then has no rich supply and no lean valves, and a flowmeter on each lean line | The absorbers' valves set the solvent |
+
+**To watch in the runs.** The make-up solution comes at 40 °C, under the gas's 45 °C, and an absorber's first solve fails on a solvent no warmer than its gas (T1 to T3 of `ABSORBER_EQUIPMENT_PLAN.md`).
+In the joined world the gas may then pass untreated until the regenerator has warmed the loop to 50 °C (*read*, not run). No mark of a hydroprocessing unit waits for it, as the purifiers take the load.
+U-600's own marks do wait for the absorbers: its rich solvent is what they give.
+
 ## 7. The sour water stripper (known now; designed after its package)
 
 | Water, fresh (*read*) | kg/s | What is in it |
@@ -289,8 +314,8 @@ It is built when the sour water service is a column's service on the plant side.
 | T1.3 | `HydroControls`: pressure drive's permissive, skimming, composition hold; board alarms; `Service.SOLVENT`, `Service.treating` | no | `HydroControlsTest`, `ServiceTest` cases |
 | T1.4 | `ReactionTestWorld`: `Unit` with a place, U-600's entry, its station and trends; title in `en_us.json` | no | `ReactionTestWorldTest`; review batch `review-reaction-world` once |
 | T1.5 | The absorbers on the three sheets: a column tile ahead of the purifier with a lean source; `PURIFIER_PRESSURE` of U-300 and U-500; sizes and cases again | A2.6 | `HydroDieselUnitTest`, `HydroResidueUnitTest`, `HydroCrackerUnitTest` |
-| T1.6 | `absorber(tag, x, z)` in `HydroUnitRig`; the three rigs; edge ends, source and void when alone | A2.5 | Batches `hydro-reactor`, `-residue`, `-treater`, `-cracker`: up within 6,000 ticks; with the solvent shut for 600 ticks the oil never stops |
-| T1.7 | `TreatingLines`; all four units joined | A2 | A new batch `review-treating-world`: the whole world comes up; then at rest |
+| T1.6 | `absorber(tag, x, z)` in `HydroUnitRig`; the three rigs; edge ends, source and void when alone | A2.5 | Batches `review-hydro-diesel`, `-residue`, `-cracker` (the `hydro-reactor` ones test a reactor alone): up within 6,000 ticks; with the solvent shut for 600 ticks the oil never stops |
+| T1.7 | `TreatingLines`; all four units joined | A2 | `TreatingLinesTest` (routes); `review-reaction-build` (every joint); `review-reaction-world`: the whole world comes up, then three reports in a row with the gas treated and U-600 at its sets |
 | T1.8 | The sour water stripper | sour water service | Its own plan |
 | T1.9 | Code guide `test-worlds.md`, README, FORMATS untouched | | |
 

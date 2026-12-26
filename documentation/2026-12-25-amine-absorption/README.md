@@ -378,6 +378,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   and aged U-500 and U-400 pass in the built world. W1 and its retune are closed.
 - 2026-12-26: U-600, the regeneration unit of the reaction test world, written without a build (T1.1 to T1.4 of `TEST_WORLD_TREATING_PLAN.md`, section 3.1:
   sheet, rig, controls, world entry, tests).
+- 2026-12-26: the three loop absorbers T-302, T-401 and T-502 on their sheets and in their rigs, and the solvent's lines between the units, written without a build (T1.5 to T1.7 of
+  `TEST_WORLD_TREATING_PLAN.md`, section 6.1). The stored cases of U-300 to U-500 hold no absorber until their unit tests make them again.
 - 2026-12-26: U-600 built and proved: it comes up by itself in 1,986 ticks and gives lean solvent at a loading of 0.0033; sizes from Size all, `u600.case` stored. The world's
   four units come up side by side. The lean pumps run at a set flow with a spillback that holds their discharge.
 - 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
