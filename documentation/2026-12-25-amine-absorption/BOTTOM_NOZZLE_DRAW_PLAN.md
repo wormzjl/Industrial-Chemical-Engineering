@@ -1,6 +1,8 @@
 # A bottom nozzle on two liquids: the draw by layer (S34, form W)
 
-Plan, 2026-12-26, read on `claude/amine-column-plant` at `7b3a1ed31`. Nothing was run or changed. The first version
+Built and proved 2026-12-26 (section 11).
+
+Plan, 2026-12-26, read on `claude/amine-column-plant` at `7b3a1ed31`. Nothing was run or changed for it. The first version
 (`c9deb6d32`) had form A, the smaller liquid's share at most one half; form W replaced it the same day (section 10).
 **read** = seen in the code,
 **computed** = by hand or a short script from the numbers given, **measured** = from the stored hold (`tmp/u500-hold/`),
@@ -253,3 +255,31 @@ By the main thread, 2026-12-26. The owner may still veto before the build.
 | A layer the seed has lost leaves by its share, whole only where the share exceeds the stock | accepted, with its test; the single-liquid rule is not touched |
 | The bore as the run's narrowest section | accepted, its cost stated in section 3 |
 | The order flips where the densities cross | accepted |
+
+## 11. As built
+
+Commits `59a1f6ea5` (`PortEnd`, code moves), `ae675424a` (form W), `21c4edd86` (the evaporating layer in a full solve, energy in every step of
+`BottomNozzleDrawTest`, the priority test renamed with its line in `tools/merge-lane/left-out.txt`).
+
+| Proof | Result |
+|---|---|
+| Step 1 alone, its picks and W1's together | 6,999 tests, 0 failed; no reference moved |
+| The tip's picks since step 1 | 832 lines, 0 failed. Of what the tests print, only timings, allocations and set orders differ from step 1 |
+| The held job, once | solves within its budget, 22,106 residual evaluations; before, 53,516 and out of time |
+| `review-hydro-cracker` | no island held, no oil pump stopped by one. The first run failed on a conversion, by the rig's level (`SOUR_WATER_IONISATION_REVIEW.md`, last section); the second passed |
+| Campaign, 68 watch seeds, against `amine-law-d11efc`'s lane | the same five seeds hold: cold 514, coking 6, 279, 621, 678. None new, none refused. Cold's and coking's counters are equal to the last digit; bundled's Newton iterations 143,224 → 146,516 |
+| Game test `fluid-phase-port-outlets` | passed |
+
+**Moved references.** Only claims of tests written for the old law; no recorded number of any other test.
+
+| Test | Old → new | Bound |
+|---|---|---|
+| `ProcessOutletTest`, 0.4 m of water under oil on a 10 mm bore | half the volume water → all of it; under the bore, the layer's height over it | 1e-12 |
+| `ProcessOutletTest`, a trace film of oil on water | what first fills the line → none | exact |
+| `PhasePortPriorityTest`, the bottom port | both liquids from the start → water alone while it covers the 25 mm bore, then both. The tank starts on 60 mm of water, not 19 | exact |
+
+**Not in the plan.**
+
+- An exchanger's partner carries the bore and the geometry too (`ExchangerCoupling`, `KettleHeat`, memory only).
+- At a share of exactly 0 or 1 the end draws one liquid by priority, so a thick layer still stops at its stock.
+- D-504's rate of water in the built world was not read. That the old draw started the hold is still not proved; without it the unit does not hold.

@@ -634,6 +634,17 @@ public final class PlantBuilder {
         return a.equals(b);
     }
 
+    /** The reflux valve of a column that returns all of its condensate: on the line's first straight pipe, its outlet along the stream. */
+    public void refluxValve(List<BlockPos> path) {
+        for (int i = 1; i < path.size() - 1; i++)
+            if (straight(path, i)) {
+                var step = path.get(i + 1).subtract(path.get(i));
+                valves.put(path.get(i), Direction.fromDelta(step.getX(), step.getY(), step.getZ()));
+                return;
+            }
+        throw new IllegalStateException("No straight pipe for the reflux valve");
+    }
+
     /** The reflux line's tee: a branch square to the line, a valve on it and a tank; the reflux valve after the tee. */
     public void tee(List<BlockPos> path) {
         for (int t = 2; t < path.size() - 3; t++) {

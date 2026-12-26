@@ -32,7 +32,7 @@ class MaterialReactionTest {
         // (old list: the seventeen records without them; then 25). T1: the thermal cracking law (old list: the 25 records; now 26). T4: eight accounts and nine cracking steps (old list: the 26; now 43).
         assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","butene_1_account","carbon_dioxide_account","carbon_dioxide_gasification","carbon_hydrogasification",
                         "carbon_monoxide_account","carbon_oxidation","carbon_steam_gasification","caustic_in_water","caustic_on_oil",
-                        "chloride_hydrolysis","core_coking","ethane_account","ethane_dehydrogenation","ethylene_account","hardness_in_water","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","isobutane_account","isobutane_dehydrogenation","isobutane_to_propylene","isobutene_account","methane_account","methane_partial_oxidation",
+                        "chloride_hydrolysis","core_coking","ethane_account","ethane_dehydrogenation","ethylene_account","hardness_in_water","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","hydrogen_sulfide_ionisation","isobutane_account","isobutane_dehydrogenation","isobutane_to_propylene","isobutene_account","methane_account","methane_partial_oxidation",
                         "methane_steam_reforming","n_butane_account","n_butane_dehydrogenation","n_butane_to_ethylene","n_butane_to_ethylene_hydrogen","n_butane_to_propylene",
                         "oxygen_account","propane_account","propane_dehydrogenation","propane_to_ethylene","propylene_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift","water_ionisation"),
                 // K1 (batch 2026-12-12-catalyst-records): the catalytic records are CatalyticRecordTest's; the amines' loss is DegradationTest's.
@@ -43,7 +43,7 @@ class MaterialReactionTest {
             String revision=r.id().equals("core_coking")?"-r3":r.id().equals("surface_coking")||r.id().equals("ammonium_chloride")||r.id().equals("asphaltene_reaction")||r.id().equals("resin_reaction")||r.id().equals("thermal_cracking")?"-r2":"-r1";
             assertEquals(r.id()+revision,r.revision(),"surface_coking at r2 since WP4s's law, core_coking at r3 since T2 took its heat away, ammonium_chloride since its solid (WP4d-4), the asphaltenes' and resins' records since they make cracked (T2)");
             // Steam generation (plan 3.1a): hardness_in_water names its own batch (old assertion: every record names the solute batch).
-            assertTrue(r.source().contains(r.id().equals("hardness_in_water")?"batch 2026-12-04-steam-generation":"batch 2026-11-16-solute-reaction-system"),r.id());
+            assertTrue(r.source().contains(r.id().equals("hardness_in_water")?"batch 2026-12-04-steam-generation":r.id().equals("hydrogen_sulfide_ionisation")?"batch 2026-12-25-amine-absorption":"batch 2026-11-16-solute-reaction-system"),r.id());
         }
         // The heat: none states one per kg made since T2 (old: core_coking 0.5 MJ per kg of coke fines, D-r11 of WP4c): the
         // thermal cracking law books the cracking heat, per mole made (owner's X4).
@@ -146,11 +146,12 @@ class MaterialReactionTest {
         assertTrue(failure.getMessage().contains("cycle"),failure.getMessage());
     }
 
-    /** The three speciation records (WP4b-1, plan 7.4) load as the brief's table states them. */
-    @Test void theThreeIonisationRecordsLoad() {
-        assertEquals(List.of("ammonia_ionisation","hydrogen_chloride_ionisation","water_ionisation"),CATALOG.ionisations().stream().map(Reaction::id).toList(),"sorted by id");
+    /** The speciation records (WP4b-1, plan 7.4; hydrogen sulfide's, W1 of batch 2026-12-25-amine-absorption) load as the brief's table states them. */
+    @Test void theIonisationRecordsLoad() {
+        assertEquals(List.of("ammonia_ionisation","hydrogen_chloride_ionisation","hydrogen_sulfide_ionisation","water_ionisation"),CATALOG.ionisations().stream().map(Reaction::id).toList(),"sorted by id");
         var acid=(Reaction.Ionisation)record("hydrogen_chloride_ionisation").law();
         assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.ACID,"HydrogenChloride","acid_chloride",2.03e6,298.15,9000,true,OptionalDouble.of(.1433)),acid);
+        assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.ACID,"HydrogenSulfide","bisulfide",1.019e-8,298.15,-55,false,OptionalDouble.of(0)),record("hydrogen_sulfide_ionisation").law());
         var base=(Reaction.Ionisation)record("ammonia_ionisation").law();
         assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.BASE,"Ammonia","ammonium",1.05e11,298.15,10490,false,OptionalDouble.empty()),base);
         var water=(Reaction.Ionisation)record("water_ionisation").law();

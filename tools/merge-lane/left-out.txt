@@ -258,7 +258,7 @@ com.wormzjl.icheme.science.fluid.thermo.HydrocarbonTangentTest.aTangentFilledInt
 com.wormzjl.icheme.science.fluid.conversion.ConversionRuleTest.everyBundledRuleLoadsOnTheRealCatalog  # 1.6 s, no failure in 11 lanes
 com.wormzjl.icheme.runtime.control.ControlSystemTest.aHeldControllerIsNeverAFact  # 1.6 s, no failure in 17 lanes
 com.wormzjl.icheme.science.fluid.solver.PhaseLayoutTest.coupledVolumeEnergyAndPhaseEquationsRecoverIndependentTpTargets  # 1.6 s, no failure in 19 lanes
-com.wormzjl.icheme.science.fluid.network.PhasePortPriorityTest.bottomLiquidsAreDrawnTogetherAndTopKeepsItsPriorityOrder  # 1.6 s, no failure in 19 lanes
+com.wormzjl.icheme.science.fluid.network.PhasePortPriorityTest.theBottomPortDrawsByLayersAndTheTopKeepsItsPriorityOrder  # 1.6 s, no failure in 19 lanes
 com.wormzjl.icheme.science.tutorial.StillRunRecordingTest.aRerunOfTheLawGivesTheFile  # 1.6 s, no failure in 10 lanes
 com.wormzjl.icheme.runtime.fluid.ConvertersTest.aHopperConvertsItsForgeTankIntoTheLineAtItsRate  # 1.6 s, no failure in 6 lanes
 com.wormzjl.icheme.runtime.instrument.GaugeAccessoriesTest.aStoppedConnectedLineStillPublishesPressureWithoutAFlowingTemperature  # 1.6 s, no failure in 21 lanes

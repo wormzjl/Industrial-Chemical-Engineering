@@ -32,6 +32,7 @@ and corrosion, the units in the reaction test world.
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
+| [SOUR_WATER_IONISATION_REVIEW.md](SOUR_WATER_IONISATION_REVIEW.md) | Hydrogen sulfide in free water (W1): the constant, the check against the sour water law, the column's top, what moved, the recipe for the hydroprocessing units |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
 | [ABSORBER_COLUMN_REVIEW.md](ABSORBER_COLUMN_REVIEW.md) | Code review of the several feeds (C5), the absorber and its tray efficiencies (A1) and `BoundGas`: findings F1 to F17, claims without a test |
 | [VESSEL_EXCHANGE_REVIEW.md](VESSEL_EXCHANGE_REVIEW.md) | Code review of the vessel exchange for bound gas (N1): findings F1 to F12, claims without a test |
@@ -42,7 +43,7 @@ and corrosion, the units in the reaction test world.
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
-| [BOTTOM_NOZZLE_DRAW_PLAN.md](BOTTOM_NOZZLE_DRAW_PLAN.md) | S34: what a bottom nozzle draws from a vessel of two liquids (the draw by layer, the owner's D3 B of 2026-11-17); code sites, vessels in numbers, tests that move, proof runs. Planned, not built |
+| [BOTTOM_NOZZLE_DRAW_PLAN.md](BOTTOM_NOZZLE_DRAW_PLAN.md) | S34: what a bottom nozzle draws from a vessel of two liquids (the draw by layer, the owner's D3 B of 2026-11-17); code sites, vessels in numbers, tests that move, proof runs, as built |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
@@ -254,6 +255,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the owner's word: the batch as it stands goes into `main` once the plant review's fixes and F1a are merged
   here; merge preparation may start (main is at 0.44.13, a trial merge conflicts in `documentation/INDEX.md` only). The
   vessel review's fixes (`40e364cd2`) and F1a with plant review F6 (`3c14ef0be`) are merged; F1a's code review runs.
+- 2026-12-25: W1 built on `claude/amine-kernel-probe-5b4aa4`, not merged: hydrogen sulfide ionises in free water (tag `bisulfide`), a column keeps its own split
+  of it. The wide run (6,550 tests) fails in the three hydroprocessing units, whose retune waits for T1, and in the 13 tests on `AmineTestCatalog`.
 - 2026-12-26: code review of F1a (`FOAMING_COLUMN_REVIEW.md`): 2 defects, 5 risks, 5 cleanups, by reading and hand
   calculation; conservation, the law's numbers and the column without a record are sound. F1: a later notice erases the
   foaming notice from the 16 lines; F2: the condensing oil is flashed at the authored pressures, not the marched ones.
@@ -346,12 +349,21 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   schedule right; a hidden cap at twice the design's gas (F1), oil that comes with the gas leaves at the wrong end (F2). Fixes: the column thread.
 - 2026-12-26: the draw by layer (S34) and W1 with the hydrocracking unit's retune proved on `claude/amine-column-plant`; the unit comes
   up with no hold; no new hold among the 68 watch seeds. Not in the batch branch yet.
+- 2026-12-26: the absorber's review fixes merged, tested (4,622 tests, ten world test batches). Open from the testing: an absorber's
+  first solve fails on a solvent no warmer than its gas (fix in work); `ABSORBER_EQUIPMENT_REVIEW.md` T1 to T3.
+- 2026-12-26: W1 with the hydrocracking unit's retune, the draw by layer (S34) and the regeneration unit U-600 (T1.1 to T1.4) merged into
+  the batch branch. U-600 comes up by itself; its lean pumps run on a set flow with spillbacks. The sour water service is written, not run.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
 - 2026-12-26: C6a step a4 (`a053b1305`) and C6b (`db9e3ed8a` to `98b12d5e8`): a running amine column's table is saved (state 59), and a player sets
   a column's service, sizes it on a sheet, builds it and starts it (shape fields 22, `icheme-51`). As built: `COLUMN_PLANT_SERVICE_PLAN.md`
   section 10.
+- 2026-12-26: T1 planned (`TEST_WORLD_TREATING_PLAN.md`, no code). Measured for it: a regenerator on 26.6 kg/s of 45 wt% MDEA, and the water the three
+  absorbers take and give. The classes that read saved images ran with their left-out tests on `ef3a07299`: 17 classes, 361 tests, no failure.
+- 2026-12-26: W1 merged (`b537c8baa`) and the hydrocracking unit retuned for it (`83febe3bd`): R-502's hydrogen enters at 678 K fresh and 703 K
+  aged (733 and 753 before); the three cases are recorded again. In the built world the fresh unit is still held while it comes up; the
+  aged one and U-400 pass. The hold and the moved references: `SOUR_WATER_IONISATION_REVIEW.md`, last section. The picks are due, not run.
 - 2026-12-26: code review of C6a step a4 and C6b (`COLUMN_PLAYER_SIDE_REVIEW.md`), by reading: 4 defects, 2 risks, 5 notes. A sheet cannot run after
   its amine changed (F1), loses the ejector's steam under vacuum (F2); the feed's target in kg/s reads 4.8 % low (F3); a template drops the service (F4).
 - 2026-12-26: the absorber's gas set weighed (`ABSORBER_EQUIPMENT_PLAN.md` section 12): proposed no gas set, the solvent's flow a set of its own;
@@ -361,6 +373,17 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the absorber as equipment, A2.1 to A2.7 and F1b (`69309ed3f` to `72d4a5b96`): a column without a condenser and a reboiler is designed on a sheet, built, started and run with its
   gas and its solvent; no new format number. As built: `ABSORBER_EQUIPMENT_PLAN.md` section 13. The solvent ratio's band as ruled (S35): a gas that swings by 20 % asks 0 to 8 solves in 240 cycles
   instead of 40.
+- 2026-12-26: S34 planned (`BOTTOM_NOZZLE_DRAW_PLAN.md`, by reading, nothing built). The same day form A gave way to form W, the draw by
+  layer: it carries out the settled half of the owner's D3 B of 2026-11-17 (`2026-11-17-dynamic-settling`). Built after the absorber.
+- 2026-12-26: S34's code written with its tests and the guide's lines (`amine-kernel`, its branch), in two steps: `PortEnd` with the law as
+  it was (`59a1f6ea5`), then the draw by layer (`ae675424a`).
+- 2026-12-26: S34 proved (`BOTTOM_NOZZLE_DRAW_PLAN.md` section 11): step 1 with W1's due picks (6,999 tests), the tip's picks, the held job, the
+  campaign (the same five holds, none new). U-500 no longer holds. Its rig's D-501 holds 10 %, not 5, so no wash water goes on with the oil; the fresh
+  and aged U-500 and U-400 pass in the built world. W1 and its retune are closed.
+- 2026-12-26: U-600, the regeneration unit of the reaction test world, written without a build (T1.1 to T1.4 of `TEST_WORLD_TREATING_PLAN.md`, section 3.1:
+  sheet, rig, controls, world entry, tests).
+- 2026-12-26: U-600 built and proved: it comes up by itself in 1,986 ticks and gives lean solvent at a loading of 0.0033; sizes from Size all, `u600.case` stored. The world's
+  four units come up side by side. The lean pumps run at a set flow with a spillback that holds their discharge.
 - 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
   numbers and keeps its number; the facts image is `schema-37-absorber`. Three older faults found on the way stand open there (T1 to T3): an absorber's first solve
   fails on a solvent no warmer than its gas.
@@ -379,4 +402,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.
 - An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
 - A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).
+- A plunger pump whose drive holds a discharge pressure does not answer, and a player gets no word of it. Measured on P-603: its valve set from 14.1 to 17 kg/s, the pump stays at 148 of 300 rpm
+  and 14.02 kg/s, the valve wide open, 143.7 bar of rise for a set discharge of 150. `ShaftTrains.Duty.pressureShare` asks for a step of speed under `ShaftTrain.SPEED_DEADBAND` (0.4 % of slip over
+  250 bar). The owner's: whether that mode is refused on a plunger pump, with a reason.
+- `SoluteExchange` splits a vessel's ions and compounds at the interval's start only: ions that arrive in a hot drum without free water stay ions
+  until the next interval, and a part leaves with the oil. Seen at U-500's D-502 with a sixth of D-501's wash water carried over. Not built.
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.

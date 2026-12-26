@@ -253,7 +253,9 @@ Blocked until batch `2026-11-16-solute-reaction-system` releases them: `PassiveN
 4. **The sizer** (D2 B): `Separation.numbers` and `DrumSizing.rate` take the design feed's dispersed fraction;
    the settling rows read the swarm speed. Moved results listed with old and new values.
 5. **The bottom outlet** (D3 B): `PhaseDraw.order` for `LIQUID` on a vessel of two liquids, the mixed segment
-   replaced by the settled order and the band's shares; one campaign of at most 200 seeds.
+   replaced by the settled order and the band's shares; one campaign of at most 200 seeds. **The settled half is built**
+   (2026-12-26, `2026-12-25-amine-absorption/BOTTOM_NOZZLE_DRAW_PLAN.md`): by the layers' heights over the bore. The
+   turbid half, the band's dispersion, is open.
 
 ## 8. Ruled out
 

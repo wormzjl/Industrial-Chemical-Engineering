@@ -44,6 +44,8 @@ class MaterialSoluteTest {
             new Row("asphaltene_nickel",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.002),
             new Row("asphaltene_vanadium",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.005),
             new Row("asphaltenes",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
+            // Batch 2026-12-25-amine-absorption, W1: hydrogen sulfide's ion, as the ammonium.
+            new Row("bisulfide",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.ANION,Distribution.PROFILE,.5),
             // T4: the light compounds' accounts, as the six.
             new Row("butene_1_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             // WPK-2: the six compounds' accounts; WPK-2b: class bound, on every carrier.
@@ -121,7 +123,7 @@ class MaterialSoluteTest {
             assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());
             boolean water=row.id().equals("hardness")||row.id().equals("dissolved_salts");
             boolean catalyst=CATALYST_TAGS.containsKey(row.id());
-            assertTrue(tag.source().contains(row.id().equals("degraded_amine")?"batch 2026-12-25-amine-absorption":water?"batch 2026-12-04-steam-generation":catalyst?"batch 2026-12-12-catalyst-records":"batch 2026-11-16-solute-reaction-system"),row.id());
+            assertTrue(tag.source().contains(row.id().equals("degraded_amine")||row.id().equals("bisulfide")?"batch 2026-12-25-amine-absorption":water?"batch 2026-12-04-steam-generation":catalyst?"batch 2026-12-12-catalyst-records":"batch 2026-11-16-solute-reaction-system"),row.id());
             assertEquals(java.util.Optional.ofNullable(CATALYST_TAGS.get(row.id())).filter(p->!p.isEmpty()),tag.partOf(),row.id()+": part_of (K1)");
             assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());

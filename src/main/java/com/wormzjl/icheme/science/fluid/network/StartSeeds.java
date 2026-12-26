@@ -85,7 +85,7 @@ final class StartSeeds {
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);double flow=flows[edge];
             if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=nodeIndex||!boundaryAllowed(graph,pipe,flow))continue;
-            var stream=PortStreams.endStream(model,graph.reservoirs().get(flow>=0?pipe.first():pipe.second()).state(),pipe.drawPort(flow),pipe.volume());
+            var stream=PortStreams.endStream(model,graph.reservoirs().get(flow>=0?pipe.first():pipe.second()).state(),PortEnd.drawn(graph,pipe,flow));
             if(stream==null)continue;
             // The stream is per kilogram of fluid; the start flows are the law's, delivered at their saturation ({@link #transported}).
             double mass=Math.min(seed.mass()*.25,dt*Math.abs(transported(graph,pipe,flow)));
@@ -189,7 +189,7 @@ final class StartSeeds {
     private double[] changedFlows(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,int changed,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
         double[] flows=start.clone();var pipe=graph.pipes().get(changed);var mode=modes.get(changed);
         if(mode==FlowControl.Mode.VALVE_REGULATING&&pipe.control() instanceof FlowControl.Valve valve&&!valve.pressureControl())
-            flows[changed]=solver.lines.target(changed,valve,PortStreams.endDensity(model,seeds.get(pipe.first()),pipe.firstPort(),pipe.volume()));
+            flows[changed]=solver.lines.target(changed,valve,PortStreams.endDensity(model,seeds.get(pipe.first()),PortEnd.first(graph,pipe)));
         else if(start[changed]==0) {
             var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
             double own=solver.lawFlow(graph,pipe,PortStreams.endPressure(model,a,pipe.firstPort(),seeds.get(pipe.first())),PortStreams.endPressure(model,b,pipe.secondPort(),seeds.get(pipe.second())));
@@ -261,11 +261,11 @@ final class StartSeeds {
                     var pipe=graph.pipes().get(edge);double flow=flows[edge];
                     if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=j||!boundaryAllowed(graph,pipe,flow))continue;
                     // A placeholder holds the ambient, never a fluid (D55): it sends nothing until it has taken what reaches it.
-                    int donor=flow>=0?pipe.first():pipe.second();if(guess[donor])continue;var stream=current.get(donor);var port=pipe.drawPort(flow);
+                    int donor=flow>=0?pipe.first():pipe.second();if(guess[donor])continue;var stream=current.get(donor);var end=PortEnd.drawn(graph,pipe,flow);
                     var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(donor).state());
-                    double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,port,pipe.volume());double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
+                    double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,end);double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,end);
                     for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
-                    var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),Math.copySign(rate,flow),checkpoint);
+                    var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,end),stream.temperature(),Math.copySign(rate,flow),checkpoint);
                     mass+=delivered;weighted+=delivered*through[1];arrives=true;
                     heat+=delivered*through[0];
                 }
@@ -393,13 +393,13 @@ final class StartSeeds {
             // took; a vessel that held no fluid at the step's start sends nothing.
             var start=graph.reservoirs().get(donor);boolean takenHere=laid!=null&&laid.get(donor)!=start;
             if(!takenHere&&holdsNoFluidVessel(start))continue;
-            var stream=takenHere?current.get(donor):start.state();var port=pipe.drawPort(flow);
+            var stream=takenHere?current.get(donor):start.state();var end=PortEnd.drawn(graph,pipe,flow);
             var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(donor).state());
-            double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,port,pipe.volume());
-            double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
+            double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,end);
+            double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,end);
             if(!(delivered>0)||!(streamMass>0))continue;
             for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
-            var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),Math.copySign(rate,flow),checkpoint);
+            var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,end),stream.temperature(),Math.copySign(rate,flow),checkpoint);
             mass+=delivered;weighted+=delivered*through[1];enthalpy+=delivered*through[0];
         }
         if(!(mass>0))return null;
@@ -476,11 +476,11 @@ final class StartSeeds {
                 if(modes.get(i)==FlowControl.Mode.VALVE_REGULATING&&pipe.control() instanceof FlowControl.Valve valve&&valve.pressureControl()) {
                     double predictedDrop=a.state().pressure()-(seeds==null?a.state():seeds.get(pipe.first())).pressure();
                     if(predictedDrop>0)flows[i]*=Math.clamp((a.state().pressure()-valve.targetPressure())/predictedDrop,0,1);
-                    double rho=PortStreams.endDensity(model,a.state(),pipe.firstPort(),pipe.volume());
-                    double column=PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume());
+                    double rho=PortStreams.endDensity(model,a.state(),PortEnd.first(graph,pipe));
+                    double column=PortStreams.columnDensity(model,a.state(),PortEnd.first(graph,pipe));
                     heads[i]=(PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),column)-PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),column)
                             -column*GRAVITY*(b.elevation()-a.elevation())
-                            -pipe.pressureDrop(flows[i],rho,solver.endViscosity(pipe.first(),a.state(),pipe.firstPort(),pipe.volume())))/1e5;
+                            -pipe.pressureDrop(flows[i],rho,solver.endViscosity(pipe.first(),a.state(),PortEnd.first(graph,pipe))))/1e5;
                 }
                 continue;
             }
@@ -500,12 +500,12 @@ final class StartSeeds {
                 for(int edge:nodeEdges[node]) {
                     if(!known[edge]){if(missing>=0){usable=false;break;}missing=edge;continue;}
                     var pipe=graph.pipes().get(edge);double q=flows[edge];boolean receiving=node==(q>=0?pipe.second():pipe.first());
-                    double factor=receiving&&pipe.filter()!=null?1-PortStreams.solidShare(model,graph.reservoirs().get(q>=0?pipe.first():pipe.second()).state(),pipe.drawPort(q),pipe.volume()):1;
+                    double factor=receiving&&pipe.filter()!=null?1-PortStreams.solidShare(model,graph.reservoirs().get(q>=0?pipe.first():pipe.second()).state(),PortEnd.drawn(graph,pipe,q)):1;
                     net+=receiving?Math.abs(q)*factor:-Math.abs(q);
                 }
                 if(!usable||missing<0)continue;
                 var pipe=graph.pipes().get(missing);double q=pipe.first()==node?net:-net;
-                if(node==(q>=0?pipe.second():pipe.first())&&pipe.filter()!=null){var donor=graph.reservoirs().get(q>=0?pipe.first():pipe.second()).state();q/=Math.max(1e-12,1-PortStreams.solidShare(model,donor,pipe.drawPort(q),pipe.volume()));}
+                if(node==(q>=0?pipe.second():pipe.first())&&pipe.filter()!=null){var donor=graph.reservoirs().get(q>=0?pipe.first():pipe.second()).state();q/=Math.max(1e-12,1-PortStreams.solidShare(model,donor,PortEnd.drawn(graph,pipe,q)));}
                 if(boundaryAllowed(graph,pipe,q)){flows[missing]=q;known[missing]=true;changed=true;}
             }
             if(!changed)break;
@@ -516,7 +516,7 @@ final class StartSeeds {
     private double transported(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double lawFlow) {
         if(pipe.control() instanceof FlowControl.Mover)return lawFlow;
         var donor=graph.reservoirs().get(lawFlow>=0?pipe.first():pipe.second()).state();
-        return saturated(lawFlow,solver.massFlowLimit(pipe,donor,pipe.drawPort(lawFlow)));
+        return saturated(lawFlow,solver.massFlowLimit(pipe,donor,PortEnd.drawn(graph,pipe,lawFlow)));
     }
     /** The vapour bit of {@link FluidThermodynamics#phaseBits}. */
     private static final int VAPOUR_BITS=2;

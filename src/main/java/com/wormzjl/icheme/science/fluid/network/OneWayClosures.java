@@ -99,12 +99,12 @@ final class OneWayClosures {
             var a=states.get(start);var b=states.get(finish);
             // Each end of the run stands in its own end port's column over the run ({@link PortStreams#columnDensity}), at its own end's
             // driving pressure.
-            var startPort=graph.pipes().get(chain.getFirst()).portAt(start);var finishPort=graph.pipes().get(chain.getLast()).portAt(finish);
-            double pa=PortStreams.endPressure(model,graph.reservoirs().get(start),startPort,a,()->PortStreams.runColumnDensity(model,graph,chain,b,finishPort)),
-                    pb=PortStreams.endPressure(model,graph.reservoirs().get(finish),finishPort,b,()->PortStreams.runColumnDensity(model,graph,chain,a,startPort));
+            var startEnd=PortEnd.at(graph,graph.pipes().get(chain.getFirst()),start);var finishEnd=PortEnd.at(graph,graph.pipes().get(chain.getLast()),finish);
+            double pa=PortStreams.endPressure(model,graph.reservoirs().get(start),startEnd.port(),a,()->PortStreams.runColumnDensity(model,graph,chain,b,finishEnd)),
+                    pb=PortStreams.endPressure(model,graph.reservoirs().get(finish),finishEnd.port(),b,()->PortStreams.runColumnDensity(model,graph,chain,a,startEnd));
             double dz=graph.reservoirs().get(finish).elevation()-graph.reservoirs().get(start).elevation(),difference=pa-pb;
             double band=reopenBand(pa,pb);
-            double forwardDrive=difference-PortStreams.runColumnDensity(model,graph,chain,a,startPort)*GRAVITY*dz,reverseDrive=difference-PortStreams.runColumnDensity(model,graph,chain,b,finishPort)*GRAVITY*dz;
+            double forwardDrive=difference-PortStreams.runColumnDensity(model,graph,chain,a,startEnd)*GRAVITY*dz,reverseDrive=difference-PortStreams.runColumnDensity(model,graph,chain,b,finishEnd)*GRAVITY*dz;
             if(forwardAllowed&&forwardDrive>band||reverseAllowed&&reverseDrive<-band)for(int link:chain)reopen.add(graph.pipes().get(link).identity());
         }
         return reopen;
@@ -178,11 +178,11 @@ final class OneWayClosures {
             if(forwardAllowed&&reverseAllowed)continue;
             var a=graph.reservoirs().get(start);var b=graph.reservoirs().get(finish);
             // Each direction in its donor end port's column over the run ({@link PortStreams#columnDensity}), at the ends' driving pressures.
-            var startPort=graph.pipes().get(chain.getFirst()).portAt(start);var finishPort=graph.pipes().get(chain.getLast()).portAt(finish);
-            double dz=b.elevation()-a.elevation(),difference=PortStreams.endPressure(model,a,startPort,a.state(),()->PortStreams.runColumnDensity(model,graph,chain,b.state(),finishPort))
-                    -PortStreams.endPressure(model,b,finishPort,b.state(),()->PortStreams.runColumnDensity(model,graph,chain,a.state(),startPort));
-            boolean forward=forwardAllowed&&difference-PortStreams.runColumnDensity(model,graph,chain,a.state(),startPort)*GRAVITY*dz>0;
-            boolean reverse=reverseAllowed&&difference-PortStreams.runColumnDensity(model,graph,chain,b.state(),finishPort)*GRAVITY*dz<0;
+            var startEnd=PortEnd.at(graph,graph.pipes().get(chain.getFirst()),start);var finishEnd=PortEnd.at(graph,graph.pipes().get(chain.getLast()),finish);
+            double dz=b.elevation()-a.elevation(),difference=PortStreams.endPressure(model,a,startEnd.port(),a.state(),()->PortStreams.runColumnDensity(model,graph,chain,b.state(),finishEnd))
+                    -PortStreams.endPressure(model,b,finishEnd.port(),b.state(),()->PortStreams.runColumnDensity(model,graph,chain,a.state(),startEnd));
+            boolean forward=forwardAllowed&&difference-PortStreams.runColumnDensity(model,graph,chain,a.state(),startEnd)*GRAVITY*dz>0;
+            boolean reverse=reverseAllowed&&difference-PortStreams.runColumnDensity(model,graph,chain,b.state(),finishEnd)*GRAVITY*dz<0;
             if(keep!=null){boolean kept=false;for(int link:chain)kept|=keep[link];if(kept)continue;}
             if(!forward&&!reverse)for(int link:chain)boundaryClosed[link]=true;
         }
@@ -270,8 +270,8 @@ final class OneWayClosures {
         var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
         double dp=PortStreams.endPressure(model,a,pipe.firstPort(),a.state())-PortStreams.endPressure(model,b,pipe.secondPort(),b.state()),dz=b.elevation()-a.elevation();
         // Each end's density is what its own port stands in the connection (decision D34, {@link PortStreams#columnDensity}).
-        double drivingFirst=dp-PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume())*GRAVITY*dz;if(!(Math.signum(drivingFirst)==Math.signum(flow)))return false;
-        double drivingSecond=dp-PortStreams.columnDensity(model,b.state(),pipe.secondPort(),pipe.volume())*GRAVITY*dz;if(!(Math.signum(drivingSecond)==Math.signum(flow)))return false;
+        double drivingFirst=dp-PortStreams.columnDensity(model,a.state(),PortEnd.first(graph,pipe))*GRAVITY*dz;if(!(Math.signum(drivingFirst)==Math.signum(flow)))return false;
+        double drivingSecond=dp-PortStreams.columnDensity(model,b.state(),PortEnd.second(graph,pipe))*GRAVITY*dz;if(!(Math.signum(drivingSecond)==Math.signum(flow)))return false;
         return true;
     }
 }

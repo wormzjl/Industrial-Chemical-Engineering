@@ -11,7 +11,8 @@ import com.wormzjl.icheme.science.fluid.thermo.TestPhases;
 
 /**
  * Decision D11 of documentation/2026-09-26-phase-ports-and-compressor (ports carry mixed phases by priority; it replaces
- * WP2's "outlet phase absent" closure): a bottom (LIQUID) port draws the heavier liquid, then the lighter, then the gas; a
+ * WP2's "outlet phase absent" closure): a bottom (LIQUID) port draws from the bottom up over its bore
+ * ({@link PhaseDraw#oilShare}): the heavier liquid, both while its layer is thinner than the bore, then the gas; a
  * top (VAPOR) port the gas, then the lighter liquid, then the heavier. A phase is drawn over a step only up to what the
  * vessel held of it at the step start, {@code c = m_start / (N dt)}, and the flow beyond it draws the next phase in the
  * same step (the priority stream, {@link PhaseDraw}). No port ever closes for want of a phase.
@@ -234,10 +235,11 @@ class PhasePortPriorityTest extends PortFixture {
 
     // ---- 4. Pentane over water: the order of each port -------------------------------------------------------------
 
-    /** 0.05 m3 of n-pentane over 0.05 m3 of water under nitrogen at 120 kPa (see {@link #drain}), drained through a LIQUID
-     * port (10 m, 25 mm) to a void at 1 atm. */
+    /** n-Pentane over water under nitrogen at 120 kPa (see {@link #drain}), drained through a LIQUID port (10 m, 25 mm) to a
+     * void at 1 atm. Charged 1 to 3 by volume; the pentane's vapour widens the gas, so about 0.02 and 0.06 m3 of the 1 m3
+     * are liquid: 60 mm of water. */
     private PassiveNetwork oilWaterDrain() {
-        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,vessel(.05,.05,120000)),new PassiveNetwork.Reservoir(2,0,nitrogenAt(101325),PassiveNetwork.NodeKind.VOID));
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,vessel(.05,.15,120000)),new PassiveNetwork.Reservoir(2,0,nitrogenAt(101325),PassiveNetwork.NodeKind.VOID));
         return new PassiveNetwork(nodes,List.of(pipe(33,0,1,line(10,.025),PhasePort.LIQUID,PhasePort.BULK)));
     }
     /** 0.3 m3 of n-pentane over 0.3 m3 of water under nitrogen at 1 atm, filled from a 300 kPa water generator through its
@@ -250,15 +252,18 @@ class PhasePortPriorityTest extends PortFixture {
     /** The phase ids a slice drew through the watched port, by mass. */
     private static int dominant(Slice s){int best=0;for(int p=1;p<3;p++)if(s.out()[p]>s.out()[best])best=p;return best;}
     /**
-     * The bottom port draws the water (the heavier liquid) first, then the pentane, then the gas; the top port of a tank
-     * a water generator fills draws the gas first, then the pentane (the lighter liquid), then the water. Each phase is
-     * drawn only while the tank holds it and before the next one; a step may draw two (the one that empties the first at
-     * its capacity and the next with the rest).
+     * The bottom port draws the water (the heavier liquid) alone while its layer covers the 25 mm bore, then both, then the
+     * gas once both are gone; the top port of a tank a water generator fills draws the gas first, then the pentane (the
+     * lighter liquid), then the water. Each phase is drawn only while the tank holds it and before the next one; a step may
+     * draw two (the one that empties the first at its capacity and the next with the rest).
      */
-    @Test void bottomLiquidsAreDrawnTogetherAndTopKeepsItsPriorityOrder() {
+    @Test void theBottomPortDrawsByLayersAndTheTopKeepsItsPriorityOrder() {
         var drain=drive("oil-water-drain",oilWaterDrain(),5,40,33);
-        assertTrue(drain.stream().anyMatch(s->s.out()[1]>0&&s.out()[2]>0),"both liquids leave in the same interval");
+        double covered=.025; // The bore, m: the 1 m3 tank is 1 m high, so 0.025 of its volume is 25 mm.
+        assertTrue(share(drain.getFirst().start(),WATER)>covered);assertTrue(drain.stream().anyMatch(s->share(s.end(),WATER)>=covered),"a slice under water");
+        assertTrue(drain.stream().anyMatch(s->s.out()[1]>0&&s.out()[2]>0),"both liquids leave in the same interval once the water is under the bore");
         for(var s:drain) {
+            if(share(s.end(),WATER)>=covered)assertEquals(0,s.out()[1],"bottom slice "+s.index()+": no pentane while water covers the nozzle");
             // "Gone": no more than the condensate of the cooling headspace (1e-6 of the vessel).
 
             if(share(s.start(),OIL)+share(s.start(),WATER)>1e-6&&s.out()[0]>0)assertTrue(share(s.end(),OIL)+share(s.end(),WATER)<=1e-6,"bottom slice "+s.index()+": gas only once the liquids are gone");

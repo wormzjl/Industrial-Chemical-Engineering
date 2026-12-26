@@ -554,12 +554,12 @@ public final class HydroUnitSheets {
         return "{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + temperature + ",\"radiant_drop\":" + radiant + ",\"convection_drop\":" + convection + "}";
     }
 
-    private static String cooler(double temperature, double drop) {
+    static String cooler(double temperature, double drop) {
         return "{\"temperature\":" + temperature + ",\"drop\":" + drop + "}";
     }
 
     /** A drum its valve holds at {@code pressure}, or a purifier whose product stands at it. */
-    private static String drum(double pressure) {
+    static String drum(double pressure) {
         return "{\"pressure_mode\":\"set\",\"pressure\":" + pressure + "}";
     }
 
@@ -577,11 +577,11 @@ public final class HydroUnitSheets {
     }
 
     /** An exchanger that brings its tube side to {@code temperature}, K; typed drops, Pa, which Size all replaces with the built sides'. */
-    private static String exchanger(double temperature, double shell, double tube) {
+    static String exchanger(double temperature, double shell, double tube) {
         return "{\"target\":\"outlet\",\"side\":\"tube\",\"temperature\":" + temperature + ",\"tube_drop\":" + tube + ",\"shell_drop\":" + shell + "}";
     }
 
-    private static String outlet(double pressure) {
+    static String outlet(double pressure) {
         return "{\"target\":\"outlet\",\"pressure\":" + pressure + "}";
     }
 
@@ -599,7 +599,7 @@ public final class HydroUnitSheets {
     }
 
     /** A sheet while it is drawn. A stream's id is its name. */
-    private static final class Sheet {
+    static final class Sheet {
         private final List<Flowsheet.Unit> units = new ArrayList<>();
         private final List<Flowsheet.Stream> streams = new ArrayList<>();
 
@@ -625,9 +625,14 @@ public final class HydroUnitSheets {
         }
 
         Flowsheet build(MaterialCatalog catalog, List<Flowsheet.Catalyst> catalysts, FlowsheetSolver.Settings settings) {
+            return build(catalog, catalysts, settings, SizingFacts.NONE);
+        }
+
+        /** {@code sizing}: the sizes the sheet's player chose, which Size all keeps. */
+        Flowsheet build(MaterialCatalog catalog, List<Flowsheet.Catalyst> catalysts, FlowsheetSolver.Settings settings, SizingFacts sizing) {
             String network = FluidMaterialCatalog.networkPackage(catalog);
             var basis = new Flowsheet.Basis(network, catalog.requirePackage(network).revision(), FluidThermodynamics.forNetwork(catalog, network).components());
-            return new Flowsheet(basis, units, streams, settings, SizingFacts.NONE, new JsonObject(), catalysts);
+            return new Flowsheet(basis, units, streams, settings, sizing, new JsonObject(), catalysts);
         }
     }
 }

@@ -65,7 +65,7 @@ final class LineCapacity {
             if(run.stream().anyMatch(leg->graph.pipes().get(leg.edge).control() instanceof FlowControl.Mover&&modes.get(leg.edge)!=FlowControl.Mode.MOVER_LAW&&modes.get(leg.edge)!=FlowControl.Mode.PUMP_SUCTION_LIMIT))continue;
             if(run.stream().noneMatch(leg->floored(graph,iterate,leg.from)||floored(graph,iterate,leg.to)))continue;
             var pipe=graph.pipes().get(e);
-            double asked=((FlowControl.Valve)pipe.control()).targetMassFlow(PortStreams.endDensity(model,seeds.get(pipe.first()),pipe.firstPort(),pipe.volume()));
+            double asked=((FlowControl.Valve)pipe.control()).targetMassFlow(PortStreams.endDensity(model,seeds.get(pipe.first()),PortEnd.first(graph,pipe)));
             double flow=carries(graph,run,seeds,leastPressures(graph,run,seeds,checkpoint),Math.min(asked,most[e]*REPEAT_SHARE));
             if(!(flow>0)||flow>=asked&&mode==FlowControl.Mode.VALVE_REGULATING)continue;
             tries++;most[e]=flow;modes.set(e,FlowControl.Mode.VALVE_REGULATING);
@@ -143,11 +143,11 @@ final class LineCapacity {
     private double[] pressures(PassiveNetwork graph,List<Leg> run,List<FluidThermodynamics.State> seeds,double flow) {
         double[] at=new double[seeds.size()];double pressure=Double.NaN;
         for(var leg:run) {
-            var pipe=graph.pipes().get(leg.edge);var port=pipe.portAt(leg.from);var stream=seeds.get(leg.from);
-            if(Double.isNaN(pressure))pressure=PortStreams.endPressure(model,graph.reservoirs().get(leg.from),port,stream);
-            double density=PortStreams.endDensity(model,stream,port,pipe.volume());
+            var pipe=graph.pipes().get(leg.edge);var end=PortEnd.at(graph,pipe,leg.from);var stream=seeds.get(leg.from);
+            if(Double.isNaN(pressure))pressure=PortStreams.endPressure(model,graph.reservoirs().get(leg.from),end.port(),stream);
+            double density=PortStreams.endDensity(model,stream,end);
             if(pipe.control() instanceof FlowControl.Mover)pressure+=solver.lawRise(graph,leg.edge,flow/density,solver.suctions.riseDensity(leg.edge,density),pressure);
-            pressure-=pipe.pressureDrop(flow,density,solver.endViscosity(leg.from,stream,port,pipe.volume()))
+            pressure-=pipe.pressureDrop(flow,density,solver.endViscosity(leg.from,stream,end))
                     +density*GRAVITY*(graph.reservoirs().get(leg.to).elevation()-graph.reservoirs().get(leg.from).elevation());
             at[leg.to]=pressure;
         }

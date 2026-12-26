@@ -159,7 +159,7 @@ final class DeviceModes {
         for(int e=0;e<modes.size();e++) {
             var mode=modes.get(e);var pipe=graph.pipes().get(e);
             if(closed[e]||mode!=FlowControl.Mode.VALVE_OPEN&&(mode!=FlowControl.Mode.VALVE_REGULATING||!start.balanced()[e])||!ControlConstraints.flowRegulator(graph,e))continue;
-            double target=solver.lines.target(e,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),pipe.firstPort(),pipe.volume()));
+            double target=solver.lines.target(e,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe)));
             double open=mode==FlowControl.Mode.VALVE_OPEN?start.transported()[e]:solver.initialMassFlow(graph,pipe);
             var next=flowValve(stands.get(e),open,target);
             if(next!=mode){modes.set(e,next);moved=true;}
@@ -192,7 +192,7 @@ final class DeviceModes {
      * column between them (Pa). */
     double shutoffMargin(PassiveNetwork graph,int edge) {
         var pipe=graph.pipes().get(edge);var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
-        double suction=PortStreams.endDensity(model,a.state(),pipe.firstPort(),pipe.volume());
+        double suction=PortStreams.endDensity(model,a.state(),PortEnd.first(graph,pipe));
         return solver.riseLimit(graph,edge,solver.suctions.riseDensity(edge,suction),a.state().pressure())-(PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),suction)-PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),suction)
                 +suction*GRAVITY*(b.elevation()-a.elevation()));
     }
@@ -200,7 +200,7 @@ final class DeviceModes {
      * a mover's set flow at its suction stream's density on {@code graph}'s states (kg/s). */
     double[] moverBounds(PassiveNetwork graph) {
         return ControlConstraints.moverBounds(graph,e->{var pipe=graph.pipes().get(e);
-            return ((FlowControl.Mover)pipe.control()).targetVolumeFlow()*PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),pipe.firstPort(),pipe.volume());});
+            return ((FlowControl.Mover)pipe.control()).targetVolumeFlow()*PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe));});
     }
     /** Sets every regulating flow valve that {@link InletPhase#starved} finds without stock on {@code graph} (the solve's
      * input graph; {@code emptying} the vessels this pass runs dry, or null) to open; whether any was. */
@@ -274,7 +274,7 @@ final class DeviceModes {
         for(int edge=0;edge<modes.size();edge++) {
             if(opened[edge]||!regulatesFlow(graph,modes,boundaryClosed,edge))continue;
             var pipe=graph.pipes().get(edge);
-            if(!(demand(graph,pipe,states,PortStreams.endDensity(model,states.get(pipe.first()),pipe.firstPort(),pipe.volume()))>0))continue;
+            if(!(demand(graph,pipe,states,PortStreams.endDensity(model,states.get(pipe.first()),PortEnd.first(graph,pipe)))>0))continue;
             modes.set(edge,FlowControl.Mode.VALVE_OPEN);opened[edge]=true;changed=true;
         }
         return changed;

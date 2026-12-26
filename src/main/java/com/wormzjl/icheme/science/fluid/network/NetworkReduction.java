@@ -95,9 +95,9 @@ public final class NetworkReduction {
             double pb=b.state().pressure()+PortStreams.portHead(model,b,pipe.secondPort(),b.state());
             double dz=b.elevation()-a.elevation(),difference=pa-pb;
             drive[i][0]=PassiveStepSolver.boundaryAllowed(graph,pipe,1)
-                    ?difference-PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume())*PassiveStepSolver.GRAVITY*dz:Double.NEGATIVE_INFINITY;
+                    ?difference-PortStreams.columnDensity(model,a.state(),PortEnd.first(graph,pipe))*PassiveStepSolver.GRAVITY*dz:Double.NEGATIVE_INFINITY;
             drive[i][1]=PassiveStepSolver.boundaryAllowed(graph,pipe,-1)
-                    ?-(difference-PortStreams.columnDensity(model,b.state(),pipe.secondPort(),pipe.volume())*PassiveStepSolver.GRAVITY*dz):Double.NEGATIVE_INFINITY;
+                    ?-(difference-PortStreams.columnDensity(model,b.state(),PortEnd.second(graph,pipe))*PassiveStepSolver.GRAVITY*dz):Double.NEGATIVE_INFINITY;
         }
         return drive;
     }
@@ -230,9 +230,9 @@ public final class NetworkReduction {
     static double resolutionFlow(PassiveNetwork graph,FluidThermodynamics model,int edge,MixtureViscosity.Workspace scratch) {
         var pipe=graph.pipes().get(edge);double flow=Double.POSITIVE_INFINITY;
         for(int node:new int[]{pipe.first(),pipe.second()}) {
-            var s=graph.reservoirs().get(node).state();var port=pipe.portAt(node);var particles=particles(model,graph.reservoirs().get(node));
-            double density=PortStreams.endDensity(model,s,port,pipe.volume());int phase=PhaseDraw.leading(model,s,port);
-            double viscosity=PhaseDraw.mixedLiquids(s,port)?PortStreams.mixedViscosity(model,s,pipe.volume(),scratch,particles):phase<0?viscosity(model,s,scratch,particles):model.phaseViscosity(s,phase,scratch,null,particles);
+            var s=graph.reservoirs().get(node).state();var end=PortEnd.at(graph,pipe,node);var particles=particles(model,graph.reservoirs().get(node));
+            double density=PortStreams.endDensity(model,s,end);double oil=PhaseDraw.oilShare(model,s,end);int phase=PhaseDraw.leading(model,s,end.port(),oil);
+            double viscosity=PhaseDraw.mixed(oil)?PortStreams.mixedViscosity(model,s,oil,scratch,particles):phase<0?viscosity(model,s,scratch,particles):model.phaseViscosity(s,phase,scratch,null,particles);
             double slope;
             if(pipe.filter()==null)slope=pipe.loss(0,density,viscosity).massFlowDerivative();
             else{double loading=pipe.filter().loading();slope=PassiveStepSolver.cakeResistance(pipe.filter(),viscosity,loading)/density;}
