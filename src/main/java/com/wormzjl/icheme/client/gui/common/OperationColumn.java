@@ -101,6 +101,11 @@ public final class OperationColumn {
         return !key.equals("reboiler") || s.reboilerPerFeed() != 0;
     }
 
+    /** The same for {@code v}'s column: a service that returns all of its condensate has no reflux ratio. */
+    static boolean shown(String key, OperationView v) {
+        return shown(key, v.setpoints()) && !(key.equals("reflux") && v.service().refluxesAll());
+    }
+
     /** The set points as the entries show them, by key, in the client's units. */
     public static Map<String, String> values(Setpoints s, Units u) {
         var out = new LinkedHashMap<String, String>();
@@ -222,7 +227,7 @@ public final class OperationColumn {
         var refusal = Condition.find(v.conditions(), Condition.SETPOINT_REFUSED);
         var entries = new ArrayList<Column.Row>();
         for (var key : fields(s)) {
-            if (!shown(key, s)) continue;
+            if (!shown(key, v)) continue;
             var draft = drafts.get(key);
             Units shown = editorUnits.getOrDefault(key, draft == null ? in.units() : draft.displayUnits(in.units()));
             String label = label(key, s, t), unit = unit(key, shown), hint = t.get(KEY + "hint." + kind(key));

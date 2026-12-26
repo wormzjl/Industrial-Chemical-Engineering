@@ -8,6 +8,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -299,31 +300,46 @@ public final class CalculatorColumn {
      * What the Column page reads: the draft conflict; whether the draft takes edits; the temperature, pressure and molar flow
      * units (bar and kmol/h on the column block; the display keys' units on the simulator's door); the selected
      * connection and its index; a pumparound's cooling spread over its trays (else at its return tray); whether a draw,
-     * a pumparound and a steam feed can be added.
+     * a pumparound and a steam feed can be added; what the column runs on (batch 2026-12-25-amine-absorption).
      */
     public record ColumnInput(boolean conflict, boolean editable, String unit, String pressure, String flow, Connection selected, int index, boolean spread, boolean addDraw,
-                              boolean addPa, boolean addSteam) {
+                              boolean addPa, boolean addSteam, ColumnService service) {
+        /** A column in hydrocarbon service. */
+        public ColumnInput(boolean conflict, boolean editable, String unit, String pressure, String flow, Connection selected, int index, boolean spread, boolean addDraw,
+                           boolean addPa, boolean addSteam) {
+            this(conflict, editable, unit, pressure, flow, selected, index, spread, addDraw, addPa, addSteam, ColumnService.HYDROCARBON);
+        }
     }
 
     /**
-     * The Column page, after the prototype: at the left Column (trays, diameter, top pressure) and Feed (flow,
+     * The Column page, after the prototype: at the left Service (hydrocarbon or amine), Column (trays, diameter, top pressure) and Feed (flow,
      * temperature, tray); at the right Condenser (outlet, reflux ratio), Reboiler (duty), Add (draw, pumparound, steam at
      * the selected tray) and the connection selected on the drawing (a draw's flow and tray; a pumparound's cooling, draw
      * and return trays and where its cooling goes; a steam feed's flow, tray and temperature), with Remove. Fields are
-     * keyed by the draft's keys; buttons {@code add:draw}, {@code add:pa}, {@code add:steam}, {@code split:uniform},
+     * keyed by the draft's keys; a service that returns all of its condensate has no reflux ratio, draw or steam to set. Buttons
+     * {@code service:hydrocarbon}, {@code service:amine}, {@code add:draw}, {@code add:pa}, {@code add:steam}, {@code split:uniform},
      * {@code split:return}, {@code remove}.
      */
     public static Rows column(ColumnInput in, HeatControlColumn.Texts t) {
         var left = new ArrayList<Column.Row>();
         if (in.conflict()) left.add(draft(t));
+        var services = new ArrayList<Column.Button>();
+        for (var service : ColumnService.values()) {
+            String name = service.name().toLowerCase(Locale.ROOT);
+            services.add(position("service:" + name, t.get(KEY + "service." + name), in.service() == service, in.editable(), t.get(KEY + "service." + name + ".hint")));
+        }
+        left.add(group("service", t, new Column.Buttons(services)));
+        boolean refluxed = in.service().refluxesAll();
         left.add(group("column", t, field("s2", "trays", "", "tray_count", t), field("s9", "diameter", "m", "diameter", t),
                 field("s7", "top_pressure", in.pressure(), "top_pressure", t)));
         left.add(feedGroup(in.unit(), in.flow(), t));
         var right = new ArrayList<Column.Row>();
-        right.add(group("condenser", t, field("s4", "outlet", in.unit(), "top_temperature", t), field("s6", "reflux", "", "reflux", t)));
+        var outlet = field("s4", "outlet", in.unit(), "top_temperature", t);
+        right.add(refluxed ? new Column.Group(t.get(KEY + "group.condenser"), t.get(KEY + "group.condenser_all.hint"), List.of(outlet))
+                : group("condenser", t, outlet, field("s6", "reflux", "", "reflux", t)));
         right.add(group("reboiler", t, field("s5", "duty", "MW", "duty", t)));
-        right.add(group("add", t, new Column.Buttons(List.of(button("add:draw", "add_draw", in.addDraw(), t, "add_draw"), button("add:pa", "add_pa", in.addPa(), t, "add_pa"))),
-                new Column.Buttons(List.of(button("add:steam", "add_steam", in.addSteam(), t, "add_steam")))));
+        right.add(group("add", t, new Column.Buttons(List.of(button("add:draw", "add_draw", in.addDraw() && !refluxed, t, refluxed ? "no_draw" : "add_draw"), button("add:pa", "add_pa", in.addPa(), t, "add_pa"))),
+                new Column.Buttons(List.of(button("add:steam", "add_steam", in.addSteam() && !refluxed, t, refluxed ? "no_steam" : "add_steam")))));
         int i = in.index();
         switch (in.selected()) {
             case DRAW -> right.add(new Column.Group(t.get(KEY + "group.draw", i + 1), t.get(KEY + "group.draw.hint"), List.of(

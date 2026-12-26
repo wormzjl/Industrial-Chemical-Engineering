@@ -21,7 +21,9 @@ import java.util.Set;
  * the vacuum through a pump before its valve (batch 2026-12-22-test-world-vacuum-unit): the receiver's boot water, each side
  * draw and the bottoms, as the reflux pump does for the distillate. On an ejector the side draws and the bottoms leave through
  * their pumps too; the ejector stands before the condenser, so the receiver behind it stands at the ejector's discharge and its
- * gas and water leave through their valves alone; the motive steam comes in through its own valve. Minecraft-free.
+ * gas and water leave through their valves alone; the motive steam comes in through its own valve. A column whose service
+ * returns all of its condensate (amine, batch 2026-12-25-amine-absorption) takes any drum as its receiver and has no water
+ * valve, tee or distillate valve: its reflux pump and valve lead straight to the reflux nozzle. Minecraft-free.
  */
 public final class ColumnBlueprint {
     public static final Slot COLUMN = new Slot("column", 0), EJECTOR = new Slot("ejector", 0), CONDENSER = new Slot("condenser", 0),
@@ -94,8 +96,9 @@ public final class ColumnBlueprint {
         slots.add(RECEIVER);
         if (pumped) slots.add(VACUUM_PUMP);
         slots.add(OFFGAS_VALVE);
-        if (pumped) slots.add(WATER_PUMP);
-        slots.addAll(List.of(WATER_VALVE, REFLUX_PUMP, REFLUX_TEE, REFLUX_VALVE, DISTILLATE_VALVE, FEED_VALVE));
+        boolean refluxed = c.service().refluxesAll();
+        if (pumped && !refluxed) slots.add(WATER_PUMP);
+        slots.addAll(refluxed ? List.of(REFLUX_PUMP, REFLUX_VALVE, FEED_VALVE) : List.of(WATER_VALVE, REFLUX_PUMP, REFLUX_TEE, REFLUX_VALVE, DISTILLATE_VALVE, FEED_VALVE));
 
         // The heat-transfer members take their counts of identical units in parallel (S3b). An air-then-water condenser's
         // air cooler passes the overhead on to its water trim, where the overhead link ends (COOLER_MODEL_PLAN.md section 6).
@@ -111,22 +114,24 @@ public final class ColumnBlueprint {
         }
         var last = trimmed ? TRIM_CONDENSER : CONDENSER;
         links.add(new Link("overhead", Start.at(COLUMN, Role.VAPOUR_OUTLET, 0), overhead, new AtUnit(), false, last));
-        links.add(new Link("condensate", Start.after(last), List.of(Step.of(RECEIVER, RECEIVER_DRUM, ANY_DRUM)), new AtUnit(), false, RECEIVER));
+        links.add(new Link("condensate", Start.after(last), List.of(refluxed ? Step.of(RECEIVER, ANY_DRUM) : Step.of(RECEIVER, RECEIVER_DRUM, ANY_DRUM)), new AtUnit(), false, RECEIVER));
         var offgas = new ArrayList<Step>();
-        var water = new ArrayList<Step>();
-        if (pumped) {
-            offgas.add(c.vacuum() == ColumnComponents.Vacuum.DRY_SCREW ? Step.of(VACUUM_PUMP, DRY_SCREW) : Step.of(VACUUM_PUMP, LIQUID_RING));
-            water.add(pump(WATER_PUMP, c.refluxPump()));
-        }
+        if (pumped) offgas.add(c.vacuum() == ColumnComponents.Vacuum.DRY_SCREW ? Step.of(VACUUM_PUMP, DRY_SCREW) : Step.of(VACUUM_PUMP, LIQUID_RING));
         offgas.add(Step.of(OFFGAS_VALVE, VALVE));
-        water.add(Step.of(WATER_VALVE, VALVE));
         links.add(new Link("offgas", Start.at(RECEIVER, Role.VAPOUR_OUTLET, 0), offgas, new Outside(), false, OFFGAS_VALVE));
-        links.add(new Link("water", Start.at(RECEIVER, Role.BOOT_DRAIN, 0), water, new Outside(), false, WATER_VALVE));
-        var tee = new TeeForm(List.of(
-                new Branch(List.of(Step.of(REFLUX_VALVE, VALVE)), new ToPort(new PortSpec(COLUMN, Role.REFLUX, 0)), REFLUX_VALVE),
-                new Branch(List.of(Step.of(DISTILLATE_VALVE, VALVE)), new Outside(), DISTILLATE_VALVE)));
-        links.add(new Link("oil", Start.at(RECEIVER, Role.LIQUID_OUTLET, 0), List.of(pump(REFLUX_PUMP, c.refluxPump()), Step.of(REFLUX_TEE, tee)),
-                new AtUnit(), false, REFLUX_TEE));
+        var reflux = new ToPort(new PortSpec(COLUMN, Role.REFLUX, 0));
+        if (refluxed) {
+            links.add(new Link("reflux", Start.at(RECEIVER, Role.LIQUID_OUTLET, 0), List.of(pump(REFLUX_PUMP, c.refluxPump()), Step.of(REFLUX_VALVE, VALVE)), reflux, false, REFLUX_VALVE));
+        } else {
+            var water = new ArrayList<Step>();
+            if (pumped) water.add(pump(WATER_PUMP, c.refluxPump()));
+            water.add(Step.of(WATER_VALVE, VALVE));
+            links.add(new Link("water", Start.at(RECEIVER, Role.BOOT_DRAIN, 0), water, new Outside(), false, WATER_VALVE));
+            var tee = new TeeForm(List.of(new Branch(List.of(Step.of(REFLUX_VALVE, VALVE)), reflux, REFLUX_VALVE),
+                    new Branch(List.of(Step.of(DISTILLATE_VALVE, VALVE)), new Outside(), DISTILLATE_VALVE)));
+            links.add(new Link("oil", Start.at(RECEIVER, Role.LIQUID_OUTLET, 0), List.of(pump(REFLUX_PUMP, c.refluxPump()), Step.of(REFLUX_TEE, tee)),
+                    new AtUnit(), false, REFLUX_TEE));
+        }
         links.add(new Link("feed", Start.at(COLUMN, Role.FEED, 0), List.of(Step.of(FEED_VALVE, VALVE)), new Outside(), true, FEED_VALVE));
 
         for (int i = 1; i <= trays.steam().size(); i++) {

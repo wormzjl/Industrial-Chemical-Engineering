@@ -1,0 +1,74 @@
+package com.wormzjl.icheme.science.plant.column;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.wormzjl.icheme.science.column.v3.V3AmineTestInputs;
+import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
+import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
+import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.ColumnService;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** A column's service from its request to its operating point, its set points and back (step b1 of the amine column's plant plan). */
+class ColumnServiceTest {
+    private static final double DUTY = 7.5e6;
+    private static final V3ColumnInput REGENERATOR = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, DUTY).withColumnDiameter(3);
+
+    private static ColumnDesign design(V3ColumnInput input) {
+        return ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()));
+    }
+
+    private static V3ColumnInput with(List<V3ColumnSpecification> specifications, List<V3SideDrawSpec> draws, List<V3SteamFeedSpec> steam) {
+        var r = REGENERATOR;
+        return new V3ColumnInput(r.schemaVersion(), r.packageId(), r.assayId(), r.componentBasis(), r.feedComponentMolarFlowsMolPerSecond(), r.feedTemperatureKelvin(), r.stageCount(), r.feedStageNumber(),
+                r.topPressurePascal(), r.stagePressureDropPascal(), specifications, draws, steam, List.of(), r.columnDiameterMetres()).withChemistry(r.chemistry());
+    }
+
+    private static V3ColumnInput fed(double[] flows) {
+        var r = REGENERATOR;
+        return new V3ColumnInput(r.schemaVersion(), r.packageId(), r.assayId(), r.componentBasis(), flows, r.feedTemperatureKelvin(), r.stageCount(), r.feedStageNumber(),
+                r.topPressurePascal(), r.stagePressureDropPascal(), r.specifications(), List.of(), List.of(), List.of(), r.columnDiameterMetres()).withChemistry(r.chemistry());
+    }
+
+    /** What the player saves gives back the request it was solved at, chemistry and total reflux with it. */
+    @Test
+    void anAmineDesignGivesBackItsRequest() {
+        var trays = design(REGENERATOR).trays();
+        assertEquals(ColumnService.AMINE, trays.components().service(), "the request's service, whatever the choices say");
+        assertEquals(REGENERATOR, trays.operating().input(trays, 3));
+    }
+
+    /** A running column's set points are per mole of the network's feed, whose gas is bound: fewer moles than the design's axis holds, for the same duty. */
+    @Test
+    void setPointsArePerMoleOfTheNetworksFeed() {
+        var point = design(REGENERATOR).trays().operating();
+        var set = Setpoints.of(point, ColumnService.AMINE);
+        double apparent = Arrays.stream(REGENERATOR.feedComponentMolarFlowsMolPerSecond()).sum();
+        System.out.printf(java.util.Locale.ROOT, "AMINE_SETPOINTS apparent %.1f mol/s, network %.1f mol/s, reboiler %.1f J/mol%n", apparent, set.feedRate(), set.reboilerPerFeed());
+        // 147.3 mol/s of amine at a loading of 0.45: nearly all of the 66.3 mol/s of gas is bound.
+        assertTrue(apparent - set.feedRate() > 60 && apparent - set.feedRate() < 66.4, () -> "bound " + (apparent - set.feedRate()));
+        assertEquals(DUTY, set.reboilerPerFeed() * set.feedRate(), 1e-6);
+        assertEquals(point.feedRate(), Setpoints.of(point).feedRate(), 0);
+    }
+
+    @Test
+    void whatAnAmineColumnDoesNotTakeIsRefusedWithItsReason() {
+        refused(SolventService.NO_DRAWS, with(REGENERATOR.specifications(), List.of(new V3SideDrawSpec(8, 5)), List.of()));
+        refused(SolventService.NO_STEAM, with(REGENERATOR.specifications(), List.of(), List.of(new V3SteamFeedSpec(17, 5, 450))));
+        refused(SolventService.NO_DUTY, with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(0)), List.of(), List.of()));
+        refused("A column with reflux ratio in amine service cannot be held as an operating point yet",
+                with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.OrganicRefluxRatio(2), new V3ColumnSpecification.ReboilerDuty(DUTY)), List.of(), List.of()));
+        double[] flows = REGENERATOR.feedComponentMolarFlowsMolPerSecond();
+        flows[1] = 0;
+        refused("The column is set to amine solvent; its feed holds no amine", fed(flows));
+    }
+
+    private static void refused(String reason, V3ColumnInput input) {
+        assertEquals(reason, assertThrows(IllegalArgumentException.class, () -> design(input)).getMessage());
+    }
+}

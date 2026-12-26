@@ -139,8 +139,8 @@ class ColumnWireTest {
         RegistryFriendlyByteBuf buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(0, 4.17));
-            // The trailing byte is the pumparound count varint; an out-of-contract count is refused before allocation.
-            buffer.setByte(buffer.writerIndex() - 1, V3ColumnInput.MAX_PUMPAROUNDS + 1);
+            // The pumparound count varint, then the flag of a solvent's chemistry; an out-of-contract count is refused before allocation.
+            buffer.setByte(buffer.writerIndex() - 2, V3ColumnInput.MAX_PUMPAROUNDS + 1);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -149,8 +149,8 @@ class ColumnWireTest {
         buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(1, 4.17));
-            // One entry trails as varint return, varint draw, eight duty bytes, varint split ordinal.
-            buffer.setDouble(buffer.writerIndex() - 9, Double.NaN);
+            // One entry trails as varint return, varint draw, eight duty bytes, varint split ordinal, before the chemistry flag.
+            buffer.setDouble(buffer.writerIndex() - 10, Double.NaN);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -159,7 +159,7 @@ class ColumnWireTest {
         buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(1, 4.17));
-            buffer.setByte(buffer.writerIndex() - 1, V3PumparoundSpec.Split.values().length);
+            buffer.setByte(buffer.writerIndex() - 2, V3PumparoundSpec.Split.values().length);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -282,6 +282,41 @@ class ColumnWireTest {
             }
     }
 
+    /**
+     * A column in amine service crosses whole ({@code icheme-51}): its chemistry, its total reflux and its service; so does the
+     * request an idle condenser closed on, whose reflux is 0. Sour water has no bytes.
+     */
+    @Test
+    void aColumnInAmineServiceCrossesWithItsChemistryItsTotalRefluxAndItsService() {
+        var regenerator = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6)
+                .withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", .02));
+        var idle = new V3ColumnInput(regenerator.schemaVersion(), regenerator.packageId(), regenerator.assayId(), regenerator.componentBasis(), regenerator.feedComponentMolarFlowsMolPerSecond(), 373.15, 16, 3, 2e5, 700,
+                List.of(new V3ColumnSpecification.CondenserOutletTemperature(380), new V3ColumnSpecification.OrganicRefluxRatio(0), new V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of()).withChemistry(regenerator.chemistry());
+        for (var input : List.of(regenerator, idle)) {
+            RegistryFriendlyByteBuf buffer = buffer();
+            try {
+                ColumnWire.writeInput(buffer, input);
+                assertEquals(input, ColumnWire.readInput(buffer));
+                assertEquals(0, buffer.readableBytes());
+            } finally {
+                buffer.release();
+            }
+        }
+        RegistryFriendlyByteBuf buffer = buffer();
+        try {
+            assertThrows(io.netty.handler.codec.EncoderException.class, () -> ColumnWire.writeInput(buffer, regenerator.withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.sourWater(0, 0))));
+            buffer.clear();
+            for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values()) {
+                var choices = com.wormzjl.icheme.science.equipment.ColumnComponents.Choices.DEFAULT.withService(service);
+                ColumnWire.writeChoices(buffer, choices);
+                assertEquals(choices, ColumnWire.readChoices(buffer));
+                assertEquals(0, buffer.readableBytes());
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
     /** A pumparound's cooler kind crosses with the choices (steam generation WP6, {@code icheme-41}): a kettle in steam service. */
     @Test
     void aPumparoundsKettleCoolerCrossesWithTheChoices() {
@@ -352,7 +387,8 @@ class ColumnWireTest {
         RegistryFriendlyByteBuf buffer = buffer();
         try {
             writeInput(buffer, sideDrawInput(0));
-            int index = buffer.writerIndex() - countsFromEnd;
+            // After the counts stands the flag of an amine solvent's chemistry.
+            int index = buffer.writerIndex() - countsFromEnd - 1;
             assertEquals(0, buffer.getByte(index), () -> "expected the empty " + field + " count at this offset");
             buffer.setByte(index, forgedCount);
             Throwable cause = failure(() -> readInput(buffer));

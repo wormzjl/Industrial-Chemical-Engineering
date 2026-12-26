@@ -15,7 +15,8 @@ final class V3EditorDraft {
 
     V3EditorDraft(V3ColumnInput base){this(base,null);}
     V3EditorDraft(V3ColumnInput base,List<Double> weights){
-        if(base.beyondThePlantForm()!=null)throw new IllegalArgumentException("A column with "+base.beyondThePlantForm()+" cannot be edited yet");
+        String beyond=com.wormzjl.icheme.science.equipment.ColumnService.beyond(base);
+        if(beyond!=null)throw new IllegalArgumentException("A column with "+beyond+" cannot be edited yet");
         this.base=base;
         double[] scalars={Arrays.stream(base.feedComponentMolarFlowsMolPerSecond()).sum()*3.6,
             base.feedTemperatureKelvin()-273.15,base.stageCount()+2,base.feedStageNumber()+1,
@@ -129,14 +130,17 @@ final class V3EditorDraft {
             flows=composition.moleFractions();double total=Double.parseDouble(precise("s0"))/3.6;
             for(int i=0;i<flows.length;i++)flows[i]*=total;
         }else if(!columnChanged&&fields.get("s0").equals(original.get("s0")))flows=base.feedComponentMolarFlowsMolPerSecond();
+        // The column stays in its base's service: in amine service all of the condensate goes back, whatever the ratio's field says.
+        var service=com.wormzjl.icheme.science.equipment.ColumnService.of(base);
         var precise=new V3ColumnInput(base.schemaVersion(),source.packageId(),source.assayId(),source.componentBasis(),flows,
             !columnChanged&&fields.get("s1").equals(original.get("s1"))?base.feedTemperatureKelvin():parsed.feedTemperatureKelvin(),
             parsed.stageCount(),parsed.feedStageNumber(),unchanged("s7")?base.topPressurePascal():parsed.topPressurePascal(),
             base.stagePressureDropPascal(),
             List.of(new V3ColumnSpecification.CondenserOutletTemperature(unchanged("s4")?value(base,ControlledQuantity.CONDENSER_OUTLET_TEMPERATURE):value(parsed,ControlledQuantity.CONDENSER_OUTLET_TEMPERATURE)),
-                new V3ColumnSpecification.OrganicRefluxRatio(unchanged("s6")?value(base,ControlledQuantity.ORGANIC_REFLUX_RATIO):value(parsed,ControlledQuantity.ORGANIC_REFLUX_RATIO)),
+                service.reflux(unchanged("s6")?value(base,ControlledQuantity.ORGANIC_REFLUX_RATIO):value(parsed,ControlledQuantity.ORGANIC_REFLUX_RATIO)),
                 new V3ColumnSpecification.ReboilerDuty(unchanged("s5")?value(base,ControlledQuantity.REBOILER_DUTY):value(parsed,ControlledQuantity.REBOILER_DUTY))),
-            parsed.sideDraws(),steam,parsed.pumparounds(),unchanged("s9")?base.columnDiameterMetres():parsed.columnDiameterMetres());
+            parsed.sideDraws(),steam,parsed.pumparounds(),unchanged("s9")?base.columnDiameterMetres():parsed.columnDiameterMetres())
+            .withChemistry(service.chemistry(source.componentBasis().componentIds(),flows));
         V3ColumnProblemResolver.validateInput(precise);
         return precise;
     }
@@ -145,7 +149,7 @@ final class V3EditorDraft {
         return input.specifications().stream().filter(s->s.controlledQuantity()==quantity).mapToDouble(s->switch(s){
             case V3ColumnSpecification.CondenserOutletTemperature t->t.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio r->r.ratio();
-            case V3ColumnSpecification.TotalReflux total->throw new IllegalArgumentException("The column editor has no total reflux");
+            case V3ColumnSpecification.TotalReflux total->0;
             case V3ColumnSpecification.Absorber absorber->throw new IllegalArgumentException("The column editor has no absorber");
             case V3ColumnSpecification.ReboilerDuty d->d.watts();
         }).findFirst().orElseThrow();

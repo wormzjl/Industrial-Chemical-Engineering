@@ -49,7 +49,38 @@ class AssemblyDiagramTest {
                                                 new ColumnComponents(condenser, reflux, pumps, ejector, kettle)));
                                     }
                     }
+        out.addAll(amines());
         return out;
+    }
+
+    /** Columns in amine service (batch 2026-12-25-amine-absorption), which return all of their condensate: every condenser, pump and vacuum. */
+    private static List<ColumnTrays> amines() {
+        var out = new ArrayList<ColumnTrays>();
+        for (var condenser : Condenser.values())
+            for (var vacuum : new ColumnComponents.Vacuum[]{null, ColumnComponents.Vacuum.EJECTOR, ColumnComponents.Vacuum.LIQUID_RING, ColumnComponents.Vacuum.DRY_SCREW})
+                for (var pump : Pump.values())
+                    for (int n = 0; n <= ColumnTrays.MAX_PUMPAROUNDS; n++) {
+                        var pas = new ArrayList<Pumparound>();
+                        for (int i = 0; i < n; i++) pas.add(new Pumparound(4 + 4 * i, 2 + 4 * i));
+                        var c = new ColumnComponents(condenser, pump, java.util.Collections.nCopies(n, pump), vacuum != null, true);
+                        if (vacuum != null) c = c.withVacuum(vacuum);
+                        out.add(new ColumnTrays(TRAYS, 3, List.of(), List.of(), pas, c.withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE)));
+                    }
+        return out;
+    }
+
+    /** The reflux pump of an amine column leads to its valve, and any drum is its receiver: the texts say so. */
+    @Test
+    void anAmineColumnsRefluxPumpLeadsToItsValve() {
+        for (var trays : amines()) {
+            var d = AssemblyDiagram.of(trays);
+            for (var absent : List.of(ColumnBlueprint.REFLUX_TEE, ColumnBlueprint.DISTILLATE_VALVE, ColumnBlueprint.WATER_VALVE, ColumnBlueprint.WATER_PUMP)) assertNull(d.part(absent), trays::toString);
+            assertEquals("wanted.receiver_any", java.util.Objects.requireNonNull(d.part(ColumnBlueprint.RECEIVER)).wanted().key());
+            assertEquals("where.reflux_valve_all", java.util.Objects.requireNonNull(d.part(ColumnBlueprint.REFLUX_VALVE)).where().key());
+            assertTrue(d.ports().stream().noneMatch(p -> p.role() == Role.BOOT_DRAIN));
+            if (trays.components().refluxPump() == Pump.STANDARD)
+                assertTrue(d.ports().stream().anyMatch(p -> p.slot().equals(ColumnBlueprint.REFLUX_PUMP) && p.role() == Role.DISCHARGE && p.partner().equals(ColumnBlueprint.REFLUX_VALVE)));
+        }
     }
 
     @Test
@@ -62,7 +93,7 @@ class AssemblyDiagramTest {
             assertEquals(new HashSet<>(blueprint.slots()), new HashSet<>(parts.stream().map(AssemblyDiagram.Part::slot).toList()), trays::toString);
             checked++;
         }
-        assertEquals(1400 * Condenser.values().length, checked);
+        assertEquals(1400 * Condenser.values().length + amines().size(), checked);
     }
 
     /**

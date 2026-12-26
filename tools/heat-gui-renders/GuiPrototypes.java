@@ -891,6 +891,11 @@ public final class GuiPrototypes {
             new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(ColumnComponents.Pump.STANDARD), false, true,
                     new ColumnComponents.Units(3, 2, List.of(2))));
 
+    /** A column in amine service (batch 2026-12-25-amine-absorption): all of its condensate goes back, so no tee, distillate valve, water valve or boot. */
+    static final ColumnTrays AMINE = new ColumnTrays(16, 3, List.of(), List.of(), List.of(),
+            new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(), false, true)
+                    .withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE));
+
     /** A check of {@link #ASSEMBLY}: an in-line pump where the reflux pump goes (misplaced), no feed valve, the PA cooler's line open; the rest in place. */
     static AssemblyReport assemblyReport() {
         return assemblyReport(ASSEMBLY, Map.of(ColumnBlueprint.REFLUX_PUMP, new AssemblyReport.SlotReport(ColumnBlueprint.REFLUX_PUMP, AssemblyReport.State.WRONG_KIND, 1003, AssemblyReport.NONE, "INLINE_PUMP"),
@@ -934,6 +939,8 @@ public final class GuiPrototypes {
                 new Prototype("assembly-condenser-specs", 464, 254, (d, s) -> assemblyDoor(d, SIZED_ASSEMBLY, assemblyReport(), ColumnBlueprint.CONDENSER, false), true),
                 // At a 1600 by 900 window's size, where the block's labels draw (scale 0.5 and up).
                 new Prototype("assembly-wide", 760, 400, (d, s) -> assemblyDoor(d, ASSEMBLY, assemblyReport(), ColumnBlueprint.REFLUX_PUMP, false)),
+                new Prototype("assembly-amine", 464, 254, (d, s) -> assemblyDoor(d, AMINE, assemblyReport(AMINE, Map.of()), ColumnBlueprint.REFLUX_VALVE, false)),
+                new Prototype("assembly-amine-wide", 760, 400, (d, s) -> assemblyDoor(d, AMINE, assemblyReport(AMINE, Map.of()), ColumnBlueprint.RECEIVER, false)),
                 new Prototype("assembly-member-counts", 760, 400, (d, s) -> assemblyDoor(d, COUNTED, countedReport(), ColumnBlueprint.CONDENSER, false)),
                 new Prototype("assembly-air-then-water", 760, 400, (d, s) -> assemblyDoor(d, TRIMMED, assemblyReport(TRIMMED, Map.of()), ColumnBlueprint.TRIM_CONDENSER, false)),
                 // The drawing alone, with an ejector, the trim selected, to read the pair's labels and lines.

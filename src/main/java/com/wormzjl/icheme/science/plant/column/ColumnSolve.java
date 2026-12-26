@@ -338,8 +338,8 @@ public final class ColumnSolve {
             if (job.design().chemistry() != null) {
                 // Amine service: the list carries the solvent's five compounds whether or not the feed island does.
                 String amine = SolventService.amineOf(world, job.taken().feed());
-                // A draw's rate is per mole of the network's feed, the column's of apparent moles: none until that is stated.
-                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed("A column in amine service takes no side draws yet");
+                // A draw's rate is per mole of the network's feed, the column's of apparent moles, so none is taken.
+                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed(SolventService.NO_DRAWS);
                 var compounds = new java.util.TreeSet<>(model.compounds());
                 compounds.addAll(SolventService.carried(world, job.taken().feed(), amine));
                 var service = model.whole().on(compounds, true);

@@ -129,7 +129,7 @@ public final class ColumnStarts {
         // The pumps' movers (W5): the reflux pump's, each pumparound pump's and each product pump's, a casing's or an in-line pump's.
         var members = new ColumnUnit.Members(fans, lifted.reflux(), lifted.pumparounds(), lifted.products());
         // The column's material of construction (WP8 of batch 2026-11-16-fouling-corrosion): its unit's wall corrodes and wears as it.
-        return new Built(new FluidWorldAuthority.ColumnStart(master, Setpoints.of(point), nozzles, spots, condenser, air, reboiler, pumparounds, members,
+        return new Built(new FluidWorldAuthority.ColumnStart(master, Setpoints.of(point, trays.components().service()), nozzles, spots, condenser, air, reboiler, pumparounds, members,
                 shape.material()), null);
     }
 

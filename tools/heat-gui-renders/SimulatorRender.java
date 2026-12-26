@@ -1379,6 +1379,66 @@ public final class SimulatorRender {
                 List.of(sized(sized, s -> s.sizing.unit = "J-101"), sized(sized, s -> s.sizing.unit = "J-102"), sized(sized, s -> s.sizing.unit = "J-103")));
     }
 
+    /**
+     * A column in amine service (batch 2026-12-25-amine-absorption, C6b b5; {@code -Donly=amine}): 30 kg/s of 30 wt% amine at a
+     * loading of 0.45 over 16 trays at 2 bar, run and sized: its block and tile, its door's pages, a door whose draw the service
+     * refuses, and its block on each vacuum.
+     */
+    private static void amine(Path out) throws Exception {
+        var thermo = new FlowThermo(FluidThermodynamics.forNetwork(CATALOG, NETWORK), CATALOG, NETWORK, () -> {
+        });
+        var axis = thermo.axis();
+        double kilograms = 30, amineMoles = 1000 * .3 / 61.083 * kilograms;
+        double[] apparent = new double[axis.size()];
+        apparent[axis.indexOf("Water")] = 1000 * .7 / 18.0153 * kilograms;
+        apparent[axis.indexOf("Monoethanolamine")] = amineMoles;
+        apparent[axis.indexOf("CarbonDioxide")] = .45 * amineMoles;
+        double[] moles = new com.wormzjl.icheme.science.plant.column.SolventService("Monoethanolamine", axis).network(apparent, 373.15, 0);
+        var amounts = new LinkedHashMap<String, Double>();
+        for (int c = 0; c < moles.length; c++) if (moles[c] > 0) amounts.put(axis.get(c), moles[c]);
+        String settings = "{\"service\":\"AMINE\",\"stages\":16,\"feed_stage\":3,\"top_pressure\":2e5,\"stage_drop\":700,\"condenser_temperature\":323.15,\"reboiler_duty\":7.5e6,\"condenser\":\"EXCHANGER\",\"diameter\":2.2}";
+        var sheet = new Sheet().unit("T-201", "column", 150, 50, settings).feed("RICH", "T-201", "feed", new Flowsheet.Feed(373.15, 2.5e5, amounts, List.of()), 60, 150)
+                .product("ACID GAS", "T-201", "overhead", 330, 40).product("LEAN", "T-201", "bottoms", 330, 420).build();
+        long start = System.nanoTime();
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        double seconds = (System.nanoTime() - start) / 1e9;
+        System.out.printf("amine sheet: %s, mass gap %.3g, heat gap %.3g W, notes %s%n", run.status(), run.massGap(), run.heatGap(), com.wormzjl.icheme.client.gui.flowsheet.NoteText.all(run));
+        var host = new Host(false, null);
+        sheet(out, "01-amine-sheet", W, H, List.of("A column in amine service: two products, no reflux ratio, distillate or water", "T-201 selected"),
+                List.of(scene(sheet, run, seconds, host, nothing()), scene(sheet, run, seconds, host, s -> s.gestures.select(new SheetGestures.Selection(true, "T-201")))));
+        var pages = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        for (int tab = 0; tab < 4; tab++) {
+            var view = new Door.View();
+            view.tab = tab;
+            pages.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-201", view)));
+        }
+        grid(out, "02-amine-door", DW, DH, List.of("The Column page: Service", "The Feed page", "The Results page", "The Equipment page"), pages);
+        var refused = withParams(sheet, "T-201", j -> j.add("draws", JsonParser.parseString("[{\"id\":\"1\",\"tray\":8,\"flow\":20}]")));
+        var oil = withParams(sheet, "T-201", j -> {
+            j.remove("service");
+            j.addProperty("reflux", 2);
+        });
+        grid(out, "03-amine-door-states", DW, DH, List.of("A draw the service does not take", "The same column in hydrocarbon service"),
+                List.of((d, s) -> door(d, ColumnDoors.door(new Scene(refused, null, 0, host).context(), "T-201", new Door.View())),
+                        (d, s) -> door(d, ColumnDoors.door(new Scene(oil, null, 0, host).context(), "T-201", new Door.View()))));
+        var plain = sheet.units().getFirst().params();
+        var low = edited(plain, j -> j.addProperty("top_pressure", .5e5));
+        var ring = edited(low, j -> j.addProperty(ColumnDoor.VACUUM, ColumnComponents.Vacuum.LIQUID_RING.name()));
+        for (var variant : List.of(Map.entry("04-amine-block; Exchanger condenser; Air then water condenser", List.of(plain, edited(plain, j -> j.addProperty("condenser", ColumnComponents.Condenser.AIR_THEN_WATER.name())))), Map.entry("05-amine-block-vacuum; Top 50 kPa, steam ejector; Top 50 kPa, liquid ring vacuum pump", List.of(low, ring))))
+            sheet(out, variant.getKey().split("; ")[0], W, H, List.of("The block in amine service"), List.of((d, skin) -> {
+                int gap = 4, w = (d.w - 10 - gap) / 2, x = (w - ColumnBlock.WIDTH) / 2, y = 76;
+                for (int i = 0; i < 2; i++)
+                    block(d, d.well(new Rect(5 + i * (w + gap), 5, w, d.h - 10)), variant.getKey().split("; ")[i + 1], List.of(), "T-201", "column", variant.getValue().get(i), x, y);
+            }));
+        var all = MaterialRuntime.with(CATALOG, NETWORK, () -> Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE));
+        var unit = all.sized().units().get("T-201");
+        System.out.printf("sized T-201: %s, lamp %s, closest %s%n", unit.size(), unit.rating().lamp(), unit.rating().closest());
+        var finished = new SimulatorHost.Finished(all.sheet(), all.run(), seconds);
+        var sized = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true), null);
+        sheet(out, "06-amine-sizing", W, H, List.of("T-201 after Size all"), List.of(sized(sized, s -> s.sizing.unit = "T-201")));
+    }
+
     /** {@code sheet} with unit {@code id}'s settings changed by {@code change}. */
     private static Flowsheet withParams(Flowsheet sheet, String id, Consumer<JsonObject> change) {
         var units = new ArrayList<Flowsheet.Unit>();
@@ -1914,6 +1974,11 @@ public final class SimulatorRender {
         // -Donly=ejector: W10's sheets alone, on a sheet of their own.
         if ("ejector".equals(System.getProperty("only"))) {
             ejector(out);
+            return;
+        }
+        // -Donly=amine: a column in amine service (batch 2026-12-25-amine-absorption, C6b b5).
+        if ("amine".equals(System.getProperty("only"))) {
+            amine(out);
             return;
         }
         // -Donly=open: Open, with the bundled examples first, and its prompts (sheets 17 and 25), with no run.

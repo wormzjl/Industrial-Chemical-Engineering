@@ -77,7 +77,7 @@ class EquipmentNetworkCodecTest {
         // icheme-45 (batch 2026-12-12-turbine-duty-mode): a driver's DUTY mode in its settings, its control in the live data.
         // icheme-50: a catalyst item's sites under hardened coke (batch 2026-12-25-catalyst-life).
         // icheme-48: the catalyst shop's Make and the reactor's catalyst menu (batch 2026-12-22-catalyst-reactor-cleanup).
-        assertEquals("icheme-50", NetworkProtocol.VERSION);
+        assertEquals("icheme-51", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 

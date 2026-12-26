@@ -44,6 +44,18 @@ class ColumnBlueprintTest {
                 blueprint.links().stream().map(Link::name).toList());
     }
 
+    /** Amine service (batch 2026-12-25-amine-absorption): any drum, the condensate all back to the column, two products. */
+    @Test
+    void anAmineColumnReturnsItsCondensateAndHasTwoProducts() {
+        var c = new ColumnComponents(Condenser.EXCHANGER, Pump.STANDARD, List.of(), false, true).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var blueprint = ColumnBlueprint.of(trays(c, List.of(), List.of(), List.of()));
+        assertEquals(List.of(COLUMN, CONDENSER, RECEIVER, OFFGAS_VALVE, REFLUX_PUMP, REFLUX_VALVE, FEED_VALVE, REBOILER, BOTTOMS_VALVE), blueprint.slots());
+        assertEquals(List.of("overhead", "condensate", "offgas", "reflux", "feed", "reboiler", "vapour_return", "bottoms"), blueprint.links().stream().map(Link::name).toList());
+        assertFalse(((UnitForm) link(blueprint, "condensate").steps().getFirst().form()).lyingWithBoot());
+        assertEquals(List.of(OFFGAS_VALVE, BOTTOMS_VALVE), blueprint.links().stream().filter(l -> l.finish() instanceof Outside && !l.upstream()).map(Link::owner).toList());
+        assertEquals(new ToPort(new PortSpec(COLUMN, Role.REFLUX, 0)), link(blueprint, "reflux").finish());
+    }
+
     /**
      * A vacuum top held by a vacuum pump (batch 2026-11-10-vacuum-pump, owner V5): no ejector; the pump of the design's type on the
      * receiver's vapour outlet before the offgas valve, and a pump of the reflux pump's kind on the boot's water before its valve.

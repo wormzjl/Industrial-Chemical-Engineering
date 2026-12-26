@@ -106,6 +106,13 @@ public final class FlowThermo implements StreamThermo {
         return new FlowStream(state.temperature(), state.pressure(), amounts, state.enthalpy(), state.mass(), state, tags);
     }
 
+    /** The stream of {@code state}, which a law gave whole: a column's product stands in the phase the column gave it, which a flash at its boiling point need not find. */
+    public FlowStream at(FluidThermodynamics.State state) {
+        double[] amounts = state.vaporAmountsView().clone();
+        for (int i = 0; i < amounts.length; i++) amounts[i] += state.liquidAmountsView()[i] + state.aqueousAmountsView()[i];
+        return total(amounts) == 0 ? FlowStream.empty(amounts.length) : stream(state, amounts, null);
+    }
+
     /**
      * The sheet's tag model (batch 2026-11-16-solute-reaction-system, WP8a): its model's, on the sheet's own compound list, built
      * once with the run's thermo ({@link FluidThermodynamics#tagModel}). A sheet whose feeds state no crude builds no tag set on it.

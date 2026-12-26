@@ -265,9 +265,9 @@ final class BlockSizing {
 
     /** The liquid a pumparound circulates to give {@code heat} W across its fall, at its draw tray. */
     FlowStream circulation(com.wormzjl.icheme.science.column.v3.V3ColumnInput solved, V3ColumnInspection.Node draw, double heat) {
-        var one = ColumnSizing.stream(thermo, solved, draw.liquidFractions(), 1, 0, draw.temperatureKelvin(), draw.pressurePascal());
+        var one = ColumnSizing.liquid(thermo, solved, draw, 1);
         double fall = one.enthalpy() - thermo.atTemperature(draw.temperatureKelvin() - basis.paFall(), draw.pressurePascal(), one.amounts(), SolidInventory.EMPTY).enthalpy();
-        return ColumnSizing.stream(thermo, solved, draw.liquidFractions(), fall > 0 ? heat / fall : 0, 0, draw.temperatureKelvin(), draw.pressurePascal());
+        return ColumnSizing.liquid(thermo, solved, draw, fall > 0 ? heat / fall : 0);
     }
 
     /** A member pump on {@code suction}, adding {@code rise} Pa. */

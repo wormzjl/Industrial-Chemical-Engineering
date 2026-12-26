@@ -553,7 +553,7 @@ public final class AssemblyService {
         if (unit != null) return unit.setpoints();
         var trays = designTrays(world, master);
         if (trays == null || trays.operating() == null) throw new IllegalArgumentException("the column has no operating point");
-        return Setpoints.of(trays.operating());
+        return Setpoints.of(trays.operating(), trays.components().service());
     }
 
     private static Setpoints decodeSetpoints(Setpoints s, List<Double> values) {
@@ -577,7 +577,7 @@ public final class AssemblyService {
         var trays = shape == null ? null : shape.trays();
         if (view != null && (view.running() || refusal == null)) return readouts(level, world, origin, trays, view);
         var point = trays == null ? null : trays.operating();
-        var setpoints = view != null ? view.setpoints() : point == null ? null : Setpoints.of(point);
+        var setpoints = view != null ? view.setpoints() : point == null ? null : Setpoints.of(point, trays.components().service());
         if (setpoints == null) return null;
         var phase = OperationView.Phase.STOPPED;
         String engine = "STOPPED";
@@ -587,7 +587,8 @@ public final class AssemblyService {
         }
         var hydraulics = view != null ? view.trays() : OperationView.Trays.design(point == null ? null : point.hydraulicsAt(shape.diameter()));
         var idle = new OperationView(phase, List.of(), 0, null, engine, false, true, setpoints, null,
-                List.of(), List.of(), null, hydraulics, view == null ? null : view.wear());
+                List.of(), List.of(), null, hydraulics, view == null ? null : view.wear())
+                .withService(trays == null || trays.components() == null ? com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON : trays.components().service());
         return readouts(level, world, origin, trays, idle);
     }
 

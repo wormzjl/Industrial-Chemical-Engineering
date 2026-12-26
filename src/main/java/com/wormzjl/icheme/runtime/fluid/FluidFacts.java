@@ -790,7 +790,9 @@ final class FluidFacts {
                 .record(q->{var h=t.flood();q.f64(h.perFeed()).count(h.tray()).bool(h.vapourLimited()).f64(h.dryPascal()).f64(h.liquidPascal());})
                 .doubles(t.pumparoundDraw())
                 // WP7d (state format 54): the sump, its volume and the bottoms' molar volume (both 0: no site).
-                .record(q->q.f64(t.sump().volume()).f64(t.sump().molarVolume()));
+                .record(q->q.f64(t.sump().volume()).f64(t.sump().molarVolume()))
+                // Package C6 of batch 2026-12-25-amine-absorption (state format 59): amine service's part of the table; none for every other column.
+                .list(t.solvent()==null?List.of():List.of(t.solvent()),(q,v)->{q.text(v.amine()).doubles(v.boundCarbon()).doubles(v.boundSulfur()).f64(v.oil()).f64(v.anion()).bool(v.idle()).bool(v.unboiled());if(!Double.isNaN(v.boiling()))q.f64(v.boiling());});
     }
     /** A column unit's engine state as saved, or null where it does not validate. */
     private static ColumnUnit.State columnState(Record f) {
@@ -827,13 +829,17 @@ final class FluidFacts {
         var draws=f.doubles(new double[0]);
         // The sump (WP7d): a state written before it is dropped, and that unit solves again (rules/saves.md: state).
         var sump=f.record(null,q->{try{return new com.wormzjl.icheme.science.plant.column.SplitTable.Sump(q.f64(-1),q.f64(-1));}catch(RuntimeException invalid){return null;}});
-        if(flood==null||sump==null)return null;
+        // Amine service (state format 59): a part this build cannot read drops the state, and that unit solves again.
+        var solvent=f.list(List.<Optional<com.wormzjl.icheme.science.plant.column.SplitTable.Solvent>>of(),q->{
+            var amine=q.text("");var carbon=q.doubles(new double[0]);var sulfur=q.doubles(new double[0]);double oil=q.f64(0),anion=q.f64(0);boolean idle=q.bool(false),unboiled=q.bool(false);double boiling=q.f64(Double.NaN);
+            try{return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent(new com.wormzjl.icheme.science.plant.column.SolventService(amine,axis),carbon,sulfur,oil,anion,idle,boiling,unboiled));}catch(RuntimeException invalid){return Optional.empty();}});
+        if(flood==null||sump==null||solvent.size()>1||solvent.contains(Optional.<com.wormzjl.icheme.science.plant.column.SplitTable.Solvent>empty()))return null;
         try {
             var kept=new boolean[held.length];for(int i=0;i<kept.length;i++)kept[i]=held[i]!=0;
             if(products.contains(null)||credits.contains(null))return null;
             var table=Double.isNaN(below)?new com.wormzjl.icheme.science.plant.column.SplitTable(axis,products,reboiler,pa,condenser,reference,kept,water)
                     :new com.wormzjl.icheme.science.plant.column.SplitTable(axis,products,reboiler,pa,condenser,reference,kept,water,below,air);
-            return new ColumnUnit.State(table.withFlood(flood).withPumparoundDraw(draws).withSump(sump),enthalpy,tableTick,applied,solved,levels,credits,probes);
+            return new ColumnUnit.State(table.withFlood(flood).withPumparoundDraw(draws).withSump(sump).withSolvent(solvent.isEmpty()?null:solvent.getFirst().orElseThrow()),enthalpy,tableTick,applied,solved,levels,credits,probes);
         }catch(RuntimeException invalid){return null;}
     }
 

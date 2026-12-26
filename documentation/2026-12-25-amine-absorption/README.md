@@ -294,6 +294,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the pressure swing batch reported a load defect that 0.45.0's nine compounds expose (a saved batch still with
   tagged accounts; the plan's section 7, first item). Its guard test is left out of the lane and did not run before the merge.
 - 2026-12-26: that defect is fixed in `main` as 0.45.1 (`c13fb8a00`, the owner: "Yes, 0.45.1"); the batch branch holds it.
+- 2026-12-26: C6a step a4 (`a053b1305`) and C6b (`db9e3ed8a` to `98b12d5e8`): a running amine column's table is saved (state 59), and a player sets
+  a column's service, sizes it on a sheet, builds it and starts it (shape fields 22, `icheme-51`). As built: `COLUMN_PLANT_SERVICE_PLAN.md`
+  section 10.
 
 ## Open items
 

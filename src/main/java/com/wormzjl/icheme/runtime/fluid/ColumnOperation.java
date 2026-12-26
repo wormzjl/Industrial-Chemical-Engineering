@@ -518,7 +518,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var r=new Run(u.id(),PortAccounts.cycleAfter(coordinator.now()));var s=u.state();
         if(s==null||!s.table().axis().equals(axis)||missingStation(u,s.table())!=null)return r;
         r.table=s.table();r.enthalpy=s.enthalpy();r.tableTick=s.tableTick();r.applied=s.applied();r.solvedCondenser=s.solvedCondenser();publish(r,List.of(),null);
-        r.lastSolve=s.tableTick();r.probes=s.probes();r.rebuildProbes=s.probes()==null;
+        r.lastSolve=s.tableTick();r.probes=s.probes();r.rebuildProbes=s.probes()==null&&!s.table().unboiled();
         // The draw curves are not saved (D6): a unit whose pumparounds have cooler sides solves once to sample them.
         for(var utility:utilities(u))if(utility.kind()==Utility.Kind.PUMPAROUND&&!sideList(u,utility).isEmpty())r.rebuildProbes=true;
         long last=Long.MIN_VALUE;
@@ -541,8 +541,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         long through=r.nextCycle-fence()-KEEP_TICKS;
         for(var e:r.levels.entrySet())asOf(e.getValue(),Level::tick,Math.min(through,readFrom(e.getKey())));
         for(var e:r.credits.entrySet())asOf(e.getValue(),Credit::tick,Math.min(through,readFrom(e.getKey())));
-        // A table of amine service has no saved form for its solvent's part: the reload solves again, as a fresh column does.
-        if(r.table==null||r.table.solvent()!=null){if(u.state()!=null)topology.column(u.withState(null));return;}
+        if(r.table==null){if(u.state()!=null)topology.column(u.withState(null));return;}
         var levels=new ArrayList<ColumnUnit.State.Level>();
         for(var e:new TreeMap<>(r.levels).entrySet()){for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
         var credits=new ArrayList<ColumnUnit.State.Credit>();
@@ -1563,10 +1562,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** Mol of a strong acid's anion per mol of {@code service}'s amine, free or bound, in a feed of {@code moles} with {@code held} tags; 0 without either. */
     private double anion(SolventService service,double[] moles,TagSet held) {
-        double salts=0;var plan=tags.speciation();
-        if(plan!=null)for(var e:plan.entries())if(e.law().strong())salts+=held.total(e.tag())/e.molarMass();
-        double n=service.apparent(moles)[service.amine()];
-        return n>0&&salts>0?salts/n:0;
+        return service.anionPerAmine(tags.speciation(),moles,held);
     }
     /** What the cycle {@code step} took, as rates over the cycle; {@code anion} mol of a strong acid's per mol of {@code service}'s amine (null: no solvent). */
     private ColumnSolve.Taken taken(ColumnCycle.Step step,V3ColumnInput design,@Nullable SolventService service,double anion) {
@@ -1876,9 +1872,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // passes unboiled gives nothing to the top.
             double[] salts=null;
             if(t.solvent()!=null&&bottom>=0) {
-                salts=new double[tags.tagCount()];int water=axis.size()-1;var volatiles=new HashSet<Integer>();
-                if(plan!=null)for(var e:plan.entries())if(e.law().strong()){salts[e.tag()]=Arrays.stream(pooled[e.tag()]).sum();Arrays.fill(pooled[e.tag()],0);}else volatiles.add(e.tag());
-                for(int q=0;q<salts.length;q++)if(tags.tags().get(q).tagClass()==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED&&!tags.accountAt(q)&&!volatiles.contains(q)){salts[q]+=pooled[q][water];pooled[q][water]=0;}
+                salts=SolventService.salts(tags,pooled);
                 if(plan!=null)plan=step.passing()?null:SolventService.weak(plan);
             }
             if(plan!=null&&thermo!=null) {

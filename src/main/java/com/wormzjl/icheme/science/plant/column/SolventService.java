@@ -4,7 +4,11 @@ import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.solute.BoundGas;
 import com.wormzjl.icheme.science.solute.SpeciationPlan;
+import com.wormzjl.icheme.science.solute.TagKind;
+import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
@@ -28,6 +32,11 @@ public class SolventService {
     public static final double LEAST_AMINE = 1e-3;
     /** The most a second amine may be of the first, mole per mole. */
     public static final double SECOND_AMINE = 1e-3;
+
+    /** Why a column in amine service takes no side draw, no stripping steam, and needs a duty under its condenser. */
+    public static final String NO_DRAWS = "a column in amine service takes no side draws: its solvent leaves at the bottoms",
+            NO_STEAM = "a column in amine service takes no stripping steam: its reboiler boils its own water",
+            NO_DUTY = "without reboiler duty a column in amine service boils no gas out of its solvent";
 
     private final String amineId;
     private final AmineLaw.Amine law;
@@ -95,7 +104,7 @@ public class SolventService {
     static final String UNSERVED = "Warning: the feed holds amine solvent; a column in hydrocarbon service releases no bound gas";
 
     /** Whether {@code feed} holds a solvent's worth of any amine, free or bound. */
-    static boolean holdsAmine(List<String> axis, double[] feed) {
+    public static boolean holdsAmine(List<String> axis, double[] feed) {
         double total = 0, amine = 0;
         for (double n : feed) total += n;
         for (String id : V3Chemistry.AMINES)
@@ -104,6 +113,56 @@ public class SolventService {
                 if (i >= 0) amine += feed[i];
             }
         return amine > LEAST_AMINE * total;
+    }
+
+    /**
+     * Mol of a solvent of apparent {@code flows} on {@code components} at {@code kelvin} as the network carries it, its gas bound
+     * by the law: what a running column's set points are per mole of.
+     *
+     * @throws IllegalArgumentException for a feed that is no solvent ({@link #amineOf})
+     */
+    public static double networkMoles(List<String> components, double[] flows, double kelvin) {
+        String amine = amineOf(components, flows);
+        var axis = new ArrayList<>(components);
+        for (String id : compounds(amine)) if (!axis.contains(id)) axis.add(id);
+        double total = 0;
+        for (double n : new SolventService(amine, axis).network(Arrays.copyOf(flows, axis.size()), kelvin, 0)) total += n;
+        return total;
+    }
+
+    /** What a column of this service is asked to solve: apparent flows, mol/s, on its own compounds. */
+    public record Request(com.wormzjl.icheme.science.column.v3.V3ComponentBasis basis, double[] flows, V3Chemistry chemistry) {
+    }
+
+    /**
+     * The request of a feed of {@code moles}, mol/s on {@code axis}, water among them: its apparent compounds above
+     * {@link DriftBands#NEW_COMPONENT} of it, in the axis' order, without another amine's traces.
+     *
+     * @throws IllegalArgumentException for a feed that is no solvent ({@link #amineOf})
+     */
+    public static Request request(List<String> axis, double[] moles) {
+        String id = amineOf(axis, moles);
+        var list = new ArrayList<>(axis);
+        for (String compound : compounds(id)) if (!list.contains(compound)) list.add(compound);
+        var service = new SolventService(id, list);
+        double[] apparent = service.apparent(Arrays.copyOf(moles, list.size()));
+        boolean[] others = service.others(list);
+        double total = Arrays.stream(moles).sum();
+        var ids = new ArrayList<String>();
+        var flows = new ArrayList<Double>();
+        for (int i = 0; i < apparent.length; i++) if (apparent[i] > DriftBands.NEW_COMPONENT * total && !others[i]) {
+            ids.add(list.get(i));
+            flows.add(apparent[i]);
+        }
+        return new Request(new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(ids), flows.stream().mapToDouble(Double::doubleValue).toArray(), new V3Chemistry(id, 0));
+    }
+
+    /** Mol of a strong acid's anion per mol of this service's amine, free or bound, in a feed of {@code moles} with {@code held} tags of {@code plan}; 0 without either. */
+    public double anionPerAmine(@Nullable SpeciationPlan plan, double[] moles, com.wormzjl.icheme.science.solute.@Nullable TagSet held) {
+        double salts = 0;
+        if (plan != null && held != null) for (var e : plan.entries()) if (e.law().strong()) salts += held.total(e.tag()) / e.molarMass();
+        double n = apparent(moles)[amine];
+        return n > 0 && salts > 0 ? salts / n : 0;
     }
 
     /** The amine this service reads. */
@@ -191,6 +250,31 @@ public class SolventService {
         moles[carbon] = Math.max(0, moles[carbon] - nc);
         moles[sulfur] = Math.max(0, moles[sulfur] - ns);
         moles[amine] = Math.max(0, moles[amine] - nc - ns);
+    }
+
+    /**
+     * What stays dissolved in an amine column's bottoms, kg per tag, taken out of {@code pooled} ({@code [tag][carrier]}, water
+     * last): a strong acid whole, on whatever it came, and what else the water holds (degraded amine, neutral salts) but a weak
+     * acid's or base's ion, which {@link TopSplit} strips. It stands in the bottoms' water.
+     */
+    public static double[] salts(TagModel tags, double[][] pooled) {
+        double[] salts = new double[tags.tagCount()];
+        var volatiles = new HashSet<Integer>();
+        if (tags.speciation() != null) for (var e : tags.speciation().entries()) {
+            if (!e.law().strong()) {
+                volatiles.add(e.tag());
+                continue;
+            }
+            salts[e.tag()] = Arrays.stream(pooled[e.tag()]).sum();
+            Arrays.fill(pooled[e.tag()], 0);
+        }
+        for (int t = 0; t < salts.length; t++) {
+            int water = pooled[t].length - 1;
+            if (tags.tags().get(t).tagClass() != TagKind.TagClass.DISSOLVED || tags.accountAt(t) || volatiles.contains(t)) continue;
+            salts[t] += pooled[t][water];
+            pooled[t][water] = 0;
+        }
+        return salts;
     }
 
     /** {@code plan} without its strong acids, null where no other is left: in an amine solvent a strong acid is the amine's salt and never leaves as its gas. */

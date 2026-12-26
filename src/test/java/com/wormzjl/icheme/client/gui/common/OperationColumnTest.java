@@ -383,6 +383,20 @@ public class OperationColumnTest {
         assertFalse(OperationColumn.applies(vacuum, Map.of()));
     }
 
+    /** A column in amine service returns all of its condensate: its door has no reflux ratio, and Apply sends the one it holds. */
+    @Test
+    void anAmineColumnShowsNoRefluxRatio() {
+        var s = setpoints(0, 0, 0, true);
+        var amine = running(s, Phase.RUNNING).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        assertTrue(OperationColumn.shown("reflux", running(s, Phase.RUNNING)));
+        assertFalse(OperationColumn.shown("reflux", amine));
+        for (var key : List.of("feed", "condenser", "reboiler")) assertTrue(OperationColumn.shown(key, amine), key);
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var rows = ((Column.Group) OperationColumn.rows(new OperationColumn.Input(amine, false, UNITS.getFirst()), t).getFirst()).rows();
+        assertEquals(List.of("feed", "condenser", "reboiler"), rows.stream().filter(r -> r instanceof Column.Field).map(r -> ((Column.Field) r).key()).toList());
+        assertEquals(s.refluxRatio(), OperationColumn.payload(s, java.util.Map.of()).get(2), 0);
+    }
+
     @Test
     void applyingUnchangedRoundedTextPreservesExactSiAcrossAllUnits() {
         for (var s : designs()) {

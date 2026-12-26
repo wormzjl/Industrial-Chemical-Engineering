@@ -96,7 +96,11 @@ public final class ColumnSizing {
             var inspection = display.inspection().orElse(null);
             var hydraulics = display.trayHydraulics().orElse(null);
             if (inspection == null || hydraulics == null) return null;
-            var solved = inspection.input();
+            // A condenser that idles leaves the request it closed on in the profile; the column is the door's, all of its condensate back.
+            var ran = inspection.input();
+            var solved = ran.chemistry() == null ? ran : new V3ColumnInput(ran.schemaVersion(), ran.packageId(), ran.assayId(), ran.componentBasis(), ran.feedComponentMolarFlowsMolPerSecond(),
+                    ran.feedTemperatureKelvin(), ran.stageCount(), ran.feedStageNumber(), ran.topPressurePascal(), ran.stagePressureDropPascal(), door.specifications(), ran.sideDraws(), ran.steamFeeds(),
+                    ran.pumparounds(), ran.columnDiameterMetres()).withChemistry(ran.chemistry());
             ColumnTrays layout;
             try {
                 // The shell carries the door's steam rows: water the feed brings joins V3's steam on the feed tray, through the feed nozzle.
@@ -136,7 +140,22 @@ public final class ColumnSizing {
     }
 
     static FlowStream liquid(FlowThermo thermo, V3ColumnInput solved, V3ColumnInspection.Node node) {
-        return stream(thermo, solved, node.liquidFractions(), node.liquidMolPerSecond(), 0, node.temperatureKelvin(), node.pressurePascal());
+        return liquid(thermo, solved, node, node.liquidMolPerSecond());
+    }
+
+    /**
+     * {@code flow} mol/s of {@code node}'s liquid. In amine service its gas is bound to the amine as the network carries it, and it
+     * is the liquid the column solved, which a flash at its boiling point need not find.
+     */
+    static FlowStream liquid(FlowThermo thermo, V3ColumnInput solved, V3ColumnInspection.Node node, double flow) {
+        var chemistry = solved.chemistry();
+        if (chemistry == null) return stream(thermo, solved, node.liquidFractions(), flow, 0, node.temperatureKelvin(), node.pressurePascal());
+        var axis = thermo.axis();
+        var ids = solved.componentBasis().componentIds();
+        double[] apparent = new double[axis.size()], none = new double[axis.size()];
+        for (int i = 0; i < ids.size(); i++) ColumnUnit.add(apparent, axis, ids.get(i), node.liquidFractions().get(i), flow);
+        var service = new com.wormzjl.icheme.science.plant.column.SolventService(chemistry.amineId(), axis);
+        return thermo.at(thermo.model().state(node.temperatureKelvin(), node.pressurePascal(), none, none, service.network(apparent, node.temperatureKelvin(), chemistry.strongAnionPerAmine())));
     }
 
     /** {@code flow} mol/s of {@code fractions} on the column's basis, plus {@code water} mol/s, on the sheet's axis. */
@@ -151,9 +170,10 @@ public final class ColumnSizing {
 
     /** {@code input} at {@code diameter}, with {@code steam}. */
     private static V3ColumnInput at(V3ColumnInput input, List<V3SteamFeedSpec> steam, double diameter) {
-        if (input.beyondThePlantForm() != null) throw new IllegalArgumentException("A column with " + input.beyondThePlantForm() + " cannot be sized yet");
+        String beyond = com.wormzjl.icheme.science.equipment.ColumnService.beyond(input);
+        if (beyond != null) throw new IllegalArgumentException("A column with " + beyond + " cannot be sized yet");
         return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(),
-                input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(), input.specifications(), input.sideDraws(), steam, input.pumparounds(), diameter);
+                input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(), input.specifications(), input.sideDraws(), steam, input.pumparounds(), diameter).withChemistry(input.chemistry());
     }
 
     /**

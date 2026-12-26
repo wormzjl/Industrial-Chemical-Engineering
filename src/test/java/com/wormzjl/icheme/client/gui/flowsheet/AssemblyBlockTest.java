@@ -37,6 +37,8 @@ class AssemblyBlockTest {
                                 under(vacuum, new ColumnComponents(condenser, pump, List.of(Pump.STANDARD, Pump.IN_LINE, Pump.STANDARD, Pump.IN_LINE), vacuum != null, kettle, units))));
                         out.add(new ColumnTrays(14, 7, List.of(10, 11, 12), List.of(15), List.of(new Pumparound(10, 8), new Pumparound(11, 9)),
                                 under(vacuum, new ColumnComponents(condenser, pump, List.of(Pump.STANDARD, Pump.STANDARD), vacuum != null, kettle, ColumnComponents.Units.ONE))));
+                        if (kettle) out.add(new ColumnTrays(16, 3, List.of(), List.of(), List.of(new Pumparound(10, 8)),
+                                under(vacuum, new ColumnComponents(condenser, pump, List.of(pump), vacuum != null, true, ColumnComponents.Units.ONE)).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE)));
                     }
         return out;
     }

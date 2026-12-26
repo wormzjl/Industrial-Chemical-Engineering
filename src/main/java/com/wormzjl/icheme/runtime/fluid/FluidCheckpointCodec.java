@@ -155,10 +155,13 @@ import java.util.function.Function;
  * flight, its last non-urgent request's tick and its accounts' mass logs); a reactor's vessel is no island node, so no island
  * state holds it. A state below 58 is refused whole. Batch 2026-12-23-tower-rest appends to each tower unit's state the last
  * credit to its two give accounts, absent for none known, with no new number.</p>
+ * <p>59 (batch 2026-12-25-amine-absorption, C6): a column unit's table ends, after its sump, with its amine service's part
+ * ({@code SplitTable.Solvent}: the amine, the bound shares per product, the feed's oil and strong acid, the idle flag, the
+ * boiling enthalpy and whether the solvent boils), none for every other column. A state below 59 is refused whole.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
-    public static final int VERSION=58;
+    public static final int VERSION=59;
     /** The most wall cells a saved heat side holds (crossflow 64, Standard 8, an air cooler's flat wall 1). */
     private static final int MAXIMUM_WALL_CELLS=64;
     /** The envelope: the core record's frame, the unit header and the section layout. Frozen. */
