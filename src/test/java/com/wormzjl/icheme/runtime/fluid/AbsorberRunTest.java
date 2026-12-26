@@ -295,6 +295,8 @@ class AbsorberRunTest {
         var gas = view.streams().stream().filter(s -> s.port() == Port.FEED).findFirst().orElseThrow();
         var solvent = view.streams().stream().filter(s -> s.port() == Port.SOLVENT).findFirst().orElseThrow();
         assertTrue(Double.isNaN(gas.targetMassRate()), "the gas has no set");
+        var bottoms = view.compositions().stream().filter(c -> c.kind() == com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS).findFirst().orElseThrow().fractions();
+        assertEquals(r.loading(), SolventService.loading(bottoms.stream().map(f -> f.component()).toList(), bottoms.stream().mapToDouble(f -> f.moleFraction()).toArray()), .005, "the page's loading is the bottoms' own");
         assertEquals(r.plant.setpoints().solventFlow(), solvent.targetMassRate(), 0);
         assertTrue(view.duties().isEmpty());
         assertEquals(323.15, solvent.temperature(), 1);

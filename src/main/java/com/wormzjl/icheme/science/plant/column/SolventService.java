@@ -126,6 +126,24 @@ public non-sealed class SolventService extends AqueousService {
         return total;
     }
 
+    /** {@link #loading(double[])} of a solvent of {@code moles} on {@code compounds}, whichever its amine; NaN of a stream that is no solvent. */
+    public static double loading(List<String> compounds, double[] moles) {
+        if (!holdsAmine(compounds, moles) || !compounds.contains(SplitTable.WATER)) return Double.NaN;
+        double gas = 0, amine = 0;
+        for (String id : List.of(CARBON_DIOXIDE, HYDROGEN_SULFIDE)) gas += amount(compounds, moles, id);
+        for (String id : V3Chemistry.AMINES) {
+            double bound = amount(compounds, moles, V3Chemistry.boundCarbonDioxide(id)) + amount(compounds, moles, V3Chemistry.boundHydrogenSulfide(id));
+            gas += bound;
+            amine += amount(compounds, moles, id) + bound;
+        }
+        return gas / amine;
+    }
+
+    private static double amount(List<String> compounds, double[] moles, String id) {
+        int i = compounds.indexOf(id);
+        return i < 0 ? 0 : moles[i];
+    }
+
     /** What a column of this service is asked to solve: apparent flows, mol/s, on its own compounds. */
     public record Request(com.wormzjl.icheme.science.column.v3.V3ComponentBasis basis, double[] flows, V3Chemistry chemistry) {
     }

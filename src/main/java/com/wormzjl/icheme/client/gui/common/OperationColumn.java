@@ -459,6 +459,19 @@ public final class OperationColumn {
         };
     }
 
+    /**
+     * What the solvent of a column in amine service leaves with, an absorber's loaded and a regenerator's stripped, by the sheet's own words, from
+     * the composition its bottoms carry; empty for every other column.
+     */
+    public static List<String[]> solvent(OperationView v, HeatControlColumn.Texts t) {
+        if (v.service() != com.wormzjl.icheme.science.equipment.ColumnService.AMINE) return List.of();
+        double loading = Double.NaN;
+        for (var c : v.compositions()) if (c.kind() == OperationView.CompositionKind.BOTTOMS)
+            loading = com.wormzjl.icheme.science.plant.column.SolventService.loading(c.fractions().stream().map(OperationView.Fraction::component).toList(),
+                    c.fractions().stream().mapToDouble(OperationView.Fraction::moleFraction).toArray());
+        return List.<String[]>of(new String[]{t.get(KEY + "label.solvent"), ""}, new String[]{t.get("flowsheet.results.loading"), fixed(loading, 3)});
+    }
+
     public static List<String[]> hydraulics(OperationView v, Units u, HeatControlColumn.Texts t) {
         var trays = v.trays();
         return List.of(new String[]{t.get(KEY + "readout.hydraulics"), t.get(KEY + "column.design"), t.get(KEY + "column.actual")},

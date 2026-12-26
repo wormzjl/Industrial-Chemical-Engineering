@@ -214,6 +214,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
     load (solvent per gas, throughput, and the acid gas either stream brings, `LOADING`), which has to stand (`Crossing.standing`, counted by `DriftBands.asks`): 6 cycles toward a
     heavier one (`HEAVIER_STANDING`), where the table reads the gas too clean; 60 toward a lighter one (`LIGHTER_STANDING`), where it reads too
     dirty. The first solve waits until both streams have been taken for 6 cycles in a row. A changed `solventFlow` is a set point and asks at once.
+  - In amine service, absorber or regenerator, the Operation tab's Basic info shows the acid gas per mole of amine in the bottoms (`OperationColumn.solvent`).
+    The client works it out from the bottoms' composition in the snapshot (`SolventService.loading`); no field carries it.
     A limit names the share of its own stream: of the gas that arrived in the cycle, or of the set solvent. A limit that lasts throttles its
     inlet, so that share rises to 100 %. After a long block several cycles of gas go through at once, and part of it goes by untreated.
   - In amine service the solvent is read by `SolventService` from its own inlet, never from the gas. In hydrocarbon service the solvent
