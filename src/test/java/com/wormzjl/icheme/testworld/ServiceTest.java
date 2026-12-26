@@ -64,6 +64,10 @@ class ServiceTest {
         assertEquals(Service.WASTE_WATER, Service.treating("reflux"));
         assertEquals(Service.WATER, Service.treating(CrudeUnitPlant.CONDENSER_WATER));
         assertEquals(Service.NITROGEN, Service.treating(TreatingUnit.VENT));
+        // The stripper's water, sour up to the column and clean behind it.
+        for (var name : List.of(SourWaterUnit.FEED, SourWaterUnit.COLUMN_FEED, "feed", "reflux")) assertEquals(Service.WASTE_WATER, Service.sourWater(name), name);
+        for (var name : List.of(CrudeUnitPlant.BOTTOMS, SourWaterUnit.STRIPPED, CrudeUnitPlant.CONDENSER_WATER)) assertEquals(Service.WATER, Service.sourWater(name), name);
+        assertEquals(Service.FUEL_GAS, Service.sourWater("offgas"));
         assertNull(Service.crude("no such line"));
     }
 }

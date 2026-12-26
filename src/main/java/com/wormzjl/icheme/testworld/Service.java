@@ -184,4 +184,16 @@ enum Service {
             default -> column(name);
         };
     }
+
+    /** What U-700's line {@code name} carries: sour water until the stripper, water behind it. Its column's reflux is sour water. */
+    static @Nullable Service sourWater(String name) {
+        return switch (name) {
+            case SourWaterUnit.FEED, "sour 1", "sour 2", SourWaterUnit.COLUMN_FEED, "feed", "receiver out", "reflux" -> WASTE_WATER;
+            case CrudeUnitPlant.BOTTOMS, "stripped 1", SourWaterUnit.STRIPPED, SourWaterUnit.CONDENSATE -> WATER;
+            case SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, "overhead" -> FUEL_GAS;
+            case SourWaterUnit.STEAM -> STEAM;
+            case SourWaterUnit.NITROGEN -> NITROGEN;
+            default -> column(name);
+        };
+    }
 }

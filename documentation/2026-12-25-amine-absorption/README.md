@@ -400,7 +400,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   T1: the diesel treater's first solve settles at every solvent temperature from 25 to 45 °C at 1.0, 1.35 and 2.7 kg/s, in one call each. The stripper's numbers are in its plan, section 8.
 - 2026-12-26: the batch branch (W1, the draw by layer, the regeneration unit) merged into the sour water service: a feed whose sulfide comes as bisulfide is stripped as its molecules are. The package's classes run once on the merge.
 - 2026-12-26: why the treated gas stopped at a new table: its outlet waited for its line's compound list. An absorber's lists now name what the unit holds, and the gas runs on meanwhile (`4e5775eaf`, compiled with javac, not run).
-- 2026-12-26: T1.8, the sour water stripper, planned as U-700 with its numbers from the game's own sheet: five waters, 6.4 kg/s, 2.4 MW, 23 mg/kg of ammonia left. Five decisions open (`TEST_WORLD_TREATING_PLAN.md` section 7.1).
+- 2026-12-26: T1.8, the sour water stripper, planned as U-700 with its numbers from the game's own sheet: five waters, 6.4 kg/s, 2.4 MW, 37 mg/kg of ammonia left. Five decisions open (`TEST_WORLD_TREATING_PLAN.md` section 7.1).
+- 2026-12-26: on their picks, U-700's sheet, sizes, stored case, unit test, plant and game test written (T1.8b, T1.8c), compiled with javac, not run.
 
 ## Open items
 

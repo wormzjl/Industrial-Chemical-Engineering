@@ -402,8 +402,8 @@ goes up on a rack and down again; its receiver stands on saddles, so the top of 
 |---|---|---|
 | The units' five water valves | As today, each on its drum's boot level | |
 | D-701's gas valve; nitrogen on the same line | Pressure; the pad fills the drum before the gas can | 1.2 bar; 1.1 bar |
-| P-701 | Runs while D-701 holds liquid (`lowLevel`) | on over 6 %, off under 3 % |
-| T-701's feed | D-701's level (`feedLevel`) | 40 % |
+| P-701 | Runs while D-701 holds liquid, its flow holds that drum's level (`lowLevel`, as U-400's distillate pump) | on over 6 %, off under 3 %; 40 % |
+| T-701's feed | Its own set, 1.2 times the sheet: the column takes what the pump sends | |
 | Kettle | Constant duty per feed | 2.4 MW at 6.4 kg/s |
 | Condensate valve | At most | 1.6 kg/s |
 | Alarm | AMMONIA IN STRIPPED WATER over 100 mg/kg, from a composition sensor on the line, armed once it has been under | |
@@ -427,9 +427,9 @@ water comes with the units: U-500's first not before 2,900 ticks (its oil's mark
 |---|---|---|---|
 | T1.8a | `TreatingLines`: the lines that run into one get a method of their own, so the waters use it as the rich solvent does; `HydroUnitRig.solventEdge` becomes `openEdge` | nothing | `TreatingLinesTest` as it stands |
 | T1.8b | `SourWaterUnit`, `SourWaterUnitSheets`, `u700.case`, `SourWaterUnitTest` (sizes again, the stored case, both gases close, 37 mg/kg). **Written on my picks, compiled with javac, not run** | S1 to S3 | that test |
-| T1.8c | `SourWaterRig`; game test `sour-water`: comes up alone in 6,000 ticks, three reports in a row, the stripped water under 100 mg/kg, ammonia and sulfide close | S1, S3, S4 | the batch |
+| T1.8c | `SourWaterRig`; game test `sour-water`: comes up alone in 6,000 ticks, three reports in a row, the stripped water under 100 mg/kg, ammonia, sulfide and water close to 1 % (the ions in the lines' buffers and the column's accounts are not counted). **Written on my picks, compiled with javac, not run**: whether its lines find their way is the first run's question. The ammonia alarm is not in it | S1, S3, S4 | the batch |
 | T1.8d | The five waters' ends open where the world is joined. U-500's first one stands between its two rows and moves to the east edge of its treating row, as the solvent's did | S1, S2 | `review-cracker-rig`, the units' boxes unchanged |
-| T1.8e | The water line on a rack of its own, 8 blocks up; `UNITS`, station, title, alarm; `review-reaction-build`, `review-reaction-world` | S1, S2, S5 | those |
+| T1.8e | After T1.5 to T1.7 are proved, so that the whole world's marks are not mixed. The water line on a rack of its own, 8 blocks up; U-700 from the behind row's west, so U-600 does not move; the ammonia alarm; `UNITS`, station, title, alarm; `review-reaction-build`, `review-reaction-world` | S1, S2, S5 | those |
 
 ## 8. The build
 

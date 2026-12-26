@@ -1317,6 +1317,15 @@ public abstract class HydroUnitRig {
         return Double.NaN;
     }
 
+    /** What drum {@code drum} holds of the tag {@code tag}, kg; 0 where it holds nothing. */
+    public double heldTag(String drum, String tag) {
+        long id = tools.fluidId(unit(drum));
+        for (var snapshot : plant.world.diagnosticSnapshots())
+            for (var node : snapshot.graph().reservoirs())
+                if (node.id() == id && !node.empty() && node.inventory().tags() != null) return node.inventory().tags().total(plant.world.diagnosticModel(snapshot.id()).tagModel().indexOf(tag));
+        return 0;
+    }
+
     /** What passes the pipe at {@code at}, kg/s; 0 where nothing has yet. */
     public double passing(BlockPos at) {
         var reading = plant.world.instrumentPipeReading(tools.id(at));
