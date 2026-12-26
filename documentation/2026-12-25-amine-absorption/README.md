@@ -289,6 +289,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the first part is in `main` as 0.45.0 (`e09b1f9d6`). The owner: the job is half done until a player can build
   the unit, and no part is proposed for a merge again; "reserve them and continue". State format 59, shape fields 22 and
   wire `icheme-51` are reserved on `main` (`bf76304cd`). The second part's order of work is in the plan's section 4.
+- 2026-12-26: the absorber's equipment plan (`ABSORBER_EQUIPMENT_PLAN.md`, on the column thread's branch) accepted with its
+  seven questions answered; S31 (the amine model to 200 bar without a pressure term) is new and open to the owner's veto.
 
 ## Open items
 

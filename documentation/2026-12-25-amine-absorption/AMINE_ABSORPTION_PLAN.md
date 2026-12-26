@@ -325,6 +325,14 @@ property model. No new block or model unless the column kind cannot stand withou
 carry-over and its condensing load come from the last accepted profile (D6). Built with everything on, it comes up by
 itself: gas without solvent passes untreated with a notice, solvent without gas passes.
 
+`ABSORBER_EQUIPMENT_PLAN.md` (the `column-service-property` thread, `11778dd8c`) is accepted, 2026-12-26. Decided on its
+questions: the amine model's limit goes to 200 bar (S31; the residue and hydrocracking units stand at 145 and 131 bar);
+"no condenser" is a fact of the design, `Condenser.NONE`; the solvent's set point is an optional field of facts schema
+37; the lagged numbers are not saved; foam derates in the solve and a band asks the next solve, `Rooms.trays` stays the
+fouling's alone (the solved flood fraction already holds the factor); a lean oil absorber is allowed where no water is
+on the axis, if a run case shows it needs no code of its own; the cycle's rule for two inlets keeps a margin of 5 %.
+The purifier stays downstream of each absorber (the owner, 2026-12-25).
+
 Decisions on C6 (2026-12-25, from the survey's questions): a column's service is a fact the player sets (hydrocarbon,
 amine solvent; sour water later), and which amine it is comes from the feed; a feed that does not fit is refused with
 its reason; no blended solvents in a column (a second amine above 1e-3 of the first is refused). In amine service a
@@ -421,6 +429,7 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S28 | The sulfide film comes on in line from 2.5 % to 5 % of H2S in the CO2, and goes in line over 0.05 of loading past its limit | The sources give a rule of thumb, not a law. 30 wt% MEA at 110 °C: 0.04 mm/y at 0.35, 0.39 at 0.375, 0.79 at 0.40; before, a step from 0.04 to 0.69 at 0.35 |
 | S29 | A vessel that is not rigid keeps its internal energy when an amine takes up or gives back gas: the ambient's work on the changed volume is not applied | 3 to 4 % of the heat of absorption, in an open tank only; a rigid vessel is exact. The account exchange does the same |
 | S30 | The strong acid's anion in a vessel is all of the water's `acid_chloride`; ammonium in the water is not taken off it | Solvent that has taken up ammonium chloride binds a little less gas than it should |
+| S31 | The amine model runs to 200 bar (75 before, the pressure of its proofs) without a pressure term on the dissolved gas | The hydrogen sulfide's and carbon dioxide's pressure over the solvent reads low by 7 % at 50 bar, 21 % at 145 bar and 30 % at 200 bar (35 cm³/mol, 45 °C): a treated gas shown at 1.0 ppm is 1.2 at the residue unit's pressure, and the solvent holds some 10 % more than it would. The term would move every absorber's result |
 | S24 | Sour water's ions carry no enthalpy, in the network and in the stripper alike | No heat of ionisation: about 4 % of a stripper's duty |
 | S25 | Only an amine's loss acts in the reboiler's kettles as well as in the column's sump; every other bottom record acts in the sump alone | Option, not built: one hold-up, sump plus kettles, for every record. It moves crude and flowsheet results wherever a kettle meets a cracking or hydrolysis record |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |
