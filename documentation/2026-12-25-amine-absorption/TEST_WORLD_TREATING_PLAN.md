@@ -306,7 +306,14 @@ junction term, with no report left out. U-300 comes up in 4,829 ticks and its oi
 - *Read*: an absorber's off gas leaves as a column's product does, its account over 24 cycles (`ColumnOperation.giveRate`, `BUFFER_CYCLES`): a lag of 1,200 ticks. The recycle compressor gets its gas that much later.
   *Measured*: X-401's feed rises from 0.1 to 2.2 kg/s over some 1,000 ticks; after the solvent's outage T-302's treated gas falls by 0.63 per 600 ticks, a lag of 1,300.
 - *Measured*: the treated gas stops for 100 to 200 ticks at the cycle the first solved table applies (T-401 at 3,000, T-502 at 2,500), and T-502's again at 3,700. There R-501 lost its hydrogen and P-501 stopped for 1,000 ticks.
-  *Candidate*: `outletPlan` idles while the island takes on a compound the gas did not hold before (water, amine), until `growth` is applied.
+  *Read*: an outlet gives nothing while its line's list lacks one compound of its account (`ColumnOperation.outletPlan`). A new table is not looked at in its own cycle, so the outlet asked for the longer list
+  when its next slice was planned, a cycle later, and stood for that cycle. Every cut unit's outlet runs on meanwhile (fault 51 of the hydroprocessing batch); a column's did not, and an absorber is the first
+  column whose product flows before its first table.
+  *Built, compiled with javac, not run*: an absorber's two outlets name what the unit holds in any account, so the treated gas's line lists the solvent's compounds from the first solvent; and until a list has
+  grown, the treated gas gives what the list carries of it, at that share of its rate. Test: `AbsorberRunTest.aNewCompoundDoesNotStopTheTreatedGas`.
+- **P-501's 1,000 ticks** are its own permissive (`HydroControls.permissive`) at work. The hydrogen to R-501 fell under 0.443 kg/s (*measured*: 1.02, then 0 at 3,801 and 3,901, 0.34 at 4,001) and the pump
+  stopped. It passed 0.664 at 4,101 (0.68); the program wants it to stand for 60 s of process time, 300 ticks; the pump started at 4,401, was at speed at 4,601, and the oil was on R-501 at 4,701. So 400 ticks are
+  the missing gas, 300 the timer, 300 the pump and the empty line.
 - *Measured*: D-402 stands at 138.1 bar where it stood at 141 to 143: T-401 takes all gas over its own 138 bar.
 - First solvent to first gas, and to the first solved table, ticks: T-302 600 and 1,300; T-401 1,400 and 2,100; T-502 1,000 and 1,700. The solvent is the supply's at 50 °C. The joined world has not run.
 - The treated gas is under 10 ppm late, for its account keeps the untreated gas: T-302 10,200 ticks after its first solvent; T-401 46 ppm and T-502 10.1 ppm at 6,000.

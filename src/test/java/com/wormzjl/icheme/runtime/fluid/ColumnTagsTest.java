@@ -39,12 +39,16 @@ class ColumnTagsTest {
         double madeMoles;
         /** Option B of the 700 K trace: the mass the ledger booked as destroyed between the marks, kg (the cracking's reactants). */
         double destroyedKg;
+        /** By port, the start ticks of the slices its plans asked nothing over, from the first that asked something. */
+        final Map<Long,List<Long>> stood=new HashMap<>();
         Tally(IslandCoordinator.Ports inner,int tags){this.inner=inner;this.tags=tags;}
         public boolean ready(long island,PassiveNetwork graph,long start){return inner.ready(island,graph,start);}
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
             var plans=inner.plans(island,graph,slice);
             for(var e:plans.entrySet()) {
-                var plan=e.getValue();if(plan.moles()==null)continue;var last=lastPlan.put(e.getKey(),plan);if(last==null||last.moles()==null||last.moles().length!=plan.moles().length)continue;
+                var plan=e.getValue();
+                if(plan.massTarget()>0)stood.putIfAbsent(e.getKey(),new ArrayList<>());else if(stood.containsKey(e.getKey()))stood.get(e.getKey()).add(slice.startTick());
+                if(plan.moles()==null)continue;var last=lastPlan.put(e.getKey(),plan);if(last==null||last.moles()==null||last.moles().length!=plan.moles().length)continue;
                 double shares=0,contents=0;var x=plan.moles();var y=last.moles();double sx=0,sy=0;for(int c=0;c<x.length;c++){sx+=x[c];sy+=y[c];}
                 for(int c=0;c<x.length;c++)if(y[c]>0)shares=Math.max(shares,Math.abs(x[c]/sx-y[c]/sy)/(y[c]/sy));
                 if(plan.tags()!=null&&last.tags()!=null)for(int t=0;t<plan.tags().tags();t++)for(int c=0;c<x.length;c++){

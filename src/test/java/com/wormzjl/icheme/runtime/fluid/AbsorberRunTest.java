@@ -680,6 +680,40 @@ class AbsorberRunTest {
         assertFalse(r.says(Condition.SOLVE_REFUSED));
     }
 
+    /**
+     * The treated gas's line runs on when the first solved table puts the solvent's vapour in it, and when the gas brings a trace of a compound
+     * its line never carried. It stood for a whole cycle at each (review-hydro-residue, tick 2,800; review-hydro-cracker, ticks 2,400 and 3,600).
+     */
+    @Test
+    void aNewCompoundDoesNotStopTheTreatedGas() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        long treated = r.ports[2];
+        run(r, 40, 10, "ABSORBER_GROWS");
+        assertFalse(r.run().table.untreated());
+        assertTrue(r.world.coordinator.model(r.world.registry.owner(treated)).components().contains(AbsorberTestCase.MDEA), "its line carries the solvent's vapour");
+        assertEquals(List.of(), r.tally.stood.get(treated), "slices the treated gas stood in as the first solved table took force");
+
+        int propane = AbsorberTestCase.AXIS.indexOf("Propane");
+        double[] gas = r.plant.gas().clone();
+        assertEquals(0, gas[propane], 0);
+        gas[propane] = 1e-4 * Arrays.stream(gas).sum();
+        var source = r.world.ledger.latestAt(new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, 64, 0));
+        var spec = source.spec();
+        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(source.device().id(), new WorldTopologyLedger.Registration(source.device(), new FluidDeviceSpec(1, spec.temperature(), spec.pressure(), gas), source.revision() + 1))),
+                r.world.ledger.nextIdentity(), null);
+        double least = Double.POSITIVE_INFINITY;
+        for (int c = 0; c < 30; c++) {
+            double before = Arrays.stream(r.tally.movedMoles.get(treated)).sum();
+            r.cycles(1);
+            least = Math.min(least, (Arrays.stream(r.tally.movedMoles.get(treated)).sum() - before) / r.seconds());
+        }
+        System.out.printf(Locale.ROOT, "ABSORBER_GROWS at least %.1f mol/s of treated gas in every cycle, %.0f ppm of propane in it%n", least, r.top("Propane"));
+        assertTrue(r.world.coordinator.model(r.world.registry.owner(treated)).components().contains("Propane"), "its line carries the propane");
+        assertEquals(List.of(), r.tally.stood.get(treated), "slices the treated gas stood in as the propane came");
+        assertEquals(r.run().last.products().get(r.run().lastTable.product(Port.OFF_GAS, 0)).total() / r.seconds(), least, .05 * least, "every cycle passes the make");
+        closes(r, "ABSORBER_GROWS");
+    }
+
     /** Row 7, Q6: a lean oil in the solvent's place. */
     @Test
     void aLeanOilsAbsorberRuns() {

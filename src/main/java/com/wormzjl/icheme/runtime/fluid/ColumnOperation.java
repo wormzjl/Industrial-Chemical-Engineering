@@ -2171,7 +2171,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private Condition.Active levels(Run r,ColumnUnit u,Setpoints set,Map<Long,Account> available,long tick,boolean demanding) {
         Condition.Active unmetered=null;boolean anew=r.applied==tick;
         // The accounts as this cycle left them: {@code u} may be the unit it found.
-        var left=topology.column(r.unit);
+        var left=topology.column(r.unit);var brought=absorber(left)?brought(left):null;
         for(var s:left.stations()) {
             if(s.device()==0)continue;
             var log=r.levels.computeIfAbsent(s.device(),d->new ArrayDeque<>());
@@ -2183,6 +2183,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 boolean stream=held*molarMass>TRACE_KG&&!(product>=0&&held<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*r.table.perFeed(product));
                 var level=new Level(tick,held,stream?giveRate(made,held*molarMass)/molarMass:0,molarMass);log.addLast(level);
                 long start=tick+fence();var owner=registry.owner(s.device());
+                if(brought!=null&&owner!=null&&onIsland(owner,brought)==null)growth.add(s.device());
                 coordinator.portPlanned(owner,s.device(),anew,start,n->outletPlan(owner,left,r,s,n,new IslandClock.Slice(start,start+CYCLE_TICKS,1)));
                 continue;
             }
@@ -2201,6 +2202,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         for(var utility:utilities(u))for(long side:sides(u,utility))woken(side,handed(r,u,utility,side,tick),1,anew,tick+fence());
         return unmetered;
+    }
+    /** What the accounts of {@code u} hold in all, mol on the axis. */
+    private double[] brought(ColumnUnit u) {
+        var out=new double[weights.length];for(var s:u.stations()){var n=s.account().moles();for(int i=0;i<n.length;i++)out[i]+=n[i];}
+        return out;
     }
     /** The latest entry of {@code log} at or before {@code through}, after dropping every older one, or null. */
     private static <T> T asOf(ArrayDeque<T> log,java.util.function.ToLongFunction<T> tick,long through) {
@@ -2434,14 +2440,24 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(table!=null)for(var p:table.products())if(p.port()==s.port()&&p.index()==s.index())temperature=p.temperature();
         // The port gives on its island's own compound list (V2): a product compound the island does not carry yet first grows
         // the island (a topology event, queued on the engine's tick, grow), and the account holds the moles until then.
-        var mine=total>0?onIsland(island,available):null;
-        if(total>0&&mine==null)growth.add(s.device());
-        if(!(total>0)||mine==null)return PortAccounts.idle(node,s.valve());
+        // An absorber's gas runs before its first solve and through every new table: until the list has grown, its outlet gives what the list
+        // carries of its account, at that part of its rate, and the rest waits at its own price. A stream that stood here for a cycle left the
+        // reactor behind it without hydrogen (batch 2026-12-25-amine-absorption).
+        if(!(total>0))return PortAccounts.idle(node,s.valve());
+        var mine=onIsland(island,available);double part=1;
+        if(mine==null) {
+            growth.add(s.device());
+            if(r==null||product<0||s.port()!=Port.OFF_GAS||!absorber(u))return PortAccounts.idle(node,s.valve());
+            var list=coordinator.model(island).components();var price=r.enthalpy[product];double whole=mass(available);
+            for(int i=0;i<available.length;i++)if(available[i]!=0&&!list.contains(axis.get(i))){total-=available[i];energy-=available[i]*price[i];available[i]=0;}
+            part=mass(available)/whole;mine=onIsland(island,available);
+            if(!(total>0)||!(part*whole>TRACE_KG)||mine==null)return PortAccounts.idle(node,s.valve());
+        }
         // The tags of the carriers it plans moles of (a carrier with none keeps its tags in the account), on the island's axis.
         var model=coordinator.model(island);
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
-        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=level!=null?level.kilogramsPerSecond():giveRate(made,mass);
+        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=part*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/part));
         double target=Math.min(cap,rate);
         var plan=new PortPlan(node.id(),s.valve(),target,temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,Math.min(1,target/cap));
         // A solvent's column gives what it makes, as the cut units' outlets do: the account's own makeup, set at each wake, swung by
@@ -2489,7 +2505,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
     }
     /**
-     * The compounds port {@code device} names for its island's list (V2). An outlet: those its account holds, and Water
+     * The compounds port {@code device} names for its island's list (V2). An absorber's outlet: those the unit holds in any
+     * account, since what enters by either stream may leave by either, so its solvent's compounds are on the treated gas's list
+     * before a solved table puts them in that gas ({@link #levels} asks for it). Any other outlet: those its account holds, and Water
      * whatever the account holds now (W3b option A: a column's steam and its feed's water reach every product, so the
      * island is wet from the column's start, not from its first wet product). The feed inlet: its design feed's compounds
      * as the last start's request read them (F of batch 2026-11-27-port-lines-and-desalter-unit): the column solves its
@@ -2502,7 +2520,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(st.device()!=device)continue;
             if(st.port()==Port.FEED){var r=runs.get(unit);if(r!=null)found.addAll(r.designCompounds);}
             if(st.port().inlet())continue;
-            found.add(SplitTable.WATER);var n=st.account().moles();for(int i=0;i<n.length;i++)if(n[i]>0)found.add(axis.get(i));
+            found.add(SplitTable.WATER);var n=absorber(u)?brought(u):st.account().moles();for(int i=0;i<n.length;i++)if(n[i]>0)found.add(axis.get(i));
         }
         return found;
     }
