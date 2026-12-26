@@ -404,13 +404,15 @@ factor asks a solve (`FOAMING`), and the sizing designs on 0.85.
 | Value | Before | Now | Bound |
 |---|---|---|---|
 | Any regenerator's flood, clean solvent | f | f / 0.95 | 5.3 % up; more only by what the solvent holds that foams |
-| T-601's flood at 1.8 m | 0.70 | 0.74 (*computed*, `aCleanSolventsFloodStandsOnItsSystemFactor` prints both) | the same |
+| The check regenerator's flood (30 kg/s, 16 trays, 1.8 m) | 0.610 | 0.642 (*measured*, `aCleanSolventsFloodStandsOnItsSystemFactor`) | the same |
+| T-601's flood at 1.8 m | 0.70 | 0.74 (*computed*) | the same |
 | The flood a sizing reads | f × the design margin | f × the margin / 0.85 | 17.6 % up, so at most 8.5 % on a diameter the trays set |
 | T-601's diameter by Size all | 3.0 m | 3.0 m (`sizeAllSizesTheRegenerator`) | the sump's hold-up sets it |
 
-**After the review** (`ABSORBER_EQUIPMENT_REVIEW.md`; written, not compiled, not run):
+**After the review** (`ABSORBER_EQUIPMENT_REVIEW.md`):
 
 - An outlet's buffer is sized on the gas the column takes where that is more than the design's, so only the trays limit the gas.
+  At 7 times the design's gas they stand at 96 % of flood; at 9 times the flood cuts it to 1,944 mol/s, 7.3 times the design (*measured*; section 12 reckoned 5.9).
 - Liquid hydrocarbon that comes with the gas falls into the sump at the gas's nozzle, leaves with the rich solvent and foams it. Oil that a tray's gas drops
   derates that tray, and the notice names it. Between two solves the gas's oil follows only where the solved gas carried some.
 - A limit names the share of its own stream: of the gas that arrived in the cycle, or of the set solvent. A limit that lasts throttles its inlet, so little
