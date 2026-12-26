@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.SourWaterService;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,16 +20,22 @@ public enum ColumnService {
     /** The package's own model. */
     HYDROCARBON,
     /** An aqueous amine that binds carbon dioxide and hydrogen sulfide ({@link V3Chemistry}); all of what its condenser condenses goes back to the column. */
-    AMINE;
+    AMINE,
+    /** Water whose ammonia and hydrogen sulfide ionise one another: a stripper, which returns its condensate as an amine's regenerator does. */
+    SOUR_WATER;
 
-    /** The service of a column's request; a chemistry a player's column does not run on is none. */
+    /** The service of a column's request. */
     public static ColumnService of(V3ColumnInput input) {
-        return input.chemistry() != null && input.chemistry().kind() == V3Chemistry.Kind.AMINE_SOLVENT ? AMINE : HYDROCARBON;
+        if (input.chemistry() == null) return HYDROCARBON;
+        return switch (input.chemistry().kind()) {
+            case AMINE_SOLVENT -> AMINE;
+            case SOUR_WATER -> SOUR_WATER;
+        };
     }
 
     /** Whether a condenser in this service returns all of its condensate ({@link Overhead#RETURNS_ALL}). */
     boolean returnsCondensate() {
-        return this == AMINE;
+        return this != HYDROCARBON;
     }
 
     /**
@@ -37,6 +44,25 @@ public enum ColumnService {
      */
     public boolean refusesEjector(double topPressure, ColumnComponents.Vacuum vacuum) {
         return returnsCondensate() && ColumnComponents.ejectorRequired(topPressure) && !vacuum.pump();
+    }
+
+    /** Whether an absorber runs in this service: a sour water has no solvent to take a gas up with. */
+    public boolean absorbs() {
+        return this != SOUR_WATER;
+    }
+
+    /**
+     * Why a column with a condenser in this service does not take what a player gave it, in words; null where it takes all of it.
+     *
+     * @param draws whether it has side draws, {@code trays} stripping steam on a tray, {@code sump} live steam into the sump, {@code duty} a reboiler's
+     */
+    public @Nullable String refuses(boolean draws, boolean trays, boolean sump, boolean duty, double topPressure, ColumnComponents.Vacuum vacuum) {
+        if (this == HYDROCARBON) return null;
+        boolean amine = this == AMINE;
+        if (draws) return amine ? SolventService.NO_DRAWS : SourWaterService.NO_DRAWS;
+        if (trays || amine && sump) return amine ? SolventService.NO_STEAM : SourWaterService.NO_STEAM;
+        if (!duty && !sump) return amine ? SolventService.NO_DUTY : SourWaterService.NO_DUTY;
+        return refusesEjector(topPressure, vacuum) ? amine ? SolventService.NO_EJECTOR : SourWaterService.NO_EJECTOR : null;
     }
 
     /**
@@ -51,7 +77,14 @@ public enum ColumnService {
 
     /** The same of the stream a player knows as {@code stream}: an absorber reads the amine of its solvent, for its gas holds none. */
     public @Nullable V3Chemistry chemistry(List<String> components, double[] flows, String stream) {
-        return this == AMINE ? new V3Chemistry(SolventService.amineOf(components, flows, stream), 0) : null;
+        return switch (this) {
+            case HYDROCARBON -> null;
+            case AMINE -> new V3Chemistry(SolventService.amineOf(components, flows, stream), 0);
+            case SOUR_WATER -> {
+                SourWaterService.require(components, flows);
+                yield V3Chemistry.sourWater(0, 0);
+            }
+        };
     }
 
     /** The specification of a column's reflux at {@code ratio}. */
@@ -75,6 +108,7 @@ public enum ColumnService {
         if (input.foaming() != null) return "foaming";
         String other = input.withChemistry(null).beyondThePlantForm();
         if (other != null) return other;
-        return input.specifications().stream().anyMatch(V3ColumnSpecification.TotalReflux.class::isInstance) ? null : "reflux ratio in amine service";
+        return input.specifications().stream().anyMatch(V3ColumnSpecification.TotalReflux.class::isInstance) ? null
+                : of(input) == AMINE ? "reflux ratio in amine service" : "reflux ratio in sour water service";
     }
 }

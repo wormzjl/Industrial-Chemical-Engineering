@@ -335,7 +335,7 @@ class CalculatorColumnTest {
         for (int width : widths())
             for (int height : HEIGHTS)
                 for (var in : columnInputs()) {
-                    if (in.absorber() || in.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE) continue;
+                    if (in.absorber() || in.service() != com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON) continue;
                     String at = width + " by " + height + " " + in;
                     var rows = CalculatorColumn.column(in, t);
                     var areas = CalculatorColumn.door(width, height, rows.two());
@@ -370,7 +370,7 @@ class CalculatorColumnTest {
         var t = texts();
         var none = CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true), t);
         assertTrue(none.two());
-        assertEquals(List.of("service:hydrocarbon", "service:amine", "s2", "s9", "s7", "s0", "s1", "s3"), keys(none.left()));
+        assertEquals(List.of("service:hydrocarbon", "service:amine", "service:sour_water", "s2", "s9", "s7", "s0", "s1", "s3"), keys(none.left()));
         assertEquals(List.of("s4", "s6", "s5", "add:draw", "add:pa", "add:steam"), keys(none.right()));
         assertEquals(List.of(none.left(), none.right()), none.at(464));
         assertEquals(List.of(none.all()), none.at(463));
@@ -383,6 +383,14 @@ class CalculatorColumnTest {
         assertEquals(t.get("column.no_draw.hint"), adds.get("add:draw").hint());
         var services = buttons(amine.left());
         assertTrue(services.get("service:amine").latched() && services.get("service:hydrocarbon").active() && !services.get("service:hydrocarbon").latched());
+        // A sour water stripper has the same page, in its own words; an absorber is offered no such service.
+        var sour = CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true, com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER), t);
+        assertEquals(keys(amine.right()), keys(sour.right()));
+        assertEquals(t.get("column.no_draw_sour_water.hint"), buttons(sour.right()).get("add:draw").hint());
+        assertTrue(buttons(sour.left()).get("service:sour_water").latched());
+        // Live steam into its sump is its own; the door offers one row.
+        assertTrue(buttons(sour.right()).get("add:steam").active());
+        assertEquals(t.get("column.add_steam_sour_water.hint"), buttons(sour.right()).get("add:steam").hint());
         // An absorber has no condenser, reboiler, draw, pumparound or steam: its service and its shell.
         var absorber = CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true, com.wormzjl.icheme.science.equipment.ColumnService.AMINE, true), t);
         assertEquals(List.of("service:hydrocarbon", "service:amine", "s2", "s9", "s7"), keys(absorber.left()));

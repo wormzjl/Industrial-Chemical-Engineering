@@ -415,6 +415,39 @@ the stored lane with `compare.mjs`, no new hold, none refused. D-501 of that uni
 product then arrives 5,785 ticks after the settings, of the 6,000 allowed. The branch reaches the batch branch after it has merged the
 absorber and its picks pass. The absorber's review fixes are written by the column thread and are being tested.
 
+State, 2026-12-26 16:45: **the absorber's review fixes are merged, tested** (`9029a6110` to `39a5e88a8`; select's picks since `adc22ba60`:
+679 classes, 4,622 tests, no failure, counted by me in the thread's stored results; ten world test batches by its report). Measured by
+the thread: a regenerator's flood on clean solvent goes from 0.610 to 0.642 (the 30 kg/s check regenerator at 1.8 m; the clean factor
+0.95); a swing of the gas's hydrogen sulfide from 0.52 to 0.63 % asks no solve; gas first or solvent first both end at 3.594 ppm with
+one solve each, without the 50 % rule; the trays' flood cuts U-300's gas at 7.3 times its design. Found while testing, and to be fixed
+in the route's start (T1 of the review): an absorber's first solve fails where the solvent is no warmer than the gas (the treater:
+gas 45 °C, solvent 25 to 45 °C fails, from 47 °C solves); until then its gas goes by untreated. T2 and T3 of the review are open items.
+`amine-kernel` has Gradle and builds U-600 (T1.1 to T1.4, written); the column thread writes T1's fix, then the sour water service's plan.
+
+Decided, 2026-12-26 17:00, on `SOUR_WATER_SERVICE_PLAN.md` (the column thread, `ace51fb19` on its branch): the stripper as a player's column
+is a third service of the tray column, `SOUR_WATER`. The feed's ions become moles in the inlet's account each cycle and ions again in
+the bottoms, both booked as conversions. No new format number. A kettle or live steam at the sump, both; the bottoms' ions by the
+network's own records, the trays by Edwards' law; no drawn ammonia water; solid ammonium bisulfide at a cold condenser gets a notice
+and no deposit, and the notice only if its temperature comes from a sourced constant.
+
+Decided, 2026-12-26 17:15: **the lean solvent pumps of the test world** (`amine-kernel`, building U-600: it comes up by itself, all marks
+at 1,986 ticks, lean loading 0.0033 at rest, measured by the thread). *Measured* by it: a plunger pump whose drive holds a discharge
+pressure does not speed up when the valve behind it asks for more flow (P-603 stayed at 14.02 kg/s for a set of 17). A plunger pump's
+speed sets its flow, and its pressure is the system's: 250 bar for 0.4 % of speed against a valve that holds a flow. So the plant
+takes the scheme a real one has: each lean pump runs at its design flow with the 20 % spare, and a spillback line to D-602 with a
+valve that holds the discharge pressure carries the rest; the absorber's solvent valve is the one knob. No engine change: a fix that
+read the valve's set through the pipe is against the owner's rule on control links. That a pressure-holding drive on a plunger pump
+says nothing to the player is an open item for the owner.
+
+State, 2026-12-26 17:20: **the batch branch holds W1 with the hydrocracking unit's retune, the draw by layer (S34) and the regeneration
+unit U-600** (T1.1 to T1.4; merge of `c6f917a1a`). By the thread's report: U-600 comes up by itself, every mark by 1,986 ticks, lean
+loading 0.0033 at rest, levels at their sets, mass, amine and sulfide closed; the world of four units comes up with no network held
+(last marks at 4,257, 5,701, 5,785 and 1,986 ticks of 6,000). The lean pumps hold 1.2 times their absorber's solvent and a spillback
+holds each discharge pressure: with U-400's solvent set at the design, 15 % up and at half, its flow is 14.100, 16.215 and 7.050 kg/s
+and the other two do not move. Counted by me: its last stored run, 55 classes, 387 tests, no failure. In work: the column thread
+tests the first solve's fix (T1 of the absorber's review) and the sour water service it wrote (`SOUR_WATER_SERVICE_PLAN.md`, W-a to
+W-h); `amine-kernel` writes the three absorbers and the lines between the units (T1.5 to T1.7).
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 

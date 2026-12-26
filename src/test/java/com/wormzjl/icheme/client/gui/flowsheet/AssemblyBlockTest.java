@@ -40,7 +40,10 @@ class AssemblyBlockTest {
                         if (kettle) out.add(new ColumnTrays(16, 3, List.of(), List.of(), List.of(new Pumparound(10, 8)),
                                 under(vacuum, new ColumnComponents(condenser, pump, List.of(pump), vacuum != null, true, ColumnComponents.Units.ONE)).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE)));
                     }
-        for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values())
+        // Sour water strippers, on live steam alone and beside a kettle.
+        for (boolean kettle : new boolean[]{false, true})
+            out.add(new ColumnTrays(16, 3, List.of(), List.of(17), List.of(), new ColumnComponents(Condenser.EXCHANGER, Pump.STANDARD, List.of(), false, kettle, ColumnComponents.Units.ONE).withService(com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER)));
+        for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values()) if (service.absorbs())
             out.add(new ColumnTrays(15, 16, List.of(), List.of(), List.of(), new ColumnComponents(Condenser.NONE, Pump.STANDARD, List.of(), false, false, ColumnComponents.Units.ONE).withService(service)));
         return out;
     }

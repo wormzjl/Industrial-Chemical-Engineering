@@ -245,12 +245,40 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
      *                    cannot boil. NaN unknown
      * @param unboiled    a column whose reboiler does not boil its solvent: no tray splits anything, all of the feed is the bottoms'
      * @param foaming     what foamed the solvent the solve read (package F1b), null where its trays were not rated
+     * @param ions        what a sour water's gases are as ions, null for an amine, whose {@code anion} is per mole of it: a sour water's is per kg of water
      */
-    public record Solvent(SolventService service, double[] boundCarbon, double[] boundSulfur, double oil, double anion, boolean idle, double boiling, boolean unboiled,
-                          @org.jetbrains.annotations.Nullable SolventFoaming foaming) {
+    public record Solvent(AqueousService service, double[] boundCarbon, double[] boundSulfur, double oil, double anion, boolean idle, double boiling, boolean unboiled,
+                          @org.jetbrains.annotations.Nullable SolventFoaming foaming, @org.jetbrains.annotations.Nullable Ions ions) {
         /** A solvent whose foam was not read. */
-        public Solvent(SolventService service, double[] boundCarbon, double[] boundSulfur, double oil, double anion, boolean idle, double boiling, boolean unboiled) {
-            this(service, boundCarbon, boundSulfur, oil, anion, idle, boiling, unboiled, null);
+        public Solvent(AqueousService service, double[] boundCarbon, double[] boundSulfur, double oil, double anion, boolean idle, double boiling, boolean unboiled) {
+            this(service, boundCarbon, boundSulfur, oil, anion, idle, boiling, unboiled, null, null);
+        }
+
+        /**
+         * A sour water's gases as ions, which the network carries as tags without moles ({@link SourWaterService}).
+         *
+         * @param cation    mol of caustic's cation per kg of the feed's water, which the solve read
+         * @param share     per compound of the axis, the share of what the bottoms hold that is an ion there; fixed until the next solve
+         * @param dissolved per compound, J/mol, its molecule's enthalpy dissolved in the solved feed, at which an ion that arrives becomes its gas
+         */
+        public record Ions(double cation, double[] share, double[] dissolved) {
+            public Ions {
+                share = share.clone();
+                dissolved = dissolved.clone();
+                if (!(cation >= 0) || !Double.isFinite(cation) || share.length != dissolved.length) throw new IllegalArgumentException("Invalid ions of a sour water");
+                for (double v : share) if (!(v >= 0 && v <= 1)) throw new IllegalArgumentException("An ionised share is 0 to 1");
+                for (double v : dissolved) if (!Double.isFinite(v)) throw new IllegalArgumentException("Invalid dissolved enthalpy");
+            }
+
+            @Override
+            public double[] share() {
+                return share.clone();
+            }
+
+            @Override
+            public double[] dissolved() {
+                return dissolved.clone();
+            }
         }
 
         public Solvent {
@@ -260,10 +288,11 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
             for (double[] shares : List.of(boundCarbon, boundSulfur))
                 for (double v : shares) if (!(v >= 0 && v <= 1)) throw new IllegalArgumentException("A bound share is 0 to 1");
             if (!(oil >= 0) || !Double.isFinite(oil) || !(anion >= 0) || !Double.isFinite(anion) || Double.isInfinite(boiling)) throw new IllegalArgumentException("Invalid solvent record");
+            if ((service.amineId() == null) != (ions != null)) throw new IllegalArgumentException("A sour water, and no amine, has its gases as ions");
         }
 
-        /** The amine's compound id. */
-        public String amine() {
+        /** The amine's compound id; null for sour water. */
+        public @org.jetbrains.annotations.Nullable String amine() {
             return service.amineId();
         }
 
@@ -279,11 +308,11 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
 
         /** This record with what foamed its solvent. */
         Solvent withFoaming(@org.jetbrains.annotations.Nullable SolventFoaming value) {
-            return new Solvent(service, boundCarbon, boundSulfur, oil, anion, idle, boiling, unboiled, value);
+            return new Solvent(service, boundCarbon, boundSulfur, oil, anion, idle, boiling, unboiled, value, ions);
         }
 
         Solvent withIdle(boolean value) {
-            return new Solvent(service, boundCarbon, boundSulfur, oil, anion, value, boiling, unboiled, foaming);
+            return new Solvent(service, boundCarbon, boundSulfur, oil, anion, value, boiling, unboiled, foaming, ions);
         }
     }
 
@@ -407,16 +436,17 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
     }
 
     /**
-     * The table of a column in amine service whose reboiler cannot boil its solvent and that has no solved one: every compound
-     * to the bottoms at {@code temperature} K and {@code pressure} Pa, the reboiler's heat in it, no condenser duty.
+     * The table of a column whose reboiler cannot boil its solvent and that has no solved one: every compound to the bottoms at
+     * {@code temperature} K and {@code pressure} Pa, the reboiler's heat in it, no condenser duty. {@code ions} are a sour water's, null for an amine's.
      */
-    static SplitTable unboiled(List<String> axis, Reference reference, double reboilerPerFeed, String amine, double anion, double boiling, double temperature, double pressure) {
+    static SplitTable unboiled(List<String> axis, Reference reference, double reboilerPerFeed, AqueousService service, double anion, Solvent.@org.jetbrains.annotations.Nullable Ions ions, double boiling,
+                               double temperature, double pressure) {
         double[] all = new double[axis.size()];
         Arrays.fill(all, 1);
         boolean[] held = new boolean[axis.size()];
         for (int i = 0; i < held.length; i++) held[i] = reference.feedFractions[i] > 0;
         return new SplitTable(axis, List.of(new Product(Port.BOTTOMS, 0, all, temperature, pressure)), reboilerPerFeed, new double[0], 0, reference, held, 0,
-                WATER_ALWAYS, new double[0], Flood.NONE, new double[0], Sump.NONE, new Solvent(new SolventService(amine, axis), new double[1], new double[1], 0, anion, true, boiling, true));
+                WATER_ALWAYS, new double[0], Flood.NONE, new double[0], Sump.NONE, new Solvent(service, new double[1], new double[1], 0, anion, true, boiling, true, null, ions));
     }
 
     /** Whether no tray of this table splits anything ({@link Solvent#unboiled}). */
@@ -424,7 +454,7 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         return solvent != null && solvent.unboiled;
     }
 
-    /** Whether the reboiler boils a solvent taken at {@code enthalpy} J per mole of feed: brings it to its boiling point in the sump ({@link Solvent#boiling}). */
+    /** Whether the reboiler boils a solvent taken at {@code enthalpy} J per mole of feed: brings it to its boiling point in the sump ({@link Solvent#boiling}). Live steam's heat over that point stands in {@code enthalpy} ({@link ColumnCycle#boils}). */
     public boolean boils(double enthalpy) {
         return !(enthalpy + reboilerPerFeed < solvent.boiling);
     }

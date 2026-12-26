@@ -147,20 +147,25 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
                 specifications(), draws.stream().map(d -> new V3SideDrawSpec(d.tray(), d.flow())).toList(), steam, coolers(), diameter);
     }
 
-    /**
-     * This column on a feed of {@code flows}, mol/s on {@code axis}, water among them, as its service solves it: in amine service on
-     * the solvent's apparent compounds with its chemistry.
-     *
-     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service, a draw, a steam row or a steam ejector in amine service
-     */
+    /** {@link #solvent(String, List, double[], double, List)} with a sour water's live steam as its rows set it. */
     public V3ColumnInput solvent(String packageId, List<String> axis, double[] flows, double temperature) {
-        if (service != ColumnService.AMINE) throw new IllegalStateException("A column in " + service + " service");
-        if (!draws.isEmpty()) throw new IllegalArgumentException(SolventService.NO_DRAWS);
-        if (!steam.isEmpty()) throw new IllegalArgumentException(SolventService.NO_STEAM);
-        if (service.refusesEjector(topPressure, ejector.vacuum())) throw new IllegalArgumentException(SolventService.NO_EJECTOR);
-        var request = SolventService.request(axis, flows);
+        return solvent(packageId, axis, flows, temperature, steam.stream().map(s -> new V3SteamFeedSpec(s.stage(), s.flow(), s.temperature())).toList());
+    }
+
+    /**
+     * This column on a feed of {@code flows}, mol/s on {@code axis}, water among them, as its service solves it: on the apparent
+     * compounds of an amine solvent, or of a sour water whose ions the flows count as gases, with its chemistry.
+     *
+     * @param steam a sour water's live steam as its port brings it
+     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service, a draw, a steam row or a steam ejector it does not take
+     */
+    public V3ColumnInput solvent(String packageId, List<String> axis, double[] flows, double temperature, List<V3SteamFeedSpec> steam) {
+        if (service == ColumnService.HYDROCARBON) throw new IllegalStateException("A column in " + service + " service");
+        String refused = service.refuses(!draws.isEmpty(), this.steam.stream().anyMatch(s -> s.stage() <= stages), this.steam.stream().anyMatch(s -> s.stage() > stages), true, topPressure, ejector.vacuum());
+        if (refused != null) throw new IllegalArgumentException(refused);
+        var request = service == ColumnService.AMINE ? SolventService.request(axis, flows) : com.wormzjl.icheme.science.plant.column.SourWaterService.request(axis, flows);
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId.isEmpty() ? packageId : assayId, request.basis(), request.flows(), temperature, stages, feedStage, topPressure, stageDrop,
-                specifications(), List.of(), List.of(), coolers(), diameter).withChemistry(request.chemistry());
+                specifications(), List.of(), steam, coolers(), diameter).withChemistry(request.chemistry());
     }
 
     /**
@@ -229,6 +234,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     }
 
     private static ColumnDoor absorber(Params p) {
+        if (!service(p).absorbs()) throw new FlowsheetFailure("unit.setting", SERVICE);
         int stages = (int) p.number("stages");
         return new ColumnDoor(p.text("assay", ""), stages, stages + 1, p.number("top_pressure"), p.number("stage_drop"), p.number("diameter", 0), 0, 0, 0, ColumnComponents.Condenser.NONE, 0, 0,
                 List.of(), List.of(), List.of(), ColumnComponents.Units.ONE, new Ejector(EjectorUnit.DISCHARGE_PRESSURE, EjectorUnit.MOTIVE_PRESSURE), ColumnComponents.Exchangers.STANDARD, service(p));

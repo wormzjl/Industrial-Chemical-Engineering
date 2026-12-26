@@ -368,6 +368,23 @@ public record V3ColumnInput(
         return copy().furtherFeeds(feeds).build();
     }
 
+    /**
+     * The request a sour water column solves: its steam rows as process feeds of water, since its water stands on the axis. Every other
+     * request as it is; an amine's steam, which would thin a circulating solvent, stays the resolver's refusal.
+     */
+    public V3ColumnInput withSteamOnAxis() {
+        if (steamFeeds.isEmpty() || chemistry == null || chemistry.kind() != V3Chemistry.Kind.SOUR_WATER) return this;
+        int water = componentBasis.componentIds().indexOf(V3ColumnProblemResolver.WATER);
+        if (water < 0) throw new IllegalArgumentException("V3 steam on the axis needs " + V3ColumnProblemResolver.WATER + " among the components");
+        List<V3FeedSpec> feeds = new ArrayList<>(furtherFeeds);
+        for (V3SteamFeedSpec steam : steamFeeds) {
+            double[] flows = new double[componentBasis.componentCount()];
+            flows[water] = steam.molarFlowMolPerSecond();
+            feeds.add(new V3FeedSpec(steam.stageNumber(), steam.temperatureKelvin(), flows));
+        }
+        return copy().steamFeeds(List.of()).furtherFeeds(feeds).build();
+    }
+
     /** The same request with these efficiencies on its trays; null for equilibrium trays. */
     public V3ColumnInput withTrayEfficiencies(V3TrayEfficiencies efficiencies) {
         return copy().trayEfficiencies(efficiencies).build();

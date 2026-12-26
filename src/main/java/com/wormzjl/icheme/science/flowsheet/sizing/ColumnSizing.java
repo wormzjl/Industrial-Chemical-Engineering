@@ -105,7 +105,7 @@ public final class ColumnSizing {
             // A condenser that idles leaves the request it closed on in the profile; the column is the door's, all of its condensate back.
             var ran = inspection.input();
             var solved = ran.chemistry() == null || ran.absorber() ? ran : new V3ColumnInput(ran.schemaVersion(), ran.packageId(), ran.assayId(), ran.componentBasis(), ran.feedComponentMolarFlowsMolPerSecond(),
-                    ran.feedTemperatureKelvin(), ran.stageCount(), ran.feedStageNumber(), ran.topPressurePascal(), ran.stagePressureDropPascal(), door.specifications(), ran.sideDraws(), ran.steamFeeds(),
+                    ran.feedTemperatureKelvin(), ran.stageCount(), ran.feedStageNumber(), ran.topPressurePascal(), ran.stagePressureDropPascal(), door.specifications(), ran.sideDraws(), live(ran),
                     ran.pumparounds(), ran.columnDiameterMetres()).withChemistry(ran.chemistry()).withFoaming(ran.foaming());
             ColumnTrays layout;
             try {
@@ -122,6 +122,12 @@ public final class ColumnSizing {
                 if (node.liquidMolPerSecond() > 0) liquid = Math.max(liquid, ColumnSizing.liquid(thermo, solved, node).state().volume());
             }
             return new Load(solved, layout, door.diameter(), hydraulics, liquid * basis.designFlow(), bottoms.empty() ? 0 : bottoms.state().volume() * basis.designFlow(), basis.designFlow());
+        }
+
+        /** The steam rows of a request that ran: a sour water's, which it took as feeds of water ({@link V3ColumnInput#withSteamOnAxis}), as rows again. */
+        private static List<V3SteamFeedSpec> live(V3ColumnInput ran) {
+            if (ran.furtherFeeds().isEmpty()) return ran.steamFeeds();
+            return ran.furtherFeeds().stream().map(f -> new V3SteamFeedSpec(f.stageNumber(), f.componentMolarFlowsMolPerSecond().stream().mapToDouble(Double::doubleValue).sum(), f.temperatureKelvin())).toList();
         }
 
         /** Its size at {@code diameter}. */
@@ -160,7 +166,7 @@ public final class ColumnSizing {
         var ids = solved.componentBasis().componentIds();
         double[] apparent = new double[axis.size()], none = new double[axis.size()];
         for (int i = 0; i < ids.size(); i++) ColumnUnit.add(apparent, axis, ids.get(i), node.liquidFractions().get(i), flow);
-        var service = new com.wormzjl.icheme.science.plant.column.SolventService(chemistry.amineId(), axis);
+        var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(chemistry, axis);
         return thermo.at(thermo.model().state(node.temperatureKelvin(), node.pressurePascal(), none, none, service.network(apparent, node.temperatureKelvin(), chemistry.strongAnionPerAmine())));
     }
 
@@ -226,7 +232,7 @@ public final class ColumnSizing {
             var foam = load.solved().foaming();
             var asked = ColumnSizing.at(load.solved(), load.solved().steamFeeds(), diameter)
                     .withFoaming(foam == null ? null : new V3Foaming(foam.oil(), foam.salts(), foam.degradedAmine(), foam.solids(), foam.cleanFactor(), foam.mistPad()));
-            var outcome = asked.absorber() ? absorber(asked) : ColumnSolve.calculate(asked, seed, catalog, ColumnUnit.SCREEN, ColumnSolve.ColdStart.LEARNED, checkpoint);
+            var outcome = asked.absorber() ? absorber(asked) : ColumnSolve.calculate(asked.withSteamOnAxis(), seed, catalog, ColumnUnit.SCREEN, ColumnSolve.ColdStart.LEARNED, checkpoint);
             V3TrayHydraulicsSummary hydraulics = null;
             if (outcome instanceof V3ColumnOutcome.Success success) {
                 seed = success.result().warmSeed().orElse(seed);
@@ -270,7 +276,8 @@ public final class ColumnSizing {
      */
     static double dirtyLater(V3ColumnInput solved) {
         var foam = solved.foaming();
-        if (foam == null) return 1;
+        // A sour water foams by what it is: its factor holds that already.
+        if (foam == null || solved.chemistry().sourWater() != null) return 1;
         double design = solved.absorber() ? FoamingLaw.ABSORBER_DESIGN : FoamingLaw.REGENERATOR_DESIGN;
         return Math.max(1, FoamingLaw.systemFactor(foam.cleanFactor(), FoamingLaw.foam(foam.oil(), foam.salts(), foam.degradedAmine(), foam.solids())) / design);
     }

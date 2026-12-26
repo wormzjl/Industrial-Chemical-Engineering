@@ -206,18 +206,27 @@ final class ColumnGlass {
 
     /** The Tray view's readings on the display keys; {@code dropPascals} NaN where the stage has no tray (the condenser, the reboiler). */
     static List<List<String>> nodePairs(SheetContext x, V3ColumnInspection.Node node, double dropPascals) {
-        return nodePairs(x, node, dropPascals, false);
+        return nodePairs(x, node, dropPascals, null);
     }
 
-    /** {@code amine}: a solvent's tray holds the solution and one vapour, water among both, and no other phase. */
-    static List<List<String>> nodePairs(SheetContext x, V3ColumnInspection.Node node, double dropPascals, boolean amine) {
+    /** The name of the one liquid on the trays of {@code door}'s column, an amine's solvent or a sour water; null for oil beside water. */
+    private static @Nullable String liquid(ColumnDoor door) {
+        return switch (door.service()) {
+            case HYDROCARBON -> null;
+            case AMINE -> "solvent_phase";
+            case SOUR_WATER -> "traffic.aqueous";
+        };
+    }
+
+    /** {@code liquid}: a tray that holds one solution of this name and one vapour, water among both, and no other phase; null for an oil's. */
+    static List<List<String>> nodePairs(SheetContext x, V3ColumnInspection.Node node, double dropPascals, @Nullable String liquid) {
         var u = x.units();
         String p = " " + u.pressure().symbol(), flow = " " + u.molesUnit();
         var out = List.of(List.of(c(x, "field.temperature"), u.t(node.temperatureKelvin()) + " " + u.temperature().symbol()), List.of(c(x, "reading.pressure"), u.p(node.pressurePascal()) + p),
-                List.of(c(x, "tray_dp"), Double.isNaN(dropPascals) ? "—" : u.drop(dropPascals) + p), List.of(c(x, amine ? "solvent_phase" : "hc_liquid"), u.moles(node.liquidMolPerSecond()) + flow),
-                List.of(c(x, amine ? "vapor_phase" : "hc_vapor"), u.moles(node.vaporMolPerSecond()) + flow), List.of(c(x, "water_vapor"), u.moles(node.waterVaporMolPerSecond()) + flow),
+                List.of(c(x, "tray_dp"), Double.isNaN(dropPascals) ? "—" : u.drop(dropPascals) + p), List.of(c(x, liquid != null ? liquid : "hc_liquid"), u.moles(node.liquidMolPerSecond()) + flow),
+                List.of(c(x, liquid != null ? "vapor_phase" : "hc_vapor"), u.moles(node.vaporMolPerSecond()) + flow), List.of(c(x, "water_vapor"), u.moles(node.waterVaporMolPerSecond()) + flow),
                 List.of(c(x, "free_water"), u.moles(node.freeWaterMolPerSecond()) + flow));
-        return amine ? out.subList(0, 5) : out;
+        return liquid != null ? out.subList(0, 5) : out;
     }
 
     /**
@@ -283,8 +292,8 @@ final class ColumnGlass {
                 CalculatorColumn.drops(c, CalculatorColumn.plot(box, head), values, pascals -> dropText(x, pascals), absorber ? 0 : 1);
                 return;
             }
-            boolean traffic = view.metric == Metric.TRAFFIC, amine = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE;
-            var legend = !traffic ? List.<CalculatorColumn.Legend>of() : amine ? List.of(new CalculatorColumn.Legend(c(x, "solvent_phase"), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "vapor_phase"), CalculatorColumn.TRAFFIC[1])) : List.of(new CalculatorColumn.Legend(c(x, "traffic.organic"), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "traffic.vapor"), CalculatorColumn.TRAFFIC[1]),
+            boolean traffic = view.metric == Metric.TRAFFIC, aqueous = door.service() != com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON;
+            var legend = !traffic ? List.<CalculatorColumn.Legend>of() : aqueous ? List.of(new CalculatorColumn.Legend(c(x, liquid(door)), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "vapor_phase"), CalculatorColumn.TRAFFIC[1])) : List.of(new CalculatorColumn.Legend(c(x, "traffic.organic"), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "traffic.vapor"), CalculatorColumn.TRAFFIC[1]),
                     new CalculatorColumn.Legend(c(x, "traffic.water"), CalculatorColumn.TRAFFIC[2]), new CalculatorColumn.Legend(c(x, "traffic.aqueous"), CalculatorColumn.TRAFFIC[3]));
             String title = switch (view.metric) {
                 case TEMPERATURE -> c(x, "temperature", x.units().temperature().symbol());
@@ -294,7 +303,7 @@ final class ColumnGlass {
             int head = CalculatorColumn.heading(c, box, title, legend, m);
             var plot = CalculatorColumn.plot(box, head);
             if (plot.h() < 12) return;
-            int series = !traffic ? 1 : amine ? 2 : 4;
+            int series = !traffic ? 1 : aqueous ? 2 : 4;
             var values = new double[series][nodes];
             for (int s = 0; s < series; s++) for (int i = 0; i < nodes; i++) values[s][i] = value(trays.get(i), s);
             if (!CalculatorColumn.profile(c, plot, values, traffic ? CalculatorColumn.TRAFFIC : new int[]{Palette.ACCENT}))
@@ -339,7 +348,7 @@ final class ColumnGlass {
             out.note(c(x, selected == 0 ? "top_tray" : selected == n + 1 ? "bottom_tray" : "tray", door.number(selected)), Palette.TEXT);
             if (inspection == null || selected >= inspection.nodes().size()) return out.note(c(x, "solve_to_inspect"), Palette.MUTED);
             var node = inspection.nodes().get(selected);
-            for (var pair : nodePairs(x, node, selected > (door.absorber() ? 1 : 0) && selected <= n ? drop(inspection, selected) : Double.NaN, door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE)) out.pair(pair.get(0), pair.get(1));
+            for (var pair : nodePairs(x, node, selected > (door.absorber() ? 1 : 0) && selected <= n ? drop(inspection, selected) : Double.NaN, liquid(door))) out.pair(pair.get(0), pair.get(1));
             out.blank();
             var rows = new ArrayList<List<String>>();
             var basis = inspection.input().componentBasis();
