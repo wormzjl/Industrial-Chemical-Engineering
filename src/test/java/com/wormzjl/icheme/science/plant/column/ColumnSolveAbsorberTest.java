@@ -133,9 +133,9 @@ class ColumnSolveAbsorberTest {
             int standing = DriftBands.check(table, step, demand * SECONDS).map(DriftBands.Crossing::standing).orElse(0);
             assertEquals((int) at[1], standing, "gas " + at[0]);
             var stood = new DriftBands.Standing();
-            assertTrue(DriftBands.asks(table, taken(table, c, at[0] > 1 ? .9 : 1.1), demand * SECONDS, stood).isEmpty());
+            assertTrue(DriftBands.asks(table, taken(table, c, at[0] > 1 ? .9 : 1.1), demand * SECONDS, stood, null).isEmpty());
             int asked = 0;
-            for (int cycle = 1; cycle <= 100 && asked == 0; cycle++) if (DriftBands.asks(table, step, demand * SECONDS, stood).isPresent()) asked = cycle;
+            for (int cycle = 1; cycle <= 100 && asked == 0; cycle++) if (DriftBands.asks(table, step, demand * SECONDS, stood, null).isPresent()) asked = cycle;
             assertEquals((int) at[1], asked, "gas " + at[0]);
         }
         // More of both streams alike is the throughput's.
@@ -155,20 +155,74 @@ class ColumnSolveAbsorberTest {
         double demand = Arrays.stream(c.gas()).sum() * SECONDS;
         var stood = new DriftBands.Standing();
         for (int cycle = 0; cycle < 240; cycle++) {
-            var asked = DriftBands.asks(table, taken(table, sulfur(c, 1 + .12 * Math.sin(2 * Math.PI * cycle / 10)), 1), demand, stood);
+            var asked = DriftBands.asks(table, taken(table, sulfur(c, 1 + .12 * Math.sin(2 * Math.PI * cycle / 10)), 1), demand, stood, null);
             assertTrue(asked.isEmpty(), "cycle " + cycle + ": " + asked);
         }
         for (double[] at : new double[][] {{1.12, 1, 6}, {.88, 1, 60}, {1.05, 1, 0}, {1.12, .9, 6}}) {
             stood = new DriftBands.Standing();
             int asked = 0;
             for (int cycle = 1; cycle <= 100 && asked == 0; cycle++) {
-                var crossing = DriftBands.asks(table, taken(table, sulfur(c, at[0]), at[1]), demand, stood);
+                var crossing = DriftBands.asks(table, taken(table, sulfur(c, at[0]), at[1]), demand, stood, null);
                 if (crossing.isEmpty()) continue;
                 asked = cycle;
                 assertEquals(DriftBands.Trigger.LOADING, crossing.get().trigger());
             }
             assertEquals((int) at[2], asked, "sulfur " + at[0] + ", gas " + at[1]);
         }
+    }
+
+    /**
+     * An absorber asks a solve of a state that has stood. A surge of three times the gas with a quarter of its sulfide, for one cycle, two or
+     * three, asks none, nor does the usual gas after it; it only begins the count of a state past its band again. What stays asks at the sixth
+     * cycle, what keeps moving at the twelfth, and a compound the table did not hold at once.
+     */
+    @Test
+    void aSurgeIsNoStateToSolve() {
+        var c = treater();
+        var table = solved(c, SolventFoaming.Dirt.NONE).table();
+        double demand = Arrays.stream(c.gas()).sum() * SECONDS;
+        var usual = taken(table, c, 1);
+        var surge = taken(table, sulfur(c, .25), 3);
+        assertTrue(DriftBands.check(table, surge, demand).isPresent(), "the surge is past a band");
+        for (int cycles : new int[] {1, 2, 3}) {
+            var stood = new DriftBands.Standing();
+            for (int cycle = 0; cycle < 90; cycle++) {
+                var asked = DriftBands.asks(table, cycle >= 10 && cycle < 10 + cycles ? surge : usual, demand, stood, null);
+                assertTrue(asked.isEmpty(), "a surge of " + cycles + ", cycle " + cycle + ": " + asked);
+            }
+        }
+        // Five cycles past a band, then the surge: the state before it had not stood, and is asked once it has.
+        var heavier = taken(table, sulfur(c, 1.12), 1);
+        var stood = new DriftBands.Standing();
+        for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, heavier, demand, stood, null).isEmpty());
+        assertTrue(DriftBands.asks(table, surge, demand, stood, null).isEmpty());
+        for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, heavier, demand, stood, null).isEmpty());
+        assertEquals(DriftBands.Trigger.LOADING, DriftBands.asks(table, heavier, demand, stood, null).orElseThrow().trigger());
+        // Every band stands, the feed's own as the load's: 2 K warmer.
+        var warm = ColumnCycle.contact(table, SECONDS, account(c.gas(), table.reference().feedEnthalpy() + 2 * table.reference().enthalpySlope()), account(c.solvent(), table.reference().solvent().enthalpy()),
+                Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);
+        assertEquals(6, first(table, demand, cycle -> warm, DriftBands.Trigger.ENTHALPY));
+        // A gas that grows by a tenth of the design's every cycle has left the band at its first and is no cycle as the one before.
+        assertEquals(12, first(table, demand, cycle -> taken(table, c, 1 + .1 * cycle), DriftBands.Trigger.SOLVENT_RATIO));
+        // One that grows by 2 % a cycle is, and is past the band of 5 % at the third.
+        assertEquals(8, first(table, demand, cycle -> taken(table, c, 1 + .02 * cycle), DriftBands.Trigger.SOLVENT_RATIO));
+        double[] with = c.gas().clone();
+        int ammonia = AXIS.indexOf("Ammonia");
+        assertEquals(0, with[ammonia], 0);
+        with[ammonia] = 1e-3;
+        assertEquals(1, first(table, demand, cycle -> taken(table, c.with(with, c.solvent()), 1), DriftBands.Trigger.COMPONENT));
+    }
+
+    /** The cycle, from 1, whose step of {@code steps} first asks a solve of {@code table}, for {@code trigger}. */
+    private static int first(SplitTable table, double demand, java.util.function.IntFunction<ColumnCycle.Step> steps, DriftBands.Trigger trigger) {
+        var stood = new DriftBands.Standing();
+        for (int cycle = 1; cycle <= 100; cycle++) {
+            var asked = DriftBands.asks(table, steps.apply(cycle), demand, stood, null);
+            if (asked.isEmpty()) continue;
+            assertEquals(trigger, asked.get().trigger());
+            return cycle;
+        }
+        return 0;
     }
 
     /** {@code c} with {@code by} times the hydrogen sulfide in its gas. */
@@ -187,12 +241,12 @@ class ColumnSolveAbsorberTest {
         double demand = Arrays.stream(c.gas()).sum() * SECONDS;
         var stood = new DriftBands.Standing();
         var both = taken(table, c, 1);
-        for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, both, demand, stood).isEmpty());
-        assertTrue(DriftBands.asks(table, taken(table, c, 0), demand, stood).isEmpty(), "the gas fails once");
-        for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, both, demand, stood).isEmpty(), "and the count begins again");
-        assertEquals(DriftBands.Trigger.START, DriftBands.asks(table, both, demand, stood).orElseThrow().trigger());
+        for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, both, demand, stood, null).isEmpty());
+        assertTrue(DriftBands.asks(table, taken(table, c, 0), demand, stood, null).isEmpty(), "the gas fails once");
+        for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, both, demand, stood, null).isEmpty(), "and the count begins again");
+        assertEquals(DriftBands.Trigger.START, DriftBands.asks(table, both, demand, stood, null).orElseThrow().trigger());
         // The table it gives begins a count of its own.
-        assertTrue(DriftBands.asks(solved, taken(solved, c, 1.2), demand, stood).isEmpty());
+        assertTrue(DriftBands.asks(solved, taken(solved, c, 1.2), demand, stood, null).isEmpty());
     }
 
     /** T1: the first solve at every temperature of the solvent under its gas's 45 °C, at the design's flow, at three quarters of it and at twice it. */
