@@ -253,12 +253,12 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** The make-up valve's own set, kg/s: the sheet's 26.75 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
     /**
-     * What works the make-up. T-302 takes gas from 46.5 bar, X-301 from 46.0, and the purge opens at 47: the make-up holds D-301 between them, so at rest
-     * the purge is shut and the light ends leave with X-301's off gas alone. The unit uses 0.93 of the sheet's make-up with the purge shut. The loop takes up
+     * What works the make-up. T-302 takes all gas over 46.5 bar and so holds D-301 there, X-301 takes it from 46.0, and the purge opens at 47: the make-up's set is T-302's pressure, so at rest
+     * D-301 lacks nothing, the purge is shut and the light ends leave with X-301's off gas alone. The unit uses 0.93 of the sheet's make-up with the purge shut. The loop takes up
      * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
      * The most, kg/s, fills the empty loop, 80 kg of hydrogen at 47 bar: 75 m/s in its 0.05 m line at 54 bar.
      */
-    static final double MAKEUP_PRESSURE = 46.8e5, MAKEUP_REST = .93, MAKEUP_MOST = .6;
+    static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), MAKEUP_REST = .93, MAKEUP_MOST = .6;
 
     static ControlExamples.Makeup makeup() {
         return new ControlExamples.Makeup(MAKEUP_REST * MAKEUP_KILOGRAMS, MAKEUP_MOST, MAKEUP_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);

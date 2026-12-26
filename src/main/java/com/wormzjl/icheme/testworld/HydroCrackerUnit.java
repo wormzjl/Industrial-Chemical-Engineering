@@ -83,7 +83,7 @@ public final class HydroCrackerUnit {
     /** The cold separators' temperature; D-501, which the purge valve holds; the wash water ahead of its cooler. */
     public static final double SEPARATOR_TEMPERATURE = 318.15, TREATER_SEPARATOR_PRESSURE = 131e5, WASH_PRESSURE = 133e5, WASH_FLOW = 100;
     /**
-     * The absorber ahead of the purifier, 0.3 bar under D-501's gas in the plant, which the make-up holds at 130.8 bar. In the plant the cracking loop's bleed joins
+     * The absorber ahead of the purifier, under D-501 by its trays: it sets the pressure of the treating loop's gas in the plant, 130.5 bar. In the plant the cracking loop's bleed joins
      * ahead of it and passes it; on the sheet the bleed goes to the compressor, and the purifier's set flow is the whole gas of either.
      */
     public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-502", "U-500", 1.5, 130.4e5);

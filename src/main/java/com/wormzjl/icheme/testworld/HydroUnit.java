@@ -85,7 +85,7 @@ public final class HydroUnit {
     public static final double WASH_FLOW = 40, WASH_PRESSURE = 49e5, SUPPLY_TEMPERATURE = 313.15;
     /** The cold high-pressure separator, which the purge valve holds. */
     public static final double SEPARATOR_TEMPERATURE = 318.15, SEPARATOR_PRESSURE = 47e5;
-    /** The absorber ahead of the purifier, 0.3 bar under the separator's gas in the plant, which the make-up holds at 46.8 bar. */
+    /** The absorber ahead of the purifier, under the separator by its trays: it sets the pressure of the loop's gas in the plant, 46.5 bar. */
     public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-302", "U-300", 1, 46.4e5);
     /** The purifier: its product's set pressure, over its drop and its feed line's under the absorber; the separator's gas that gives the compressor its set flow. */
     public static final double PURIFIER_PRESSURE = 45.5e5, PURIFIER_FLOW = 265;

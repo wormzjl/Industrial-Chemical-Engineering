@@ -76,6 +76,14 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
         return shape;
     }
 
+    /**
+     * The pressure of the gas it takes with its top at {@code top} Pa, its trays' drop over it. No valve stands ahead of it that throttles, so the separator before it
+     * stands there too, and a loop's make-up can hold no other pressure.
+     */
+    static double takesFrom(double top) {
+        return top + TRAYS * HydroUnit.TRAY_DROP;
+    }
+
     /** Its design at {@code top} Pa on the gas and the solvent of the settled sheet's {@code streams}: the loop's own flow, which it takes as it comes. */
     V3ColumnInput design(MaterialCatalog catalog, Map<String, FlowStream> streams, double top) {
         String network = FluidMaterialCatalog.networkPackage(catalog);

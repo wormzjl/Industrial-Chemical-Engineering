@@ -75,6 +75,7 @@ public final class HydroResidueRig extends HydroUnitRig {
      * X-401's product, Pa: the sheet has it a bar under D-402, and it takes gas from half a bar over its product, so D-401 and D-402 could give the
      * loop nothing. In a feed outage the reactor gives its gas back some 50 kg later than before, K-401's suction ran down to 78 bar and the loop
      * stood still beside 600 kg of gas (measured 2026-12-24). Here the drums may fall 7.5 bar, some 50 kg, and K-401 has the displacement and the power for it.
+     * Since T-401 stands ahead of it, D-402 is at 138.1 bar at rest, and most of that stock is not there.
      */
     private static final double PRODUCT_PRESSURE = 137e5;
     /**
@@ -327,12 +328,12 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double WASH_KILOGRAMS = WASH_FLOW * .01801528;
 
     /**
-     * What works the make-up. X-401 takes gas from half a bar over its product and the purge opens at 145 bar: the make-up holds
-     * D-402 just under it, so at rest the purge is shut. The unit then uses 0.93 of the sheet's make-up: 0.045 of 0.639 kg/s went to the purge (measured).
+     * What works the make-up. T-401 takes all gas over 138.1 bar and so holds D-402 there; the purge opens at 145. The make-up's set is T-401's pressure,
+     * so at rest D-402 lacks nothing. Set at 144.5 bar, as before T-401 stood there, it gave a third more than the unit uses, for good (measured 2026-12-26). The unit then uses 0.93 of the sheet's make-up: 0.045 of 0.639 kg/s went to the purge (measured).
      * The loop outside X-401 takes up some 6 kg of hydrogen a bar and holds 240 kg outside D-402, 125 s of K-401's flow (measured); 60 s is three cycles.
      * The most, kg/s, fills the empty loop, 930 kg of hydrogen at 145 bar: some 45 m/s in its 0.1 m line at 160 bar.
      */
-    static final double MAKEUP_PRESSURE = 144.5e5, MAKEUP_REST = .93, MAKEUP_MOST = 4;
+    static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(ABSORBER_PRESSURE), MAKEUP_REST = .93, MAKEUP_MOST = 4;
 
     private ControlExamples.Makeup makeup() {
         return new ControlExamples.Makeup(MAKEUP_REST * makeupKilograms(), MAKEUP_MOST, MAKEUP_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);

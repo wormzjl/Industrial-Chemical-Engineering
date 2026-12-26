@@ -422,6 +422,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: on their picks, U-700's sheet, sizes, stored case, unit test, plant and game test written (T1.8b, T1.8c), compiled with javac, not run.
 - 2026-12-26: what the four units' waters and the stripper's hold that the one water chemistry must carry at once, read from the stored cases (`TEST_WORLD_TREATING_PLAN.md` section 7.3).
 - 2026-12-26: the batch branch merged; U-600 and U-700 pass alone, U-300, U-400, U-500 and the joined world fail on five findings (the plan, section 6.1, "On the merged engine"). U-700's drum is filled to 35 % from storage at the start, so its last mark alone is at 1,901 ticks.
+- 2026-12-26: two findings traced and answered in code, not run by Gradle yet: a control loop steps at once on a reading that goes away from its set, and its wait ends at its last look (`SearchLaw`); the make-up of U-300, U-400 and U-500 is set at the pressure their absorbers take the gas at (the plan, section 6.1, items 2 and 3).
 
 ## Open items
 
