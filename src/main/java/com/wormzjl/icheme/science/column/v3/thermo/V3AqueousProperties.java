@@ -40,13 +40,10 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
     private static final double DENSE = 0.5;
     /** Two phases whose compositions are nowhere further apart than this, in ln K, are one. */
     private static final double COLLAPSED = 1.0e-5;
-    /**
-     * A first liquid that does not settle and sums to less than this never forms: over a gas drier than its dew point it holds
-     * gas far past any solution, where the law and the cubic jump.
-     */
-    private static final double DRY_SUM = 0.5;
     /** The most gas a first solution is started with. */
     private static final double STARTING_SHARE = 0.5;
+    /** The pressure a solution's first vapour is asked at where it has none at its own, by the solution's partial pressures. */
+    private static final double OVER_THE_BUBBLE = 2.0;
 
     final V3PengRobinsonThermo inner;
     final V3ComponentBasis basis;
@@ -202,9 +199,9 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
      *
      * <p>The feed is a liquid where the first vapour over it ({@code y ~ z K}, solved on its own composition) sums to less than
      * one, a vapour where the first liquid under it ({@code x ~ z / K}) does; between them the split is Newton on ln K, whose
-     * vapour share is the Rachford-Rice root held between 0 and 1. A first phase that ends on the feed's own composition is no
-     * phase; where neither test finds one, the feed is one phase, a liquid if water and amine are more than {@link #aqueous} of it. Newton
-     * rather than substitution: a rich solution's fugacities rise with up to the eighth power of its loading, and substitution
+     * vapour share is the Rachford-Rice root held between 0 and 1. A split that settles without one of its phases is that phase's
+     * test. A first phase that ends on the feed's own composition is no phase. Nothing else decides a phase: a mixture on which no
+     * test settles is refused. Newton rather than substitution: a rich solution's fugacities rise with up to the eighth power of its loading, and substitution
      * then diverges. A feed without water and amine is a vapour and asks nothing of the law. The model has one liquid: a feed's
      * oil is split off before it.</p>
      *
@@ -265,58 +262,73 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
             if (!(solvent > 0.0)) return onePhase(Root.VAPOR);
             FirstPhase bubble = firstVapour();
             boolean mayBeLiquid = solvent >= aqueous;
-            if (mayBeLiquid && bubble.found && bubble.sum <= 1.0) return onePhase(Root.LIQUID);
+            if (mayBeLiquid && (bubble.found ? bubble.sum <= 1.0 : standsOverItsBubble())) return onePhase(Root.LIQUID);
             FirstPhase drop = firstLiquid();
             if (drop.found && drop.sum <= 1.0) return onePhase(Root.VAPOR);
-            // Each start is the split's own near its end of the band; the nearer end goes first.
-            List<double[]> starts = new ArrayList<>();
-            if (drop.found) starts.add(drop.logRatios);
-            if (bubble.found) starts.add(bubble.found && drop.found && bubble.sum < drop.sum ? 0 : starts.size(), bubble.logRatios);
-            // Far inside the band the other phase's own composition is nearer than its fugacities.
-            if (drop.found) starts.add(drop.composed(-1.0));
-            if (bubble.found) starts.add(bubble.composed(1.0));
-            try {
-                starts.add(ofASplit());
-            } catch (V3ThermoException noStart) {
-                refused = noStart;
-            }
+            List<double[]> starts = starts(drop, bubble);
             for (double least : new double[] {aqueous, 0.0}) {
                 leastSolvent = least;
                 for (double[] start : starts) if (split(start.clone())) return result();
             }
             // A split that settled with one phase is the answer where the other's test did not settle or found it at the edge.
-            if (driedUp && (!drop.found || drop.sum < 1.0 + FLASH_EDGE) || !drop.found && drop.sum < DRY_SUM) return onePhase(Root.VAPOR);
+            if (driedUp && (!drop.found || drop.sum < 1.0 + FLASH_EDGE)) return onePhase(Root.VAPOR);
             if (mayBeLiquid && dissolved && (!bubble.found || bubble.sum < 1.0 + FLASH_EDGE)) return onePhase(Root.LIQUID);
-            if (!drop.found && !bubble.found) return onePhase(solvent > aqueous ? Root.LIQUID : Root.VAPOR);
             throw new V3ThermoException(V3ThermoException.Code.FLASH_NONCONVERGENCE, null, "V3 " + name + " flash did not converge", refused);
+        }
+
+        /** The starts of a split, each the split's own near its end of the band: the nearer end first, those of {@link #firstSolution} last. */
+        private List<double[]> starts(FirstPhase drop, FirstPhase bubble) {
+            List<double[]> starts = new ArrayList<>(), late = drop.solution ? new ArrayList<>() : starts;
+            if (drop.found) late.add(drop.logRatios);
+            if (bubble.found) starts.add(drop.found && bubble.sum < drop.sum ? 0 : starts.size(), bubble.logRatios);
+            // Far inside the band the other phase's own composition is nearer than its fugacities.
+            if (drop.found) late.add(drop.composed);
+            if (bubble.found) starts.add(bubble.composed);
+            try {
+                starts.add(ofASplit());
+            } catch (V3ThermoException noStart) {
+                refused = noStart;
+            }
+            if (late != starts) starts.addAll(late);
+            return starts;
         }
 
         /**
          * The first phase of the other kind beside the feed: its amounts {@code W} solve {@code ln W_i + ln phi_i(W) = ln z_i +
-         * ln phi_i(z)} and their sum says whether it forms. {@code found} is false where the trial ends on the feed itself,
-         * does not settle (the sum is then the last one), or the law refuses the feed as a liquid.
+         * ln phi_i(z)} and their sum says whether it forms. {@code found} is false where the trial does not settle or ends on the
+         * feed itself. {@code logRatios} are ln K of the feed and those amounts, {@code composed}
+         * of the feed and the phase's composition; {@code solution} marks one of {@link Flash#firstSolution}.
          */
-        private record FirstPhase(boolean found, double sum, double[] logRatios) {
-            private static final FirstPhase NONE = new FirstPhase(false, Double.NaN, null);
+        private record FirstPhase(boolean found, double sum, double[] logRatios, double[] composed, boolean solution) {
+            private static final FirstPhase NONE = new FirstPhase(false, Double.NaN, null, null, false);
+        }
 
-            /** ln K of the feed and this phase by their compositions; {@code sign} as {@link Flash#firstPhase} took it. */
-            double[] composed(double sign) {
-                double shift = sign * DeterministicMath.log(sum);
-                return Arrays.stream(logRatios).map(ratio -> ratio - shift).toArray();
-            }
+        /**
+         * Whether a feed over which {@link #firstVapour} does not settle stands over its bubble pressure. At a high pressure a solution of
+         * little gas has no vapour: it would be steam, which is there a liquid. The test is then asked at {@link #OVER_THE_BUBBLE} times the
+         * solution's partial pressures over an ideal gas, where that is less than the feed's: a solution over which no vapour forms there is
+         * a liquid, and more pressure keeps it one.
+         */
+        private boolean standsOverItsBubble() {
+            double partial = 0.0;
+            for (int i = 0; i < fed.length; i++) partial += overall[fed[i]] * DeterministicMath.exp(logLiquid[i]) * pressure;
+            if (!(OVER_THE_BUBBLE * partial < pressure)) return false;
+            FirstPhase lower = new Flash(temperature, OVER_THE_BUBBLE * partial, overall, scratch).firstVapour();
+            return lower.found && lower.sum <= 1.0;
         }
 
         /** The first vapour over the feed as a liquid, from the law's fugacities over an ideal gas. */
         private FirstPhase firstVapour() {
+            Arrays.fill(logLiquid, Double.NaN);
             try {
                 coefficients(overall, Root.LIQUID, logLiquid);
             } catch (V3ThermoException noLiquid) {
                 refused = noLiquid;
                 return FirstPhase.NONE;
             }
-            double[] fixed = logLiquid.clone(), start = new double[fed.length];
-            for (int i = 0; i < start.length; i++) start[i] = logFeed[i] + fixed[i];
-            return firstPhase(start, fixed, vapor, Root.VAPOR, logVapor, 1.0);
+            double[] start = new double[fed.length];
+            for (int i = 0; i < start.length; i++) start[i] = logFeed[i] + logLiquid[i];
+            return firstPhase(start, logLiquid.clone(), vapor, Root.VAPOR, logVapor);
         }
 
         /** The first liquid under the feed as a vapour, from the feed's water and amine with as much gas as a solution holds. */
@@ -339,9 +351,8 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
                 refused = noStart;
                 return FirstPhase.NONE;
             }
-            double[] first = start.clone();
-            FirstPhase drop = firstPhase(start, fixed, liquid, Root.LIQUID, logLiquid, -1.0);
-            return drop.found || !Double.isNaN(drop.sum) && drop.sum < DRY_SUM ? drop : firstSolution(first, fixed, drop);
+            FirstPhase drop = firstPhase(start.clone(), fixed, liquid, Root.LIQUID, logLiquid);
+            return drop.found ? drop : firstSolution(start, fixed);
         }
 
         /**
@@ -350,7 +361,7 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
          * fugacity, and its water and its amine have the feed's over one common number, the sum back. It is the least of the liquid's
          * distance from the feed's tangent plane per mole of water and amine, not per mole of all, and the two have one sign.
          */
-        private FirstPhase firstSolution(double[] start, double[] fixed, FirstPhase unsettled) {
+        private FirstPhase firstSolution(double[] start, double[] fixed) {
             Equations equations = (u, out) -> {
                 if (!(solution(u) > 0.0)) return Double.POSITIVE_INFINITY;
                 coefficients(liquid, Root.LIQUID, logLiquid);
@@ -361,18 +372,22 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
             double less = DeterministicMath.log(Math.min(1.0, STARTING_SHARE / gas));
             for (int i = 0; i < start.length; i++) if (!isSolvent(fed[i])) start[i] += less;
             try {
-                if (!newton(start, equations)) return unsettled;
+                if (!newton(start, equations)) return FirstPhase.NONE;
             } catch (V3ThermoException unavailable) {
                 refused = unavailable;
-                return unsettled;
+                return FirstPhase.NONE;
             }
-            double share = solution(start), sum = 0.0;
-            double[] ratios = new double[fed.length];
+            double share = solution(start), sum = 0.0, apart = 0.0;
+            if (share < aqueous) return FirstPhase.NONE;
+            for (int i = 0; i < start.length; i++) if (isSolvent(fed[i])) sum += DeterministicMath.exp(start[i]);
+            sum /= share;
+            double[] ratios = new double[fed.length], composed = new double[fed.length];
             for (int i = 0; i < ratios.length; i++) {
-                if (isSolvent(fed[i])) sum += DeterministicMath.exp(start[i]);
                 ratios[i] = logFeed[i] - start[i];
+                composed[i] = isSolvent(fed[i]) ? ratios[i] + DeterministicMath.log(sum) : ratios[i];
+                apart = Math.max(apart, Math.abs(composed[i]));
             }
-            return new FirstPhase(true, sum / share, ratios);
+            return apart < COLLAPSED ? FirstPhase.NONE : new FirstPhase(true, sum, ratios, composed, true);
         }
 
         /**
@@ -392,27 +407,28 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
 
         private boolean isSolvent(int component) { return component == water || component == amine; }
 
-        private FirstPhase firstPhase(double[] amounts, double[] fixed, double[] composition, Root phase, double[] coefficients, double sign) {
+        private FirstPhase firstPhase(double[] amounts, double[] fixed, double[] composition, Root phase, double[] coefficients) {
             Equations equations = (u, out) -> {
                 trial(u, composition);
                 coefficients(composition, phase, coefficients);
                 return largest(out, i -> logFeed[i] + fixed[i] - coefficients[i] - u[i]);
             };
-            boolean settled;
             try {
-                settled = newton(amounts, equations);
+                if (!newton(amounts, equations)) return FirstPhase.NONE;
             } catch (V3ThermoException unavailable) {
                 refused = unavailable;
                 return FirstPhase.NONE;
             }
-            double apart = 0.0, sum = 0.0;
+            double sign = phase == Root.VAPOR ? 1.0 : -1.0, apart = 0.0, sum = 0.0;
             double[] ratios = new double[fed.length];
             for (int i = 0; i < ratios.length; i++) {
                 sum += DeterministicMath.exp(amounts[i]);
                 ratios[i] = sign * (amounts[i] - logFeed[i]);
                 apart = Math.max(apart, Math.abs(ratios[i]));
             }
-            return !settled ? new FirstPhase(false, sum, null) : apart < COLLAPSED ? FirstPhase.NONE : new FirstPhase(true, sum, ratios);
+            double shift = sign * DeterministicMath.log(sum);
+            return apart < COLLAPSED ? FirstPhase.NONE
+                    : new FirstPhase(true, sum, ratios, Arrays.stream(ratios).map(ratio -> ratio - shift).toArray(), false);
         }
 
         /** The composition of the amounts {@code exp(u)}. */
@@ -447,7 +463,10 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
             double[] solvent = solvent();
             double kept = keptGas(), held = Arrays.stream(solvent).sum();
             coefficients(solvent, Root.LIQUID, logLiquid);
-            coefficients(overall, Root.VAPOR, logVapor);
+            // The vapour is read without the feed's water, with which a wet feed at a high pressure is no vapour.
+            double[] rest = overall.clone();
+            for (int component : fed) if (isSolvent(component)) rest[component] = 0.0; else if (isGas(component)) rest[component] -= solvent[component];
+            coefficients(Arrays.stream(rest).sum() > 0.0 ? rest : overall, Root.VAPOR, logVapor);
             double[] u = new double[fed.length];
             for (int i = 0; i < fed.length; i++) {
                 u[i] = isGas(fed[i]) && kept > 0.0 && kept < 1.0 ? DeterministicMath.log((1.0 - kept) / kept * held / (1.0 - held)) : logLiquid[i] - logVapor[i];
@@ -493,6 +512,7 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
             int n = fed.length;
             double[] residual = new double[n], trial = new double[n], next = new double[n];
             double norm = equations.residual(u, residual);
+            if (!Double.isFinite(norm)) return false;
             int stalls = 0;
             for (int iteration = 1; iteration <= FLASH_ITERATIONS; iteration++) {
                 if (norm <= FLASH_CLOSURE) return true;
@@ -500,9 +520,15 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
                 double[][] matrix = new double[n][n + 1];
                 for (int j = 0; j < n; j++) {
                     System.arraycopy(u, 0, trial, 0, n);
-                    trial[j] += FLASH_DIFFERENCE;
-                    equations.residual(trial, next);
-                    for (int i = 0; i < n; i++) matrix[i][j] = (next[i] - residual[i]) / FLASH_DIFFERENCE;
+                    double difference = FLASH_DIFFERENCE;
+                    trial[j] += difference;
+                    // A probe over the edge of the phase says nothing of the slope: it goes the other way.
+                    if (!Double.isFinite(equations.residual(trial, next))) {
+                        difference = -FLASH_DIFFERENCE;
+                        trial[j] = u[j] + difference;
+                        if (!Double.isFinite(equations.residual(trial, next))) return false;
+                    }
+                    for (int i = 0; i < n; i++) matrix[i][j] = (next[i] - residual[i]) / difference;
                 }
                 for (int i = 0; i < n; i++) matrix[i][n] = -residual[i];
                 double[] step = eliminate(matrix);
@@ -534,6 +560,7 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
                 for (int pass = 0; pass < FLASH_SUBSTITUTIONS; pass++) {
                     for (int i = 0; i < n; i++) u[i] += Math.clamp(residual[i], -FLASH_MAXIMUM_STEP, FLASH_MAXIMUM_STEP);
                     norm = equations.residual(u, residual);
+                    if (!Double.isFinite(norm)) return false;
                 }
             }
             return norm <= FLASH_STALLED_CLOSURE;
