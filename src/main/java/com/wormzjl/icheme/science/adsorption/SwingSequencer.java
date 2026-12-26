@@ -23,6 +23,8 @@ import static com.wormzjl.icheme.science.adsorption.SwingSolid.GAS_CONSTANT;
 public final class SwingSequencer {
     /** The pressure the model bed starts at, in the first feed, Pa. What the unit holds fills from the feed itself. */
     public static final double START_PASCAL = 1e3;
+    /** The shortest and the longest time a sequencer keeps a bed on feed, s: the range of a set time, and what a volume of feed may ask for. */
+    public static final double SHORTEST_STEP = 10, LONGEST_STEP = 3600;
 
     /** What ends the adsorption step. */
     public enum StepMode {
@@ -47,15 +49,16 @@ public final class SwingSequencer {
     /**
      * A bed cycle to solve: its feed and settings, what ends its adsorption step, the pressures carried from the last cycle
      * (null before the first), and whether the model bed is new: then it is first filled with the feed's gas at
-     * {@link #START_PASCAL} and the feed's temperature.
+     * {@link #START_PASCAL} and the feed's temperature. {@code volumeSeconds} is the time the feed per step takes, s, whatever
+     * the sequencer's range (NaN where a time ends the step).
      */
-    public record Request(Feed feed, SwingSettings settings, StepMode mode, double[] carriedEq, boolean fill) {
+    public record Request(Feed feed, SwingSettings settings, double volumeSeconds, double[] carriedEq, boolean fill) {
         /** This request with its feed at {@code kelvin}: a step a volume of feed ends takes the longer the colder the feed. */
         public Request at(double kelvin) {
             if (kelvin == feed.kelvin()) return this;
-            double seconds = mode == StepMode.FEED_VOLUME ? settings.adsorptionSeconds() * (feed.kelvin() / kelvin) : settings.adsorptionSeconds();
+            double volume = volumeSeconds * (feed.kelvin() / kelvin), seconds = Double.isNaN(volume) ? settings.adsorptionSeconds() : ranged(volume);
             return new Request(new Feed(feed.flow(), feed.shares(), kelvin),
-                    new SwingSettings(settings.beds(), settings.equalizations(), seconds, settings.purge(), settings.high(), settings.low()), mode, carriedEq, fill);
+                    new SwingSettings(settings.beds(), settings.equalizations(), seconds, settings.purge(), settings.high(), settings.low()), volume, carriedEq, fill);
         }
     }
 
@@ -169,12 +172,18 @@ public final class SwingSequencer {
         double[] shares = new double[compounds];
         for (int i = 0; i < compounds; i++) shares[i] = from[i] / all;
         int beds = program.beds, equalizations = program.equalizations;
-        double adsorption = program.adsorptionSeconds;
+        double adsorption = program.adsorptionSeconds, volume = Double.NaN;
         if (program.mode == StepMode.FEED_VOLUME) {
-            adsorption = adsorptionSeconds(beds, equalizations, program.volumes, program.high, bedVolume, flow, t);
+            volume = adsorptionSeconds(beds, equalizations, program.volumes, program.high, bedVolume, flow, t);
+            adsorption = ranged(volume);
         }
-        return new Request(new Feed(flow, shares, t), new SwingSettings(beds, equalizations, adsorption, program.purge, program.high, program.low), program.mode,
+        return new Request(new Feed(flow, shares, t), new SwingSettings(beds, equalizations, adsorption, program.purge, program.high, program.low), volume,
                 eq != null && eq.length == equalizations ? eq : null, table == null);
+    }
+
+    /** {@code seconds} within the sequencer's shortest and longest step. */
+    private static double ranged(double seconds) {
+        return Math.max(SHORTEST_STEP, Math.min(LONGEST_STEP, seconds));
     }
 
     /**
@@ -252,6 +261,20 @@ public final class SwingSequencer {
     /** The place in the bed cycle, 0 to 1; 1 and more before the next starts. */
     public double phase() {
         return phase;
+    }
+
+    /** Whether the bed cycle in force is at the longest step because its feed is too small for the volume asked. */
+    public boolean longest() {
+        return at(LONGEST_STEP);
+    }
+
+    /** Whether the bed cycle in force is at the shortest step because its feed is too large for the volume asked. */
+    public boolean shortest() {
+        return at(SHORTEST_STEP);
+    }
+
+    private boolean at(double seconds) {
+        return table != null && program.mode == StepMode.FEED_VOLUME && table.cycleSeconds == CycleChart.cycleSeconds(program.beds, program.equalizations, seconds);
     }
 
     /** The bed cycle in force, s; NaN before the first. */

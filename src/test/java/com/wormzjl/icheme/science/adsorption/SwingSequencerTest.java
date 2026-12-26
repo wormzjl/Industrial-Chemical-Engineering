@@ -191,6 +191,20 @@ class SwingSequencerTest {
         assertNull(unit.sequencer.pending(), "a program set back waits for nothing");
     }
 
+    /** A volume of feed ends the step between the shortest and the longest time a sequencer has. */
+    @Test void aFeedVolumesStepStaysInTheSequencersRange() {
+        var set = new Program(4, 2, StepMode.FEED_VOLUME, 0, 1.4, 1.2, 20e5, 1.5e5);
+        double volume = 20, step = 20e5 * 1.4 * volume / (8.314462618 * 300); // mol a bed takes in its step
+        for (double[] at : new double[][]{{step / 3500, 3500}, {step / 3700, 3600}, {step / 1e6, 3600}, {step / 11, 11}, {step / 9, 10}, {step / .01, 10}}) {
+            var sequencer = new SwingSequencer(set, volume, 1);
+            assertEquals(at[1], sequencer.request(new double[]{20 * at[0]}, 20, 300).settings().adsorptionSeconds(), 1e-9 * at[1], at[0] + " mol/s");
+            // the feed turns out colder: the limit stays, the volume's own time is what moves
+            var colder = sequencer.request(new double[]{20 * at[0]}, 20, 300).at(290);
+            assertEquals(Math.max(10, Math.min(3600, step / at[0] * 300 / 290)), colder.settings().adsorptionSeconds(), 1e-9 * at[1], at[0] + " mol/s at 290 K");
+            assertFalse(sequencer.longest() || sequencer.shortest(), "no bed cycle is in force");
+        }
+    }
+
     @Test void aRefusedSolveRunsTheBedCycleInForceOnceMore() {
         var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject("unit_carbon_time");
         var unit = new Unit(u);

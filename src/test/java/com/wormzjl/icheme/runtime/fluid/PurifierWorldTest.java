@@ -529,6 +529,28 @@ final class PurifierWorldTest {
         rig.sound("wide open");
     }
 
+    /** A feed too small, or too large, for the feed set per step runs the sequencer's longest, or shortest, step and says so. */
+    @Test void aFeedVolumeOutsideTheSequencersRangeRunsItsLimitAndSaysSo() {
+        var small = new AdsorberCharge.Size(1, BEDS.beds());
+        volumes(BEDS, 4, 1.2, PurifierOperation.LONGEST_STEP, 3600);
+        volumes(small, 170, .6, PurifierOperation.SHORTEST_STEP, 10);
+        volumes(BEDS, FLOW, 1.2, null, 0);
+    }
+
+    private static void volumes(AdsorberCharge.Size beds, double flow, double volumes, String notice, double seconds) {
+        var rig = alone(GAS, flow, new FluidDeviceSpec.Purifier(SET, TAIL, FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME, 150, volumes, 1.2, FluidDeviceSpec.Purifier.MOST_EQUALIZATIONS, true), full(beds), beds);
+        // A set asks for a bed's volume of feed in four cycles until it makes product: the large feed comes after that.
+        rig.cycles(PurifierOperation.SHORTEST_STEP.equals(notice) ? 60 : 12);
+        print(flow + " mol/s", rig.shown());
+        var steps = rig.shown().notices().stream().filter(n -> n.startsWith(PurifierOperation.LONGEST_STEP) || n.startsWith(PurifierOperation.SHORTEST_STEP)).toList();
+        assertEquals(notice == null ? 0 : 1, steps.size(), "notices " + rig.shown().notices());
+        if (notice == null) return;
+        assertTrue(steps.getFirst().startsWith(notice), steps.getFirst());
+        assertEquals(4 * seconds, rig.shown().bed().seconds(), 1e-9);
+        assertTrue(rig.shown().feed() > 0, "it runs");
+        rig.sound(notice);
+    }
+
     /** A refused bed cycle keeps the last one for one more; with none the set takes nothing and the same feed is not asked again. */
     @Test void aRefusedBedCycleKeepsTheLastOne() {
         var rig = alone();

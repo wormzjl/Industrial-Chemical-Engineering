@@ -72,7 +72,7 @@ class SwingJobTest {
         JsonObject c = SwingLaw.aCase("h2_carbon");
         var compounds = c.getAsJsonArray("compounds").asList().stream().map(e -> e.getAsString()).toList();
         var bed = new AdsorbentBed(CARBON, compounds, d(c, "diameter"), d(c, "height"), AdsorbentBed.CELLS, new AdsorbentBed.Gases(array(c, "heatCapacity"), array(c, "molarMass"), array(c, "viscosity")));
-        var request = new Request(SwingLaw.feed(c), SwingLaw.settings(c), StepMode.TIME, null, false);
+        var request = new Request(SwingLaw.feed(c), SwingLaw.settings(c), Double.NaN, null, false);
         var result = SwingJob.run(new SwingCycle(compounds.size()), bed.bed(), request, SwingJob.Profile.of(SwingLaw.newBed(c)), FREE);
         SwingCycleTest.same(c.getAsJsonObject("first").getAsJsonObject("result"), result, "h2_carbon");
         assertEquals(c.getAsJsonObject("first").get("steps").getAsLong(), bed.bed().steps());

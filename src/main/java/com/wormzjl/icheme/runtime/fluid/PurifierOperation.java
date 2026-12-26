@@ -49,7 +49,8 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
     private static final double NOT_HELD_SHARE = 1e-3, NAMED_SHARE = 1e-4;
     /** The notices a unit's status names. */
     public static final String NO_SET = "NO SET PRESSURE", STOPPED = "STOPPED", NO_ADSORBENT = "NO ADSORBENT", NO_BEDS = "NO BEDS", ONE_BED = "ONE BED", LOW_CHARGE = "LOW CHARGE",
-            TAIL_PRESSURE = "TAIL PRESSURE", CYCLE_REFUSED = "CYCLE REFUSED", NOT_HELD = "NOT HELD", BED_LIFTING = "BED LIFTING";
+            TAIL_PRESSURE = "TAIL PRESSURE", CYCLE_REFUSED = "CYCLE REFUSED", NOT_HELD = "NOT HELD", BED_LIFTING = "BED LIFTING",
+            LONGEST_STEP = "LONGEST STEP", SHORTEST_STEP = "SHORTEST STEP";
 
     /** Where the bed cycles are solved: on a worker, the outcome handed back on the server thread (null: the worker did not finish it). */
     public interface Solves {
@@ -526,6 +527,8 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         }
         notHeld(in, fed, s, notices);
         if (cut.mass(in) / seconds > LIFTS * liftingFeed(r.unit)) notices.add(BED_LIFTING + ": the feed is held at the speed that lifts the pellets");
+        if (s.sequencer.longest()) notices.add(LONGEST_STEP + ": the feed is too small for the set feed per step");
+        if (s.sequencer.shortest()) notices.add(SHORTEST_STEP + ": the feed is too large for the set feed per step");
         double tailKelvin = gone > 0 && s.readings != null ? s.readings.tailKelvin(out / gone) : Double.NaN;
         r.shown = new Shown(cut.mass(in) / seconds, cut.mass(product) / seconds, cut.mass(tail) / seconds, gas > 0 ? s.sequencer.productKelvin() : Double.NaN, hydrogen < 0 ? 0 : product[hydrogen] / seconds,
                 hydrogen < 0 ? 0 : tail[hydrogen] / seconds, sulfide < 0 ? 0 : in[sulfide] / total(in), sulfide < 0 || !(gas > 0) ? 0 : product[sulfide] / gas, List.copyOf(notices), bed(s, kept, fed / seconds, tailKelvin));

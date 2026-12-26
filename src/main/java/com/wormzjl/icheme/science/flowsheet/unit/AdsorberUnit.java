@@ -121,7 +121,7 @@ public final class AdsorberUnit implements UnitModel {
             double low = within(params, "tail_pressure", TAIL_PRESSURE, 5e3, pressure / 2);
             double seconds = Double.NaN, volumes = Double.NaN;
             switch (params.text("step_mode", "time")) {
-                case "time" -> seconds = within(params, "adsorption_time", ADSORPTION_TIME, 10, 3600);
+                case "time" -> seconds = within(params, "adsorption_time", ADSORPTION_TIME, SwingSequencer.SHORTEST_STEP, SwingSequencer.LONGEST_STEP);
                 case "feed" -> volumes = within(params, "feed_volumes", STEP_VOLUMES, .2, 20);
                 default -> throw new FlowsheetFailure("unit.setting", "step_mode");
             }

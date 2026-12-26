@@ -250,6 +250,8 @@ class Bed {
   }
 }
 const CFL = .5, START_PASCAL = 1e3;
+/** The shortest and the longest time a sequencer keeps a bed on feed, s. */
+const SHORTEST_STEP = 10, LONGEST_STEP = 3600;
 const LIMITED = process.env.PSA_UPWIND !== '1';
 const A = [new Float64Array(32), new Float64Array(32)], EXPO = [new Float64Array(32), new Float64Array(32)], DEN = new Float64Array(2);
 let FACE = new Float64Array(32), IN = new Float64Array(0), OUT = new Float64Array(0), HEAT = new Float64Array(0);
@@ -530,7 +532,8 @@ function unit(c, scenario, engineSeconds, o = {}) {
         if (set.mode === 'feed') {
           const perStep = set.high * set.volumes * bedVolume / (R * est.T); // mol a bed takes in its step
           const Tc = set.beds * perStep / est.flow;
-          set.adsorption = set.beds >= 3 ? Tc * adsorbing(set.beds) / set.beds : Tc / (2 * (1 + set.equalizations / 5)); // two beds: Tc = 2 (tA + E tA / 5)
+          const tA = set.beds >= 3 ? Tc * adsorbing(set.beds) / set.beds : Tc / (2 * (1 + set.equalizations / 5)); // two beds: Tc = 2 (tA + E tA / 5)
+          set.adsorption = Math.max(SHORTEST_STEP, Math.min(LONGEST_STEP, tA));
         }
         if (row) rows.push(row);
         // the model's bed starts as clean adsorbent in a trace of the first feed (START_PASCAL); the booked H fills from the feed itself
