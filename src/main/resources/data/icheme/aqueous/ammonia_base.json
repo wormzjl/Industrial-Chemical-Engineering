@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "ammonia_base",
+  "revision": "ammonia_base-r1",
+  "type": "constant",
+  "source": "Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, Table 1: ammonia with water to ammonium and hydroxide, mol/kg.",
+  "a": -3335.7,
+  "b": 1.4971,
+  "c": 2.76,
+  "d": -0.0370566,
+  "scale": 1
+}

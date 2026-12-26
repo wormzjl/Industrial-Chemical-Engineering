@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_sulfide",
+  "revision": "hydrogen_sulfide-r1",
+  "type": "master",
+  "source": "Homes: the bound compound of the amine whose cation pairs its ion, else the tag bisulfide (batch 2026-12-25-amine-absorption).",
+  "compound": "HydrogenSulfide",
+  "henry": "hydrogen_sulfide_henry",
+  "ion_tag": "bisulfide",
+  "bound": {
+    "Monoethanolamine": "MonoethanolamineHydrogenSulfide",
+    "Diethanolamine": "DiethanolamineHydrogenSulfide",
+    "Methyldiethanolamine": "MethyldiethanolamineHydrogenSulfide"
+  }
+}

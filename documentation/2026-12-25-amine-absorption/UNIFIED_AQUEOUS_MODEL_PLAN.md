@@ -256,6 +256,8 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
 
 **As built** (2026-12-26; compiled with javac, tests run without Gradle). What differs from the text above, or was open in it:
 
+- The 41 record files stand in `data/icheme/aqueous/` and `AqueousRecords.parse` reads them; the catalog does not in A1 (its file is another batch's).
+  `data/icheme/materials/` is no place for them until its hook exists: `MaterialReloadListener` and `verifyMaterialIndex` take every file below it, and an unknown kind refuses the world.
 - A carbamate's constant is the formation constant times the amine's acid constant, both to the power 1 (`AmineLaw`'s `Kc = AmH AmCOO / (Am² CO2)`).
 - A pair term is scaled by the cap of the master its two members are made of; a pair of two capped masters by the lower scale.
 - Anions beyond the cations that pair them (a trace of amine under much carbon dioxide) stand with the hydrogen ion: they count

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_sulfide_henry",
+  "revision": "hydrogen_sulfide_henry-r1",
+  "type": "constant",
+  "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table I: hydrogen sulfide's Henry constant, Pa kg/mol; printed on a kmol basis, which the scale takes to mol; d is printed times 1000.",
+  "a": -4778.603386,
+  "c": 45.353452,
+  "d": -0.028978205,
+  "scale": 0.001
+}

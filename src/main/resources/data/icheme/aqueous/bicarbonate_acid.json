@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "bicarbonate_acid",
+  "revision": "bicarbonate_acid-r1",
+  "type": "constant",
+  "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table I: bicarbonate to carbonate and the hydrogen ion, mol/kg; printed on a kmol basis, which the scale takes to mol. The scan drops the minus sign of a (read against Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976).",
+  "a": -6433.628,
+  "b": -2.245836,
+  "c": 16.961285,
+  "d": -0.04458435,
+  "scale": 1000
+}

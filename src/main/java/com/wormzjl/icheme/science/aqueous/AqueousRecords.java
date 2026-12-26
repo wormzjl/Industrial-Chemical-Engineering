@@ -15,7 +15,7 @@ import java.util.TreeMap;
 import java.util.function.BiFunction;
 
 /**
- * The records of the water chemistry (kind {@code aqueous}; batch 2026-12-25-amine-absorption, UNIFIED_AQUEOUS_MODEL_PLAN.md
+ * The records of the water chemistry (the files of {@code data/icheme/aqueous/}; batch 2026-12-25-amine-absorption, UNIFIED_AQUEOUS_MODEL_PLAN.md
  * section 2.1): what an acid, a base and their ions are in water, for every column and vessel. {@link AqueousPlan} picks from
  * them what a system's compounds need and {@link AqueousLaw} solves it; neither knows a compound's name, so a new chemistry is
  * new records.
@@ -27,8 +27,8 @@ import java.util.function.BiFunction;
  */
 public record AqueousRecords(Map<String, Master> masters, Map<String, Species> species, Map<String, Constant> constants,
                              List<PairTerm> pairs, Map<String, StrongIon> strongIons) {
-    /** The kind's folder under {@code materials/}. */
-    public static final String KIND = "aqueous";
+    /** The records' folder. It stands outside {@code materials/}, whose loader refuses a kind it does not know, until the catalog reads it. */
+    public static final String FOLDER = "aqueous";
 
     /**
      * {@code ln K = a/T + b ln T + c + d T + e T^2}, with the printed row's scale in {@code c}: on mol, kg of water, K and Pa.
@@ -134,7 +134,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     /** No chemistry: no list of compounds has a plan. */
     public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), List.of(), Map.of());
 
-    /** The records among {@code resources} (path to JSON text) under {@code /materials/aqueous/}; a refusal names the file and the field. */
+    /** The records among {@code resources} (path to JSON text) under {@code /aqueous/}; a refusal names the file and the field. */
     public static AqueousRecords parse(Map<String, String> resources) {
         var masters = new TreeMap<String, Master>();
         var species = new TreeMap<String, Species>();
@@ -143,7 +143,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         var pairs = new ArrayList<PairTerm>();
         var ids = new HashSet<String>();
         for (var entry : new TreeMap<>(resources).entrySet()) {
-            if (!entry.getKey().contains("/materials/" + KIND + "/")) continue;
+            if (!entry.getKey().contains("/" + FOLDER + "/")) continue;
             try {
                 var o = JsonParser.parseString(entry.getValue()).getAsJsonObject();
                 if (JsonFields.number(o, "schema_version") != 1) throw new IllegalArgumentException("schema_version: must be 1");
@@ -164,7 +164,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
             } catch (RuntimeException invalid) { throw new IllegalArgumentException(entry.getKey() + ": " + invalid.getMessage(), invalid); }
         }
         try { return new AqueousRecords(masters, species, constants, pairs, strongIons); }
-        catch (RuntimeException invalid) { throw new IllegalArgumentException("materials/" + KIND + ": " + invalid.getMessage(), invalid); }
+        catch (RuntimeException invalid) { throw new IllegalArgumentException(FOLDER + ": " + invalid.getMessage(), invalid); }
     }
 
     /** Refuses a compound the records name that is none of {@code compounds}. */
@@ -172,7 +172,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         for (var m : masters.values()) {
             var named = new ArrayList<>(m.bound().values());
             named.add(m.compound());
-            for (String id : named) if (!compounds.contains(id)) throw new IllegalArgumentException("materials/" + KIND + ": " + m.id() + ": unknown compound " + id);
+            for (String id : named) if (!compounds.contains(id)) throw new IllegalArgumentException(FOLDER + ": " + m.id() + ": unknown compound " + id);
         }
     }
 

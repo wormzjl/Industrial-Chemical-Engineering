@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "ammonium",
+  "revision": "ammonium-r1",
+  "type": "species",
+  "source": "Ammonia's cation. Size: Kielland, J. Am. Chem. Soc. 59 (1937) 1675-1678.",
+  "masters": {
+    "ammonia": 1
+  },
+  "protons": -1,
+  "water": 0,
+  "charge": 1,
+  "ion_size_angstrom": 2.5,
+  "constants": {
+    "ammonia_base": 1,
+    "water_product": -1
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_chloride",
+  "revision": "hydrogen_chloride-r1",
+  "type": "master",
+  "source": "A strong acid has no molecule in the water: its activity is its fugacity, atm. Home: the tag acid_chloride (batch 2026-11-16-solute-reaction-system).",
+  "compound": "HydrogenChloride",
+  "molecule": "none",
+  "ion_tag": "acid_chloride"
+}

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "sulfide_acid",
+  "revision": "sulfide_acid-r1",
+  "type": "constant",
+  "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table I: hydrogen sulfide to bisulfide and the hydrogen ion, mol/kg; printed on a kmol basis, which the scale takes to mol. The scan prints the ln T coefficient in the d column.",
+  "a": -13919.6,
+  "b": -37.744,
+  "c": 238.709,
+  "scale": 1000
+}

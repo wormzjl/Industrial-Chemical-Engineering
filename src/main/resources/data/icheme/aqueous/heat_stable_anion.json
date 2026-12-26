@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "heat_stable_anion",
+  "revision": "heat_stable_anion-r1",
+  "type": "strong_ion",
+  "source": "The anion of a heat stable salt, left where its acid is no compound of the system; its caller gives it (batch 2026-12-25-amine-absorption).",
+  "charge": -1
+}

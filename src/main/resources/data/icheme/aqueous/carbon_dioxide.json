@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "carbon_dioxide",
+  "revision": "carbon_dioxide-r1",
+  "type": "master",
+  "source": "Homes: the bound compound of the amine whose cation pairs its ions, else the tag bicarbonate (batch 2026-12-25-amine-absorption).",
+  "compound": "CarbonDioxide",
+  "henry": "carbon_dioxide_henry",
+  "ion_tag": "bicarbonate",
+  "bound": {
+    "Monoethanolamine": "MonoethanolamineCarbonDioxide",
+    "Diethanolamine": "DiethanolamineCarbonDioxide",
+    "Methyldiethanolamine": "MethyldiethanolamineCarbonDioxide"
+  }
+}
