@@ -86,6 +86,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final Stills stills;
     private final StillFuelInventory stillFuel = new StillFuelInventory(this);
     private final ReactorCatalyst reactorCatalyst = new ReactorCatalyst(() -> ((FluidWorldAuthority) this).topology, id -> ((FluidWorldAuthority) this).reactors == null ? ((FluidWorldAuthority) this).topology.reactor(id) : ((FluidWorldAuthority) this).reactors.unit(id), id -> ((FluidWorldAuthority) this).reactors == null ? null : ((FluidWorldAuthority) this).reactors.operation().shown(id), this::reactorCatalystChanged);
+    /** The adsorber sets' adsorbent (batch 2026-12-25-pressure-swing-adsorption, W1). */
+    private final AdsorberCharge adsorberCharge = new AdsorberCharge(() -> ((FluidWorldAuthority) this).topology, id -> ((FluidWorldAuthority) this).purifiers == null ? ((FluidWorldAuthority) this).topology.purifier(id) : ((FluidWorldAuthority) this).purifiers.unit(id), id -> ((FluidWorldAuthority) this).purifiers == null ? null : ((FluidWorldAuthority) this).purifiers.operation().shown(id), this::adsorberSize, this::adsorberChargeChanged);
     private final SavedChunkData chunkData = new SavedChunkData();
     private final SavedEquipment savedEquipment = new SavedEquipment();
     SavedEquipment savedEquipment(){return savedEquipment;}
@@ -1092,6 +1094,21 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public boolean reactorRunning(long reactor){owned();return reactorCatalyst.running(reactor);}
     /** A removed reactor's catalyst as items, its zones emptied. */
     public List<net.minecraft.world.item.ItemStack> takeReactorCatalyst(long reactor){owned();return reactorCatalyst.takeAll(reactor);}
+    /** The beds of adsorber set {@code set}, of the structure recorded at its node; null where none is. */
+    private AdsorberCharge.Size adsorberSize(long set) {
+        var r=registrations().get(set);
+        return r==null?null:AdsorberCharge.Size.of(SavedEquipment.atFluidNode(this,r.device().position()));
+    }
+    /** Adsorber set {@code set}'s input and output slots for its adsorbent; null for a unit that is no adsorber set. */
+    public net.neoforged.neoforge.items.IItemHandler adsorberCharge(long set){owned();return adsorberCharge.handler(set);}
+    /** The adsorbent items adsorber set {@code set} holds, 0 for none. */
+    public int adsorberChargeItems(long set){owned();return adsorberCharge.items(set);}
+    /** The items that fill adsorber set {@code set} of the adsorbent it holds; 0 for an uncharged set. */
+    public int adsorberChargeCapacity(long set){owned();return adsorberCharge.capacityItems(set);}
+    /** Whether adsorber set {@code set} runs (its last cycle took feed): its adsorbent moves only while it does not. */
+    public boolean adsorberRunning(long set){owned();return adsorberCharge.running(set);}
+    /** A removed adsorber set's adsorbent as items, the set left uncharged. */
+    public List<net.minecraft.world.item.ItemStack> takeAdsorberCharge(long set){owned();return adsorberCharge.takeAll(set);}
     /** A solid fire's ash pit's fill, 0 to 1 (D5: the boiler's Overview), a read of the facts; null for a unit with no slots. */
     public Double stillAshFill(long pot){owned();return stillFuel.pitFill(pot);}
     /** A solid fire's feeder inlet (D7): its fuel slots, insert only, fuel items only; null for a unit with none. */
@@ -1430,6 +1447,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     void stillFuelChanged(long pot){owned();data.setDirty();Long island=registry.owner(pot);if(island!=null)runtime.coordinator().controlsMoved(List.of(island));}
     /** A reactor zone's catalyst moved: the facts are saved. */
     void reactorCatalystChanged(long reactor){owned();data.setDirty();}
+    /** An adsorber set's adsorbent moved: the facts are saved. */
+    void adsorberChargeChanged(long set){owned();data.setDirty();}
     /** The network package's formulas (atoms of C, H, N, O, S) in {@code model}'s conserved order, by component name. */
     static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.formulas(catalog,model);}
     /** The stock readings' axis of {@code model} ({@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#contents}); null where the catalog cannot give them. */
