@@ -351,8 +351,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   open for the main thread's decision before A2.4.
 - 2026-12-26: that review's findings fixed (`e3ea05adf`, its State column): in amine service a vacuum column takes a vacuum pump, not a steam ejector
   (S33); a template keeps the service; a saved point its service cannot run on says why (`ColumnPoint`). The picks since `8f1030805` pass (5,106 tests, 741 classes).
-- 2026-12-26: S34 planned (`BOTTOM_NOZZLE_DRAW_PLAN.md`, by reading, nothing built). Open: form A or a draw by layer, which the owner
-  decided on 2026-11-17 (D3 B of `2026-11-17-dynamic-settling`) and which is not built.
+- 2026-12-26: S34 planned (`BOTTOM_NOZZLE_DRAW_PLAN.md`, by reading, nothing built). The same day form A gave way to form W, the draw by
+  layer: it carries out the settled half of the owner's D3 B of 2026-11-17 (`2026-11-17-dynamic-settling`). Built after the absorber.
 
 ## Open items
 
