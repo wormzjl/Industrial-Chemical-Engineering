@@ -497,7 +497,7 @@ class AbsorberRunTest {
         assertEquals(0, r.run().last.feedMoles(), 1e-6);
         var said = Condition.find(r.ops.conditions(r.unit), Condition.LOW_LINE);
         assertNotNull(said, r.ops.conditions(r.unit)::toString);
-        assertEquals("the gas line stands at 45.00 bar, under the column's 47.10 bar", said.text());
+        assertEquals("the gas line stands at 45.00 bar, under the column's 47.10 bar: raise its pressure", said.text());
     }
 
     /** F1b in a plant: a solvent full of salts foams, the trays say so and by what, and the solve holds it. */

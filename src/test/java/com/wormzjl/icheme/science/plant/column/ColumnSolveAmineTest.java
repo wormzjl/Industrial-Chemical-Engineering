@@ -327,6 +327,6 @@ class ColumnSolveAmineTest {
         double[] feed = new double[AXIS.size()];
         feed[AXIS.indexOf("Water")] = 1000;
         var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, Double.NaN, 0, ColumnComponents.Condenser.EXCHANGER));
-        assertEquals("The column is set to amine solvent; its feed holds no amine", failed.reason());
+        assertEquals("The column is set to amine solvent; its feed holds no amine: add one, or set another service", failed.reason());
     }
 }

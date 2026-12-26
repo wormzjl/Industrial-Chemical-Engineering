@@ -27,15 +27,15 @@ public final class SourWaterService extends AqueousService {
     public static final String AMMONIA = "Ammonia", HYDROGEN_SULFIDE = SolventService.HYDROGEN_SULFIDE;
 
     /** Why a stripper takes no side draw, and why its feed is refused. */
-    public static final String NO_DRAWS = "a column in sour water service takes no side draws: its water leaves at the bottoms",
-            NO_WATER = "The column is set to sour water; its feed holds no water",
-            NO_GAS = "The column is set to sour water; its feed holds no ammonia and no hydrogen sulfide",
-            AMINE = "The column is set to sour water; its feed holds amine solvent, which needs a column set to amine solvent";
+    public static final String NO_DRAWS = "a column in sour water service takes no side draws, for its water leaves at the bottoms: remove them",
+            NO_WATER = "The column is set to sour water; its feed holds no water: add some, or set another service",
+            NO_GAS = "The column is set to sour water; its feed holds no ammonia and no hydrogen sulfide: bring it sour water, or set another service",
+            AMINE = "The column is set to sour water; its feed holds amine solvent: set the column to amine solvent";
     /** Why it needs heat at its sump, and a vacuum pump under vacuum. */
-    public static final String NO_DUTY = "without reboiler duty or live steam into its sump a column in sour water service strips nothing",
-            NO_EJECTOR = "a column in sour water service under vacuum takes a vacuum pump: it has no water outlet for a steam ejector's condensed steam";
+    public static final String NO_DUTY = "without heat in its sump a column in sour water service strips nothing: set a reboiler duty, or add live steam into the sump",
+            NO_EJECTOR = "a column in sour water service under vacuum has no water outlet for a steam ejector's condensed steam: choose a vacuum pump";
     /** Why it takes no steam on its trays: what enters above the sump leaves the trays under it unstripped. */
-    public static final String NO_STEAM = "a column in sour water service takes its live steam into the sump, below its last tray";
+    public static final String NO_STEAM = "a column in sour water service takes no steam onto its trays: set the steam to the sump, below its last tray";
 
     /**
      * Solid ammonium bisulfide, or hydrosulfide, over its gases, NH4HS(s) = NH3 + H2S: log10 of the product of the two partial pressures, atm², is

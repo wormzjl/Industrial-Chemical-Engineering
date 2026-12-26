@@ -77,7 +77,7 @@ public final class SolventColumn {
             live = s.molarFlowMolPerSecond();
         }
         double t = ColumnSolve.temperature(solvent::specific, h, kelvin);
-        if (Double.isNaN(t)) throw new IllegalArgumentException("the feed's enthalpy has no temperature");
+        if (Double.isNaN(t)) throw new IllegalArgumentException("the feed's enthalpy has no temperature: bring it nearer its design temperature");
         var input = new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), solvent.basis(), solvent.flows(), t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(), design.specifications(), List.of(), design.steamFeeds(), design.pumparounds(), design.columnDiameterMetres()).withChemistry(solvent.chemistry()).withSteamOnAxis()
                 .withFoaming(design.columnDiameterMetres() > 0 ? solvent.foaming(packageId, dirt).request() : null);

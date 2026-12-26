@@ -276,7 +276,7 @@ class ColumnSolveAbsorberTest {
         double[] water = new double[AXIS.size()];
         water[AXIS.size() - 1] = 70;
         var refused = assertInstanceOf(ColumnSolve.Failed.class, c.with(c.gas(), water).solve(SolventFoaming.Dirt.NONE, null));
-        assertEquals("The column is set to amine solvent; its solvent holds no amine", refused.reason());
+        assertEquals("The column is set to amine solvent; its solvent holds no amine: add one, or set another service", refused.reason());
     }
 
     /** F8: an amine on an absorber in hydrocarbon service names the service, not the water it mixes with. */

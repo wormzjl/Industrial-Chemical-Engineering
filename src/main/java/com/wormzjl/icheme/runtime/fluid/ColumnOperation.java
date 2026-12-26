@@ -2279,7 +2279,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(service!=null)down=service.network(down,design.feedTemperatureKelvin(),0);
         double g=Arrays.stream(up).sum(),s=Arrays.stream(down).sum();
         // A stream none of whose compounds this world has (a data pack took them away) is no reference.
-        if(!(g>0)||!(s>0)){r.missing=new Condition.Active(Condition.SOLVE_REFUSED,"this world has none of the compounds of the design's "+(g>0?"solvent":"gas"));return false;}
+        if(!(g>0)||!(s>0)){r.missing=new Condition.Active(Condition.SOLVE_REFUSED,"this world has none of the compounds of the design's "+(g>0?"solvent":"gas")+": build the column from another design");return false;}
         for(int i=0;i<up.length;i++){up[i]/=g;down[i]/=s;}
         var reference=new SplitTable.Reference(up,0,0,new double[0],1,setpoints(u),gas.temperatureKelvin(),new double[0],new double[0],
                 new SplitTable.Reference.Entering(s/g,down,0,0,design.feedTemperatureKelvin(),service));
@@ -2352,7 +2352,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(r.table.solvent()!=null&&r.foaming!=null&&r.foaming.foams())notes.add(new Condition.Active(Condition.FOAMING,r.foaming.kept(),-1,r.foaming.text()));
         if(absorber(u)&&feed!=null&&!(step.feedMoles()>0)) {
             double line=before(feed,false),own=registered(u,Port.FEED,0,Double.NaN);
-            if(line<own)notes.add(new Condition.Active(Condition.LOW_LINE,line/own,-1,String.format(Locale.ROOT,"the gas line stands at %.2f bar, under the column's %.2f bar",line/1e5,own/1e5)));
+            if(line<own)notes.add(new Condition.Active(Condition.LOW_LINE,line/own,-1,String.format(Locale.ROOT,"the gas line stands at %.2f bar, under the column's %.2f bar: raise its pressure",line/1e5,own/1e5)));
         }
         if(notes.isEmpty())return step;
         notes.addAll(0,step.conditions());

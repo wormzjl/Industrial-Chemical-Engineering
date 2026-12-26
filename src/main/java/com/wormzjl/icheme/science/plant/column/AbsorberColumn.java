@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class AbsorberColumn {
     /** Why an absorber on oil is refused with water among what its trays would have to dissolve. */
-    public static final String WET_OIL = "an absorber on an oil takes no stream whose compounds mix with water: its trays hold one liquid";
+    public static final String WET_OIL = "an absorber on an oil takes no stream whose compounds mix with water, for its trays hold one liquid: take them out of the gas and the solvent";
 
     /** Why an absorber in hydrocarbon service is refused with amine in its solvent, asked before what mixes with water. */
     public static final String UNSERVED = "the solvent holds amine, and a column in hydrocarbon service takes up no acid gas with it: set the column to amine service";
@@ -90,7 +90,7 @@ public final class AbsorberColumn {
         if (amine != null) {
             feed = new SolventFeed(model, packageId, design, new SolventService(amine, axis), solvent.moles, gas.moles, gas.pressure, tg, anion, 0, solvent.pressure, ts, checkpoint);
             ts = ColumnSolve.temperature(feed::specific, solvent.enthalpy / rate, ts);
-            if (Double.isNaN(ts)) throw new IllegalArgumentException("the solvent's enthalpy has no temperature");
+            if (Double.isNaN(ts)) throw new IllegalArgumentException("the solvent's enthalpy has no temperature: bring it nearer its design temperature");
             slope = feed.specific(ts + .5) - feed.specific(ts - .5);
             basis = feed.basis();
             flows = feed.flows();
@@ -198,7 +198,7 @@ public final class AbsorberColumn {
 
     private static double kelvin(FluidThermodynamics model, Inlet inlet, Runnable checkpoint) {
         double t = ColumnSolve.temperature(model, inlet.moles, inlet.pressure, inlet.enthalpy / inlet.rate(), inlet.guess, checkpoint);
-        if (Double.isNaN(t)) throw new IllegalArgumentException("a feed's enthalpy has no temperature");
+        if (Double.isNaN(t)) throw new IllegalArgumentException("a feed's enthalpy has no temperature: bring it nearer its design temperature");
         return t;
     }
 
