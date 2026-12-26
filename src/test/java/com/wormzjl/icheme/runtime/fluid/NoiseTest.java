@@ -101,6 +101,39 @@ class NoiseTest {
         assertEquals(List.of(),store.near(OVERWORLD,.5,64.5,.5),"machines replaced as a whole");
     }
 
+    /** An adsorber set (batch 2026-12-25-pressure-swing-adsorption): one bed opens to the tail gas header at each step of the bed cycle. */
+    @Test void anAdsorberSetSoundsOnceAsItsNextBedOpensToTheTailGas() {
+        assertEquals(0,Noise.step(.24,4));
+        assertEquals(1,Noise.step(.26,4));
+        assertEquals(3,Noise.step(1,4),"the cycle's end is still its last step");
+        double[] eq={1.5375e6,1.075e6};
+        assertEquals(103.30,Noise.blowdown(2,eq,2e6,1.5e5),.01,"from the last equalization's end: 9.25 bar");
+        assertEquals(109.32,Noise.blowdown(0,new double[0],2e6,1.5e5),.01,"no equalization: from the high pressure, 18.5 bar");
+        assertEquals(109.32,Noise.blowdown(2,null,2e6,1.5e5),.01,"no end pressures yet: from the high pressure");
+        assertTrue(Double.isNaN(Noise.blowdown(0,null,1.6e5,1.5e5)),"0.1 bar: silent");
+        var store=new Noise.Store();
+        assertEquals(Set.of(),store.switches(Map.of(5L,0,6L,2)),"first sight: silent");
+        assertEquals(Set.of(),store.switches(Map.of(5L,0,6L,2)),"the same step: silent");
+        assertEquals(Set.of(5L),store.switches(Map.of(5L,1,6L,2)));
+        assertEquals(Set.of(),store.switches(Map.of(5L,1,6L,2)),"once a step");
+        assertEquals(Set.of(6L),store.switches(Map.of(5L,1,6L,0)),"the last step to the first");
+        assertEquals(Set.of(),store.switches(Map.of(6L,0)));
+        assertEquals(Set.of(),store.switches(Map.of(5L,3,6L,0)),"not heard in between: first sight again");
+        assertFalse(store.empty(),"kept steps are something to clear");
+        store.clear();
+        assertTrue(store.empty());
+        assertEquals(Set.of(),store.switches(Map.of(5L,0,6L,1)),"cleared: first sight again");
+        // It stands one cadence among the machines, and by its island's key it is read again.
+        var source=new Noise.Source(new BlockPos(0,64,0),Noise.Kind.ADSORBER_SWITCH,103,1);
+        assertTrue(source.kind().oneShot());
+        store.machines(Map.of(OVERWORLD,List.of(source)));
+        assertEquals(List.of(source),store.near(OVERWORLD,.5,64.5,.5));
+        store.machines(Map.of());
+        assertEquals(List.of(),store.near(OVERWORLD,.5,64.5,.5));
+        store.put(7,OVERWORLD,20,List.of(source));
+        assertFalse(store.current(7,20),"a one-shot stands one cadence");
+    }
+
     @Test void aPlayerIsAnsweredAtMostTwiceASecondAndForgottenWhenItStopsAsking() {
         var store=new Noise.Store();var player=UUID.randomUUID();
         assertTrue(store.ask(player,100));

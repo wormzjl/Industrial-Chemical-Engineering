@@ -357,6 +357,18 @@
       { "anchor": "inventory" }
     ]
   },
+  "adsorber_charge.slots": {
+    "show": "adsorption/load",
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "load" },
+      { "anchor": "unload" },
+      { "anchor": "processes" },
+      { "anchor": "adsorbent" },
+      { "anchor": "display" },
+      { "anchor": "inventory" }
+    ]
+  },
   "catalyst_shop.design": {
     "show": "hydrotreating/shop",
     "stops": [
@@ -395,6 +407,33 @@
       { "anchor": "input" },
       { "anchor": "burn_temperature" },
       { "anchor": "regenerate" },
+      { "anchor": "output" }
+    ]
+  },
+  "catalyst_shop.adsorbent_design": {
+    "show": "adsorption/adsorbent",
+    "stops": [
+      { "anchor": "products" },
+      { "anchor": "group:adsorbent_shop.group.process" },
+      { "anchor": "group:adsorbent_shop.group.gases" },
+      { "anchor": "glass" }
+    ]
+  },
+  "catalyst_shop.adsorbent_test": {
+    "show": "adsorption/test",
+    "stops": [
+      { "anchor": "tab:test" },
+      { "anchor": "run" },
+      { "anchor": "group:adsorbent_shop.group.trial" },
+      { "anchor": "glass" }
+    ]
+  },
+  "catalyst_shop.adsorbent_make": {
+    "show": "adsorption/make",
+    "stops": [
+      { "anchor": "tab:make" },
+      { "anchor": "count" },
+      { "anchor": "make" },
       { "anchor": "output" }
     ]
   },
@@ -662,9 +701,20 @@
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "overview:readings" },
-      { "anchor": "group:device_group.boiler_controls" },
-      { "anchor": "group:device_group.purifier_hydrogen" },
+      { "anchor": "group:device_group.purifier_adsorbent" },
+      { "anchor": "group:device_group.purifier_quality" },
       { "anchor": "status" }
+    ]
+  },
+  "fluid_device.purifier_controls": {
+    "show": "adsorption/cycle",
+    "stops": [
+      { "anchor": "group:device_group.purifier_sequencer" },
+      { "anchor": "group:device_group.purifier_pressures" },
+      { "anchor": "group:device_group.purifier_step" },
+      { "anchor": "group:device_group.purifier_purge" },
+      { "anchor": "glass" },
+      { "anchor": "tab:overview" }
     ]
   },
   "fluid_device.reactor": {

@@ -1281,9 +1281,9 @@ public final class ControlService {
         return pick == null ? null : ControlSettings.Hand.of(pick.getKey(), pick.getValue());
     }
 
-    /** Whether {@code kind} is a run handle (a drive's, a generator's, an in-line mover's). */
+    /** Whether {@code kind} is a run handle (a drive's, a generator's, an in-line mover's, an adsorber set's). */
     private static boolean isRun(ControlOutput.Kind kind) {
-        return kind == ControlOutput.Kind.DRIVE_RUN || kind == ControlOutput.Kind.GENERATOR_RUN || kind == ControlOutput.Kind.MOVER_RUN;
+        return kind == ControlOutput.Kind.DRIVE_RUN || kind == ControlOutput.Kind.GENERATOR_RUN || kind == ControlOutput.Kind.MOVER_RUN || kind == ControlOutput.Kind.ADSORBER_RUN;
     }
 
     /**

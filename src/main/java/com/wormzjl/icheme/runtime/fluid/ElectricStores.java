@@ -754,7 +754,7 @@ public final class ElectricStores {
 
     /**
      * Substation {@code id}'s alarms (brief 18, 4.4), from its store: NO POWER under one tick of its rated power, LEVEL LOW
-     * under {@link EquipmentAlarm#LOW_CHARGE} of its capacity, OVER CAPACITY when its rated power cut a move in the last
+     * under {@link EquipmentAlarm#LOW_BUFFER} of its capacity, OVER CAPACITY when its rated power cut a move in the last
      * cadence. Empty for any other store. A read.
      */
     public Set<EquipmentAlarm> bufferAlarms(long id) {
@@ -762,7 +762,7 @@ public final class ElectricStores {
         if (s == null || s.kind != Kind.BUFFER) return Set.of();
         var out = EnumSet.noneOf(EquipmentAlarm.class);
         if (s.joules < ElectricStore.bufferPerTick(s.ratedDraw, coordinator.time().tickSeconds())) out.add(EquipmentAlarm.NO_POWER);
-        if (s.joules < EquipmentAlarm.LOW_CHARGE * s.capacity()) out.add(EquipmentAlarm.LEVEL_LOW);
+        if (s.joules < EquipmentAlarm.LOW_BUFFER * s.capacity()) out.add(EquipmentAlarm.LEVEL_LOW);
         if (s.wasCut) out.add(EquipmentAlarm.OVER_CAPACITY);
         return out;
     }

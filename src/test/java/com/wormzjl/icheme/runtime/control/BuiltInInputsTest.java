@@ -554,6 +554,36 @@ class BuiltInInputsTest {
         }
     }
 
+    /**
+     * Batch 2026-12-25-pressure-swing-adsorption, W3: an adsorber set offers its product's purity, its hottest bed and its eleven alarms, each
+     * a notice of its operation; they read the bed cycle in force, and nothing before the first.
+     */
+    @Test
+    void anAdsorberSetsChannelsReadItsPage() {
+        var inputs = BuiltInInputs.adsorber(77, 78);
+        assertEquals(List.of("product_purity", "bed_temperature"), inputs.stream().filter(i -> i.kind() != Sensor.Kind.ALARM).map(ControlInput::channel).toList());
+        assertEquals(EquipmentAlarm.ADSORBER.size(), inputs.stream().filter(i -> i.kind() == Sensor.Kind.ALARM && i.role().equals("ALARM:" + i.channel().substring(6).toUpperCase(java.util.Locale.ROOT))).count());
+        assertTrue(inputs.stream().allMatch(i -> i.host() == 77 && i.source() == 78));
+        assertTrue(inputs.stream().noneMatch(BuiltInInputs::volumeAvailable));
+        for (var alarm : EquipmentAlarm.ADSORBER) com.wormzjl.icheme.runtime.fluid.PurifierOperation.Notice.valueOf(alarm.name());
+        var bed = new FluidView.PurifierBed(.4, 600, .9995, .88, .05, .2, 900.0, 331.0, null, 5e4);
+        var page = new FluidView.Purifier(29e5, 1.0, .5, .5, 1.0, 1.0, 300.0, null, null, 4, null, null, null, bed, List.of("NOT_HELD"), null);
+        Map<String, Sensor.Reading> read = new HashMap<>();
+        for (var input : inputs) read.put(input.channel(), BuiltInInputs.adsorberReading(input, page, 600));
+        assertEquals(.9995, read.get("product_purity").value(), 0);
+        assertEquals(331, read.get("bed_temperature").value(), 0);
+        assertEquals(1, read.get("alarm_not_held").value(), 0);
+        assertEquals(0, read.get("alarm_bed_lifting").value(), 0);
+        assertTrue(read.values().stream().allMatch(r -> r.availability() == Instrument.Availability.AVAILABLE && r.tick() == 600));
+        var waiting = new FluidView.Purifier(29e5, null, null, null, null, null, null, null, null, 4, null, null, null, null, List.of("NO_ADSORBENT"), null);
+        for (var input : inputs) {
+            var reading = BuiltInInputs.adsorberReading(input, waiting, 600);
+            assertEquals(input.kind() == Sensor.Kind.ALARM ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE, reading.availability(), input.channel());
+            assertEquals(input.channel().equals("alarm_no_adsorbent") ? 1 : 0, reading.value(), 0);
+            assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.adsorberReading(input, null, 600).availability());
+        }
+    }
+
     /** WP8: a tower's dissolved solids channel reads unavailable until its basin's value is known (WP7). */
     @Test
     void aTowersDissolvedSolidsChannelReadsItsBasin() {

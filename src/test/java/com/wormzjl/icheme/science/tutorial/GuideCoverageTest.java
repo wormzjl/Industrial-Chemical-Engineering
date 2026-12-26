@@ -146,9 +146,11 @@ class GuideCoverageTest {
             parent = "icheme:tutorial/" + id;
             files.add(ADVANCEMENTS.resolve(id + ".json"));
         }
-        // The gas treating chapter (batch 2026-12-25-amine-absorption) follows the hydrotreating chapter, and its last step ends the guide.
-        assertEquals("icheme:tutorial/gas_treating/waste", parent);
+        // The gas treating chapter (batch 2026-12-25-amine-absorption) follows the hydrotreating chapter, the adsorption chapter (batch
+        // 2026-12-25-pressure-swing-adsorption) follows it, and its last step ends the guide.
+        assertEquals("icheme:tutorial/adsorption/alarm", parent);
         assertEquals("icheme:tutorial/hydrotreating/regenerate", read(ADVANCEMENTS.resolve("gas_treating/why.json")).get("parent").getAsString(), "the gas treating chapter after the hydrotreating chapter");
+        assertEquals("icheme:tutorial/gas_treating/waste", read(ADVANCEMENTS.resolve("adsorption/idea.json")).get("parent").getAsString(), "the adsorption chapter after the gas treating chapter");
         assertEquals("icheme:tutorial/control/reserve", read(ADVANCEMENTS.resolve("hydrotreating/shop.json")).get("parent").getAsString(), "the hydrotreating chapter after the control chapter");
         assertEquals("icheme:tutorial/steam/condensate", read(ADVANCEMENTS.resolve("control/loop.json")).get("parent").getAsString(), "the control chapter after the steam chapter");
         assertEquals("icheme:tutorial/start/end", read(ADVANCEMENTS.resolve("steam/water.json")).get("parent").getAsString(), "the steam chapter after the start-up chapter");
@@ -339,6 +341,19 @@ class GuideCoverageTest {
         assertEquals(new Guide.Card("water"), steam.steps().get(0).media());
         assertEquals(new Guide.Card("blowdown"), steam.steps().get(3).media());
         assertEquals(new Guide.Page("equipment_kettle"), steam.steps().get(5).media());
+    }
+
+    /**
+     * The adsorption chapter (batch 2026-12-25-pressure-swing-adsorption) follows a set from its adsorbent to its readings: the simulated set is the
+     * swing adsorber, not the placeholder tile, and the build asks for the set's own kind and opens its page.
+     */
+    @Test
+    void theAdsorptionStepsFollowTheSet() throws IOException {
+        assertEquals(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE, conditions("adsorption", "simulate").get("unit_type").getAsString());
+        assertEquals("ADSORBER", conditions("adsorption", "build").get("kind").getAsString());
+        var adsorption = GuideFile.load().chapters().stream().filter(c -> c.id().equals("adsorption")).findFirst().orElseThrow();
+        assertEquals(List.of("idea", "adsorbent", "test", "make", "simulate", "build", "load", "run", "cycle", "pace", "quality", "control", "alarm"), adsorption.steps().stream().map(Guide.Step::id).toList());
+        assertEquals(new Guide.Page("equipment_adsorber"), adsorption.steps().get(5).media());
     }
 
     @Test

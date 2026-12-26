@@ -449,6 +449,7 @@ public final class SheetSizing {
                 case "storage_tank" -> tank(id, entry);
                 case "desalter" -> desalter(id, entry, unit.params());
                 case com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.TYPE -> adsorber(id, entry);
+                case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> swingSet(id, unit.params());
                 case com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE -> reactor(id, unit.params());
                 case "ejector" -> ejector(id, entry, unit.params().number("motive", EjectorUnit.MOTIVE_PRESSURE));
                 case "vacuum_pump" -> vacuumPump(id, entry, unit.params());
@@ -625,6 +626,21 @@ public final class SheetSizing {
         SizedUnit adsorber(String id, UnitEntry entry) {
             var load = AdsorberSizing.Load.of(stream(id, com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.IN), basis);
             return sized(entry, AdsorberSizing.Size.class, size -> AdsorberSizing.rate(load, size), () -> AdsorberSizing.auto(load));
+        }
+
+        /**
+         * A pressure swing set at its door's beds and diameter, rated on what its run read (batch 2026-12-25-pressure-swing-adsorption, S1).
+         * The sheet never sizes a set, as it sizes no reactor: its size is its door's, whatever the entry holds. A door the run
+         * refused sizes nothing.
+         */
+        @Nullable SizedUnit swingSet(String id, com.wormzjl.icheme.science.flowsheet.Params params) {
+            AdsorberSizing.Size size;
+            try {
+                size = new AdsorberSizing.Size(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.diameter(params), com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.beds(params), false);
+            } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+                return null;
+            }
+            return new SizedUnit(size, AdsorberSizing.rateSet(readings(id), size));
         }
 
         /** A desalter on what its run held and gave, its door's field (batch 2026-11-16-solute-reaction-system, WP6 P5a). A door the run refused sizes nothing. */
