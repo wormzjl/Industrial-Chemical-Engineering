@@ -547,9 +547,10 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
             left[c] = now[i];
         }
         double gas = total(product), gone = total(tail), kept = total(left), pool = before.energy() + feed.energy();
-        // With nothing left to share it, the product takes the whole.
-        double old = s.sequencer.endedProduct();
-        double energy = gone + kept > 0 ? gas * (s.readings == null ? 0 : old * s.endedEnthalpy + (1 - old) * s.readings.productEnthalpy()) : pool;
+        // A repeated bed cycle's product leaves with the feed's heat. With nothing left to share it, the product takes the whole.
+        double old = s.sequencer.endedProduct(), fresh = feed.energy() / total(in);
+        double ended = s.sequencer.endedProductAtFeed() ? fresh : s.endedEnthalpy, inForce = s.sequencer.productAtFeed() || s.readings == null ? fresh : s.readings.productEnthalpy();
+        double energy = gone + kept > 0 ? gas * (old * ended + (1 - old) * inForce) : pool;
         pool -= energy;
         // The tail gas and the held gas share one molar enthalpy; what the beds store beside their gas stays.
         double out = gone + kept > 0 ? kept > 0 ? (pool - s.sequencer.reservoir()) * (gone / (gone + kept)) : pool : 0;

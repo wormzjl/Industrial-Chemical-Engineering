@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.adsorption.SwingSequencer.Program;
 import com.wormzjl.icheme.science.adsorption.SwingSequencer.StepMode;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -298,20 +299,48 @@ class SwingSequencerTest {
         }
     }
 
-    /** A bed cycle run once more makes the same product at the same temperature, so it moves the reservoir as it did the first time. */
-    @Test void aRepeatedBedCycleMovesTheReservoirAgain() {
+    /** A repeated bed cycle is a frozen bed: the same product, with the feed's heat; what it holds and what it stores stand. The next solved one takes its rise from there. */
+    @Test void aRepeatedBedCycleIsAFrozenBed() {
         var sequencer = new SwingSequencer(program(StepMode.TIME, 40), 20, 2);
         sequencer.start(solved(80, new double[]{.1, 0}, new double[]{30, 40}));
         for (int k = 0; k < 4; k++) book(sequencer, 20);
         sequencer.start(solved(80, new double[]{.2, 0}, new double[]{50, 40})); // a rise of 20 MJ
         for (int k = 0; k < 4; k++) book(sequencer, 20);
         assertEquals(50e6, sequencer.reservoir(), 1e-3);
+        assertFalse(sequencer.productAtFeed());
         for (int again = 1; again <= 2; again++) {
             assertTrue(sequencer.due(new double[]{20, 20}, 20));
             sequencer.again();
-            for (int k = 0; k < 4; k++) assertEquals(.2 * 40, book(sequencer, 20)[0], 1e-12);
-            assertEquals(50e6 + again * 20e6, sequencer.reservoir(), 1e-3);
+            assertTrue(sequencer.productAtFeed());
+            for (int k = 0; k < 4; k++) {
+                assertEquals(.2 * 40, book(sequencer, 20)[0], 1e-12);
+                assertEquals(0, sequencer.endedProduct(), "no engine cycle spans two");
+            }
+            assertEquals(50e6, sequencer.reservoir(), 1e-3);
+            assertArrayEquals(new double[]{50, 40}, sequencer.holdup(), 1e-12);
         }
+        sequencer.start(solved(80, new double[]{.2, 0}, new double[]{60, 40}));
+        assertFalse(sequencer.productAtFeed());
+        for (int k = 0; k < 4; k++) book(sequencer, 20);
+        assertEquals(60e6, sequencer.reservoir(), 1e-3);
+    }
+
+    /** An engine cycle that spans a bed cycle and its repeat moves the reservoir by the first one's share alone; one that spans two repeats by nothing. */
+    @Test void theCrossingIntoARepeatMovesTheEndedShare() {
+        var sequencer = new SwingSequencer(program(StepMode.TIME, 40), 20, 2);
+        sequencer.start(solved(80, new double[]{.2, 0}, new double[]{30, 40})); // a rise of 30 MJ
+        for (int k = 0; k < 2; k++) book(sequencer, 30);
+        assertEquals(.75 * 30e6, sequencer.reservoir(), 1e-3);
+        sequencer.again();
+        book(sequencer, 30);
+        assertEquals(30e6, sequencer.reservoir(), 1e-3);
+        assertEquals(20 / 30., sequencer.endedProduct(), 1e-12);
+        assertFalse(sequencer.endedProductAtFeed());
+        for (int k = 0; k < 2; k++) book(sequencer, 30);
+        sequencer.again();
+        book(sequencer, 30);
+        assertTrue(sequencer.endedProduct() > 0 && sequencer.endedProductAtFeed());
+        assertEquals(30e6, sequencer.reservoir(), 1e-3);
     }
 
     /** Without a table before, a new unit and a rebuilt one book their first engine cycle by the new table alone, from what they hold. */
@@ -407,7 +436,10 @@ class SwingSequencerTest {
         unit.sequencer.request(f, seconds, kelvin);
         unit.sequencer.again();
         assertFalse(unit.sequencer.due(f, seconds));
-        assertSame(table, unit.sequencer.table());
+        var again = unit.sequencer.table();
+        assertSame(table.yield(), again.yield());
+        assertSame(table.held(), again.held());
+        assertEquals(List.of(table.cycleSeconds(), table.perCycle(), table.reservoir(), 0., Double.NaN), List.of(again.cycleSeconds(), again.perCycle(), again.reservoir(), again.rise(), again.productKelvin()));
         assertEquals(program, unit.sequencer.program());
         assertEquals(next, unit.sequencer.pending());
         // the beds stay at what the table says they hold: they do not go back to where the bed cycle began

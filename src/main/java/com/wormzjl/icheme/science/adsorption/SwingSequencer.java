@@ -62,7 +62,8 @@ public final class SwingSequencer {
         }
     }
 
-    /** The table in force: what ends its steps, product per mole of feed and what the beds hold (mol) by compound, the bed cycle (s), its feed (mol), the model beds'
+    /** The table in force: what ends its steps, product per mole of feed and what the beds hold (mol) by compound, the bed cycle (s), its feed (mol), its product's
+     * temperature (K; NaN where the product leaves with the feed's heat: a repeated bed cycle's, {@link #again}, and one without product), the model beds'
      * reservoir in it and how much that is over the bed cycle before's (J). */
     public record Table(StepMode mode, double[] yield, double[] held, double cycleSeconds, double perCycle, double productKelvin, double reservoir, double rise) {
         public Table {
@@ -111,8 +112,9 @@ public final class SwingSequencer {
     private Table ended;
     /** What the beds' energy has over that of the held moles as gas at the tail's temperature, J. */
     private double reservoir;
-    /** The share of the last booking's product that the bed cycle which ended in it made. */
+    /** The share of the last booking's product that the bed cycle which ended in it made, and whether that one's leaves with the feed's heat. */
     private double endedProduct;
+    private boolean endedAtFeed;
 
     /** A new unit: it holds nothing. {@code bedVolume} is one bed's, m3 ({@link SwingBed#volume}). */
     public SwingSequencer(Program program, double bedVolume, int compounds) {
@@ -250,13 +252,18 @@ public final class SwingSequencer {
     }
 
     /**
-     * The bed cycle in force runs once more on its table: its solve was refused. A program that waits still waits. The table's rise is
-     * booked again with it: the same product leaves with the same heat, and with the reservoir standing the tail gas would pay for it.
+     * The bed cycle in force runs once more on its table: its solve was refused. A program that waits still waits.
+     *
+     * <p>A repeated bed cycle is a frozen bed. It makes the same product and holds what it held, so nothing more is adsorbed, and a bed
+     * that adsorbs nothing more gives off no more heat: it stores what it stored (a rise of 0), and its product leaves with the feed's
+     * heat ({@link #productAtFeed}). The energy then says what the moles say for as long as the refusals last. The reservoir standing
+     * alone would not do: the table's own product, warm in a start, would go on leaving and the tail gas would pay for its heat.
      */
     public void again() {
         if (table == null) throw new IllegalStateException("no bed cycle has started");
         asked = null;
         begin();
+        table = new Table(table.mode, table.yield, table.held, table.cycleSeconds, table.perCycle, Double.NaN, table.reservoir, 0);
     }
 
     /** The bed cycle in force, if there is one, ends within the next booking: the next one starts from what its table holds. */
@@ -299,6 +306,7 @@ public final class SwingSequencer {
             taken[i] += f[i];
         }
         endedProduct = oldMade > 0 ? oldMade / (oldMade + newMade) : 0;
+        endedAtFeed = ended != null && Double.isNaN(ended.productKelvin);
         reservoir += (1 - old) * all / table.perCycle * table.rise + (ended == null ? 0 : old * all / ended.perCycle * ended.rise);
         ended = null;
         takenSeconds += engineSeconds;
@@ -308,6 +316,16 @@ public final class SwingSequencer {
     /** The share of the last booking's product that the bed cycle which ended in it made: 0 where none did. */
     public double endedProduct() {
         return endedProduct;
+    }
+
+    /** Whether the product of the bed cycle in force leaves with the feed's molar enthalpy: a repeated bed cycle's ({@link #again}). */
+    public boolean productAtFeed() {
+        return table != null && Double.isNaN(table.productKelvin);
+    }
+
+    /** {@link #productAtFeed} of the bed cycle that ended in the last booking; false where none did. */
+    public boolean endedProductAtFeed() {
+        return endedAtFeed;
     }
 
     /** What the beds' energy has over that of the held moles as gas at the tail's temperature, J ({@link SwingCycle.Result#reservoir}). */
@@ -351,6 +369,6 @@ public final class SwingSequencer {
 
     /** The product's temperature in the bed cycle in force, K; NaN before the first and without product. */
     public double productKelvin() {
-        return table == null ? Double.NaN : table.productKelvin;
+        return table == null ? Double.NaN : productAtFeed() ? kelvin : table.productKelvin;
     }
 }

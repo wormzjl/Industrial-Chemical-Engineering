@@ -821,8 +821,12 @@ final class PurifierWorldTest {
         }
     }
 
-    /** Refused solves in the middle of a start, where the small beds' product is hottest: five repeats of that bed cycle and the ones after book no cold tail. */
-    @Test void refusedBedCyclesInAStartBookNoColdTail() {
+    /**
+     * Refused solves in the middle of a start, where the small beds' product is hottest: from the second refused bed cycle on the product
+     * leaves with the feed's heat, the reservoir stands and the unit's energy settles; the tail is never cold, and the solved bed cycles
+     * after them bring it back to where it comes without a refusal.
+     */
+    @Test void refusedBedCyclesInAStartAreAFrozenBed() {
         var small = new AdsorberCharge.Size(1, BEDS.beds());
         var rig = alone(GAS, FLOW, settings(true), full(small), small);
         int[] calls = {0};
@@ -831,15 +835,29 @@ final class PurifierWorldTest {
             done.accept(k >= 5 && k <= 9 ? new SwingJob.Refused("the test's") : SwingJob.solve(model, job, () -> { }));
             return true;
         });
-        double lowest = Double.MAX_VALUE;
-        while (calls[0] < 16) {
+        double lowest = Double.MAX_VALUE, reservoir = Double.NaN, tail = Double.NaN;
+        double[] energy = new double[18];
+        int inThis = 0;
+        while (calls[0] < 17) {
+            int was = calls[0];
             rig.cycles(1);
             if (rig.unit().state() == null || rig.unit().state().swing() == null) continue;
-            double tail = rig.shown().bed().tailTemperature();
+            inThis = calls[0] == was ? inThis + 1 : 0;
+            tail = rig.shown().bed().tailTemperature();
             if (!Double.isNaN(tail)) lowest = Math.min(lowest, tail);
+            energy[calls[0]] = rig.unit().holdup().energy();
+            // the first engine cycle of a bed cycle has a part of the one before
+            if (inThis == 0 || calls[0] < 5 || calls[0] > 9) continue;
+            double now = rig.unit().state().swing().sequencer().reservoir();
+            var c = rig.last();
+            if (calls[0] == 5 && inThis == 1) reservoir = now;
+            assertEquals(reservoir, now, "the beds store what they stored");
+            assertEquals(c.feedEnergy() / sum(c.feed()), c.productEnergy() / sum(c.product()), 1e-6, "J/mol: the product has the feed's heat");
         }
-        System.out.printf(Locale.ROOT, "PURIFIER_TAIL refused in a start: lowest %.1f K, energy %.0f MJ%n", lowest, rig.unit().holdup().energy() / 1e6);
+        System.out.printf(Locale.ROOT, "PURIFIER_TAIL refused in a start: lowest %.1f K, last %.1f K, energy %s%n", lowest, tail, Arrays.toString(energy));
         assertTrue(lowest > 250, "no cold tail: " + lowest);
+        for (int k = 7; k <= 8; k++) assertEquals(energy[k - 1], energy[k], 5e6, "the energy settles over the refused bed cycle " + k);
+        assertEquals(rig.unit().state().swing().readings().tailKelvin(), tail, 10, "the model's tail again");
         rig.sound("refused in a start");
     }
 
