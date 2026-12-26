@@ -40,7 +40,7 @@ class SwingSteadyTest {
         var set = SwingLaw.settings(c);
         var feed = SwingLaw.feed(c);
         var expected = c.getAsJsonObject("steady");
-        var outcome = SwingSteady.solve(new SwingCycle(bed.compounds), bed, set, feed);
+        var outcome = SwingLaw.steady(new SwingCycle(bed.compounds), bed, set, feed);
         assertEquals(expected.get("cycles").getAsInt() + " cycles, " + expected.get("jumps").getAsInt() + " jumps", outcome.cycles() + " cycles, " + outcome.jumps() + " jumps", name);
         assertTrue(outcome.settled(), name);
         SwingCycleTest.same(expected.getAsJsonObject("result"), outcome.result(), name);

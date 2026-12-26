@@ -17,11 +17,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The law check's fixture ({@code node tools/psa-law/law.mjs --fixture}; its format is in {@code tools/psa-law/README.md}) and the bed of a case. */
-final class SwingLaw {
+public final class SwingLaw {
     static final String FIXTURE = "psa-law.json";
     static final JsonObject LAW = read();
 
     private SwingLaw() {
+    }
+
+    /** Runs a new bed to its steady cycle and leaves it there: {@link SwingSteady#solve} with no equalization pressures and no checkpoint. */
+    public static SwingSteady.Outcome steady(SwingCycle cycle, SwingBed bed, SwingSettings set, Feed feed) {
+        return SwingSteady.solve(cycle, bed, set, feed, null, () -> {
+        });
     }
 
     private static JsonObject read() {

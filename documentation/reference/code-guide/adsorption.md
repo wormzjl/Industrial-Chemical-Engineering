@@ -47,7 +47,7 @@ Lines at the snapshot.
 | [`CycleChart`](../../../src/main/java/com/wormzjl/icheme/science/adsorption/CycleChart.java) | The step chart for a bed count: `Phase`, `steps`, `adsorbing`, `mostEqualizations`, `cycleSeconds`, `largestStep` | 112 |
 | [`SwingSettings`](../../../src/main/java/com/wormzjl/icheme/science/adsorption/SwingSettings.java) | What a cycle runs on: beds, equalizations, adsorption time, purge ratio, the high and the low pressure | 15 |
 | [`SwingCycle`](../../../src/main/java/com/wormzjl/icheme/science/adsorption/SwingCycle.java) | One cycle of the bed: `run` gives a `Result` (flows by compound, temperatures, what the beds hold, the reservoir) | 271 |
-| [`SwingSteady`](../../../src/main/java/com/wormzjl/icheme/science/adsorption/SwingSteady.java) | Cycles until the cycle repeats (`MOST` 1500), with jumps along a slow temperature drift | 158 |
+| [`SwingSteady`](../../../src/main/java/com/wormzjl/icheme/science/adsorption/SwingSteady.java) | Cycles until the cycle repeats (`MOST` 1500), with jumps along a slow temperature drift | 152 |
 | [`SwingReadings`](../../../src/main/java/com/wormzjl/icheme/science/adsorption/SwingReadings.java) | Purity, recovery, gas speed, lifting speed, pressure drop and bed volumes of a result | 44 |
 | [`AdsorbentBed`](../../../src/main/java/com/wormzjl/icheme/science/adsorption/AdsorbentBed.java) | The bed from a record: `CELLS` 20, `PRESSURE_DROP` 0.5 bar, `Gases`, `fill` for a new bed, `readings` | 78 |
 | [`AdsorbentTrial`](../../../src/main/java/com/wormzjl/icheme/science/adsorption/AdsorbentTrial.java) | A process record's trial, to its steady cycle, at 0.8, 1 and 1.2 times its adsorption time | 79 |

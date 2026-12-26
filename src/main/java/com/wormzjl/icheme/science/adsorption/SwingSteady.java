@@ -34,12 +34,6 @@ public final class SwingSteady {
     public record Outcome(Result result, int cycles, int jumps, boolean settled) {
     }
 
-    /** Runs a new bed to its steady cycle and leaves it there. */
-    public static Outcome solve(SwingCycle cycle, SwingBed bed, SwingSettings set, Feed feed) {
-        return solve(cycle, bed, set, feed, null, () -> {
-        });
-    }
-
     /**
      * Runs the bed to its steady cycle and leaves it there. {@code eq} holds the equalizations' end pressures that go with the
      * state the bed is in ({@link Result#eq} of its last cycle), null where there are none. {@code checkpoint} runs before
