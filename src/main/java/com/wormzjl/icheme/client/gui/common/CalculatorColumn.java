@@ -319,12 +319,12 @@ public final class CalculatorColumn {
     }
 
     /**
-     * The Column page, after the prototype: at the left Service (hydrocarbon or amine), Column (trays, diameter, top pressure) and Feed (flow,
+     * The Column page, after the prototype: at the left Service (hydrocarbon, amine or sour water), Column (trays, diameter, top pressure) and Feed (flow,
      * temperature, tray); at the right Condenser (outlet, reflux ratio), Reboiler (duty), Add (draw, pumparound, steam at
      * the selected tray) and the connection selected on the drawing (a draw's flow and tray; a pumparound's cooling, draw
      * and return trays and where its cooling goes; a steam feed's flow, tray and temperature), with Remove. Fields are
      * keyed by the draft's keys; a service that returns all of its condensate has no reflux ratio, draw or steam to set. Buttons
-     * {@code service:hydrocarbon}, {@code service:amine}, {@code add:draw}, {@code add:pa}, {@code add:steam}, {@code split:uniform},
+     * {@code service:hydrocarbon}, {@code service:amine}, {@code service:sour_water}, {@code add:draw}, {@code add:pa}, {@code add:steam}, {@code split:uniform},
      * {@code split:return}, {@code remove}. An absorber has the Service and Column groups alone: no condenser, reboiler, draw, pumparound or
      * steam; its gas and its solvent come down their streams.
      */
@@ -333,6 +333,7 @@ public final class CalculatorColumn {
         if (in.conflict()) left.add(draft(t));
         var services = new ArrayList<Column.Button>();
         for (var service : ColumnService.values()) {
+            if (in.absorber() && !service.absorbs()) continue;
             String name = service.name().toLowerCase(Locale.ROOT);
             services.add(position("service:" + name, t.get(KEY + "service." + name), in.service() == service, in.editable(), t.get(KEY + "service." + name + (in.absorber() ? ".absorber.hint" : ".hint"))));
         }
@@ -341,14 +342,16 @@ public final class CalculatorColumn {
                 field("s7", "top_pressure", in.pressure(), in.absorber() ? "top_pressure_absorber" : "top_pressure", t)));
         if (in.absorber()) return new Rows(left, List.of());
         boolean refluxed = !com.wormzjl.icheme.science.equipment.Overhead.of(Condenser.EXCHANGER, in.service()).parts();
+        // What a service that returns its condensate says of what it lacks, in its own words.
+        String own = in.service() == ColumnService.SOUR_WATER ? "_sour_water" : "";
         left.add(feedGroup(in.unit(), in.flow(), t));
         var right = new ArrayList<Column.Row>();
         var outlet = field("s4", "outlet", in.unit(), "top_temperature", t);
-        right.add(refluxed ? new Column.Group(t.get(KEY + "group.condenser"), t.get(KEY + "group.condenser_all.hint"), List.of(outlet))
+        right.add(refluxed ? new Column.Group(t.get(KEY + "group.condenser"), t.get(KEY + "group.condenser_all" + own + ".hint"), List.of(outlet))
                 : group("condenser", t, outlet, field("s6", "reflux", "", "reflux", t)));
         right.add(group("reboiler", t, field("s5", "duty", "MW", "duty", t)));
-        right.add(group("add", t, new Column.Buttons(List.of(button("add:draw", "add_draw", in.addDraw() && !refluxed, t, refluxed ? "no_draw" : "add_draw"), button("add:pa", "add_pa", in.addPa(), t, "add_pa"))),
-                new Column.Buttons(List.of(button("add:steam", "add_steam", in.addSteam() && !refluxed, t, refluxed ? "no_steam" : "add_steam")))));
+        right.add(group("add", t, new Column.Buttons(List.of(button("add:draw", "add_draw", in.addDraw() && !refluxed, t, refluxed ? "no_draw" + own : "add_draw"), button("add:pa", "add_pa", in.addPa(), t, "add_pa"))),
+                new Column.Buttons(List.of(button("add:steam", "add_steam", in.addSteam() && !refluxed, t, refluxed ? "no_steam" + own : "add_steam")))));
         int i = in.index();
         switch (in.selected()) {
             case DRAW -> right.add(new Column.Group(t.get(KEY + "group.draw", i + 1), t.get(KEY + "group.draw.hint"), List.of(

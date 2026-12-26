@@ -407,6 +407,11 @@ public final class ResultsPage {
                     rows.add(new String[]{SheetUnits.megawatts(Math.abs(results.reading(id, "condenser_air"))) + " MW", x.text("results.condenser_air")});
                     rows.add(new String[]{SheetUnits.megawatts(Math.abs(results.reading(id, "condenser_water"))) + " MW", x.text("results.trim", water)});
                 } else rows.add(new String[]{SheetUnits.megawatts(Math.abs(condenser)) + " MW", x.text("results.condenser", water)});
+                // What a sour water keeps, in all its forms.
+                for (String kept : List.of("stripped_ammonia", "stripped_sulfide")) {
+                    double share = results.reading(id, kept);
+                    if (!Double.isNaN(share)) rows.add(new String[]{SheetUnits.number(1, share * 1e6) + " mg/kg", x.text("results." + kept)});
+                }
                 // Each stripping steam as V3 took it, past its inlet valve (U1b).
                 var u = x.units();
                 for (var row : ColumnDoor.of(unit.params()).steam()) {
