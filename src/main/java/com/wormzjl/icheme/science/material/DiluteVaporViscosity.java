@@ -1,7 +1,5 @@
-package com.wormzjl.icheme.science.thermo;
+package com.wormzjl.icheme.science.material;
 
-import com.wormzjl.icheme.science.material.MaterialCatalog;
-import com.wormzjl.icheme.science.material.ViscosityCorrelation;
 import com.wormzjl.icheme.science.thermo.water.DiluteSteamViscosity;
 import java.util.ArrayList;
 import java.util.List;
