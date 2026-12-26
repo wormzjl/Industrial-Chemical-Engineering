@@ -1199,7 +1199,14 @@ final class FluidFacts {
                     energy+=left-held.energy();
                     kept.add(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,left),restate?inventory(Solid.of(h.solids()),solid):h.solids(),axis.tagsById(h.tags(),removed)));
                 }
-                u=new PurifierUnit(u.id(),kept,null);
+                // Its beds' holdup as an account; its charge, an adsorbent and a mass, is on no axis.
+                var holdup=u.holdup();
+                if(holdup.moles().length>0) {
+                    var moles=axis.map(holdup.moles(),removed);double total=Arrays.stream(holdup.moles()).sum();
+                    double left=total>0?holdup.energy()*Arrays.stream(moles).sum()/total:holdup.energy();
+                    energy+=left-holdup.energy();holdup=new PurifierUnit.Holdup(moles,left);
+                }
+                u=new PurifierUnit(u.id(),kept,u.charge(),holdup,null);
             }
             purifiers.put(u.id(),u);
         }

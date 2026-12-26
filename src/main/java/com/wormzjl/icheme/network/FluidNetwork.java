@@ -1140,12 +1140,12 @@ public final class FluidNetwork {
         return new FluidDeviceSpec.Boiler(current.area(),current.rating(),current.heater(),Math.max(asked.set(),least),tds,on);
     }
 
-    /** Vessel {@code spec} with a gas purifier's product pressure set {@code asked}, Pa absolute: above 0, at most {@code EquipmentShape.MAX_OPERATING_PRESSURE}; the set it holds stays as stored. */
+    /** Vessel {@code spec} with a gas purifier's product pressure set {@code asked}, Pa absolute: above 0, at most {@code EquipmentShape.MAX_OPERATING_PRESSURE}; the set it holds stays as stored, and so do its other settings. */
     static FluidDeviceSpec purifierSet(FluidDeviceSpec spec,double asked) {
         double top=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE;
         if(asked!=spec.purifier().productSet()&&!(asked>0&&asked<=top))
             throw new IllegalArgumentException("The product pressure set must lie above 0 bar and at most "+(int)(top/1e5)+" bar");
-        return spec.withPurifier(new FluidDeviceSpec.Purifier(asked));
+        return spec.withPurifier(spec.purifier().withProductSet(asked));
     }
     /**
      * Vessel {@code spec} with a trickle-bed reactor's sets {@code asked} (W4.4); {@code spec} as it is where it is no reactor or
