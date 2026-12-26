@@ -1,14 +1,11 @@
 package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.solute.BoundGas;
-import com.wormzjl.icheme.science.solute.SpeciationPlan;
-import com.wormzjl.icheme.science.solute.TagKind;
-import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
@@ -25,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>One amine: a solvent that holds a second one above {@link #SECOND_AMINE} of the first is refused, since the law reads no blend.</p>
  */
-public class SolventService {
+public final class SolventService extends AqueousService {
     /** The gases an amine binds, by their ids. */
     public static final String CARBON_DIOXIDE = "CarbonDioxide", HYDROGEN_SULFIDE = "HydrogenSulfide";
     /** The least share of a feed's moles that is a solvent's amine, or its water. */
@@ -41,26 +38,19 @@ public class SolventService {
 
     private final String amineId;
     private final AmineLaw.Amine law;
-    private final int size, water, amine, carbon, sulfur, boundCarbon, boundSulfur;
+    private final int amine, carbon, sulfur, boundCarbon, boundSulfur;
 
     /** @throws IllegalArgumentException where {@code axis} lacks water, the amine, a gas or a bound compound */
     public SolventService(String amineId, List<String> axis) {
+        super(axis.size(), place(axis, SplitTable.WATER));
         this.amineId = Objects.requireNonNull(amineId, "amineId");
         law = BoundGas.amine(amineId);
         if (law == null) throw new IllegalArgumentException("Amine service knows no amine " + amineId);
-        size = axis.size();
-        water = place(axis, SplitTable.WATER);
         amine = place(axis, amineId);
         carbon = place(axis, CARBON_DIOXIDE);
         sulfur = place(axis, HYDROGEN_SULFIDE);
         boundCarbon = place(axis, V3Chemistry.boundCarbonDioxide(amineId));
         boundSulfur = place(axis, V3Chemistry.boundHydrogenSulfide(amineId));
-    }
-
-    private static int place(List<String> axis, String id) {
-        int i = axis.indexOf(id);
-        if (i < 0) throw new IllegalArgumentException("Amine service needs " + id + " among the compounds");
-        return i;
     }
 
     /** The compounds of amine {@code amineId}'s service, water left out: the amine, the two gases and the two bound compounds. */
@@ -163,14 +153,6 @@ public class SolventService {
         return new Request(new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(ids), flows.stream().mapToDouble(Double::doubleValue).toArray(), new V3Chemistry(id, 0));
     }
 
-    /** Mol of a strong acid's anion per mol of this service's amine, free or bound, in a feed of {@code moles} with {@code held} tags of {@code plan}; 0 without either. */
-    public double anionPerAmine(@Nullable SpeciationPlan plan, double[] moles, com.wormzjl.icheme.science.solute.@Nullable TagSet held) {
-        double salts = 0;
-        if (plan != null && held != null) for (var e : plan.entries()) if (e.law().strong()) salts += held.total(e.tag()) / e.molarMass();
-        double n = apparent(moles)[amine];
-        return n > 0 && salts > 0 ? salts / n : 0;
-    }
-
     /** Mol of carbon dioxide and hydrogen sulfide, free and bound, per mole of this service's amine in {@code moles}; 0 without the amine. */
     public double loading(double[] moles) {
         double[] apparent = apparent(moles);
@@ -202,15 +184,38 @@ public class SolventService {
         return own + low;
     }
 
-    /** kg per mole of water, and the most acid gas per amine {@link #limit} looks for. */
-    private static final double WATER_KILOGRAMS = .0180153, LIMIT_LOADING = 2;
+    /** The most acid gas per amine {@link #limit} looks for. */
+    private static final double LIMIT_LOADING = 2;
 
     /** The amine this service reads. */
+    @Override
     public String amineId() {
         return amineId;
     }
 
-    /** Which of {@code axis} are other amines and their bound compounds: a trace of one is carried as the solvent's own amine, down the column. */
+    @Override
+    V3Chemistry chemistry(double anion, double cation) {
+        return new V3Chemistry(amineId, anion);
+    }
+
+    /** The moles of the amine, free or bound. */
+    @Override
+    public double basis(double[] moles) {
+        return apparent(moles)[amine];
+    }
+
+    @Override
+    double cleanFactor() {
+        return FoamingLaw.REGENERATOR;
+    }
+
+    @Override
+    int follows() {
+        return amine;
+    }
+
+    /** The other amines and their bound compounds: a trace of one is carried as the solvent's own amine, down the column. */
+    @Override
     public boolean[] others(List<String> axis) {
         boolean[] out = new boolean[axis.size()];
         for (String id : V3Chemistry.AMINES) {
@@ -226,22 +231,26 @@ public class SolventService {
     }
 
     /** Whether {@code c} is the solvent itself: water, the amine or a bound compound. */
+    @Override
     boolean solvent(int c) {
         return c == water || c == amine || c == boundCarbon || c == boundSulfur;
     }
 
     /** Whether {@code held} holds the parts of the bound compound at {@code c}; false for any other compound. */
+    @Override
     boolean partsHeld(int c, boolean[] held) {
         return held[amine] && (c == boundCarbon && held[carbon] || c == boundSulfur && held[sulfur]);
     }
 
     /** The shares of the carbon dioxide and of the hydrogen sulfide of {@code moles}, as the network carries them, that are bound. */
+    @Override
     double[] arrived(double[] moles) {
         double c = moles[boundCarbon] + moles[carbon], s = moles[boundSulfur] + moles[sulfur];
         return new double[] {c > 0 ? moles[boundCarbon] / c : 0, s > 0 ? moles[boundSulfur] / s : 0};
     }
 
     /** {@code moles} with each bound compound as one amine and one gas. */
+    @Override
     public double[] apparent(double[] moles) {
         if (moles.length != size) throw new IllegalArgumentException("Moles on the service's list");
         double[] out = moles.clone();
@@ -254,12 +263,7 @@ public class SolventService {
         return out;
     }
 
-    /** The liquid of apparent amounts {@code apparent} at {@code kelvin} as the network carries it, with {@code anionPerAmine} mol of a strong acid's anion per mol of amine; its gas stays molecular where the law does not settle. */
-    public double[] network(double[] apparent, double kelvin, double anionPerAmine) {
-        return network(apparent, kelvin, anionPerAmine, new double[2]);
-    }
-
-    /** The same, with the shares {@code otherwise} where the law does not settle. */
+    @Override
     double[] network(double[] apparent, double kelvin, double anionPerAmine, double[] otherwise) {
         double[] share = shares(apparent, kelvin, anionPerAmine), out = apparent.clone();
         if (share == null) share = otherwise;
@@ -268,7 +272,8 @@ public class SolventService {
     }
 
     /** The shares of the carbon dioxide and of the hydrogen sulfide of a liquid of apparent amounts {@code apparent} that its amine binds; null where the law does not settle. */
-    @Nullable double[] shares(double[] apparent, double kelvin, double anionPerAmine) {
+    @Override
+    double @Nullable [] shares(double[] apparent, double kelvin, double anionPerAmine) {
         double a = apparent[amine], c = apparent[carbon], s = apparent[sulfur];
         if (!(a > 0) || !(apparent[water] > 0) || !(c > 0 || s > 0)) return new double[2];
         var split = BoundGas.split(law, kelvin, apparent[water], a, c, s, anionPerAmine * a);
@@ -277,6 +282,7 @@ public class SolventService {
     }
 
     /** Binds the shares {@code c} and {@code s} of {@code moles}' gases to its amine, in place, never more than the amine there is. */
+    @Override
     void bind(double[] moles, double c, double s) {
         double nc = c * moles[carbon], ns = s * moles[sulfur], both = nc + ns;
         if (!(both > 0)) return;
@@ -292,50 +298,8 @@ public class SolventService {
         moles[amine] = Math.max(0, moles[amine] - nc - ns);
     }
 
-    /**
-     * What stays dissolved in an amine column's bottoms, kg per tag, taken out of {@code pooled} ({@code [tag][carrier]}, water
-     * last): a strong acid whole, on whatever it came, and what else the water holds (degraded amine, neutral salts) but a weak
-     * acid's or base's ion, which {@link TopSplit} strips. It stands in the bottoms' water.
-     */
-    public static double[] salts(TagModel tags, double[][] pooled) {
-        return salts(tags, pooled, false);
-    }
-
-    /** What stays dissolved in an absorber's bottoms, taken out of {@code pooled} the same way: a weak acid's or base's ion with the rest, for nothing strips it there. */
-    public static double[] dissolved(TagModel tags, double[][] pooled) {
-        return salts(tags, pooled, true);
-    }
-
-    private static double[] salts(TagModel tags, double[][] pooled, boolean weak) {
-        double[] salts = new double[tags.tagCount()];
-        var volatiles = new HashSet<Integer>();
-        if (tags.speciation() != null) for (var e : tags.speciation().entries()) {
-            if (!e.law().strong() && !weak) {
-                volatiles.add(e.tag());
-                continue;
-            }
-            salts[e.tag()] = Arrays.stream(pooled[e.tag()]).sum();
-            Arrays.fill(pooled[e.tag()], 0);
-        }
-        for (int t = 0; t < salts.length; t++) {
-            int water = pooled[t].length - 1;
-            if (tags.tags().get(t).tagClass() != TagKind.TagClass.DISSOLVED || tags.accountAt(t) || volatiles.contains(t)) continue;
-            salts[t] += pooled[t][water];
-            pooled[t][water] = 0;
-        }
-        return salts;
-    }
-
-    /** {@code plan} without its strong acids, null where no other is left: in an amine solvent a strong acid is the amine's salt and never leaves as its gas. */
-    public static @Nullable SpeciationPlan weak(SpeciationPlan plan) {
-        var weak = plan.entries().stream().filter(e -> !e.law().strong()).toList();
-        return weak.isEmpty() ? null : new SpeciationPlan(weak, plan.water(), plan.caustic(), plan.causticMolarMass(), plan.waterComponent());
-    }
-
-    /** The compounds of {@code axis} a feed in amine service brings: those of {@code feed} above 0 and the amine's own. */
-    static List<String> carried(List<String> axis, double[] feed, String amineId) {
-        var out = new ArrayList<>(compounds(amineId));
-        for (int i = 0; i < feed.length; i++) if (feed[i] > 0 && !axis.get(i).equals(SplitTable.WATER) && !out.contains(axis.get(i))) out.add(axis.get(i));
-        return out;
+    @Override
+    List<String> carried(List<String> axis, double[] feed) {
+        return carried(compounds(amineId), axis, feed);
     }
 }

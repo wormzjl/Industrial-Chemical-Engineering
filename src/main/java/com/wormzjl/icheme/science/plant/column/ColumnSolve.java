@@ -19,7 +19,6 @@ import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.fluid.network.HeatCurve;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
-import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.util.ArrayList;
@@ -69,11 +68,12 @@ public final class ColumnSolve {
      * @param feed         mol/s on the world list (the network package's compounds, water last); the steam ports' hydrocarbons are feed (plan 11)
      * @param feedEnthalpy J/mol on the network's basis; NaN at a start, which solves at the design's feed temperature
      * @param steam        one per steam inlet of the design
-     * @param strongAnion  mol/s of a strong acid's anion in the feed, which holds as much of a solvent's amine; read in amine service alone
+     * @param strongAnion  mol/s of a strong acid's anion in the feed, which holds as much of a solvent's amine, or of a sour water's ammonia
+     * @param strongCation mol/s of caustic's cation in the feed, which sets as much ammonia free; read in sour water service alone
      * @param dirt         kg/s of what foams the solvent beside its oil; read in amine service alone
      * @param solvent      an absorber's solvent, which holds the anion and the dirt, its feed the gas; null for a column with one feed
      */
-    public record Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion, SolventFoaming.Dirt dirt, @org.jetbrains.annotations.Nullable Solvent solvent) {
+    public record Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion, double strongCation, SolventFoaming.Dirt dirt, @org.jetbrains.annotations.Nullable Solvent solvent) {
         /** An absorber's solvent as rates: mol/s on the world list and J/mol on the network's basis. */
         public record Solvent(double[] moles, double enthalpy) {
             public Solvent {
@@ -87,6 +87,12 @@ public final class ColumnSolve {
             feed = feed.clone();
             steam = List.copyOf(steam);
             if (!(strongAnion >= 0) || !Double.isFinite(strongAnion)) throw new IllegalArgumentException("Invalid strong anion " + strongAnion);
+            if (!(strongCation >= 0) || !Double.isFinite(strongCation)) throw new IllegalArgumentException("Invalid strong cation " + strongCation);
+        }
+
+        /** A feed without caustic. */
+        public Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion, SolventFoaming.Dirt dirt, @org.jetbrains.annotations.Nullable Solvent solvent) {
+            this(feed, feedEnthalpy, steam, strongAnion, 0, dirt, solvent);
         }
 
         /** A feed whose solvent, if it is one, is clean. */
@@ -378,14 +384,14 @@ public final class ColumnSolve {
             var world = model.whole().components();
             if (job.taken().solvent() != null) return absorber(job, model, packageId, world, checkpoint);
             if (job.design().chemistry() != null) {
-                // Amine service: the list carries the solvent's five compounds whether or not the feed island does.
-                String amine = SolventService.amineOf(world, job.taken().feed());
+                // The list carries an amine's five compounds, and a sour water's freed gases, whether or not the feed island does.
+                var service = AqueousService.serving(job.design().chemistry(), world, job.taken().feed());
                 // A draw's rate is per mole of the network's feed, the column's of apparent moles, so none is taken.
-                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed(SolventService.NO_DRAWS);
+                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed(service.amineId() == null ? SourWaterService.NO_DRAWS : SolventService.NO_DRAWS);
                 var compounds = new java.util.TreeSet<>(model.compounds());
-                compounds.addAll(SolventService.carried(world, job.taken().feed(), amine));
-                var service = model.whole().on(compounds, true);
-                return MaterialRuntime.with(service.catalog(), packageId, () -> solve(job, service, packageId, screen, checkpoint, true, service.catalog(), amine));
+                compounds.addAll(service.carried(world, job.taken().feed()));
+                var own = model.whole().on(compounds, true);
+                return MaterialRuntime.with(own.catalog(), packageId, () -> solve(job, own, packageId, screen, checkpoint, true, own.catalog(), service));
             }
             var wet = model.on(model.compounds(), true);
             boolean onAxis = ColumnWater.onAxis(model.whole().catalog(), packageId, world, job.taken().feed());
@@ -640,7 +646,7 @@ public final class ColumnSolve {
     }
 
     private static Outcome solve(Job job, FluidThermodynamics model, String packageId, double screen, Runnable checkpoint, boolean onAxis,
-                                 MaterialCatalog catalog, @org.jetbrains.annotations.Nullable String amine) {
+                                 MaterialCatalog catalog, @org.jetbrains.annotations.Nullable AqueousService service) {
         var design = job.design();
         // The model's list (the feed island's compounds, water last) and the world list the accounts are on.
         var axis = model.components();
@@ -667,10 +673,10 @@ public final class ColumnSolve {
         // The feed's temperature: its taken enthalpy where it enters (the job's pressure).
         SolventFeed solvent = null;
         java.util.function.DoubleUnaryOperator specific = kelvin -> specific(model, kelvin, feedPressure, feed, checkpoint);
-        if (amine != null) {
+        if (service != null) {
             double network = Double.isNaN(taken.feedEnthalpy()) ? design.feedTemperatureKelvin() : temperature(specific, taken.feedEnthalpy(), design.feedTemperatureKelvin());
             if (Double.isNaN(network)) return new Failed("the feed's enthalpy has no temperature");
-            solvent = new SolventFeed(model, packageId, design, new SolventService(amine, axis), feed, taken.strongAnion(), feedPressure, network, checkpoint);
+            solvent = new SolventFeed(model, packageId, design, service.on(axis), feed, taken.strongAnion(), taken.strongCation(), feedPressure, network, checkpoint);
             specific = solvent::specific;
         }
         double h = Double.isNaN(taken.feedEnthalpy()) ? specific.applyAsDouble(design.feedTemperatureKelvin()) : taken.feedEnthalpy();
@@ -716,7 +722,7 @@ public final class ColumnSolve {
         double[] paRatios = job.pumparounds();
         var chemistry = solvent == null ? null : solvent.chemistry();
         // F1b: what foams the solvent stands in the solved flood, where the trays are rated.
-        var foaming = solvent == null || !(design.columnDiameterMetres() > 0) ? null : solvent.foaming(packageId, taken.dirt(), FoamingLaw.REGENERATOR);
+        var foaming = solvent == null || !(design.columnDiameterMetres() > 0) ? null : solvent.foaming(packageId, taken.dirt());
         V3ColumnSpecification reflux = solvent == null ? new V3ColumnSpecification.OrganicRefluxRatio(setpoints.refluxRatio()) : new V3ColumnSpecification.TotalReflux();
         java.util.function.BiFunction<double[], Double, V3ColumnInput> inputAt = (duties, share) -> new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), basis, flows, t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(),
@@ -772,7 +778,7 @@ public final class ColumnSolve {
             if (!failure.diagnostics().solvePath().equals(V3ColumnOutcome.SUMP_BOILING_PATH) || Double.isNaN(boiling)) return new Failed(reason);
             // The reboiler heats what it cannot boil: the bottoms leave at the feed's enthalpy and its duty.
             double heated = t + Math.min(setpoints.reboilerPerFeed(), Math.max(0, boiling - h)) / feedSlope;
-            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), amine, chemistry.strongAnionPerAmine(), boiling, heated, Job.stagePressure(design, design.stageCount())));
+            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), service, solvent.strongAnion(), solvent.ions(t, at, new double[world.size()]), boiling, heated, Job.stagePressure(design, design.stageCount())));
         }
         var success = (V3ColumnOutcome.Success) outcome;
         // A liquid that would settle into two is a notice, never a failure (W5 D5).
@@ -784,7 +790,7 @@ public final class ColumnSolve {
         }
         var solved = SplitTable.of(world, boilingPoints(model.whole().catalog(), packageId, world), input, success.result(), reference);
         // In amine service the solve's streams are apparent moles: the table takes the network's apart and binds them again.
-        if (solvent != null) solved = solvent.table(solved, at, boiling);
+        if (solvent != null) solved = solvent.table(solved, at, boiling, t);
         if (foaming != null) solved = solved.withSolvent(solved.solvent().withFoaming(foaming));
         // Each product's partial molar enthalpies and the closure on the network's basis.
         double[] pooled = worldFeed.clone();

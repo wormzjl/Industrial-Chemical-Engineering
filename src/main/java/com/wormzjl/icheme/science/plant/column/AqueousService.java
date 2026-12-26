@@ -1,0 +1,165 @@
+package com.wormzjl.icheme.science.plant.column;
+
+import com.wormzjl.icheme.science.column.v3.V3Chemistry;
+import com.wormzjl.icheme.science.solute.SpeciationPlan;
+import com.wormzjl.icheme.science.solute.TagKind;
+import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.solute.TagSet;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * What stands between the network's streams and a column whose liquid is water with a chemistry of its own (batch
+ * 2026-12-25-amine-absorption): a column's axis carries apparent components, all of each gas in all its forms. Where the network
+ * keeps what the liquid holds of a gas is each kind's own: in bound compounds of an amine ({@link SolventService}), or as ions, which are
+ * tags without moles ({@link SourWaterService}). One instance reads one list of compounds.
+ */
+public abstract sealed class AqueousService permits SolventService, SourWaterService {
+    /** Kg per mole of water. */
+    static final double WATER_KILOGRAMS = .0180153;
+
+    final int size, water;
+
+    AqueousService(int size, int water) {
+        this.size = size;
+        this.water = water;
+    }
+
+    /** The service of a column's {@code chemistry} on {@code axis}. */
+    public static AqueousService of(V3Chemistry chemistry, List<String> axis) {
+        return named(chemistry.amineId(), axis);
+    }
+
+    /** The service of amine {@code amineId}, or of sour water where that is null or empty: how a table's saved state names it. */
+    public static AqueousService named(@Nullable String amineId, List<String> axis) {
+        return amineId == null || amineId.isEmpty() ? new SourWaterService(axis) : new SolventService(amineId, axis);
+    }
+
+    /** The service of {@code chemistry}'s kind that fits {@code feed}, moles on {@code axis}. @throws IllegalArgumentException the refusal a column shows for a feed that fits none */
+    static AqueousService serving(V3Chemistry chemistry, List<String> axis, double[] feed) {
+        if (chemistry.kind() == V3Chemistry.Kind.AMINE_SOLVENT) return new SolventService(SolventService.amineOf(axis, feed), axis);
+        SourWaterService.require(axis, feed);
+        return new SourWaterService(axis);
+    }
+
+    static int place(List<String> axis, String id) {
+        int i = axis.indexOf(id);
+        if (i < 0) throw new IllegalArgumentException("A column's water service needs " + id + " among the compounds");
+        return i;
+    }
+
+    /** This service on another list. */
+    public final AqueousService on(List<String> axis) {
+        return named(amineId(), axis);
+    }
+
+    /** The amine it reads; null for sour water. */
+    public abstract @Nullable String amineId();
+
+    /** The chemistry its column solves with {@code anion} and {@code cation} mol of strong charge per {@link #basis}. */
+    abstract V3Chemistry chemistry(double anion, double cation);
+
+    /** What strong ions are counted per, in {@code moles}: the moles of an amine, free or bound, or a sour water's kg of water. */
+    public abstract double basis(double[] moles);
+
+    /** The share of its capacity a clean column keeps, whose water foams by what it is. */
+    abstract double cleanFactor();
+
+    /** {@code moles} as a column's axis counts them: each gas whole. */
+    public abstract double[] apparent(double[] moles);
+
+    /** The liquid of apparent amounts {@code apparent} at {@code kelvin} in the network's compounds, with {@code anion} per {@link #basis}; gas stays molecular where the law does not settle. */
+    public final double[] network(double[] apparent, double kelvin, double anion) {
+        return network(apparent, kelvin, anion, new double[2]);
+    }
+
+    /** The same, with the shares {@code otherwise} where the law does not settle. */
+    abstract double[] network(double[] apparent, double kelvin, double anion, double[] otherwise);
+
+    /** The shares of the carbon dioxide and of the hydrogen sulfide of a liquid that stand in bound compounds; null where the law does not settle. */
+    abstract double @Nullable [] shares(double[] apparent, double kelvin, double anion);
+
+    /** The same of {@code moles} as the network carries them. */
+    abstract double[] arrived(double[] moles);
+
+    /** Binds the shares {@code c} and {@code s} of {@code moles}' two gases, in place. */
+    abstract void bind(double[] moles, double c, double s);
+
+    /** Whether {@code c} is the liquid itself, which no flash calls an oil. */
+    abstract boolean solvent(int c);
+
+    /** Whether {@code held} holds the parts of the bound compound at {@code c}; false for any other compound. */
+    abstract boolean partsHeld(int c, boolean[] held);
+
+    /** Which of {@code axis} its column's model does not take: a trace of one goes the way of {@link #follows}. */
+    public abstract boolean[] others(List<String> axis);
+
+    /** The place of the compound those traces follow. */
+    abstract int follows();
+
+    /** The compounds of {@code axis} a feed brings: those of {@code feed} above 0 and the service's own. */
+    abstract List<String> carried(List<String> axis, double[] feed);
+
+    /** The compounds of {@code feed} above 0, water left out, after {@code own}. */
+    static List<String> carried(List<String> own, List<String> axis, double[] feed) {
+        var out = new ArrayList<>(own);
+        for (int i = 0; i < feed.length; i++) if (feed[i] > 0 && !axis.get(i).equals(SplitTable.WATER) && !out.contains(axis.get(i))) out.add(axis.get(i));
+        return out;
+    }
+
+    /** Mol of a strong acid's anion per {@link #basis} in a feed of {@code moles} with {@code held} tags of {@code plan}; 0 without either. */
+    public final double strongAnion(@Nullable SpeciationPlan plan, double[] moles, @Nullable TagSet held) {
+        double salts = 0;
+        if (plan != null && held != null) for (var e : plan.entries()) if (e.law().strong()) salts += held.total(e.tag()) / e.molarMass();
+        double n = basis(moles);
+        return n > 0 && salts > 0 ? salts / n : 0;
+    }
+
+    /** Mol of caustic's cation the same way: 0 for an amine, whose strong acid salts it has taken before ({@code caustic_in_water}). */
+    public double strongCation(@Nullable SpeciationPlan plan, double[] moles, @Nullable TagSet held) {
+        return 0;
+    }
+
+    /**
+     * What stays dissolved in the bottoms of a column that boils its liquid, kg per tag, taken out of {@code pooled} ({@code [tag][carrier]},
+     * water last): a strong acid whole, on whatever it came, and what else the water holds (degraded amine, neutral salts) but a weak
+     * acid's or base's ion, which {@link TopSplit} strips. It stands in the bottoms' water.
+     */
+    public static double[] salts(TagModel tags, double[][] pooled) {
+        return salts(tags, pooled, false);
+    }
+
+    /** The same with a weak acid's or base's ion among it: an absorber strips none, and of a sour water only the debt of one is left. */
+    public static double[] dissolved(TagModel tags, double[][] pooled) {
+        return salts(tags, pooled, true);
+    }
+
+    private static double[] salts(TagModel tags, double[][] pooled, boolean weak) {
+        double[] salts = new double[tags.tagCount()];
+        var volatiles = new HashSet<Integer>();
+        if (tags.speciation() != null) for (var e : tags.speciation().entries()) {
+            if (!e.law().strong() && !weak) {
+                volatiles.add(e.tag());
+                continue;
+            }
+            salts[e.tag()] = Arrays.stream(pooled[e.tag()]).sum();
+            Arrays.fill(pooled[e.tag()], 0);
+        }
+        for (int t = 0; t < salts.length; t++) {
+            int water = pooled[t].length - 1;
+            if (tags.tags().get(t).tagClass() != TagKind.TagClass.DISSOLVED || tags.accountAt(t) || volatiles.contains(t)) continue;
+            salts[t] += pooled[t][water];
+            pooled[t][water] = 0;
+        }
+        return salts;
+    }
+
+    /** {@code plan} without its strong acids, null where no other is left: in an amine solvent a strong acid is the amine's salt and never leaves as its gas. */
+    public static @Nullable SpeciationPlan weak(SpeciationPlan plan) {
+        var weak = plan.entries().stream().filter(e -> !e.law().strong()).toList();
+        return weak.isEmpty() ? null : new SpeciationPlan(weak, plan.water(), plan.caustic(), plan.causticMolarMass(), plan.waterComponent());
+    }
+}

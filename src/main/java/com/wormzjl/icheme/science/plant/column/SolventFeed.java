@@ -16,7 +16,7 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The feed of a column in amine service as its solve reads it, and that solve's products on the network's basis (package C6 of
+ * The feed of a column in amine or sour water service as its solve reads it, and that solve's products on the network's basis (package C6 of
  * batch 2026-12-25-amine-absorption). On the solve's model list, water last, inside the runtime of the solve's catalog.
  *
  * <p><b>The feed's temperature.</b> The network carries bound gas as compounds that never leave the liquid; the column's feed
@@ -31,15 +31,19 @@ import org.jetbrains.annotations.Nullable;
  * <p><b>An absorber's solvent.</b> The same on its top tray, beside the gas under its last one: the column's compounds are both
  * streams', and its rows, bound shares and priced products are of the two together. The liquid hydrocarbon that comes with the gas
  * falls into the sump at the gas's own nozzle and leaves with the bottoms in the same way.</p>
+ *
+ * <p><b>Sour water.</b> Its ions are its gases before they reach this class ({@link SourWaterService#freed}); what the bottoms hold is ionised
+ * again by the network's law, and the table keeps those shares.</p>
  */
 final class SolventFeed {
     /** A compound's least share of the feed's moles, outside its oil, that stands on the column's axis: below it takes a neighbour's row, as {@link DriftBands#NEW_COMPONENT} allows. */
     private static final double LEAST = DriftBands.NEW_COMPONENT;
 
     private final FluidThermodynamics model;
-    private final SolventService service;
+    private final AqueousService service;
     private final V3Chemistry chemistry;
-    private final double pressure, rate, anionPerAmine;
+    /** The strong ions are per the service's basis: a mole of amine, or a kg of a sour water. */
+    private final double pressure, rate, strongAnion, strongCation;
     /** The shares of the feed's two gases that arrived bound: what a liquid keeps where the law does not settle. */
     private final double[] arrived;
     /** The products that kept them. */
@@ -57,18 +61,18 @@ final class SolventFeed {
     private final V3ColumnInput design;
 
     /**
-     * @param service the feed's amine on {@code model}'s list
-     * @param feed    mol/s on {@code model}'s list, as the network carries it
-     * @param anion   mol/s of a strong acid's anion in the feed
+     * @param service the feed's amine, or sour water, on {@code model}'s list
+     * @param feed    mol/s on {@code model}'s list, as the network carries it, a sour water's ions as their gases
+     * @param anion   mol/s of a strong acid's anion in the feed, and {@code cation} of caustic's
      * @param kelvin  the network's temperature of the feed at {@code pressure} Pa, where its oil is read
      */
-    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, SolventService service, double[] feed, double anion, double pressure, double kelvin, Runnable checkpoint) {
-        this(model, packageId, design, service, feed, null, Double.NaN, Double.NaN, anion, pressure, kelvin, checkpoint);
+    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, AqueousService service, double[] feed, double anion, double cation, double pressure, double kelvin, Runnable checkpoint) {
+        this(model, packageId, design, service, feed, null, Double.NaN, Double.NaN, anion, cation, pressure, kelvin, checkpoint);
     }
 
     /** The same, of an absorber's solvent {@code feed} beside its {@code gas}, mol/s on {@code model}'s list at {@code gasPressure} Pa and {@code gasKelvin}. */
-    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, SolventService service, double[] feed, double @Nullable [] gas, double gasPressure, double gasKelvin,
-                double anion, double pressure, double kelvin, Runnable checkpoint) {
+    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, AqueousService service, double[] feed, double @Nullable [] gas, double gasPressure, double gasKelvin,
+                double anion, double cation, double pressure, double kelvin, Runnable checkpoint) {
         this.model = model;
         this.gas = gas == null ? null : service.apparent(gas);
         double gasRate = gas == null ? 0 : Arrays.stream(gas).sum();
@@ -79,8 +83,10 @@ final class SolventFeed {
         rate = Arrays.stream(feed).sum();
         apparent = service.apparent(feed);
         arrived = service.arrived(feed);
-        anionPerAmine = anion / apparent[service.amine()];
-        chemistry = new V3Chemistry(service.amineId(), anionPerAmine);
+        double per = service.basis(feed);
+        strongAnion = anion / per;
+        strongCation = cation / per;
+        chemistry = service.chemistry(strongAnion, strongCation);
         oil = oil(feed, apparent, kelvin, pressure, checkpoint);
         nozzles = oil.clone();
         if (gas != null) {
@@ -105,7 +111,7 @@ final class SolventFeed {
         workspace = properties.newWorkspace();
     }
 
-    /** The liquid hydrocarbon of {@code feed}, mol/s, whose apparent moles are {@code whole}: the network's oil phase at {@code kelvin} and {@code pascal}, its dissolved water and amine left to the solvent. */
+    /** The liquid hydrocarbon of {@code feed}, mol/s, whose apparent moles are {@code whole}: the network's oil phase at {@code kelvin} and {@code pascal}, its dissolved water, and amine, left to the solvent. */
     private double[] oil(double[] feed, double[] whole, double kelvin, double pascal, Runnable checkpoint) {
         var state = model.flashTP(kelvin, pascal, feed.clone(), checkpoint);
         double[] out = new double[feed.length];
@@ -133,6 +139,12 @@ final class SolventFeed {
         return Arrays.stream(place).mapToDouble(this::vapour).toArray();
     }
 
+    /** What the feed of a column with a condenser foams by, with {@code dirt}, kg/s; a sour water foams by what it is, whatever it holds. */
+    SolventFoaming foaming(String packageId, SolventFoaming.Dirt dirt) {
+        if (service.amineId() == null) return SolventFoaming.of(1, 0, 0, SolventFoaming.Dirt.NONE, service.cleanFactor());
+        return foaming(packageId, dirt, service.cleanFactor());
+    }
+
     /** What the solvent foams by, with {@code dirt}, kg/s, in a column of clean factor {@code clean}. */
     SolventFoaming foaming(String packageId, SolventFoaming.Dirt dirt, double clean) {
         double[] molar = model.molecularWeights(), weights = com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(model.catalog(), packageId, model.components());
@@ -147,6 +159,11 @@ final class SolventFeed {
 
     V3Chemistry chemistry() {
         return chemistry;
+    }
+
+    /** Mol of a strong acid's anion per the service's basis. */
+    double strongAnion() {
+        return strongAnion;
     }
 
     /** The feed's network temperature is where its oil was read; {@code request} is the design's column on this feed at {@code kelvin} with a reboiler of {@code watts}. */
@@ -166,8 +183,28 @@ final class SolventFeed {
             vapour[place[c]] = Math.min(solvent[place[c]], total * share * y[c]);
             liquid[place[c]] = solvent[place[c]] - vapour[place[c]];
         }
-        return model.state(kelvin, pressure, vapour, oil, service.network(liquid, kelvin, anionPerAmine, arrived)).enthalpy() / rate;
+        return model.state(kelvin, pressure, vapour, oil, service.network(liquid, kelvin, strongAnion, arrived)).enthalpy() / rate;
     }
+
+    /**
+     * A sour water's ions as its table keeps them (the feed at {@code kelvin}), null for an amine: {@code share} is what the bottoms hold as
+     * ions, on the list {@code at} maps the model's onto. A molecule's dissolved enthalpy is what a little of it adds to the feed's liquid.
+     */
+    SplitTable.Solvent.@Nullable Ions ions(double kelvin, int[] at, double[] share) {
+        if (service.amineId() != null) return null;
+        double[] dissolved = new double[share.length], none = new double[solvent.length];
+        var plan = model.tagModel().speciation();
+        double little = LITTLE * Arrays.stream(solvent).sum(), before = plan == null ? 0 : model.state(kelvin, pressure, none, none, solvent.clone()).enthalpy();
+        if (plan != null) for (var e : plan.entries()) {
+            double[] more = solvent.clone();
+            more[e.compound()] += little;
+            dissolved[at[e.compound()]] = (model.state(kelvin, pressure, none, none, more).enthalpy() - before) / little;
+        }
+        return new SplitTable.Solvent.Ions(strongCation, share, dissolved);
+    }
+
+    /** The share of the feed a molecule's dissolved enthalpy is read with. */
+    private static final double LITTLE = 1e-4;
 
     /**
      * The enthalpy, J per mole of feed taken, of a feed that boils in the sump: {@code enthalpy}, the feed's at {@code kelvin}, and
@@ -184,10 +221,10 @@ final class SolventFeed {
 
     /**
      * {@code solved}, the table of the column's own streams on the world list, as the network's: the oil's rows, the bound shares
-     * of each product, and the compounds the solve answers for. {@code at} maps the model's list onto the world's.
+     * of each product, and the compounds the solve answers for. {@code at} maps the model's list onto the world's, {@code kelvin} is the feed's.
      */
-    SplitTable table(SplitTable solved, int[] at, double boiling) {
-        var world = new SolventService(service.amineId(), solved.axis());
+    SplitTable table(SplitTable solved, int[] at, double boiling, double kelvin) {
+        var world = service.on(solved.axis());
         int m = solved.axis().size(), bottoms = solved.product(Port.BOTTOMS, 0);
         double[] oilShare = new double[m];
         double oilMass = 0, solventMass = 0;
@@ -206,20 +243,21 @@ final class SolventFeed {
         double[][] rows = new double[solved.products().size()][];
         for (int k = 0; k < rows.length; k++) {
             rows[k] = solved.products().get(k).recovery();
-            for (int i = 0; i < m; i++) if (others[i]) rows[k][i] = rows[k][world.amine()];
+            for (int i = 0; i < m; i++) if (others[i]) rows[k][i] = rows[k][world.follows()];
             for (int i = 0; i < m; i++) if (oilShare[i] > 0) rows[k][i] = (k == bottoms ? oilShare[i] : 0) + (1 - oilShare[i]) * rows[k][i];
         }
         SplitTable.close(rows);
-        double[] carbon = new double[rows.length], sulfur = new double[rows.length];
+        double[] carbon = new double[rows.length], sulfur = new double[rows.length], ionised = new double[m];
         int c = solved.axis().indexOf(SolventService.CARBON_DIOXIDE), s = solved.axis().indexOf(SolventService.HYDROGEN_SULFIDE);
-        // The anion does not distil: it stands in the bottoms' amine.
+        // The strong ions do not distil: they stand in the bottoms.
         for (int k = 0; k < rows.length; k++) {
             var p = solved.products().get(k);
             products.add(new SplitTable.Product(p.port(), p.index(), rows[k], p.temperature(), p.pressure()));
             if (p.port() == Port.OFF_GAS) continue;
             double[] liquid = new double[apparent.length];
             for (int i = 0; i < liquid.length; i++) liquid[i] = Math.max(0, rows[k][at[i]] * taken(i) - (k == bottoms ? nozzles[i] : 0));
-            double anion = k == bottoms && liquid[service.amine()] > 0 ? anionPerAmine * apparent[service.amine()] / liquid[service.amine()] : 0;
+            double per = service.basis(liquid), anion = k == bottoms && per > 0 ? strongAnion * service.basis(apparent) / per : 0;
+            if (k == bottoms && service.amineId() == null) ionised = ionised(solved.axis(), at, liquid, p);
             double[] share = service.shares(liquid, p.temperature(), anion);
             if (share == null) {
                 share = arrived;
@@ -233,9 +271,18 @@ final class SolventFeed {
                 if (at[i] == s) sulfur[k] = share[1] * liquid[i] / whole;
             }
         }
-        var record = new SplitTable.Solvent(world, carbon, sulfur, oilMass / solventMass, anionPerAmine, false, boiling, false);
+        var record = new SplitTable.Solvent(world, carbon, sulfur, oilMass / solventMass, strongAnion, false, boiling, false, null, ions(kelvin, at, ionised));
         return new SplitTable(solved.axis(), products, solved.reboilerPerFeed() * Arrays.stream(flows).sum() / rate, scaled(solved.pumparoundPerFeed(), Arrays.stream(flows).sum() / rate),
                 solved.condenserPerFeed() * Arrays.stream(flows).sum() / rate, solved.reference(), held).withSolvent(record);
+    }
+
+    /** The ionised share of each compound of the bottoms' {@code liquid} on the table's {@code axis}, by the law of a model whose list that is: it names a strong acid the column's own may lack. */
+    private double[] ionised(List<String> axis, int[] at, double[] liquid, SplitTable.Product bottoms) {
+        var reader = axis.equals(model.components()) ? model : model.whole();
+        double[] whole = new double[axis.size()];
+        for (int i = 0; i < at.length; i++) whole[at[i]] = liquid[i];
+        double per = service.basis(apparent);
+        return SourWaterService.ionised(reader, whole, strongAnion * per, strongCation * per, bottoms.temperature(), bottoms.pressure());
     }
 
     /** What a solve says of the products whose bound gas the law did not settle; null where it settled them all. */

@@ -1,0 +1,223 @@
+package com.wormzjl.icheme.science.plant.column;
+
+import com.wormzjl.icheme.science.column.v3.V3Chemistry;
+import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
+import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
+import com.wormzjl.icheme.science.solute.Speciation;
+import com.wormzjl.icheme.science.solute.SpeciationPlan;
+import com.wormzjl.icheme.science.solute.TagSet;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Sour water between the network and a stripper (batch 2026-12-25-amine-absorption, {@code SOUR_WATER_SERVICE_PLAN.md}). The network holds
+ * what is ionised of a gas as a tag on the water, which has no moles; the column's axis counts it with its gas. So the ions of a feed become
+ * their gas before the trays ({@link #freed}), and a share of what the bottoms hold becomes ions again ({@link #ionised}).
+ *
+ * <p>It names no ion: which gas has which is the catalog's ionisation records' ({@link SpeciationPlan}). A strong acid's ion and caustic
+ * stay tags and stand in the chemistry as charge per kg of water. The bottoms are split by the network's own law, not by the one of the
+ * trays: a drum behind the column then changes nothing at the same temperature.</p>
+ */
+public final class SourWaterService extends AqueousService {
+    public static final String AMMONIA = "Ammonia", HYDROGEN_SULFIDE = SolventService.HYDROGEN_SULFIDE;
+
+    /** Why a stripper takes no side draw, and why its feed is refused. */
+    public static final String NO_DRAWS = "a column in sour water service takes no side draws: its water leaves at the bottoms",
+            NO_WATER = "The column is set to sour water; its feed holds no water",
+            NO_GAS = "The column is set to sour water; its feed holds no ammonia and no hydrogen sulfide",
+            AMINE = "The column is set to sour water; its feed holds amine solvent, which needs a column set to amine solvent";
+    /** Why it needs heat at its sump, and a vacuum pump under vacuum. */
+    public static final String NO_DUTY = "without heat at its sump a column in sour water service strips nothing",
+            NO_EJECTOR = "a column in sour water service under vacuum takes a vacuum pump: it has no water outlet for a steam ejector's condensed steam";
+    /** Why it takes no steam. */
+    public static final String NO_STEAM = "a column in sour water service takes no stripping steam: its reboiler boils its own water";
+
+    /** The least share of a feed's moles that is its water, and of a sour gas. */
+    private static final double LEAST_WATER = 1e-3, LEAST_GAS = 1e-9;
+
+    public SourWaterService(List<String> axis) {
+        super(axis.size(), place(axis, SplitTable.WATER));
+    }
+
+    /** @throws IllegalArgumentException the refusal a player reads: a {@code feed}, apparent moles on {@code axis}, that is no sour water */
+    public static void require(List<String> axis, double[] feed) {
+        double total = Arrays.stream(feed).sum();
+        if (!(amount(axis, feed, SplitTable.WATER) > LEAST_WATER * total)) throw new IllegalArgumentException(NO_WATER);
+        if (SolventService.holdsAmine(axis, feed)) throw new IllegalArgumentException(AMINE);
+        if (!(amount(axis, feed, AMMONIA) + amount(axis, feed, HYDROGEN_SULFIDE) > LEAST_GAS * total)) throw new IllegalArgumentException(NO_GAS);
+    }
+
+    private static double amount(List<String> axis, double[] feed, String id) {
+        int i = axis.indexOf(id);
+        return i < 0 ? 0 : feed[i];
+    }
+
+    /** What a column of this service is asked to solve for a feed of apparent {@code moles}, mol/s on {@code axis}. @throws IllegalArgumentException {@link #require} */
+    public static SolventService.Request request(List<String> axis, double[] moles) {
+        require(axis, moles);
+        boolean[] others = new SourWaterService(axis).others(axis);
+        double total = Arrays.stream(moles).sum();
+        var ids = new ArrayList<String>();
+        var flows = new ArrayList<Double>();
+        for (int i = 0; i < moles.length; i++) if (moles[i] > DriftBands.NEW_COMPONENT * total && !others[i]) {
+            ids.add(axis.get(i));
+            flows.add(moles[i]);
+        }
+        return new SolventService.Request(new V3ComponentBasis(ids), flows.stream().mapToDouble(Double::doubleValue).toArray(), V3Chemistry.sourWater(0, 0));
+    }
+
+    /**
+     * The ions a feed holds as their gases: {@code moles} on the list, and {@code kg} of tag they were, {@code [tag][carrier]}. An ion whose
+     * account stands under 0 is a debt (D15), not a gas, and stays.
+     */
+    public record Freed(double[] moles, double[][] kg) {
+        /** Whether there is none. */
+        public boolean none() {
+            return Arrays.stream(moles).noneMatch(n -> n > 0);
+        }
+
+        /** J of these gases at {@code each}, J/mol on the list. */
+        public double energy(double[] each) {
+            double sum = 0;
+            for (int i = 0; i < moles.length; i++) if (moles[i] > 0) sum += moles[i] * each[i];
+            return sum;
+        }
+    }
+
+    /** The weak acids' and bases' ions of {@code held} as their gases, on a list of {@code size} compounds. */
+    public static Freed freed(@Nullable SpeciationPlan plan, @Nullable TagSet held, int size) {
+        double[] moles = new double[size];
+        if (plan == null || held == null) return new Freed(moles, new double[0][]);
+        double[][] whole = held.kg(), kg = new double[whole.length][held.carriers()];
+        for (var e : plan.entries()) {
+            double sum = held.total(e.tag());
+            if (e.law().strong() || !(sum > 0)) continue;
+            moles[e.compound()] += sum / e.molarMass();
+            kg[e.tag()] = whole[e.tag()];
+        }
+        return new Freed(moles, kg);
+    }
+
+    /**
+     * The share of each compound of {@code liquid}, mol of all of its forms on {@code model}'s list, that the network's law ionises in it at
+     * {@code kelvin} and {@code pascal} beside {@code anion} and {@code cation} mol of strong charge; 0 where no record ionises it or there is no water.
+     */
+    static double[] ionised(FluidThermodynamics model, double[] liquid, double anion, double cation, double kelvin, double pascal) {
+        double[] out = new double[liquid.length];
+        var plan = model.tagModel().speciation();
+        double kilograms = liquid[liquid.length - 1] * WATER_KILOGRAMS;
+        if (plan == null || !(kilograms > 0)) return out;
+        var entries = new ArrayList<SpeciationPlan.Entry>();
+        var species = new ArrayList<Speciation.Species>();
+        for (var e : plan.entries()) {
+            // The strong acid's ions are there already: the first record of one stands for them.
+            double total = e.law().strong() ? anion : liquid[e.compound()];
+            if (!(total > 0)) continue;
+            if (e.law().strong()) anion = 0;
+            entries.add(e);
+            species.add(new Speciation.Species(e.law(), total, SoluteExchange.fugacityPerMole(model, kelvin, pascal, e.compound(), new double[][] {liquid}, new boolean[1])));
+        }
+        if (species.isEmpty()) return out;
+        double[] ions = Speciation.solve(species, plan.water(), kilograms, cation, kelvin).ions();
+        for (int i = 0; i < ions.length; i++) {
+            var e = entries.get(i);
+            if (!e.law().strong()) out[e.compound()] = Math.clamp(ions[i] / liquid[e.compound()], 0, 1);
+        }
+        return out;
+    }
+
+    /** The share by which the ammonia and the hydrogen sulfide of {@code feed}, moles, stand off those of the solved {@code fractions}. */
+    public static double drift(List<String> axis, double[] feed, double[] fractions) {
+        double total = Arrays.stream(feed).sum(), off = 0, solved = 0;
+        if (!(total > 0)) return 0;
+        for (String id : List.of(AMMONIA, HYDROGEN_SULFIDE)) {
+            double was = amount(axis, fractions, id);
+            off += Math.abs(amount(axis, feed, id) / total - was);
+            solved += was;
+        }
+        return solved > 0 ? off / solved : 0;
+    }
+
+    @Override
+    public @Nullable String amineId() {
+        return null;
+    }
+
+    @Override
+    V3Chemistry chemistry(double anion, double cation) {
+        return V3Chemistry.sourWater(anion, cation);
+    }
+
+    @Override
+    public double basis(double[] moles) {
+        return moles[water] * WATER_KILOGRAMS;
+    }
+
+    @Override
+    public double strongCation(@Nullable SpeciationPlan plan, double[] moles, @Nullable TagSet held) {
+        double kilograms = basis(moles);
+        return plan == null || held == null || plan.caustic() < 0 || !(kilograms > 0) ? 0 : Math.max(0, held.total(plan.caustic())) / plan.causticMolarMass() / kilograms;
+    }
+
+    @Override
+    double cleanFactor() {
+        return FoamingLaw.SOUR_WATER_STRIPPER;
+    }
+
+    @Override
+    public double[] apparent(double[] moles) {
+        return moles.clone();
+    }
+
+    @Override
+    double[] network(double[] apparent, double kelvin, double anion, double[] otherwise) {
+        return apparent.clone();
+    }
+
+    @Override
+    double[] shares(double[] apparent, double kelvin, double anion) {
+        return new double[2];
+    }
+
+    @Override
+    double[] arrived(double[] moles) {
+        return new double[2];
+    }
+
+    @Override
+    void bind(double[] moles, double c, double s) {
+    }
+
+    @Override
+    boolean solvent(int c) {
+        return c == water;
+    }
+
+    @Override
+    boolean partsHeld(int c, boolean[] held) {
+        return false;
+    }
+
+    /** Every amine and its bound compounds. */
+    @Override
+    public boolean[] others(List<String> axis) {
+        boolean[] out = new boolean[axis.size()];
+        for (String id : V3Chemistry.AMINES)
+            for (String held : List.of(id, V3Chemistry.boundCarbonDioxide(id), V3Chemistry.boundHydrogenSulfide(id))) if (axis.contains(held)) out[axis.indexOf(held)] = true;
+        return out;
+    }
+
+    @Override
+    int follows() {
+        return water;
+    }
+
+    @Override
+    List<String> carried(List<String> axis, double[] feed) {
+        return carried(List.of(), axis, feed);
+    }
+}

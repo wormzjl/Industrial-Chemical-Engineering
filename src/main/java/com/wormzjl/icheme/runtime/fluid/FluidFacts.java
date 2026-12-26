@@ -793,11 +793,13 @@ final class FluidFacts {
                 .doubles(t.pumparoundDraw())
                 // WP7d (state format 54): the sump, its volume and the bottoms' molar volume (both 0: no site).
                 .record(q->q.f64(t.sump().volume()).f64(t.sump().molarVolume()))
-                // Package C6 of batch 2026-12-25-amine-absorption (state format 59): amine service's part of the table; none for every other column.
-                .list(t.solvent()==null?List.of():List.of(t.solvent()),(q,v)->{q.text(v.amine()).doubles(v.boundCarbon()).doubles(v.boundSulfur()).f64(v.oil()).f64(v.anion()).bool(v.idle()).bool(v.unboiled());var foam=v.foaming();
-                    if(foam!=null||!Double.isNaN(v.boiling()))q.f64(Double.isNaN(v.boiling())?0:v.boiling()); // 0: none, as an absorber's
+                // Package C6 of batch 2026-12-25-amine-absorption (state format 59): amine or sour water service's part of the table; none for every other column.
+                .list(t.solvent()==null?List.of():List.of(t.solvent()),(q,v)->{q.text(v.amine()==null?"":v.amine()).doubles(v.boundCarbon()).doubles(v.boundSulfur()).f64(v.oil()).f64(v.anion()).bool(v.idle()).bool(v.unboiled());var foam=v.foaming();
+                    if(foam!=null||v.ions()!=null||!Double.isNaN(v.boiling()))q.f64(Double.isNaN(v.boiling())?0:v.boiling()); // 0: none, as an absorber's
                     // F1b (state format 59): what foamed the solvent the solve read, where its trays were rated.
-                    if(foam!=null)q.f64(foam.oil()).f64(foam.salts()).f64(foam.degraded()).f64(foam.solids()).f64(foam.clean()).f64(foam.gasOil()).f64(foam.condensing());})
+                    if(foam!=null)q.f64(foam.oil()).f64(foam.salts()).f64(foam.degraded()).f64(foam.solids()).f64(foam.clean()).f64(foam.gasOil()).f64(foam.condensing());
+                    // A sour water's ions (state format 59), none for an amine: they stand after the foam, whose first value below 0 says none.
+                    if(v.ions()!=null){if(foam==null)q.f64(-1).f64(0).f64(0).f64(0).f64(1).f64(0).f64(0);q.f64(v.ions().cation()).doubles(v.ions().share()).doubles(v.ions().dissolved());}})
                 // A2.5 (state format 59): an absorber's solvent as it entered, and whether its table is still the one before its first solve; none for every other column.
                 .list(ref.solvent()==null?List.of():List.of(ref.solvent()),(q,v)->q.bool(t.untreated()).f64(v.ratio()).doubles(v.fractions()).f64(v.enthalpy()).f64(v.slope()).f64(v.temperature()).text(v.service()==null?"":v.service().amineId()).f64(v.limit()));
     }
@@ -839,9 +841,10 @@ final class FluidFacts {
         // Amine service (state format 59): a part this build cannot read drops the state, and that unit solves again.
         var solvent=f.list(List.<Optional<com.wormzjl.icheme.science.plant.column.SplitTable.Solvent>>of(),q->{
             var amine=q.text("");var carbon=q.doubles(new double[0]);var sulfur=q.doubles(new double[0]);double oil=q.f64(0),anion=q.f64(0);boolean idle=q.bool(false),unboiled=q.bool(false);double boiling=q.f64(0);if(boiling==0)boiling=Double.NaN;
-            double wet=q.f64(-1),salts=q.f64(0),degraded=q.f64(0),solids=q.f64(0),clean=q.f64(1),gasOil=q.f64(0),condensing=q.f64(0);
+            double wet=q.f64(-1),salts=q.f64(0),degraded=q.f64(0),solids=q.f64(0),clean=q.f64(1),gasOil=q.f64(0),condensing=q.f64(0),cation=q.f64(-1);var share=q.doubles(new double[0]);var dissolved=q.doubles(new double[0]);
             try{var foam=wet<0?null:new com.wormzjl.icheme.science.plant.column.SolventFoaming(wet,salts,degraded,solids,clean,gasOil,condensing);
-                return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent(new com.wormzjl.icheme.science.plant.column.SolventService(amine,axis),carbon,sulfur,oil,anion,idle,boiling,unboiled,foam));}catch(RuntimeException invalid){return Optional.empty();}});
+                return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent(com.wormzjl.icheme.science.plant.column.AqueousService.named(amine,axis),carbon,sulfur,oil,anion,idle,boiling,unboiled,foam,
+                        cation<0?null:new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent.Ions(cation,share,dissolved)));}catch(RuntimeException invalid){return Optional.empty();}});
         // An absorber's solvent (state format 59): one this build cannot read drops the state, and the column passes both streams until it has solved.
         var untreated=new boolean[1];
         var entered=f.list(List.<Optional<com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering>>of(),q->{

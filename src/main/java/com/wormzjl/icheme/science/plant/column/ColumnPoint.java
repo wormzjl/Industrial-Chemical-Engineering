@@ -32,7 +32,8 @@ public record ColumnPoint(@Nullable V3ColumnInput input, @Nullable Setpoints set
         var components = trays.components();
         var service = components == null ? ColumnService.HYDROCARBON : components.service();
         try {
-            if (components != null && service.refusesEjector(point.topPressure(), components.vacuum())) throw new IllegalArgumentException(SolventService.NO_EJECTOR);
+            String refused = components == null ? null : service.refuses(false, false, true, point.topPressure(), components.vacuum());
+            if (refused != null) throw new IllegalArgumentException(refused);
             return new ColumnPoint(point.input(trays, shape.diameter()), Setpoints.of(point, service), null);
         } catch (IllegalArgumentException refused) {
             return new ColumnPoint(null, readings(point), Objects.toString(refused.getMessage(), Refusal.NO_OPERATING_POINT.text()));

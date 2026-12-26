@@ -4,7 +4,6 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
-import com.wormzjl.icheme.science.plant.column.SolventService;
 
 import java.util.List;
 import java.util.Objects;
@@ -67,12 +66,9 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
                 .mapToDouble(s -> ((V3ColumnSpecification.ReboilerDuty) s).watts()).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("the design has no reboiler duty"));
         var service = ColumnService.of(input);
-        if (service == ColumnService.AMINE && !input.absorber()) {
-            if (!input.sideDraws().isEmpty()) throw new IllegalArgumentException(SolventService.NO_DRAWS);
-            if (!input.steamFeeds().isEmpty()) throw new IllegalArgumentException(SolventService.NO_STEAM);
-            if (!ColumnComponents.kettleRequired(duty)) throw new IllegalArgumentException(SolventService.NO_DUTY);
-            if (service.refusesEjector(input.topPressurePascal(), choices.vacuum())) throw new IllegalArgumentException(SolventService.NO_EJECTOR);
-        }
+        String refused = input.absorber() ? null
+                : service.refuses(!input.sideDraws().isEmpty(), !input.steamFeeds().isEmpty(), ColumnComponents.kettleRequired(duty), input.topPressurePascal(), choices.vacuum());
+        if (refused != null) throw new IllegalArgumentException(refused);
         if (!input.absorber() && !ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
             throw new IllegalArgumentException("without reboiler duty the column needs stripping steam into its bottom tray");
         double diameter = builtDiameter(input.columnDiameterMetres());

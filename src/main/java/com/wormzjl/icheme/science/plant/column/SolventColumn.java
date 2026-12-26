@@ -5,7 +5,6 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnOutcome;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
-import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.util.ArrayList;
@@ -14,7 +13,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A steady column in amine service on a network's stream, for the process simulator (step b3 of batch
+ * A steady column in amine or sour water service on a network's stream, for the process simulator (step b3 of batch
  * 2026-12-25-amine-absorption): the feed's reading, the request, the products on the network's basis and their prices are the
  * running column's ({@link SolventFeed}), so a sheet's regenerator is the one a plant runs. It solves from the simulator's start
  * and closes at the rates of its feed.
@@ -45,30 +44,31 @@ public final class SolventColumn {
      * @param feed     mol/s on {@code model}'s list
      * @param enthalpy the feed's, W
      * @param anion    mol/s of a strong acid's anion in the feed
+     * @param cation   mol/s of caustic's, which a sour water reads
      * @param dirt     what else foams it, kg/s
      * @param pressure the feed tray's, Pa
      * @param kelvin   the network's temperature of the feed there
      * @throws IllegalArgumentException the refusal a player reads
      */
-    public static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, double[] feed, double enthalpy, double anion, SolventFoaming.Dirt dirt, double pressure, double kelvin,
+    public static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, double[] feed, double enthalpy, double anion, double cation, SolventFoaming.Dirt dirt, double pressure, double kelvin,
                                @Nullable V3NeuralSeed seed, double screen, Runnable checkpoint) {
         String packageId = design.packageId();
         var axis = model.components();
-        var service = new SolventService(SolventService.amineOf(axis, feed), axis);
-        return MaterialRuntime.with(catalog, packageId, () -> solve(model, catalog, design, service, feed, enthalpy, anion, dirt, pressure, kelvin, seed, screen, checkpoint));
+        var service = AqueousService.serving(java.util.Objects.requireNonNull(design.chemistry(), "chemistry"), axis, feed);
+        return MaterialRuntime.with(catalog, packageId, () -> solve(model, catalog, design, service, feed, enthalpy, anion, cation, dirt, pressure, kelvin, seed, screen, checkpoint));
     }
 
-    private static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, SolventService service, double[] feed, double enthalpy, double anion, SolventFoaming.Dirt dirt, double pressure,
+    private static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, AqueousService service, double[] feed, double enthalpy, double anion, double cation, SolventFoaming.Dirt dirt, double pressure,
                                 double kelvin, @Nullable V3NeuralSeed seed, double screen, Runnable checkpoint) {
         String packageId = design.packageId();
         var axis = model.components();
         double rate = Arrays.stream(feed).sum(), h = enthalpy / rate;
-        var solvent = new SolventFeed(model, packageId, design, service, feed, anion, pressure, kelvin, checkpoint);
+        var solvent = new SolventFeed(model, packageId, design, service, feed, anion, cation, pressure, kelvin, checkpoint);
         double t = ColumnSolve.temperature(solvent::specific, h, kelvin);
         if (Double.isNaN(t)) throw new IllegalArgumentException("the feed's enthalpy has no temperature");
         var input = new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), solvent.basis(), solvent.flows(), t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(), design.specifications(), List.of(), List.of(), design.pumparounds(), design.columnDiameterMetres()).withChemistry(solvent.chemistry())
-                .withFoaming(design.columnDiameterMetres() > 0 ? solvent.foaming(packageId, dirt, FoamingLaw.REGENERATOR).request() : null);
+                .withFoaming(design.columnDiameterMetres() > 0 ? solvent.foaming(packageId, dirt).request() : null);
         var outcome = ColumnSolve.calculate(input, seed, catalog, screen, ColumnSolve.ColdStart.LEARNED, checkpoint);
         if (!(outcome instanceof V3ColumnOutcome.Success success)) return new Answer(outcome, List.of(), t, null);
         double watts = 0, receiver = 0;
@@ -81,7 +81,7 @@ public final class SolventColumn {
         var reference = new SplitTable.Reference(z, h, solvent.specific(t + .5) - solvent.specific(t - .5), new double[0], 1, set, t, new double[0], cooling);
         int[] at = new int[axis.size()];
         for (int i = 0; i < at.length; i++) at[i] = i;
-        var table = solvent.table(SplitTable.of(axis, ColumnSolve.boilingPoints(catalog, packageId, axis), input, success.result(), reference), at, Double.NaN);
+        var table = solvent.table(SplitTable.of(axis, ColumnSolve.boilingPoints(catalog, packageId, axis), input, success.result(), reference), at, Double.NaN, t);
         double[][] split = table.split(feed);
         var products = new ArrayList<Product>();
         double out = 0;

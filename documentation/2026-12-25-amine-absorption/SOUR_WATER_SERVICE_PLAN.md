@@ -45,10 +45,10 @@ Expected, for the reference of the model (10 kg/s at 95 °C, 0.30 mol/kg of ammo
 
 ## 3. The rules
 
-**The inlet.** For each acid or base record of the catalog that is not strong, the ions the feed station held by the tick become
-their compound: `n = kg / molar mass`. The energy added is `n · e`, `e` the molecule's own enthalpy dissolved in the solved feed, which the solve
+**The inlet.** For each acid or base record of the catalog that is not strong, the ions of what the cycle takes of the feed
+station become their compound: `n = kg / molar mass`. The energy added is `n · e`, `e` the molecule's own enthalpy dissolved in the solved feed, which the solve
 gives. So the conversion does not move the feed's temperature, by the network's rule that an ion carries no enthalpy (`SoluteExchange`, step 8). A column
-without a table has taken nothing and converts nothing. A cycle that takes nothing leaves the station as it was.
+without a table has taken nothing and converts nothing. What the cycle leaves in the station keeps its ions.
 
 **The strong ions.** Chloride and caustic stay tags and go down with the water (`SolventService.salts`, as in amine service). They
 reach the solve as moles of charge per kg of the feed's water. Each has a band of its own for a new solve, as the amine's strong acid has.
