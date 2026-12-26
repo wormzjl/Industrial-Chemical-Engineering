@@ -255,6 +255,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   (a quadratic), a star on one hub (one rising equation), else Newton on a convex function. The charge balance is counted from each
   total's main form. Homes: a carbamate stands in its amine's bound compound; a gas's other anions are shared over the cations by charge,
   an amine's part to the bound compound and the rest to the gas's tag; anions beyond the cations count as the molecule.
+  A constant record states its source's range, a species the molality its pair terms hold to: past them the answer extrapolates and says so
+  (`outsideRange`). `AqueousPlan.revision()` names the revision of every record a plan reads.
   `tools/amine-absorption/aqueous-law.mjs` is its reference.
 - **An absorber tray's efficiencies** (`TrayRateLaw`; SI). Two films, the liquid mixed: `1/NOG = 1/NG + λ/(E NL)`,
   `E_MV = 1 − exp(−NOG)`, `λ = (He/RT)(QG/QL)`; every other component stands at equilibrium. NG and NL are the AIChE's (1958):

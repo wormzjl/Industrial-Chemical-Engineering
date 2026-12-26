@@ -18,9 +18,12 @@ public final class AqueousState {
      * that have no closed form.
      */
     public int passes, evaluations, innerSteps;
-    /** Whether the passes converged; if not, the fields hold the last pass, which may be not finite far outside the range. */
+    /** Whether the passes converged and the charges are balanced; if not, the fields hold the last pass, which may be not finite far outside the range. */
     public boolean converged;
-    /** Whether the temperature lies outside the constants' range or a master above its pair terms' cap. */
+    /**
+     * Whether the answer extrapolates: the temperature lies outside the range a constant it used states, a master above its pair
+     * terms' cap, or an ion above the molality its pair terms hold to.
+     */
     public boolean outsideRange;
 
     /** The masters of the plan last solved. */
@@ -30,8 +33,9 @@ public final class AqueousState {
     /** By master: the fugacity of its molecule, Pa; the homes of what it holds. */
     double[] pressure = {}, molecular = {}, tagged = {}, bound = {};
 
-    // Scratch. By place: ln of the activity coefficients, their next values, the last pass's molalities.
-    double[] logActivity = {}, next = {}, last = {};
+    // Scratch. By place: ln of the activity coefficients, their next values, the last pass's molalities; the share of a step a
+    // coefficient takes, and how far the last pass found it from its next value.
+    double[] logActivity = {}, next = {}, last = {}, pace = {}, off = {};
     // By constant and by species: ln K; the species' molality over its masters' free amounts and the hydrogen ion's power; the same at a hydrogen ion.
     double[] logConstant = {}, logProduct = {}, factor = {}, ratio = {};
     // By master: total, capacity of the molecule over its free amount, free amount and its slope in ln h, charge level, pair scale.
@@ -40,6 +44,8 @@ public final class AqueousState {
     double[] own = {}, link = {}, ownProtons = {}, linkProtons = {}, step = {}, trial = {}, gradient = {}, matrix = {};
     int[] local = {};
     double strong, chargeSlope;
+    /** Whether the last charge balance was solved. */
+    boolean closed;
     final Iapws97Region1.Liquid water = new Iapws97Region1.Liquid();
 
     public AqueousState() {}
@@ -69,6 +75,7 @@ public final class AqueousState {
         int species = plan.species.size(), places = plan.places(), k = plan.constants.length;
         if (molality.length < places) {
             molality = new double[places]; activity = new double[places]; logActivity = new double[places]; next = new double[places]; last = new double[places];
+            pace = new double[places]; off = new double[places];
         }
         if (logProduct.length < species) { logProduct = new double[species]; factor = new double[species]; ratio = new double[species]; }
         if (logConstant.length < k) logConstant = new double[k];

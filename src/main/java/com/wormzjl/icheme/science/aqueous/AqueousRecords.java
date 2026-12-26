@@ -26,16 +26,21 @@ import java.util.function.BiFunction;
  * id that names nothing, a charge that is not {@code -p}, and a constant that is not finite at 25 °C, by file and field.</p>
  */
 public record AqueousRecords(Map<String, Master> masters, Map<String, Species> species, Map<String, Constant> constants,
-                             List<PairTerm> pairs, Map<String, StrongIon> strongIons) {
+                             Map<String, PairSet> pairs, Map<String, StrongIon> strongIons) {
     /** The records' folder. It stands outside {@code materials/}, whose loader refuses a kind it does not know, until the catalog reads it. */
     public static final String FOLDER = "aqueous";
 
     /**
      * {@code ln K = a/T + b ln T + c + d T + e T^2}, with the printed row's scale in {@code c}: on mol, kg of water, K and Pa.
+     *
+     * @param minimumKelvin the range its source states, to {@code maximumKelvin}; without end where the source states none.
+     *        Outside it the constant extrapolates, and a solve that uses it says so
      */
-    public record Constant(String id, String revision, String source, double a, double b, double c, double d, double e) {
+    public record Constant(String id, String revision, String source, double a, double b, double c, double d, double e,
+                           double minimumKelvin, double maximumKelvin) {
         public Constant {
             named(id, revision, source);
+            if (!(minimumKelvin < maximumKelvin)) throw new IllegalArgumentException("minimum_kelvin: must be below maximum_kelvin");
             double at = a / 298.15 + b * DeterministicMath.log(298.15) + c + d * 298.15 + e * 298.15 * 298.15;
             if (!Double.isFinite(at)) throw new IllegalArgumentException("coefficients: not finite at 298.15 K");
         }
@@ -72,9 +77,12 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
      * An ion: the count of each master, the protons {@code p} it gave off (below 0: took up) and the waters {@code w} it took
      * up, its charge, its size in ångström and its constant as a product of {@link Constant}s to whole powers:
      * {@code a_ion = K a_w^w prod(a_M^nu) / a_H^p}. The hydrogen ion and hydroxide are species without a master.
+     *
+     * @param pairRange the ion's molality, mol/kg, up to which its pair terms hold; above it they extrapolate, and a solve says
+     *        so. Infinite where the record states none
      */
     public record Species(String id, String revision, String source, Map<String, Integer> masters, int protons, int water, int charge,
-                          double size, Map<String, Integer> constants) {
+                          double size, Map<String, Integer> constants, double pairRange) {
         public Species {
             named(id, revision, source);
             masters = Map.copyOf(masters); constants = Map.copyOf(constants);
@@ -84,11 +92,17 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
             if (charge == 0) throw new IllegalArgumentException("charge: a species is an ion");
             if (water < 0) throw new IllegalArgumentException("water: must not be below 0");
             if (!(size >= 0) || Double.isInfinite(size)) throw new IllegalArgumentException("ion_size_angstrom: must be finite and not negative");
+            if (!(pairRange > 0)) throw new IllegalArgumentException("pair_range_mol_per_kg: must be above 0");
         }
     }
 
     /** One symmetric interaction of two masters or species, kg/mol; a pair without one has 0. */
     public record PairTerm(String first, String second, double beta) {}
+
+    /** The pair terms of one source under one revision. */
+    public record PairSet(String id, String revision, String source, List<PairTerm> terms) {
+        public PairSet { named(id, revision, source); terms = List.copyOf(terms); }
+    }
 
     /** An ion of one charge a mole that does not react; {@code tag} the solute tag that counts it, null where its caller gives it. */
     public record StrongIon(String id, String revision, String source, int charge, String tag) {
@@ -103,7 +117,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
 
     public AqueousRecords {
         masters = sorted(masters); species = sorted(species); constants = sorted(constants); strongIons = sorted(strongIons);
-        pairs = List.copyOf(pairs);
+        pairs = sorted(pairs);
         if (!masters.isEmpty()) {
             var proton = species.get(HYDROGEN_ION);
             if (proton == null || !proton.masters().isEmpty() || !proton.constants().isEmpty() || proton.protons() != -1 || proton.water() != 0)
@@ -122,7 +136,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
             for (String k : s.constants().keySet()) known(constants, k, s.id() + ": constants");
         }
         Set<List<String>> stated = new HashSet<>();
-        for (var p : pairs) {
+        for (var set : pairs.values()) for (var p : set.terms()) {
             for (String id : List.of(p.first(), p.second()))
                 if (!masters.containsKey(id) && !species.containsKey(id)) throw new IllegalArgumentException("pairs_kg_per_kmol: unknown master or species " + id);
             if (!Double.isFinite(p.beta())) throw new IllegalArgumentException("pairs_kg_per_kmol: must be finite");
@@ -132,7 +146,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     /** No chemistry: no list of compounds has a plan. */
-    public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), List.of(), Map.of());
+    public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
     /** The records among {@code resources} (path to JSON text) under {@code /aqueous/}; a refusal names the file and the field. */
     public static AqueousRecords parse(Map<String, String> resources) {
@@ -140,7 +154,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         var species = new TreeMap<String, Species>();
         var constants = new TreeMap<String, Constant>();
         var strongIons = new TreeMap<String, StrongIon>();
-        var pairs = new ArrayList<PairTerm>();
+        var pairs = new TreeMap<String, PairSet>();
         var ids = new HashSet<String>();
         for (var entry : new TreeMap<>(resources).entrySet()) {
             if (!entry.getKey().contains("/" + FOLDER + "/")) continue;
@@ -154,7 +168,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
                     case "constant" -> constants.put(id, constant(o, id));
                     case "master" -> masters.put(id, master(o, id));
                     case "species" -> species.put(id, species(o, id));
-                    case "pair_terms" -> pairs(o, id, pairs);
+                    case "pair_terms" -> pairs.put(id, pairs(o, id));
                     case "strong_ion" -> {
                         only(o, "charge", "tag");
                         strongIons.put(id, new StrongIon(id, revision(o), source(o), JsonFields.integer(o, "charge"), optional(o, "tag")));
@@ -179,14 +193,16 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     /** A constant in one of the two forms a source prints: the coefficients with a {@code scale}, or a value and its slope over 1/T. */
     private static Constant constant(JsonObject o, String id) {
         if (o.has("value_at_reference")) {
-            only(o, "value_at_reference", "reference_kelvin", "slope_kelvin");
+            only(o, "value_at_reference", "reference_kelvin", "slope_kelvin", "minimum_kelvin", "maximum_kelvin");
             double slope = JsonFields.number(o, "slope_kelvin");
             return new Constant(id, revision(o), source(o), slope, 0,
-                    DeterministicMath.log(JsonFields.positive(o, "value_at_reference")) - slope / JsonFields.positive(o, "reference_kelvin"), 0, 0);
+                    DeterministicMath.log(JsonFields.positive(o, "value_at_reference")) - slope / JsonFields.positive(o, "reference_kelvin"), 0, 0,
+                    limit(o, "minimum_kelvin", 0), limit(o, "maximum_kelvin", Double.POSITIVE_INFINITY));
         }
-        only(o, "a", "b", "c", "d", "e", "scale");
+        only(o, "a", "b", "c", "d", "e", "scale", "minimum_kelvin", "maximum_kelvin");
         return new Constant(id, revision(o), source(o), coefficient(o, "a"), coefficient(o, "b"),
-                coefficient(o, "c") + DeterministicMath.log(JsonFields.positive(o, "scale")), coefficient(o, "d"), coefficient(o, "e"));
+                coefficient(o, "c") + DeterministicMath.log(JsonFields.positive(o, "scale")), coefficient(o, "d"), coefficient(o, "e"),
+                limit(o, "minimum_kelvin", 0), limit(o, "maximum_kelvin", Double.POSITIVE_INFINITY));
     }
 
     private static Master master(JsonObject o, String id) {
@@ -195,24 +211,25 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         if (molecule != null && !molecule.equals("none")) throw new IllegalArgumentException("molecule: expected none, or no field");
         return new Master(id, revision(o), source(o), JsonFields.text(o, "compound"), optional(o, "henry"), molecule == null, optional(o, "ion_tag"),
                 o.has("bound") ? each(JsonFields.object(o, "bound"), JsonFields::text) : Map.of(),
-                o.has("pair_cap_mol_per_kg") ? JsonFields.positive(o, "pair_cap_mol_per_kg") : Double.POSITIVE_INFINITY);
+                limit(o, "pair_cap_mol_per_kg", Double.POSITIVE_INFINITY));
     }
 
     private static Species species(JsonObject o, String id) {
-        only(o, "masters", "protons", "water", "charge", "ion_size_angstrom", "constants");
+        only(o, "masters", "protons", "water", "charge", "ion_size_angstrom", "constants", "pair_range_mol_per_kg");
         return new Species(id, revision(o), source(o), each(JsonFields.object(o, "masters"), JsonFields::integer), JsonFields.integer(o, "protons"),
                 JsonFields.integer(o, "water"), JsonFields.integer(o, "charge"), JsonFields.number(o, "ion_size_angstrom"),
-                each(JsonFields.object(o, "constants"), JsonFields::integer));
+                each(JsonFields.object(o, "constants"), JsonFields::integer), limit(o, "pair_range_mol_per_kg", Double.POSITIVE_INFINITY));
     }
 
-    private static void pairs(JsonObject o, String id, List<PairTerm> pairs) {
+    private static PairSet pairs(JsonObject o, String id) {
         only(o, "pairs_kg_per_kmol");
-        named(id, revision(o), source(o));
+        var terms = new ArrayList<PairTerm>();
         for (var e : JsonFields.array(o, "pairs_kg_per_kmol")) {
             JsonArray row = e.isJsonArray() ? e.getAsJsonArray() : new JsonArray();
             if (row.size() != 3) throw new IllegalArgumentException("pairs_kg_per_kmol: expected two ids and a number");
-            pairs.add(new PairTerm(row.get(0).getAsString(), row.get(1).getAsString(), row.get(2).getAsDouble() * 1e-3));
+            terms.add(new PairTerm(row.get(0).getAsString(), row.get(1).getAsString(), row.get(2).getAsDouble() * 1e-3));
         }
+        return new PairSet(id, revision(o), source(o), terms);
     }
 
     private static void only(JsonObject o, String... fields) {
@@ -230,6 +247,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     private static String revision(JsonObject o) { return JsonFields.revision(o, "revision"); }
     private static String source(JsonObject o) { return JsonFields.text(o, "source"); }
     private static String optional(JsonObject o, String key) { return o.has(key) ? JsonFields.text(o, key) : null; }
+    private static double limit(JsonObject o, String key, double none) { return o.has(key) ? JsonFields.positive(o, key) : none; }
     private static double coefficient(JsonObject o, String key) { return o.has(key) ? JsonFields.number(o, key) : 0; }
     private static void named(String id, String revision, String source) {
         Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(source);

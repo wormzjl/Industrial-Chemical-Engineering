@@ -64,7 +64,8 @@ final class AqueousLawTest {
                 AmineLaw.solve(law, kelvin, total, totals[CO2], totals[H2S], old);
                 var state = solve(PLAN, kelvin, totals, null, 0, 0);
                 String at = id + " " + Arrays.toString(solution) + " " + Arrays.toString(loading);
-                assertTrue(state.converged && !state.outsideRange, at);
+                assertTrue(state.converged, at);
+                assertEquals(solution[2] > 60, state.outsideRange, at + ": the amines' acid constants are measured to 50 and 60 °C");
                 double[][] pairs = {{old.molality(AmineLaw.Species.AMINE), state.molecule(amine)}, {old.molality(AmineLaw.Species.PROTONATED_AMINE), held(state, id + "_protonated")},
                         {old.molality(AmineLaw.Species.CARBAMATE), amine == MDEA ? 0 : held(state, id + "_carbamate")},
                         {old.molality(AmineLaw.Species.CARBON_DIOXIDE), state.molecule(CO2)}, {old.molality(AmineLaw.Species.BICARBONATE), held(state, "bicarbonate")},
@@ -80,6 +81,25 @@ final class AqueousLawTest {
                 states, worst, (double) evaluations / states, (double) amineEvaluations / states, most);
         assertEquals(72, states);
         assertTrue(worst < 1e-11, "worst " + worst);
+    }
+
+    /** Above the total its pair terms were fitted to, each amine reads them at the cap: without that the first state gives 63.5 Pa. */
+    @Test void aboveItsCapAnAmineIsTheAmineLaws() {
+        double worst = 0;
+        for (double[] p : new double[][] {{MEA, 12, 4, 0}, {MEA, 20, 6, 3}, {DEA, 9, 3, 0}, {DEA, 15, 4, 3}, {MDEA, 12, 4, 0}, {MDEA, 25, 5, 6}}) for (double kelvin : new double[] {313.15, 393.15}) {
+            int amine = (int) p[0];
+            double[] totals = new double[MASTERS];
+            totals[amine] = p[1]; totals[CO2] = p[2]; totals[H2S] = p[3];
+            var old = new AmineLaw.State();
+            AmineLaw.solve(List.of(AmineLaw.MEA, AmineLaw.DEA, AmineLaw.MDEA).get(amine), kelvin, p[1], p[2], p[3], old);
+            var state = solve(PLAN, kelvin, totals, null, 0, 0);
+            assertTrue(state.converged && state.outsideRange, Arrays.toString(p));
+            for (double[] pair : new double[][] {{old.carbonDioxidePascal, state.pressure(CO2)}, {old.hydrogenSulfidePascal, state.pressure(H2S)}, {old.pH, state.pH}, {old.ionicStrength, state.ionicStrength}})
+                worst = Math.max(worst, apart(pair[0], pair[1]));
+        }
+        System.out.printf(Locale.ROOT, "AQUEOUS above the caps: worst difference from AmineLaw %.1e%n", worst);
+        assertTrue(worst < 1e-11, "worst " + worst);
+        near(68.3, solve(PLAN, 313.15, totals(12, 0, 0, 0, 4, 0), null, 0, 0).pressure(CO2), 1e-3, "the script's");
     }
 
     /** The anion of a strong acid up to twice the amine: at an anion equal to the amine the free charge is a small difference of the two. */
@@ -117,8 +137,8 @@ final class AqueousLawTest {
     /**
      * {@code point <C> --MEA= --DEA= --MDEA= --NH3= --CO2= --H2S= --anion= --cation=}: sour water, MDEA with ammonia, MEA with
      * MDEA, and three and four bases; then the pressures of carbon dioxide, hydrogen sulfide and ammonia (Pa), the pH and the
-     * ionic strength. With {@code --density=} the engine's density of water, for the script's own stand-in differs by up to 8e-4;
-     * the script's passes stop at 1e-10.
+     * ionic strength. Each state was made with {@code --density=} and its temperature's row of {@link #DENSITIES}, the engine's
+     * density of water, for the script's own stand-in differs by up to 8e-4; the script's passes stop at 1e-10.
      */
     private static final double[][] POINTS = {
             {40, 0, 0, 0, 0.3, 0, 0.2, 0, 0, 0, 2553.5236673111826, 330.27083930333566, 8.690432820948981, 0.19812085523675155},
@@ -163,6 +183,10 @@ final class AqueousLawTest {
             {100, 1, 1, 3, 0.4, 2, 1, 0, 0, 670686.0970413239, 169853.31314429446, 1950.4936129594537, 7.251615990023035, 2.8851334363966847},
     };
 
+    /** °C and g/cm3. */
+    private static final double[][] DENSITIES = {{40, .992183149229427}, {95, .9618873344223692}, {100, .9583542772933428}, {110, .9509496929966694},
+            {115, .9470819028822236}, {120, .9431056804733399}, {125, .9390220365903956}};
+
     private static AqueousState point(double[] p) {
         return solve(PLAN, p[0] + 273.15, totals(p[1], p[2], p[3], p[4], p[5], p[6]), null, p[7], p[8]);
     }
@@ -179,6 +203,9 @@ final class AqueousLawTest {
         }
         System.out.printf(Locale.ROOT, "AQUEOUS mixtures: %d states, worst difference from the script %.1e%n", POINTS.length, worst);
         assertEquals(40, POINTS.length);
+        var water = new com.wormzjl.icheme.science.thermo.water.Iapws97Region1.Liquid();
+        for (double[] row : DENSITIES) near(row[1], AqueousLaw.waterDensity(row[0] + 273.15, water), 1e-14, row[0] + " °C: the density behind its states");
+        for (double[] p : POINTS) assertTrue(Arrays.stream(DENSITIES).anyMatch(row -> row[0] == p[0]));
     }
 
     /** Weiland's constants and one activity form in place of Edwards' and Bromley's: no pin, a band (plan section 4). */
@@ -222,6 +249,33 @@ final class AqueousLawTest {
         assertTrue(worst < 1e-10, "worst " + worst);
     }
 
+    /**
+     * The capacity the network's numbers give, {@code F} in Pa a mole and {@code W} in kg. A gas the vessel holds none of has no
+     * {@code F}: its capacity is infinite, and the solve that does not hold it goes on.
+     */
+    @Test void aVesselsCapacityComesFromItsFugacityPerMole() {
+        double kelvin = 333.15, water = 250;
+        var tray = solve(PLAN, kelvin, totals(0, 0, 0, .3, .05, .2), null, 0, 0);
+        double[] totals = new double[MASTERS], capacities = new double[MASTERS];
+        for (int m = 0; m < MASTERS; m++) {
+            boolean held = m == NH3 || m == CO2 || m == H2S;
+            // 4 mol of the molecule in the vessel for each in its water.
+            double mol = 4 * tray.molecule(m) * water;
+            capacities[m] = PLAN.capacity(m, held ? tray.pressure(m) / mol : 0, water, kelvin);
+            totals[m] = held ? mol / water + (new double[] {.3, .05, .2}[m - NH3] - tray.molecule(m)) : 0;
+        }
+        assertEquals(AqueousLaw.IN_WATER, capacities[MEA]);
+        assertEquals(Double.POSITIVE_INFINITY, capacities[HCL]);
+        var vessel = solve(PLAN, kelvin, totals, capacities, 0, 0);
+        assertTrue(vessel.converged);
+        for (int gas : new int[] {NH3, CO2, H2S}) {
+            near(tray.pressure(gas), vessel.pressure(gas), 1e-10, PLAN.master(gas));
+            near(4 * tray.molecule(gas) + tray.molecular(gas) - tray.molecule(gas), vessel.molecular(gas), 1e-10, PLAN.master(gas));
+        }
+        near(tray.pH, vessel.pH, 1e-10, "pH");
+        assertThrows(IllegalArgumentException.class, () -> solve(PLAN, kelvin, totals(0, 0, 0, .3, 0, 0), new double[] {0, 0, 0, Double.POSITIVE_INFINITY, 0, 0, 0}, 0, 0), "a gas it holds");
+    }
+
     // ---- 4. The homes.
 
     @Test void oneAmineBindsAllTheIonisedGas() {
@@ -235,6 +289,41 @@ final class AqueousLawTest {
             assertEquals(0, s.tagged(CO2));
             assertEquals(0, s.tagged(H2S));
             assertEquals(s.molecule(H2S), s.molecular(H2S));
+        }
+    }
+
+    /** On a list without an acid gas nothing binds: an amine has no tag, so protonated or not it is its own compound. */
+    @Test void anAmineWithoutAGasKeepsItself() {
+        var plan = AqueousPlan.of(AqueousPlanTest.RECORDS, List.of("Monoethanolamine", "HydrogenChloride", "Water"), AqueousPlanTest.TAGS);
+        var s = solve(plan, 313.15, new double[] {1, .5}, null, 0, 0);
+        near(.5, s.molality(plan.speciesOf("monoethanolamine_protonated")), 1e-3, "half of it is protonated");
+        assertEquals(1, s.molecular(0), 1e-15);
+        assertEquals(0, s.tagged(0));
+        near(.5, s.tagged(1), 1e-15, "chloride");
+        assertEquals(1, solve(plan, 313.15, new double[] {1, 0}, null, .5, 0).molecular(0), 1e-15, "with an anion the caller gives");
+    }
+
+    /** Over several cations a gas's ions are shared by charge: an amine's part to its compound, ammonia's and a strong ion's to the tag. */
+    @Test void theCationsShareAGasesIons() {
+        for (double kelvin : new double[] {313.15, 383.15}) {
+            var two = solve(PLAN, kelvin, totals(0, 0, 1.5, 1, 0, 1.2), null, 0, 0);
+            double amine = held(two, "methyldiethanolamine_protonated"), ammonium = held(two, "ammonium"), ions = held(two, "bisulfide");
+            assertTrue(amine > .05 && ammonium > .2);
+            near(ions * amine / (amine + ammonium), two.bound(H2S, MDEA), 1e-14, "with ammonia, bound");
+            near(ions * ammonium / (amine + ammonium), two.tagged(H2S), 1e-14, "with ammonia, tag");
+
+            var strong = solve(PLAN, kelvin, totals(0, 0, 3, 0, 0, 1.2), null, 0, .4);
+            amine = held(strong, "methyldiethanolamine_protonated"); ions = held(strong, "bisulfide");
+            near(ions * amine / (amine + .4), strong.bound(H2S, MDEA), 1e-14, "with a strong cation, bound");
+            near(ions * .4 / (amine + .4), strong.tagged(H2S), 1e-14, "with a strong cation, tag");
+
+            var many = solve(PLAN, kelvin, totals(1, 0, 2, .5, 1, .8), null, 0, .3);
+            double mea = held(many, "monoethanolamine_protonated"), mdea = held(many, "methyldiethanolamine_protonated"), all = mea + mdea + held(many, "ammonium") + .3;
+            double sulfide = held(many, "bisulfide"), carbon = held(many, "bicarbonate") + held(many, "carbonate") + held(many, "ammonia_carbamate");
+            near(sulfide * mea / all, many.bound(H2S, MEA), 1e-14, "two amines, sulfide");
+            near(sulfide * mdea / all, many.bound(H2S, MDEA), 1e-14, "two amines, sulfide");
+            near(held(many, "monoethanolamine_carbamate") + carbon * mea / all, many.bound(CO2, MEA), 1e-14, "two amines, carbon");
+            near(carbon * mdea / all, many.bound(CO2, MDEA), 1e-14, "two amines, carbon");
         }
     }
 
@@ -290,10 +379,10 @@ final class AqueousLawTest {
     @Test void theGeneralAlgebraGivesTheClosedForms() {
         var records = AqueousPlanTest.RECORDS;
         var constants = new java.util.HashMap<>(records.constants());
-        constants.put("none", new AqueousRecords.Constant("none", "r1", "A test's.", 0, 0, -400, 0, 0));
+        constants.put("none", new AqueousRecords.Constant("none", "r1", "A test's.", 0, 0, -400, 0, 0, 0, Double.POSITIVE_INFINITY));
         var species = new java.util.HashMap<>(records.species());
-        species.put("ring", new AqueousRecords.Species("ring", "r1", "A test's.", java.util.Map.of("monoethanolamine", 1, "diethanolamine", 1, "ammonia", 1), 1, 0, -1, 4, java.util.Map.of("none", 1)));
-        species.put("pair", new AqueousRecords.Species("pair", "r1", "A test's.", java.util.Map.of("monoethanolamine", 1, "ammonia", 1), 1, 0, -1, 4, java.util.Map.of("none", 1)));
+        species.put("ring", new AqueousRecords.Species("ring", "r1", "A test's.", java.util.Map.of("monoethanolamine", 1, "diethanolamine", 1, "ammonia", 1), 1, 0, -1, 4, java.util.Map.of("none", 1), Double.POSITIVE_INFINITY));
+        species.put("pair", new AqueousRecords.Species("pair", "r1", "A test's.", java.util.Map.of("monoethanolamine", 1, "ammonia", 1), 1, 0, -1, 4, java.util.Map.of("none", 1), Double.POSITIVE_INFINITY));
         var general = AqueousPlan.of(new AqueousRecords(records.masters(), species, constants, records.pairs(), records.strongIons()), COMPOUNDS, AqueousPlanTest.TAGS);
         assertEquals(AqueousPlan.Algebra.GENERAL, general.parts(0b011011).getFirst().algebra());
         double worst = 0;
@@ -321,6 +410,9 @@ final class AqueousLawTest {
                 for (int i = 0; i < plan.species.size(); i++) sum += plan.species.get(i).masters().getOrDefault(plan.master(m), 0) * s.molality(i);
                 near(totals[m], sum, 1e-11, at + " " + plan.master(m));
             }
+            double positive = 0, negative = 0;
+            for (int i = 0; i < plan.species.size(); i++) { double z = plan.species.get(i).charge() * s.molality(i); if (z > 0) positive += z; else negative -= z; }
+            near(positive, negative, 1e-11, at + " charges");
         }
     }
 
@@ -344,6 +436,76 @@ final class AqueousLawTest {
             near(s.pressure(HCL) / AqueousLaw.ATMOSPHERE * 2.03e6, ratio * gamma * gamma * held(s, "hydrogen_ion") * held(s, "chloride"), 1e-12, "pressure at " + m);
         }
         System.out.println("AQUEOUS hydrogen chloride's pressure over today's, by mol/kg:" + text);
+    }
+
+    /**
+     * Its slope and its link in a vessel: today's law at the same fugacity per mole and water, the acid half in the gas and half
+     * ions. The constant is one record's, so the two part by the activity form: this one's Debye-Hückel slope follows the
+     * temperature (0.60 at 100 °C), today's stays at 25 °C's 0.511. Today's three passes do not settle in a vessel at 3 mol/kg:
+     * its answer is 1.24 of its own form's there, so there the form is compared.
+     */
+    @Test void aVesselsHydrogenChlorideIsNearTodays() {
+        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
+        var acid = (com.wormzjl.icheme.science.reaction.Reaction.Ionisation) catalog.reaction("hydrogen_chloride_ionisation").orElseThrow().law();
+        var ownProduct = (com.wormzjl.icheme.science.reaction.Reaction.Ionisation) catalog.reaction("water_ionisation").orElseThrow().law();
+        double water = 20;
+        for (double celsius : new double[] {25, 60, 100}) {
+            double kelvin = celsius + 273.15;
+            near(acid.constant(kelvin), PLAN.constants[PLAN.constant[PLAN.speciesOf("chloride")][0]].at(kelvin), 1e-12, "the constant at " + celsius);
+            double low = celsius == 25 ? .94 : celsius == 60 ? .88 : .8, high = celsius == 25 ? 1.051 : 1;
+            var text = new StringBuilder();
+            for (double m : new double[] {.01, .03, .1, .3, 1, 2, 3}) {
+                // As much of the acid in the gas as in the water.
+                double[] totals = new double[MASTERS], capacities = new double[MASTERS];
+                Arrays.fill(capacities, AqueousLaw.IN_WATER);
+                totals[HCL] = m;
+                double fugacityPerMole = solve(PLAN, kelvin, totals, null, 0, 0).pressure(HCL) / (m * water);
+                totals[HCL] = 2 * m;
+                capacities[HCL] = PLAN.capacity(HCL, fugacityPerMole, water, kelvin);
+                var s = solve(PLAN, kelvin, totals, capacities, 0, 0);
+                near(m, s.tagged(HCL), 1e-10, "ions at " + m);
+                near(s.molecular(HCL) * water * fugacityPerMole, s.pressure(HCL), 1e-12, "the gas's fugacity");
+                // Today's law holds the same ions at the pressure that is asked of it.
+                double today = todaysPressure(acid, ownProduct, m * water, water, kelvin);
+                double gamma = Speciation.gamma(acid.bromley().getAsDouble(), m), form = gamma * gamma * m * m / acid.constant(kelvin) * AqueousLaw.ATMOSPHERE;
+                if (m < 3) near(form, today, .01, "today's law and its form at " + m);
+                double ratio = s.pressure(HCL) / (m < 3 ? today : form);
+                text.append(String.format(Locale.ROOT, " %s: %.3f", m, ratio));
+                assertTrue(ratio > low && ratio < high, celsius + " °C, " + m + " mol/kg: " + ratio);
+            }
+            System.out.println("AQUEOUS hydrogen chloride in a vessel over today's at " + celsius + " °C, by mol/kg:" + text);
+        }
+    }
+
+    /** The fugacity, Pa, at which {@link Speciation#solve} holds {@code ions} mol in {@code water} kg, as much again in the gas. */
+    private static double todaysPressure(com.wormzjl.icheme.science.reaction.Reaction.Ionisation acid, com.wormzjl.icheme.science.reaction.Reaction.Ionisation ownProduct, double ions, double water, double kelvin) {
+        double low = -40, high = 10;
+        for (int i = 0; i < 200; i++) {
+            double middle = .5 * (low + high), perMole = Math.exp(middle) / ions;
+            var r = Speciation.solve(List.of(new Speciation.Species(acid, 2 * ions, perMole)), ownProduct, water, 0, kelvin);
+            if (r.ions()[0] < ions) low = middle; else high = middle;
+        }
+        return Math.exp(.5 * (low + high));
+    }
+
+    /** Over a film of water the gas holds the acid's fugacity, and its ions go as one over their activity coefficient, which swings. */
+    @Test void aFilmOfWaterUnderHydrogenChlorideConverges() {
+        int most = 0;
+        for (double celsius : new double[] {0, 25, 60, 100, 150}) for (double m = .5; m <= 12; m += .5) for (double gas : new double[] {.1, 1, 10, 1e3, 1e6}) {
+            double[] totals = new double[MASTERS], capacities = new double[MASTERS];
+            Arrays.fill(capacities, AqueousLaw.IN_WATER);
+            totals[HCL] = m;
+            // gas mol of the acid outside the water for each in it.
+            capacities[HCL] = gas * m / solve(PLAN, celsius + 273.15, totals, null, 0, 0).masterActivity(HCL);
+            totals[HCL] = m * (1 + gas);
+            var s = solve(PLAN, celsius + 273.15, totals, capacities, 0, 0);
+            String at = celsius + " °C, " + m + " mol/kg, " + gas + " outside";
+            assertTrue(s.converged, at);
+            near(m, s.tagged(HCL), 1e-9, at);
+            most = Math.max(most, s.passes);
+        }
+        System.out.println("AQUEOUS hydrogen chloride over a film of water, to 12 mol/kg: at most " + most + " passes");
+        assertTrue(most < 100, "passes " + most);
     }
 
     // ---- The solve itself.
@@ -393,7 +555,20 @@ final class AqueousLawTest {
         var pure = solve(PLAN, 298.15, new double[MASTERS], null, 0, 0);
         assertTrue(pure.converged && !pure.outsideRange);
         assertEquals(7, pure.pH, .01);
-        assertTrue(solve(PLAN, 440, totals(5, 0, 0, 0, 1, 0), null, 0, 0).outsideRange);
+        // Each constant a water uses has its source's range: the sulfide's reach 276 °C, water's own 225, an amine's acid constant 50.
+        assertFalse(solve(PLAN, 420, totals(0, 0, 0, .3, 0, .2), null, 0, 0).outsideRange);
+        assertTrue(solve(PLAN, 424, totals(0, 0, 0, .3, 0, .2), null, 0, 0).outsideRange, "ammonia's Henry constant ends at 150 °C");
+        assertFalse(solve(PLAN, 440, totals(0, 0, 0, 0, 0, .2), null, 0, 0).outsideRange);
+        assertTrue(solve(PLAN, 325, totals(5, 0, 0, 0, 1, 0), null, 0, 0).outsideRange);
+        assertTrue(solve(PLAN, 272, new double[MASTERS], null, 0, 0).outsideRange);
+        // An ion above the molality its pair terms hold to: the ion's, not the acid's total.
+        double[] acid = new double[MASTERS], gas = new double[MASTERS];
+        acid[HCL] = 2.9; assertFalse(solve(PLAN, 298.15, acid, null, 0, 0).outsideRange);
+        acid[HCL] = 3.1; assertTrue(solve(PLAN, 298.15, acid, null, 0, 0).outsideRange);
+        Arrays.fill(gas, AqueousLaw.IN_WATER); gas[HCL] = 1e9; acid[HCL] = 100;
+        assertFalse(solve(PLAN, 298.15, acid, gas, 0, 0).outsideRange, "a dry gas over little water");
+        // A balance outside the hydrogen ion's bracket is no answer.
+        assertFalse(solve(PLAN, 273.15, new double[MASTERS], null, 0, 5000).converged);
         assertTrue(solve(PLAN, 313.15, totals(9.1, 0, 0, 0, 1, 0), null, 0, 0).outsideRange, "above the pair terms' cap");
         assertFalse(solve(PLAN, 313.15, totals(8.9, 0, 0, 0, 1, 0), null, 0, 0).outsideRange);
     }

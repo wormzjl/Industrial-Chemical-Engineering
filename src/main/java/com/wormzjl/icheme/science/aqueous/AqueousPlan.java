@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.stream.IntStream;
 
@@ -39,7 +40,10 @@ public final class AqueousPlan {
     private final int[] compound, tag;
     /** {@code bound[gas][amine]}: the place in the list of the compound of the two masters, or -1. */
     private final int[][] bound;
-    /** {@code binding[gas][amine]}: whether the records name such a compound; by master: whether it is an amine some gas binds, or a gas with one. */
+    /**
+     * {@code binding[gas][amine]}: whether the records name such a compound. By master, from all the records and not from the
+     * list's: whether it is an amine some gas binds, or a gas with one.
+     */
     private final boolean[][] binding;
     final boolean[] binder, shares;
     final List<AqueousRecords.Species> species;
@@ -60,6 +64,7 @@ public final class AqueousPlan {
     private final double[] twiceBeta;
     /** The strong ions' tags: places on the tag axis, and charges. */
     private final int[] strongTag, strongCharge;
+    private final String revision;
     private final AtomicReferenceArray<Active> active;
 
     /** The plan for one set of masters present: what a solve loops over. Places as in the plan. */
@@ -68,12 +73,18 @@ public final class AqueousPlan {
         final int[] first, second, firstCap, secondCap;
         final double[] twiceBeta;
         final Part[] parts;
+        /** The temperatures that every constant of these masters and species states. */
+        final double minimumKelvin, maximumKelvin;
 
         private Active(int[] masters, int[] species, AqueousPlan plan, int[] pairs, Part[] parts) {
             this.masters = masters; this.species = species; this.parts = parts;
             first = pick(plan.first, pairs); second = pick(plan.second, pairs);
             firstCap = pick(plan.firstCap, pairs); secondCap = pick(plan.secondCap, pairs);
             twiceBeta = Arrays.stream(pairs).mapToDouble(k -> plan.twiceBeta[k]).toArray();
+            int[] used = IntStream.concat(Arrays.stream(species).flatMap(i -> Arrays.stream(plan.constant[i])),
+                    Arrays.stream(masters).map(m -> plan.henry[m]).filter(k -> k >= 0)).toArray();
+            minimumKelvin = Arrays.stream(used).mapToDouble(k -> plan.constants[k].minimumKelvin()).max().orElse(0);
+            maximumKelvin = Arrays.stream(used).mapToDouble(k -> plan.constants[k].maximumKelvin()).min().orElse(Double.POSITIVE_INFINITY);
         }
     }
 
@@ -97,8 +108,11 @@ public final class AqueousPlan {
             String held = masters.get(g).bound().get(masters.get(a).compound());
             bound[g][a] = held == null ? -1 : compounds.indexOf(held);
             binding[g][a] = held != null;
-            binder[a] |= held != null;
-            shares[g] = !masters.get(g).bound().isEmpty();
+        }
+        for (int m = 0; m < n; m++) {
+            String own = masters.get(m).compound();
+            binder[m] = records.masters().values().stream().anyMatch(gas -> gas.bound().containsKey(own));
+            shares[m] = !masters.get(m).bound().isEmpty();
         }
         var ids = masters.stream().map(AqueousRecords.Master::id).toList();
         species = records.species().values().stream().filter(s -> ids.containsAll(s.masters().keySet())).toList();
@@ -124,7 +138,12 @@ public final class AqueousPlan {
         var places = new ArrayList<>(ids);
         for (var s : species) places.add(s.id());
         hydrogen = places.indexOf(AqueousRecords.HYDROGEN_ION);
-        var terms = records.pairs().stream().filter(p -> places.contains(p.first()) && places.contains(p.second())).toList();
+        var sets = new ArrayList<AqueousRecords.PairSet>();
+        var terms = new ArrayList<AqueousRecords.PairTerm>();
+        for (var set : records.pairs().values()) {
+            var held = set.terms().stream().filter(p -> places.contains(p.first()) && places.contains(p.second())).toList();
+            if (!held.isEmpty()) { sets.add(set); terms.addAll(held); }
+        }
         first = terms.stream().mapToInt(p -> places.indexOf(p.first())).toArray();
         second = terms.stream().mapToInt(p -> places.indexOf(p.second())).toArray();
         firstCap = Arrays.stream(first).map(this::capped).toArray();
@@ -135,6 +154,14 @@ public final class AqueousPlan {
         strongTag = strong.stream().mapToInt(s -> tags.indexOf(s.tag())).toArray();
         strongCharge = strong.stream().mapToInt(AqueousRecords.StrongIon::charge).toArray();
         active = new AtomicReferenceArray<>(1 << n);
+
+        var stated = new TreeSet<String>();
+        for (var m : masters) stated.add(m.id() + "@" + m.revision());
+        for (var s : species) stated.add(s.id() + "@" + s.revision());
+        for (var k : constants) stated.add(k.id() + "@" + k.revision());
+        for (var set : sets) stated.add(set.id() + "@" + set.revision());
+        for (var s : strong) stated.add(s.id() + "@" + s.revision());
+        revision = String.join(",", stated);
     }
 
     /**
@@ -148,6 +175,23 @@ public final class AqueousPlan {
         if (masters.isEmpty()) return null;
         if (masters.size() > MOST_MASTERS) throw new IllegalArgumentException("A water chemistry of " + masters.size() + " masters");
         return new AqueousPlan(records, compounds, tags, masters);
+    }
+
+    /** The declared revision of every record the plan uses, by id: what its answers rest on. The same for any order of the list. */
+    public String revision() { return revision; }
+
+    /**
+     * The capacity of master {@code m}'s molecule in a vessel, for {@link AqueousLaw#solve}: mol per kg of water at the activity 1.
+     * A master with a Henry constant {@code H} has {@code H / (F W)}; one without a molecule in the water {@code 101325 / (F W)},
+     * since its activity is its fugacity in atm; one that stays in the water {@link AqueousLaw#IN_WATER}.
+     *
+     * @param fugacityPerMole {@code F}, Pa a mole of the molecule in all the vessel's phases. A vessel without any may give 0:
+     *        the capacity is then infinite, which a solve does not read where the total is 0
+     * @param water {@code W}, kg
+     */
+    public double capacity(int m, double fugacityPerMole, double water, double kelvin) {
+        if (!masters.get(m).dissolves()) return AqueousLaw.ATMOSPHERE / (fugacityPerMole * water);
+        return henry[m] < 0 ? AqueousLaw.IN_WATER : constants[henry[m]].at(kelvin) / (fugacityPerMole * water);
     }
 
     /** The count of masters; a solve's totals and capacities stand in their order. */

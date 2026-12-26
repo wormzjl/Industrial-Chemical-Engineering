@@ -118,6 +118,20 @@ final class AqueousPlanTest {
         assertEquals(-1, plan("CarbonDioxide", "Monoethanolamine", "Water").bound(0, 1), "a list without the bound compound");
     }
 
+    /** The revisions of what a plan reads, from the records alone: a pair set's among them, one of another amine's not. */
+    @Test void aPlanStatesWhatItRestsOn() {
+        String revision = plan("Monoethanolamine", "CarbonDioxide", "Water").revision();
+        var stated = List.of(revision.split(","));
+        assertTrue(stated.containsAll(List.of("carbonic@carbonic-r1", "monoethanolamine@monoethanolamine-r1", "monoethanolamine_pairs@monoethanolamine_pairs-r1", "bicarbonate@bicarbonate-r1", "caustic@caustic-r1")), revision);
+        assertTrue(stated.stream().noneMatch(s -> s.startsWith("diethanolamine") || s.startsWith("ammoni") || s.startsWith("hydrochloric")), revision);
+        assertEquals(stated.stream().sorted().distinct().toList(), stated);
+        assertEquals(revision, plan("CarbonDioxide", "Water", "Methane", "Monoethanolamine").revision());
+        var files = new HashMap<>(FILES);
+        files.computeIfPresent(FOLDER + "monoethanolamine_pairs.json", (path, text) -> text.replace("monoethanolamine_pairs-r1", "monoethanolamine_pairs-r2"));
+        assertEquals(revision.replace("monoethanolamine_pairs-r1", "monoethanolamine_pairs-r2"),
+                AqueousPlan.of(AqueousRecords.parse(files), List.of("Monoethanolamine", "CarbonDioxide", "Water"), TAGS).revision());
+    }
+
     /** Every compound a record names is one of the game's, and every tag but bicarbonate, which stage A2 adds. */
     @Test void theRecordsNameCompoundsAndTagsOfTheGame() {
         var catalog = MaterialCatalog.bundled();
@@ -139,6 +153,8 @@ final class AqueousPlanTest {
         refused("ammonia", "\"Ammonia\"", "\"CarbonDioxide\"", "compound: CarbonDioxide has two masters");
         refused("monoethanolamine_pairs", "\"bisulfide\"", "\"monoethanolamine\"", "stated twice");
         refused("carbonic", "\"scale\": 1000", "\"scale\": 0", "scale: must be positive");
+        refused("carbonic", "\"minimum_kelvin\": 298.15", "\"minimum_kelvin\": 598.15", "minimum_kelvin: must be below maximum_kelvin");
+        refused("chloride", "\"pair_range_mol_per_kg\": 3", "\"pair_range_mol_per_kg\": 0", "pair_range_mol_per_kg: must be positive");
         refused("hydrogen_ion", "\"constants\": {}", "\"constants\": {\"carbonic\": 1}", "a chemistry needs the species hydrogen_ion");
     }
 

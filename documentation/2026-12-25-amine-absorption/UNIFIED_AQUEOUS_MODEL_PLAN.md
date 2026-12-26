@@ -278,6 +278,26 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
 - Balances solved in the charge equation, 40 to 120 °C: 26 for one amine (as `AmineLaw`), 31 for sour water, 32 for MDEA with ammonia, 31 for MEA, DEA and ammonia with 115
   steps of the star's equation; at most 247 in the random waters.
 
+**After the review** (2026-12-26; its points F1 to F4 and R1 to R5, compiled with javac, tests run without Gradle):
+
+- F1: whether a master is an amine that a gas binds comes from all the records; a master without an ion tag keeps the ions no
+  compound holds. F2: a capacity is read only where the total is above 0. F3: a pair set is a record with id and revision, and
+  `AqueousPlan.revision()` joins `id@revision` of all a plan reads, sorted. F4: twelve states above the caps, within 3.1e-14 of `AmineLaw`.
+- R1: each activity coefficient has its own step. Where it swings back by `r` of its last distance, `r` above 0.5, the step is
+  divided by `1 + r` (half for an even swing); it grows again where the coefficient goes on the same way. A plain halving did
+  not do: 30 mol/kg took 153 passes and mixtures with an amine reached the cap of 200. Hydrogen chloride over a film of water
+  to 12 mol/kg, 0 to 150 °C: at most 61 passes. The balances a solve takes stay (three bases: 32 for 31).
+  Past about 140 mol/kg of ammonium or amine chloride the law gives no answer; the solid forms far below that.
+- R2: `pair_range_mol_per_kg` of a species, the ion's molality (chloride: 3). R5: `converged` needs the charges balanced.
+- R3: in a vessel, the pressure over today's at the same fugacity per mole, to 3 mol/kg: 0.95 to 1.04 at 25 °C, 0.89 to 1.00 at
+  60, 0.81 to 0.97 at 100. The constant is the same; the new Debye-Hückel slope follows the temperature, today's does not. Today's
+  three passes do not settle there: at 3 mol/kg its pressure is 0.80 of its own form's, so that row compares the form.
+- A constant record states its source's range (`minimum_kelvin`, `maximum_kelvin`), and `outsideRange` reads those of the
+  constants used. As printed (Weiland Table I, Edwards Tables 1 and 3 and equation 20): the acid constants of MEA and DEA 0 to
+  50 °C, MDEA's 25 to 60, the carbamates' 18 to 120 (MEA), 18 to 100 (DEA), 20 to 60 (ammonia). So every regenerator, and an
+  absorber above 50 °C, extrapolates by its own records. Hydrogen chloride's source prints no range, so it has none.
+- `AqueousPlan.capacity(master, F, W, T)` gives a vessel's capacity, hydrogen chloride's in atm.
+
 ### A2. The network on it
 
 Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound gas, 749-822), `TagTransport.java:561-574`,
@@ -294,6 +314,8 @@ Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound ga
 - The tag `bicarbonate`; `Speciation.solve`, `Speciation.gamma`, `SpeciationPlan`, `BoundGasPlan`, `BoundGasBalance`,
   `Reaction.Ionisation` removed. `Speciation.acidSidePh` stays until A4.
 - Counters: `speciations` and `boundGasSolves` become one count; the budget per vessel is at most today's sum.
+- *Measured* 2026-12-26: the cubic's ammonia is 0.72 of Edwards' at 40 and 110 °C and infinite dilution, 0.79 and 0.76 at 1 mol/kg.
+  Its pair with water is E-PPR78's constant k = −0.276; the two gases have pairs from a Henry record. Above the limit: to be ruled.
 - **Measure first**: ammonia over water from the cubic against Edwards' Henry constant at 40 and 110 °C (S38). Above 15 %:
   stop and report.
 - **Tests**: the survey's section 9 list, moved to the one law; a vessel that holds MDEA, ammonia, both gases and chloride

@@ -6,5 +6,7 @@
   "source": "Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, equation 20: ammonia with bicarbonate to the carbamate, kg/mol; water's activity is left out of it.",
   "a": 2900,
   "c": -8.6,
-  "scale": 1
+  "scale": 1,
+  "minimum_kelvin": 293.15,
+  "maximum_kelvin": 333.15
 }

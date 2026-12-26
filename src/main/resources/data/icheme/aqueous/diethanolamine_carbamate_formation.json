@@ -6,5 +6,7 @@
   "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table I: two amines with carbon dioxide to the protonated amine and the carbamate, kg/mol; printed on a kmol basis, which the scale takes to mol.",
   "a": 6801.72909,
   "c": -8.5022397,
-  "scale": 0.001
+  "scale": 0.001,
+  "minimum_kelvin": 291.15,
+  "maximum_kelvin": 373.15
 }

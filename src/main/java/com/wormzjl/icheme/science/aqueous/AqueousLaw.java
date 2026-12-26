@@ -17,23 +17,26 @@ import java.util.Arrays;
  *
  * <p>The capacity {@code c}, mol of the molecule per kg of water at the activity 1, is the link to the other phases. On a tray
  * the molecule stands in the water alone, {@link #IN_WATER}: {@code c = 1/g}, or 0 for a strong acid. In a vessel a gas is in
- * every phase: {@code c = H / (F W)} with its Henry constant, its fugacity per mole in the vessel and the kg of water.</p>
+ * every phase: {@code c = H / (F W)} with its Henry constant, its fugacity per mole in the vessel and the kg of water
+ * ({@link AqueousPlan#capacity}).</p>
  *
  * <p>The solve. For given activity coefficients and hydrogen ion {@code h = m(H+)} each part of the plan gives its molalities by
  * its {@link AqueousPlan.Algebra}. The charge balance is solved as {@code ln(positive / negative) = 0}, nearly linear in
  * {@code ln h}: Newton with the analytic slope inside a kept bracket, a step that leaves it replaced by the bracket's middle.
- * The outer passes repeat the activity coefficients until no molality moves by {@link #TOLERANCE}, undamped; the step is halved
- * at every {@link #CHECK}th pass whose change is no smaller than the one {@link #CHECK} passes before.</p>
+ * The outer passes repeat the activity coefficients until no molality moves by {@link #TOLERANCE}. Each coefficient takes a
+ * whole step until it swings: where a pass would take it back by {@code r} of the distance before, more than {@link #SWING}, its
+ * step is divided by {@code 1 + r}, which ends a steady swing at once and is half for an even one; where it goes on the same way
+ * the step grows again. An acid whose gas stands over little water needs it: its molality goes as {@code 1 / g}, and above 4 mol/kg a
+ * whole step passes the answer by more than it was off.</p>
  */
 public final class AqueousLaw {
     /** A capacity that says the molecule stands in the water alone; any value below 0 does. */
     public static final double IN_WATER = -1;
     /** The largest relative change of a molality between two passes at which a solve has converged. */
     static final double TOLERANCE = 1e-13;
-    /** The cap on the activity passes, and the passes between two checks that they converge. */
-    static final int PASSES = 200, CHECK = 25;
-    /** The range of the constants, K: outside it they extrapolate and {@link AqueousState#outsideRange} is set. */
-    public static final double MINIMUM_KELVIN = 273.15, MAXIMUM_KELVIN = 423.15;
+    /** The cap on the activity passes; the swing, of the move before, that shortens a coefficient's step; its least step, of a whole one. */
+    static final int PASSES = 200;
+    private static final double SWING = .5, LEAST_PACE = .05;
     public static final double ATMOSPHERE = 101_325;
 
     /** Newton's cap and the step in ln h below which its next iterate is exact to rounding (the error falls as its square). */
@@ -58,7 +61,8 @@ public final class AqueousLaw {
      * extrapolates.
      *
      * @param totals by the plan's masters: the total in all forms, mol per kg of water; 0 for one that is absent
-     * @param capacities by the plan's masters: the capacity of the molecule, below 0 for {@link #IN_WATER}; null for all in water
+     * @param capacities by the plan's masters: the capacity of the molecule, below 0 for {@link #IN_WATER}, not read where the
+     *        total is 0; null for all in water
      * @param strongAnion the charge of the anions that do not react, mol per kg of water; {@code strongCation} the cations'
      */
     public static void solve(AqueousPlan plan, double kelvin, double[] totals, double[] capacities, double strongAnion, double strongCation, AqueousState state) {
@@ -66,19 +70,20 @@ public final class AqueousLaw {
         requireAmount("strong anion", strongAnion); requireAmount("strong cation", strongCation);
         state.fit(plan);
         int n = plan.size(), mask = 0;
-        state.outsideRange = kelvin < MINIMUM_KELVIN || kelvin > MAXIMUM_KELVIN;
+        boolean above = false;
         for (int m = 0; m < n; m++) {
             double total = totals[m];
             if (!(total >= 0) || Double.isInfinite(total)) throw new IllegalArgumentException(plan.master(m) + ": must be finite and not negative, got " + total);
-            if (capacities != null && !(capacities[m] < Double.POSITIVE_INFINITY)) throw new IllegalArgumentException(plan.master(m) + ": capacity must be finite, got " + capacities[m]);
+            if (total > 0 && capacities != null && !(capacities[m] < Double.POSITIVE_INFINITY)) throw new IllegalArgumentException(plan.master(m) + ": capacity must be finite, got " + capacities[m]);
             double cap = plan.masters.get(m).pairCap();
             if (total > 0) mask |= 1 << m;
             state.total[m] = total > 0 ? total : 0;
             state.scale[m] = total > cap ? cap / total : 1;
-            state.outsideRange |= total > cap;
+            above |= total > cap;
             state.free[m] = 0; state.masterActivity[m] = 0;
         }
         var active = plan.active(mask);
+        state.outsideRange = above || kelvin < active.minimumKelvin || kelvin > active.maximumKelvin;
         state.strong = strongCation - strongAnion;
 
         double logKelvin = DeterministicMath.log(kelvin);
@@ -93,9 +98,9 @@ public final class AqueousLaw {
         double debyeA = 1.8248e6 * root / (et * rootEt), debyeB = 50.29 * root / rootEt;
 
         int places = plan.places();
-        double[] m = state.molality, ln = state.logActivity, next = state.next, last = state.last;
-        for (int s = 0; s < places; s++) { m[s] = 0; ln[s] = 0; next[s] = 0; last[s] = 0; }
-        double logWater = 0, h = H_START, step = 1, checked = Double.POSITIVE_INFINITY;
+        double[] m = state.molality, ln = state.logActivity, next = state.next, last = state.last, pace = state.pace, off = state.off;
+        for (int s = 0; s < places; s++) { m[s] = 0; ln[s] = 0; next[s] = 0; last[s] = 0; pace[s] = 1; off[s] = 0; }
+        double logWater = 0, h = H_START;
         state.passes = 0; state.evaluations = 0; state.innerSteps = 0; state.converged = false;
         while (state.passes < PASSES) {
             state.passes++;
@@ -119,18 +124,22 @@ public final class AqueousLaw {
             }
             double nextWater = activities(plan, active, debyeA, debyeB, strongAnion + strongCation, state);
             if (Double.isNaN(moved) || moved < TOLERANCE) {
-                state.converged = moved < TOLERANCE;
+                state.converged = moved < TOLERANCE && state.closed;
                 logWater = nextWater;
                 for (int s = 0; s < places; s++) ln[s] = next[s];
                 break;
             }
-            if (state.passes % CHECK == 0) {
-                if (!(moved < checked)) step *= .5;
-                checked = moved;
+            for (int s = 0; s < places; s++) {
+                double now = next[s] - ln[s], swing = off[s] == 0 ? 0 : now / off[s];
+                // A coefficient's next distance is 1 - pace (1 - slope) of this one: the pace that would have ended it here.
+                if (swing < -SWING) pace[s] = Math.max(pace[s] / (1 - swing), LEAST_PACE);
+                else if (swing > 0) pace[s] = Math.min(pace[s] / Math.max(1 - swing, .5), 1);
+                off[s] = now;
+                ln[s] += pace[s] * now;
             }
-            for (int s = 0; s < places; s++) ln[s] += step * (next[s] - ln[s]);
-            logWater += step * (nextWater - logWater);
+            logWater = nextWater;
         }
+        for (int i : active.species) state.outsideRange |= m[n + i] > plan.species.get(i).pairRange();
 
         for (int s = 0; s < places; s++) state.activity[s] = DeterministicMath.exp(ln[s]);
         state.waterActivity = DeterministicMath.exp(logWater);
@@ -147,9 +156,13 @@ public final class AqueousLaw {
         if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException(name + ": must be finite and not negative, got " + value);
     }
 
-    /** The hydrogen ion's molality that balances the charges at the state's factors, from {@code h}; leaves the molalities at it. */
+    /**
+     * The hydrogen ion's molality that balances the charges at the state's factors, from {@code h}; leaves the molalities at it,
+     * and whether they are closed: not where the balance lies outside the bracket.
+     */
     private static double root(AqueousPlan plan, AqueousPlan.Active active, double h, AqueousState state) {
         double low = H_LOW, high = H_HIGH;
+        state.closed = true;
         for (int i = 0; i < ROOT_STEPS; i++) {
             double value = charge(plan, active, h, state);
             if (value == 0) return h;
@@ -162,6 +175,7 @@ public final class AqueousLaw {
             h = trial > low && trial < high ? trial : Math.sqrt(low * high);
         }
         charge(plan, active, h, state);
+        state.closed = false;
         return h;
     }
 
@@ -419,7 +433,7 @@ public final class AqueousLaw {
      * Where the masters are kept (plan section 2.5). An ion of a gas and an amine that bind stands in their compound. A gas's other
      * anions are shared over the cations by charge: an amine's part to its compound with the gas, the rest to the gas's tag. Anions
      * beyond the cations stand with the hydrogen ion, as the acid itself, and count as its molecule: so an amine's compounds never
-     * hold more than the amine.
+     * hold more than the amine. A master without a tag keeps the ions no compound holds in its own compound.
      */
     private static void homes(AqueousPlan plan, AqueousPlan.Active active, double strongCation, AqueousState state) {
         int n = plan.size();
@@ -464,13 +478,14 @@ public final class AqueousLaw {
             for (int j : active.masters) held -= bound[j * n + a];
             molecular[a] = Math.max(held, 0);
         }
+        for (int j : active.masters) if (plan.masters.get(j).ionTag() == null) { molecular[j] += tagged[j]; tagged[j] = 0; }
     }
 
     /**
      * The saturated liquid's density, g/cm3: the water module's Region 1 at the Wagner-Pruss pressure, continued below the
      * triple point and held above Region 1's 623.15 K, where water has all but reached its critical point.
      */
-    private static double waterDensity(double kelvin, Iapws97Region1.Liquid water) {
+    static double waterDensity(double kelvin, Iapws97Region1.Liquid water) {
         double liquid = Math.min(kelvin, Iapws97Region1.MAXIMUM_TEMPERATURE), saturated = Math.max(liquid, TRIPLE_POINT);
         // The Wagner-Pruss coefficients of the catalog's water record.
         double pressure = CRITICAL_PASCAL * DeterministicMath.exp(CRITICAL_KELVIN / saturated * WagnerPruss.polynomial(
