@@ -527,8 +527,10 @@ S37, the fix of the gas stop, the sour water review's fixes, the equipment of T1
 computed combination in practice can be based on compound matrix of a given system for the sake of performance." So the one water
 chemistry is not a law written for four bases: reactions and species are records, one solver solves them, and a plan compiled once
 per system from the compounds it holds says which species and reactions exist there and which exact algebra is the cheapest. The
-amine law and the sour water law become records of it. The fluid network's own ionisation records are of the same kind; whether
-drums and pipes move to the same solver in this batch is a stage of `UNIFIED_AQUEOUS_MODEL_PLAN.md` for the owner to place.
+amine law and the sour water law become records of it. Asked whether that is the column's tray liquid alone, the owner answered:
+"Yeah I mean whole network". So the one model serves the fluid network's drums, pipes and vessels and the columns alike; the
+network's own ionisation records and its plan per island are its starting point. `UNIFIED_AQUEOUS_MODEL_PLAN.md` puts the stages
+and what each moves to the owner.
 
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
