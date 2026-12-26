@@ -750,6 +750,13 @@ public abstract class HydroUnitRig {
         ratios.add(new Ratio(valve, List.copyOf(oils), share, most, box(x, z)));
     }
 
+    /** A flowmeter on the line {@code line} near its end, for a line no valve of the unit meters; its reading has the line's name. */
+    public void gauge(String line) {
+        gauges.put(line, sensed(line, false, "a flowmeter"));
+    }
+
+    private final Map<String, BlockPos> gauges = new LinkedHashMap<>();
+
     /** The absorber's treated gas, read for its hydrogen sulfide on the line {@code line} near its start: the alarm of the station's board ({@link HydroControls#board}). */
     public void treated(String line) {
         sampled = sensed(line, true, "a composition sensor");
@@ -921,6 +928,7 @@ public abstract class HydroUnitRig {
                 readings.put(k.reading(), tag);
                 YardKit.panel(plant, k.box(), Direction.NORTH, false);
             }
+            gauges.forEach((line, at) -> metered(at, line));
             if (sampled != null) {
                 var tag = YardKit.analysed(plant, sampled, new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.GAS, Sensor.Basis.MOLE, SolventService.HYDROGEN_SULFIDE), treatedReading());
                 if (tag == null) throw new IllegalStateException("No composition sensor for " + treatedReading());
@@ -1634,7 +1642,7 @@ public abstract class HydroUnitRig {
     }
 
     /** The most hydrogen sulfide a treated gas may hold at rest, by moles, and how far its solvent may lie from its set. */
-    private static final double TREATED = 10e-6, SOLVENT_BAND = .02;
+    static final double TREATED = 10e-6, SOLVENT_BAND = .02;
     /** What an absorber at rest does not show. */
     private static final Set<Condition> AWAY = Set.of(Condition.PASSING, Condition.UNTREATED, Condition.IDLE, Condition.SOLVENT_SHORT, Condition.LOW_LINE, Condition.SOLVE_REFUSED, Condition.FOAMING, Condition.FLOODING);
 

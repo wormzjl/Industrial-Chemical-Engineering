@@ -4,6 +4,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.ReactionTestWorld;
 import com.wormzjl.icheme.testworld.ReactionTestWorld.Built;
+import com.wormzjl.icheme.testworld.TreatingRig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -78,6 +79,8 @@ public final class ReactionReviewWorld {
             for (var unit : units) {
                 var open = failure[0] == null ? unit.rig.unjoined() : null;
                 if (open != null) wrong.add(unit.unit.name() + ": " + open);
+                var between = failure[0] == null && unit.lines != null ? unit.lines.unjoined() : null;
+                if (between != null) wrong.add("between the units: " + between);
                 IChemE.LOGGER.info("reaction_review unit={} ticks={} devices={} structures={} chunks={} sockets={} unbound={} open={}", unit.unit.name(), ticks[0], unit.rig.plant.devices.size(), unit.rig.plant.structures.size(),
                         unit.chunks().size(), unit.sockets(), unit.unbound(), open);
                 unit.rig.plant.release();
@@ -117,7 +120,10 @@ public final class ReactionReviewWorld {
         return unit.rig.plant.devices.stream().anyMatch(at -> unit.rig.plant.world.at(unit.rig.plant.position(at)).map(r -> ids.contains(r.device().id())).orElse(false));
     }
 
-    /** The same build, then the world's own settings: each unit's go in, it reaches all its marks by its own controls, and no island is held then. */
+    /**
+     * The same build, then the world's own settings: each unit's go in and it reaches all its marks by its own controls. Then the solvent goes round: within {@link UnitRun#SETTLING} ticks every
+     * absorber treats its gas and U-600 stands at its sets on {@link UnitRun#REPORTS} reports in a row, and no island is held.
+     */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-reaction-world")
     public static void theReactionWorldsUnitsStart(GameTestHelper helper) {
         if (ReviewBatch.skipped(helper, "review-reaction-world")) return;
@@ -125,7 +131,8 @@ public final class ReactionReviewWorld {
         var units = build(helper, failure);
         var ended = new LinkedHashMap<Built<?>, Boolean>();
         var left = new LinkedHashMap<Built<?>, java.util.Map<String, java.util.function.BooleanSupplier>>();
-        long[] next = {0};
+        long[] next = {0}, up = {-1};
+        int[] good = {0};
         if (failure[0] == null) ReactionTestWorld.set(units, true, ended::put);
         helper.startSequence().thenWaitUntil(() -> {
             if (failure[0] == null) {
@@ -139,12 +146,19 @@ public final class ReactionReviewWorld {
                     });
                     if (now - unit.rig.setAt() > COMES_UP && !left.get(unit).isEmpty()) failure[0] = unit.unit.name() + " has not reached " + left.get(unit).keySet();
                 }
+                if (up[0] < 0 && left.size() == units.size() && left.values().stream().allMatch(java.util.Map::isEmpty)) up[0] = now;
                 if (now >= next[0]) {
                     next[0] = now + REPORT;
+                    if (up[0] >= 0) {
+                        var misses = misses(units);
+                        good[0] = misses.isEmpty() ? good[0] + 1 : 0;
+                        IChemE.LOGGER.info("reaction_review t={} treating good={} misses={}", now, good[0], misses);
+                        if (good[0] < UnitRun.REPORTS && now - up[0] > UnitRun.SETTLING) failure[0] = "the gas is not treated: " + misses;
+                    }
                     for (var unit : units) IChemE.LOGGER.info("reaction_review t={} unit={} set={} {}", now, unit.unit.name(), ended.get(unit), status(unit));
                 }
             }
-            helper.assertTrue(failure[0] != null || ended.containsValue(false) || left.size() == units.size() && left.values().stream().allMatch(java.util.Map::isEmpty), "Waiting for the units");
+            helper.assertTrue(failure[0] != null || ended.containsValue(false) || good[0] >= UnitRun.REPORTS, "Waiting for the units");
         }).thenExecute(() -> {
             var wrong = new ArrayList<String>();
             if (failure[0] != null) wrong.add(failure[0]);
@@ -163,11 +177,22 @@ public final class ReactionReviewWorld {
         }).thenSucceed();
     }
 
-    /** The world's units on clear ground, by the world's own build; {@code failure} where not all of them stand. */
+    /** What is away from the solvent's duty: each absorber's, and all of U-600's. */
+    private static List<String> misses(List<Built<?>> units) {
+        var out = new ArrayList<String>();
+        for (var unit : units) {
+            if (unit.rig.absorber != null) out.addAll(unit.rig.absorberMisses());
+            if (unit.rig instanceof TreatingRig treating) out.addAll(treating.misses());
+        }
+        return out;
+    }
+
+    /** The world's units on clear ground, by the world's own build; {@code failure} where not all of them, or not the lines between them, stand. */
     private static List<Built<?>> build(GameTestHelper helper, String[] failure) {
         try {
             var units = ReactionTestWorld.build(helper.getLevel(), spawn(helper), ReactionTestWorld.UNITS);
             if (units.size() < ReactionTestWorld.UNITS.size()) failure[0] = "only " + units.stream().map(u -> u.unit.name()).toList() + " built (reaction_test_world lines in the log)";
+            else if (units.stream().noneMatch(u -> u.lines != null)) failure[0] = "no lines between the units (reaction_test_world lines in the log)";
             return units;
         } catch (RuntimeException e) {
             failure[0] = "build: " + e.getMessage();

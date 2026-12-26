@@ -47,7 +47,7 @@ import java.util.function.Supplier;
  *                                    C
  *                                +-- U-600 --+
  * </pre>
- * U-600 regenerates the amine solution the three are to treat their gas with; until they have their absorbers it runs on a rich solution of its own.
+ * U-600 regenerates the amine solution the three treat their gas with: {@link TreatingLines} takes it to their absorbers and back.
  *
  * <p>Its ground has one layer of dirt more than the column test world's: a world is recognised by its layers alone
  * ({@link ColumnTestWorld#isPreset(net.minecraft.server.MinecraftServer, net.minecraft.world.level.chunk.ChunkGenerator,
@@ -118,11 +118,13 @@ public final class ReactionTestWorld {
                     List.of(TreatingUnit.FLASH_DRUM + " level", TreatingUnit.FLASH_DRUM + " boot", TreatingUnit.SURGE_DRUM + " level", TreatingUnit.WATER_MAKEUP + " strength", TreatingUnit.SOLUTION_MAKEUP,
                             TreatingUnit.LEAN_PUMPS.get(0).lean(), TreatingUnit.LEAN_PUMPS.get(1).lean(), TreatingUnit.LEAN_PUMPS.get(2).lean()), true));
 
-    /** A unit that stands, with its Control station (null: its place failed, logged). */
+    /** A unit that stands, with its Control station (null: its place failed, logged) and, for the unit that serves the row, the lines between it and the row's. */
     public static final class Built<R extends HydroUnitRig> {
         public final Unit<R> unit;
         public final R rig;
         private final @Nullable UnitStation station;
+        /** The lines between the units, with the unit whose chunks hold theirs; null for the others, and where they could not be laid (logged). */
+        public @Nullable TreatingLines lines;
 
         private Built(Unit<R> unit, R rig, @Nullable UnitStation station) {
             this.unit = unit;
@@ -151,7 +153,9 @@ public final class ReactionTestWorld {
 
         /** The chunks held for it until its settings are in. */
         public List<ChunkPos> chunks() {
-            return station == null ? rig.plant.chunks() : station.site.chunks();
+            var out = new LinkedHashSet<>(station == null ? rig.plant.chunks() : station.site.chunks());
+            if (lines != null) out.addAll(lines.chunks());
+            return List.copyOf(out);
         }
     }
 
@@ -201,7 +205,7 @@ public final class ReactionTestWorld {
         return spawn.offset(2 * (index + 1), 0, 2);
     }
 
-    /** The ground {@code units} take with their spawn at {@code spawn}: the spawn, the simulators, the stations and the boxes. */
+    /** The ground {@code units} take with their spawn at {@code spawn}: the spawn, the simulators, the stations, the boxes, and a gap east of them for the lines between them. */
     public static ControlYard.Box ground(List<Unit<?>> units, BlockPos spawn) {
         var bases = bases(units, spawn);
         int x0 = spawn.getX(), x1 = simulator(spawn, units.size() - 1).getX(), y1 = spawn.getY(), z1 = spawn.getZ();
@@ -209,7 +213,7 @@ public final class ReactionTestWorld {
             var low = bases.get(i).offset(units.get(i).below());
             var high = bases.get(i).offset(units.get(i).above());
             x0 = Math.min(x0, low.getX());
-            x1 = Math.max(x1, high.getX());
+            x1 = Math.max(x1, high.getX() + UNIT_GAP);
             y1 = Math.max(y1, high.getY());
             z1 = Math.max(z1, high.getZ());
         }
@@ -268,16 +272,22 @@ public final class ReactionTestWorld {
 
     /**
      * {@code units} built beside {@code spawn}, a clear cell on the ground, each with its Control station, and a process simulator
-     * with each one's sheet. Each is tried by itself: a fault is logged and leaves the others. Those that stand, their chunks
-     * held until their settings are in or their plant is released.
+     * with each one's sheet; where they are the world's own, the solvent's lines between them. Each is tried by itself: a fault is logged and leaves the others. Those that stand, their
+     * chunks held until their settings are in or their plant is released.
      */
     public static List<Built<?>> build(ServerLevel level, BlockPos spawn, List<Unit<?>> units) {
         var bases = bases(units, spawn);
         var out = new ArrayList<Built<?>>();
+        boolean joined = units.equals(UNITS);
         for (int i = 0; i < units.size(); i++) try {
-            out.add(build(level, bases.get(i), units.get(i)));
+            out.add(build(level, bases.get(i), units.get(i), joined));
         } catch (RuntimeException e) {
             IChemE.LOGGER.error("reaction_test_world unit={} build failed", units.get(i).name(), e);
+        }
+        if (joined) for (var unit : out) if (unit.rig instanceof TreatingRig treating) try {
+            unit.lines = TreatingLines.join(treating, out.stream().<HydroUnitRig>map(u -> u.rig).filter(rig -> rig != treating).toList());
+        } catch (RuntimeException e) {
+            IChemE.LOGGER.error("reaction_test_world the solvent's lines failed; the units stand", e);
         }
         for (int i = 0; i < units.size(); i++) try {
             ColumnTestWorld.placeSimulator(level, simulator(spawn, i), units.get(i).simulatorCase().get());
@@ -287,8 +297,9 @@ public final class ReactionTestWorld {
         return out;
     }
 
-    private static <R extends HydroUnitRig> Built<R> build(ServerLevel level, BlockPos base, Unit<R> unit) {
+    private static <R extends HydroUnitRig> Built<R> build(ServerLevel level, BlockPos base, Unit<R> unit, boolean joined) {
         var rig = unit.rig().apply(level, base);
+        rig.joined = joined;
         try {
             unit.build().accept(rig);
         } catch (RuntimeException failure) {
