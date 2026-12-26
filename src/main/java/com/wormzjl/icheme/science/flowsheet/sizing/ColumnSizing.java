@@ -181,12 +181,11 @@ public final class ColumnSizing {
     }
 
     /**
-     * {@code input} at {@code diameter}, with {@code steam}, as a design states it: without what a solve works out of its own, the
-     * efficiencies of an absorber's trays and its solvent's foam.
+     * {@code input} at {@code diameter}, with {@code steam}, as a design states it: without what a solve works out of its own, its
+     * solvent's foam.
      */
     private static V3ColumnInput at(V3ColumnInput input, List<V3SteamFeedSpec> steam, double diameter) {
         if (input.foaming() != null) input = input.withFoaming(null);
-        if (input.trayEfficiencies() != null) input = input.withTrayEfficiencies(null);
         if (input.absorber()) return input.withColumnDiameter(diameter);
         String beyond = com.wormzjl.icheme.science.equipment.ColumnService.beyond(input);
         if (beyond != null) throw new IllegalArgumentException("A column with " + beyond + " cannot be sized yet");
