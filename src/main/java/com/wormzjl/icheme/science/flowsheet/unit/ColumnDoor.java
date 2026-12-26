@@ -48,8 +48,8 @@ import org.jetbrains.annotations.Nullable;
  *                       absent. In amine service all of the condensate goes back, and {@code reflux} is not read
  *
  * <p>A column without a condenser ({@code NONE}) is an absorber: a solvent comes down its own line onto the top tray and the feed, a
- * gas, enters under the last one. The door then has no condenser temperature, reflux, reboiler, draw, steam or pumparound; what the
- * sheet holds of them stays there for the day it has a condenser again.</p>
+ * gas, enters under the last one. The door then has no condenser temperature, reflux, reboiler, draw, steam or pumparound: the change to
+ * no condenser removes them from the sheet.</p>
  */
 public record ColumnDoor(String assayId, int stages, int feedStage, double topPressure, double stageDrop, double diameter,
                          double condenserTemperature, double reflux, double reboilerDuty, ColumnComponents.Condenser condenser, double condenserDrop, double reboilerDrop,

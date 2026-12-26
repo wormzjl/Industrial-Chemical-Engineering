@@ -359,6 +359,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the absorber as equipment, A2.1 to A2.7 and F1b (`69309ed3f` to `72d4a5b96`): a column without a condenser and a reboiler is designed on a sheet, built, started and run with its
   gas and its solvent; no new format number. As built: `ABSORBER_EQUIPMENT_PLAN.md` section 13. The solvent ratio's band as ruled (S35): a gas that swings by 20 % asks 0 to 8 solves in 240 cycles
   instead of 40.
+- 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) written on `adc22ba60`; not compiled, not run. State 59 gains two foaming
+  numbers and keeps its number; the facts image `schema-37-absorber` waits for its writer.
 
 ## Open items
 

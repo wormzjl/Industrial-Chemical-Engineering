@@ -2206,8 +2206,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * Puts an absorber's first table in force ({@link SplitTable#untreated}): its gas and its solvent pass each other from the first cycle, so
-     * the solvent's loop fills and the gas's runs whichever comes first, and the first cycle that has both asks the solve of what it
-     * took. Its scales (the buffers, the stand-in of an inlet that has held nothing) are the design's. False without a design.
+     * the solvent's loop fills and the gas's runs whichever comes first, and the solve is asked once both have run for {@link DriftBands#HEAVIER_STANDING}
+     * cycles. Its scales (the buffers, the stand-in of an inlet that has held nothing) are the design's. False without a design.
      */
     private boolean untreated(Run r,ColumnUnit u,long tick) {
         var design=solves.design(u);
