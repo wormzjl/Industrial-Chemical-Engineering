@@ -39,12 +39,15 @@ import java.util.function.Supplier;
  * with their settings and every control on, and come up by themselves side by side (owner, 2026-12-24). A further unit is one more entry of that list.
  *
  * <p>Plan view, north up: the spawn, a process simulator for each unit beside it with the unit's sheet; then each unit's Control
- * station ({@link UnitStation}); then the units' boxes in a row, their north edges in line:
+ * station ({@link UnitStation}); then the units' boxes in a row, their north edges in line, and behind it the unit that serves them:
  * <pre>
  *                         S s s s
  *         C                  C                  C
  *   +-- U-300 --+     +-- U-400 --+     +-- U-500 --+
+ *                                    C
+ *                                +-- U-600 --+
  * </pre>
+ * U-600 regenerates the amine solution the three are to treat their gas with; until they have their absorbers it runs on a rich solution of its own.
  *
  * <p>Its ground has one layer of dirt more than the column test world's: a world is recognised by its layers alone
  * ({@link ColumnTestWorld#isPreset(net.minecraft.server.MinecraftServer, net.minecraft.world.level.chunk.ChunkGenerator,
@@ -79,15 +82,25 @@ public final class ReactionTestWorld {
      * @param status        its readings in one line, for the log
      * @param simulatorCase its sheet, for the process simulator at spawn
      * @param trends        the rig's readings its Control station plots
+     * @param behind        whether it stands south of the row, a unit that serves the row's ({@link #bases})
      */
     public record Unit<R extends HydroUnitRig>(String name, String title, BlockPos below, BlockPos above, BiFunction<ServerLevel, BlockPos, R> rig, Consumer<R> build,
-                                               Function<R, String> status, Supplier<byte[]> simulatorCase, List<String> trends) {
+                                               Function<R, String> status, Supplier<byte[]> simulatorCase, List<String> trends, boolean behind) {
         public Unit {
             trends = List.copyOf(trends);
         }
+
+        /** A unit of the row. */
+        public Unit(String name, String title, BlockPos below, BlockPos above, BiFunction<ServerLevel, BlockPos, R> rig, Consumer<R> build, Function<R, String> status, Supplier<byte[]> simulatorCase, List<String> trends) {
+            this(name, title, below, above, rig, build, status, simulatorCase, trends, false);
+        }
+
+        private int width() {
+            return above.getX() - below.getX() + 1;
+        }
     }
 
-    /** The world's units, west to east. */
+    /** The world's units: the row's from west to east, then those behind it. */
     public static final List<Unit<?>> UNITS = List.of(
             new Unit<HydroDieselRig>("U-300", MESSAGES + "u300", HydroDieselRig.BELOW, HydroDieselRig.ABOVE, (level, base) -> HydroDieselRig.of(level, base, true), HydroDieselRig::build,
                     HydroDieselRig::status, HydroUnit::simulatorCase,
@@ -100,7 +113,10 @@ public final class ReactionTestWorld {
             new Unit<HydroCrackerRig>("U-500", MESSAGES + "u500", HydroCrackerRig.BELOW, HydroCrackerRig.ABOVE, (level, base) -> HydroCrackerRig.of(level, base, true, List.of(), List.of()), HydroCrackerRig::build,
                     HydroCrackerRig::status, HydroCrackerUnit::simulatorCase,
                     List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.TREATER_COMPRESSOR + " flow", HydroCrackerUnit.MAKEUP,
-                            HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.GAS_DRUM + " level", HydroCrackerUnit.CRACKER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")));
+                            HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.GAS_DRUM + " level", HydroCrackerUnit.CRACKER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")),
+            new Unit<TreatingRig>("U-600", MESSAGES + "u600", TreatingRig.BELOW, TreatingRig.ABOVE, TreatingRig::of, TreatingRig::build, TreatingRig::status, TreatingUnit::simulatorCase,
+                    List.of(TreatingUnit.FLASH_DRUM + " level", TreatingUnit.FLASH_DRUM + " boot", TreatingUnit.SURGE_DRUM + " level", TreatingUnit.WATER_MAKEUP + " strength", TreatingUnit.SOLUTION_MAKEUP,
+                            TreatingUnit.LEAN_PUMPS.get(0).lean(), TreatingUnit.LEAN_PUMPS.get(1).lean(), TreatingUnit.LEAN_PUMPS.get(2).lean()), true));
 
     /** A unit that stands, with its Control station (null: its place failed, logged). */
     public static final class Built<R extends HydroUnitRig> {
@@ -155,17 +171,29 @@ public final class ReactionTestWorld {
 
     // ---- where things stand ----------------------------------------------------------------------------------------------
 
-    /** The bases of {@code units} in a row from west to east, {@link #UNIT_GAP} blocks between their boxes, the boxes' north edges in line {@link #SPAWN_GAP} south of {@code spawn}, the row centred on its x. */
+    /**
+     * The bases of {@code units}. The row stands from west to east, {@link #UNIT_GAP} blocks between its boxes, the boxes' north edges in line {@link #SPAWN_GAP} south of {@code spawn}, the
+     * row centred on its x. The units {@link Unit#behind} it stand in a row of their own, whose north edges lie {@link #SPAWN_GAP} south of the first's southmost and whose east edge is in line
+     * with the first's: they take no place in the row, so it stands where it stood without them.
+     */
     static List<BlockPos> bases(List<Unit<?>> units, BlockPos spawn) {
-        int width = (units.size() - 1) * UNIT_GAP;
-        for (var u : units) width += u.above().getX() - u.below().getX() + 1;
-        int west = spawn.getX() - width / 2;
+        var row = units.stream().filter(u -> !u.behind()).toList();
+        int west = spawn.getX() - width(row) / 2, east = west + width(row), north = spawn.getZ() + SPAWN_GAP;
+        int depth = row.stream().mapToInt(u -> u.above().getZ() - u.below().getZ() + 1).max().orElse(0);
+        int behind = east - width(units.stream().filter(Unit::behind).toList());
         var out = new ArrayList<BlockPos>();
         for (var u : units) {
-            out.add(new BlockPos(west - u.below().getX(), spawn.getY() - u.below().getY(), spawn.getZ() + SPAWN_GAP - u.below().getZ()));
-            west += u.above().getX() - u.below().getX() + 1 + UNIT_GAP;
+            int x = u.behind() ? behind : west, z = u.behind() ? north + depth + SPAWN_GAP : north;
+            out.add(new BlockPos(x - u.below().getX(), spawn.getY() - u.below().getY(), z - u.below().getZ()));
+            if (u.behind()) behind += u.width() + UNIT_GAP;
+            else west += u.width() + UNIT_GAP;
         }
         return out;
+    }
+
+    /** The blocks {@code row} takes from west to east. */
+    private static int width(List<Unit<?>> row) {
+        return Math.max(0, row.size() - 1) * UNIT_GAP + row.stream().mapToInt(Unit::width).sum();
     }
 
     /** The simulator of the unit {@code index}, in a row beside the spawn. */

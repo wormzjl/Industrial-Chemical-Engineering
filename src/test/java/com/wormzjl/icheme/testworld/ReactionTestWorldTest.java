@@ -64,10 +64,23 @@ final class ReactionTestWorldTest {
         return out;
     }
 
+    /** U-600 serves the three: it stands south of them, its station between, and the row stands as it stood without it. */
+    @Test
+    void theTreatingUnitStandsBehindTheRow() {
+        var units = ReactionTestWorld.UNITS;
+        assertEquals(List.of("U-300", "U-400", "U-500", "U-600"), units.stream().map(ReactionTestWorld.Unit::name).toList());
+        assertEquals(List.of("U-600"), units.stream().filter(ReactionTestWorld.Unit::behind).map(ReactionTestWorld.Unit::name).toList());
+        var boxes = boxes();
+        var last = boxes.getLast();
+        assertEquals(SPAWN.getY(), last.y0(), "on the ground");
+        assertEquals(boxes.get(2).x1(), last.x1(), "its east edge in line with the row's");
+        assertEquals(ReactionTestWorld.SPAWN_GAP, last.z0() - boxes.subList(0, 3).stream().mapToInt(ControlYard.Box::z1).max().orElseThrow() - 1, "south of the row");
+        assertEquals(ReactionTestWorld.bases(units.subList(0, 3), SPAWN), ReactionTestWorld.bases(units, SPAWN).subList(0, 3), "the row does not move");
+    }
+
     @Test
     void theUnitsStandInARowSouthOfTheSpawn() {
-        var boxes = boxes();
-        assertEquals(3, boxes.size());
+        var boxes = boxes().subList(0, 3);
         for (int i = 0; i < boxes.size(); i++) {
             assertEquals(SPAWN.getY(), boxes.get(i).y0(), "on the ground");
             assertEquals(SPAWN.getZ() + ReactionTestWorld.SPAWN_GAP, boxes.get(i).z0(), "north edges in line");
