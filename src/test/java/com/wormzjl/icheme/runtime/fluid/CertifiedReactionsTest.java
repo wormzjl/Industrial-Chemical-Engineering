@@ -786,7 +786,7 @@ class CertifiedReactionsTest {
                 public double corrosiveAir(PhysicalFluidTopology.Position p) { return 0; }
                 public com.wormzjl.icheme.science.integrity.CorrosionStandard standard(List<String> compounds) { return null; }
             });
-            integrity.salts(RECORDS); reactions.saltLoads(integrity::saltLoad);
+            integrity.salts(RECORDS, CATALOG.aqueous()); reactions.saltLoads(integrity::saltLoad);
             var trains = new ShaftTrains(ledger, owner, rig.coordinator); trains.host(ShaftTrains.Host.NONE); trains.reactions(reactions); trains.integrity(integrity);
             rig.coordinator.shafts(trains); rig.coordinator.tagPlans(reactions::plan);
             rig.register(1, graph);
@@ -897,7 +897,7 @@ class CertifiedReactionsTest {
                 public double corrosiveAir(PhysicalFluidTopology.Position p) { return 0; }
                 public com.wormzjl.icheme.science.integrity.CorrosionStandard standard(List<String> compounds) { return FluidWorldAuthority.corrosionStandards(CATALOG, CRUDE).apply(compounds); }
             });
-            integrity.salts(RECORDS); integrity.deposits(reactions::depositRate); integrity.booksCoke(reactions::booksCoke); reactions.saltLoads(integrity::saltLoad);
+            integrity.salts(RECORDS, CATALOG.aqueous()); integrity.deposits(reactions::depositRate); integrity.booksCoke(reactions::booksCoke); reactions.saltLoads(integrity::saltLoad);
             var trains = new ShaftTrains(ledger, owner, rig.coordinator); trains.host(ShaftTrains.Host.NONE); trains.reactions(reactions); trains.integrity(integrity);
             rig.coordinator.shafts(trains); rig.coordinator.tagPlans(reactions::plan);
             rig.register(1, graph);

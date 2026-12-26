@@ -258,7 +258,7 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
          * A sour water's gases as ions, which the network carries as tags without moles ({@link SourWaterService}); fixed until the next solve.
          *
          * @param cation mol of caustic's cation per kg of the feed's water, which the solve read
-         * @param each   the weak acids and bases of the network's ionisation records
+         * @param each   the weak acids and bases of the network's water chemistry
          */
         public record Ions(double cation, List<Ion> each) {
             /**

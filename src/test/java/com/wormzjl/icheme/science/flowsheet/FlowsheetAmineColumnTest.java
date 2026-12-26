@@ -146,19 +146,19 @@ final class FlowsheetAmineColumnTest {
     /** A strong acid is the amine's salt: it leaves with the lean solvent, which binds less gas for it. */
     @Test
     void aStrongAcidStaysInTheSolventAndLeansIt() {
-        var plan = THERMO.tagModel().speciation();
+        var plan = THERMO.tagModel().aqueous();
         assertNotNull(plan);
-        var salt = java.util.Arrays.stream(plan.entries().toArray(com.wormzjl.icheme.science.solute.SpeciationPlan.Entry[]::new)).filter(e -> e.law().strong()).findFirst().orElseThrow();
-        String id = THERMO.tagModel().tags().get(salt.tag()).id();
+        int master = plan.firstOf(false), salt = plan.tag(master);
+        String id = THERMO.tagModel().tags().get(salt).id();
         var design = design(7.5e6, 323.15);
         double amine = design.feedComponentMolarFlowsMolPerSecond()[1], water = design.feedComponentMolarFlowsMolPerSecond()[0] * 18.0153e-3;
-        double kilograms = 0.03 * amine * salt.molarMass();
+        double kilograms = 0.03 * amine * plan.molarMass(master);
         var run = run(sheet(design, new Flowsheet.Crude("salted", Map.of(), new JsonObject(), Map.of(), Map.of(id, Map.of("Water", kilograms / water)))), null);
         closes(run);
-        double fed = run.streams().get("feed").tags().total(salt.tag());
+        double fed = run.streams().get("feed").tags().total(salt);
         assertTrue(fed > 0.9 * kilograms, id + " fed: " + fed);
-        assertEquals(fed, run.streams().get("bottoms").tags().total(salt.tag()), 1e-12 * fed, id + " in the bottoms");
-        assertEquals(0, run.streams().get("overhead").tags().total(salt.tag()), 0, "none in the gas");
+        assertEquals(fed, run.streams().get("bottoms").tags().total(salt), 1e-12 * fed, id + " in the bottoms");
+        assertEquals(0, run.streams().get("overhead").tags().total(salt), 0, "none in the gas");
         double lean = loading(run.streams().get("bottoms")), without = loading(run(sheet(design, null), null).streams().get("bottoms"));
         assertTrue(lean < without - 0.001, "leaner than without the acid: " + lean + " against " + without);
     }

@@ -245,7 +245,8 @@ class SourWaterColumnRunTest {
     /** Kg of the compounds {@code tags} (kg per tag, of the atom) stand for, strong ions or weak: a proton stands with the acid that gave it, so ammonium weighs as ammonia and chloride as hydrogen chloride. */
     private static double ions(Rig r, java.util.function.IntToDoubleFunction tags, boolean strong) {
         double kg = 0;
-        for (var e : r.world.model.tagModel().speciation().entries()) if (e.law().strong() == strong) kg += tags.applyAsDouble(e.tag()) / e.molarMass() * r.world.model.molecularWeight(e.compound());
+        var plan = r.world.model.tagModel().aqueous();
+        for (int m : plan.tagged()) if (plan.strong(m) == strong) kg += tags.applyAsDouble(plan.tag(m)) / plan.molarMass(m) * r.world.model.molecularWeight(plan.compound(m));
         return kg;
     }
 

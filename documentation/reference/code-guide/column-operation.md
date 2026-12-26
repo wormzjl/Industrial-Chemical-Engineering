@@ -189,8 +189,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   (`V3ColumnInput.withSteamOnAxis`); `Solvent.boiling` is then per mole of feed and steam, and `ColumnCycle.boils` counts the steam's heat over it. A
   passing cycle condenses the steam up to the boiling point. An off gas under the service's `salt` is an advisory. The service gives the words for a sump that does not boil (`AqueousService.unboiled`, `heat`). Its gases stand in the network as ions, tags without moles, where an amine's stand in bound compounds. So the
   feed that reaches a solve, a table or a band counts every ion as its gas (`freed`), and `SplitTable.Solvent.Ions` holds what the
-  bottoms ionise again and each molecule's dissolved enthalpy in the feed and in the bottoms, one entry per ionisation record, and caustic's cation. The trays split by `SourWaterLaw`; the bottoms
-  by the network's own `Speciation`, so a drum behind the column changes nothing at the same temperature. The strong ions are mol per kg of
+  bottoms ionise again and each molecule's dissolved enthalpy in the feed and in the bottoms, one entry per weak acid or base of the network's water chemistry, and caustic's cation. The trays split by `SourWaterLaw`; the bottoms
+  by the network's own law (`AqueousLaw`), so a drum behind the column changes nothing at the same temperature. The strong ions are mol per kg of
   the feed's water. The system factor is 0.60 whatever the water holds, so no foam notice.
 
   `ColumnPoint.of` reads a built column's saved point: the request and the set points, per mole of the network's feed, or why its

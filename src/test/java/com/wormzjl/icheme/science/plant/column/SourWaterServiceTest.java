@@ -39,25 +39,25 @@ class SourWaterServiceTest {
     /** Every ion of a weak acid or base becomes its gas by its own molar mass; a strong acid's and caustic stay. */
     @Test
     void theIonsOfAFeedAreItsGases() {
-        var plan = WORLD.tagModel().speciation();
+        var plan = WORLD.tagModel().aqueous();
         assertNotNull(plan);
         double[] expected = new double[AXIS.size()];
         double[][] kg = new double[WORLD.tagModel().tagCount()][AXIS.size()];
         int weak = 0;
-        for (var e : plan.entries()) {
-            kg[e.tag()][WATER] = 3 * e.molarMass();
-            if (e.law().strong()) continue;
-            expected[e.compound()] = 3;
+        for (int m : plan.tagged()) {
+            kg[plan.tag(m)][WATER] = 3 * plan.molarMass(m);
+            if (plan.strong(m)) continue;
+            expected[plan.compound(m)] = 3;
             weak++;
         }
-        kg[plan.caustic()][WATER] = 1;
+        kg[plan.causticTag()][WATER] = 1;
         assertTrue(weak > 0 && expected[AMMONIA] == 3, "ammonia has an ion");
         var held = WORLD.tagModel().set(kg);
         var freed = SourWaterService.freed(plan, held, AXIS.size());
         assertArrayEquals(expected, freed.moles(), 1e-12);
         var left = WORLD.tagModel().less(held.kg(), freed.kg());
-        for (var e : plan.entries()) assertEquals(e.law().strong() ? 3 * e.molarMass() : 0, Arrays.stream(left[e.tag()]).sum(), 1e-15);
-        assertEquals(1, left[plan.caustic()][WATER], 0);
+        for (int m : plan.tagged()) assertEquals(plan.strong(m) ? 3 * plan.molarMass(m) : 0, Arrays.stream(left[plan.tag(m)]).sum(), 1e-15);
+        assertEquals(1, left[plan.causticTag()][WATER], 0);
         assertTrue(SourWaterService.freed(plan, tags(), AXIS.size()).none());
         assertTrue(SourWaterService.freed(plan, null, AXIS.size()).none());
         // A debt is no gas.
@@ -68,9 +68,9 @@ class SourWaterServiceTest {
     @Test
     void theStrongIonsStandPerKilogramOfWater() {
         double[] feed = moles(1000 / 18.0153, 1, 0);
-        var plan = WORLD.tagModel().speciation();
+        var plan = WORLD.tagModel().aqueous();
         assertEquals(1, SERVICE.basis(feed), 1e-6);
-        var held = tags("acid_chloride", .035453 * .02, "caustic", plan.causticMolarMass() * .01);
+        var held = tags("acid_chloride", .035453 * .02, "caustic", .039997 * .01);
         assertEquals(.02, SERVICE.strongAnion(plan, feed, held), 1e-6);
         assertEquals(.01, SERVICE.strongCation(plan, feed, held), 1e-6);
         assertEquals(V3Chemistry.sourWater(.02, .01), SERVICE.chemistry(.02, .01));
@@ -142,16 +142,16 @@ class SourWaterServiceTest {
      */
     @Test
     void anIonWeighsAsTheCompoundItBecomes() {
-        var plan = WORLD.tagModel().speciation();
-        for (var e : plan.entries()) {
-            if (e.law().strong()) continue;
+        var plan = WORLD.tagModel().aqueous();
+        for (int m : plan.tagged()) {
+            if (plan.strong(m)) continue;
             double[][] kg = new double[WORLD.tagModel().tagCount()][AXIS.size()];
-            kg[e.tag()][WATER] = 1;
+            kg[plan.tag(m)][WATER] = 1;
             double[] made = SourWaterService.freed(plan, WORLD.tagModel().set(kg), AXIS.size()).moles();
             double mass = 0;
             for (int c = 0; c < made.length; c++) mass += made[c] * WORLD.molecularWeight(c);
-            assertEquals(WORLD.molecularWeight(e.compound()) / e.molarMass(), mass, 1e-12, e.law().toString());
-            if (e.compound() == AMMONIA) assertEquals(1.216, mass, .001);
+            assertEquals(WORLD.molecularWeight(plan.compound(m)) / plan.molarMass(m), mass, 1e-12, plan.master(m));
+            if (plan.compound(m) == AMMONIA) assertEquals(1.216, mass, .001);
         }
     }
 

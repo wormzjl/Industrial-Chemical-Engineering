@@ -169,10 +169,8 @@ class ColumnSolveTest {
         var inspection = solved.inspection();
         var topNode = inspection.nodes().get(1);
         double reflux = inspection.nodes().getFirst().liquidMolPerSecond();
-        var kwLaw = catalog.reactions().stream().map(com.wormzjl.icheme.science.reaction.Reaction::law).filter(l -> l instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation i && i.kind() == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
-                .map(l -> (com.wormzjl.icheme.science.reaction.Reaction.Ionisation) l).findFirst().orElseThrow();
         var parts = com.wormzjl.icheme.science.integrity.ColumnParts.read(standard, products, mw, new com.wormzjl.icheme.science.integrity.ColumnParts.Top(topNode.temperatureKelvin(), topNode.pressurePascal(), reflux),
-                Double.NaN, kwLaw::constant, com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties::saturationTemperatureKelvin);
+                Double.NaN, com.wormzjl.icheme.science.solute.Speciation::waterProduct, com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties::saturationTemperatureKelvin);
         double overhead = 0, overheadWater = 0, distillateOil = 0;
         for (var p : products) if (p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.OFF_GAS || p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.DISTILLATE || p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.SOUR_WATER) for (int c = 0; c < p.moles().length; c++) { overhead += p.moles()[c]; if (c == water) overheadWater += p.moles()[c]; }
         double yw = overheadWater / (overhead + reflux), dew = com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties.saturationTemperatureKelvin(yw * topNode.pressurePascal());

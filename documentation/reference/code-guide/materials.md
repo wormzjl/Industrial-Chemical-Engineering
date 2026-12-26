@@ -206,7 +206,7 @@ library added for other compounds moves no identity of a view without them. Assa
   atom with one hydrogen (`Flare.burntHydrogen`, the tool's Hess sum), so hydrogen chloride burns as an inert.
 - Solute tags and transformations (`solutes` and `reactions` records, a property record's `content` block with its
   `holdup_weight`, and its `corrosion` block as the `sulfur` and `acid` profile): the records, the crude's contents, the
-  readings and units, speciation, accounts, salts, cracking and the salt at entry are in
+  readings and units, the water chemistry, accounts, salts, cracking and the salt at entry are in
   [solutes-reactions.md](solutes-reactions.md). Solute and reaction revisions are in no identity.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.

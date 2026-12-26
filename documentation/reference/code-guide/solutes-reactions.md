@@ -43,19 +43,18 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | Class | Role | Lines |
 |---|---|---|
 | [`TagKind`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagKind.java) | A `solutes` record: `Carrier` (`PSEUDOCOMPONENTS`, `WATER`, `COMPOUNDS`), `TagClass` (`BOUND`, `DISSOLVED`, ...), `Stranded` (`HEAVIEST_CUT`, `WATER`, `STAY`; exactly for a dissolved tag), molar mass, `particulate`, `Ion`, `Distribution` (`PROFILE`, `HOLDUP`), `maximumPerKgCarrier`, hazard, `Solid`, sum group, `BurnsTo`, `partOf` (a part tag's parent: same carriers, class, stranded rule and molar mass, no sum group or `burns_to`; K1 of batch 2026-12-12-catalyst-records) | 149 |
-| [`TagModel`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagModel.java) | The tag axis of one fluid model: `profile`, `molarMass`, `carries`, `cutLowerKelvin`, the holdup weights (`holdupAt`, `withHoldup`), the accounts (`accountAt`, `accountsOf`, `set`); the plans it carries (`speciation`, `solids`, `salts`, `accountPlan`, `cracking`); `perKg` and `mol`, the one home of a stock's per-kg and per-mol readings; `heaviestCut`, `cutWeights`, `spread`, `less` | 290 |
+| [`TagModel`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagModel.java) | The tag axis of one fluid model: `profile`, `molarMass`, `carries`, `cutLowerKelvin`, the holdup weights (`holdupAt`, `withHoldup`), the accounts (`accountAt`, `accountsOf`, `set`); the plans it carries (`aqueous`, `solids`, `salts`, `accountPlan`, `cracking`); `perKg` and `mol`, the one home of a stock's per-kg and per-mol readings; `heaviestCut`, `cutWeights`, `spread`, `less` | 290 |
 | [`TagSet`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagSet.java) | A stock's amounts, immutable; `of` (strict, or with the account mask), `defaults`, `plus`, `rescaled`, `mapped`; `adopt` takes an array made for it without a copy; a row of zeros is one shared array | 163 |
 | [`ContentProfile`](../../../src/main/java/com/wormzjl/icheme/science/solute/ContentProfile.java) | A crude's contents from its numbers: `contents` (factor times profile, capped), `whole`, `fit` (the factor that gives a whole-crude target), `holdup` (a `HOLDUP` tag's row), `bounded` (sum groups), `parts` (each part its share times its parent's final row) | 210 |
 | [`StockContents`](../../../src/main/java/com/wormzjl/icheme/science/solute/StockContents.java) | A stock's readings: `Axis` (which carriers are oil, the tags' indices), `Stock`, `of` (a `Reading`: the oil's rows, the free water's rows and its pH; `water`, `withPh`, `asDefault`), `Ions` (the free water's acid, base, caustic and bicarbonate alkalinity, one count for its rows and its pH), `oilKg`, `carriers` (each carrier's own tags, `Carried`; account tags left out); `TRACE`; `Stock.kelvin` for a hard water's pH | 324 |
 | [`TagUnits`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagUnits.java) | Each tag's shown unit and its scale from kg per kg: `Unit`, the rows (`ROWS`), the free water's (`WATER_SALT`, `WATER_ACID`, `WATER_BASE`, `WATER_CAUSTIC`, `WATER_HARDNESS`, `WATER_DISSOLVED_SALTS`, `WATER_TDS`, mg/kg; `WATER_CONDUCTIVITY`, µS/cm), `of`, `other`, `salt`; `SODIUM_CHLORIDE_PER_CHLORINE`, `ACID_UNIT`, `CONDUCTIVITY_PER_TDS` | 95 |
 | [`PhaseSplit`](../../../src/main/java/com/wormzjl/icheme/science/solute/PhaseSplit.java) | A vessel's tags into its phase outlets by the tag's class (a sheet's drum and kettle) | 98 |
-| [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java), [`SpeciationPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SpeciationPlan.java) | The ionisation of volatile acids and bases on one holdup's free water and its pH (`solve`, `acidSidePh` in its closed form and, with a bicarbonate alkalinity, its seven-argument form; `netStrongAcid`, `baseIons`, `carbonicK1`, `carbonicK2`, `ALKALINITY_PER_HARDNESS`); a model's acids, bases, ions and caustic, `Entry.weakAcid` | 216, 73 |
+| [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java) | The pH the walls, the readings and the soil take: `acidSidePh` in its closed form and, with a bicarbonate alkalinity, its seven-argument form; `waterProduct`, `netStrongAcid`, `baseIons`, `carbonicK1`, `carbonicK2`, `ALKALINITY_PER_HARDNESS` | 127 |
 | [`AmineLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/AmineLaw.java) | The equilibrium of carbon dioxide and hydrogen sulfide with an aqueous amine: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the two fugacities); `Amine` (a parameter set with its `revision`: `MEA`, `DEA`, `MDEA`), `Constant`, `Interaction`, `Species` | 364 |
 | [`BoundGas`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGas.java) | The one conversion between an amine liquid's totals and the network's compounds: `split` gives the bound and the molecular carbon dioxide and hydrogen sulfide, the free amine and the gases' fugacities into a caller-owned `State`; `amine` finds a compound's law; `splitWithTraces` is the column model's reading | 166 |
-| [`BoundGasPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGasPlan.java), [`BoundGasBalance`](../../../src/main/java/com/wormzjl/icheme/science/solute/BoundGasBalance.java) | A model's amines, acid gases and bound compounds, and `close`, the rule that completes an island's list; the gas an amine's water holds bound at one temperature | 93, 117 |
 | [`SourWaterLaw`](../../../src/main/java/com/wormzjl/icheme/science/solute/SourWaterLaw.java) | The equilibrium of ammonia, hydrogen sulfide and carbon dioxide in water with a strong anion and a strong cation: `solve` into a caller-owned `State` (molalities, activity coefficients, pH, the three fugacities); `Constant`, `Species` | 258 |
-| [`AqueousLaw`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousLaw.java), [`AqueousState`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousState.java) | The equilibrium of a water with any set of acids and bases: `solve` into a caller-owned state (molalities, activity coefficients, pH, the fugacities, and each master's homes: `molecular`, `tagged`, `bound`). No caller yet | 490, 83 |
-| [`AqueousRecords`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousRecords.java), [`AqueousPlan`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousPlan.java) | Its records (masters, species, constants, pair terms, strong ions; `data/icheme/aqueous/`, read by `parse`, not yet by the catalog) and what one list of compounds takes from them: the matrix, the homes' places, and by the masters present the parts with their `Algebra` | 241, 263 |
+| [`AqueousLaw`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousLaw.java), [`AqueousState`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousState.java) | The equilibrium of a water with any set of acids and bases: `solve` into a caller-owned state (molalities, activity coefficients, pH, the fugacities, and each master's homes: `molecular`, `tagged`, `bound`). Called by `AqueousExchange`, a column's receiver (`TopSplit`) and a sour water's bottoms (`SourWaterService`) | 505, 90 |
+| [`AqueousRecords`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousRecords.java), [`AqueousPlan`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousPlan.java) | Its records (masters, species, constants, pair terms, strong ions; `materials/aqueous/`, `MaterialCatalog.aqueous`; `ofTag`, and `close`, the rule that completes an island's or a sheet's list) and what one list of compounds takes from them: the matrix, the homes' places (`tagged`, `tag`, `bound`), the strong ions, and by the masters present the parts with their `Algebra` | 312, 386 |
 | [`SolidPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SolidPlan.java), [`SaltPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SaltPlan.java), [`AccountPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/AccountPlan.java) | A model's tags that become solids, its salt records with their two gases, its `account` records with their compounds | 47, 73, 47 |
 | [`CrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/CrackingPlan.java), [`LightCrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/LightCrackingPlan.java) | The cracking table mapped on a model's list (`ready`, `apply`, `spent`, `due`); the light compounds' kinetic steps (`light`) | 239, 138 |
 | [`Desalting`](../../../src/main/java/com/wormzjl/icheme/science/solute/Desalting.java) | The salt law at entry: `removal`, `meeting`, `land` (a removal's landing on a table's oil carriers: the sheet's desalter and the desalter unit's cycle call it); `WASH_SCALE`, `HYDROLYSABLE` | 107 |
@@ -82,7 +81,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | Class | Role | Lines |
 |---|---|---|
 | [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `minted`, the contents a mint's junctions take from the balance's flows, or at rest from what they are joined to; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1609 |
-| [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start: `account`, `salt`, `boundGas`, the speciation exchange (`exchange`, `speciate`, `fugacityPerMole`), `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE`, `BOUND_STEADY` | 851 |
+| [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start, per vessel: `account`, `salt`, the water chemistry, `solid`, `crack` (`exchange`), `fugacityPerMole`, `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE` | 537 |
+| [`science/fluid/network/AqueousExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/AqueousExchange.java) | One holdup's water chemistry: `answer` (its split among molecules, ions and bound compounds, for a vessel and a sheet's), `vessel` (the answer booked as at most two `SOLUTE` transfers), `pending`; `MOST_IONS` | 476 |
 | [`science/fluid/network/SaltEntry`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SaltEntry.java) | The salt law's inputs at a vessel (`plan`) and what the pass did with it (`reading`) | 135 |
 | [`science/fluid/network/DesalterField`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/DesalterField.java) | A desalter's field: its power and the drops it leaves (`drops`); [process-control.md](process-control.md) | 113 |
 | [`science/fluid/network/CrackingCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrackingCoil.java), [`SurfaceCoking`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SurfaceCoking.java) | The hot coil in the engine's job (`apply`, `accounts`); what the threshold coking law reads from a fluid | 302, 99 |
@@ -105,7 +105,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 4. **Sites.** At the walls' cadence `Reactions` reads each site's island's last committed result and stores the
    coefficients; at dispatch `Reactions.plan(island)` gives the island its `TagPlan` (with the washes and the hot pipes).
 5. **The job.** Before the solve: `Decoke.apply` and `CrackingCoil.apply` on the committed interval. The interval's start:
-   `SoluteExchange` settles accounts, salts, speciation and the gas an amine holds bound. After the solve: `TagTransport` runs the pass with the plan.
+   `SoluteExchange` settles accounts, salts and the water chemistry (`AqueousExchange`). After the solve: `TagTransport` runs the pass with the plan.
 6. **Readings.** `ViewBuilder` reads `StockContents.of` and `StockContents.carriers` into `FluidView.Contents`
    ([runtime-presentation.md](runtime-presentation.md)); a nozzle's stream reads its donor's tags by the pass's rule
    (`TankOutlets.leaving`); the screens show them in `TagUnits`, in two groups, Oil and Free water
@@ -152,7 +152,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   58.443 / 35.453. The H/C ratio counts the formulas' atoms from five carbons up, with `hydrogen_taken` added and
   `hydrogen_given` taken off (`hydrogenCarbon`). No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`aqueousWaterKg`):
   its salt, the water carrier's `salt` and `hydrolysable_chloride` as sodium chloride (the oil's basis); hydrogen chloride
-  and ammonia, each the speciation plan's compound moles plus its ion account's (a debt taken off, never below 0) times the
+  and ammonia, each the compound's moles plus its ion account's (a debt taken off, never below 0) times the
   compound's molar mass; the caustic tag's kg. The free water's pH is `Speciation.acidSidePh` on the same amounts
   (`StockContents.Ions`), so it follows from the rows. The free water's hardness (as calcium carbonate) and dissolved salts
   (as sodium chloride) read mg per kg of it; its total dissolved solids are the two plus the salt row; its conductivity is
@@ -188,7 +188,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   scaled to the medium crude, `tools/fouling-corrosion/cut-forms.mjs`). Each assay states its own whole-crude sulfur and acid
   number as targets.
 - **The water's tags** (`hardness`, `hardness-r1`; `dissolved_salts`, `dissolved_salts-r1`): carrier `water`, class
-  `dissolved`, stranded `water`, distribution `profile`, at most 0.05 kg/kg, no ion, so `Speciation.solve` does not see
+  `dissolved`, stranded `water`, distribution `profile`, at most 0.05 kg/kg, no ion, so the water chemistry does not see
   them. `hardness` counts calcium and magnesium with their bicarbonate as calcium carbonate (0.10009 kg/mol), dissolved
   or as a boiler's sludge; `dissolved_salts` the neutral salts as sodium chloride (0.05844 kg/mol), which neither scale nor
   move the pH. `fluid_conversion/minecraft/water.json` (revision 2) states 1.1e-4 kg/kg of each. A rule's `contents` names
@@ -197,35 +197,32 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   ([integrity.md](integrity.md)).
 - **Burn products.** A `solutes` record's optional `burns_to` (`TagKind.BurnsTo`: a component id and its moles per mole of
   the tag's unit); absent, the air books nothing of it. The sulfur tag's is one sulfur dioxide.
-- **Speciation** (`Reaction.Ionisation`: kind acid, base or water; the volatile compound and its ion tag;
-  `constant(T) = K_ref exp(slope (1/T − 1/T_ref))`; `strong`; an acid's Bromley B). `Speciation.solve` on one holdup's free
-  water: ions `N a/(1 + a)` (acid, `a = K F W/(γ² h)`) or `N b/(1 + b)` (base, `b = K h W F`), the charge balance by
-  bisection on pH from −2 to 15 (80 halvings), three passes with γ (Bromley, A = 0.511 at every temperature) at the last
-  pass's ionic strength; no free water gives no ions and a NaN pH. In the network `SoluteExchange` calls it at the
-  interval's start and the tag pass books its `SOLUTE` transfer on the ion tag mole for mole (all on the water carrier where
-  the vessel holds free water, from every carrier in proportion where not). The law on one holdup without the network is
-  `SoluteExchange.speciate`; a sheet's drum or kettle (`SheetTags.speciate`) and a running column's receiver (`TopSplit`,
-  its `F` from `SoluteExchange.fugacityPerMole`) call it. The bundled records are hydrogen chloride (strong), ammonia,
-  hydrogen sulfide (its ion the tag `bisulfide`, kg of sulfur) and water. Hydrogen sulfide alone hardly ionises (under 0.6 %);
-  with ammonia both do (1 mol/kg each at 40 °C: 94 %). Its constant is one exponential within 0.81 to 1.23 of Edwards' form
-  from 25 to 150 °C, and no second ion is in the law. Against `SourWaterLaw` both fugacities over ammonia and hydrogen
-  sulfide are 1.07 times at 40 °C and up to 1.13 times at 110 °C. `acidSidePh` below counts strong acid and the first base
-  only, so its reading of a sour water without strong acid is 7.0.
-- **Bound gas in a vessel** (`SoluteExchange.boundGas`). An amine and an acid gas become their bound compound, or it gives
-  them back, only in a vessel with free water, at an interval's start; pipes and exchangers convert nothing. Per gas the
-  balance is `f_law(T'; liquid's totals) = F n`, `n` the vessel's molecular moles and `F` its fugacity per mole
-  (`fugacityPerMole`): `BoundGasBalance` finds the liquid total from `b(x) + f(x)/F = G` by a bracketed secant, two gases in
-  turn. The heat of absorption is in the compound's enthalpy, so the vessel keeps its internal energy, 0 J is booked and
-  its temperature moves. `T'` is the temperature the exchange ends at: at the starting one, a solution under a large cap would
-  overshoot. A move within 1e-6 of the bound gas (or 1e-12 of the amine) is not made. An amine's strong anion is
-  the water's `acid_chloride`; of two amines the one with more moles takes part. Outside 273.15 to 423.15 K or its amine
-  strength the law extrapolates. No move where it does not settle in 400 solves or has too little water to be read, or where a
-  flash or the closure has no answer (`boundGasSkips`): the vessel keeps its gas until the next start. The amine moves once,
-  by the sum of both gases. `FluidThermodynamics.dataRanges` gives the notices: the range, too little water, a second amine.
-  `SoluteExchange.pending` reads amounts alone: due where a gas is all molecular or all bound. The ambient's work on a vessel
-  that is not rigid is left out. The `SOLUTE` transfer moves no tag (`SoluteExchange.binds`). An island lists a bound compound
-  wherever its amine, gas and water can meet, and the parts wherever the compound can arrive (`IslandSets.boundGas`, on the
-  finished list); an island loaded on an older list asks once to grow (`Reactions.boundGases`).
+- **One water chemistry in every holdup** (`AqueousExchange`; the law below, one solve for all acids and bases of the water). At an interval's start
+  each vessel with free water that holds an acid with a base, a strong acid, ions or bound gas is split: each molecule at its fugacity
+  over all phases (`F = P / Σ n_p/φ_p`, `SoluteExchange.fugacityPerMole`; the capacity is `H/(F W)`, `AqueousPlan.capacity`), an amine by what of it
+  stands in the water. An ion's home is the tag of its compound (chloride, bisulfide, bicarbonate, ammonium; kg of the atom, all on the water
+  carrier) or the compound of a gas bound to an amine. One weak gas alone is not split. Pipes and exchangers convert nothing.
+  - Ions carry no heat: where only they move, the vessel is restated at its temperature and pressure and books the difference of internal energy; a
+    second solve follows where a molecule moved by more than 1 % of its total. A move within 1e-9 of the total is not made.
+  - A bound compound's enthalpy holds the heat of absorption: where gas binds, the vessel keeps its internal energy and its temperature moves. The
+    answer is taken at the temperature it ends at (a bracketed secant in the heat the move frees over the heat capacity), or a solution under
+    a large cap would overshoot. A move within 1e-6 of a home (or 1e-12 of the largest total) is not made. The ambient's work on a vessel that is not
+    rigid is left out.
+  - Booking: two `SOLUTE` transfers at most, the ions' with its energy (the tag pass books the same moles on the tags) and the bound
+    gas's at 0 J, which moves no tag (`SoluteExchange.binds`); the bound one first where the amine gives back what the tags take. An account of the same
+    compound (carbon dioxide's) settles before both, in a transfer of its own: the node's first.
+  - A total below 0 (a debt larger than its compound) is not solved: the compound is 0 and the tag keeps the debt. Without free water every
+    ion goes back to its compound and bound gas stays.
+  - No answer (the law does not converge, more than 100 mol of ions per kg of water, a flash or the closure fails): the vessel keeps its split until
+    the next start (`aqueousSkips`). `speciations` counts the law's solves: one for a vessel at rest, no flash.
+  - `AqueousExchange.pending` reads amounts alone: due where ions stand off the water, or a weak acid beside a base is all molecule or all ions.
+  - A sheet's drum, kettle and desalter take the same answer (`SheetTags.speciate`), at the stream's enthalpy where gas binds; a running
+    column's receiver solves the same law on its sour water (`TopSplit`). An island and a sheet list a bound compound wherever its amine, gas and water can
+    meet, and the parts wherever the compound can arrive (`AqueousRecords.close` on the finished list, `IslandSets.boundGas`); an island
+    loaded on an older list asks once to grow (`Reactions.boundGases`, `Reactions.ions`).
+  - `FluidThermodynamics.dataRanges` gives an amine's notices: its temperature and strength ranges, past which the law extrapolates, and too little water.
+  - Ammonia and hydrogen sulfide at 1 mol/kg each and 40 °C are 95 % ions. The pH of a solve is on activity; `acidSidePh` below counts strong acid
+    and the first base only, so its reading of a sour water without strong acid is 7.0.
 - **The amine equilibrium** (`AmineLaw`; Deshmukh and Mather's model, the constants of Weiland, Chakravarty and Mather 1993,
   water's product of Edwards 1978; mol per kg of water, Pa, K). Ten solute species, mass action on activities,
   `ln g_i = −2.303 A z² √I/(1 + B a_i √I) + 2 Σ_j β_ij m_j`, water's activity its mole fraction; A and B from the water
@@ -241,7 +238,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   `tools/amine-absorption/dm-law.mjs`.
 - **The sour water equilibrium** (`SourWaterLaw`; the constants of Edwards, Maurer, Newman and Prausnitz 1978, Tables 1 and
   3 and equation 20; mol per kg of water, Pa, K). Ammonia, hydrogen sulfide and carbon dioxide with their seven ions
-  (carbamate included); molecules ideal, ions `log10 g = z² log10 Speciation.gamma(0, I)`, the game's one activity form. The solve is `AmineLaw`'s; its charge balance is counted from
+  (carbamate included); molecules ideal, ions `log10 g = z² log10 g₁(I)`, Bromley's form at B = 0. The solve is `AmineLaw`'s; its charge balance is counted from
   each total's main form, so that a strong ion equal to a total cancels exactly. A strong anion (chloride) and a strong
   cation (sodium) enter the charge balance and the ionic strength alone. Data 273.15 to 423.15 K; outside, the correlations
   extrapolate (`State.outsideRange`). On Edwards' points with ammonia and hydrogen sulfide the partial pressures are 0.55

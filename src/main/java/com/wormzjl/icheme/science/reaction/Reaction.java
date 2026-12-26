@@ -26,9 +26,6 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(source); Objects.requireNonNull(law); Objects.requireNonNull(window);
         if (!id.matches(ID_PATTERN)) throw new IllegalArgumentException("id: expected " + ID_PATTERN + ", got " + id);
         uses = List.copyOf(uses); makes = List.copyOf(makes); sites = Set.copyOf(sites);
-        // The speciation law moves no tag through the tag pass: its compound and ion are named in the law (WP4b-1).
-        boolean ionisation = law instanceof Ionisation;
-        if (ionisation && !makes.isEmpty()) throw new IllegalArgumentException("makes: an ionisation law makes no tags, got " + makes.size());
         // A salt's equilibrium (WP4d-1) uses its two gases' accounts, one mole of each, and makes no tag.
         if (law instanceof Equilibrium && !makes.isEmpty()) throw new IllegalArgumentException("makes: an equilibrium law makes no tags, got " + makes.size());
         // A compound's account (WPK-2) uses its one account tag and makes none: a vessel settles it into the compound.
@@ -55,7 +52,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         if (degradation && (makes.size() != 1 || makes.getFirst().ratio() != 1 || makes.getFirst().placement() != Placement.SAME))
             throw new IllegalArgumentException("makes: a degradation law makes one tag, kg for kg, on the same liquid");
         if (degradation && !sites.equals(Set.of(Site.COLUMN_BOTTOM))) throw new IllegalArgumentException("sites: a degradation law acts at column_bottom alone");
-        int expected = ionisation || kinetic || cracking || catalytic || degradation ? 0 :law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
+        int expected = kinetic || cracking || catalytic || degradation ? 0 :law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
         if (expected > 0 && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
         var seen = new HashSet<String>();
@@ -120,10 +117,10 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     }
 
     /**
-     * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4), a salt's
+     * The rate law: one of three (plan 7.1), or a salt's
      * {@link Equilibrium} (plan 7.5) or a compound's {@link Account} (WPK-2), which are no rates.
      */
-    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account, Kinetic, Cracking, Catalytic, Degradation {
+    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Equilibrium, Account, Kinetic, Cracking, Catalytic, Degradation {
         /** The law's JSON name. */
         String name();
 
@@ -599,44 +596,6 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         /** The deposit's growth, m2K/W per process second: {@code s p max(0, F - R)}. */
         public double rate(double scale, double factor, Terms terms) {
             return scale * factor * Math.max(0, terms.formation() - terms.removal());
-        }
-    }
-
-    /**
-     * The speciation law of a volatile acid or base in free water, or of water itself (plan 7.4, WP4b-1 of batch
-     * 2026-11-16-solute-reaction-system): an equilibrium, not a rate. {@code constant(T) = constantAtReference exp(slopeKelvin
-     * (1/T - 1/referenceKelvin))}. {@link Kind#ACID}: {@code K = gamma^2 h m / f}, mol^2 kg^-2 atm^-1; {@link Kind#BASE}:
-     * {@code K = m / (h f)}, atm^-1; {@link Kind#WATER}: {@code K = h oh}, mol^2 kg^-2, with no volatile and no ion, never
-     * strong. {@code h} and {@code m} in mol per kg of free water, {@code f} the compound's fugacity in atm. The volatile
-     * ({@code volatileId}, the JSON {@code volatile}) is a compound; the ion a tag, an anion for an acid and a cation for a
-     * base. {@code strong}: the holdup is solved whenever the volatile or its ion is present. {@code bromley}: Bromley's B for
-     * an acid's activity coefficient (absent: 1). The tag pass, its plan and {@code Reactions} skip it: it uses and makes no tag.
-     */
-    public record Ionisation(Kind kind, String volatileId, String ion, double constantAtReference, double referenceKelvin, double slopeKelvin,
-                             boolean strong, OptionalDouble bromley) implements Law {
-        /** What the constant relates. */
-        public enum Kind { ACID, BASE, WATER }
-        public Ionisation {
-            Objects.requireNonNull(kind); Objects.requireNonNull(bromley);
-            if (!(constantAtReference > 0) || Double.isInfinite(constantAtReference)) throw new IllegalArgumentException("constant_at_reference: must be finite and above 0, got " + constantAtReference);
-            if (!(referenceKelvin > 0) || Double.isInfinite(referenceKelvin)) throw new IllegalArgumentException("reference_kelvin: must be finite and above 0, got " + referenceKelvin);
-            if (!Double.isFinite(slopeKelvin)) throw new IllegalArgumentException("slope_kelvin: must be finite, got " + slopeKelvin);
-            if (kind == Kind.WATER) {
-                if (volatileId != null) throw new IllegalArgumentException("volatile: water's own product names no volatile");
-                if (ion != null) throw new IllegalArgumentException("ion: water's own product names no ion");
-                if (strong) throw new IllegalArgumentException("strong: water's own product is never strong");
-            } else {
-                if (volatileId == null || volatileId.isEmpty()) throw new IllegalArgumentException("volatile: an " + kindName(kind) + " names its compound");
-                if (ion == null || ion.isEmpty()) throw new IllegalArgumentException("ion: an " + kindName(kind) + " names its ion tag");
-            }
-            if (bromley.isPresent() && (kind != Kind.ACID || !Double.isFinite(bromley.getAsDouble())))
-                throw new IllegalArgumentException("bromley: a finite B, for an acid only");
-        }
-        private static String kindName(Kind kind) { return kind == Kind.ACID ? "acid" : "base"; }
-        @Override public String name() { return "ionisation"; }
-        /** The constant at {@code kelvin}. */
-        public double constant(double kelvin) {
-            return constantAtReference * com.wormzjl.icheme.science.math.DeterministicMath.exp(slopeKelvin * (1 / kelvin - 1 / referenceKelvin));
         }
     }
 

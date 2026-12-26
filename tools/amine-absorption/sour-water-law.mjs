@@ -35,7 +35,7 @@ function gammaIon(form, charge, ionic) {
   const root = Math.sqrt(ionic);
   if (form === 'ideal') return 1;
   if (form === 'dh') return Math.exp((-2.303 * 0.52 * charge * charge * root) / (1 + 0.33 * 4.0 * root));
-  // The game's `Speciation.gamma` at B = 0, times z^2 in the logarithm:
+  // Bromley's form at B = 0 (`SourWaterLaw`), times z^2 in the logarithm:
   // log10 gamma = z^2 (-A sqrt(I) / (1 + sqrt(I)) + 0.06 I / (1 + 1.5 I)^2).
   return 10 ** (charge * charge * ((-0.511 * root) / (1 + root) + (0.06 * ionic) / (1 + 1.5 * ionic) ** 2));
 }

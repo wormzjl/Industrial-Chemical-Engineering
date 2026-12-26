@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.aqueous;
 
+import com.wormzjl.icheme.science.solute.TagKind;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -19,6 +20,8 @@ import java.util.stream.IntStream;
  * may be read by several threads.</p>
  */
 public final class AqueousPlan {
+    /** The compound the chemistry stands in. */
+    public static final String WATER = "Water";
     /** A cap on the masters of one plan: a sub-plan stands under the bits of its masters. */
     private static final int MOST_MASTERS = 16;
     private static final int[] NONE = {};
@@ -38,6 +41,11 @@ public final class AqueousPlan {
     /** The masters of the plan, their compounds' places in the list, and their ion tags' places on the tag axis (-1 for none). */
     final List<AqueousRecords.Master> masters;
     private final int[] compound, tag;
+    /** The masters with a tag; by master: the mass a mole of its ions counts on its tag, kg, whether it is a base, and whether its molecule stands in no water. */
+    private final int[] tagged;
+    private final double[] molarMass;
+    private final boolean[] base, strong;
+    private final int water;
     /** {@code bound[gas][amine]}: the place in the list of the compound of the two masters, or -1. */
     private final int[][] bound;
     /**
@@ -66,6 +74,7 @@ public final class AqueousPlan {
     private final List<AqueousRecords.PairSet> sets;
     /** The strong ions' tags: places on the tag axis, and charges. */
     private final int[] strongTag, strongCharge;
+    private final double[] strongMolarMass;
     private final String revision;
     private final AtomicReferenceArray<Active> active;
 
@@ -100,11 +109,16 @@ public final class AqueousPlan {
      */
     public record Part(Algebra algebra, int[] masters, int[] species, int[][] own, int[][] links) {}
 
-    private AqueousPlan(AqueousRecords records, List<String> compounds, List<String> tags, List<AqueousRecords.Master> masters) {
+    private AqueousPlan(AqueousRecords records, List<String> compounds, List<String> tags, double[] molarMasses, List<AqueousRecords.Master> masters) {
         this.masters = List.copyOf(masters);
         int n = masters.size();
         compound = masters.stream().mapToInt(m -> compounds.indexOf(m.compound())).toArray();
         tag = masters.stream().mapToInt(m -> m.ionTag() == null ? -1 : tags.indexOf(m.ionTag())).toArray();
+        tagged = IntStream.range(0, n).filter(m -> tag[m] >= 0).toArray();
+        molarMass = Arrays.stream(tag).mapToDouble(t -> t < 0 ? Double.NaN : molarMasses[t]).toArray();
+        base = new boolean[n]; strong = new boolean[n];
+        for (int m = 0; m < n; m++) { base[m] = records.base(masters.get(m)); strong[m] = !masters.get(m).dissolves(); }
+        water = compounds.indexOf(WATER);
         bound = new int[n][n]; binding = new boolean[n][n]; binder = new boolean[n]; shares = new boolean[n];
         for (int g = 0; g < n; g++) for (int a = 0; a < n; a++) {
             String held = masters.get(g).bound().get(masters.get(a).compound());
@@ -153,9 +167,12 @@ public final class AqueousPlan {
         secondCap = Arrays.stream(second).map(this::capped).toArray();
         twiceBeta = terms.stream().mapToDouble(p -> 2 * p.beta()).toArray();
 
-        var strong = records.strongIons().values().stream().filter(s -> s.tag() != null && tags.contains(s.tag())).toList();
-        strongTag = strong.stream().mapToInt(s -> tags.indexOf(s.tag())).toArray();
-        strongCharge = strong.stream().mapToInt(AqueousRecords.StrongIon::charge).toArray();
+        var ions = records.strongIons().values().stream().filter(s -> s.tag() != null && tags.contains(s.tag())).toList();
+        // The ions of a strong acid or base that the system does not list have no molecule to return to: they do not react either.
+        var alone = records.masters().values().stream().filter(m -> !m.dissolves() && m.ionTag() != null && tags.contains(m.ionTag()) && !compounds.contains(m.compound())).toList();
+        strongTag = IntStream.concat(ions.stream().mapToInt(s -> tags.indexOf(s.tag())), alone.stream().mapToInt(m -> tags.indexOf(m.ionTag()))).toArray();
+        strongCharge = IntStream.concat(ions.stream().mapToInt(AqueousRecords.StrongIon::charge), alone.stream().mapToInt(m -> records.base(m) ? 1 : -1)).toArray();
+        strongMolarMass = Arrays.stream(strongTag).mapToDouble(t -> molarMasses[t]).toArray();
         active = new AtomicReferenceArray<>(1 << n);
 
         var stated = new TreeSet<String>();
@@ -163,7 +180,7 @@ public final class AqueousPlan {
         for (var s : species) stated.add(s.id() + "@" + s.revision());
         for (var k : constants) stated.add(k.id() + "@" + k.revision());
         for (var set : sets) stated.add(set.id() + "@" + set.revision());
-        for (var s : strong) stated.add(s.id() + "@" + s.revision());
+        for (var s : ions) stated.add(s.id() + "@" + s.revision());
         revision = String.join(",", stated);
     }
 
@@ -172,12 +189,23 @@ public final class AqueousPlan {
      * or no compound that is a master, so that such a system costs one null test.
      */
     public static AqueousPlan of(AqueousRecords records, List<String> compounds, List<String> tags) {
-        if (!compounds.contains("Water")) return null;
+        double[] none = new double[tags.size()];
+        Arrays.fill(none, Double.NaN);
+        return of(records, compounds, tags, none);
+    }
+
+    /** The same on a tag axis, whose tags have molar masses. */
+    public static AqueousPlan on(AqueousRecords records, List<String> compounds, List<TagKind> tags) {
+        return of(records, compounds, tags.stream().map(TagKind::id).toList(), tags.stream().mapToDouble(TagKind::molarMass).toArray());
+    }
+
+    private static AqueousPlan of(AqueousRecords records, List<String> compounds, List<String> tags, double[] molarMasses) {
+        if (!compounds.contains(WATER)) return null;
         var masters = new ArrayList<AqueousRecords.Master>();
         for (String id : compounds) for (var m : records.masters().values()) if (m.compound().equals(id)) masters.add(m);
         if (masters.isEmpty()) return null;
         if (masters.size() > MOST_MASTERS) throw new IllegalArgumentException("A water chemistry of " + masters.size() + " masters");
-        return new AqueousPlan(records, compounds, tags, masters);
+        return new AqueousPlan(records, compounds, tags, molarMasses, masters);
     }
 
     /** The declared revision of every record the plan uses, by id: what its answers rest on. The same for any order of the list. */
@@ -214,6 +242,52 @@ public final class AqueousPlan {
     public int compound(int m) { return compound[m]; }
     /** The place on the tag axis of the tag that counts master {@code m}'s ions, or -1. */
     public int tag(int m) { return tag[m]; }
+    /** The masters whose ions a tag of the axis counts, not to be written to. */
+    public int[] tagged() { return tagged; }
+    /** The master whose ions tag {@code t} counts, or -1. */
+    public int masterOfTag(int t) {
+        for (int m : tagged) if (tag[m] == t) return m;
+        return -1;
+    }
+    /** Kg on its tag per mole of master {@code m}'s ions; not a number without a tag. */
+    public double molarMass(int m) { return molarMass[m]; }
+    /** Whether master {@code m} is a base; any other is an acid. */
+    public boolean base(int m) { return base[m]; }
+    /** Whether master {@code m} is all ions in water. */
+    public boolean strong(int m) { return strong[m]; }
+    /** Whether master {@code m} is an amine that a gas binds to. */
+    public boolean binder(int m) { return binder[m]; }
+    /** The total of master {@code m}, mol/kg, to which its pair terms were fitted; infinite for none. */
+    public double pairCap(int m) { return masters.get(m).pairCap(); }
+    /** The temperatures, K, that the model of master {@code m} states. */
+    public double minimumKelvin(int m) { return active(1 << m).minimumKelvin; }
+    public double maximumKelvin(int m) { return active(1 << m).maximumKelvin; }
+    /** The place on the tag axis of a cation that does not react, or -1. */
+    public int causticTag() {
+        for (int i = 0; i < strongTag.length; i++) if (strongCharge[i] > 0) return strongTag[i];
+        return -1;
+    }
+    /** The ion tag of the first strong acid of the list ({@code base} false), or of its first base with a tag, by its master; -1 for none. */
+    public int firstOf(boolean base) {
+        for (int m : tagged) if (this.base[m] == base && (base || strong[m])) return m;
+        return -1;
+    }
+    /** The water's place in the system's list. */
+    public int water() { return water; }
+
+    /** Whether {@code moles}, a change on the system's list, moves a bound compound. */
+    public boolean binds(double[] moles) {
+        for (int[] row : bound) for (int c : row) if (c >= 0 && moles[c] != 0) return true;
+        return false;
+    }
+
+    /** Whether a water of {@code totals}, by master, holds a gas and an amine that bind; {@code unlisted}: whose compound the list lacks. */
+    public boolean binding(double[] totals, boolean unlisted) {
+        for (int g = 0; g < bound.length; g++) if (totals[g] > 0)
+            for (int a = 0; a < bound.length; a++) if (totals[a] > 0 && binding[g][a] && (!unlisted || bound[g][a] < 0)) return true;
+        return false;
+    }
+
     /** The place in the system's list of the compound of gas {@code gas} with amine {@code amine}, two masters, or -1. */
     public int bound(int gas, int amine) { return bound[gas][amine]; }
     /** Whether the records name a compound of the two masters, listed by the system or not. */
@@ -221,6 +295,8 @@ public final class AqueousPlan {
     public int strongIons() { return strongTag.length; }
     public int strongTag(int i) { return strongTag[i]; }
     public int strongCharge(int i) { return strongCharge[i]; }
+    /** Kg on its tag per mole of strong ion {@code i}. */
+    public double strongMolarMass(int i) { return strongMolarMass[i]; }
 
     /** The parts of a water that holds the masters of {@code mask}, bit {@code m} for master {@code m}. */
     public List<Part> parts(int mask) { return List.of(active(mask).parts); }

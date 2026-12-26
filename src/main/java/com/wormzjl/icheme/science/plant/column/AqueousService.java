@@ -1,7 +1,7 @@
 package com.wormzjl.icheme.science.plant.column;
 
+import com.wormzjl.icheme.science.aqueous.AqueousPlan;
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
-import com.wormzjl.icheme.science.solute.SpeciationPlan;
 import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
@@ -136,15 +136,18 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
     }
 
     /** Mol of a strong acid's anion per {@link #basis} in a feed of {@code moles} with {@code held} tags of {@code plan}; 0 without either. */
-    public final double strongAnion(@Nullable SpeciationPlan plan, double[] moles, @Nullable TagSet held) {
+    public final double strongAnion(@Nullable AqueousPlan plan, double[] moles, @Nullable TagSet held) {
         double salts = 0;
-        if (plan != null && held != null) for (var e : plan.entries()) if (e.law().strong()) salts += held.total(e.tag()) / e.molarMass();
+        if (plan != null && held != null) {
+            for (int m : plan.tagged()) if (plan.strong(m)) salts += held.total(plan.tag(m)) / plan.molarMass(m);
+            for (int i = 0; i < plan.strongIons(); i++) if (plan.strongCharge(i) < 0) salts += held.total(plan.strongTag(i)) / plan.strongMolarMass(i);
+        }
         double n = basis(moles);
         return n > 0 && salts > 0 ? salts / n : 0;
     }
 
     /** Mol of caustic's cation the same way: 0 for an amine, whose strong acid salts it has taken before ({@code caustic_in_water}). */
-    public double strongCation(@Nullable SpeciationPlan plan, double[] moles, @Nullable TagSet held) {
+    public double strongCation(@Nullable AqueousPlan plan, double[] moles, @Nullable TagSet held) {
         return 0;
     }
 
@@ -165,13 +168,15 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
     private static double[] salts(TagModel tags, double[][] pooled, boolean weak) {
         double[] salts = new double[tags.tagCount()];
         var volatiles = new HashSet<Integer>();
-        if (tags.speciation() != null) for (var e : tags.speciation().entries()) {
-            if (!e.law().strong() && !weak) {
-                volatiles.add(e.tag());
+        var plan = tags.aqueous();
+        if (plan != null) for (int m : plan.tagged()) {
+            int tag = plan.tag(m);
+            if (!plan.strong(m) && !weak) {
+                volatiles.add(tag);
                 continue;
             }
-            salts[e.tag()] = Arrays.stream(pooled[e.tag()]).sum();
-            Arrays.fill(pooled[e.tag()], 0);
+            salts[tag] = Arrays.stream(pooled[tag]).sum();
+            Arrays.fill(pooled[tag], 0);
         }
         for (int t = 0; t < salts.length; t++) {
             int water = pooled[t].length - 1;
@@ -180,11 +185,5 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
             pooled[t][water] = 0;
         }
         return salts;
-    }
-
-    /** {@code plan} without its strong acids, null where no other is left: in an amine solvent a strong acid is the amine's salt and never leaves as its gas. */
-    public static @Nullable SpeciationPlan weak(SpeciationPlan plan) {
-        var weak = plan.entries().stream().filter(e -> !e.law().strong()).toList();
-        return weak.isEmpty() ? null : new SpeciationPlan(weak, plan.water(), plan.caustic(), plan.causticMolarMass(), plan.waterComponent());
     }
 }

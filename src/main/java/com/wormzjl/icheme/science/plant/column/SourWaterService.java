@@ -1,13 +1,14 @@
 package com.wormzjl.icheme.science.plant.column;
 
+import com.wormzjl.icheme.science.aqueous.AqueousLaw;
+import com.wormzjl.icheme.science.aqueous.AqueousPlan;
+import com.wormzjl.icheme.science.aqueous.AqueousState;
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
 import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.math.DeterministicMath;
-import com.wormzjl.icheme.science.solute.Speciation;
-import com.wormzjl.icheme.science.solute.SpeciationPlan;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
  * what is ionised of a gas as a tag on the water, which has no moles; the column's axis counts it with its gas. So the ions of a feed become
  * their gas before the trays ({@link #freed}), and a share of what the bottoms hold becomes ions again ({@link #ionised}).
  *
- * <p>It names no ion: which gas has which is the catalog's ionisation records' ({@link SpeciationPlan}). A strong acid's ion and caustic
+ * <p>It names no ion: which gas has which is the water chemistry's ({@link AqueousPlan}). A strong acid's ion and caustic
  * stay tags and stand in the chemistry as charge per kg of water. The bottoms are split by the network's own law, not by the one of the
  * trays: a drum behind the column then changes nothing at the same temperature.</p>
  */
@@ -110,15 +111,15 @@ public final class SourWaterService extends AqueousService {
     }
 
     /** The weak acids' and bases' ions of {@code held} as their gases, on a list of {@code size} compounds. */
-    public static Freed freed(@Nullable SpeciationPlan plan, @Nullable TagSet held, int size) {
+    public static Freed freed(@Nullable AqueousPlan plan, @Nullable TagSet held, int size) {
         double[] moles = new double[size];
         if (plan == null || held == null) return new Freed(moles, new double[0][]);
         double[][] whole = held.kg(), kg = new double[whole.length][held.carriers()];
-        for (var e : plan.entries()) {
-            double sum = held.total(e.tag());
-            if (e.law().strong() || !(sum > 0)) continue;
-            moles[e.compound()] += sum / e.molarMass();
-            kg[e.tag()] = whole[e.tag()];
+        for (int m : plan.tagged()) {
+            double sum = held.total(plan.tag(m));
+            if (plan.strong(m) || !(sum > 0)) continue;
+            moles[plan.compound(m)] += sum / plan.molarMass(m);
+            kg[plan.tag(m)] = whole[plan.tag(m)];
         }
         return new Freed(moles, kg);
     }
@@ -134,25 +135,24 @@ public final class SourWaterService extends AqueousService {
      */
     static double[] ionised(FluidThermodynamics model, double[] liquid, double anion, double cation, double kelvin, double pascal) {
         double[] out = new double[liquid.length];
-        var plan = model.tagModel().speciation();
+        var plan = model.tagModel().aqueous();
         double kilograms = liquid[liquid.length - 1] * WATER_KILOGRAMS;
         if (plan == null || !(kilograms > 0)) return out;
-        var entries = new ArrayList<SpeciationPlan.Entry>();
-        var species = new ArrayList<Speciation.Species>();
-        for (var e : plan.entries()) {
-            // The strong acid's ions are there already: the first record of one stands for them.
-            double total = e.law().strong() ? anion : liquid[e.compound()];
+        int n = plan.size();
+        double[] totals = new double[n], capacities = new double[n];
+        boolean any = false;
+        for (int m : plan.tagged()) {
+            // The strong acid's ions are there already, and are the caller's anion.
+            double total = plan.strong(m) ? 0 : liquid[plan.compound(m)];
             if (!(total > 0)) continue;
-            if (e.law().strong()) anion = 0;
-            entries.add(e);
-            species.add(new Speciation.Species(e.law(), total, SoluteExchange.fugacityPerMole(model, kelvin, pascal, e.compound(), new double[][] {liquid}, new boolean[1])));
+            any = true;
+            totals[m] = total / kilograms;
+            capacities[m] = plan.capacity(m, SoluteExchange.fugacityPerMole(model, kelvin, pascal, plan.compound(m), new double[][] {liquid}, new boolean[1]), kilograms, kelvin);
         }
-        if (species.isEmpty()) return out;
-        double[] ions = Speciation.solve(species, plan.water(), kilograms, cation, kelvin).ions();
-        for (int i = 0; i < ions.length; i++) {
-            var e = entries.get(i);
-            if (!e.law().strong()) out[e.compound()] = Math.clamp(ions[i] / liquid[e.compound()], 0, 1);
-        }
+        if (!any) return out;
+        var law = new AqueousState();
+        AqueousLaw.solve(plan, kelvin, totals, capacities, anion / kilograms, cation / kilograms, law);
+        if (law.converged) for (int m : plan.tagged()) if (totals[m] > 0) out[plan.compound(m)] = Math.clamp(law.tagged(m) / totals[m], 0, 1);
         return out;
     }
 
@@ -162,14 +162,14 @@ public final class SourWaterService extends AqueousService {
      */
     public static double[] dissolved(FluidThermodynamics model, double[] liquid, double kelvin, double pascal) {
         double[] out = new double[liquid.length], none = new double[liquid.length];
-        var plan = model.tagModel().speciation();
+        var plan = model.tagModel().aqueous();
         double little = LITTLE * Arrays.stream(liquid).sum();
         if (plan == null || !(little > 0)) return out;
         double before = model.state(kelvin, pascal, none, none, liquid.clone()).enthalpy();
-        for (var e : plan.entries()) {
+        for (int m : plan.tagged()) {
             double[] more = liquid.clone();
-            more[e.compound()] += little;
-            out[e.compound()] = (model.state(kelvin, pascal, none, none, more).enthalpy() - before) / little;
+            more[plan.compound(m)] += little;
+            out[plan.compound(m)] = (model.state(kelvin, pascal, none, none, more).enthalpy() - before) / little;
         }
         return out;
     }
@@ -205,9 +205,12 @@ public final class SourWaterService extends AqueousService {
     }
 
     @Override
-    public double strongCation(@Nullable SpeciationPlan plan, double[] moles, @Nullable TagSet held) {
+    public double strongCation(@Nullable AqueousPlan plan, double[] moles, @Nullable TagSet held) {
         double kilograms = basis(moles);
-        return plan == null || held == null || plan.caustic() < 0 || !(kilograms > 0) ? 0 : Math.max(0, held.total(plan.caustic())) / plan.causticMolarMass() / kilograms;
+        if (plan == null || held == null || !(kilograms > 0)) return 0;
+        double cations = 0;
+        for (int i = 0; i < plan.strongIons(); i++) if (plan.strongCharge(i) > 0) cations += Math.max(0, held.total(plan.strongTag(i))) / plan.strongMolarMass(i);
+        return cations / kilograms;
     }
 
     @Override

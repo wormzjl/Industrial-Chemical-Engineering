@@ -119,7 +119,7 @@ final class AbsorberBlockSolve implements Calculation.Law {
             double anion = 0;
             if (amine != null) {
                 var service = new SolventService(amine, thermo.axis());
-                anion = service.strongAnion(thermo.tagModel().speciation(), solvent.amounts(), solvent.tags()) * service.basis(solvent.amounts());
+                anion = service.strongAnion(thermo.tagModel().aqueous(), solvent.amounts(), solvent.tags()) * service.basis(solvent.amounts());
             }
             var dirt = SolventFoaming.Dirt.of(thermo.tagModel(), solvent.tags(), 1, particles);
             var catalog = ColumnUnit.catalogFor(thermo, amine != null);

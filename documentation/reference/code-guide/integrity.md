@@ -167,7 +167,7 @@ them in the cycle's own ledger update, beside the totals (numbers in `ColumnWear
    1 leaves the cycle as before, bit for bit. `TRAYS_FOULED` (notice) from `f` ≥ 0.5.
 3. Wall, one for the column, read at its spots (`ColumnParts.read` on the
    cycle's own feed and products after `TopSplit` and their tags, read as `Integrity` reads a stock's: the sulfur and acid
-   tags per kg of each compound, the acid and base ions and the caustic in mol, water's product from the speciation plan):
+   tags per kg of each compound, the acid and base ions and the caustic in mol, water's product, `Speciation.waterProduct`):
    `FEED` the feed the cycle took, at the table's feed temperature for its enthalpy and the feed device's pressure (as the
    page's feed row), flashed there once a cycle (`FluidThermodynamics.flashTP`, counter `columnFeedFlashes`): its liquid
    oil the oil and its free water the aqueous liquid wet the wall (all vapour: dry, no oil, rate 0), its tags the feed

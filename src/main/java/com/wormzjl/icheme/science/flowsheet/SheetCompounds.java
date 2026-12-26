@@ -82,12 +82,9 @@ public final class SheetCompounds {
         for (var stream : sheet.streams()) {
             var feed = stream.feed();
             if (feed == null) continue;
-            // A feed whose crude states its contents brings the acids and bases its tags turn into on the way (WP8c): the
-            // speciation law's volatiles, so a crude's hydrolysable chloride can leave as hydrogen chloride at the top.
-            if (feed.crude() != null)
-                for (var record : catalog.reactions())
-                    if (record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law && law.kind() != com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
-                        held.add(pack.canonicalId(law.volatileId()));
+            // A feed whose crude states its contents brings the acids and bases its tags turn into on the way (WP8c), so a crude's
+            // hydrolysable chloride can leave as hydrogen chloride at the top.
+            if (feed.crude() != null) ionising(catalog, pack, held);
             feed.amounts().forEach((id, amount) -> {
                 if (amount > 0) held.add(pack.canonicalId(id));
             });
@@ -107,12 +104,10 @@ public final class SheetCompounds {
                 var family = com.wormzjl.icheme.science.plant.column.SolventService.compounds(amine);
                 if (List.of(family.get(0), family.get(3), family.get(4)).stream().anyMatch(held::contains)) held.addAll(family);
             }
-        // A sour water stripper turns ions into their gas and back: every gas an ionisation record names.
+        // A sour water stripper turns ions into their gas and back.
         if (sheet.units().stream().anyMatch(unit -> unit.type().equals("column") && com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.serviceOf(unit.params()) == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER)) {
             for (var id : List.of(com.wormzjl.icheme.science.plant.column.SourWaterService.AMMONIA, com.wormzjl.icheme.science.plant.column.SourWaterService.HYDROGEN_SULFIDE)) held.add(pack.canonicalId(id));
-            for (var record : catalog.ionisations())
-                if (record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law && law.kind() != com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
-                    held.add(pack.canonicalId(law.volatileId()));
+            ionising(catalog, pack, held);
         }
         // A trickle bed makes hydrogen sulfide and ammonia, takes hydrogen, and cracks
         // a cut to every lighter cut and to the butanes and pentanes: the package's cuts and those compounds, where it has them.
@@ -120,8 +115,17 @@ public final class SheetCompounds {
             for (var id : com.wormzjl.icheme.science.reactor.BedTable.COMPOUNDS) if (pack.components().contains(pack.canonicalId(id))) held.add(pack.canonicalId(id));
             for (var id : pack.components()) if (catalog.name(id).kind().equals("petroleum_fraction")) held.add(id);
         }
+        // An amine and a gas it binds stand beside their bound compound in any vessel with water.
+        catalog.aqueous().close(held, pack.components());
         var list = pack.components().stream().filter(held::contains).toList();
         return list.isEmpty() ? List.of(FluidMaterialCatalog.NITROGEN) : list;
+    }
+
+    /** Adds the compounds whose ions a tag counts, but one that has an account of its own (carbon dioxide): nothing turns into it unless that is held. */
+    private static void ionising(MaterialCatalog catalog, MaterialCatalog.Package pack, java.util.Set<String> held) {
+        for (var master : catalog.aqueous().masters().values())
+            if (master.ionTag() != null && catalog.reactions().stream().noneMatch(r -> r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Account account && account.compound().equals(master.compound())))
+                held.add(pack.canonicalId(master.compound()));
     }
 
     /** The stream thermo on the view. */

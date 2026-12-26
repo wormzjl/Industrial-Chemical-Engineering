@@ -152,8 +152,9 @@ public final class SolverDiagnostics {
     public static final LongAdder decokeScreens=new LongAdder(),decokeEvaluations=new LongAdder();
     /** The particle factor on oil liquid viscosities (WP5v): factors applied outside the default band, each one exp. */
     public static final LongAdder particleFactors=new LongAdder();
-    /** The speciation exchange at an interval's start (WP4b-2, {@code SoluteExchange}): the law's solves, and the vessels it set. */
-    public static final LongAdder speciations=new LongAdder(),speciationExchanges=new LongAdder();
+    /** The water chemistry of a holdup ({@code AqueousExchange}, a column's receiver): the law's solves; the vessels whose ions, and whose gas bound to an
+     * amine, moved at an interval's start; and the holdups that kept their split because the law, a flash or a closure gave no answer. */
+    public static final LongAdder speciations=new LongAdder(),speciationExchanges=new LongAdder(),boundGasExchanges=new LongAdder(),aqueousSkips=new LongAdder();
     /** The vessels whose tags became a solid at an interval's start (WP4c, {@code SoluteExchange}). */
     public static final LongAdder solidExchanges=new LongAdder();
     /**
@@ -164,10 +165,6 @@ public final class SolverDiagnostics {
     public static final LongAdder saltExchanges=new LongAdder(),saltPendingPhases=new LongAdder();
     /** WPK-2: the vessels whose compounds' accounts settled at an interval's start (SoluteExchange.account). */
     public static final LongAdder accountExchanges=new LongAdder();
-    /** N1 of batch 2026-12-25-amine-absorption: the solves of an amine's law a vessel's bound gas asked for, and the vessels whose
-     * bound gas moved at an interval's start (SoluteExchange.boundGas); and those off their balance that kept their gas, a flash or a
-     * closure without an answer. */
-    public static final LongAdder boundGasSolves=new LongAdder(),boundGasExchanges=new LongAdder(),boundGasSkips=new LongAdder();
     /** T2: the vessels whose cracked mass became the cracking law's products at an interval's start (SoluteExchange.crack), and the
      * island growths the reaction sites asked for so that an island lists every product of its cracking cuts (Reactions.cracks). */
     public static final LongAdder crackingExchanges=new LongAdder(),crackingGrowths=new LongAdder();
@@ -346,7 +343,7 @@ public final class SolverDiagnostics {
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
-        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("boundGasSolves",boundGasSolves);map.put("boundGasExchanges",boundGasExchanges);map.put("boundGasSkips",boundGasSkips);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("crackingPlugEvaluations",crackingPlugEvaluations);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
+        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("boundGasExchanges",boundGasExchanges);map.put("aqueousSkips",aqueousSkips);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("crackingPlugEvaluations",crackingPlugEvaluations);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
         map.put("bedSolves",bedSolves);map.put("bedFlashes",bedFlashes);map.put("bedMarchSteps",bedMarchSteps);map.put("bedCycles",bedCycles);map.put("bedWallSteps",bedWallSteps);map.put("reactorCycles",reactorCycles);map.put("reactorCycleBytes",reactorCycleBytes);map.put("reactorBedBytes",reactorBedBytes);
         return Collections.unmodifiableMap(map);
     }

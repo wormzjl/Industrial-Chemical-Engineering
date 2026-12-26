@@ -8,7 +8,6 @@ import com.wormzjl.icheme.science.fluid.network.Separation;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.Desalting;
-import com.wormzjl.icheme.science.solute.SpeciationPlan;
 import com.wormzjl.icheme.science.solute.TagModel;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +32,7 @@ final class DesalterUnitTest {
     private static final FluidThermodynamics MODEL = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
     private static final List<String> AXIS = MODEL.components();
     private static final TagModel TAGS = MODEL.tagModel();
-    private static final SpeciationPlan PLAN = TAGS.speciation();
+    private static final com.wormzjl.icheme.science.aqueous.AqueousPlan PLAN = TAGS.aqueous();
     private static final FlowThermo THERMO = new FlowThermo(MODEL, CATALOG, NETWORK, () -> {
     });
     private static final V3ColumnInput BASE = com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(CATALOG.presets().column(CATALOG.presets().network().defaultColumnPreset()), CATALOG);
@@ -85,9 +84,9 @@ final class DesalterUnitTest {
         }
         assertEquals(massIn, massOut, CLOSE * massIn, where + ": mass");
         assertEquals(heatIn, heatOut, 1e-9 * scale, where + ": energy");
-        // Each compound but those the speciation turns to ions, whose entries close as compound plus tag.
+        // Each compound but those the speciation turns to ions, whose totals close as compound plus tag.
         var ionised = new java.util.HashSet<Integer>();
-        for (var e : PLAN.entries()) ionised.add(e.compound());
+        for (int m : PLAN.tagged()) ionised.add(PLAN.compound(m));
         var fed = run.streams().get("feed").amountsView();
         for (int c = 0; c < AXIS.size(); c++) {
             if (ionised.contains(c)) continue;

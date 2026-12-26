@@ -236,8 +236,8 @@ final class SolventFeed {
 
     /** The compounds of the model's list a weak acid's or base's record ionises. */
     private int[] ionising() {
-        var plan = model.tagModel().speciation();
-        return plan == null ? new int[0] : plan.entries().stream().filter(e -> !e.law().strong()).mapToInt(com.wormzjl.icheme.science.solute.SpeciationPlan.Entry::compound).distinct().toArray();
+        var plan = model.tagModel().aqueous();
+        return plan == null ? new int[0] : Arrays.stream(plan.tagged()).filter(m -> !plan.strong(m)).map(plan::compound).toArray();
     }
 
     /**

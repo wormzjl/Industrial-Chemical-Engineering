@@ -155,7 +155,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         var took = new ArrayList<FlowStream>();
         if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER && feed.tags() != null) {
             var model = thermo.tagModel();
-            var freed = com.wormzjl.icheme.science.plant.column.SourWaterService.freed(model.speciation(), feed.tags(), components);
+            var freed = com.wormzjl.icheme.science.plant.column.SourWaterService.freed(model.aqueous(), feed.tags(), components);
             // From here on they are gas: the feed's tags no longer count them.
             if (!freed.none()) {
                 ions = freed;
@@ -334,7 +334,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             }
             var asked = door.solvent(thermo.packageId(), thermo.axis(), amounts, flashed.temperature(), rows);
             var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(java.util.Objects.requireNonNull(asked.chemistry()), thermo.axis());
-            var plan = thermo.tagModel().speciation();
+            var plan = thermo.tagModel().aqueous();
             double per = service.basis(amounts), anion = service.strongAnion(plan, amounts, flashed.tags()) * per, cation = service.strongCation(plan, amounts, flashed.tags()) * per;
             answer = com.wormzjl.icheme.science.plant.column.SolventColumn.solve(thermo.model(), ColumnUnit.catalogFor(thermo, true), asked, amounts, flashed.enthalpy() + joined, valved.stream().mapToDouble(FlowStream::enthalpy).sum(), anion, cation,
                     com.wormzjl.icheme.science.plant.column.SolventFoaming.Dirt.of(thermo.tagModel(), flashed.tags(), 1, particles), flashed.pressure(), flashed.temperature(), warm, ColumnUnit.SCREEN, thermo.checkpoint());

@@ -11,8 +11,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * <p>Units: mol per kg of water, Pa, K. Ten solute species ({@link Species}); {@code Kb = NH4 OH / NH3},
  * {@code Kc = NH2COO / (NH3 HCO3)}, {@code K1 = H HCO3 / CO2}, {@code K2 = H CO3 / HCO3}, {@code KS = H HS / H2S},
  * {@code Kw = H OH}, on activities. Molecules are ideal; an ion of charge z has {@code log10 g = z^2 log10 g1} with
- * {@code g1} the game's one form, {@link Speciation#gamma} at B = 0, so that a drum and a stripper's stage read the same
- * pressure over one water. Water's activity, its mole fraction, is a result alone: the script's equilibria do not read it.</p>
+ * {@code g1} Bromley's form at B = 0. A drum reads {@code AqueousLaw}, whose pressures over 1 mol/kg of each gas are 4 to 5 % lower at 40 °C, until the
+ * stripper takes it too (stage A3). Water's activity, its mole fraction, is a result alone: the script's equilibria do not read it.</p>
  *
  * <p>The solve is {@link AmineLaw}'s: for a given ionic strength the ammonia and carbon balances leave one quadratic, every
  * molality is a closed form in {@code h = m(H+)}, and Newton in {@code ln h} inside a kept bracket solves the charge balance;
@@ -131,7 +131,7 @@ public final class SourWaterLaw {
         state.outsideRange = kelvin < MINIMUM_KELVIN || kelvin > MAXIMUM_KELVIN;
         while (state.passes < PASSES) {
             state.passes++;
-            double single = Speciation.gamma(0, ionic), square = single * single;
+            double single = gamma(ionic), square = single * single;
             state.k1 = carbonic / square;
             state.k2 = bicarbonate / (square * square);
             state.ks = sulfide / square;
@@ -150,7 +150,7 @@ public final class SourWaterLaw {
                 break;
             }
         }
-        double solutes = 0, single = Speciation.gamma(0, ionic), square = single * single;
+        double solutes = 0, single = gamma(ionic), square = single * single;
         for (int i = 0; i < COUNT; i++) {
             state.activity[i] = CHARGE_SQUARED[i] == 0 ? 1 : CHARGE_SQUARED[i] == 1 ? single : square * square;
             solutes += m[i];
@@ -168,7 +168,7 @@ public final class SourWaterLaw {
     }
 
     private static double fugacity(double total, double molecular, Constant henry, double kelvin) {
-        return total == 0 ? 0 : molecular * henry.at(kelvin) * Speciation.ATMOSPHERE;
+        return total == 0 ? 0 : molecular * henry.at(kelvin) * ATMOSPHERE;
     }
 
     /** The hydrogen ion's molality that balances the charges at the state's constants, from {@code h}; leaves the molalities at it. */
@@ -254,5 +254,14 @@ public final class SourWaterLaw {
         }
         state.slope = positiveX / positive - negativeX / negative;
         return DeterministicMath.log(positive / negative);
+    }
+
+    private static final double ATMOSPHERE = 101_325;
+
+    /** The activity coefficient of a 1-1 electrolyte at an ionic strength, Bromley's form with B 0: Debye-Hückel's A at 25 °C and his term in I. */
+    private static double gamma(double ionic) {
+        if (!(ionic > 0)) return 1;
+        double s = Math.sqrt(ionic), d = 1 + 1.5 * ionic;
+        return DeterministicMath.pow(10, -.511 * s / (1 + s) + .06 * ionic / (d * d));
     }
 }

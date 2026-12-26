@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wormzjl.icheme.science.material.JsonFields;
 import com.wormzjl.icheme.science.math.DeterministicMath;
+import com.wormzjl.icheme.science.solute.TagKind;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -15,7 +16,7 @@ import java.util.TreeMap;
 import java.util.function.BiFunction;
 
 /**
- * The records of the water chemistry (the files of {@code data/icheme/aqueous/}; batch 2026-12-25-amine-absorption, UNIFIED_AQUEOUS_MODEL_PLAN.md
+ * The records of the water chemistry (the kind {@code aqueous} of the material catalog, {@code data/icheme/materials/aqueous/}; batch 2026-12-25-amine-absorption, UNIFIED_AQUEOUS_MODEL_PLAN.md
  * section 2.1): what an acid, a base and their ions are in water, for every column and vessel. {@link AqueousPlan} picks from
  * them what a system's compounds need and {@link AqueousLaw} solves it; neither knows a compound's name, so a new chemistry is
  * new records.
@@ -27,7 +28,7 @@ import java.util.function.BiFunction;
  */
 public record AqueousRecords(Map<String, Master> masters, Map<String, Species> species, Map<String, Constant> constants,
                              Map<String, PairSet> pairs, Map<String, StrongIon> strongIons) {
-    /** The records' folder. It stands outside {@code materials/}, whose loader refuses a kind it does not know, until the catalog reads it. */
+    /** The records' folder: their kind in the catalog. */
     public static final String FOLDER = "aqueous";
 
     /**
@@ -193,8 +194,46 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         catch (RuntimeException invalid) { throw new IllegalArgumentException(FOLDER + ": " + invalid.getMessage(), invalid); }
     }
 
+    /** The master whose ions the solute tag {@code tag} counts, or null. */
+    public Master ofTag(String tag) {
+        for (var m : masters.values()) if (tag.equals(m.ionTag())) return m;
+        return null;
+    }
+
+    /** Whether a master is a base: alone it takes up a proton. Any other is an acid. */
+    public boolean base(Master master) {
+        return species.values().stream().anyMatch(s -> s.protons() < 0 && s.masters().keySet().equals(Set.of(master.id())));
+    }
+
+    /**
+     * Adds to {@code set}, a system's compounds, what the masters' bound compounds need: one brings the two it is made of, and
+     * the two with water bring it; each where {@code listed} lists it.
+     */
+    public void close(Set<String> set, java.util.Collection<String> listed) {
+        for (var gas : masters.values()) gas.bound().forEach((amine, held) -> {
+            if (set.contains(held)) for (String part : List.of(amine, gas.compound())) if (listed.contains(part)) set.add(part);
+        });
+        if (!set.contains(AqueousPlan.WATER)) return;
+        for (var gas : masters.values()) if (set.contains(gas.compound())) gas.bound().forEach((amine, held) -> { if (set.contains(amine) && listed.contains(held)) set.add(held); });
+    }
+
+    /**
+     * Refuses a compound the records name that is none of {@code compounds}, and a tag that is none of {@code tags}, by id, or
+     * whose ion has not the charge of its master's.
+     */
+    public void check(Set<String> compounds, Map<String, TagKind> tags) {
+        checkComponents(compounds);
+        for (var m : masters.values()) if (m.ionTag() != null) {
+            var tag = tags.get(m.ionTag());
+            if (tag == null) throw new IllegalArgumentException(FOLDER + ": " + m.id() + ": ion_tag: unknown tag " + m.ionTag());
+            var ion = base(m) ? TagKind.Ion.CATION : TagKind.Ion.ANION;
+            if (tag.ion() != ion) throw new IllegalArgumentException(FOLDER + ": " + m.id() + ": ion_tag: " + m.ionTag() + " counts no " + ion.name().toLowerCase(java.util.Locale.ROOT));
+        }
+        for (var s : strongIons.values()) if (s.tag() != null && !tags.containsKey(s.tag())) throw new IllegalArgumentException(FOLDER + ": " + s.id() + ": tag: unknown tag " + s.tag());
+    }
+
     /** Refuses a compound the records name that is none of {@code compounds}. */
-    public void checkComponents(Set<String> compounds) {
+    void checkComponents(Set<String> compounds) {
         for (var m : masters.values()) {
             var named = new ArrayList<>(m.bound().values());
             named.add(m.compound());

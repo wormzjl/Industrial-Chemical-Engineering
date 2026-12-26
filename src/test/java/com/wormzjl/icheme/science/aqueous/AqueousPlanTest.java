@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 /** The water chemistry's records and the plan a system's compounds take from them (batch 2026-12-25-amine-absorption, A1). */
 final class AqueousPlanTest {
     static final List<String> TAGS = List.of("ammonium", "bicarbonate", "bisulfide", "acid_chloride", "caustic");
-    private static final String FOLDER = "data/icheme/aqueous/";
+    private static final String FOLDER = "data/icheme/materials/aqueous/";
     private static final Map<String, String> FILES = files();
     static final AqueousRecords RECORDS = AqueousRecords.parse(FILES);
 

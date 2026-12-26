@@ -62,7 +62,7 @@ class DecokeEngineTest {
                 public double corrosiveAir(PhysicalFluidTopology.Position p) { return 0; }
                 public com.wormzjl.icheme.science.integrity.CorrosionStandard standard(List<String> compounds) { return null; }
             });
-            integrity.salts(RECORDS); integrity.deposits(reactions::depositRate); integrity.booksCoke(reactions::booksCoke); reactions.saltLoads(integrity::saltLoad);
+            integrity.salts(RECORDS, CATALOG.aqueous()); integrity.deposits(reactions::depositRate); integrity.booksCoke(reactions::booksCoke); reactions.saltLoads(integrity::saltLoad);
             // CK-2b, as FluidWorldAuthority installs it.
             reactions.combustion(CATALOG); reactions.cokeLoads(integrity::cokeLoad); rig.coordinator.decokes(reactions::decokes);
             var trains = new ShaftTrains(ledger, owner, rig.coordinator); trains.host(ShaftTrains.Host.NONE); trains.reactions(reactions); trains.integrity(integrity);

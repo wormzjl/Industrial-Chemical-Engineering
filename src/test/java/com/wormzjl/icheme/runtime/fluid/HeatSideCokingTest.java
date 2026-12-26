@@ -134,7 +134,7 @@ class HeatSideCokingTest {
             reactions = new Reactions(ledger, owner, coordinator, RECORDS, () -> settings);
             integrity.deposits(reactions::depositRate);
             integrity.booksCoke(reactions::booksCoke);
-            integrity.salts(RECORDS);
+            integrity.salts(RECORDS, CATALOG.aqueous());
         }
 
         /** Island 1 commits {@code result} over {@code ticks} online ticks ending now; the walls' and the reactions' cadence run. */

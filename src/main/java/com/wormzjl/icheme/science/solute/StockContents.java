@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.science.solute;
 
-import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -36,7 +35,7 @@ public final class StockContents {
 
     /**
      * A tag axis with what the readings need, built once per model: the oil carriers, the rows' tag indices (-1 where the axis
-     * lacks one), and the speciation plan's strong acid, its base and the caustic (-1 for none). {@code carbon} and
+     * lacks one), and the water chemistry's strong acid, its base and the caustic (-1 for none). {@code carbon} and
      * {@code hydrogen}: the atoms per molecule the H/C ratio counts, 0 for every carrier it leaves out ({@link #RATIO_CARBON}).
      */
     public record Axis(TagModel tags, boolean[] oil, int sulfur, int nickel, int vanadium, int asphaltenes, int resins,
@@ -71,14 +70,12 @@ public final class StockContents {
                 if (oil[c] && f[0] >= RATIO_CARBON) { carbon[c] = f[0]; hydrogen[c] = f[1]; }
             }
             int acidCompound = -1, acidIon = -1, baseCompound = -1, baseIon = -1, caustic = -1;
-            var plan = tags.speciation();
-            if (plan != null) {
-                for (var e : plan.entries()) {
-                    var kind = e.law().kind();
-                    if (kind == Reaction.Ionisation.Kind.ACID && e.law().strong() && acidIon < 0) { acidIon = e.tag(); acidCompound = e.compound(); }
-                    else if (kind == Reaction.Ionisation.Kind.BASE && baseIon < 0) { baseIon = e.tag(); baseCompound = e.compound(); }
-                }
-                caustic = plan.caustic();
+            var plan = tags.aqueous();
+            if (plan != null && plan.tagged().length > 0) {
+                int a = plan.firstOf(false), b = plan.firstOf(true);
+                if (a >= 0) { acidIon = plan.tag(a); acidCompound = plan.compound(a); }
+                if (b >= 0) { baseIon = plan.tag(b); baseCompound = plan.compound(b); }
+                caustic = plan.causticTag();
             }
             return new Axis(tags, oil, tags.indexOf("sulfur"), tags.indexOf("nickel"), tags.indexOf("vanadium"), tags.indexOf("asphaltenes"),
                     tags.indexOf("resins"), tags.indexOf("cracked"), tags.indexOf("salt"), tags.indexOf("hydrolysable_chloride"), tags.indexOf("coke_fines"),
@@ -86,10 +83,10 @@ public final class StockContents {
                     carbon, hydrogen, tags.indexOf("hydrogen_taken"), tags.indexOf("hydrogen_given"));
         }
 
-        /** Water's ionisation constant at {@code kelvin} from the speciation plan; NaN where the axis has none (then no pH). */
+        /** Water's own product at {@code kelvin}; NaN where the axis counts no ions of the list (then no pH). */
         public double kw(double kelvin) {
-            var plan = tags.speciation();
-            return plan == null ? Double.NaN : plan.water().constant(kelvin);
+            var plan = tags.aqueous();
+            return plan == null || plan.tagged().length == 0 ? Double.NaN : Speciation.waterProduct(kelvin);
         }
     }
 

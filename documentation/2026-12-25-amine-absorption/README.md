@@ -425,11 +425,13 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the review of stage A1 fixed: homes, capacities, revisions, the passes over a strong acid's film, and each constant's own range.
 - 2026-12-26: an absorber's cold seed reads its K against the gas that enters, which solves the refused gases of T-302's outage; the start from a warmer solvent, a cure of the same fault, is removed. A refusal's notice leaves with its state, and gas waiting behind a full outlet is no flood (`COLUMN_FAULTS_REVIEW.md`).
 - 2026-12-26: S45: an absorber's gas inlet aims at one cycle of gas, not six, so a line behind it that takes less is felt before it; a full treated gas outlet is a limit only while it holds gas back. An outlet that was shut gives again once its line is open, in every column: a make of round-off held its rate at nothing. All of it and stage A1 run with Gradle.
-- 2026-12-26: stage A2 opened: its design note; ammonia takes the aqueous law's Henry constant into its pair with water (dilute, 1.02 and 1.00 of Edwards at 40 and 110 °C, for 0.72; at 5 mol/kg 1.43 and 1.18, to be ruled).
+- 2026-12-26: stage A2 opened: its design note; ammonia takes the aqueous law's Henry constant into its pair with water (dilute, 1.02 and 1.00 of Edwards at 40 and 110 °C, for 0.72; at 5 mol/kg 1.43 and 1.18; kept, S46).
+- 2026-12-26: stage A2 written, no Gradle run yet: one water chemistry in every vessel, sheet drum and column receiver (`AqueousExchange`, `AqueousPlan`), its records in the catalog under `materials/aqueous/`, the tag `bicarbonate`. The old network laws and the four ionisation records are gone; the columns' own laws stay until A3. What moved: `UNIFIED_AQUEOUS_A2_DESIGN.md`, section 11.
 
 ## Open items
 
 - The plan's section 7 holds the open items.
+- Strong ammonia water: past 1 mol/kg of molecular ammonia the network's fugacity stands above Edwards' (17 % at 3 mol/kg and 40 °C, 25 % at 5; 11 % at 5 and 110 °C; S46). Known remedy: a local-composition cell for the pair, which needs a source checked at 0 °C and in the hot vapour. No unit of the test world stands there.
 - S36, open to the owner's veto: the column model holds a strong ion at the sump's molality on every tray (`SOUR_WATER_SERVICE_PLAN.md`, section 8); with a kettle and 0.10 mol/kg of chloride the bottoms read 157 mg/kg of ammonia too much, of 1,920.
 - The owner's: no line, sheet or nozzle counts ionised sulfide for the attack of ammonium bisulfide (`CorrosionStandard`), and since W1 most of a sour water's sulfide is an ion: the reference water at 5 bar reads 0.06 mm/year where 0.27 would stand with its ions counted.
 - The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.

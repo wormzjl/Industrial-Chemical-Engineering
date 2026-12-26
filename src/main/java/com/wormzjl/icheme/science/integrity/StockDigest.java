@@ -1,11 +1,11 @@
 package com.wormzjl.icheme.science.integrity;
 
-import com.wormzjl.icheme.science.reaction.Reaction;
+import com.wormzjl.icheme.science.aqueous.AqueousRecords;
+import com.wormzjl.icheme.science.solute.Speciation;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
 
 /**
  * A state and its tags to a corrosion digest (batch 2026-11-16-solute-reaction-system, WP8d; WP3a, WP5): the one function the
@@ -41,25 +41,21 @@ public final class StockDigest {
         }
     }
 
-    /** The ionisation records a wet stock's pH reads (WP5): the first strong acid's ion, the first base's, water's own product; nulls for none. */
-    public record Ions(@Nullable String acidIon, @Nullable String baseIon, Reaction.@Nullable Ionisation water) {
-        public static Ions of(List<Reaction> records) {
+    /** The ion tags a wet stock's pH reads (WP5): the first strong acid's and the first base's of the water chemistry; nulls for none. */
+    public record Ions(@Nullable String acidIon, @Nullable String baseIon) {
+        public static Ions of(AqueousRecords records) {
             String acidIon = null, baseIon = null;
-            Reaction.Ionisation water = null;
-            for (var r : records) {
-                if (!(r.law() instanceof Reaction.Ionisation law)) continue;
-                switch (law.kind()) {
-                    case ACID -> { if (law.strong() && acidIon == null) acidIon = law.ion(); }
-                    case BASE -> { if (baseIon == null) baseIon = law.ion(); }
-                    case WATER -> { if (water == null) water = law; }
-                }
+            for (var m : records.masters().values()) {
+                if (m.ionTag() == null) continue;
+                if (records.base(m)) { if (baseIon == null) baseIon = m.ionTag(); }
+                else if (!m.dissolves() && acidIon == null) acidIon = m.ionTag();
             }
-            return new Ions(acidIon, baseIon, water);
+            return new Ions(acidIon, baseIon);
         }
 
-        /** Water's product at {@code kelvin}, NaN without its record. */
+        /** Water's own product at {@code kelvin}, NaN without an ion to read. */
         public double kw(double kelvin) {
-            return water == null ? Double.NaN : water.constant(kelvin);
+            return acidIon == null && baseIon == null ? Double.NaN : Speciation.waterProduct(kelvin);
         }
     }
 

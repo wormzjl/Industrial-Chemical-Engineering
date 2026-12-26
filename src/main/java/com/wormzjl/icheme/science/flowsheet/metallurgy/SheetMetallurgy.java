@@ -297,12 +297,12 @@ public final class SheetMetallurgy {
 
     /**
      * What a sheet's streams are read on (WP8d): {@code thermo}'s tag axis, the indices {@link StockDigest} reads there and the
-     * catalog's ionisation records.
+     * ions of the catalog's water chemistry.
      */
     private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, StockDigest.Indices indices, StockDigest.Ions ions) {
         static Contents of(FlowThermo thermo) {
             var catalog = thermo.catalog();
-            var ions = StockDigest.Ions.of(catalog == null ? List.of() : catalog.reactions());
+            var ions = StockDigest.Ions.of(catalog == null ? com.wormzjl.icheme.science.aqueous.AqueousRecords.NONE : catalog.aqueous());
             return new Contents(thermo.tagModel(), StockDigest.Indices.of(thermo.tagModel(), ions.acidIon(), ions.baseIon()), ions);
         }
 

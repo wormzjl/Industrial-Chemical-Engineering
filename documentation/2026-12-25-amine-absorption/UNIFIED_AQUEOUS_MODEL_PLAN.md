@@ -205,7 +205,7 @@ against today's Bromley form, as a ratio of the pressure over the acid (the coef
 
 | # | Simplification | Effect |
 |---|---|---|
-| S38 | The molecule's own solubility is the cubic's in a vessel and the law's Henry constant on a tray | At most 8 % apart at 25 to 125 °C, on the molecular share alone: under 0.1 % of an amine's gas at a loading of 0.3. The ions' side is one law. **Ammonia** (*measured* by the column thread, 2026-12-26): the cubic's is 0.72 of Edwards' at 40 and 110 °C at infinite dilution (its pair with water is E-PPR78's constant, not a Henry record). Ruled: ammonia's compound record takes `henry_in_water` from the law's own constant, first thing in A2; target within 5 % |
+| S38 | The molecule's own solubility is the cubic's in a vessel and the law's Henry constant on a tray | At most 8 % apart at 25 to 125 °C, on the molecular share alone: under 0.1 % of an amine's gas at a loading of 0.3. The ions' side is one law. **Ammonia** (*measured* by the column thread, 2026-12-26): the cubic's is 0.72 of Edwards' at 40 and 110 °C at infinite dilution (its pair with water is E-PPR78's constant, not a Henry record). Built: ammonia's compound record holds the law's own constant (`henry_in_water`): 1.02 and 1.00 of Edwards' (S46 of `AMINE_ABSORPTION_PLAN.md`) |
 | S39 | Hydrogen chloride's activity in the one form | Its pressure within 5 % of today's up to 3 mol/kg (10 wt%), −14 % at 4, −30 % at 6. A notice above 3 mol/kg |
 | S40 | A weak acid or a base alone in water is not solved | At most 0.4 % of the dissolved gas is ionised (CO2 or H2S at 1 bar, 25 °C; ammonia at 1 mol/kg). Today's rule |
 | S41 | Strong ions stand at the sump's strength per kg of water on every water tray (S36, now for amine columns too) | *Candidate*: 1 to 2 % of the lean end's CO2 pressure at 0.05 mol of anion per mol of amine. A3 measures it on the sweep. None where a column holds no strong ion (the test world) |
@@ -300,6 +300,8 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
 - `AqueousPlan.capacity(master, F, W, T)` gives a vessel's capacity, hydrogen chloride's in atm.
 
 ### A2. The network on it
+
+**Written 2026-12-26** (design and results: `UNIFIED_AQUEOUS_A2_DESIGN.md`), not yet run with Gradle.
 
 Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound gas, 749-822), `TagTransport.java:561-574`,
 `IslandSets.java:250-312`, `IslandCertificate.java:167-173, 397-440`, and send the main thread the closure's design in at most

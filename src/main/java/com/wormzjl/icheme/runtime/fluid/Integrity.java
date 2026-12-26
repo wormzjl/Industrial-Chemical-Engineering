@@ -308,30 +308,21 @@ public final class Integrity {
     }
 
     /** Installs the catalog's transformation records (WP4d-3): the salt whose bookings at a heat side's pipe the wall keeps. */
-    public void salts(List<com.wormzjl.icheme.science.reaction.Reaction> records) {
+    public void salts(List<com.wormzjl.icheme.science.reaction.Reaction> records, com.wormzjl.icheme.science.aqueous.AqueousRecords aqueous) {
         salt = saltRecord(records);
         saltDensity = saltDensity(records);
         // WPK-1: the surface coking record, whose used tag's DEPOSIT at a heat side's pipe is the wall's coke.
         coking = null;
         for (var r : records) if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.ThresholdDeposit) { coking = r; break; }
-        // WP5: the ionisation records the pH of a wet stock reads: the strong acid's ion, the base's, water's own product.
-        acidIon = null; baseIon = null; waterIonisation = null;
-        for (var r : records) {
-            if (!(r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law)) continue;
-            switch (law.kind()) {
-                case ACID -> { if (law.strong() && acidIon == null) acidIon = law.ion(); }
-                case BASE -> { if (baseIon == null) baseIon = law.ion(); }
-                case WATER -> { if (waterIonisation == null) waterIonisation = law; }
-            }
-        }
+        // WP5: the ions the pH of a wet stock reads: the strong acid's and the base's.
+        ions = com.wormzjl.icheme.science.integrity.StockDigest.Ions.of(aqueous);
         // CK-2b: the compounds the combustion mechanism names; their account records' tags book a burn at a heat side.
         burnSpecies.clear(); burnRecords = List.copyOf(records); burnTags.clear();
         for (var r : records) if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Kinetic law && law.combustion()) for (var branch : law.branches()) for (var s : branch) burnSpecies.add(s.compound());
         contents.clear();
     }
-    /** The strong acid's and the base's ion tags and water's own product (WP5), null before {@link #salts} or without such records. */
-    private String acidIon, baseIon;
-    private com.wormzjl.icheme.science.reaction.Reaction.Ionisation waterIonisation;
+    /** The strong acid's and the base's ion tags (WP5), none before {@link #salts} or without such records. */
+    private com.wormzjl.icheme.science.integrity.StockDigest.Ions ions = new com.wormzjl.icheme.science.integrity.StockDigest.Ions(null, null);
 
     /** Heat side {@code device}'s coke load, kg per m² of its clean wall (WPK-1); 0 for none. */
     public double cokeLoad(long device) {
@@ -1035,7 +1026,7 @@ public final class Integrity {
         var state = node.state();
         var standard = standard(view.compounds);
         if (standard == null || standard.size() != state.componentCount()) return CorrosionDigest.EMPTY;
-        double kw = waterIonisation == null ? Double.NaN : waterIonisation.constant(state.temperature());
+        double kw = ions.kw(state.temperature());
         // The one function a sheet's Materials tab calls too (WP8d, StockDigest).
         var tags = node.inventory().tags();
         var phases = new com.wormzjl.icheme.science.integrity.StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure());
@@ -1072,7 +1063,7 @@ public final class Integrity {
         var cached = contents.get(view.compounds);
         if (cached != null && cached.tags() == view.tags) return cached;
         if (contents.size() >= 64) contents.clear();
-        var built = Contents.of(view.tags, acidIon, baseIon);
+        var built = Contents.of(view.tags, ions.acidIon(), ions.baseIon());
         contents.put(List.copyOf(view.compounds), built);
         return built;
     }

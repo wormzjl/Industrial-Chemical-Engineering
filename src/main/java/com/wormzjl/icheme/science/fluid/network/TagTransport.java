@@ -38,7 +38,7 @@ import java.util.*;
  *
  * <p><b>The speciation exchange</b> (WP4b-2, plan 7.4): a vessel's {@link BoundaryTransfer.Kind#SOLUTE} transfer, the
  * fluid's change at the interval's start ({@link SoluteExchange}), is booked mole for mole on the ion tags of the model's
- * speciation plan before the transport: a compound's {@code dn} moves {@code -dn M} kg of its ion tag, all of it to the
+ * water chemistry before the transport: a compound's {@code dn} moves {@code -dn M} kg of its ion tag, all of it to the
  * water carrier where the vessel holds free water (the ions on a cut moved there with it), from every carrier in proportion
  * where it holds none (every ion back to the compound). The moves are booked as {@code SOLUTE} at the vessel, +1 into the
  * tags and -1 out of them, so per record the fluid's {@code SOLUTE} moles and the tag's {@code SOLUTE} kg over its molar
@@ -556,6 +556,7 @@ public final class TagTransport {
             var at = index.get(boundary.nodeId());
             if (at == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + boundary.nodeId() + ", which is no node");
             if (fixed[at]) continue;
+            boolean first = !exchanged.containsKey(at);
             var moles = exchanged.computeIfAbsent(at, i -> initial.reservoirs().get(i).inventory().moles());
             var dn = boundary.moles();
             // WP4c: a transfer that carries solids is a tag become its solid; any other is a speciation exchange. WP4d-4: a salt's
@@ -567,10 +568,10 @@ public final class TagTransport {
             if (!boundary.solids().empty()) pass.solidify(at, boundary, moles.clone());
             else if (SoluteExchange.cracks(model, boundary)) pass.crack(at, moles.clone());
             else {
-                // WPK-2: the account part's transfer moves only the accounts' compounds, the speciation part's only its acids
-                // and bases (the two lists share none): each reads the compounds of its own plan and finds the other's none.
-                boolean settled = pass.account(at, boundary.moles(), initial.reservoirs().get(at).inventory().moles());
-                if (!settled || model.speciation() != null) pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
+                // WPK-2: a compound may have an account and ions (carbon dioxide). The exchange settles a vessel's accounts first, on
+                // its start stock: the node's first transfer is that part's exactly where an account settles there, and no other is.
+                if (!first || !pass.account(at, boundary.moles(), initial.reservoirs().get(at).inventory().moles()))
+                    pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
             }
             for (int c = 0; c < carriers; c++) moles[c] += dn[c];
         }
@@ -840,12 +841,20 @@ public final class TagTransport {
          * Node {@code i}'s account settlement (WPK-2): each record of the model's account plan whose compound the transfer
          * {@code moles} moved is settled on its tag's start amounts and the compound's start moles {@code startMoles} by the
          * exchange's own expression ({@code SoluteExchange.settles}), so the account ends as the exchange set it. Booked as
-         * {@code SOLUTE}, +1 where a carrier's amount rose and -1 where it fell. Whether a record settled.
+         * {@code SOLUTE}, +1 where a carrier's amount rose and -1 where it fell. Whether a record settled: false, and nothing
+         * booked, where none does on the start amounts.
          */
         boolean account(int i, double[] moles, double[] startMoles) {
             var plan = model.accountPlan();
             if (plan == null) return false;
             boolean any = false;
+            for (var entry : plan.entries()) if (entry.compound() >= 0) {
+                var s = start[i][entry.tag()];
+                double sum = 0;
+                for (int c = 0; c < carriers; c++) sum += s[c];
+                any |= SoluteExchange.settles(entry, startMoles[entry.compound()], sum, c -> s[c], carriers) != null;
+            }
+            if (!any) return false;
             for (var entry : plan.entries()) {
                 int k = entry.compound();
                 if (k < 0 || moles[k] == 0) continue;
@@ -867,17 +876,21 @@ public final class TagTransport {
         }
 
         void exchange(int i, double[] moles, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State state) {
-            var plan = model.speciation();
-            if (plan == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + nodes.get(i).id() + " on a model without a speciation plan");
+            var plan = model.aqueous();
+            if (plan == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + nodes.get(i).id() + " on a model without a water chemistry");
             int water = model.water(), slot = state.slot(FluidThermodynamics.AQUEOUS);
             boolean wet = slot >= 0 && state.amountsView(slot)[water] > 0;
-            for (var entry : plan.entries()) {
-                double dn = moles[entry.compound()];
+            var counted = new boolean[carriers];
+            for (int m : plan.tagged()) counted[plan.compound(m)] = true;
+            for (int c = 0; c < carriers; c++) if (moles[c] != 0 && !counted[c])
+                throw new IllegalStateException("Tag transport: a SOLUTE transfer at " + nodes.get(i).id() + " moves compound " + c + ", whose ions no tag counts: it settles nothing");
+            for (int m : plan.tagged()) {
+                double dn = moles[plan.compound(m)];
                 if (dn == 0) continue;
-                int t = entry.tag(); var s = start[i][t];
+                int t = plan.tag(m); var s = start[i][t];
                 double sum = 0;
                 for (double v : s) sum += v;
-                double delta = -dn * entry.molarMass(), after = sum + delta;
+                double delta = -dn * plan.molarMass(m), after = sum + delta;
                 var next = new double[carriers];
                 if (wet) next[water] = after;
                 else if (!(Math.abs(after) <= 1e-9 * Math.max(Math.abs(sum), Math.abs(delta)))) {
@@ -958,7 +971,7 @@ public final class TagTransport {
             sources = new double[tags][][]; used = new double[tags]; made = new double[tags];
             // WP4d-2: the salt terms whose pipe moved gas in either direction, each such link live.
             var live = new ArrayList<SaltLink>();
-            var speciation = model.speciation();
+            var chemistry = model.aqueous();
             for (long id : plan.saltIds()) {
                 Integer p = pipeIndex.get(id);
                 if (p == null) continue;
@@ -968,8 +981,8 @@ public final class TagTransport {
                         int l = 2 * p + d; double gas = 0;
                         for (int c = 0; c < pass.carriers; c++) gas += pass.moved[GAS][l][c];
                         if (!(gas > 0)) continue;
-                        var ea = speciation == null ? null : speciation.ofTag(a); var eb = speciation == null ? null : speciation.ofTag(b);
-                        live.add(new SaltLink(l, salt, a, b, ea == null ? -1 : ea.compound(), eb == null ? -1 : eb.compound(),
+                        int ea = chemistry == null ? -1 : chemistry.masterOfTag(a), eb = chemistry == null ? -1 : chemistry.masterOfTag(b);
+                        live.add(new SaltLink(l, salt, a, b, ea < 0 ? -1 : chemistry.compound(ea), eb < 0 ? -1 : chemistry.compound(eb),
                                 model.tags().get(a).molarMass(), model.tags().get(b).molarMass(), gas));
                     }
                 }

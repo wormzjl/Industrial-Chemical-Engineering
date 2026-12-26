@@ -1826,7 +1826,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // bands and balances count it. The station keeps its ions but those of what the cycle takes (below).
         var ions=t.solvent()==null?null:t.solvent().ions();SourWaterService.Freed freed=null;
         if(ions!=null&&tagged()&&feedStation!=null&&feedStation.device()!=0) {
-            freed=SourWaterService.freed(tags.speciation(),availableTags.get(feedStation.device()),axis.size());
+            freed=SourWaterService.freed(tags.aqueous(),availableTags.get(feedStation.device()),axis.size());
             if(freed.none())freed=null;
             else {
                 feedAvailable=feedAvailable.plus(new Account(freed.moles(),freed.energy(ions::arriving)));available.put(feedStation.device(),feedAvailable);
@@ -1837,7 +1837,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         AqueousService amine=t.absorber()?t.reference().solvent().service():t.solvent()==null?null:t.solvent().service();
         var bringer=t.absorber()?solventStation:feedStation;var brought=t.absorber()?solventAvailable:feedAvailable;
         if(amine!=null&&tagged()&&brought.total()>0){
-            var held=availableTags.get(bringer.device());r.anion=amine.strongAnion(tags.speciation(),brought.moles(),held);r.cation=amine.strongCation(tags.speciation(),brought.moles(),held);
+            var held=availableTags.get(bringer.device());r.anion=amine.strongAnion(tags.aqueous(),brought.moles(),held);r.cation=amine.strongCation(tags.aqueous(),brought.moles(),held);
         }
         var steam=new ArrayList<Account>();
         for(int j=0;j<setpoints(u).steamPerFeed().length;j++){var s=station(stations,Port.STEAM,j);steam.add(s==null?Account.empty(weights.length):available.get(s.device()));}
@@ -1978,7 +1978,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // WP7c (plan 7.4, 8.3): the acid and base gases leave at the top and split on the sour water in the receiver; their
             // rows do not reach TagSplit. The products below are the step's with the compounds moved (energy at each product's
             // own price); the conversion is booked in the ledger.
-            var plan=tags.speciation();TopSplit.Result top=null;
+            var plan=tags.aqueous();TopSplit.Result top=null;boolean acids=true;
             // In an amine solvent a strong acid is the amine's salt: it does not distil, and stands in the bottoms' water; so does
             // everything else dissolved in that water (degraded amine, neutral salts) but a weak acid's or base's ion. A solvent that
             // passes unboiled gives nothing to the top.
@@ -1988,11 +1988,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 // in them: the share the solve found, or, of a feed that passed no tray, all that arrived as ions, at the price it came at.
                 plan=null;salts=AqueousService.dissolved(tags,pooled);water=new double[tags.tagCount()][axis.size()];
                 var back=new double[axis.size()];var a=products.get(bottom);var n=a.moles();var all=feedAvailable.moles();double joule=0;
-                for(var e:tags.speciation()==null?List.<com.wormzjl.icheme.science.solute.SpeciationPlan.Entry>of():tags.speciation().entries()) {
-                    int c=e.compound();if(e.law().strong())continue;
+                var chemistry=tags.aqueous();
+                if(chemistry!=null)for(int m:chemistry.tagged()) {
+                    int c=chemistry.compound(m);if(chemistry.strong(m))continue;
                     double x=step.passing()?freed==null||!(all[c]>0)?0:n[c]*Math.min(1,freed.moles()[c]/all[c]):n[c]*ions.share(c);
                     if(!(x>0))continue;
-                    n[c]-=x;back[c]-=x;joule-=x*(step.passing()?ions.arriving(c):ions.leaving(c));water[e.tag()][waterRow]+=x*e.molarMass();
+                    n[c]-=x;back[c]-=x;joule-=x*(step.passing()?ions.arriving(c):ions.leaving(c));water[chemistry.tag(m)][waterRow]+=x*chemistry.molarMass(m);
                 }
                 products.set(bottom,new Account(n,a.energy()+joule));productMoles[bottom]=n.clone();
                 topology.converted(back,joule,byId(tags.set(water),-1));
@@ -2002,25 +2003,25 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 if(productMoles[bottom][waterRow]>0)salts=AqueousService.dissolved(tags,pooled);
             } else if(t.solvent()!=null&&bottom>=0) {
                 salts=AqueousService.salts(tags,pooled);
-                if(plan!=null)plan=step.passing()?null:AqueousService.weak(plan);
+                acids=false;if(step.passing())plan=null;
             }
             if(plan!=null&&thermo!=null) {
                 int gas=t.product(Port.OFF_GAS,0),liquid=t.product(Port.DISTILLATE,0),sour=t.product(Port.SOUR_WATER,0);
                 double kelvin=sour<0?Double.NaN:t.products().get(sour).temperature(),pascal=sour<0?Double.NaN:t.products().get(sour).pressure();
                 var phases=new double[][]{gas<0?null:productMoles[gas],liquid<0?null:productMoles[liquid],sour<0?null:productMoles[sour]};var vapour=new boolean[]{true,false,false};
-                top=TopSplit.split(plan,pooled,pooledMoles,productMoles,t,gas,liquid,sour,kelvin,
-                        compound->com.wormzjl.icheme.science.fluid.network.SoluteExchange.fugacityPerMole(thermo,kelvin,pascal,compound,phases,vapour),weights[plan.waterComponent()]);
+                top=TopSplit.split(plan,acids,pooled,pooledMoles,productMoles,t,gas,liquid,sour,kelvin,
+                        compound->com.wormzjl.icheme.science.fluid.network.SoluteExchange.fugacityPerMole(thermo,kelvin,pascal,compound,phases,vapour),weights[plan.water()]);
                 pooled=top.rest();r.sourPh=top.pH();
                 var made=new double[axis.size()];double joule=0;var consumed=new TreeMap<String,Double>();
                 for(int k=0;k<products.size();k++) {
                     var a=products.get(k);var n=a.moles();double e=a.energy(),change=0;boolean moved=false;
-                    for(int q=0;q<plan.entries().size();q++) {
-                        int c=plan.entries().get(q).compound();double d=top.change()[k][q];if(d==0)continue;
-                        n[c]=top.after()[k][q];e+=d*r.enthalpy[k][c];joule+=d*r.enthalpy[k][c];made[c]+=d;change+=Math.abs(d);moved=true;
+                    for(int c=0;c<n.length;c++) {
+                        double d=top.change()[k][c];if(d==0)continue;
+                        n[c]=top.after()[k][c];e+=d*r.enthalpy[k][c];joule+=d*r.enthalpy[k][c];made[c]+=d;change+=Math.abs(d);moved=true;
                     }
                     if(moved){products.set(k,new Account(n,e));if(a.total()>0)largestMove=Math.max(largestMove,change/a.total());}
                 }
-                for(int q=0;q<plan.entries().size();q++)consumed.merge(tags.tags().get(plan.entries().get(q).tag()).id(),top.consumed()[q],Double::sum);
+                for(int m:plan.tagged())consumed.merge(tags.tags().get(plan.tag(m)).id(),top.consumed()[m],Double::sum);
                 topology.converted(made,joule,consumed);
             }
             tagShares=TagSplit.split(tags,pooled,pooledMoles,productMoles,t.product(Port.BOTTOMS,0));

@@ -75,6 +75,48 @@ The balances of today solve the law once per step of a root in each gas; the ves
 
 Above the plan's 10 % at 5 mol/kg. Edwards' own term for ammonia with itself, which the law leaves out (S44), is 1.142 and 1.063 of it at 5 mol/kg. One constant k cannot meet both ends. A local-composition cell for this pair (alpha 0.1, two energies at 25 and 100 °C) holds 0.96 to 1.05 of `H m` from 0 to 5 mol/kg at 40 and 110 °C, and 1.27 and 1.06 at 10; its hot vapour is not checked.
 
-## 10. To rule
-- Ammonia above 1 mol/kg of molecule: the record as it is, or the cell.
-- The order "bound first where the amine gives back" (2), and one closing equilibrium for both transfers (1.6). Neither changes a steady state; they decide what one interval books.
+## 10. Ruled (main thread, 2026-12-26)
+- Ammonia keeps the record at every strength; strong ammonia water is an open item, the cell its known remedy (S46).
+- "Bound first where the amine gives back" (2) and one closing equilibrium for both transfers (1.6) stand as proposed.
+## 11. As built (2026-12-26; direct calls of the test classes, no Gradle yet)
+**Code.** `science/fluid/network/AqueousExchange` (`answer`, `vessel`, `pending`); `TopSplit` and `SourWaterService` solve the same law. The records are the catalog's
+(`materials/aqueous/`, `MaterialCatalog.aqueous`). Gone: `SpeciationPlan`, `BoundGasPlan`, `BoundGasBalance`, `Speciation.solve` and `gamma`, `Reaction.Ionisation`, four ionisation records.
+No package record changed, so no package revision moved; the new tag `bicarbonate` is a record of its own, as every tag before it.
+
+**Differences from the text above.**
+- An amine counts by what of it stands in the water: its vapour, and what an oil dissolved, takes up no gas (the old balance's rule; the design did not say it).
+- A mixed vessel that starts with 1500 mol of free gas over 1000 kg of water rests after 3 or 4 moves, not 3: each leaves about a hundredth of the last.
+- The transfer of an account and that of the ions of one compound are told apart by order: the account's is its node's first. A transfer of a compound whose ions no tag counts is refused.
+- The notice of a second amine is gone: every amine of a water binds by its own constants.
+
+**Counters.** `speciations` counts every solve of the law in a vessel, a sheet's drum and a receiver; `boundGasSolves` is gone, `boundGasSkips` is `aqueousSkips`. `SoluteExchangeTest`'s reflux drum keeps
+2 solves on its first start and 1 without a flash at rest. A mixed vessel of amine and ammonia: 1 at rest, 2 to 4 on a large move.
+
+**Moved references.**
+
+| Where | Before | Now | Why |
+|---|---|---|---|
+| Sour water, 1 mol/kg of each gas, 40 °C, vessel and sheet's drum: ions | 0.9306 (0.9409 with ammonia's record) | 0.9472 | Edwards' constants |
+| The same: hydrogen sulfide's and ammonia's fugacity over `SourWaterLaw` | 1.198, 0.942 | 0.913, 1.004 | the ammonia record; the law itself stands at 0.954 and 0.962 there |
+| The same: pH | 7.6 | 7.85 | on activity |
+| Reflux drum with ammonia 2:1 over the acid: pH | 9.09 | 9.27 | the ammonia record (9.24 is the constant's) |
+| Crude column's receiver: pH with acid alone; with ammonia 2:1 | 1.942; 8.020 | 1.985; 8.205 | on activity |
+| `TopSplitTest`: ten rows of pH and ion shares | the old law's script | `aqueous-law.mjs`: pH +0.03 to +0.08, shares within 2e-4 | on activity |
+| Sour water stripper at 2.5, 3.0 and 3.5 MW: ammonia, mg/kg | 572.7, 154.9, 46.8 | 572.5, 155.1, 46.9 | what the bottoms ionise again |
+| With chloride: the bottoms' ammonia in all forms, mg/kg | 1904.8 | 1905.1 | the same |
+| Engine digest: 3 of 429 requests, the ammonia and water ones | | recorded again | the ammonia record |
+| Two amines in one vessel | the larger one alone | both: MEA 0.863, MDEA 0.114 mol of carbon dioxide per mole | one law |
+
+**Moved and not set here** (the test world's units; their stored cases and sizes are the plant's to make again):
+
+| Unit | Stream | Before | Now | Why |
+|---|---|---|---|---|
+| U-600 | flash gas, kg/s; its hydrogen sulfide, mol/s | 0.002737; 0.0079 | 0.003628; 0.0337 | a sheet's drum gives back bound gas, as the world's does |
+| U-600 | hydrogen in the regenerator's design feed, mol/s | 0.0587 | 0.0573 | the flash drum's liquid holds less gas |
+| U-500 | purge gas, kg/s (plan 0.02533) | 0.02548 | 0.02445 | more sulfide and ammonia stay in the sour water; the reactors see less |
+| U-500 | flash gas; naphtha; jet fuel, kg/s | 0.1255; 4.801; 4.081 | 0.1260; 4.818; 4.073 | the same |
+| U-400 | purifier off gas; flash gas, kg/s | 0.8911; 0.02355 | 0.8853; 0.02338 | the same |
+| U-400 | the torque of K-401's motor at its set flow, N m | 5615, held to 60 | 5675.3 | not traced |
+
+**Named by id still** (`science`, outside the records): the columns' laws and services until A3 (`V3Chemistry`, `V3AmineProperties`, `V3SourWaterProperties`, `V3AbsorberEfficiencies`, `SolventService`,
+`SourWaterService`, `BoundGas`); and, of no water chemistry, the air's composition, cracking's and the catalysts' products, the reactor's and the purifier's own gases. In the network package only `Air`.

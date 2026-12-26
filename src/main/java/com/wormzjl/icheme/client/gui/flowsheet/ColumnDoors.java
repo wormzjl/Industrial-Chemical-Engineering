@@ -108,7 +108,7 @@ public final class ColumnDoors {
         if (stream.from() == null && stream.feed() != null) for (int i = 0; i < flows.length; i++) flows[i] = stream.feed().amounts().getOrDefault(axis.get(i), 0.0);
         else System.arraycopy(java.util.Objects.requireNonNull(last).amountsView(), 0, flows, 0, flows.length);
         if (door.service() == ColumnService.SOUR_WATER && last != null) {
-            double[] ions = com.wormzjl.icheme.science.plant.column.SourWaterService.freed(x.fluids().model().tagModel().speciation(), last.tags(), flows.length).moles();
+            double[] ions = com.wormzjl.icheme.science.plant.column.SourWaterService.freed(x.fluids().model().tagModel().aqueous(), last.tags(), flows.length).moles();
             for (int i = 0; i < flows.length; i++) flows[i] += ions[i];
         }
         var asked = door.solvent(x.fluids().pack().id(), axis, flows, temperature);

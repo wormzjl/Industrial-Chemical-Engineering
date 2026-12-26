@@ -45,20 +45,18 @@ public final class ColumnPartsInput {
     }
 
     /**
-     * The tag axis' indices the parts read: the sulfur and acid tags, the speciation plan's strong acid's and base's ions, the
+     * The tag axis' indices the parts read: the sulfur and acid tags, the strong acid's and the base's ions, the
      * caustic and the water's hardness (batch 2026-12-04-steam-generation, plan 3.1a); -1 for none.
      */
     public record Tags(int sulfur, int acid, int acidIon, int baseIon, int caustic, int hardness) {
         public static Tags of(TagModel tags) {
-            var plan = tags.speciation();
+            var plan = tags.aqueous();
             int acidIon = -1, baseIon = -1, caustic = -1;
-            if (plan != null) {
-                for (var e : plan.entries()) {
-                    var kind = e.law().kind();
-                    if (kind == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.ACID && e.law().strong() && acidIon < 0) acidIon = e.tag();
-                    else if (kind == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.BASE && baseIon < 0) baseIon = e.tag();
-                }
-                caustic = plan.caustic();
+            if (plan != null && plan.tagged().length > 0) {
+                int a = plan.firstOf(false), b = plan.firstOf(true);
+                if (a >= 0) acidIon = plan.tag(a);
+                if (b >= 0) baseIon = plan.tag(b);
+                caustic = plan.causticTag();
             }
             return new Tags(index(tags, "sulfur"), index(tags, "acid"), acidIon, baseIon, caustic, index(tags, "hardness"));
         }
@@ -102,10 +100,10 @@ public final class ColumnPartsInput {
         return new ColumnParts.Top(kelvin, pascal, reflux);
     }
 
-    /** Water's product by temperature from {@code tags}' speciation plan, null without one. */
+    /** Water's own product by temperature, null where {@code tags} counts no ions of the list. */
     public static @Nullable DoubleUnaryOperator kw(TagModel tags) {
-        var plan = tags.speciation();
-        return plan == null ? null : plan.water()::constant;
+        var plan = tags.aqueous();
+        return plan == null || plan.tagged().length == 0 ? null : com.wormzjl.icheme.science.solute.Speciation::waterProduct;
     }
 
     /** Water's saturation temperature at a pressure (Pa to K), NaN outside the table. */

@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.solute.SourWaterLaw;
-import com.wormzjl.icheme.science.solute.Speciation;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -425,7 +424,7 @@ final class AqueousLawTest {
             double[] totals = new double[MASTERS];
             totals[HCL] = m;
             var s = solve(PLAN, 298.15, totals, null, 0, 0);
-            double gamma = Speciation.gamma(.1433, s.ionicStrength), ratio = s.activityCoefficient(PLAN.speciesOf("hydrogen_ion")) * s.activityCoefficient(PLAN.speciesOf("chloride")) / (gamma * gamma);
+            double gamma = bromley(s.ionicStrength), ratio = s.activityCoefficient(PLAN.speciesOf("hydrogen_ion")) * s.activityCoefficient(PLAN.speciesOf("chloride")) / (gamma * gamma);
             text.append(String.format(Locale.ROOT, " %s: %.3f", m, ratio));
             assertTrue(ratio > .94 && ratio < 1.051, "at " + m + ": " + ratio);
             near(m, s.tagged(HCL), 1e-15, "all of it is chloride");
@@ -438,19 +437,15 @@ final class AqueousLawTest {
     }
 
     /**
-     * Its slope and its link in a vessel: today's law at the same fugacity per mole and water, the acid half in the gas and half
-     * ions. The constant is one record's, so the two part by the activity form: this one's Debye-Hückel slope follows the
-     * temperature (0.60 at 100 °C), today's stays at 25 °C's 0.511. Today's three passes do not settle in a vessel at 3 mol/kg:
-     * its answer is 1.24 of its own form's there, so there the form is compared.
+     * Its slope and its link in a vessel, the acid half in the gas and half ions, against Bromley's form with the coefficient of the network's
+     * record before. The constant is the same; the two part by the activity form: this one's Debye-Hückel slope follows the
+     * temperature (0.60 at 100 °C), that one's stays at 25 °C's 0.511.
      */
-    @Test void aVesselsHydrogenChlorideIsNearTodays() {
-        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
-        var acid = (com.wormzjl.icheme.science.reaction.Reaction.Ionisation) catalog.reaction("hydrogen_chloride_ionisation").orElseThrow().law();
-        var ownProduct = (com.wormzjl.icheme.science.reaction.Reaction.Ionisation) catalog.reaction("water_ionisation").orElseThrow().law();
+    @Test void aVesselsHydrogenChlorideIsNearBromleys() {
         double water = 20;
         for (double celsius : new double[] {25, 60, 100}) {
-            double kelvin = celsius + 273.15;
-            near(acid.constant(kelvin), PLAN.constants[PLAN.constant[PLAN.speciesOf("chloride")][0]].at(kelvin), 1e-12, "the constant at " + celsius);
+            double kelvin = celsius + 273.15, constant = PLAN.constants[PLAN.constant[PLAN.speciesOf("chloride")][0]].at(kelvin);
+            near(2.03e6 * Math.exp(9000 * (1 / kelvin - 1 / 298.15)), constant, 1e-12, "the constant at " + celsius);
             double low = celsius == 25 ? .94 : celsius == 60 ? .88 : .8, high = celsius == 25 ? 1.051 : 1;
             var text = new StringBuilder();
             for (double m : new double[] {.01, .03, .1, .3, 1, 2, 3}) {
@@ -464,27 +459,18 @@ final class AqueousLawTest {
                 var s = solve(PLAN, kelvin, totals, capacities, 0, 0);
                 near(m, s.tagged(HCL), 1e-10, "ions at " + m);
                 near(s.molecular(HCL) * water * fugacityPerMole, s.pressure(HCL), 1e-12, "the gas's fugacity");
-                // Today's law holds the same ions at the pressure that is asked of it.
-                double today = todaysPressure(acid, ownProduct, m * water, water, kelvin);
-                double gamma = Speciation.gamma(acid.bromley().getAsDouble(), m), form = gamma * gamma * m * m / acid.constant(kelvin) * AqueousLaw.ATMOSPHERE;
-                if (m < 3) near(form, today, .01, "today's law and its form at " + m);
-                double ratio = s.pressure(HCL) / (m < 3 ? today : form);
+                double gamma = bromley(m), ratio = s.pressure(HCL) / (gamma * gamma * m * m / constant * AqueousLaw.ATMOSPHERE);
                 text.append(String.format(Locale.ROOT, " %s: %.3f", m, ratio));
                 assertTrue(ratio > low && ratio < high, celsius + " °C, " + m + " mol/kg: " + ratio);
             }
-            System.out.println("AQUEOUS hydrogen chloride in a vessel over today's at " + celsius + " °C, by mol/kg:" + text);
+            System.out.println("AQUEOUS hydrogen chloride in a vessel over Bromley's form at " + celsius + " °C, by mol/kg:" + text);
         }
     }
 
-    /** The fugacity, Pa, at which {@link Speciation#solve} holds {@code ions} mol in {@code water} kg, as much again in the gas. */
-    private static double todaysPressure(com.wormzjl.icheme.science.reaction.Reaction.Ionisation acid, com.wormzjl.icheme.science.reaction.Reaction.Ionisation ownProduct, double ions, double water, double kelvin) {
-        double low = -40, high = 10;
-        for (int i = 0; i < 200; i++) {
-            double middle = .5 * (low + high), perMole = Math.exp(middle) / ions;
-            var r = Speciation.solve(List.of(new Speciation.Species(acid, 2 * ions, perMole)), ownProduct, water, 0, kelvin);
-            if (r.ions()[0] < ions) low = middle; else high = middle;
-        }
-        return Math.exp(.5 * (low + high));
+    /** Bromley's mean activity coefficient of hydrogen chloride (AIChE J. 19 (1973) 313, B 0.1433) at an ionic strength, 25 °C. */
+    private static double bromley(double ionic) {
+        double s = Math.sqrt(ionic), d = 1 + 1.5 * ionic;
+        return Math.pow(10, -.511 * s / (1 + s) + (.06 + .6 * .1433) * ionic / (d * d) + .1433 * ionic);
     }
 
     /** Over a film of water the gas holds the acid's fugacity, and its ions go as one over their activity coefficient, which swings. */

@@ -46,7 +46,11 @@ public record SolventFoaming(double oil, double salts, double degraded, double s
         public static Dirt of(TagModel tags, @Nullable TagSet held, double share, double solids) {
             double salts = 0, degraded = 0;
             if (held != null) {
-                if (tags.speciation() != null) for (var e : tags.speciation().entries()) if (e.law().strong()) salts += held.total(e.tag()) * share;
+                var plan = tags.aqueous();
+                if (plan != null) {
+                    for (int m : plan.tagged()) if (plan.strong(m)) salts += held.total(plan.tag(m)) * share;
+                    for (int i = 0; i < plan.strongIons(); i++) if (plan.strongCharge(i) < 0) salts += held.total(plan.strongTag(i)) * share;
+                }
                 for (int t = 0; t < tags.tagCount(); t++) if (tags.tags().get(t).id().equals(DEGRADED)) degraded = held.total(t) * share;
             }
             return new Dirt(Math.max(0, salts), Math.max(0, degraded), Math.max(0, solids));

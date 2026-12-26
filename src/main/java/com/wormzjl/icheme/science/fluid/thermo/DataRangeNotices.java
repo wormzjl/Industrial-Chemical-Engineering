@@ -18,9 +18,8 @@ public final class DataRangeNotices {
     /** What the island status line carries after its own status when the committed state lies outside a data range. */
     public static final String STATUS_MARKER = "; outside data range: ";
 
-    /** The notices that are a sentence and no range left; a screen shows them in its own language. */
-    public static final String LITTLE_WATER = "too little water for the amine to take up acid gas",
-            SECOND_AMINE = "only the larger of two amines takes up acid gas";
+    /** The notice that is a sentence and no range left; a screen shows it in its own language. */
+    public static final String LITTLE_WATER = "too little water for the amine to take up acid gas";
 
     /** One data range left: {@code what} was extrapolated below or above {@code bound} ({@code unit}) at network node {@code node};
      * a sentence ({@link #say}) has no unit and stands as {@code what} alone. */

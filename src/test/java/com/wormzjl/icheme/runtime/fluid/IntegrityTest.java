@@ -795,7 +795,7 @@ class IntegrityTest {
     /** The plant whose walls know the salt record. */
     private static Rig salted() {
         var rig = plant();
-        rig.integrity.salts(RECORDS);
+        rig.integrity.salts(RECORDS, EventPathWorld.CATALOG.aqueous());
         return rig;
     }
     /** {@code result}'s graph with one tag booking: {@code kg} of ammonium on the water, a DEPOSIT at the side's pipe, {@code direction}. */
@@ -1049,7 +1049,7 @@ class IntegrityTest {
         var nodes = List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325)), new PassiveNetwork.Reservoir(SUPPLY, 0, hot), new PassiveNetwork.Reservoir(DRAIN, 0, cold));
         var pipes = List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, HeatSides.tubePassage(1, 6)));
         var rig = new Rig(1, List.of(side), new PassiveNetwork(nodes, pipes), new double[]{1}, model);
-        rig.integrity.salts(RECORDS);
+        rig.integrity.salts(RECORDS, EventPathWorld.CATALOG.aqueous());
         if (saltLoad > 0) rig.integrity.set(SIDE, 0, 0, false, saltLoad);
         rig.epoch[0] = 1;
         rig.booked();
