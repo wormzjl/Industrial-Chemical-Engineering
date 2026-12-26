@@ -1,0 +1,265 @@
+# T1: amine treating in the reaction test world. Build plan
+
+Read on `ef3a07299`, 2026-12-26. *Read*: in the code or a document. *Measured*: a calculation run for this plan (the column model, outside
+Gradle) or a run named with it. *Computed*: by hand from read numbers. *Candidate*: to be checked before it is built on. No code is written.
+
+The owner's request (2026-12-25): an amine absorber ahead of the purifier in each of the three hydroprocessing units, and the purifier stays;
+one regeneration unit for the three; a sour water stripper on their sour water. A Claus unit is left out.
+
+## 0. What decides the package
+
+1. **The loops hardly notice the absorber.** It sits between two points that both hold a pressure today (cold separator and purifier) and costs
+   0.1 bar over its trays. The room for it is small in two units, though: 0.3 bar between the make-up's pressure and the least the purifier takes
+   (section 2). The purifiers' set pressures go down by 0.5 bar.
+2. **The regenerator comes up on lean solvent.** The loop is filled from a source of fresh 45 wt% MDEA, so the absorbers treat from the first
+   solvent on. The regenerator then has the time the solvent takes to go round to reach its state.
+3. **8 MW of reboiler duty is the design**: 300 kJ per kg of solvent for the come-up. 5.5 MW would do for the loading of 0.005. The spare gives a leaner
+   solvent (0.0033) and needs no control of the duty.
+4. **The solvent's water nearly balances by itself**, so its sign must be chosen: with the condenser at 60 °C the loop always loses water, and one
+   make-up line is enough.
+5. **The unit stands south of U-300 and U-400, west of U-500's second row**, where the ground is free. Six long lines join it to the three units:
+   the first lines between units in this world.
+6. **Most of it needs nothing from A2**: the regeneration unit runs alone, fed by a source of rich solvent.
+
+## 1. Today's world
+
+`ReactionTestWorld.UNITS` holds U-300, U-400 and U-500 in a row, 8 blocks apart, north edges in line south of the spawn, each with its Control
+station (DCS) and its process simulator. Nothing passes between the units. Every feed and utility comes from a source at the box's edge and every
+product goes to a void there (*read*: `HydroUnitRig.edge`, `supply`, `sink`).
+
+**The loop gas ahead of each purifier**, at the fresh design point (`ABSORBER_EQUIPMENT_PLAN.md` section 9) and after W1, which sends
+part of the hydrogen sulfide away with the sour water (`SOUR_WATER_IONISATION_REVIEW.md`). Step 2 records the sheets again: its numbers replace these.
+
+| Unit | From, to | Pressure | Flow | H2S before, after W1 | Ammonia before, after W1 |
+|---|---|---|---|---|---|
+| U-300 | D-301, X-301 | 47.0 bar, 45 °C | 265 mol/s, 0.60 kg/s | 1.53, 1.50 mol/s | 0.0097, 0.0007 mol/s |
+| U-400 | D-402, X-401 | 145.0 bar, 45 °C | 991 mol/s, 2.96 kg/s | 20.2, 16.3 | 0.83, 0.06 |
+| U-500 | D-501 and the cracking loop's bleed, X-501 | 131.0 bar, 45 °C | 1,022 mol/s, 2.43 kg/s | 8.5, about 7.2 (*computed*) | 0.21, under 0.02 (*candidate*) |
+
+**Sour water today** (`HydroUnit.SIZED` and its sisters, fresh): section 7.
+
+**Utilities at hand** (*read*). The reaction world has no boiler, tower or flare. Steam (5 bar), cooling water (25 °C, 4 bar), fuel gas (3 bar)
+and wash water are sources without a limit; power is FE. What a line and a nozzle pass is the only limit. Off gases end in voids at 3 bar that stand
+for the fuel gas main, waters in voids at 1 to 2 bar that stand for tanks.
+
+**Colours** (`testworld/Service`): a line's name must have a service. Hydrogen and the gas loop flame red (3000), water reseda green (6011), used
+water moss green (6005), steam white, fuel gas and off gases yellow (1023), oil ivory (1015). Solvent has none: new `SOLVENT("5010")`,
+gentian blue, for lean and rich; the palette's one free signal colour that no neighbour carries. The acid gas is yellow, as every gas that leaves a unit.
+
+**Ground** (*read*, boxes from their bases): U-300 159 by 74 blocks, U-400 173 by 78, U-500 163 by 160. All three start at one north line, so the
+ground south of U-300 and U-400 beside U-500's second row is free: 340 blocks wide, about 78 deep.
+
+## 2. The absorbers in their loops
+
+| | T-302 (U-300) | T-401 (U-400) | T-502 (U-500) |
+|---|---|---|---|
+| Trays, diameter | 15, 1.0 m | 15, 1.5 m | 15, 1.0 m |
+| Solvent before W1 (after, *computed* at one rich loading) | 1.35 kg/s (1.35) | 17.8 (14.3) | 7.48 (6.4) |
+| Treated gas on lean 0.0045 at 50 °C (*measured*) | 2.2 ppm H2S | 0.7 | 0.9 |
+| The same at 45 °C | 2.0 | 0.6 | 0.8 |
+| Rich solvent | 0.304, 46 °C | 0.305, 56 °C | 0.304, 50 °C |
+| Hydrogen dissolved in it | 0.02 mol/s | 0.96 (0.77) | 0.33 |
+
+- **Place in the loop.** On the line `purifier feed`, after the purge's branch and, in U-500, after the cracking loop's bleed has joined. The purge
+  stays at the separator, whose pressure its valve holds. The purifier, the compressor and the make-up keep their places.
+- **Pressure.** The absorber takes 15 trays of about 700 Pa, 0.1 bar, and two open valves. *Read*: U-300's make-up holds D-301 at 46.8 bar
+  and X-301 takes gas from 46.5; U-500's holds D-501 at 130.8 and X-501 takes gas from 130.5; U-400 has 1 bar. So X-301's and X-501's product
+  set goes from 46.0 to 45.5 and from 130.0 to 129.5 bar. The compressors then work 1 % (U-300) and 0.4 % (U-500) harder on the ratio.
+- **The absorber's gas set is not a flow controller here.** The compressor sets the loop's flow. A column's feed set caps what it takes, so the set is
+  1.2 times the design flow and the feed and off gas valves stand open. Set at the design flow it would throttle the loop, and the purge would open.
+- **Knock-out drum: none** (Q1). What the separators carry over is nothing at the design: their gas runs at 11, 12 and 12 % of the speed at which drops
+  leave with it (*computed* from `Separation.gasLimit`, lying drums of 2.0, 3.0 and 3.0 m half full). The lines lose no heat, so nothing condenses on the way.
+  Oil reaches the absorber only when a separator overfills, and the board sounds at 75 % of its height. The solvent then foams, the notice names the
+  oil, and the rich flash drum skims it: that path is what D10 is for. The equipment plan's remark that half the gas's 0.25 % of water arrives as
+  drops is a difference between two models' dew points, not a mist; no drum would catch it.
+- **Lean solvent 5 K over the gas**: 50 °C, so no hydrocarbon condenses in the solvent.
+- **Purifier.** Its hydrogen sulfide load falls from 1.5, 20 and 8.5 mol/s to under 0.001. It keeps its size: with the solvent off it takes the whole load, as
+  today. So the loss of the solvent stops no oil and needs no trip.
+- **Let-down.** The bottoms valve in the absorber's own assembly lets the rich solvent down from 47, 145 and 131 bar to the flash drum at 7 bar. A column's bottoms
+  outlet gives only the solvent the column has made, so no gas breaks through and no level loop is needed (*read*: the bottoms account). Valves already take such
+  steps: V-401 147.5 to 6 bar, V-501 131 to 2.2 bar. The rich lines stand at the loop's pressure up to that valve only.
+
+**Lean pumps**, in the regeneration unit, each holding its discharge pressure (`REGULATE_PRESSURE`); the absorber's solvent valve holds the flow:
+
+| Pump | Flow | From, to | Head | Shaft (*computed*) | Machine (`PumpSizing.type`: under 100 m³/h and over 2 MPa is a plunger pump) |
+|---|---|---|---|---|---|
+| P-602 to U-300 | 4.8 m³/h | 1.5 to 52 bar | 510 m | 8 kW | PP-10 |
+| P-603 to U-400 | 63.5 m³/h | 1.5 to 150 bar | 1,500 m | 290 kW | PP-100 |
+| P-604 to U-500 | 26.7 m³/h | 1.5 to 136 bar | 1,360 m | 110 kW | PP-100 (PP-30 has 12 % spare, under the 20 % rule) |
+
+The mod's machines take these steps: a plunger pump relieves at 250 bar of rise, a centrifugal casing goes to 3,000 m in 300 m stages and exists from 0.05 m
+of discharge up (21 m³/h), which is too large for P-602.
+
+## 3. The regeneration unit, U-600
+
+```
+ rich from T-302, T-401, T-502
+        |                 flash gas (7 bar) -> void, fuel gas main
+        v                      |
+   +---------+   skimmed oil   |
+   |  D-601  |-----------------+--> void, oil tank
+   +---------+
+        | rich, 55 °C            E-601               acid gas, 1.8 bar -> void
+        +----------------> tubes ======> LV-601 --> +-------+ --> condenser (60 °C) --> receiver --+
+                           shell                    | T-601 | <---- all condensate, reflux pump ---+
+   solution, water              |                   | 16    |
+        |                 +-----+                   | trays |
+        v                 v                         +-------+
+   +---------+  50 °C   E-602 (water)                   |  ^ vapour
+   |  D-602  |<-----------+                             v  |
+   +---------+                                        kettle, steam 5 bar
+     |  |  |                                              |  lean, 122 °C
+   P-602, P-603, P-604  -> lean to the absorbers       P-601 --> E-601's shell
+```
+
+| Item | Design | Basis |
+|---|---|---|
+| Solvent | 45 wt% MDEA, 26.6 kg/s before W1, about 22 after | Section 2. The unit is designed on 26.6: the 20 % spare |
+| D-601, rich flash drum | Lying, 3.0 by 8 m with a boot, 7 bar | 2 minutes of solvent; 7 bar gets the solvent through E-601 and up to tray 3 without a pump: 1.8 bar in the column, 1.2 for the height, 1 for lines and exchanger, the rest for LV-601 |
+| E-601, lean and rich | Rich in the tubes 55 to 105 °C, lean in the shell 122 to about 70 °C; 5 MW, 16 K | Size all; about 400 m² at 800 W/(m² K) (*computed*). LV-601 stands after it, so the rich solvent stays liquid in the tubes |
+| T-601, regenerator | Amine service, 16 trays, feed on tray 3, 1.8 bar at the top, total reflux | *Measured*, below. Trays flood at 0.70 with 1.8 m; Size all gives about 3.0 m for the sump's hold-up (C6b) |
+| Reboiler | Kettle, 8 MW, steam at 5 bar (152 °C) over 122 °C | 3.8 kg/s of steam, 1.4 m³/s: 0.25 m, 29 m/s |
+| Condenser | 60 °C, 6 MW | About 6.5 MW at 50 °C (*measured*); cooling water 25 to 40 °C: about 100 kg/s, 0.25 m |
+| E-602, lean cooler | 70 to 50 °C, 2 MW; 3 MW while the loop warms | Water, 30 to 50 kg/s |
+| D-602, surge drum | Lying, 2.5 by 7 m, 1.5 bar under a nitrogen blanket | 7 minutes of solvent at half |
+| P-601, lean booster | 100 m³/h, 60 m | The kettle stands on a plinth, 5 m up, for the pump's suction: the solvent boils in it, as in D-502 of U-500 |
+
+**The regenerator** (*measured* on the column model: 26.6 kg/s, rich loading 0.30, feed 105 °C, 1.8 bar; off gas 31 to 32 mol/s, 30 of it hydrogen sulfide):
+
+| Duty | kJ/kg | Lean loading, 12 trays | 16 trays | 20 trays |
+|---|---|---|---|---|
+| 3.5 MW | 132 | 0.0110 | 0.0091 | 0.0083 |
+| 5 MW | 188 | 0.0064 | 0.0055 | 0.0051 |
+| 6 MW | 226 | 0.0052 | 0.0045 | 0.0042 |
+| 8 MW | 301 | 0.0038 | 0.0033 | 0.0031 |
+
+At 3.5 MW and a feed of 100 °C the loading jumps to 0.028: the duty then hardly boils the last trays. 5 MW is the least to design on.
+By hand: 1.4 MW for the heat of absorption, 1.6 to warm the feed by 17 K, the rest reflux steam. Industry gives this service 200 to 300 kJ/kg.
+
+- **Lean loading 0.0033** against the 0.005 the absorbers were solved with: they treat better than section 9's numbers.
+- **Trays**: equilibrium stages (S4, S19), so a real tower has about 22 for the 16.
+- **Filter: left out.** The mod's in-line filter catches solids, and nothing in this loop makes any. It would stand clean for ever.
+- **Oil skimming.** A lying drum's oil outlet takes the lighter liquid first and then the solvent (*read*: `PhaseDraw.order`). It must open only on an oil
+  layer. A program reads both levels: body level less solvent level (`level_boot` counts the water phase and reads on over the boot's top). Over 0.10 m the oil
+  valve opens, under 0.05 m it shuts. The solvent leaves by the boot's drain, on the body's level. *Candidate*: a boot reading over 100 % works in a program; a hold
+  refuses such a target, and none is asked for.
+- **Acid gas** (30 mol/s, 1.0 kg/s of hydrogen sulfide): into a void, which stands for the Claus unit that is left out (Q2). A plain void books nothing in the pollution
+  system, as today for the purifiers' off gas, which carries the same sulfur. A flare would make 1.9 kg/s of sulfur dioxide beside the spawn.
+- **Flash gas** (1.3 mol/s of hydrogen, some methane and hydrogen sulfide): the fuel gas main's void.
+
+## 4. Controls
+
+Everything is on from the build; nothing in the code gives an order. Rules and forms: `CONTROL_SCHEME.md`.
+
+| Device | Control | Set |
+|---|---|---|
+| Each absorber's solvent valve | Its own: solvent per mole of the set gas (`solventPerFeed`) | Section 2 |
+| P-602 to P-604 | Drive holds the discharge pressure. Permissive: D-602's level, on over 6 %, off under 3 % (`HydroControls.lowLevel` without its flow hold). Alarm LEAN PUMP OFF: LOW LEVEL | 52, 150, 136 bar |
+| LV-601 and T-601's feed | D-601's level sets the column's feed (`HydroUnitRig.feedLevel`, as D-302 does T-301's) | 40 % |
+| D-601's gas valve | Holds the drum's pressure | 7 bar |
+| D-601's oil valve | The skimming program above | 0.10, 0.05 m |
+| Reboiler | Constant duty, taken by the column from the kettle (`HeatUnit.Mode.COLUMN`) | 8 MW |
+| Condenser, off gas valve | The column's own sets | 60 °C, 1.8 bar |
+| E-602's water | Holds the lean solvent's temperature | 50 °C |
+| P-601 | Passes what the kettle gives; form of the vacuum unit's bottoms pump | |
+| D-602: solution make-up | Level hold on the valve of the 45 wt% source | 40 %, at most 90 kg/s |
+| D-602: water make-up | A composition sensor's MDEA share, held by the water valve: more water, less share | 45 wt%, at most 1 kg/s |
+
+- **Interlocks: one kind**, the pumps' low level. Solvent without gas and gas without solvent both pass through an absorber, with a notice (`ABSORBER_EQUIPMENT_PLAN.md` section 4).
+- **No loop writes the running column's sets** but its feed: the owner's low priority of 2026-12-03, and a constant duty needs none.
+- **Alarms** on U-600's board: drums over 75 %; lean pump off; treated gas over 50 ppm (a composition sensor on each treated gas line, armed once it has been under);
+  the columns' own notices (flooding, foaming, untreated gas).
+- **Coming up** (*computed*; 6,000 ticks are 1,200 s of process time and 300 s of play):
+
+| Process time | What happens |
+|---|---|
+| 0 to 30 s | Solution fills D-602 to 6 %; the pumps start |
+| to 300 s | 26 t of solution in all: D-602 to 40 %, the lines, the absorbers, D-601 to its level |
+| from 100 s | Solvent runs through the absorbers, before the oil comes (240 to 300 s) |
+| from 300 s | T-601 has feed, 40 to 50 °C. The passing column heats it; the exchanger returns the heat. C6a's table at 300 kJ/kg: first solve at once, end state in 165 to 245 s of play. That table is MEA with carbon dioxide, which takes 85 kJ/mol; hydrogen sulfide on MDEA takes 44 and half the gas, so this is on the safe side (*candidate*, the first run's question) |
+| about 1,200 s | The first rich solvent has gone round once |
+
+## 5. Water, amine and ammonia
+
+Mol/s, *measured* on the absorbers at a lean temperature of 50 °C and the regenerator's off gas:
+
+| | In | Out | Balance |
+|---|---|---|---|
+| U-300's absorber | 0.66 with the gas | 0.86 | -0.19 |
+| U-400's | 2.48 | 1.26 | +1.22 |
+| U-500's | 2.55 | 1.56 | +0.99 |
+| Acid gas, condenser at 50 °C | | 2.1 | -2.1 |
+| Sum | | | **-0.1**: no sign to rely on |
+| Acid gas, condenser at 60 °C | | 4.2 | sum **-2.2 mol/s, 40 g/s** |
+
+- **Pick: 60 °C.** The loop then loses water while the acid gas is over half of its design at full loops (*computed*), the make-up is one valve and there is no bleed. A bleed would lose amine, and
+  a column at total reflux has no water outlet to take one from. After W1 (25 mol/s of acid gas) the sum is about -1.5.
+- **If water ever gains** (acid gas low, units running): D-602 rises and the solution thins; the drum alarm sounds at 75 %. The player's answer is a hotter condenser.
+- **Amine**: the vapour takes traces and degradation runs on the corrosion year (S9), under 0.1 % a week of play. The solution's level loop replaces it.
+- **Ammonia**: under 0.1 mol/s after W1. It dissolves in the solvent, boils out in T-601 and leaves with the acid gas, 0.3 % of it. No salt settles: its product with the
+  hydrogen sulfide is about 0.5 by 170 kPa at 60 °C, a tenth of what ammonium bisulfide needs at 25 °C (*computed*; no crystal of it is in the catalog, *candidate*). Its share in the reflux grows until the off gas carries it.
+- **Chloride**: none reaches these gases; the wash waters take it.
+
+## 6. The lines between the units
+
+- **Ends.** `HydroUnitRig` gets two edge streams per absorber, `LEAN SOLVENT` and `RICH SOLVENT`. A unit built alone (its tests, the review worlds) has a source and a void there;
+  in the whole world the ends stay open and the joining step takes them. So every unit still runs by itself, and U-600 runs alone on a rich source.
+- **Joining.** A new class `testworld/TreatingLines` with a `PlantBuilder` of its own for the ground between the boxes, run by `ReactionTestWorld.build` after the units. Six lines on
+  pipe racks: 0.05, 0.15 and 0.10 m lean, the same rich (0.10, 0.20, 0.15 after the let-down: gas comes out). Lengths about 60 to 250 blocks. The three loops stay apart in the engine: an absorber's
+  ports end an island, as a reactor's do.
+- **Place of the let-down.** The absorber's own valve, so the long rich lines stand at 7 bar and hold two phases, 1 to 5 % gas by moles. (Q3)
+- **Absorber places** (*candidates*; the layout test decides): U-300 at (-75, 20) from its base, U-400 at (60, 20), both on the free ground west of the compressor; U-500 at (-20, -62), east of D-501.
+- **Forced chunks, flag, station**: as for a fourth unit. The joining lines' chunks are held by U-600's entry.
+- **Base positions**: `ReactionTestWorld.bases` lays a row. U-600 needs a place of its own: a field of `Unit` (south of the row, its east edge against U-500's box). The row's own positions do not move.
+
+## 7. The sour water stripper (known now; designed after its package)
+
+| Water, fresh (*read*) | kg/s | What is in it |
+|---|---|---|
+| U-300 sour water, stripper water | 0.71, 0.36 | Ammonium bisulfide 0.01 mol/s; hydrogen sulfide |
+| U-400 sour water, overhead water | 1.87, 1.02 | Ammonia 4.7 mol/s, bound to hydrogen sulfide as ammonium bisulfide after W1: 4.3 wt% ammonia (*computed*) |
+| U-500 sour waters 1 and 2, column water | 1.81, 1.07, 0.90 | Ammonium and bisulfide 1.28 mol/s each in the first; little in the others |
+| Together | 7.7 | About 6 mol/s of ammonia, 1.3 wt% |
+
+After step 2 these numbers are taken from the new cases. The waters are let down to one degassing drum at 1.5 to 2 bar, whose gas is
+hydrogen and hydrogen sulfide. The stripper stands in U-600's box, east of T-601, with a kettle or live steam; its off gas joins the acid gas void. The solved range is in C2b's sweep (1,434 of 1,458).
+It is built when the sour water service is a column's service on the plant side.
+
+## 8. The build
+
+| Step | Files and change | Needs A2 | Proof |
+|---|---|---|---|
+| T1.1 | The sheet: `TreatingUnitSheets` (rich source, D-601, E-601, column, E-602, D-602 as a drum), `TreatingUnit` (tags, sets, `SIZED`), `test_world/u600.case` | no | New `TreatingUnitTest` (`holdGates`, pattern `HydroDieselUnitTest`): sizes made again, the stored case is the settled sheet, lean loading 0.0033, sulfur closes |
+| T1.2 | `TreatingRig extends HydroUnitRig`: `CrudeUnitPlant.Rig` for T-601 with its kettle and a steam supply on `heating` (the rig lays it, no unit of this world uses it), pumps, drums, make-ups; fed by a rich source | no | GameTest batch `treating` in a new `TreatingGameTests`: comes up by itself in 6,000 ticks, lean under 0.006, levels at their sets, amine and sulfur balance |
+| T1.3 | `HydroControls`: pressure drive's permissive, skimming, composition hold; board alarms; `Service.SOLVENT`, `Service.treating` | no | `HydroControlsTest`, `ServiceTest` cases |
+| T1.4 | `ReactionTestWorld`: `Unit` with a place, U-600's entry, its station and trends; title in `en_us.json` | no | `ReactionTestWorldTest`; review batch `review-reaction-world` once |
+| T1.5 | The absorbers on the three sheets: a column tile ahead of the purifier with a lean source; `PURIFIER_PRESSURE` of U-300 and U-500; sizes and cases again | A2.6 | `HydroDieselUnitTest`, `HydroResidueUnitTest`, `HydroCrackerUnitTest` |
+| T1.6 | `absorber(tag, x, z)` in `HydroUnitRig`; the three rigs; edge ends, source and void when alone | A2.5 | Batches `hydro-reactor`, `-residue`, `-treater`, `-cracker`: up within 6,000 ticks; with the solvent shut for 600 ticks the oil never stops |
+| T1.7 | `TreatingLines`; all four units joined | A2 | A new batch `review-treating-world`: the whole world comes up; then at rest |
+| T1.8 | The sour water stripper | sour water service | Its own plan |
+| T1.9 | Code guide `test-worlds.md`, README, FORMATS untouched | | |
+
+**What moves an existing reference.** T1.5 moves all three cases and what the unit tests record from them: purifier off gas (hydrogen sulfide 1.5, 16 and 7 mol/s to under 0.001), recycle gas
+(6, 21 and 8 ppm to the purifier's share of 2), compressor duties, and every number behind them by little. Each is stated with old value, new value and bound. T1.1 to T1.4 move nothing.
+Step 2 (W1 and the retune) moves the same cases first.
+
+**Pitfalls.**
+- The gas set as a cap (section 2). It is the first thing to run: U-300 alone with its absorber.
+- A regenerator's steady lean line rests in 104 of 200 cycles only (open item of the batch): the world's cost at rest is read by counters at T1.4.
+- Every line that carries solvent lists the solvent's compounds from the start; a gas line built without them asks a rebuild when the first drop comes.
+- A gas outlet that has been full of liquid hardly drains (open item, `AmineColumnRunTest`): T-601's off gas line is built with nitrogen.
+- D-602's blanket must not be the off gas: hydrogen sulfide over lean solvent goes back into it (vessel exchange).
+- The composition hold acts on 26 t: slow. Its valve is small, so a wrong reading adds at most 1 kg/s.
+- `CableTree` allows four joints per cable cell; U-600 has more devices per block than the others.
+- The unit is tested on the solvent flow before W1 and runs on the one after it, 18 % less: the reboiler's duty per kg rises, nothing else.
+
+## 9. Questions for you
+
+| # | Question | Options | My pick |
+|---|---|---|---|
+| Q1 | A knock-out drum ahead of each absorber | A: none; the cold separators run at 12 % of their carry-over limit. B: a small standing drum with a level valve in each loop, as a real plant has; it stands dry | A |
+| Q2 | Where the acid gas ends | A: a void, as the purifiers' off gas today. B: a flare, 1.9 kg/s of sulfur dioxide into the world's air | A |
+| Q3 | Let-down at the absorber or at the flash drum | A: at the absorber: long lines at 7 bar. B: at the drum: long lines at 145 bar, no gas in them, one more valve | A |
+| Q4 | Condenser at 60 °C so that the loop always loses water | A: 60 °C and one water make-up. B: 50 °C with make-up and a bleed | A |
+| Q5 | Reboiler duty | A: 8 MW, constant. B: 6 MW, lean 0.0045, less steam, a slower start | A |
+| Q6 | Order | A: T1.1 to T1.4 right after step 2, while A2 is built. B: all after A2 | A |

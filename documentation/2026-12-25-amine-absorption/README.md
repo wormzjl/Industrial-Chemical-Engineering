@@ -38,6 +38,7 @@ and corrosion, the units in the reaction test world.
 | [COLUMN_PLANT_REVIEW.md](COLUMN_PLANT_REVIEW.md) | Code review of the plant's amine service (C6a), the trip rule and loss and corrosion (L1): findings F1 to F15, claims without a test |
 | [FOAMING_COLUMN_REVIEW.md](FOAMING_COLUMN_REVIEW.md) | Code review of foaming in the column model (F1a) and the warm start of a salted solvent: findings F1 to F12, claims without a test, points for F1b |
 | [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
+| [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | Package T1, build plan: the absorbers in the three hydroprocessing units, the regeneration unit U-600, its controls and water balance, the lines between units, the steps with their tests, six questions with a pick |
 
 Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
 `research/2026-12-25-amine-absorption/papers/`.
@@ -315,6 +316,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: C6a step a4 (`a053b1305`) and C6b (`db9e3ed8a` to `98b12d5e8`): a running amine column's table is saved (state 59), and a player sets
   a column's service, sizes it on a sheet, builds it and starts it (shape fields 22, `icheme-51`). As built: `COLUMN_PLANT_SERVICE_PLAN.md`
   section 10.
+- 2026-12-26: T1 planned (`TEST_WORLD_TREATING_PLAN.md`, no code). Measured for it: a regenerator on 26.6 kg/s of 45 wt% MDEA, and the water the three
+  absorbers take and give. The classes that read saved images ran with their left-out tests on `ef3a07299`: 17 classes, 361 tests, no failure.
 
 ## Open items
 
