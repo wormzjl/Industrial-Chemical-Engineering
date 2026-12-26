@@ -21,7 +21,7 @@ class SwingSequencerTest {
     /** A unit with its model bed: the sequencer's calls in a row, as a test may run them. */
     private static final class Unit {
         final SwingBed bed;
-        final SwingSequencer sequencer;
+        SwingSequencer sequencer;
         final SwingCycle cycle;
         final double[] product, tail;
         /** The flow the last bed cycle was solved on, mol/s. */
@@ -36,6 +36,11 @@ class SwingSequencerTest {
             cycle = new SwingCycle(bed.compounds);
             product = new double[bed.compounds];
             tail = new double[bed.compounds];
+        }
+
+        /** The sequencer goes on from its saved form and its holdup. */
+        void reload() {
+            sequencer = SwingSequencer.restore(bed.volume(), sequencer.holdup(), sequencer.saved());
         }
 
         /** Takes {@code f}; true when a bed cycle started. */
@@ -126,5 +131,113 @@ class SwingSequencerTest {
         assertThrows(IllegalStateException.class, () -> unit.sequencer.book(f, 20, 298, unit.product, unit.tail));
         assertThrows(IllegalArgumentException.class, () -> unit.sequencer.request(new double[f.length], 20, 298));
         assertTrue(unit.sequencer.request(f, 20, 298).fill());
+    }
+
+    /** The flows of a scenario's part, mol in an engine cycle. */
+    private static double[] taken(JsonObject u, int part) {
+        double[] f = array(u.getAsJsonArray("scenario").get(part).getAsJsonObject(), "flows");
+        for (int i = 0; i < f.length; i++) f[i] *= d(u, "engineSeconds");
+        return f;
+    }
+
+    @ParameterizedTest @MethodSource("units") void aSavedSequencerRunsOnToTheBit(String name) {
+        var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject(name);
+        var whole = new Unit(u);
+        var saved = new Unit(u);
+        double seconds = d(u, "engineSeconds"), kelvin = d(u, "kelvin");
+        int parts = u.getAsJsonArray("scenario").size();
+        for (int part = 0; part < parts; part++) {
+            double[] f = taken(u, part);
+            int cycles = Math.min(60, u.getAsJsonArray("scenario").get(part).getAsJsonObject().get("cycles").getAsInt());
+            if (!(SwingBed.sum(f) > 0)) continue;
+            for (int k = 0; k < cycles; k++) {
+                String what = name + " part " + part + " cycle " + k;
+                saved.reload();
+                assertEquals(whole.take(f, seconds, kelvin, what), saved.take(f, seconds, kelvin, what), what);
+                assertArrayEquals(whole.product, saved.product, what);
+                assertArrayEquals(whole.tail, saved.tail, what);
+                assertArrayEquals(whole.sequencer.holdup(), saved.sequencer.holdup(), what);
+                assertEquals(whole.sequencer.phase(), saved.sequencer.phase(), what);
+            }
+        }
+    }
+
+    @Test void aChangedProgramStartsWithTheNextBedCycle() {
+        var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject("unit_carbon_time");
+        var unit = new Unit(u);
+        var plain = new Unit(u);
+        double[] f = taken(u, 0);
+        double seconds = d(u, "engineSeconds"), kelvin = d(u, "kelvin");
+        unit.take(f, seconds, kelvin, "first");
+        plain.take(f, seconds, kelvin, "first");
+        var before = unit.sequencer.program();
+        // one equalization less: its carried pressures do not fit the new cycle
+        var next = new Program(before.beds(), before.equalizations() - 1, StepMode.TIME, 2 * before.adsorptionSeconds(), 0, before.purge(), before.high(), before.low());
+        unit.sequencer.program(next);
+        assertEquals(next, unit.sequencer.pending());
+        while (!unit.sequencer.due()) {
+            unit.take(f, seconds, kelvin, "in the bed cycle");
+            plain.take(f, seconds, kelvin, "in the bed cycle");
+            assertArrayEquals(plain.product, unit.product, "the bed cycle in force runs on the program it began with");
+            assertEquals(plain.sequencer.cycleSeconds(), unit.sequencer.cycleSeconds());
+        }
+        assertEquals(before, unit.sequencer.program());
+        assertTrue(unit.take(f, seconds, kelvin, "next"));
+        assertEquals(next, unit.sequencer.program());
+        assertNull(unit.sequencer.pending());
+        assertEquals(2 * plain.sequencer.cycleSeconds(), unit.sequencer.cycleSeconds(), 1e-9);
+        unit.sequencer.program(before);
+        unit.sequencer.program(next);
+        assertNull(unit.sequencer.pending(), "a program set back waits for nothing");
+    }
+
+    @Test void aRefusedSolveRunsTheBedCycleInForceOnceMore() {
+        var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject("unit_carbon_time");
+        var unit = new Unit(u);
+        double[] f = taken(u, 0);
+        double seconds = d(u, "engineSeconds"), kelvin = d(u, "kelvin");
+        assertThrows(IllegalStateException.class, unit.sequencer::again);
+        unit.take(f, seconds, kelvin, "first");
+        while (!unit.sequencer.due()) unit.take(f, seconds, kelvin, "first bed cycle");
+        var table = unit.sequencer.table();
+        var program = unit.sequencer.program();
+        var next = new Program(program.beds(), program.equalizations(), StepMode.TIME, 2 * program.adsorptionSeconds(), 0, program.purge(), program.high(), program.low());
+        unit.sequencer.program(next);
+        unit.sequencer.request(f, seconds, kelvin);
+        unit.sequencer.again();
+        assertFalse(unit.sequencer.due());
+        assertTrue(unit.sequencer.phase() < 1);
+        assertSame(table, unit.sequencer.table());
+        assertEquals(program, unit.sequencer.program());
+        assertEquals(next, unit.sequencer.pending());
+        // the beds stay at what the table says they hold: they do not go back to where the bed cycle began
+        for (int k = 0; k < 3; k++) {
+            unit.take(f, seconds, kelvin, "again");
+            for (int i = 0; i < f.length; i++) assertEquals(table.held()[i], unit.sequencer.holdup()[i], 1e-9 * SwingBed.sum(table.held()), "held " + i);
+        }
+    }
+
+    @Test void aLostStateRebuildsOnTheStandingHoldup() {
+        var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject("unit_carbon_time");
+        var unit = new Unit(u);
+        double[] f = taken(u, 0);
+        double seconds = d(u, "engineSeconds"), kelvin = d(u, "kelvin");
+        for (int k = 0; k < 40; k++) unit.take(f, seconds, kelvin, "before");
+        double[] stood = unit.sequencer.holdup();
+        assertTrue(SwingBed.sum(stood) > 0);
+        var rebuilt = new Unit(u);
+        rebuilt.sequencer = new SwingSequencer(unit.sequencer.program(), rebuilt.bed.volume(), stood);
+        assertTrue(rebuilt.sequencer.due());
+        assertTrue(rebuilt.sequencer.request(f, seconds, kelvin).fill(), "a new model bed");
+        double[] out = new double[f.length], in = new double[f.length];
+        for (int k = 0; k < 40; k++) {
+            rebuilt.take(f, seconds, kelvin, "after"); // it asserts every compound's booking
+            for (int i = 0; i < f.length; i++) {
+                in[i] += f[i];
+                out[i] += rebuilt.product[i] + rebuilt.tail[i];
+            }
+        }
+        double[] holds = rebuilt.sequencer.holdup();
+        for (int i = 0; i < f.length; i++) assertEquals(stood[i] + in[i], holds[i] + out[i], 1e-12 * (stood[i] + in[i]) * 40, "compound " + i);
     }
 }

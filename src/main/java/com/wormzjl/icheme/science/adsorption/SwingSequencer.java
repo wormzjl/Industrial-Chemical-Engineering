@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.adsorption;
 
 import com.wormzjl.icheme.science.adsorption.SwingCycle.Feed;
 import java.util.Arrays;
+import java.util.Objects;
 
 import static com.wormzjl.icheme.science.adsorption.SwingBed.sum;
 import static com.wormzjl.icheme.science.adsorption.SwingSolid.GAS_CONSTANT;
@@ -13,7 +14,11 @@ import static com.wormzjl.icheme.science.adsorption.SwingSolid.GAS_CONSTANT;
  * and what the beds hold. The tail closes the balance, so every compound is conserved.
  *
  * <p>The solve is not in here. When the unit is {@link #due} the caller solves {@link #request} and hands the result to
- * {@link #start}; then it calls {@link #book}. An engine cycle without feed calls nothing: the beds stay shut.
+ * {@link #start}, or calls {@link #again} where the solve was refused; then it calls {@link #book}. An engine cycle without
+ * feed calls nothing: the beds stay shut.
+ *
+ * <p>A changed program ({@link #program(Program)}) waits for the next bed cycle: {@link #request} is made on it, and
+ * {@link #start} puts it in force.
  */
 public final class SwingSequencer {
     /** The pressure the model bed starts at, in the first feed, Pa. What the unit holds fills from the feed itself. */
@@ -48,10 +53,29 @@ public final class SwingSequencer {
     }
 
     /** The table in force: product per mole of feed and what the beds hold (mol) by compound, the bed cycle (s), its feed (mol). */
-    private record Table(double[] yield, double[] held, double cycleSeconds, double perCycle, double productKelvin) {
+    public record Table(double[] yield, double[] held, double cycleSeconds, double perCycle, double productKelvin) {
+        public Table {
+            if (yield.length != held.length || !(cycleSeconds > 0) || !(perCycle >= 0)) throw new IllegalArgumentException("Invalid bed cycle table");
+        }
     }
 
-    private final Program program;
+    /**
+     * A sequencer as it is saved, its holdup aside: the program in force, the one that waits (null: none), what the beds held
+     * by the table before, the feed taken since the bed cycle began with its time (s) and last temperature (K; NaN before the
+     * first), the table in force with the equalization pressures carried (null, both, before the first) and the place in the
+     * bed cycle. The arrays are the caller's to leave alone.
+     */
+    public record Saved(Program program, Program pending, double[] before, double[] taken, double takenSeconds, double kelvin, Table table, double[] eq, double phase) {
+        public Saved {
+            Objects.requireNonNull(program);
+            if (before.length != taken.length || (table == null) != (eq == null) || table != null && table.held.length != taken.length || !(takenSeconds >= 0) || !(phase >= 0))
+                throw new IllegalArgumentException("Invalid saved sequencer");
+        }
+    }
+
+    private Program program;
+    /** The changed program that waits for the next bed cycle, and the one the last request was made on; null for none. */
+    private Program pending, asked;
     private final double bedVolume;
     private final int compounds;
     /** What the unit holds, mol by compound. */
@@ -68,17 +92,57 @@ public final class SwingSequencer {
 
     /** A new unit: it holds nothing. {@code bedVolume} is one bed's, m3 ({@link SwingBed#volume}). */
     public SwingSequencer(Program program, double bedVolume, int compounds) {
+        this(program, bedVolume, new double[compounds]);
+    }
+
+    /** A unit that holds {@code holdup} (mol by compound) and has no bed cycle: a new one, or one whose saved form is lost. */
+    public SwingSequencer(Program program, double bedVolume, double[] holdup) {
         if (!(bedVolume > 0)) throw new IllegalArgumentException("a bed of " + bedVolume + " m3");
         this.program = program;
         this.bedVolume = bedVolume;
-        this.compounds = compounds;
-        holdup = new double[compounds];
+        this.holdup = holdup.clone();
+        compounds = holdup.length;
         before = new double[compounds];
         target = new double[compounds];
         taken = new double[compounds];
     }
 
-    /** True when the next bed cycle starts: {@link #request} and {@link #start} come before {@link #book}. */
+    /** The sequencer {@link #saved} was taken of, with the holdup it had then: it runs on to the bit. */
+    public static SwingSequencer restore(double bedVolume, double[] holdup, Saved saved) {
+        if (saved.taken.length != holdup.length) throw new IllegalArgumentException("a holdup of " + holdup.length + " compounds, a sequencer of " + saved.taken.length);
+        var s = new SwingSequencer(saved.program, bedVolume, holdup);
+        s.pending = saved.pending;
+        System.arraycopy(saved.before, 0, s.before, 0, s.compounds);
+        System.arraycopy(saved.taken, 0, s.taken, 0, s.compounds);
+        s.takenSeconds = saved.takenSeconds;
+        s.kelvin = saved.kelvin;
+        s.table = saved.table;
+        s.eq = saved.eq;
+        s.phase = saved.phase;
+        return s;
+    }
+
+    /** What {@link #restore} needs besides {@link #holdup}. */
+    public Saved saved() {
+        return new Saved(program, pending, before.clone(), taken.clone(), takenSeconds, kelvin, table, eq, phase);
+    }
+
+    /** Sets the program from the next bed cycle on; the last one set counts. */
+    public void program(Program next) {
+        pending = next.equals(program) ? null : next;
+    }
+
+    /** The program in force. */
+    public Program program() {
+        return program;
+    }
+
+    /** The changed program that waits for the next bed cycle; null for none. */
+    public Program pending() {
+        return pending;
+    }
+
+    /** True when the next bed cycle starts: {@link #request} and {@link #start} (or {@link #again}) come before {@link #book}. */
     public boolean due() {
         return table == null || phase >= 1;
     }
@@ -86,9 +150,11 @@ public final class SwingSequencer {
     /**
      * The bed cycle to solve now. {@code f} is what the unit takes in this engine cycle (mol by compound, not nothing) and
      * {@code feedKelvin} its temperature: the first bed cycle is solved on them, the later ones on the mean of what was taken
-     * since the last. Changes nothing.
+     * since the last. It is made on the changed program where one waits. Changes nothing a booking reads.
      */
     public Request request(double[] f, double engineSeconds, double feedKelvin) {
+        var program = pending != null ? pending : this.program;
+        asked = program;
         boolean known = takenSeconds > 0;
         double[] from = known ? taken : f;
         double all = sum(from), t = known ? kelvin : feedKelvin, flow = all / (known ? takenSeconds : engineSeconds);
@@ -100,7 +166,8 @@ public final class SwingSequencer {
         if (program.mode == StepMode.FEED_VOLUME) {
             adsorption = adsorptionSeconds(beds, equalizations, program.volumes, program.high, bedVolume, flow, t);
         }
-        return new Request(new Feed(flow, shares, t), new SwingSettings(beds, equalizations, adsorption, program.purge, program.high, program.low), eq, table == null);
+        return new Request(new Feed(flow, shares, t), new SwingSettings(beds, equalizations, adsorption, program.purge, program.high, program.low),
+                eq != null && eq.length == equalizations ? eq : null, table == null);
     }
 
     /**
@@ -113,14 +180,32 @@ public final class SwingSequencer {
         return beds >= 3 ? cycle * CycleChart.adsorbing(beds) / beds : cycle / (2 * (1 + equalizations / 5.0));
     }
 
-    /** Starts the bed cycle on its solved result. */
+    /** Starts the bed cycle on its solved result, with the program its {@link #request} was made on. */
     public void start(SwingCycle.Result r) {
+        if (asked != null) {
+            if (asked.equals(pending)) pending = null;
+            else if (!asked.equals(program) && pending == null) pending = program; // set back while the cycle was solved
+            program = asked;
+            asked = null;
+        }
         double fedAll = sum(r.fed());
         System.arraycopy(table != null ? table.held : holdup, 0, before, 0, compounds);
         double[] yield = new double[compounds];
         for (int i = 0; i < compounds; i++) yield[i] = fedAll > 0 ? Math.max(0, r.product()[i]) / fedAll : 0;
         table = new Table(yield, r.held().clone(), r.cycleSeconds(), fedAll * r.cycleSeconds(), r.productKelvin());
         eq = r.eq().clone();
+        begin();
+    }
+
+    /** The bed cycle in force runs once more on its table: its solve was refused. A program that waits still waits. */
+    public void again() {
+        if (table == null) throw new IllegalStateException("no bed cycle has started");
+        System.arraycopy(table.held, 0, before, 0, compounds);
+        asked = null;
+        begin();
+    }
+
+    private void begin() {
         phase -= Math.floor(phase);
         Arrays.fill(taken, 0);
         takenSeconds = 0;
@@ -150,6 +235,11 @@ public final class SwingSequencer {
     /** What the unit holds, mol by compound: a copy. */
     public double[] holdup() {
         return holdup.clone();
+    }
+
+    /** The table in force; null before the first bed cycle. */
+    public Table table() {
+        return table;
     }
 
     /** The place in the bed cycle, 0 to 1; 1 and more before the next starts. */
