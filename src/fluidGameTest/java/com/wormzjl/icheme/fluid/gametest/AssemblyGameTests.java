@@ -88,10 +88,7 @@ public final class AssemblyGameTests {
 
     /** {@link #withPlant} with the plant built by {@code build}. */
     private static void withPlant(GameTestHelper helper, java.util.function.Consumer<PlantBuilder> build, Step... steps) {
-        withPlant(helper, plant(helper), build, steps);
-    }
-
-    private static void withPlant(GameTestHelper helper, PlantBuilder plant, java.util.function.Consumer<PlantBuilder> build, Step... steps) {
+        var plant = plant(helper);
         String[] failure = {null};
         var sequence = helper.startSequence();
         try {
@@ -145,24 +142,49 @@ public final class AssemblyGameTests {
     @GameTest(template = "empty", timeoutTicks = 1200, batch = "assembly-amine")
     public static void anAmineColumnValidatesAndStartsWithTwoProducts(GameTestHelper helper) {
         var plant = plant(helper, helper.absolutePos(new BlockPos(28, 4, 24)), new BlockPos(-28, -3, -22), new BlockPos(28, 28, 18));
-        withPlant(helper, plant, AssemblyGameTests::amineColumn, (p, failure) -> {
-            complete(p, failure);
+        String[] failure = {null}, refused = {null};
+        int[] asked = {0};
+        try {
+            amineColumn(plant);
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            com.wormzjl.icheme.IChemE.LOGGER.error("assembly_gametest build failed", e);
+        }
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(failure[0] != null || plant.valvesInstalled(), "Waiting for the valves")).thenExecute(() -> {
+            if (failure[0] == null) amineSlots(plant, failure);
+        }).thenWaitUntil(() -> {
+            // The parts' registrations are engine events of their own: Start is asked again until they are in, as a player asks it.
             if (failure[0] != null) return;
-            var slots = p.entry().report().slots().stream().map(s -> s.slot().part()).toList();
-            if (slots.contains("reflux_tee") || slots.contains("distillate_valve") || slots.contains("water_valve")) failure[0] = "slots: " + slots;
-            if (failure[0] == null) failure[0] = p.unjoined();
-            if (failure[0] == null) failure[0] = AssemblyService.start(p.level, p.column.origin());
-        }, (p, failure) -> {
-            var unit = p.world.column(p.position(p.column.origin()));
-            var view = p.world.columnView(p.position(p.column.origin()));
-            if (unit == null || !unit.running()) failure[0] = "the column does not run";
-            else {
-                var ports = unit.stations().stream().map(s -> s.port().name()).sorted().toList();
-                if (!ports.equals(List.of("BOTTOMS", "FEED", "OFF_GAS"))) failure[0] = "ports: " + ports;
-                else if (view.service() != com.wormzjl.icheme.science.equipment.ColumnService.AMINE) failure[0] = "service: " + view.service();
-            }
-            AssemblyService.stop(p.level, p.column.origin());
-        });
+            refused[0] = AssemblyService.start(plant.level, plant.column.origin());
+            if (refused[0] != null && ++asked[0] > 600) failure[0] = "Start: " + refused[0];
+            helper.assertTrue(refused[0] == null || failure[0] != null, "Start: " + refused[0]);
+        }).thenExecute(() -> {
+            if (failure[0] == null) amineRuns(plant, failure);
+            plant.remove();
+        }).thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the plant to leave")).thenExecute(() -> {
+            plant.release();
+            if (failure[0] != null) helper.fail(failure[0]);
+        }).thenSucceed();
+    }
+
+    private static void amineSlots(PlantBuilder p, String[] failure) {
+        complete(p, failure);
+        if (failure[0] != null) return;
+        var slots = p.entry().report().slots().stream().map(s -> s.slot().part()).toList();
+        if (slots.contains("reflux_tee") || slots.contains("distillate_valve") || slots.contains("water_valve")) failure[0] = "slots: " + slots;
+        if (failure[0] == null) failure[0] = p.unjoined();
+    }
+
+    private static void amineRuns(PlantBuilder p, String[] failure) {
+        var unit = p.world.column(p.position(p.column.origin()));
+        var view = p.world.columnView(p.position(p.column.origin()));
+        if (unit == null || !unit.running()) failure[0] = "the column does not run";
+        else {
+            var ports = unit.stations().stream().map(s -> s.port().name()).sorted().toList();
+            if (!ports.equals(List.of("BOTTOMS", "FEED", "OFF_GAS"))) failure[0] = "ports: " + ports;
+            else if (view.service() != com.wormzjl.icheme.science.equipment.ColumnService.AMINE) failure[0] = "service: " + view.service();
+        }
+        AssemblyService.stop(p.level, p.column.origin());
     }
 
     /** The regenerator's plant, on {@code ColumnReviewWorld}'s places: the overhead train west of the column, the kettle east of it. */
