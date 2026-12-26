@@ -32,6 +32,7 @@ and corrosion, the units in the reaction test world.
 | [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
 | [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
 | [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
+| [SOUR_WATER_IONISATION_REVIEW.md](SOUR_WATER_IONISATION_REVIEW.md) | Hydrogen sulfide in free water (W1): the constant, the check against the sour water law, the column's top, what moved, the recipe for the hydroprocessing units |
 | [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
 | [ABSORBER_COLUMN_REVIEW.md](ABSORBER_COLUMN_REVIEW.md) | Code review of the several feeds (C5), the absorber and its tray efficiencies (A1) and `BoundGas`: findings F1 to F17, claims without a test |
 | [VESSEL_EXCHANGE_REVIEW.md](VESSEL_EXCHANGE_REVIEW.md) | Code review of the vessel exchange for bound gas (N1): findings F1 to F12, claims without a test |
@@ -249,6 +250,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-25: the owner's word: the batch as it stands goes into `main` once the plant review's fixes and F1a are merged
   here; merge preparation may start (main is at 0.44.13, a trial merge conflicts in `documentation/INDEX.md` only). The
   vessel review's fixes (`40e364cd2`) and F1a with plant review F6 (`3c14ef0be`) are merged; F1a's code review runs.
+- 2026-12-25: W1 built on `claude/amine-kernel-probe-5b4aa4`, not merged: hydrogen sulfide ionises in free water (tag `bisulfide`), a column keeps its own split
+  of it. The wide run (6,550 tests) fails in the three hydroprocessing units, whose retune waits for T1, and in the 13 tests on `AmineTestCatalog`.
 - 2026-12-26: code review of F1a (`FOAMING_COLUMN_REVIEW.md`): 2 defects, 5 risks, 5 cleanups, by reading and hand
   calculation; conservation, the law's numbers and the column without a record are sound. F1: a later notice erases the
   foaming notice from the 16 lines; F2: the condensing oil is flashed at the authored pressures, not the marched ones.

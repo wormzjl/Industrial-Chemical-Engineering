@@ -353,7 +353,13 @@ final class SheetSpeciationTest {
         var shares = new StringBuilder();
         for (var id : products) shares.append(String.format(Locale.ROOT, " %s %.4f", id, run.streams().get(id).amountsView()[h2s] / sulfide));
         System.out.println("WP8b column H2S shares:" + shares);
-        assertTrue(run.streams().get("overhead").amountsView()[h2s] > .5 * sulfide, "the hydrogen sulfide mostly in the off gas");
+        // W1 of batch 2026-12-25-amine-absorption: the weak acid keeps the column's own split (0.8732 off gas, 0.1200 distillate before it ionised).
+        assertEquals(.8732, run.streams().get("overhead").amountsView()[h2s] / sulfide, 5e-4, "the hydrogen sulfide mostly in the off gas");
+        assertEquals(.1200, run.streams().get("distillate").amountsView()[h2s] / sulfide, 5e-4, "and dissolved in the distillate");
+        int acid = entry("HydrogenSulfide");
+        double fed = entryTotal(run, acid, List.of("feed"));
+        assertEquals(fed, entryTotal(run, acid, products), CLOSE * fed, "HydrogenSulfide: the entry closes");
+        assertTrue(tagTotal(run.streams().get("water"), PLAN.entries().get(acid).tag()) > 0, "a trace of bisulfide on the acid water");
         var report = run.reports().get("T");
         System.out.printf(Locale.ROOT, "WP8b column: sour water pH %.3f; the top booked %.4g kg/s and %.4g W; run mass %.9g in, %.9g out; heat %.6g in, %.6g out%n",
                 report.readings().get(SheetTags.PH), report.massOut(), report.enthalpyOut(), run.massIn(), run.massOut(), run.heatIn(), run.heatOut());

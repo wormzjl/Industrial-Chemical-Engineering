@@ -248,6 +248,9 @@ cycle took plus its ion tag's kg over its molar mass, signed) leaves at the top,
 (`Speciation.solve`, no caustic) splits it on the cycle's `SOUR_WATER` water at that product's temperature: the ions on
 the sour water's water carrier, the molecular part whole to `OFF_GAS`, else `DISTILLATE`, else the compound's own row.
 `F` is `SoluteExchange.fugacityPerMole` over the cycle's off gas (as a vapour), distillate and sour water (as liquids).
+A weak acid (hydrogen sulfide) that the products hold keeps the column's own split instead: its molecule dissolves in the
+distillate and the draws as well as in the water, so only what the receiver's water takes can ionise. The ions come from
+the overhead products' part, and what stays molecular keeps the shares the column gave it.
 `N ≤ 0` (a debt) leaves the compound at 0 and the debt at the feed. The entries' rows never reach `TagSplit`. The
 products are the step's with the compounds moved, priced at each product's own row of `r.enthalpy` (its enthalpy per mass
 times the molar mass); `step` is not run again (the move is parts per billion of a product in `ColumnTagsTest`). The

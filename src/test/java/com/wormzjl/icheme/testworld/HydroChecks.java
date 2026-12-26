@@ -65,7 +65,7 @@ final class HydroChecks {
         double makeup = at.moles(edge.makeup(), "Hydrogen");
         assertEquals(makeup, edge.reacted(at) + edge.moles(at, "Hydrogen"), 1e-3 * makeup, "hydrogen");
         double sulfur = at.tag(edge.feed(), "sulfur") / .032065, nitrogen = at.tag(edge.feed(), "nitrogen") / .014007;
-        assertEquals(sulfur, edge.moles(at, "HydrogenSulfide") + edge.tag(at, "sulfur") / .032065, 1e-3 * sulfur, "sulfur");
+        assertEquals(sulfur, edge.moles(at, "HydrogenSulfide") + (edge.tag(at, "sulfur") + edge.tag(at, "bisulfide")) / .032065, 1e-3 * sulfur, "sulfur");
         // A column's water holds its ammonia as ammonium, counted as nitrogen. Each unit closes nitrogen exactly.
         assertEquals(nitrogen, edge.moles(at, "Ammonia") + (edge.tag(at, "nitrogen") + edge.tag(at, "ammonium")) / .014007, edge.ammonia() * nitrogen, "nitrogen");
     }
