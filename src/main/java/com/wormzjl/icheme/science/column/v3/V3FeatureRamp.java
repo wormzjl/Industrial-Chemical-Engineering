@@ -12,6 +12,7 @@ import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.MAXIMUM_NE
 import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.publishesSuccess;
 import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.withPriorSupportNotes;
 import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.continuationSeed;
+import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.dryStartKelvin;
 import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.reboilerDutyWatts;
 import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.surrogateSteamDutyWatts;
 import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.withReboilerDuty;
@@ -172,6 +173,7 @@ final class V3FeatureRamp {
         // authored water source and only needs the side cuts and cooling ramped in.
         double seedHeatFraction = 0.0;
         double seedSteamFraction = steamAnchored ? 1.0 : 0.0;
+        double ownKelvin = input.feedTemperatureKelvin(), dryKelvin = steamAnchored ? ownKelvin : dryStartKelvin(input, thermo);
         boolean seedAccepted = true;
         double[] rungFeedEnthalpy = {Double.NaN, Double.NaN};
         double acceptedHeatFraction = 0.0;
@@ -232,7 +234,10 @@ final class V3FeatureRamp {
             double returnedWater = steam.isEmpty() || !input.returnsRefluxFreeWater() ? 0.0
                     : rampStep.steamFraction() == 1.0 ? input.refluxFreeWaterMolPerSecond()
                     : rampStep.steamFraction() * input.refluxFreeWaterMolPerSecond();
-            V3ColumnInput rampInput = input.copy().specifications(withReboilerDuty(input, reboilerDuty)).sideDraws(draws)
+            double feedKelvin = rampStep.steamFraction() == 1.0 ? ownKelvin : dryKelvin + rampStep.steamFraction() * (ownKelvin - dryKelvin);
+            // A feed that comes back to its own temperature with the steam has another enthalpy on every rung.
+            if (dryKelvin != ownKelvin) java.util.Arrays.fill(rungFeedEnthalpy, Double.NaN);
+            V3ColumnInput rampInput = input.copy().feed(input.feedComponentMolarFlowsMolPerSecond(), feedKelvin).specifications(withReboilerDuty(input, reboilerDuty)).sideDraws(draws)
                     .steamFeeds(steam).pumparounds(heat).refluxFreeWater(returnedWater).build();
             V3CondenserPhaseBranch branch = previous.prepared().problem().topology().condenserPhaseBranch();
             V3ColumnProblem problem = V3ColumnProblemResolver.resolve(rampInput, branch);

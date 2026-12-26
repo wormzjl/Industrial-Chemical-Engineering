@@ -1,4 +1,4 @@
-# Two faults of the absorbers on the merged engine
+# Faults of the columns on the merged engine
 
 2026-12-26. Compiled with javac, tests run without Gradle. *Measured* unless a line says *read*. The plant's facts are the plant thread's (`tmp/merged-engine-faults/README.md` of its worktree).
 
@@ -70,3 +70,54 @@ thousandth of the design's (`LEAST_CYCLES`, the measure of a stream elsewhere) n
 | C. The column takes what its outlet gave in the last cycle, corrected to half its room, and the inlet plans the same | The nearest to a pipe: the outlet is never full, no words needed. The run of every absorber moves in transients, and starts need a rule of their own while nothing has left yet |
 
 Ruled 2026-12-26: B, with the smaller aim of 1 and 2 cycles that rests and cuts no swing at five phases of the line. It is 1. Its numbers are in S45 of `AMINE_ABSORPTION_PLAN.md`, section 6; test `AbsorberRunTest.aLineThatTakesLessReachesTheGasLine`.
+
+## 4. T-502: a table of a surge (2026-12-27, U-500 alone)
+
+**Expected.** R-502's first oil sends three times the gas with a quarter of the sulfide for two or three cycles. The absorber slips more in them and is back after them.
+
+**What the code did.** *Read* from the plant thread's traces (`trace500*.txt`); ticks are the log's, a cycle is 100.
+
+- The surge comes at one tick in every run, 4,700 with the settings at 500 and 4,600 with them at 400. T-502's asks come every 600 ticks: 2,200, 2,800, ... 4,600. With the settings at 400 an ask falls on the surge's first cycle.
+- The band crossed at once is ENTHALPY: the gas goes from 757 to 677 J/mol against the table asked at 4,000, about 2.5 K for a band of 1 K. The sulfide moves the COMPOSITION by 0.0028 to 0.004, under its 0.005. The load had not stood. The failing run itself was not traced: this is of its
+  twin 100 ticks later, on the same table.
+- The usual gas after it crosses the same bands at once. It is not asked because a column asks one solve in 600 ticks (`SOLVE_SPACING`): the table of the surge serves 6 cycles and the next solve's 2. At 0.10 % of sulfide its limit takes about 0.17 mol of acid gas per mole of amine; the usual
+  gas brings more, and the rest goes by: 217 and 343 ppm in the trace, 300 to 1,900 in the plant.
+
+**The fix** (S47). An absorber asks a solve of a state that has stood: every band but a new component's 6 cycles past it with both streams alike from cycle to cycle, or 12 where they keep moving. The count is of the table in force, begins again with a surge, and is not saved.
+An unsettled profile, a moved ion strength and the foam wait in the same way.
+
+- The count begins again with each table. Without that a gas that climbs for long would have used up its 12 cycles before the surge.
+- What it does not cover: a surge that brings a compound the table did not hold asks at once, as before.
+
+**Tests.** `ColumnSolveAbsorberTest.aSurgeIsNoStateToSolve`; the swings of `AbsorberRunTest` ask what they asked (0, 0, 8 and 8 solves).
+
+## 5. T-501: a start that does not boil (2026-12-27, U-500 alone)
+
+**Expected.** The fractionator's first oil is 2 % converted: gas oil with 1.5 % of naphtha, 0.5 kg/s of steam under it. What it does depends on its temperature.
+
+| Asked at | Oil in, °C | Vapour of the oil: without steam, over it | What a real column does |
+|---|---|---|---|
+| 5,100 | 107 | 0.4 %, 0.6 % | The steam condenses on the trays (saturated at 113 °C and 1.6 bar). No column: the oil runs down, only the gas goes up |
+| 5,700 | 176 | 1.1 %, 1.9 % | Hydrogen, steam and 0.2 mol/s of oil go over the top; the draw trays hold 0.4 mol/s of liquid, under 1 % of the feed |
+| 6,300 | 300 | 1.7 %, 19 % | A column: some 20 mol/s of vapour over the feed tray. The draws are set for 30 mol/s, so they get a part |
+
+**What the code did.** *Measured* on the plant's three states by direct call; each refusal came back word for word. Every solve starts from nothing here, for the feed's compounds are not the seed's. The cold start takes the steam out, gives its heat to the reboiler and solves four trays, then puts the steam in.
+Heat is half of what steam does: it also lowers the oil's partial pressure. Without it the feed is liquid, and the four trays have nothing to separate: a tray's vapour is its liquid (5,100 and 5,700, refused by the audit) or the flows sink below their floor (6,300).
+The draws were never reached, so the shares of them that a poor oil gets were not tried. Followed down from a feed at 360 °C the same column solves at every step to 220 °C.
+
+**What the family lacks.** T-302's is the same kind: a cold start whose vapour is not the column's. There the seed read a vapour that is not there; here the first column has none.
+
+**The fix.** `V3ContinuationLadder.dryStartKelvin`: a feed with under 4 % of vapour without its steam starts at the temperature that gives it 45 %, and the steam's ramp takes it back to its own as the steam comes in. It is the definition of the one dry start, not another start, and a column over 4 % is untouched to the bit.
+
+- The ask at 6,300 solves, its draws at 25 % of their sets: 11 % of the feed leaves above the feed tray. The bottoms are at 285 °C.
+- The asks at 5,100 and 5,700 are refused still. The first is no column. The second solves without draws alone, and the shares of the draws end at a tenth.
+- 420 cold starts (gas oil 2 to 35 % converted, 170 to 340 °C, half to one and a half of the steam, no draws and a quarter): 139 solved before, 227 now. Two that solved do not now, both at 200 and 230 °C.
+- The least dry vapour of a column that solves in the test classes is 5.0 % (T-301).
+
+**Open.** In U-500 alone the third ask is applied 6,000 ticks after the settings, the plant's last mark. Two things would bring it earlier, neither built: a last share of no draws at all, which solves at 5,700; and an ask sooner than 600 ticks after a refusal, for the oil warms by 120 K between two asks.
+
+**Test.** `ColumnDrawShareTest.theFirstOilStartsAColumnThatBoilsOnlyOverItsSteam`.
+
+## 6. The layering of the absorber's efficiencies
+
+`V3AbsorberEfficiencies` imported the network's `MixtureViscosity` (since fa24e7f52); the column may read the kernel, not the network. The dilute vapour's law is now `science/thermo/DiluteVaporViscosity`, and both read it. No result moves.
