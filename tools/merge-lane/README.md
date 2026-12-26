@@ -77,21 +77,42 @@ Batch [`2026-12-04-method-level-selection`](../../documentation/2026-12-04-metho
   - a build file changed, or a test resource that no class names (as before);
   - its own source changed, or `DeterministicMathSourceTest` scans a changed source;
   - one of its methods has another digest now, or is gone;
-  - one of its methods holds a string naming a changed resource or its folder (in code or in an annotation, lambdas included). It also runs when one of its methods belongs to a `readers.txt` reader, or to a class of the resource's package where no method anywhere names the file;
-  - a class it depends on changed shape (flags, supertypes, annotations, record components, fields, or its non-private instance methods): reflection and dispatch see such a change without any method changing.
+  - one of its methods reads a changed file ("Which file a method reads", below); a language file counts by its changed keys only ("Language files, by key");
+  - a class whose code it ran, or a supertype of one, changed its form: flags, supertypes, annotations, record components, fields that are neither static nor private, enum constants, or an instance method that overrides one. Dispatch and reflection see such a change without any method changing. A class that it only names, or that was only loaded, does not count, nor does a new static field or a new method that overrides nothing.
 - **Which methods are its methods.** The test classes share JVMs: a static initializer or a cache filled on first use runs in the window of whichever class needed it first, and later classes use the result. `--methods` (`LANE_METHODS` in `lane.sh`) chooses:
   - `closure` (the default): its window's methods, then the methods of earlier windows whose class it reaches, transitively. It reaches a class through its methods' classes, the classes their code names, and those classes' supertypes. For shapes it takes the classes it reaches and the classes first loaded in its window.
   - `prior`: its window and every earlier window of its JVM; for shapes, every class loaded up to its window's end.
   - `own`: its window only. It misses a change to an initializer an earlier class ran; it is for comparison only.
   - `off`: by class files, as version 1 did.
 - **What `closure` does not see:** state put into a class it reaches by code of a class it never reaches, and a shape change of a class it reads by reflection by name, loaded first by an earlier class. Both make a test's result depend on which class ran before it in its JVM.
-- **The rest by class files, as before:** a class with only a version-1 record, a record without a table at its commit, or no record. The map is re-recorded class by class as lanes run.
-- **Replays.** `select --since A..B` compares the digest tables of A and B. Make each with `affected.mjs digest --out <file>` on a compile of that commit, and put them in the `methods/` folder of a `$LANE_MAP` copy: `save` deletes from the shared folder every table that no record names.
+- **Digest tables.** A table is good for the Java sources it was made of. The lane's are named by their commit. Every `select` keeps one of the working tree it judged, `methods/src-<hash of the source blobs>.json.gz` (the newest 40 stay), unless a source is newer than its classes. So the state a thread commits after its pass has its table with no further step.
+  - `select` takes the table of the commit, or of any state with the same Java sources.
+  - With none, each changed source takes its digests from any table made of the same text of that source.
+  - A source that no table holds is judged by its changed lines: the methods that stand on them, by the line tables of the classes. A difference outside a method body that is more than new lines (a field's type, a signature) counts every method of the source as changed. A `NOTE` names these.
+- **Replays.** `select --since A..B` compares the digest tables of A and B; B needs an exact one. Make one with `affected.mjs digest --out <file>` on a compile of that commit, in the `methods/` folder of a `$LANE_MAP` copy.
 - **A thread's runs:** `select --since <its last pass, else its start>` (`rules/measurement.md`, "No repeated tests").
   - Every record counts as made at that commit.
-  - The method rules apply only where a digest table of that commit is kept; elsewhere the class files decide.
-  - A method can be added after a record was made and before that commit. It is in no record, so a later change to it does not pick the class.
-  - The final lane judges each record from its own commit, so it covers that change.
+  - A record older than that commit is brought up to date: the calls of its new and changed methods are followed through every method that is new or changed since the record.
+  - A class with no record of its methods is judged by the methods its code can call (`can call` on its `WHY` line). It is a wide guess. Record it: run with `-PlaneRecord=<folder>`, commit, then `save --new <folder> build/test-results/<task>...`; `--new` leaves the classes with a record alone.
+- **The lane** runs a class with no record, and judges a class with only a version-1 record by its class files.
+- **`CAUSE` lines** count the picked classes by what changed, the largest first: read them before a run. A `WHY` line names, for each class, the changed method, file or key.
+
+### Which file a method reads
+
+- The file its string names, whole or by a pattern (`"lang/" + name + ".json"`, `"%s.png"` with a folder of the same class).
+- A string that names a folder does not read every file under it. It counts where the class goes through folders (`Files.walk`, `resolveSibling` and the like): the methods that do so read what the folders and endings they name allow. A class that names no file at all reads the folder.
+- `readers.txt` lists the readers that no string shows; the classes of the resource's package count only where nobody names the file.
+- A changed source under `src/main/java` is a file too: the tests that scan sources (`LayeringTest`, `FormatsTableTest`) run for it.
+
+### Language files, by key
+
+Owner, 2026-12-26: "changing localization trigger so much test cannot be tolerated". `texts.mjs` compares the file key by key. A test that reads it runs in two cases:
+
+- it checks every line whatever the key: the methods of `text-whole.txt`. **Add a new test of that kind there**;
+- code it ran names a changed key: the whole key; two strings that join into it (`"gui.icheme.fluid." + "group.sequencer"`), also with a last part added (`+ ".hint"`); a prefix, an ending or a pattern that at most 60 keys share, or the family the key belongs to (`"gui.icheme.vessel.role."` before each role's name). A key that no code names that closely takes the closest strings there are.
+
+Checked by altering or removing 256 lines of `en_us.json` in six samples and running all 109 classes that read it: 105 classes failed over the six samples, every one of them picked. One new line picks the two classes of `text-whole.txt` and those that name it.
+
 - **Left out of the records:** the tests of `left-out.txt` do not run in the lane, so their methods are in no record. A change that reaches only a left-out test's code selects its class neither for the lane nor for a targeted `--tests` run; run such a class by name.
 - **chain-100** (`regression`) records without the method recorder (`-PlaneMethods=false`). It is one class, judged by class files.
 
@@ -102,8 +123,9 @@ The lane also records which classes each test JVM initialized (`-Xlog:class+init
 ## Entry points
 
 - `lane.sh`: the steps. Logs, results, the selection, the filter file, the load logs (`loads-test/`, `loads-regression/`), the printed lines (`printed.txt`), the 33 junction lines (`junction.txt`, only when the junction tests ran) and the campaign reports land in `tmp/merge-lane/<side>/`, or `$LANE_OUT/<side>`. Failed tests are listed on `FAILED` lines.
-- `affected.mjs`: `select [--explain <test class>] [--methods closure|prior|own|off]` prints the selection (`--since <A>..<B>` replays a past batch on today's load sets); `save <load logs> <results>...` updates the load map and the digest tables; `stamp <gametest|campaign> [<folder>]` records a step's run; `digest [--out <file>]` writes the digest table of HEAD's compiled classes. It reads the compiled classes in `build/classes/java/` and the `slowGateClasses` list of `build.gradle`. Use `select` for a targeted run during a batch too: it names the classes for `--tests`.
+- `affected.mjs`: `select [--explain <test class>] [--methods closure|prior|own|off]` prints the selection (`--since <A>..<B>` replays a past batch on today's load sets); `save [--new] <load logs> <results>...` updates the load map and the digest tables; `stamp <gametest|campaign> [<folder>]` records a step's run; `digest [--out <file>]` writes the digest table of HEAD's compiled classes. It reads the compiled classes in `build/classes/java/` and the `slowGateClasses` list of `build.gradle`. Use `select` for a targeted run during a batch too: it names the classes for `--tests`.
 - `methods.mjs`: the per-method digests, strings and references and the class shapes that `affected.mjs` reads from the compiled classes.
+- `texts.mjs`: which code names a key of a language file. `text-whole.txt`: the tests that check every line of one.
 - `method-agent/`: the method recorder (`Agent`, `Probe`, `Hits`, `Windows`); `record.init.gradle` builds it.
 - `record.init.gradle`: `-PlaneTests=<file>` gives each test task its filters (lines `<task> [!]<filter>`; a line that does not parse, or a test task in the graph with no line, stops the build at configuration); `-PlaneRecord=<folder relative to the worktree>` records any test task, `-PlaneGroup` classes to a JVM.
 - `campaign-seeds.txt`: the watch seeds, one line per campaign run.
@@ -134,3 +156,4 @@ The lane also records which classes each test JVM initialized (`-Xlog:class+init
 - 2026-12-01 (batch 2026-12-01-control-system, `dfb2981ed`): `affected.mjs` scans a changed constant's users with the comments stripped, so a constant named only in a comment selects no class.
 - 2026-12-04 (batch 2026-12-04-method-level-selection; owner: "make tests triggered on changed methods, not class files"): the method recorder, the per-method digests, load map version 2 and `select --methods`. Replayed on 8 batch merges and 3 more ranges: `closure` picks 22 % to 90 % fewer test classes than the class-file rule on the same records (39 % to 62 % on 6 of the 8 merges). Every test class that failed in the two replayed lanes is still picked.
 - 2026-12-06 (batch 2026-12-04-test-world-pump-control; owner: "Yes, fix it here"): a deleted test resource that no class names now selects the sources whose string literals named it at the base commit, instead of every class. Before, the D1 change of the Codex GUI review, which deleted `flowsheet-baselines/crude_unit.json` and `small_crude_unit.json` with their readers' references, ran the whole suite (1276 picks); replayed on `deda0448d..9bc445e13` it selects 297, through `SheetFixture` and `CrudeUnitSimulatorSheetTest`. The replay of `24039c38d`, which changed the same files, stays at 349.
+- 2026-12-26 (batch 2026-12-04-method-level-selection; owner: "implement a system which every executed test makes sense with regard to the modified function"): a thread's `select --since` fell back to class files, because only a lane kept a digest table: one new sound picked 605 test classes. Now each select keeps its table, sources without one are judged by their lines, language files count by key, a folder's name no longer reads every file in it, a changed form counts only for a class whose code ran, and tests that scan sources run for a changed source (they were missed). The same change picks 22.

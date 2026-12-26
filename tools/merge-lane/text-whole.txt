@@ -1,0 +1,5 @@
+# The tests that check every line of a language file, whatever its key: they run on any change of one (affected.mjs,
+# texts.mjs). One test method per line: <class less com/wormzjl/icheme/>.<method>. Every other test that reads a
+# language file runs only for a changed key that code it ran names. Add a new whole-file check here.
+client/gui/common/LanguageFilesTest.everyTranslationHasTheEnglishKeysAndArguments
+client/gui/common/HeatDiagramTest.noLanguageKeyIsDefinedTwice
