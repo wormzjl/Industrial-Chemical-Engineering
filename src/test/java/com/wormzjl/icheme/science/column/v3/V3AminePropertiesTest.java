@@ -199,6 +199,42 @@ class V3AminePropertiesTest {
     }
 
     /**
+     * The gas of a treating loop, 47 to 200 bar. A nearly dry one is a vapour: water of 0.1 % has a thirtieth of its saturation at 140 °C
+     * and 145 bar. Hydrogen with 2 % water is no liquid. Water with 15 % gas gives that gas off, and no more: the cubic's own liquid water
+     * is no vapour.
+     */
+    @Test
+    void aLoopsGasIsAVapourAndItsWaterALiquid() {
+        for (Solvent solvent : SOLVENTS) {
+            var model = model(solvent);
+            var workspace = model.newWorkspace();
+            for (double[] dry : new double[][] {{1.45e7, 413, 1e-6, 0.999, 0, 0}, {2.0e7, 303, 1e-6, 0.4895, 0.01, 0.4995},
+                    {2.0e7, 393, 1e-9, 0.02937, 0.0006, 0.96903}}) {
+                double[] gas = {1e-3, dry[2], dry[3], dry[4], dry[5]};
+                assertEquals(V3FeedPhase.VAPOR, model.flashTP(dry[1], dry[0], gas, workspace).phase(), solvent.amine() + " " + Arrays.toString(dry));
+            }
+            for (double pascal : new double[] {4.7e6, 1.45e7}) for (double kelvin : new double[] {303, 353}) {
+                var wet = model.flashTP(kelvin, pascal, new double[] {0.85, 8.5e-7, 0.075, 0, 0.075}, workspace);
+                assertEquals(V3FeedPhase.TWO_PHASE, wet.phase());
+                assertTrue(wet.vaporFraction() > 0.1 && wet.vaporFraction() < 0.16, solvent.amine() + " " + wet.vaporFraction());
+            }
+        }
+        double[] feed = V3AbsorberTestInputs.flows(0, 0, 5, 5, 40, 90, 0);
+        var input = V3AbsorberTestInputs.amine("Monoethanolamine", V3AbsorberTestInputs.flows(800, 100, 1, 1, 0, 0, 0), 40, feed, 40, 10, 50);
+        var model = V3AmineProperties.of(input);
+        List<String> axis = input.componentBasis().componentIds();
+        double[] hydrogen = new double[axis.size()];
+        hydrogen[axis.indexOf("Water")] = 0.02;
+        hydrogen[axis.indexOf("Monoethanolamine")] = 2e-6;
+        hydrogen[axis.indexOf("HydrogenSulfide")] = 1e-6;
+        hydrogen[axis.indexOf("Methane")] = 0.0089;
+        hydrogen[axis.indexOf("Hydrogen")] = 0.971;
+        var flash = model.flashTP(303, 1.45e7, hydrogen, model.newWorkspace());
+        assertEquals(V3FeedPhase.TWO_PHASE, flash.phase());
+        assertTrue(flash.vaporFraction() > 0.97, () -> "vapour " + flash.vaporFraction());
+    }
+
+    /**
      * Mostly gaseous feeds from 1.2 to 70 bar with and without amine: each splits, its liquid the aqueous one and both phases
      * at one fugacity, or is a vapour whose dew point it is above. Every tenth of the 7,200 the flash was proved on, all of
      * which close.

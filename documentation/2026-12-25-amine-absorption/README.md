@@ -299,6 +299,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the 13 sour water strippers no start found solve (`V3AqueousRoute.fromAnotherDuty`). All are real columns: six boil gas alone in
   a sump 6 K under water's boiling point, seven take a feed that is all steam. The last start is the column on another duty. The sweep:
   1,447 of 1,458 solve, 11 are refused because the reboiler cannot boil the feed.
+- 2026-12-26: the plan's seven questions are decided (its section 11); the purifier stays downstream of the absorber.
+- 2026-12-26: the chemistry's flash on a loop gas. A gas far under its dew point was refused at 131 to 200 bar: the trial liquid held gas at thirty
+  times the feed's fugacity. It is now asked per mole of water and amine. Two wrong answers came to light and went: water with 15 % gas from 47 bar up
+  was one "vapour" (with its neighbours 530 to 680 of 9,720 mixtures a pressure; the cubic's own liquid water passed for a gas), and hydrogen with 2 % water one "liquid". After:
+  no failure on the 9,720 at each of eight pressures from 1.2 to 200 bar, one at 300; one of 155,520 loop gases across their dew point, on the dew
+  point itself, is still refused by type. Up to 10 bar no answer moved.
 
 ## Open items
 

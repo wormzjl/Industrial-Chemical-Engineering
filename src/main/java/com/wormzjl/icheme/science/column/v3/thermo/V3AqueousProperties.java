@@ -33,6 +33,11 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
     private static final double FLASH_DIFFERENCE = 1.0e-6;
     /** A first phase that exceeds one by less than this is at the edge of the band, where the split may settle without it. */
     private static final double FLASH_EDGE = 1.0e-6;
+    /**
+     * A compressibility factor under which a phase that is half water and amine or more is no vapour but the cubic's own liquid water: at
+     * most 0.3 up to 300 bar, where a gas so wet, which stands under 8 bar at 140 °C, has over 0.9.
+     */
+    private static final double DENSE = 0.5;
     /** Two phases whose compositions are nowhere further apart than this, in ln K, are one. */
     private static final double COLLAPSED = 1.0e-5;
     /**
@@ -40,6 +45,8 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
      * gas far past any solution, where the law and the cubic jump.
      */
     private static final double DRY_SUM = 0.5;
+    /** The most gas a first solution is started with. */
+    private static final double STARTING_SHARE = 0.5;
 
     final V3PengRobinsonThermo inner;
     final V3ComponentBasis basis;
@@ -190,7 +197,8 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
     /**
      * The split of a mixture at a temperature and a pressure on this model's own fugacities. A phase is known by its role: the
      * liquid is the aqueous one, whose coefficients come from the chemistry, the vapour the other one, whose coefficients are the
-     * cubic's at its own composition; which root the cubic returns decides nothing.
+     * cubic's at its own composition; which root the cubic returns decides nothing. A feed of less than {@link #aqueous} water and amine
+     * is therefore no liquid, and one of more, at a density of water ({@link #DENSE}), no vapour.
      *
      * <p>The feed is a liquid where the first vapour over it ({@code y ~ z K}, solved on its own composition) sums to less than
      * one, a vapour where the first liquid under it ({@code x ~ z / K}) does; between them the split is Newton on ln K, whose
@@ -256,7 +264,8 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
             double solvent = waterAndAmine(overall);
             if (!(solvent > 0.0)) return onePhase(Root.VAPOR);
             FirstPhase bubble = firstVapour();
-            if (bubble.found && bubble.sum <= 1.0) return onePhase(Root.LIQUID);
+            boolean mayBeLiquid = solvent >= aqueous;
+            if (mayBeLiquid && bubble.found && bubble.sum <= 1.0) return onePhase(Root.LIQUID);
             FirstPhase drop = firstLiquid();
             if (drop.found && drop.sum <= 1.0) return onePhase(Root.VAPOR);
             // Each start is the split's own near its end of the band; the nearer end goes first.
@@ -277,7 +286,7 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
             }
             // A split that settled with one phase is the answer where the other's test did not settle or found it at the edge.
             if (driedUp && (!drop.found || drop.sum < 1.0 + FLASH_EDGE) || !drop.found && drop.sum < DRY_SUM) return onePhase(Root.VAPOR);
-            if (dissolved && (!bubble.found || bubble.sum < 1.0 + FLASH_EDGE)) return onePhase(Root.LIQUID);
+            if (mayBeLiquid && dissolved && (!bubble.found || bubble.sum < 1.0 + FLASH_EDGE)) return onePhase(Root.LIQUID);
             if (!drop.found && !bubble.found) return onePhase(solvent > aqueous ? Root.LIQUID : Root.VAPOR);
             throw new V3ThermoException(V3ThermoException.Code.FLASH_NONCONVERGENCE, null, "V3 " + name + " flash did not converge", refused);
         }
@@ -312,9 +321,10 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
 
         /** The first liquid under the feed as a vapour, from the feed's water and amine with as much gas as a solution holds. */
         private FirstPhase firstLiquid() {
-            coefficients(overall, Root.VAPOR, logVapor);
-            double[] fixed = logVapor.clone(), start = new double[fed.length];
+            double[] fixed, start = new double[fed.length];
             try {
+                coefficients(overall, Root.VAPOR, logVapor);
+                fixed = logVapor.clone();
                 double[] solvent = solvent();
                 coefficients(solvent, Root.LIQUID, logLiquid);
                 double[] normal = new double[solvent.length];
@@ -329,8 +339,58 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
                 refused = noStart;
                 return FirstPhase.NONE;
             }
-            return firstPhase(start, fixed, liquid, Root.LIQUID, logLiquid, -1.0);
+            double[] first = start.clone();
+            FirstPhase drop = firstPhase(start, fixed, liquid, Root.LIQUID, logLiquid, -1.0);
+            return drop.found || !Double.isNaN(drop.sum) && drop.sum < DRY_SUM ? drop : firstSolution(first, fixed, drop);
         }
+
+        /**
+         * The first liquid where {@link #firstLiquid} does not settle. Under a gas far drier than its dew point that one holds gas at the
+         * feed's fugacity over the sum: past any solution, where the law and the cubic jump. This one holds the gas at the feed's own
+         * fugacity, and its water and its amine have the feed's over one common number, the sum back. It is the least of the liquid's
+         * distance from the feed's tangent plane per mole of water and amine, not per mole of all, and the two have one sign.
+         */
+        private FirstPhase firstSolution(double[] start, double[] fixed, FirstPhase unsettled) {
+            Equations equations = (u, out) -> {
+                if (!(solution(u) > 0.0)) return Double.POSITIVE_INFINITY;
+                coefficients(liquid, Root.LIQUID, logLiquid);
+                return largest(out, i -> logFeed[i] + fixed[i] - logLiquid[i] - u[i]);
+            };
+            double gas = 0.0;
+            for (int i = 0; i < start.length; i++) if (!isSolvent(fed[i])) gas += DeterministicMath.exp(start[i]);
+            double less = DeterministicMath.log(Math.min(1.0, STARTING_SHARE / gas));
+            for (int i = 0; i < start.length; i++) if (!isSolvent(fed[i])) start[i] += less;
+            try {
+                if (!newton(start, equations)) return unsettled;
+            } catch (V3ThermoException unavailable) {
+                refused = unavailable;
+                return unsettled;
+            }
+            double share = solution(start), sum = 0.0;
+            double[] ratios = new double[fed.length];
+            for (int i = 0; i < ratios.length; i++) {
+                if (isSolvent(fed[i])) sum += DeterministicMath.exp(start[i]);
+                ratios[i] = logFeed[i] - start[i];
+            }
+            return new FirstPhase(true, sum / share, ratios);
+        }
+
+        /**
+         * The liquid whose gases have the mole fractions {@code exp(u)} and whose rest is water and amine in the ratio of theirs; that
+         * rest back, not above 0 where the gases leave none.
+         */
+        private double solution(double[] u) {
+            double gas = 0.0, solvent = 0.0;
+            for (int i = 0; i < u.length; i++) {
+                liquid[fed[i]] = DeterministicMath.exp(u[i]);
+                if (isSolvent(fed[i])) solvent += liquid[fed[i]]; else gas += liquid[fed[i]];
+            }
+            double share = 1.0 - gas;
+            for (int component : fed) if (isSolvent(component)) liquid[component] *= share / solvent;
+            return share;
+        }
+
+        private boolean isSolvent(int component) { return component == water || component == amine; }
 
         private FirstPhase firstPhase(double[] amounts, double[] fixed, double[] composition, Root phase, double[] coefficients, double sign) {
             Equations equations = (u, out) -> {
@@ -482,6 +542,9 @@ abstract sealed class V3AqueousProperties implements V3ColumnProperties permits 
         private void coefficients(double[] composition, Root phase, double[] out) {
             normalize(composition, normal);
             double moles = evaluate(temperature, pressure, normal, phase, scratch);
+            if (phase == Root.VAPOR && waterAndAmine(normal) >= aqueous && scratch.inner.prSession.compressibilityFactor(phase) < DENSE) {
+                throw new V3ThermoException(V3ThermoException.Code.DOMAIN, Root.VAPOR, "V3 " + name + " flash: a vapour as dense as water");
+            }
             for (int i = 0; i < out.length; i++) out[i] = logFugacityCoefficient(fed[i], pressure, moles, phase, scratch);
         }
 
