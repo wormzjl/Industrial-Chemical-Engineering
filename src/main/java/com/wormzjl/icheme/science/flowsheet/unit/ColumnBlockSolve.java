@@ -178,7 +178,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             valved = valves(supplies);
             var steam = new ArrayList<V3SteamFeedSpec>();
             for (int i = 0; i < valved.size(); i++) steam.add(new V3SteamFeedSpec(door.steam().get(i).stage(), valved.get(i).total(), valved.get(i).temperature()));
-            accepted = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON ? run(flashed, steam, report) : solvent(flashed, inert.held().massKg(), report);
+            accepted = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON ? run(flashed, steam, report) : solvent(flashed, steam, valved, inert.held().massKg(), report);
             result = accepted.result();
             warm = result.warmSeed().orElse(warm);
             var solved = result.inspection().orElseThrow().nodes();
@@ -321,9 +321,9 @@ final class ColumnBlockSolve implements Calculation.Law {
 
     /**
      * The column in amine or sour water service on the feed as flashed ({@link com.wormzjl.icheme.science.plant.column.SolventColumn}), with
-     * the ions of a sour water as gases in it, the strong ions and the degraded amine read from the feed's tags, and {@code particles} kg/s of solids.
+     * the ions of a sour water as gases in it, the strong ions and the degraded amine read from the feed's tags, the {@code rows} of its live steam past their {@code valved} inlets, and {@code particles} kg/s of solids.
      */
-    private V3ColumnOutcome.Success solvent(FlowStream flashed, double particles, Report report) {
+    private V3ColumnOutcome.Success solvent(FlowStream flashed, List<V3SteamFeedSpec> rows, List<FlowStream> valved, double particles, Report report) {
         var thermo = u.thermo();
         double[] amounts = flashed.amounts();
         try {
@@ -332,11 +332,11 @@ final class ColumnBlockSolve implements Calculation.Law {
                 joined = ions.energy(each);
                 for (int i = 0; i < components; i++) amounts[i] += ions.moles()[i];
             }
-            var asked = door.solvent(thermo.packageId(), thermo.axis(), amounts, flashed.temperature());
+            var asked = door.solvent(thermo.packageId(), thermo.axis(), amounts, flashed.temperature(), rows);
             var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(java.util.Objects.requireNonNull(asked.chemistry()), thermo.axis());
             var plan = thermo.tagModel().speciation();
             double per = service.basis(amounts), anion = service.strongAnion(plan, amounts, flashed.tags()) * per, cation = service.strongCation(plan, amounts, flashed.tags()) * per;
-            answer = com.wormzjl.icheme.science.plant.column.SolventColumn.solve(thermo.model(), ColumnUnit.catalogFor(thermo, true), asked, amounts, flashed.enthalpy() + joined, anion, cation,
+            answer = com.wormzjl.icheme.science.plant.column.SolventColumn.solve(thermo.model(), ColumnUnit.catalogFor(thermo, true), asked, amounts, flashed.enthalpy() + joined, valved.stream().mapToDouble(FlowStream::enthalpy).sum(), anion, cation,
                     com.wormzjl.icheme.science.plant.column.SolventFoaming.Dirt.of(thermo.tagModel(), flashed.tags(), 1, particles), flashed.pressure(), flashed.temperature(), warm, ColumnUnit.SCREEN, thermo.checkpoint());
         } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
             throw new FlowsheetFailure("column.failed", String.valueOf(refused.getMessage()));
@@ -350,7 +350,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             if (ammonia >= 0) report.reading("stripped_ammonia", product.moles()[ammonia] * thermo.molarMass(ammonia) / water);
             if (sulfide >= 0) report.reading("stripped_sulfide", product.moles()[sulfide] * thermo.molarMass(sulfide) / water);
         }
-        var notice = notice(u.id(), answer.notice());
+        var notice = answer.salting() ? Note.warning(u.id(), "column.salt") : notice(u.id(), answer.notice());
         if (notice != null) report.note(notice);
         return success;
     }

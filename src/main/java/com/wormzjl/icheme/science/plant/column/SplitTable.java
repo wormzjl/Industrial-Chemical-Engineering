@@ -454,7 +454,7 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         return solvent != null && solvent.unboiled;
     }
 
-    /** Whether the reboiler boils a solvent taken at {@code enthalpy} J per mole of feed: brings it to its boiling point in the sump ({@link Solvent#boiling}). */
+    /** Whether the reboiler boils a solvent taken at {@code enthalpy} J per mole of feed: brings it to its boiling point in the sump ({@link Solvent#boiling}). Live steam's heat over that point stands in {@code enthalpy} ({@link ColumnCycle#boils}). */
     public boolean boils(double enthalpy) {
         return !(enthalpy + reboilerPerFeed < solvent.boiling);
     }

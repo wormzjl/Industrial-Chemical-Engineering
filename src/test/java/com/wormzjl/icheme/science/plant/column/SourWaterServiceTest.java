@@ -122,13 +122,49 @@ class SourWaterServiceTest {
     void aStripperRefusesWhatARegeneratorDoes() {
         var service = ColumnService.SOUR_WATER;
         var pump = ColumnComponents.Vacuum.LIQUID_RING;
-        assertEquals(SourWaterService.NO_DRAWS, service.refuses(true, false, true, 1.6e5, pump));
-        assertEquals(SourWaterService.NO_STEAM, service.refuses(false, true, true, 1.6e5, pump));
-        assertEquals(SourWaterService.NO_DUTY, service.refuses(false, false, false, 1.6e5, pump));
-        assertEquals(SourWaterService.NO_EJECTOR, service.refuses(false, false, true, .3e5, ColumnComponents.Vacuum.EJECTOR));
-        assertNull(service.refuses(false, false, true, .3e5, pump));
-        assertNull(ColumnService.HYDROCARBON.refuses(true, true, false, .3e5, ColumnComponents.Vacuum.EJECTOR));
+        assertEquals(SourWaterService.NO_DRAWS, service.refuses(true, false, false, true, 1.6e5, pump));
+        assertEquals(SourWaterService.NO_STEAM, service.refuses(false, true, false, true, 1.6e5, pump));
+        assertEquals(SourWaterService.NO_DUTY, service.refuses(false, false, false, false, 1.6e5, pump));
+        assertEquals(SourWaterService.NO_EJECTOR, service.refuses(false, false, false, true, .3e5, ColumnComponents.Vacuum.EJECTOR));
+        assertNull(service.refuses(false, false, false, true, .3e5, pump));
+        // Live steam into the sump stands for the reboiler here; a circulating amine takes none.
+        assertNull(service.refuses(false, false, true, false, 1.6e5, pump));
+        assertEquals(SolventService.NO_STEAM, ColumnService.AMINE.refuses(false, false, true, true, 1.6e5, pump));
+        assertNull(ColumnService.HYDROCARBON.refuses(true, true, true, false, .3e5, ColumnComponents.Vacuum.EJECTOR));
         assertFalse(service.absorbs());
+    }
+
+    /**
+     * An ion's tag weighs its atom, not its molecule: a kilogram of ammonium tag is 1.216 kg of ammonia. Counted at its compound's molar mass a mole
+     * of every tag is its whole compound, a proton with the acid that gave it, so what an ion becomes weighs what it did.
+     */
+    @Test
+    void anIonWeighsAsTheCompoundItBecomes() {
+        var plan = WORLD.tagModel().speciation();
+        for (var e : plan.entries()) {
+            if (e.law().strong()) continue;
+            double[][] kg = new double[WORLD.tagModel().tagCount()][AXIS.size()];
+            kg[e.tag()][WATER] = 1;
+            double[] made = SourWaterService.freed(plan, WORLD.tagModel().set(kg), AXIS.size()).moles();
+            double mass = 0;
+            for (int c = 0; c < made.length; c++) mass += made[c] * WORLD.molecularWeight(c);
+            assertEquals(WORLD.molecularWeight(e.compound()) / e.molarMass(), mass, 1e-12, e.law().toString());
+            if (e.compound() == AMMONIA) assertEquals(1.216, mass, .001);
+        }
+    }
+
+    /** The reference's off gas, 3 of ammonia to 2 of hydrogen sulfide at 1.6 bar with the water of its own temperature, salts under 38.8 °C; more pressure salts warmer. */
+    @Test
+    void theOffGasSaltsWhereItsTwoGasesMeetTheSolidsConstant() {
+        double water = 6_800 / (160_000 - 6_800.0) * 5;
+        double salt = SourWaterService.salt(AXIS, moles(water, 3, 2), 1.6e5);
+        assertEquals(273.15 + 38.8, salt, .3);
+        assertTrue(SourWaterService.salt(AXIS, moles(water, 3, 2), 3e5) > salt + 8);
+        // At the default 85 °C a third of it is water: far from its salt.
+        assertTrue(SourWaterService.salt(AXIS, moles(2.8, 3, 2), 1.6e5) < 273.15 + 40);
+        assertEquals(0, SourWaterService.salt(AXIS, moles(1, 3, 0), 1.6e5));
+        // At 25 °C the two gases stand at 0.33 atm each over the solid.
+        assertEquals(.331, Math.sqrt(Math.pow(10, SourWaterService.SALT_INTERCEPT - SourWaterService.SALT_SLOPE / 298.15)), .001);
     }
 
     /** Twice the ammonia is 0.5 % of the feed's moles: the sour water's own band sees it. */

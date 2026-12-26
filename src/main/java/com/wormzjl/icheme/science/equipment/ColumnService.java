@@ -54,14 +54,14 @@ public enum ColumnService {
     /**
      * Why a column with a condenser in this service does not take what a player gave it, in words; null where it takes all of it.
      *
-     * @param draws  whether it has side draws, {@code steam} stripping steam, {@code duty} a reboiler's
+     * @param draws whether it has side draws, {@code trays} stripping steam on a tray, {@code sump} live steam into the sump, {@code duty} a reboiler's
      */
-    public @Nullable String refuses(boolean draws, boolean steam, boolean duty, double topPressure, ColumnComponents.Vacuum vacuum) {
+    public @Nullable String refuses(boolean draws, boolean trays, boolean sump, boolean duty, double topPressure, ColumnComponents.Vacuum vacuum) {
         if (this == HYDROCARBON) return null;
         boolean amine = this == AMINE;
         if (draws) return amine ? SolventService.NO_DRAWS : SourWaterService.NO_DRAWS;
-        if (steam) return amine ? SolventService.NO_STEAM : SourWaterService.NO_STEAM;
-        if (!duty) return amine ? SolventService.NO_DUTY : SourWaterService.NO_DUTY;
+        if (trays || amine && sump) return amine ? SolventService.NO_STEAM : SourWaterService.NO_STEAM;
+        if (!duty && !sump) return amine ? SolventService.NO_DUTY : SourWaterService.NO_DUTY;
         return refusesEjector(topPressure, vacuum) ? amine ? SolventService.NO_EJECTOR : SourWaterService.NO_EJECTOR : null;
     }
 

@@ -74,7 +74,7 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
             if (design.absorber() && accepted.absorber()) accepted = accepted.withTrayEfficiencies(null).withFoaming(null);
             double built = ColumnDesign.builtDiameter(design.columnDiameterMetres());
             if (summary == null || !design.usesTrayHydraulics() || summary.columnDiameterMetres() != built || summary.maximumFloodTray() > design.stageCount()
-                    || design.returnsRefluxFreeWater() || !design.withColumnDiameter(built).equals(accepted))
+                    || design.returnsRefluxFreeWater() || !design.withSteamOnAxis().withColumnDiameter(built).equals(accepted.withSteamOnAxis()))
                 return null;
             return new DesignHydraulics(built, summary.totalPressureDropPascal(), summary.maximumFloodFraction(), design.trayNumber(summary.maximumFloodTray()));
         }

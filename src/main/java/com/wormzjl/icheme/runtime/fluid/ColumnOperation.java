@@ -2060,11 +2060,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // A refusal of set points the player has since moved from is forgotten: what now stands is solved once.
         if(r.refusedSetpoints!=null&&setpoints(u).intensivelyDiffers(r.refusedSetpoints)){r.refusedSetpoints=null;r.setpointRefusal=null;}
         // The state that did not boil is behind: this one does, inside its bands or not. Any other refusal stands by its bands.
-        if(r.refused!=null&&r.refused.unboiled()&&t.unboiled()&&step.feedMoles()>0&&t.boils(step.feed().energy()/step.feedMoles()))r.refused=null;
-        // A new solve where the state taken left the table's bands, or the requested set points moved from the accepted ones
-        // and were not refused (plan section 6, W2). A passing cycle (L1) took no steam: its solve is of the state it was
-        // given, as a trip's, the closure's where no band was left.
+        // A passing cycle (L1) took no steam, or what its sump condensed: its solve is of the state it was given.
         var given=step.passing()?attempted(set,feedAvailable,steam):step;
+        if(r.refused!=null&&r.refused.unboiled()&&t.unboiled()&&step.feedMoles()>0&&ColumnCycle.boils(t,step.feed(),given.steam(),given.feedMoles()))r.refused=null;
+        // A new solve where the state taken left the table's bands, or the requested set points moved from the accepted ones
+        // and were not refused (plan section 6, W2); a passing cycle's is as a trip's, the closure's where no band was left.
         // An absorber's first solve takes the set points as they stand, once both of its streams run.
         DriftBands.Trigger trigger=!t.untreated()&&r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
                 :DriftBands.asks(t,given,designDemand,r.standing).map(DriftBands.Crossing::trigger).orElse(step.passing()?DriftBands.Trigger.CLOSURE:drifted(r,t,step));

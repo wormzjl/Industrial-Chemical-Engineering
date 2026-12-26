@@ -388,6 +388,9 @@ class CalculatorColumnTest {
         assertEquals(keys(amine.right()), keys(sour.right()));
         assertEquals(t.get("column.no_draw_sour_water.hint"), buttons(sour.right()).get("add:draw").hint());
         assertTrue(buttons(sour.left()).get("service:sour_water").latched());
+        // Live steam into its sump is its own; the door offers one row.
+        assertTrue(buttons(sour.right()).get("add:steam").active());
+        assertEquals(t.get("column.add_steam_sour_water.hint"), buttons(sour.right()).get("add:steam").hint());
         // An absorber has no condenser, reboiler, draw, pumparound or steam: its service and its shell.
         var absorber = CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true, com.wormzjl.icheme.science.equipment.ColumnService.AMINE, true), t);
         assertEquals(List.of("service:hydrocarbon", "service:amine", "s2", "s9", "s7"), keys(absorber.left()));

@@ -46,10 +46,14 @@ final class SolventFeed {
     private final double pressure, rate, strongAnion, strongCation;
     /** The shares of the feed's two gases that arrived bound: what a liquid keeps where the law does not settle. */
     private final double[] arrived;
+    /** Of a sour water, the off gas's temperature, K, and the one under which its ammonia and hydrogen sulfide fall out of it. */
+    private double offGas = Double.NaN, salt = Double.NaN;
     /** The products that kept them. */
     private final List<String> unsettled = new ArrayList<>();
     /** On the model's list, mol/s: the feed's apparent moles, its oil, the rest, and the oil of both streams, which goes round the trays. */
     private final double[] apparent, oil, solvent, nozzles;
+    /** Live steam into the sump of a sour water column, mol/s of water, its temperature, K, and its enthalpy, W, on the network's basis: 0 without. */
+    private double steam, steamKelvin, steamEnthalpy;
     /** An absorber's gas, apparent; null for a column with one feed. */
     private final double @Nullable [] gas;
     private final V3ComponentBasis basis;
@@ -152,9 +156,22 @@ final class SolventFeed {
         return SolventFoaming.of(SolventFoaming.mass(apparent, molar), own, Math.max(0, SolventFoaming.weighted(nozzles, weights, molar) - own), dirt, clean);
     }
 
-    /** What the column takes of the compound at {@code i}, mol/s: the feed's, and an absorber's gas's. */
+    /** What the column takes of the compound at {@code i}, mol/s: the feed's, and an absorber's gas's or the live steam's water. */
     private double taken(int i) {
+        if (steam > 0 && i == service.follows()) return apparent[i] + steam;
         return gas == null ? apparent[i] : apparent[i] + gas[i];
+    }
+
+    /** The temperature of a sump that live steam and {@code duty} J per mole of feed do not boil: the feed's, {@code t} K at {@code h}, by {@code slope} J/(mol K). */
+    double warmed(double boiling, double h, double duty, double t, double slope) {
+        return t + Math.max(0, Math.min(boiling, ((h + duty) * rate + steamEnthalpy) / (rate + steam)) - h) / slope;
+    }
+
+    /** Live steam into the sump: {@code rate} mol/s of water at {@code kelvin}, which bring {@code watts}. */
+    void steam(double rate, double kelvin, double watts) {
+        steam = rate;
+        steamKelvin = kelvin;
+        steamEnthalpy = watts;
     }
 
     V3Chemistry chemistry() {
@@ -198,13 +215,19 @@ final class SolventFeed {
     }
 
     /**
-     * The enthalpy, J per mole of feed taken, of a feed that boils in the sump: {@code enthalpy}, the feed's at {@code kelvin}, and
+     * The enthalpy, J per mole of all the sump takes, the feed and any live steam, of a feed that boils there: {@code enthalpy}, the feed's at {@code kelvin}, and
      * the heat the column's own admission asks of its reboiler. So a cycle on the solved feed and the solve give one answer to
-     * whether a reboiler boils it, whatever the two property packages differ by. NaN where the properties give none.
+     * whether a reboiler boils it, whatever the two property packages differ by. The steam that condenses into a boiling sump counts as one
+     * more mole of it: exact at the solved state, and off by its share of gas, about 1 %, past it. NaN where the properties give none.
      */
     double boiling(String packageId, double kelvin, double enthalpy) {
         try {
-            return enthalpy + V3SumpBoiling.of(request(packageId, kelvin, 0)).watts() / rate;
+            var column = request(packageId, kelvin, 0);
+            if (!(steam > 0)) return enthalpy + V3SumpBoiling.of(column).watts() / rate;
+            double[] water = new double[flows.length];
+            water[basis.componentIds().indexOf(SplitTable.WATER)] = steam;
+            double needed = V3SumpBoiling.of(column.withFurtherFeeds(List.of(new com.wormzjl.icheme.science.column.v3.V3FeedSpec(design.stageCount() + 1, steamKelvin, water)))).watts();
+            return (enthalpy * rate + steamEnthalpy + needed) / (rate + steam);
         } catch (com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException | IllegalArgumentException none) {
             return Double.NaN;
         }
@@ -244,7 +267,15 @@ final class SolventFeed {
         for (int k = 0; k < rows.length; k++) {
             var p = solved.products().get(k);
             products.add(new SplitTable.Product(p.port(), p.index(), rows[k], p.temperature(), p.pressure()));
-            if (p.port() == Port.OFF_GAS) continue;
+            if (p.port() == Port.OFF_GAS) {
+                if (service.amineId() == null) {
+                    double[] gas = new double[m];
+                    for (int i = 0; i < at.length; i++) gas[at[i]] = rows[k][at[i]] * taken(i);
+                    offGas = p.temperature();
+                    salt = SourWaterService.salt(solved.axis(), gas, p.pressure());
+                }
+                continue;
+            }
             double[] liquid = new double[apparent.length];
             for (int i = 0; i < liquid.length; i++) liquid[i] = Math.max(0, rows[k][at[i]] * taken(i) - (k == bottoms ? nozzles[i] : 0));
             double per = service.basis(liquid), anion = k == bottoms && per > 0 ? strongAnion * service.basis(apparent) / per : 0;
@@ -276,8 +307,14 @@ final class SolventFeed {
         return SourWaterService.ionised(reader, whole, strongAnion * per, strongCation * per, bottoms.temperature(), bottoms.pressure());
     }
 
-    /** What a solve says of the products whose bound gas the law did not settle; null where it settled them all. */
+    /** Whether the off gas is colder than the point at which its salt falls out. */
+    boolean salting() {
+        return offGas < salt;
+    }
+
+    /** What a solve says of the products whose bound gas the law did not settle, or of an off gas that salts; null of neither. */
     @Nullable String notice() {
+        if (salting()) return String.format(Locale.ROOT, "Warning: the off gas leaves at %.1f °C; under %.1f °C its ammonia and hydrogen sulfide fall out of it as solid ammonium hydrosulfide", offGas - 273.15, salt - 273.15);
         return unsettled.isEmpty() ? null : "Warning: the bound gas of the " + String.join(", ", unsettled) + " did not settle; it keeps the feed's share";
     }
 

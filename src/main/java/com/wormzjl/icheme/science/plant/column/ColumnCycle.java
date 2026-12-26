@@ -148,7 +148,7 @@ public final class ColumnCycle {
             return b != null && b.condition().rank == Condition.Rank.TRIP;
         }
 
-        /** Whether the cycle passed its feed to the bottoms ({@link Condition#PASSING}): no duty, no steam. */
+        /** Whether the cycle passed its feed to the bottoms ({@link Condition#PASSING}): no split; a solvent takes the heat of its reboiler and its live steam. */
         public boolean passing() {
             return Condition.find(conditions, Condition.PASSING) != null;
         }
@@ -368,7 +368,7 @@ public final class ColumnCycle {
         if (room.length != table.products().size()) throw new IllegalArgumentException("One room per product");
         double demand = setpoints.feedRate() * seconds;
         if (!(demand > 0)) return idle(table, steam.size(), List.of());
-        if (table.unboiled()) return pass(table, steam.size(), feed, room, rooms, demand, "the reboiler does not boil the solvent");
+        if (table.unboiled()) return pass(table, steam, steamPerFeed, feed, room, rooms, demand, "the reboiler does not boil the solvent");
         // The throughput the outlets allow, from the products of a full take at the set demand: the feed at its composition and
         // each steam at its ratio, whatever the accounts hold, so every share is a share of the set feed (a short feed with a
         // tight outlet weighs the outlet against the whole demand, and the cut never overfills its buffer).
@@ -501,11 +501,13 @@ public final class ColumnCycle {
         // short pumparound alone never trips.
         double solved = table.condenserPerFeed() * fed + left;
         double departure = solved == 0 ? 0 : (condenser - solved) / Math.abs(solved);
-        double scale = solvent == null ? Math.abs(solved) : Math.max(Math.abs(solved), Math.abs(reboiler));
+        // Live steam is a solvent column's heat as its reboiler's duty is: what it brings over the boiling water it becomes.
+        double lively = solvent == null ? 0 : live(solvent.boiling(), takenSteam);
+        double scale = solvent == null ? Math.abs(solved) : Math.max(Math.abs(solved), Math.abs(reboiler) + lively);
         Condition.Active trip = null;
         boolean heats = fed > 0 && condenser > 0;
         // An idle condenser closes nothing, so the heat says it: under the boiling point no vapour rises to strip the solvent.
-        if (fed > 0 && solvent != null && solvent.idle() && !table.boils(energyIn / fed))
+        if (fed > 0 && solvent != null && solvent.idle() && !boils(table, takenFeed, takenSteam, fed))
             trip = new Condition.Active(Condition.CLOSURE, 0, -1, "the reboiler does not boil the solvent");
         else if (heats) trip = new Condition.Active(Condition.CLOSURE, departure, -1, "the condenser would heat the overhead");
         else if (fed > 0 && solved != 0 && Math.abs(condenser - solved) > TRIP_DEPARTURE * scale)
@@ -513,7 +515,7 @@ public final class ColumnCycle {
                     String.format(java.util.Locale.ROOT, solvent == null ? "the condenser duty departs %.0f %% from the solved one" : "the condenser duty departs from the solved one by %.0f %% of the reboiler's",
                             100 * Math.abs(condenser - solved) / scale));
         if (trip != null) {
-            var passed = pass(table, steam.size(), feed, room, rooms, demand, trip.text());
+            var passed = pass(table, steam, steamPerFeed, feed, room, rooms, demand, trip.text());
             if (passed != null) return passed;
             // Rule B's short steam stands beside the trip (it binds), so rule A and the steam's solve see what moved.
             var tripped = new java.util.ArrayList<Condition.Active>(List.of(trip));
@@ -607,6 +609,19 @@ public final class ColumnCycle {
     /** The passes that share two products' rooms between an absorber's two streams. */
     private static final int ROOM_PASSES = 8;
 
+    /** What {@code steam} brings over water at its boiling point, whose enthalpy per mole is the sump's own, {@code boiling}, J; 0 without steam. */
+    private static double live(double boiling, List<Account> steam) {
+        double heat = 0;
+        for (var s : steam) if (s.total() > 0 && !Double.isNaN(boiling)) heat += s.energy() - s.total() * boiling;
+        return heat;
+    }
+
+    /** Whether {@code table}'s sump boils {@code feed} with its reboiler and the {@code steam} taken for {@code fed} mol of it ({@link SplitTable#boils}). */
+    public static boolean boils(SplitTable table, Account feed, List<Account> steam, double fed) {
+        double heat = live(table.solvent().boiling(), steam), own = feed.energy() / feed.total();
+        return table.boils(heat == 0 ? own : own + heat / fed);
+    }
+
     /**
      * The pass (L1 of batch 2026-11-17-column-cold-feed): the feed as available up to the set {@code demand}, bounded by the
      * bottoms' room, all of it to the bottoms at its own moles and energy; every other product and every steam empty, no
@@ -618,13 +633,15 @@ public final class ColumnCycle {
      * has room, up to its boiling point in the sump ({@link SplitTable.Solvent#boiling}). A sump that does not boil is a liquid
      * in a heater; its hot bottoms warm the feed through the plant's exchanger until the reboiler boils it. At that limit the
      * bottoms leave at their boiling point, where the first solved column boils a little. Without it a loop that starts cold
-     * stays cold.</p>
+     * stays cold. Live steam into the sump condenses there and does the same, before the reboiler.</p>
      */
-    private static Step pass(SplitTable table, int steams, Account feed, double[] room, Rooms rooms, double demand, String text) {
+    private static Step pass(SplitTable table, List<Account> steam, double[] steamPerFeed, Account feed, double[] room, Rooms rooms, double demand, String text) {
         int bottoms = table.product(Port.BOTTOMS, 0);
         if (bottoms < 0) return null;
         int m = table.axis().size();
-        double held = feed.total(), space = Math.max(0, room[bottoms]);
+        double boiling = table.solvent() == null ? Double.NaN : table.solvent().boiling(), ratio = 0;
+        if (!Double.isNaN(boiling)) for (int j = 0; j < steam.size(); j++) if (steam.get(j).total() > 0) ratio += steamPerFeed[j];
+        double held = feed.total(), space = Math.max(0, room[bottoms]) / (1 + ratio);
         double alpha = Math.min(1, Math.min(held, space) / demand);
         var conditions = new java.util.ArrayList<Condition.Active>(List.of(new Condition.Active(Condition.PASSING, text)));
         if (held < demand) conditions.add(new Condition.Active(Condition.FEED_SHORT, held / demand));
@@ -633,10 +650,20 @@ public final class ColumnCycle {
         var empty = Account.empty(m);
         var products = new java.util.ArrayList<Account>(java.util.Collections.nCopies(table.products().size(), empty));
         double fed = taken.total(), heat = 0;
-        if (table.solvent() != null && !Double.isNaN(table.solvent().boiling()))
-            heat = Math.max(0, Math.min(Math.min(table.reboilerPerFeed() * fed, rooms.reboiler()), table.solvent().boiling() * fed - taken.energy()));
-        products.set(bottoms, new Account(taken.moles(), taken.energy() + heat));
-        return new Step(alpha, taken, java.util.Collections.nCopies(steams, empty), products, heat, new double[table.pumparoundPerFeed().length], 0, 0, conditions);
+        var condensed = new java.util.ArrayList<Account>(java.util.Collections.nCopies(steam.size(), empty));
+        var out = taken;
+        if (ratio > 0 && fed > 0) {
+            for (int j = 0; j < condensed.size(); j++) if (steam.get(j).total() > 0) condensed.set(j, steam.get(j).part(Math.min(1, steamPerFeed[j] * fed / steam.get(j).total())));
+            // As much of it as brings the sump to its boiling point: more would rise as vapour.
+            double brings = live(boiling, condensed), wants = Math.max(0, boiling * fed - taken.energy()), share = brings > wants ? wants / brings : 1;
+            for (int j = 0; j < condensed.size(); j++) {
+                if (share < 1) condensed.set(j, condensed.get(j).part(share));
+                out = out.plus(condensed.get(j));
+            }
+        }
+        if (!Double.isNaN(boiling)) heat = Math.max(0, Math.min(Math.min(table.reboilerPerFeed() * fed, rooms.reboiler()), boiling * out.total() - out.energy()));
+        products.set(bottoms, new Account(out.moles(), out.energy() + heat));
+        return new Step(alpha, taken, condensed, products, heat, new double[table.pumparoundPerFeed().length], 0, 0, conditions);
     }
 
     private static Condition.Active fullOutlet(SplitTable table, int index, double share) {

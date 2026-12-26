@@ -31,10 +31,27 @@ public final class SourWaterService extends AqueousService {
             NO_GAS = "The column is set to sour water; its feed holds no ammonia and no hydrogen sulfide",
             AMINE = "The column is set to sour water; its feed holds amine solvent, which needs a column set to amine solvent";
     /** Why it needs heat at its sump, and a vacuum pump under vacuum. */
-    public static final String NO_DUTY = "without heat at its sump a column in sour water service strips nothing",
+    public static final String NO_DUTY = "without reboiler duty or live steam into its sump a column in sour water service strips nothing",
             NO_EJECTOR = "a column in sour water service under vacuum takes a vacuum pump: it has no water outlet for a steam ejector's condensed steam";
-    /** Why it takes no steam. */
-    public static final String NO_STEAM = "a column in sour water service takes no stripping steam: its reboiler boils its own water";
+    /** Why it takes no steam on its trays: what enters above the sump leaves the trays under it unstripped. */
+    public static final String NO_STEAM = "a column in sour water service takes its live steam into the sump, below its last tray";
+
+    /**
+     * Solid ammonium hydrosulfide over its gases, NH4HS(s) = NH3 + H2S: log10 of the product of the two partial pressures, atm², is
+     * {@code 14.82 - 4705 K / T}. J. S. Lewis, The clouds of Jupiter and the NH3-H2O and NH3-H2S systems, Icarus 10 (1969), as printed in
+     * equation 30 of Li, Ingersoll and Oyafuso (arXiv:1801.05529). It is stated for 180 to 300 K; the reference stripper's off gas meets it at
+     * 312 K, 12 K past that.
+     */
+    static final double SALT_INTERCEPT = 14.82, SALT_SLOPE = 4705;
+    private static final double ATMOSPHERE = 101_325;
+
+    /** The temperature, K, under which an off gas of {@code moles} on {@code axis} at {@code pascal} drops ammonium hydrosulfide ({@link #SALT_SLOPE}); 0 for a gas that lacks either. */
+    static double salt(List<String> axis, double[] moles, double pascal) {
+        double total = Arrays.stream(moles).sum(), ammonia = amount(axis, moles, AMMONIA), sulfide = amount(axis, moles, HYDROGEN_SULFIDE);
+        if (!(ammonia > 0) || !(sulfide > 0)) return 0;
+        double each = pascal / ATMOSPHERE / total;
+        return SALT_SLOPE / (SALT_INTERCEPT - Math.log10(ammonia * each * (sulfide * each)));
+    }
 
     /** The least share of a feed's moles that is its water, and of a sour gas. */
     private static final double LEAST_WATER = 1e-3, LEAST_GAS = 1e-9;

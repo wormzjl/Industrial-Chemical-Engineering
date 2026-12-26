@@ -67,7 +67,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
                 .orElseThrow(() -> new IllegalArgumentException("the design has no reboiler duty"));
         var service = ColumnService.of(input);
         String refused = input.absorber() ? null
-                : service.refuses(!input.sideDraws().isEmpty(), !input.steamFeeds().isEmpty(), ColumnComponents.kettleRequired(duty), input.topPressurePascal(), choices.vacuum());
+                : service.refuses(!input.sideDraws().isEmpty(), input.steamFeeds().stream().anyMatch(s -> s.stageNumber() <= input.stageCount()), V3SteamFeedSpec.hasSumpFeed(input), ColumnComponents.kettleRequired(duty), input.topPressurePascal(), choices.vacuum());
         if (refused != null) throw new IllegalArgumentException(refused);
         if (!input.absorber() && !ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
             throw new IllegalArgumentException("without reboiler duty the column needs stripping steam into its bottom tray");

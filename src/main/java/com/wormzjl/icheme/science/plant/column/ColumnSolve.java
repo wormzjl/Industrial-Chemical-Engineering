@@ -690,8 +690,10 @@ public final class ColumnSolve {
             int i = axis.indexOf(basis.componentId(c));
             if (i >= 0 && (i != water || onAxis)) flows[c] = feed[i];
         }
-        // On the axis a steam row with a flow is refused (W5 D2, owner choice 2 a): steam would model that water a second time.
-        if (onAxis) for (var s : job.taken().steam()) if (s.rate() > 0) return new Failed(V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS);
+        // On the axis a steam row with a flow is refused (W5 D2, owner choice 2 a): steam would model that water a second time. A sour
+        // water's is a feed of the axis itself (V3ColumnInput.withSteamOnAxis).
+        boolean live = service != null && service.amineId() == null;
+        if (onAxis && !live) for (var s : job.taken().steam()) if (s.rate() > 0) return new Failed(V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS);
         var steamFeeds = new ArrayList<V3SteamFeedSpec>();
         double[] steamRatios = new double[taken.steam().size()];
         var designSteam = design.steamFeeds();
@@ -707,6 +709,7 @@ public final class ColumnSolve {
             steamT[j] = Double.isNaN(s.enthalpy()) ? s.temperature() : temperature(model, steam, p, s.enthalpy(), s.temperature(), checkpoint);
             if (Double.isNaN(steamT[j])) return new Failed("the steam's enthalpy has no temperature");
             steamFeeds.add(new V3SteamFeedSpec(designSteam.get(j).stageNumber(), s.rate(), steamT[j]));
+            if (live) solvent.steam(s.rate(), steamT[j], Double.isNaN(s.enthalpy()) ? model.flashTP(steamT[j], p, steam, checkpoint).enthalpy() : s.enthalpy() * s.rate());
         }
         // Feed water enters as a steam feed at the feed tray (Q9) where it is superheated there; else it borrows its row.
         String note = "";
@@ -729,7 +732,7 @@ public final class ColumnSolve {
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(setpoints.condenserTemperature()),
                         reflux,
                         new V3ColumnSpecification.ReboilerDuty(setpoints.reboilerPerFeed() * rate)),
-                draws(design, drawRatios, share * rate), steamFeeds, pumparounds(design, duties, rate), design.columnDiameterMetres()).withChemistry(chemistry).withFoaming(foaming == null ? null : foaming.request());
+                draws(design, drawRatios, share * rate), steamFeeds, pumparounds(design, duties, rate), design.columnDiameterMetres()).withChemistry(chemistry).withSteamOnAxis().withFoaming(foaming == null ? null : foaming.request());
         var warm = warm(job.seed(), basis);
         DrawSolve solve = (duties, share) -> MaterialRuntime.with(catalog, packageId,
                 () -> V3ColumnCalculator.calculateWithoutPressureRise(inputAt.apply(duties, share), checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen));
@@ -778,6 +781,7 @@ public final class ColumnSolve {
             if (!failure.diagnostics().solvePath().equals(V3ColumnOutcome.SUMP_BOILING_PATH) || Double.isNaN(boiling)) return new Failed(reason);
             // The reboiler heats what it cannot boil: the bottoms leave at the feed's enthalpy and its duty.
             double heated = t + Math.min(setpoints.reboilerPerFeed(), Math.max(0, boiling - h)) / feedSlope;
+            if (live && steamRatios.length > 0) heated = solvent.warmed(boiling, h, setpoints.reboilerPerFeed(), t, feedSlope);
             return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), service, solvent.strongAnion(), solvent.ions(t, at, new double[world.size()]), boiling, heated, Job.stagePressure(design, design.stageCount())));
         }
         var success = (V3ColumnOutcome.Success) outcome;

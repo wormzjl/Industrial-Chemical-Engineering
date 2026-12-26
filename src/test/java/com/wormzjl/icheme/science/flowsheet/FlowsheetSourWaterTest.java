@@ -60,7 +60,7 @@ final class FlowsheetSourWaterTest {
         var gas = run.streams().get("overhead");
         var bottoms = run.streams().get("bottoms");
         assertEquals(all(feed, "Ammonia", "ammonium", NITROGEN), all(gas, "Ammonia", "ammonium", NITROGEN) + all(bottoms, "Ammonia", "ammonium", NITROGEN), 1e-9, "ammonia");
-        assertEquals(all(feed, "HydrogenSulfide", "bisulfide", .03206), all(gas, "HydrogenSulfide", "bisulfide", .03206) + all(bottoms, "HydrogenSulfide", "bisulfide", .03206), 1e-9, "hydrogen sulfide");
+        assertEquals(all(feed, "HydrogenSulfide", "bisulfide", .032065), all(gas, "HydrogenSulfide", "bisulfide", .032065) + all(bottoms, "HydrogenSulfide", "bisulfide", .032065), 1e-9, "hydrogen sulfide");
         assertEquals(run.massIn(), run.massOut(), 1e-9 * run.massIn(), "mass");
         assertEquals(run.heatIn(), run.heatOut(), 1e-6 * run.duties(), "energy");
     }
@@ -90,6 +90,19 @@ final class FlowsheetSourWaterTest {
         assertTrue(expected > .0017, "the chloride keeps 0.1 mol/kg: " + expected);
         assertEquals(expected, ions.reports().get("T").readings().get("stripped_ammonia"), .01 * expected);
         assertEquals(molecules.reports().get("T").readings().get("feed_temperature"), ions.reports().get("T").readings().get("feed_temperature"), .1);
+    }
+
+    /** Live steam into the sump, from the door's own row, in place of the reboiler: the column model's 96 mg/kg, and its water leaves with the bottoms. */
+    @Test
+    void liveSteamStripsOnTheSheet() {
+        var d = V3SourWaterTestInputs.reference(0);
+        var design = new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(), d.stageCount(), d.feedStageNumber(),
+                d.topPressurePascal(), d.stagePressureDropPascal(), d.specifications(), List.of(), List.of(new com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec(d.stageCount() + 1, 77, 406.7)), List.of(), d.columnDiameterMetres()).withChemistry(d.chemistry());
+        var run = run(sheet(design, 0, 0));
+        closes(run);
+        assertEquals(96, 1e6 * run.reports().get("T").readings().get("stripped_ammonia"), 5);
+        int water = AXIS.indexOf("Water");
+        assertTrue(run.streams().get("bottoms").amounts()[water] > run.streams().get("feed").amounts()[water] + 60);
     }
 
     /** What the door refuses is said before a solve. */

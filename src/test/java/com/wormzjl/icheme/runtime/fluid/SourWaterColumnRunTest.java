@@ -6,6 +6,7 @@ import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs;
+import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
@@ -28,7 +29,7 @@ import org.junit.jupiter.api.Test;
  * With 0.10 mol/kg of hydrogen chloride, a third of the ammonia comes as ammonium, which has no moles in the network.
  */
 class SourWaterColumnRunTest {
-    private static final double BORE = .15, NITROGEN = .014007, CHLORIDE = .035453;
+    private static final double BORE = .15, NITROGEN = .014007, SULFUR = .032065, CHLORIDE = .035453;
 
     /** The column's own solves, answered at once, and what was asked. */
     private static final class Solves implements ColumnOperation.Solves {
@@ -56,7 +57,7 @@ class SourWaterColumnRunTest {
         }
     }
 
-    private record Rig(EventPathWorld world, ColumnOperation ops, ColumnTagsTest.Tally tally, Solves solves, long unit, long feed, long gas, long bottoms) {
+    private record Rig(EventPathWorld world, ColumnOperation ops, ColumnTagsTest.Tally tally, Solves solves, long unit, long feed, long gas, long bottoms, long steam) {
         List<String> axis() {
             return world.model.components();
         }
@@ -99,11 +100,18 @@ class SourWaterColumnRunTest {
 
     /** The stripper at {@code megawatts} on water with {@code chloride} mol/kg of a strong acid's anion, of whose 0.30 mol/kg of ammonia {@code ammonium} come as ions. */
     private static Rig rig(double megawatts, double chloride, double ammonium) {
+        return rig(megawatts, chloride, ammonium, 0);
+    }
+
+    /** The same with {@code steam} mol/s of live steam into the sump, from a header at 3 bar and 420 K. */
+    private static Rig rig(double megawatts, double chloride, double ammonium, double steam) {
         var world = new EventPathWorld();
         var model = world.model;
         int m = model.componentCount();
         List<String> axis = model.components();
-        var design = V3SourWaterTestInputs.reference(megawatts);
+        var d = V3SourWaterTestInputs.reference(megawatts);
+        var design = steam > 0 ? new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(), d.stageCount(), d.feedStageNumber(),
+                d.topPressurePascal(), d.stagePressureDropPascal(), d.specifications(), List.of(), List.of(new V3SteamFeedSpec(d.stageCount() + 1, steam, 406.7)), List.of(), d.columnDiameterMetres()).withChemistry(d.chemistry()) : d;
         double[] water = new double[m], flows = design.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) water[axis.indexOf(design.componentBasis().componentId(c))] = flows[c];
         double rate = Arrays.stream(water).sum();
@@ -123,23 +131,36 @@ class SourWaterColumnRunTest {
         long bottomsValve = world.place(12, 64, 12, Kind.VALVE, Direction.EAST, line, BORE);
         for (int x = 13; x < 18; x++) world.place(x, 64, 12, Kind.PIPE, Direction.EAST, line, BORE);
         world.place(18, 64, 12, Kind.VOID, Direction.EAST, new FluidDeviceSpec(1, 330, 110000, water), BORE);
+        long steamValve = 0;
+        double[] alone = new double[m];
+        alone[m - 1] = 1;
+        if (steam > 0) {
+            var vapour = new FluidDeviceSpec(1, 420, 3e5, alone);
+            world.place(0, 64, 20, Kind.GENERATOR, Direction.EAST, vapour, BORE);
+            for (int x = 1; x < 6; x++) world.place(x, 64, 20, Kind.PIPE, Direction.EAST, vapour, BORE);
+            steamValve = world.place(6, 64, 20, Kind.VALVE, Direction.EAST, vapour, BORE);
+        }
         var ops = new ColumnOperation(world.ledger, world.registry, world.coordinator, model);
         var tally = new ColumnTagsTest.Tally(ops, model.tagModel().tagCount());
         tally.coordinator = world.coordinator;
         tally.worldList = axis;
         world.coordinator.ports(tally);
         world.runTo(40);
-        long unit = world.ledger.reserve(1), feed = world.ledger.nextIdentity(), gas = feed + 1, bottoms = feed + 2;
+        long unit = world.ledger.reserve(1), feed = world.ledger.nextIdentity(), gas = feed + 1, bottoms = feed + 2, live = steam > 0 ? feed + 3 : 0;
         var g = world.registry.registrations().get(feedValve).device().geometry();
-        var setpoints = new Setpoints(rate, rate, 358.15, 0, megawatts * 1e6 / rate, new double[0], new double[0], new double[0]);
-        var stations = List.of(new ColumnUnit.Station(Port.FEED, 0, feed, feedValve, Account.empty(m)), new ColumnUnit.Station(Port.OFF_GAS, 0, gas, gasValve, Account.empty(m)),
-                new ColumnUnit.Station(Port.BOTTOMS, 0, bottoms, bottomsValve, Account.empty(m)));
-        var edits = List.of(
+        var setpoints = new Setpoints(rate, rate, 358.15, 0, megawatts * 1e6 / rate, steam > 0 ? new double[] {steam / rate} : new double[0], new double[0], new double[0]);
+        var stations = new ArrayList<>(List.of(new ColumnUnit.Station(Port.FEED, 0, feed, feedValve, Account.empty(m)), new ColumnUnit.Station(Port.OFF_GAS, 0, gas, gasValve, Account.empty(m)),
+                new ColumnUnit.Station(Port.BOTTOMS, 0, bottoms, bottomsValve, Account.empty(m))));
+        var edits = new ArrayList<>(List.of(
                 new WorldTopologyLedger.Edit(feed, new WorldTopologyLedger.Registration(port(feed, 7, 0, Kind.VOID, Direction.WEST, g), new FluidDeviceSpec(1, 330, 160700, water), 0)),
                 new WorldTopologyLedger.Edit(gas, new WorldTopologyLedger.Registration(port(gas, 10, 8, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 160000, empty.composition()), 0)),
-                new WorldTopologyLedger.Edit(bottoms, new WorldTopologyLedger.Registration(port(bottoms, 11, 12, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 167700, water), 0)));
+                new WorldTopologyLedger.Edit(bottoms, new WorldTopologyLedger.Registration(port(bottoms, 11, 12, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 330, 167700, water), 0))));
+        if (steam > 0) {
+            stations.add(new ColumnUnit.Station(Port.STEAM, 0, live, steamValve, Account.empty(m)));
+            edits.add(new WorldTopologyLedger.Edit(live, new WorldTopologyLedger.Registration(port(live, 7, 20, Kind.VOID, Direction.WEST, g), new FluidDeviceSpec(1, 400, 167700, alone), 0)));
+        }
         world.ledger.column(new ColumnUnit(unit, new PhysicalFluidTopology.Position(EventPathWorld.DIM, 8, 70, 0), true, setpoints, stations, ColumnUnit.Totals.empty(m)));
-        world.registry.submit(edits, bottoms + 1, null);
+        world.registry.submit(edits, Math.max(bottoms, live) + 1, null);
         var solves = new Solves(design);
         solves.world = world;
         solves.feed = feed;
@@ -150,7 +171,7 @@ class SourWaterColumnRunTest {
             ops.grow(e -> world.registry.submit(e, world.ledger.nextIdentity(), null));
             ops.move(e -> world.registry.submit(e, world.ledger.nextIdentity(), null));
         };
-        return new Rig(world, ops, tally, solves, unit, feed, gas, bottoms);
+        return new Rig(world, ops, tally, solves, unit, feed, gas, bottoms, live);
     }
 
     private static void run(Rig r, long tick, String label) {
@@ -163,23 +184,76 @@ class SourWaterColumnRunTest {
     /** What came in of each gas, molecule and ion, stands in the inlet or left at the top or the bottoms; so do the strong ion and the energy with the duties and the ledger's conversions. */
     private static void closes(Rig r) {
         String[][] kinds = {{"Water", null}, {"Ammonia", "ammonium"}, {"HydrogenSulfide", "bisulfide"}, {"HydrogenChloride", "acid_chloride"}};
-        double[] molar = {1, NITROGEN, .03206, CHLORIDE};
+        double[] molar = {1, NITROGEN, SULFUR, CHLORIDE};
         for (int i = 0; i < kinds.length; i++) {
             if (r.axis().indexOf(kinds[i][0]) < 0) continue;
             double in = -r.moved(r.feed, kinds[i][0], kinds[i][1], molar[i]), held = r.all(Port.FEED, kinds[i][0], kinds[i][1], molar[i], false);
+            if (r.steam != 0) {
+                in -= r.moved(r.steam, kinds[i][0], kinds[i][1], molar[i]);
+                held += r.all(Port.STEAM, kinds[i][0], kinds[i][1], molar[i], false);
+            }
             double out = r.all(Port.OFF_GAS, kinds[i][0], kinds[i][1], molar[i], true) + r.all(Port.BOTTOMS, kinds[i][0], kinds[i][1], molar[i], true);
             System.out.printf(Locale.ROOT, "SOUR_WATER_BOOKS %s: in %.6e mol, off by %.2e of it%n", kinds[i][0], in, in > 0 ? (in - held - out) / in : 0);
             assertEquals(in, held + out, 1e-9 * Math.max(1, in), kinds[i][0]);
         }
         var totals = r.column().totals();
         double given = r.column().station(Port.FEED, 0).account().energy() + r.tally.movedEnergy.getOrDefault(r.feed, 0.);
+        if (r.steam != 0) given += r.column().station(Port.STEAM, 0).account().energy() + r.tally.movedEnergy.getOrDefault(r.steam, 0.);
         for (var p : List.of(Port.OFF_GAS, Port.BOTTOMS)) given += r.column().station(p, 0).account().energy() + r.tally.movedEnergy.getOrDefault(r.column().station(p, 0).device(), 0.);
         var books = r.world.ledger.snapshot();
         double off = totals.reboiler() + totals.condenser() + books.constructed().totalEnergy() - books.destroyed().totalEnergy() - given;
         System.out.printf(Locale.ROOT, "SOUR_WATER_BOOKS energy off by %.2e of the reboiler's %.3e J%n", off / totals.reboiler(), totals.reboiler());
         assertEquals(0, off, 1e-9 * Math.abs(totals.produced().energy()), "the energy closes");
+        mass(r, books);
         assertEquals(0, r.ops.clamped(), "no account's clamp made moles");
         assertTrue(r.world.held.isEmpty(), "no island held: " + r.world.held);
+    }
+
+    /** Kg of {@code moles} on the world list. */
+    private static double weigh(Rig r, double[] moles) {
+        double kg = 0;
+        for (int c = 0; c < moles.length; c++) kg += moles[c] * r.world.model.molecularWeight(c);
+        return kg;
+    }
+
+    /** Kg of the compounds {@code tags} (kg per tag, of the atom) stand for, strong ions or weak: a proton stands with the acid that gave it, so ammonium weighs as ammonia and chloride as hydrogen chloride. */
+    private static double ions(Rig r, java.util.function.IntToDoubleFunction tags, boolean strong) {
+        double kg = 0;
+        for (var e : r.world.model.tagModel().speciation().entries()) if (e.law().strong() == strong) kg += tags.applyAsDouble(e.tag()) / e.molarMass() * r.world.model.molecularWeight(e.compound());
+        return kg;
+    }
+
+    /** The mass, per station and over the ledger: what a station's port moved is what it holds and what the cycles took of it or gave it, ions at their compounds' weight. */
+    private static void mass(Rig r, WorldTopologyLedger.Snapshot books) {
+        var model = r.world.model;
+        var none = new double[r.axis().size()];
+        double inlets = 0, outlets = 0, in = 0, taken = weigh(r, r.column().totals().taken().moles()), made = weigh(r, r.column().totals().produced().moles());
+        for (var s : r.column().stations()) {
+            var held = AccountTags.onAxis(s.tags(), model.tagModel());
+            double[] through = r.tally.at(s.device());
+            java.util.function.IntToDoubleFunction all = t -> held.total(t) + through[t];
+            double kg = weigh(r, s.account().moles()) + weigh(r, r.tally.movedMoles.getOrDefault(s.device(), none)) + ions(r, all, false);
+            // The strong acid's ion passes the cycles as a tag; the weak ones pass as their gas.
+            if (s.port().inlet()) {
+                inlets -= kg + ions(r, all, true);
+                taken += ions(r, all, true) * -1;
+                in -= weigh(r, r.tally.movedMoles.getOrDefault(s.device(), none)) + ions(r, t -> through[t], false) + ions(r, t -> through[t], true);
+            } else {
+                outlets += kg + ions(r, all, true);
+                made += ions(r, all, false) + ions(r, all, true);
+            }
+        }
+        System.out.printf(Locale.ROOT, "SOUR_WATER_MASS inlets gave %.6e kg, off by %.2e of it; products by %.2e; the two by %.2e%n", inlets, (inlets - taken) / in, (outlets - made) / in, (inlets - outlets) / in);
+        assertEquals(taken, inlets, 1e-9 * in, "kg taken from the inlets");
+        assertEquals(made, outlets, 1e-9 * in, "kg given to the products");
+        assertEquals(inlets, outlets, 1e-9 * in, "kg in and out");
+        // The ledger: the compounds its conversions made weigh what the ions they consumed stood for.
+        double compounds = weigh(r, books.constructed().moles()) - weigh(r, books.destroyed().moles());
+        double consumed = ions(r, t -> {
+            String id = model.tagModel().tags().get(t).id();
+            return books.destroyed().tagMasses().getOrDefault(id, 0.) - books.constructed().tagMasses().getOrDefault(id, 0.);
+        }, false);
+        assertEquals(consumed, compounds, 1e-9 * in, "kg over the ledger");
     }
 
     /** Free sour water: up by itself, the column model's bottoms, no solve at a steady feed. */
@@ -225,6 +299,33 @@ class SourWaterColumnRunTest {
         double ammonium = tags.total(ions.tag("ammonium")) / NITROGEN + ions.tally.at(ions.bottoms)[ions.tag("ammonium")] / NITROGEN;
         double chloride = tags.total(ions.tag("acid_chloride")) / CHLORIDE + ions.tally.at(ions.bottoms)[ions.tag("acid_chloride")] / CHLORIDE;
         assertEquals(1, ammonium / chloride, .05, "ammonium per chloride");
+    }
+
+    /** Live steam in place of the reboiler: up by itself, the column model's 96 mg/kg, the steam's water in the bottoms; no steam line, no strip. */
+    @Test
+    void liveSteamRunsTheColumnWithoutAReboiler() {
+        var r = rig(0, .1, .1, 77);
+        run(r, 8_000, "SOUR_WATER_STEAM");
+        var run = r.ops.run(r.unit);
+        assertFalse(run.last.passing(), () -> r.ops.status(r.unit) + r.solves.log);
+        assertEquals(77, run.last.steam().getFirst().total() / r.world.model.time().seconds(ColumnOperation.CYCLE_TICKS), 2);
+        assertEquals(0, run.last.reboiler(), 0);
+        closes(r);
+        int asked = r.solves.asked;
+        run(r, 14_000, "SOUR_WATER_STEAM");
+        assertEquals(asked, r.solves.asked, () -> "no solve at a steady feed: " + r.solves.log);
+        closes(r);
+    }
+
+    /** A tenth of the steam does not boil the water: it condenses in the sump, warms the water and leaves with it. */
+    @Test
+    void steamThatDoesNotBoilTheWaterLeavesWithIt() {
+        var r = rig(0, 0, 0, 7);
+        run(r, 4_000, "SOUR_WATER_WARMED");
+        var last = r.ops.run(r.unit).last;
+        assertTrue(last.passing(), () -> r.ops.status(r.unit));
+        assertTrue(last.steam().getFirst().total() > 0, "the sump takes the steam");
+        closes(r);
     }
 
     /** A reboiler that does not boil the water passes it, and gives back the ions it took. */

@@ -54,7 +54,7 @@ final class FlowsheetColumnDoorTest {
         var door = ColumnDoor.of(params);
         assertEquals(com.wormzjl.icheme.science.equipment.ColumnService.AMINE, door.service());
         assertEquals(List.of("feed", "overhead", "bottoms", "condenser_in", "condenser_out", "reboiler_in", "reboiler_out"), ports(params));
-        assertEquals(input, door.solvent(input.packageId(), input.componentBasis().componentIds(), input.feedComponentMolarFlowsMolPerSecond(), 373.15));
+        assertEquals(input, door.solvent(input.packageId(), input.componentBasis().componentIds(), input.feedComponentMolarFlowsMolPerSecond(), 373.15, List.of()));
         var crude = ColumnDoor.of(ColumnDoor.template(params, new com.wormzjl.icheme.science.column.v3.V3ColumnTemplate(0, 20, 10, 320, 2, 3, 1.5, 3, List.of(), List.of(), List.of())));
         assertEquals(com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON, crude.service());
         params.json().addProperty("service", "BRINE");
