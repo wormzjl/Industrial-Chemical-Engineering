@@ -26,7 +26,7 @@ final class ControlsApplyTest {
     /** A value of every other component: a set only some devices have. */
     private static final Map<String, Object> SETS = Map.of("heat", new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 400, 0, 0), "tower", CoolingTower.induced(8, 2, 1, 1), "still",
             new FluidNetwork.StillControls(.5, 2, false), "blanket", 2e5, "relief", 5e5, "desalter", new FluidNetwork.DesalterSets(10e5, 1, 20, .05), "boiler", new FluidNetwork.BoilerSets(10e5, 3000e-6, true), "towerTds", 1500e-6,
-            "reactor", new FluidNetwork.ReactorSets(60e5, new double[]{.1}), "purifier", 144e5);
+            "reactor", new FluidNetwork.ReactorSets(60e5, new double[]{.1}), "purifier", new FluidNetwork.PurifierSets(144e5, 1.5e5, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Purifier.StepMode.TIME, 150, 1.4, 1.2, -1, true));
 
     private static final FluidNetwork.Controls PLAIN = new FluidNetwork.Controls(300, 101325, .05, .000045, .01, 500000, new double[]{1});
 

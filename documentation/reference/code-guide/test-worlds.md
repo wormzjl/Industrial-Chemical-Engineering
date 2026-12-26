@@ -1,6 +1,6 @@
 # The test worlds: two world types that build plants
 
-Up: [code guide](README.md). The control yard's stations and examples: [wired-control-power.md](wired-control-power.md#the-column-test-worlds-control-yard). The reactors: [trickle-bed.md](trickle-bed.md). The gas purifier and the cut units: [runtime-units.md](runtime-units.md). The Gradle tasks that run the review worlds: [verification.md](verification.md).
+Up: [code guide](README.md). The control yard's stations and examples: [wired-control-power.md](wired-control-power.md#the-column-test-worlds-control-yard). The reactors: [trickle-bed.md](trickle-bed.md). The adsorber sets: [adsorption.md](adsorption.md). The cut units: [runtime-units.md](runtime-units.md). The Gradle tasks that run the review worlds: [verification.md](verification.md).
 
 ## Read this when
 
@@ -114,7 +114,7 @@ Two saved flags on the overworld, `icheme_column_test_world` and `icheme_reactio
 
 Offline, task `test`: `ServiceTest` (the colour code), `ReactionTestWorldTest` (the presets, the row, the texts, the flag), `HydroControlsTest` (the units' programs on tables of readings), `ControlExamplesTest` (the make-up's among them), `CableTreeTest`, `UnitPermissivesTest` (the column world's programs through the refusal at Apply, and what they write). The unit classes are slow gates (`holdGates`): `HydroDieselUnitTest`, `HydroResidueUnitTest` and `HydroCrackerUnitTest` run each sheet, close its balances, and compare the products and the stored case with what the simulator gives. A stale case is written to `build/hydro-cases/`, to copy over the resource once its change is understood. Their tests that size the unit again and hold old catalyst are in `left-out.txt`: run them by name when the unit changes. `HydroReactorWorldTest`, `PurifierWorldTest` and `HydroLoopWorldTest` run the reactors, the purifier and U-300's gas loop in the fluid engine without a level ([verification-tests.md](verification-tests.md)).
 
-GameTests of `icheme_fluid_test`, each piece alone on its sheet's streams: batches `hydro-reactor` (R-301), `hydro-reactor-residue` (R-401), `hydro-reactor-treater` (R-501), `hydro-reactor-cracker` (R-502), `hydro-purifier` (X-401).
+GameTests of `icheme_fluid_test`, each piece alone on its sheet's streams: batches `hydro-reactor` (R-301), `hydro-reactor-residue` (R-401), `hydro-reactor-treater` (R-501), `hydro-reactor-cracker` (R-502).
 
 Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBatch=<batch>` leaves the world in `run/review-world/world`.
 
@@ -139,10 +139,11 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 
 ## Traps
 
+- The adsorber sets X-301, X-401 and X-501 stand in the recycle loops without an adsorbent, so they are shut: their loops send no gas through them. The sheets still run the placeholder purifier (tile `adsorber`), so a rig's set does not make what its sheet says.
 - A set point changed in a unit's class makes its sheet, its sizes and its case stale together. Correct them from the unit's test, not by hand.
 - Only the review runs call `HydroUnitRig.book()`. In the world itself `crossing` reads the published flow and `sulfur` the unit's port instead.
 - A flowmeter counts along its pipe as the pipe was laid, so it may read a stream below zero: every program compares a flow's size.
 - A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
 - The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
-**Snapshot:** `1bc97c6aa`, 2026-12-26 (batch 2026-12-25-hydroprocessing-light-gas).
+**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption).

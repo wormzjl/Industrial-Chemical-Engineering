@@ -71,6 +71,20 @@ class FxSoundsTest {
         assertEquals(48, SoundBudget.reach(130), 1e-4, "the horn's watch reach meets its radius");
     }
 
+    /** Every kind of the noise watch plays a sound that has its entry and its file. */
+    @Test void everyNoiseKindHasItsSoundAsset() throws Exception {
+        var catalog=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/icheme/sounds.json"))).getAsJsonObject();
+        for(var kind:com.wormzjl.icheme.runtime.fluid.Noise.Kind.values()) {
+            String sound=FxSounds.kind(kind);
+            assertTrue(catalog.has(sound),kind+" plays "+sound);
+            for(var sample:catalog.getAsJsonObject(sound).getAsJsonArray("sounds")) {
+                String name=sample.getAsJsonObject().get("name").getAsString();
+                assertTrue(Files.exists(Path.of("src/main/resources/assets/icheme/sounds/"+name.substring("icheme:".length())+".ogg")),name);
+            }
+        }
+        assertEquals("adsorber_switch",FxSounds.kind(com.wormzjl.icheme.runtime.fluid.Noise.Kind.ADSORBER_SWITCH));
+    }
+
     @Test void aPlayingLoopKeepsItsPlaceUnlessARivalIs3dBLouder() {
         // Twelve playing loops 1 to 12 blocks away; the weakest is heard at 100 − 20 log10 12 = 78.4 dB.
         var twelve=new ArrayList<SoundBudget.Emitter>();

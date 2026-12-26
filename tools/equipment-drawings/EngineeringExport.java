@@ -157,6 +157,9 @@ public class EngineeringExport {
      String suffix=d==first?(kind==EquipmentShape.Kind.GRATE_BOILER?"_BACK_PASS_SMALLEST":"_SMALLEST"):"_LARGEST";
      emit(form.name()+suffix,EquipmentShape.unit(kind,d,length,heading,design.minSupport(d,length)));
     }
+    // An adsorber set at its other bed counts, its data case on the first bed's skirt (batch 2026-12-25-pressure-swing-adsorption, W3).
+    if(kind==EquipmentShape.Kind.ADSORBER)for(int beds=3;beds<=4;beds++)
+     emit(beds==3?"ADSORBER_THREE_BEDS":"ADSORBER_FOUR_BEDS",EquipmentShape.unit(kind,s.diameter(),beds,heading,design.defaultSupport(s.diameter(),beds)));
    }
    else {emit(form.name(),s);if(kind==EquipmentShape.Kind.TANK){emit("TANK_COMPACT",new EquipmentShape(kind,4,4,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));emit("TANK_SLENDER",new EquipmentShape(kind,4,8,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}if(kind==EquipmentShape.Kind.SPHERE)emit("SPHERE_SMALL",new EquipmentShape(kind,6,1,s.orientation(),s.front(),2,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}
   }

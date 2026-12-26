@@ -68,6 +68,20 @@ public final class Report {
     }
 
     /**
+     * Where an adsorber set's last solve ended ({@code AdsorberUnit}, batch 2026-12-25-pressure-swing-adsorption), which the next
+     * run's solve of it starts from: the model bed after its steady cycle. State in this client's memory only, as {@link Warm} is.
+     *
+     * @param key      the bed it is the state of: its adsorbent, compounds and size
+     * @param pressure Pa
+     * @param g        the gas, mol by cell then compound
+     * @param q        the loading, mol/kg by cell then compound
+     * @param kelvin   the temperature by cell, K
+     * @param eq       the pressures its equalizations ended at, Pa
+     */
+    public record Bed(String key, double pressure, double[] g, double[] q, double[] kelvin, double[] eq) {
+    }
+
+    /**
      * A curve over a unit's own time (batch 2026-11-09-batch-distiller, W7): a batch still's pot and head temperatures, distillate rate and
      * composition through its batch. One time axis (s, rising) and channels by key, each one value a time, NaN where it has none, in the
      * order they were given. A reading of a stored run, as the scalar readings are: state, which a run rebuilds.
@@ -106,6 +120,7 @@ public final class Report {
     private double duty, massIn, enthalpyIn, massOut, enthalpyOut;
     private @Nullable V3ColumnDisplayResult display;
     private @Nullable Warm warm;
+    private @Nullable Bed bed;
     private @Nullable FlowsheetFailure unsettled;
     private @Nullable Start start;
     private final @Nullable Consumer<Start> told;
@@ -159,9 +174,17 @@ public final class Report {
         return warm;
     }
 
-    /** This report without its warm start: the same readings, series, notes, boundary, display and start. */
+    public void bed(Bed bed) {
+        this.bed = bed;
+    }
+
+    public @Nullable Bed bed() {
+        return bed;
+    }
+
+    /** This report without its warm start ({@link #warm()} or {@link #bed()}): the same readings, series, notes, boundary, display and start. */
     Report cold() {
-        if (warm == null) return this;
+        if (warm == null && bed == null) return this;
         var cold = new Report();
         cold.readings.putAll(readings);
         cold.series.putAll(series);

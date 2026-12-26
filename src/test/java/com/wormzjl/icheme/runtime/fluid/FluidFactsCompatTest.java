@@ -313,7 +313,7 @@ class FluidFactsCompatTest {
         world.ledger.column(new ColumnUnit(unit,new PhysicalFluidTopology.Position(EventPathWorld.DIM,40,70,-200),true,plant.setpoints(),stations,ColumnUnit.Totals.empty(list.size())));
         world.registry.submit(edits,first+2,null);
     }
-    /** A gas purifier (facts schema 37 appended, batch 2026-12-23-test-world-hydroprocessing, PG): its set pressure and its three accounts. The image {@code schema-37-purifiers} holds it. */
+    /** A gas purifier (facts schema 37 appended, batch 2026-12-23-test-world-hydroprocessing, PG): its set pressure and its three accounts. The image {@code schema-37-purifiers} holds it. Appended (batch 2026-12-25-pressure-swing-adsorption, W1): a tail set, steps by feed volume and the other sequencer settings off their defaults, 12 items of activated carbon and a holdup of two compounds; the image {@code schema-37-adsorber}. */
     private static void purifierUnit(EventPathWorld world) {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-160);
         var faces=List.of(Direction.SOUTH,Direction.NORTH,Direction.EAST);
@@ -321,24 +321,34 @@ class FluidFactsCompatTest {
         for(var n:PurifierCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port()));
         long id=world.placePurifier(node,ports,ReactorWorldClosureTest.SHELL,145.5e5);
         world.runTo(world.ledger.onlineTick()+20);
+        var r=world.registry.registrations().get(id);
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(r.device(),r.spec().withPurifier(SEQUENCED),r.revision()+1))),world.ledger.nextIdentity(),null);
+        world.runTo(world.ledger.onlineTick()+20);
         var list=world.model.components();int h2=list.indexOf("Hydrogen"),h2s=list.indexOf("HydrogenSulfide");
         double[] feed=new double[list.size()],product=new double[list.size()],offGas=new double[list.size()];
         feed[h2]=900;feed[h2s]=20;product[h2]=850;product[h2s]=.02;offGas[h2]=9.5;offGas[h2s]=19;
         var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
-        world.ledger.purifier(PurifierUnit.empty(id,list.size())
+        double[] held=new double[list.size()];held[h2]=4200;held[h2s]=310;
+        world.ledger.purifier(PurifierUnit.empty(id,list.size()).withCharge(new PurifierUnit.Charge("activated_carbon",1200)).withHoldup(new PurifierUnit.Holdup(held,-6.5e6))
                 .with(PurifierCut.Nozzle.FEED,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,1.5e5),none,null))
                 .with(PurifierCut.Nozzle.PRODUCT,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(product,5.5e5),none,null))
                 .with(PurifierCut.Nozzle.REGENERATION_OUTLET,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(offGas,-3.8e5),none,null)));
     }
-    /** The gas purifiers: by unit, its product's set pressure, then each account in nozzle order, its moles and energy. */
+    /** The corpus world's sequencer settings, every one off its default. */
+    private static final FluidDeviceSpec.Purifier SEQUENCED=new FluidDeviceSpec.Purifier(145.5e5,2.5e5,FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME,240,2.25,.8,1,false);
+    /** The gas purifiers: by unit, its product's set pressure, then each account in nozzle order, its moles and energy; its settings, charge and holdup where they are not a set's saved before them. */
     private static String purifiers(WorldTopologyLedger.Snapshot world){return purifiers(world,world.basis().components());}
-    /** The same with every account on {@code axis}, by component id: a corpus image is compared on its own saved axis, as its stills are. */
+    /** The same with every account and holdup on {@code axis}, by component id: a corpus image is compared on its own saved axis, as its stills are. */
     private static String purifiers(WorldTopologyLedger.Snapshot world,List<String> axis) {
         var text=new StringBuilder();
         for(var e:new TreeMap<>(world.purifiers()).entrySet()) {
             if(text.length()>0)text.append(';');
             text.append(e.getKey()).append('=').append(world.active().get(e.getKey()).spec().purifier().productSet());
             for(var h:e.getValue().accounts())text.append('|').append(Arrays.toString(onto(h.account().moles(),world.basis().components(),axis))).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+            var spec=world.active().get(e.getKey()).spec().purifier();var u=e.getValue();
+            if(!spec.equals(new FluidDeviceSpec.Purifier(spec.productSet())))text.append('/').append(spec);
+            if(!u.charge().equals(PurifierUnit.Charge.NONE))text.append('/').append(u.charge());
+            if(!u.holdup().equals(PurifierUnit.Holdup.NONE))text.append("/held=").append(Arrays.toString(onto(u.holdup().moles(),world.basis().components(),axis))).append('@').append(u.holdup().energy());
         }
         return text.toString();
     }
@@ -1336,12 +1346,13 @@ class FluidFactsCompatTest {
         var ids=new ArrayList<>(world.basis().components());int retired=ids.size()-1;ids.add(retired,"Retired");
         java.util.function.BiFunction<double[],Double,double[]> widen=(n,held)->{var w=new double[n.length+1];System.arraycopy(n,0,w,0,retired);w[retired]=held;w[n.length]=n[retired];return w;};
         var registrations=new ArrayList<WorldTopologyLedger.Registration>();
-        for(var r:world.registrations()){var s=r.spec();registrations.add(new WorldTopologyLedger.Registration(r.device(),new FluidDeviceSpec(s.volume(),s.temperature(),s.pressure(),widen.apply(s.composition(),0.),s.solids(),s.levelHeight(),s.open(),s.geometry(),s.tower()),r.revision()));}
+        for(var r:world.registrations()){var s=r.spec();registrations.add(new WorldTopologyLedger.Registration(r.device(),new FluidDeviceSpec(s.volume(),s.temperature(),s.pressure(),widen.apply(s.composition(),0.),s.solids(),s.levelHeight(),s.open(),s.geometry(),s.tower()).withPurifier(s.purifier()),r.revision()));}
         java.util.function.Function<WorldTopologyLedger.MaterialTotal,WorldTopologyLedger.MaterialTotal> total=m->new WorldTopologyLedger.MaterialTotal(widen.apply(m.moles(),0.),m.totalEnergy(),m.solidMasses());
         var placed=new ArrayList<FluidFacts.Placed>();
         for(var row:core.islands()){var pack=image.packs().get(row.unit().pack());placed.add(new FluidFacts.Placed(FluidCheckpointCodec.islandFacts(pack,FluidCheckpointCodec.islandSections(pack,row),row.id()),row.committed()));}
         // The same world with and without the retired component in its account: what the ledger books for it is the difference.
-        java.util.function.DoubleFunction<FluidFacts.Rebuilt> restated=retiring->{
+        // So for the adsorber set's beds: the component in their holdup (batch 2026-12-25-pressure-swing-adsorption, W1).
+        java.util.function.BiFunction<Double,Double,FluidFacts.Rebuilt> restated=(retiring,adsorbed)->{
         var columns=new ArrayList<ColumnUnit>();
         for(var u:world.columns()) {
             columns.add(new ColumnUnit(u.id(),u.master(),u.running(),u.setpoints(),u.stations().stream().map(s->s.withAccount(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(s.account().moles(),retiring),s.account().energy()))
@@ -1350,16 +1361,24 @@ class FluidFactsCompatTest {
                             new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(u.totals().produced().moles(),0.),u.totals().produced().energy()),u.totals().reboiler(),u.totals().condenser(),u.totals().pumparounds()),u.condensers()));
         }
         var wide=FluidFacts.World.builder().nextIdentity(world.nextIdentity()).basis(new WorldTopologyLedger.FluidBasis(world.basis().packageId(),ids,world.basis().revision())).registrations(registrations).constructed(total.apply(world.constructed())).destroyed(total.apply(world.destroyed()))
-                .recoveries(world.recoveries()).restated(world.restated()).columns(columns).shafts(world.shafts()).stores(world.stores()).health(world.health()).builds(world.builds()).build();
+                .recoveries(world.recoveries()).restated(world.restated()).columns(columns).shafts(world.shafts()).stores(world.stores()).health(world.health()).builds(world.builds()).purifiers(world.purifiers().stream().map(u->new PurifierUnit(u.id(),u.accounts().stream().map(h->new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(h.account().moles(),0.),h.account().energy()),h.solids(),null)).toList(),
+                        u.charge(),new PurifierUnit.Holdup(widen.apply(u.holdup().moles(),adsorbed),u.holdup().energy()),null)).toList()).build();
         return FluidFacts.rebuild(wide,placed,core.epoch(),key->key.on(model),CATALOG,true,"test");
         };
-        var rebuilt=restated.apply(1.5);
+        var rebuilt=restated.apply(1.5,0.);
         assertEquals(Map.of("Retired",1.5),rebuilt.world().restated().removedMoles(),"the ledger books the removed component by id");
         for(var entry:rebuilt.checkpoint().islands())assertTrue(entry.snapshot().status().contains("Retired 1.5 mol"),entry.snapshot().status());
         // An account has no temperature, so the component leaves with its molar share of the energy (owner 2026-11-02, finding 5, option A).
         var before=world.columns().iterator().next().stations().getFirst().account();double share=1.5/(before.total()+1.5),leaves=share*before.energy();
         for(var u:rebuilt.world().columns().values())assertEquals(before.energy()-leaves,u.stations().getFirst().account().energy(),1e-9*Math.abs(before.energy()),"the rest keeps its specific energy");
-        assertEquals(-leaves,rebuilt.world().restated().energy()-restated.apply(0).world().restated().energy(),1e-6,"the ledger books what left");
+        assertEquals(-leaves,rebuilt.world().restated().energy()-restated.apply(0.,0.).world().restated().energy(),1e-6,"the ledger books what left");
+        var set=world.purifiers().getFirst();var beds=restated.apply(0.,500.);var after=beds.world().purifiers().get(set.id());
+        assertEquals(new PurifierUnit.Charge("activated_carbon",1200),after.charge(),"the charge is on no list");
+        assertArrayEquals(set.holdup().moles(),after.holdup().moles(),"the holdup's other components stand");
+        double all=Arrays.stream(set.holdup().moles()).sum(),adsorbedLeaves=500/(all+500)*set.holdup().energy();
+        assertEquals(set.holdup().energy()-adsorbedLeaves,after.holdup().energy(),1e-9*Math.abs(set.holdup().energy()),"the holdup keeps its specific energy");
+        assertEquals(Map.of("Retired",500.),beds.world().restated().removedMoles(),"the ledger books what left the beds");
+        assertEquals(-adsorbedLeaves,beds.world().restated().energy()-restated.apply(0.,0.).world().restated().energy(),1e-6,"and its energy");
     }
     /** Queued events do not survive the facts path: a unit's queued Start, Stop or removal settles on what stands (merge review, finding 15). */
     @Test void aColumnsQueuedEventsSettleOnWhatStands() {
@@ -1597,10 +1616,25 @@ class FluidFactsCompatTest {
     }
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
-    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (a column's product pumps, last). */
+    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (an adsorber set's settings, charge and holdup, then an absorber's solvent flow and inlets, last). */
     private static final String NEWEST="schema-37-absorber";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
+    /**
+     * The sequencer's limits (batch 2026-12-25-pressure-swing-adsorption, W1): each setting refuses a value outside them; a product set
+     * alone always stands, with the one default tail pressure, and a tail pressure stands beside any product set.
+     */
+    @Test void aPurifiersSettingsRefuseValuesOutsideTheirLimits() {
+        var time=FluidDeviceSpec.Purifier.StepMode.TIME;
+        for(double set:new double[]{0,1,8e3,2e5,3e5,145.5e5}) {
+            var p=new FluidDeviceSpec.Purifier(set);
+            assertEquals(1.5e5,p.tailSet(),set+": "+p);
+        }
+        assertEquals(1e5,SEQUENCED.withProductSet(1e5).productSet());assertEquals(2.5e5,SEQUENCED.withProductSet(1e5).tailSet(),"a product set under the tail set stands");
+        for(double[] bad:new double[][]{{4e3,150,1.4,1.2,-1},{Double.POSITIVE_INFINITY,150,1.4,1.2,-1},{1.5e5,9,1.4,1.2,-1},{1.5e5,3601,1.4,1.2,-1},{1.5e5,150,.1,1.2,-1},{1.5e5,150,21,1.2,-1},{1.5e5,150,1.4,-.1,-1},{1.5e5,150,1.4,3.1,-1},{1.5e5,150,1.4,1.2,-2},{1.5e5,150,1.4,1.2,5},{Double.NaN,150,1.4,1.2,-1}})
+            assertThrows(IllegalArgumentException.class,()->new FluidDeviceSpec.Purifier(20e5,bad[0],time,bad[1],bad[2],bad[3],(int)bad[4],true),Arrays.toString(bad));
+        assertThrows(IllegalArgumentException.class,()->new PurifierUnit.Charge("",100));assertThrows(IllegalArgumentException.class,()->new PurifierUnit.Charge("activated_carbon",-1));
+    }
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
     @Test void aBatchStillsFactsSurviveBothExactAndFactsOnlyLoads(){
         var world=corpusWorld();var saved=image(world);var expected=stills(world.ledger.snapshot());
@@ -1879,7 +1913,9 @@ class FluidFactsCompatTest {
      * image before it a share of 0; {@code schema-37-product-pumps} a column's pumps on its products (batch
      * 2026-12-22-test-world-vacuum-unit), every image before it none; {@code schema-37-purifiers} a gas purifier, its set pressure and
      * its three accounts (batch 2026-12-23-test-world-hydroprocessing, PG), every image before it none; {@code schema-37-hardened}
-     * a zone's catalyst with sites under hardened coke (batch 2026-12-25-catalyst-life), every image before it a share of 0; {@code schema-37-absorber}
+     * a zone's catalyst with sites under hardened coke (batch 2026-12-25-catalyst-life), every image before it a share of 0;
+     * {@code schema-37-adsorber} an adsorber set's sequencer settings, charge and holdup (batch 2026-12-25-pressure-swing-adsorption,
+     * W1), every image before it the default settings and neither of the two; {@code schema-37-absorber}
      * an absorber's solvent flow and its solvent inlet (batch 2026-12-25-amine-absorption), every image before it none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
@@ -1932,6 +1968,12 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("reactors",""),reactors(ledger,savedBasis(image)),folder+": reactor units");
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
                 assertEquals(expected.getProperty("purifiers",""),purifiers(ledger,savedBasis(image)),folder+": gas purifiers");
+                for(var u:ledger.purifiers().values()) {
+                    boolean appended=folder.endsWith("schema-37-adsorber");
+                    assertEquals(appended?SEQUENCED:new FluidDeviceSpec.Purifier(145.5e5),ledger.active().get(u.id()).spec().purifier(),folder+": sequencer settings");
+                    assertEquals(appended?new PurifierUnit.Charge("activated_carbon",1200):PurifierUnit.Charge.NONE,u.charge(),folder+": adsorbent charge");
+                    assertEquals(appended,!u.holdup().equals(PurifierUnit.Holdup.NONE),folder+": holdup");
+                }
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
                 // An image written before the boilers section (steam generation batch, WP3) reads no boiler unit.
                 // An image written before the boiler's one pressure (0.43.2, S1) names the delivery setting the spec no longer has.

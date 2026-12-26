@@ -1080,6 +1080,52 @@ public final class SimulatorRender {
         sheet(out, "desalter-sizing", W, H, List.of("Size all: Auto proposes the desalter"), List.of(sized(host, s -> s.sizing.unit = "V-101")));
     }
 
+    /** The adsorber set (batch 2026-12-25-pressure-swing-adsorption, S1): a hydrogen feed over four beds of activated carbon, its door before and after the run, on feed steps and a set pressure, refused for want of an adsorbent, and its Sizing tab. */
+    private static void adsorber(Path out) throws Exception {
+        var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
+        var thermo = new FlowThermo(model, CATALOG, NETWORK, () -> {
+        });
+        String set = "{\"adsorbent\":\"activated_carbon\",\"beds\":4,\"diameter\":2.6,\"pressure_mode\":\"inlet\",\"pressure\":2100000%s}";
+        var feed = new Flowsheet.Feed(310, 22e5, Map.of("Hydrogen", 170.63, "CarbonDioxide", 39.55, "Methane", 9.04, "CarbonMonoxide", 5.65, "Nitrogen", 1.13), List.of(), new com.google.gson.JsonObject());
+        java.util.function.Function<String, Flowsheet> with = settings -> new Sheet().unit("X-101", "swing_adsorber", 220, 90, settings).feed("SYNGAS", "X-101", "in", feed, 100, 100)
+                .product("HYDROGEN", "X-101", "product", 360, 140).product("TAIL GAS", "X-101", "off_gas", 360, 60).build();
+        var sheet = with.apply(set.formatted(""));
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        System.out.printf("adsorber: run %s, readings %s%n", run.status(), run.reports().get("X-101").readings());
+        var fed = with.apply(set.formatted(",\"step_mode\":\"feed\"").replace("\"inlet\"", "\"set\""));
+        var bare = with.apply("{\"pressure_mode\":\"inlet\"}");
+        var refused = FlowsheetEngine.run(bare, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        record Page(String name, Flowsheet sheet, FlowsheetRun run, int tab) {
+        }
+        for (var skin : SKINS) {
+            var pages = new ArrayList<BufferedImage>();
+            var names = new ArrayList<String>();
+            for (var page : List.of(new Page("The adsorber set's Design tab after a run", sheet, run, 0), new Page("Steps on feed, a set pressure", fed, run, 0), new Page("No adsorbent chosen", bare, refused, 0), new Page("Its Streams tab", sheet, run, 1)))
+                for (boolean end : new boolean[]{false, true}) {
+                    var door = unitDoor(new Scene(page.sheet(), page.run(), 3.6, new Host(false, null)), "X-101", page.tab());
+                    pages.add(GuiPrototypes.render(new GuiPrototypes.Prototype("adsorber-door", SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H, (d, s) -> d.c.batch(() -> door(d, door, true)), true), skin, end));
+                    names.add(page.name() + (end ? ", scrolled to its end" : ", opened") + (skin == PanelSkin.LIGHT ? " (light door)" : " (dark door)"));
+                }
+            SimulatorPrototypes.stack(out.resolve("adsorber-door" + (skin == PanelSkin.LIGHT ? "" : "-dark") + ".png"), names, pages, List.of());
+        }
+        for (var skin : SKINS) {
+            var pages = new ArrayList<BufferedImage>();
+            for (boolean end : new boolean[]{false, true}) {
+                var door = unitDoor(new Scene(sheet, run, 3.6, new Host(false, null)), "X-101", 0);
+                pages.add(GuiPrototypes.render(new GuiPrototypes.Prototype("adsorber-door-wide", DW, DH, (d, s) -> d.c.batch(() -> door(d, door, true)), true), skin, end));
+            }
+            SimulatorPrototypes.stack(out.resolve("adsorber-door-wide" + (skin == PanelSkin.LIGHT ? "" : "-dark") + ".png"), List.of("The adsorber set's door at its full size", "Scrolled to its end"), pages, List.of());
+        }
+        var all = MaterialRuntime.with(CATALOG, NETWORK, () -> Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE));
+        var finished = new SimulatorHost.Finished(all.sheet(), all.run(), 1);
+        var host = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true), null);
+        sheet(out, "adsorber-palette", W, H, List.of("The set on the sheet and its tile in the palette"), List.of(scene(sheet, run, 3.6, new Host(false, null), s -> s.category = 2)));
+        sheet(out, "adsorber-palette-least", SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H, List.of("The same in the least window"), List.of(scene(sheet, run, 3.6, new Host(false, null), s -> s.category = 2)));
+        sheet(out, "adsorber-sizing", W, H, List.of("The adsorber set on the Sizing tab"), List.of(sized(host, s -> s.sizing.unit = "X-101")));
+    }
+
     /** A host on a block after a steady run: its rating and its trickle beds' catalyst lives (S2), which hold for that run. */
     private record Designer(SimulatorHost.Finished finished, SimulatorRunner.Rated rated, SimulatorRunner.Lives lives) implements SimulatorHost {
         @Override public SimulatorHost.Finished last() {
@@ -2108,6 +2154,11 @@ public final class SimulatorRender {
         // -Donly=desalter: the electric desalter's door and sizing (batch 2026-11-16-solute-reaction-system, WP6 P5a).
         if ("desalter".equals(System.getProperty("only"))) {
             desalter(out);
+            return;
+        }
+        // -Donly=adsorber: the adsorber set's door and sizing (batch 2026-12-25-pressure-swing-adsorption, S1).
+        if ("adsorber".equals(System.getProperty("only"))) {
+            adsorber(out);
             return;
         }
         // -Donly=plunger: the Pump tile's plunger pump on dense carbon dioxide (batch 2026-11-15-supercritical-fluids, S8).

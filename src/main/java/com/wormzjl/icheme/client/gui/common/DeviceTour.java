@@ -23,7 +23,7 @@ public final class DeviceTour {
 
     /** Every tab id the screen shows ({@code FluidDeviceScreen.rebuild}), the Overview first. */
     public static final List<String> TABS = List.of("overview", "composition", "solids", "connections", "outlets",
-            "datasheet", "safety_valve", "performance", "analyser", "reactor_controls", "catalyst");
+            "datasheet", "safety_valve", "performance", "analyser", "reactor_controls", "catalyst", "purifier_controls");
 
     /**
      * Control opens the device's own controller, where the player can use the simple form or edit a program.
@@ -131,7 +131,8 @@ public final class DeviceTour {
             out.put("glass", analyser.glass());
         }
         // A trickle-bed reactor's Controls and Catalyst pages (W4.6): their door at the left, the vessel on the glass beside it.
-        if (tab.equals("reactor_controls") || tab.equals("catalyst")) out.put("glass", ReactorColumn.pages(width, height).glass());
+        // So is an adsorber set's Controls page, its step chart on the glass (batch 2026-12-25-pressure-swing-adsorption, W3).
+        if (tab.equals("reactor_controls") || tab.equals("catalyst") || tab.equals("purifier_controls")) out.put("glass", ReactorColumn.pages(width, height).glass());
         out.put("units", FluidGuiLayout.softKeys(width, height));
         var footer = FluidGuiLayout.footer(width);
         out.put("close", new Rect(footer.get(0).x(), height - 27, footer.get(0).width(), 18));

@@ -51,7 +51,8 @@ class HelpCoverageTest {
                     .collect(java.util.stream.Collectors.toSet())), Map.entry("VesselScreen", Set.of(ScreenTours.VESSEL)),
             Map.entry("MachineScreen", Set.of(ScreenTours.MACHINE)), Map.entry("SubstationScreen", Set.of(ScreenTours.SUBSTATION)),
             Map.entry("FeederScreen", Set.of(ScreenTours.FEEDER)), Map.entry("ReactorCatalystScreen", Set.of(ScreenTours.REACTOR_CATALYST)),
-            Map.entry("CatalystShopScreen", java.util.Arrays.stream(com.wormzjl.icheme.client.gui.common.CatalystShopColumn.Page.values()).map(ScreenTours::catalystShop)
+            Map.entry("AdsorberChargeScreen", Set.of(ScreenTours.ADSORBER_CHARGE)),
+            Map.entry("CatalystShopScreen", java.util.Arrays.stream(com.wormzjl.icheme.client.gui.common.CatalystShopColumn.Product.values()).flatMap(p -> p.pages().stream().map(page -> ScreenTours.catalystShop(p, page)))
                     .collect(java.util.stream.Collectors.toSet())),
             Map.entry("AlarmBeaconScreen", Set.of(ScreenTours.ALARM_BEACON)),
             Map.entry("ControlPanelScreen", java.util.stream.Stream.concat(ScreenTours.CONTROL_PAGES.stream().map(ScreenTours::control), java.util.stream.Stream.of(ScreenTours.CONSOLE, ScreenTours.WALL))

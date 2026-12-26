@@ -1,0 +1,29 @@
+{
+  "note": "What `node tools/psa-law/law.mjs --fixture` writes for the Java port's tests. Each case is a case of adsorbents.json with one adsorbent and no wall; `set` overrides its settings; `steps.warm` asks for single steps in the cycle after that many cycles of a new bed. The `_short` and `_long` cases are a process trial at 0.8 and 1.2 of its step time (h2_carbon, o2_13x and n2_cms are the three trials). A unit is the continuous unit on the engine's cycles (20 s each): `sequencer` holds its step mode.",
+  "cases": {
+    "h2_carbon": { "case": "h2_carbon", "steps": { "warm": 5 } },
+    "h2_carbon_beds2": { "case": "h2_carbon", "set": { "beds": 2, "equalizations": 1 }, "steps": { "warm": 5 } },
+    "h2_carbon_beds3": { "case": "h2_carbon", "set": { "beds": 3, "equalizations": 1 } },
+    "h2_carbon_beds6": { "case": "h2_carbon", "set": { "beds": 6, "equalizations": 3 } },
+    "h2_carbon_beds10": { "case": "h2_carbon", "set": { "beds": 10, "equalizations": 4 } },
+    "h2_carbon_eq0": { "case": "h2_carbon", "set": { "equalizations": 0 } },
+    "h2_carbon_eq1": { "case": "h2_carbon", "set": { "equalizations": 1 } },
+    "h2_purge": { "case": "h2_purge" },
+    "h2_shared_short": { "case": "h2_shared_short" },
+    "o2_13x": { "case": "o2_13x", "steps": { "warm": 5 } },
+    "o2_vacuum": { "case": "o2_vacuum" },
+    "n2_cms": { "case": "n2_cms", "set": { "purge": 1 }, "steps": { "warm": 5 } },
+    "h2_carbon_short": { "case": "h2_carbon", "set": { "adsorption": 120 } },
+    "h2_carbon_long": { "case": "h2_carbon", "set": { "adsorption": 180 } },
+    "o2_13x_short": { "case": "o2_13x", "set": { "adsorption": 24 } },
+    "o2_13x_long": { "case": "o2_13x", "set": { "adsorption": 36 } },
+    "n2_cms_short": { "case": "n2_cms", "set": { "purge": 1, "adsorption": 47.2 } },
+    "n2_cms_long": { "case": "n2_cms", "set": { "purge": 1, "adsorption": 70.8 } }
+  },
+  "units": {
+    "unit_carbon_time": { "case": "h2_carbon", "sequencer": { "mode": "time", "adsorption": 150 }, "scenario": [{ "cycles": 300, "flow": 226 }, { "cycles": 150, "flow": 226, "shares": { "Hydrogen": 0.7, "CarbonDioxide": 0.22, "Methane": 0.05, "CarbonMonoxide": 0.025, "Nitrogen": 0.005 } }, { "cycles": 60, "flow": 0 }, { "cycles": 300, "flow": 113 }] },
+    "unit_carbon_feed": { "case": "h2_carbon", "sequencer": { "mode": "feed", "volumes": 1.4 }, "scenario": [{ "cycles": 300, "flow": 226 }, { "cycles": 60, "flow": 0 }, { "cycles": 300, "flow": 113 }] },
+    "unit_shared_short": { "case": "h2_shared_short", "sequencer": { "mode": "feed", "volumes": 1.35 }, "scenario": [{ "cycles": 120, "flow": 1240 }] },
+    "unit_air_feed": { "case": "o2_13x", "sequencer": { "mode": "feed", "volumes": 1.69 }, "scenario": [{ "cycles": 40, "flow": 0.22 }, { "cycles": 10, "flow": 0 }, { "cycles": 40, "flow": 0.18 }] }
+  }
+}

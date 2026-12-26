@@ -16,6 +16,9 @@
 # 2026-12-26 (patch 0.45.1): FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals left the list: it
 # failed on main 0.45.0 joined with the pressure swing batch (a saved batch still with tagged accounts, rebuilt onto
 # the compound list that the amine batch's nine compounds changed), and the lane had not run it.
+# 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption, W1): FluidFactsCompatTest.aComponentRemovedFromAColumnAccountIsBooked left the list: it
+# now also carries an adsorber set's holdup through a removed compound and is the only proof of that restatement, so its record
+# of 20 lanes no longer describes it (1.8 s).
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aFurnaceAtItsLimitClosesColdAsFromAFirstEstimate  # 236 s, no failure in 19 lanes (renamed by D3/B5, batch 2026-12-04-test-world-pump-control)
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aPumparoundOnAStreamOfItsOwnTakesItsDutyFromIt  # 156 s, no failure in 20 lanes
 com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsColumnTest.aSlowControlPublishesTheSameProfileAsAnUnboundedOne  # 72 s, no failure in 6 lanes
@@ -222,7 +225,6 @@ com.wormzjl.icheme.science.equipment.CrossflowEquipmentTest.everyBuildableSizeAn
 com.wormzjl.icheme.science.column.v3.V3PumparoundCalculatorTest.theThesisThreeCoolerArrangementCarriesItsWholeDutyWithTheSideDraws  # 1.9 s, no failure in 14 lanes
 com.wormzjl.icheme.science.thermo.PengRobinsonKernelHuronVidalTest.anAbsentCutInPureWaterHasAFiniteSmoothLogFugacity  # 1.9 s, no failure in 10 lanes
 com.wormzjl.icheme.runtime.FluidPumpedFillLineTest.aVentedChainReachesThroughFlowAtThePumpsTarget  # 1.9 s, no failure in 20 lanes
-com.wormzjl.icheme.runtime.fluid.FluidFactsCompatTest.aComponentRemovedFromAColumnAccountIsBooked  # 1.8 s, no failure in 20 lanes
 com.wormzjl.icheme.runtime.fluid.SlurryTankPumpTest.aPumpUnderAVentedLngSlurryTankStartsAndDrawsTheSlurry  # 1.8 s, no failure in 19 lanes
 com.wormzjl.icheme.science.tutorial.PageFilmsTest.anInsideStopKeepsItsDotsOnTheBodyAndItsLeadersOnDrawnNozzles  # 1.8 s, no failure in 10 lanes
 com.wormzjl.icheme.runtime.fluid.InlineFilterLineHoldTest.everyPrefixOfTheLineNeverHolds  # 1.8 s, no failure in 20 lanes

@@ -374,7 +374,7 @@ class FluidPacketCodecTest {
     @Test void theProtocolIsFluidTwentyWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-51",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-53",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -392,6 +392,21 @@ class FluidPacketCodecTest {
         assertEquals(data.view().state().solids(),copy.view().state().solids(),"the dry ice and its crystal record, as sent");
         assertEquals("component_3",copy.view().state().solids().crystals().getFirst().material().crystal().component());
         assertTrue(assertThrows(IllegalArgumentException.class,()->tank.apply("CarbonDioxide")).getMessage().contains("off the fluid axis"));
+    }
+    /** An adsorber set's page and its settings ride the live payload and come back as sent, on their bed cycle or before the first (batch 2026-12-25-pressure-swing-adsorption, W3). */
+    @Test void anAdsorberSetsPageRoundTripsWithAndWithoutItsBedCycle() {
+        var base=generatorMenu("");
+        var program=new FluidView.PurifierProgram(29e5,1.5e5,FluidDeviceSpec.Purifier.StepMode.TIME,150,1.4,1.2,2);
+        var next=new FluidView.PurifierProgram(29e5,1.5e5,FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME,150,2,1.2,2);
+        var bed=new FluidView.PurifierBed(.4,600,.99995,.88,.05,.21,900.0,330.0,null,52000.0);
+        var running=new FluidView.Purifier(29e5,1.2,.4,.8,170.0,20.0,309.0,0.0,0.0,4,program,next,new FluidView.PurifierCharge("icheme:activated_carbon",1800,1810),bed,List.of("NOT_HELD","SHORTEST_STEP"),new FluidView.PurifierHeld(90.0,null,null,true));
+        var fresh=new FluidView.Purifier(0,null,null,null,null,null,null,null,null,0,null,null,null,null,List.of(),null);
+        var sets=new FluidNetwork.PurifierSets(29e5,1.5e5,FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME,150,2,1.2,-1,true);
+        for(var page:List.of(running,fresh)) {
+            var data=new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,base.view().withPurifier(page),base.controls().withPurifier(sets),base.components(),base.presets(),"",base.materialNames(),base.molecularWeights());
+            var copy=FluidNetwork.decodeLive(new Gson().toJson(live(data)));
+            assertEquals(page,copy.view().purifier());assertEquals(sets,copy.controls().purifier());
+        }
     }
     @Test void furnaceFuelReceiverPressureRoundTripsAsPresentEmptyOrUnavailable() {
         var base = generatorMenu("");
