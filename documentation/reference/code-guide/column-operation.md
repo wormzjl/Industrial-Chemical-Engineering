@@ -208,7 +208,10 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
     is an oil without water. Under ambient pressure an absorber is refused.
 - **Foaming in a plant** (`SolventFoaming`, F1b): each solve of an amine column or absorber takes what the solvent holds that foams it (oil,
   salts, degraded amine, solids) and the fouled trays' factor; the table's flood carries the factor (`SplitTable.Flood`), a moved factor
-  asks a solve, and `FOAMING` is the notice. The laws: [column-v3.md](column-v3.md), `V3Foaming`.
+  asks a solve, and `FOAMING` is the notice. Liquid oil that comes with an absorber's gas falls into the sump at the gas's nozzle
+  (`SolventFeed`): it leaves with the bottoms and foams the solvent (`gasOil`). Oil that a tray's gas drops (`condensing`) derates that tray in the
+  solve, and the notice names it. Between two solves the gas's oil follows only where the solved gas carried some; gas that goes by
+  untreated keeps its oil. The laws: [column-v3.md](column-v3.md), `V3Foaming`.
 
 ## Laws and constants
 

@@ -514,6 +514,24 @@ class AbsorberRunTest {
         closes(r, "ABSORBER_SALTS");
     }
 
+    /** The owner's case, D10: liquid oil in the gas leaves with the rich solvent, the books close and the notice names it. */
+    @Test
+    void oilInTheGasLeavesWithTheRichSolvent() {
+        var dry = AbsorberTestCase.treater();
+        int oil = AbsorberTestCase.AXIS.indexOf("crude_pc12");
+        double[] gas = dry.gas().clone();
+        gas[oil] = 1.35 * 1000e-6 / AbsorberTestCase.WORLD.molecularWeight(oil);
+        var r = rig(dry.with(gas, dry.solvent()), Built.FULL);
+        run(r, 80, 20, "ABSORBER_WET_GAS");
+        double up = r.run().last.products().get(0).moles()[oil], down = r.run().last.products().get(1).moles()[oil];
+        System.out.printf(Locale.ROOT, "ABSORBER_WET_GAS %.3e mol of oil up and %.3e down a cycle; %s%n", up, down, r.run().foaming);
+        assertTrue(down > 0 && up < .02 * down, up + " up, " + down + " down");
+        var said = Condition.find(r.ops.conditions(r.unit), Condition.FOAMING);
+        assertNotNull(said, r.ops.conditions(r.unit)::toString);
+        assertTrue(said.text().endsWith("oil that comes with the gas as a liquid"), said.text());
+        closes(r, "ABSORBER_WET_GAS");
+    }
+
     /** A profile that never settles: five solves, then the table stands and says so; a refused start is asked at the solves' own spacing. */
     @Test
     void anUnsettledProfileEndsAndARefusedStartIsNotPressed() {

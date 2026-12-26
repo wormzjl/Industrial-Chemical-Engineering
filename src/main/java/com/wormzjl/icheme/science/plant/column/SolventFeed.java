@@ -29,7 +29,8 @@ import org.jetbrains.annotations.Nullable;
  * share, so the cycle needs no rule of its own.</p>
  *
  * <p><b>An absorber's solvent.</b> The same on its top tray, beside the gas under its last one: the column's compounds are both
- * streams', and its rows, bound shares and priced products are of the two together.</p>
+ * streams', and its rows, bound shares and priced products are of the two together. The liquid hydrocarbon that comes with the gas
+ * falls into the sump at the gas's own nozzle and leaves with the bottoms in the same way.</p>
  */
 final class SolventFeed {
     /** A compound's least share of the feed's moles, outside its oil, that stands on the column's axis: below it takes a neighbour's row, as {@link DriftBands#NEW_COMPONENT} allows. */
@@ -43,8 +44,8 @@ final class SolventFeed {
     private final double[] arrived;
     /** The products that kept them. */
     private final List<String> unsettled = new ArrayList<>();
-    /** On the model's list, mol/s: the feed's apparent moles, its oil, and the rest. */
-    private final double[] apparent, oil, solvent;
+    /** On the model's list, mol/s: the feed's apparent moles, its oil, the rest, and the oil of both streams, which goes round the trays. */
+    private final double[] apparent, oil, solvent, nozzles;
     /** An absorber's gas, apparent; null for a column with one feed. */
     private final double @Nullable [] gas;
     private final V3ComponentBasis basis;
@@ -62,11 +63,12 @@ final class SolventFeed {
      * @param kelvin  the network's temperature of the feed at {@code pressure} Pa, where its oil is read
      */
     SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, SolventService service, double[] feed, double anion, double pressure, double kelvin, Runnable checkpoint) {
-        this(model, packageId, design, service, feed, null, anion, pressure, kelvin, checkpoint);
+        this(model, packageId, design, service, feed, null, Double.NaN, Double.NaN, anion, pressure, kelvin, checkpoint);
     }
 
-    /** The same, of an absorber's solvent {@code feed} beside its {@code gas}, mol/s on {@code model}'s list. */
-    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, SolventService service, double[] feed, double @Nullable [] gas, double anion, double pressure, double kelvin, Runnable checkpoint) {
+    /** The same, of an absorber's solvent {@code feed} beside its {@code gas}, mol/s on {@code model}'s list at {@code gasPressure} Pa and {@code gasKelvin}. */
+    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, SolventService service, double[] feed, double @Nullable [] gas, double gasPressure, double gasKelvin,
+                double anion, double pressure, double kelvin, Runnable checkpoint) {
         this.model = model;
         this.gas = gas == null ? null : service.apparent(gas);
         double gasRate = gas == null ? 0 : Arrays.stream(gas).sum();
@@ -79,14 +81,19 @@ final class SolventFeed {
         arrived = service.arrived(feed);
         anionPerAmine = anion / apparent[service.amine()];
         chemistry = new V3Chemistry(service.amineId(), anionPerAmine);
-        oil = oil(feed, kelvin, checkpoint);
+        oil = oil(feed, apparent, kelvin, pressure, checkpoint);
+        nozzles = oil.clone();
+        if (gas != null) {
+            double[] dropped = oil(gas, this.gas, gasKelvin, gasPressure, checkpoint);
+            for (int i = 0; i < nozzles.length; i++) nozzles[i] += dropped[i];
+        }
         solvent = new double[feed.length];
         var ids = new ArrayList<String>();
         var places = new ArrayList<Integer>();
         boolean[] others = service.others(axis);
         for (int i = 0; i < feed.length; i++) {
             solvent[i] = Math.max(0, apparent[i] - oil[i]);
-            if ((solvent[i] > LEAST * rate || this.gas != null && this.gas[i] > LEAST * gasRate) && !others[i]) {
+            if ((solvent[i] > LEAST * rate || this.gas != null && vapour(i) > LEAST * gasRate) && !others[i]) {
                 ids.add(axis.get(i));
                 places.add(i);
             }
@@ -98,13 +105,13 @@ final class SolventFeed {
         workspace = properties.newWorkspace();
     }
 
-    /** The feed's liquid hydrocarbon, mol/s: the network's oil phase at {@code kelvin}, its dissolved water and amine left to the solvent. */
-    private double[] oil(double[] feed, double kelvin, Runnable checkpoint) {
-        var state = model.flashTP(kelvin, pressure, feed.clone(), checkpoint);
+    /** The liquid hydrocarbon of {@code feed}, mol/s, whose apparent moles are {@code whole}: the network's oil phase at {@code kelvin} and {@code pascal}, its dissolved water and amine left to the solvent. */
+    private double[] oil(double[] feed, double[] whole, double kelvin, double pascal, Runnable checkpoint) {
+        var state = model.flashTP(kelvin, pascal, feed.clone(), checkpoint);
         double[] out = new double[feed.length];
         if (!FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL)) return out;
         double[] held = state.labelAmountsView(FluidThermodynamics.OIL);
-        for (int i = 0; i < out.length; i++) if (!service.solvent(i)) out[i] = Math.min(apparent[i], Math.max(0, held[i]));
+        for (int i = 0; i < out.length; i++) if (!service.solvent(i)) out[i] = Math.min(whole[i], Math.max(0, held[i]));
         return out;
     }
 
@@ -116,16 +123,21 @@ final class SolventFeed {
         return flows.clone();
     }
 
-    /** The gas on the column's compounds, mol/s. */
+    /** An absorber's gas without the oil it dropped at its nozzle, mol/s of the compound at {@code i}. */
+    private double vapour(int i) {
+        return Math.max(0, gas[i] - (nozzles[i] - oil[i]));
+    }
+
+    /** The gas that rises, on the column's compounds, mol/s. */
     double[] gasFlows() {
-        return Arrays.stream(place).mapToDouble(i -> gas[i]).toArray();
+        return Arrays.stream(place).mapToDouble(this::vapour).toArray();
     }
 
     /** What the solvent foams by, with {@code dirt}, kg/s, in a column of clean factor {@code clean}. */
     SolventFoaming foaming(String packageId, SolventFoaming.Dirt dirt, double clean) {
-        double[] molar = model.molecularWeights();
-        return SolventFoaming.of(SolventFoaming.mass(apparent, molar),
-                SolventFoaming.weighted(oil, com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(model.catalog(), packageId, model.components()), molar), dirt, clean);
+        double[] molar = model.molecularWeights(), weights = com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(model.catalog(), packageId, model.components());
+        double own = SolventFoaming.weighted(oil, weights, molar);
+        return SolventFoaming.of(SolventFoaming.mass(apparent, molar), own, Math.max(0, SolventFoaming.weighted(nozzles, weights, molar) - own), dirt, clean);
     }
 
     /** What the column takes of the compound at {@code i}, mol/s: the feed's, and an absorber's gas's. */
@@ -181,11 +193,11 @@ final class SolventFeed {
         double oilMass = 0, solventMass = 0;
         boolean[] held = solved.held();
         for (int i = 0; i < at.length; i++) {
-            if (oil[i] > 0) {
-                oilShare[at[i]] = oil[i] / taken(i);
+            if (nozzles[i] > 0) {
+                oilShare[at[i]] = nozzles[i] / taken(i);
                 held[at[i]] = true;
             }
-            oilMass += oil[i] * model.molecularWeight(i);
+            oilMass += nozzles[i] * model.molecularWeight(i);
             solventMass += solvent[i] * model.molecularWeight(i);
         }
         boolean[] others = world.others(solved.axis());
@@ -206,7 +218,7 @@ final class SolventFeed {
             products.add(new SplitTable.Product(p.port(), p.index(), rows[k], p.temperature(), p.pressure()));
             if (p.port() == Port.OFF_GAS) continue;
             double[] liquid = new double[apparent.length];
-            for (int i = 0; i < liquid.length; i++) liquid[i] = Math.max(0, rows[k][at[i]] * taken(i) - (k == bottoms ? oil[i] : 0));
+            for (int i = 0; i < liquid.length; i++) liquid[i] = Math.max(0, rows[k][at[i]] * taken(i) - (k == bottoms ? nozzles[i] : 0));
             double anion = k == bottoms && liquid[service.amine()] > 0 ? anionPerAmine * apparent[service.amine()] / liquid[service.amine()] : 0;
             double[] share = service.shares(liquid, p.temperature(), anion);
             if (share == null) {
@@ -243,8 +255,8 @@ final class SolventFeed {
 
     /**
      * Product {@code product} of moles {@code own}, mol/s on the model's list, as the phase the column gave it: the off gas a
-     * vapour, every other a liquid at its bubble point, which a flash could call a little vapour; the bottoms' oil at the
-     * feed's temperature {@code feedKelvin}, which no tray changed.
+     * vapour, every other a liquid at its bubble point, which a flash could call a little vapour; the bottoms' oil, an absorber's gas's
+     * too, at the feed's temperature {@code feedKelvin}, which no tray changed.
      */
     Priced price(SplitTable.Product product, double[] own, double feedKelvin) {
         double[] none = new double[own.length];
@@ -256,7 +268,7 @@ final class SolventFeed {
         double[] liquid = own.clone(), round = new double[own.length];
         double carried = 0;
         if (product.port() == Port.BOTTOMS) for (int i = 0; i < own.length; i++) {
-            round[i] = Math.min(own[i], oil[i]);
+            round[i] = Math.min(own[i], nozzles[i]);
             liquid[i] = own[i] - round[i];
             carried += round[i];
         }

@@ -194,10 +194,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         /** An absorber's: what its last solve left for the next one, and how many solves of one state in a row left their profile unsettled ({@link #PROFILE_SOLVES}). Memory only: a reload's next solve finds its own. */
         com.wormzjl.icheme.science.column.v3.V3AbsorberRun.Lagged lagged;int unsettled;
         final DriftBands.Standing standing=new DriftBands.Standing();
-        /** Amine service: what the last cycle's solvent brought beside its compounds, kg, and what foams it (null: not known). State: read again each cycle. */
+        /** Amine service: what the last cycle's solvent brought beside its compounds, kg per kg of it, and what foams it (null: not known). State: read again each cycle. */
         SolventFoaming.Dirt dirt=SolventFoaming.Dirt.NONE;SolventFoaming foaming;
-        /** Each compound's weight as a foaming oil ({@link com.wormzjl.icheme.science.column.v3.V3Foaming#oilWeights}), by the design's package; null until a cycle asks. */
-        double[] oilWeights;
+        /** The design's package, whose {@link ColumnOperation#oilWeights} read its solvent; null until a cycle asks. */
+        String oilPackage;
         /** The state whose solve was refused, or null; the requested set points whose solve was refused and why, or null (W2, memory only). */
         Refused refused;com.wormzjl.icheme.science.plant.column.Setpoints refusedSetpoints;Condition.Active setpointRefusal;
         /**
@@ -1605,7 +1605,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private double anion(SolventService service,double[] moles,TagSet held) {
         return service.anionPerAmine(tags.speciation(),moles,held);
     }
-    /** What the cycle {@code step} took, as rates over the cycle; {@code anion} mol of a strong acid's per mol of {@code service}'s amine (null: no solvent) and {@code dirt} kg in the solvent it took. */
+    /** What the cycle {@code step} took, as rates over the cycle; {@code anion} mol of a strong acid's per mol of {@code service}'s amine (null: no solvent) and {@code dirt} kg per kg of the solvent it took. */
     private ColumnSolve.Taken taken(ColumnCycle.Step step,V3ColumnInput design,@Nullable SolventService service,double anion,SolventFoaming.Dirt dirt) {
         double seconds=cycleSeconds();var feed=step.feed().moles();
         int water=weights.length-1;var steam=new ArrayList<ColumnSolve.Steam>();
@@ -1620,7 +1620,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double energy=step.feed().energy();
         for(int i=0;i<feed.length;i++)feed[i]/=seconds;
         double salts=service==null||!(anion>0)?0:anion*service.apparent(feed)[service.amine()];
-        return new ColumnSolve.Taken(feed,total>0?energy/step.feed().total():Double.NaN,steam,salts,service==null?SolventFoaming.Dirt.NONE:dirt.times(1/seconds),null);
+        return new ColumnSolve.Taken(feed,total>0?energy/step.feed().total():Double.NaN,steam,salts,service==null?SolventFoaming.Dirt.NONE:dirt.times(mass(step.feed().moles())/seconds),null);
     }
     /** Whether every inlet island of {@code r} has booked through {@code tick} and every outlet's through the fence the cycle reads its room at (plan section 9). */
     private boolean portsThrough(Run r,long tick) {
@@ -1838,7 +1838,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         if(amine!=null) {
             var took=t.absorber()?ran.solvent():ran.feed();
-            foaming(r,u,t,took,took.total()>0?SolventFoaming.Dirt.of(tags,tagged()?availableTags.get(bringer.device()):null,took.total()/brought.total(),bringer.solids().less(waiting.get(bringer.device())).massKg()):SolventFoaming.Dirt.NONE);
+            foaming(r,u,t,took,ran.feed(),took.total()>0?SolventFoaming.Dirt.of(tags,tagged()?availableTags.get(bringer.device()):null,took.total()/brought.total(),bringer.solids().less(waiting.get(bringer.device())).massKg()):SolventFoaming.Dirt.NONE);
         }
         final var step=noted(r,u,ran,feedStation);
         r.last=step;
@@ -2233,7 +2233,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int i=0;i<gas.length;i++){held[i]=gas[i]+lean[i]>0;gas[i]/=seconds;lean[i]/=seconds;}
         var service=like.solvent().service();
         double salts=service==null||!(r.anion>0)?0:r.anion*service.apparent(lean)[service.amine()];
-        var taken=new ColumnSolve.Taken(gas,state.feed().energy()/state.feedMoles(),List.of(),salts,r.dirt.times(1/seconds),
+        var taken=new ColumnSolve.Taken(gas,state.feed().energy()/state.feedMoles(),List.of(),salts,r.dirt.times(mass(lean)),
                 new ColumnSolve.Taken.Solvent(lean,state.solvent().energy()/state.solvent().total()));
         var job=ColumnSolve.Job.absorber(trigger,design,set,taken,registered(u,Port.FEED,0,ColumnSolve.Job.stagePressure(design,PortConditions.feedStage(design))),
                 registered(u,Port.SOLVENT,0,design.topPressurePascal()),r.lagged);
@@ -2252,19 +2252,24 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(solvent!=null&&solvent.foaming()!=null&&r.foaming!=null&&Math.abs(r.foaming.factor()-solvent.foaming().factor())>DriftBands.SYSTEM_FACTOR)return DriftBands.Trigger.FOAMING;
         return r.unsettled>0&&r.unsettled<PROFILE_SOLVES?DriftBands.Trigger.PROFILE:null;
     }
-    /** Reads what foams the solvent {@code took} with its {@code dirt}, against the one table {@code t} was solved with; a cycle that took none keeps the last. */
-    private void foaming(Run r,ColumnUnit u,SplitTable t,Account took,SolventFoaming.Dirt dirt) {
+    /** Each package's compounds' weights as foaming oils ({@link com.wormzjl.icheme.science.column.v3.V3Foaming#oilWeights}) on this world's list: one array for all its units. */
+    private final Map<String,double[]> oilWeights=new HashMap<>();
+    /** Reads what foams the solvent {@code took} with its {@code dirt} (kg), and an absorber's {@code gas} beside it, against the one table {@code t} was solved with; a cycle that took none keeps the last. */
+    private void foaming(Run r,ColumnUnit u,SplitTable t,Account took,Account gas,SolventFoaming.Dirt dirt) {
         if(!(took.total()>0))return;
-        r.dirt=dirt;var solved=t.solvent()==null?null:t.solvent().foaming();
+        double kilograms=mass(took.moles());
+        r.dirt=dirt.times(1/kilograms);var solved=t.solvent()==null?null:t.solvent().foaming();
         if(solved==null||thermo==null){r.foaming=null;return;}
-        if(r.oilWeights==null){var design=solves.design(u);if(design==null){r.foaming=solved;return;}r.oilWeights=com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(thermo.catalog(),design.packageId(),axis);}
+        if(r.oilPackage==null){var design=solves.design(u);if(design==null){r.foaming=solved;return;}r.oilPackage=design.packageId();}
+        var oils=oilWeights.computeIfAbsent(r.oilPackage,id->com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(thermo.catalog(),id,axis));
         var then=t.absorber()?t.reference().solvent().fractions():t.reference().feedFractions();
-        r.foaming=solved.on(took.moles(),then,dirt,r.oilWeights,weights);
+        r.foaming=solved.on(took.moles(),then,dirt,oils,weights);
+        if(t.absorber())r.foaming=r.foaming.withGas(gas.moles(),t.reference(),kilograms,oils,weights);
     }
     /** {@code step} with what the cycle finds beside it: a solvent that foams, and a gas line that stands under an absorber's own pressure. */
     private ColumnCycle.Step noted(Run r,ColumnUnit u,ColumnCycle.Step step,@Nullable ColumnUnit.Station feed) {
         var notes=new ArrayList<Condition.Active>();
-        if(r.table.solvent()!=null&&r.foaming!=null&&r.foaming.foams())notes.add(new Condition.Active(Condition.FOAMING,r.foaming.factor(),-1,r.foaming.text()));
+        if(r.table.solvent()!=null&&r.foaming!=null&&r.foaming.foams())notes.add(new Condition.Active(Condition.FOAMING,r.foaming.kept(),-1,r.foaming.text()));
         if(absorber(u)&&feed!=null) {
             double line=before(feed,false),own=registered(u,Port.FEED,0,Double.NaN);
             if(line<own)notes.add(new Condition.Active(Condition.LOW_LINE,line/own,-1,String.format(Locale.ROOT,"the gas line stands at %.2f bar, under the column's %.2f bar",line/1e5,own/1e5)));

@@ -84,7 +84,7 @@ public final class AbsorberColumn {
         SolventFoaming foaming = null;
         double slope;
         if (amine != null) {
-            feed = new SolventFeed(model, packageId, design, new SolventService(amine, axis), solvent.moles, gas.moles, anion, solvent.pressure, ts, checkpoint);
+            feed = new SolventFeed(model, packageId, design, new SolventService(amine, axis), solvent.moles, gas.moles, gas.pressure, tg, anion, solvent.pressure, ts, checkpoint);
             ts = ColumnSolve.temperature(feed::specific, solvent.enthalpy / rate, ts);
             if (Double.isNaN(ts)) throw new IllegalArgumentException("the solvent's enthalpy has no temperature");
             slope = feed.specific(ts + .5) - feed.specific(ts - .5);
@@ -120,7 +120,7 @@ public final class AbsorberColumn {
         var table = SplitTable.of(world, ColumnSolve.boilingPoints(model.whole().catalog(), packageId, world), input, success.result(), reference);
         if (feed != null) {
             table = feed.table(table, at, Double.NaN);
-            if (input.foaming() != null) table = table.withSolvent(table.solvent().withFoaming(foaming));
+            if (input.foaming() != null) table = table.withSolvent(table.solvent().withFoaming(foaming.withCondensing(condensing(answer.next()))));
         } else if (water >= 0 && gas.moles[water] + solvent.moles[water] > 0) table = table.bypassed(at[water], gas.moles[water] / (gas.moles[water] + solvent.moles[water]));
 
         double[] gasWorld = new double[n], solventWorld = new double[n];
@@ -153,6 +153,13 @@ public final class AbsorberColumn {
         if (hydraulics != null) table = table.withFlood(new SplitTable.Flood(hydraulics.maximumFloodFraction() / gasRate, hydraulics.maximumFloodTray(), hydraulics.vaporLimited(),
                 hydraulics.totalDryPascal(), hydraulics.totalLiquidPascal()));
         return new Answer(success, answer.next(), answer.settled(), table, enthalpy, feed != null ? feed.notice() : SolventService.holdsAmine(axis, solvent.moles) ? SolventService.UNSERVED : null);
+    }
+
+    /** The most weighted oil a tray's gas drops at the solved state behind {@code next}, mg per kg of solvent; 0 where none was read. */
+    private static double condensing(V3AbsorberRun.@Nullable Lagged next) {
+        double most = 0;
+        if (next != null && next.foaming() != null) for (double load : next.foaming().condensingOil()) most = Math.max(most, load);
+        return most;
     }
 
     /** The treated gas {@code moles}, mol/s on the model's list, at its solved state: the network's flash of it, for it takes drops of solvent along; a gas where that does not answer. */

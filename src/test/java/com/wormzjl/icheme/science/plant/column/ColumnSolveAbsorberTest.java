@@ -155,6 +155,52 @@ class ColumnSolveAbsorberTest {
         return new Account(moles, enthalpy * Arrays.stream(moles).sum());
     }
 
+    /** D10: liquid oil that comes with the gas falls into the sump at its nozzle. It never rises to the treated gas, and foams the solvent. */
+    @Test
+    void oilInTheGasLeavesWithTheRichSolvent() {
+        var c = treater();
+        int oil = AXIS.indexOf("crude_pc12");
+        double[] gas = c.gas().clone();
+        gas[oil] = 1.35 * 1000e-6 / WORLD.molecularWeight(oil);
+        var wet = c.with(gas, c.solvent());
+        var table = solved(wet, SolventFoaming.Dirt.NONE).table();
+        var foam = table.solvent().foaming();
+        System.out.println("ABSORBER oil in the gas: " + foam + ", " + foam.text() + "; to the bottoms " + table.products().get(table.product(Port.BOTTOMS, 0)).share(oil));
+        assertTrue(table.products().get(table.product(Port.BOTTOMS, 0)).share(oil) > .98, "it leaves with the rich solvent");
+        assertEquals(1000, foam.gasOil(), 60, "a heavy oil is liquid");
+        assertEquals(0, foam.oil(), 1e-9, "none came with the solvent");
+        assertTrue(foam.foams());
+        assertTrue(foam.text().endsWith("oil that comes with the gas as a liquid"), foam.text());
+        // Between two solves: more of it is liquid too, the same gas on half the solvent has twice as much a kilogram, none is none.
+        double[] weights = com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(WORLD.catalog(), "icheme:refinery", AXIS), molar = WORLD.molecularWeights();
+        double[] more = gas.clone();
+        more[oil] *= 1.5;
+        double kilograms = SolventFoaming.mass(c.solvent(), molar);
+        assertEquals(foam.gasOil(), foam.withGas(gas, table.reference(), kilograms, weights, molar).gasOil(), 1e-6 * foam.gasOil());
+        assertEquals(1.5, foam.withGas(more, table.reference(), kilograms, weights, molar).gasOil() / foam.gasOil(), .06);
+        assertEquals(2, foam.withGas(gas, table.reference(), kilograms / 2, weights, molar).gasOil() / foam.gasOil(), 1e-6);
+        assertEquals(0, foam.withGas(c.gas(), table.reference(), kilograms, weights, molar).gasOil(), 60);
+    }
+
+    /** F3: a solvent colder than the gas's dew point drops oil on its trays. The solve derates them, and the notice says why and what cures it. */
+    @Test
+    void oilThatCondensesFromTheGasIsNamed() {
+        int oil = AXIS.indexOf("crude_pc03");
+        SolventFoaming foam = null;
+        for (double moles = .02; moles < 3 && (foam == null || foam.condensing() < 300); moles *= 1.5) {
+            var warm = treater();
+            double[] gas = warm.gas().clone();
+            gas[oil] = moles;
+            foam = solved(new AbsorberTestCase(warm.design(), gas, warm.gasKelvin(), warm.solvent(), 298.15, MDEA), SolventFoaming.Dirt.NONE).table().solvent().foaming();
+            System.out.printf("ABSORBER cold solvent, %.3f mol/s of a light cut in the gas: %s%n", moles, foam);
+        }
+        assertTrue(foam.condensing() >= 300, foam::toString);
+        assertTrue(foam.kept() < foam.factor(), "the worst tray keeps less than the solvent's own foam leaves");
+        assertTrue(foam.condensing() > foam.gasOil(), foam::toString);
+        assertTrue(foam.foams());
+        assertTrue(foam.text().endsWith("oil that condenses from the gas; a warmer solvent keeps it a gas"), foam.text());
+    }
+
     @Test
     void aSolventWithoutAmineSaysSo() {
         var c = treater();
