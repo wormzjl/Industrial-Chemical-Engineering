@@ -44,6 +44,11 @@ final class V3ContinuationLadder {
     private static final int PRESSURE_RISE_MAXIMUM_HALVINGS = 2;
     private static final int PRESSURE_RISE_MAXIMUM_ITERATIONS = 24;
 
+    /** The least share of a feed that is vapour without its steam, by moles, for the dry start to be a column, and the share a feed below it is heated to. */
+    private static final double LEAST_DRY_VAPOR_FRACTION = 0.04, DRY_START_VAPOR_FRACTION = 0.45;
+    private static final double DRY_START_STEP_KELVIN = 25.0, DRY_START_MAXIMUM_KELVIN = 900.0;
+    private static final int DRY_START_BISECTIONS = 12;
+
     private V3ContinuationLadder() {}
 
     static boolean requiresPressureContinuation(V3OperatingDomainValidator.Assessment admission) {
@@ -68,7 +73,7 @@ final class V3ContinuationLadder {
         V3SolvePass lastPass = null;
         boolean featureRampRequired = featureRampRequired(input);
         V3ColumnInput continuationInput = withoutPumparounds(
-                input.steamFeeds().isEmpty() ? input : withoutSteamWithSurrogateDuty(input));
+                input.steamFeeds().isEmpty() ? input : withoutSteamWithSurrogateDuty(input, thermo));
         V3ColumnTopology previousTopology = null;
         for (int stageCount : stageCounts) {
             control.checkpoint();
@@ -142,7 +147,7 @@ final class V3ContinuationLadder {
         if (publishesSuccess(direct.attempt(), direct.audit())) return direct;
         boolean steamRampRequired = !input.steamFeeds().isEmpty() || !input.pumparounds().isEmpty();
         V3ColumnInput continuationInput = steamRampRequired
-                ? withoutPumparounds(withoutSideDraws(withoutSteamWithSurrogateDuty(input))) : input;
+                ? withoutPumparounds(withoutSideDraws(withoutSteamWithSurrogateDuty(input, thermo))) : input;
         boolean finePressureSteps = !input.sideDraws().isEmpty() || steamRampRequired;
         V3ColumnInput anchorInput = withTopPressure(continuationInput, PRESSURE_CONTINUATION_ANCHOR_PASCAL);
         V3SolvePass pass = solveStageContinuation(anchorInput, thermo, control, condenserBranch, policy,
@@ -450,11 +455,49 @@ final class V3ContinuationLadder {
         return input.copy().pumparounds(List.of()).build();
     }
 
-    /** Supplies a dry boilup surrogate only for continuation seeds; publication always returns to authored duty. */
-    static V3ColumnInput withoutSteamWithSurrogateDuty(V3ColumnInput input) {
+    /** Supplies a dry boilup surrogate only for continuation seeds; publication always returns to authored duty and feed. */
+    static V3ColumnInput withoutSteamWithSurrogateDuty(V3ColumnInput input, V3ColumnProperties thermo) {
         if (input.steamFeeds().isEmpty()) return input;
-        return input.copy().specifications(withReboilerDuty(input, reboilerDutyWatts(input) + surrogateSteamDutyWatts(input)))
+        return input.copy().feed(input.feedComponentMolarFlowsMolPerSecond(), dryStartKelvin(input, thermo)).specifications(withReboilerDuty(input, reboilerDutyWatts(input) + surrogateSteamDutyWatts(input)))
                 .steamFeeds(List.of()).refluxFreeWater(0.0).build();
+    }
+
+    /**
+     * The feed's temperature, K, in the column without its steam. Steam gives heat, which the surrogate duty stands for, and it lowers the
+     * oil's partial pressure: a feed that boils over it can be all liquid without it, and a column with no vapour separates nothing. Such a
+     * feed starts as hot as gives it the vapour of a column's feed, and the steam's ramp brings it back to its own temperature as the steam
+     * comes in. Measured on U-500's T-501 at 300 °C: 1.7 % of its first oil is vapour dry, 19 % over its steam. The columns of
+     * the game's units start from their own temperature: the least has 5 %.
+     */
+    static double dryStartKelvin(V3ColumnInput input, V3ColumnProperties thermo) {
+        double own = input.feedTemperatureKelvin();
+        if (input.steamFeeds().isEmpty()) return own;
+        double[] flows = input.feedComponentMolarFlowsMolPerSecond(), shares = new double[flows.length];
+        double total = 0.0;
+        for (double flow : flows) total += flow;
+        for (int c = 0; c < flows.length; c++) shares[c] = flows[c] / total;
+        double pressure = input.topPressurePascal() + Math.max(0, input.feedStageNumber() - 1) * input.stagePressureDropPascal();
+        try {
+            if (!(dryVapor(own, pressure, shares, thermo) < LEAST_DRY_VAPOR_FRACTION)) return own;
+            double low = own, high = own;
+            do {
+                low = high;
+                high += DRY_START_STEP_KELVIN;
+                if (high > DRY_START_MAXIMUM_KELVIN) return own;
+            } while (dryVapor(high, pressure, shares, thermo) < DRY_START_VAPOR_FRACTION);
+            for (int pass = 0; pass < DRY_START_BISECTIONS; pass++) {
+                double middle = 0.5 * (low + high);
+                if (dryVapor(middle, pressure, shares, thermo) < DRY_START_VAPOR_FRACTION) low = middle;
+                else high = middle;
+            }
+            return high;
+        } catch (V3ThermoException | IllegalArgumentException unavailable) {
+            return own;
+        }
+    }
+
+    private static double dryVapor(double kelvin, double pascal, double[] shares, V3ColumnProperties thermo) {
+        return thermo.flashTP(kelvin, pascal, shares, thermo.newWorkspace()).vaporFraction();
     }
 
     static double surrogateSteamDutyWatts(V3ColumnInput input) {

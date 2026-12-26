@@ -67,6 +67,37 @@ class ColumnDrawShareTest {
         drawsAt(.75, run(.2, 1));
     }
 
+    /**
+     * T-501 on what it took 5,800 ticks after U-500's settings (batch 2026-12-25-amine-absorption): oil two per cent converted, 21 K under the
+     * design's temperature. A fifth of it boils over the steam and next to nothing without, so the start is of a hotter feed; the column then
+     * holds a quarter of its draws and strips the hydrogen to its overhead.
+     */
+    @Test
+    void theFirstOilStartsAColumnThatBoilsOnlyOverItsSteam() {
+        var axis = HydroSizing.MODEL.whole().components();
+        double[] feed = new double[axis.size()];
+        for (var pair : ("Propane 5.826e-4 Isobutane 1.339e-3 N-butane 2.644e-3 N-pentane 0.02597 crude_pc01 0.05134 crude_pc02 0.1464 crude_pc03 0.2117 crude_pc04 0.2681 crude_pc05 0.3805"
+                + " crude_pc06 16.343 crude_pc07 30.253 crude_pc08 23.846 crude_pc09 0.1390 Hydrogen 1.0989 HydrogenSulfide 0.01126 Ammonia 8.047e-4 Water 15.215").split(" (?=[A-Zc])")) {
+            var at = pair.split(" ");
+            feed[axis.indexOf(at[0])] = Double.parseDouble(at[1]);
+        }
+        var ids = new ArrayList<String>();
+        for (int i = 0; i < feed.length; i++) if (feed[i] > 0 && !axis.get(i).equals("Water")) ids.add(axis.get(i));
+        double feedPressure = 173727, rate = Arrays.stream(feed).sum();
+        var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.COMPOSITION, design, sets, new ColumnSolve.Taken(feed, 88544, List.of(new ColumnSolve.Steam(33.633, 573.15, Double.NaN))), null,
+                ColumnComponents.Condenser.EXCHANGER, new double[0], feedPressure, new double[] {175923}, List.of(), 1), HydroSizing.MODEL.on(ids, true), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+        var solved = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
+        drawsAt(.25, solved);
+        var table = solved.table();
+        double[][] split = table.split(feed);
+        int hydrogen = axis.indexOf("Hydrogen");
+        assertEquals(feed[hydrogen], split[table.product(Port.OFF_GAS, 0)][hydrogen], .01 * feed[hydrogen]);
+        double boiled = 0;
+        for (var port : List.of(Port.DISTILLATE, Port.DRAW)) for (int j = 0; table.product(port, j) >= 0 && j < (port == Port.DRAW ? 2 : 1); j++) boiled += table.perFeed(table.product(port, j));
+        System.out.printf("T501 first oil: %.4f of the feed leaves above the feed tray, bottoms at %.1f °C%n", boiled, table.products().get(table.product(Port.BOTTOMS, 0)).temperature() - 273.15);
+        assertEquals(558.3, table.products().get(table.product(Port.BOTTOMS, 0)).temperature(), 1);
+    }
+
     /** The table in force at lowered draws: kept while the oil is poor, given up once it brings the liquid. */
     @Test
     void theDrawsComeBackWithTheConversion() {

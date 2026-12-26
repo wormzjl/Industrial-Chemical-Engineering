@@ -4,10 +4,10 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
-import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
 import com.wormzjl.icheme.science.masstransfer.TrayRateLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.thermo.DiluteVaporViscosity;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +30,7 @@ import java.util.function.Function;
  * <p>What the law asks and where it is from: areas, weir and clear liquid from the column's {@link V3TrayHydraulics} at its
  * diameter; flows, loadings and partial pressures from the profile; the liquid's density and its molecular amine from the
  * column's property model; the gas's density from the model's own vapour. The column has no gas viscosity: it is the network's
- * ({@link MixtureViscosity#vapor}, dilute) on the same package. The diffusion volume of the gas is Fuller's, by moles, from the
+ * ({@link DiluteVaporViscosity}) on the same package. The diffusion volume of the gas is Fuller's, by moles, from the
  * molecule or its atoms, and for a compound without a formula (a crude cut) from as many CH2 groups as its molar mass holds.</p>
  */
 final class V3AbsorberEfficiencies {
@@ -315,17 +315,14 @@ final class V3AbsorberEfficiencies {
 
     /** The gas's viscosity and diffusion volume from its flows on the column's axis. */
     private static final class Gas {
-        private final MixtureViscosity viscosity;
+        private final DiluteVaporViscosity viscosity;
         private final int[] place;
         private final double[] amounts, volumes;
 
         Gas(V3ColumnInput input, V3ColumnProperties model) {
             MaterialCatalog catalog = MaterialRuntime.current();
-            viscosity = new MixtureViscosity(catalog, input.packageId());
-            // The network's transport axis: the package's compounds, water last.
-            List<String> axis = new ArrayList<>(catalog.requirePackage(input.packageId()).components()), held = input.componentBasis().componentIds();
-            axis.remove("Water");
-            axis.add("Water");
+            viscosity = new DiluteVaporViscosity(catalog, input.packageId());
+            List<String> axis = viscosity.axis(), held = input.componentBasis().componentIds();
             amounts = new double[axis.size()];
             place = held.stream().mapToInt(axis::indexOf).toArray();
             volumes = new double[held.size()];
@@ -344,7 +341,7 @@ final class V3AbsorberEfficiencies {
 
         double viscosity(double kelvin, double[] vapor) {
             for (int c = 0; c < vapor.length; c++) amounts[place[c]] = vapor[c];
-            return viscosity.vapor(kelvin, amounts);
+            return viscosity.of(kelvin, amounts);
         }
 
         double diffusionVolume(double[] vapor) {
