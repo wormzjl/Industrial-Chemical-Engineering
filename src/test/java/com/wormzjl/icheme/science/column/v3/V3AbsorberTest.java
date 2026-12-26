@@ -216,31 +216,27 @@ class V3AbsorberTest {
 
     /**
      * T1 of batch 2026-12-25-amine-absorption's {@code ABSORBER_EQUIPMENT_REVIEW.md}: a diesel hydrotreater's gas at 45 °C on 1.35 kg/s of 45 wt% MDEA at
-     * 35 °C. Little solvent, no warmer than the gas, starts from no seed; the column on a warmer solvent is the start. Its path and its
-     * event say so, and a deadline on the way leaves the failure that was known.
+     * 35 °C. The seed reads its ratios against the gas that is there, so the hydrogen passes the trays in it and the column starts from it at once; against the
+     * vapour the lean solvent gives by itself, none at 47 bar, a seed held the hydrogen in the solvent.
      */
     @Test
-    void aColdSolventIsReachedFromAWarmerOne() {
+    void theSeedReadsTheGasAboveTheSolvent() {
         double amine = 0.45 * 1.35 / 0.119163;
-        var input = V3AbsorberTestInputs.with(V3AbsorberTestInputs.amine(V3AbsorberTestInputs.MDEA, flows(0.55 * 1.35 / 0.0180153, amine, 0, 0.005 * amine, 0, 0, 0), 35,
-                flows(0.65, 0, 0, 1.528, 0.8, 262, 0), 45, 15, 47), 0.04, 0.87);
-        int[] polls = {0};
-        var solved = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(input, () -> polls[0]++, V3SolveStrategy.DRIFT_SPEC, null,
-                V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
-        System.out.println("A1 cold solvent: " + solved.diagnostics().solvePath() + ", " + solved.diagnostics().newtonIterations() + " Newton iterations, " + polls[0] + " polls");
-        assertTrue(solved.result().acceptanceAudit().accepted());
-        assertTrue(solved.diagnostics().solvePath().startsWith("cold/absorber/solvent-continuation"), solved.diagnostics().solvePath());
-        // The iterations are those of the whole way: the warmer column's own and what each step down took.
-        var warmer = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(input.copy().feed(input.feedComponentMolarFlowsMolPerSecond(), 273.15 + 50).build(), () -> {},
-                V3SolveStrategy.DRIFT_SPEC, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
-        assertTrue(solved.diagnostics().newtonIterations() > warmer.diagnostics().newtonIterations(), () -> "the warmer column alone took " + warmer.diagnostics().newtonIterations());
-        int[] left = {polls[0] - 5};
-        var known = assertInstanceOf(V3ColumnOutcome.Failure.class, V3ColumnCalculator.calculateWithStrategy(input, () -> {
-            if (--left[0] < 0) throw new CancellationException("deadline");
-        }, V3SolveStrategy.DRIFT_SPEC, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
-        assertTrue(known.code() != V3SolverFailureCode.INTERNAL_ERROR, known::toString);
-        assertTrue(known.summary().startsWith("The last start ran out of time; a changed set point tries again. "), known::summary);
-        System.out.println("A1 cold solvent, cut off: " + known.code() + " " + known.summary());
+        for (double celsius : new double[] {25, 35, 45, 55}) {
+            var input = V3AbsorberTestInputs.with(V3AbsorberTestInputs.amine(V3AbsorberTestInputs.MDEA, flows(0.55 * 1.35 / 0.0180153, amine, 0, 0.005 * amine, 0, 0, 0), celsius,
+                    flows(0.65, 0, 0, 1.528, 0.8, 262, 0), 45, 15, 47), 0.04, 0.87);
+            var problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
+            var seed = V3AbsorberRoute.seed(problem, V3ColumnProperties.of(input));
+            int hydrogen = input.componentBasis().componentIds().indexOf("Hydrogen"), water = input.componentBasis().componentIds().indexOf("Water");
+            for (int node = 1; node <= 16; node++) {
+                assertEquals(262, seed.vaporFlow(node, hydrogen), 0.5, "hydrogen passes tray " + node);
+                assertTrue(seed.liquidFlow(node, hydrogen) < 0.1, "hydrogen in the solvent of tray " + node + ": " + seed.liquidFlow(node, hydrogen));
+                assertTrue(seed.vaporFlow(node, water) < 2, "water over tray " + node + ": " + seed.vaporFlow(node, water));
+            }
+            var solved = solve(input);
+            assertEquals("cold/absorber/fine-fd/absorber/feeds-2", solved.path());
+            System.out.printf(Locale.ROOT, "A1 solvent at %.0f °C: %d Newton iterations, %.2f ppm left%n", celsius, solved.iterations(), 1e6 * solved.treated(H2S));
+        }
     }
 
     /** Nitrogen with 10 % of carbon dioxide on twice the MEA it needs, without any acid gas in it. */

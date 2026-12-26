@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "carbonate",
+  "revision": "carbonate-r1",
+  "type": "species",
+  "source": "Carbon dioxide with water, less two protons. Size: Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table II.",
+  "masters": {
+    "carbon_dioxide": 1
+  },
+  "protons": 2,
+  "water": 1,
+  "charge": -2,
+  "ion_size_angstrom": 5,
+  "constants": {
+    "carbonic": 1,
+    "bicarbonate_acid": 1
+  }
+}

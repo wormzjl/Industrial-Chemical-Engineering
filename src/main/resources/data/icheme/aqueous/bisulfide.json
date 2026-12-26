@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "bisulfide",
+  "revision": "bisulfide-r1",
+  "type": "species",
+  "source": "Hydrogen sulfide less a proton. Size: Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table II.",
+  "masters": {
+    "hydrogen_sulfide": 1
+  },
+  "protons": 1,
+  "water": 0,
+  "charge": -1,
+  "ion_size_angstrom": 3,
+  "constants": {
+    "sulfide_acid": 1
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "monoethanolamine_carbamate_formation",
+  "revision": "monoethanolamine_carbamate_formation-r1",
+  "type": "constant",
+  "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table I: two amines with carbon dioxide to the protonated amine and the carbamate, kg/mol; printed on a kmol basis, which the scale takes to mol.",
+  "a": 9124.36,
+  "c": -34.2088,
+  "d": 0.1314939,
+  "e": -0.000199991,
+  "scale": 0.001,
+  "source_minimum_kelvin": 291.15,
+  "source_maximum_kelvin": 393.15
+}

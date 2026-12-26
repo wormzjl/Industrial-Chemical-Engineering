@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "ammonia_set",
+  "revision": "ammonia_set-r1",
+  "type": "pair_terms",
+  "source": "Ammonia's constants of Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, used without pair terms (batch 2026-12-25-amine-absorption, S44). Range: the one the sour water law states; that of measured data is still to be read.",
+  "masters": ["ammonia"],
+  "minimum_kelvin": 273.15,
+  "maximum_kelvin": 423.15,
+  "pairs_kg_per_kmol": []
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "diethanolamine_acid",
+  "revision": "diethanolamine_acid-r1",
+  "type": "constant",
+  "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table I: the protonated amine to the amine and the hydrogen ion, mol/kg; printed on a kmol basis, which the scale takes to mol.",
+  "a": -4214.0761,
+  "c": -16.1876337,
+  "d": 0.00996121,
+  "scale": 1000,
+  "source_minimum_kelvin": 273.15,
+  "source_maximum_kelvin": 323.15
+}
