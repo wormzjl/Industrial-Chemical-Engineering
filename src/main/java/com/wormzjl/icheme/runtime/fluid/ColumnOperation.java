@@ -68,6 +68,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * one cycle after the column's cycle, so the account covers one cycle of make and the phase: 2 cycles, and the aim is half the buffer.
      */
     public static final int GAS_CYCLES=4;
+    /**
+     * The aim of the gas inlet of the same column (S45 of batch 2026-12-25-amine-absorption): there is no vessel at that nozzle either, so what a full
+     * outlet keeps back closes the inlet within a cycle's gas and stands in the drum before the column, not in the column's account.
+     */
+    public static final int GAS_INLET_CYCLES=1;
     /** The share of an outlet's available moles a slice may take: a margin over the valve's regulation tolerance (shared with the desalter unit). */
     static final double TAKE_MARGIN=PortAccounts.TAKE_MARGIN;
     /**
@@ -429,8 +434,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * how late its island is, and every read stays dated by ticks. The batch still keeps its own ({@code Stills.FENCE_TICKS}).
      */
     long fence(){return 0;}
-    /** {@link #INLET_AIM_CYCLES}, {@link #BUFFER_CYCLES} and {@link #CONDENSER_HOLD_CYCLES} in process seconds (30, 120 and 60 s at factor 1). */
-    double inletAimSeconds(){return INLET_AIM_CYCLES*cycleSeconds();}
+    /** The process seconds of its rate that {@code u}'s inlet at {@code port} aims to hold in its account. */
+    double inletAimSeconds(ColumnUnit u,Port port){return (port==Port.FEED&&absorber(u)?GAS_INLET_CYCLES:INLET_AIM_CYCLES)*cycleSeconds();}
     /** The process seconds of its make that {@code u}'s product at {@code port} is buffered for: what its outlet aims at half of, and its room. */
     double bufferSeconds(ColumnUnit u,Port port){return (port==Port.OFF_GAS&&absorber(u)?GAS_CYCLES:BUFFER_CYCLES)*cycleSeconds();}
     double condenserHoldSeconds(){return CONDENSER_HOLD_CYCLES*cycleSeconds();}
@@ -679,10 +684,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     if(step!=null)actual=feed?step.feed():step.solvent();
                     double each=feed?0:solventMolarMass(t,s.account());
                     if(!feed)targetMass=set.solventFlow();
-                    if(each>0){target=targetMass/each;if(target>0)held=s.account().total()/(inletAimSeconds()*target);}
+                    if(each>0){target=targetMass/each;if(target>0)held=s.account().total()/(inletAimSeconds(u,s.port())*target);}
                 } else {
                 if(step!=null)actual=feed?step.feed():s.index()<step.steam().size()?step.steam().get(s.index()):null;
-                double aim=inletAimSeconds()*(feed?demanded.feedRate():s.index()<steamDemand.length?demanded.feedRate()*steamDemand[s.index()]:0);
+                double aim=inletAimSeconds(u,s.port())*(feed?demanded.feedRate():s.index()<steamDemand.length?demanded.feedRate()*steamDemand[s.index()]:0);
                 if(aim>0)held=s.account().total()/aim;
                 if(feed) {
                     target=set.feedRate();
@@ -1302,7 +1307,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public double feedPlan(long unit,double asked){
         var r=runs.get(unit);var u=topology.column(unit);var s=u==null?null:u.station(Port.FEED,0);if(r==null||s==null||absorber(u))return Double.NaN;
         var log=r.levels.get(s.device());var last=log==null?null:log.peekLast();
-        return last==null?Double.NaN:Math.min(setpoints(u).feedRate(),inletPlan(asked,last.held(),inletAimSeconds()));
+        return last==null?Double.NaN:Math.min(setpoints(u).feedRate(),inletPlan(asked,last.held(),inletAimSeconds(u,Port.FEED)));
     }
     /** The condenser temperature the column runs at: the accepted set point where a table stands, the requested one before (a finding of stage 1: the water's ceiling follows the table in force). */
     private double condenserTemperature(ColumnUnit u){var r=runs.get(u.id());return running(u,r==null?null:r.table).condenserTemperature();}
@@ -2233,7 +2238,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // Nothing to meter by (steam on an axis without water): the inlet demands nothing, and the status line says why.
             if(rate>0&&!(molarMass>0)){rate=0;unmetered=new Condition.Active(Condition.UNMETERED,0,s.index(),String.format(Locale.ROOT,"the %s inlet takes nothing: no molar mass to meter it by",s.port().name().toLowerCase(Locale.ROOT)));}
             var level=new Level(tick,available.get(s.device()).total(),rate,molarMass);log.addLast(level);
-            double target=inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate());
+            double target=inletTarget(level,inletAimSeconds(u,s.port()),u.setpoints().designFeedRate());
             coordinator.portPlanned(registry.owner(s.device()),s.device(),anew,tick+fence(),n->new PortPlan(n.id(),s.valve(),target,0,null));
         }
         for(var utility:utilities(u))for(long side:sides(u,utility))woken(side,handed(r,u,utility,side,tick),1,anew,tick+fence());
@@ -2418,13 +2423,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * An inlet's valve (plan 4.3, FC): the rate the column demanded at its last cycle through the slice start less the fence,
-     * corrected by the account's level after that cycle against {@link #INLET_AIM_CYCLES} of that rate. Read as of the
+     * corrected by the account's level after that cycle against {@link #inletAimSeconds} of that rate. Read as of the
      * fence, so the plan does not depend on when the island's job is dispatched (plan section 9). A target under
      * {@link #LEAST_CYCLES} of the design feed is no stream: the valve closes on an account that stands full.
      */
     private PortPlan inletPlan(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
         var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-fence());
-        double target=inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate());
+        double target=inletTarget(level,inletAimSeconds(u,s.port()),u.setpoints().designFeedRate());
         if(level!=null)coordinator.portRead(island,s.device(),target);
         return new PortPlan(node.id(),s.valve(),target,0,null);
     }

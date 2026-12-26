@@ -193,6 +193,11 @@ class AbsorberCycleTest {
         var step = cycle(TABLE, gas(6), solvent(1), 990, FREE, 1);
         assertTrue(step.feedMoles() < 1050, "taken " + step.feedMoles());
         assertEquals(List.of(Condition.PRODUCT_FULL), found(step));
+        // Once the inlet follows, all that arrives passes: the outlet sets the flow and limits nothing. A shut one passes nothing.
+        ColumnCycle.ProductEnergy free = (k, n) -> 0;
+        assertEquals(List.of(), found(ColumnCycle.contact(TABLE, SECONDS, gas(2), 990, solvent(1), DEMAND, new double[] {990, FREE}, 1, free)));
+        assertEquals(List.of(Condition.PRODUCT_FULL), found(ColumnCycle.contact(TABLE, SECONDS, gas(2), 1100, solvent(1), DEMAND, new double[] {990, FREE}, 1, free)));
+        assertEquals(List.of(Condition.PRODUCT_FULL), found(ColumnCycle.contact(TABLE, SECONDS, gas(2), 0, solvent(1), DEMAND, new double[] {0, FREE}, 1, free)));
         // With room for more than the trays pass, the trays are what limits.
         assertEquals(List.of(Condition.FLOODING, Condition.HIGH_LOAD), found(cycle(TABLE, gas(6), solvent(1), 5500, FREE, 1)));
     }

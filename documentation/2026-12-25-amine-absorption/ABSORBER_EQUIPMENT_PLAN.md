@@ -418,6 +418,7 @@ factor asks a solve (`FOAMING`), and the sizing designs on 0.85.
 - A limit names the share of its own stream: of the gas that arrived in the cycle, or of the set solvent. A limit that lasts throttles its inlet, so little
   more arrives than is taken and the share rises to 100 %.
 - An absorber in hydrocarbon service whose solvent holds an amine names the service, in a plant and on a sheet.
+- The gas's inlet has no vessel either (S45 of `AMINE_ABSORPTION_PLAN.md`): it aims at 1 cycle of what the column takes, not 6 (`ColumnOperation.GAS_INLET_CYCLES`).
 - The treated gas has no receiver (S37). Its buffer is 4 cycles of its make (`ColumnOperation.GAS_CYCLES`), not the 24 of a drum or a sump, and its
   outlet aims at 2. One function, `bufferSeconds(unit, port)`, gives every product's; the cycle's room, the outlet's rate and plan and the shown fill read it.
   An aim of one cycle does not work: the outlet's line solves up to a cycle after the column, so the account runs dry before the next credit.

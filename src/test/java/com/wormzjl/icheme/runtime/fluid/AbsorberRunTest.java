@@ -552,6 +552,56 @@ class AbsorberRunTest {
         closes(r, "ABSORBER_BLOCK");
     }
 
+    /**
+     * S45: no vessel at the gas's nozzle either. A treated gas's line that takes less than the column makes sets its flow: the outlet's room fills, the gas's
+     * line feels it within a few cycles, and there both rest, whenever in a cycle the lines solve, with nothing limited. The line open again finds a cycle's gas.
+     */
+    @Test
+    void aLineThatTakesLessReachesTheGasLine() {
+        for (double[] c : new double[][] {{20, .2}, {40, .2}, {60, .2}, {80, .2}, {100, .2}, {40, .01}}) {
+            int stands = (int) c[0];
+            double less = c[1];
+            var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
+            r.cycles(60);
+            double steady = r.run().last.feedMoles(), arrived = -given(r, Port.FEED);
+            // The valve's own mass flow: the treated gas's, less that share, over the rich solvent's it is stated by.
+            r.hold(2, (1 - less) * mass(r.run().last.products().get(0).moles()) / r.seconds() / mass(r.plant.solvent()));
+            int full = -1, felt = -1, solves = r.solves.asked();
+            for (int cycle = 1; cycle <= 600; cycle++) {
+                r.cycles(1);
+                double all = -given(r, Port.FEED), came = all - arrived;
+                arrived = all;
+                if (full < 0 && r.says(Condition.PRODUCT_FULL)) full = cycle;
+                if (full >= 0 && felt < 0 && came < (1 - .5 * less) * steady) felt = cycle - full;
+            }
+            int rested = 0, limited = 0;
+            // A line at rest is solved again now and then, the treated gas's for some 17 cycles in 370.
+            for (int cycle = 0; cycle < 400; cycle++) {
+                r.cycles(1);
+                if (r.world.coordinator.certified(r.world.registry.owner(r.ports[0])) && r.world.coordinator.certified(r.world.registry.owner(r.ports[2]))) rested++;
+                if (r.says(Condition.PRODUCT_FULL) || r.says(Condition.FLOODING)) limited++;
+            }
+            double left = r.run().levels.get(r.ports[0]).peekLast().held() / steady, taken = r.run().last.feedMoles() / steady;
+            assertTrue(full > 0 && felt >= 0 && felt <= (less > .1 ? 6 : 100), "line at " + stands + ": full in cycle " + full + ", felt " + felt + " later");
+            assertEquals(1 - less, taken, .004, "what its line takes");
+            assertEquals(1 - less, left, .02, "a cycle of what it takes waits");
+            assertEquals(0, limited, "the line sets the flow, nothing is limited");
+            assertTrue(rested > 340, "rests over " + rested + " of 400 cycles");
+            r.hold(2, 1000);
+            double peak = 0;
+            for (int cycle = 0; cycle < 20; cycle++) {
+                r.cycles(1);
+                peak = Math.max(peak, r.run().last.feedMoles() / steady);
+            }
+            r.cycles(20);
+            System.out.printf(Locale.ROOT, "ABSORBER_LESS line at %d, %.0f %% less: full in cycle %d, felt %d later, %.3f cycles wait, %.3f taken, at rest over %d of 400, %d solves; open again: at most %.2f%n",
+                    stands, 100 * less, full, felt, left, taken, rested, r.solves.asked() - solves, peak);
+            assertTrue(peak < 2, "no more than the waiting cycle on top: " + peak);
+            assertEquals(steady, r.run().last.feedMoles(), 1e-6 * steady, "the flow of before");
+            closes(r, "ABSORBER_LESS");
+        }
+    }
+
     /** The parent's notice: a gas line under the column's own pressure says so, with both. */
     @Test
     void aGasLineUnderTheColumnsPressureSaysBoth() {

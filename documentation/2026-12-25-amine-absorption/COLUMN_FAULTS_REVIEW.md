@@ -32,7 +32,7 @@
 
 **The fix.** The flood is said where the trays are what cuts the gas; where the outlet cuts it more, PRODUCT_FULL stands alone. Test: `AbsorberCycleTest.whatWaitsBehindAFullOutletDoesNotFlood`.
 
-## 3. A treated gas whose line takes less than the make (not built)
+## 3. A treated gas whose line takes less than the make (measured before option B, which is built as S45)
 
 The rig of `AbsorberRunTest`, 265 mol/s of gas, a downstream valve at 99 % of the make. Accounts in cycles of the make.
 
@@ -65,4 +65,4 @@ The rig of `AbsorberRunTest`, 265 mol/s of gas, a downstream valve at 99 % of th
 | B. A, and the gas inlet's aim is one cycle in place of six, since this gas has no receiver on either side | The gas line follows within 100 cycles at 1 % and 3 at 30 %. The account rests at 1.0 cycle, not 6.0. Reopened: 1.6 times the design's gas, 1,360 ppm. Steady flows and tables stand |
 | C. The column takes what its outlet gave in the last cycle, corrected to half its room, and the inlet plans the same | The nearest to a pipe: the outlet is never full, no words needed. The run of every absorber moves in transients, and starts need a rule of their own while nothing has left yet |
 
-Recommended: B.
+Ruled 2026-12-26: B, with the smaller aim of 1 and 2 cycles that rests and cuts no swing at five phases of the line. It is 1. Its numbers are in S45 of `AMINE_ABSORPTION_PLAN.md`, section 6; test `AbsorberRunTest.aLineThatTakesLessReachesTheGasLine`.
