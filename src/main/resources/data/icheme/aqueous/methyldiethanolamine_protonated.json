@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "methyldiethanolamine_protonated",
+  "revision": "methyldiethanolamine_protonated-r1",
+  "type": "species",
+  "source": "The methyldiethanolamine cation; a tertiary amine forms no carbamate. Size: Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table II; it prints none, 6 is taken as for diethanolamine.",
+  "masters": {
+    "methyldiethanolamine": 1
+  },
+  "protons": -1,
+  "water": 0,
+  "charge": 1,
+  "ion_size_angstrom": 6,
+  "constants": {
+    "methyldiethanolamine_acid": -1
+  }
+}

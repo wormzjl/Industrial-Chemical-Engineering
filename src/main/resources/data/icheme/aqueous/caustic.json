@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "caustic",
+  "revision": "caustic-r1",
+  "type": "strong_ion",
+  "source": "Caustic's sodium: a cation that does not react; the tag caustic counts it (batch 2026-11-16-solute-reaction-system).",
+  "charge": 1,
+  "tag": "caustic"
+}

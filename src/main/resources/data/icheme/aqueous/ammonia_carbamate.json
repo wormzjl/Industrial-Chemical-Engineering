@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "ammonia_carbamate",
+  "revision": "ammonia_carbamate-r1",
+  "type": "species",
+  "source": "Ammonia with carbon dioxide, less a proton: the carbonic constant and the carbamate's. Size: Kielland, J. Am. Chem. Soc. 59 (1937) 1675-1678.",
+  "masters": {
+    "ammonia": 1,
+    "carbon_dioxide": 1
+  },
+  "protons": 1,
+  "water": 0,
+  "charge": -1,
+  "ion_size_angstrom": 4.5,
+  "constants": {
+    "ammonia_carbamate_formation": 1,
+    "carbonic": 1
+  }
+}

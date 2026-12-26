@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "hydroxide",
+  "revision": "hydroxide-r1",
+  "type": "species",
+  "source": "Water less a proton. Size: Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table II.",
+  "masters": {},
+  "protons": 1,
+  "water": 1,
+  "charge": -1,
+  "ion_size_angstrom": 3,
+  "constants": {
+    "water_product": 1
+  }
+}

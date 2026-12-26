@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "water_product",
+  "revision": "water_product-r1",
+  "type": "constant",
+  "source": "Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, Table 1: water to the hydrogen ion and hydroxide, (mol/kg)^2.",
+  "a": -13445.9,
+  "b": -22.4773,
+  "c": 140.932,
+  "scale": 1,
+  "source_minimum_kelvin": 273.15,
+  "source_maximum_kelvin": 498.15
+}

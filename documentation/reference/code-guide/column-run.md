@@ -204,7 +204,7 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
 
 **Plans** (`plans`, at an island's dispatch):
 
-- Inlet (`inletPlan`): rate from the level as of the fence, aiming to keep `inletAimSeconds()` of the set rate:
+- Inlet (`inletPlan`): rate from the level as of the fence, aiming to keep `inletAimSeconds(unit, port)` of the set rate, 6 cycles (`INLET_AIM_CYCLES`), and 1 of what an absorber took of its gas (`GAS_INLET_CYCLES`: no vessel stands at that nozzle):
   gain = clamp(1 + (aim − held)/aim, 0, 2), target = rate × gain × molar mass (`inletTarget`); a target under
   `LEAST_CYCLES` (a thousandth) of the design feed at that molar mass is no stream and plans 0, so a full account's valve
   closes instead of regulating a vanishing target (at a fence of 0 the gain only approaches 0). A level loop on the feed
@@ -429,9 +429,10 @@ nothing books.
 
 **Time factor.** A cycle is `CYCLE_TICKS` online ticks and advances `cycleSeconds()` of process time; every per-cycle
 rate divides by it. The windows are counts of cycles, so they answer in the same play time at any factor
-(`inletAimSeconds()`, `bufferSeconds(unit, port)`, `condenserHoldSeconds()`). A product's buffer is its receiver's level, 24 cycles
+(`inletAimSeconds(unit, port)`, `bufferSeconds(unit, port)`, `condenserHoldSeconds()`). A product's buffer is its receiver's level, 24 cycles
 (`BUFFER_CYCLES`), and its outlet aims at half of it. An absorber's treated gas has no receiver: 4 cycles (`GAS_CYCLES`), the
-least that covers a cycle's make and the outlet line's slices, which start up to a cycle after the column's.
+least that covers a cycle's make and the outlet line's slices, which start up to a cycle after the column's. A make under
+`LEAST_CYCLES` of the design's counts as none, and its outlet gives what the account holds over a cycle (`giveRate`).
 
 **Instruments.** `ColumnSolve.Solved` carries the accepted `V3ColumnInspection` to the apply tick; `ColumnOperation`
 reduces it to `ColumnUnit.Probes` (top, bottom and reflux pressure and temperature, internal mass-per-feed

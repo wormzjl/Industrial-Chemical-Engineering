@@ -547,9 +547,66 @@ class AbsorberRunTest {
         assertEquals(1.35, mass(r.run().last.solvent().moles()) / r.seconds(), .01, "the solvent goes on");
         assertTrue(held(r, Port.FEED) < 12 * 265 * r.seconds(), "the account stays bounded: " + held(r, Port.FEED));
         r.hold(2, 1000);
-        run(r, 60, 10, "ABSORBER_FREED");
+        int back = 0;
+        while (back < 40 && r.run().last.feedMoles() < .95 * 265 * r.seconds()) {
+            r.cycles(1);
+            back++;
+        }
+        assertTrue(back <= 6, "the gas is back in cycle " + back);
+        run(r, 60 - back, 10, "ABSORBER_FREED");
+        assertEquals(265, r.run().last.feedMoles() / r.seconds(), 3, "the flow of before");
         assertEquals(before, r.top(H2S), .05 * before);
         closes(r, "ABSORBER_BLOCK");
+    }
+
+    /**
+     * S45: no vessel at the gas's nozzle either. A treated gas's line that takes less than the column makes sets its flow: the outlet's room fills, the gas's
+     * line feels it within a few cycles, and there both rest, whenever in a cycle the lines solve, with nothing limited. The line open again finds a cycle's gas.
+     */
+    @Test
+    void aLineThatTakesLessReachesTheGasLine() {
+        for (double[] c : new double[][] {{20, .2}, {40, .2}, {60, .2}, {80, .2}, {100, .2}, {40, .01}}) {
+            int stands = (int) c[0];
+            double less = c[1];
+            var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
+            r.cycles(60);
+            double steady = r.run().last.feedMoles(), arrived = -given(r, Port.FEED);
+            // The valve's own mass flow: the treated gas's, less that share, over the rich solvent's it is stated by.
+            r.hold(2, (1 - less) * mass(r.run().last.products().get(0).moles()) / r.seconds() / mass(r.plant.solvent()));
+            int full = -1, felt = -1, solves = r.solves.asked();
+            for (int cycle = 1; cycle <= 600; cycle++) {
+                r.cycles(1);
+                double all = -given(r, Port.FEED), came = all - arrived;
+                arrived = all;
+                if (full < 0 && r.says(Condition.PRODUCT_FULL)) full = cycle;
+                if (full >= 0 && felt < 0 && came < (1 - .5 * less) * steady) felt = cycle - full;
+            }
+            int rested = 0, limited = 0;
+            // A line at rest is solved again now and then, the treated gas's for some 17 cycles in 370.
+            for (int cycle = 0; cycle < 400; cycle++) {
+                r.cycles(1);
+                if (r.world.coordinator.certified(r.world.registry.owner(r.ports[0])) && r.world.coordinator.certified(r.world.registry.owner(r.ports[2]))) rested++;
+                if (r.says(Condition.PRODUCT_FULL) || r.says(Condition.FLOODING)) limited++;
+            }
+            double left = r.run().levels.get(r.ports[0]).peekLast().held() / steady, taken = r.run().last.feedMoles() / steady;
+            assertTrue(full > 0 && felt >= 0 && felt <= (less > .1 ? 6 : 100), "line at " + stands + ": full in cycle " + full + ", felt " + felt + " later");
+            assertEquals(1 - less, taken, .004, "what its line takes");
+            assertEquals(1 - less, left, .02, "a cycle of what it takes waits");
+            assertEquals(0, limited, "the line sets the flow, nothing is limited");
+            assertTrue(rested > 340, "rests over " + rested + " of 400 cycles");
+            r.hold(2, 1000);
+            double peak = 0;
+            for (int cycle = 0; cycle < 20; cycle++) {
+                r.cycles(1);
+                peak = Math.max(peak, r.run().last.feedMoles() / steady);
+            }
+            r.cycles(20);
+            System.out.printf(Locale.ROOT, "ABSORBER_LESS line at %d, %.0f %% less: full in cycle %d, felt %d later, %.3f cycles wait, %.3f taken, at rest over %d of 400, %d solves; open again: at most %.2f%n",
+                    stands, 100 * less, full, felt, left, taken, rested, r.solves.asked() - solves, peak);
+            assertTrue(peak < 2, "no more than the waiting cycle on top: " + peak);
+            assertEquals(steady, r.run().last.feedMoles(), 1e-6 * steady, "the flow of before");
+            closes(r, "ABSORBER_LESS");
+        }
     }
 
     /** The parent's notice: a gas line under the column's own pressure says so, with both. */
@@ -631,6 +688,33 @@ class AbsorberRunTest {
         run(r, 60, 10, "ABSORBER_RICH_FREED");
         assertEquals(before, r.top(H2S), .05 * before);
         closes(r, "ABSORBER_RICH");
+    }
+
+    /**
+     * A refusal is of a state (merged-engine faults, 2026-12-26): it is said while the table kept does not serve what the column takes, and no longer once the gas is back
+     * inside that table's bands.
+     */
+    @Test
+    void aRefusalLeavesWithItsState() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        run(r, 50, 50, "ABSORBER_OUTAGE");
+        var table = r.run().table;
+        double[] poor = r.plant.gas().clone();
+        poor[AbsorberTestCase.AXIS.indexOf(H2S)] *= .6;
+        r.solves.fails = "no such column";
+        for (int outage = 0; outage < 2; outage++) {
+            source(r, 0, spec -> new FluidDeviceSpec(1, r.plant.gasKelvin() - 12, spec.pressure(), poor));
+            int asked = r.solves.asked();
+            run(r, 30, 10, "ABSORBER_OUTAGE");
+            assertTrue(r.says(Condition.SOLVE_REFUSED), r.ops.conditions(r.unit)::toString);
+            assertTrue(r.ops.status(r.unit).contains("no such column"), r.ops.status(r.unit));
+            assertTrue(r.solves.asked() - asked <= 2, "the gas on its way and the gas that came, not one a cycle: " + (r.solves.asked() - asked));
+            source(r, 0, spec -> new FluidDeviceSpec(1, r.plant.gasKelvin(), spec.pressure(), r.plant.gas()));
+            run(r, 30, 10, "ABSORBER_BACK");
+            assertSame(table, r.run().table, "the table of before serves");
+            assertFalse(r.says(Condition.SOLVE_REFUSED), r.ops.conditions(r.unit)::toString);
+        }
+        closes(r, "ABSORBER_OUTAGE");
     }
 
     /** The gas's or the solvent's source ({@code line} 0 or 1) with another make-up. */

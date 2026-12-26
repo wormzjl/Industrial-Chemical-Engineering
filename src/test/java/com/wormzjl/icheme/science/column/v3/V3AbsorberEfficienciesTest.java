@@ -78,7 +78,7 @@ class V3AbsorberEfficienciesTest {
         var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
         assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solve(input.copy().diameter(3.39).build(), V3SolveControl.UNBOUNDED, solved));
         assertEquals(V3AbsorberEfficiencies.MAXIMUM_PASSES, solved.get().passes());
-        assertEquals(0.056, solved.get().moved(), 0.005);
+        assertEquals(0.063, solved.get().moved(), 0.005);
         assertTrue(solved.get().success().result().acceptanceAudit().advisoryEvidence().getLast().endsWith("moved the treated gas's acid gas by 6 %"));
     }
 

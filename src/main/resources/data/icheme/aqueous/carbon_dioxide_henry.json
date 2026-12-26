@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "carbon_dioxide_henry",
+  "revision": "carbon_dioxide_henry-r1",
+  "type": "constant",
+  "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table I: carbon dioxide's Henry constant, Pa kg/mol; printed on a kmol basis, which the scale takes to mol; d is printed times 1000.",
+  "a": -4379.847741,
+  "c": 43.643503,
+  "d": -0.0238734888,
+  "scale": 0.001,
+  "source_minimum_kelvin": 273.15,
+  "source_maximum_kelvin": 623.15
+}

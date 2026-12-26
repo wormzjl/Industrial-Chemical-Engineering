@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
+import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
@@ -12,7 +13,9 @@ import java.util.Arrays;
  * component the gas brings is absorbed by its absorption factor {@code A = L / (K V)} over the trays, each counted by the
  * component's efficiency, and is held by the liquid at no more than its equilibrium with the entering gas.
  *
- * <p>The ratios K are those of the lean and of the rich solvent; the loading, which moves them, is found by substitution. A
+ * <p>The ratios K are those of the lean and of the rich solvent against the gas that passes them. The vapour a solvent gives by itself is no
+ * measure of them: under the column's pressure a lean one gives none, and against its own subcooled water hydrogen at 47 bar had a K of
+ * 0.36 for 2,300, from which the substitution came back or left all of the gas in the solvent. The loading, which moves them, is found by substitution. A
  * component with A above 1 falls in the gas by the same factor on every tray; one with A below 1 saturates the liquid on the
  * top tray and passes through the rest. What the solvent brings, water above all, saturates the gas. The liquids follow by
  * balance. The gas leaves at the lean solvent's temperature, the rich solvent takes the heat that is left, by the model's own
@@ -61,13 +64,13 @@ final class V3AbsorberInitializer {
             if (index >= 0) stages[c] = Math.max(0.1, trays * efficiencies.mean(index));
         }
         double leanTotal = Arrays.stream(lean).sum(), enteringTotal = Arrays.stream(entering).sum();
-        double[] leanRatio = V3AqueousInitializer.equilibrium(thermo, mean, pressure, lean, workspace);
+        double[] leanRatio = ratios(thermo, mean, pressure, lean, entering, workspace);
         double[] absorbed = new double[components], factor = new double[components];
         for (int pass = 0; pass < PASSES; pass++) {
             double[] rich = new double[components];
             for (int c = 0; c < components; c++) rich[c] = lean[c] + absorbed[c];
             double richTotal = Arrays.stream(rich).sum(), left = enteringTotal - Arrays.stream(absorbed).sum();
-            double[] richRatio = V3AqueousInitializer.equilibrium(thermo, mean, pressure, rich, workspace);
+            double[] richRatio = ratios(thermo, mean, pressure, rich, entering, workspace);
             for (int c = 0; c < components; c++) {
                 if (!(entering[c] > 0.0)) continue;
                 double below = richTotal / (richRatio[c] * enteringTotal), above = leanTotal / (leanRatio[c] * left);
@@ -132,10 +135,18 @@ final class V3AbsorberInitializer {
         return (power - factor) / (power - 1.0);
     }
 
+    /** {@code K = y/x} of {@code liquid} against {@code gas}. */
+    private static double[] ratios(V3ColumnProperties thermo, double kelvin, double pascal, double[] liquid, double[] gas, V3ThermoWorkspace workspace) {
+        V3FugacityResult below = thermo.fugacity(kelvin, pascal, liquid, Root.LIQUID, workspace), above = thermo.fugacity(kelvin, pascal, gas, Root.VAPOR, workspace);
+        double[] k = new double[liquid.length];
+        for (int c = 0; c < k.length; c++) k[c] = DeterministicMath.exp(below.logFugacityCoefficient(c) - above.logFugacityCoefficient(c));
+        return k;
+    }
+
     /** Gives {@code gas} the vapour of what it does not bring itself, in equilibrium with {@code held}. */
     private static void saturate(V3ColumnProperties thermo, double kelvin, double pascal, double[] held, double[] entering, double[] gas,
             V3ThermoWorkspace workspace) {
-        double[] k = V3AqueousInitializer.equilibrium(thermo, kelvin, pascal, held, workspace);
+        double[] k = ratios(thermo, kelvin, pascal, held, gas, workspace);
         double total = Arrays.stream(held).sum(), dry = 0.0, taken = 0.0;
         for (int c = 0; c < gas.length; c++) if (entering[c] > 0.0) dry += gas[c]; else taken += k[c] * held[c] / total;
         taken = Math.min(taken, 0.5);

@@ -42,6 +42,9 @@ and corrosion, the units in the reaction test world.
 | [ABSORBER_EQUIPMENT_REVIEW.md](ABSORBER_EQUIPMENT_REVIEW.md) | Review of the absorber as equipment (A2), by reading: 5 defects, 3 risks, 12 notes; the 26 sites of the player's side, each handled or not |
 | [SOUR_WATER_SERVICE_REVIEW.md](SOUR_WATER_SERVICE_REVIEW.md) | Review of the sour water service and of the absorber's first solve (T1), by reading: 4 defects, 4 risks, 12 notes; the rulings are in the plan's section 4 |
 | [NETWORK_SOLUTE_SURVEY.md](NETWORK_SOLUTE_SURVEY.md) | Survey by reading, 2026-12-26: how the network's solutes, speciation and every other reaction model stand today (tags, records, the plan per compound list, where the laws run, books, formats, the owner's earlier decisions), for the one model of `UNIFIED_AQUEOUS_MODEL_PLAN.md` |
+| [UNIFIED_AQUEOUS_MODEL_PLAN.md](UNIFIED_AQUEOUS_MODEL_PLAN.md) | Plan, 2026-12-26: one water chemistry for the whole network and every column, by the owner's rule. Species and reactions as records, one solver, a plan per compound list whose matrix and active set pick the algebra; two links to the phases; where the ions live; simplifications S38 to S44; stages A1 to A6 |
+| [UNIFIED_AQUEOUS_A1_REVIEW.md](UNIFIED_AQUEOUS_A1_REVIEW.md) | Review by reading, 2026-12-26, of stage A1 (`science/aqueous`, 41 records): 4 defects, 5 risks, what A2 needs; constants and algebra found right |
+| [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md) | Two faults of the absorbers on the merged engine, 2026-12-26: T-302's refused solve (the cold seed) and its notice, T-401's flooding notice; what a full treated gas outlet does, with options |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -363,7 +366,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   miss the 6,000 ticks. Causes: the off gas's 24-cycle account (S37, in build) and a gas stop at a new table (in diagnosis).
 - 2026-12-26: the owner's rule: one reaction model for any mixture, for the whole network and the columns, its computed set from each
   system's compounds. The service a player sets goes. Survey filed (`NETWORK_SOLUTE_SURVEY.md`); the merged law prototyped in
-  `tools/amine-absorption/aqueous-law.mjs`; the plan in work.
+  `tools/amine-absorption/aqueous-law.mjs`; the plan written (`UNIFIED_AQUEOUS_MODEL_PLAN.md`).
+- 2026-12-26: the column thread's branch merged (guide chapter, the sour water review's fixes, S37, the outlet rule; its stored
+  results 265 classes, 1,955 tests, 0 failed). Gradle handed to the plant thread with the stripper's rulings (S1 A, S2 B, S3 A,
+  S4 A; S5: the 6,000 ticks from the settings in every world, U-700 comes up on its feed drum's charge).
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
@@ -423,6 +429,11 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: what the four units' waters and the stripper's hold that the one water chemistry must carry at once, read from the stored cases (`TEST_WORLD_TREATING_PLAN.md` section 7.3).
 - 2026-12-26: the batch branch merged; U-600 and U-700 pass alone, U-300, U-400, U-500 and the joined world fail on five findings (the plan, section 6.1, "On the merged engine"). U-700's drum is filled to 35 % from storage at the start, so its last mark alone is at 1,901 ticks.
 - 2026-12-26: two findings traced and answered in code, not run by Gradle yet: a control loop steps at once on a reading that goes away from its set, and its wait ends at its last look (`SearchLaw`); the make-up of U-300, U-400 and U-500 is set at the pressure their absorbers take the gas at (the plan, section 6.1, items 2 and 3).
+- 2026-12-26: `COLUMN_SERVICE_READERS.md`: every reader of a column's service, the texts that name one, and the amine law beside the sour water law.
+- 2026-12-26: stage A1 of `UNIFIED_AQUEOUS_MODEL_PLAN.md`: `science/aqueous`, one law for any set of bases and acids, from records and a plan per list of compounds; nothing calls it yet.
+- 2026-12-26: the review of stage A1 fixed: homes, capacities, revisions, the passes over a strong acid's film, and each constant's own range.
+- 2026-12-26: an absorber's cold seed reads its K against the gas that enters, which solves the refused gases of T-302's outage; the start from a warmer solvent, a cure of the same fault, is removed. A refusal's notice leaves with its state, and gas waiting behind a full outlet is no flood (`COLUMN_FAULTS_REVIEW.md`).
+- 2026-12-26: S45: an absorber's gas inlet aims at one cycle of gas, not six, so a line behind it that takes less is felt before it; a full treated gas outlet is a limit only while it holds gas back. An outlet that was shut gives again once its line is open, in every column: a make of round-off held its rate at nothing. All of it and stage A1 run with Gradle.
 
 ## Open items
 

@@ -21,6 +21,40 @@ the probe measures those records on the thermodynamic kernel.
 | `probe/AmineProbe.java`, `probe/run.sh` | The kernel measurement: `t1` (amines), `t2 <candidate> all` (pass lines), `t3` (counters), `t4` (water-amine pair), `scan`, `grid`, `edge`, `heat` (enthalpy of a bound compound against its parts), `whole` (the shipped list: fits, pair sources, identities, blends of two amines). `-Damines=bundled` measures the shipped records. Compiled with `javac` into `tmp/amine-probe/`, no Gradle. |
 | `probe/tables.mjs` | The review's failure and worst-case tables from the output of `t2`. |
 
+## One water chemistry: `aqueous-law.mjs`
+
+The equilibrium of MEA, DEA, MDEA and ammonia, any of them together, with carbon dioxide, hydrogen sulfide and strong ions: the
+law that joins `dm-law.mjs` and `sour-water-law.mjs`. Three layers:
+
+- **Records** (`RECORDS`, at the top): the masters (neutral compounds with a total), the named constants over temperature, the
+  species (their masters, protons released `p`, water taken up `w`, charge, ion size, the product of constants), the gases'
+  Henry constants, the interaction sets with their cap, the strong ions. A new compound is new records.
+- **Plan** (`plan(masters)`, cached by the list of masters): the species those masters can form, their matrix, and the cheapest exact
+  algebra for each connected part: `linear` (one master), `pair` (one coupling, a quadratic), `star` (several masters on one hub,
+  one equation) or `general` (Newton on a convex function).
+- **Solver** (`solve(T, totals, options)`): names no compound except the hydrogen ion. `speciate(T, bases, C, S, options)` is its
+  result as the checks read it.
+
+`hardWired` is the same chemistry written out by hand on the constants of the two older scripts: the reference of the solver.
+
+| Command | What it checks |
+|---|---|
+| `check1`, `check2 [csv]` | One amine alone, on a grid and on the measured points, against `dm-law.mjs`, without the interaction cap and with it. |
+| `check3` | Ammonia alone against `sour-water-law.mjs` (`bromley`): Edwards' measured points, a refinery's strength, the stripper's water, the constants. |
+| `check4` | Mixtures: ammonia in MDEA, MEA with MDEA, MEA with DEA and ammonia, and the limit of a trace base. |
+| `check5 [states] [seed]` | Random states: failures, passes, the largest residual of each balance, the five worst states. |
+| `proof records [states]` | Every state of the five checks through the records and through the reference, and the structures the plans chose. Minutes. |
+| `proof general\|made-up [states]` | The general solve in place of the star; record sets with made-up species that are no star. Minutes. |
+| `proof carbamate`, `proof cost`, `proof plans` | What the corrected ammonia carbamate moves; evaluations by structure; the matrix, water alone, one master alone, masters with a total of 0. |
+| `plan <master> ...` | A system's plan and its matrix. |
+| `point <C> --MDEA= --NH3= --CO2= --H2S= --anion= --cation=` | One state in full digits (also `--MEA=`, `--DEA=`). |
+
+Options of the checks and of `point`: `--nocap` (no cap on the amine's molality in the interactions; `AmineLaw` has the cap,
+`dm-law.mjs` does not), `--general`, `--hardwired` (the reference), `--dmroot` (the reference with `dm-law.mjs`'s form of the
+quadratic's root, which does not converge in some states where a strong anion exceeds the base), `--oldcarbamate` (water's activity
+left in the ammonia carbamate, the form before its correction), `--density=<g/cm3>` (water's, in place of `dm-law.mjs`'s stand-in; the
+states of `AqueousLawTest` take the engine's, up to 8e-4 from it).
+
 ## How to run
 
 From the repository root. The law scripts need Node alone:

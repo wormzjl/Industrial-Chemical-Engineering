@@ -68,6 +68,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * one cycle after the column's cycle, so the account covers one cycle of make and the phase: 2 cycles, and the aim is half the buffer.
      */
     public static final int GAS_CYCLES=4;
+    /**
+     * The aim of the gas inlet of the same column (S45 of batch 2026-12-25-amine-absorption): there is no vessel at that nozzle either, so what a full
+     * outlet keeps back closes the inlet within a cycle's gas and stands in the drum before the column, not in the column's account.
+     */
+    public static final int GAS_INLET_CYCLES=1;
     /** The share of an outlet's available moles a slice may take: a margin over the valve's regulation tolerance (shared with the desalter unit). */
     static final double TAKE_MARGIN=PortAccounts.TAKE_MARGIN;
     /**
@@ -224,6 +229,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         String oilPackage;
         /** The state whose solve was refused, or null; the requested set points whose solve was refused and why, or null (W2, memory only). */
         Refused refused;com.wormzjl.icheme.science.plant.column.Setpoints refusedSetpoints;Condition.Active setpointRefusal;
+        /** Whether the last cycle that took feed took a state inside every band of the solved table in force: a refusal of another state says nothing of it. */
+        boolean served;
         /**
          * The state at which the last PUMPAROUND solve came back to the duties the table already had, or null: the duties stand
          * at the last the column solves there, and no other PUMPAROUND solve is asked while the state taken stays inside its
@@ -427,8 +434,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * how late its island is, and every read stays dated by ticks. The batch still keeps its own ({@code Stills.FENCE_TICKS}).
      */
     long fence(){return 0;}
-    /** {@link #INLET_AIM_CYCLES}, {@link #BUFFER_CYCLES} and {@link #CONDENSER_HOLD_CYCLES} in process seconds (30, 120 and 60 s at factor 1). */
-    double inletAimSeconds(){return INLET_AIM_CYCLES*cycleSeconds();}
+    /** The process seconds of its rate that {@code u}'s inlet at {@code port} aims to hold in its account. */
+    double inletAimSeconds(ColumnUnit u,Port port){return (port==Port.FEED&&absorber(u)?GAS_INLET_CYCLES:INLET_AIM_CYCLES)*cycleSeconds();}
     /** The process seconds of its make that {@code u}'s product at {@code port} is buffered for: what its outlet aims at half of, and its room. */
     double bufferSeconds(ColumnUnit u,Port port){return (port==Port.OFF_GAS&&absorber(u)?GAS_CYCLES:BUFFER_CYCLES)*cycleSeconds();}
     double condenserHoldSeconds(){return CONDENSER_HOLD_CYCLES*cycleSeconds();}
@@ -677,10 +684,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     if(step!=null)actual=feed?step.feed():step.solvent();
                     double each=feed?0:solventMolarMass(t,s.account());
                     if(!feed)targetMass=set.solventFlow();
-                    if(each>0){target=targetMass/each;if(target>0)held=s.account().total()/(inletAimSeconds()*target);}
+                    if(each>0){target=targetMass/each;if(target>0)held=s.account().total()/(inletAimSeconds(u,s.port())*target);}
                 } else {
                 if(step!=null)actual=feed?step.feed():s.index()<step.steam().size()?step.steam().get(s.index()):null;
-                double aim=inletAimSeconds()*(feed?demanded.feedRate():s.index()<steamDemand.length?demanded.feedRate()*steamDemand[s.index()]:0);
+                double aim=inletAimSeconds(u,s.port())*(feed?demanded.feedRate():s.index()<steamDemand.length?demanded.feedRate()*steamDemand[s.index()]:0);
                 if(aim>0)held=s.account().total()/aim;
                 if(feed) {
                     target=set.feedRate();
@@ -1175,7 +1182,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var list=new ArrayList<>(step);
         if(r.pending!=null)list.add(new Condition.Active(Condition.OFF_TABLE,r.pending.trigger.name().toLowerCase(Locale.ROOT)));
         if(r.missing!=null)list.add(r.missing);
-        if(r.refused!=null)list.add(r.refused.notice());
+        // The refusal is remembered, so that its state is not asked again; it is said while the table kept does not serve what the column takes.
+        if(r.refused!=null&&!r.served)list.add(r.refused.notice());
         if(r.frozen!=null&&(r.refused==null||r.refused.notice()!=r.frozen))list.add(r.frozen);
         if(r.setpointRefusal!=null)list.add(r.setpointRefusal);
         var planRefusal=planRefusal(topology.column(r.unit));if(planRefusal!=null)list.add(planRefusal);
@@ -1299,7 +1307,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public double feedPlan(long unit,double asked){
         var r=runs.get(unit);var u=topology.column(unit);var s=u==null?null:u.station(Port.FEED,0);if(r==null||s==null||absorber(u))return Double.NaN;
         var log=r.levels.get(s.device());var last=log==null?null:log.peekLast();
-        return last==null?Double.NaN:Math.min(setpoints(u).feedRate(),inletPlan(asked,last.held(),inletAimSeconds()));
+        return last==null?Double.NaN:Math.min(setpoints(u).feedRate(),inletPlan(asked,last.held(),inletAimSeconds(u,Port.FEED)));
     }
     /** The condenser temperature the column runs at: the accepted set point where a table stands, the requested one before (a finding of stage 1: the water's ceiling follows the table in force). */
     private double condenserTemperature(ColumnUnit u){var r=runs.get(u.id());return running(u,r==null?null:r.table).condenserTemperature();}
@@ -1389,7 +1397,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             r.retried=false;
             if(p.trigger==DriftBands.Trigger.SETPOINT&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,"the setpoint solve found "+f.text()+", the accepted set points kept");return true;}
             r.frozen=new Condition.Active(Condition.FROZEN,f.text());
-            r.refused=new Refused(p.trigger,p.asked,r.frozen,false);
+            r.refused=new Refused(p.trigger,p.asked,r.frozen,false);r.served=false;
             return true;
         }
         String refused=p.outcome instanceof ColumnSolve.Solved s?missingStation(u,s.table()):null;
@@ -1424,7 +1432,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // An absorber's solvent runs at its new flow whatever the solve says: its refusal is of that state, as any other.
         if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
         // A start's state knows no slope, so no enthalpy band; the unboiled column's reference is the same state with it.
-        r.refused=new Refused(p.trigger,unboiled?new Asked(r.table.reference(),p.asked.held(),p.asked.beside()):p.asked,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);
+        r.refused=new Refused(p.trigger,unboiled?new Asked(r.table.reference(),p.asked.held(),p.asked.beside()):p.asked,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);r.served=false;
         // A solve of a changed steam ratio was refused (zero steam without a reboiler, the draw wall): rule A, the inputs cut together.
         if(p.trigger==DriftBands.Trigger.STEAM_RATIO)r.ruleA=true;
         return true;
@@ -2095,6 +2103,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // A passing cycle (L1) took no steam, or what its sump condensed: its solve is of the state it was given.
         var given=step.passing()?attempted(set,feedAvailable,steam):step;
         if(r.refused!=null&&r.refused.unboiled()&&t.unboiled()&&step.feedMoles()>0&&ColumnCycle.boils(t,step.feed(),given.steam(),given.feedMoles()))r.refused=null;
+        // Rule A holds the inputs inside the bands itself: its short steam is still refused.
+        if(step.feedMoles()>0)r.served=solved(r)&&!r.ruleA&&!step.passing()&&DriftBands.check(t,given,designDemand).isEmpty()&&beside(r,t,step)==null;
         // A new solve where the state taken left the table's bands, or the requested set points moved from the accepted ones
         // and were not refused (plan section 6, W2); a passing cycle's is as a trip's, the closure's where no band was left.
         // An absorber's first solve takes the set points as they stand, once both of its streams run.
@@ -2212,8 +2222,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 double total=s.account().total(),held=total+givenSince(r,s.device(),tick-fence()),molarMass=molar(s.account().moles());
                 int product=r.table==null?-1:r.table.product(s.port(),s.index());
                 // Round-off, or what the take margin left, is no stream (outletPlan).
-                boolean stream=held*molarMass>TRACE_KG&&!(product>=0&&held<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*r.table.perFeed(product));
-                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(u,s.port()))/molarMass:0,molarMass);log.addLast(level);
+                double least=product<0?0:least(u,r.table,product);boolean stream=held*molarMass>TRACE_KG&&!(held<least);
+                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(u,s.port()),least)/molarMass:0,molarMass);log.addLast(level);
                 long start=tick+fence();var owner=registry.owner(s.device());
                 coordinator.portPlanned(owner,s.device(),anew,start,n->outletPlan(owner,left,r,s,n,new IslandClock.Slice(start,start+CYCLE_TICKS,1)));
                 continue;
@@ -2228,7 +2238,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // Nothing to meter by (steam on an axis without water): the inlet demands nothing, and the status line says why.
             if(rate>0&&!(molarMass>0)){rate=0;unmetered=new Condition.Active(Condition.UNMETERED,0,s.index(),String.format(Locale.ROOT,"the %s inlet takes nothing: no molar mass to meter it by",s.port().name().toLowerCase(Locale.ROOT)));}
             var level=new Level(tick,available.get(s.device()).total(),rate,molarMass);log.addLast(level);
-            double target=inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate());
+            double target=inletTarget(level,inletAimSeconds(u,s.port()),u.setpoints().designFeedRate());
             coordinator.portPlanned(registry.owner(s.device()),s.device(),anew,tick+fence(),n->new PortPlan(n.id(),s.valve(),target,0,null));
         }
         for(var utility:utilities(u))for(long side:sides(u,utility))woken(side,handed(r,u,utility,side,tick),1,anew,tick+fence());
@@ -2413,13 +2423,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * An inlet's valve (plan 4.3, FC): the rate the column demanded at its last cycle through the slice start less the fence,
-     * corrected by the account's level after that cycle against {@link #INLET_AIM_CYCLES} of that rate. Read as of the
+     * corrected by the account's level after that cycle against {@link #inletAimSeconds} of that rate. Read as of the
      * fence, so the plan does not depend on when the island's job is dispatched (plan section 9). A target under
      * {@link #LEAST_CYCLES} of the design feed is no stream: the valve closes on an account that stands full.
      */
     private PortPlan inletPlan(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
         var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-fence());
-        double target=inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate());
+        double target=inletTarget(level,inletAimSeconds(u,s.port()),u.setpoints().designFeedRate());
         if(level!=null)coordinator.portRead(island,s.device(),target);
         return new PortPlan(node.id(),s.valve(),target,0,null);
     }
@@ -2471,7 +2481,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // What the take margin left of the last take is not a stream ({@link #LEAST_CYCLES}): under a thousandth of the design
         // production of one cycle, the account's capacity over its cycles (the room a cycle fills, {@code cycle}).
         int product=table==null?-1:table.product(s.port(),s.index());
-        if(product>=0&&total<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*table.perFeed(product))total=0;
+        double least=product<0?0:least(u,table,product);if(total<least)total=0;
         if(table!=null)for(var p:table.products())if(p.port()==s.port()&&p.index()==s.index())temperature=p.temperature();
         if(!(total>0))return PortAccounts.idle(node,s.valve());
         // The port gives on its island's own compound list (V2): a product compound the island does not carry yet first grows
@@ -2489,7 +2499,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var model=coordinator.model(island);
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
-        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(u,s.port())));
+        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(u,s.port()),least));
         double target=Math.min(cap,rate);
         var plan=new PortPlan(node.id(),s.valve(),target,temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,Math.min(1,target/cap));
         // A solvent's column gives what it makes, as the cut units' outlets do: the account's own makeup, set at each wake, swung by
@@ -2517,13 +2527,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var given=new PortPlan(plan.node(),plan.valve(),plan.massTarget(),temperature,mine,plan.solids(),made.product().energy()/total,carried,plan.most(),share);
         return com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.stands(given,mass,plan)?given:plan;
     }
+    /** The mol of {@code t}'s {@code product} in a cycle under which it is no stream: a thousandth ({@link #LEAST_CYCLES}) of its make at the design feed. */
+    private double least(ColumnUnit u,SplitTable t,int product){return LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*t.perFeed(product);}
     /**
      * What an outlet gives from the cycle that left {@code held} kg in its account, kg/s: what the last credit {@code made} over
-     * a cycle, by the account's fill against half its buffer of {@code seconds} ({@link PortAccounts#outletRate}); an account nothing is made into
-     * leaves over a cycle.
+     * a cycle, by the account's fill against half its buffer of {@code seconds} ({@link PortAccounts#outletRate}); an account nothing is made into,
+     * under {@code least} mol, leaves over a cycle. A shut outlet's room comes down to round-off, and the column makes just that: a rate of
+     * twice it would hold the account full for good once the line is open.
      */
-    private double giveRate(@Nullable Credit made,double held,double seconds) {
-        double produced=made==null?0:mass(made.product().moles())/cycleSeconds();
+    private double giveRate(@Nullable Credit made,double held,double seconds,double least) {
+        double produced=made==null||made.product().total()<least?0:mass(made.product().moles())/cycleSeconds();
         return produced>0?PortAccounts.outletRate(produced,held,produced*seconds/2,Double.POSITIVE_INFINITY):held/cycleSeconds();
     }
     /**

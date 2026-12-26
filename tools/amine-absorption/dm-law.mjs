@@ -98,9 +98,9 @@ function waterDensity(T) {
 function dielectric(T) {
   return 5321 / T + 233.76 - 0.9297 * T + 0.1417e-2 * T * T - 0.8292e-6 * T * T * T;
 }
-export function debyeHueckel(T) {
+export function debyeHueckel(T, density = waterDensity(T)) {
   const eT = dielectric(T) * T;
-  const root = Math.sqrt(waterDensity(T));
+  const root = Math.sqrt(density);
   return { A: (1.8248e6 * root) / eT ** 1.5, B: (50.29 * root) / Math.sqrt(eT) };
 }
 
