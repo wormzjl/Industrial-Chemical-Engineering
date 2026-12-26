@@ -40,6 +40,7 @@ and corrosion, the units in the reaction test world.
 | [FOAMING_COLUMN_REVIEW.md](FOAMING_COLUMN_REVIEW.md) | Code review of foaming in the column model (F1a) and the warm start of a salted solvent: findings F1 to F12, claims without a test, points for F1b |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Code review of a player's column in amine service (C6a step a4, C6b): findings F1 to F11, the 26 places the absorber's package changes, behaviour without a test |
 | [ABSORBER_EQUIPMENT_REVIEW.md](ABSORBER_EQUIPMENT_REVIEW.md) | Review of the absorber as equipment (A2), by reading: 5 defects, 3 risks, 12 notes; the 26 sites of the player's side, each handled or not |
+| [SOUR_WATER_SERVICE_REVIEW.md](SOUR_WATER_SERVICE_REVIEW.md) | Review of the sour water service and of the absorber's first solve (T1), by reading: 4 defects, 4 risks, 12 notes; the rulings are in the plan's section 4 |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -355,6 +356,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   the batch branch. U-600 comes up by itself; its lean pumps run on a set flow with spillbacks. The sour water service is written, not run.
 - 2026-12-26: the sour water service of the tray column (`SOUR_WATER_SERVICE_PLAN.md`, W-a to W-h) and the fix of an absorber's first
   solve on a cold solvent merged, tested by the column thread. The service is in review; its screens are not rendered.
+- 2026-12-26: the sour water service reviewed (`SOUR_WATER_SERVICE_REVIEW.md`): 4 defects, 4 risks, 12 notes; books, formats and the engine
+  schedule found right. Rulings in the plan; the chloride on the trays is simplification S36. Fixes not written yet.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
