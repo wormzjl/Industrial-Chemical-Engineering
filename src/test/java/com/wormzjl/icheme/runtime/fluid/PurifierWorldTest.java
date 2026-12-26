@@ -474,6 +474,22 @@ final class PurifierWorldTest {
         alone.sound("propane alone");
     }
 
+    /** A wet feed: every model's list ends in water, so the bed cycle is solved on it, and the water leaves whole with the tail gas. */
+    @Test void aWetFeedRunsAndItsWaterLeavesWithTheTailGas() {
+        var gas = Map.of("Hydrogen", .755, "CarbonDioxide", .175, "Methane", .068, "Water", .002);
+        var rig = alone(gas, FLOW, settings(true), full());
+        rig.closes(() -> rig.cycles(75), "wet");
+        print("wet", rig.shown());
+        int water = MODEL.components().indexOf("Water");
+        var cycle = rig.last();
+        assertTrue(cycle.feed()[water] > 0, "the feed brings water");
+        assertEquals(cycle.feed()[water], cycle.tail()[water]);
+        assertEquals(0, cycle.product()[water]);
+        assertTrue(rig.shown().product() > 0);
+        assertTrue(rig.shown().notices().stream().anyMatch(n -> n.startsWith(PurifierOperation.NOT_HELD) && n.contains("Water")), "it is named: " + rig.shown().notices());
+        rig.sound("wet");
+    }
+
     /** A shut tail line shuts the feed: the tail gas fills its account and no more comes in. */
     @Test void aShutTailLineShutsTheFeed() {
         var rig = open(GAS, settings(true), full(), BEDS);
