@@ -337,6 +337,16 @@ Decided, 2026-12-26 10:25:
 - Order at `amine-kernel`: the review's fixes, then W1 with the hydrocracking unit's retune, then T1.1 to T1.4. W1 reaches the batch
   branch only with its retune.
 
+**One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
+longer run side by side. The order, one thread building at a time, the other holding or reading:
+
+1. `amine-kernel`: the fixes of `COLUMN_PLAYER_SIDE_REVIEW.md`; it then stops.
+2. `column-service-property`: the fixes of `ABSORBER_RUN_REVIEW.md`, then A2.1 to A2.7 and F1b (the absorber as equipment).
+3. `amine-kernel`: W1 with the hydrocracking unit's retune, T1.1 to T1.4 (the regeneration unit), then T1.5 to T1.7 (the
+   absorbers in the three units, the lines between them).
+4. `column-service-property`: the sour water service on the plant side; then `amine-kernel`: T1.8, the stripper in the world.
+5. `amine-law`: G1 (pages, the Field Guide chapter, translations).
+
 One thread at a time owns the plant's column files: `amine-kernel` through C6b, then `column-service-property` through A2,
 F1b and the sour water service.
 

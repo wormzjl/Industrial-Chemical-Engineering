@@ -324,6 +324,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   145 bar); S32 new.
 - 2026-12-26: the player's side reviewed by the column thread (`COLUMN_PLAYER_SIDE_REVIEW.md`: 4 defects, 2 risks, 5 notes) and the test
   world's treating plan written by `amine-kernel` (`TEST_WORLD_TREATING_PLAN.md`); both decided on, the plan's section 4. S33 new.
+- 2026-12-26: the owner: "use only 1 active build thread". The packages run one after another from here; the order is in the plan's
+  section 4.
 - 2026-12-26: C6a step a4 (`a053b1305`) and C6b (`db9e3ed8a` to `98b12d5e8`): a running amine column's table is saved (state 59), and a player sets
   a column's service, sizes it on a sheet, builds it and starts it (shape fields 22, `icheme-51`). As built: `COLUMN_PLANT_SERVICE_PLAN.md`
   section 10.
