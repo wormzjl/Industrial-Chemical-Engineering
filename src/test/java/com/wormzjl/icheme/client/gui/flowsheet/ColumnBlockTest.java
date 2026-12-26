@@ -103,6 +103,11 @@ class ColumnBlockTest {
                                         // What draws a vacuum top: the ejector, or a pump of either kind on the receiver.
                                         json.addProperty(ColumnDoor.VACUUM, ColumnComponents.Vacuum.values()[r.nextInt(ColumnComponents.Vacuum.values().length)].name());
                                         check.accept(new Params(json));
+                                        // In amine service (batch 2026-12-25-amine-absorption): no draw and no steam, all of the condensate back.
+                                        if (draw > 0 || steam > 0) continue;
+                                        var amine = json.deepCopy();
+                                        amine.addProperty(ColumnDoor.SERVICE, com.wormzjl.icheme.science.equipment.ColumnService.AMINE.name());
+                                        check.accept(new Params(amine));
                                     }
         assertTrue(count > 5000, "the sweep ran: " + count);
     }
@@ -187,6 +192,26 @@ class ColumnBlockTest {
                     }
                 }
         });
+    }
+
+    /** A column in amine service returns all of its condensate: no tee, distillate or water, a receiver without a boot, and a stand for each of its ports. */
+    @Test
+    void anAmineColumnDrawsNoDistillateAndNoWater() {
+        for (var condenser : ColumnComponents.Condenser.values())
+            for (double top : new double[]{1.8e5, .3e5}) {
+                var json = door(condenser, 8e6, top).json();
+                json.addProperty(ColumnDoor.SERVICE, com.wormzjl.icheme.science.equipment.ColumnService.AMINE.name());
+                for (var rows : List.of("draws", "steam", "pumparounds")) json.add(rows, new JsonArray());
+                json.addProperty(ColumnDoor.VACUUM, ColumnComponents.Vacuum.LIQUID_RING.name());
+                var block = block(new Params(json));
+                var parts = block.parts().stream().map(p -> p.slot().part()).toList();
+                for (var absent : List.of("reflux_tee", "distillate_valve", "water_valve", "water_pump")) assertFalse(parts.contains(absent), absent + " " + parts);
+                for (var there : List.of("reflux_pump", "reflux_valve", "offgas_valve", "receiver")) assertTrue(parts.contains(there), there + " " + parts);
+                assertNull(block.parts().stream().filter(p -> p.slot().equals(ColumnBlueprint.RECEIVER)).findFirst().orElseThrow().boot());
+                for (var port : com.wormzjl.icheme.science.flowsheet.UnitTypes.model("column").ports(new Params(json))) assertNotNull(block.spot(port.id()), port.id());
+                assertNull(block.spot("distillate"));
+                assertNull(block.spot("water"));
+            }
     }
 
     @Test

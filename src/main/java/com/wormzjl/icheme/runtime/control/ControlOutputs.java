@@ -33,8 +33,12 @@ final class ControlOutputs {
         boolean served = device != null && (device.heat() != null || device.control() instanceof FlowControl.Mover);
         var master = hosts.columnMaster(host);
         long unit = world.columnLoop(host, master);
-        return channels(host, device, refluxes, unit != 0,
+        var out = channels(host, device, refluxes, unit != 0,
                 served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, hosts.unitRecord(host, record), master, unit));
+        // A column whose service returns all of its condensate has no reflux ratio to set.
+        var column = master != null ? world.column(master) : null;
+        long own = column != null ? column.id() : unit;
+        return own != 0 && world.columnService(own).refluxesAll() ? out.stream().filter(o -> o.kind() != ControlOutput.Kind.COLUMN_REFLUX).toList() : out;
     }
 
     /**

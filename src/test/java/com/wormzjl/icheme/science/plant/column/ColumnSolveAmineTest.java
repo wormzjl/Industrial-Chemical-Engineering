@@ -227,7 +227,7 @@ class ColumnSolveAmineTest {
         var set = new Setpoints(rate, rate, 323.15, 1, 7.5e6 / rate, new double[0], new double[] {.1}, new double[0]);
         var failed = assertInstanceOf(ColumnSolve.Failed.class, ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.COMPOSITION, design, set, new ColumnSolve.Taken(feed, Double.NaN, List.of(), 0), null, ColumnComponents.Condenser.EXCHANGER),
                 WORLD, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {}));
-        assertEquals("A column in amine service takes no side draws yet", failed.reason());
+        assertEquals(SolventService.NO_DRAWS, failed.reason());
     }
 
     /** A bottoms whose gas the law does not settle keeps the feed's bound share, says so, and loses no compound. */

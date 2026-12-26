@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
+import com.wormzjl.icheme.science.equipment.ColumnService;
 import java.util.Arrays;
 
 /**
@@ -30,9 +31,17 @@ public record Setpoints(double designFeedRate, double feedRate, double condenser
         for (double q : pumparoundsPerFeed) if (!Double.isFinite(q) || q == 0) throw new IllegalArgumentException("A pumparound duty other than 0");
     }
 
-    /** The setpoints of a design's operating point: its rate, and its values per mole of its feed. */
+    /** The setpoints of the operating point of a design in hydrocarbon service. */
     public static Setpoints of(ColumnOperatingPoint point) {
-        double f = point.feedRate();
+        return of(point, ColumnService.HYDROCARBON);
+    }
+
+    /**
+     * The setpoints of the operating point of a design in {@code service}: its rate, and its values per mole of its feed. A solvent
+     * counts as the network carries it, its gas bound to its amine, so the same feed has fewer moles there than on the design's axis.
+     */
+    public static Setpoints of(ColumnOperatingPoint point, ColumnService service) {
+        double f = service == ColumnService.AMINE ? SolventService.networkMoles(point.components(), point.feed().stream().mapToDouble(Double::doubleValue).toArray(), point.feedTemperature()) : point.feedRate();
         return new Setpoints(f, f, point.condenserTemperature(), point.refluxRatio(), point.reboilerDuty() / f,
                 point.steam().stream().mapToDouble(s -> s.flow() / f).toArray(), point.draws().stream().mapToDouble(d -> d / f).toArray(),
                 point.pumparounds().stream().mapToDouble(p -> p.duty() / f).toArray());

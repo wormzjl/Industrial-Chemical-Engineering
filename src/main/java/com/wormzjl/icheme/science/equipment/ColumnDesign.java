@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
+import com.wormzjl.icheme.science.plant.column.SolventService;
 
 import java.util.List;
 import java.util.Objects;
@@ -61,6 +62,12 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
         double duty = input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
                 .mapToDouble(s -> ((V3ColumnSpecification.ReboilerDuty) s).watts()).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("the design has no reboiler duty"));
+        var service = ColumnService.of(input);
+        if (service == ColumnService.AMINE) {
+            if (!input.sideDraws().isEmpty()) throw new IllegalArgumentException(SolventService.NO_DRAWS);
+            if (!input.steamFeeds().isEmpty()) throw new IllegalArgumentException(SolventService.NO_STEAM);
+            if (!ColumnComponents.kettleRequired(duty)) throw new IllegalArgumentException(SolventService.NO_DUTY);
+        }
         if (!ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
             throw new IllegalArgumentException("without reboiler duty the column needs stripping steam into its bottom tray");
         double diameter = builtDiameter(input.columnDiameterMetres());
@@ -77,7 +84,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
     }
 
     /**
-     * The trays a calculator input is built with, its components resolved, at any diameter: what {@link #of} builds before it
+     * The trays a calculator input is built with, its components resolved and in the input's own service, at any diameter: what {@link #of} builds before it
      * checks the shell. The sizing stage tries other diameters on it.
      */
     public static ColumnTrays layout(V3ColumnInput input, ColumnComponents.Choices choices) {
@@ -87,7 +94,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
     }
 
     private static ColumnTrays layout(ColumnTrays trays, V3ColumnInput input, ColumnComponents.Choices choices, double duty) {
-        return trays.withComponents(ColumnComponents.resolve(choices, input.topPressurePascal(), duty, trays.pumparounds().size())).withOperating(ColumnOperatingPoint.of(input));
+        return trays.withComponents(ColumnComponents.resolve(choices.withService(ColumnService.of(input)), input.topPressurePascal(), duty, trays.pumparounds().size())).withOperating(ColumnOperatingPoint.of(input));
     }
 
     /**

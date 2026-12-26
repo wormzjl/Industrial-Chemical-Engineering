@@ -50,9 +50,12 @@ public final class Report {
          * starts from the learned start.
          */
         public boolean current(MaterialCatalog catalog) {
-            var pack = catalog.packages().get(seed.input().packageId());
-            return pack != null && com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo
-                    .columnIdentity(catalog, seed.input().packageId()).equals(seed.propertyRevision());
+            String id = seed.input().packageId();
+            if (catalog.packages().get(id) == null) return false;
+            // A chemistry's model has its own identity, the package's within it: the model says it.
+            String identity = seed.input().chemistry() == null ? com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo.columnIdentity(catalog, id)
+                    : com.wormzjl.icheme.science.material.MaterialRuntime.with(catalog, id, () -> com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties.of(seed.input()).datasetRevision());
+            return identity.equals(seed.propertyRevision());
         }
     }
 

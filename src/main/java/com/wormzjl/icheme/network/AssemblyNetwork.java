@@ -293,6 +293,8 @@ public final class AssemblyNetwork {
             b.writeUtf(e.getKey(), MAX_TEXT);
             b.writeDouble(e.getValue());
         }
+        // What the column runs on (batch 2026-12-25-amine-absorption, icheme-51).
+        b.writeEnum(o.service());
     }
 
     private static @Nullable OperationView readOperation(RegistryFriendlyByteBuf b) {
@@ -392,7 +394,7 @@ public final class AssemblyNetwork {
             for (int i = 0, n = Wire.count(b, OperationView.MAX_HELD, 1 + Double.BYTES, "held set point"); i < n; i++)
                 held.put(b.readUtf(MAX_TEXT), b.readDouble());
             return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear,
-                    compositions, air, ejector, sourPh, bottom, contents, held);
+                    compositions, air, ejector, sourPh, bottom, contents, held, b.readEnum(com.wormzjl.icheme.science.equipment.ColumnService.class));
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }

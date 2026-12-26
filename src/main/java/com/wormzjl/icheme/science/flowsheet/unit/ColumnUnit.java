@@ -38,6 +38,9 @@ import java.util.List;
  * steam port takes the ejector tile's rule ({@link EjectorUnit#motive}). The steam condenses with the overhead and
  * leaves as free water at the water product's temperature, and the heat it gives up joins the condenser's duty. V3 solves the column
  * at its own pressures, so the products stay at them: the ejector moves no product's pressure.
+ *
+ * <p>In amine service ({@link ColumnDoor#service}; batch 2026-12-25-amine-absorption) the feed's reading, the solve and its products
+ * are the running column's ({@code SolventColumn}): off gas and bottoms alone, each in the phase the column gave it.
  */
 public final class ColumnUnit implements UnitModel {
     /** The column's ports; a draw's, a steam row's and a pumparound's carry their row's id after their prefix. */
@@ -87,9 +90,15 @@ public final class ColumnUnit implements UnitModel {
         return PUMPAROUND + pumparound.id() + "/out";
     }
 
+    /** The outlets of {@code door}'s products but its draws: a service that returns all of its condensate gives no distillate and no sour water. */
+    static List<String> products(ColumnDoor door) {
+        return door.service().refluxesAll() ? List.of(OVERHEAD, BOTTOMS) : List.of(OVERHEAD, DISTILLATE, WATER, BOTTOMS);
+    }
+
     @Override public List<Port> ports(Params params) {
         var door = ColumnDoor.of(params);
-        var ports = new ArrayList<>(List.of(Port.in(FEED), Port.out(OVERHEAD), Port.out(DISTILLATE), Port.out(WATER), Port.out(BOTTOMS)));
+        var ports = new ArrayList<>(List.of(Port.in(FEED)));
+        for (String port : products(door)) ports.add(Port.out(port));
         if (door.condenser().waterCooled()) ports.addAll(List.of(Port.utilityIn(CONDENSER_IN), Port.out(CONDENSER_OUT)));
         if (ColumnComponents.kettleRequired(door.reboilerDuty())) ports.addAll(List.of(Port.utilityIn(REBOILER_IN), Port.out(REBOILER_OUT)));
         for (var pumparound : door.pumparounds()) ports.addAll(List.of(Port.utilityIn(pumparoundIn(pumparound)), Port.out(pumparoundOut(pumparound))));

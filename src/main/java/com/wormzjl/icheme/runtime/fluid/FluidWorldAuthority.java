@@ -1798,6 +1798,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();for(var u:topology.columns().values())if(u.master().equals(master))return u;
         return null;
     }
+    /** What column unit {@code unit}'s design runs on; the package's own model where it has none. */
+    public com.wormzjl.icheme.science.equipment.ColumnService columnService(long unit) {
+        var u=columnUnit(unit);var shape=u==null?null:SavedEquipment.at(this,u.master());
+        var components=shape==null||shape.trays()==null?null:shape.trays().components();
+        return components==null?com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON:components.service();
+    }
     /** Column unit {@code unit}, or null (control system brief 17: a set point plan's saved set points). */
     public @org.jetbrains.annotations.Nullable ColumnUnit columnUnit(long unit){owned();return topology.column(unit);}
     /** The plan the controllers hold for host {@code host}'s set point of kind {@code kind} at the last cadence (brief 17: a converter's, a desalter's), NaN for none. */
@@ -1940,6 +1946,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
         var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        if(view!=null&&trays!=null&&trays.components()!=null)view=view.withService(trays.components().service());
         if(view!=null&&controls!=null)view=view.withHeld(controls.columnHeld(u.id(),u.setpoints()));
         return view==null||contentsAxis==null?view:view.withContents(columns.contents(u.id(),contentsAxis));
     }

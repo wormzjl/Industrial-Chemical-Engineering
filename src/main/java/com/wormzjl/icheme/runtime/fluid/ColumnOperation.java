@@ -1562,10 +1562,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** Mol of a strong acid's anion per mol of {@code service}'s amine, free or bound, in a feed of {@code moles} with {@code held} tags; 0 without either. */
     private double anion(SolventService service,double[] moles,TagSet held) {
-        double salts=0;var plan=tags.speciation();
-        if(plan!=null)for(var e:plan.entries())if(e.law().strong())salts+=held.total(e.tag())/e.molarMass();
-        double n=service.apparent(moles)[service.amine()];
-        return n>0&&salts>0?salts/n:0;
+        return service.anionPerAmine(tags.speciation(),moles,held);
     }
     /** What the cycle {@code step} took, as rates over the cycle; {@code anion} mol of a strong acid's per mol of {@code service}'s amine (null: no solvent). */
     private ColumnSolve.Taken taken(ColumnCycle.Step step,V3ColumnInput design,@Nullable SolventService service,double anion) {

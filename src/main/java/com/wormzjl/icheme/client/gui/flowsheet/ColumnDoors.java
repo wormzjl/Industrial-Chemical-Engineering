@@ -19,6 +19,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInspection;
 import com.wormzjl.icheme.science.column.v3.V3ColumnTemplate;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
@@ -88,10 +89,29 @@ public final class ColumnDoors {
             temperature = last.temperature();
         } else return null;
         try {
+            if (door.service() == ColumnService.AMINE) return solvent(x, id, door, stream, temperature);
             return door.input(x.fluids().pack(), flows, temperature);
         } catch (IllegalArgumentException refused) {
             return null;
         }
+    }
+
+    /**
+     * The column in amine service on its feed, water among its compounds. Its feed's temperature is the one the column's flash
+     * reads, which a feed that flashes there gives its gas' heat: the last run's where it ran this very column, else the line's.
+     */
+    private static V3ColumnInput solvent(SheetContext x, String id, ColumnDoor door, com.wormzjl.icheme.science.flowsheet.Flowsheet.Stream stream, double temperature) {
+        var axis = x.fluids().axis();
+        var last = x.last(stream);
+        double[] flows = new double[axis.size()];
+        if (stream.from() == null && stream.feed() != null) for (int i = 0; i < flows.length; i++) flows[i] = stream.feed().amounts().getOrDefault(axis.get(i), 0.0);
+        else System.arraycopy(java.util.Objects.requireNonNull(last).amountsView(), 0, flows, 0, flows.length);
+        var asked = door.solvent(x.fluids().pack().id(), axis, flows, temperature);
+        var display = display(x, id);
+        var ran = display == null ? null : display.inspection().map(com.wormzjl.icheme.science.column.v3.V3ColumnInspection::input).orElse(null);
+        if (ran == null || Math.abs(ran.feedTemperatureKelvin() - temperature) > 25) return asked;
+        var read = door.solvent(x.fluids().pack().id(), axis, flows, ran.feedTemperatureKelvin());
+        return read.equals(ran.withChemistry(read.chemistry())) ? read : asked;
     }
 
     /** What the Equipment page has chosen. The design names no pump kind (batch 2026-11-03-rotating-machinery, D42): its pumps are standard. */
@@ -202,11 +222,12 @@ public final class ColumnDoors {
                 glass = ColumnGlass.connections(x, unit, door, duties(x, id, door), view);
             }
             default -> {
-                var in = new CalculatorColumn.ColumnInput(false, true, symbol, x.units().pressure().symbol(), x.units().molesUnit(), view.connection, view.index, view.spread(door), door.draws().size() < V3ColumnInput.MAX_SIDE_DRAWS, door.pumparounds().size() < MAX_PA, door.steam().size() < MAX_STEAM);
+                var in = new CalculatorColumn.ColumnInput(false, true, symbol, x.units().pressure().symbol(), x.units().molesUnit(), view.connection, view.index, view.spread(door), door.draws().size() < V3ColumnInput.MAX_SIDE_DRAWS, door.pumparounds().size() < MAX_PA, door.steam().size() < MAX_STEAM, door.service());
                 var rows = CalculatorColumn.column(in, x.t());
                 var left = new ArrayList<Column.Row>();
                 left.add(Door.name(x.text("door.name")));
-                left.add(rows.left().getFirst());
+                // All but the calculator's Feed group: this feed comes down its stream.
+                left.addAll(rows.left().subList(0, rows.left().size() - 1));
                 var feed = x.props(x.into(id, "feed"));
                 left.add(Door.group(x.text("door.group.feed"), Door.meter(c(x, "field.flow"), feed == null ? "" : x.units().moles(feed.moles()), x.units().molesUnit()),
                         Door.meter(c(x, "field.temperature"), feed == null ? "" : x.units().t(feed.temperature()), symbol), new Column.Field("s3", c(x, "field.tray"), "", null)));
@@ -290,6 +311,11 @@ public final class ColumnDoors {
     }
 
     private static SheetState.Status status(SheetContext x, String id, ColumnDoor door, @Nullable V3ColumnDisplayResult display, Page page) {
+        // What a column in amine service does not carry, before a run refuses it.
+        if (door.service() == ColumnService.AMINE && page != Page.RESULTS) {
+            String refused = !door.draws().isEmpty() ? "draws" : !door.steam().isEmpty() ? "steam" : !ColumnComponents.kettleRequired(door.reboilerDuty()) ? "duty" : null;
+            if (refused != null) return new SheetState.Status(x.text("door.status.amine_" + refused), Palette.WARN);
+        }
         if (display == null) return new SheetState.Status(x.text("door.status.not_solved"), Palette.MUTED);
         return new SheetState.Status(switch (page) {
             case RESULTS -> display.inspection().map(v -> {
@@ -428,6 +454,7 @@ public final class ColumnDoors {
             case "steam" -> select(view, Connection.STEAM, Integer.parseInt(tail));
             case "add" -> add(x, id, tail, view);
             case "remove" -> remove(x, id, view);
+            case "service" -> service(x, id, ColumnService.valueOf(tail.toUpperCase(java.util.Locale.ROOT)));
             case "split" -> row(x, id, view, "split", tail.equals("uniform") ? "UNIFORM" : "RETURN_TRAY");
             case "vacuum" -> editor.set(id, ColumnDoor.VACUUM, ColumnComponents.Vacuum.valueOf(tail.toUpperCase(java.util.Locale.ROOT)).name(), null);
             case "condenser" -> editor.set(id, "condenser", (switch (tail) {
@@ -459,6 +486,16 @@ public final class ColumnDoors {
             }
         }
         x.editor().setParams(id, new Params(json), step);
+    }
+
+    /** Sets what the column runs on, one undo step. The reflux ratio stays for the way back; a column that never had one takes 2. */
+    private static void service(SheetContext x, String id, ColumnService service) {
+        var json = copy(x, id);
+        if (service == ColumnService.HYDROCARBON) {
+            json.remove(ColumnDoor.SERVICE);
+            if (!json.has("reflux")) json.addProperty("reflux", 2);
+        } else json.addProperty(ColumnDoor.SERVICE, service.name());
+        x.editor().setParams(id, new Params(json), null);
     }
 
     private static void select(Door.View view, Connection connection, int index) {

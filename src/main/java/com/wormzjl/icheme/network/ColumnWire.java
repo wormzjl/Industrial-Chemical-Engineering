@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.network;
 
+import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnDisplayResult;
 import com.wormzjl.icheme.science.column.v3.V3ColumnDutyLedger;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
@@ -57,6 +58,8 @@ public final class ColumnWire {
         // Each pumparound's cooler kind (steam generation WP6), by its enum.
         buffer.writeVarInt(choices.coolerKinds().size());
         for(var kind:choices.coolerKinds())buffer.writeEnum(kind);
+        // What the column runs on (batch 2026-12-25-amine-absorption), by its enum.
+        buffer.writeEnum(choices.service());
     }
 
     static ColumnComponents.Choices readChoices(RegistryFriendlyByteBuf buffer) {
@@ -77,9 +80,10 @@ public final class ColumnWire {
         int kindCount=readCount(buffer,ColumnTrays.MAX_PUMPAROUNDS,"pumparound cooler kind",1);
         var kinds=new ArrayList<ColumnComponents.CoolerKind>(kindCount);
         for(int i=0;i<kindCount;i++)kinds.add(readKind(buffer,ColumnComponents.CoolerKind.class));
+        var service=readKind(buffer,com.wormzjl.icheme.science.equipment.ColumnService.class);
         try {
             return new ColumnComponents.Choices(condenser, reflux, pumps, new ColumnComponents.Units(condenserUnits, kettleUnits, counts, trimUnits),
-                    new ColumnComponents.Exchangers(condenserType,trimType,types),vacuum,kinds);
+                    new ColumnComponents.Exchangers(condenserType,trimType,types),vacuum,kinds,service);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }
@@ -106,7 +110,9 @@ public final class ColumnWire {
 
     /** A saved design: the trays, the diameter and the components. */
     static void writeInput(RegistryFriendlyByteBuf buffer, V3ColumnInput input) {
-        if (input.beyondThePlantForm() != null) throw new EncoderException("The column's wire form has no " + input.beyondThePlantForm());
+        var amine = input.chemistry() != null && input.chemistry().kind() == V3Chemistry.Kind.AMINE_SOLVENT ? input.chemistry() : null;
+        String beyond = (amine == null || input.foaming() != null ? input : input.withChemistry(null)).beyondThePlantForm();
+        if (beyond != null) throw new EncoderException("The column's wire form has no " + beyond);
         buffer.writeVarInt(input.schemaVersion());
         buffer.writeUtf(input.packageId(), MAX_IDENTIFIER_LENGTH);
         buffer.writeUtf(input.assayId(), MAX_IDENTIFIER_LENGTH);
@@ -125,7 +131,7 @@ public final class ColumnWire {
         buffer.writeDouble(input.columnDiameterMetres());
         buffer.writeVarInt(input.specifications().size());
         for (V3ColumnSpecification specification : input.specifications()) {
-            buffer.writeUtf(specification.controlledQuantity().name(), MAX_COMPONENT_IDENTIFIER_LENGTH);
+            buffer.writeUtf(specification instanceof V3ColumnSpecification.TotalReflux ? TOTAL_REFLUX : specification.controlledQuantity().name(), MAX_COMPONENT_IDENTIFIER_LENGTH);
             buffer.writeDouble(specificationValue(specification));
         }
         buffer.writeVarInt(input.sideDraws().size());
@@ -147,7 +153,16 @@ public final class ColumnWire {
             buffer.writeDouble(pumparound.dutyWatts());
             buffer.writeVarInt(pumparound.split().ordinal());
         }
+        // An amine solvent's chemistry (batch 2026-12-25-amine-absorption): the amine and its strong acid's anion, or none.
+        buffer.writeBoolean(amine != null);
+        if (amine != null) {
+            buffer.writeUtf(amine.amineId(), MAX_COMPONENT_IDENTIFIER_LENGTH);
+            buffer.writeDouble(amine.strongAnionPerAmine());
+        }
     }
+
+    /** What stands for the reflux ratio's quantity in a column that returns all of its condensate; its value is 0. */
+    private static final String TOTAL_REFLUX = "TOTAL_REFLUX";
 
     static V3ColumnInput readInput(RegistryFriendlyByteBuf buffer) {
         try {
@@ -175,9 +190,9 @@ public final class ColumnWire {
             if (specificationCount != 3) throw new DecoderException("V3 specification count must be three");
             List<V3ColumnSpecification> specifications = new ArrayList<>(specificationCount);
             for (int index = 0; index < specificationCount; index++) {
-                ControlledQuantity quantity = ControlledQuantity.valueOf(
-                        buffer.readUtf(MAX_COMPONENT_IDENTIFIER_LENGTH));
-                specifications.add(specification(quantity, finite(buffer.readDouble(), "specification")));
+                String quantity = buffer.readUtf(MAX_COMPONENT_IDENTIFIER_LENGTH);
+                double value = finite(buffer.readDouble(), "specification");
+                specifications.add(quantity.equals(TOTAL_REFLUX) ? new V3ColumnSpecification.TotalReflux() : specification(ControlledQuantity.valueOf(quantity), value));
             }
             int drawCount = readCount(buffer, V3ColumnInput.MAX_SIDE_DRAWS, "side draw", SIDE_DRAW_MINIMUM_BYTES);
             List<V3SideDrawSpec> draws = new ArrayList<>(drawCount);
@@ -199,9 +214,10 @@ public final class ColumnWire {
                 double duty = finite(buffer.readDouble(), "pumparound duty");
                 pumparounds.add(new V3PumparoundSpec(returnTray, drawTray, duty, splitOrdinal(buffer.readVarInt())));
             }
+            var chemistry = buffer.readBoolean() ? new V3Chemistry(buffer.readUtf(MAX_COMPONENT_IDENTIFIER_LENGTH), finite(buffer.readDouble(), "strong anion")) : null;
             return new V3ColumnInput(schemaVersion, packageId, assayId, new V3ComponentBasis(componentIds), flows,
                     feedTemperature, stages, feedStage, topPressure, pressureDrop, specifications, draws, steam,
-                    pumparounds, columnDiameter);
+                    pumparounds, columnDiameter).withChemistry(chemistry);
         } catch (DecoderException invalidWire) {
             throw invalidWire;
         } catch (IllegalArgumentException | NullPointerException | IndexOutOfBoundsException invalid) {
@@ -360,7 +376,7 @@ public final class ColumnWire {
         return switch (specification) {
             case V3ColumnSpecification.CondenserOutletTemperature temperature -> temperature.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio reflux -> reflux.ratio();
-            case V3ColumnSpecification.TotalReflux total -> throw new EncoderException("The column's wire form has no total reflux");
+            case V3ColumnSpecification.TotalReflux total -> 0;
             case V3ColumnSpecification.Absorber absorber -> throw new EncoderException("The column's wire form has no absorber");
             case V3ColumnSpecification.ReboilerDuty duty -> duty.watts();
         };

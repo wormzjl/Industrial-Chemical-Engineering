@@ -195,10 +195,21 @@ public final class SheetTags {
      * {@code report} as leaving there ({@link Report#leaves}), so the unit's balances close. The entries' ion rows go on the
      * sour water's water; a kept debt (D15) leaves on the sour water's water where it has flow, else on the bottoms on its
      * carriers as pooled, so each entry closes over the unit. The sour water's pH is the reading {@link #PH}. With
-     * {@code pooled} null, or no speciation in the model, this is {@link #split}.
+     * {@code pooled} null, or no speciation in the model, this is {@link #split}. In amine service ({@code solvent}) a strong
+     * acid is the amine's salt and stays with the bottoms ({@link com.wormzjl.icheme.science.plant.column.SolventService#weak}).
      */
-    public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report) {
+    public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, boolean solvent) {
         var plan = pooled == null ? null : thermo.tagModel().speciation();
+        if (solvent && plan != null) plan = com.wormzjl.icheme.science.plant.column.SolventService.weak(plan);
+        return top(thermo, pooled, products, report, plan);
+    }
+
+    /** {@link #top(FlowThermo, TagSet, List, Report, boolean)} in hydrocarbon service. */
+    public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report) {
+        return top(thermo, pooled, products, report, false);
+    }
+
+    private static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, com.wormzjl.icheme.science.solute.@Nullable SpeciationPlan plan) {
         if (plan == null) return split(thermo, pooled, products, BOTTOMS);
         var model = thermo.tagModel();
         int n = products.size(), carriers = pooled.carriers();

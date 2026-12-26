@@ -44,6 +44,9 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
 
         /** The accepted summary when it matches the entire design input at the diameter the constructor will build. */
         public static @Nullable DesignHydraulics matching(V3ColumnInput design, V3ColumnInput accepted, @Nullable V3TrayHydraulicsSummary summary) {
+            // A strong acid in the run's solvent is the feed's, not the design's.
+            if (ColumnService.of(design) == ColumnService.AMINE && ColumnService.of(accepted) == ColumnService.AMINE && design.chemistry().amineId().equals(accepted.chemistry().amineId()))
+                accepted = accepted.withChemistry(design.chemistry());
             double built = ColumnDesign.builtDiameter(design.columnDiameterMetres());
             if (summary == null || !design.usesTrayHydraulics() || summary.columnDiameterMetres() != built || summary.maximumFloodTray() > design.stageCount()
                     || design.returnsRefluxFreeWater() || !design.withColumnDiameter(built).equals(accepted))
@@ -103,14 +106,19 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
             throw new IllegalArgumentException("A tray drop and a reflux ratio of 0 or more and a finite reboiler duty");
     }
 
-    /** The operating point of a calculator input. */
+    /**
+     * The operating point of a calculator input. Its chemistry is not held: it is its service's on its feed ({@link #input}). A
+     * column that returns all of its condensate has no reflux ratio, held as 0.
+     */
     public static ColumnOperatingPoint of(V3ColumnInput input) {
-        if (input.beyondThePlantForm() != null) throw new IllegalArgumentException("A column with " + input.beyondThePlantForm() + " cannot be held as an operating point yet");
+        if (ColumnService.beyond(input) != null) throw new IllegalArgumentException("A column with " + ColumnService.beyond(input) + " cannot be held as an operating point yet");
+        var service = ColumnService.of(input);
+        service.chemistry(input.componentBasis().componentIds(), input.feedComponentMolarFlowsMolPerSecond());
         var feed = new ArrayList<Double>();
         for (double f : input.feedComponentMolarFlowsMolPerSecond()) feed.add(f);
         return new ColumnOperatingPoint(input.packageId(), input.assayId(), input.componentBasis().componentIds(), feed, input.feedTemperatureKelvin(),
                 input.topPressurePascal(), input.stagePressureDropPascal(), spec(input, V3ColumnSpecification.CondenserOutletTemperature.class),
-                spec(input, V3ColumnSpecification.OrganicRefluxRatio.class), spec(input, V3ColumnSpecification.ReboilerDuty.class),
+                service.refluxesAll() ? 0 : spec(input, V3ColumnSpecification.OrganicRefluxRatio.class), spec(input, V3ColumnSpecification.ReboilerDuty.class),
                 input.steamFeeds().stream().map(s -> new Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin())).toList(),
                 input.sideDraws().stream().map(V3SideDrawSpec::molarFlowMolPerSecond).toList(),
                 input.pumparounds().stream().map(p -> new Pumparound(p.dutyWatts(), p.split())).toList());
@@ -134,7 +142,11 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
                 && trays.feed() <= trays.trays() + 1 && (hydraulics == null || hydraulics.maximumFloodTray() <= trays.trays() + 1);
     }
 
-    /** The calculator input of this point on {@code trays} at {@code diameter}, m. */
+    /**
+     * The calculator input of this point on {@code trays} at {@code diameter}, m, with the chemistry of its components' service.
+     *
+     * @throws IllegalArgumentException for a feed that does not fit that service
+     */
     public V3ColumnInput input(ColumnTrays trays, double diameter) {
         if (!fits(trays)) throw new IllegalArgumentException("The operating point does not fit the trays");
         var steamFeeds = new ArrayList<V3SteamFeedSpec>();
@@ -144,11 +156,12 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
         var pas = new ArrayList<V3PumparoundSpec>();
         for (int i = 0; i < pumparounds.size(); i++)
             pas.add(new V3PumparoundSpec(trays.pumparounds().get(i).ret(), trays.pumparounds().get(i).draw(), pumparounds.get(i).duty(), pumparounds.get(i).split()));
+        var service = trays.components() == null ? ColumnService.HYDROCARBON : trays.components().service();
         double[] flows = feed.stream().mapToDouble(Double::doubleValue).toArray();
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId, new V3ComponentBasis(components), flows, feedTemperature, trays.trays(), trays.feed(),
                 topPressure, stageDrop, List.of(new V3ColumnSpecification.CondenserOutletTemperature(condenserTemperature),
-                new V3ColumnSpecification.OrganicRefluxRatio(refluxRatio), new V3ColumnSpecification.ReboilerDuty(reboilerDuty)),
-                sideDraws, steamFeeds, pas, diameter);
+                service.reflux(refluxRatio), new V3ColumnSpecification.ReboilerDuty(reboilerDuty)),
+                sideDraws, steamFeeds, pas, diameter).withChemistry(service.chemistry(components, flows));
     }
 
     /** The feed's total molar rate, mol/s. */

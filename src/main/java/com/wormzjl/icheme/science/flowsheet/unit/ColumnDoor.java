@@ -11,6 +11,8 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3ColumnTemplate;
 import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.plant.column.SolventService;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
 import com.wormzjl.icheme.science.flowsheet.Members;
@@ -38,14 +40,16 @@ import java.util.Objects;
  * @param ejector        the ejector on the vapour line where the top is under ambient pressure (W10): {@code ejector_discharge} and
  *                       {@code ejector_motive}, the tile's defaults where absent; or, by {@code vacuum} (batch 2026-11-10-vacuum-pump),
  *                       a vacuum pump on the receiver's vapour outlet, which takes only the vent and no steam
+ * @param service        what the column runs on (batch 2026-12-25-amine-absorption), {@code service} by name, hydrocarbon where
+ *                       absent. In amine service all of the condensate goes back, and {@code reflux} is not read
  */
 public record ColumnDoor(String assayId, int stages, int feedStage, double topPressure, double stageDrop, double diameter,
                          double condenserTemperature, double reflux, double reboilerDuty, ColumnComponents.Condenser condenser, double condenserDrop, double reboilerDrop,
-                         List<Draw> draws, List<Steam> steam, List<Pumparound> pumparounds, ColumnComponents.Units units, Ejector ejector, ColumnComponents.Exchangers exchangers) {
+                         List<Draw> draws, List<Steam> steam, List<Pumparound> pumparounds, ColumnComponents.Units units, Ejector ejector, ColumnComponents.Exchangers exchangers, ColumnService service) {
     public ColumnDoor(String assayId, int stages, int feedStage, double topPressure, double stageDrop, double diameter,
                          double condenserTemperature, double reflux, double reboilerDuty, ColumnComponents.Condenser condenser, double condenserDrop, double reboilerDrop,
                          List<Draw> draws, List<Steam> steam, List<Pumparound> pumparounds, ColumnComponents.Units units, Ejector ejector) {
-        this(assayId,stages,feedStage,topPressure,stageDrop,diameter,condenserTemperature,reflux,reboilerDuty,condenser,condenserDrop,reboilerDrop,draws,steam,pumparounds,units,ejector,ColumnComponents.Exchangers.STANDARD);
+        this(assayId,stages,feedStage,topPressure,stageDrop,diameter,condenserTemperature,reflux,reboilerDuty,condenser,condenserDrop,reboilerDrop,draws,steam,pumparounds,units,ejector,ColumnComponents.Exchangers.STANDARD,ColumnService.HYDROCARBON);
     }
 
     /** A side draw on {@code tray} (mol/s). */
@@ -67,6 +71,17 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
 
         public Ejector {
             java.util.Objects.requireNonNull(vacuum, "vacuum");
+        }
+    }
+
+    /** The setting of what the column runs on, a {@link ColumnService} by name; hydrocarbon where absent. */
+    public static final String SERVICE = "service";
+
+    private static ColumnService service(Params p) {
+        try {
+            return ColumnService.valueOf(p.text(SERVICE, ColumnService.HYDROCARBON.name()).toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            throw new FlowsheetFailure("unit.setting", SERVICE);
         }
     }
 
@@ -116,7 +131,26 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     /** This column on a feed, with the steam a wired port brings joined to {@code steam}. */
     public V3ColumnInput input(MaterialCatalog.Package pack, double[] flows, double temperature, List<V3SteamFeedSpec> steam) {
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, pack.id(), assayId.isEmpty() ? pack.id() : assayId, new V3ComponentBasis(pack.components()), flows, temperature, stages, feedStage, topPressure, stageDrop,
-                specifications(), draws.stream().map(d -> new V3SideDrawSpec(d.tray(), d.flow())).toList(), steam, pumparounds.stream().map(p -> new V3PumparoundSpec(p.returnTray(), p.drawTray(), p.duty(), p.split())).toList(), diameter);
+                specifications(), draws.stream().map(d -> new V3SideDrawSpec(d.tray(), d.flow())).toList(), steam, coolers(), diameter);
+    }
+
+    /**
+     * This column on a feed of {@code flows}, mol/s on {@code axis}, water among them, as its service solves it: in amine service on
+     * the solvent's apparent compounds with its chemistry.
+     *
+     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service, a draw or a steam row in amine service
+     */
+    public V3ColumnInput solvent(String packageId, List<String> axis, double[] flows, double temperature) {
+        if (service != ColumnService.AMINE) throw new IllegalStateException("A column in " + service + " service");
+        if (!draws.isEmpty()) throw new IllegalArgumentException(SolventService.NO_DRAWS);
+        if (!steam.isEmpty()) throw new IllegalArgumentException(SolventService.NO_STEAM);
+        var request = SolventService.request(axis, flows);
+        return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId.isEmpty() ? packageId : assayId, request.basis(), request.flows(), temperature, stages, feedStage, topPressure, stageDrop,
+                specifications(), List.of(), List.of(), coolers(), diameter).withChemistry(request.chemistry());
+    }
+
+    private List<V3PumparoundSpec> coolers() {
+        return pumparounds.stream().map(p -> new V3PumparoundSpec(p.returnTray(), p.drawTray(), p.duty(), p.split())).toList();
     }
 
     public static ColumnDoor of(Params p) {
@@ -132,10 +166,11 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
                     cooler(row), steamPressure(row)));
             coolers.add(units(row, UNITS));
         }
+        var service = service(p);
         return new ColumnDoor(p.text("assay", ""), (int) p.number("stages"), (int) p.number("feed_stage"), p.number("top_pressure"), p.number("stage_drop"), p.number("diameter", 0),
-                p.number("condenser_temperature"), p.number("reflux"), p.number("reboiler_duty"), condenser(p), p.number("condenser_drop", 0), p.number("reboiler_drop", 0), draws, steam, pumparounds,
+                p.number("condenser_temperature"), service.refluxesAll() ? p.number("reflux", 0) : p.number("reflux"), p.number("reboiler_duty"), condenser(p), p.number("condenser_drop", 0), p.number("reboiler_drop", 0), draws, steam, pumparounds,
                 new ColumnComponents.Units(units(p, CONDENSER_UNITS), units(p, KETTLE_UNITS), coolers, units(p, TRIM_UNITS)),
-                new Ejector(p.number(EJECTOR_DISCHARGE, EjectorUnit.DISCHARGE_PRESSURE), p.number(EJECTOR_MOTIVE, EjectorUnit.MOTIVE_PRESSURE), vacuum(p)),readExchangers(p.json()));
+                new Ejector(p.number(EJECTOR_DISCHARGE, EjectorUnit.DISCHARGE_PRESSURE), p.number(EJECTOR_MOTIVE, EjectorUnit.MOTIVE_PRESSURE), vacuum(p)),readExchangers(p.json()),service);
     }
 
     /**
@@ -157,7 +192,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
      */
     public ColumnComponents.Choices choices() {
         return new ColumnComponents.Choices(condenser, ColumnComponents.Pump.STANDARD, List.of(), units,exchangers,ejector.vacuum(),
-                pumparounds.stream().map(Pumparound::cooler).toList()).fit(pumparounds.size());
+                pumparounds.stream().map(Pumparound::cooler).toList()).fit(pumparounds.size()).withService(service);
     }
 
     private static ColumnComponents.Exchangers readExchangers(JsonObject json) {
@@ -223,7 +258,8 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
 
     /** The door a calculator's input fills in, its rows numbered from 1 in the input's order: the feed stays behind. */
     public static Params from(V3ColumnInput input, ColumnComponents.Condenser condenser) {
-        if (input.beyondThePlantForm() != null) throw new IllegalArgumentException("The column's door has no " + input.beyondThePlantForm());
+        String beyond = ColumnService.beyond(input);
+        if (beyond != null) throw new IllegalArgumentException("The column's door has no " + beyond);
         var door = new JsonObject();
         door.addProperty("assay", input.assayId());
         door.addProperty("stages", input.stageCount());
@@ -232,11 +268,14 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         door.addProperty("stage_drop", input.stagePressureDropPascal());
         door.addProperty("diameter", input.columnDiameterMetres());
         door.addProperty("condenser", condenser.name());
+        if (ColumnService.of(input) != ColumnService.HYDROCARBON) door.addProperty(SERVICE, ColumnService.of(input).name());
         for (var specification : input.specifications()) {
             switch (specification) {
                 case V3ColumnSpecification.CondenserOutletTemperature c -> door.addProperty("condenser_temperature", c.kelvin());
                 case V3ColumnSpecification.OrganicRefluxRatio r -> door.addProperty("reflux", r.ratio());
-                case V3ColumnSpecification.TotalReflux total -> throw new IllegalArgumentException("The column's door has no total reflux");
+                case V3ColumnSpecification.TotalReflux total -> {
+                    // The service's own: the door sets no ratio.
+                }
                 case V3ColumnSpecification.Absorber absorber -> throw new IllegalArgumentException("The column's door has no absorber");
                 case V3ColumnSpecification.ReboilerDuty d -> door.addProperty("reboiler_duty", d.watts());
             }
@@ -270,11 +309,12 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
 
     /**
      * {@code door} with {@code template}'s column in it: what the door's own Equipment and Basis settings say stays. The template
-     * names no feed. Rows take the old rows' places in order, so a stream on a row's port stays on it and what a row held but a
+     * names no feed, and is a hydrocarbon column. Rows take the old rows' places in order, so a stream on a row's port stays on it and what a row held but a
      * template does not name, a cooler's drop or a pump, stands; rows past the template's go, and their streams wait as open pills.
      */
     public static Params template(Params door, V3ColumnTemplate template) {
         var json = door.json().deepCopy();
+        json.remove(SERVICE);
         json.addProperty("stages", template.trays() - 2);
         json.addProperty("feed_stage", template.feedTray() - 1);
         json.addProperty("top_pressure", template.topPressure() * 1e5);
@@ -338,8 +378,8 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     }
 
     /** What the calculator's column specifications are for this door. */
-    List<V3ColumnSpecification> specifications() {
-        return List.of(new V3ColumnSpecification.CondenserOutletTemperature(condenserTemperature), new V3ColumnSpecification.OrganicRefluxRatio(reflux), new V3ColumnSpecification.ReboilerDuty(reboilerDuty));
+    public List<V3ColumnSpecification> specifications() {
+        return List.of(new V3ColumnSpecification.CondenserOutletTemperature(condenserTemperature), service.reflux(reflux), new V3ColumnSpecification.ReboilerDuty(reboilerDuty));
     }
 
     /** The authored pressure of {@code stage} (Pa), which tray hydraulics then march from the column's traffic. */
@@ -364,6 +404,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         door.addProperty("stage_drop", 700);
         door.addProperty("condenser_temperature", 320);
         door.addProperty("reflux", 2);
+        if (c.service() != ColumnService.HYDROCARBON) door.addProperty(SERVICE, c.service().name());
         door.addProperty("reboiler_duty", c.kettle() ? 1e6 : 0);
         door.addProperty("condenser", c.condenser().name());
         door.addProperty(ColumnDoor.CONDENSER_UNITS, c.units().condenser());

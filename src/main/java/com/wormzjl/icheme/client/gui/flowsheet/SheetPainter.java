@@ -276,7 +276,7 @@ public final class SheetPainter {
             case AIR_CONDENSER -> sprite(c, Symbol.AIR_COOLER, p.ox() + r.x() * p.scale(), p.oy() + r.y() * p.scale(), r.w() * p.scale(), r.h() * p.scale(), look);
             case EJECTOR -> sprite(c, Symbol.EJECTOR, p.ox() + r.x() * p.scale(), p.oy() + r.y() * p.scale(), r.w() * p.scale(), r.h() * p.scale(), look);
             case DRUM -> {
-                p.box(p.x(part.x() - 4), p.y(r.bottom() - 2), p.x(part.x() + 4), p.y(part.y() + 4), look);
+                if (part.boot() != null) p.box(p.x(part.x() - 4), p.y(r.bottom() - 2), p.x(part.x() + 4), p.y(part.y() + 4), look);
                 p.vessel(p.x(r.x()), p.y(r.y()), p.x(r.right()), p.y(r.bottom()), p.px(5), p.px(5), look);
             }
             case KETTLE -> p.vessel(p.x(r.x()), p.y(r.y()), p.x(r.right()), p.y(r.bottom()), p.px(5), p.px(5), look);

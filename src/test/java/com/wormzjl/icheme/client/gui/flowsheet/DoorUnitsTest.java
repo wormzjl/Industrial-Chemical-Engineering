@@ -82,6 +82,25 @@ class DoorUnitsTest {
         assertEquals("0.2150 bar", ColumnGlass.dropText(context(editor, SheetUnits.DEFAULT), 21_500));
     }
 
+    /** The column door's Service keys (batch 2026-12-25-amine-absorption): one edit each, the reflux ratio kept for the way back, and what amine service refuses on the status line. */
+    @Test
+    void theColumnDoorSetsItsService() {
+        var editor = SheetFixture.editor(SheetFixture.sample());
+        var view = new Door.View();
+        double ratio = ColumnDoor.of(editor.unit("T-101").params()).reflux();
+        assertNotNull(field(ColumnDoors.door(context(editor, SheetUnits.DEFAULT), "T-101", view), "s6"));
+        ColumnDoors.door(context(editor, SheetUnits.DEFAULT), "T-101", view).actions().button("service:amine");
+        assertEquals(com.wormzjl.icheme.science.equipment.ColumnService.AMINE, ColumnDoor.of(editor.unit("T-101").params()).service());
+        var x = context(editor, SheetUnits.DEFAULT);
+        var amine = ColumnDoors.door(x, "T-101", view);
+        assertTrue(amine.columns().stream().allMatch(rows -> field(rows, "s6") == null), "no reflux ratio");
+        assertEquals(x.text("door.status.amine_draws"), amine.status(), "the sample's draws");
+        amine.actions().button("service:hydrocarbon");
+        var back = ColumnDoor.of(editor.unit("T-101").params());
+        assertEquals(com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON, back.service());
+        assertEquals(ratio, back.reflux(), 0);
+    }
+
     private static List<String> values(List<List<String>> pairs) {
         return pairs.stream().map(pair -> pair.get(1)).toList();
     }

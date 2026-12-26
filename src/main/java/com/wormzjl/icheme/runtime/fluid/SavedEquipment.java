@@ -106,7 +106,13 @@ public final class SavedEquipment {
     static @Nullable V3ColumnInput columnInput(@Nullable EquipmentShape shape) {
         var trays = shape == null ? null : shape.trays();
         var point = trays == null ? null : trays.operating();
-        return point == null || !point.fits(trays) ? null : point.input(trays, shape.diameter());
+        if (point == null || !point.fits(trays)) return null;
+        try {
+            return point.input(trays, shape.diameter());
+        } catch (IllegalArgumentException misfit) {
+            // A saved feed its service cannot run on: no point the column runs at.
+            return null;
+        }
     }
 
     /** The condenser of the built design, with the existing water-cooled default. */

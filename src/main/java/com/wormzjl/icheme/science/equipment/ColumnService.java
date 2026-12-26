@@ -1,0 +1,57 @@
+package com.wormzjl.icheme.science.equipment;
+
+import com.wormzjl.icheme.science.column.v3.V3Chemistry;
+import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
+import com.wormzjl.icheme.science.plant.column.SolventService;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The property model a column runs on (batch 2026-12-25-amine-absorption, shape fields 22): a fact the player sets with the
+ * column's components, saved by name. It says nothing of what stands round the column: an absorber and a regenerator are both in
+ * amine service. Which amine it is comes from the feed.
+ */
+public enum ColumnService {
+    /** The package's own model. */
+    HYDROCARBON,
+    /** An aqueous amine that binds carbon dioxide and hydrogen sulfide ({@link V3Chemistry}); all of what its condenser condenses goes back to the column. */
+    AMINE;
+
+    /** The service of a column's request; a chemistry a player's column does not run on is none. */
+    public static ColumnService of(V3ColumnInput input) {
+        return input.chemistry() != null && input.chemistry().kind() == V3Chemistry.Kind.AMINE_SOLVENT ? AMINE : HYDROCARBON;
+    }
+
+    /** Whether the condensate all goes back to the column, so it has no reflux ratio, no liquid distillate and no water product. */
+    public boolean refluxesAll() {
+        return this == AMINE;
+    }
+
+    /**
+     * The chemistry a column in this service solves a feed of {@code flows} on {@code components} with; null for the package's own
+     * model. A strong acid in the feed is the solve's to add.
+     *
+     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service
+     */
+    public @Nullable V3Chemistry chemistry(List<String> components, double[] flows) {
+        return this == AMINE ? new V3Chemistry(SolventService.amineOf(components, flows), 0) : null;
+    }
+
+    /** The specification of a column's reflux at {@code ratio}. */
+    public V3ColumnSpecification reflux(double ratio) {
+        return refluxesAll() ? new V3ColumnSpecification.TotalReflux() : new V3ColumnSpecification.OrganicRefluxRatio(ratio);
+    }
+
+    /**
+     * What of {@code input} a player's column, its design and its sheet do not carry, in words; null for a request they carry
+     * whole. Each of them refuses the others.
+     */
+    public static @Nullable String beyond(V3ColumnInput input) {
+        if (of(input) == HYDROCARBON) return input.beyondThePlantForm();
+        if (input.foaming() != null) return "foaming";
+        String other = input.withChemistry(null).beyondThePlantForm();
+        if (other != null) return other;
+        return input.specifications().stream().anyMatch(V3ColumnSpecification.TotalReflux.class::isInstance) ? null : "reflux ratio in amine service";
+    }
+}

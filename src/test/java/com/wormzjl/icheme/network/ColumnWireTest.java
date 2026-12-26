@@ -282,6 +282,41 @@ class ColumnWireTest {
             }
     }
 
+    /**
+     * A column in amine service crosses whole ({@code icheme-51}): its chemistry, its total reflux and its service; so does the
+     * request an idle condenser closed on, whose reflux is 0. Sour water has no bytes.
+     */
+    @Test
+    void aColumnInAmineServiceCrossesWithItsChemistryItsTotalRefluxAndItsService() {
+        var regenerator = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6)
+                .withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", .02));
+        var idle = new V3ColumnInput(regenerator.schemaVersion(), regenerator.packageId(), regenerator.assayId(), regenerator.componentBasis(), regenerator.feedComponentMolarFlowsMolPerSecond(), 373.15, 16, 3, 2e5, 700,
+                List.of(new V3ColumnSpecification.CondenserOutletTemperature(380), new V3ColumnSpecification.OrganicRefluxRatio(0), new V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of()).withChemistry(regenerator.chemistry());
+        for (var input : List.of(regenerator, idle)) {
+            RegistryFriendlyByteBuf buffer = buffer();
+            try {
+                ColumnWire.writeInput(buffer, input);
+                assertEquals(input, ColumnWire.readInput(buffer));
+                assertEquals(0, buffer.readableBytes());
+            } finally {
+                buffer.release();
+            }
+        }
+        RegistryFriendlyByteBuf buffer = buffer();
+        try {
+            assertThrows(io.netty.handler.codec.EncoderException.class, () -> ColumnWire.writeInput(buffer, regenerator.withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.sourWater(0, 0))));
+            buffer.clear();
+            for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values()) {
+                var choices = com.wormzjl.icheme.science.equipment.ColumnComponents.Choices.DEFAULT.withService(service);
+                ColumnWire.writeChoices(buffer, choices);
+                assertEquals(choices, ColumnWire.readChoices(buffer));
+                assertEquals(0, buffer.readableBytes());
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
     /** A pumparound's cooler kind crosses with the choices (steam generation WP6, {@code icheme-41}): a kettle in steam service. */
     @Test
     void aPumparoundsKettleCoolerCrossesWithTheChoices() {

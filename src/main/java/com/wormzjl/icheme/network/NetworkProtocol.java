@@ -93,10 +93,13 @@ package com.wormzjl.icheme.network;
  * pressure set, Pa absolute (null: no purifier).
  * {@code icheme-50} (batch 2026-12-25-catalyst-life): a catalyst item's state ends with the share of its sites under hardened coke
  * ({@code CatalystStateCodec.STREAM_CODEC}, ten doubles).
+ * {@code icheme-51} (batch 2026-12-25-amine-absorption, its second part): a column's input ends with its amine chemistry (a flag, then
+ * the amine's id and its strong acid's anion per amine) and may name total reflux in its specifications; a column's component choices end
+ * with its service ({@code ColumnWire}).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-50";
+    public static final String VERSION = "icheme-51";
 
     private NetworkProtocol() {
     }

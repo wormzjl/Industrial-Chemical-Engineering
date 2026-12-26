@@ -53,6 +53,8 @@ final class ColumnBlockSolve implements Calculation.Law {
     private List<FlowStream> inlets = List.of();
     /** The basis of the last input solved, on which its profile's fractions stand. */
     private @Nullable V3ComponentBasis basis;
+    /** In amine service, the last solve's answer: its products on the network's basis. */
+    private com.wormzjl.icheme.science.plant.column.SolventColumn.@Nullable Answer answer;
     /** The feed tray's pressure the last solve left (Pa): tray hydraulics march it from the column's own traffic. */
     private double feedTray = Double.NaN;
     /** Each steam row's stage pressure the last solve left (Pa, by stage): its inlet valve throttles to it. */
@@ -108,7 +110,8 @@ final class ColumnBlockSolve implements Calculation.Law {
         reads.add(u.wire(FEED));
         for (var steam : door.steam()) if (u.wire(steamPort(steam)) != null) reads.add(u.wire(steamPort(steam)));
         if (u.wire(MOTIVE) != null) reads.add(u.wire(MOTIVE));
-        var writes = new ArrayList<>(List.of(u.out(OVERHEAD), u.out(DISTILLATE), u.out(WATER), u.out(BOTTOMS)));
+        var writes = new ArrayList<String>();
+        for (String port : ColumnUnit.products(door)) writes.add(u.out(port));
         for (var draw : door.draws()) writes.add(u.out(drawPort(draw)));
         var gives = new ArrayList<String>();
         if (u.wire(CONDENSER_IN) != null) gives.add(condenserHeat());
@@ -159,7 +162,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             valved = valves(supplies);
             var steam = new ArrayList<V3SteamFeedSpec>();
             for (int i = 0; i < valved.size(); i++) steam.add(new V3SteamFeedSpec(door.steam().get(i).stage(), valved.get(i).total(), valved.get(i).temperature()));
-            accepted = run(flashed, steam, report);
+            accepted = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE ? solvent(flashed, report) : run(flashed, steam, report);
             result = accepted.result();
             warm = result.warmSeed().orElse(warm);
             var solved = result.inspection().orElseThrow().nodes();
@@ -273,6 +276,7 @@ final class ColumnBlockSolve implements Calculation.Law {
     private V3ColumnOutcome.Success run(FlowStream flashed, List<V3SteamFeedSpec> rows, Report report) {
         var thermo = u.thermo();
         double[] amounts = flashed.amounts();
+        if (com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(thermo.axis(), amounts)) report.note(Note.warning(u.id(), "column.unserved"));
         if (ColumnWater.onAxis(thermo.catalog(), thermo.packageId(), thermo.axis(), amounts)) {
             for (int i = 0; i < rows.size(); i++)
                 if (rows.get(i).molarFlowMolPerSecond() > 0) throw new FlowsheetFailure("column.steam_on_axis", door.steam().get(i).id());
@@ -291,6 +295,28 @@ final class ColumnBlockSolve implements Calculation.Law {
         if (water > 0) join(steam, new V3SteamFeedSpec(door.feedStage(), water, flashed.temperature()));
         var catalog = ColumnUnit.catalogFor(thermo, false);
         return run(input(catalog, amounts, flashed.temperature(), steam), catalog);
+    }
+
+    /**
+     * The column in amine service on the feed as flashed ({@link com.wormzjl.icheme.science.plant.column.SolventColumn}), a strong
+     * acid's salt read from the feed's tags.
+     */
+    private V3ColumnOutcome.Success solvent(FlowStream flashed, Report report) {
+        var thermo = u.thermo();
+        double[] amounts = flashed.amounts();
+        try {
+            var asked = door.solvent(thermo.packageId(), thermo.axis(), amounts, flashed.temperature());
+            var service = new com.wormzjl.icheme.science.plant.column.SolventService(java.util.Objects.requireNonNull(asked.chemistry()).amineId(), thermo.axis());
+            double anion = service.anionPerAmine(thermo.tagModel().speciation(), amounts, flashed.tags()) * service.apparent(amounts)[service.amine()];
+            answer = com.wormzjl.icheme.science.plant.column.SolventColumn.solve(thermo.model(), ColumnUnit.catalogFor(thermo, true), asked, amounts, flashed.enthalpy(), anion,
+                    flashed.pressure(), flashed.temperature(), warm, ColumnUnit.SCREEN, thermo.checkpoint());
+        } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
+            throw new FlowsheetFailure("column.failed", String.valueOf(refused.getMessage()));
+        }
+        if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) answer.outcome()).summary());
+        basis = success.result().inspection().orElseThrow().input().componentBasis();
+        if (answer.notice() != null) report.note(Note.warning(u.id(), "column.unsettled"));
+        return success;
     }
 
     /** A steam row's stream: what its wire brings, or the door's entries, which enter the sheet as a utility. */
@@ -419,8 +445,9 @@ final class ColumnBlockSolve implements Calculation.Law {
             report.leaves(0, streams.get(3).enthalpy() - bottom.bottoms().enthalpy());
             streams.set(3, bottom.bottoms());
         }
-        var tagged = com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report);
-        for (int k = 0; k < 4; k++) u.write(board, report, ports.get(k), tagged.get(k));
+        var tagged = com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report, door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var written = ColumnUnit.products(door);
+        for (int k = 0; k < 4; k++) if (written.contains(ports.get(k))) u.write(board, report, ports.get(k), tagged.get(k));
         var bottoms = tagged.get(3);
         if (u.wire(REBOILER_IN) != null) board.link(reboilerHeat(), -(door.reboilerDuty() + sensible));
         if (u.utilities().feeds().containsKey(REBOILER_IN)) {
@@ -461,10 +488,19 @@ final class ColumnBlockSolve implements Calculation.Law {
 
         /** {@link #get(String)} carrying {@code solids} at its state. */
         FlowStream get(String id, SolidInventory solids) {
-            return solids.empty() ? get(id) : flash(id, solids);
+            if (solids.empty()) return get(id);
+            // In amine service the product stands in the phase the column gave it, and the particles beside it.
+            var held = result != null && answer != null ? get(id) : null;
+            return held == null ? flash(id, solids) : held.empty() ? held : u.thermo().at(java.util.Objects.requireNonNull(held.state()).withSolids(solids));
         }
 
         private FlowStream flash(String id, SolidInventory solids) {
+            if (result != null && answer != null) {
+                for (var product : answer.products())
+                    if (ColumnBlockSolve.this.port(id).equals(product.port() == com.wormzjl.icheme.science.plant.column.Port.OFF_GAS ? OVERHEAD : BOTTOMS))
+                        return product.state() != null ? u.thermo().at(product.state()) : u.thermo().atEnthalpy(product.pressure(), product.enthalpy(), product.moles(), product.temperature(), solids);
+                return FlowStream.empty(components);
+            }
             if (result != null) for (var stream : result.streams())
                 if (stream.streamId().equals(id)) return ColumnBlockSolve.flash(u.thermo(), stream, solids);
             return FlowStream.empty(components);

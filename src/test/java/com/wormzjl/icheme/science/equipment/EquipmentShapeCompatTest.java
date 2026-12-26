@@ -39,6 +39,13 @@ class EquipmentShapeCompatTest {
 
     private static final ColumnOperatingPoint.DesignHydraulics HYDRAULICS = new ColumnOperatingPoint.DesignHydraulics(3, 12_450, .74, 15);
 
+    /** The amine plan's regenerator as a built column. */
+    static EquipmentShape amineColumn() {
+        var input = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6).withColumnDiameter(3);
+        var design = ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()));
+        return EquipmentShape.column(3, design.trays(), Heading.NORTH, EquipmentShape.minimumSkirt(3));
+    }
+
     /** One shape of every kind at its default size, and a lying drum. */
     static List<EquipmentShape> everyKind() {
         var shapes = new ArrayList<EquipmentShape>();
@@ -125,6 +132,8 @@ class EquipmentShapeCompatTest {
         double boiler = UnitDesign.of(Kind.SHELL_BOILER).startSize();int shell = UnitDesign.of(Kind.SHELL_BOILER).defaultLength(boiler);
         shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.EAST, 0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
         shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.SOUTH, 0).withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC));
+        // Shape fields 22 (batch 2026-12-25-amine-absorption): a column in amine service, with the operating point it runs at.
+        shapes.add(amineColumn());
         // Shape fields 21 (batch 2026-12-12-reactor-shape-fields, W1): a 3 m trickle bed of three stated zones whose top
         // distributor only redistributes, with stated thermowells.
         shapes.add(statedReactor());
@@ -627,6 +636,36 @@ class EquipmentShapeCompatTest {
     }
 
     /**
+     * A column's service (shape fields 22): saved by name only where it is not hydrocarbon, so a design keeps the image it had
+     * before the field and one saved without it reads hydrocarbon with no repair; a name this build does not have reads
+     * hydrocarbon and is named. The operating point's request is solved with the service's chemistry.
+     */
+    @Test
+    void aColumnsServiceReadsByNameAndAnUnknownOneIsHydrocarbon() {
+        var built = amineColumn();
+        assertEquals(ColumnService.AMINE, built.trays().components().service());
+        var tag = saved(built);
+        assertEquals("AMINE", tag.getCompound("Components").getString("Service"), "saved by name");
+        var same = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(built, same.shape());
+        assertEquals(List.of(), same.repairs());
+        assertEquals("Monoethanolamine", same.shape().trays().operating().input(same.shape().trays(), 3).chemistry().amineId());
+        assertFalse(saved(everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null && s.trays().components().service() == ColumnService.HYDROCARBON).findFirst().orElseThrow())
+                .getCompound("Components").contains("Service"), "a hydrocarbon design writes no field");
+        var older = tag.copy();
+        older.getCompound("Components").remove("Service");
+        var read = EquipmentShellBlockEntity.readShape(older);
+        assertEquals(List.of(), read.repairs());
+        assertEquals(ColumnService.HYDROCARBON, read.shape().trays().components().service(), "a design saved before it: hydrocarbon");
+        var unknown = tag.copy();
+        unknown.getCompound("Components").putString("Service", "BRINE");
+        read = EquipmentShellBlockEntity.readShape(unknown);
+        assertEquals(List.of("column service BRINE -> HYDROCARBON"), read.repairs());
+        assertEquals(ColumnService.HYDROCARBON, read.shape().trays().components().service());
+        assertNotNull(read.shape().trays().operating(), "the rest of the design is kept");
+    }
+
+    /**
      * What holds a vacuum top (shape fields 12): saved by name only where it is not the ejector, so a design saved before it reads
      * the ejector; a name this build does not have never makes the reader throw.
      */
@@ -1017,9 +1056,10 @@ class EquipmentShapeCompatTest {
      * column's member counts; 7: a column's water trim count and its air-then-water condenser; 8: a machine's design
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
      * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot; 19: a
-     * desalter's operating pressure; 20: a kettle's service; 21: a trickle bed's stated zones, thermowells and quench mask).
+     * desalter's operating pressure; 20: a kettle's service; 21: a trickle bed's stated zones, thermowells and quench mask;
+     * 22: a column's service).
      */
-    private static final int SHAPE_FIELDS = 21;
+    private static final int SHAPE_FIELDS = 22;
 
 
     /**

@@ -208,8 +208,8 @@ final class SolventFeed {
         return out;
     }
 
-    /** A product's enthalpy, W, and its liquid's volume, m³/s. */
-    record Priced(double enthalpy, double liquidVolume) {
+    /** A product's enthalpy, W, its liquid's volume, m³/s, and its state; null where its oil leaves at another temperature. */
+    record Priced(double enthalpy, double liquidVolume, FluidThermodynamics.@Nullable State state) {
     }
 
     /**
@@ -220,7 +220,10 @@ final class SolventFeed {
     Priced price(SplitTable.Product product, double[] own, double feedKelvin) {
         double[] none = new double[own.length];
         double t = product.temperature(), p = product.pressure();
-        if (product.port() == Port.OFF_GAS) return new Priced(model.state(t, p, own, none, none).enthalpy(), 0);
+        if (product.port() == Port.OFF_GAS) {
+            var gas = model.state(t, p, own, none, none);
+            return new Priced(gas.enthalpy(), 0, gas);
+        }
         double[] liquid = own.clone(), round = new double[own.length];
         double carried = 0;
         if (product.port() == Port.BOTTOMS) for (int i = 0; i < own.length; i++) {
@@ -235,6 +238,6 @@ final class SolventFeed {
             enthalpy += beside.enthalpy();
             volume += FluidThermodynamics.liquidStreamVolume(beside);
         }
-        return new Priced(enthalpy, volume);
+        return new Priced(enthalpy, volume, carried > 0 ? null : state);
     }
 }
