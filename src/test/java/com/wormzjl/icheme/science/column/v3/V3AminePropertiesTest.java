@@ -174,13 +174,12 @@ class V3AminePropertiesTest {
     }
 
     /**
-     * At an absorber's 7 MPa, where a gas's root of the cubic can pass for a liquid's: a solvent is one liquid whatever its
+     * At an absorber's 7 to 20 MPa, where a gas's root of the cubic can pass for a liquid's: a solvent is one liquid whatever its
      * loading, a gas without water and amine one vapour, and a solvent with more methane than it dissolves is both.
      */
     @Test
-    void aPhaseIsKnownByItsRoleAtSevenMegapascal() {
-        double pascal = 7.0e6;
-        for (Solvent solvent : SOLVENTS) {
+    void aPhaseIsKnownByItsRoleAtAnAbsorbersPressure() {
+        for (double pascal : new double[] {7.0e6, 1.45e7, 2.0e7}) for (Solvent solvent : SOLVENTS) {
             var model = model(solvent);
             var workspace = model.newWorkspace();
             for (double celsius : new double[] {40, 70, 120}) {
@@ -194,7 +193,7 @@ class V3AminePropertiesTest {
             }
             var both = model.flashTP(313.15, pascal, solvent.moles(0.45, 0, 0.5), workspace);
             assertEquals(V3FeedPhase.TWO_PHASE, both.phase());
-            assertTrue(both.vaporComposition()[METHANE] > 0.99 && both.vaporFraction() > 0.02 && both.vaporFraction() < 0.06,
+            assertTrue(both.vaporComposition()[METHANE] > 0.99 && both.vaporFraction() > 0.02 && both.vaporFraction() < 0.06, pascal + " " +
                     solvent.amine() + " " + both.vaporFraction());
         }
     }

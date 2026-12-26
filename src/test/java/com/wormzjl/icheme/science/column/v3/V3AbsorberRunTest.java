@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,29 @@ class V3AbsorberRunTest {
         var again = solved(input, answer.next());
         assertTrue(again.settled());
         assertEquals(treated(answer, H2S), treated(again, H2S), 0.05 * treated(answer, H2S));
+    }
+
+    /**
+     * The recycle gas of a residue hydrotreater, 990 mol/s with 2 % of hydrogen sulfide at 145 bar, on 17.8 kg/s of MDEA: 0.9 ppm is left
+     * and the solvent leaves at 0.305. Over the model's 200 bar the request is refused by type.
+     */
+    @Test
+    void theLoopOfAResidueHydrotreater() {
+        var answer = solved(residueLoop(145), null);
+        double left = treated(answer, H2S) / Arrays.stream(answer.next().profile().vapor()[1]).sum();
+        assertEquals(0.9e-6, left, 0.15e-6);
+        double[] rich = answer.next().profile().liquid()[15];
+        var ids = answer.next().profile().input().componentBasis().componentIds();
+        assertEquals(0.305, rich[ids.indexOf(H2S)] / rich[ids.indexOf(V3AbsorberTestInputs.MDEA)], 0.003);
+        assertEquals(0.38, result(answer).trayHydraulics().orElseThrow().maximumFloodFraction(), 0.01);
+        var over = V3AbsorberRun.solve(residueLoop(205), null, V3SolveControl.UNBOUNDED);
+        assertEquals(V3SolverFailureCode.PROPERTY_OUT_OF_RANGE, assertInstanceOf(V3ColumnOutcome.Failure.class, over.outcome()).code());
+    }
+
+    private static V3ColumnInput residueLoop(double bar) {
+        double amine = 67.2;
+        return V3AbsorberTestInputs.amine(V3AbsorberTestInputs.MDEA, V3AbsorberTestInputs.flows(8.085 * amine, amine, 0, 0.005 * amine, 0, 0, 0), 50,
+                V3AbsorberTestInputs.flows(1.1, 0, 0, 20.17, 9, 960, 0), 45, 15, bar).copy().diameter(1.5).foaming(CLEAN).build();
     }
 
     /** Values of another column are no start: more trays, or one gas less on the axis, ask a first solve. */
