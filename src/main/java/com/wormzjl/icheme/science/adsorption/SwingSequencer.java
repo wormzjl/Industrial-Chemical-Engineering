@@ -155,8 +155,15 @@ public final class SwingSequencer {
 
     /**
      * Sets, before the first bed cycle, the reservoir (J) the unit starts from: what its energy has over its holdup as gas at the
-     * feed's molar enthalpy. A new unit has none; one whose saved form is lost keeps what its beds stored, and the new model bed's
-     * changes are added to it, so its tail goes on without a step.
+     * molar enthalpy of the first feed it books. Until a feed comes it is 0, and nothing is booked that would read it.
+     *
+     * <p>A new unit holds nothing and starts from 0. One whose saved form is lost, or whose beds changed, starts from what its old beds
+     * stored, a constant that stays in the unit's energy and in the reservoir alike and so cancels where the tail is booked: the tail goes
+     * on without a step. The new model bed starts clean and gives off its heat of adsorption again, so each such start leaves the unit's
+     * energy lower by one set of beds' store in the end.
+     *
+     * <p>The held gas may be valued at the feed's molar enthalpy because the network's energies are on the sensible datum (no formation
+     * enthalpies): gases near the ambient temperature are worth nearly the same a mole, whatever they are.
      */
     public void starts(double reservoir) {
         if (table != null) throw new IllegalStateException("a bed cycle has started");
@@ -265,8 +272,9 @@ public final class SwingSequencer {
      * of each. The new cycle's part stops at that cycle's own end, where it is as long as an engine cycle or shorter: the next one
      * starts with the next engine cycle.
      *
-     * <p>The reservoir moves with the feed: the product carries its heat by the mole, so a bed cycle that takes a share of the feed
-     * it was solved on takes that share of the model's change. The tail then keeps the model's temperature at any feed.
+     * <p>The reservoir changes because feed is adsorbed and the beds are pressurized with it, so its change goes with the feed taken, as
+     * the product's heat does: a bed cycle that takes a share of the feed it was solved on moves it by that share of the model's rise,
+     * and the tail keeps the model's temperature at any feed. Only the changes count: the level cancels against the unit's energy.
      */
     public void book(double[] f, double engineSeconds, double feedKelvin, double[] product, double[] tail) {
         if (table == null) throw new IllegalStateException("no bed cycle has started");

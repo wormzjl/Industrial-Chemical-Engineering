@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -276,6 +277,24 @@ class SwingSequencerTest {
             for (int k = 0; k < 4; k++) sequencer.book(new double[]{20 * share, 20 * share}, 20, 300, new double[2], new double[2]);
             assertEquals(1, sequencer.phase(), 1e-12);
             assertEquals(share * 30e6, sequencer.reservoir(), 1e-3, "at " + share + " of the feed");
+        }
+    }
+
+    /** An engine cycle without feed moves nothing and leaves every number finite. */
+    @ParameterizedTest @EnumSource(StepMode.class) void withoutFeedTheReservoirStands(StepMode mode) {
+        var sequencer = new SwingSequencer(program(mode, 40), 20, 2);
+        sequencer.start(solved(80, new double[]{.1, 0}, new double[]{30, 40}));
+        for (int k = 0; k < 3; k++) {
+            book(sequencer, 20);
+            double stands = sequencer.reservoir(), phase = sequencer.phase();
+            double[] none = new double[2], product = new double[2], tail = new double[2], held = sequencer.holdup();
+            assertFalse(sequencer.due(none, 20));
+            sequencer.book(none, 20, 300, product, tail);
+            assertEquals(stands, sequencer.reservoir());
+            assertEquals(phase, sequencer.phase());
+            assertArrayEquals(none, product);
+            assertArrayEquals(none, tail, 1e-12);
+            assertArrayEquals(held, sequencer.holdup(), 1e-12);
         }
     }
 

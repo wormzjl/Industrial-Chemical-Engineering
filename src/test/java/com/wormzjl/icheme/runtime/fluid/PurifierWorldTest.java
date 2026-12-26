@@ -421,11 +421,13 @@ final class PurifierWorldTest {
                 rig.cycles(4);
                 double[] stands = rig.unit().holdup().moles();
                 long solved = rig.operation().solved();
+                double stored = rig.unit().state().swing().sequencer().reservoir();
                 System.out.println("PURIFIER_STOP at " + rig.shown().bed().phase());
                 assertTrue(rig.shown().bed().phase() > .95, "in the last engine cycles: " + rig.shown().bed().phase());
                 rig.cycles(20);
                 assertArrayEquals(stands, rig.unit().holdup().moles(), "the beds hold what they held");
                 assertEquals(solved, rig.operation().solved(), "no bed cycle without feed");
+                assertEquals(stored, rig.unit().state().swing().sequencer().reservoir(), "and store what they stored");
                 if (stop) rig.set(settings(true));
                 else rig.switched(true);
                 rig.cycles(8);
@@ -652,7 +654,7 @@ final class PurifierWorldTest {
     @Test void aLostStateRebuildsOnTheHoldup() {
         var rig = alone();
         rig.cycles(75);
-        var w = onFacts(rig, BEDS);
+        var w = onFacts(rig.w, rig.id, BEDS);
         var was = rig.unit();
         assertEquals(was.holdup(), w.ledger.purifier(rig.id).holdup(), "the holdup is a fact");
         assertEquals(was.charge(), w.ledger.purifier(rig.id).charge());
@@ -666,17 +668,17 @@ final class PurifierWorldTest {
         assertEquals(product, w.purifiers.operation().shown(rig.id).product(), .05 * product, "the product comes back by itself");
     }
 
-    /** The world of {@code rig}, a set of {@code beds}, loaded on its facts alone. */
-    private static EventPathWorld onFacts(Rig rig, AdsorberCharge.Size beds) {
+    /** The world {@code from}, with unit {@code id} a set of {@code beds}, loaded on its facts alone. */
+    private static EventPathWorld onFacts(EventPathWorld from, long id, AdsorberCharge.Size beds) {
         var store = FluidCheckpointStore.memory();
-        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(rig.w.entries()), Optional.of(rig.w.ledger.snapshot()), rig.w.ledger.onlineTick(), key -> key.on(MODEL)));
+        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(from.entries()), Optional.of(from.ledger.snapshot()), from.ledger.onlineTick(), key -> key.on(MODEL)));
         var core = store.image().core().copy();
         core.putInt("StateFormat", FluidCheckpointCodec.VERSION + 1);
         CheckpointImages.reseal(core);
         var loaded = FluidCheckpointStore.memory(new FluidCheckpointCodec.Image(core, store.image().packs())).load(core, key -> key.on(MODEL), EventPathWorld.CATALOG);
         assertEquals(FluidCheckpointStore.Route.FACTS, loaded.route(), loaded.reason());
         var w = new EventPathWorld(1, loaded.world().orElseThrow(), loaded.checkpoint().islands());
-        w.beds.put(rig.id, beds);
+        w.beds.put(id, beds);
         w.purifiers();
         return w;
     }
@@ -732,16 +734,51 @@ final class PurifierWorldTest {
             lowest = Math.min(lowest, t[0]);
         }
         // The state is dropped, the holdup and its energy kept: the tail goes on without a step.
-        var w = onFacts(lifted, small);
-        double after = Double.MAX_VALUE;
-        for (var t : tails(w, lifted.id, 8, "1 m, its state lost")) {
-            assertEquals(t[3], t[1], 30, "the booked tail of a bed cycle after the loss");
-            after = Math.min(after, t[0]);
+        assertTrue(lowest > 250, "no cold tail: " + lowest);
+        var w = lifted.w;
+        for (String loss : List.of("1 m, its state lost", "1 m, its state lost again")) {
+            w = onFacts(w, lifted.id, small);
+            double after = Double.MAX_VALUE;
+            for (var t : tails(w, lifted.id, 8, loss)) {
+                assertEquals(t[3], t[1], 30, "the booked tail of a bed cycle: " + loss);
+                after = Math.min(after, t[0]);
+            }
+            System.out.printf(Locale.ROOT, "PURIFIER_TAIL lowest %.1f K over the start, %.1f K: %s, energy %.0f MJ%n", lowest, after, loss, w.ledger.purifier(lifted.id).holdup().energy() / 1e6);
+            assertTrue(after > 250, "no cold tail: " + after + ", " + loss);
+            assertTrue(w.held.isEmpty(), "no held island on the facts: " + w.held);
         }
-        System.out.printf(Locale.ROOT, "PURIFIER_TAIL lowest %.1f K over the start, %.1f K after the loss%n", lowest, after);
-        assertTrue(lowest > 250 && after > 250, "no cold tail: " + lowest + ", " + after);
-        assertTrue(w.held.isEmpty(), "no held island on the facts: " + w.held);
         lifted.sound("the 1 m beds' start");
+    }
+
+    /** The feed a third up in the middle of a start: the bed cycle solved on less moves the reservoir by what it takes, and the tail stays near the model's. */
+    @Test void aFeedThatRisesInAStartKeepsTheTailWarm() {
+        var rig = alone(GAS, .75 * FLOW, settings(true), full());
+        for (var t : tails(rig.w, rig.id, 2, "2.6 m, before the rise")) assertEquals(t[3], t[1], 10, "the booked tail of a bed cycle");
+        rig.feed(GAS, FLOW);
+        for (var t : tails(rig.w, rig.id, 6, "2.6 m, after the rise")) assertEquals(t[3], t[1], 12, "the booked tail of a bed cycle after the rise");
+        rig.sound("a rise in a start");
+    }
+
+    /** A unit rebuilt on its facts and then saved keeps the reservoir it started from. */
+    @Test void aRebuiltUnitsReservoirIsSaved() {
+        var rig = alone();
+        rig.cycles(75);
+        var rebuilt = onFacts(rig.w, rig.id, BEDS);
+        rebuilt.runTo(rebuilt.ledger.onlineTick() + 12L * CYCLE);
+        double stands = rebuilt.ledger.purifier(rig.id).state().swing().sequencer().reservoir();
+        assertTrue(stands < -50e6, "the old beds' store is in it: " + stands);
+        byte[] bytes = FluidCheckpointCodec.encodeTopology(rebuilt.ledger.snapshot());
+        var w = new EventPathWorld(1, FluidCheckpointCodec.decodeTopology(bytes, rebuilt.ledger.onlineTick(), key -> MODEL), rebuilt.entries());
+        w.beds.put(rig.id, BEDS);
+        w.purifiers();
+        assertEquals(stands, w.ledger.purifier(rig.id).state().swing().sequencer().reservoir(), "to the bit");
+        for (int k = 0; k < 40; k++) {
+            rebuilt.runTo(rebuilt.ledger.onlineTick() + CYCLE);
+            w.runTo(rebuilt.ledger.onlineTick());
+            double a = rebuilt.purifiers.operation().shown(rig.id).bed().tailTemperature(), b = w.purifiers.operation().shown(rig.id).bed().tailTemperature();
+            assertEquals(a, b, .5, "the tail in cycle " + k);
+            assertTrue(a > 280, "no cold tail in cycle " + k + ": " + a);
+        }
     }
 
     /** At a steady state the reservoir stands: over a bed cycle the tail gas carries what the product leaves of the feed's energy. */
