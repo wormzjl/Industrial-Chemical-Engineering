@@ -39,6 +39,8 @@ class SourWaterColumnRunTest {
         EventPathWorld world;
         long feed;
         int asked;
+        /** Answers every solve with a refusal while set. */
+        boolean refuse;
 
         Solves(V3ColumnInput design) {
             this.design = design;
@@ -50,7 +52,7 @@ class SourWaterColumnRunTest {
 
         public boolean submit(long unit, ColumnSolve.Job job, java.util.function.Consumer<ColumnSolve.Outcome> done) {
             asked++;
-            var outcome = ColumnSolve.run(job, world.coordinator.model(world.registry.owner(feed)), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+            var outcome = refuse ? new ColumnSolve.Failed("NONCONVERGENCE: told to by the test") : ColumnSolve.run(job, world.coordinator.model(world.registry.owner(feed)), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
             String said = outcome instanceof ColumnSolve.Solved s ? String.format(Locale.ROOT, "solved, feed %.2f °C", s.table().reference().feedTemperature() - 273.15) : String.valueOf(outcome);
             log.add("tick " + world.ledger.onlineTick() + " " + job.trigger() + ": " + said.substring(0, Math.min(260, said.length())));
             done.accept(outcome);
@@ -185,6 +187,15 @@ class SourWaterColumnRunTest {
             ops.move(e -> world.registry.submit(e, world.ledger.nextIdentity(), null));
         };
         return new Rig(world, ops, tally, solves, unit, feed, gas, bottoms, live);
+    }
+
+    /** The feed's source (at z = 0) or the steam's (20) with {@code contents}, mol of tag per kg of water, and at {@code pascal}; a hundredth of a degree with it, for an edit of what is dissolved alone does not reach the running line. */
+    private static void source(Rig r, int z, double pascal, Map<String, Double> contents) {
+        var at = r.world.registry.registrations().values().stream().filter(x -> x.device().kind() == Kind.GENERATOR && x.device().position().x() == 0 && x.device().position().z() == z).findFirst().orElseThrow();
+        var stated = new HashMap<String, Map<String, Double>>();
+        contents.forEach((tag, moles) -> stated.put(tag, Map.of("Water", moles * r.world.model.tagModel().tags().get(r.tag(tag)).molarMass())));
+        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(at.device().id(), new WorldTopologyLedger.Registration(at.device(),
+                new FluidDeviceSpec(1, at.spec().temperature() + .01, pascal, at.spec().composition()).withContents(stated), at.revision() + 1))), r.world.ledger.nextIdentity(), null);
     }
 
     private static void run(Rig r, long tick, String label) {
@@ -361,8 +372,116 @@ class SourWaterColumnRunTest {
         var r = rig(0, 0, 0, 77);
         run(r, 8_000, "SOUR_WATER_STEAM_FREE");
         assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
-        assertEquals(90, r.ammonia(), 12);
+        assertEquals(97, r.ammonia(), 5);
         closes(r);
+    }
+
+    /**
+     * The steam line loses its pressure while the column runs: the water passes, the status names the steam that does not come and no reboiler
+     * or solvent, for there is none. The steam back, the column strips again.
+     */
+    @Test
+    void anEmptySteamLineIsNamed() {
+        var r = rig(0, 0, 0, 77);
+        run(r, 6_000, "SOUR_WATER_STEAM_LOST");
+        assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
+        source(r, 20, 1.2e5, Map.of());
+        run(r, 9_000, "SOUR_WATER_STEAM_LOST");
+        var last = r.ops.run(r.unit).last;
+        assertTrue(last.passing(), () -> r.ops.status(r.unit));
+        assertEquals(0, com.wormzjl.icheme.science.plant.column.Condition.find(last.conditions(), com.wormzjl.icheme.science.plant.column.Condition.STEAM_SHORT).index());
+        String said = r.ops.status(r.unit);
+        assertTrue(said.contains("steam") && !said.contains("reboiler") && !said.contains("solvent"), said);
+        source(r, 20, 3e5, Map.of());
+        run(r, 13_000, "SOUR_WATER_STEAM_BACK");
+        assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit) + r.solves.log);
+        assertEquals(97, r.ammonia(), 5);
+        closes(r);
+    }
+
+    /**
+     * F1 of the package's review: chloride stands in the water while every solve is refused, and settles at half of it. The refused state is
+     * asked again as its chloride moves, though its moles stay inside every band, and no more once it stands still; the solve of what it settles
+     * at is asked and holds.
+     */
+    @Test
+    void aRefusedSolveIsAskedAgainWhenTheChlorideMoves() {
+        var r = rig(3, 0, 0);
+        run(r, 6_000, "SOUR_WATER_REFUSED");
+        assertEquals(155, r.ammonia(), 5);
+        r.solves.refuse = true;
+        source(r, 0, 6e5, Map.of("acid_chloride", .2));
+        run(r, 12_000, "SOUR_WATER_REFUSED");
+        assertEquals(.2, r.ops.run(r.unit).anion, .002);
+        assertEquals(0, r.ops.run(r.unit).table.solvent().anion(), 0);
+        int refused = r.solves.asked;
+        run(r, 15_000, "SOUR_WATER_REFUSED");
+        assertEquals(refused, r.solves.asked, () -> "a state that stands still is refused once: " + r.solves.log);
+        r.solves.refuse = false;
+        source(r, 0, 6e5, Map.of("acid_chloride", .1));
+        run(r, 21_000, "SOUR_WATER_SETTLED");
+        assertTrue(r.solves.asked > refused);
+        assertEquals(.1, r.ops.run(r.unit).table.solvent().anion(), .002);
+        assertTrue(r.ammonia() > 1700, () -> "the chloride holds its ammonium: " + r.ammonia());
+        closes(r);
+    }
+
+    /**
+     * Caustic beside the chloride sets its ammonia free: a new solve is asked, and the bottoms are the column model's of water that holds as much of
+     * both, 186 mg/kg, where water without either has 155: the salt's own ions leave a little more of the ammonia as ammonium.
+     */
+    @Test
+    void causticFreesTheAmmoniaOfTheChloride() {
+        var r = rig(3, .1, 0);
+        run(r, 6_000, "SOUR_WATER_CAUSTIC");
+        assertTrue(r.ammonia() > 1700, () -> "ammonia " + r.ammonia());
+        source(r, 0, 6e5, Map.of("acid_chloride", .1, "caustic", .1));
+        run(r, 12_000, "SOUR_WATER_CAUSTIC");
+        var solvent = r.ops.run(r.unit).table.solvent();
+        assertEquals(.1, solvent.ions().cation(), .003);
+        // The last solve still had a little more chloride than caustic, within the band of the two: 193 mg/kg.
+        assertEquals(0, solvent.anion() - solvent.ions().cation(), .002);
+        assertEquals(190, r.ammonia(), 8);
+        closes(r);
+    }
+
+    /**
+     * One water, with 0.29 of its 0.30 mol/kg of ammonia and 0.19 of its 0.20 of hydrogen sulfide as ions beside chloride, on the sheet and in the
+     * running column: the same bottoms at the same temperature, the same ions in them, and the same rate at the feed nozzle.
+     */
+    @Test
+    void theSheetAndTheRunningColumnGiveOneAnswer() {
+        var r = rig(3, .1, .29, .19, 0);
+        var catalog = r.world.catalog;
+        String network = catalog.presets().network().packageId();
+        r.ops.wear(() -> Integrity.Settings.DEFAULT, com.wormzjl.icheme.science.integrity.CorrosionStandards.of(catalog, network, r.axis(), r.world.model.molecularWeights()));
+        run(r, 6_000, "SOUR_WATER_ONE_ANSWER");
+        closes(r);
+        // At the feed port's own pressure, for the nozzle's rate.
+        var drawn = com.wormzjl.icheme.science.flowsheet.FlowsheetSourWaterTest.sheet(V3SourWaterTestInputs.reference(3), .1, .29, .19, 160_700);
+        var sheet = com.wormzjl.icheme.science.flowsheet.FlowsheetSourWaterTest.run(drawn);
+        var thermo = new com.wormzjl.icheme.science.flowsheet.FlowThermo(r.world.model, catalog, network, () -> {});
+        var standard = com.wormzjl.icheme.science.integrity.CorrosionStandards.of(catalog, network, r.axis(), r.world.model.molecularWeights()).apply(r.axis());
+        var bottoms = sheet.streams().get("bottoms");
+        var last = r.ops.run(r.unit).last;
+        double sheets = 1e6 * sheet.reports().get("T").readings().get("stripped_ammonia");
+        double[] made = r.column().station(Port.BOTTOMS, 0).account().moles();
+        double kelvin = thermo.atEnthalpy(1.677e5, r.column().station(Port.BOTTOMS, 0).account().energy(), made, 380, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY).temperature();
+        double ionised = r.tags(Port.BOTTOMS).total(r.tag("ammonium")) / made[r.axis().size() - 1], drawnIons = bottoms.tags().total(r.tag("ammonium")) / bottoms.amounts()[r.axis().size() - 1];
+        double nozzle = feedRate(r.ops.run(r.unit).spots), stream = feedRate(com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.spots(drawn, sheet, drawn.units().getFirst(), thermo, standard));
+        System.out.printf(Locale.ROOT, "SOUR_WATER_ONE_ANSWER ammonia %.1f against the sheet's %.1f mg/kg, bottoms %.3f against %.3f °C, ammonium %.5e against %.5e kg per mol of water, feed nozzle %.4f against %.4f mm/year, passing %s%n",
+                r.ammonia(), sheets, kelvin - 273.15, bottoms.temperature() - 273.15, ionised, drawnIons, nozzle, stream, last.passing());
+        assertEquals(sheets, r.ammonia(), .01 * sheets);
+        assertEquals(bottoms.temperature(), kelvin, .1);
+        assertEquals(drawnIons, ionised, .02 * drawnIons);
+        assertEquals(stream, nozzle, .05 * stream);
+    }
+
+    /** Mm a year of carbon steel at the feed nozzle. */
+    private static double feedRate(List<com.wormzjl.icheme.science.integrity.ColumnParts.Read> spots) {
+        var feed = spots.stream().filter(s -> s.part().kind() == com.wormzjl.icheme.science.integrity.ColumnParts.Kind.FEED).toList();
+        assertEquals(1, feed.size());
+        return com.wormzjl.icheme.science.integrity.ColumnParts.rating(feed, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL).rate();
     }
 
     /** A tenth of the steam does not boil the water: it condenses in the sump, warms the water and leaves with it. */
@@ -386,7 +505,7 @@ class SourWaterColumnRunTest {
     /** A reboiler that does not boil the water passes it, and gives back the ions it took. */
     @Test
     void aColumnThatPassesGivesBackTheIonsItTook() {
-        var r = rig(.2, .1, .1);
+        var r = rig(.2, 0, .1, .1, 0);
         run(r, 3_000, "SOUR_WATER_PASSES");
         assertTrue(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
         closes(r);

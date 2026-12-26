@@ -350,7 +350,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             if (ammonia >= 0) report.reading("stripped_ammonia", product.moles()[ammonia] * thermo.molarMass(ammonia) / water);
             if (sulfide >= 0) report.reading("stripped_sulfide", product.moles()[sulfide] * thermo.molarMass(sulfide) / water);
         }
-        var notice = answer.salting() ? Note.warning(u.id(), "column.salt") : notice(u.id(), answer.notice());
+        var notice = answer.salting() != null ? Note.warning(u.id(), "column.salt", String.valueOf(answer.salting().kelvin()), String.valueOf(answer.salting().point())) : notice(u.id(), answer.notice());
         if (notice != null) report.note(notice);
         return success;
     }

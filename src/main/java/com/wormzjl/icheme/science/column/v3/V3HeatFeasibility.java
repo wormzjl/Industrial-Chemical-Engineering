@@ -99,11 +99,13 @@ final class V3HeatFeasibility {
     /** Human-readable diagnostic of a sump its heat cannot boil: the reboiler's, or a sour water's live steam with or without one. */
     static String sumpBoilingDetail(V3ColumnInput input, double dutyWatts, SumpBoiling needed) {
         boolean steam = !input.furtherFeeds().isEmpty();
+        String feed = String.format(Locale.ROOT, "the feed at %.1f °C takes %.2f MW%s to reach its boiling point of %.1f °C in the sump", input.feedTemperatureKelvin() - 273.15,
+                needed.watts() / 1.0e6, steam ? " more than the steam brings" : "", needed.kelvin() - 273.15);
+        boolean water = input.chemistry().kind() == V3Chemistry.Kind.SOUR_WATER;
+        // A stripper on live steam alone, whose steam does not come.
+        if (water && !steam && !(dutyWatts > 0)) return "No heat reaches the sump to boil the water: " + feed;
         String reboiler = String.format(Locale.ROOT, "he reboiler's %.2f MW", dutyWatts / 1.0e6);
-        return String.format(Locale.ROOT, "%s cannot boil the %s: the feed at %.1f °C takes %.2f MW%s to reach its boiling point of %.1f °C in the sump",
-                !steam ? "T" + reboiler : dutyWatts > 0 ? "The live steam and t" + reboiler : "The live steam",
-                input.chemistry().kind() == V3Chemistry.Kind.SOUR_WATER ? "water" : "solvent", input.feedTemperatureKelvin() - 273.15, needed.watts() / 1.0e6,
-                steam ? " more than the steam brings" : "", needed.kelvin() - 273.15);
+        return (!steam ? "T" + reboiler : dutyWatts > 0 ? "The live steam and t" + reboiler : "The live steam") + " cannot boil the " + (water ? "water" : "solvent") + ": " + feed;
     }
 
     /**

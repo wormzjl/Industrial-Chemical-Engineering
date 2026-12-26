@@ -39,6 +39,13 @@ class EquipmentShapeCompatTest {
 
     private static final ColumnOperatingPoint.DesignHydraulics HYDRAULICS = new ColumnOperatingPoint.DesignHydraulics(3, 12_450, .74, 15);
 
+    /** The sour water plan's reference stripper as a built column. */
+    static EquipmentShape sourWaterColumn() {
+        var design = ColumnDesign.of(com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference(3).withColumnDiameter(2),
+                new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()));
+        return EquipmentShape.column(2, design.trays(), Heading.NORTH, EquipmentShape.minimumSkirt(2));
+    }
+
     /** The amine plan's regenerator as a built column. */
     static EquipmentShape amineColumn() {
         var input = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6).withColumnDiameter(3);
@@ -148,6 +155,7 @@ class EquipmentShapeCompatTest {
         shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.SOUTH, 0).withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC));
         // Shape fields 22 (batch 2026-12-25-amine-absorption): a column in amine service, with the operating point it runs at.
         shapes.add(amineColumn());
+        shapes.add(sourWaterColumn());
         // Shape fields 22 (package A2): a column without a condenser, its solvent beside its gas.
         shapes.addAll(absorbers());
         // Shape fields 21 (batch 2026-12-12-reactor-shape-fields, W1): a 3 m trickle bed of three stated zones whose top

@@ -105,6 +105,8 @@ class SourWaterServiceTest {
         amine[AXIS.indexOf("Monoethanolamine")] = 100;
         assertEquals(SourWaterService.NO_WATER, refusal(moles(0, 5, 5)));
         assertEquals(SourWaterService.NO_GAS, refusal(moles(1000, 0, 0)));
+        assertEquals(SourWaterService.NO_GAS, refusal(moles(1000, 9e-4, 9e-4)), "neither stands on the column's axis: 0.9 mg/kg of ammonia");
+        assertEquals(V3Chemistry.sourWater(0, 0), ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 2e-3, 0)));
         assertEquals(SourWaterService.AMINE, refusal(amine));
         assertEquals(V3Chemistry.sourWater(0, 0), ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 5, 0)));
         assertEquals(V3Chemistry.sourWater(0, 0), ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 0, 5)));

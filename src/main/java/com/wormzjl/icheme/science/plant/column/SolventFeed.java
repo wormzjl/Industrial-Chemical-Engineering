@@ -323,14 +323,14 @@ final class SolventFeed {
                 solved.condenserPerFeed() * Arrays.stream(flows).sum() / rate, solved.reference(), held).withSolvent(record);
     }
 
-    /** Whether the off gas is colder than the point at which its salt falls out. */
-    boolean salting() {
-        return offGas < salt;
+    /** The off gas where its salt falls out of it, or null. */
+    SolventColumn.@Nullable Salting salting() {
+        return offGas < salt ? new SolventColumn.Salting(offGas, salt) : null;
     }
 
     /** What a solve says of the products whose bound gas the law did not settle, or of an off gas that salts; null of neither. */
     @Nullable String notice() {
-        if (salting()) return String.format(Locale.ROOT, "Warning: the off gas leaves at %.1f °C; under about %.0f °C its ammonia and hydrogen sulfide fall out of it as solid ammonium hydrosulfide", offGas - 273.15, salt - 273.15);
+        if (offGas < salt) return String.format(Locale.ROOT, "Warning: the off gas leaves at %.1f °C; under about %.0f °C its ammonia and hydrogen sulfide fall out of it as solid ammonium hydrosulfide", offGas - 273.15, salt - 273.15);
         return unsettled.isEmpty() ? null : "Warning: the bound gas of the " + String.join(", ", unsettled) + " did not settle; it keeps the feed's share";
     }
 
