@@ -326,6 +326,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   world's treating plan written by `amine-kernel` (`TEST_WORLD_TREATING_PLAN.md`); both decided on, the plan's section 4. S33 new.
 - 2026-12-26: the owner: "use only 1 active build thread". The packages run one after another from here; the order is in the plan's
   section 4.
+- 2026-12-26: the review of the running absorber worked off and merged (`e1754b11e`). Decided: an absorber has no gas set, the player
+  sets the solvent's flow in kg/s (`ABSORBER_EQUIPMENT_PLAN.md` section 12).
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.

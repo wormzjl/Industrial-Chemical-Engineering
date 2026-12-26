@@ -337,6 +337,12 @@ Decided, 2026-12-26 10:25:
 - Order at `amine-kernel`: the review's fixes, then W1 with the hydrocracking unit's retune, then T1.1 to T1.4. W1 reaches the batch
   branch only with its retune.
 
+Decided, 2026-12-26 11:30 (`ABSORBER_EQUIPMENT_PLAN.md` section 12, Q8): **an absorber has no gas set.** It takes the gas that comes, as a
+real one does behind its compressor and as a trickle-bed reactor's feed does in the mod; the player sets the solvent's flow, in kg/s
+(`solventFlow`, the optional field of facts schema 37, in place of the ratio `solventPerFeed` decided before). A gas set that caps would
+throttle a recycle loop unless the player set it above the loop's flow and designed the column for that. The test world's plan loses
+its factor of 1.2. A column whose design pressure is above what the loop gives takes no gas: the player is told so by a notice.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
