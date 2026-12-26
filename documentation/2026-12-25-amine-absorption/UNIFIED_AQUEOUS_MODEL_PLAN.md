@@ -50,7 +50,7 @@ All in the reaction module (D15), loaded by `MaterialCatalog`, each with `id`, `
 |---|---|---|
 | **Master** | A neutral compound that has a total in water: its compound id; whether it has a Henry constant (a gas) or stays in the water (an amine); its ion tag, if its ionised part has one; its bound compounds by amine, if it is a gas an amine binds; its cap on molality for the pair terms | MEA, DEA, MDEA, ammonia, carbon dioxide, hydrogen sulfide, hydrogen chloride |
 | **Species** | One ion made from masters: the masters and their counts `nu`; protons released `p` (−1 for a protonated base); water molecules `w`; charge `z`; ion size in ångström; its constant as a product of constant records with integer powers; optionally a rate constant (2.8) | protonated amines, carbamates, bicarbonate, carbonate, bisulfide, ammonium, ammonia's carbamate, chloride, hydroxide |
-| **Constant** | A constant over temperature in the form its source prints (`AmineLaw.Constant`'s five coefficients with its scale shift, Edwards' four), or a Henry constant in Pa kg/mol | Weiland 1993 Table I, Edwards 1978 for ammonia, the hydrogen chloride record's lumped constant |
+| **Constant** | `ln K = a/T + b ln T + c + d T + e T² + ln scale` (the prototype's one form for Weiland's and Edwards' rows), or a Henry constant in Pa kg/mol | Weiland 1993 Table I, Edwards 1978 for ammonia, the hydrogen chloride record's lumped constant |
 | **Pair term** | `beta` for two species, kg/mol | Weiland's fitted table (`AmineLaw.Interaction`); one new term for H+ with Cl− (section 4) |
 | **Strong ion** | A tag whose charge is given and does not react | `caustic` (cation); the anion left of a heat stable salt |
 
@@ -91,7 +91,7 @@ and per connected part the algebra:
 | Structure of a part | Algebra at a given `h` | Where |
 |---|---|---|
 | One master, no coupling | Linear in `a_M`: closed form | water with ammonia and sulfide, MDEA alone with H2S |
-| A star: every coupling meets in one hub master | One monotone equation in the hub's `a`; with one coupled species the quadratic, in the root form `2 T / (b + sqrt(b² + 4 a T))` | one amine with CO2 (today's law to the bit); several bases with CO2 (hub CO2) |
+| A star: every coupling meets in one hub master | One monotone equation in the hub's `a`; with one coupled species the quadratic, in the root form `2 T / (b + sqrt(b² + 4 a T))` | one amine with CO2 (today's law to rounding); several bases with CO2 (hub CO2) |
 | Anything else | Newton in `ln a_M` with a line search: the balances are the gradient of a convex function | no record set has it today; proved on a made-up set |
 
 Outside it: Newton in `ln h` inside a bracket on the charge balance; passes over the activity coefficients until no molality
@@ -99,7 +99,7 @@ moves by 1e-13, at most 200; flags `converged` and `outsideRange`; no allocation
 A list without a master costs one null test, as today. A vessel whose active set cannot make ions is not solved (2.6).
 
 Why the mask and not the list alone: an island's list is completed and grown, so it names compounds a vessel holds none of.
-MDEA alone in a list that also names MEA and ammonia must take the closed form and give today's bits.
+MDEA alone in a list that also names MEA and ammonia must take the closed form, at today's cost.
 
 ### 2.4 Two links to the phases, one algebra
 
@@ -137,7 +137,7 @@ an acid are both present; a strong ion is present with any master. Else nothing 
 
 | Constant | Source | Why |
 |---|---|---|
-| Carbonic, bicarbonate, sulfide dissociation; water; Henry of CO2 and H2S; A and B | Weiland 1993 (the amine law's) | the pair terms were fitted with them; one amine alone stays to the bit |
+| Carbonic, bicarbonate, sulfide dissociation; water; Henry of CO2 and H2S; A and B | Weiland 1993 (the amine law's) | the pair terms were fitted with them; one amine alone stays to rounding |
 | Each amine's acid and carbamate constants, pair terms, ion sizes, caps | Weiland 1993 (the amine law's) | as today |
 | Ammonium's acid constant, ammonia's carbamate, ammonia's Henry | Edwards 1978 (the sour water law's) | as today; NH4+ size 2.5, NH2COO− 4.5; no pair terms (S44) |
 | Hydrogen chloride | today's record's lumped constant, against its fugacity; `beta(H+, Cl−) = 0.132`; Cl− size 3.0 | section 4, S39. Its master has no molecule in the water: its activity is its fugacity, its capacity 0 on a tray and `1 / (F · W)` in a vessel |
@@ -166,9 +166,19 @@ that have one. A base without a rate (ammonia) adds none. `V3AbsorberEfficiencie
 
 ## 4. Numbers behind it
 
-**The merged law** (*measured* by the prototype's hard-wired version; the records version must give the same bits):
+**The merged law** (*measured*; the prototype's hard-wired version, and its records version run again by the main thread):
 
-- One amine alone against `dm-law.mjs`: 3,402 states and the 232 measured loadings, equal to the last bit.
+- One amine alone, hard-wired, against `dm-law.mjs`: 3,402 states and the 232 measured loadings, equal to the last bit.
+- **Records against hard-wired: equal to rounding, not to the bit.** Largest relative difference 1.3e-14 on 6,804 one-amine
+  states, 1.8e-14 on sour water and mixtures, 3e-11 on 20,000 random states (a few take another number of passes). The
+  master form multiplies the same constants in another order. So a column of one amine moves at rounding; a path written out
+  for one amine to keep the bits would be a rule beside the records, and is not built.
+- The general solve forced on 17,495 states that have a closed form: 0 failures, within 3.6e-14. On two made-up record sets
+  that have none (an amine that also binds H2S; a dimer, a species of three masters and a ring): 5,000 states each, 0
+  failures, balances within 6e-16, at most 27 Newton steps.
+- Cost per solve, counted: 42 to 47 activity passes in every system; balance evaluations per value of `h`: 2 (one amine, sour
+  water), 3 (MDEA with ammonia), 7 (three bases, star) or 3 (the same, general). The script brackets `h` by bisection, 81
+  exponentials a pass; the Java law takes Newton in `ln h`, as `AmineLaw` does.
 - 20,000 random states of up to four bases: 0 failures with the stable root (38 with the other); at most 105 passes; the inner
   equation rises and is concave, Newton at most 9 steps.
 - Sour water, today's law to the new: stripper water (ammonia 0.30, sulfide 0.20 mol/kg, 95 to 125 °C, anion 0 to 0.10)
@@ -207,7 +217,7 @@ against today's Bromley form, as a ratio of the pressure over the acid (the coef
 
 | What | Why | Expected |
 |---|---|---|
-| A column of one amine, no strong ion | nothing | to the bit |
+| A column of one amine, no strong ion | the same constants multiplied in another order | the law within 1e-11 relative; the column's products at its solve tolerance |
 | A vessel's amine split | another numeric path to the same balance | within 1e-8 relative |
 | The network's sour water (drums, receivers, sheets) | the lumped records give way to the one law | pressures by about −13 to +3 % (*candidate*: 1.07 to 1.13 today against the sour water law, 0.99 to 1.10 new against it) |
 | Sour water trays, the stripper's products | constants and activity | ammonia's pressure +1 to +7 %, sulfide's −1 to +10 % |
@@ -230,7 +240,7 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
   `SourWaterLaw.java:61-73` and the four ionisation files, each with its source line.
 - **Twin**: `tools/amine-absorption/aqueous-law.mjs` in its records form; its `point` command prints reference states.
 - **Tests** (`AqueousLawTest`, `AqueousPlanTest`):
-  1. One amine alone, 72 states of `AmineLawTest`: equal to `AmineLaw` to the last bit, for MEA, DEA, MDEA, with a list that
+  1. One amine alone, 72 states of `AmineLawTest`: within 1e-11 relative of `AmineLaw`, for MEA, DEA, MDEA, with a list that
      also names the other bases at zero.
   2. 40 states of the script (sour water with and without CO2 and strong ions; MDEA with ammonia; MEA with MDEA; MEA, DEA and
      ammonia): within 1e-12 relative.
@@ -279,7 +289,7 @@ Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound ga
 - `TrayRateLaw` and `V3AbsorberEfficiencies` by 2.8.
 - Formats: state 59, shape fields 22, `icheme-51`, results 5 keep their numbers (this batch's, never on `main`: check with
   `git grep` on `main` first); `FORMATS.md` rows changed in the same commit.
-- **Tests**: the regenerator, absorber and stripper runs; one amine to the bit; an absorber whose gas brings ammonia; a
+- **Tests**: the regenerator, absorber and stripper runs; one amine at the solve tolerance; an absorber whose gas brings ammonia; a
   regenerator whose reflux gathers ammonia (T-601's case, `TEST_WORLD_TREATING_PLAN.md` 7.3); a stripper with a trace of amine;
   two amines; the four left-out sweeps by name.
 - **Done**: no code or text names a service; the reader list of the column thread (five groups) is empty.
