@@ -1,17 +1,22 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.adsorption.AdsorbentBed;
+import com.wormzjl.icheme.science.adsorption.SwingJob;
+import com.wormzjl.icheme.science.adsorption.SwingSequencer;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.plant.column.ColumnCycle;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * A gas purifier unit (batch 2026-12-23-test-world-hydroprocessing, PG): a fact, keyed by the adsorber set's identity. One account a
- * nozzle, in {@link PurifierCut.Nozzle} order; the unit itself holds no fluid. Its {@code charge}: the adsorbent
- * in its beds ({@link AdsorberCharge}). Its {@code holdup}: what the beds hold of the gas; nothing fills it yet. {@code state}: its
- * cycle's engine state, saved apart from the facts and dropped on any mismatch; null for none.
+ * nozzle, in {@link PurifierCut.Nozzle} order. Its {@code charge}: the adsorbent in its beds ({@link AdsorberCharge}). Its
+ * {@code holdup}: what the beds hold of the gas, written by every cycle ({@link PurifierOperation}). {@code state}: its cycle's
+ * engine state, saved apart from the facts and dropped on any mismatch; null for none.
  */
 public record PurifierUnit(long id, List<DesalterUnit.Held> accounts, Charge charge, Holdup holdup, State state) implements LoggedUnitCut.Unit<PurifierCut.Nozzle, PurifierUnit.Entry, PurifierUnit> {
     /** The adsorbent of the whole set, each bed a share: its record's id and its mass, kg; {@link #NONE} for an uncharged set. */
@@ -52,22 +57,44 @@ public record PurifierUnit(long id, List<DesalterUnit.Held> accounts, Charge cha
         }
     }
 
-    /** The next cycle's tick, the feed the table in force was asked on (null: none; a table is a pure function of it), and the accounts' logs. */
-    public record State(long nextCycle, Saved inForce, List<Entry> logs) {
+    /** The next cycle's tick, the bed cycle in force (null: none, and the next one starts on a new model bed), and the accounts' logs. */
+    public record State(long nextCycle, Swing swing, List<Entry> logs) {
         public State {
             logs = List.copyOf(logs);
         }
     }
 
-    /** A table's job on the world list: the feed's moles, energy and inert solids, the product's pressure and the search's first temperature. */
-    public record Saved(double[] moles, double energy, SolidInventory solids, double pressure, double guess) {
-        public Saved {
-            moles = moles.clone();
-            Objects.requireNonNull(solids);
+    /**
+     * What a set's bed cycles are computed for: the adsorbent's record and its revision, the beds with their inside diameter and
+     * the adsorbent's height in them, m, and the gases the model holds: the record's on the world's list, in its order. A bed
+     * cycle of another basis is worth nothing.
+     */
+    public record Basis(String adsorbent, String revision, int beds, double diameter, double height, List<String> held) {
+        public Basis {
+            Objects.requireNonNull(adsorbent);
+            Objects.requireNonNull(revision);
+            held = List.copyOf(held);
+            if (beds < 2 || !(diameter > 0) || !(height > 0) || held.isEmpty()) throw new IllegalArgumentException("Invalid adsorber beds");
         }
 
-        @Override public double[] moles() {
-            return moles.clone();
+        /** One bed's volume, m3, as the model bed counts it. */
+        double volume() {
+            return Math.PI * diameter * diameter / 4 * height;
+        }
+    }
+
+    /**
+     * The bed cycle in force: its basis, the sequencer, where the model bed stands and the cycle's readings; the product's share
+     * of the feed by its table ({@code share}, by mass) and the feed's mass per mole of held gas, kg ({@code kilograms}), both of
+     * the last cycle's feed.
+     */
+    public record Swing(Basis basis, SwingSequencer.Saved sequencer, SwingJob.Profile profile, SwingJob.Readings readings, double share, double kilograms) {
+        public Swing {
+            Objects.requireNonNull(basis);
+            Objects.requireNonNull(readings);
+            int n = basis.held.size();
+            if (sequencer.table() == null || sequencer.before().length != n || profile.kelvin().length != AdsorbentBed.CELLS || profile.gas().length != n * AdsorbentBed.CELLS
+                    || !(share >= 0 && share <= 1) || !(kilograms >= 0)) throw new IllegalArgumentException("Invalid saved bed cycle");
         }
     }
 
@@ -119,12 +146,16 @@ public record PurifierUnit(long id, List<DesalterUnit.Held> accounts, Charge cha
         return new PurifierUnit(id, list, charge, holdup, state);
     }
 
+    /** The accounts, and what the beds hold as one more: it carries no solids and none of the feed's contents, which leave with the tail gas. */
     @Override public List<DesalterUnit.Held> holdings() {
-        return accounts;
+        if (holdup.moles.length == 0) return accounts;
+        var all = new ArrayList<>(accounts);
+        all.add(new DesalterUnit.Held(new ColumnCycle.Account(holdup.moles(), holdup.energy()), SolidInventory.EMPTY, new AccountTags(new TreeMap<>())));
+        return all;
     }
 
     @Override public PurifierUnit withLogs(List<Entry> logs) {
-        return state == null ? this : withState(new State(state.nextCycle(), state.inForce(), logs));
+        return state == null ? this : withState(new State(state.nextCycle(), state.swing(), logs));
     }
 
     PurifierUnit withState(State value) {

@@ -102,7 +102,7 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * A gas purifier's facts (batch 2026-12-23-test-world-hydroprocessing, PG; null for every other device, as before the field existed,
      * inside facts schema 37): the adsorber set, a unit off every island ({@link PurifierCut}). {@code productSet}: the player's set
      * pressure at its product, Pa absolute; 0 for none, and it then takes nothing. The sequencer's settings (batch
-     * 2026-12-25-pressure-swing-adsorption, W1, plan section 7; appended, nothing reads them yet): {@code tailSet}, the pressure the
+     * 2026-12-25-pressure-swing-adsorption, W1, plan section 7; appended; {@link PurifierOperation} runs on them): {@code tailSet}, the pressure the
      * beds are let down to, Pa absolute (no limit against the product's here: the page and the law hold that); what ends a step ({@code stepMode}); a bed's time on feed, s ({@code adsorptionSeconds}, for
      * {@link StepMode#TIME}); the bed volumes of feed a step takes ({@code feedVolumes}, for {@link StepMode#FEED_VOLUME}); the purge
      * gas's volume over the step's feed volume ({@code purge}); the pressure equalizations ({@link #MOST_EQUALIZATIONS}: the most the

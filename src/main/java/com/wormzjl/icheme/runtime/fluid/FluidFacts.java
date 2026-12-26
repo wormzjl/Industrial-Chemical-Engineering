@@ -5,6 +5,8 @@ import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.fluid.FluidCheckpointCodec.Reader;
 import com.wormzjl.icheme.runtime.fluid.FluidCheckpointCodec.Writer;
+import com.wormzjl.icheme.science.adsorption.SwingJob;
+import com.wormzjl.icheme.science.adsorption.SwingSequencer;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.InlineFilter;
 import com.wormzjl.icheme.science.fluid.network.NetworkReduction;
@@ -656,21 +658,66 @@ final class FluidFacts {
          .list(s.sample()==null?List.<DesalterUnit.Sample>of():List.of(s.sample()),(q,x)->q.i64(x.tick()).f64(x.volume()).f64(x.decision()).f64(x.drawn()))
          .list(s.logs(),(q,e)->{q.name(e.nozzle()).i64(e.start()).i64(e.end()).bool(e.arrival()).doubles(e.moles()).f64(e.energy());solids(q,Solid.of(e.solids()));tags(q,e.tags()==null?null:e.tags().byId());q.f64(e.mass());});
     }
-    /** A gas purifier unit's cycle state: its next cycle's tick; the job of the table in force (a list of none or one: the feed's moles, energy and inert solids, the product's pressure, the first temperature); its accounts' logs. */
+    /**
+     * An adsorber set's cycle state (batch 2026-12-25-pressure-swing-adsorption, W2, state format 60): its next cycle's tick; the bed
+     * cycle in force (a list of none or one): what it was computed for (the adsorbent's id and revision, the beds, their diameter and
+     * the adsorbent's height, the held gases by id), the sequencer (its program in force and, a list of none or one, the one that
+     * waits; what the beds held before, the feed taken, its time and temperature; the table; the equalizations' pressures; the place
+     * in the cycle), the model bed (pressure, gas, loading, temperature), the readings, the product's share and the feed's mass per
+     * mole of held gas; its accounts' logs.
+     */
     private static void purifierState(Fields f,PurifierUnit.State s) {
-        f.i64(s.nextCycle()).list(s.inForce()==null?List.<PurifierUnit.Saved>of():List.of(s.inForce()),(q,j)->{q.doubles(j.moles()).f64(j.energy());solids(q,Solid.of(j.solids()));q.f64(j.pressure()).f64(j.guess());})
+        f.i64(s.nextCycle()).list(s.swing()==null?List.<PurifierUnit.Swing>of():List.of(s.swing()),FluidFacts::swing)
          .list(s.logs(),(q,e)->{q.name(e.nozzle()).i64(e.start()).i64(e.end()).bool(e.arrival()).doubles(e.moles()).f64(e.energy());solids(q,Solid.of(e.solids()));tags(q,e.tags()==null?null:e.tags().byId());q.f64(e.mass());});
     }
-    /** A gas purifier unit's cycle state, or null where it does not validate (dropped: the unit starts its cycles again). */
+    private static void swing(Fields q,PurifierUnit.Swing s) {
+        var b=s.basis();q.text(b.adsorbent()).text(b.revision()).i32(b.beds()).f64(b.diameter()).f64(b.height()).list(b.held(),(t,id)->t.text(id));
+        var r=s.sequencer();program(q,r.program());q.list(r.pending()==null?List.<SwingSequencer.Program>of():List.of(r.pending()),FluidFacts::program);
+        number(q.doubles(r.before()).doubles(r.taken()).f64(r.takenSeconds()),r.kelvin());
+        var t=r.table();number(q.doubles(t.yield()).doubles(t.held()).f64(t.cycleSeconds()).f64(t.perCycle()),t.productKelvin()).doubles(r.eq()).f64(r.phase());
+        var p=s.profile();q.f64(p.pressure()).doubles(p.gas()).doubles(p.loading()).doubles(p.kelvin());
+        var x=s.readings();q.f64(x.feedKelvin()).f64(x.flow()).f64(x.productEnthalpy());
+        for(double reading:new double[]{x.productKelvin(),x.tailKelvin(),x.tailEnthalpy(),x.tailSlope(),x.purity(),x.recovery()})number(q,reading);
+        q.f64(x.speed()).f64(x.lift()).f64(x.drop()).f64(x.hottest()).f64(x.volumes()).i64(x.steps());
+        q.f64(s.share()).f64(s.kilograms());
+    }
+    /** A number that may be none (NaN): an array of none or one. */
+    private static Fields number(Fields q,double x){return q.doubles(Double.isNaN(x)?new double[0]:new double[]{x});}
+    private static double number(Record q){var x=q.doubles(new double[0]);return x.length==0?Double.NaN:x[0];}
+    private static void program(Fields q,SwingSequencer.Program p) {
+        q.i32(p.beds()).i32(p.equalizations()).name(p.mode()).f64(p.adsorptionSeconds()).f64(p.volumes()).f64(p.purge()).f64(p.high()).f64(p.low());
+    }
+    /** A saved bed cycle, or null where it does not validate. */
+    private static PurifierUnit.Swing swing(Record q) {
+        String adsorbent=q.text(""),revision=q.text("");int beds=q.i32(0);double diameter=q.f64(0),height=q.f64(0);var held=q.list(List.<String>of(),t->t.text(""));
+        var program=program(q);var pending=q.list(List.<SwingSequencer.Program>of(),FluidFacts::program);
+        double[] none=new double[0],before=q.doubles(none),taken=q.doubles(none);double seconds=q.f64(0),kelvin=number(q);
+        double[] yield=q.doubles(none),holds=q.doubles(none);double cycle=q.f64(0),perCycle=q.f64(0),productKelvin=number(q);double[] eq=q.doubles(none);double phase=q.f64(0);
+        double pressure=q.f64(0);double[] gas=q.doubles(none),loading=q.doubles(none),cells=q.doubles(none);
+        double feedKelvin=q.f64(0),flow=q.f64(0),productEnthalpy=q.f64(0),made=number(q),tailKelvin=number(q),tailEnthalpy=number(q),tailSlope=number(q),purity=number(q),recovery=number(q),
+                speed=q.f64(0),lift=q.f64(0),drop=q.f64(0),hottest=q.f64(0),volumes=q.f64(0);long steps=q.i64(0);
+        double share=q.f64(0),kilograms=q.f64(0);
+        if(program==null||pending.size()>1||pending.contains(null))return null;
+        try {
+            return new PurifierUnit.Swing(new PurifierUnit.Basis(adsorbent,revision,beds,diameter,height,held),
+                    new SwingSequencer.Saved(program,pending.isEmpty()?null:pending.getFirst(),before,taken,seconds,kelvin,new SwingSequencer.Table(yield,holds,cycle,perCycle,productKelvin),eq,phase),
+                    new SwingJob.Profile(pressure,gas,loading,cells),
+                    new SwingJob.Readings(feedKelvin,flow,productEnthalpy,made,tailKelvin,tailEnthalpy,tailSlope,purity,recovery,speed,lift,drop,hottest,volumes,steps),share,kilograms);
+        } catch(RuntimeException invalid){return null;}
+    }
+    private static SwingSequencer.Program program(Record q) {
+        int beds=q.i32(0),equalizations=q.i32(0);var mode=q.name(SwingSequencer.StepMode.class,null);double seconds=q.f64(0),volumes=q.f64(0),purge=q.f64(0),high=q.f64(0),low=q.f64(0);
+        try{return new SwingSequencer.Program(beds,equalizations,Objects.requireNonNull(mode),seconds,volumes,purge,high,low);}catch(RuntimeException invalid){return null;}
+    }
+    /** An adsorber set's cycle state, or null where it does not validate (dropped: the unit starts its bed cycles again on its holdup). */
     private static PurifierUnit.State purifierState(Record f) {
         long next=f.i64(0);
-        var inForce=f.list(List.<PurifierUnit.Saved>of(),q->{var moles=q.doubles(new double[0]);double energy=q.f64(0);var solids=inventory(solids(q),FluidFacts::plain);
-            double pressure=q.f64(0),guess=q.f64(0);try{return new PurifierUnit.Saved(moles,energy,solids,pressure,guess);}catch(RuntimeException invalid){return null;}});
+        var swings=f.list(List.<PurifierUnit.Swing>of(),FluidFacts::swing);
         var logs=f.list(List.<PurifierUnit.Entry>of(),q->{var nozzle=q.name(PurifierCut.Nozzle.class,null);long start=q.i64(0),end=q.i64(0);boolean arrival=q.bool(false);var moles=q.doubles(new double[0]);double energy=q.f64(0);
             var solids=inventory(solids(q),FluidFacts::plain);var tags=tags(q);double mass=q.f64(0);
             try{return new PurifierUnit.Entry(nozzle,start,end,arrival,moles,energy,solids,tags==null?null:new AccountTags(new TreeMap<>(tags)),mass);}catch(RuntimeException invalid){return null;}});
-        if(inForce.size()>1||inForce.contains(null)||logs.contains(null))return null;
-        try{return new PurifierUnit.State(next,inForce.isEmpty()?null:inForce.getFirst(),logs);}catch(RuntimeException invalid){return null;}
+        if(swings.size()>1||swings.contains(null)||logs.contains(null))return null;
+        return new PurifierUnit.State(next,swings.isEmpty()?null:swings.getFirst(),logs);
     }
     /**
      * A boiler unit's cycle state (steam generation batch, WP3, state format 57): its next cycle's tick; the level's and the
@@ -1193,7 +1240,7 @@ final class FluidFacts {
             var u=saved;
             if(!axis.identity()) {
                 var kept=new ArrayList<DesalterUnit.Held>();
-                for(var h:u.holdings()) {
+                for(var h:u.accounts()) {
                     var held=h.account();var moles=axis.map(held.moles(),removed);
                     double left=held.total()>0?held.energy()*Arrays.stream(moles).sum()/held.total():held.energy();
                     energy+=left-held.energy();

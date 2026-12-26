@@ -282,8 +282,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.ReactorRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.ReactorTarget(dimension,unit),0,done);
             return com.wormzjl.icheme.runtime.ProcessSolveServices.submitReactor(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.ReactorCommand(inputs,unitModel)).accepted();
         });
-        // The gas purifier units: their port nodes share the port hooks; their tables on the workers, so the server thread runs no flash.
+        // The adsorber sets: their port nodes share the port hooks; their bed cycles on the workers, so the server thread solves none.
         purifiers=new PurifierCut(topology,runtime.coordinator(),registry::portOwner,model);
+        purifiers.operation().sizes(this::adsorberSize);
         purifiers.operation().solves((unit,unitModel,job,done)->{
             var at=registrations().get(unit);if(at==null)return false;
             var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.PurifierRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.PurifierTarget(dimension(at.device().position().dimension()),unit),0,done);
