@@ -69,6 +69,8 @@ public final class TreatingGameTests {
         @Override
         List<String> misses(int report) {
             var out = rig.misses();
+            var open = rig.unjoined();
+            if (open != null) out.add(open);
             double seconds = rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened);
             // What crosses the unit in a report: 22 kg/s of solvent, its 83 mol/s of amine, its 25 mol/s of sulfide.
             var crossed = Map.of("mass", TreatingUnit.SOLVENT_FLOW, "amine", TreatingUnit.SOLVENT_FLOW * TreatingUnit.AMINE_SHARE / .119163, "sulfide", TreatingUnit.SULFIDE_TAKEN);

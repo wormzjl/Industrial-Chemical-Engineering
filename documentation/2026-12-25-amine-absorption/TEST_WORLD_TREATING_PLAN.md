@@ -154,13 +154,13 @@ By hand: 1.4 MW for the heat of absorption, 1.6 to warm the feed by 17 K, the re
   system, as today for the purifiers' off gas, which carries the same sulfur. A flare would make 1.9 kg/s of sulfur dioxide beside the spawn.
 - **Flash gas** (1.3 mol/s of hydrogen, some methane and hydrogen sulfide): the fuel gas main's void.
 
-### 3.1 U-600 as written (T1.1 to T1.4, 2026-12-26; not compiled, not run)
+### 3.1 U-600 as built (T1.1 to T1.4, 2026-12-26)
 
 Where this differs from the table above, this holds.
 
 | Item | As written | Why |
 |---|---|---|
-| P-601 | **Left out** | The assembly takes the bottoms valve directly behind the kettle. The kettle on 4 m saddles and the column on a skirt of 7 m bring the lean solvent to D-602 by pressure and height (*computed*; *candidate* until it has run) |
+| P-601 | **Left out** | The assembly takes the bottoms valve directly behind the kettle. The kettle on 4 m saddles and the column on a skirt of 7 m bring the lean solvent to D-602 by pressure and height (*measured*: at rest the make-up is 0.33 kg/s of 22) |
 | E-602 | An air cooler, **A-601**, to 50 °C | No water source beside the condenser's |
 | D-602 | 1.1 bar of nitrogen, vent at 1.2 (1.5 above) | The lean solvent's way without a pump |
 | D-601 | Nitrogen at 6.7 bar on the gas line; the gas valve holds 7 | The solvent gives up 1 mol/s of hydrogen: alone it would take two hours to fill the drum |
@@ -173,8 +173,28 @@ Where this differs from the table above, this holds.
 | Skimming | Opens only while the body stands over 0.3 m | An empty drum reads 0 on both levels |
 | Place | Box 167 by 76 blocks; a second row, `Unit.behind`, 8 blocks south of U-500, its east edge in line with the row's (section 6 named the free ground south of U-300 and U-400) | One rule for any unit that serves the row; the row does not move. The joining lines (T1.7) get longer: to be weighed there |
 
-**Provisional**: every size in `TreatingUnit.SIZED` (by hand from section 3), and `test_world/u600.case` does not exist. The first build records both. T1.3 is
-committed ahead of T1.2, whose rig uses it. The alarm on the treated gas comes with T1.6.
+**Sizes**: Size all's, but for D-601 (its size, with a boot for the oil that may come) and the receiver, which lies. The alarm on the treated gas comes with T1.6.
+
+| Item | By hand | Size all |
+|---|---|---|
+| T-601 | 3.0 m | 2.5 m |
+| D-601 | 3.0 by 8 m, boot | 2.0 by 5 m; at the hand size its level alone would have taken 5,400 ticks |
+| D-602 | 2.5 by 7 m | 2.0 by 5 m |
+| E-601 | 1.0 m, 7 m tubes | 0.75 m, 8 m |
+| A-601 | 3.0 by 6 m, four in series | 4.5 by 9 m, one |
+| Condenser; reboiler | 0.75 m, 5 m; 1.0 m, 5 m | 0.75 m, 3 m; 0.75 m, 5 m |
+| P-602, P-603, P-604 | Models 2, 4, 4 | 2, 4, 3 |
+| Reflux pump | 12 m³/h, 25 m | 7.1 m³/h, 24 m |
+
+**Run** (*measured*). Alone (batch `treating`): every mark by 1,986 ticks, at all its sets from 4,200, three reports in a row at 5,400; mass, amine and sulfide
+close to rounding once the lines are full. At rest: lean loading 0.0033, strength 45.0 wt%, 121.4 °C at the kettle, column feed 111 °C, acid gas 0.89 kg/s.
+In the whole world (`review-reaction-world`): the last mark of U-300 at 4,257 ticks, U-400 5,701, U-500 5,585, U-600 1,986, no network held. The pipes and
+units of U-400 and U-500 lie as before, line for line.
+
+**Open, the engine's: a plunger pump that holds a pressure does not follow its valve up.** P-603's valve set from 14.1 to 17 kg/s: the pump stays at 148 of 300 rpm, 14.02 kg/s,
+the valve wide open and the rise 143.7 bar for a set discharge of 150. The three lean flows rest 0.55 % under their sets for the same reason, after the solvent has warmed from 40 to
+50 °C. `ShaftTrains.Duty.pressureShare` asks for the speed at the flow last booked; the pump's slip is 0.4 % over 250 bar, so the step lies under `ShaftTrain.SPEED_DEADBAND`
+(*read*). To be settled before T1.6, where a player sets an absorber's solvent flow.
 
 ## 4. Controls
 

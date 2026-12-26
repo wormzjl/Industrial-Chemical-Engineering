@@ -377,7 +377,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   campaign (the same five holds, none new). U-500 no longer holds. Its rig's D-501 holds 10 %, not 5, so no wash water goes on with the oil; the fresh
   and aged U-500 and U-400 pass in the built world. W1 and its retune are closed.
 - 2026-12-26: U-600, the regeneration unit of the reaction test world, written without a build (T1.1 to T1.4 of `TEST_WORLD_TREATING_PLAN.md`, section 3.1:
-  sheet, rig, controls, world entry, tests). Not compiled, not run; sizes provisional, its stored case not recorded.
+  sheet, rig, controls, world entry, tests).
+- 2026-12-26: U-600 built and proved: it comes up by itself in 1,986 ticks and gives lean solvent at a loading of 0.0033; sizes from Size all, `u600.case` stored. The world's
+  four units come up side by side. Found: a plunger pump on a set pressure does not follow its valve up (section 3.1 of that plan, open).
 - 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
   numbers and keeps its number; the facts image is `schema-37-absorber`. Three older faults found on the way stand open there (T1 to T3): an absorber's first solve
   fails on a solvent no warmer than its gas.
