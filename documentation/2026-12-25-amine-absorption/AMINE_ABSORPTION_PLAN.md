@@ -448,6 +448,21 @@ and the other two do not move. Counted by me: its last stored run, 55 classes, 3
 tests the first solve's fix (T1 of the absorber's review) and the sour water service it wrote (`SOUR_WATER_SERVICE_PLAN.md`, W-a to
 W-h); `amine-kernel` writes the three absorbers and the lines between the units (T1.5 to T1.7).
 
+State, 2026-12-26 17:55: **the batch branch holds the sour water service (W-a to W-h, live steam included) and the fix of an absorber's
+first solve** (merge of `a1b9ea314`). By the column thread's report: the treater's first solve settles in one call with solvent from
+25 to 45 °C at 1.0, 1.35 and 2.7 kg/s; 16 regenerators and 96 of their cycles are the bits of the build before; the reference stripper
+leaves 572.7, 154.9 and 46.8 mg/kg of ammonia at 2.5, 3.0 and 3.5 MW (plan 573, 155, 47), the same with its sulfide arriving as
+bisulfide; moles, mass per station, the ledger and energy close within 1e-9; 5,753 tests in 849 classes and ten world test batches.
+Counted by me: its last stored runs only, 31 classes, 263 tests, no failure (the earlier ones are overwritten). Not rendered: the
+service's screens. In review: the sour water service (a reviewer, read-only). In work: `amine-kernel` has Gradle and builds T1.5 to
+T1.7 (the three absorbers and the lines to U-600, written); the column thread writes the guide package G1 (the thread it was planned
+for is archived).
+
+Decided, 2026-12-26 17:55: **a valve edit's buffer refill is not booked** (`amine-kernel`'s question). Read: `PassiveNetwork.withJunctionStates`
+sizes a carried junction's buffer again and books nothing, by the owner's decisions D46 (2026-10-13: a buffer is a virtual holdup, not
+inventory) and of 2026-10-19. The mint rule is for a junction's first fill. No engine change; the treating unit's test closes its
+balance over vessels and boundaries with the junction term, as the engine's own tests do.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
