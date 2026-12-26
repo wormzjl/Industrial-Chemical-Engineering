@@ -138,4 +138,18 @@ heats needs more surface, and H-502 less fire.
 | U-400 purifier feed; sour water; overhead water | 15.97; 0.20; 0.005 | 0.065; 0.38; 0.08 | 4.49; 0.154 each |
 | U-500 purifier feed; sour water 1 | 7.52; 0.09 | 0.020; 0.11 | 1.28 each |
 
-WORLD_RUNS
+**In the built world** (review worlds, one run each):
+
+| World | Result |
+|---|---|
+| U-500 fresh, before W1 (`e520b5652`) | up by itself; all outage phases passed |
+| U-500 fresh, W1 with the old set points (`b537c8baa`) | up by itself; all outage phases passed |
+| U-500 fresh, W1 with the retune | **fails**: the island of both stages is held from t = 5,000 and does not come back; the oil pumps trip |
+| U-500 aged, W1 with the retune | up by itself, every reading in its range from t = 9,100 to the end at 10,300 |
+| U-400 fresh, W1 with the retune | up by itself; passed, the pump and make-up outages included |
+
+**Open: the hold of the fresh U-500.** D-504 holds 5 kg of free water under 4.6 m3 of oil. Its bottom nozzle draws oil and
+water in equal volumes up to the water's stock over the step length, so a shorter step draws more water. In the saved
+hold the column's feed line stands at about half water by mass. With the water's draw limited to its stock over 10 s or
+30 s (a scratch patch) the held job solves within its budget; unpatched it does not. The saved state already holds the wet
+line, so what refused the first step is not known. The form of the fix is with the main thread.

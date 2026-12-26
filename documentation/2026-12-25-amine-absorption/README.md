@@ -321,6 +321,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   section 10.
 - 2026-12-26: T1 planned (`TEST_WORLD_TREATING_PLAN.md`, no code). Measured for it: a regenerator on 26.6 kg/s of 45 wt% MDEA, and the water the three
   absorbers take and give. The classes that read saved images ran with their left-out tests on `ef3a07299`: 17 classes, 361 tests, no failure.
+- 2026-12-26: W1 merged (`b537c8baa`) and the hydrocracking unit retuned for it (`83febe3bd`): R-502's hydrogen enters at 678 K fresh and 703 K
+  aged (733 and 753 before); the three cases are recorded again. In the built world the fresh unit is still held while it comes up; the
+  aged one and U-400 pass. The hold and the moved references: `SOUR_WATER_IONISATION_REVIEW.md`, last section. The picks are due, not run.
 
 ## Open items
 
