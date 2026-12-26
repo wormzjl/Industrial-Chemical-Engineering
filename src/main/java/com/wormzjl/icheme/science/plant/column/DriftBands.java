@@ -44,16 +44,11 @@ public final class DriftBands {
     /** An absorber's solvent per mole of gas, relative: the margin its cycle bridges ({@link SplitTable#CONTACT_MARGIN}). */
     public static final double SOLVENT_RATIO = SplitTable.CONTACT_MARGIN;
     /**
-     * The cycles an absorber's load stands past its band before it asks a solve: toward a heavier one (less solvent per gas, or more gas),
-     * where the table reads the gas cleaner than it is, and toward a lighter one, where it reads dirtier. A load that swings round the
-     * table's, or an inlet that fills, is no new state.
+     * The cycles an absorber's load stands past its band before it asks a solve: toward a heavier one (less solvent per gas, more gas, or
+     * more acid gas in either), where the table reads the gas cleaner than it is, and toward a lighter one, where it reads dirtier. A load
+     * that swings round the table's, or an inlet that fills, is no new state. A first solve waits as a heavier load does, for both streams.
      */
     public static final int HEAVIER_STANDING = 6, LIGHTER_STANDING = 60;
-    /**
-     * Solvent beyond the solved ratio, relative, that need not stand longer than a heavier load: where the gas came first, the first table is solved of a solvent that
-     * still fills its line, and would read hundreds of parts per million until {@link #LIGHTER_STANDING}.
-     */
-    public static final double FAR_LIGHTER = .5;
     /**
      * The acid gas per mole of amine an absorber's two inlets bring together at the solved ratio, 5 % of a rich loading of 0.40 (the band of the
      * composition alone would let 0.58 % of hydrogen sulfide in a gas grow by 70 % unseen).
@@ -76,14 +71,24 @@ public final class DriftBands {
 
     /** How many cycles in a row an absorber's load has stood past its band, on the same side of it. Memory only: a reload counts again. */
     public static final class Standing {
+        private static final int HEAVIER = 1, LIGHTER = 2, WAITING = 3;
         private int side, cycles;
 
         /** Counts a cycle at {@code load} (null: inside its band); whether it has stood. */
         private boolean stood(@Nullable Load load) {
-            int now = load == null ? 0 : load.heavier ? 1 : -1;
+            count(load == null ? 0 : load.heavier ? HEAVIER : LIGHTER);
+            return load != null && cycles >= load.crossing.standing();
+        }
+
+        /** Counts a cycle in which a column that waits for its first solve took {@code both} its streams, or not; whether it has for long enough. */
+        private boolean met(boolean both) {
+            count(both ? WAITING : 0);
+            return both && cycles >= HEAVIER_STANDING;
+        }
+
+        private void count(int now) {
             cycles = now == side ? cycles + 1 : 1;
             side = now;
-            return load != null && cycles >= load.crossing.standing();
         }
     }
 
@@ -93,9 +98,12 @@ public final class DriftBands {
 
     /**
      * The first band {@code step} leaves round {@code table}'s reference that asks a solve now: one that need not stand, else the load's once
-     * it has stood on {@code standing}, which counts this cycle.
+     * it has stood on {@code standing}, which counts this cycle. An absorber that waits for its first solve asks it once it has taken its gas
+     * and its solvent for {@link #HEAVIER_STANDING} cycles in a row: a line that still fills is no state to solve.
      */
     public static Optional<Crossing> asks(SplitTable table, ColumnCycle.Step step, double designDemand, Standing standing) {
+        if (table.untreated())
+            return standing.met(step.feedMoles() > 0 && step.solvent().total() > 0) ? Optional.of(new Crossing(Trigger.START, 0, HEAVIER_STANDING)) : Optional.empty();
         var load = load(table.reference(), step, designDemand);
         boolean stood = standing.stood(load);
         var now = immediate(table.reference(), table.held(), step, designDemand).or(() -> closure(step));
@@ -172,20 +180,48 @@ public final class DriftBands {
         return Math.abs(alpha - reference.alpha()) > THROUGHPUT ? Optional.of(new Crossing(Trigger.THROUGHPUT, alpha)) : Optional.empty();
     }
 
-    /** The band an absorber's load has left, its solvent per gas before its throughput, or null; null for every other column and without a solvent. */
+    /**
+     * The band an absorber's load has left, or null; null for every other column and without a solvent. Its solvent per gas, its
+     * throughput, the acid gas the solvent brings, and the acid gas both bring at the solved ratio, for the ratio has a band of its own: the
+     * first that is heavier than the table's, else the first that is lighter.
+     */
     private static @Nullable Load load(SplitTable.Reference reference, ColumnCycle.Step step, double designDemand) {
         double gas = step.feedMoles(), taken = step.solvent().total();
-        if (reference.solvent() == null || !(gas > 0) || !(taken > 0)) return null;
-        double ratio = taken / gas, off = ratio / reference.solvent().ratio() - 1;
-        if (Math.abs(off) > SOLVENT_RATIO) return new Load(new Crossing(Trigger.SOLVENT_RATIO, ratio, off < 0 || off > FAR_LIGHTER ? HEAVIER_STANDING : LIGHTER_STANDING), off < 0);
-        double alpha = designDemand > 0 ? gas / designDemand : 0, more = alpha - reference.alpha();
-        return Math.abs(more) > THROUGHPUT ? new Load(new Crossing(Trigger.THROUGHPUT, alpha, more > 0 ? HEAVIER_STANDING : LIGHTER_STANDING), more > 0) : null;
+        var entered = reference.solvent();
+        if (entered == null || !(gas > 0) || !(taken > 0)) return null;
+        double ratio = taken / gas, alpha = designDemand > 0 ? gas / designDemand : 0;
+        var left = new java.util.ArrayList<Load>();
+        left.add(past(Trigger.SOLVENT_RATIO, ratio, entered.ratio() - ratio, SOLVENT_RATIO * entered.ratio()));
+        left.add(past(Trigger.THROUGHPUT, alpha, alpha - reference.alpha(), THROUGHPUT));
+        if (entered.service() != null) {
+            double[] lean = step.solvent().moles(), was = entered.fractions(), now = step.feed().moles(), then = reference.feedFractions();
+            for (int i = 0; i < now.length; i++) {
+                now[i] = now[i] / gas + entered.ratio() * lean[i] / taken;
+                then[i] += entered.ratio() * was[i];
+            }
+            var service = entered.service();
+            double own = service.loading(lean), solved = service.loading(was), both = service.loading(now);
+            left.add(past(Trigger.LOADING, own, own - solved, Math.max(LEAN_LOADING, LEAN_SHARE * solved)));
+            left.add(past(Trigger.LOADING, both, both - service.loading(then), LOADING));
+        }
+        Load lighter = null;
+        for (var one : left) {
+            if (one == null) continue;
+            if (one.heavier) return one;
+            if (lighter == null) lighter = one;
+        }
+        return lighter;
+    }
+
+    /** The crossing of a load that stands {@code heavier} than the table's, below 0 lighter, where that is past {@code band}; null inside it. */
+    private static @Nullable Load past(Trigger trigger, double value, double heavier, double band) {
+        return Math.abs(heavier) > band ? new Load(new Crossing(trigger, value, heavier > 0 ? HEAVIER_STANDING : LIGHTER_STANDING), heavier > 0) : null;
     }
 
     /** The first band beside the {@link #load}'s an absorber's solvent leaves round the one that entered at {@code reference}, or null. */
     private static @Nullable Crossing solvent(SplitTable.Reference reference, boolean[] held, ColumnCycle.Step step) {
         var entered = reference.solvent();
-        double[] gas = step.feed().moles(), lean = step.solvent().moles(), was = entered.fractions();
+        double[] lean = step.solvent().moles(), was = entered.fractions();
         double taken = step.solvent().total(), l1 = 0;
         // Without a solvent there is nothing to solve; what stands serves again when it comes back.
         if (!(taken > 0)) return null;
@@ -194,18 +230,6 @@ public final class DriftBands {
             l1 += Math.abs(lean[i] / taken - was[i]);
         }
         if (l1 > COMPOSITION) return new Crossing(Trigger.COMPOSITION, l1);
-        if (entered.service() != null) {
-            double[] z = reference.feedFractions();
-            for (int i = 0; i < z.length; i++) {
-                z[i] += entered.ratio() * was[i];
-                // At the solved ratio, for the ratio has a band of its own.
-                gas[i] = gas[i] / step.feedMoles() + entered.ratio() * lean[i] / taken;
-            }
-            double own = entered.service().loading(lean), solvedOwn = entered.service().loading(was);
-            if (Math.abs(own - solvedOwn) > Math.max(LEAN_LOADING, LEAN_SHARE * solvedOwn)) return new Crossing(Trigger.LOADING, own);
-            double load = entered.service().loading(gas);
-            if (Math.abs(load - entered.service().loading(z)) > LOADING) return new Crossing(Trigger.LOADING, load);
-        }
         double h = step.solvent().energy() / taken, slope = Math.abs(entered.slope());
         return slope > 0 && Math.abs(h - entered.enthalpy()) > ENTHALPY_KELVIN * slope ? new Crossing(Trigger.ENTHALPY, (h - entered.enthalpy()) / slope) : null;
     }

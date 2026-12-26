@@ -347,6 +347,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   at the top and gas under the bottom tray, sets the solvent's flow and starts it. Under review; no client look yet.
 - 2026-12-26: the absorber as equipment reviewed (`ABSORBER_EQUIPMENT_REVIEW.md`): 5 defects, 3 risks, 12 notes. Books, wire and engine
   schedule right; a hidden cap at twice the design's gas (F1), oil that comes with the gas leaves at the wrong end (F2). Fixes: the column thread.
+- 2026-12-26: the draw by layer (S34) and W1 with the hydrocracking unit's retune proved on `claude/amine-column-plant`; the unit comes
+  up with no hold; no new hold among the 68 watch seeds. Not in the batch branch yet.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
@@ -376,6 +378,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   and aged U-500 and U-400 pass in the built world. W1 and its retune are closed.
 - 2026-12-26: U-600, the regeneration unit of the reaction test world, written without a build (T1.1 to T1.4 of `TEST_WORLD_TREATING_PLAN.md`, section 3.1:
   sheet, rig, controls, world entry, tests). Not compiled, not run; sizes provisional, its stored case not recorded.
+- 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
+  numbers and keeps its number; the facts image is `schema-37-absorber`. Three older faults found on the way stand open there (T1 to T3): an absorber's first solve
+  fails on a solvent no warmer than its gas.
 
 ## Open items
 

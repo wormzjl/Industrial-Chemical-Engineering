@@ -1374,6 +1374,15 @@ public class OperationColumnTest {
             assertEquals("Limited: outlet (" + entry.getValue() + "), 45 % of the feed", OperationColumn.status(outlet, t).text());
             assertArrayEquals(new String[]{"Outlet full", "45 %", entry.getValue()}, OperationColumn.conditions(List.of(condition), false, t).getLast());
         }
+        // An absorber's limit is a share of the stream it holds back.
+        var streams = Setpoints.absorber(265, 1.35);
+        for (var entry : Map.of(new Condition.Active(Condition.FLOODING, .95, 15, ""), "Limited: flooding (Tray 15), 95 % of the gas",
+                new Condition.Active(Condition.PRODUCT_FULL, .4, 0, "", new PortIndex(Port.OFF_GAS, 0)), "Limited: outlet (Off-gas), 40 % of the gas",
+                new Condition.Active(Condition.PRODUCT_FULL, 0, 1, "", new PortIndex(Port.BOTTOMS, 0)), "Limited: outlet (Bottoms), 0 % of the solvent").entrySet())
+            assertEquals(entry.getValue(), OperationColumn.status(new OperationView(Phase.LIMITED, List.of(entry.getKey()), entry.getKey().value(), null,
+                    "LIMITED", true, true, streams, null, List.of(), List.of(), null), t).text());
+        assertArrayEquals(new String[]{"Solvent short", "62 %", "—"}, OperationColumn.conditions(List.of(new Condition.Active(Condition.SOLVENT_SHORT, .62)), true, t).getLast());
+        assertArrayEquals(new String[]{"Foaming", "59 %", "—"}, OperationColumn.conditions(List.of(new Condition.Active(Condition.FOAMING, .59)), true, t).getLast());
         var solving = new OperationView(Phase.RUNNING, List.of(new Condition.Active(Condition.OFF_TABLE, "composition")), 1, DriftBands.Trigger.COMPOSITION,
                 "RE-SOLVING: composition; RUNNING", true, true, s, null, List.of(), List.of(), null);
         assertEquals("Running", OperationColumn.status(solving, t).text());

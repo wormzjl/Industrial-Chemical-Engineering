@@ -194,10 +194,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         /** An absorber's: what its last solve left for the next one, and how many solves of one state in a row left their profile unsettled ({@link #PROFILE_SOLVES}). Memory only: a reload's next solve finds its own. */
         com.wormzjl.icheme.science.column.v3.V3AbsorberRun.Lagged lagged;int unsettled;
         final DriftBands.Standing standing=new DriftBands.Standing();
-        /** Amine service: what the last cycle's solvent brought beside its compounds, kg, and what foams it (null: not known). State: read again each cycle. */
+        /** Amine service: what the last cycle's solvent brought beside its compounds, kg per kg of it, and what foams it (null: not known). State: read again each cycle. */
         SolventFoaming.Dirt dirt=SolventFoaming.Dirt.NONE;SolventFoaming foaming;
-        /** Each compound's weight as a foaming oil ({@link com.wormzjl.icheme.science.column.v3.V3Foaming#oilWeights}), by the design's package; null until a cycle asks. */
-        double[] oilWeights;
+        /** The design's package, whose {@link ColumnOperation#oilWeights} read its solvent; null until a cycle asks. */
+        String oilPackage;
         /** The state whose solve was refused, or null; the requested set points whose solve was refused and why, or null (W2, memory only). */
         Refused refused;com.wormzjl.icheme.science.plant.column.Setpoints refusedSetpoints;Condition.Active setpointRefusal;
         /**
@@ -618,7 +618,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var bookedTable=step==null?null:r.lastTable;
         double seconds=r.lastSeconds;
         // The cycle demands its inlets at the accepted set points (W2); the view shows the requested ones beside them where they differ.
-        var demanded=running(u,t);var accepted=t!=null&&set.intensivelyDiffers(t.reference().setpoints())?demanded:null;
+        var demanded=running(u,t);var accepted=t!=null&&!absorber(u)&&set.intensivelyDiffers(t.reference().setpoints())?demanded:null;
         var stations=new ArrayList<>(u.stations());stations.removeIf(s->s.device()==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
         var streams=new ArrayList<OperationView.Stream>();
         var compositions=new ArrayList<OperationView.Composition>();
@@ -1360,7 +1360,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // that would freeze it are refused as any set points whose solve fails: the accepted ones stay.
         if(p.outcome instanceof ColumnSolve.Frozen f) {
             r.retried=false;
-            if(p.trigger==DriftBands.Trigger.SETPOINT){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,"the setpoint solve found "+f.text()+", the accepted set points kept");return true;}
+            if(p.trigger==DriftBands.Trigger.SETPOINT&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,"the setpoint solve found "+f.text()+", the accepted set points kept");return true;}
             r.frozen=new Condition.Active(Condition.FROZEN,f.text());
             r.refused=new Refused(p.trigger,p.state,p.held,r.frozen,false);
             return true;
@@ -1394,7 +1394,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(unboiled)unboiled(r,p,failed.unboiled(),tick);
         String text=!solved?Refusal.FIRST_SOLVE.text(failed.reason())
                 :String.format(Locale.ROOT,"the %s solve failed (%s), the table of %d s of play ago kept",p.trigger.name().toLowerCase(Locale.ROOT),failed.reason(),(tick-r.tableTick)/20);
-        if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
+        // An absorber's solvent runs at its new flow whatever the solve says: its refusal is of that state, as any other.
+        if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
         // A start's state knows no slope, so no enthalpy band; the unboiled column's reference is the same state with it.
         r.refused=new Refused(p.trigger,unboiled?r.table.reference():p.state,p.held,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);
         // A solve of a changed steam ratio was refused (zero steam without a reboiler, the draw wall): rule A, the inputs cut together.
@@ -1605,7 +1606,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private double anion(SolventService service,double[] moles,TagSet held) {
         return service.anionPerAmine(tags.speciation(),moles,held);
     }
-    /** What the cycle {@code step} took, as rates over the cycle; {@code anion} mol of a strong acid's per mol of {@code service}'s amine (null: no solvent) and {@code dirt} kg in the solvent it took. */
+    /** What the cycle {@code step} took, as rates over the cycle; {@code anion} mol of a strong acid's per mol of {@code service}'s amine (null: no solvent) and {@code dirt} kg per kg of the solvent it took. */
     private ColumnSolve.Taken taken(ColumnCycle.Step step,V3ColumnInput design,@Nullable SolventService service,double anion,SolventFoaming.Dirt dirt) {
         double seconds=cycleSeconds();var feed=step.feed().moles();
         int water=weights.length-1;var steam=new ArrayList<ColumnSolve.Steam>();
@@ -1620,7 +1621,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double energy=step.feed().energy();
         for(int i=0;i<feed.length;i++)feed[i]/=seconds;
         double salts=service==null||!(anion>0)?0:anion*service.apparent(feed)[service.amine()];
-        return new ColumnSolve.Taken(feed,total>0?energy/step.feed().total():Double.NaN,steam,salts,service==null?SolventFoaming.Dirt.NONE:dirt.times(1/seconds),null);
+        return new ColumnSolve.Taken(feed,total>0?energy/step.feed().total():Double.NaN,steam,salts,service==null?SolventFoaming.Dirt.NONE:dirt.times(mass(step.feed().moles())/seconds),null);
     }
     /** Whether every inlet island of {@code r} has booked through {@code tick} and every outlet's through the fence the cycle reads its room at (plan section 9). */
     private boolean portsThrough(Run r,long tick) {
@@ -1838,7 +1839,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         if(amine!=null) {
             var took=t.absorber()?ran.solvent():ran.feed();
-            foaming(r,u,t,took,took.total()>0?SolventFoaming.Dirt.of(tags,tagged()?availableTags.get(bringer.device()):null,took.total()/brought.total(),bringer.solids().less(waiting.get(bringer.device())).massKg()):SolventFoaming.Dirt.NONE);
+            foaming(r,u,t,took,ran.feed(),took.total()>0?SolventFoaming.Dirt.of(tags,tagged()?availableTags.get(bringer.device()):null,took.total()/brought.total(),bringer.solids().less(waiting.get(bringer.device())).massKg()):SolventFoaming.Dirt.NONE);
         }
         final var step=noted(r,u,ran,feedStation);
         r.last=step;
@@ -1961,7 +1962,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             }
             if(salts!=null)for(int q=0;q<salts.length;q++)tagShares.products()[bottom][q][axis.size()-1]+=salts[q];
             var kept=tags.set(tagShares.kept());
-            if(feedStation!=null&&!kept.zero()){int i=stations.indexOf(station(stations,Port.FEED,0));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
+            // What has no product to go to stays at the inlet that holds what dissolves it: an absorber's solvent, else the feed.
+            if(bringer!=null&&!kept.zero()){int i=stations.indexOf(station(stations,bringer.port(),bringer.index()));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
         }
         for(var s:stations) {
             var taken=taken(step,s);
@@ -2027,8 +2029,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // and were not refused (plan section 6, W2). A passing cycle (L1) took no steam: its solve is of the state it was
         // given, as a trip's, the closure's where no band was left.
         var given=step.passing()?attempted(set,feedAvailable,steam):step;
-        DriftBands.Trigger trigger=r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
-                :t.untreated()?DriftBands.Trigger.START
+        // An absorber's first solve takes the set points as they stand, once both of its streams run.
+        DriftBands.Trigger trigger=!t.untreated()&&r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
                 :DriftBands.asks(t,given,designDemand,r.standing).map(DriftBands.Crossing::trigger).orElse(step.passing()?DriftBands.Trigger.CLOSURE:drifted(r,t));
         // An absorber's solve takes both of its streams (V3 refuses one by its kind): what stands serves until they are there.
         if(trigger!=null&&step.feedMoles()>0&&(!t.absorber()||step.solvent().total()>0))request(r,u,tick,trigger,given);
@@ -2085,10 +2087,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * Each product's buffer, mol: {@link #bufferSeconds} of its make at the design feed rate, and of the motive steam that
-     * leaves with it (the receiver behind an ejector takes both).
+     * leaves with it (the receiver behind an ejector takes both). An absorber's gas has no set and may pass its design's rate: its
+     * buffers are of the larger make, the table's or the last cycle's, as the rate its outlets give is ({@link #giveRate}).
      */
     private double[] buffers(ColumnUnit u,SplitTable t) {
-        double design=u.setpoints().designFeedRate()*bufferSeconds();double[] out=new double[t.products().size()];
+        double rate=u.setpoints().designFeedRate();
+        if(absorber(u)) {
+            var last=runs.get(u.id());rate=Math.max(rate,rate*t.reference().alpha());
+            if(last!=null&&last.last!=null)rate=Math.max(rate,last.last.feedMoles()/cycleSeconds());
+        }
+        double design=rate*bufferSeconds();double[] out=new double[t.products().size()];
         double motive=motiveRate(u);double[][] with=motive>0?t.split(water(motive*bufferSeconds())):null;
         for(int k=0;k<out.length;k++)out[k]=design*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
         return out;
@@ -2191,12 +2199,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** One cycle of an absorber on table {@code t}: all of its gas, its solvent at the set flow ({@link ColumnCycle#contact}). */
     private ColumnCycle.Step contact(Run r,SplitTable t,Setpoints set,Account gas,Account solvent,double[] room,double trays) {
         double each=solventMolarMass(t,solvent),seconds=cycleSeconds();var price=r.enthalpy;
-        return ColumnCycle.contact(t,seconds,gas,solvent,each>0?set.solventFlow()/each*seconds:0,room,trays,(k,n)->{double e=0;for(int i=0;i<n.length;i++)e+=n[i]*price[k][i];return e;});
+        // What came since the last cycle: the account less what that one left in it.
+        var feed=topology.column(r.unit).station(Port.FEED,0);var log=feed==null?null:r.levels.get(feed.device());var left=log==null?null:log.peekLast();
+        double arrived=Math.max(0,gas.total()-(left==null?0:left.held()));
+        return ColumnCycle.contact(t,seconds,gas,arrived,solvent,each>0?set.solventFlow()/each*seconds:0,room,trays,(k,n)->{double e=0;for(int i=0;i<n.length;i++)e+=n[i]*price[k][i];return e;});
     }
     /**
      * Puts an absorber's first table in force ({@link SplitTable#untreated}): its gas and its solvent pass each other from the first cycle, so
-     * the solvent's loop fills and the gas's runs whichever comes first, and the first cycle that has both asks the solve of what it
-     * took. Its scales (the buffers, the stand-in of an inlet that has held nothing) are the design's. False without a design.
+     * the solvent's loop fills and the gas's runs whichever comes first, and the solve is asked once both have run for {@link DriftBands#HEAVIER_STANDING}
+     * cycles. Its scales (the buffers, the stand-in of an inlet that has held nothing) are the design's. False without a design.
      */
     private boolean untreated(Run r,ColumnUnit u,long tick) {
         var design=solves.design(u);
@@ -2206,6 +2217,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double[] up=onList(design,gas.componentMolarFlowsMolPerSecond().stream().mapToDouble(Double::doubleValue).toArray()),down=onList(design,design.feedComponentMolarFlowsMolPerSecond());
         if(service!=null)down=service.network(down,design.feedTemperatureKelvin(),0);
         double g=Arrays.stream(up).sum(),s=Arrays.stream(down).sum();
+        // A stream none of whose compounds this world has (a data pack took them away) is no reference.
+        if(!(g>0)||!(s>0)){r.missing=new Condition.Active(Condition.SOLVE_REFUSED,"this world has none of the compounds of the design's "+(g>0?"solvent":"gas"));return false;}
         for(int i=0;i<up.length;i++){up[i]/=g;down[i]/=s;}
         var reference=new SplitTable.Reference(up,0,0,new double[0],1,setpoints(u),gas.temperatureKelvin(),new double[0],new double[0],
                 new SplitTable.Reference.Entering(s/g,down,0,0,design.feedTemperatureKelvin(),service));
@@ -2227,7 +2240,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int i=0;i<gas.length;i++){held[i]=gas[i]+lean[i]>0;gas[i]/=seconds;lean[i]/=seconds;}
         var service=like.solvent().service();
         double salts=service==null||!(r.anion>0)?0:r.anion*service.apparent(lean)[service.amine()];
-        var taken=new ColumnSolve.Taken(gas,state.feed().energy()/state.feedMoles(),List.of(),salts,r.dirt.times(1/seconds),
+        var taken=new ColumnSolve.Taken(gas,state.feed().energy()/state.feedMoles(),List.of(),salts,r.dirt.times(mass(lean)),
                 new ColumnSolve.Taken.Solvent(lean,state.solvent().energy()/state.solvent().total()));
         var job=ColumnSolve.Job.absorber(trigger,design,set,taken,registered(u,Port.FEED,0,ColumnSolve.Job.stagePressure(design,PortConditions.feedStage(design))),
                 registered(u,Port.SOLVENT,0,design.topPressurePascal()),r.lagged);
@@ -2246,20 +2259,25 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(solvent!=null&&solvent.foaming()!=null&&r.foaming!=null&&Math.abs(r.foaming.factor()-solvent.foaming().factor())>DriftBands.SYSTEM_FACTOR)return DriftBands.Trigger.FOAMING;
         return r.unsettled>0&&r.unsettled<PROFILE_SOLVES?DriftBands.Trigger.PROFILE:null;
     }
-    /** Reads what foams the solvent {@code took} with its {@code dirt}, against the one table {@code t} was solved with; a cycle that took none keeps the last. */
-    private void foaming(Run r,ColumnUnit u,SplitTable t,Account took,SolventFoaming.Dirt dirt) {
+    /** Each package's compounds' weights as foaming oils ({@link com.wormzjl.icheme.science.column.v3.V3Foaming#oilWeights}) on this world's list: one array for all its units. */
+    private final Map<String,double[]> oilWeights=new HashMap<>();
+    /** Reads what foams the solvent {@code took} with its {@code dirt} (kg), and an absorber's {@code gas} beside it, against the one table {@code t} was solved with; a cycle that took none keeps the last. */
+    private void foaming(Run r,ColumnUnit u,SplitTable t,Account took,Account gas,SolventFoaming.Dirt dirt) {
         if(!(took.total()>0))return;
-        r.dirt=dirt;var solved=t.solvent()==null?null:t.solvent().foaming();
+        double kilograms=mass(took.moles());
+        r.dirt=dirt.times(1/kilograms);var solved=t.solvent()==null?null:t.solvent().foaming();
         if(solved==null||thermo==null){r.foaming=null;return;}
-        if(r.oilWeights==null){var design=solves.design(u);if(design==null){r.foaming=solved;return;}r.oilWeights=com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(thermo.catalog(),design.packageId(),axis);}
+        if(r.oilPackage==null){var design=solves.design(u);if(design==null){r.foaming=solved;return;}r.oilPackage=design.packageId();}
+        var oils=oilWeights.computeIfAbsent(r.oilPackage,id->com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(thermo.catalog(),id,axis));
         var then=t.absorber()?t.reference().solvent().fractions():t.reference().feedFractions();
-        r.foaming=solved.on(took.moles(),then,dirt,r.oilWeights,weights);
+        r.foaming=solved.on(took.moles(),then,dirt,oils,weights);
+        if(t.absorber())r.foaming=r.foaming.withGas(gas.moles(),t.reference(),kilograms,oils,weights);
     }
     /** {@code step} with what the cycle finds beside it: a solvent that foams, and a gas line that stands under an absorber's own pressure. */
     private ColumnCycle.Step noted(Run r,ColumnUnit u,ColumnCycle.Step step,@Nullable ColumnUnit.Station feed) {
         var notes=new ArrayList<Condition.Active>();
-        if(r.table.solvent()!=null&&r.foaming!=null&&r.foaming.foams())notes.add(new Condition.Active(Condition.FOAMING,r.foaming.factor(),-1,r.foaming.text()));
-        if(absorber(u)&&feed!=null) {
+        if(r.table.solvent()!=null&&r.foaming!=null&&r.foaming.foams())notes.add(new Condition.Active(Condition.FOAMING,r.foaming.kept(),-1,r.foaming.text()));
+        if(absorber(u)&&feed!=null&&!(step.feedMoles()>0)) {
             double line=before(feed,false),own=registered(u,Port.FEED,0,Double.NaN);
             if(line<own)notes.add(new Condition.Active(Condition.LOW_LINE,line/own,-1,String.format(Locale.ROOT,"the gas line stands at %.2f bar, under the column's %.2f bar",line/1e5,own/1e5)));
         }

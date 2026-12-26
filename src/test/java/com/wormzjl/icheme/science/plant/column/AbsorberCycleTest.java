@@ -168,6 +168,24 @@ class AbsorberCycleTest {
         assertTrue(Condition.find(near.conditions(), Condition.HIGH_LOAD).text().startsWith("tray 15 "), "an absorber's trays count from its top one");
     }
 
+    /** What a limit says: the share taken of the gas that arrived, whatever waits in its account, and of the solvent's set flow for a blocked bottoms line. */
+    @Test
+    void aLimitNamesItsOwnStreamsShare() {
+        ColumnCycle.ProductEnergy free = (k, n) -> 0;
+        // 5000 mol a cycle at the flood: 5250 arrive on an account of six cycles.
+        var flooded = ColumnCycle.contact(TABLE, SECONDS, gas(30), 5250, solvent(1), DEMAND, new double[] {FREE, FREE}, 1, free);
+        assertEquals(5000. / 5250, Condition.find(flooded.conditions(), Condition.FLOODING).value(), 1e-9);
+        assertEquals(5000. / 5250, flooded.alpha(), 1e-9);
+        // An account that empties takes more than arrives.
+        assertEquals(1, ColumnCycle.contact(TABLE, SECONDS, gas(30), 4000, solvent(1), DEMAND, new double[] {FREE, FREE}, 1, free).alpha(), 0);
+        var blocked = ColumnCycle.contact(TABLE, SECONDS, gas(6), 0, solvent(1), DEMAND, new double[] {0, FREE}, 1, free);
+        assertEquals(0, blocked.alpha(), 0);
+        assertNull(Condition.find(blocked.conditions(), Condition.IDLE), "six cycles of gas wait");
+        var held = cycle(TABLE, gas(1), solvent(1), FREE, 0, 1);
+        assertEquals(0, held.alpha(), 0, "the solvent's share, with all of the gas going by");
+        assertNull(Condition.find(held.conditions(), Condition.UNTREATED), "the solvent is there");
+    }
+
     private static DriftBands.Trigger asked(ColumnCycle.Step step) {
         return DriftBands.check(TABLE, step, 1000).map(DriftBands.Crossing::trigger).orElse(null);
     }

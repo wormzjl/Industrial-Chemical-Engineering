@@ -406,6 +406,15 @@ engine schedule and crude columns found right). All findings are fixed by the co
 - N1: regenerators do move with A2 (foam and the clean factor in the request, the sizing on 0.85): each moved value is stated with its
   old value, new value and bound in the review's State column.
 
+State, 2026-12-26 16:15: **the draw by layer (S34) and W1's retune are proved** on `claude/amine-column-plant` (`59a1f6ea5` to `9bb4b7077`),
+by the thread's report: the code move alone left 6,999 tests exact; the law's picks pass and move only the claims written for the old
+draw (`ProcessOutletTest`, `PhasePortPriorityTest`); the held job of the hydrocracking unit solves in its budget (22,106 residual
+evaluations for 53,516 and out of time); the unit comes up with no island held. *Measured* by me: the campaign's 68 watch seeds against
+the stored lane with `compare.mjs`, no new hold, none refused. D-501 of that unit holds 10 % of its height, not 5: at 5 % it carried
+16 % of its wash water with the oil (1.52 of 1.80 kg/s left by the boot; 1.794 at 10 %), and the ammonia slowed R-502. The unit's last
+product then arrives 5,785 ticks after the settings, of the 6,000 allowed. The branch reaches the batch branch after it has merged the
+absorber and its picks pass. The absorber's review fixes are written by the column thread and are being tested.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 

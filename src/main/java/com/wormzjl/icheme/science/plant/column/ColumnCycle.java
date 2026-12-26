@@ -539,10 +539,14 @@ public final class ColumnCycle {
      * <p>The bottoms are what the treated gas leaves, in moles per component and in energy, so both close exactly. The gas the trays
      * treated has the table's price, a share that met no solvent its own energy.</p>
      *
+     * <p>What limits the gas says how much of the gas that {@code arrived} in the cycle was taken, and a blocked bottoms line how much of the
+     * solvent's set flow: each its own stream. The step's {@code alpha} is the binding one's.</p>
+     *
+     * @param arrived the gas that came into its account since the last cycle, mol
      * @param room   each product account's free room, mol, in the table's order
      * @param trays  the trays' capacity left, 0 to 1 ({@link Rooms#trays})
      */
-    public static Step contact(SplitTable table, double seconds, Account gas, Account solvent, double demand, double[] room, double trays, ProductEnergy energy) {
+    public static Step contact(SplitTable table, double seconds, Account gas, double arrived, Account solvent, double demand, double[] room, double trays, ProductEnergy energy) {
         if (!table.absorber()) throw new IllegalArgumentException("The table of a column that is no absorber");
         if (room.length != table.products().size()) throw new IllegalArgumentException("One room per product");
         int top = table.product(Port.OFF_GAS, 0), bottoms = table.product(Port.BOTTOMS, 0);
@@ -550,7 +554,7 @@ public final class ColumnCycle {
         var conditions = new java.util.ArrayList<Condition.Active>();
         var flood = table.flood();
         double offered = flood.fraction(held / seconds) / trays, a = offered > 1 ? 1 / offered : 1, b = lean > 0 ? Math.min(1, Math.max(0, demand) / lean) : 0;
-        if (offered > 1) conditions.add(new Condition.Active(Condition.FLOODING, a, flood.tray(), ""));
+        if (offered > 1) conditions.add(new Condition.Active(Condition.FLOODING, share(a * held, arrived), flood.tray(), ""));
         double topRoom = Math.max(0, room[top]), bottomRoom = Math.max(0, room[bottoms]), topCut = 1, bottomCut = 1;
         Account takenGas = gas.part(a), takenSolvent = solvent.part(b);
         var met = table.meet(takenGas.moles(), takenSolvent.moles());
@@ -565,14 +569,15 @@ public final class ColumnCycle {
             takenSolvent = solvent.part(b * bottomCut);
             met = table.meet(takenGas.moles(), takenSolvent.moles());
         }
-        if (topCut < 1) conditions.add(fullOutlet(table, top, a * topCut));
+        if (topCut < 1) conditions.add(fullOutlet(table, top, share(a * topCut * held, arrived)));
         if (bottomCut < 1) conditions.add(fullOutlet(table, bottoms, bottomCut));
-        double share = demand > 0 ? lean / demand : 1;
-        boolean noGas = !(takenGas.total() > 0), noSolvent = !(takenSolvent.total() > 0);
+        double there = demand > 0 ? lean / demand : 1;
+        // What is there, not what was taken: a full outlet holds a stream back and says so itself.
+        boolean noGas = !(held > 0), noSolvent = !(lean > 0) || !(demand > 0);
         if (noGas) conditions.add(new Condition.Active(Condition.IDLE, noSolvent ? "waiting for its gas and its solvent" : "no gas: the solvent passes"));
         else if (noSolvent || table.untreated())
             conditions.add(new Condition.Active(Condition.UNTREATED, noSolvent ? "no solvent: the gas passes untreated" : "waiting for the first solve: the gas passes untreated"));
-        if (share < SOLVENT_THERE && !noSolvent) conditions.add(new Condition.Active(Condition.SOLVENT_SHORT, share, -1, String.format(java.util.Locale.ROOT, "%.0f %% of the set solvent is there", 100 * share)));
+        if (there < SOLVENT_THERE && !noSolvent) conditions.add(new Condition.Active(Condition.SOLVENT_SHORT, there, -1, String.format(java.util.Locale.ROOT, "%.0f %% of the set solvent is there", 100 * there)));
         double loaded = flood.fraction(takenGas.total() / seconds) / trays;
         if (loaded >= Condition.HIGH_LOAD_FRACTION)
             conditions.add(new Condition.Active(Condition.HIGH_LOAD, loaded, flood.tray(),
@@ -582,7 +587,18 @@ public final class ColumnCycle {
         var products = new Account[2];
         products[top] = new Account(met.top(), up);
         products[bottoms] = new Account(met.bottom(), takenGas.energy() + takenSolvent.energy() - up);
-        return Step.absorber(held > 0 ? takenGas.total() / held : 1, takenGas, takenSolvent, List.of(products), conditions);
+        var binding = Condition.binding(conditions);
+        return Step.absorber(binding != null ? binding.value() : held > 0 ? share(takenGas.total(), arrived) : 1, takenGas, takenSolvent, List.of(products), conditions);
+    }
+
+    /** The same where all of the gas its account holds arrived in the cycle. */
+    public static Step contact(SplitTable table, double seconds, Account gas, Account solvent, double demand, double[] room, double trays, ProductEnergy energy) {
+        return contact(table, seconds, gas, gas.total(), solvent, demand, room, trays, energy);
+    }
+
+    /** The share {@code taken} mol are of the {@code arrived}, at most all; where none arrived, all of it for a stream that runs and none for one that stands. */
+    private static double share(double taken, double arrived) {
+        return arrived > 0 ? Math.min(1, taken / arrived) : taken > 0 ? 1 : 0;
     }
 
     /** The share of its set solvent from which an absorber says nothing of it: a supply that brings just that much stands a hair under it. */
