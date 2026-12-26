@@ -27,6 +27,7 @@ public final class IChemEClient {
         event.register(ModMenus.FEEDER.get(), com.wormzjl.icheme.client.gui.screens.inventory.FeederScreen::new);
         event.register(ModMenus.CATALYST_SHOP.get(), com.wormzjl.icheme.client.gui.screens.inventory.CatalystShopScreen::new);
         event.register(ModMenus.REACTOR_CATALYST.get(), com.wormzjl.icheme.client.gui.screens.inventory.ReactorCatalystScreen::new);
+        event.register(ModMenus.ADSORBER_CHARGE.get(), com.wormzjl.icheme.client.gui.screens.inventory.AdsorberChargeScreen::new);
         event.register(ModMenus.PIPELINE_TOOL.get(), com.wormzjl.icheme.client.gui.screens.inventory.PipelineToolScreen::new);
     }
 

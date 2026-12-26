@@ -105,6 +105,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("guide-items")) all = GuideItemsRender.sheets();
         else if (only.startsWith("feeder")) all = FeederPrototypes.sheets();
         else if (only.startsWith("reactor-catalyst")) all = ReactorCatalystPrototypes.sheets();
+        else if (only.startsWith("adsorber-charge")) all = AdsorberChargePrototypes.sheets();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
@@ -158,6 +159,7 @@ public final class GuiPrototypes {
         out.addAll(pollutionMap());
         out.addAll(FeederPrototypes.sheets());
         out.addAll(ReactorCatalystPrototypes.sheets());
+        out.addAll(AdsorberChargePrototypes.sheets());
         return out;
     }
 

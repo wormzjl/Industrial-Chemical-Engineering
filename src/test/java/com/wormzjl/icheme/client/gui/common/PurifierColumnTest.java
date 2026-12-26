@@ -33,6 +33,12 @@ class PurifierColumnTest {
         var set = ((Column.Group) PurifierColumn.rows(page(true), true, BoilerColumnTest.UNITS, texts).getFirst()).rows();
         assertEquals(PurifierColumn.SET, assertInstanceOf(Column.Field.class, set.getFirst()).key());
         assertEquals(BoilerColumnTest.UNITS.pressure(145.5e5), assertInstanceOf(Column.Reading.class, ((Column.Group) PurifierColumn.rows(page(true), false, BoilerColumnTest.UNITS, texts).getFirst()).rows().getFirst()).value());
+        for (boolean edit : new boolean[]{true, false}) {
+            var controls = ((Column.Group) PurifierColumn.rows(page(true), edit, BoilerColumnTest.UNITS, texts).getFirst()).rows();
+            var key = assertInstanceOf(Column.Buttons.class, controls.getLast()).buttons().getFirst();
+            assertEquals(PurifierColumn.OPEN_CHARGE, key.key());
+            assertEquals(edit, key.active(), "the adsorbent's menu is an editor's");
+        }
         var sulfide = ((Column.Group) PurifierColumn.rows(page(true), true, BoilerColumnTest.UNITS, texts).getLast()).rows();
         assertEquals("21.5", assertInstanceOf(Column.Reading.class, sulfide.getLast()).value(), "ppm in the product");
         for (var group : PurifierColumn.rows(page(false), true, BoilerColumnTest.UNITS, texts).subList(1, 4))
