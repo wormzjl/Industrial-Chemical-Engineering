@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-26
+
 ### Added
 
 - Amine treating, first part (batch `2026-12-25-amine-absorption`; owner 2026-12-25: "Design and implement the absorption column as well as amine absorption process"; merges `0b91b6eec`, `303df4972`, `b04d25e1c`, `a380b3563`, `9ef0eaa60`, `3c14ef0be`). Monoethanolamine, diethanolamine and methyldiethanolamine are fluids, with six compounds that hold carbon dioxide or hydrogen sulfide bound to an amine. An amine solution in a vessel takes up acid gas and gives it back when heated. Loaded amine thins carbon steel as a corrosion mechanism of its own. The Field Guide gains a step on amines and two terms. Behind these, not yet reachable in a game: the column model for an amine regenerator, an absorber with tray efficiencies and a sour water stripper, a regenerator as a running column that comes up from cold by itself, amine lost to heat, and foaming with solvent carried over. The player's side of the column follows.

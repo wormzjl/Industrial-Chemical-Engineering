@@ -284,6 +284,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   green, `aColumnNozzleTakesNoLargerPipeThanItsPlaceClears` among them. The campaign, the exact regression and the other game tests are due, not run.
 - 2026-12-26: the batch branch holds main 0.44.14 (`e0b1cdadd`); `ReactorMemoryTest`'s bound moved from 34 to 35 kB for the
   nine compounds. What is left before the merge into `main`: the owner's version.
+- 2026-12-26: the owner chose 0.45.0. The first part merges into `main` under that version; the batch goes on with the
+  packages that wait for the format numbers (the plan's section 4).
 
 ## Open items
 

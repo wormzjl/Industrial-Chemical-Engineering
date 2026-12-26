@@ -70,6 +70,7 @@ Four code reviews by reading, each filed here with a State column; every finding
 - Seen in the code guide's check, not changed: the sizing has no check of its own against total reflux; it relies on
   the column door always writing a reflux ratio.
 - Probes and rigs in `src/main`: none.
+- Version: 0.45.0, the owner's choice on 2026-12-26 (a model batch with new content; the other choice was 0.44.15).
 - The final lane, once, on `024b84476` (the batch with main at 0.44.13; `bash tools/merge-lane/lane.sh head`, output in
   the law thread's `tmp/merge-lane/head/`):
 
