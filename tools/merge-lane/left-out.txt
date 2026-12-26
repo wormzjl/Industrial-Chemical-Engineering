@@ -13,6 +13,9 @@
 # failed in the owner's full lane on 0.38.0 (its check read an emptied bag's ambient state as what it holds; fixed with it).
 # Upkeep: a test on this list that fails in a run leaves the list. A test joins it when a batch's new tests would take
 # the lane past 8 minutes: the costliest test that never failed in the archived lanes first (README.md, "The tests left out").
+# 2026-12-26 (patch 0.45.1): FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals left the list: it
+# failed on main 0.45.0 joined with the pressure swing batch (a saved batch still with tagged accounts, rebuilt onto
+# the compound list that the amine batch's nine compounds changed), and the lane had not run it.
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aFurnaceAtItsLimitClosesColdAsFromAFirstEstimate  # 236 s, no failure in 19 lanes (renamed by D3/B5, batch 2026-12-04-test-world-pump-control)
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aPumparoundOnAStreamOfItsOwnTakesItsDutyFromIt  # 156 s, no failure in 20 lanes
 com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsColumnTest.aSlowControlPublishesTheSameProfileAsAnUnboundedOne  # 72 s, no failure in 6 lanes
@@ -154,7 +157,6 @@ com.wormzjl.icheme.runtime.fluid.RestIslandTest.generatorsThatCannotPushIntoThei
 com.wormzjl.icheme.client.gui.common.DeviceTourTest.everyStopStandsOnItsPageAndTheFirstOnEveryDevice  # 2.9 s, fixed 2026-12-04 (posted-case follow-up), passes by name
 com.wormzjl.icheme.client.gui.flowsheet.FlowsheetPaletteCoverageTest.aModelledKindsTileHasAPortRule  # 2.8 s, no failure in 20 lanes
 com.wormzjl.icheme.runtime.FluidIslandCommandTest.cancellationPropagatesAndSuccessfulIdleIntervalsRemainImmutable  # 2.8 s, no failure in 19 lanes
-com.wormzjl.icheme.runtime.fluid.FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals  # 2.8 s, no failure in 20 lanes
 com.wormzjl.icheme.runtime.fluid.HoldClassWorldsTest.aTankDrainingDownAWideLineBelowItsSuspensionVelocityClosesItAtTheIntervalStart  # 2.8 s, no failure in 20 lanes
 com.wormzjl.icheme.science.equipment.ConduitGeometryTest.drumTerminalPadsTouchTheShellAndPreferFaceCentres  # 2.6 s, no failure in 17 lanes
 com.wormzjl.icheme.runtime.instrument.GaugeAccessoriesTest.tankDigitalLevelMountIsReachableAtGradeAndSeparateFromServiceTapsAndSightColumn  # 2.6 s, no failure in 20 lanes
