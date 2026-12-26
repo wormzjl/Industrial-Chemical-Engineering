@@ -35,11 +35,12 @@ import static net.minecraft.core.Direction.*;
  * <pre>
  *  north; a character is 2 blocks by 4, x from -138, z from -116; m a motor; the gas oil comes from the west
  *
- *                                        A-501
- *                                       ########
- *      P-501 H-501    R-501  E-501 E-504########        D-501
- *     ##    ####    #####   #  ##  ##                   ##
- *     ##    ####    #####   #  ##  ##                   ##       the treating stage
+ *                                        A-501 (from z -110)
+ *                                        ###
+ *                                        ###
+ *      P-501 H-501    R-501  E-501 E-504 ###           D-501
+ *     ##    ####    #####   #  ##  ##    ###            ##
+ *     ##    ####    #####   #  ##  ##    ###            ##       the treating stage
  *     m                                D-502       X-501    T-502                 lean solvent
  *                              P-502 ##    K-501  ###      ##                   rich solvent
  *                                ##  ##    ####m  ###

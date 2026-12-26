@@ -386,6 +386,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   `TEST_WORLD_TREATING_PLAN.md`, section 6.1). The stored cases of U-300 to U-500 hold no absorber until their unit tests make them again.
 - 2026-12-26: U-600 built and proved: it comes up by itself in 1,986 ticks and gives lean solvent at a loading of 0.0033; sizes from Size all, `u600.case` stored. The world's
   four units come up side by side. The lean pumps run at a set flow with a spillback that holds their discharge.
+- 2026-12-26: a sheet with a solved absorber can be stored: its display holds the asked input (`bdde14f90`). The three absorbers built and proved in part (`TEST_WORLD_TREATING_PLAN.md`,
+  section 6.1): sheets, cases, game tests and joints pass, U-300 comes up in 4,829 ticks; U-400 and U-500 miss the 6,000. Open: the off gas's lag in the engine. The joined world has not run.
 - 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
   numbers and keeps its number; the facts image is `schema-37-absorber`. Three older faults found on the way stand open there (T1 to T3): an absorber's first solve
   fails on a solvent no warmer than its gas.

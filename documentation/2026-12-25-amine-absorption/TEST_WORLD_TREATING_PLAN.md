@@ -190,7 +190,7 @@ Where this differs from the table above, this holds.
 | Reflux pump | 12 m³/h, 25 m | 7.1 m³/h, 24 m |
 
 **Run** (*measured*). Alone (batch `treating`): every mark by 1,986 ticks, three reports in a row at its sets at 6,600; mass, amine and sulfide close to
-rounding, but for a report in which a line's buffer is minted (its first flow, an edit of its valve: buffers are no inventory and are booked nowhere). At rest: lean loading
+rounding, in every report, with what the junctions relax counted (D46). At rest: lean loading
 0.0033, strength 45.0 wt%, 121.4 °C at the kettle, column feed 111 °C, acid gas 0.89 kg/s.
 
 **The lean pumps** (*measured*). The lean flows stand on their sets. U-400's solvent 15 % up: 16.215 kg/s, the other two unmoved, P-603's spillback 2.9 to 0.8 kg/s. At a half: 7.05 kg/s, 10.0 back.
@@ -268,7 +268,7 @@ Mol/s, *measured* on the absorbers at a lean temperature of 50 °C and the regen
 - **Forced chunks, flag, station**: as for a fourth unit. The joining lines' chunks are held by U-600's entry.
 - **Base positions**: `ReactionTestWorld.bases` lays a row. U-600 needs a place of its own: a field of `Unit` (south of the row, its east edge against U-500's box). The row's own positions do not move.
 
-### 6.1 The absorbers and the lines as written (T1.5 to T1.7, 2026-12-26; not compiled, not run)
+### 6.1 The absorbers and the lines (T1.5 to T1.7, 2026-12-26; two units come up late)
 
 Where this differs from sections 2 and 6, this holds. Every number here is *computed* until the runs.
 
@@ -288,18 +288,51 @@ Where this differs from sections 2 and 6, this holds. Every number here is *comp
 | Alone | A supply of lean solvent as its pump sends it, a void at 7 bar for the rich | |
 | Joined | Only `ReactionTestWorld.UNITS` whole: U-600 then has no rich supply and no lean valves, and a flowmeter on each lean line | The absorbers' valves set the solvent |
 
-**Proving, first part (2026-12-26, stopped part way).** It compiles on the batch branch at `40ebdb03d`. The three sheets settle with their absorbers (*measured*): hydrogen sulfide to the purifier
-2.2, 0.4 and 0.5 ppm by moles in U-300, U-400 and U-500. Not proved yet: no unit test of the three has passed, no game test or review has run.
+**Proved (2026-12-26, *measured*).** The three sheets settle with their absorbers: hydrogen sulfide to the purifier 2.2, 0.4 and 0.5 ppm by moles in U-300, U-400 and U-500, rich loading 0.303.
+Unit tests, the `treating`, `hydro-purifier` and four `hydro-reactor` game tests, the three rig builds and `review-reaction-build` pass. The treating books close to 1e-14 over vessels, boundaries and the
+junction term, with no report left out. U-300 comes up in 4,829 ticks and its oil runs on through 600 ticks without solvent.
 
-- **Open, stops the stored cases**: `ColumnWire.writeInput` refuses a column whose input holds tray efficiencies, which every solved absorber's has. No sheet with an absorber can be stored. Asked of the main thread.
-- The absorbers' gas behind them has a first estimate: U-400's loop is torn there and started empty (`splitter.over`).
-- Size all, for five minutes in the sump: T-401 2.0 m and T-502 1.5 m, where 1.5 and 1.0 m were written. T-302 stays at 1.0 m. A-301 becomes 3.5 by 7 m, three in series (3.0 by 6 m, four).
-- The rich lines have one size, the sheet's and the plant's: 0.075, 0.15 and 0.125 m. At 0.1 m T-502's outlet stood at 0.93 m/s, over its 0.9.
-- `TreatingGameTests` closes its books over vessels, boundaries and the junction term (`HydroUnitRig.relaxedMoles`), as D46 has it. Not run.
+**Open: U-400 and U-500 come up late (*measured*, each alone).** Ticks after the settings, limit 6,000; before is the joined world without absorbers.
 
-**To watch in the runs.** The make-up solution comes at 40 °C, under the gas's 45 °C, and an absorber's first solve fails on a solvent no warmer than its gas (T1 to T3 of `ABSORBER_EQUIPMENT_PLAN.md`).
-In the joined world the gas may then pass untreated until the regenerator has warmed the loop to 50 °C (*read*, not run). No mark of a hydroprocessing unit waits for it, as the purifiers take the load.
-U-600's own marks do wait for the absorbers: its rich solvent is what they give.
+| Mark | Before | With the absorber |
+|---|---|---|
+| U-400 fuel oil | 3,201 | 3,202 |
+| U-400 distillate, levels | 5,601, 5,701 | not by 6,000 (D-406 at 5.0 % and D-402 at 2.2 % of 2.5 then) |
+| U-500 hydrogen to R-501 | 1,501 | 2,103 |
+| U-500 oil on R-501, on R-502 | 2,201, 3,301 | 2,901, 5,008 |
+| U-500 unconverted oil | 3,703 | 5,503 |
+| U-500 naphtha, jet, diesel, column water, off gas | 4,958 to 5,785 | not by 6,000 |
+
+- *Read*: an absorber's off gas leaves as a column's product does, its account over 24 cycles (`ColumnOperation.giveRate`, `BUFFER_CYCLES`): a lag of 1,200 ticks. The recycle compressor gets its gas that much later.
+  *Measured*: X-401's feed rises from 0.1 to 2.2 kg/s over some 1,000 ticks; after the solvent's outage T-302's treated gas falls by 0.63 per 600 ticks, a lag of 1,300.
+- *Measured*: the treated gas stops for 100 to 200 ticks at the cycle the first solved table applies (T-401 at 3,000, T-502 at 2,500), and T-502's again at 3,700. There R-501 lost its hydrogen and P-501 stopped for 1,000 ticks.
+  *Candidate*: `outletPlan` idles while the island takes on a compound the gas did not hold before (water, amine), until `growth` is applied.
+- *Measured*: D-402 stands at 138.1 bar where it stood at 141 to 143: T-401 takes all gas over its own 138 bar.
+- First solvent to first gas, and to the first solved table, ticks: T-302 600 and 1,300; T-401 1,400 and 2,100; T-502 1,000 and 1,700. The solvent is the supply's at 50 °C. The joined world has not run.
+- The treated gas is under 10 ppm late, for its account keeps the untreated gas: T-302 10,200 ticks after its first solvent; T-401 46 ppm and T-502 10.1 ppm at 6,000.
+
+**Moved references.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
+
+| Reference | Old | New |
+|---|---|---|
+| Purifier off gas, fresh, kg/s: U-300, U-400, U-500 | 0.0789, 0.892, 0.373 | 0.0318, 0.359, 0.125 |
+| The same, aged | 0.0792, 0.900, 0.399 | 0.0318, 0.367, 0.152 |
+| The same, fresh, K | 321.2, 317.5, 318.9 | 329.5, 323.7, 327.2 |
+| Purge, fresh, kg/s | 0.00173, 0.0296, 0.0253 | 0.00167, 0.0253, 0.0228 |
+| U-400 distillate, fresh and aged, kg/s | 4.876, 5.216 | 5.041, 5.396 |
+| U-400 fuel oil, fresh and aged, kg/s | 26.40, 26.02 | 26.21, 25.82 |
+| U-400 hydrogen purged (test's bound 10 %), mol/s | 10 | 8.6 |
+| U-400 recycle and purifier flow, mol/s; overhead, K | 950, 985.8; 326.15 | 938, 973.4; 328.15 |
+| U-500 sour flash gas, fresh and aged, kg/s | 0.576, 0.711 | 0.582, 0.721 |
+| U-500 column feed, methane to pentane | | 0.8 to 1.4 % more |
+| Purifier pressure, bar: U-300, U-500 | 46, 130 | 45.5, 129.5 |
+| A-301 | 3.0 by 6 m, 4 in series | 3.5 by 7 m, 3 in series |
+| A-501 | 3.0 by 6 m, 5 paths of 2 | 4.5 by 9 m, 4 in series |
+| P-402's duty, m³/h; its suction; the loop gas line of U-400 | 24.12; 0.10; 0.20 m | 24.99; 0.15; 0.15 m |
+| Absorbers T-401, T-502, m; rich lines, m (as first written) | 1.5, 1.0; 0.05, 0.10, 0.075 | 2.0, 1.5; 0.075, 0.15, 0.125 |
+| Bypass shares, E-401, E-501, E-503, E-505 | | up by at most 0.011 |
+
+The compressors take 165, 376 and 427 kW on the sheets (K-301, K-401, K-501). U-400's recycle is a little smaller so that K-401's frame keeps its fifth to spare on a warmer suction; its overhead is 2 K warmer so that A-402 keeps two paths.
 
 ## 7. The sour water stripper (known now; designed after its package)
 
