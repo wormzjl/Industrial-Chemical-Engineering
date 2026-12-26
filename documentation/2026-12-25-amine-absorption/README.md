@@ -358,6 +358,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   solve on a cold solvent merged, tested by the column thread. The service is in review; its screens are not rendered.
 - 2026-12-26: the sour water service reviewed (`SOUR_WATER_SERVICE_REVIEW.md`): 4 defects, 4 risks, 12 notes; books, formats and the engine
   schedule found right. Rulings in the plan; the chloride on the trays is simplification S36. Fixes not written yet.
+- 2026-12-26: the three absorbers in the test world (T1.5 to T1.7): sheets, cases and unit tests pass, U-300 comes up; U-400 and U-500
+  miss the 6,000 ticks. Causes: the off gas's 24-cycle account (S37, in build) and a gas stop at a new table (in diagnosis).
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
