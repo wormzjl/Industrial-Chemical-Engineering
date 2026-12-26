@@ -74,6 +74,9 @@ public final class ModCreativeTabs {
                 output.accept(ModItems.CATALYST_SHOP.get());
                 var reference = com.wormzjl.icheme.science.material.MaterialRuntime.active().catalysts().designs().get(com.wormzjl.icheme.world.item.CatalystItem.REFERENCE);
                 if (reference != null) output.accept(com.wormzjl.icheme.world.item.CatalystItem.fresh(reference.design(), 1));
+                // Batch 2026-12-25-pressure-swing-adsorption (W1): one adsorbent, the first by id.
+                com.wormzjl.icheme.science.material.MaterialRuntime.active().adsorbents().adsorbents().keySet().stream().findFirst()
+                        .ifPresent(id -> output.accept(com.wormzjl.icheme.world.item.AdsorbentItem.stack(id, 1)));
                 output.accept(ModItems.SHAFT.get());
                 output.accept(ModItems.CREATIVE_MOTOR.get());
                 output.accept(ModItems.CREATIVE_POWER.get());
