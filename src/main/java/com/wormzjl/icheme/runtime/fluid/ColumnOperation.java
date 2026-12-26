@@ -107,21 +107,37 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         Solves NONE=new Solves(){public V3ColumnInput design(ColumnUnit unit){return null;}public boolean submit(long unit,ColumnSolve.Job job,java.util.function.Consumer<ColumnSolve.Outcome> done){return false;}};
     }
     /**
+     * What a solvent holds beside its state, as a solve reads it: a strong acid's anion and caustic's cation (per mole of an amine, per kg of a
+     * sour water) and the trays' system factor, NaN where no foam is read.
+     */
+    record Beside(double anion,double cation,double factor) {
+        /** A design's own solvent, clean. */
+        static final Beside NONE=new Beside(0,0,Double.NaN);
+        /** What the last cycle of {@code r} read. */
+        static Beside of(Run r){return new Beside(r.anion,r.cation,r.foaming==null?Double.NaN:r.foaming.factor());}
+    }
+    /** The state a solve was asked of: a drift reference with the components its table holds, and what stood beside it. */
+    record Asked(SplitTable.Reference state,boolean[] held,Beside beside) {
+        /** The state {@code t} was solved at. */
+        static Asked of(SplitTable t) {
+            var s=t.solvent();
+            return new Asked(t.reference(),t.held(),s==null?Beside.NONE:new Beside(s.anion(),s.ions()==null?0:s.ions().cation(),s.foaming()==null?Double.NaN:s.foaming().factor()));
+        }
+    }
+    /**
      * A solve in flight: why, the cycle that asked and the cycle that applies it, the set points it solves and the state it
-     * was given (as a drift reference, with the components its table holds); its outcome once it is done.
+     * was given; its outcome once it is done.
      */
     static final class Pending {
-        final DriftBands.Trigger trigger;final long tick;final com.wormzjl.icheme.science.plant.column.Setpoints setpoints;final SplitTable.Reference state;final boolean[] held;ColumnSolve.Outcome outcome;
-        Pending(DriftBands.Trigger trigger,long tick,com.wormzjl.icheme.science.plant.column.Setpoints setpoints,SplitTable.Reference state,boolean[] held){this.trigger=trigger;this.tick=tick;this.setpoints=setpoints;this.state=state;this.held=held;}
+        final DriftBands.Trigger trigger;final long tick;final com.wormzjl.icheme.science.plant.column.Setpoints setpoints;final Asked asked;ColumnSolve.Outcome outcome;
+        Pending(DriftBands.Trigger trigger,long tick,com.wormzjl.icheme.science.plant.column.Setpoints setpoints,Asked asked){this.trigger=trigger;this.tick=tick;this.setpoints=setpoints;this.asked=asked;}
         long applyAt(){return tick+APPLY_TICKS;}
     }
     /**
-     * A state whose solve was refused (W2): no solve is asked again while the state taken stays inside its bands. {@code unboiled}:
+     * A state whose solve was refused (W2): no solve is asked again while the state taken is {@link #same the same}. {@code unboiled}:
      * refused because the reboiler does not boil the solvent, which is behind once the feed taken boils, inside the bands or not.
      */
-    record Refused(DriftBands.Trigger trigger,SplitTable.Reference state,boolean[] held,Condition.Active notice,boolean unboiled) {}
-    /** A state whose PUMPAROUND solve found no duties but those the table in force had ({@link Run#settled}). */
-    record Settled(SplitTable.Reference state,boolean[] held) {}
+    record Refused(DriftBands.Trigger trigger,Asked asked,Condition.Active notice,boolean unboiled) {}
 
     /** Heat put in transit to each condenser shell's water at {@code tick}, J (one shell's share): by a cycle, or {@code booked} by an outlet's island, whose job decides when it lands. */
     record Owed(long tick,double joule,boolean booked) {}
@@ -207,7 +223,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
          * at the last the column solves there, and no other PUMPAROUND solve is asked while the state taken stays inside its
          * bands (batch 2026-12-22-test-world-vacuum-unit). Memory only: a reload asks once more.
          */
-        Settled settled;
+        Asked settled;
         /** The design had no operating point its service runs on at the last request, and why; NOT READY while no table stands. Null where it had one. */
         Condition.Active missing;
         /**
@@ -1366,13 +1382,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             r.retried=false;
             if(p.trigger==DriftBands.Trigger.SETPOINT&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,"the setpoint solve found "+f.text()+", the accepted set points kept");return true;}
             r.frozen=new Condition.Active(Condition.FROZEN,f.text());
-            r.refused=new Refused(p.trigger,p.state,p.held,r.frozen,false);
+            r.refused=new Refused(p.trigger,p.asked,r.frozen,false);
             return true;
         }
         String refused=p.outcome instanceof ColumnSolve.Solved s?missingStation(u,s.table()):null;
         if(p.outcome instanceof ColumnSolve.Solved s&&refused==null) {
             boolean first=!solved(r);
-            r.settled=p.trigger==DriftBands.Trigger.PUMPAROUND&&!first&&Arrays.equals(r.table.reference().pumparounds(),s.table().reference().pumparounds())?new Settled(p.state,p.held):null;
+            r.settled=p.trigger==DriftBands.Trigger.PUMPAROUND&&!first&&Arrays.equals(r.table.reference().pumparounds(),s.table().reference().pumparounds())?p.asked:null;
             r.before=r.table;r.table=s.table();r.curvesBefore=r.curves;r.curves=s.drawCurves();r.enthalpy=s.enthalpy();r.seed=s.seed();r.probes=probes(s.inspection(),s.table());r.rebuildProbes=false;r.tableTick=p.tick;r.applied=tick;r.solvedCondenser=s.solvedCondenser();r.solvedBy=p.trigger;r.warm=s.route().contains("warm");
             r.pumparoundCompositions=pumparoundCompositions(s.inspection());
             r.pumpDensities = u.members().none() ? new double[0] : pumpDensities(s.inspection());
@@ -1401,7 +1417,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // An absorber's solvent runs at its new flow whatever the solve says: its refusal is of that state, as any other.
         if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
         // A start's state knows no slope, so no enthalpy band; the unboiled column's reference is the same state with it.
-        r.refused=new Refused(p.trigger,unboiled?r.table.reference():p.state,p.held,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);
+        r.refused=new Refused(p.trigger,unboiled?new Asked(r.table.reference(),p.asked.held(),p.asked.beside()):p.asked,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);
         // A solve of a changed steam ratio was refused (zero steam without a reboiler, the draw wall): rule A, the inputs cut together.
         if(p.trigger==DriftBands.Trigger.STEAM_RATIO)r.ruleA=true;
         return true;
@@ -1454,9 +1470,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var setpoints=urgent?setpoints(u):running(u,r.table);
         double designDemand=time().seconds(u.setpoints().designFeedRate()*CYCLE_TICKS);
         boolean[] held;if(read!=null)held=read;else if(r.table!=null)held=r.table.held();else{held=new boolean[weights.length];Arrays.fill(held,true);}
-        if(trigger!=DriftBands.Trigger.SETPOINT&&r.refused!=null&&inside(r.refused.state(),r.refused.held(),setpoints,state,designDemand))return;
-        if(trigger==DriftBands.Trigger.PUMPAROUND&&r.settled!=null&&inside(r.settled.state(),r.settled.held(),setpoints,state,designDemand))return;
-        var pending=new Pending(trigger,tick,setpoints,DriftBands.reference(state,designDemand,setpoints,r.table==null?0:r.table.reference().enthalpySlope()),held);
+        // A start is of the design's own solvent, whatever the last cycle read.
+        var beside=start?Beside.NONE:Beside.of(r);
+        if(trigger!=DriftBands.Trigger.SETPOINT&&r.refused!=null&&same(r,r.refused.asked(),beside,setpoints,state,designDemand))return;
+        if(trigger==DriftBands.Trigger.PUMPAROUND&&r.settled!=null&&same(r,r.settled,beside,setpoints,state,designDemand))return;
+        var pending=new Pending(trigger,tick,setpoints,new Asked(DriftBands.reference(state,designDemand,setpoints,r.table==null?0:r.table.reference().enthalpySlope()),held,beside));
         double[] duties=setpoints.pumparoundsPerFeed();var fallbacks=List.<double[]>of();
         if(!urgent&&r.table!=null) {
             double[] step=relaxed(r.table,setpoints,state),standing=r.table.reference().pumparounds();
@@ -1552,12 +1570,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
     }
     /**
-     * Whether {@code state}, at set points {@code setpoints}, stands inside the bands of the state {@code asked} a solve was
-     * asked for, holding {@code held}: the same intensive set points, and no band of {@link DriftBands#check} left (a compound
-     * that solve did not hold now fed, the composition, the steam ratios, the pumparounds' duties, the throughput).
+     * Whether {@code state} with {@code beside}, at set points {@code setpoints}, is the state {@code asked} a solve was asked of: the same
+     * intensive set points, no band of {@link DriftBands#check} left (a compound that solve did not hold now fed, the composition, the steam
+     * ratios, the pumparounds' duties, the throughput), and nothing {@link #drifted} beside them.
      */
-    private static boolean inside(SplitTable.Reference asked,boolean[] held,Setpoints setpoints,ColumnCycle.Step state,double designDemand) {
-        return !asked.setpoints().intensivelyDiffers(setpoints)&&DriftBands.check(asked,held,state,designDemand).isEmpty();
+    private static boolean same(Run r,Asked asked,Beside beside,Setpoints setpoints,ColumnCycle.Step state,double designDemand) {
+        return !asked.state().setpoints().intensivelyDiffers(setpoints)&&DriftBands.check(asked.state(),asked.held(),state,designDemand).isEmpty()
+                &&(r.table==null||drifted(r.table,asked,beside,state)==null);
     }
     /**
      * Which compounds of the world list the feed port's island carries, or null where the port is in no island yet (the
@@ -1847,7 +1866,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         ColumnCycle.ProductEnergy priced=(k,n)->{double e=0;var h=energy[k];for(int i=0;i<n.length;i++)e+=n[i]*h[i];return e;};
         var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,false);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
-        if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused.state(),r.refused.held(),set,b,designDemand)))r.ruleA=false;
+        if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!same(r,r.refused.asked(),Beside.of(r),set,b,designDemand)))r.ruleA=false;
         ran=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,true):b);
         }
         if(amine!=null) {
@@ -2067,7 +2086,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // and were not refused (plan section 6, W2); a passing cycle's is as a trip's, the closure's where no band was left.
         // An absorber's first solve takes the set points as they stand, once both of its streams run.
         DriftBands.Trigger trigger=!t.untreated()&&r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
-                :DriftBands.asks(t,given,designDemand,r.standing).map(DriftBands.Crossing::trigger).orElse(step.passing()?DriftBands.Trigger.CLOSURE:drifted(r,t,step));
+                :DriftBands.asks(t,given,designDemand,r.standing).map(DriftBands.Crossing::trigger).orElseGet(()->step.passing()?DriftBands.Trigger.CLOSURE:beside(r,t,step));
         // An absorber's solve takes both of its streams (V3 refuses one by its kind): what stands serves until they are there.
         if(trigger!=null&&step.feedMoles()>0&&(!t.absorber()||step.solvent().total()>0))request(r,u,tick,trigger,given);
         publish(r,step.conditions(),unmetered);
@@ -2271,7 +2290,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** Asks an absorber's solve of the gas and the solvent the cycle {@code state} took, at its ports' pressures ({@link #request}). */
     private void absorb(Run r,ColumnUnit u,long tick,DriftBands.Trigger trigger,ColumnCycle.Step state,V3ColumnInput design) {
         var set=setpoints(u);var like=r.table.reference();double designDemand=time().seconds(u.setpoints().designFeedRate()*CYCLE_TICKS);
-        if(r.refused!=null&&inside(r.refused.state(),r.refused.held(),set,state,designDemand))return;
+        if(r.refused!=null&&same(r,r.refused.asked(),Beside.of(r),set,state,designDemand))return;
         double seconds=cycleSeconds();double[] gas=state.feed().moles(),lean=state.solvent().moles();var held=new boolean[gas.length];
         for(int i=0;i<gas.length;i++){held[i]=gas[i]+lean[i]>0;gas[i]/=seconds;lean[i]/=seconds;}
         var service=like.solvent().service();
@@ -2280,7 +2299,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 new ColumnSolve.Taken.Solvent(lean,state.solvent().energy()/state.solvent().total()));
         var job=ColumnSolve.Job.absorber(trigger,design,set,taken,registered(u,Port.FEED,0,ColumnSolve.Job.stagePressure(design,PortConditions.feedStage(design))),
                 registered(u,Port.SOLVENT,0,design.topPressurePascal()),r.lagged);
-        submit(r,new Pending(trigger,tick,set,DriftBands.reference(state,designDemand,set,like),held),job,tick);
+        submit(r,new Pending(trigger,tick,set,new Asked(DriftBands.reference(state,designDemand,set,like),held,Beside.of(r))),job,tick);
     }
     /**
      * The solves of one state, the first with those that settle it, an absorber's trays may take: 6 of a step's at the most, and what the
@@ -2288,14 +2307,23 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      */
     static final int PROFILE_SOLVES=5;
     private static final Condition.Active UNSETTLED=new Condition.Active(Condition.ADVISORY,"the trays' profile did not settle in "+PROFILE_SOLVES+" solves: the last one stands");
-    /** What asks a solve inside every band of {@link DriftBands#check}: a strong acid in the solvent, what a sour water holds, the foam the trays stand on, or a profile the last solve left unsettled. */
-    private DriftBands.@Nullable Trigger drifted(Run r,SplitTable t,ColumnCycle.Step step) {
-        var solvent=t.solvent();
-        if(solvent!=null&&solvent.ions()!=null)return Math.abs(r.anion-solvent.anion())>DriftBands.STRONG_IONS||Math.abs(r.cation-solvent.ions().cation())>DriftBands.STRONG_IONS
-                ||SourWaterService.drift(axis,step.feed().moles(),t.reference().feedFractions())>DriftBands.SOUR_GAS?DriftBands.Trigger.COMPOSITION:null;
-        if(solvent!=null&&Math.abs(r.anion-solvent.anion())>DriftBands.STRONG_ANION)return DriftBands.Trigger.COMPOSITION;
-        if(solvent!=null&&solvent.foaming()!=null&&r.foaming!=null&&Math.abs(r.foaming.factor()-solvent.foaming().factor())>DriftBands.SYSTEM_FACTOR)return DriftBands.Trigger.FOAMING;
-        return r.unsettled>0&&r.unsettled<PROFILE_SOLVES?DriftBands.Trigger.PROFILE:null;
+    /** What asks a solve inside every band of {@link DriftBands#check}: what {@link #drifted} from the solved solvent, or a profile the last solve left unsettled. */
+    private static DriftBands.@Nullable Trigger beside(Run r,SplitTable t,ColumnCycle.Step step) {
+        var trigger=t.solvent()==null?null:drifted(t,Asked.of(t),Beside.of(r),step);
+        return trigger!=null?trigger:r.unsettled>0&&r.unsettled<PROFILE_SOLVES?DriftBands.Trigger.PROFILE:null;
+    }
+    /**
+     * What of {@code step}'s solvent, {@code now} beside it, stands off the state {@code asked} by a band {@link DriftBands#check} does not read, or
+     * null: a strong acid or caustic, what a sour water holds of its two gases, the foam the trays stand on. {@code t}, the table in force, says
+     * which service it is; a column in none has nothing beside its state.
+     */
+    private static DriftBands.@Nullable Trigger drifted(SplitTable t,Asked asked,Beside now,ColumnCycle.Step step) {
+        var solvent=t.solvent();var then=asked.beside();
+        if(solvent==null)return null;
+        double band=solvent.ions()!=null?DriftBands.STRONG_IONS:DriftBands.STRONG_ANION;
+        if(Math.abs(now.anion()-then.anion())>band||solvent.ions()!=null&&(Math.abs(now.cation()-then.cation())>band
+                ||SourWaterService.drift(t.axis(),step.feed().moles(),asked.state().feedFractions())>DriftBands.SOUR_GAS))return DriftBands.Trigger.COMPOSITION;
+        return Math.abs(now.factor()-then.factor())>DriftBands.SYSTEM_FACTOR?DriftBands.Trigger.FOAMING:null;
     }
     /** Each package's compounds' weights as foaming oils ({@link com.wormzjl.icheme.science.column.v3.V3Foaming#oilWeights}) on this world's list: one array for all its units. */
     private final Map<String,double[]> oilWeights=new HashMap<>();
