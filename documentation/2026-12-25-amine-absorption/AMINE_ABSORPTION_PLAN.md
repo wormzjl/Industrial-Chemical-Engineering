@@ -365,6 +365,15 @@ of at most 200 seeds; it runs once, in the build, after the absorber.
 The plan as revised (`738ea50b0`, filed in this folder) is accepted. The turbid half of D3 B is not in the fluid step (no vessel
 holds a dispersion band), so it stays an open item of the dynamic settling batch. No test world drum settles differently under it.
 
+Decided, 2026-12-26 (during A2, on the column thread's plant test of a running absorber): **when an absorber asks a new solve** (S35).
+*Measured* by the thread: a gas swinging by 20 % of the design asked 40 solves in 240 cycles, the most the spacing allows; and fresh
+solves at a fixed solvent give 3.6 ppm of hydrogen sulfide at the design gas, 6.7 at 1.1 times, 54 at 1.2, 340 at 1.3, while the rule
+of section 4 (gas by from 5 % short of solvent) read 252 at 1.1 and 711 at 1.2. So: gas goes by untreated only where the solvent
+would pass its limit loading (0.376 there, from the amine model at the sump's temperature, saved with the table); and a band's
+crossing counts once it has stood, 6 cycles toward a heavier load and 60 toward a lighter one. The standing count is a property of a
+band, 0 for every band of today's columns. The thread's script gives about 1 solve in 240 cycles for the swing and at most 47 ppm of
+error; the plant test measures both.
+
 Decided by the owner, 2026-12-26 13:35: **the full scope stays** ("Keep full scope", to my proposal to move the bottom nozzle's draw
 law with W1's retune and the stripper's plant side to follow-up batches). The order below holds. From here: no package outside it is
 opened (a finding off the path is noted, not built), and a package gets one review, by the other thread, with its fixes in the
@@ -508,6 +517,7 @@ A change that generalises keeps the crude path's floating-point order: the prima
 | S32 | An absorber's tray hydraulics take an ideal gas's density, and the tray rate law a partial pressure where a fugacity belongs (both older than the 200 bar limit, which makes them larger; `ABSORBER_RUN_REVIEW.md` F10) | In a hydrogen loop at 145 bar the gas's compressibility is 1.05: flood reads 2 % low. In a gas of 30 % carbon dioxide in methane at 145 bar it is 0.74: flood reads 16 % high, and the hydrogen sulfide at the interface about twice too high, so its tray efficiency reads low. The equilibrium itself uses the cubic's fugacities. Not changed: the three test world loops are hydrogen |
 | S33 | A column in amine service under vacuum takes a vacuum pump; a steam ejector is refused there, with its reason | A column that returns all its condensate has no water outlet for the ejector's condensed steam: it would thin the solvent (the review's estimate, not run: 1 to 2 kg/s into 30 kg/s) and take about 0.3 MW off the condenser's reading. A regenerator runs at 1.5 to 2 bar; few players put one under vacuum |
 | S34 | Planned, not built: where a vessel holds two liquids, a bottom nozzle draws the lower one at its layer's height over the window the nozzle sees (its bore, taken as the run's narrowest section, or the liquid's whole height where that is less), up to all of the flow. It carries out the owner's D3 B of 2026-11-17 | A real nozzle draws both layers once the interface is within a critical height of it (about 0.17 m for 0.045 m³/s); the bore stands for that height. D-504 of the hydrocracking unit settles at a 1.6 mm layer and 0.4 kg/s of water in 34 kg/s (the thread's figures, computed). Today both liquids leave in equal volumes and the scarcer one at its stock over the step, which depends on the step |
+| S35 | In build: an absorber's table stands on the heaviest load it has seen. A load 5 % heavier asks a new solve once it has stood 6 cycles, a lighter one once it has stood 60; between solves gas goes by untreated only past the solvent's limit loading | Between solves the treated gas reads on the dirty side: 20 to 27 ppm shown for a true mean of 12 in a 20 % swing, and at most 47 ppm off inside a band (the thread's script, not yet the plant). In exchange a swinging loop asks about 1 solve in 240 cycles, not 40 |
 | S24 | Sour water's ions carry no enthalpy, in the network and in the stripper alike | No heat of ionisation: about 4 % of a stripper's duty |
 | S25 | Only an amine's loss acts in the reboiler's kettles as well as in the column's sump; every other bottom record acts in the sump alone | Option, not built: one hold-up, sump plus kettles, for every record. It moves crude and flowsheet results wherever a kettle meets a cracking or hydrolysis record |
 | S19 | A regenerator strips leaner than a plant's at the same duty | Equilibrium stages (S4) and the law's high CO2 pressure (S8): 0.105 at 4.0 MJ per kg of CO2 where a plant stands near 0.2 |
