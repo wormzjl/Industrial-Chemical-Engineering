@@ -53,9 +53,19 @@ public final class TreatingUnit {
      * @param tag       its tag
      * @param unit      the unit whose absorber it feeds
      * @param flow      that absorber's solvent, kg/s: one rich loading of 0.30 for the three
-     * @param discharge the pressure its drive holds, Pa: 5 bar over the absorber's
+     * @param discharge the pressure its spillback valve holds behind it, Pa: 5 bar over the absorber's
      */
     public record LeanPump(String tag, String unit, double flow, double discharge) {
+        /** What its drive holds, m³/s at suction: the absorber's solvent and the spare of every machine ({@link HydroUnit#DESIGN_MARGIN}). A plunger pump's speed is its flow, whatever stands behind it. */
+        public double set() {
+            return HydroUnit.DESIGN_MARGIN * flow / SOLVENT_DENSITY;
+        }
+
+        /** The line that takes back to the surge drum what the absorber's valve does not. */
+        public String spillback() {
+            return "spillback " + tag;
+        }
+
         /** The stream to its suction. */
         public String suction() {
             return "suction " + tag;
@@ -88,6 +98,8 @@ public final class TreatingUnit {
     public static final double REBOILER_DUTY = 8e6 / HydroUnit.DESIGN_MARGIN;
     /** The kettle's steam, a little over its saturation; the sheet's first guess of its flow, and what the valve on its condensate passes at most: 8 MW take 3.8. */
     public static final double STEAM_PRESSURE = 5e5, STEAM_TEMPERATURE = 433.15, STEAM_FLOW = 3.2, STEAM_MOST = 4.2;
+    /** The lean solvent at the pumps' suction, kg/m³. */
+    public static final double SOLVENT_DENSITY = 1025;
     /** The lean solvent out of its cooler: 5 K over the absorbers' gas, so no hydrocarbon condenses in it. */
     public static final double LEAN_TEMPERATURE = 323.15;
     /**

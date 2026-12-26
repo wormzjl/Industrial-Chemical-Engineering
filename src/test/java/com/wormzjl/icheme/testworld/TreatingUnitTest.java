@@ -75,6 +75,17 @@ final class TreatingUnitTest {
         HydroChecks.products(TreatingUnit.SIZED.fresh(), HydroSizing.products(at));
     }
 
+    /** The flow a lean pump's drive holds is a volume: a fifth over its absorber's solvent, at the density the solvent has at its suction. */
+    @Test
+    void theLeanPumpsGiveAFifthOverTheirAbsorbers() {
+        for (var pump : TreatingUnit.LEAN_PUMPS) {
+            var suction = at.stream(pump.suction());
+            double density = suction.state().mass() / suction.state().volume();
+            assertEquals(TreatingUnit.SOLVENT_DENSITY, density, .005 * density, pump.suction());
+            assertEquals(1.2 * pump.flow(), pump.set() * density, .006 * pump.flow(), pump.tag());
+        }
+    }
+
     /** The acid gas: the sulfide the loops gave, saturated with water at the condenser's 60 °C; at 1.8 bar water is a ninth of it. */
     @Test
     void theAcidGasTakesMoreWaterThanTheAbsorbersBring() {

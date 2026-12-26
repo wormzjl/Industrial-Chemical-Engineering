@@ -52,7 +52,7 @@ class ServiceTest {
         assertEquals(Service.EFFLUENT, Service.residue(HydroResidueUnit.EFFLUENT));
         assertEquals(Service.OIL, Service.cracker(HydroCrackerUnit.CLEAN_CHARGE));
         // The treating unit's solvent, lean and rich, and its column's own lines, which carry no oil.
-        for (var pump : TreatingUnit.LEAN_PUMPS) assertEquals(Service.SOLVENT, Service.treating(pump.lean()), pump.lean());
+        for (var pump : TreatingUnit.LEAN_PUMPS) for (var name : List.of(pump.suction(), pump.lean(), pump.spillback())) assertEquals(Service.SOLVENT, Service.treating(name), name);
         for (var name : List.of(TreatingUnit.RICH, TreatingUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS, TreatingUnit.LEAN)) assertEquals(Service.SOLVENT, Service.treating(name), name);
         assertEquals(Service.FUEL_GAS, Service.treating("overhead"));
         assertEquals(Service.WASTE_WATER, Service.treating("reflux"));

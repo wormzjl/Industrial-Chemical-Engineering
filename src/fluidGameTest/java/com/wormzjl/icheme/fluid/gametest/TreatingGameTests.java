@@ -17,7 +17,8 @@ import java.util.Map;
 /**
  * U-600, the reaction test world's amine regeneration unit, alone on a rich solvent of its own (batch 2026-12-25-amine-absorption, T1.2): it is built
  * with its running sets and every control on and comes up by itself within 5 minutes of play ({@link UnitRun}); then three reports in a row find its levels, its
- * lean solvent and its balances at their sets.
+ * lean solvent and its balances at their sets. Then one absorber's solvent is set 15 % up, and later to a half: a lean pump
+ * runs at one flow, and its spillback takes the rest.
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
@@ -33,14 +34,22 @@ public final class TreatingGameTests {
         });
     }
 
-    /** The share of what crossed the unit in a report its books may miss by: rounding. A line that fills on its first flow is a mint, so the reports of the start do not close. */
+    /** The share of what crossed the unit in a report its books may miss by: rounding. A line's buffer is no inventory: what it is minted with, on its first flow and after an edit of its valve, is booked nowhere, so those reports do not close. */
     private static final double CLOSURE = 1e-6;
 
     private static final class Treating extends UnitRun<TreatingRig> {
         private Map<String, Double> in, held;
+        /** The reports since another solvent set went in. */
+        private int changed;
 
         Treating(TreatingRig rig) {
-            super("U-600", rig, List.of());
+            super("U-600", rig, List.of(solvent(rig, 1, 1.15), solvent(rig, 1, .5)));
+        }
+
+        /** The absorber behind lean pump {@code i} set to {@code share} of its design solvent for two reports, then back. */
+        private static Outage solvent(TreatingRig rig, int i, double share) {
+            var pump = TreatingUnit.LEAN_PUMPS.get(i);
+            return new Outage(pump.lean() + " at " + share, 2 * REPORT + 50, null, () -> rig.solvent(pump, share), () -> rig.solvent(pump, 1));
         }
 
         @Override
@@ -69,6 +78,9 @@ public final class TreatingGameTests {
         @Override
         List<String> misses(int report) {
             var out = rig.misses();
+            // Another solvent set: at the second report its flow is there, the other two are as they were, and every discharge holds.
+            changed = phase % 2 == 1 ? changed + 1 : 0;
+            if (changed == 2) for (var miss : rig.pumpMisses()) failure = "with another solvent set, " + miss;
             var open = rig.unjoined();
             if (open != null) out.add(open);
             double seconds = rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened);

@@ -169,7 +169,7 @@ enum Service {
 
     /** What U-600's line {@code name} carries. Its column's reflux is sour water. */
     static @Nullable Service treating(String name) {
-        for (var pump : TreatingUnit.LEAN_PUMPS) if (name.equals(pump.suction()) || name.equals(pump.lean())) return SOLVENT;
+        for (var pump : TreatingUnit.LEAN_PUMPS) if (name.equals(pump.suction()) || name.equals(pump.lean()) || name.equals(pump.spillback())) return SOLVENT;
         return switch (name) {
             case TreatingUnit.RICH, "rich 1", TreatingUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS, "lean 1", "lean 2", "lean 3", "lean 4", TreatingUnit.LEAN, TreatingUnit.SOLUTION_MAKEUP -> SOLVENT;
             case TreatingUnit.FLASH_GAS, TreatingUnit.ACID_GAS, "overhead" -> FUEL_GAS;

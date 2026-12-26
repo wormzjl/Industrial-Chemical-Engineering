@@ -37,7 +37,7 @@ import static net.minecraft.core.Direction.*;
  * </pre>
  * The solvent goes round without a booster pump: D-601's pressure lifts it into the column, and the column's, with the kettle on high saddles, brings it back through both
  * exchangers to D-602. Alone, the unit takes a rich stream of its own and gives its lean solvent to voids that stand at the absorbers' pressures, behind valves that pass what
- * the absorbers ask.
+ * the absorbers ask. A lean pump runs at a set flow, a fifth over that; what the valve leaves goes back to D-602.
  *
  * <p>The offsets below are from the regenerator's column. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder; its feed and its kettle's product and heat are this unit's.
  */
@@ -88,7 +88,7 @@ public final class TreatingRig extends HydroUnitRig {
         drum(TreatingUnit.SURGE_DRUM, Heading.SOUTH, 2, 72, 0);
         int x = 86;
         for (var pump : TreatingUnit.LEAN_PUMPS) {
-            plunger(pump.tag(), Heading.NORTH, pump.discharge(), x, 0);
+            plunger(pump.tag(), Heading.NORTH, pump.set(), pump.discharge(), x, 0);
             x += 11;
         }
     }
@@ -170,7 +170,11 @@ public final class TreatingRig extends HydroUnitRig {
         valve(TreatingUnit.VENT, TreatingUnit.VENT, false, Duty.PRESSURE, TreatingUnit.VENT_PRESSURE);
         valve(TreatingUnit.WATER_MAKEUP, TreatingUnit.WATER_MAKEUP, true, Duty.FLOW, 0);
         valve(TreatingUnit.SOLUTION_MAKEUP, TreatingUnit.SOLUTION_MAKEUP, true, Duty.LEVEL, 0);
-        for (var pump : pumps) valve(pump.lean(), pump.lean(), false, Duty.FLOW, pump.flow());
+        // A plunger pump gives what its speed displaces: the absorber's valve takes its set of it, and the spillback the rest, at the pressure its valve holds.
+        for (var pump : pumps) {
+            valve(pump.lean(), pump.lean(), false, Duty.FLOW, pump.flow());
+            spillback(pump.spillback(), pump.lean(), "lean 4", sized.bore(pump.lean()), pump.discharge());
+        }
 
         feedLevel(TreatingUnit.FLASH_DRUM, TreatingUnit.FLASH_LEVEL, 34, 26);
         skim(TreatingUnit.FLASH_DRUM, TreatingUnit.SKIMMED_OIL, 46, 26);
@@ -311,7 +315,9 @@ public final class TreatingRig extends HydroUnitRig {
                 view == null ? "" : view.conditions().stream().map(c -> c.condition().name()).toList(), view == null || !view.refused() ? "" : " REFUSED", temperature(TreatingUnit.COLUMN_FEED) - 273.15, regenerated(),
                 temperature("lean 1") - 273.15, temperature("lean 4") - 273.15));
         out.append(String.format(Locale.ROOT, "; D-602 %.2f bar level %.1f loading %.4f strength %.4f", pressure(TreatingUnit.SURGE_DRUM) / 1e5, levelPercent(TreatingUnit.SURGE_DRUM, false), loading(TreatingUnit.SURGE_DRUM), strength()));
-        for (var pump : TreatingUnit.LEAN_PUMPS) out.append(String.format(Locale.ROOT, "; %s %s", pump.tag(), duty(pump.tag())));
+        for (var pump : TreatingUnit.LEAN_PUMPS)
+            out.append(String.format(Locale.ROOT, "; %s %s rise %.1f bar back %.3f kg/s, %.1f C at the absorber", pump.tag(), duty(pump.tag()), rise(pump.tag()) / 1e5, through(pump.spillback()), temperature(pump.lean()) - 273.15));
+        out.append(String.format(Locale.ROOT, "; D-602 at %.2f C", state(TreatingUnit.SURGE_DRUM) == null ? Double.NaN : state(TreatingUnit.SURGE_DRUM).temperature() - 273.15));
         out.append("; kg/s");
         for (var stream : IN) out.append(String.format(Locale.ROOT, " %s %.3f", stream, crossing(stream)));
         for (var stream : OUT) out.append(String.format(Locale.ROOT, " %s %.3f", stream, crossing(stream)));
@@ -319,8 +325,36 @@ public final class TreatingRig extends HydroUnitRig {
         return out.toString();
     }
 
-    /** The most loading a lean solvent may have; how far its strength, D-601's pressure and a lean flow may lie from their sets. */
-    static final double LEAN_LIMIT = .006, STRENGTH_BAND = .01, PRESSURE_BAND = .05, FLOW_BAND = .05;
+    /** The most loading a lean solvent may have; how far its strength, D-601's pressure, a lean flow and a pump's discharge may lie from their sets, and what a pump gives by mass, which goes
+     * with the solvent's density. */
+    static final double LEAN_LIMIT = .006, STRENGTH_BAND = .01, PRESSURE_BAND = .05, FLOW_BAND = .002, DISCHARGE_BAND = .02, DENSITY_BAND = .02;
+
+    /** What each lean line's valve is set to, kg/s, by its pump's tag: its pump's design until {@link #solvent} sets another. */
+    private final Map<String, Double> asked = new LinkedHashMap<>();
+
+    private double asked(TreatingUnit.LeanPump pump) {
+        return asked.getOrDefault(pump.tag(), pump.flow());
+    }
+
+    /** The absorber behind {@code pump} to take {@code share} of its design solvent, as a player sets it on that valve's page; the stand-in sends back what the three then take. */
+    public void solvent(TreatingUnit.LeanPump pump, double share) {
+        asked.put(pump.tag(), share * pump.flow());
+        flow(pump.lean(), share * pump.flow());
+        flow(TreatingUnit.RICH, richFlow() * TreatingUnit.LEAN_PUMPS.stream().mapToDouble(this::asked).sum() / TreatingUnit.SOLVENT_FLOW);
+    }
+
+    /** What the lean pumps give and hold, each against its set: the flow to its absorber, the discharge, the rest through its spillback. */
+    public List<String> pumpMisses() {
+        var out = new ArrayList<String>();
+        for (var pump : TreatingUnit.LEAN_PUMPS) {
+            double lean = crossing(pump.lean()), back = through(pump.spillback()), discharge = pressure(TreatingUnit.SURGE_DRUM) + rise(pump.tag());
+            if (!(Math.abs(lean / asked(pump) - 1) <= FLOW_BAND)) out.add(pump.lean() + " " + lean + " kg/s for " + asked(pump));
+            if (!(Math.abs(discharge / pump.discharge() - 1) <= DISCHARGE_BAND)) out.add(pump.tag() + "'s discharge " + discharge / 1e5 + " bar for " + pump.discharge() / 1e5);
+            double given = pump.set() * TreatingUnit.SOLVENT_DENSITY;
+            if (!(Math.abs((lean + back) / given - 1) <= DENSITY_BAND)) out.add(pump.tag() + " gives " + (lean + back) + " kg/s for " + given);
+        }
+        return out;
+    }
 
     /** What a report finds away from the unit's sets, its balances aside. */
     public List<String> misses() {
@@ -332,7 +366,7 @@ public final class TreatingRig extends HydroUnitRig {
         if (!(regenerated() <= LEAN_LIMIT)) out.add("the regenerator gives a loading of " + regenerated());
         if (!(loading(TreatingUnit.SURGE_DRUM) <= LEAN_LIMIT)) out.add("D-602 at a loading of " + loading(TreatingUnit.SURGE_DRUM));
         if (!(Math.abs(strength() - TreatingUnit.AMINE_SHARE) <= STRENGTH_BAND)) out.add("D-602 at a strength of " + strength());
-        for (var pump : TreatingUnit.LEAN_PUMPS) if (!(Math.abs(crossing(pump.lean()) / pump.flow() - 1) <= FLOW_BAND)) out.add(pump.lean() + " " + crossing(pump.lean()) + " kg/s for " + pump.flow());
+        out.addAll(pumpMisses());
         return out;
     }
 }

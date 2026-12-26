@@ -277,15 +277,16 @@ public abstract class HydroUnitRig {
     }
 
     /**
-     * A plunger pump whose drive holds its discharge at {@code discharge}, Pa ({@link #discharges}), with a motor on FE beyond its coupling: of the pump's own speed, with the torque
-     * that pressure asks of it at any speed. A plunger's torque goes with its pressure, not its flow.
+     * A plunger pump whose drive holds the flow {@code flow}, m³/s at suction ({@link #holds}), against {@code discharge}, Pa, with a motor on FE beyond its coupling: of the pump's own
+     * speed, with the torque that pressure asks of it at any speed. A plunger's torque goes with its pressure, not its flow; its pressure is what stands behind it, which a valve on a
+     * spillback holds.
      */
-    public Vessel plunger(String tag, Heading front, double discharge, int x, int z) {
+    public Vessel plunger(String tag, Heading front, double flow, double discharge, int x, int z) {
         var vessel = place(tag, sized.shape(tag).withFront(front), x, 0, z);
         var law = com.wormzjl.icheme.science.equipment.UnitDesign.plungerPump(vessel.shape());
         double shaft = law.maximumShaftPower() * discharge / law.reliefRise();
         motor(tag, plant.motor(vessel, com.wormzjl.icheme.science.machine.Motor.ratingFor(shaft) / 1000, 8, law.ratedSpeed()));
-        discharges(tag, discharge);
+        holds(tag, flow);
         return vessel;
     }
 
@@ -512,6 +513,25 @@ public abstract class HydroUnitRig {
         return link(name, inlet, outlet, bore, Integer.MAX_VALUE);
     }
 
+    /**
+     * A pump's spillback: a line {@code name} of bore {@code bore} from the line {@code discharge}, near the pump, onto the line {@code drum}, near its start, with a valve that
+     * holds {@code pressure}, Pa, ahead of it. What the pump gives and the discharge's own valve does not take goes back.
+     */
+    public void spillback(String name, String discharge, String drum, double bore, double pressure) {
+        valve(name, name, link(name, discharge, drum, bore, 3 * RUN), Duty.PRESSURE, pressure);
+    }
+
+    /** The mass flow through valve {@code name}, kg/s, as its page shows it. */
+    public double through(String name) {
+        return Math.abs(plant.world.view(tools.id(valves.get(name).at())).massFlow());
+    }
+
+    /** What pump {@code tag} adds, Pa; NaN while it stands. */
+    public double rise(String tag) {
+        Double rise = plant.world.view(tools.fluidId(unit(tag))).devicePressureChange();
+        return rise == null ? Double.NaN : rise;
+    }
+
     /** The same, its tee no later than the pipe {@code last} of the inlet's line. */
     public BlockPos link(String name, String inlet, String outlet, double bore, int last) {
         var from = lines.get(inlet);
@@ -647,7 +667,7 @@ public abstract class HydroUnitRig {
         permits.add(new Permit(pump, null, 0, 0, null, null, drum, percent, most, box(x, z)));
     }
 
-    /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid; what its drive holds is its own ({@link #discharges}). A controller box at the offset ({@code x}, 0, {@code z}). */
+    /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid; what its drive holds is its own ({@link #holds}). A controller box at the offset ({@code x}, 0, {@code z}). */
     public void lowLevel(String pump, String drum, int x, int z) {
         permits.add(new Permit(pump, null, 0, 0, null, null, drum, 0, 0, box(x, z)));
     }
@@ -866,26 +886,12 @@ public abstract class HydroUnitRig {
         return true;
     }
 
-    /** What a machine's drive holds: its flow, m³/s at suction, or its discharge pressure, Pa; the other is 0. */
-    private record Target(double flow, double pressure) {
-    }
-
-    /** What each pump's and each frame's drive holds: {@link CrudeUnitPlant.Rig#regulate}. */
-    private final Map<String, Target> targets = new LinkedHashMap<>();
+    /** The flow, m³/s at suction, each pump's and each frame's drive holds: {@link CrudeUnitPlant.Rig#regulate}. */
+    private final Map<String, Double> flows = new LinkedHashMap<>();
 
     /** {@code tag}'s drive to hold {@code flow}, m³/s at suction, while it runs: a pump of {@link #permissive} by its box, any other machine from the build on. */
     public void holds(String tag, double flow) {
-        targets.put(tag, new Target(flow, 0));
-    }
-
-    /** {@code tag}'s drive to hold its discharge at {@code pressure}, Pa, while it runs, as {@link #holds} holds a flow: valves beyond it hold the flows. */
-    public void discharges(String tag, double pressure) {
-        targets.put(tag, new Target(0, pressure));
-    }
-
-    private boolean regulated(String tag) {
-        var target = targets.get(tag);
-        return tools.regulate(unit(tag), target.flow(), target.pressure());
+        flows.put(tag, flow);
     }
 
     /** Whether {@code tag}'s drive runs by a box of its own. */
@@ -899,9 +905,9 @@ public abstract class HydroUnitRig {
     public boolean ready() {
         if (built) return true;
         // The drives are told to stand before they have power, then cabled to their machines.
-        for (var tag : targets.keySet()) if (tools.plant.world.shafts().driverOf(tools.fluidId(unit(tag))) == null) return false;
+        for (var f : flows.entrySet()) if (tools.plant.world.shafts().driverOf(tools.fluidId(unit(f.getKey()))) == null) return false;
         boolean driven = true;
-        for (var tag : targets.keySet()) driven &= regulated(tag);
+        for (var f : flows.entrySet()) driven &= tools.regulate(unit(f.getKey()), f.getValue(), 0);
         return built = fitted() & tools.motorsWired() & driven;
     }
 
@@ -927,7 +933,7 @@ public abstract class HydroUnitRig {
         settings();
         controls();
         programs();
-        for (var tag : targets.keySet()) if (!permitted(tag)) tools.drive(unit(tag), true);
+        for (var tag : flows.keySet()) if (!permitted(tag)) tools.drive(unit(tag), true);
         if (plant.column != null) {
             String[] refused = {null};
             tools.start(refused);
@@ -980,7 +986,7 @@ public abstract class HydroUnitRig {
         if (!installed()) out.add("the valves");
         else if (!fitted()) out.add("the data socket of " + unbound + ", " + cabled + " cabled");
         if (!tools.motorsWired()) out.add("the motors' power");
-        for (var tag : targets.keySet()) if (!regulated(tag)) out.add(tag + "'s drive");
+        for (var f : flows.entrySet()) if (!tools.regulate(unit(f.getKey()), f.getValue(), 0)) out.add(f.getKey() + "'s drive");
         return String.join(", ", out);
     }
 
