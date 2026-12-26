@@ -3649,7 +3649,7 @@
   "gui.icheme.flowsheet.limit.adsorber_speed": "ガス流速、床",
   "gui.icheme.flowsheet.limit.adsorber_lift": "浮き上がり速度に対するガス流速の割合",
   "gui.icheme.adsorbent.activated_carbon": "活性炭",
-  "gui.icheme.adsorbent.zeolite_13x": "Zeolite 13X",
+  "gui.icheme.adsorbent.zeolite_13x": "ゼオライト 13X",
   "gui.icheme.adsorbent.carbon_molecular_sieve": "カーボンモレキュラーシーブ",
   "gui.icheme.adsorption_process.hydrogen_purification": "水素精製",
   "gui.icheme.adsorption_process.oxygen_from_air": "空気からの酸素",

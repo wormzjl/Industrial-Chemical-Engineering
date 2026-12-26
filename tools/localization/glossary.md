@@ -91,7 +91,7 @@ Where a term is not listed, use the standard chemical-engineering term, and use 
 
 ## Pressure swing adsorption (batch 2026-12-25-pressure-swing-adsorption)
 
-"Zeolite 13X" stays as it is in every language. Alarm words in capitals stay in English.
+"13X" stays in every language; "zeolite" is translated as a material name, never a trade name. Alarm words in capitals stay in English.
 
 | English | Français | Español | 日本語 | 中文 |
 |---|---|---|---|---|
@@ -111,3 +111,4 @@ Where a term is not listed, use the standard chemical-engineering term, and use 
 | let down (a bed) | détendre | despresurizar | 減圧する | 降压 |
 | activated carbon | charbon actif | carbón activado | 活性炭 | 活性炭 |
 | carbon molecular sieve | tamis moléculaire carboné | tamiz molecular de carbono | カーボンモレキュラーシーブ | 碳分子筛 |
+| zeolite 13X | Zéolithe 13X | Zeolita 13X | ゼオライト 13X | 13X 沸石 |

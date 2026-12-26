@@ -3649,7 +3649,7 @@
   "gui.icheme.flowsheet.limit.adsorber_speed": "Vitesse du gaz dans le lit",
   "gui.icheme.flowsheet.limit.adsorber_lift": "Vitesse du gaz en part de la vitesse de soulèvement",
   "gui.icheme.adsorbent.activated_carbon": "Charbon actif",
-  "gui.icheme.adsorbent.zeolite_13x": "Zeolite 13X",
+  "gui.icheme.adsorbent.zeolite_13x": "Zéolithe 13X",
   "gui.icheme.adsorbent.carbon_molecular_sieve": "Tamis moléculaire carboné",
   "gui.icheme.adsorption_process.hydrogen_purification": "Purification de l'hydrogène",
   "gui.icheme.adsorption_process.oxygen_from_air": "Oxygène à partir de l'air",

@@ -3649,7 +3649,7 @@
   "gui.icheme.flowsheet.limit.adsorber_speed": "气速（床层）",
   "gui.icheme.flowsheet.limit.adsorber_lift": "气速占浮起速度的比例",
   "gui.icheme.adsorbent.activated_carbon": "活性炭",
-  "gui.icheme.adsorbent.zeolite_13x": "Zeolite 13X",
+  "gui.icheme.adsorbent.zeolite_13x": "13X 沸石",
   "gui.icheme.adsorbent.carbon_molecular_sieve": "碳分子筛",
   "gui.icheme.adsorption_process.hydrogen_purification": "氢气提纯",
   "gui.icheme.adsorption_process.oxygen_from_air": "从空气中制氧",
