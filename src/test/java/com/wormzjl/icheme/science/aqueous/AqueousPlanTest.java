@@ -141,7 +141,7 @@ final class AqueousPlanTest {
             if (master.ionTag() != null && !master.ionTag().equals("bicarbonate")) assertTrue(catalog.tag(master.ionTag()).isPresent(), master.ionTag());
         assertThrows(IllegalArgumentException.class, () -> RECORDS.checkComponents(java.util.Set.of("Ammonia")));
         assertEquals(TagKind.Ion.CATION, catalog.tag(RECORDS.strongIons().get("caustic").tag()).orElseThrow().ion());
-        assertEquals(41, FILES.size());
+        assertEquals(42, FILES.size());
     }
 
     @Test void aRecordThatSaysNoChemistryIsRefusedByFileAndField() {
@@ -153,7 +153,9 @@ final class AqueousPlanTest {
         refused("ammonia", "\"Ammonia\"", "\"CarbonDioxide\"", "compound: CarbonDioxide has two masters");
         refused("monoethanolamine_pairs", "\"bisulfide\"", "\"monoethanolamine\"", "stated twice");
         refused("carbonic", "\"scale\": 1000", "\"scale\": 0", "scale: must be positive");
-        refused("carbonic", "\"minimum_kelvin\": 298.15", "\"minimum_kelvin\": 598.15", "minimum_kelvin: must be below maximum_kelvin");
+        refused("carbonic", "\"source_minimum_kelvin\": 298.15", "\"source_minimum_kelvin\": 598.15", "source_minimum_kelvin: must be below source_maximum_kelvin");
+        refused("ammonia_set", "\"minimum_kelvin\": 273.15", "\"minimum_kelvin\": 473.15", "minimum_kelvin: must be below maximum_kelvin");
+        refused("ammonia_set", "[\"ammonia\"]", "[\"amonia\"]", "ammonia_set: masters: unknown amonia");
         refused("chloride", "\"pair_range_mol_per_kg\": 3", "\"pair_range_mol_per_kg\": 0", "pair_range_mol_per_kg: must be positive");
         refused("hydrogen_ion", "\"constants\": {}", "\"constants\": {\"carbonic\": 1}", "a chemistry needs the species hydrogen_ion");
     }

@@ -3,7 +3,10 @@
   "id": "monoethanolamine_pairs",
   "revision": "monoethanolamine_pairs-r1",
   "type": "pair_terms",
-  "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Tables IV, VII and XIII: fitted with this source's constants.",
+  "source": "Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Tables IV, VII and XIII: fitted with this source's constants. Range: the one the amine law states (batch 2026-12-25-amine-absorption); that of the fitted data is still to be read from the sources of the paper's tables.",
+  "masters": ["monoethanolamine"],
+  "minimum_kelvin": 273.15,
+  "maximum_kelvin": 423.15,
   "pairs_kg_per_kmol": [
     ["monoethanolamine_protonated", "bisulfide", 26.6175],
     ["monoethanolamine_protonated", "bicarbonate", 7.9786],

@@ -33,14 +33,15 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     /**
      * {@code ln K = a/T + b ln T + c + d T + e T^2}, with the printed row's scale in {@code c}: on mol, kg of water, K and Pa.
      *
-     * @param minimumKelvin the range its source states, to {@code maximumKelvin}; without end where the source states none.
-     *        Outside it the constant extrapolates, and a solve that uses it says so
+     * @param sourceMinimumKelvin the range its source prints, to {@code sourceMaximumKelvin}; without end where it prints none. A
+     *        fact of the source, which no solve reads: a model's range is its {@link PairSet}'s, whose terms were fitted with the
+     *        constants as they stand
      */
     public record Constant(String id, String revision, String source, double a, double b, double c, double d, double e,
-                           double minimumKelvin, double maximumKelvin) {
+                           double sourceMinimumKelvin, double sourceMaximumKelvin) {
         public Constant {
             named(id, revision, source);
-            if (!(minimumKelvin < maximumKelvin)) throw new IllegalArgumentException("minimum_kelvin: must be below maximum_kelvin");
+            if (!(sourceMinimumKelvin < sourceMaximumKelvin)) throw new IllegalArgumentException("source_minimum_kelvin: must be below source_maximum_kelvin");
             double at = a / 298.15 + b * DeterministicMath.log(298.15) + c + d * 298.15 + e * 298.15 * 298.15;
             if (!Double.isFinite(at)) throw new IllegalArgumentException("coefficients: not finite at 298.15 K");
         }
@@ -99,9 +100,19 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     /** One symmetric interaction of two masters or species, kg/mol; a pair without one has 0. */
     public record PairTerm(String first, String second, double beta) {}
 
-    /** The pair terms of one source under one revision. */
-    public record PairSet(String id, String revision, String source, List<PairTerm> terms) {
-        public PairSet { named(id, revision, source); terms = List.copyOf(terms); }
+    /**
+     * The pair terms of one source under one revision, none where its model has none.
+     *
+     * @param masters the masters whose model this is: a water that holds them all is read by it, and says so outside its range
+     * @param minimumKelvin the model's range, to {@code maximumKelvin}; without end where the record states none
+     */
+    public record PairSet(String id, String revision, String source, List<String> masters, List<PairTerm> terms, double minimumKelvin, double maximumKelvin) {
+        public PairSet {
+            named(id, revision, source);
+            masters = List.copyOf(masters); terms = List.copyOf(terms);
+            if (!(minimumKelvin < maximumKelvin)) throw new IllegalArgumentException("minimum_kelvin: must be below maximum_kelvin");
+            if (masters.isEmpty() && (minimumKelvin > 0 || maximumKelvin < Double.POSITIVE_INFINITY)) throw new IllegalArgumentException("masters: a range needs them");
+        }
     }
 
     /** An ion of one charge a mole that does not react; {@code tag} the solute tag that counts it, null where its caller gives it. */
@@ -135,6 +146,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
             for (String m : s.masters().keySet()) known(masters, m, s.id() + ": masters");
             for (String k : s.constants().keySet()) known(constants, k, s.id() + ": constants");
         }
+        for (var set : pairs.values()) for (String m : set.masters()) known(masters, m, set.id() + ": masters");
         Set<List<String>> stated = new HashSet<>();
         for (var set : pairs.values()) for (var p : set.terms()) {
             for (String id : List.of(p.first(), p.second()))
@@ -193,16 +205,16 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     /** A constant in one of the two forms a source prints: the coefficients with a {@code scale}, or a value and its slope over 1/T. */
     private static Constant constant(JsonObject o, String id) {
         if (o.has("value_at_reference")) {
-            only(o, "value_at_reference", "reference_kelvin", "slope_kelvin", "minimum_kelvin", "maximum_kelvin");
+            only(o, "value_at_reference", "reference_kelvin", "slope_kelvin", "source_minimum_kelvin", "source_maximum_kelvin");
             double slope = JsonFields.number(o, "slope_kelvin");
             return new Constant(id, revision(o), source(o), slope, 0,
                     DeterministicMath.log(JsonFields.positive(o, "value_at_reference")) - slope / JsonFields.positive(o, "reference_kelvin"), 0, 0,
-                    limit(o, "minimum_kelvin", 0), limit(o, "maximum_kelvin", Double.POSITIVE_INFINITY));
+                    limit(o, "source_minimum_kelvin", 0), limit(o, "source_maximum_kelvin", Double.POSITIVE_INFINITY));
         }
-        only(o, "a", "b", "c", "d", "e", "scale", "minimum_kelvin", "maximum_kelvin");
+        only(o, "a", "b", "c", "d", "e", "scale", "source_minimum_kelvin", "source_maximum_kelvin");
         return new Constant(id, revision(o), source(o), coefficient(o, "a"), coefficient(o, "b"),
                 coefficient(o, "c") + DeterministicMath.log(JsonFields.positive(o, "scale")), coefficient(o, "d"), coefficient(o, "e"),
-                limit(o, "minimum_kelvin", 0), limit(o, "maximum_kelvin", Double.POSITIVE_INFINITY));
+                limit(o, "source_minimum_kelvin", 0), limit(o, "source_maximum_kelvin", Double.POSITIVE_INFINITY));
     }
 
     private static Master master(JsonObject o, String id) {
@@ -222,14 +234,16 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     private static PairSet pairs(JsonObject o, String id) {
-        only(o, "pairs_kg_per_kmol");
+        only(o, "masters", "minimum_kelvin", "maximum_kelvin", "pairs_kg_per_kmol");
+        var masters = new ArrayList<String>();
+        if (o.has("masters")) for (var e : JsonFields.array(o, "masters")) masters.add(e.getAsString());
         var terms = new ArrayList<PairTerm>();
         for (var e : JsonFields.array(o, "pairs_kg_per_kmol")) {
             JsonArray row = e.isJsonArray() ? e.getAsJsonArray() : new JsonArray();
             if (row.size() != 3) throw new IllegalArgumentException("pairs_kg_per_kmol: expected two ids and a number");
             terms.add(new PairTerm(row.get(0).getAsString(), row.get(1).getAsString(), row.get(2).getAsDouble() * 1e-3));
         }
-        return new PairSet(id, revision(o), source(o), terms);
+        return new PairSet(id, revision(o), source(o), masters, terms, limit(o, "minimum_kelvin", 0), limit(o, "maximum_kelvin", Double.POSITIVE_INFINITY));
     }
 
     private static void only(JsonObject o, String... fields) {

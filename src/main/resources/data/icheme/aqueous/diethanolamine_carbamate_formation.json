@@ -7,6 +7,6 @@
   "a": 6801.72909,
   "c": -8.5022397,
   "scale": 0.001,
-  "minimum_kelvin": 291.15,
-  "maximum_kelvin": 373.15
+  "source_minimum_kelvin": 291.15,
+  "source_maximum_kelvin": 373.15
 }

@@ -9,6 +9,6 @@
   "d": 0.1314939,
   "e": -0.000199991,
   "scale": 0.001,
-  "minimum_kelvin": 291.15,
-  "maximum_kelvin": 393.15
+  "source_minimum_kelvin": 291.15,
+  "source_maximum_kelvin": 393.15
 }

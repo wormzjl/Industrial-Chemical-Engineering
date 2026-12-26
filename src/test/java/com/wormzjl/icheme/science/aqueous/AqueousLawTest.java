@@ -64,8 +64,7 @@ final class AqueousLawTest {
                 AmineLaw.solve(law, kelvin, total, totals[CO2], totals[H2S], old);
                 var state = solve(PLAN, kelvin, totals, null, 0, 0);
                 String at = id + " " + Arrays.toString(solution) + " " + Arrays.toString(loading);
-                assertTrue(state.converged, at);
-                assertEquals(solution[2] > 60, state.outsideRange, at + ": the amines' acid constants are measured to 50 and 60 °C");
+                assertTrue(state.converged && !state.outsideRange, at);
                 double[][] pairs = {{old.molality(AmineLaw.Species.AMINE), state.molecule(amine)}, {old.molality(AmineLaw.Species.PROTONATED_AMINE), held(state, id + "_protonated")},
                         {old.molality(AmineLaw.Species.CARBAMATE), amine == MDEA ? 0 : held(state, id + "_carbamate")},
                         {old.molality(AmineLaw.Species.CARBON_DIOXIDE), state.molecule(CO2)}, {old.molality(AmineLaw.Species.BICARBONATE), held(state, "bicarbonate")},
@@ -555,12 +554,13 @@ final class AqueousLawTest {
         var pure = solve(PLAN, 298.15, new double[MASTERS], null, 0, 0);
         assertTrue(pure.converged && !pure.outsideRange);
         assertEquals(7, pure.pH, .01);
-        // Each constant a water uses has its source's range: the sulfide's reach 276 °C, water's own 225, an amine's acid constant 50.
+        // A model's range is its set's, and only of a master the water holds; a constant's own printed one is not read.
         assertFalse(solve(PLAN, 420, totals(0, 0, 0, .3, 0, .2), null, 0, 0).outsideRange);
-        assertTrue(solve(PLAN, 424, totals(0, 0, 0, .3, 0, .2), null, 0, 0).outsideRange, "ammonia's Henry constant ends at 150 °C");
+        assertTrue(solve(PLAN, 424, totals(0, 0, 0, .3, 0, .2), null, 0, 0).outsideRange, "ammonia's set ends at 150 °C");
         assertFalse(solve(PLAN, 440, totals(0, 0, 0, 0, 0, .2), null, 0, 0).outsideRange);
-        assertTrue(solve(PLAN, 325, totals(5, 0, 0, 0, 1, 0), null, 0, 0).outsideRange);
-        assertTrue(solve(PLAN, 272, new double[MASTERS], null, 0, 0).outsideRange);
+        assertFalse(solve(PLAN, 420, totals(5, 0, 0, 0, 1, 0), null, 0, 0).outsideRange);
+        assertTrue(solve(PLAN, 440, totals(5, 0, 0, 0, 1, 0), null, 0, 0).outsideRange);
+        assertTrue(solve(PLAN, 272, totals(0, 0, 4, 0, 1, 0), null, 0, 0).outsideRange);
         // An ion above the molality its pair terms hold to: the ion's, not the acid's total.
         double[] acid = new double[MASTERS], gas = new double[MASTERS];
         acid[HCL] = 2.9; assertFalse(solve(PLAN, 298.15, acid, null, 0, 0).outsideRange);

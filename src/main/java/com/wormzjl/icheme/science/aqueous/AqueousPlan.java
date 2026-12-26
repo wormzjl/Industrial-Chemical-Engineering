@@ -62,6 +62,8 @@ public final class AqueousPlan {
     /** The pair terms: two places, twice the coefficient in kg/mol, and the masters whose caps scale it (-1 for none). */
     private final int[] first, second, firstCap, secondCap;
     private final double[] twiceBeta;
+    /** The sets of pair terms the plan reads: those with a term, or a model, of its masters. */
+    private final List<AqueousRecords.PairSet> sets;
     /** The strong ions' tags: places on the tag axis, and charges. */
     private final int[] strongTag, strongCharge;
     private final String revision;
@@ -73,7 +75,7 @@ public final class AqueousPlan {
         final int[] first, second, firstCap, secondCap;
         final double[] twiceBeta;
         final Part[] parts;
-        /** The temperatures that every constant of these masters and species states. */
+        /** The temperatures that every model of these masters states. */
         final double minimumKelvin, maximumKelvin;
 
         private Active(int[] masters, int[] species, AqueousPlan plan, int[] pairs, Part[] parts) {
@@ -81,10 +83,10 @@ public final class AqueousPlan {
             first = pick(plan.first, pairs); second = pick(plan.second, pairs);
             firstCap = pick(plan.firstCap, pairs); secondCap = pick(plan.secondCap, pairs);
             twiceBeta = Arrays.stream(pairs).mapToDouble(k -> plan.twiceBeta[k]).toArray();
-            int[] used = IntStream.concat(Arrays.stream(species).flatMap(i -> Arrays.stream(plan.constant[i])),
-                    Arrays.stream(masters).map(m -> plan.henry[m]).filter(k -> k >= 0)).toArray();
-            minimumKelvin = Arrays.stream(used).mapToDouble(k -> plan.constants[k].minimumKelvin()).max().orElse(0);
-            maximumKelvin = Arrays.stream(used).mapToDouble(k -> plan.constants[k].maximumKelvin()).min().orElse(Double.POSITIVE_INFINITY);
+            var present = Arrays.stream(masters).mapToObj(plan::master).toList();
+            var models = plan.sets.stream().filter(set -> !set.masters().isEmpty() && present.containsAll(set.masters())).toList();
+            minimumKelvin = models.stream().mapToDouble(AqueousRecords.PairSet::minimumKelvin).max().orElse(0);
+            maximumKelvin = models.stream().mapToDouble(AqueousRecords.PairSet::maximumKelvin).min().orElse(Double.POSITIVE_INFINITY);
         }
     }
 
@@ -142,8 +144,9 @@ public final class AqueousPlan {
         var terms = new ArrayList<AqueousRecords.PairTerm>();
         for (var set : records.pairs().values()) {
             var held = set.terms().stream().filter(p -> places.contains(p.first()) && places.contains(p.second())).toList();
-            if (!held.isEmpty()) { sets.add(set); terms.addAll(held); }
+            if (!held.isEmpty() || !set.masters().isEmpty() && ids.containsAll(set.masters())) { sets.add(set); terms.addAll(held); }
         }
+        this.sets = List.copyOf(sets);
         first = terms.stream().mapToInt(p -> places.indexOf(p.first())).toArray();
         second = terms.stream().mapToInt(p -> places.indexOf(p.second())).toArray();
         firstCap = Arrays.stream(first).map(this::capped).toArray();

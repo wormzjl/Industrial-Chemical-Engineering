@@ -21,7 +21,7 @@ public final class AqueousState {
     /** Whether the passes converged and the charges are balanced; if not, the fields hold the last pass, which may be not finite far outside the range. */
     public boolean converged;
     /**
-     * Whether the answer extrapolates: the temperature lies outside the range a constant it used states, a master above its pair
+     * Whether the answer extrapolates: the temperature lies outside the range that the model of a master it holds states, a master above its pair
      * terms' cap, or an ion above the molality its pair terms hold to.
      */
     public boolean outsideRange;

@@ -292,10 +292,11 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
 - R3: in a vessel, the pressure over today's at the same fugacity per mole, to 3 mol/kg: 0.95 to 1.04 at 25 °C, 0.89 to 1.00 at
   60, 0.81 to 0.97 at 100. The constant is the same; the new Debye-Hückel slope follows the temperature, today's does not. Today's
   three passes do not settle there: at 3 mol/kg its pressure is 0.80 of its own form's, so that row compares the form.
-- A constant record states its source's range (`minimum_kelvin`, `maximum_kelvin`), and `outsideRange` reads those of the
-  constants used. As printed (Weiland Table I, Edwards Tables 1 and 3 and equation 20): the acid constants of MEA and DEA 0 to
-  50 °C, MDEA's 25 to 60, the carbamates' 18 to 120 (MEA), 18 to 100 (DEA), 20 to 60 (ammonia). So every regenerator, and an
-  absorber above 50 °C, extrapolates by its own records. Hydrogen chloride's source prints no range, so it has none.
+- The range that raises the notice is a model's (*ruled*): `minimum_kelvin` and `maximum_kelvin` of a pair set that names its `masters`, each
+  amine's and `ammonia_set` (no terms), 273.15 to 423.15 K as `AmineLaw` and `SourWaterLaw` state; the fitted data's own range is still to be read
+  from the sources in Weiland's tables. A constant keeps its source's printed range as a fact (`source_minimum_kelvin`, `source_maximum_kelvin`), read by no solve. As printed (Weiland Table I, Edwards Tables 1 and 3 and equation 20): the acid constants of MEA and DEA 0 to
+  50 °C, MDEA's 25 to 60, the carbamates' 18 to 120 (MEA), 18 to 100 (DEA), 20 to 60 (ammonia).
+  Hydrogen chloride's source prints no range, so it has none.
 - `AqueousPlan.capacity(master, F, W, T)` gives a vessel's capacity, hydrogen chloride's in atm.
 
 ### A2. The network on it
