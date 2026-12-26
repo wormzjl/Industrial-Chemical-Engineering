@@ -195,6 +195,29 @@ class ColumnSolveAbsorberTest {
         assertTrue(DriftBands.asks(solved, taken(solved, c, 1.2), demand, stood).isEmpty());
     }
 
+    /** T1: the first solve at every temperature of the solvent under its gas's 45 °C, at the design's flow, at three quarters of it and at twice it. */
+    @Test
+    void aFirstSolveTakesAnySolventsTemperature() {
+        var c = treater();
+        var failed = new java.util.ArrayList<String>();
+        for (double kilograms : new double[] {1.0, 1.35, 2.7}) for (int celsius = 25; celsius <= 45; celsius += 5) {
+            var cold = new AbsorberTestCase(c.design(), c.gas(), c.gasKelvin(), lean(kilograms), 273.15 + celsius, MDEA);
+            var outcome = cold.solve(SolventFoaming.Dirt.NONE, null);
+            int calls = 1;
+            String route = outcome instanceof ColumnSolve.Solved s ? s.route() : "";
+            while (outcome instanceof ColumnSolve.Solved s && !s.settled() && calls < 6) {
+                outcome = cold.solve(SolventFoaming.Dirt.NONE, s.lagged());
+                calls++;
+            }
+            String said = String.format(java.util.Locale.ROOT, "ABSORBER first solve, %.2f kg/s at %d °C: %s", kilograms, celsius, outcome instanceof ColumnSolve.Solved s
+                    ? String.format(java.util.Locale.ROOT, "%d calls, treated gas %.2f °C, rich solvent %.2f °C, %s", calls, s.table().products().get(0).temperature() - 273.15, s.table().products().get(1).temperature() - 273.15, route)
+                    : ((ColumnSolve.Failed) outcome).reason());
+            System.out.println(said);
+            if (!(outcome instanceof ColumnSolve.Solved s && s.settled())) failed.add(said);
+        }
+        assertTrue(failed.isEmpty(), () -> String.join("\n", failed));
+    }
+
     private static ColumnCycle.Step taken(SplitTable table, AbsorberTestCase c, double gas) {
         return ColumnCycle.contact(table, SECONDS, account(times(c.gas(), gas), table.reference().feedEnthalpy()), account(c.solvent(), table.reference().solvent().enthalpy()),
                 Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);

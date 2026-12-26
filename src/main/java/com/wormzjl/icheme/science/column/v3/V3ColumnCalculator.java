@@ -288,7 +288,7 @@ public final class V3ColumnCalculator {
         if (admission.typed()) return admission.failure();
         CondenserAttempts condenserAttempts = new CondenserAttempts();
         // Without a condenser there is one phase branch.
-        if (input.absorber()) return calculateBranch(input, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, condenserAttempts, strategy, warmStart, null);
+        if (input.absorber()) return calculateAbsorber(input, control, policy, condenserAttempts, strategy, warmStart);
         V3ColumnOutcome outcome = input.chemistry() == null
                 ? calculateBranches(input, control, policy, condenserAttempts, strategy, warmStart, null)
                 : calculateChemistry(input, control, policy, condenserAttempts, strategy, warmStart);
@@ -305,6 +305,25 @@ public final class V3ColumnCalculator {
         return failure.code() == V3SolverFailureCode.INVALID_INPUT
                 || failure.code() == V3SolverFailureCode.PROPERTY_OUT_OF_RANGE
                 || failure.code() == V3SolverFailureCode.INFEASIBLE_SPECIFICATION;
+    }
+
+    /**
+     * A column without condenser and reboiler. A request that no seed solves is reached from its column on a warmer solvent
+     * ({@link V3AbsorberRoute#fromAWarmerSolvent}). A deadline that ends this last start leaves the failure that is known by then.
+     */
+    private static V3ColumnOutcome calculateAbsorber(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
+            CondenserAttempts condenserAttempts, V3SolveStrategy strategy, V3NeuralSeed warmStart) {
+        V3ColumnOutcome outcome = calculateBranch(input, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, condenserAttempts, strategy, warmStart, null);
+        if (!(outcome instanceof V3ColumnOutcome.Failure failure) || !UNSOLVED.contains(failure.code())) return outcome;
+        try {
+            V3ColumnOutcome reached = V3AqueousRoute.fallback(() -> {
+                V3SolvePass pass = V3AbsorberRoute.fromAWarmerSolvent(input, control, policy.unobserved(), new CondenserAttempts());
+                return pass == null ? null : published(input, pass, control, policy);
+            });
+            return reached == null ? outcome : reached;
+        } catch (CancellationException expired) {
+            return outcome;
+        }
     }
 
     /**

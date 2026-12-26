@@ -131,7 +131,8 @@ final class V3AqueousRoute {
         return withIterations(withoutFallback(pass, mergedEvents(idle.solverEvents(), pass.solverEvents())), spent.iterations());
     }
 
-    private static V3SolvePass withIterations(V3SolvePass pass, int iterations) {
+    /** The solved {@code pass}, whose way took {@code iterations}. */
+    static V3SolvePass withIterations(V3SolvePass pass, int iterations) {
         var evidence = pass.attempt().evidence();
         var attempt = new V3SimultaneousColumnSolver.Attempt.Converged(pass.attempt().state(), new V3SimultaneousColumnSolver.Evidence(iterations,
                 evidence.maximumScaledResidual(), evidence.scaledMerit(), evidence.acceptedStep(), evidence.pivotGrowth(), evidence.termination(),

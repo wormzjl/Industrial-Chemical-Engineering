@@ -368,4 +368,6 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 ## Open items
 
 - The plan's section 7 holds the open items.
+- An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
+- A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.
