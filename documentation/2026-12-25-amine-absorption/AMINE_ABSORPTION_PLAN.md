@@ -316,6 +316,14 @@ run the unit; nothing more merges into `main` before that, and no part is propos
 | 3 | T1, second part: the three absorbers, then the stripper | `amine-kernel` | when A2 is merged; the stripper after its package |
 | 4 | G1: the pages, the Field Guide chapter, the bound compounds' names, the notices a player reads, translations | `amine-law` | when A2 is merged |
 
+State, 2026-12-26 10:15. Merged into the batch branch (`ef3a07299`): C6a step a4 and C6b (`amine-kernel`: a player sets a
+column's service, sizes it on a sheet, builds it and starts it; state format 59, shape fields 22, `icheme-51`, and the
+simulator's run results at format 5, which holds a column's request in the wire's bytes), and the column thread's part
+(`ABSORBER_EQUIPMENT_PLAN.md`, `V3AbsorberRun`, the amine model to 200 bar, a high-pressure flash fix, the sour water sweep
+solving whole). In work: the review of C6b by the column thread (`COLUMN_PLAYER_SIDE_REVIEW.md`), the review of the column
+thread's part by a fresh reviewer, and at `amine-kernel` the test world's treating plan (`TEST_WORLD_TREATING_PLAN.md`),
+then W1 and the hydrocracking unit's retune. The C6b files stay `amine-kernel`'s until that review's findings are closed.
+
 One thread at a time owns the plant's column files: `amine-kernel` through C6b, then `column-service-property` through A2,
 F1b and the sour water service.
 
