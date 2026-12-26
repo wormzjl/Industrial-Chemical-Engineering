@@ -486,6 +486,14 @@ saved formats, the engine schedule, the two laws at the sump and the salt consta
 - R4 and the notes N1 to N3, N5 to N9, N12: as proposed. N4, N10, N11: nothing.
 The column thread writes the fixes after the guide package, and tests them in its next Gradle turn.
 
+State, 2026-12-26 18:45: both threads stopped on the usage limit and the app was restarted; both work again. On `claude/amine-column-plant`
+(`amine-kernel`, Gradle): a sheet with a solved absorber is stored (`bdde14f90`), T1.5 to T1.7 compile and the three sheets settle
+(`bfa03d080`); the world runs are open. On `claude/determined-bhabha-7db0eb` (the column thread, no Gradle): the guide package G1 (the
+Field Guide's chapter Gas treating, seven read steps, 16 terms; five refusals of the sheet say what to do) and every ruling of the
+sour water review, written and not run by Gradle. Decided on its open points: seven steps stand; the salt is named ammonium bisulfide
+everywhere, as the tag and the corrosion mechanism are; this batch's refusals written in Java end with what the player can do; a
+running amine column shows the acid gas in the solvent that leaves, in mol per mol of amine, as the sheet does.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
