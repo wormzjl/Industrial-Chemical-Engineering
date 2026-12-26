@@ -20,6 +20,9 @@ import java.util.List;
  * gas and off gas out at the one temperature that keeps the energy. The product leaves at the feed's pressure less
  * {@link GasPurifier#PRESSURE_DROP}, or at the door's set pressure; the off gas as the built set gives it
  * ({@link PurifierTable#offGasPressure}), or at the feed's pressure where that is lower.
+ *
+ * <p>The placeholder the test world's three hydroprocessing sheets still run, off the palette: package T of batch
+ * 2026-12-25-pressure-swing-adsorption moves them to {@link AdsorberUnit} and removes it.
  */
 public final class PurifierUnit implements UnitModel {
     public static final String TYPE = "adsorber", IN = "in", PRODUCT = "product", OFF_GAS = "off_gas";

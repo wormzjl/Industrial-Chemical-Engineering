@@ -34,15 +34,25 @@ public final class SwingSteady {
     public record Outcome(Result result, int cycles, int jumps, boolean settled) {
     }
 
-    /** Runs the bed to its steady cycle and leaves it there. */
+    /** Runs a new bed to its steady cycle and leaves it there. */
     public static Outcome solve(SwingCycle cycle, SwingBed bed, SwingSettings set, Feed feed) {
+        return solve(cycle, bed, set, feed, null, () -> {
+        });
+    }
+
+    /**
+     * Runs the bed to its steady cycle and leaves it there. {@code eq} holds the equalizations' end pressures that go with the
+     * state the bed is in ({@link Result#eq} of its last cycle), null where there are none. {@code checkpoint} runs before
+     * every cycle and may throw to stop the solve.
+     */
+    public static Outcome solve(SwingCycle cycle, SwingBed bed, SwingSettings set, Feed feed, double[] eq, Runnable checkpoint) {
         int cells = bed.cells;
         // the profile one and two blocks ago with the loading of the last block's end, and after each of the last two cycles
         double[] t0 = new double[cells], t1 = new double[cells], q1 = new double[bed.q.length], lastT = new double[cells], beforeT = new double[cells];
-        double[] eq = null;
         Result last = null, before = null;
         int jumps = 0, blocks = 0;
         for (int k = 1; k <= MOST; k++) {
+            checkpoint.run();
             Result r = cycle.run(bed, set, feed, eq);
             eq = r.eq();
             if (before != null && k > 3 && (repeats(r, last, bed, lastT) || repeats(r, before, bed, beforeT)) && closes(r, last)) return new Outcome(mean(r, last), k, jumps, true);

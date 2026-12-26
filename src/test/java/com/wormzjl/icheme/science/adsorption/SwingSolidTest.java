@@ -6,6 +6,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -53,6 +54,14 @@ class SwingSolidTest {
         // the second gas has no second site: it takes no room there
         var second = solid(gas(LANGMUIR, new double[]{1, 0, 1, 0, 1, 0}), gas(LANGMUIR));
         assertEquals(2 * 1.5 / 3.5 + .75, second.loading(0, p, KELVIN), 1e-12);
+    }
+
+    /** The law check names each case's light gas: the one its product is. */
+    @ParameterizedTest @MethodSource("com.wormzjl.icheme.science.adsorption.SwingLaw#cases") void theLightGasIsTheOneTheBedKeepsLeastOf(String name) {
+        var c = SwingLaw.aCase(name);
+        var feed = SwingLaw.feed(c);
+        var set = SwingLaw.settings(c);
+        assertEquals(SwingLaw.light(c), SwingLaw.solid(c).light(feed.shares(), set.high(), feed.kelvin(), set.adsorptionSeconds()));
     }
 
     @Test void aGasWithoutConstantsTakesNoRoom() {
