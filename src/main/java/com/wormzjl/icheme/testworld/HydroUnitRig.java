@@ -628,7 +628,7 @@ public abstract class HydroUnitRig {
         for (var k : permits) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
             var holds = k.holds() == null ? null : new HydroControls.Holds(readings.get(k.holds() + " level"), k.percent(), k.most());
-            program(k.box(), k.meter() == null ? HydroControls.lowLevel(k.pump(), driver, k.holds(), holds) : HydroControls.permissive(k.pump(), driver,
+            program(k.box(), k.meter() == null ? HydroControls.lowLevel(k.pump(), driver, drum(k.holds()), holds) : HydroControls.permissive(k.pump(), driver,
                     new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), bed(k), holds), k.title());
         }
         for (var f : fuels) program(f.box(), HydroControls.fuel(readings.get(f.reading()), device(f.shutoff()), f.high(), f.low()), f.heater() + " fuel permissive");

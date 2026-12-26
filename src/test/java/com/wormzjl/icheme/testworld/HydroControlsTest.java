@@ -39,6 +39,7 @@ final class HydroControlsTest {
         private final ProgramCompiler.Compiled compiled;
         private Scan.Memory memory = Scan.Memory.EMPTY;
         private Scan.Result last;
+        Scan.Regulator regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(sp);
         final Map<UUID, Double> read = new HashMap<>();
 
         Box(ProgramDraft draft) {
@@ -68,7 +69,7 @@ final class HydroControlsTest {
 
                 @Override
                 public Scan.Regulator regulator() {
-                    return (block, pv, sp, cells, seconds) -> Scan.Regulated.of(sp);
+                    return regulator;
                 }
             }, memory, 20);
             memory = last.memory();
@@ -197,7 +198,7 @@ final class HydroControlsTest {
 
     @Test
     void aPumpsFlowHoldsTheDrumAheadOfItByTheEnginesOwnLaw() {
-        for (var draft : List.of(pump(new HydroControls.Holds(AHEAD, 15, .04)), HydroControls.lowLevel("P-2", DRIVE, "D-2", new HydroControls.Holds(AHEAD, 10, .04)))) {
+        for (var draft : List.of(pump(new HydroControls.Holds(AHEAD, 15, .04)), HydroControls.lowLevel("P-2", DRIVE, new HydroControls.Drum("D-2", AHEAD), new HydroControls.Holds(AHEAD, 10, .04)))) {
             compiled(draft);
             // A native pair: the reading straight into the hold, the hold straight into the handle.
             assertTrue(draft.wires().stream().anyMatch(w -> w.from().equals("held_level") && w.to().equals("hold_level")));
@@ -207,13 +208,62 @@ final class HydroControlsTest {
 
     @Test
     void theDistillatePumpRunsWhileItsDrumHoldsLiquid() {
-        var box = new Box(HydroControls.lowLevel("P-2", DRIVE, "D-2", new HydroControls.Holds(AHEAD, 10, .04))).with(AHEAD, 0);
+        var box = new Box(HydroControls.lowLevel("P-2", DRIVE, new HydroControls.Drum("D-2", AHEAD), new HydroControls.Holds(AHEAD, 10, .04))).with(AHEAD, 0);
         assertEquals("0", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
         assertEquals(List.of(), box.alarms());
         for (double level : new double[]{4, 5.9}) assertEquals("0", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
         for (double level : new double[]{6.1, 5, 3.1}) assertEquals("1", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
         assertEquals("0", box.with(AHEAD, 2.9).runs(ControlOutput.Kind.DRIVE_RUN, 1));
         assertEquals(List.of("P-2 OFF: LOW LEVEL (D-2)"), box.alarms());
+    }
+
+    /** A lean solvent pump holds its discharge pressure by its own page: its box gives it leave to run and writes no flow. */
+    @Test
+    void aPressurePumpsBoxWritesNoFlow() {
+        var draft = HydroControls.lowLevel("P-602", DRIVE, new HydroControls.Drum("D-602", AHEAD), null);
+        assertEquals(List.of(ControlOutput.Kind.DRIVE_RUN), draft.nodes().stream().filter(n -> n.handle() != null).map(n -> n.handle().kind()).toList());
+        var box = new Box(draft).with(AHEAD, 5.9);
+        assertEquals("0", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals("1", box.with(AHEAD, 6.1).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals("0", box.with(AHEAD, 2.9).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of("P-602 OFF: LOW LEVEL (D-602)"), box.alarms());
+    }
+
+    /** The rich flash drum's oil valve on its two levels, m: the body's from its bottom, the solvent's from its boot's bottom, 0.9 m lower. */
+    @Test
+    void theOilValveOpensOnALayerOfOilAlone() {
+        double depth = .9;
+        var box = new Box(HydroControls.skim(DRUM, AHEAD, depth, VALVE)).with(DRUM, 0).with(AHEAD, 0);
+        assertEquals("0", box.runs(ControlOutput.Kind.VALVE_SWITCH, 1), "an empty drum reads 0 twice");
+        assertEquals("0", box.with(DRUM, 1.2).with(AHEAD, 1.2 + depth).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "solvent alone");
+        assertEquals("0", box.with(AHEAD, 1.11 + depth).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "9 cm of oil");
+        assertEquals("1", box.with(AHEAD, 1.09 + depth).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "11 cm");
+        assertEquals("1", box.with(AHEAD, 1.14 + depth).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "6 cm: down to 5");
+        assertEquals("0", box.with(AHEAD, 1.16 + depth).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "4 cm");
+        assertEquals("1", box.with(AHEAD, 0).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "oil alone");
+        for (var lost : List.of(DRUM, AHEAD)) {
+            double was = box.read.get(lost);
+            assertFalse(box.with(lost, Double.NaN).scan(ControlOutput.Kind.VALVE_SWITCH).on(), "no reading");
+            box.with(lost, was);
+        }
+    }
+
+    /** 22 kg/s of solution at 45.4 % come back; the water holds them at 45 % by the search law, as the engine works a composition's hold. */
+    @Test
+    void theWaterHoldsTheSolutionsStrength() {
+        double lean = 22, strong = .454, set = .45;
+        var box = new Box(HydroControls.dilute(FLOW, VALVE, set, 1));
+        box.regulator = com.wormzjl.icheme.science.control.SearchLaw.LAW;
+        double water = 0;
+        for (int i = 0; i < 60; i++) {
+            water = box.with(FLOW, strong * lean / (lean + water)).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value();
+            assertTrue(water >= 0 && water <= 1, "water " + water);
+        }
+        assertEquals(set, strong * lean / (lean + water), 2e-4);
+        assertEquals(lean * (strong / set - 1), water, .02);
+        // With no reading the handle's own fail action shuts the water.
+        for (var node : HydroControls.dilute(FLOW, VALVE, set, 1).nodes())
+            if (node.block() instanceof Block.Handle handle) assertEquals(List.of(Block.Handle.Fail.VALUE, 0.0), List.of(handle.fail(), handle.failValue()));
     }
 
     @Test
@@ -258,7 +308,10 @@ final class HydroControlsTest {
         var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList());
         var drafts = new LinkedHashMap<String, ProgramDraft>();
         drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
-        drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, "D-406", holds));
+        drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, new HydroControls.Drum("D-406", AHEAD), holds));
+        drafts.put("low level alone", HydroControls.lowLevel("P-602", DRIVE, new HydroControls.Drum("D-602", AHEAD), null));
+        drafts.put("skimming", HydroControls.skim(DRUM, AHEAD, .9, VALVE));
+        drafts.put("strength", HydroControls.dilute(FLOW, VALVE, .45, 1));
         drafts.put("fuel", HydroControls.fuel(FLOW, VALVE, 13, 10));
         drafts.put("ratio", HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081));
         drafts.put("cascade", HydroControls.cascade(COOL_WELL, FLOW, VALVE, 500, 10, 27, false));

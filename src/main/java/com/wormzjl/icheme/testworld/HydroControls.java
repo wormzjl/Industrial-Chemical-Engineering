@@ -41,6 +41,11 @@ public final class HydroControls {
     static final double BED_HOT = 763.15, BED_COOL = 120;
     /** The level a pump runs on and the one it stands under, percent: the liquid at its eye. */
     static final double HOLDS_OIL = 6, RUNS_DRY = 3;
+    /**
+     * The layer of oil on a drum's water that opens its oil valve and the one that shuts it, m; and the least liquid it is looked for in, m over the body's bottom: an
+     * empty drum reads 0 on both levels, which is no layer.
+     */
+    static final double SKIM_HIGH = .10, SKIM_LOW = .05, SKIM_LEAST = .3;
     /** What the station's board calls a drum high, percent, and a bed hot, K: 420 °C. */
     static final double DRUM_HIGH = 75, BED_WARM = 693.15;
     /** An alarm's priority: a pump or a fuel valve that was stopped, and a reading on its way there. */
@@ -110,15 +115,40 @@ public final class HydroControls {
     }
 
     /**
-     * The low level permissive of pump {@code pump} on drive {@code driver}: it runs once the drum {@code drum} holds {@link #HOLDS_OIL} percent, stands
-     * under {@link #RUNS_DRY}, and its flow holds that drum's level as {@code holds} says.
+     * The low level permissive of pump {@code pump} on drive {@code driver}: it runs once the drum {@code drum} ahead of it holds {@link #HOLDS_OIL} percent and stands
+     * under {@link #RUNS_DRY}; {@code holds}: its flow holds that drum's level (null: what the drive holds is its machine's page's own, as a discharge pressure).
      */
-    static ProgramDraft lowLevel(String pump, long driver, String drum, Holds holds) {
+    static ProgramDraft lowLevel(String pump, long driver, Drum drum, @Nullable Holds holds) {
         var s = new Sheet();
-        s.add(new Block.Tag("level", holds.level(), Dimension.LEVEL_SHARE), 0, 0).add(new Block.Constant("low", Dimension.LEVEL_SHARE, (HOLDS_OIL + RUNS_DRY) / 2), 0, 45)
+        s.add(new Block.Tag("level", drum.level(), Dimension.LEVEL_SHARE), 0, 0).add(new Block.Constant("low", Dimension.LEVEL_SHARE, (HOLDS_OIL + RUNS_DRY) / 2), 0, 45)
                 .add(new Compare("holds_oil", Compare.Mode.ABOVE, (HOLDS_OIL - RUNS_DRY) / 2, false), 200, 10, "level", "low")
                 .handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 440, 20, "holds_oil")
-                .lost("dry", "holds_oil", pump + " OFF: LOW LEVEL (" + drum + ")", 440, 70).holds(driver, holds, 180);
+                .lost("dry", "holds_oil", pump + " OFF: LOW LEVEL (" + drum.tag() + ")", 440, 70);
+        if (holds != null) s.holds(driver, holds, 180);
+        return s.draft();
+    }
+
+    /**
+     * The skimming of a lying drum that is there for its water (an amine solution's): its oil valve {@code valve} is open while oil stands on the water, from {@link #SKIM_HIGH} m
+     * of it down to {@link #SKIM_LOW}. The layer is the body's level less the water's. {@code body} reads metres from the body's bottom and {@code boot} the water from the
+     * boot's, {@code bootDepth} m lower, on over the boot's top.
+     */
+    static ProgramDraft skim(UUID body, UUID boot, double bootDepth, long valve) {
+        var s = new Sheet();
+        s.add(new Block.Tag("body", body, Dimension.LEVEL), 0, 0).add(new Block.Tag("water", boot, Dimension.LEVEL), 0, 45).add(new Block.Constant("boot_depth", Dimension.LEVEL, bootDepth), 0, 90)
+                .add(new Block.Subtract("body_less_water"), 200, 10, "body", "water").add(new Block.Add("layer"), 320, 10, "body_less_water", "boot_depth")
+                .add(new Block.Constant("skim_at", Dimension.LEVEL, (SKIM_HIGH + SKIM_LOW) / 2), 320, 70).add(new Compare("oil", Compare.Mode.ABOVE, (SKIM_HIGH - SKIM_LOW) / 2, false), 440, 10, "layer", "skim_at")
+                .add(new Block.Constant("least", Dimension.LEVEL, SKIM_LEAST), 320, 130).add(new Compare("filled", Compare.Mode.ABOVE, 0, false), 440, 100, "body", "least")
+                .add(new Block.And("skims"), 560, 40, "oil", "filled").handle("oil_valve", ControlOutput.of(valve, ControlOutput.Kind.VALVE_SWITCH), 680, 40, "skims");
+        return s.draft();
+    }
+
+    /** A solution's strength {@code strength}, a composition channel's fraction, held at {@code share} by the water through metered valve {@code valve}, at most {@code most} kg/s: more water, less strength. With no reading, no water. */
+    static ProgramDraft dilute(UUID strength, long valve, double share, double most) {
+        var s = new Sheet();
+        s.add(new Block.Tag("strength", strength, Dimension.FRACTION), 0, 0).add(new Block.Entry("strength_set", Dimension.FRACTION, share), 0, 45)
+                .add(new Block.Hold("hold_strength", 0, most, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW), 200, 10, "strength", "strength_set")
+                .handle("water_valve", ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW), 440, 10, "hold_strength");
         return s.draft();
     }
 

@@ -14,7 +14,7 @@ import java.util.Map;
  * swatches ({@link Paint#PALETTE}), so a player matches a new line to the plant's. Water green, oil brown, gas yellow and
  * steam white follow the usual pipe codes (BS 1710, GB 7231), hydrogen red its cylinders'.
  *
- * <p>Each unit names its lines; {@link #crude}, {@link #vacuum}, {@link #diesel}, {@link #residue} and {@link #cracker} say what
+ * <p>Each unit names its lines; {@link #crude}, {@link #vacuum}, {@link #diesel}, {@link #residue}, {@link #cracker} and {@link #treating} say what
  * a unit's line of that name carries, null for a name none of them knows. Flanges stay bare steel.
  */
 enum Service {
@@ -37,7 +37,9 @@ enum Service {
     /** Used water: sour water, brine, blowdown: moss green. */
     WASTE_WATER("6005"),
     /** Nitrogen: sky blue. */
-    NITROGEN("5015");
+    NITROGEN("5015"),
+    /** An amine solution, lean or rich: gentian blue. */
+    SOLVENT("5010");
 
     /** Neutral gray support steel, under every body colour. */
     private static final int STRUCTURE = 0xA6ADAE;
@@ -161,6 +163,21 @@ enum Service {
                     "product oil 2", "crossover 3", HydroCrackerUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS -> OIL;
             case HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_WATER_2 -> WATER;
             case HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.SOUR_WATER_2 -> WASTE_WATER;
+            default -> column(name);
+        };
+    }
+
+    /** What U-600's line {@code name} carries. Its column's reflux is sour water. */
+    static @Nullable Service treating(String name) {
+        for (var pump : TreatingUnit.LEAN_PUMPS) if (name.equals(pump.suction()) || name.equals(pump.lean())) return SOLVENT;
+        return switch (name) {
+            case TreatingUnit.RICH, "rich 1", TreatingUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS, "lean 1", "lean 2", "lean 3", "lean 4", TreatingUnit.LEAN, TreatingUnit.SOLUTION_MAKEUP -> SOLVENT;
+            case TreatingUnit.FLASH_GAS, TreatingUnit.ACID_GAS, "overhead" -> FUEL_GAS;
+            case TreatingUnit.SKIMMED_OIL -> OIL;
+            case TreatingUnit.STEAM -> STEAM;
+            case TreatingUnit.CONDENSATE, TreatingUnit.WATER_MAKEUP -> WATER;
+            case "receiver out", "reflux" -> WASTE_WATER;
+            case TreatingUnit.NITROGEN, TreatingUnit.VENT -> NITROGEN;
             default -> column(name);
         };
     }
