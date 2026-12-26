@@ -124,7 +124,7 @@ A fired heater's fuel receiver is a closed reservoir at the burner registration.
 | Boiler units and tower units | [steam-generation.md](steam-generation.md) (`BoilerOperationTest`, `BoilerCutTest`, `KettleSteamTest`, `CoolingTowerPortsTest`, `ReplayThroughTest`) |
 | A desalter's relief outlet and a refused pressure set | `DesalterReliefConnectionTest`, `DesalterControlsTest` |
 | Trickle-bed reactor units | [trickle-bed.md](trickle-bed.md) (`ReactorWorldClosureTest`, `ReactorCutTest`, GameTest batch `reactor`) |
-| Adsorber sets | `PurifierWorldTest`, `SwingSequencerTest`, `SwingJobTest`, `AdsorberMemoryTest` (at most 16 kB a unit on twelve compounds); the charge: `AdsorberChargeTest`; the placeholder tile and the page: `GasPurifierTest`, `PurifierUnitTest`, `PurifierColumnTest`; GameTest batch `adsorber`; `hydro-purifier` runs the reaction test world's set without a charge, so it stays shut and the batch does not pass |
+| Adsorber sets | `PurifierWorldTest`, `SwingSequencerTest`, `SwingJobTest`, `AdsorberMemoryTest` (at most 16 kB a unit on twelve compounds); the charge: `AdsorberChargeTest`; the placeholder tile and the page: `GasPurifierTest`, `PurifierUnitTest`, `PurifierColumnTest`; GameTest batch `adsorber` |
 | Controllers on the units | `ControlSystemTest` |
 | Port accounts | `PortAccountsTest` |
 | Facts of the units | `FluidFactsCompatTest` |

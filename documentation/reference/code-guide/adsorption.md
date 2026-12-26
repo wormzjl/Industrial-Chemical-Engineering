@@ -172,8 +172,7 @@ Numbers and fields: [FORMATS.md](../FORMATS.md).
 | A saved set | `FluidFactsCompatTest`, image `schema-37-adsorber` |
 | The screens | `PurifierColumnTest`, `AdsorberChartTest`, `AdsorberChargeLayoutTest`, `CatalystShopColumnTest`, `AdsorbentTestRunnerTest` |
 
-GameTest batch `adsorber` (`AdsorberGameTests`): a set is charged through its menu, and a removed set drops its adsorbent. Batch
-`hydro-purifier` runs a set of the reaction test world without a charge, so that set stays shut and the test does not pass.
+GameTest batch `adsorber` (`AdsorberGameTests`): a set is charged through its menu, and a removed set drops its adsorbent.
 
 The fixture is `src/test/resources/com/wormzjl/icheme/science/adsorption/psa-law.json`, written by
 `node tools/psa-law/law.mjs --fixture` ([tools/psa-law](../../../tools/psa-law/README.md)); never edit it by hand.
