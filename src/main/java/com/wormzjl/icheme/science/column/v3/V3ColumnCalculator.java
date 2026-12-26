@@ -9,6 +9,7 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 
 import static com.wormzjl.icheme.science.column.v3.V3AttemptLoop.audit;
@@ -307,12 +308,33 @@ public final class V3ColumnCalculator {
     }
 
     /**
+     * A column with chemistry ({@link #calculateFromSeeds}). A request that no seed solves is reached from its column on another duty,
+     * with its reflux and then without ({@link V3AqueousRoute#fromAnotherDuty}).
+     */
+    private static V3ColumnOutcome calculateChemistry(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
+            CondenserAttempts condenserAttempts, V3SolveStrategy strategy, V3NeuralSeed warmStart) {
+        V3ColumnOutcome outcome = calculateFromSeeds(input, control, policy, condenserAttempts, strategy, warmStart);
+        if (!(outcome instanceof V3ColumnOutcome.Failure failure) || !UNSOLVED.contains(failure.code())) return outcome;
+        for (V3ColumnInput request : List.of(input, V3IdleCondenser.request(input))) {
+            V3CondenserPhaseBranch branch = request == input ? V3CondenserPhaseBranch.TWO_PHASE : V3CondenserPhaseBranch.VAPOR_ONLY;
+            V3NeuralSeed start = V3AqueousRoute.fromAnotherDuty(request, branch, control, policy.unobserved());
+            if (start != null && calculateBranch(request, control, branch, policy, new CondenserAttempts(), strategy, start)
+                    instanceof V3ColumnOutcome.Success success) return success;
+        }
+        return outcome;
+    }
+
+    /** What a solve ends on where a better start may solve the request. */
+    private static final Set<V3SolverFailureCode> UNSOLVED = Set.of(V3SolverFailureCode.INITIALIZATION_FAILURE, V3SolverFailureCode.LINEAR_SOLVE_FAILURE,
+            V3SolverFailureCode.NONCONVERGENCE, V3SolverFailureCode.ACCEPTANCE_AUDIT_FAILURE);
+
+    /**
      * A column with chemistry: with its reflux, and where that fails without ({@link V3IdleCondenser}), its condenser set above
      * the overhead's dew point. The column without reflux goes first where the last result was one, or where the set
      * temperature is above the feed's, which is about its top tray's; it stands only where its condenser would not condense,
      * and where it would, by a little, the solved column is a start for the one with reflux.
      */
-    private static V3ColumnOutcome calculateChemistry(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
+    private static V3ColumnOutcome calculateFromSeeds(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
             CondenserAttempts condenserAttempts, V3SolveStrategy strategy, V3NeuralSeed warmStart) {
         boolean idled = warmStart != null && warmStart.branch() == V3CondenserPhaseBranch.VAPOR_ONLY;
         V3ColumnInput idle = V3IdleCondenser.request(input);

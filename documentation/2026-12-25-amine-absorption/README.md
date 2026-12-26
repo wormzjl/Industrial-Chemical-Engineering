@@ -293,6 +293,13 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: A2 surveyed and planned (`ABSORBER_EQUIPMENT_PLAN.md`, no code). The column kind stands without its exchangers; its shell has
   the four nozzles. A system factor in `Rooms.trays` would count foam twice. On the loop gas of the three hydroprocessing units an absorber
   of 15 trays leaves 1 to 4 ppm; two of the units stand above the amine model's own 75 bar limit.
+- 2026-12-26: `V3AbsorberRun`, the entry for a running absorber: one solve a call on the last profile's efficiencies, condensing oil and
+  carry-over, a first solve without one. After a quarter less solvent and a dirty one three calls stand within 0.1 % of a first solve.
+- 2026-12-26: the amine column model goes to 200 bar (75 before): the loops of the residue and the cracking unit stand at 145 and 131. On
+  their gases 324 of 324 absorbers solve at each of eight pressures from 47 to 250 bar.
+- 2026-12-26: the 13 sour water strippers no start found solve (`V3AqueousRoute.fromAnotherDuty`). All are real columns: six boil gas alone in
+  a sump 6 K under water's boiling point, seven take a feed that is all steam. The last start is the column on another duty. The sweep:
+  1,447 of 1,458 solve, 11 are refused because the reboiler cannot boil the feed.
 
 ## Open items
 
