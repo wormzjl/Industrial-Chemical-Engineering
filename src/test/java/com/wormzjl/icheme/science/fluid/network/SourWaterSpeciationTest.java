@@ -74,7 +74,7 @@ class SourWaterSpeciationTest {
         var state = MODEL.flashTP(313.15, 2e6, moles, NOOP);
         var held = new FlowStream(313.15, 2e6, moles, state.enthalpy(), thermo.atTemperature(313.15, 2e6, moles, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY).mass(), state, TAGS.defaults(moles));
         var report = new Report();
-        var out = SheetTags.speciate(thermo, held, report);
+        var out = SheetTags.speciate(thermo, "drum", held, report);
         double bisulfide = out.tags().get(tag("bisulfide"), WATER) / .032065, ammonium = out.tags().get(tag("ammonium"), WATER) / .014007;
         assertEquals(.9472, bisulfide / 100, .002);
         assertEquals(100, out.amounts()[SULFIDE] + bisulfide, 1e-12 * 100, "sulfur");

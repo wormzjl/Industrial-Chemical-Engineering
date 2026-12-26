@@ -64,7 +64,7 @@ class BoundGasExchangeTest {
             if (!r.converted()) { assertSame(graph, r.graph()); assertTrue(r.boundaries().isEmpty()); return new Rested(graph, first, i); }
             assertEquals(1, r.boundaries().size());
             var b = r.boundaries().getFirst(); double mass = 0;
-            assertEquals(ConservativeTransport.BoundaryTransfer.Kind.SOLUTE, b.kind());
+            assertEquals(ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS, b.kind());
             assertEquals(0, b.totalEnergyJoule(), "no heat is booked: it is in the bound compound's enthalpy");
             for (int c = 0; c < MASS.length; c++) mass += b.moles()[c] * MASS[c];
             assertEquals(0, mass, 1e-10, "kg made of 1000 kg");
@@ -216,7 +216,7 @@ class BoundGasExchangeTest {
         assertEquals(0, SolverDiagnostics.boundGasExchanges.sum());
         SolverDiagnostics.ENABLED = false;
         var result = new PassiveIntervalSolver(MODEL).solve(rested.graph(), 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
-        assertTrue(result.boundaries().stream().noneMatch(b -> b.kind() == ConservativeTransport.BoundaryTransfer.Kind.SOLUTE));
+        assertTrue(result.boundaries().stream().noneMatch(b -> b.kind() == ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS));
         assertArrayEquals(only(rested.graph()).inventory().moles(), only(result.graph()).inventory().moles(), 0);
     }
 
@@ -291,15 +291,15 @@ class BoundGasExchangeTest {
         assertEquals(1, SolverDiagnostics.aqueousSkips.sum());
     }
 
-    /** The certificate's question reads amounts alone: gas all molecular, or all bound, is off any balance. */
-    @Test void pendingReadsAmountsAndNeverTheLaw() {
+    /** The certificate's question reads amounts: gas all molecular, or all bound, is off any balance, and one solve without a flash then asks whether it moves. */
+    @Test void pendingReadsAmountsAndAsksTheLawOnlyOfWhatTheyShow() {
         var fresh = vessel(solution(MEA, .3, 0, 0, 400, 0, 50), 313.15, 1.5e5); var rich = vessel(solution(MEA, .3, .45, 0, 0, 0, 40), 373.15, 1.5e5);
         var both = vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5);
         countFromHere();
         assertEquals(List.of(1L), SoluteExchange.pending(fresh, MODEL).speciation());
         assertEquals(List.of(1L), SoluteExchange.pending(rich, MODEL).speciation());
         assertTrue(SoluteExchange.pending(both, MODEL).none(), "with both, the interval's own exchange and drift tell");
-        assertEquals(0, SolverDiagnostics.speciations.sum()); assertEquals(0, SolverDiagnostics.flashCalls.sum());
+        assertEquals(2, SolverDiagnostics.speciations.sum()); assertEquals(0, SolverDiagnostics.flashCalls.sum());
         SolverDiagnostics.ENABLED = false;
         for (var graph : List.of(fresh, rich)) assertTrue(SoluteExchange.pending(rest(graph, MEA).graph(), MODEL).none(), "and a vessel that has exchanged is not due");
     }
@@ -345,7 +345,7 @@ class BoundGasExchangeTest {
         var start = vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5);
         var r = new PassiveIntervalSolver(MODEL).solve(rest(start, MEA).graph(), 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
         double[] moles = new double[MASS.length]; moles[at("Nitrogen")] = 1;
-        var stray = new ConservativeTransport.BoundaryTransfer(1, moles, 0, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE);
+        var stray = new ConservativeTransport.BoundaryTransfer(1, moles, 0, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS);
         assertFalse(SoluteExchange.binds(MODEL.tagModel(), stray));
         var boundaries = new ArrayList<>(r.boundaries()); boundaries.add(stray);
         var wrong = new PassiveIntervalSolver.Result(r.graph(), r.advancedSeconds(), r.averageMassFlows(), r.acceptedSubsteps(), r.rejectedSubsteps(), r.pumpWorkJoule(), boundaries,

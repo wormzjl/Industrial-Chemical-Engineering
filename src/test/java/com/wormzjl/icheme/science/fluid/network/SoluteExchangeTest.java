@@ -76,7 +76,7 @@ class SoluteExchangeTest {
     /** The one answer of the vessel's water, with its pH. */
     private static AqueousExchange.Answer solved(PassiveNetwork.Reservoir node) {
         var state = node.state();
-        var done = AqueousExchange.answer(MODEL, MODEL.tagModel(), node.inventory().moles(), node.inventory().tags(), state, (kelvin, n) -> MODEL.flashTP(kelvin, state.pressure(), n, NOOP), FluidThermodynamics.State::internalEnergy);
+        var done = AqueousExchange.answer(MODEL, MODEL.tagModel(), node.inventory().moles(), node.inventory().tags(), state, (kelvin, n) -> MODEL.flashTP(kelvin, state.pressure(), n, NOOP), FluidThermodynamics.State::internalEnergy, null);
         assertNotNull(done, "the vessel is set");
         return done;
     }
@@ -121,7 +121,7 @@ class SoluteExchangeTest {
         assertEquals(0, SolverDiagnostics.speciationExchanges.sum(), "no vessel set");
         assertEquals(0, SolverDiagnostics.flashCalls.sum(), "a steady vessel costs no flash");
         var b = r.boundaries().getFirst();
-        assertEquals(ConservativeTransport.BoundaryTransfer.Kind.SOLUTE, b.kind());
+        assertEquals(ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS, b.kind());
         assertEquals(molecular - before, b.moles()[acid], 0);
     }
 

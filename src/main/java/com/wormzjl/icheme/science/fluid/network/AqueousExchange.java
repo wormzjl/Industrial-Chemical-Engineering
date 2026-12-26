@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.ArrayList;
@@ -25,12 +26,13 @@ import java.util.function.ToDoubleFunction;
  * heat of absorption: the holdup keeps its energy and its temperature follows, so its answer is taken at the temperature it ends at.</p>
  *
  * <p>Where no answer is found (the law does not converge, or the water would hold more than {@link #MOST_IONS}), the holdup keeps
- * its split until it is asked again, is counted, and is never held.</p>
+ * its split until it is asked again, is counted, and is never held. An amine on a list that lacks its compound with a gas the holdup
+ * holds takes no part, and what it has bound stays.</p>
  */
 public final class AqueousExchange {
     /** The change of a home, over the larger of its amounts, below which a holdup that binds a gas keeps every bit; and over the largest total. */
     static final double STEADY = 1e-6, TRACE = 1e-12;
-    /** Mol of ions per kg of water, of all tags and bound compounds, past which the water is not read. */
+    /** Mol of ions of one sign per kg of water, past which the water is not read: the strong ions, the tags' and one for each bound compound. */
     public static final double MOST_IONS = 100;
     /** The share of its bases above which a gas all molecular, or all ions, makes a vessel pending. */
     private static final double PENDING = 1e-6;
@@ -40,7 +42,7 @@ public final class AqueousExchange {
     private static final double CLOSED = 1e-4, LEAST_KELVIN = 1e-3;
     private static final int TRIALS = 30;
 
-    private static final ThreadLocal<AqueousState> LAW = ThreadLocal.withInitial(AqueousState::new);
+    private static final ThreadLocal<Water> WORK = ThreadLocal.withInitial(Water::new);
 
     private AqueousExchange() {}
 
@@ -58,29 +60,42 @@ public final class AqueousExchange {
      */
     public record Answer(double[] amounts, double[][] kg, double[] toTags, double[] toBound, boolean boundFirst, FluidThermodynamics.State state, double energy, double pH) {}
 
-    /** What a holdup has of each master, mol: the whole, the part its tag counts and the part bound to each amine. */
+    /** What a holdup has of each master, mol: the whole, the part its tag counts and the part bound to each amine. It grows to the largest plan it met. */
     private static final class Stock {
-        final AqueousPlan plan;
-        final int n;
-        final double[] molecule, tagged, bound, total;
+        AqueousPlan plan;
+        int n;
+        double[] molecule = {}, tagged = {}, bound = {}, total = {};
+        /** Of the tagged ions what stands on another carrier than the water, where the closure puts them all. */
+        double[] astray = {};
+        /** An amine that takes no part: nothing of it is read or written. */
+        boolean[] aside = {};
         double greatest;
 
-        Stock(AqueousPlan plan) {
-            this.plan = plan;
-            n = plan.size();
-            molecule = new double[n]; tagged = new double[n]; bound = new double[n * n]; total = new double[n];
+        void clear(AqueousPlan of) {
+            plan = of;
+            n = of.size();
+            if (total.length < n) { molecule = new double[n]; tagged = new double[n]; bound = new double[n * n]; total = new double[n]; astray = new double[n]; aside = new boolean[n]; }
+            Arrays.fill(molecule, 0); Arrays.fill(tagged, 0); Arrays.fill(bound, 0); Arrays.fill(astray, 0); Arrays.fill(aside, false);
         }
 
-        static Stock of(AqueousPlan plan, TagModel tags, double[] moles, TagSet held) {
-            var s = new Stock(plan);
-            for (int m = 0; m < s.n; m++) s.molecule[m] = moles[plan.compound(m)];
-            for (int m : plan.tagged()) s.tagged[m] = kilograms(tags, moles, held, plan.tag(m)) / plan.molarMass(m);
-            for (int g = 0; g < s.n; g++) for (int a = 0; a < s.n; a++) if (plan.bound(g, a) >= 0) s.bound[g * s.n + a] = moles[plan.bound(g, a)];
-            s.sum();
-            return s;
+        void read(AqueousPlan of, TagModel tags, double[] moles, TagSet held) {
+            clear(of);
+            for (int m = 0; m < n; m++) molecule[m] = moles[plan.compound(m)];
+            for (int m : plan.tagged()) {
+                tagged[m] = kilograms(tags, moles, held, plan.tag(m)) / plan.molarMass(m);
+                if (held != null) for (int c = 0; c < held.carriers(); c++) if (c != tags.water()) astray[m] += Math.abs(held.get(plan.tag(m), c)) / plan.molarMass(m);
+            }
+            for (int g = 0; g < n; g++) for (int a = 0; a < n; a++) if (plan.bound(g, a) >= 0) bound[g * n + a] = moles[plan.bound(g, a)];
+            sum();
+            boolean out = false;
+            for (int a = 0; a < n; a++) out |= aside[a] = plan.lacks(total, a);
+            if (!out) return;
+            for (int a = 0; a < n; a++) if (aside[a]) { molecule[a] = 0; for (int g = 0; g < n; g++) bound[g * n + a] = 0; }
+            sum();
         }
 
         void sum() {
+            greatest = 0;
             for (int m = 0; m < n; m++) {
                 double sum = molecule[m] + tagged[m];
                 for (int k = 0; k < n; k++) sum += bound[m * n + k] + bound[k * n + m];
@@ -89,13 +104,21 @@ public final class AqueousExchange {
             }
         }
 
-        /** Mol of ions that the tags and the bound compounds count. */
-        double ions() {
-            double sum = 0;
-            for (double v : tagged) sum += Math.abs(v);
-            for (double v : bound) sum += v;
-            return sum;
+        boolean binds() {
+            for (int k = 0; k < n * n; k++) if (bound[k] > 0) return true;
+            return false;
         }
+    }
+
+    /**
+     * Mol of the ions of one sign, the larger sum: {@code anions} and {@code cations} that do not react, those the tags count, and one of each
+     * sign for a bound compound ({@code [gas * masters + amine]}).
+     */
+    public static double ions(AqueousPlan plan, double[] tagged, double[] bound, double anions, double cations) {
+        int n = plan.size();
+        for (int m : plan.tagged()) if (plan.base(m)) cations += Math.abs(tagged[m]); else anions += Math.abs(tagged[m]);
+        for (int k = 0; k < n * n; k++) { anions += bound[k]; cations += bound[k]; }
+        return Math.max(anions, cations);
     }
 
     private static double kilograms(TagModel tags, double[] moles, TagSet held, int tag) {
@@ -104,16 +127,15 @@ public final class AqueousExchange {
         return kg;
     }
 
-    /** The charge of the ions that do not react, on the water, mol: the anions' first, then the cations'. */
-    private static double[] strong(AqueousPlan plan, TagModel tags, double[] moles, TagSet held) {
-        double[] out = new double[2];
+    /** The charge of the ions that do not react, on the water, mol, into {@code out}: the anions' first, then the cations'. */
+    private static void strong(AqueousPlan plan, TagModel tags, double[] moles, TagSet held, double[] out) {
+        out[0] = out[1] = 0;
         int water = tags.water();
         for (int i = 0; i < plan.strongIons(); i++) {
             int t = plan.strongTag(i);
             double kg = held != null ? held.get(t, water) : tags.profileAt(t, water) * moles[water] * tags.molarMassAt(water);
             if (kg > 0) out[plan.strongCharge(i) > 0 ? 1 : 0] += kg / plan.strongMolarMass(i);
         }
-        return out;
     }
 
     /** Whether the holdup's amounts ask for a solve: ions, bound gas or a debt, a base with an acid, a strong acid, or ions that do not react beside any. */
@@ -125,42 +147,76 @@ public final class AqueousExchange {
             if (s.plan.strong(m)) return true;
             any = true; acid |= !s.plan.base(m); base |= s.plan.base(m);
         }
-        for (double v : s.bound) if (v > 0) return true;
+        if (s.binds()) return true;
         return acid && base || any && strong[0] + strong[1] > 0;
     }
 
-    /** One holdup: what the law is asked of it. */
+    /** One holdup and what the law is asked of it: a thread's workspace, so that a holdup nothing asks of allocates nothing. */
     private static final class Water {
-        final AqueousPlan plan;
-        final Stock stock;
-        final double[] strong;
-        final AqueousState law = LAW.get();
-        final double[] totals, capacities, perMole;
+        final AqueousState law = new AqueousState();
+        Stock stock = new Stock(), found = new Stock(), trial = new Stock();
+        final double[] strong = new double[2];
+        double[] totals = {}, capacities = {}, perMole = {}, heat = {};
         /** Mol of each amine that stand in no water: its vapour and what an oil dissolved, which take up no gas. */
-        final double[] outside;
-        /** The last answer. */
-        Stock found;
-        double pH;
+        double[] outside = {};
+        /** The free water, kg, and the last answer's pH; whether gas binds, or stands bound; whether the last question had no answer. */
+        double water, pH;
+        boolean binding, refused;
 
-        Water(AqueousPlan plan, Stock stock, double[] strong) {
-            this.plan = plan; this.stock = stock; this.strong = strong;
-            totals = new double[stock.n]; capacities = new double[stock.n]; perMole = new double[stock.n];
-            outside = new double[stock.n];
+        void load(FluidThermodynamics model, TagModel tags, double[] moles, TagSet held, FluidThermodynamics.State state) {
+            var plan = tags.aqueous();
+            stock.read(plan, tags, moles, held);
+            strong(plan, tags, moles, held, strong);
+            water = SoluteExchange.freeWater(model, state);
+            binding = water > 0 && (plan.binding(stock.total) || stock.binds());
+            refused = false;
+        }
+
+        /**
+         * Whether a home of what {@link #load} read moves past the floor, with the new split in {@link #found}: without free water every ion returns
+         * to its molecule and bound gas stays; else by one solve and no flash. The one test of the closure and of {@link #pending}.
+         */
+        boolean moves(FluidThermodynamics model, FluidThermodynamics.State state, Approach approach) {
+            if (!asks(stock, strong)) return false;
+            int n = stock.n;
+            if (!(water > 0)) {
+                found.clear(stock.plan);
+                for (int m = 0; m < n; m++) {
+                    double whole = stock.molecule[m] + stock.tagged[m];
+                    if (whole > 0) found.molecule[m] = whole; else found.tagged[m] = whole;
+                }
+                System.arraycopy(stock.bound, 0, found.bound, 0, n * n);
+                found.sum();
+                return moved(stock, found, false, false);
+            }
+            read(model, state);
+            if (!solve(state.temperature(), water)) { refused = true; return false; }
+            // On the first solve, before any flash: a steady holdup solved again keeps every bit.
+            if (!moved(stock, found, binding, true)) return false;
+            if (approach != null && approach.ahead(this) && !(solve(state.temperature(), water) && moved(stock, found, binding, true))) {
+                approach.plain(this);
+                solve(state.temperature(), water);
+            }
+            return true;
         }
 
         /** Reads in {@code state} each molecule's fugacity per mole, and of an amine what stands outside the water. */
         void read(FluidThermodynamics model, FluidThermodynamics.State state) {
+            int n = stock.n;
+            if (totals.length < n) { totals = new double[n]; capacities = new double[n]; perMole = new double[n]; outside = new double[n]; heat = new double[n * n]; }
             var liquid = state.amountsView(state.slot(FluidThermodynamics.AQUEOUS));
-            for (int m = 0; m < stock.n; m++) {
+            for (int m = 0; m < n; m++) {
+                perMole[m] = outside[m] = 0;
                 if (!(stock.total[m] > 0)) continue;
-                if (plan.binder(m)) outside[m] = Math.max(0, stock.molecule[m] - liquid[plan.compound(m)]);
-                else perMole[m] = SoluteExchange.fugacityPerMole(model, state, plan.compound(m));
+                if (stock.plan.binder(m)) outside[m] = Math.max(0, stock.molecule[m] - liquid[stock.plan.compound(m)]);
+                else perMole[m] = SoluteExchange.fugacityPerMole(model, state, stock.plan.compound(m));
             }
         }
 
         /** The split at {@code kelvin} in {@code w} kg of water, into {@link #found}; false, with the last answer kept, where there is none. */
         boolean solve(double kelvin, double w) {
             int n = stock.n;
+            var plan = stock.plan;
             for (int m = 0; m < n; m++) {
                 // A debt has nothing to ionise: the law takes none of it.
                 totals[m] = Math.max(0, stock.total[m] - outside[m]) / w;
@@ -170,7 +226,8 @@ public final class AqueousExchange {
             SolverDiagnostics.count(SolverDiagnostics.speciations);
             AqueousLaw.solve(plan, kelvin, totals, capacities, strong[0] / w, strong[1] / w, law);
             if (!law.converged) return false;
-            var out = new Stock(plan);
+            var out = trial;
+            out.clear(plan);
             for (int m = 0; m < n; m++) {
                 double whole = stock.total[m];
                 if (!(whole > 0)) { out.tagged[m] = whole; continue; }
@@ -194,57 +251,92 @@ public final class AqueousExchange {
                 else if (place < 0) out.tagged[m] += off;
                 else { out.bound[m * n + place] += off; out.molecule[place] -= off; }
             }
-            if (out.ions() > MOST_IONS * w) return false;
+            if (ions(plan, out.tagged, out.bound, strong[0], strong[1]) > MOST_IONS * w) return false;
             out.sum();
-            found = out; pH = law.pH;
+            trial = found; found = out; pH = law.pH;
             return true;
         }
     }
 
     /**
+     * The way of a holdup to its rest through repeated answers, each on the one before: a sheet's drum has no next interval. At a fixed pressure
+     * the fugacity of a mole of gas follows the amount of the gas phase, so near a bubble point each answer leaves up to nine tenths of the last
+     * move. From the third answer on the fugacities per mole it is taken at go ahead of those read, by the secant over the last two
+     * (Anderson's of depth one, in their logarithms). Whether the holdup rests is always asked at those read.
+     */
+    public static final class Approach {
+        /** The most one answer goes ahead, in ln of a fugacity. */
+        private static final double MOST_AHEAD = 1;
+        private double[] used, off, read;
+        /** Whether the last question had no answer. */
+        private boolean refused;
+
+        public boolean refused() { return refused; }
+
+        /** Sets the fugacities the next answer is taken at in {@code w}; whether they differ from those read. */
+        private boolean ahead(Water w) {
+            int n = w.stock.n;
+            var now = new double[n];
+            for (int m = 0; m < n; m++) now[m] = w.perMole[m] > 0 ? DeterministicMath.log(w.perMole[m]) : 0;
+            double[] last = off, before = read, next = now.clone();
+            boolean ahead = false;
+            off = null;
+            if (used != null) {
+                off = less(now, used);
+                if (last != null) {
+                    double along = 0, square = 0, size = 0, old = 0;
+                    for (int m = 0; m < n; m++) { double d = off[m] - last[m]; along += off[m] * d; square += d * d; size += off[m] * off[m]; old += last[m] * last[m]; }
+                    if (square > 0 && size < old) for (int m = 0; m < n; m++) {
+                        double step = Math.clamp(-along / square * (now[m] - before[m]), -MOST_AHEAD, MOST_AHEAD);
+                        if (step != 0) { next[m] += step; w.perMole[m] *= DeterministicMath.exp(step); ahead = true; }
+                    }
+                }
+            }
+            read = now; used = next;
+            return ahead;
+        }
+
+        /** Takes the answer at the fugacities read after all. */
+        private void plain(Water w) {
+            for (int m = 0; m < w.stock.n; m++) if (w.perMole[m] > 0) w.perMole[m] = DeterministicMath.exp(read[m]);
+            used = read;
+        }
+    }
+
+    /**
      * The split of a holdup of {@code moles} and tags {@code held} (null: their defaults) in {@code state}, or null where nothing moves or no answer is
-     * found: also for a list that lacks the compound of a gas and an amine it holds, whose island grows first. {@code energy} is what the
-     * holdup keeps while gas binds: its internal energy, or a stream's enthalpy. Without free water every ion returns to its molecule
-     * and bound gas stays.
+     * found. {@code energy} is what the holdup keeps while gas binds: its internal energy, or a stream's enthalpy. Without free water every ion returns
+     * to its molecule and bound gas stays. {@code approach}: null for a world's vessel, whose next start asks again.
      */
     public static Answer answer(FluidThermodynamics model, TagModel tags, double[] moles, TagSet held, FluidThermodynamics.State state, Flash flash,
-                                ToDoubleFunction<FluidThermodynamics.State> energy) {
-        var plan = tags.aqueous();
-        if (plan == null) return null;
-        var stock = Stock.of(plan, tags, moles, held);
-        double[] strong = strong(plan, tags, moles, held);
-        if (!asks(stock, strong)) return null;
-        double w = SoluteExchange.freeWater(model, state);
-        if (!(w > 0)) {
-            var dry = new Stock(plan);
-            for (int m = 0; m < stock.n; m++) {
-                double whole = stock.molecule[m] + stock.tagged[m];
-                if (whole > 0) dry.molecule[m] = whole; else dry.tagged[m] = whole;
-            }
-            System.arraycopy(stock.bound, 0, dry.bound, 0, dry.bound.length);
-            dry.sum();
-            if (!moved(stock, dry, false)) return null;
-            double[] amounts = amounts(stock, dry, moles);
-            return new Answer(amounts, tags(tags, moles, held, dry, false), less(amounts, moles), null, false, flash.at(state.temperature(), amounts), 0, Double.NaN);
+                                ToDoubleFunction<FluidThermodynamics.State> energy, Approach approach) {
+        if (tags.aqueous() == null) return null;
+        var water = WORK.get();
+        var answer = split(water, model, tags, moles, held, state, flash, energy, approach);
+        if (approach != null) approach.refused = water.refused;
+        return answer;
+    }
+
+    private static Answer split(Water water, FluidThermodynamics model, TagModel tags, double[] moles, TagSet held, FluidThermodynamics.State state, Flash flash,
+                                ToDoubleFunction<FluidThermodynamics.State> energy, Approach approach) {
+        water.load(model, tags, moles, held, state);
+        if (!water.moves(model, state, approach)) return water.refused ? none() : null;
+        var stock = water.stock;
+        if (!(water.water > 0)) {
+            double[] amounts = amounts(stock, water.found, moles);
+            return new Answer(amounts, tags(tags, moles, held, water.found, false), less(amounts, moles), null, false, flash.at(state.temperature(), amounts), 0, Double.NaN);
         }
-        if (plan.binding(stock.total, true)) return null;
-        boolean binding = plan.binding(stock.total, false);
-        var water = new Water(plan, stock, strong);
-        water.read(model, state);
-        if (!water.solve(state.temperature(), w)) return none();
-        // On the first solve, before any flash: a steady holdup solved again keeps every bit.
-        if (!moved(stock, water.found, binding)) return null;
-        if (binding) return bind(water, tags, moles, held, state, w, flash, energy);
+        if (water.binding) return bind(water, tags, moles, held, state, flash, energy);
         double[] amounts = amounts(stock, water.found, moles);
         if (amounts == null) return none();
         var restated = flash.at(state.temperature(), amounts);
         boolean again = false;
-        for (int m = 0; m < stock.n; m++) again |= Math.abs(water.found.molecule[m] - stock.molecule[m]) > SoluteExchange.SECOND_SOLVE * Math.abs(stock.total[m]);
+        if (approach == null) for (int m = 0; m < stock.n; m++) again |= Math.abs(water.found.molecule[m] - stock.molecule[m]) > SoluteExchange.SECOND_SOLVE * Math.abs(stock.total[m]);
         if (again) {
             water.read(model, restated);
             double left = SoluteExchange.freeWater(model, restated);
             if (!(left > 0) || !water.solve(state.temperature(), left)) return none();
-            if (!moved(stock, water.found, false)) return null;
+            if (!moved(stock, water.found, false, true)) return null;
             amounts = amounts(stock, water.found, moles);
             if (amounts == null) return none();
             restated = flash.at(state.temperature(), amounts);
@@ -254,6 +346,7 @@ public final class AqueousExchange {
 
     private static Answer none() {
         SolverDiagnostics.count(SolverDiagnostics.aqueousSkips);
+        WORK.get().refused = true;
         return null;
     }
 
@@ -265,13 +358,15 @@ public final class AqueousExchange {
      * correction then fades, and the next answers take the rest. Both only set how far one answer goes: a holdup on its balance stays,
      * whatever they are. The fugacities per mole are those of the start, and what the ions' heat adds waits for the next.
      */
-    private static Answer bind(Water water, TagModel tags, double[] moles, TagSet held, FluidThermodynamics.State state, double w, Flash flash,
+    private static Answer bind(Water water, TagModel tags, double[] moles, TagSet held, FluidThermodynamics.State state, Flash flash,
                                ToDoubleFunction<FluidThermodynamics.State> energy) {
-        var plan = water.plan;
+        var plan = water.stock.plan;
         var stock = water.stock;
         int n = stock.n;
         double t = state.temperature(), start = energy.applyAsDouble(flash.at(t, moles)), first = 0;
-        double[] kelvin = new double[n * n];
+        double w = water.water;
+        var kelvin = water.heat;
+        Arrays.fill(kelvin, 0);
         double capacity = Double.NaN, kept = start;
         // What leaves an amine goes first: another gas may need the amine it frees.
         var trial = moles.clone();
@@ -298,7 +393,7 @@ public final class AqueousExchange {
         for (int pass = 0; pass < TRIALS && Math.abs(first) > LEAST_KELVIN; pass++) {
             if (!water.solve(t + b, w)) { if (far) break; b *= .5; continue; }
             double fb = -b;
-            for (int k = 0; k < kelvin.length; k++) fb += kelvin[k] * (water.found.bound[k] - stock.bound[k]);
+            for (int k = 0; k < n * n; k++) fb += kelvin[k] * (water.found.bound[k] - stock.bound[k]);
             if (Math.abs(fb) <= CLOSED * Math.abs(first) || !far && fb > 0 == first > 0) break;
             double x = b, fx = fb;
             // On the same side as the last answer, that one gives way and the far end counts half; else the last answer is the far end.
@@ -334,12 +429,14 @@ public final class AqueousExchange {
         return true;
     }
 
-    /** Whether a home moves past the floor: a molecule by {@link SoluteExchange#THRESHOLD} of its total, or where gas binds a tag or a bound compound by {@link #STEADY} of its amount. */
-    private static boolean moved(Stock from, Stock to, boolean binding) {
+    /** Whether a home moves past the floor, or ions of more than it stand on another carrier than the free water: a molecule by {@link SoluteExchange#THRESHOLD} of its total, or where gas binds a tag or a bound compound by {@link #STEADY} of its amount. */
+    private static boolean moved(Stock from, Stock to, boolean binding, boolean wet) {
         for (int m = 0; m < from.n; m++) {
+            if (from.aside[m]) continue;
+            if (wet && from.astray[m] > (binding ? Math.max(STEADY * Math.abs(from.tagged[m]), TRACE * from.greatest) : SoluteExchange.THRESHOLD * Math.abs(from.total[m]))) return true;
             if (binding ? off(from.tagged[m], to.tagged[m], from.greatest) : Math.abs(to.molecule[m] - from.molecule[m]) > SoluteExchange.THRESHOLD * Math.abs(from.total[m])) return true;
         }
-        if (binding) for (int k = 0; k < from.bound.length; k++) if (off(from.bound[k], to.bound[k], from.greatest)) return true;
+        if (binding) for (int k = 0; k < from.n * from.n; k++) if (off(from.bound[k], to.bound[k], from.greatest)) return true;
         return false;
     }
 
@@ -352,20 +449,21 @@ public final class AqueousExchange {
         var plan = from.plan;
         var out = moles.clone();
         for (int m = 0; m < from.n; m++) {
+            if (from.aside[m]) continue;
             double left = to.molecule[m];
             if (left < -ROUNDING * from.greatest) return null;
             out[plan.compound(m)] = Math.max(0, left);
-            for (int a = 0; a < from.n; a++) if (plan.bound(m, a) >= 0) out[plan.bound(m, a)] = to.bound[m * from.n + a];
+            for (int a = 0; a < from.n; a++) if (plan.bound(m, a) >= 0 && !from.aside[a]) out[plan.bound(m, a)] = to.bound[m * from.n + a];
         }
         return out;
     }
 
-    /** The compounds' change as their ions come and go, on a list of {@code size}; null where no tag moves. */
+    /** The compounds' change as their ions come and go, on a list of {@code size}: 0 where ions only find the water; null where no tag moves. */
     private static double[] ions(Stock from, Stock to, int size) {
         double[] out = null;
         for (int m : from.plan.tagged()) {
             double d = from.tagged[m] - to.tagged[m];
-            if (d == 0) continue;
+            if (d == 0 && from.astray[m] == 0) continue;
             if (out == null) out = new double[size];
             out[from.plan.compound(m)] = d;
         }
@@ -391,32 +489,28 @@ public final class AqueousExchange {
     }
 
     /**
-     * Vessel {@code node}'s water chemistry at an interval's start, or null where it keeps every bit: two {@code SOLUTE} transfers of the one answer,
+     * Vessel {@code node}'s water chemistry at an interval's start, or null where it keeps every bit: two {@code AQUEOUS} transfers of the one answer,
      * molecules to tags with their energy and molecules with free amine to bound compounds at 0 J, each only where it moves something. A
      * rigid vessel closes at its volume; one that is not and binds gas keeps its internal energy, so the ambient's work on its changed
      * volume, 3 to 4 % of the heat of absorption, is not applied.
      */
     static SoluteExchange.Exchanged vessel(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, Runnable checkpoint) {
         var inventory = node.inventory();
-        var moles = inventory.moles();
+        var moles = inventory.molesView();
         var state = node.state();
         Flash flash = (kelvin, amounts) -> {
             var at = model.flashTP(kelvin, state.pressure(), amounts, checkpoint);
             return state.solids().empty() ? at : at.withSolids(state.solids());
         };
-        // Where gas binds, a flash or a closure without an answer leaves the vessel as it is, as the law's own does.
-        boolean binding = SoluteExchange.freeWater(model, state) > 0 && tags.aqueous().binding(Stock.of(tags.aqueous(), tags, moles, inventory.tags()).total, false);
-        if (!binding) {
-            var answer = answer(model, tags, moles, inventory.tags(), state, flash, FluidThermodynamics.State::internalEnergy);
-            if (answer == null) return null;
-            double energy = answer.state().internalEnergy() - flash.at(state.temperature(), moles).internalEnergy();
-            var held = inventory.with(answer.amounts(), inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(answer.kg()));
-            return new SoluteExchange.Exchanged(new PassiveNetwork.Reservoir(node.id(), node.elevation(), SoluteExchange.stated(model, state, held, answer.state(), checkpoint), node.kind(), held),
-                    List.of(booked(node.id(), answer.toTags(), energy)));
-        }
         try {
-            var answer = answer(model, tags, moles, inventory.tags(), state, flash, FluidThermodynamics.State::internalEnergy);
+            var answer = answer(model, tags, moles, inventory.tags(), state, flash, FluidThermodynamics.State::internalEnergy, null);
             if (answer == null) return null;
+            if (answer.state() != null) {
+                double energy = answer.state().internalEnergy() - flash.at(state.temperature(), moles).internalEnergy();
+                var held = inventory.with(answer.amounts(), inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(answer.kg()));
+                return new SoluteExchange.Exchanged(new PassiveNetwork.Reservoir(node.id(), node.elevation(), SoluteExchange.stated(model, state, held, answer.state(), checkpoint), node.kind(), held),
+                        List.of(booked(node.id(), answer.toTags(), energy)));
+            }
             var held = inventory.with(answer.amounts(), inventory.internalEnergy() + answer.energy(), inventory.solids());
             if (answer.kg() != null) held = held.withTags(tags.set(answer.kg()));
             var closed = InventoryEquilibrium.solve(model, state, held, Double.NaN, checkpoint);
@@ -425,42 +519,38 @@ public final class AqueousExchange {
             if (tags.aqueous().binds(answer.toBound())) parts.add(answer.boundFirst() ? 0 : parts.size(), booked(node.id(), answer.toBound(), 0));
             return new SoluteExchange.Exchanged(new PassiveNetwork.Reservoir(node.id(), node.elevation(), closed, node.kind(), held), parts);
         } catch (SparseNewton.Nonconvergence | IllegalArgumentException unanswered) {
-            // A flash or the closure of the moved stock has no answer; a thermo hold is an IllegalArgumentException too.
+            // Where gas binds, a flash or a closure of the moved stock without an answer leaves the vessel as it is, as the law's own does; a thermo
+            // hold is an IllegalArgumentException too.
+            if (!WORK.get().binding) throw unanswered;
             none();
             return null;
         }
     }
 
     private static ConservativeTransport.BoundaryTransfer booked(long node, double[] change, double energy) {
-        return new ConservativeTransport.BoundaryTransfer(node, change, energy, SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE);
+        return new ConservativeTransport.BoundaryTransfer(node, change, energy, SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS);
     }
 
     /**
-     * Whether vessel {@code node}'s amounts alone show that its water is off its balance: ions off the water, or in a vessel without any; or a weak
-     * acid beside a base that is all molecule, or all ions and bound gas, which no balance is. A vessel an interval has exchanged holds both, so
-     * a certified one is judged by its interval's own exchange and drift. No solve of the law and no flash: a certificate asks on the
-     * server thread. False for a wet vessel the law gives no answer for: one with a list that lacks a home, or with more ions, or more of both
-     * an acid and a base, than {@link #MOST_IONS}; its island must be able to rest.
+     * Whether vessel {@code node}'s water is off its balance: its amounts show it (ions off the water, or in a vessel without any; or a weak acid beside a
+     * base that is all molecule, or all ions and bound gas, which no balance is), and the closure's own first solve moves them past its floor. So
+     * after a closure that books nothing nothing is pending, whatever kept it, and the island can rest. A vessel an interval has exchanged holds
+     * both homes, so a certified one is judged by its interval's own exchange and drift. No flash, and no solve where the amounts show
+     * nothing: a certificate asks on the server thread.
      */
     static boolean pending(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags) {
-        var plan = tags.aqueous();
-        var moles = node.inventory().moles();
         var held = node.inventory().tags();
-        double w = SoluteExchange.freeWater(model, node.state());
-        int water = tags.water();
-        if (!(w > 0)) {
-            if (held != null) for (int m : plan.tagged()) for (int c = 0; c < held.carriers(); c++) if (held.get(plan.tag(m), c) != 0) return true;
-            return false;
-        }
-        var stock = Stock.of(plan, tags, moles, held);
-        double[] strong = strong(plan, tags, moles, held);
-        double acids = strong[0], bases = strong[1], free = strong[1];
-        for (int m = 0; m < stock.n; m++) {
-            if (!(stock.total[m] > 0)) continue;
-            if (plan.base(m)) { bases += stock.total[m]; free += stock.molecule[m]; } else acids += stock.total[m];
-        }
-        if (stock.ions() > MOST_IONS * w || Math.min(acids, bases) > MOST_IONS * w || plan.binding(stock.total, true)) return false;
-        if (held != null) for (int m : plan.tagged()) for (int c = 0; c < held.carriers(); c++) if (c != water && held.get(plan.tag(m), c) != 0) return true;
+        var water = WORK.get();
+        water.load(model, tags, node.inventory().molesView(), held, node.state());
+        return (!(water.water > 0) || shows(water)) && water.moves(model, node.state(), null);
+    }
+
+    private static boolean shows(Water water) {
+        var stock = water.stock;
+        var plan = stock.plan;
+        for (int m : plan.tagged()) if (stock.astray[m] > 0) return true;
+        double bases = water.strong[1], free = water.strong[1];
+        for (int m = 0; m < stock.n; m++) if (plan.base(m) && stock.total[m] > 0) { bases += stock.total[m]; free += stock.molecule[m]; }
         if (!(free > PENDING * bases)) return false;
         for (int m = 0; m < stock.n; m++) {
             if (plan.base(m) || plan.strong(m) || !(stock.total[m] > 0)) continue;

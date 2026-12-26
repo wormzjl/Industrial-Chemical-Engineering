@@ -167,4 +167,52 @@ class TopSplitTest {
         assertEquals(-1 * .035453, r.consumed()[a], 1e-17, "the tag gains the compound's chlorine");
         for (int k = 0; k < 3; k++) assertEquals(0, r.tags()[k][t][WATER], 0);
     }
+
+    /**
+     * A sour water with an amine that has bound hydrogen sulfide, and a debt of bisulfide larger than the free sulfide: the bound gas pays it, and the
+     * sulfur closes over the products, the ions and the debt kept.
+     */
+    @Test
+    void aDebtTakesWhatTheAmineHasBound() {
+        String amine = "Methyldiethanolamine";
+        var model = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery").on(List.of("HydrogenSulfide", amine, amine + "HydrogenSulfide"));
+        var axis = model.tagModel(); var plan = axis.aqueous(); var names = model.components();
+        int m = model.componentCount(), water = m - 1, sulfide = names.indexOf("HydrogenSulfide"), free = names.indexOf(amine), bound = names.indexOf(amine + "HydrogenSulfide"), s = plan.masterOf("HydrogenSulfide"), tag = plan.tag(s);
+        var moles = new double[m];
+        moles[water] = NW; moles[sulfide] = 1; moles[free] = 20; moles[bound] = 5;
+        var products = new double[3][m];
+        products[SOUR_WATER][water] = NW; products[SOUR_WATER][free] = 20; products[SOUR_WATER][bound] = 5; products[OFF_GAS][sulfide] = 1;
+        for (double debt : new double[] {-.5, -3, -8}) {
+            var pooled = new double[axis.tagCount()][m];
+            pooled[tag][water] = debt * .032065;
+            var r = TopSplit.split(plan, true, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> 2e3, MW);
+            double kept = r.kept()[tag][water] / .032065, sum = r.ions()[s] + kept, solvent = 0;
+            for (var product : r.after()) { sum += product[sulfide] + product[bound]; solvent += product[free] + product[bound]; for (double v : product) assertTrue(v >= 0); }
+            assertEquals(6 + debt, sum, 1e-12, "sulfur at a debt of " + debt);
+            assertEquals(25, solvent, 1e-12, "the amine");
+            assertEquals(Math.min(0, 6 + debt), kept, 1e-12, "what is still owed");
+            assertEquals(r.made()[s] * .032065, r.consumed()[s], 1e-12);
+        }
+    }
+
+    /** A law without an answer makes every ion gas and is counted, as a vessel's is. */
+    @Test
+    void noAnswerIsCounted() {
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reset();
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = true;
+        try {
+            int m = MODEL.componentCount();
+            var pooled = new double[AXIS.tagCount()][m];
+            pooled[tag("acid_chloride")][WATER] = 1000 * .035453; pooled[tag("ammonium")][WATER] = 1000 * .014007;
+            var moles = new double[m]; moles[WATER] = NW;
+            var products = new double[3][m]; products[SOUR_WATER][WATER] = NW;
+            var r = TopSplit.split(PLAN, true, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> 1, MW);
+            assertTrue(Double.isNaN(r.pH()));
+            assertEquals(1000, r.after()[OFF_GAS][HCL], 1e-9);
+            assertEquals(1, com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.aqueousSkips.sum());
+        } finally {
+            com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = false;
+            com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reset();
+        }
+    }
 }

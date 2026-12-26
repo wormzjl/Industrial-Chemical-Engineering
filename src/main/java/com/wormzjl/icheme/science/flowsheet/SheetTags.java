@@ -1,7 +1,9 @@
 package com.wormzjl.icheme.science.flowsheet;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.network.AqueousExchange;
 import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
+import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.plant.column.TagSplit;
 import com.wormzjl.icheme.science.plant.column.TopSplit;
@@ -124,31 +126,55 @@ public final class SheetTags {
      * A sheet vessel's water chemistry (WP8b, D15): the world's closure ({@link AqueousExchange#answer}) on the
      * held stream, where it holds free water, before its phases split. Where only ions move, the temperature and the pressure stay and
      * the fluid is restated on the new amounts with the same solids; where gas binds to an amine, or leaves it, the stream keeps its enthalpy and its
-     * temperature follows, as a vessel keeps its energy. A compound that became ions is mass on a tag now, which no
+     * temperature follows, as a vessel keeps its energy. A vessel asks again at each start; a sheet's drum has no next one, so the closure is asked of its
+     * own end until it moves nothing ({@link AqueousExchange.Approach}), and what leaves is at rest. Not at rest after {@link #MOST_ANSWERS} the last
+     * answer leaves, and where there is none (the law, a flash or the enthalpy's closure) the split it stands at, each with a notice of
+     * {@code unit}. A compound that became ions is mass on a tag now, which no
      * stream's {@code mass} counts, so the fluid's mass and enthalpy it lost are booked on {@code report} as leaving the sheet
      * there ({@link Report#leaves}; a gain, as with a debt settled, is a negative leaving): the run's mass and energy balances
      * close over the unit. The pH of the free water is the reading {@code ph} (NaN where nothing was solved).
      */
-    public static FlowStream speciate(FlowThermo thermo, FlowStream held, Report report) {
-        var tags = held.tags();
-        var tagModel = thermo.tagModel();
-        var state = held.state();
-        if (held.empty() || state == null || tagModel.aqueous() == null) return held;
-        var model = thermo.model();
-        var answer = SoluteExchange.freeWater(model, state) > 0 ? AqueousExchange.answer(model, tagModel, held.amounts(), tags, state,
-                (kelvin, amounts) -> model.flashTP(kelvin, state.pressure(), amounts, thermo.checkpoint()).withSolids(state.solids()), FluidThermodynamics.State::enthalpy) : null;
-        if (answer == null) {
-            if (tags != null) report.reading(PH, Double.NaN);
+    public static FlowStream speciate(FlowThermo thermo, String unit, FlowStream held, Report report) {
+        if (held.empty() || held.state() == null || thermo.tagModel().aqueous() == null) return held;
+        var out = held;
+        double pH = Double.NaN;
+        var approach = new AqueousExchange.Approach();
+        try {
+            for (int answers = 0; SoluteExchange.freeWater(thermo.model(), out.state()) > 0; answers++) {
+                var from = out;
+                var state = from.state();
+                var answer = AqueousExchange.answer(thermo.model(), thermo.tagModel(), from.amounts(), from.tags(), state,
+                        (kelvin, amounts) -> thermo.model().flashTP(kelvin, state.pressure(), amounts, thermo.checkpoint()).withSolids(state.solids()), FluidThermodynamics.State::enthalpy, approach);
+                if (answer == null) {
+                    if (approach.refused()) report.note(Note.warning(unit, "aqueous.no_answer"));
+                    break;
+                }
+                if (answers == MOST_ANSWERS) {
+                    report.note(Note.warning(unit, "aqueous.unsettled"));
+                    break;
+                }
+                var after = answer.kg() == null ? from.tags() : thermo.tagModel().set(answer.kg());
+                var restated = answer.state();
+                out = restated != null ? new FlowStream(restated.temperature(), restated.pressure(), answer.amounts(), restated.enthalpy(), restated.mass(), restated, after)
+                        : thermo.atEnthalpy(from.pressure(), from.enthalpy() + answer.energy(), answer.amounts(), from.temperature(), from.solids(), after);
+                pH = answer.pH();
+            }
+        } catch (SparseNewton.Nonconvergence | IllegalArgumentException | FlowsheetFailure unanswered) {
+            // As a world's vessel: the drum keeps the split it has.
+            SolverDiagnostics.count(SolverDiagnostics.aqueousSkips);
+            report.note(Note.warning(unit, "aqueous.no_answer"));
+        }
+        if (out == held) {
+            if (held.tags() != null) report.reading(PH, Double.NaN);
             return held;
         }
-        var after = answer.kg() == null ? tags : tagModel.set(answer.kg());
-        var restated = answer.state();
-        var out = restated != null ? new FlowStream(restated.temperature(), restated.pressure(), answer.amounts(), restated.enthalpy(), restated.mass(), restated, after)
-                : thermo.atEnthalpy(held.pressure(), held.enthalpy() + answer.energy(), answer.amounts(), held.temperature(), held.solids(), after);
         report.leaves(held.mass() - out.mass(), held.enthalpy() - out.enthalpy());
-        report.reading(PH, answer.pH());
+        report.reading(PH, pH);
         return out;
     }
+
+    /** The most answers of the water chemistry a drum takes ({@link #speciate}). */
+    static final int MOST_ANSWERS = 40;
 
     /** The reading of a unit's free-water pH (WP8b): a vessel's, a kettle's or a column's sour water. */
     public static final String PH = "ph";

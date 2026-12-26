@@ -80,9 +80,9 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 
 | Class | Role | Lines |
 |---|---|---|
-| [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `minted`, the contents a mint's junctions take from the balance's flows, or at rest from what they are joined to; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1609 |
-| [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start, per vessel: `account`, `salt`, the water chemistry, `solid`, `crack` (`exchange`), `fugacityPerMole`, `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE` | 537 |
-| [`science/fluid/network/AqueousExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/AqueousExchange.java) | One holdup's water chemistry: `answer` (its split among molecules, ions and bound compounds, for a vessel and a sheet's), `vessel` (the answer booked as at most two `SOLUTE` transfers), `pending`; `MOST_IONS` | 476 |
+| [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `minted`, the contents a mint's junctions take from the balance's flows, or at rest from what they are joined to; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1625 |
+| [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start, per vessel: `account`, `salt`, the water chemistry, `solid`, `crack` (`exchange`), `fugacityPerMole`, `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE` | 531 |
+| [`science/fluid/network/AqueousExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/AqueousExchange.java) | One holdup's water chemistry: `answer` (its split among molecules, ions and bound compounds, for a vessel and a sheet's), `vessel` (the answer booked as at most two `AQUEOUS` transfers), `pending`, `Approach` (a sheet's drum on its way to rest); `MOST_IONS` | 559 |
 | [`science/fluid/network/SaltEntry`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SaltEntry.java) | The salt law's inputs at a vessel (`plan`) and what the pass did with it (`reading`) | 135 |
 | [`science/fluid/network/DesalterField`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/DesalterField.java) | A desalter's field: its power and the drops it leaves (`drops`); [process-control.md](process-control.md) | 113 |
 | [`science/fluid/network/CrackingCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrackingCoil.java), [`SurfaceCoking`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SurfaceCoking.java) | The hot coil in the engine's job (`apply`, `accounts`); what the threshold coking law reads from a fluid | 302, 99 |
@@ -136,7 +136,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   saved, except the plan entries the checkpoint carries with a certificate ([FORMATS.md](../FORMATS.md), state format).
   A wash and a burn are never kept: a certificate takes `plan.steady()`, and `Certificates.qualify` compares the
   dispatched plan with the plan read now, so an island that is washing is not certified. `IslandCertificate.rate`
-  replays a `SOLUTE` transfer as a rate.
+  replays a `SOLUTE` or `AQUEOUS` transfer as a rate (`BoundaryTransfer.Kind.conversion`): times its span, on another start stock, so an account gives what
+  its transfer moved and may owe it until the span's arrivals repay it.
 - **Counters** (`SolverDiagnostics`): `reactionRates`, `saltPostings`, `saltWashes`, `saltEntryTerms`, `decokeBurns`,
   `crackingPlugs`, `crackingPlugSteps`.
 - **The 1 % rule.** A stored coefficient is replaced only where it moves by more than `Reactions.MOVE` (1 %) of the
@@ -208,15 +209,18 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
     answer is taken at the temperature it ends at (a bracketed secant in the heat the move frees over the heat capacity), or a solution under
     a large cap would overshoot. A move within 1e-6 of a home (or 1e-12 of the largest total) is not made. The ambient's work on a vessel that is not
     rigid is left out.
-  - Booking: two `SOLUTE` transfers at most, the ions' with its energy (the tag pass books the same moles on the tags) and the bound
+  - Booking: two `AQUEOUS` transfers at most, a kind only this closure books: the ions' with its energy (the tag pass books the same moles on the tags) and the bound
     gas's at 0 J, which moves no tag (`SoluteExchange.binds`); the bound one first where the amine gives back what the tags take. An account of the same
-    compound (carbon dioxide's) settles before both, in a transfer of its own: the node's first.
-  - A total below 0 (a debt larger than its compound) is not solved: the compound is 0 and the tag keeps the debt. Without free water every
+    compound (carbon dioxide's) settles before both, in a `SOLUTE` transfer. Ions that stand on another carrier than the free water are put on it, a move of its own.
+  - A total below 0 (a debt larger than its compound) is not solved: it takes the molecule and the gas an amine has bound, and the tag keeps the rest. Without free water every
     ion goes back to its compound and bound gas stays.
-  - No answer (the law does not converge, more than 100 mol of ions per kg of water, a flash or the closure fails): the vessel keeps its split until
-    the next start (`aqueousSkips`). `speciations` counts the law's solves: one for a vessel at rest, no flash.
-  - `AqueousExchange.pending` reads amounts alone: due where ions stand off the water, or a weak acid beside a base is all molecule or all ions.
-  - A sheet's drum, kettle and desalter take the same answer (`SheetTags.speciate`), at the stream's enthalpy where gas binds; a running
+  - No answer (the law does not converge, more than 100 mol of ions of one sign per kg of water, `ions`; a flash or the closure fails): the vessel keeps its split until
+    the next start (`aqueousSkips`). An amine on a list that lacks its compound with a gas the vessel holds takes no part (`AqueousPlan.lacks`).
+    `speciations` counts the law's solves: one for a vessel at rest, no flash. The thread's `Water` holds all but an answer's arrays.
+  - `AqueousExchange.pending` first reads amounts: ions stand off the water, or a weak acid beside a base is all molecule or all ions. Only then it asks
+    the closure's own first solve whether a home moves past its floor (`Water.moves`), so nothing is due after a closure that books nothing.
+  - A sheet's drum, kettle and desalter take the same answer (`SheetTags.speciate`), at the stream's enthalpy where gas binds, and ask again until nothing moves: 2 to 10 answers,
+    each taken ahead of the fugacities read by the secant over the last two (`AqueousExchange.Approach`), where plain repeats took up to 53 near a bubble point; a running
     column's receiver solves the same law on its sour water (`TopSplit`). An island and a sheet list a bound compound wherever its amine, gas and water can
     meet, and the parts wherever the compound can arrive (`AqueousRecords.close` on the finished list, `IslandSets.boundGas`); an island
     loaded on an older list asks once to grow (`Reactions.boundGases`, `Reactions.ions`).
@@ -373,7 +377,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 - Facts: a device spec's stated `contents` (a water intake's hardness and dissolved salts), a vessel's tags, the ledger totals' tag masses, a column station's and a still's
   account tags (`AccountTags`), the walls' salt and coke loads: facts schema `FluidFacts.SCHEMA`.
 - State: every node's tags, the interval's tag bookings, a certificate's plan entries (kinds 0 to 7), the boundary kinds
-  `SOLUTE`, `REACTION` and `MINT`, heat law tag 6: state format `FluidCheckpointCodec.VERSION`.
+  `SOLUTE`, `REACTION`, `MINT` and `AQUEOUS`, heat law tag 6: state format `FluidCheckpointCodec.VERSION`.
 - Wire: `FluidView.Contents` (with `carriers`, then the free water's hardness, dissolved salts, TDS and conductivity), a
   nozzle's leaving `contents`, `OperationView.contents`: `NetworkProtocol.VERSION`. The conversion rules' sync
   (`FluidNetwork.ConversionRulesSync`) carries a rule's `to_icheme.contents`, written only where stated.
@@ -407,7 +411,7 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A `HOLDUP` tag takes a target; a factor for it is ignored. A `PROFILE` tag takes a factor; a target for it refuses a
   sheet's feed with the tag's name, as does a tag stated per carrier that also has a factor or a target.
 - `TagModel.heaviestCut` needs a cut lower bound: the water and a pure compound are never a target.
-- A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`, `Degradation`) is skipped by the tag pass's record
+- A record whose law uses or makes no tag (`Equilibrium`, `Cracking`, `Degradation`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
 **Snapshot:** `fd737df26`, 2026-12-26 (batch 2026-12-25-amine-absorption, main 0.44.14 merged in).

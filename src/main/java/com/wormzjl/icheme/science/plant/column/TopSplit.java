@@ -103,34 +103,37 @@ public final class TopSplit {
                 held[m] += productMoles[k][compound];
                 if (overhead(k, offGas, distillate, sourWater)) overhead[m] += productMoles[k][compound];
             }
-            top[m] = held[m] > 0 ? overhead[m] * (total[m] / held[m]) : total[m];
+            // A debt larger than the compound meets the sour water whole: what its amine has bound pays it too.
+            top[m] = total[m] > 0 && held[m] > 0 ? overhead[m] * (total[m] / held[m]) : total[m];
         }
         double w = sourWater < 0 ? 0 : productMoles[sourWater][water] * waterMolarMass;
         double pH = w > 0 ? receive(plan, split, ion, top, taken, ions, after[sourWater], w, kelvin, fugacity) : Double.NaN;
         for (int m : split) {
             int compound = plan.compound(m), tag = plan.tag(m);
             for (int k = 0; k < products; k++) after[k][compound] = 0;
-            if (!(total[m] > 0)) {
-                // A debt at least as large as the compound (D15): the compound is 0 and the debt stays at the feed, on the
-                // tag's row as it was pooled (scaled), on the water where the row sums to 0.
-                made[m] = -pooledMoles[compound];
-                if (total[m] != 0) {
+            double whole = total[m] - taken[m];
+            if (!(total[m] > 0) && !(whole > 0)) {
+                // A debt at least as large as the compound and what its amine gave back (D15): the compound is 0 and the debt stays at the
+                // feed, on the tag's row as it was pooled (scaled), on the water where the row sums to 0.
+                made[m] = ion[m] - whole;
+                if (whole != 0) {
                     var row = pooled[tag];
-                    if (ion[m] != 0) for (int c = 0; c < carriers; c++) kept[tag][c] += row[c] * (total[m] / ion[m]);
-                    else kept[tag][water] += total[m] * plan.molarMass(m);
+                    if (ion[m] != 0) for (int c = 0; c < carriers; c++) kept[tag][c] += row[c] * (whole / ion[m]);
+                    else kept[tag][water] += whole * plan.molarMass(m);
                 }
             } else {
                 made[m] = ion[m] - ions[m];
                 if (ions[m] > 0) tags[sourWater][tag][water] += ions[m] * plan.molarMass(m);
                 int target = offGas >= 0 ? offGas : distillate;
                 double left = Math.max(0, top[m] - ions[m] - taken[m]);
-                if (held[m] > 0) {
+                if (total[m] > 0 && held[m] > 0) {
                     for (int k = 0; k < products; k++) {
                         double solved = productMoles[k][compound];
                         if (solved > 0) after[k][compound] = overhead(k, offGas, distillate, sourWater) ? solved * (left / overhead[m]) : solved * (total[m] / held[m]);
                     }
                     if (!(overhead[m] > 0) && left > 0) after[sourWater][compound] = left;
                 } else if (target >= 0) after[target][compound] = left;
+                else if (!(total[m] > 0)) after[sourWater][compound] = left;
                 else {
                     var alone = new double[carriers];
                     alone[compound] = left;
@@ -160,23 +163,31 @@ public final class TopSplit {
         int n = plan.size();
         double[] totals = new double[n], capacities = new double[n], bound = new double[n * n];
         boolean asks = false, acid = false, base = false, any = false;
-        for (int m : split) { totals[m] = Math.max(0, top[m]); asks |= ion[m] != 0; }
         for (int a = 0; a < n; a++) if (plan.binder(a)) totals[a] = Math.max(0, sour[plan.compound(a)]);
-        for (int m : split) for (int a = 0; a < n; a++) if (plan.bound(m, a) >= 0) {
-            double b = bound[m * n + a] = Math.max(0, sour[plan.bound(m, a)]);
-            totals[m] += b; totals[a] += b; asks |= b > 0;
+        for (int m : split) { totals[m] = top[m]; for (int a = 0; a < n; a++) if (plan.bound(m, a) >= 0) totals[m] += Math.max(0, sour[plan.bound(m, a)]); }
+        // On a list that lacks a bound compound the amine takes no part, and what it holds stays.
+        var aside = new boolean[n];
+        for (int a = 0; a < n; a++) aside[a] = plan.lacks(totals, a);
+        for (int a = 0; a < n; a++) if (aside[a]) totals[a] = 0;
+        for (int m : split) {
+            totals[m] = top[m];
+            asks |= ion[m] != 0;
+            for (int a = 0; a < n; a++) if (plan.bound(m, a) >= 0 && !aside[a]) {
+                double b = bound[m * n + a] = Math.max(0, sour[plan.bound(m, a)]);
+                totals[m] += b; totals[a] += b; asks |= b > 0;
+                // A debt that takes all of it leaves nothing to solve for.
+                any |= b > 0;
+            }
+            totals[m] = Math.max(0, totals[m]);
         }
-        // On a list that lacks a bound compound the amine takes no part.
-        boolean binds = !plan.binding(totals, true);
         for (int m = 0; m < n; m++) {
             capacities[m] = AqueousLaw.IN_WATER;
-            if (plan.binder(m) && !binds) totals[m] = 0;
             if (!(totals[m] > 0)) continue;
             acid |= !plan.base(m); base |= plan.base(m); asks |= plan.strong(m);
             if (!plan.binder(m)) {
                 any = true;
                 capacities[m] = plan.capacity(m, fugacity.perMole(plan.compound(m)), w, kelvin);
-                if (Double.isNaN(capacities[m]) || Double.isInfinite(capacities[m])) return Double.NaN;
+                if (Double.isNaN(capacities[m]) || Double.isInfinite(capacities[m])) return none();
             }
             totals[m] /= w;
         }
@@ -184,14 +195,14 @@ public final class TopSplit {
         SolverDiagnostics.count(SolverDiagnostics.speciations);
         var law = new AqueousState();
         AqueousLaw.solve(plan, kelvin, totals, capacities, 0, 0, law);
-        double most = 0;
-        for (int m = 0; m < n; m++) { most += law.tagged(m); for (int a = 0; a < n; a++) most += law.bound(m, a); }
-        if (!law.converged || most > AqueousExchange.MOST_IONS) return Double.NaN;
+        if (!law.converged) return none();
+        double[] tagged = new double[n], binds = new double[n * n];
+        for (int m = 0; m < n; m++) { tagged[m] = law.tagged(m); for (int a = 0; a < n; a++) binds[m * n + a] = law.bound(m, a); }
+        if (AqueousExchange.ions(plan, tagged, binds, 0, 0) > AqueousExchange.MOST_IONS) return none();
         if (asks || acid && base) for (int m : split) {
-            if (!(totals[m] > 0)) continue;
             double there = totals[m] * w;
             ions[m] = Math.clamp(law.tagged(m) * w, 0, there);
-            if (binds) for (int a = 0; a < n; a++) if (plan.bound(m, a) >= 0 && totals[a] > 0) {
+            for (int a = 0; a < n; a++) if (plan.bound(m, a) >= 0 && !aside[a] && totals[a] > 0) {
                 double now = Math.clamp(law.bound(m, a) * w, 0, there - ions[m]), more = now - bound[m * n + a];
                 sour[plan.bound(m, a)] = now;
                 sour[plan.compound(a)] = Math.max(0, sour[plan.compound(a)] - more);
@@ -199,5 +210,11 @@ public final class TopSplit {
             }
         }
         return law.pH;
+    }
+
+    /** No answer: every ion goes with its gas, and it is counted as a vessel's is. */
+    private static double none() {
+        SolverDiagnostics.count(SolverDiagnostics.aqueousSkips);
+        return Double.NaN;
     }
 }

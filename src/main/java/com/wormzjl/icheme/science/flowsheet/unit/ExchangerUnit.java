@@ -217,7 +217,7 @@ public final class ExchangerUnit implements UnitModel {
         } else {
             // The pool's free-water speciation (WP8b), then the tags (WP8a) into the vapour and the liquid over the weir by the
             // network's rule per carrier (PhaseSplit).
-            out = com.wormzjl.icheme.science.flowsheet.SheetTags.speciate(u.thermo(), out, report);
+            out = com.wormzjl.icheme.science.flowsheet.SheetTags.speciate(u.thermo(), u.id(), out, report);
             var outlets = com.wormzjl.icheme.science.flowsheet.SheetTags.phases(u.thermo(), out, List.of(u.thermo().phase(out, FluidThermodynamics.GAS), u.thermo().liquid(out)), new boolean[]{false, true});
             u.write(board, report, "gas", outlets.get(0));
             u.write(board, report, "liquid", outlets.get(1));

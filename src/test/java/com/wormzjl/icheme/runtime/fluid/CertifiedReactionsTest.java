@@ -701,7 +701,7 @@ class CertifiedReactionsTest {
         var certificate = engine.rig.stored(1).certificate().orElseThrow();
         long base = certificate.baseTick();
         boolean booked = false;
-        for (var b : certificate.saved().orElseThrow().interval().result().boundaries()) booked |= b.nodeId() == VESSEL && b.kind() == ConservativeTransport.BoundaryTransfer.Kind.SOLUTE && b.solids().empty();
+        for (var b : certificate.saved().orElseThrow().interval().result().boundaries()) booked |= b.nodeId() == VESSEL && b.kind().conversion() && b.solids().empty();
         assertTrue(booked, "the certified interval books the drum's exchange");
         int pendingCadences = 0;
         for (int k = 0; k < 3; k++) {

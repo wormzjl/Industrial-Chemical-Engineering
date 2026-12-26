@@ -281,10 +281,16 @@ public final class AqueousPlan {
         return false;
     }
 
-    /** Whether a water of {@code totals}, by master, holds a gas and an amine that bind; {@code unlisted}: whose compound the list lacks. */
-    public boolean binding(double[] totals, boolean unlisted) {
+    /** Whether a water of {@code totals}, by master, holds a gas and an amine that bind. */
+    public boolean binding(double[] totals) {
         for (int g = 0; g < bound.length; g++) if (totals[g] > 0)
-            for (int a = 0; a < bound.length; a++) if (totals[a] > 0 && binding[g][a] && (!unlisted || bound[g][a] < 0)) return true;
+            for (int a = 0; a < bound.length; a++) if (totals[a] > 0 && binding[g][a]) return true;
+        return false;
+    }
+    /** Whether a water of {@code totals}, by master, holds master {@code amine} and a gas it binds in a compound the list lacks: the amine then takes no part. */
+    public boolean lacks(double[] totals, int amine) {
+        if (!(totals[amine] > 0)) return false;
+        for (int g = 0; g < bound.length; g++) if (totals[g] > 0 && binding[g][amine] && bound[g][amine] < 0) return true;
         return false;
     }
 

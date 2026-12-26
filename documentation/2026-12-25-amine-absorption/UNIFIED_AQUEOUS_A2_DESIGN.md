@@ -86,7 +86,7 @@ No package record changed, so no package revision moved; the new tag `bicarbonat
 **Differences from the text above.**
 - An amine counts by what of it stands in the water: its vapour, and what an oil dissolved, takes up no gas (the old balance's rule; the design did not say it).
 - A mixed vessel that starts with 1500 mol of free gas over 1000 kg of water rests after 3 or 4 moves, not 3: each leaves about a hundredth of the last.
-- The transfer of an account and that of the ions of one compound are told apart by order: the account's is its node's first. A transfer of a compound whose ions no tag counts is refused.
+- The closure's transfers are of a kind of their own, `AQUEOUS` (section 12). A transfer of a compound whose ions no tag counts is refused.
 - The notice of a second amine is gone: every amine of a water binds by its own constants.
 
 **Counters.** `speciations` counts every solve of the law in a vessel, a sheet's drum and a receiver; `boundGasSolves` is gone, `boundGasSkips` is `aqueousSkips`. `SoluteExchangeTest`'s reflux drum keeps
@@ -120,3 +120,32 @@ No package record changed, so no package revision moved; the new tag `bicarbonat
 
 **Named by id still** (`science`, outside the records): the columns' laws and services until A3 (`V3Chemistry`, `V3AmineProperties`, `V3SourWaterProperties`, `V3AbsorberEfficiencies`, `SolventService`,
 `SourWaterService`, `BoundGas`); and, of no water chemistry, the air's composition, cracking's and the catalysts' products, the reactor's and the purifier's own gases. In the network package only `Air`.
+
+## 12. The review's findings as built (2026-12-27; direct calls, no Gradle)
+
+| # | Built | Test |
+|---|---|---|
+| 1 | The closure's transfers are of a boundary kind of their own, `AQUEOUS`, appended (ordinal 11, saved by ordinal in the state; no new number). The tag pass books by the kind, so no rule by order is left. An account gives what its transfer moved: a replay moves its interval's settlement times its span, and booked only the start's before | `aReplaysTransfersKeepTheirTags`: an account on the replay's start and none in the interval, and the reverse, over 0.4, 1 and 7 intervals |
+| 2, 7 | `SheetTags.speciate` asks until nothing moves. Plain repeats: 5 bar case 4 (3 with one gas), the rich amine at 1.2 bar and 70 °C 53. From the third answer on the fugacities go ahead by the secant over the last two: 4 and 10; over 120 drums 10 at the most, within 0.01 mol of the plain repeats' end. At most 40, else a notice; no answer, a notice and the split it stands at | `aDrumLeavesAtRestAsTheVesselDoes`, `aDrumWithoutAnAnswerKeepsItsSplit` |
+| 3 | `pending` keeps its look at the amounts and then asks the closure's own first solve whether a home passes the floor. The ruled form, the smaller of acids and bases against the floor, is not enough: how far a weak acid ionises is the constants' matter | `aClosureThatBooksNothingLeavesNothingPending`: 600 random stocks, 596 come to rest, none is due. The ruled form fails on one (caustic chloride beside 1e-11 mol of carbon dioxide) |
+| 4 | `AqueousExchange.ions`: one sign of charge, the strong ions in it, for the vessel and a column's receiver | `aBrineIsReadToOneHundredMolesOfOneSign` |
+| 5 | `replay-3`; the signature's property revision ends with `AqueousPlan.revision()`. No other identity names the records: they change no energy, so no world is restated | `FluidCheckpointCodecTest`, `FormatsTableTest` |
+| 8 | An amine whose compound the list lacks takes no part, amine by amine, and what it has bound stays; the same in a receiver | `anAmineWithoutItsCompoundTakesNoPart` |
+| 9 | Counted in `aqueousSkips` | `noAnswerIsCounted` |
+| 10 | The thread's workspace; nothing is allocated before an answer | `aWaterThatAsksNothingAllocatesNothing` |
+| 12 | Removed and corrected | |
+| 13 | Bound gas pays the debt before the tag keeps it, in the vessel and in the receiver | `aDebtTakesTheBoundGas`, `aDebtTakesWhatTheAmineHasBound` |
+
+Found on the way: ions on a cut of a wet vessel whose molecule had nothing to move stayed there and were due for ever. The closure puts them on the water.
+
+**Moved by a drum at rest**, on the merge of the batch (f41369b8a), and not set here; the stored cases were off since A2 and are the plant's to make again:
+
+| Unit | Stream, kg/s | Stored or planned | A2 | Now |
+|---|---|---|---|---|
+| U-400 | flash gas | 0.02516 | 0.02496 | 0.02498 |
+| U-500 | hydrogen purged, mol/s | 10.5 | 9.200 | 9.251 |
+| U-600 | flash gas | 0.002737 | 0.003628 | 0.003634 |
+| U-700 | drum gas | 0.002776 | 0.001168 | 0.001161 |
+
+U-700's drum gas fell by more than half with A2, reasoned: its water keeps more sulfide and ammonia as ions, by the ammonia record and activity; it was not in the table of section 11. `SampleMaterialsTest`: the crude column's
+condenser reads a pH of 2.569 for its walls, the closed form on molality, where the unit's water chemistry says 2.593 on activity; its bound is 0.03 now, 0.01 before.

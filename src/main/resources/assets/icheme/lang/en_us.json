@@ -4345,6 +4345,8 @@
   "gui.icheme.flowsheet.file.change_removed": "%s %s: this version has no such equipment. Kept as a placeholder with its settings.",
   "gui.icheme.flowsheet.file.changes_title": "%s: changes on opening",
   "gui.icheme.flowsheet.file.changes_foot": "The file on disk stays as it was until you save.",
+  "gui.icheme.flowsheet.aqueous.no_answer": "The chemistry of the water here has no answer: its gases stay as they are, dissolved or as ions.",
+  "gui.icheme.flowsheet.aqueous.unsettled": "The chemistry of the water here did not settle; its last answer stands.",
   "gui.icheme.flowsheet.basis.parked": "The world's network does not hold %s: its amount is parked, not solved.",
   "gui.icheme.flowsheet.column.component": "The column makes %s, which this sheet does not hold.",
   "gui.icheme.flowsheet.column.condenser_hot": "The condenser's stream leaves hotter than the column's top.",

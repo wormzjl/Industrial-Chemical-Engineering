@@ -154,7 +154,8 @@ final class SampleMaterialsTest {
         double cs = rated(top, Metallurgy.CARBON_STEEL).rate();
         System.out.printf(Locale.ROOT, "WP8d top carbon steel %.3f mm/y against the world's 8.62 (%.1f %%)%n", cs, 100 * (cs / 8.62 - 1));
         double ph = r.run().reports().get("T-101").readings().get(SheetTags.PH);
-        assertEquals(ph, condenser.digest().ph(), .01, "the condenser's pH is the unit's");
+        // 0.01 before stage A2 of batch 2026-12-25-amine-absorption: the unit's pH is the water chemistry's, on activity (2.593), the walls' the closed form on molality (2.569).
+        assertEquals(ph, condenser.digest().ph(), .03, "the condenser's pH is the unit's");
         assertTrue(rated(bottom, Metallurgy.CARBON_STEEL).rate() > 0, "the bottom sulfides");
     }
 

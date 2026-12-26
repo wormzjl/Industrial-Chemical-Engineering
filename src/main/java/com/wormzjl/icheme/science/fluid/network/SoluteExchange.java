@@ -269,9 +269,9 @@ public final class SoluteExchange {
                         ConservativeTransport.BoundaryTransfer.Kind.SOLUTE));
     }
 
-    /** Whether {@code boundary} is a vessel's bound-gas part (N1): a {@code SOLUTE} transfer that moves a bound compound, as no other part does. */
+    /** Whether {@code boundary} is a vessel's bound-gas part (N1): the water chemistry's transfer that moves a bound compound; its other moves the tagged ones. */
     static boolean binds(TagModel tags, ConservativeTransport.BoundaryTransfer boundary) {
-        return tags.aqueous() != null && boundary.kind() == ConservativeTransport.BoundaryTransfer.Kind.SOLUTE && tags.aqueous().binds(boundary.moles());
+        return boundary.kind() == ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS && tags.aqueous() != null && tags.aqueous().binds(boundary.moles());
     }
 
     /**
@@ -527,11 +527,5 @@ public final class SoluteExchange {
         var answer = model.equilibriumAtVolume(t, state.pressure(), held.internalEnergy() - moments.internalEnergy(t), wall - moments.volume(), held.moles(), checkpoint);
         if (answer == null) throw new SparseNewton.Nonconvergence("Exchange: the vessel's energy-volume equilibrium at its wall does not converge");
         return solids.empty() ? answer : answer.withSolids(solids);
-    }
-
-    /** {@code amounts} at {@code state}'s temperature and pressure with its solids. */
-    private static FluidThermodynamics.State restate(FluidThermodynamics model, FluidThermodynamics.State state, double[] amounts, Runnable checkpoint) {
-        var flashed = model.flashTP(state.temperature(), state.pressure(), amounts, checkpoint);
-        return state.solids().empty() ? flashed : flashed.withSolids(state.solids());
     }
 }

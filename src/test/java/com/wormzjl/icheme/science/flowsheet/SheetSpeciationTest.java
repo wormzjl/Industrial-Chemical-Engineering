@@ -256,7 +256,7 @@ final class SheetSpeciationTest {
         var held = THERMO.atTemperature(run.streams().get("feed"), 320, 3e5);
         var law = com.wormzjl.icheme.science.fluid.network.AqueousExchange.answer(MODEL, TAGS, held.amounts(), held.tags(), held.state(),
                 (kelvin, a) -> MODEL.flashTP(kelvin, 3e5, a, () -> {
-                }).withSolids(held.state().solids()), FluidThermodynamics.State::enthalpy);
+                }).withSolids(held.state().solids()), FluidThermodynamics.State::enthalpy, null);
         assertNotNull(law);
         assertEquals(law.pH(), run.reports().get("D").readings().get(SheetTags.PH), 0, "the pH of the world's law");
         assertTrue(law.pH() < 7, "an acid water");

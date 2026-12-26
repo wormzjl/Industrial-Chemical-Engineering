@@ -71,7 +71,7 @@ class SaltExchangeTest {
         throw new AssertionError(id);
     }
     private static ConservativeTransport.BoundaryTransfer saltTransfer(InventoryEquilibrium.Refreshed r) {
-        return r.boundaries().stream().filter(b -> b.kind() == ConservativeTransport.BoundaryTransfer.Kind.SOLUTE && !b.solids().empty()).findFirst().orElseThrow();
+        return r.boundaries().stream().filter(b -> b.kind().conversion() && !b.solids().empty()).findFirst().orElseThrow();
     }
 
     @Test void aDryVesselsGasesJoinTheirSolidToTheEquilibrium() {
@@ -157,7 +157,7 @@ class SaltExchangeTest {
         var before = elements(wet, acidTag, baseTag);
         var r = SoluteExchange.exchange(graph(wet), MODEL, NOOP);
         var after = r.graph().reservoirs().getFirst();
-        long solutes = r.boundaries().stream().filter(b -> b.kind() == ConservativeTransport.BoundaryTransfer.Kind.SOLUTE).count();
+        long solutes = r.boundaries().stream().filter(b -> b.kind().conversion()).count();
         assertEquals(2, solutes, "the salt's transfer and the speciation part's");
         var b = saltTransfer(r);
         assertEquals(-1, b.solidDirection());
