@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.testworld;
 
+import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.flowsheet.sizing.AirCoolerSizing;
@@ -98,45 +99,46 @@ public final class TreatingUnit {
     public static final double FLASH_LEVEL = 40, SURGE_LEVEL = 40, WATER_MOST = 1;
 
     // -- sizes --
-    /**
-     * U-600's sizes. PROVISIONAL (2026-12-26): computed by hand from TEST_WORLD_TREATING_PLAN.md section 3, no Size all has run. {@code TreatingUnitTest}
-     * gives the simulator's, which take their place when the unit is first built.
-     */
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(REFLUX_PUMP, new HydroUnit.Pump(12, 25)), lines(), Map.of(), new HydroUnit.Column(3.0, 376, columnFeed(), .3), products(), products());
+    /** The two drums whose size is the player's: 5 minutes of solvent at half, with a boot for the oil that may come; a receiver that lies. */
+    static final DrumSizing.Size FLASH_DRUM_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true), RECEIVER_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false);
+
+    /** U-600's sizes: what Size all gives of the sheet, but for the two drums above; {@code TreatingUnitTest} makes them again. */
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(REFLUX_PUMP, new HydroUnit.Pump(7.12, 24.07)), lines(), Map.of(), new HydroUnit.Column(2.5, 378.22, columnFeed(), .25), products(), products());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
-        out.put(FLASH_DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 3.0, 8, true));
-        out.put(EXCHANGER, new ExchangerSizing.Size(false, 1, 1.0, 7));
-        out.put(LEAN_COOLER, new AirCoolerSizing.Size(3.0, 6, new ProcessUnit.Bank(1, 4), 1));
-        out.put(SURGE_DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 2.5, 7, false));
+        out.put(FLASH_DRUM, FLASH_DRUM_SIZE);
+        out.put(EXCHANGER, new ExchangerSizing.Size(false, 1, .75, 8));
+        out.put(LEAN_COOLER, new AirCoolerSizing.Size(4.5, 9, new ProcessUnit.Bank(1, 1), 1));
+        out.put(SURGE_DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, false));
         out.put("P-602", new PumpSizing.Plunger(2));
         out.put("P-603", new PumpSizing.Plunger(4));
-        out.put("P-604", new PumpSizing.Plunger(4));
-        out.put(CONDENSER, new ExchangerSizing.Size(false, 1, .75, 5));
-        out.put(KETTLE, new ExchangerSizing.Size(true, 1, 1.0, 5));
-        out.put(RECEIVER, new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false));
+        out.put("P-604", new PumpSizing.Plunger(3));
+        out.put(CONDENSER, new ExchangerSizing.Size(false, 1, .75, 3));
+        out.put(KETTLE, new ExchangerSizing.Size(true, 1, .75, 5));
+        out.put(RECEIVER, RECEIVER_SIZE);
         out.put(REFLUX_PUMP, new PumpSizing.Size(.05));
         return out;
     }
 
     private static Map<String, LineSizing.Size> lines() {
         var out = new LinkedHashMap<String, LineSizing.Size>();
-        out.put(RICH, line(.2));
-        out.put(FLASH_GAS, line(.05));
+        out.put(RICH, line(.15));
+        out.put(FLASH_GAS, line(.025));
         out.put("rich 1", line(.15));
-        out.put(COLUMN_FEED, line(.2));
+        out.put(COLUMN_FEED, line(.15));
         out.put(ACID_GAS, line(.15));
-        out.put(STEAM, line(.25));
+        out.put(STEAM, line(.2));
         out.put(CONDENSATE, line(.075));
-        for (String name : List.of("lean 1", "lean 2", "lean 3", "lean 4", LEAN)) out.put(name, line(.2));
+        out.put("lean 1", line(.2));
+        for (String name : List.of("lean 2", "lean 3", "lean 4", LEAN)) out.put(name, line(.15));
         out.put(WATER_MAKEUP, line(.025));
-        double[] suctions = {.05, .15, .1}, leans = {.05, .125, .1};
+        double[] suctions = {.075, .15, .1}, leans = {.05, .1, .075};
         for (int i = 0; i < suctions.length; i++) {
             out.put(LEAN_PUMPS.get(i).suction(), line(suctions[i]));
             out.put(LEAN_PUMPS.get(i).lean(), line(leans[i]));
         }
-        out.put(SheetSizing.member(REGENERATOR, "overhead"), line(.4));
+        out.put(SheetSizing.member(REGENERATOR, "overhead"), line(.3));
         out.put(SheetSizing.member(REGENERATOR, "receiver out"), line(.075));
         out.put(SheetSizing.member(REGENERATOR, "pump out"), line(.05));
         out.put(SheetSizing.member(REGENERATOR, "reflux"), line(.05));
@@ -152,19 +154,20 @@ public final class TreatingUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Hydrogen", .05);
-        out.put("HydrogenSulfide", 25.2);
-        out.put(AMINE, 83.31);
+        out.put("Hydrogen", .0587);
+        out.put("HydrogenSulfide", .1697);
+        out.put(AMINE, 58.22);
+        out.put(V3Chemistry.boundHydrogenSulfide(AMINE), 25.09);
         out.put("Water", 675.5);
         return out;
     }
 
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(FLASH_GAS, new HydroUnit.Product(.004, 327, FLASH_PRESSURE, 0));
-        out.put(ACID_GAS, new HydroUnit.Product(.908, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
-        out.put(CONDENSATE, new HydroUnit.Product(3.12, 424, 4.9e5, 0));
-        for (var pump : LEAN_PUMPS) out.put(pump.lean(), new HydroUnit.Product(pump.flow(), 324, pump.discharge(), 0));
+        out.put(FLASH_GAS, new HydroUnit.Product(.002737, 327.2, FLASH_PRESSURE, 0));
+        out.put(ACID_GAS, new HydroUnit.Product(.909, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(CONDENSATE, new HydroUnit.Product(3.124, 424.17, 4.888e5, 0));
+        for (var pump : LEAN_PUMPS) out.put(pump.lean(), new HydroUnit.Product(pump.flow(), 324.1, pump.discharge(), 0));
         return out;
     }
 

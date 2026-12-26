@@ -2,6 +2,9 @@ package com.wormzjl.icheme.testworld;
 
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
+import com.wormzjl.icheme.science.flowsheet.sizing.DrumSizing;
+import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -69,7 +72,12 @@ public final class TreatingUnitSheets {
             s.stream(pump.lean(), pump.tag(), "out", null, null);
             y += 60;
         }
-        return s.build(catalog, List.of());
+        // Size all proposes a drum without a boot where no oil comes, and a standing receiver: the boot parts the oil that may come, and the rig's receiver lies.
+        return s.build(catalog, List.of(), FlowsheetSolver.Settings.DEFAULT, SizingFacts.NONE.with(TreatingUnit.FLASH_DRUM, chosen(TreatingUnit.FLASH_DRUM_SIZE)).with(TreatingUnit.RECEIVER, chosen(TreatingUnit.RECEIVER_SIZE)));
+    }
+
+    private static SizingFacts.UnitFacts chosen(DrumSizing.Size size) {
+        return new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, size.type(), size, null, new JsonObject(), new JsonObject());
     }
 
     /** T-601's settings at {@code share} of the sheet's reboiler duty, which a running column holds per mole of its feed; its diameter still to size. */

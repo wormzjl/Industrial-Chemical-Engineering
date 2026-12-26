@@ -625,9 +625,14 @@ public final class HydroUnitSheets {
         }
 
         Flowsheet build(MaterialCatalog catalog, List<Flowsheet.Catalyst> catalysts, FlowsheetSolver.Settings settings) {
+            return build(catalog, catalysts, settings, SizingFacts.NONE);
+        }
+
+        /** {@code sizing}: the sizes the sheet's player chose, which Size all keeps. */
+        Flowsheet build(MaterialCatalog catalog, List<Flowsheet.Catalyst> catalysts, FlowsheetSolver.Settings settings, SizingFacts sizing) {
             String network = FluidMaterialCatalog.networkPackage(catalog);
             var basis = new Flowsheet.Basis(network, catalog.requirePackage(network).revision(), FluidThermodynamics.forNetwork(catalog, network).components());
-            return new Flowsheet(basis, units, streams, settings, SizingFacts.NONE, new JsonObject(), catalysts);
+            return new Flowsheet(basis, units, streams, settings, sizing, new JsonObject(), catalysts);
         }
     }
 }
