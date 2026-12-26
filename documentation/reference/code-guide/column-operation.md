@@ -152,7 +152,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   does, and the drifting steam ratio asks a STEAM_RATIO solve. **Rule A** (set by a refused STEAM_RATIO solve): steam
   limits the whole take, feed and steam cut together at the table's ratio (`RULE_A`). A successful STEAM_RATIO solve
   clears it; so does a cycle, tried first under rule B, whose steam is no longer short or whose shortage left the
-  refused state's bands.
+  refused state's bands. A passing cycle names each set steam that did not come (`STEAM_SHORT`, by rule B), and no rule A stands over one.
 - **Set points.** `Setpoints.intensivelyDiffers` decides a SETPOINT solve; a change of feed rate alone is not one,
   because the column's equations are homogeneous in their extensive inputs (only THROUGHPUT reads the rate). An absorber's `solventFlow` is one. A
   controller's plans stand in the saved set points at every read (`ColumnOperation.setpoints`, brief 17; [process-control.md](process-control.md)),
@@ -183,9 +183,9 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
 - **Sour water service** is the same column on `SourWaterService`: one feed, all of the condensate back, no draws, a table that
   may pass its feed unboiled. It takes one steam row, into the sump, as a process feed of water
   (`V3ColumnInput.withSteamOnAxis`); `Solvent.boiling` is then per mole of feed and steam, and `ColumnCycle.boils` counts the steam's heat over it. A
-  passing cycle condenses the steam up to the boiling point. An off gas under `SourWaterService.salt` is an advisory. Its gases stand in the network as ions, tags without moles, where an amine's stand in bound compounds. So the
+  passing cycle condenses the steam up to the boiling point. An off gas under the service's `salt` is an advisory. The service gives the words for a sump that does not boil (`AqueousService.unboiled`, `heat`). Its gases stand in the network as ions, tags without moles, where an amine's stand in bound compounds. So the
   feed that reaches a solve, a table or a band counts every ion as its gas (`freed`), and `SplitTable.Solvent.Ions` holds what the
-  bottoms ionise again, each compound's dissolved enthalpy in the feed, and caustic's cation. The trays split by `SourWaterLaw`; the bottoms
+  bottoms ionise again and each molecule's dissolved enthalpy in the feed and in the bottoms, one entry per ionisation record, and caustic's cation. The trays split by `SourWaterLaw`; the bottoms
   by the network's own `Speciation`, so a drum behind the column changes nothing at the same temperature. The strong ions are mol per kg of
   the feed's water. The system factor is 0.60 whatever the water holds, so no foam notice.
 
@@ -214,6 +214,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
     load (solvent per gas, throughput, and the acid gas either stream brings, `LOADING`), which has to stand (`Crossing.standing`, counted by `DriftBands.asks`): 6 cycles toward a
     heavier one (`HEAVIER_STANDING`), where the table reads the gas too clean; 60 toward a lighter one (`LIGHTER_STANDING`), where it reads too
     dirty. The first solve waits until both streams have been taken for 6 cycles in a row. A changed `solventFlow` is a set point and asks at once.
+  - In amine service, absorber or regenerator, the Operation tab's Basic info shows the acid gas per mole of amine in the bottoms (`OperationColumn.solvent`).
+    The client works it out from the bottoms' composition in the snapshot (`SolventService.loading`); no field carries it.
     A limit names the share of its own stream: of the gas that arrived in the cycle, or of the set solvent. A limit that lasts throttles its
     inlet, so that share rises to 100 %. After a long block several cycles of gas go through at once, and part of it goes by untreated.
   - In amine service the solvent is read by `SolventService` from its own inlet, never from the gas. In hydrocarbon service the solvent
@@ -240,7 +242,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
 | CLOSURE | the closed condenser duty over `CLOSURE` from the solved one |
 
 The second form, `check(reference, held, step, demand)`, checks the first six against any reference without the
-closure: it decides whether a state stands inside a refused state's bands. `SETPOINT` comes first in the engine's
+closure. A refused state is the same state (`ColumnOperation.same`) while its set points hold, no band of these is left, and nothing below them has
+drifted either (`drifted`, one test for the table in force and for a refused state: the charges, a sour water's gases, the foam). `SETPOINT` comes first in the engine's
 cycle; `START` is the first solve. Last, in amine service, a strong acid's anion per mole of amine over `STRONG_ANION` from the
 table's asks COMPOSITION, and a passing cycle that left no band asks CLOSURE. In sour water service either strong ion over `STRONG_IONS`,
 or its ammonia and hydrogen sulfide off the solved by `SOUR_GAS` of what they were, asks COMPOSITION: they are 1 % of the feed's moles.

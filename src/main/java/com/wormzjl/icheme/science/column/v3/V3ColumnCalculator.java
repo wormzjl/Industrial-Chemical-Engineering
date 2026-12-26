@@ -309,7 +309,7 @@ public final class V3ColumnCalculator {
 
     /**
      * A column without condenser and reboiler. A request that no seed solves is reached from its column on a warmer solvent
-     * ({@link V3AbsorberRoute#fromAWarmerSolvent}). A deadline that ends this last start leaves the failure that is known by then.
+     * ({@link V3AbsorberRoute#fromAWarmerSolvent}). A deadline that ends this last start leaves the failure that is known by then ({@link #outOfTime}).
      */
     private static V3ColumnOutcome calculateAbsorber(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
             CondenserAttempts condenserAttempts, V3SolveStrategy strategy, V3NeuralSeed warmStart) {
@@ -322,14 +322,20 @@ public final class V3ColumnCalculator {
             });
             return reached == null ? outcome : reached;
         } catch (CancellationException expired) {
-            return outcome;
+            return outOfTime(failure);
         }
+    }
+
+    /** {@code known}, the failure of a request whose last start a deadline ended: its code, and a summary that says so first, for a player reads no more than its head. */
+    private static V3ColumnOutcome.Failure outOfTime(V3ColumnOutcome.Failure known) {
+        String summary = "The last start ran out of time; a changed set point tries again. " + known.summary();
+        return new V3ColumnOutcome.Failure(known.code(), summary.substring(0, Math.min(512, summary.length())), known.diagnostics(), known.withdrawal());
     }
 
     /**
      * A column with chemistry ({@link #calculateFromSeeds}). A request that no seed solves is reached from its column on another duty,
      * with its reflux and then without ({@link V3AqueousRoute#fromAnotherDuty}). A deadline that ends this last start leaves the
-     * failure that is known by then.
+     * failure that is known by then ({@link #outOfTime}).
      */
     private static V3ColumnOutcome calculateChemistry(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
             CondenserAttempts condenserAttempts, V3SolveStrategy strategy, V3NeuralSeed warmStart) {
@@ -342,7 +348,7 @@ public final class V3ColumnCalculator {
                 if (reached != null) return reached;
             }
         } catch (CancellationException expired) {
-            return outcome;
+            return outOfTime(failure);
         }
         return outcome;
     }

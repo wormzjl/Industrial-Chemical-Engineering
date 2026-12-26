@@ -95,7 +95,7 @@ their own (`rebound`). Set points are per mole of the network's feed, its gas bo
   bottoms' water; `TopSplit` gets the weak entries alone (`AqueousService.weak`), none in a passing cycle.
 - **Sour water service.** Before the step, the ions the feed station held by the tick join its available account as their gases, at their
   dissolved enthalpy in the solved feed. After it, those of the share taken move from the station's tags to its moles, and the bottoms give
-  back the table's ionised share, at the bottoms' price, as tags on their water; both are booked (`converted`). A passing cycle gives back the
+  back the table's ionised share, at the molecule's dissolved enthalpy in them (`Ions.leaving`), as tags on their water; both are booked (`converted`). A passing cycle gives back the
   ions it took at the price they came at. `TopSplit` gets nothing; chloride, caustic and what else is dissolved go to the bottoms (`dissolved`).
 - The bottom's site gets the solvent (`BottomSite.Solvent`) and the reboiler's kettles' hold-up (`kettlePools`: each kettle
   partnered with a side of the reboiler), for the amine's thermal loss ([solutes-reactions.md](solutes-reactions.md)).
@@ -124,6 +124,8 @@ their own (`rebound`). Set points are per mole of the network's feed, its gas bo
   Water), the feed inlet the compounds of its design's feed as the last start read them (`Run.designCompounds`, memory
   only). `grow(submit)` queues one registration edit per port whose island lacks one of them (an outlet's account, or a
   start's feed island that does not carry the design's feed), so the island recompiles with it on the engine's schedule.
+  Until then an outlet gives what the list carries of its account, at that share of its rate; the rest waits in the account at
+  its own enthalpy (`waiting`: the table's price), and a booking debits only the part the list carries.
 - Ports at their stage pressure: a run's first table (`firstTable`) gives each port its stage pressure on the table's
   drop shared over the trays, interval = `flood.drop(1)` / (stages − 1) (`PortConditions.pressure`); a port more than
   `MOVE_PASCAL` (1 Pa) off its registered pressure waits in `Run.moves` (memory only: a run restored with its table
@@ -183,7 +185,7 @@ a product or a utility side after one cycle plus how late its island is. The bat
 
 **A cycle** (`cycle`): the set points in force are the accepted ones (`running`: the table's reference set points at the
 unit's feed rate, or a control loop's plan below it, `feedRate`; the requested ones before any table). Room in each
-product is the design feed rate × `bufferSeconds()` × its share per feed, less its account and what the outlet gave
+product is the design feed rate × `bufferSeconds(unit, port)` × its share per feed, less its account and what the outlet gave
 after the fence (`Gift`, `givenSince`): the account as of the cycle's tick, since an outlet slice that crossed the tick
 has booked past it. An outlet that holds more than a new table's buffer keeps the buffer it had (`capacity`,
 `Run.capacities`, memory only) until it has given the rest: a receiver does not shrink when the column makes less of its
@@ -287,7 +289,7 @@ bottoms product's energy before it is credited. The hydrolysis's acid then leave
 `Run.residence` and `Run.conversions` keep the last cycle's, memory only.
 
 The column is one wall, read at its spots from the cycle's own feed, products and tags after the top's split
-(`ColumnParts`: the feed as it entered, the bottom, each side draw, the top at the probes' readings, the condenser at the
+(`ColumnParts`: the feed as it entered, a sour water's ions as ions, the bottom, each side draw, the top at the probes' readings, the condenser at the
 sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; the trip and notices name no spot:
 [integrity.md](integrity.md#columns).
 
@@ -301,7 +303,8 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
 - A failed solve keeps the old table with the text `the <trigger> solve failed (<reason>), the table of N s ago kept`
   (before any table: `Refusal.FIRST_SOLVE`, NOT READY). A refused SETPOINT solve gives SETPOINT_REFUSED and keeps the
   accepted set points until Apply (`edited`) or a move away; in amine service, one that puts an unboiled table in force stands as a
-  refused state. Any other refused solve stores the state as `Refused`, which ends as its bands are left or, where the reboiler
+  refused state. Any other refused solve stores the state it was asked of (`Asked`: the reference, the compounds held, and beside them the strong ions and the foam's
+  factor) as `Refused`, which ends as the state taken is no longer `same` or, where the reboiler
   did not boil the solvent (`Refused.unboiled`), as the feed boils; a
   refused STEAM_RATIO solve sets rule A. A transient failure (`Failed.transientFailure`: deadline, worker failure,
   shutdown) is asked once more after `TRANSIENT_WAIT`. A solve that gives a product the column has no nozzle for is
@@ -426,7 +429,9 @@ nothing books.
 
 **Time factor.** A cycle is `CYCLE_TICKS` online ticks and advances `cycleSeconds()` of process time; every per-cycle
 rate divides by it. The windows are counts of cycles, so they answer in the same play time at any factor
-(`inletAimSeconds()`, `bufferSeconds()`, `condenserHoldSeconds()`).
+(`inletAimSeconds()`, `bufferSeconds(unit, port)`, `condenserHoldSeconds()`). A product's buffer is its receiver's level, 24 cycles
+(`BUFFER_CYCLES`), and its outlet aims at half of it. An absorber's treated gas has no receiver: 4 cycles (`GAS_CYCLES`), the
+least that covers a cycle's make and the outlet line's slices, which start up to a cycle after the column's.
 
 **Instruments.** `ColumnSolve.Solved` carries the accepted `V3ColumnInspection` to the apply tick; `ColumnOperation`
 reduces it to `ColumnUnit.Probes` (top, bottom and reflux pressure and temperature, internal mass-per-feed

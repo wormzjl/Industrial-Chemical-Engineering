@@ -34,9 +34,13 @@ public final class SolventColumn {
      * @param kelvin   the feed's temperature as the column's flash reads it
      * @param notice   what the solve says of bound gas its law did not settle, or null
      * @param ions     of a sour water, what its bottoms hold as ions; null for an amine. The products hold every gas whole
-     * @param salting  whether a sour water's off gas is so cold that its salt falls out
+     * @param salting  a sour water's off gas that is so cold that its salt falls out, or null
      */
-    public record Answer(V3ColumnOutcome outcome, List<Product> products, double kelvin, @Nullable String notice, SplitTable.Solvent.@Nullable Ions ions, boolean salting) {
+    public record Answer(V3ColumnOutcome outcome, List<Product> products, double kelvin, @Nullable String notice, SplitTable.Solvent.@Nullable Ions ions, @Nullable Salting salting) {
+    }
+
+    /** An off gas of {@code kelvin} K, colder than the {@code point} at which its salt falls out of it. */
+    public record Salting(double kelvin, double point) {
     }
 
     /**
@@ -73,12 +77,12 @@ public final class SolventColumn {
             live = s.molarFlowMolPerSecond();
         }
         double t = ColumnSolve.temperature(solvent::specific, h, kelvin);
-        if (Double.isNaN(t)) throw new IllegalArgumentException("the feed's enthalpy has no temperature");
+        if (Double.isNaN(t)) throw new IllegalArgumentException("the feed's enthalpy has no temperature: bring it nearer its design temperature");
         var input = new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), solvent.basis(), solvent.flows(), t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(), design.specifications(), List.of(), design.steamFeeds(), design.pumparounds(), design.columnDiameterMetres()).withChemistry(solvent.chemistry()).withSteamOnAxis()
                 .withFoaming(design.columnDiameterMetres() > 0 ? solvent.foaming(packageId, dirt).request() : null);
         var outcome = ColumnSolve.calculate(input, seed, catalog, screen, ColumnSolve.ColdStart.LEARNED, checkpoint);
-        if (!(outcome instanceof V3ColumnOutcome.Success success)) return new Answer(outcome, List.of(), t, null, null, false);
+        if (!(outcome instanceof V3ColumnOutcome.Success success)) return new Answer(outcome, List.of(), t, null, null, null);
         double watts = 0, receiver = 0;
         for (var s : design.specifications()) {
             if (s instanceof V3ColumnSpecification.ReboilerDuty d) watts = d.watts();

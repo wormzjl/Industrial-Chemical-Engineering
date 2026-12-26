@@ -255,29 +255,44 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         }
 
         /**
-         * A sour water's gases as ions, which the network carries as tags without moles ({@link SourWaterService}).
+         * A sour water's gases as ions, which the network carries as tags without moles ({@link SourWaterService}); fixed until the next solve.
          *
-         * @param cation    mol of caustic's cation per kg of the feed's water, which the solve read
-         * @param share     per compound of the axis, the share of what the bottoms hold that is an ion there; fixed until the next solve
-         * @param dissolved per compound, J/mol, its molecule's enthalpy dissolved in the solved feed, at which an ion that arrives becomes its gas
+         * @param cation mol of caustic's cation per kg of the feed's water, which the solve read
+         * @param each   the weak acids and bases of the network's ionisation records
          */
-        public record Ions(double cation, double[] share, double[] dissolved) {
+        public record Ions(double cation, List<Ion> each) {
+            /**
+             * @param gas      the axis place of the compound that ionises
+             * @param share    of what the bottoms hold of it, what is an ion there
+             * @param arriving J/mol, its molecule's enthalpy dissolved in the solved feed, at which an ion that arrives becomes its gas
+             * @param leaving  the same in the bottoms, at which what is an ion there leaves the fluid
+             */
+            public record Ion(int gas, double share, double arriving, double leaving) {
+                public Ion {
+                    if (gas < 0 || !(share >= 0 && share <= 1)) throw new IllegalArgumentException("An ionised share is 0 to 1");
+                    if (!Double.isFinite(arriving) || !Double.isFinite(leaving)) throw new IllegalArgumentException("Invalid dissolved enthalpy");
+                }
+            }
+
             public Ions {
-                share = share.clone();
-                dissolved = dissolved.clone();
-                if (!(cation >= 0) || !Double.isFinite(cation) || share.length != dissolved.length) throw new IllegalArgumentException("Invalid ions of a sour water");
-                for (double v : share) if (!(v >= 0 && v <= 1)) throw new IllegalArgumentException("An ionised share is 0 to 1");
-                for (double v : dissolved) if (!Double.isFinite(v)) throw new IllegalArgumentException("Invalid dissolved enthalpy");
+                each = List.copyOf(each);
+                if (!(cation >= 0) || !Double.isFinite(cation)) throw new IllegalArgumentException("Invalid ions of a sour water");
             }
 
-            @Override
-            public double[] share() {
-                return share.clone();
+            /** The ionised share of the compound at {@code gas}; 0 of one that does not ionise, as for the two below. */
+            public double share(int gas) {
+                for (var ion : each) if (ion.gas == gas) return ion.share;
+                return 0;
             }
 
-            @Override
-            public double[] dissolved() {
-                return dissolved.clone();
+            public double arriving(int gas) {
+                for (var ion : each) if (ion.gas == gas) return ion.arriving;
+                return 0;
+            }
+
+            public double leaving(int gas) {
+                for (var ion : each) if (ion.gas == gas) return ion.leaving;
+                return 0;
             }
         }
 
@@ -808,8 +823,12 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
             var meeting = meet(reference.feedFractions, solvent);
             return Arrays.stream(products.get(k).port() == Port.OFF_GAS ? meeting.top : meeting.bottom).sum();
         }
-        // The moles of an amine's product are those it leaves with, its gas bound.
-        if (solvent != null) return Arrays.stream(split(reference.feedFractions)[k]).sum();
+        // The moles of an amine's product are those it leaves with, its gas bound; a sour water's live steam is water beside the feed's.
+        if (solvent != null) {
+            double[] taken = reference.feedFractions();
+            for (double steam : reference.steamRatios) taken[solvent.service.water] += steam;
+            return Arrays.stream(split(taken)[k]).sum();
+        }
         var p = products.get(k);
         var z = reference.feedFractions();
         double share = 0;

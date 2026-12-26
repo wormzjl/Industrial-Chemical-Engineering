@@ -406,11 +406,19 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the sour water service and T1 run. On its own branch: every class selected since `767c314e8` passes, 5,753 tests in 849 classes, after four classes failed in the first run and were put right (test lists that gave an absorber the new service, a class missing from the equipment gates' list in `build.gradle`, a `Math.log10`), and the ten column batches of the world tests pass; 16 regenerators' tables and 96 cycles are the same bits as before.
   T1: the diesel treater's first solve settles at every solvent temperature from 25 to 45 °C at 1.0, 1.35 and 2.7 kg/s, in one call each. The stripper's numbers are in its plan, section 8.
 - 2026-12-26: the batch branch (W1, the draw by layer, the regeneration unit) merged into the sour water service: a feed whose sulfide comes as bisulfide is stripped as its molecules are. The package's classes run once on the merge.
+- 2026-12-26: G1, the Field Guide's chapter "Gas treating": seven read steps, 16 terms, seven advancements; five refusals and warnings of the sheet now say what to do. No Gradle run: the guide's test methods were called directly on the source tree and pass, and the chapter was rendered. Translations wait for the batch's translation commit.
+- 2026-12-26: the fixes of `SOUR_WATER_SERVICE_REVIEW.md` written, each its own commit (`SOUR_WATER_SERVICE_PLAN.md`, section 9). No Gradle run: compiled with `javac`, and the touched column classes run on that build pass; an amine column's bits stay. The Gradle run follows the plant thread's.
+- 2026-12-26: the salt of a cold off gas is ammonium bisulfide everywhere; the refusals and warnings the batch wrote in Java end with what the player can do; a running absorber or regenerator shows the loading of its bottoms on Basic info, and the guide's term "loading" names it. No Gradle run: compiled with `javac`, the touched classes run on that build.
+- 2026-12-26: the review's fixes and G1 run with Gradle; the equipment gates' list lacked the stripper's test inputs. S37 built: an absorber's treated gas is buffered for 4 cycles of its make, not 24.
+  `HeavyOilInAGasLineTest` had a valve next to a void, which join nothing; with a pipe between it shows the stop from 10 mg/kg of `crude_pc11` or `crude_pc12`.
+  Every class selected since `a1b9ea314` passes but `LanguageFilesTest` (it waits for the translations), and so do the ten column batches of the world tests; amine tables, and a running hydrocarbon column, regenerator and stripper, stay to the bit.
+- 2026-12-26: an outlet of any column runs on while its line learns a compound: it gives what the line's list carries, and the rest waits (from the plant thread's `4e5775eaf`).
 
 ## Open items
 
 - The plan's section 7 holds the open items.
-- The column model holds a strong ion at the sump's molality on every tray (`SOUR_WATER_SERVICE_PLAN.md`, section 8): with a kettle and 0.10 mol/kg of chloride the bottoms read up to about 150 mg/kg of ammonia too much.
+- S36, open to the owner's veto: the column model holds a strong ion at the sump's molality on every tray (`SOUR_WATER_SERVICE_PLAN.md`, section 8); with a kettle and 0.10 mol/kg of chloride the bottoms read 157 mg/kg of ammonia too much, of 1,920.
+- The owner's: no line, sheet or nozzle counts ionised sulfide for the attack of ammonium bisulfide (`CorrosionStandard`), and since W1 most of a sour water's sulfide is an ion: the reference water at 5 bar reads 0.06 mm/year where 0.27 would stand with its ions counted.
 - The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.
 - An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
 - A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).
@@ -419,4 +427,5 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   250 bar). The owner's: whether that mode is refused on a plunger pump, with a reason.
 - `SoluteExchange` splits a vessel's ions and compounds at the interval's start only: ions that arrive in a hot drum without free water stay ions
   until the next interval, and a part leaves with the oil. Seen at U-500's D-502 with a sixth of D-501's wash water carried over. Not built.
+- Refusals older than this batch that name no remedy, not touched: `Refusal`'s, `ColumnDesign.misfit` ("has no free row"), `V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS` and `ColumnSolve`'s "no feed" and "the feed's / the steam's enthalpy has no temperature".
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.

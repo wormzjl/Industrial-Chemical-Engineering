@@ -97,7 +97,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
     private static ColumnTrays layout(ColumnTrays trays, V3ColumnInput input, ColumnComponents.Choices choices, double duty) {
         // The condenser follows the input: the player's kind is kept for a column that has one.
         if (input.absorber()) choices = choices.withCondenser(ColumnComponents.Condenser.NONE);
-        else if (choices.condenser() == ColumnComponents.Condenser.NONE) throw new IllegalArgumentException("a column without a condenser needs a solvent on its top tray");
+        else if (choices.condenser() == ColumnComponents.Condenser.NONE) throw new IllegalArgumentException("a column without a condenser needs a solvent on its top tray: add one, or choose a condenser");
         return trays.withComponents(ColumnComponents.resolve(choices.withService(ColumnService.of(input)), input.topPressurePascal(), duty, trays.pumparounds().size())).withOperating(ColumnOperatingPoint.of(input));
     }
 

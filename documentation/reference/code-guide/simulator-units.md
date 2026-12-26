@@ -96,7 +96,7 @@ The column block, the one unit with more than one calculation:
   the rich solvent's `loading`. It fails without a gas or a solvent, and under ambient pressure (`column.absorber_vacuum`).
 - **A sour water stripper** (`ColumnBlockSolve`, service `SOUR_WATER`): the feed's ions enter the block as gases and what the bottoms ionise
   leaves as tags (`SheetTags.sourWater`), both booked on the report; the readings `stripped_ammonia` and `stripped_sulfide` are what the
-  bottoms hold in all forms, kg per kg of water. Its live steam comes down its row's port as any steam does; `column.salt` warns of a cold off gas.
+  bottoms hold in all forms, kg per kg of water. Its live steam comes down its row's port as any steam does; `column.salt` warns of a cold off gas, with its temperature and the salt's point. An ion leaves at the running column's price (`Ions.leaving`).
 - **An amine that comes to a hydrocarbon column** is said on the door before a run (`ColumnDoors.status`, `column.unserved`), and by the run.
 - **The column against the world.** The block calls the running column's own solve (`ColumnSolve.calculate`), with its
   own cold start (`LEARNED`; the world's is `CLASSICAL`) and at V3's default screen ratio, on the sheet model's view

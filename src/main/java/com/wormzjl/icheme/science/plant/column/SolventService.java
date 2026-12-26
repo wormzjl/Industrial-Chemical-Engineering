@@ -31,10 +31,10 @@ public non-sealed class SolventService extends AqueousService {
     public static final double SECOND_AMINE = 1e-3;
 
     /** Why a column in amine service takes no side draw, no stripping steam and no steam ejector, and needs a duty under its condenser. */
-    public static final String NO_DRAWS = "a column in amine service takes no side draws: its solvent leaves at the bottoms",
-            NO_STEAM = "a column in amine service takes no stripping steam: its reboiler boils its own water",
-            NO_EJECTOR = "a column in amine service under vacuum takes a vacuum pump: it has no water outlet for a steam ejector's condensed steam",
-            NO_DUTY = "without reboiler duty a column in amine service boils no gas out of its solvent";
+    public static final String NO_DRAWS = "a column in amine service takes no side draws, for its solvent leaves at the bottoms: remove them",
+            NO_STEAM = "a column in amine service takes no stripping steam, for its reboiler boils its own water: remove it",
+            NO_EJECTOR = "a column in amine service under vacuum has no water outlet for a steam ejector's condensed steam: choose a vacuum pump",
+            NO_DUTY = "without reboiler duty a column in amine service boils no gas out of its solvent: set a reboiler duty";
 
     private final String amineId;
     private final AmineLaw.Amine law;
@@ -88,16 +88,16 @@ public non-sealed class SolventService extends AqueousService {
                 other = id;
             }
         }
-        if (!(first > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its " + stream + " holds no amine");
+        if (!(first > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its " + stream + " holds no amine: add one, or set another service");
         int water = axis.indexOf(SplitTable.WATER);
-        if (water < 0 || !(feed[water] > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its " + stream + " holds no water");
+        if (water < 0 || !(feed[water] > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its " + stream + " holds no water: add some");
         if (second > SECOND_AMINE * first)
-            throw new IllegalArgumentException("The column's solvent holds two amines, " + found + " and " + other + "; it runs on one");
+            throw new IllegalArgumentException("The column's solvent holds two amines, " + found + " and " + other + "; it runs on one: take the other out");
         return found;
     }
 
     /** The note of a column in hydrocarbon service whose feed holds more than {@link #LEAST_AMINE} of an amine: its solve releases no bound gas. */
-    public static final String UNSERVED = "Warning: the feed holds amine solvent; a column in hydrocarbon service releases no bound gas";
+    public static final String UNSERVED = "Warning: the feed holds amine solvent; a column in hydrocarbon service releases no bound gas: set the column to amine service";
 
     /** Whether {@code feed} holds a solvent's worth of any amine, free or bound. */
     public static boolean holdsAmine(List<String> axis, double[] feed) {
@@ -124,6 +124,24 @@ public non-sealed class SolventService extends AqueousService {
         double total = 0;
         for (double n : new SolventService(amine, axis).network(Arrays.copyOf(flows, axis.size()), kelvin, 0)) total += n;
         return total;
+    }
+
+    /** {@link #loading(double[])} of a solvent of {@code moles} on {@code compounds}, whichever its amine; NaN of a stream that is no solvent. */
+    public static double loading(List<String> compounds, double[] moles) {
+        if (!holdsAmine(compounds, moles) || !compounds.contains(SplitTable.WATER)) return Double.NaN;
+        double gas = 0, amine = 0;
+        for (String id : List.of(CARBON_DIOXIDE, HYDROGEN_SULFIDE)) gas += amount(compounds, moles, id);
+        for (String id : V3Chemistry.AMINES) {
+            double bound = amount(compounds, moles, V3Chemistry.boundCarbonDioxide(id)) + amount(compounds, moles, V3Chemistry.boundHydrogenSulfide(id));
+            gas += bound;
+            amine += amount(compounds, moles, id) + bound;
+        }
+        return gas / amine;
+    }
+
+    private static double amount(List<String> compounds, double[] moles, String id) {
+        int i = compounds.indexOf(id);
+        return i < 0 ? 0 : moles[i];
     }
 
     /** What a column of this service is asked to solve: apparent flows, mol/s, on its own compounds. */
@@ -205,8 +223,33 @@ public non-sealed class SolventService extends AqueousService {
     }
 
     @Override
+    String noDraws() {
+        return NO_DRAWS;
+    }
+
+    @Override
+    String unboiled() {
+        return "the reboiler does not boil the solvent";
+    }
+
+    @Override
+    String heat() {
+        return "the reboiler's";
+    }
+
+    @Override
+    boolean takesSteam() {
+        return false;
+    }
+
+    @Override
     double cleanFactor() {
         return FoamingLaw.REGENERATOR;
+    }
+
+    @Override
+    boolean foamsByDirt() {
+        return true;
     }
 
     @Override

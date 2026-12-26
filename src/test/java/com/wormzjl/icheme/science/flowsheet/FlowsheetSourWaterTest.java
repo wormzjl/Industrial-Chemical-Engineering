@@ -16,32 +16,39 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** The sheet's column in sour water service: the column model's reference stripper on a stream's water, with part of its ammonia as ions. */
-final class FlowsheetSourWaterTest {
+public final class FlowsheetSourWaterTest {
     private static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
     private static final String NETWORK = CATALOG.presets().network().packageId();
     private static final FluidThermodynamics MODEL = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
     private static final List<String> AXIS = MODEL.components();
     private static final FlowThermo THERMO = new FlowThermo(MODEL, CATALOG, NETWORK, () -> {
     });
-    private static final double NITROGEN = .014007, CHLORIDE = .035453;
+    private static final double NITROGEN = .014007, SULFUR = .032065, CHLORIDE = .035453;
 
     private static Flowsheet sheet(V3ColumnInput design, double chloride, double ammonium) {
+        return sheet(design, chloride, ammonium, 0, 6e5);
+    }
+
+    /** {@code design} on its feed at {@code pascal}, with {@code chloride} mol/kg of a strong acid's anion and {@code ammonium} and {@code bisulfide} of its gases as ions. */
+    public static Flowsheet sheet(V3ColumnInput design, double chloride, double ammonium, double bisulfide, double pascal) {
         var amounts = new LinkedHashMap<String, Double>();
         double[] flows = design.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) if (flows[c] > 0) amounts.put(design.componentBasis().componentId(c), flows[c]);
         amounts.merge("Ammonia", -10 * ammonium, Double::sum);
+        amounts.merge("HydrogenSulfide", -10 * bisulfide, Double::sum);
         var stated = new LinkedHashMap<String, Map<String, Double>>();
         if (chloride > 0) stated.put("acid_chloride", Map.of("Water", chloride * CHLORIDE));
         if (ammonium > 0) stated.put("ammonium", Map.of("Water", ammonium * NITROGEN));
+        if (bisulfide > 0) stated.put("bisulfide", Map.of("Water", bisulfide * SULFUR));
         var crude = stated.isEmpty() ? null : new Flowsheet.Crude("sour water", Map.of(), new JsonObject(), Map.of(), stated);
         var unit = new Flowsheet.Unit("T", "column", "T", 0, 0, ColumnDoor.from(design, ColumnComponents.Condenser.EXCHANGER));
-        var streams = List.of(new Flowsheet.Stream("feed", "feed", null, new Flowsheet.End("T", "feed"), new Flowsheet.Feed(design.feedTemperatureKelvin(), 6e5, amounts, List.of(), new JsonObject(), crude)),
+        var streams = List.of(new Flowsheet.Stream("feed", "feed", null, new Flowsheet.End("T", "feed"), new Flowsheet.Feed(design.feedTemperatureKelvin(), pascal, amounts, List.of(), new JsonObject(), crude)),
                 new Flowsheet.Stream("overhead", "overhead", new Flowsheet.End("T", "overhead"), null, null),
                 new Flowsheet.Stream("bottoms", "bottoms", new Flowsheet.End("T", "bottoms"), null, null));
         return new Flowsheet(new Flowsheet.Basis(NETWORK, "test", AXIS), List.of(unit), streams, FlowsheetSolver.Settings.DEFAULT);
     }
 
-    private static FlowsheetRun run(Flowsheet sheet) {
+    public static FlowsheetRun run(Flowsheet sheet) {
         var run = FlowsheetRuns.run(sheet, CATALOG, () -> {
         }, null);
         assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
@@ -103,6 +110,19 @@ final class FlowsheetSourWaterTest {
         assertEquals(96, 1e6 * run.reports().get("T").readings().get("stripped_ammonia"), 5);
         int water = AXIS.indexOf("Water");
         assertTrue(run.streams().get("bottoms").amounts()[water] > run.streams().get("feed").amounts()[water] + 60);
+    }
+
+    /** A condenser at 30 °C is under the point of the salt, about 40 °C for its drier gas at 1.6 bar: the sheet says so with both temperatures, in the player's unit. */
+    @Test
+    void anOffGasThatSaltsIsAWarningWithItsTemperature() {
+        var design = V3SourWaterTestInputs.condensedAt(303.15);
+        var sheet = sheet(design, 0, 0);
+        var run = run(sheet);
+        closes(run);
+        var note = run.reports().get("T").notes().stream().filter(n -> n.key().equals("column.salt")).findFirst().orElseThrow();
+        assertEquals(303.15, Double.parseDouble(note.arguments().get(0)), .01);
+        assertEquals(313, Double.parseDouble(note.arguments().get(1)), 1);
+        assertTrue(run(sheet(V3SourWaterTestInputs.reference(3), 0, 0)).reports().get("T").notes().stream().noneMatch(n -> n.key().equals("column.salt")), "none at the reference's own condenser");
     }
 
     /** What the door refuses is said before a solve. */

@@ -329,7 +329,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         try {
             if (ions != null) {
                 double[] each = com.wormzjl.icheme.science.plant.column.SourWaterService.dissolved(thermo.model(), amounts, flashed.temperature(), flashed.pressure());
-                joined = ions.energy(each);
+                joined = ions.energy(i -> each[i]);
                 for (int i = 0; i < components; i++) amounts[i] += ions.moles()[i];
             }
             var asked = door.solvent(thermo.packageId(), thermo.axis(), amounts, flashed.temperature(), rows);
@@ -350,7 +350,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             if (ammonia >= 0) report.reading("stripped_ammonia", product.moles()[ammonia] * thermo.molarMass(ammonia) / water);
             if (sulfide >= 0) report.reading("stripped_sulfide", product.moles()[sulfide] * thermo.molarMass(sulfide) / water);
         }
-        var notice = answer.salting() ? Note.warning(u.id(), "column.salt") : notice(u.id(), answer.notice());
+        var notice = answer.salting() != null ? Note.warning(u.id(), "column.salt", String.valueOf(answer.salting().kelvin()), String.valueOf(answer.salting().point())) : notice(u.id(), answer.notice());
         if (notice != null) report.note(notice);
         return success;
     }
@@ -489,7 +489,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             streams.set(3, bottom.bottoms());
         }
         var tagged = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER ? com.wormzjl.icheme.science.flowsheet.SheetTags.sourWater(u.thermo(), bottom.pooled(), streams, report,
-                result == null || answer == null || answer.ions() == null ? new double[components] : answer.ions().share())
+                result == null || answer == null ? null : answer.ions())
                 : com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report, door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
         var written = ColumnUnit.products(door);
         for (int k = 0; k < 4; k++) if (written.contains(ports.get(k))) u.write(board, report, ports.get(k), tagged.get(k));
