@@ -35,7 +35,8 @@ const stepsFile = path.join(path.dirname(mapFile), 'steps.json');
 // methods/<commit>.json.gz beside the map, keyed by a hash of the method's key.
 const tablesDir = path.join(path.dirname(mapFile), 'methods');
 const tableFile = commit => path.join(tablesDir, commit + '.json.gz');
-const keyHash = key => crypto.createHash('sha1').update(key).digest('base64').slice(0, 10);
+const hashes = new Map();
+const keyHash = key => { let h = hashes.get(key); if (h === undefined) hashes.set(key, h = crypto.createHash('sha1').update(key).digest('base64').slice(0, 10)); return h; };
 const storedTable = s => { const t = table(s); return { methods: Object.fromEntries(Object.entries(t.methods).map(([k, d]) => [keyHash(k), d.slice(0, 10)])), shapes: t.shapes, forms: t.forms }; };
 const writeGz = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); const part = `${file}.${process.pid}.tmp`; fs.writeFileSync(part, zlib.gzipSync(JSON.stringify(value))); fs.renameSync(part, file); };
 const readGz = file => JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'));
@@ -347,7 +348,8 @@ function showAll(commit, files) {
   }
   return texts;
 }
-const constants = [...classes.values()].map(c => [c.node, c.strings]);
+const constants = new Map(); // string constant -> the sources that hold it
+for (const c of classes.values()) for (const s of c.strings) { if (!constants.has(s)) constants.set(s, new Set()); constants.get(s).add(c.node); }
 const nodes = [...new Set([...classes.values()].map(c => c.node))];
 
 // A string constant names a path when it is a segment-aligned prefix of the path, or of a tail of it; a constant that
@@ -387,7 +389,7 @@ const readersKnown = new Map();
 function readersOf(file) {
   if (readersKnown.has(file)) return readersKnown.get(file);
   const named = namesPath(file), hits = readerNodes(file);
-  for (const [node, strings] of constants) if (strings.some(named)) hits.add(node);
+  for (const [s, holders] of constants) if (named(s)) for (const node of holders) hits.add(node);
   readersKnown.set(file, hits);
   return hits;
 }
@@ -531,6 +533,8 @@ const reachOf = key => {
   reach.set(key, r);
   return r;
 };
+let bySource = null;
+const methodsOf = node => { if (!bySource) { bySource = new Map(); for (const k of describedNow().methods.keys()) { const n = nodeOfClass(classOfKey(k)); if (!bySource.has(n)) bySource.set(n, []); bySource.get(n).push(k); } } return bySource.get(node) ?? []; };
 const supersOf = new Map();
 const withSupers = cls => {
   if (supersOf.has(cls)) return supersOf.get(cls);
@@ -614,11 +618,16 @@ const FILE_NAME = /^[^\s]*\.[A-Za-z][A-Za-z0-9]{1,5}$/;
 let byOuter = null;
 let parts = null; // every folder and file name under src
 const pathParts = () => parts ??= new Set(git('ls-files', 'src').split('\n').flatMap(f => f.split('/')));
+const bounds = new Map(); // a method that goes through folders -> the endings and the folders it names
 const goesTo = (key, file) => {
+  if (!bounds.has(key)) bounds.set(key, boundsOf(key));
+  const { ends, named } = bounds.get(key);
+  return (!ends.length || ends.some(e => file.endsWith(e))) && (!named.length || named.some(s => `/${file}/`.includes(`/${s}/`)));
+};
+const boundsOf = key => {
   const strings = reachOf(fold(key)[0]).strings.map(s => s.replace(/\\/g, '/')), ends = strings.filter(s => /^\.[a-z0-9]{1,6}$/.test(s));
-  if (ends.length && !ends.some(e => file.endsWith(e))) return false;
   const named = strings.map(s => s.replace(/^\.?\/|\/$/g, '')).filter(s => s && !/\s/.test(s) && s.split('/').every(x => pathParts().has(x)));
-  return !named.length || named.some(s => `/${file}/`.includes(`/${s}/`));
+  return { ends, named };
 };
 const outers = () => {
   if (byOuter) return byOuter;
@@ -636,7 +645,9 @@ const outers = () => {
 };
 // Whether a method that names a folder hands it to one that goes through it: the same one, one of its class that it calls,
 // or any of its class where a field holds the folder.
-const leads = (from, to) => {
+const led = new Map();
+const leads = (from, to) => { const id = from + ' ' + to; if (!led.has(id)) led.set(id, leadsTo(from, to)); return led.get(id); };
+const leadsTo = (from, to) => {
   if (/\.<(cl)?init>/.test(from)) return true;
   const outer = classOfKey(from).split('$')[0], goal = new Set([to, ...fold(to)]), seen = new Set(), todo = [from, ...fold(from)];
   while (todo.length) {
@@ -648,39 +659,79 @@ const leads = (from, to) => {
   }
   return false;
 };
-function readerMethods(file) {
-  const tails = new Set();
-  for (const f of [file, file.replace(/^src\/[^/]+\/resources\//, '')]) { const s = f.split('/'); for (let i = 0; i < s.length; i++) tails.add(s.slice(i).join('/')); }
-  const parent = file.slice(0, file.lastIndexOf('/') + 1);
-  const known = new Map();
-  const base = file.slice(file.lastIndexOf('/') + 1);
-  const kind = raw => { // 'file' | 'folder' | 'sibling' | 'name' (name + ".png": only with a folder of the class) | null
-    if (known.has(raw)) return known.get(raw);
-    const s = raw.replace(/\\/g, '/').replace(/^\.?\//, '').replace(/%s/g, '\u0001');
-    let k = null;
-    if (s.length > 2 && /[A-Za-z]/.test(s)) {
-      if (tails.has(s)) k = 'file';
-      else if (s.endsWith('/\u0001')) { if ([...tails].some(t => t.startsWith(s.slice(0, -1)))) k = 'folder'; }
-      else if (s.includes('\u0001') && !s.includes('/')) { if (FILE_NAME.test(s) && pathPattern(s).test(base)) k = 'name'; }
-      else if (s.includes('\u0001')) { if (/[A-Za-z]{2}/.test(s) && s.includes('/') && [...tails].some(t => pathPattern(s).test(t))) k = 'file'; }
-      else if (FILE_NAME.test(s)) { if (s.includes('/') && [...tails].some(t => parent.endsWith(t.slice(0, t.lastIndexOf('/') + 1)) && t.slice(0, t.lastIndexOf('/') + 1) === s.slice(0, s.lastIndexOf('/') + 1) && t.includes('/'))) k = 'sibling'; }
-      else if (s.includes('/')) { const d = s.endsWith('/') ? s : s + '/'; if ([...tails].some(t => t.startsWith(d))) k = 'folder'; }
+// Every string that can name a file, once: read as a path, with the methods that hold it.
+let pathStrings = null;
+const named = () => {
+  if (pathStrings) return pathStrings;
+  pathStrings = new Map();
+  for (const [, c] of outers()) for (const [key, paths] of c.methods) for (const raw of paths) {
+    if (!pathStrings.has(raw)) {
+      const s = raw.replace(/\\/g, '/').replace(/^\.?\//, '').replace(/%s/g, '\u0001');
+      const hole = s.includes('\u0001'), slash = s.includes('/');
+      const type = s.length < 3 || !/[A-Za-z]/.test(s) ? null : s.endsWith('/\u0001') ? 'under' : hole ? !slash ? FILE_NAME.test(s) ? 'name' : null : /[A-Za-z]{2}/.test(s) ? 'pattern' : null
+        : !slash ? 'bare' : FILE_NAME.test(s) ? 'path' : 'folder';
+      pathStrings.set(raw, { s, type, holders: [] });
     }
-    known.set(raw, k);
-    return k;
-  };
-  const found = new Set(), folders = new Set();
-  const add = (set, key) => { for (const k of fold(key)) set.add(k); set.add(key); };
-  for (const [, c] of outers()) for (const [key, paths] of c.methods) for (const s of paths) {
-    const k = kind(s);
-    if (k === 'name') { if (c.methods.some(([, all]) => all.some(x => kind(x) === 'folder'))) add(found, key); }
-    else if (k === 'file' || k === 'folder' && !c.walks.length && !c.files) add(found, key);
-    else if (k) { for (const w of c.walks) if (leads(key, w) && goesTo(w, file)) add(found, w); if (k === 'folder') add(folders, key); }
+    pathStrings.get(raw).holders.push([key, c]);
   }
-  const nodes = readerNodes(file, !found.size);
-  if (nodes.size) for (const key of describedNow().methods.keys()) if (nodes.has(nodeOfClass(classOfKey(key)))) add(found, key);
+  for (const [raw, x] of pathStrings) if (!x.type) pathStrings.delete(raw);
+  return pathStrings;
+};
+const readersOfFile = new Map();
+function readerMethods(file) {
+  if (readersOfFile.has(file)) return readersOfFile.get(file);
+  // The file's path and its ends ("lang/en_us.json"); the folders each of them starts with; the folder part of each.
+  const tails = new Set(), under = new Set(), beside = new Set();
+  for (const f of [file, file.replace(/^src\/[^/]+\/resources\//, '')]) { const s = f.split('/'); for (let i = 0; i < s.length; i++) tails.add(s.slice(i).join('/')); }
+  for (const t of tails) for (let i = t.indexOf('/'); i > 0; i = t.indexOf('/', i + 1)) under.add(t.slice(0, i + 1));
+  for (const t of tails) if (t.includes('/')) beside.add(t.slice(0, t.lastIndexOf('/') + 1));
+  const base = file.slice(file.lastIndexOf('/') + 1);
+  const found = new Set(), folders = new Set(), roots = new Set(), names = [];
+  const add = (set, key) => { for (const k of fold(key)) set.add(k); set.add(key); };
+  for (const { s, type, holders } of named().values()) {
+    // 'file' | 'folder' | 'sibling' | 'name' (name + ".png": only with a folder of the class) | null
+    const k = type === 'bare' ? s === base ? 'file' : null
+      : type === 'under' ? under.has(s.slice(0, -1)) ? 'folder' : null
+      : type === 'name' ? pathPattern(s).test(base) ? 'name' : null
+      : type === 'pattern' ? [...tails].some(t => pathPattern(s).test(t)) ? 'file' : null
+      : tails.has(s) ? 'file'
+      : type === 'path' ? beside.has(s.slice(0, s.lastIndexOf('/') + 1)) ? 'sibling' : null
+      : under.has(s.endsWith('/') ? s : s + '/') ? 'folder' : null;
+    if (!k) continue;
+    for (const [key, c] of holders) {
+      if (k === 'folder') roots.add(c);
+      if (k === 'name') names.push([key, c]);
+      else if (k === 'file' || k === 'folder' && !c.walks.length && !c.files) add(found, key);
+      else { for (const w of c.walks) if (goesTo(w, file) && leads(key, w)) add(found, w); if (k === 'folder') add(folders, key); }
+    }
+  }
+  for (const [key, c] of names) if (roots.has(c)) add(found, key);
+  for (const node of readerNodes(file, !found.size)) for (const key of methodsOf(node)) add(found, key);
   // Nobody names the file or goes to it: who names its folder is all that is known.
-  return found.size ? found : folders;
+  let readers = found.size ? found : folders;
+  // A source counts for the tests that scan it; DeterministicMathSourceTest has its own rule (since, scans).
+  if (/^src\/main\/java\//.test(file)) readers = new Set([...readers].filter(k => { const n = nodeOfClass(classOfKey(k)); return n?.startsWith('src/test/') && !n.endsWith('/DeterministicMathSourceTest.java'); }));
+  readersOfFile.set(file, readers);
+  return readers;
+}
+// The code that names each key of a language file. The strings are those of the classes as compiled now, the keys those
+// of the file as it is now, so one answer serves every commit.
+let textStrings = null;
+const textNames = new Map(); // language file -> key -> evidence
+function namesOf(file, text) {
+  if (!textStrings) {
+    const holders = new Map(), strings = new Map();
+    for (const [key, m] of describedNow().methods) {
+      const mine = nodeOfClass(classOfKey(key))?.startsWith('src/main/');
+      for (const x of m.strings) { if (x.length > 160) continue; if (!holders.has(x)) holders.set(x, new Set()); for (const k of fold(key)) holders.get(x).add(k); strings.set(x, strings.get(x) || !!mine); }
+    }
+    textStrings = { holders, strings };
+  }
+  if (!textNames.has(file)) {
+    const { holders, strings } = textStrings, names = namer(strings, new Set(Object.keys(JSON.parse(text || '{}')))), known = new Map();
+    textNames.set(file, key => { if (!known.has(key)) known.set(key, names(key).map(e => ({ how: e.how, all: e.all.map(x => holders.get(x) ?? new Set()) }))); return known.get(key); });
+  }
+  return textNames.get(file);
 }
 const patterns = new Map();
 const pathPattern = s => { if (!patterns.has(s)) patterns.set(s, new RegExp('^' + s.split('\u0001').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$')); return patterns.get(s); };
@@ -693,7 +744,7 @@ function linesChanged(commit, file) {
   const diff = git('diff', '-U0', '--no-renames', ...(range ? [commit, range[1]] : [commit]), '--', file).split('\n');
   const text = (range ? showAll(range[1], [file]).get(file) : sourceText(file)).split(/\r?\n/);
   const idle = l => /^\s*(\/\/.*|\/?\*.*|import\s.*|[{}\s]*)$/.test(l); // a comment line, an import, a bracket: no code of its own
-  const mine = [...describedNow().methods].filter(([k]) => nodeOfClass(classOfKey(k)) === file && describedNow().methods.get(k).lines.length);
+  const mine = methodsOf(file).map(k => [k, describedNow().methods.get(k)]).filter(([, m]) => m.lines.length);
   const spans = mine.map(([k, m]) => ({ k, first: m.lines[0], last: m.lines.at(-1), init: /\.<(cl)?init>/.test(k), lines: new Set(m.lines) }));
   const at = n => spans.filter(s => s.init ? s.lines.has(n) : n >= s.first && n <= s.last);
   const methods = new Set(), removed = [];
@@ -776,25 +827,16 @@ function context(commit) {
     if (base[by][cls] !== after[by][cls]) forms.set(cls, 'changed its supertypes, fields or overriding methods');
   }
   // Files read: the resources, and the sources that a test reads as text.
-  const files = [];
+  const files = [], read = new Map(); // read: method -> the first changed file it reads, but for the language files
   for (const f of [...s.resources, ...s.sources]) {
     if (s.sources.has(f) && !f.startsWith('src/main/')) continue;
     const readers = readerMethods(f);
-    if (s.sources.has(f)) for (const k of [...readers]) if (s.scans.size && nodeOfClass(classOfKey(k)) === 'src/test/java/com/wormzjl/icheme/science/fluid/DeterministicMathSourceTest.java' || !nodeOfClass(classOfKey(k))?.startsWith('src/test/')) readers.delete(k);
-    if (!LANGUAGE.test(f)) { files.push({ f, readers }); continue; }
-    const before = showAll(commit, [f]).get(f), text = range ? showAll(range[1], [f]).get(f) : fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8') : '';
-    const keys = changedKeys(before, text);
-    if (!keys) { files.push({ f, readers }); continue; }
-    // Which methods hold each string, and whether the mod's own code does.
-    const holders = new Map(), strings = new Map();
-    for (const [key, m] of now.methods) {
-      const mine = nodeOfClass(classOfKey(key))?.startsWith('src/main/');
-      for (const x of m.strings) { if (x.length > 160) continue; if (!holders.has(x)) holders.set(x, new Set()); for (const k of fold(key)) holders.get(x).add(k); strings.set(x, strings.get(x) || !!mine); }
-    }
-    const names = namer(strings, new Set([...Object.keys(JSON.parse(before || '{}')), ...Object.keys(JSON.parse(text || '{}'))]));
-    files.push({ f, readers, keys: keys.map(k => ({ key: k, evidence: names(k).map(e => ({ how: e.how, all: e.all.map(x => holders.get(x) ?? new Set()) })) })) });
+    const before = LANGUAGE.test(f) ? showAll(commit, [f]).get(f) : null, text = before === null ? null : range ? showAll(range[1], [f]).get(f) : fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8') : '';
+    const keys = before === null ? null : changedKeys(before, text);
+    if (!keys) { for (const k of readers) if (!read.has(k)) read.set(k, f); continue; }
+    files.push({ f, readers, keys: keys.map(key => ({ key, evidence: namesOf(f, text)(key) })) });
   }
-  const c = { commit, s, changed, forms, files, note };
+  const c = { commit, s, changed, forms, files, read, note };
   contexts.set(commit, c);
   return c;
 }
@@ -806,10 +848,10 @@ function judge(c, ids, own, verb) {
     const seen = new Set();
     for (const k of ids) { const cls = classOfKey(k); if (seen.has(cls)) continue; seen.add(cls); for (const x of withSupers(cls)) if (c.forms.has(x)) return `${at(k)}${verb} ${k}: ${x} ${c.forms.get(x)}`; }
   }
+  if (c.read.size) for (const k of ids) { const f = c.read.get(k); if (f) return `${at(k)}${verb} ${k}: reads ${f}`; }
   for (const { f, readers, keys } of c.files) {
     const reader = ids.find(k => readers.has(k));
     if (!reader) continue;
-    if (!keys) return `${at(reader)}${verb} ${reader}: reads ${f}`;
     const whole = ids.find(k => wholeTexts.some(w => k.startsWith(w + '(')));
     if (whole) return `${verb} ${whole}: checks every line of ${f}`;
     const has = new Set(ids);
@@ -888,7 +930,8 @@ for (const [fqn, t] of tests) {
     else if (s.scans.has(t.node)) reason = `its source: ${s.seeds.get(t.node)}`;
     else if (!entry?.methods) reason = judge(c, [...reachable(fqn)], { has: () => true }, 'can call');
     else {
-      const own = catchUp(found.commit, fqn, new Set(entry.methods.map(i => map.methods[i])));
+      let own = new Set(entry.methods.map(i => map.methods[i]));
+      if (replay) own = catchUp(found.commit, fqn, own);
       let ids = [...own];
       if (methodsMode === 'prior') ids.push(...entry.prior.map(i => map.methods[i]));
       // closure: the methods of earlier windows in its JVM whose class it reaches, transitively: its own methods' classes,
