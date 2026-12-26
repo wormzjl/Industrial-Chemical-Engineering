@@ -367,11 +367,13 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: that first solve starts from a warmer solvent (`d023b0dca`), and T3 has its case (`4b9f13780`); both written, not compiled, not run.
 - 2026-12-26: the sour water stripper as a player's column planned (`SOUR_WATER_SERVICE_PLAN.md`): a third service of the column; its ions become moles in the inlet's
   account and ions again in the bottoms; no new format number.
-- 2026-12-26: its steps W-a to W-f and their tests written (`b11eb6784` to `3e440bca1`), not compiled, not run. Live steam (W-g) waits for the plan's Q1.
+- 2026-12-26: its steps W-a to W-f and their tests written (`b11eb6784` to `3e440bca1`), not compiled, not run.
+- 2026-12-26: Q1 to Q4 decided as picked. W-g (live steam into the sump), the mass per station in the tests and the salt's notice from Lewis 1969 written, not compiled, not run. The guessed 50 °C is 38.8 °C.
 
 ## Open items
 
 - The plan's section 7 holds the open items.
+- The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.
 - An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
 - A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.

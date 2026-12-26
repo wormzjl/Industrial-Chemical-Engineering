@@ -180,8 +180,10 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
     set point solve that gives no such table refuses the set points asked.
 
   The table is saved with its solvent part (state format 59); a part that does not read drops the state, and the column solves again.
-- **Sour water service** is the same column on `SourWaterService`: one feed, all of the condensate back, no draws, no steam, a table that
-  may pass its feed unboiled. Its gases stand in the network as ions, tags without moles, where an amine's stand in bound compounds. So the
+- **Sour water service** is the same column on `SourWaterService`: one feed, all of the condensate back, no draws, a table that
+  may pass its feed unboiled. It takes one steam row, into the sump, as a process feed of water
+  (`V3ColumnInput.withSteamOnAxis`); `Solvent.boiling` is then per mole of feed and steam, and `ColumnCycle.boils` counts the steam's heat over it. A
+  passing cycle condenses the steam up to the boiling point. An off gas under `SourWaterService.salt` is an advisory. Its gases stand in the network as ions, tags without moles, where an amine's stand in bound compounds. So the
   feed that reaches a solve, a table or a band counts every ion as its gas (`freed`), and `SplitTable.Solvent.Ions` holds what the
   bottoms ionise again, each compound's dissolved enthalpy in the feed, and caustic's cation. The trays split by `SourWaterLaw`; the bottoms
   by the network's own `Speciation`, so a drum behind the column changes nothing at the same temperature. The strong ions are mol per kg of
