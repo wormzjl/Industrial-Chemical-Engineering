@@ -227,6 +227,8 @@ for crude columns: the input's digest is compared in a test.
 - `designFeedMolarMass` meters an empty inlet: the solvent port needs its own, from the design's solvent.
 - The gas's own water (0.25 %) is on the axis; the treated gas leaves saturated at 50 °C, so the loop loses or gains water with the
   lean temperature. T1 needs a make-up water line.
+- At 45 °C the model's dew point stands at 0.26 % water at 47 bar and at 0.12 % at 131 and 145 bar (*measured*): the gas of U-400 and U-500 at
+  0.25 % carries about half of its water as drops into the absorber. The solve takes it as a two-phase feed.
 - `SplitTable.of`'s fallback row (nearest boiling point) must not send an unsolved gas to the bottoms: a compound of the gas inlet that
   the solve did not hold goes to the treated gas.
 - V3 refuses an absorber without gas or solvent by type (`V3Admission.absorberFeeds`): the unit must not ask then.
