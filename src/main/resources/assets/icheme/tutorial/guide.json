@@ -12,6 +12,12 @@
     "sintering": "hydrotreating/burn",
     "plugged": "hydrotreating/regenerate",
     "spent": "hydrotreating/regenerate",
+    "adsorbent": "adsorption/idea",
+    "recovery": "adsorption/simulate",
+    "tail_gas": "adsorption/build",
+    "bed_cycle": "adsorption/cycle",
+    "equalization": "adsorption/cycle",
+    "purge": "adsorption/cycle",
     "hydrocarbon": "crude/what",
     "gas": "crude/barrel",
     "naphtha": "crude/barrel",
@@ -216,7 +222,7 @@
         { "id": "make", "media": "read" },
         { "id": "simulate", "check": "server", "criterion": "sheet_run" },
         { "id": "build", "media": "page:equipment_trickle_bed_reactor", "check": "server", "criterion": "equipment_built" },
-        { "id": "recycle", "media": "page:equipment_adsorber" },
+        { "id": "recycle", "media": "read" },
         { "id": "amine", "media": "read" },
         { "id": "load", "media": "read" },
         { "id": "start", "media": "read" },
@@ -227,6 +233,25 @@
         { "id": "burn", "media": "read" },
         { "id": "unload", "media": "read" },
         { "id": "regenerate", "media": "read" }
+      ]
+    },
+    {
+      "id": "adsorption",
+      "photos": ["unit"],
+      "steps": [
+        { "id": "idea", "media": "read" },
+        { "id": "adsorbent", "media": "read" },
+        { "id": "test", "media": "read" },
+        { "id": "make", "media": "read" },
+        { "id": "simulate", "check": "server", "criterion": "sheet_run" },
+        { "id": "build", "media": "page:equipment_adsorber", "check": "server", "criterion": "equipment_built" },
+        { "id": "load", "media": "read" },
+        { "id": "run", "media": "read" },
+        { "id": "cycle", "media": "read" },
+        { "id": "pace", "media": "read" },
+        { "id": "quality", "media": "read" },
+        { "id": "control", "media": "read" },
+        { "id": "alarm", "media": "read" }
       ]
     }
   ]

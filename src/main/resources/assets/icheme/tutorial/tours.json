@@ -358,6 +358,7 @@
     ]
   },
   "adsorber_charge.slots": {
+    "show": "adsorption/load",
     "stops": [
       { "anchor": "title" },
       { "anchor": "load" },
@@ -410,6 +411,7 @@
     ]
   },
   "catalyst_shop.adsorbent_design": {
+    "show": "adsorption/adsorbent",
     "stops": [
       { "anchor": "products" },
       { "anchor": "group:adsorbent_shop.group.process" },
@@ -418,6 +420,7 @@
     ]
   },
   "catalyst_shop.adsorbent_test": {
+    "show": "adsorption/test",
     "stops": [
       { "anchor": "tab:test" },
       { "anchor": "run" },
@@ -426,6 +429,7 @@
     ]
   },
   "catalyst_shop.adsorbent_make": {
+    "show": "adsorption/make",
     "stops": [
       { "anchor": "tab:make" },
       { "anchor": "count" },
@@ -703,6 +707,7 @@
     ]
   },
   "fluid_device.purifier_controls": {
+    "show": "adsorption/cycle",
     "stops": [
       { "anchor": "group:device_group.purifier_sequencer" },
       { "anchor": "group:device_group.purifier_pressures" },

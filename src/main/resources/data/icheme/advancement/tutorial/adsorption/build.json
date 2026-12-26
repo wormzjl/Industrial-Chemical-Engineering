@@ -1,0 +1,30 @@
+{
+  "parent": "icheme:tutorial/adsorption/simulate",
+  "display": {
+    "icon": {
+      "id": "icheme:field_guide",
+      "count": 1
+    },
+    "title": {
+      "translate": "tutorial.icheme.advancement.adsorption.build"
+    },
+    "description": {
+      "translate": "tutorial.icheme.advancement.adsorption.build.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "built": {
+      "trigger": "icheme:equipment_built",
+      "conditions": {
+        "kind": "ADSORBER"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "built"
+    ]
+  ]
+}
