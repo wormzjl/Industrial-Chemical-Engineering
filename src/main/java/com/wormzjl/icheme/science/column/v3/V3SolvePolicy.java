@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.V3SimultaneousColumnSolver.NewtonTrace;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import java.util.function.Function;
 
 /** Immutable per-chain policy separates scientific request provenance from an untruncated retry. */
 /**
@@ -14,9 +16,17 @@ import com.wormzjl.icheme.science.column.v3.V3SimultaneousColumnSolver.NewtonTra
  * <p>Moved out of {@link V3ColumnCalculator} as its nested {@code SolvePolicy}, unchanged but for the name (batch
  * 2026-11-13-codebase-review, D-C2). A package-private record cannot keep a private canonical constructor, so the
  * constructors, the two policies and the two methods became package-private with the move.</p>
+ *
+ * <p>{@code model} answers a request's property model ({@link #properties}): {@link V3ColumnProperties#of} on every
+ * production chain, a test's own model through {@link V3ColumnCalculator}'s package-private overload.</p>
  */
 record V3SolvePolicy(double requestedCutoff, double attemptCutoff, double closureTolerance,
-        java.util.function.Consumer<V3NeuralSeed> observer, NeuralProgress progress, boolean fastPublication) {
+        java.util.function.Consumer<V3NeuralSeed> observer, NeuralProgress progress, boolean fastPublication,
+        Function<V3ColumnInput, V3ColumnProperties> model) {
+    V3SolvePolicy(double requestedCutoff, double attemptCutoff, double closureTolerance,
+            java.util.function.Consumer<V3NeuralSeed> observer, NeuralProgress progress, boolean fastPublication) {
+        this(requestedCutoff, attemptCutoff, closureTolerance, observer, progress, fastPublication, V3ColumnProperties::of);
+    }
     V3SolvePolicy(double requestedCutoff, double attemptCutoff, double closureTolerance) {
         this(requestedCutoff, attemptCutoff, closureTolerance, null, null, false);
     }
@@ -50,13 +60,18 @@ record V3SolvePolicy(double requestedCutoff, double attemptCutoff, double closur
     /** Same closure, no stage-trace cutoff; the ramp's intermediate rungs run untruncated by design. */
     V3SolvePolicy withoutCutoff() {
         return requestedCutoff == 0.0 && attemptCutoff == 0.0
-                ? this : new V3SolvePolicy(0.0, 0.0, closureTolerance, observer, progress, fastPublication);
+                ? this : new V3SolvePolicy(0.0, 0.0, closureTolerance, observer, progress, fastPublication, model);
     }
 
     /** The same chain without an export hook: for an auxiliary request, whose accepted profile is only a seed. */
     V3SolvePolicy unobserved() {
         return observer == null ? this
-                : new V3SolvePolicy(requestedCutoff, attemptCutoff, closureTolerance, null, progress, fastPublication);
+                : new V3SolvePolicy(requestedCutoff, attemptCutoff, closureTolerance, null, progress, fastPublication, model);
+    }
+
+    /** The property model of {@code input} on this chain; throws where its package cannot run. */
+    V3ColumnProperties properties(V3ColumnInput input) {
+        return model.apply(input);
     }
 
     /** The trace a solve on this policy reports through; unobserved classical solves report nowhere. */

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
-import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
@@ -233,7 +232,7 @@ class V3SteamFeedContractTest {
     }
 
     /** Hydrocarbon phases carry no enthalpy, so every energy term in the column is water. */
-    private static final class ZeroEnthalpyThermo implements V3ThermoModel {
+    private static final class ZeroEnthalpyThermo implements V3ManufacturedProperties {
         private final V3ComponentBasis basis;
 
         private ZeroEnthalpyThermo(V3ComponentBasis basis) {

@@ -68,6 +68,10 @@ class HeatSidesTest {
             for(var port:ShapeRasterizer.ports(shape))if(shape.nozzles().get(port.nozzle()).role().name().startsWith("TUBE_"))
                 assertNotEquals(cells.get(1),port.cell(),"the pool's node is none of its tubes' cells: "+shape);
         }
+        // Batch 2026-12-25-amine-absorption, L1: a 1.75 m shell's pool to the top of its bundle, 0.05 to 0.675 of the diameter, less the tubes' 0.324 of the band.
+        var shell=HeatSides.kettleShell(1,6);double low=.05*shell.diameter(),high=.675*shell.diameter();
+        assertEquals(shell.volumeAt(high)-.324*(shell.volumeAt(high)-shell.volumeAt(low)),HeatSides.kettlePool(shell),1e-9);
+        assertTrue(HeatSides.kettlePool(shell)>.45*shell.capacity()&&HeatSides.kettlePool(shell)<.55*shell.capacity(),"about half of the shell");
         assertNull(HeatSides.heatSide(HeatSides.Unit.KETTLE,HeatSides.Side.SHELL,56,0,0,5,null),"a kettle's shell has no passage law: its pool rides on its vessel");
         assertNotNull(HeatSides.heatSide(HeatSides.Unit.KETTLE,HeatSides.Side.TUBE,56,0,0,5,null));
     }

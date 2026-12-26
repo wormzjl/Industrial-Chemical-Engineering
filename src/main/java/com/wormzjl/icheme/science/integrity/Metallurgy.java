@@ -90,8 +90,8 @@ public enum Metallurgy {
      * The factor on the carbon steel rate of {@code mechanism} (plan table 6.3). {@code hydrogen}, a hydrogen partial
      * pressure of at least 7 bar, changes only sulfidation on chrome steel (H2/H2S, Couper–Gorman): 0.06 to 0.6. Chrome steel's 0.06 (owner,
      * 2026-11-16) keeps it at or under 0.1 mm/y on hot sulfur oil to about 380 °C at 0.6 wt% sulfur: the crude heater's material.
-     * {@link Mechanism#OVERHEATING}, {@link Mechanism#HYDROGEN_ATTACK} and {@link Mechanism#OXYGEN_FIRE} are the
-     * material's own laws: factor 1.
+     * {@link Mechanism#OVERHEATING}, {@link Mechanism#HYDROGEN_ATTACK}, {@link Mechanism#OXYGEN_FIRE} and
+     * {@link Mechanism#LOADED_AMINE} are the material's own laws: factor 1.
      */
     public double factor(Mechanism mechanism, boolean hydrogen) {
         return switch (mechanism) {
@@ -105,7 +105,7 @@ public enum Metallurgy {
             case CORROSIVE_AIR -> pick(1, .6, .01, .005);
             case EROSION -> pick(1, .8, .5, .4);
             case ACID_CHLORIDE, SALT_DEPOSIT -> pick(1, 1, .3, .02);
-            case OVERHEATING, HYDROGEN_ATTACK, OXYGEN_FIRE -> 1;
+            case OVERHEATING, HYDROGEN_ATTACK, OXYGEN_FIRE, LOADED_AMINE -> 1;
         };
     }
 

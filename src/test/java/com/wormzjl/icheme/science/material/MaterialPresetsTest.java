@@ -25,6 +25,8 @@ class MaterialPresetsTest {
             assertEquals(4,expected.size());
             for(var row:expected) {
                 var fixture=row.getAsJsonObject();var actual=com.wormzjl.icheme.science.column.v3.V3TestInputs.crude(MaterialCatalog.bundled(),fixture.get("id").getAsString());
+                // Captured before a request held further feeds: no preset has one.
+                fixture.getAsJsonObject("input").add("furtherFeeds",new com.google.gson.JsonArray());
                 assertClose(fixture.get("input"),new Gson().toJsonTree(actual),fixture.get("id").getAsString());
             }
         }

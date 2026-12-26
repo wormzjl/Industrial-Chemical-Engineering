@@ -137,6 +137,12 @@ public final class HeatSides {
      * bundle's circle (triangular pitch 1.25), 0.227 of the shell's section, over the band's 0.70 of it.
      */
     public static final double KETTLE_TUBE_SHARE=.324;
+    /** The liquid a kettle's {@code shell} holds in reboiler service, m³: its pool to the top of the bundle, where the weir stands, less the tubes' share of the bundle's band. */
+    public static double kettlePool(com.wormzjl.icheme.science.fluid.network.VesselGeometry shell) {
+        double low=kettleBundleBottom(shell.diameter()),high=low+kettleBundle(shell.diameter());
+        double under=shell.volumeAt(low);
+        return under+(1-KETTLE_TUBE_SHARE)*(shell.volumeAt(high)-under);
+    }
     /**
      * A steam kettle's drum (D3): its shell ({@link #kettleShell}) with its bundle's band inside, from its lowest tubes to its
      * highest ({@link #kettleBundleBottom} plus {@link #kettleBundle}), the tubes taking {@link #KETTLE_TUBE_SHARE} of the

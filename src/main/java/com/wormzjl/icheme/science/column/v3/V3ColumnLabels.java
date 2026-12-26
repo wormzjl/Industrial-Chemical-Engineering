@@ -72,7 +72,7 @@ public final class V3ColumnLabels {
 
     /** The trained wet-stage seed equations are unchanged; dry-stage layouts need a newly qualified model. */
     static String initializationFormulationRevision(V3ColumnInput input) {
-        return V3ColumnCalculator.specValue(input, V3ColumnSpecification.OrganicRefluxRatio.class) > 0.0
+        return V3Reflux.of(input).returnsLiquid()
                 ? formulationRevisionWithoutClosure(input, 0.0) : seedFormulationRevision(input);
     }
 

@@ -1,8 +1,12 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -39,12 +43,8 @@ public final class V3TrayHydraulics {
     private static final double STANDARD_GRAVITY = 9.80665;
     private static final double WATER_MOLECULAR_WEIGHT_KG_PER_MOL = 0.01801528;
     private static final double WATER_LIQUID_DENSITY_KG_PER_CUBIC_METRE = 1000.0;
-    /** Datum of the registered standard liquid densities (60 F), used by the Rackett temperature scaling. */
-    private static final double STANDARD_DENSITY_TEMPERATURE_KELVIN = 288.706;
-    /** Fallbacks for a tray whose liquid vanished; they only keep the correlation finite on an empty tray. */
+    /** For a tray whose liquid vanished; it only keeps the correlation finite on an empty tray. */
     private static final double EMPTY_TRAY_LIQUID_DENSITY = 700.0;
-    private static final double EMPTY_TRAY_CRITICAL_TEMPERATURE = 700.0;
-    private static final double EMPTY_TRAY_ACENTRIC_FACTOR = 0.5;
     /** The per-tray fixed point contracts at about {@code dry drop / P}; the cap is a guard, never a budget. */
     private static final int MARCH_ITERATIONS = 50;
     private static final double MARCH_TOLERANCE_PASCAL = 1.0e-4;
@@ -91,18 +91,32 @@ public final class V3TrayHydraulics {
      * tray plus the free water that left the tray above, and the liquid carries this tray's own falling free water.
      * Water a carry-over tray one sends to the drum is in neither: it does not cross the weir, and its vapour
      * carries the rest of the steam.</p>
+     *
+     * <p>{@code systemFactor} derates a tray whose liquid foams ({@link V3Foaming}): NaN, that of the shorter constructor, is a
+     * tray that is not asked whether it does.</p>
      */
     public record Tray(
             double vaporMolarFlowMolPerSecond,
             double vaporMassFlowKgPerSecond,
             double temperatureKelvin,
             double liquidMassFlowKgPerSecond,
-            double liquidStandardVolumeCubicMetresPerSecond,
-            double liquidCriticalTemperatureKelvin,
-            double liquidAcentricFactor,
-            double freeWaterMolarFlowMolPerSecond) {}
+            double liquidDensityKgPerCubicMetre,
+            double freeWaterMolarFlowMolPerSecond,
+            double systemFactor) {
+        public Tray(double vaporMolarFlowMolPerSecond, double vaporMassFlowKgPerSecond, double temperatureKelvin,
+                double liquidMassFlowKgPerSecond, double liquidDensityKgPerCubicMetre, double freeWaterMolarFlowMolPerSecond) {
+            this(vaporMolarFlowMolPerSecond, vaporMassFlowKgPerSecond, temperatureKelvin, liquidMassFlowKgPerSecond,
+                    liquidDensityKgPerCubicMetre, freeWaterMolarFlowMolPerSecond, Double.NaN);
+        }
 
-    /** One tray's pressure-drop split and its fraction of the Fair flooding limit. */
+        /** This traffic on a tray of another system factor. */
+        Tray on(double systemFactor) {
+            return new Tray(vaporMolarFlowMolPerSecond, vaporMassFlowKgPerSecond, temperatureKelvin, liquidMassFlowKgPerSecond,
+                    liquidDensityKgPerCubicMetre, freeWaterMolarFlowMolPerSecond, systemFactor);
+        }
+    }
+
+    /** One tray's pressure-drop split and its fraction of the flooding limit: Fair's, times the system factor of a tray that has one. */
     public record Terms(double dryPascal, double liquidPascal, double residualPascal, double floodFraction) {
         public double totalPascal() {
             return dryPascal + liquidPascal + residualPascal;
@@ -110,85 +124,45 @@ public final class V3TrayHydraulics {
     }
 
     /**
-     * The pure-component constants the correlation reads, on the public component axis.
-     *
-     * <p>Held as plain arrays so the hydraulics have no property model of their own: the only thermodynamics
-     * here is the Rackett scaling of a registered standard density and Kay's rule over registered criticals.</p>
-     */
-    public record ComponentConstants(
-            double[] molecularWeightKgPerMol,
-            double[] standardLiquidDensityKgPerCubicMetre,
-            double[] criticalTemperatureKelvin,
-            double[] acentricFactor) {
-        public ComponentConstants {
-            int count = Objects.requireNonNull(molecularWeightKgPerMol, "molecularWeightKgPerMol").length;
-            if (count == 0
-                    || Objects.requireNonNull(standardLiquidDensityKgPerCubicMetre, "density").length != count
-                    || Objects.requireNonNull(criticalTemperatureKelvin, "criticalTemperature").length != count
-                    || Objects.requireNonNull(acentricFactor, "acentricFactor").length != count) {
-                throw new IllegalArgumentException("V3 tray hydraulics component constants disagree on the axis");
-            }
-        }
-
-        public static ComponentConstants of(V3PengRobinsonThermo thermo, int componentCount) {
-            double[] molecularWeight = new double[componentCount];
-            double[] density = new double[componentCount];
-            double[] criticalTemperature = new double[componentCount];
-            double[] acentricFactor = new double[componentCount];
-            for (int component = 0; component < componentCount; component++) {
-                molecularWeight[component] = thermo.componentMolecularWeightKgPerMol(component);
-                density[component] = thermo.componentStandardLiquidDensityKgPerCubicMetre(component);
-                criticalTemperature[component] = thermo.componentCriticalTemperatureKelvin(component);
-                acentricFactor[component] = thermo.componentAcentricFactor(component);
-            }
-            return new ComponentConstants(molecularWeight, density, criticalTemperature, acentricFactor);
-        }
-    }
-
-    /**
      * Extracts the per-tray traffic of an accepted state.
      *
      * <p>Index {@code j} of the result is the traffic leaving tray {@code j}; the condenser and reboiler entries
-     * are absent, because the N-1 tray intervals are the only places a tray pressure drop exists.</p>
+     * are absent, because the N-1 tray intervals are the only places a tray pressure drop exists. The liquid's density is
+     * the property model's own: the hydraulics have no component constants of their own.</p>
      */
-    public static Tray[] traffic(V3ColumnProblem problem, V3DryMeshState state, ComponentConstants constants) {
+    public static Tray[] traffic(V3ColumnProblem problem, V3DryMeshState state, V3ColumnProperties thermo) {
         Objects.requireNonNull(problem, "problem");
         Objects.requireNonNull(state, "state");
-        Objects.requireNonNull(constants, "constants");
+        Objects.requireNonNull(thermo, "thermo");
         V3ColumnTopology topology = problem.topology();
+        V3Foaming foaming = problem.input().foaming();
         Tray[] trays = new Tray[topology.nodeCount()];
+        V3ThermoWorkspace workspace = thermo.newWorkspace();
+        double[] liquidFlows = new double[problem.input().componentBasis().componentCount()];
         for (int tray = 1; tray <= topology.trayCount(); tray++) {
             double water = problem.waterVaporFlow(state, tray);
             double vaporMoles = 0.0;
             double vaporMass = 0.0;
-            double liquidMoles = 0.0;
             double liquidMass = 0.0;
-            double liquidVolume = 0.0;
-            double criticalTemperature = 0.0;
-            double acentricFactor = 0.0;
             for (int component = 0; component < state.componentCount(); component++) {
                 int publicComponent = problem.activeComponentBasis().publicIndex(component);
-                double molecularWeight = constants.molecularWeightKgPerMol()[publicComponent];
+                double molecularWeight = thermo.componentMolecularWeightKgPerMol(publicComponent);
                 double vapor = state.vaporFlow(tray, component);
                 double liquid = state.liquidFlow(tray, component);
                 vaporMoles += vapor;
                 vaporMass += vapor * molecularWeight;
-                liquidMoles += liquid;
                 liquidMass += liquid * molecularWeight;
-                liquidVolume += liquid * molecularWeight
-                        / constants.standardLiquidDensityKgPerCubicMetre()[publicComponent];
-                criticalTemperature += liquid * constants.criticalTemperatureKelvin()[publicComponent];
-                acentricFactor += liquid * constants.acentricFactor()[publicComponent];
+                liquidFlows[publicComponent] = liquid;
             }
             trays[tray] = new Tray(
                     vaporMoles + water,
                     vaporMass + water * WATER_MOLECULAR_WEIGHT_KG_PER_MOL,
                     state.temperatureKelvin(tray),
                     liquidMass,
-                    liquidVolume,
-                    liquidMoles > 0.0 ? criticalTemperature / liquidMoles : EMPTY_TRAY_CRITICAL_TEMPERATURE,
-                    liquidMoles > 0.0 ? acentricFactor / liquidMoles : EMPTY_TRAY_ACENTRIC_FACTOR,
-                    problem.fallingFreeWaterMolPerSecond(state, tray));
+                    liquidMass > 0.0 ? thermo.liquidDensityKgPerCubicMetre(state.temperatureKelvin(tray), liquidFlows, workspace)
+                            : EMPTY_TRAY_LIQUID_DENSITY,
+                    problem.fallingFreeWaterMolPerSecond(state, tray),
+                    foaming == null ? Double.NaN : foaming.systemFactor(problem.input().chemistry(), tray));
         }
         return trays;
     }
@@ -222,39 +196,23 @@ public final class V3TrayHydraulics {
     }
 
     /**
-     * Rackett temperature scaling of the registered standard liquid density, on Kay's-rule pseudocritical
-     * properties of the tray liquid.
-     */
-    public double liquidDensityKgPerCubicMetre(Tray tray) {
-        if (!(tray.liquidStandardVolumeCubicMetresPerSecond() > 0.0)) return EMPTY_TRAY_LIQUID_DENSITY;
-        double standardDensity = tray.liquidMassFlowKgPerSecond() / tray.liquidStandardVolumeCubicMetresPerSecond();
-        double rackettCompressibility = 0.29056 - 0.08775 * tray.liquidAcentricFactor();
-        double standardReduced = Math.min(0.98,
-                STANDARD_DENSITY_TEMPERATURE_KELVIN / tray.liquidCriticalTemperatureKelvin());
-        double reduced = Math.min(0.98, tray.temperatureKelvin() / tray.liquidCriticalTemperatureKelvin());
-        return standardDensity * DeterministicMath.pow(rackettCompressibility,
-                DeterministicMath.pow(1.0 - standardReduced, 2.0 / 7.0) - DeterministicMath.pow(1.0 - reduced, 2.0 / 7.0));
-    }
-
-    /**
      * The pressure-drop split of one tray at one pressure.
      *
      * <p>The dry term is an orifice drop on the ideal-gas vapour density, so it scales as {@code 1/P}: evaluating
      * it at the pressure being marched rather than at the solved state's pressure is what removes the dominant
      * feedback analytically. The clear-liquid height falls as the vapour load rises through the Bennett aeration
      * factor, which is why the total is far flatter than a squared-velocity model and the fixed point benign.</p>
+     *
+     * <p>On a tray with a system factor the fraction of flood is the clean one over it, and near flood the froth holds more
+     * liquid ({@link FoamingLaw#liquidHead}).</p>
      */
     public Terms terms(Tray tray, double pressurePascal) {
-        double liquidDensity = liquidDensityKgPerCubicMetre(tray);
+        double liquidDensity = tray.liquidDensityKgPerCubicMetre();
         double liquidVolumeFlow = tray.liquidMassFlowKgPerSecond() / liquidDensity
                 + tray.freeWaterMolarFlowMolPerSecond() * WATER_MOLECULAR_WEIGHT_KG_PER_MOL
                 / WATER_LIQUID_DENSITY_KG_PER_CUBIC_METRE;
         boolean hasVapor = tray.vaporMolarFlowMolPerSecond() > 0.0;
-        double vaporDensity = hasVapor
-                ? tray.vaporMassFlowKgPerSecond() * pressurePascal
-                        / (tray.vaporMolarFlowMolPerSecond() * GAS_CONSTANT_JOULE_PER_MOL_KELVIN
-                                * tray.temperatureKelvin())
-                : 1.0;
+        double vaporDensity = vaporDensity(tray, pressurePascal);
         double vaporVolumeFlow = hasVapor ? tray.vaporMassFlowKgPerSecond() / vaporDensity : 0.0;
         double densityDifference = Math.max(1.0, liquidDensity - vaporDensity);
         double bubblingVelocity = vaporVolumeFlow / bubblingArea();
@@ -268,17 +226,41 @@ public final class V3TrayHydraulics {
         double bubbleDiameter = 1.27 * DeterministicMath.cbrt(HOLE_DIAMETER_METRES * SURFACE_TENSION_NEWTON_PER_METRE
                 / (STANDARD_GRAVITY * densityDifference));
         double residual = 6.0 * SURFACE_TENSION_NEWTON_PER_METRE / bubbleDiameter;
-        double flowParameter = tray.vaporMassFlowKgPerSecond() > 0.0
-                ? (tray.liquidMassFlowKgPerSecond()
-                        + tray.freeWaterMolarFlowMolPerSecond() * WATER_MOLECULAR_WEIGHT_KG_PER_MOL)
-                        / tray.vaporMassFlowKgPerSecond() * Math.sqrt(vaporDensity / liquidDensity)
-                : 1.0;
+        double flowParameter = flowParameter(tray, pressurePascal);
         double capacityParameter = (0.0105 + 8.127e-4 * DeterministicMath.pow(TRAY_SPACING_METRES * 1000.0, 0.755)
                 * DeterministicMath.exp(-1.463 * DeterministicMath.pow(flowParameter, 0.842)))
                 * DeterministicMath.pow(SURFACE_TENSION_NEWTON_PER_METRE / 0.02, 0.2);
         double flood = (vaporVolumeFlow / netArea())
                 / (capacityParameter * Math.sqrt(Math.max(1.0e-9, densityDifference / vaporDensity)));
-        return new Terms(dry, liquidDensity * STANDARD_GRAVITY * clearLiquidHeight, liquidVolumeFlow > 0.0 ? residual : 0.0, flood);
+        double liquid = liquidDensity * STANDARD_GRAVITY * clearLiquidHeight;
+        if (!Double.isNaN(tray.systemFactor())) {
+            flood /= tray.systemFactor();
+            liquid *= FoamingLaw.liquidHead(flood);
+        }
+        return new Terms(dry, liquid, liquidVolumeFlow > 0.0 ? residual : 0.0, flood);
+    }
+
+    private static double vaporDensity(Tray tray, double pressurePascal) {
+        return tray.vaporMolarFlowMolPerSecond() > 0.0
+                ? tray.vaporMassFlowKgPerSecond() * pressurePascal
+                        / (tray.vaporMolarFlowMolPerSecond() * GAS_CONSTANT_JOULE_PER_MOL_KELVIN
+                                * tray.temperatureKelvin())
+                : 1.0;
+    }
+
+    /** Fair's flow parameter of a tray, {@code (L/G) sqrt(rho_G/rho_L)}; 1 without vapour. */
+    static double flowParameter(Tray tray, double pressurePascal) {
+        return tray.vaporMassFlowKgPerSecond() > 0.0
+                ? (tray.liquidMassFlowKgPerSecond()
+                        + tray.freeWaterMolarFlowMolPerSecond() * WATER_MOLECULAR_WEIGHT_KG_PER_MOL)
+                        / tray.vaporMassFlowKgPerSecond()
+                        * Math.sqrt(vaporDensity(tray, pressurePascal) / tray.liquidDensityKgPerCubicMetre())
+                : 1.0;
+    }
+
+    /** The clear liquid on a tray's bubbling area, m, that {@code terms} of a tray without a system factor takes its liquid drop from. */
+    static double clearLiquidMetres(Terms terms, Tray tray) {
+        return terms.liquidPascal() / (tray.liquidDensityKgPerCubicMetre() * STANDARD_GRAVITY);
     }
 
     /** The total pressure drop of one tray at one pressure. */
@@ -337,7 +319,7 @@ public final class V3TrayHydraulics {
     }
 
     /** Whether a marched profile is finite, positive, ordered, and inside the property package's envelope. */
-    public static boolean isAdmissible(V3ColumnTopology topology, double[] pressures, V3PengRobinsonThermo thermo) {
+    public static boolean isAdmissible(V3ColumnTopology topology, double[] pressures, V3ColumnProperties thermo) {
         double previous = 0.0;
         for (double pressure : pressures) {
             if (!Double.isFinite(pressure) || pressure <= 0.0
@@ -394,6 +376,29 @@ public final class V3TrayHydraulics {
     }
 
     /**
+     * What a request with foaming is told: the tray nearest to flood of those that the solvent brings above
+     * {@link FoamingLaw#ONSET} of it, with what foams it, and whether the solve lacks a part of the foaming.
+     */
+    List<String> foamingNotices(V3ColumnInput input, Tray[] trays, double[] pressures) {
+        V3Foaming foaming = input.foaming();
+        if (foaming == null) return List.of();
+        List<String> notices = new ArrayList<>();
+        if (!input.foamingWorkedOut()) notices.add("foaming: the oil that condenses inside and the solvent carried over are not worked out in this solve");
+        int worst = 0;
+        double highest = FoamingLaw.ONSET;
+        for (int tray = 1; tray <= input.stageCount(); tray++) {
+            double flood = terms(trays[tray], pressures[tray]).floodFraction();
+            if (!(trays[tray].systemFactor() < foaming.cleanFactor()) || !(flood > highest)) continue;
+            highest = flood;
+            worst = tray;
+        }
+        if (worst > 0) notices.add(String.format(Locale.ROOT, "foaming: tray %d is at %.0f%% of flood on a system factor of %.2f, %.2f when clean "
+                + "(oil %.0f mg/kg, salts %.2f wt%%, degraded amine %.2f wt%%, solids %.0f mg/kg)", input.trayNumber(worst), 100.0 * highest,
+                trays[worst].systemFactor(), foaming.cleanFactor(), foaming.oilOn(worst), foaming.salts(), foaming.degradedAmine(), foaming.solids()));
+        return notices;
+    }
+
+    /**
      * The flooding warning: which tray, how far past the limit, what its drop is made of, why, and what to do.
      *
      * <p>Flooding is never a typed failure. The column is published and the operator is told the cause, because
@@ -402,13 +407,24 @@ public final class V3TrayHydraulics {
      * cannot pass, and a dominant weir-crest head is a liquid load the downcomer and weir cannot pass.</p>
      */
     public static String floodingWarning(V3TrayHydraulicsSummary summary) {
+        return floodingWarning(summary, summary.maximumFloodTray() + 1, summary.vaporLimited());
+    }
+
+    /** The same of one request. The head of a foaming tray is its foam's too, so the load is judged on what it was without. */
+    static String floodingWarning(V3TrayHydraulicsSummary summary, V3ColumnInput input) {
+        double foam = input.foaming() == null ? 1.0 : FoamingLaw.liquidHead(summary.maximumFloodFraction());
+        return floodingWarning(summary, input.trayNumber(summary.maximumFloodTray()),
+                summary.worstTrayDryPascal() >= summary.worstTrayLiquidPascal() / foam);
+    }
+
+    private static String floodingWarning(V3TrayHydraulicsSummary summary, int tray, boolean vaporLimited) {
         return String.format(Locale.ROOT,
                 "tray pressure drop is too high: tray %d is at %.0f%% of flood (drop %.2f kPa: dry %.2f, liquid %.2f kPa); "
                         + "the %s load is too high "
                         + "for a %.1f m column; widen the column, or cut feed, steam, reboiler duty or reflux",
-                summary.maximumFloodTray() + 1, 100.0 * summary.maximumFloodFraction(),
+                tray, 100.0 * summary.maximumFloodFraction(),
                 (summary.worstTrayDryPascal() + summary.worstTrayLiquidPascal()) / 1000.0,
                 summary.worstTrayDryPascal() / 1000.0, summary.worstTrayLiquidPascal() / 1000.0,
-                summary.vaporLimited() ? "vapor" : "liquid", summary.columnDiameterMetres());
+                vaporLimited ? "vapor" : "liquid", summary.columnDiameterMetres());
     }
 }

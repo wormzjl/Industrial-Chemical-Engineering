@@ -151,6 +151,7 @@ public final class ColumnSizing {
 
     /** {@code input} at {@code diameter}, with {@code steam}. */
     private static V3ColumnInput at(V3ColumnInput input, List<V3SteamFeedSpec> steam, double diameter) {
+        if (input.beyondThePlantForm() != null) throw new IllegalArgumentException("A column with " + input.beyondThePlantForm() + " cannot be sized yet");
         return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(),
                 input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(), input.specifications(), input.sideDraws(), steam, input.pumparounds(), diameter);
     }

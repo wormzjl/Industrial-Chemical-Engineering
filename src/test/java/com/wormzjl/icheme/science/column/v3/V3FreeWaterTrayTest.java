@@ -401,7 +401,7 @@ class V3FreeWaterTrayTest {
     }
 
     /** Affine molar enthalpy and unit fugacity coefficients: the energy rows are exact arithmetic. */
-    static final class AffineEnthalpyThermo implements com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel {
+    static final class AffineEnthalpyThermo implements V3ManufacturedProperties {
         private final V3ComponentBasis basis = new V3ComponentBasis(List.of("component-a", "component-b"));
 
         @Override public V3ComponentBasis componentBasis() { return basis; }

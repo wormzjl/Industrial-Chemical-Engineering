@@ -73,7 +73,8 @@ class EventPathWorld {
      * {@code MaterialRuntime} context, as the cold placement fuzz runs a seed. A block placed without a spec holds a 1 m3
      * nitrogen charge of that catalog. */
     EventPathWorld(MaterialCatalog catalog,FluidThermodynamics model){this(1,WorldTopologyLedger.Snapshot.empty(catalog),List.of(),catalog,model,List.of());}
-    private EventPathWorld(int workers,WorldTopologyLedger.Snapshot saved,List<FluidCheckpointCodec.IslandEntry> islands,MaterialCatalog catalog,FluidThermodynamics model,Collection<Long> flowmeters) {
+    /** A reload on {@code catalog}, inside its runtime context as above. */
+    EventPathWorld(int workers,WorldTopologyLedger.Snapshot saved,List<FluidCheckpointCodec.IslandEntry> islands,MaterialCatalog catalog,FluidThermodynamics model,Collection<Long> flowmeters) {
         this.workers=workers;this.catalog=catalog;this.model=model;ledger=new WorldTopologyLedger(saved);
         coordinator=new IslandCoordinator(new IslandCoordinator.Dispatcher() {
             public int availableWorkers(){return workers-attempts.size();}

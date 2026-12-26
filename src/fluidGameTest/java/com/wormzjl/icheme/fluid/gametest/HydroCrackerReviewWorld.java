@@ -42,7 +42,7 @@ public final class HydroCrackerReviewWorld {
         if (!ReviewBatch.skipped(helper, "review-hydro-cracker")) UnitRun.run(helper, () -> new Cracker(built(rig(helper, true, List.of(), List.of())), true));
     }
 
-    /** The whole unit on catalyst 1,000 h old. */
+    /** The whole unit on catalyst 7,000 h old. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-cracker-aged")
     public static void theAgedCrackerRuns(GameTestHelper helper) {
         if (!ReviewBatch.skipped(helper, "review-hydro-cracker-aged")) UnitRun.run(helper, () -> new Cracker(built(aged(helper)), false));
@@ -122,14 +122,14 @@ public final class HydroCrackerReviewWorld {
         }
     }
 
-    /** The whole unit on both reactors' catalyst after 1,000 h, at the inlets that catalyst needs. */
+    /** The whole unit on both reactors' catalyst after 7,000 h, at the inlets that catalyst needs. */
     private static HydroCrackerRig aged(GameTestHelper helper) {
         var model = AgedCatalyst.model();
         var streams = AgedCatalyst.streams(HydroCrackerUnit.simulatorCase(), model);
         var treater = AgedCatalyst.of(HydroCrackerUnit.treater(), model, streams.get(HydroCrackerUnit.CHARGE), HydroCrackerUnit.COKED_INLET, streams.get(HydroCrackerUnit.TREATER_HYDROGEN), Double.NaN,
-                streams.get(HydroCrackerUnit.TREATER_QUENCH));
+                streams.get(HydroCrackerUnit.TREATER_QUENCH), HydroCrackerUnit.COKED_HOURS);
         var cracker = AgedCatalyst.of(HydroCrackerUnit.cracker(), model, streams.get(HydroCrackerUnit.CLEAN_CHARGE), Double.NaN, streams.get(HydroCrackerUnit.CRACKER_HYDROGEN), HydroCrackerUnit.COKED_HYDROGEN_INLET,
-                streams.get(HydroCrackerUnit.CRACKER_QUENCH));
+                streams.get(HydroCrackerUnit.CRACKER_QUENCH), HydroCrackerUnit.COKED_HOURS);
         IChemE.LOGGER.info("hydro_cracker aged R-501 {} R-502 {}", treater, cracker);
         return rig(helper, true, treater, cracker);
     }

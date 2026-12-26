@@ -38,6 +38,9 @@ public final class DriftBands {
         START, SETPOINT, COMPONENT, COMPOSITION, ENTHALPY, STEAM_RATIO, PUMPAROUND, THROUGHPUT, CLOSURE
     }
 
+    /** The strong acid's anion per mole of a solvent's amine off the solved one that asks a new solve: 0.005 leans a regenerator's bottoms by 0.0025 in loading. */
+    public static final double STRONG_ANION = 0.005;
+
     /** A trigger and the value that crossed its band. */
     public record Crossing(Trigger trigger, double value) {
     }

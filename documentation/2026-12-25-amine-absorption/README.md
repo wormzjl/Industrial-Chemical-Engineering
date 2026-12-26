@@ -1,0 +1,293 @@
+# Amine absorption: the absorber, the regenerator and the sour water stripper
+
+Status: **In progress since 2026-12-25** (planning). Branch `claude/gallant-bhaskara-bd89db`.
+
+## Purpose
+
+Remove hydrogen sulfide and carbon dioxide from gas with aqueous amines (MEA, DEA, MDEA): an absorption column, the
+amine regenerator and a sour water stripper on the distillation column, the bound gas in the fluid network, amine loss
+and corrosion, the units in the reaction test world.
+
+## Owner decisions (2026-12-25)
+
+- In the reaction test world the absorber stands ahead of the placeholder purifier; the purifier stays. A pressure swing
+  unit is a later package.
+- The distillation column is modified so that it runs the amine regenerator and the sour water stripper.
+- Amine loss and corrosion are in scope.
+- "Others as recommended": MEA, DEA and MDEA; sieve trays now, packing later; the bound gas as non-volatile compounds
+  (not tags), on a kernel measurement first; per-tray efficiencies for hydrogen sulfide and carbon dioxide in the
+  absorber; no Claus unit.
+
+## Documents
+
+| Document | Holds |
+|---|---|
+| [AMINE_ABSORPTION_PLAN.md](AMINE_ABSORPTION_PLAN.md) | The plan: decisions D1 to D9, the checks before a build, the packages and threads, the column's changes with their code sites, the simplifications open to veto |
+| [AMINE_ABSORPTION_REVIEW.md](AMINE_ABSORPTION_REVIEW.md) | Review of the first merge into `main`: what merges and what waits, the code reviews, what moves, the merge checklist, what is not verified |
+| [WEILAND_PROPERTIES_DATA.md](WEILAND_PROPERTIES_DATA.md) | Weiland 1997 and 1998 as read: density and viscosity correlations with their checks, the measured density, viscosity and heat capacity rows of the single amines |
+| [MEASURED_LOADINGS_DATA.md](MEASURED_LOADINGS_DATA.md) | Measured partial pressures of CO2 and H2S over MEA, DEA and MDEA from open sources, with each source's cautions, and measured heats of absorption |
+| [TRAY_MASS_TRANSFER_DATA.md](TRAY_MASS_TRANSFER_DATA.md) | Sieve tray transfer units, interface area, enhancement factors and property correlations as read, two worked trays, reported tray efficiencies |
+| [FOAMING_SOURCES.md](FOAMING_SOURCES.md) | Foaming of amine solvents as read: system factors, hydrocarbon, solids and salts against foam height, plant events, Fair's entrainment fit, a proposed law |
+| [LOSS_CORROSION_SOURCES.md](LOSS_CORROSION_SOURCES.md) | Amine degradation, heat stable salts, losses and corrosion rates as read from 27 sources, with proposed laws |
+| [VERSTEEG_KINETICS_DATA.md](VERSTEEG_KINETICS_DATA.md) | Versteeg 1996 as read: the rate of carbon dioxide with MEA, DEA and MDEA, with the two printed equations that contradict the paper's own tables |
+| [BOUND_GAS_COMPOUNDS_REVIEW.md](BOUND_GAS_COMPOUNDS_REVIEW.md) | The amines and the bound-gas compounds measured on the kernel: candidates A to C fail, form H passes all but one line for MDEA; section 8: what is in the catalog |
+| [DRY_END_REVIEW.md](DRY_END_REVIEW.md) | Why steam with a trace of a bound compound has no answer: the cause in the three-slot flash, the fix as built |
+| [AMINE_COLUMN_MODEL_REVIEW.md](AMINE_COLUMN_MODEL_REVIEW.md) | Code review of C2 and C4 (the amine property model, the aqueous seed and route): fixes needed, findings F1 to F16 |
+| [ABSORBER_COLUMN_REVIEW.md](ABSORBER_COLUMN_REVIEW.md) | Code review of the several feeds (C5), the absorber and its tray efficiencies (A1) and `BoundGas`: findings F1 to F17, claims without a test |
+| [VESSEL_EXCHANGE_REVIEW.md](VESSEL_EXCHANGE_REVIEW.md) | Code review of the vessel exchange for bound gas (N1): findings F1 to F12, claims without a test |
+| [COLUMN_PLANT_REVIEW.md](COLUMN_PLANT_REVIEW.md) | Code review of the plant's amine service (C6a), the trip rule and loss and corrosion (L1): findings F1 to F15, claims without a test |
+| [FOAMING_COLUMN_REVIEW.md](FOAMING_COLUMN_REVIEW.md) | Code review of foaming in the column model (F1a) and the warm start of a salted solvent: findings F1 to F12, claims without a test, points for F1b |
+| [COLUMN_PLANT_SERVICE_PLAN.md](COLUMN_PLANT_SERVICE_PLAN.md) | Package C6, survey and build plan: how an amine column runs in a plant and on the sheet, the code sites as read, the steps C6a and C6b with their tests, ten questions with a pick |
+
+Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers (git-ignored): the main checkout's
+`research/2026-12-25-amine-absorption/papers/`.
+
+## History
+
+- 2026-12-25: survey of the column, the speciation law and the unit pattern. The five papers read; the equilibrium law
+  of Weiland, Chakravarty and Mather 1993 written as `tools/amine-absorption/dm-law.mjs`. Its Table I is on a kmol
+  basis; the scan shows the hydrogen sulfide row's ln T coefficient in the wrong column and no minus sign on the two
+  carbonic rows' first constant; both read against Edwards 1978 (ratios 0.73 to 1.06 at 25 and 100 °C).
+- 2026-12-25: the column solver read for the regenerator and the stripper (what goes through the thermo interface, the
+  condenser's reflux fraction, feeds, the sump, the seeds, the plant side). Plan revision 1. Threads: `amine-kernel`
+  (M1), `column-service` (C1, C3).
+- 2026-12-25: C1 (`9bd7867b5`, `7526a202a`): the column's route, audit and hydraulics read an interface,
+  `V3ColumnProperties`, from one factory; PR78 implements it. A forwarding model gives the crudes' and the water and
+  ethanol column's results bit for bit; one without derivatives gives them within the closure.
+- 2026-12-25: C3 (`8ecefa6db`): `V3ColumnSpecification.TotalReflux`, the split stated once in `V3Reflux`. Water and
+  ethanol with nitrogen, condenser at 320 K, solves cold at 0.885, 1.77 and 3.54 MW with no distillate stream. A ratio
+  of 200 still loses 0.18 mol/s of distillate of 102 fed, so it stands 0.14 mol/s off total reflux; the distance falls
+  as 1/(1 + R), to 1.4e-7 mol/s at 1e10. Network and door refuse the specification until C6.
+- 2026-12-25: plan revision 2. The law against 206 measured points (CO2 over MEA 1.3 to 1.7 times high above a loading
+  of 0.25; the published parameters stand, a refit was run and not taken); the tray rate law; the loss and corrosion
+  package; a strong anion as an input of the law. Threads: `amine-law` (J1) started.
+- 2026-12-25: the amines and the bound-gas compounds measured on the kernel (`AmineProbe`, no change to `src/`); the review holds the verdict
+  and, in its section 6, what sets a bound compound's enthalpy.
+- 2026-12-25: plan revision 3. The kernel measurement read and merged: form H with an enthalpy offset field (K1), the
+  dry end of the flash to be fixed in the engine (H1). The owner: liquid hydrocarbon at the inlet makes foaming part
+  of the batch (D10, package F1).
+- 2026-12-25: the foaming law set from read sources (plan D10, check M7): the tendency, the system factor, the carry-over.
+- 2026-12-25: J1, first half: the equilibrium law as the pure class `science/solute/AmineLaw` with `AmineLawTest`, no caller
+  yet. A Newton root on the logarithm of the charge ratio takes at most 50 charge evaluations at the 72 reference states.
+  It takes a strong acid's anion (heat stable salts) in the charge balance and the ionic strength,
+  and caps the molality its interaction sum reads (extrapolation rule of D1). Compiled and tested (14 tests).
+- 2026-12-25: K1. The amines and their bound compounds are in the catalog (`refinery-tier1-r7`), with an optional enthalpy offset in the property
+  record and MDEA's acentric factor from its own vapour pressure. H1: the dry end diagnosed, no fix built.
+- 2026-12-25: C2 (`7ef675f5d`): `V3Chemistry` on the request and `V3AmineProperties`: apparent components on the axis, the
+  law's gas fugacities, the package's enthalpy on the true composition; the liquid's density a method of the property
+  model. Numbers by a probe: the gas fugacities within 2.4e-13 of the law; the heat of absorption at
+  80 °C and loading 0.3 is 90.6 (MEA), 39.3 (DEA) and 44.3 (MDEA, 45 wt%) kJ/mol of CO2.
+- 2026-12-25: C4: the regenerator's own seed (`V3AqueousInitializer`) and route (`V3AqueousRoute`), total reflux, no
+  crude rung. MEA 30 wt% at loading 0.45 on 16 trays: lean loadings 0.239, 0.173 and 0.105 at 6, 7.5 and 9 MW (plan:
+  0.25, 0.20 and 0.15, up to 0.03 leaner). The sweep of 144 columns solves from the seed alone with MEA, DEA and MDEA,
+  the MEA one as a test left out of the lane. Outside the sweep: a duty below the heat that brings the feed to its
+  boiling point has no two-phase solution and fails as `NONCONVERGENCE`; a feed above its bubble point fails in 12 of
+  72 random columns.
+- 2026-12-25: A, C2 and C4 in the lane (`8402e4ce8`): the picks since `f5eeea0c2` pass, 4,037 tests at first and the 13 of
+  the amine classes after their catalog joined the column lane's class path; the sweep 144 of 144. A column reads the
+  cubic's enthalpy of water, the network adds its steam-table correction (69 to 82 J/mol, 40 to 120 °C): for C6.
+  `V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyState…` (left out of the lane) fails, and with the same state
+  and check on `91670ae4a`, before C1.
+- 2026-12-25: K1, the review fixes of C1 and C3, C2 and C4 merged into the batch branch (`0b91b6eec`). The dry end is
+  to be fixed by form A of `DRY_END_REVIEW.md` (a lost reseeded slot starts once more by descent; no answered state moves).
+  The sour water law takes `Speciation`'s activity form. One wide test run for the catalog and the flash is the kernel
+  thread's, on the merged tree.
+- 2026-12-25: H1 built (`8b0e9a504`): a reseed that gains no phase starts it once more by descent. No dry-end state is without an answer, and
+  the 7 392 older states are the same to the bit; 91 to 281 kernel evaluations a rescue. The wide test run on the merged tree
+  (6 564 tests) failed 57; 44 were recorded lists and one advisory line, corrected and run again. Left: the 13 tests on the column thread's `AmineTestCatalog` (the records it lays over are bundled now) and the two language tests.
+- 2026-12-25: C2 and C4 reviewed by reading (`AMINE_COLUMN_MODEL_REVIEW.md`): no PR78 result can move; the model is right; the seed never
+  flashes the feed and takes a light gas into its bubble points; the tests stood on the overlay records. Fixes with the column thread.
+- 2026-12-25: J2: the sour water law as the pure class `science/solute/SourWaterLaw` with `SourWaterLawTest`, no caller yet;
+  the script prints one state in full digits (`point`) and takes strong ions. The ions' activity is
+  `Speciation.gamma` at B = 0 in both. Compiled and tested (10 tests; the 20 selected classes pass).
+- 2026-12-25: J2 (`SourWaterLaw`) and H1 (the three-slot flash's descent start) merged into the batch branch (`37f2468ce`).
+  Threads now: W1 (`amine-kernel`), J3 the tray rate law (`amine-law`), the review's fixes of C2 and C4 in the lane
+  (`column-service-property`).
+- 2026-12-25: C2 and C4 on the shipped records (K1), `AmineTestCatalog` gone. MEA at 6, 7.5 and 9 MW: lean loadings 0.232,
+  0.162 and 0.102 (0.239, 0.173 and 0.105 before the enthalpy offsets). Feeds that flash on their tray solve: the feed's
+  flash was the model's own everywhere, the seed ignored its vapour, and tall columns stalled on a short front, which the
+  stage grid places; the duty continuation went, never used. A reboiler too small to boil the solvent is refused before
+  the solve. Of 220 random columns 61 are refused so, 148 solve and 11 fail; 9 of the 11 have a condenser set hotter than
+  the top tray and solve with one at 30 °C.
+- 2026-12-25: the findings of `AMINE_COLUMN_MODEL_REVIEW.md` built (F1 to F14). Dissolved light gas is seeded as vapour that
+  leaves at the feed tray and stands in no bubble point: of 72 regenerators with 1e-4 to 3e-3 of methane 9 failed before and
+  none does now. A rung that throws is a failed rung; two refused Jacobian probes are a failed attempt, not an internal
+  error. The flash has a third start, from the split of a mostly gaseous feed: 28 of 5,400 such feeds up to 10 bar do not
+  close (33 before). The data revision names the law's shared constants (`AmineLaw.SHARED_REVISION`). Sizing, the operating
+  point and the editor refuse a chemistry until C6.
+- 2026-12-25: F15, the flash at 7 MPa (no fix, for A1): a loaded solvent is one liquid. A gas-free solvent is called all
+  vapour at 40 °C for the three amines, at 70 °C for DEA and MDEA and at 120 °C for MDEA: the cubic has one root there and
+  both phases stand on it. At 7 MPa 243 of 1,800 mostly gaseous feeds do not close (275 before).
+- 2026-12-25: a condenser set hotter than the overhead idles (owner thread's decision): no duty, no reflux, a notice. The
+  reference column at 7.5 MW with its condenser at 120 °C: overhead 73.1 mol/s at 99.9 °C with 30.0 of water and 0.17 of
+  amine (45.3, 2.9 and 0 at 50 °C), lean loading 0.159 (0.162). Of the 220 random columns 61 are refused, 157 solve and 2
+  fail. Open: 0.02 to 0.5 K below the switch most columns still fail, because the flash of an overhead at its dew point does
+  not close (Newton does); it belongs with the flash work of A1. Tests on the merged tree (`041733f78`): the picks against the
+  batch tip pass, 3,187 in 462 classes, and the sweep of 216.
+- 2026-12-25: the review's fixes of C2 and C4 and the idle condenser merged (`0b879e4ba`). W1 built and parked on its
+  branch (plan section 7). Threads now: C5 and A1 (`column-service-property`), J3's tests (`amine-law`), the plant
+  side's survey and plan for C6 (`amine-kernel`).
+- 2026-12-25: J3: the tray rate law of D6 as the pure class `science/masstransfer/TrayRateLaw` with `TrayRateLawTest` and
+  its reference `tray-rate-law.mjs`, no caller yet. On the note's assumptions D6's numbers come out within 3 %; water's
+  surface tension, which D6 names, takes 15 % off the MDEA tray's area and 5 % off carbon dioxide into MEA. The interface
+  area is a blend of the spray and froth fits from half to twice their switch, where they do not meet.
+- 2026-12-25: C6 surveyed and planned (`COLUMN_PLANT_SERVICE_PLAN.md`, no code). A passing column gives its feed no reboiler
+  heat today, so a cold amine loop could stay cold; the plan's Q2 answers it.
+- 2026-12-25: J3 (`TrayRateLaw`) merged; the C6 survey accepted and its questions answered (plan section 4). Threads
+  now: C6a (`amine-kernel`), N1 (`amine-law`), the shared `BoundGas` split, C5 and A1 (`column-service-property`).
+- 2026-12-25: the three bound hydrogen sulfide compounds weigh their parts' sum. They were 1.2e-7 kg/mol heavier, because
+  the script held its own rounded mass of the gas (0.034081 for 0.03408088); it now reads the gas's record. Their standard
+  densities follow, so their molar volumes are unchanged. The records keep their first revision: they are not on `main`.
+- 2026-12-25: C6a built: a running column in amine service. The network's rich solvent goes onto the column's apparent axis
+  and its products back; an idle condenser closes on the bottoms; a reboiler that cannot boil the solvent heats it as it
+  passes. A loop at 6 MW and 40 °C has its first accepted solve after 66 s and is within 1 K of its end after 6 minutes. Left: the saved table (state
+  format 59). As built: the plan's section 10.
+- 2026-12-25: C5: a column takes several process feeds, each at its stage or the sump (`V3FeedSpec`), so live steam into an
+  amine regenerator is a feed of water vapour at the sump. The reference regenerator on 187 mol/s of saturated steam at 3 bar
+  and no duty: lean loading 0.156 (0.162 reboiled), 16.1 % more water in the bottoms. A water and ethanol column with a second feed
+  above, on and below the first closes strictly. One-feed columns are the same to the bit: 14 columns (crude with draws,
+  steam and pumparounds, dry top, aqueous, amine) by a probe on the code before and after. Not solved: a second feed that is nearly all
+  vapour above the first in a column without reflux (the trays between are almost dry).
+- 2026-12-25: A1.1, the flash by role (closes F15). At 7 MPa and 40, 70 and 120 °C a solvent of each amine is one liquid, gas-free
+  or loaded, and a dry gas one vapour. The 7,200 mostly gaseous feeds from 1.2 to 70 bar all close (271 did not), and so do
+  35,280 solvents of any loading from 25 to 130 °C over the same pressures; the largest fugacity difference is 1e-12.
+- 2026-12-25: the band below the idle switch was a rule, not a flash. The dry trays above a feed drop the pressure, so the
+  overhead's dew point lies 0.04 to 0.37 K below the top tray; between the two a condenser cools and condenses nothing, and
+  the reflux column that was asked for does not exist. The condenser now idles down to the dew point, with its sensible duty
+  (20 to 400 W). The ten columns solve at each of 0.01 to 20 K below the switch, but for one state of one column (random column 190,
+  2 K below: the condenser check reads 1.2e-8 against 1e-8, because the trace floor drops 5e-9 mol/s of amine from the drum's
+  vapour). Of the 220 random columns 61 are refused, 158 solve and 1 fails; the sweeps solve 432 of 432, the hot feeds 72 of 72.
+- 2026-12-25: A1.2 to A1.4, the absorber: Murphree vapour efficiencies on the trays of any column, a column without condenser and
+  reboiler, its seed and route. The reference cases are in `V3AbsorberTest`. Of 1,296 absorbers (three amines, three gases, 6 to 20
+  trays, 5 to 70 bar, solvent at half to one and a half times the need, gas at 30 and 50 °C, two lean loadings) all solve, strictly
+  and at the game's closure, 1,288 of them directly and 8 from fewer trays; at the game's closure 5 Newton iterations at the median. Columns without the new fields are the same to the
+  bit: the 14 columns of the probe. A regenerator's lean loading does not know its trays' efficiency (0.001 at a quarter of it):
+  its trays are pinched at the feed and its reboiler sets the loading.
+- 2026-12-25: A1.5, the efficiencies from `TrayRateLaw` on a column's own profile, in two solves. Hydrogen sulfide into MDEA at 50 bar
+  0.83 to 0.90, carbon dioxide 0.043; carbon dioxide into MEA at 2 bar 0.09 to 0.23. The same 1,296 absorbers all solve on them. A
+  third pass moves the treated gas by less than 5 % in 1,221; the others are solvents at half the need and hydrogen sulfide
+  in ppm beside carbon dioxide (MEA, DEA), up to 62 %. The one tried further (DEA) settles in the fifth pass.
+- Against the plan's estimates: carbon dioxide into MEA leaves 9 to 11 % of it, not 1 %. The absorption heat boils water off the hot
+  trays and it condenses on the cool ones above, so the middle stands near 89 °C and the solvent there holds the gas back.
+  Dissolved methane is five times the plan's 1e-4: the model's Henry constant at 50 °C is 5.2 GPa in water, as measured, and 0.77 GPa
+  in 45 wt% MDEA. Hydrogen's is 119 GPa in water, 15 times the measured one, and 10 GPa in that solvent, near the plan's figure by
+  chance. Not changed; it sets what a flash drum on the rich line gives off.
+- 2026-12-25: tests of C5 and A1 on the merged tree: the picks against the batch tip `0d58310cd` pass, 4,042 in 593 classes, and the
+  sweep of 1,296. Game tests and the campaign are the final lane's.
+- 2026-12-25: `BoundGas` (`science/solute`), the split of an amine liquid into bound compounds and molecular gas, moved out of
+  `V3AmineProperties` for the plant and the vessels to share. The model's numbers are the same to the bit: 96,000 random liquids (three
+  amines, gases absent or zero, a strong acid's salt, little water) and the 14 columns of the probe.
+- 2026-12-25: C5, A1 and `BoundGas` merged into the batch branch (`303df4972`); their code review started. Threads
+  now: the sour water stripper's model (`column-service-property`), the `BoundGas` swap, the trip rule and L1
+  (`amine-kernel`), N1's tests (`amine-law`). The format reservation on `main` waits for the owner.
+- 2026-12-25: A1.5 again: an absorber's first solve repeats until neither acid gas in the treated gas moves by 5 %, at most five
+  passes, with a notice where it still does. The 1,296 absorbers take 2 passes in 849, 3 in 372, 4 in 67 and 5 in 8; two of these
+  (MEA at 0.25 on six trays at 70 bar) still alternate by 6 %.
+- 2026-12-25: C2b, the sour water stripper's model on `SourWaterLaw` and its seed; the amine model and it share one base, and the
+  amine model's numbers are the same to the bit. 10 kg/s of water with 0.30 mol/kg of ammonia and 0.20 of hydrogen sulfide at 95 °C
+  on 10 ideal trays at 1.6 bar leaves 573, 155 and 47 mg/kg of ammonia and 68, 15 and 2.9 of hydrogen sulfide at 2.5, 3.0 and 3.5 MW.
+  The sulfide is not under 1 mg/kg as estimated: what ammonia is left holds it as bisulfide. 0.01 mol/kg of chloride keeps 295 mg/kg of
+  ammonia at 3 MW and 189 at 4.5 (170 is its equal), sodium frees it. The seed carries the ammonia that goes round: the drum at 85 °C
+  holds 5.8 mol/kg, and without it 9 columns of a sample of 133 did not converge.
+- C2b's sweep at the game's closure: 1,434 of 1,458 strippers solve, 7 Newton iterations at the median; 11 reboilers cannot boil the
+  feed and are refused; 13 fail, 6 where 2 MW barely boils an 80 °C feed at 3 bar and 7 on 16 trays under a feed of 105 °C at 1.2 bar,
+  which is a vapour there. The picks against `a1fa7349a` pass: 1,829 tests in 305 classes.
+- Simplifications of C2b: the ions carry no heat (about 4 % of the duty); they do not lower water's vapour pressure (3.5 % at 1 mol/kg of ammonium bisulfide);
+  the strong ions stand at the same strength above the feed, where there are none.
+- 2026-12-25: code review of C5, A1 and `BoundGas` (`ABSORBER_COLUMN_REVIEW.md`): 2 defects, 7 risks, 8 cleanups, by
+  reading. F1: the floor lift, the splits and the audit judge an absent vapour by the equilibrium row alone, so a tray
+  with an efficiency below 1 can lose a gas the row passes on; F2: the efficiency passes seed and call the rate law
+  outside admission. Both read in the code by the main thread; sent to `column-service-property`.
+- 2026-12-25: N1: loaded solvent in a vessel exchanges its bound gas at an interval's start (`SoluteExchange.boundGas`,
+  `BoundGasBalance`, `BoundGasPlan`). The balance is taken at the end temperature, because under a large gas cap one at the
+  starting temperature swings. A liquid under half water by moles (MEA above about 77 wt%) is not labelled aqueous, so it
+  exchanges nothing and gives no notice. Tests: N1's own picks against `303df4972` pass, 5,534 of 5,535 in 863 classes; the
+  one red is `LanguageFilesTest`, which waits for the translation commit. Game tests, the solver regression and the campaign
+  are the final lane's.
+- 2026-12-25: the plant's amine service on the shared `BoundGas`; a gas that does not settle keeps the feed's share and the first notice names it.
+  In amine service the trip weighs the condenser's departure on the reboiler's duty (Q5, B): a loop at 40 °C and 6 MW is at its lean loading
+  after 285 s of play instead of 405.
+- 2026-12-25: L1. Loaded amine is a corrosion mechanism of carbon steel (15 wt% monoethanolamine at a loading of 0.35 and 100 °C 0.11 mm/y, 30 wt%
+  at 0.5 and 110 °C 0.98), read from each wall's own fluid; stainless steel 0.005. Hot solvent loses amine in a regenerator's
+  bottom and its reboiler's kettles on the corrosion year's clock, kg for kg into the tag `degraded_amine`: a sump at 125 °C and a
+  loading of 0.17 loses at a rate of 79 % of its amine a corrosion year. Everything dissolved in the solvent's water now leaves with the
+  lean solvent; the gas had taken 0.24 % of it.
+- 2026-12-25: the swap, the trip rule, the corrected bound hydrogen sulfide records and L1 on one tree (`7def93c46`): the picks against
+  `0d58310cd` less the two language tests pass, 1,432 filters over four tasks; no numeric reference moved.
+- 2026-12-25: N1, C6a, the trip rule and L1 merged into the batch branch (`b04d25e1c`, `a380b3563`); the merged tree is not
+  compiled yet. Code review of N1 (`VESSEL_EXCHANGE_REVIEW.md`): 2 defects, 8 risks, 2 cleanups, by reading. F1: `bind`
+  takes the amine once per gas with a clamp at zero, so a gas that displaces the other can make amine (read by the main
+  thread); F2: the exchange stops outside the law's strength range, where the law extrapolates. Sent to `amine-law`.
+  The owner answered "Not yet" on the format reservation: step a4 and C6b wait.
+- 2026-12-25: the review of C5, A1 and `BoundGas` is closed: F1 to F17 fixed, the states in its table. Moved values: the least duty of a
+  regenerator is read at the mesh's sump pressure, one tray drop lower (30 kg/s of MEA at 0.45 and 50 °C, 16 trays of 700 Pa:
+  5.2391 to 5.2328 MW, its boiling point 97.58 to 97.52 °C; a feed at the sump 5.2389 to 5.2325 MW). `BoundGas` answers otherwise only where the
+  amine is under 1e-14 mol/kg, so the DEA and MDEA regenerators move by up to 2e-13 of a flow; every crude column of the probe is the
+  same to the bit. The sweeps repeat: 1,296 absorbers, 216 regenerators, 1,434 of 1,458 strippers.
+  The picks against `aceb630bd` pass with them: 3,461 tests in 507 classes.
+- 2026-12-25: C2b and the absorber review's fixes merged (`9ef0eaa60`); the batch tip compiled at `a380b3563` (main and test
+  code), not since. Code review of C6a and L1 (`COLUMN_PLANT_REVIEW.md`): 3 defects, 7 risks, 5 cleanups, by reading; all
+  latent until a column in a game is in amine service (C6b). F1: a saved amine table reloads as a hydrocarbon one; F2:
+  with an unboiled table in force every refusal is cleared each cycle (read by the main thread); F3: a failed set point
+  solve is asked again without end. Sent to `amine-kernel`; F6 (warm starts of a salted solvent) to
+  `column-service-property` with F1a, foaming in the column model.
+- 2026-12-25: N1's review worked off (`VESSEL_EXCHANGE_REVIEW.md`, State column): F1, F2, F4, F6, F9 to F12 fixed, F3, F5,
+  F7 and F8 closed with a reason; S29 and S30 added (numbered S27 and S28 on the thread's branch); an island on an older saved list grows by itself.
+  The merged tree compiles; the picks against `cd29008a4` less the two language tests pass on `14ee496ff` (6,889 tests in
+  1,073 classes over four tasks). Regression, game tests and campaign are due and not run.
+- 2026-12-25: F1a, foaming in the column model (`FoamingLaw`, `V3Foaming`, `V3FoamingProfile`), no plant code; and plant review F6, a salted
+  solvent starts warm. The recycle gas on MDEA in 1.4 m: 66 % of clean flood reads 73 % on a clean solvent and 111 % on a dirty one (1000 mg/kg of
+  oil, 200 of solids, 0.8 % of salts, 0.5 % degraded), whose trays drop 15.2 kPa instead of 7.0 and lose 1.5 % of the gas's mass in solvent instead of 0.02 %.
+  Hexane that condenses on the cold trays (20 mol/s in the gas at 60 °C) counts 2.3 g/kg there. The sweep: 648 of 648 solve in 2 to 4 passes; no
+  cause lowers the percent of flood; the carry-over is level once the top tray floods. Every column without the record is the same to the bit.
+  The picks against `aedbf3f36` pass with the sweep: 3,203 tests in 466 classes. Those against `1bc541496`, which add the merged plant and law
+  code, are nearly every test class and have not run.
+- Choices of F1a: a crude cut is known by having no group counts, and mercaptans do not count as oil; the condensing gas is split without its water
+  and amine at the pressure the rest has; the entrainment fit's lower half is held under its upper half's start (they miss each other by 6 to 23 % at 60 % of
+  flood and flow parameters from 0.05); the rate law reads the clean tray's clear liquid, so foam raises no efficiency; the carried share is of the top tray's whole liquid.
+- 2026-12-25: the owner's word: the batch as it stands goes into `main` once the plant review's fixes and F1a are merged
+  here; merge preparation may start (main is at 0.44.13, a trial merge conflicts in `documentation/INDEX.md` only). The
+  vessel review's fixes (`40e364cd2`) and F1a with plant review F6 (`3c14ef0be`) are merged; F1a's code review runs.
+- 2026-12-26: code review of F1a (`FOAMING_COLUMN_REVIEW.md`): 2 defects, 5 risks, 5 cleanups, by reading and hand
+  calculation; conservation, the law's numbers and the column without a record are sound. F1: a later notice erases the
+  foaming notice from the 16 lines; F2: the condensing oil is flashed at the authored pressures, not the marched ones.
+  Sent to `column-service-property`.
+- 2026-12-26: the review of C6a and L1 is closed but F6: F1 to F5 and F7 to F14 fixed, F15 closed, the states in its table. An
+  amine column's table is not saved: a reload solves again. The amine holds acid mole for mole (S27) and the sulfide film
+  comes and goes in line (S28), both open to the owner's veto. Moved values: carbon steel in water at 60 °C under 1 bar of carbon dioxide with
+  1 wt% of MEA 2e-4 to 0.035 mm/y, with 0.5 wt% 1.39 to 0.20; MDEA with hydrogen sulfide alone at a loading of 0.51 0.14 to
+  0.06; the heat a 40 °C feed takes to boil on the network's basis 6.344 to 6.329 MW (with the merged sump pressure). The picks since
+  `7def93c46`, the merged branches' with them, pass: 6,336 tests (`test` 5,467, `holdGates` 148, `columnGates` 561, `equipmentGates` 160), without the two language tests.
+- 2026-12-26: the review of F1a worked off (`6662791fe`, `5f43a1473`): all twelve findings fixed. One march per reading, a
+  stop rule that asks the carried solvent too, an accepted solution that outlives a failed pass, notices that keep their
+  place. Run: 3,222 tests in 465 classes, 0 failed (picks since `77354cb38`), with the foaming sweep, 648 of 648
+  in 2 to 4 solves (432, 95, 121). Game tests due, not run.
+- 2026-12-26: merge preparation, first part (`amine-law`): the Field Guide gains one read step (`hydrotreating/amine`) and two
+  terms; the code guide's chapters and snapshots of the changed code, less the column chapters; `tools/amine-absorption/` stays.
+  Only tests reach `V3AbsorberEfficiencies`, `V3FoamingProfile` and `TrayRateLaw` (`main-reach.pl`).
+- 2026-12-26: code guide, `column-operation.md` and `column-run.md` brought to `d6e5eb530`: the amine service, the line counts.
+- 2026-12-26: one rule for a full audit on every column (`6f9ecda0e`): a warning takes the place of the last plain line.
+  **Moved text**, no number: the medium crude on the world's package in a 5 m column, line 16: old "smallest cooled-tray vapor
+  leaving/entering ratio: tray 17 at 0.8587", new "Warning: tray pressure drop is too high: tray 34 is at 163% of flood (drop
+  1.84 kPa: dry 1.62, liquid 0.22 kPa); the vapor load is too high for a 5.0 m column; widen the column, or cut feed, steam,
+  reboiler duty or reflux". No stored file holds such a line. The column chapters of the code guide are at `6f9ecda0e`.
+  Run: 1,726 tests in 277 classes, 0 failed (picks since `ab513ce29`). Game tests due, not run.
+- 2026-12-26: the final lane on `024b84476`: 5,805 tests without a failure, the regression exact, the campaign's 68 watch
+  seeds with no new hold, 203 of 204 game tests. The red one (`PipeLayingGameTests`, a column nozzle's largest pipe) comes
+  from main's 0.44.13 and is fixed on main in 0.44.14 (`2e8b4e4bc`). Main moved to 0.44.14 during the lane: `amine-kernel`
+  merges it into the batch (14 conflicts) and runs the picks and that game test's batch on the merged tree.
+- 2026-12-26: main 0.44.14 merged in (`fd737df26`, 14 conflicts, both sides kept). A cracking law acts in the catalyst bed as main has it, the
+  amine's loss at a column's bottom alone. The three hydroprocessing cases are main's, recorded on the 62 compounds: every mass flow and temperature is
+  main's to the bit. The package stays at `refinery-tier1-r7`: main changed no record it names. Moved bound:
+  a loaded four-zone reactor keeps 34,920 bytes (main 33,120; nine compounds in 25 arrays add 1,800), so `ReactorMemoryTest` holds it to 35 kB, not 34.
+  Run: 5,555 tests (picks since `024b84476`), that one red until its bound moved, then green; 13 game tests of the pipe laying, reactor and purifier batches, all
+  green, `aColumnNozzleTakesNoLargerPipeThanItsPlaceClears` among them. The campaign, the exact regression and the other game tests are due, not run.
+- 2026-12-26: the batch branch holds main 0.44.14 (`e0b1cdadd`); `ReactorMemoryTest`'s bound moved from 34 to 35 kB for the
+  nine compounds. What is left before the merge into `main`: the owner's version.
+- 2026-12-26: the owner chose 0.45.0. The first part merges into `main` under that version; the batch goes on with the
+  packages that wait for the format numbers (the plan's section 4).
+
+## Open items
+
+- The plan's section 7 holds the open items.
+- Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.

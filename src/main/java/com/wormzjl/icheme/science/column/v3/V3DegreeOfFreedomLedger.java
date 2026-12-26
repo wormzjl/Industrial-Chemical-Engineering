@@ -215,6 +215,13 @@ public final class V3DegreeOfFreedomLedger {
             V3ColumnTopology topology, List<V3ColumnSpecification> specifications) {
         Map<ControlledQuantity, V3ColumnSpecification> controls = new EnumMap<>(ControlledQuantity.class);
         List<ContractDiagnostic> diagnostics = new ArrayList<>();
+        // No condenser and no reboiler: nothing is specified, and node 0 only passes the top tray's vapour on.
+        if (specifications.stream().anyMatch(V3ColumnSpecification.Absorber.class::isInstance)) {
+            if (specifications.size() > 1 || topology.condenserPhaseBranch() != V3CondenserPhaseBranch.VAPOR_ONLY) {
+                diagnostics.add(new ContractDiagnostic("ABSORBER_WITH_CONTROL", "A V3 absorber has no condenser or reboiler to control"));
+            }
+            return diagnostics;
+        }
         for (V3ColumnSpecification specification : specifications) {
             if (controls.putIfAbsent(specification.controlledQuantity(), specification) != null) {
                 diagnostics.add(new ContractDiagnostic("DUPLICATE_CONTROL",
@@ -227,10 +234,16 @@ public final class V3DegreeOfFreedomLedger {
             }
         }
         V3ColumnSpecification reflux = controls.get(ControlledQuantity.ORGANIC_REFLUX_RATIO);
+        boolean total = reflux instanceof V3ColumnSpecification.TotalReflux;
         if (topology.condenserPhaseBranch() == V3CondenserPhaseBranch.VAPOR_ONLY
-                && reflux instanceof V3ColumnSpecification.OrganicRefluxRatio ratio && ratio.ratio() > 0.0) {
+                && (total || reflux instanceof V3ColumnSpecification.OrganicRefluxRatio ratio && ratio.ratio() > 0.0)) {
             diagnostics.add(new ContractDiagnostic("VAPOR_ONLY_WITH_POSITIVE_REFLUX",
                     "A vapor-only condenser cannot supply positive organic reflux"));
+        }
+        // The same unknowns and rows as a finite ratio; without the vapour the overhead would have no product at all.
+        if (total && topology.condenserPhaseBranch() == V3CondenserPhaseBranch.LIQUID_ONLY) {
+            diagnostics.add(new ContractDiagnostic("TOTAL_REFLUX_WITHOUT_OVERHEAD_VAPOR",
+                    "A liquid-only condenser at total reflux has no overhead product"));
         }
         return diagnostics;
     }

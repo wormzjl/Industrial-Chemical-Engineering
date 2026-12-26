@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class BedMemoryTest {
     /** Components that reference what every reactor shares (counted nowhere per reactor). */
-    private static final Set<String> SHARED = Set.of("kernel", "names");
+    private static final Set<String> SHARED = Set.of("kernel", "thermal", "names");
 
     /** The words (8 bytes) and arrays a record keeps, by its components; a type outside the rule fails. */
     private static long[] count(Record r) {
@@ -72,7 +72,7 @@ class BedMemoryTest {
         int classes = 0, saturations = 0, cracking = 0;
         for (var r : records) {
             var family = ((Reaction.Catalytic) r.law()).family();
-            if (family == Reaction.Catalytic.Family.DESULFURISATION || family == Reaction.Catalytic.Family.DENITROGENATION) classes++;
+            if (family.freesCompound()) classes++;
             else if (family == Reaction.Catalytic.Family.SATURATION) saturations++;
             else if (family == Reaction.Catalytic.Family.HYDROCRACKING) cracking++;
         }

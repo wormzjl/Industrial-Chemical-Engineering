@@ -314,6 +314,22 @@ final class FixedPlug {
         return new Nitrogen(n0, out);
     }
 
+    /** The law check's {@code hda}: each cut's acids ({@code acid}, mg of KOH per g of the cut), first order over the whole residence, on the bundled record's row. */
+    static Nitrogen acids(Feed f, double[] acid, Pellet pellet, Op o, Properties p, BedKinetics.Pores pores) {
+        double tau = residence(pellet, o, p), order = d(CONSTANTS, "ORDER_ACID");
+        var liquid = new BedKinetics.Liquid(o.kelvin, p.viscosity, o.hydrogenPascal / p.hydrogenHenry, 0, o.wet);
+        var row = new BedKinetics.Row(d(CONSTANTS, "K_ACID") * CUBIC_CENTIMETRE_PER_GRAM / DeterministicMath.pow(MA_HYDROGEN, order), d(CONSTANTS, "E_ACID"), MA_KELVIN, 0,
+                Reaction.Catalytic.Size.own(), order, 0, 0, 0, SULFIDE_KELVIN, 0, 3, 0, 0);
+        double in = 0, out = 0;
+        for (int i = 0; i < f.w.length; i++) {
+            if (f.w[i] <= 0 || !(acid[i] > 0)) continue;
+            double a = f.w[i] * acid[i];
+            in += a;
+            out += a * DeterministicMath.exp(-BedKinetics.first(row, pellet, REFERENCE, pores, liquid, ownDiameter(i)).constant() * tau);
+        }
+        return new Nitrogen(in, out);
+    }
+
     /** A case's metal classes (the law check's {@code metalClasses}), diameters in m. */
     static List<Wear.MetalClass> metalClasses(JsonArray classes) {
         var out = new ArrayList<Wear.MetalClass>();
@@ -329,7 +345,7 @@ final class FixedPlug {
     static CokeLaw.Level cokeLevel(Feed f, Pellet pellet, Op o, Properties p, Properties cokeReference) {
         var ref = CONSTANTS.getAsJsonObject("COKE_REF");
         double ratio = (o.hydrogenPascal / p.hydrogenHenry) / (d(ref, "pH2") * MEGAPASCAL / cokeReference.hydrogenHenry);
-        return CokeLaw.level(pellet, REFERENCE, f.mix(f.asphaltenes), ratio, o.kelvin);
+        return CokeLaw.level(pellet, REFERENCE, f.mix(f.asphaltenes), f.mix(f.resins), ratio, o.kelvin);
     }
 
     /**
@@ -341,7 +357,7 @@ final class FixedPlug {
         var level = cokeLevel(f, pellet, o, p, cokeReference);
         double tM = d(CONSTANTS, "T_M"), eM = d(CONSTANTS, "E_M"), v = d(CONSTANTS, "freeVanadium") * CUBIC_CENTIMETRE_PER_GRAM;
         double oil = o.lhsv * 999 * p.gravity / pellet.bulkDensity() * slices * stepHours;
-        var c = new Wear.Conditions(o.kelvin, p.viscosity, o.wet, residence(pellet, o, p) / slices, oil, stepHours, level.level(), level.atReference(),
+        var c = new Wear.Conditions(o.kelvin, p.viscosity, o.wet, residence(pellet, o, p) / slices, oil, stepHours, level.level(), level.hardening(),
                 new Wear.Rate(v, eM, tM), new Wear.Rate(v * d(CONSTANTS, "nickelFactor"), eM, tM),
                 new Wear.Rate(d(CONSTANTS, "asphalteneConversion") * CUBIC_CENTIMETRE_PER_GRAM, d(CONSTANTS, "E_A"), tM), d(CONSTANTS, "D_ASPH") * NANOMETRE);
         double metal0 = f.mix(f.nickel) + f.mix(f.vanadium);

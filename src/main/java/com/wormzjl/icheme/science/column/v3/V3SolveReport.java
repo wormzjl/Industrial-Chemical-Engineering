@@ -31,7 +31,7 @@ final class V3SolveReport {
         V3SideDrawSpec worst = null;
         double worstLiquid = 0.0;
         double largestFraction = -1.0;
-        for (V3SideDrawSpec draw : problem.input().sideDraws()) {
+        for (V3SideDrawSpec draw : problem.input().liquidDraws()) {
             double liquid = V3SideDrawSpec.liquidTotal(state, draw.trayNumber());
             double fraction = liquid > 0.0 && Double.isFinite(liquid)
                     ? draw.molarFlowMolPerSecond() / liquid : Double.MAX_VALUE;
@@ -56,12 +56,12 @@ final class V3SolveReport {
         if (largest == null) return "";
         var worst = largest.draw();
         String geometry = problem.topology().trayCount() == requestedStageCount
-                ? "authored tray " + (worst.trayNumber() + 1)
-                : "tray " + (worst.trayNumber() + 1) + " at the " + (problem.topology().trayCount() + 2)
+                ? "authored tray " + problem.input().trayNumber(worst.trayNumber())
+                : "tray " + problem.input().trayNumber(worst.trayNumber()) + " at the " + (problem.topology().trayCount() + 2)
                         + "-tray continuation grid (requested " + (requestedStageCount + 2) + " trays)";
         return String.format(Locale.ROOT,
-                "; side draw on %s requests %.6g kmol/h; final internal liquid %.6g kmol/h (withdrawal %.5g)",
-                geometry, worst.molarFlowMolPerSecond() * 3.6, largest.liquid() * 3.6, largest.share());
+                "; %s on %s requests %.6g kmol/h; final internal liquid %.6g kmol/h (withdrawal %.5g)",
+                problem.input().absorber() ? "solvent carried over" : "side draw", geometry, worst.molarFlowMolPerSecond() * 3.6, largest.liquid() * 3.6, largest.share());
     }
 
     static String waterDiagnostic(V3ColumnProblem problem, V3DryMeshState state) {

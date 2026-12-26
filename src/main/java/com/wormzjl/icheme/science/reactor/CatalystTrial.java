@@ -93,16 +93,16 @@ public final class CatalystTrial {
 
     /**
      * The bed of {@code catalog}'s network package: the engine's thermo on its cuts (its components of kind
-     * {@code petroleum_fraction}) and {@link BedTable#COMPOUNDS}, without water; the axis on the thermo's order with the catalog's tags;
+     * {@code petroleum_fraction}) and {@link BedTable#COMPOUNDS}; the axis on the thermo's order with the catalog's tags;
      * the cuts; the catalytic records. Call inside {@code MaterialRuntime.with} on the same catalog and package.
      */
     public static Bed bed(MaterialCatalog catalog, String packageId) {
         var components = new ArrayList<String>();
         for (String id : catalog.requirePackage(packageId).components()) if (catalog.name(id).kind().equals("petroleum_fraction")) components.add(id);
         components.addAll(BedTable.COMPOUNDS);
-        var thermo = new EngineBedThermo(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, packageId).on(components, false));
+        var thermo = new EngineBedThermo(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, packageId).island(components));
         var axis = thermo.axis(catalog.tags());
-        var records = catalog.catalyticReactions();
+        var records = catalog.bedReactions();
         return new Bed(thermo, axis, BedSolve.Cuts.of(catalog, packageId, axis), records, catalog, packageId);
     }
 

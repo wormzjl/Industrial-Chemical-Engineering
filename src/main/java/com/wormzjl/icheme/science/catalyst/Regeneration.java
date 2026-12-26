@@ -19,7 +19,7 @@ public final class Regeneration {
      * The ratio of the free metal carriers' diameter to the mouth pore at which a pore mouth counts as plugged, λ* (the main
      * thread's choice, 2026-12-22, unsourced): there the hindrance (1 − λ)^3.5 leaves the free carriers 3.2e-4 of their
      * diffusivity. The deposit alone never closes a mouth: it stops when the mouth meets the carriers' diameter, so the fill's
-     * ceiling is 1 − (d / core)². On the shop's residue test the plug's hour moves from 10 500 h at 0.7 to 11 000 h at 0.9
+     * ceiling is 1 − (d / core)². On the shop's residue test the plug's hour moves by 500 h between 0.7 and 0.9
      * (SPENT_RULE_REVIEW.md).
      */
     public static final double PLUG_RATIO = .9;
@@ -111,7 +111,7 @@ public final class Regeneration {
      * leaves as water and its sulfur as sulfur dioxide (S + O2) in the carbon's proportion ({@link #COKE_CARBON}); the sulfide burns in the same proportion of the coke
      * (all of it with the last coke, or at once where there is none): on the base metal MoS2 + 3.5 O2 → MoO3 + 2 SO2, on the
      * promoter NiS + 1.5 O2 → NiO + SO2 ({@code held}, {@link Wear#sulfurByRole}); the reduced metal turns to its oxide in the
-     * same proportion (Mo + 1.5 O2 → MoO3, Ni + 0.5 O2 → NiO). Sintering at {@code kelvin} as in {@link #burn}. Oxygen is
+     * same proportion (Mo + 1.5 O2 → MoO3, Ni + 0.5 O2 → NiO); the sites under hardened coke come back in the same proportion of the coke. Sintering at {@code kelvin} as in {@link #burn}. Oxygen is
      * taken for all of it. A burn to its end leaves the state {@link #burn} gives; a carbon within {@link #LAST} of what the
      * coke holds is the end (a caller that cuts its carbon to what is held lands an ulp to either side).
      */
@@ -142,7 +142,8 @@ public final class Regeneration {
         for (var e : made.entrySet()) heat -= e.getValue() * gasFormation.applyAsDouble(e.getKey());
         var sintered = Wear.sinter(pellet, state, kelvin, hours);
         var next = new CatalystState(last ? 0 : Math.max(0, state.coke() - cokeBurnt / catalystKilograms), sintered.nickel(), sintered.vanadium(), sintered.mouthMetal(),
-                sintered.mouthShare(), sintered.sintered(), last ? 0 : state.sulfided() * (1 - share), sintered.processHours()).withMetals(last ? 0 : state.sulfided() * (1 - share), last ? 0 : state.reduced() * (1 - share));
+                sintered.mouthShare(), sintered.sintered(), last ? 0 : state.sulfided() * (1 - share), sintered.processHours(), 0, last ? 0 : state.hardened() * (1 - share))
+                .withMetals(last ? 0 : state.sulfided() * (1 - share), last ? 0 : state.reduced() * (1 - share));
         return new BurnStep(next, new Wear.Conversion(made, solid), heat);
     }
 
@@ -150,7 +151,7 @@ public final class Regeneration {
     public record Burnt(CatalystDesign design, CatalystState state) {}
 
     /**
-     * A burn of {@code hours} at {@code kelvin}: coke to 0, sulfided and reduced shares to 0 (the catalyst is an oxide again), sintering
+     * A burn of {@code hours} at {@code kelvin}: coke and the sites it hardened on to 0, sulfided and reduced shares to 0 (the catalyst is an oxide again), sintering
      * above the pellet's limit temperature ({@link Wear#sinter}), a chelated preparation back to standard. Metals, the mouth
      * layer and the sintered share stay; the hours on stream do not change.
      */
@@ -183,7 +184,7 @@ public final class Regeneration {
      * 1e-12 of it). The state alone: no hours, no temperature.
      */
     public static boolean plugged(Pellet pellet, CatalystState state, double freeCarrier) {
-        return Activity.of(pellet, state, 1).mouthPore() <= freeCarrier / PLUG_RATIO || Wear.open(pellet, state) <= 1e-12 * pellet.poreVolume();
+        return Activity.of(pellet, state).mouthPore() <= freeCarrier / PLUG_RATIO || Wear.open(pellet, state) <= 1e-12 * pellet.poreVolume();
     }
 
     /**

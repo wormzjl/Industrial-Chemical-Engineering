@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
@@ -15,6 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,7 +31,10 @@ import org.junit.jupiter.api.Test;
  * asserts the held island commits its slice with no hold, then checks one physical outcome.
  */
 class HeldIslandCapturesTest {
-    @AfterEach void reset(){EventPathWorld.time=SimulationTime.ONLINE;}
+    /** The captures were saved on the compound list before the amines: on the list of today a load drops their state, and with it the held pass. */
+    private static final MaterialCatalog SAVED_ON=FluidTestSupport.beforeTheAmines();
+    @BeforeEach void theDataOfTheSaves(){MaterialRuntime.publish(SAVED_ON);}
+    @AfterEach void reset(){EventPathWorld.time=SimulationTime.ONLINE;MaterialRuntime.reset();}
 
     private static InputStream resource(String path) {
         return Objects.requireNonNull(HeldIslandCapturesTest.class.getResourceAsStream(path),path);
@@ -35,7 +42,7 @@ class HeldIslandCapturesTest {
     /** Capture {@code name}'s world, reloaded exactly (its core record and packs, as a world load reads them). */
     private static EventPathWorld reload(String name) throws IOException {
         EventPathWorld.time=SimulationTime.of(4);
-        var model=EventPathWorld.timed(FluidTestSupport.networkModel());
+        var model=EventPathWorld.timed(FluidThermodynamics.forNetwork(SAVED_ON,FluidPresetCatalog.NETWORK_PACKAGE));
         var base="/fluid/held/"+name+"/";
         CompoundTag core;
         try(var in=resource(base+"icheme_fluid_core.dat")){core=NbtIo.readCompressed(in,NbtAccounter.unlimitedHeap()).getCompound("data");}
@@ -43,7 +50,7 @@ class HeldIslandCapturesTest {
         for(long pack:core.getLongArray("Packs"))try(var in=new GZIPInputStream(resource(base+"icheme_fluid/fluid-"+pack+".pack.gz"))){packs.put(pack,in.readAllBytes());}
         var loaded=FluidCheckpointStore.memory(new FluidCheckpointCodec.Image(core,packs)).load(core,key->key.on(model));
         assertEquals(FluidCheckpointStore.Route.EXACT,loaded.route(),"the capture loads as saved, its state kept: "+loaded.reason());
-        var world=new EventPathWorld(1,loaded.world().orElseThrow(),loaded.checkpoint().islands());
+        var world=new EventPathWorld(1,loaded.world().orElseThrow(),loaded.checkpoint().islands(),SAVED_ON,model,java.util.List.of());
         world.separators(ElectricStores.Settings.DEFAULT);
         return world;
     }

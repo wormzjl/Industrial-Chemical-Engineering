@@ -100,7 +100,7 @@ class AqueousSolventDataTest {
         // The record is unchanged; the network's view carries Water in its cubic and ice Ih among its crystals.
         assertFalse(world.components().contains("Water"),"the record does not name Water");
         assertEquals(List.of("icheme:crystal_carbon_dioxide_i"),world.crystals());
-        assertEquals("refinery-tier1-r6",world.revision(),"the network package record: r4 since W6 (ethanol joins icheme:refinery), r5 since the rare gases (batch 2026-11-15-fluid-interfaces, W1), r6 since hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system)");
+        assertEquals("refinery-tier1-r7",world.revision(),"the network package record: r4 since W6 (ethanol joins icheme:refinery), r5 since the rare gases (batch 2026-11-15-fluid-interfaces, W1), r6 since hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system), r7 since the amines (K1 of batch 2026-12-25-amine-absorption)");
         for(var p:catalog.packages().values())for(var property:p.properties())assertNotEquals(CUBIC_WATER,property.id(),p.id());
         var wet=catalog.withWater(WORLD).requirePackage(WORLD);
         assertEquals("Water",wet.components().getLast());
@@ -132,7 +132,7 @@ class AqueousSolventDataTest {
             if(g)counts++;if(h)henry++;if(g||h)entry.setValue(o.toString());
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) carries Dortmund counts: 34 before it.
-        assertEquals(36,counts,"the 33 defined compounds of the world list, ethanol, the cubic water and argon (batch 2026-11-15-fluid-interfaces, W1: its E-PPR78 count)");
+        assertEquals(45,counts,"the 33 defined compounds of the world list, ethanol, the three amines and their six bound-gas compounds, the cubic water and argon (batch 2026-11-15-fluid-interfaces, W1: its E-PPR78 count)");
         assertEquals(14,henry,"the eight gases, the five rare gases (batch 2026-11-15-fluid-interfaces, W1) and hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system)");
         resources.remove(ROOT+TABLE);resources.remove(ROOT+"group_interactions/eppr78_2022.json");
         var without=MaterialCatalog.parse(resources);

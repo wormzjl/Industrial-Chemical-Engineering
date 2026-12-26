@@ -20,6 +20,12 @@ public final class ControllerHeld {
 
     /** As {@link #row(String, HeatControlColumn.Texts)}, with texts keyed under {@code prefix} ({@code "fluid."} under {@code gui.icheme.}). */
     public static Column.Paragraph row(String shown, HeatControlColumn.Texts t, String prefix) {
-        return new Column.Paragraph(t.get(prefix + "controller_held", shown.trim()), Palette.ACCENT, t.get(prefix + "controller_held.hint"));
+        return new Column.Paragraph(t.get(prefix + "controller_held", rounded(shown.trim())), Palette.ACCENT, t.get(prefix + "controller_held.hint"));
+    }
+
+    /** A value and its unit, the value to a meter's digits ({@link com.wormzjl.icheme.client.gui.common.kit.Format#meter}). */
+    private static String rounded(String shown) {
+        int unit = shown.indexOf(' ');
+        return unit < 0 ? com.wormzjl.icheme.client.gui.common.kit.Format.meter(shown) : com.wormzjl.icheme.client.gui.common.kit.Format.meter(shown.substring(0, unit)) + shown.substring(unit);
     }
 }

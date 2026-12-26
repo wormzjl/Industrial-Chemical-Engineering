@@ -19,6 +19,9 @@ class MaterialThermochemistryTest {
     private static final String WATER="water/water.json";
     /** What gives no heat; hydrogen chloride burns as an inert (WP4b-1 of batch 2026-11-16-solute-reaction-system). */
     private static final Set<String> NOT_COMBUSTIBLE=Set.of("Oxygen","SulfurDioxide","Nitrogen","CarbonDioxide","HydrogenChloride");
+    /** An amine with one bound gas (batch 2026-12-25-amine-absorption, K1): the sum of the two formulas and heats, estimated, no limits. */
+    private static final Map<String,String[]> BOUND=new HashMap<>();
+    static { for(String amine:List.of("Monoethanolamine","Diethanolamine","Methyldiethanolamine"))for(String gas:List.of("CarbonDioxide","HydrogenSulfide"))BOUND.put(amine+gas,new String[]{amine,gas}); }
     /** Batch 2026-11-15-fluid-interfaces, W1: the rare gases of the world list, without thermochemistry. */
     private static final Set<String> RARE_GASES=Set.of("Argon","Neon","Helium","Krypton","Xenon");
     /**
@@ -44,6 +47,8 @@ class MaterialThermochemistryTest {
             Map.entry("Oxygen",new double[]{0,0,0,0,2,0}),Map.entry("Nitrogen",new double[]{0,0,0,2,0,0}),
             Map.entry("CarbonDioxide",new double[]{-393510,1,0,0,2,0}),Map.entry("SulfurDioxide",new double[]{-296840,0,0,0,2,1}),
             Map.entry("HydrogenChloride",new double[]{-92310,0,1,0,0,0,1}),
+            Map.entry("Monoethanolamine",new double[]{-196000,2,7,1,1,0}),Map.entry("Diethanolamine",new double[]{-373000,4,11,1,2,0}),
+            Map.entry("Methyldiethanolamine",new double[]{-380000,5,13,1,2,0}),
             Map.entry("Water",new double[]{-241814,0,2,0,1,0}));
     private static final String[] ELEMENTS={"C","H","N","O","S","Cl"};
     /** The largest relative gap between a shipped formula's molar mass and its record's (the import tools check 0.02 g/mol). */
@@ -143,7 +148,7 @@ class MaterialThermochemistryTest {
      */
     @Test void theWorldListCarriesThermochemistryAndTheLimitsOfWhatBurns() {
         var catalog=MaterialCatalog.bundled();var world=catalog.requirePackage(WORLD);
-        assertEquals(52,world.components().size(),"7 light ends, 12 cuts, N2, the 24 Tier 1 compounds, CO2, ethanol (W6: ethanol joins icheme:refinery), the five rare gases (batch 2026-11-15-fluid-interfaces, W1) and hydrogen chloride (WP4b-1)");
+        assertEquals(61,world.components().size(),"7 light ends, 12 cuts, N2, the 24 Tier 1 compounds, CO2, ethanol (W6: ethanol joins icheme:refinery), the five rare gases (batch 2026-11-15-fluid-interfaces, W1), hydrogen chloride (WP4b-1), three amines and their six bound-gas compounds (batch 2026-12-25-amine-absorption, K1)");
         var water=SubRecords.thermochemistry(catalog,WORLD,"Water").orElseThrow();
         assertEquals(formula(FORMULA.get("Water")),water.elements());assertEquals(-241814,water.formationEnthalpy());
         assertEquals(.01801528,SubRecords.molarMass(water),.01801528*MOLAR_MASS_TOLERANCE,"the water's formula");
@@ -168,6 +173,13 @@ class MaterialThermochemistryTest {
                 assertEquals(4319,limit.lowerLimit()*100*hess(catalog,t)/1000,1e-6,component+": Burgess-Wheeler");
                 continue;
             }
+            if(BOUND.containsKey(component)) {
+                double[] amine=FORMULA.get(BOUND.get(component)[0]),gas=FORMULA.get(BOUND.get(component)[1]),both=new double[6];
+                for(int i=0;i<6;i++)both[i]=amine[i]+gas[i];
+                assertTrue(t.estimated(),component);assertEquals(both[0],t.formationEnthalpy(),component);assertEquals(formula(both),t.elements(),component);
+                assertTrue(f.isEmpty(),component+" does not evaporate");
+                continue;
+            }
             compounds++;
             var row=FORMULA.get(component);assertNotNull(row,component);
             assertFalse(t.estimated(),component);
@@ -177,6 +189,7 @@ class MaterialThermochemistryTest {
             if(LHV.containsKey(component))assertEquals(LHV.get(component).doubleValue(),hess(catalog,t),1e-6,component+": Hess");
             var bulletin=BULLETIN_627.get(component);
             if(component.equals("CarbonylSulfide")) { assertTrue(f.isEmpty(),"Bulletin 627 has no carbonyl sulfide entry"); continue; }
+            if(component.equals("Methyldiethanolamine")) { assertTrue(f.isEmpty(),"the NIOSH Pocket Guide has no methyldiethanolamine entry"); continue; }
             var limit=f.orElseThrow(()->new AssertionError(component+" has no flammability"));limits++;
             assertFalse(limit.estimated(),component);
             if(bulletin!=null) {
@@ -190,7 +203,8 @@ class MaterialThermochemistryTest {
         }
         // W6: ethanol joins icheme:refinery (one more compound with a formula and a NIOSH limit).
         // WP4b-1: hydrogen chloride (a formula, no limit: NIOSH calls it a nonflammable gas).
-        assertEquals(35,compounds);assertEquals(12,cuts);assertEquals(41,limits);
+        // K1 of batch 2026-12-25-amine-absorption: three amines, two of them with limits.
+        assertEquals(38,compounds);assertEquals(12,cuts);assertEquals(43,limits);
         // What the formula adds: oxygen demand and flue gas per mole of fuel (ammonia: 0.75 O2, 1.5 H2O, 0.5 N2).
         var ammonia=SubRecords.thermochemistry(catalog,WORLD,"Ammonia").orElseThrow();
         assertEquals(.75,atoms(ammonia,"C")+atoms(ammonia,"H")/4+atoms(ammonia,"S")-atoms(ammonia,"O")/2);
@@ -211,7 +225,7 @@ class MaterialThermochemistryTest {
             if(t)thermo++;if(f)limits++;if(t||f||c)entry.setValue(o.toString());
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) has thermochemistry and flammability: 46 and 40 before it.
-        assertEquals(48,thermo,"the 45 compounds of the world list, ethanol, hydrogen chloride (WP4b-1) and the water");assertEquals(41,limits,"29 compounds and 12 cuts");
+        assertEquals(57,thermo,"the 45 compounds of the world list, ethanol, hydrogen chloride (WP4b-1), the water, three amines and their six bound-gas compounds (K1)");assertEquals(43,limits,"31 compounds and 12 cuts");
         var without=MaterialCatalog.parse(MaterialCatalogTest.withoutKinetic(resources));
         var edited=MaterialCatalog.parse(changed(METHANE,o->{var t=o.getAsJsonObject("thermochemistry");
             t.addProperty("formation_enthalpy_j_per_mol",-75000);t.addProperty("revision",t.get("revision").getAsString()+"-edited");

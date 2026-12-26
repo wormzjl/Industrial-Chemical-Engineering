@@ -76,6 +76,7 @@ public final class CatalystItem extends Item {
         if (state == null) return;
         // kg per kg to g per 100 g.
         lines.add(Component.translatable("tooltip.icheme.catalyst.coke", number(state.coke() * 100, 1)));
+        if (state.hardened() >= .005) lines.add(Component.translatable("tooltip.icheme.catalyst.hardened", number(state.hardened() * 100, 0)));
         lines.add(Component.translatable("tooltip.icheme.catalyst.metals_held", number(state.metal() * 100, 1)));
         lines.add(Component.translatable(state.sulfided() >= .5 ? "tooltip.icheme.catalyst.sulfided" : "tooltip.icheme.catalyst.oxide", number(state.sulfided() * 100, 0)));
         lines.add(Component.translatable("tooltip.icheme.catalyst.hours", number(state.processHours(), 0)));

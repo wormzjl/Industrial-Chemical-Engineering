@@ -4,7 +4,6 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.catalyst.Pellet;
-import com.wormzjl.icheme.science.catalyst.Regeneration;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
@@ -20,7 +19,6 @@ import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.HydroCatalysts;
 import com.wormzjl.icheme.testworld.HydroResidueRig;
 import com.wormzjl.icheme.testworld.HydroResidueUnit;
-import com.wormzjl.icheme.testworld.HydroUnitSheets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -55,7 +53,7 @@ public final class HydroResidueReviewWorld {
         if (!ReviewBatch.skipped(helper, "review-hydro-residue")) UnitRun.run(helper, () -> new Residue(built(helper, List.of()), HydroResidueUnit.MAKEUP, HydroResidueUnit.FEED));
     }
 
-    /** The unit on catalyst 1,000 h old. */
+    /** The unit on catalyst 500 h old. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-residue-aged")
     public static void theResidueUnitRunsOnAgedCatalyst(GameTestHelper helper) {
         if (!ReviewBatch.skipped(helper, "review-hydro-residue-aged")) UnitRun.run(helper, () -> new Residue(built(helper, agedCatalyst())));
@@ -152,7 +150,7 @@ public final class HydroResidueReviewWorld {
         }
     }
 
-    /** R-401's catalyst after 1,000 h on the stored sheet's streams, the oil at the inlet that catalyst needs: a bed solve every 100 h, as the sheet's {@code age_hours} lays it. */
+    /** R-401's catalyst after 500 h on the stored sheet's streams, the oil at the inlet that catalyst needs: as the sheet's {@code age_hours} lays it ({@link BedLife#aged}). */
     private static List<CatalystState> agedCatalyst() {
         var catalog = MaterialRuntime.active();
         try {
@@ -165,16 +163,16 @@ public final class HydroResidueReviewWorld {
             var feed = bed(model, streams.get(HydroResidueUnit.CHARGE), HydroResidueUnit.COKED_INLET, false);
             var hydrogen = bed(model, streams.get(HydroResidueUnit.HYDROGEN), Double.NaN, true);
             var quench = bed(model, streams.get(HydroResidueUnit.QUENCH), Double.NaN, true);
-            double drawn = quench.mass(axis.molarMass()), step = TrickleBedUnit.AGE_STEP_HOURS;
+            double drawn = quench.mass(axis.molarMass());
             var takes = new ArrayList<BedStream>();
             for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(set / drawn));
             var pellets = HydroResidueUnit.reactor().zones().stream().map(zone -> Pellet.of(zone.catalyst().orElseThrow(), catalog.catalysts())).toList();
-            return BedLife.run(pellets, Collections.nCopies(pellets.size(), HydroCatalysts.LOADED), (at, worn, mark) -> {
-                var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.catalyticReactions(), axis,
-                        BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), worn, feed, hydrogen, takes, step), thermo, () -> {
+            return BedLife.aged(pellets, Collections.nCopies(pellets.size(), HydroCatalysts.LOADED), HydroResidueUnit.COKED_HOURS, (span, worn) -> {
+                var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
+                        BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), worn, feed, hydrogen, takes, span), thermo, () -> {
                 });
                 return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
-            }, HydroUnitSheets.COKED_HOURS - step, step, new double[0], Regeneration.freeCarrier(catalog.catalyticReactions())).states();
+            });
         } catch (SheetBody.Refused e) {
             throw new IllegalStateException("The stored sheet of U-400 is refused", e);
         }

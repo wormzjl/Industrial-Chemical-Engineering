@@ -53,7 +53,7 @@ public final class SheetReactions {
 
     /**
      * The catalog's records of {@code site} a sheet holds back (see the class): the cracking law, the threshold deposit (surface
-     * coking) and the equilibrium salt. Each gives a reacting unit a conversion reading of 0, so its page can say the record is
+     * coking), the equilibrium salt and an amine's loss (a sheet has no amine service). Each gives a reacting unit a conversion reading of 0, so its page can say the record is
      * not on a sheet.
      */
     public static List<Reaction> heldBack(FlowThermo thermo, Reaction.Site site) {
@@ -64,7 +64,7 @@ public final class SheetReactions {
     public static List<Reaction> heldBack(@Nullable com.wormzjl.icheme.science.material.MaterialCatalog catalog, Reaction.Site site) {
         if (catalog == null) return List.of();
         return catalog.reactions().stream().filter(r -> r.sites().contains(site)
-                && (r.law() instanceof Reaction.Cracking || r.law() instanceof Reaction.ThresholdDeposit || r.law() instanceof Reaction.Equilibrium)).toList();
+                && (r.law() instanceof Reaction.Cracking || r.law() instanceof Reaction.ThresholdDeposit || r.law() instanceof Reaction.Equilibrium || r.law() instanceof Reaction.Degradation)).toList();
     }
 
     /** {@code stream}'s oil liquid volume flow, m³/s: its oil slot's volume; 0 where it holds none. */
@@ -188,7 +188,9 @@ public final class SheetReactions {
         if (!(liquid > 0)) return new Bottom(pooled, b);
         double tau = new SplitTable.Sump(ColumnTrays.sumpVolume(diameter), liquid / held).residence(held, 1);
         report.reading(RESIDENCE, tau);
-        for (var back : heldBack(thermo, Reaction.Site.COLUMN_BOTTOM)) report.reading(CONVERSION + back.id(), 0);
+        for (var back : heldBack(thermo, Reaction.Site.COLUMN_BOTTOM))
+            // An amine's loss: only where the bottoms hold that amine.
+            if (!(back.law() instanceof Reaction.Degradation law) || holds(b, thermo.axis().indexOf(law.amine()))) report.reading(CONVERSION + back.id(), 0);
         var records = records(thermo, Reaction.Site.COLUMN_BOTTOM);
         int carriers = pooled.carriers();
         var pooledMoles = new double[carriers];
@@ -202,6 +204,8 @@ public final class SheetReactions {
         var restated = site.heat() == 0 ? b : thermo.atEnthalpy(b.pressure(), b.enthalpy() - site.heat(), b.amounts(), b.temperature(), b.solids());
         return new Bottom(thermo.tagModel().set(site.pooled()), restated);
     }
+
+    private static boolean holds(FlowStream stream, int component) { return component >= 0 && stream.amountsView()[component] > 0; }
 
     /** Whether {@code state} lies in {@code window}: the temperature first, then the phases (the world's {@code Reactions.inside}). */
     static boolean inside(Reaction.Window window, FluidThermodynamics.State state) {

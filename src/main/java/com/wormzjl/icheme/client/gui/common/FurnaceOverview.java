@@ -88,12 +88,13 @@ public final class FurnaceOverview {
         return VesselOverview.alignedUnits(List.of(
                 burners(controls, texts),
                 // Each coil's flow beside its temperatures (owner, 2026-12-01: "add Furnace and heat equipment flowrate beside the temperature").
-                new Column.Group(texts.get(KEY + "key_data"), null, List.of(
-                        temperature("radiant_outlet", radiantOutlet, temperature, texts),
-                        temperature("radiant_inlet", radiantInlet, temperature, texts),
-                        coilFlow("radiant_flow", radiantInlet, radiantOutlet, flow, texts),
-                        temperature("convection_inlet", convectionInlet, temperature, texts),
-                        temperature("convection_outlet", convectionOutlet, temperature, texts),
+                new Column.Group(texts.get("heat_side.radiant"), null, List.of(
+                        temperature("radiant_outlet", "outlet_temperature", radiantOutlet, temperature, texts),
+                        temperature("radiant_inlet", "inlet_temperature", radiantInlet, temperature, texts),
+                        coilFlow("radiant_flow", radiantInlet, radiantOutlet, flow, texts))),
+                new Column.Group(texts.get("heat_side.convection"), null, List.of(
+                        temperature("convection_outlet", "outlet_temperature", convectionOutlet, temperature, texts),
+                        temperature("convection_inlet", "inlet_temperature", convectionInlet, temperature, texts),
                         coilFlow("convection_flow", convectionInlet, convectionOutlet, flow, texts))),
                 new Column.Group(texts.get(KEY + "coil_duty"), null, List.of(
                         power("radiant:duty", texts.get(KEY + "radiant_duty"),
@@ -126,10 +127,10 @@ public final class FurnaceOverview {
         return new Column.Group(title, texts.get("heat_acting.burners.hint"), List.of(selector, target));
     }
 
-    private static Column.Reading temperature(String key, @Nullable FluidView.Port port, TemperatureUnit unit,
+    private static Column.Reading temperature(String key, String label, @Nullable FluidView.Port port, TemperatureUnit unit,
                                                HeatControlColumn.Texts texts) {
         Double kelvin = port == null || port.massFlow() == 0 ? null : port.temperature();
-        return new Column.Reading("reading:" + key, texts.get(KEY + key),
+        return new Column.Reading("reading:" + key, texts.get(label),
                 kelvin == null ? UNAVAILABLE : DeviceMeters.value(unit.display(kelvin)), unit.symbol(), null);
     }
 
@@ -137,7 +138,7 @@ public final class FurnaceOverview {
     private static Column.Reading coilFlow(String key, @Nullable FluidView.Port inlet, @Nullable FluidView.Port outlet,
                                            FlowRateUnit unit, HeatControlColumn.Texts texts) {
         var port = inlet != null ? inlet : outlet;
-        return new Column.Reading("reading:" + key, texts.get(KEY + key),
+        return new Column.Reading("reading:" + key, texts.get("device_field.flow"),
                 port == null ? UNAVAILABLE : DeviceMeters.value(unit.display(Math.abs(port.massFlow()))), unit.unit("kg"),
                 texts.get("overview.flow_rate.hint"));
     }

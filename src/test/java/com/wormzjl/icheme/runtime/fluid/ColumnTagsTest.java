@@ -44,7 +44,7 @@ class ColumnTagsTest {
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
             var plans=inner.plans(island,graph,slice);
             for(var e:plans.entrySet()) {
-                var plan=e.getValue();if(plan.moles()==null)continue;var last=lastPlan.put(e.getKey(),plan);if(last==null||last.moles()==null)continue;
+                var plan=e.getValue();if(plan.moles()==null)continue;var last=lastPlan.put(e.getKey(),plan);if(last==null||last.moles()==null||last.moles().length!=plan.moles().length)continue;
                 double shares=0,contents=0;var x=plan.moles();var y=last.moles();double sx=0,sy=0;for(int c=0;c<x.length;c++){sx+=x[c];sy+=y[c];}
                 for(int c=0;c<x.length;c++)if(y[c]>0)shares=Math.max(shares,Math.abs(x[c]/sx-y[c]/sy)/(y[c]/sy));
                 if(plan.tags()!=null&&last.tags()!=null)for(int t=0;t<plan.tags().tags();t++)for(int c=0;c<x.length;c++){

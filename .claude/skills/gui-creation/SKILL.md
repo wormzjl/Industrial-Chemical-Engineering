@@ -36,6 +36,7 @@ and `SkinField` hold Minecraft classes and belong to the screens.
 
 - `Column.place(rows, x, y, width, measure, Column.Metrics.COMPACT)`. Rows: `Group` (a framed function group under a
   plate), `Line`, `Paragraph`, `Choice` (a mark and a title, an action key), `Field` (an entry), `Reading` (a meter),
+  `Words` (a reading in words, its window under its label),
   `Buttons` of `Button` (`latched` for a mode position, `soft` for a display key), `Selector` (a two-position rotary control), `Bar`, `Split` (a share bar
   with one legend line a share), `Gap`, `Setting` (an LCD entry with − and + steppers before its box, for values the
   player steps; its box stays in line with the other entries).

@@ -23,6 +23,12 @@ final class V3ColumnInitializer {
     private static final double TWO_PHASE_EXTERNAL_VAPOR_FRACTION = 0.10;
     private static final double VAPOR_ONLY_EXTERNAL_VAPOR_FRACTION = 0.30;
     private static final double ZERO_REFLUX_TRAFFIC_FRACTION = 0.10;
+    /** The material-closed seed's reflux at total reflux, over the feed: a finite start, which the energy rows correct. */
+    private static final double TOTAL_REFLUX_TRAFFIC_FRACTION = 0.20;
+    /** The overhead vapour products a total-reflux seed tries, over the feed: this many, from the first down by the factor. */
+    private static final int TOTAL_REFLUX_VAPOR_STEPS = 20;
+    private static final double TOTAL_REFLUX_LARGEST_VAPOR_FRACTION = 0.8;
+    private static final double TOTAL_REFLUX_VAPOR_STEP_FACTOR = 0.7;
     private static final int COLD_TRAFFIC_GRID_DIVISIONS = 8;
     private static final int MAXIMUM_PARTIAL_CONDENSER_TEAR_SWEEPS = 100;
     private static final double MINIMUM_PHASE_RATIO = 1.0e-12;
@@ -40,10 +46,13 @@ final class V3ColumnInitializer {
         return initialize(problem, thermo, workspace, Mode.MATERIAL_CLOSED);
     }
 
-    /** Package-private selector used only by cold-start QA while preconditioners are qualified. */
+    /**
+     * The seed of {@code mode}. A column with several process feeds is seeded as one with all of them at the first feed's stage
+     * ({@link V3ProcessFeeds#asOneFeed}); the solve that follows has each at its own.
+     */
     static Seed initialize(
             V3ColumnProblem problem, V3ThermoModel thermo, V3ThermoWorkspace workspace, Mode mode) {
-        problem = Objects.requireNonNull(problem, "problem");
+        problem = V3ProcessFeeds.asOneFeed(Objects.requireNonNull(problem, "problem"));
         thermo = Objects.requireNonNull(thermo, "thermo");
         workspace = Objects.requireNonNull(workspace, "workspace");
         mode = Objects.requireNonNull(mode, "mode");
@@ -62,7 +71,8 @@ final class V3ColumnInitializer {
         int feedNode = problem.topology().feedTrayNumber();
         V3FlashResult feedFlash = thermo.flashTP(problem.input().feedTemperatureKelvin(), problem.nodePressurePascal(feedNode),
                 feedComposition, workspace);
-        double refluxRatio = specification(problem, V3ColumnSpecification.OrganicRefluxRatio.class).ratio();
+        V3Reflux organicReflux = V3Reflux.of(problem.input());
+        double refluxRatio = organicReflux.ratio();
         V3ColumnTopology topology = problem.topology();
         int nodes = topology.nodeCount();
         double[][] liquid = new double[nodes][components];
@@ -76,11 +86,14 @@ final class V3ColumnInitializer {
             double externalVapor = topology.hasVaporPhase(0)
                     ? (topology.hasLiquidPhase(0) ? TWO_PHASE_EXTERNAL_VAPOR_FRACTION
                     : VAPOR_ONLY_EXTERNAL_VAPOR_FRACTION) * feed : 0.0;
-            if (condenserLiquidComponent) liquid[0][component] = (1.0 + refluxRatio) * externalLiquid;
+            double returned = organicReflux.total() ? TOTAL_REFLUX_TRAFFIC_FRACTION * feed : refluxRatio * externalLiquid;
+            if (condenserLiquidComponent) {
+                liquid[0][component] = organicReflux.total() ? returned : (1.0 + refluxRatio) * externalLiquid;
+            }
             vapor[0][component] = externalVapor;
             vapor[1][component] = vapor[0][component] + liquid[0][component];
 
-            double reflux = condenserLiquidComponent ? refluxRatio * externalLiquid : 0.0;
+            double reflux = condenserLiquidComponent ? returned : 0.0;
             double traffic = condenserLiquidComponent && refluxRatio > 0.0
                     ? reflux : ZERO_REFLUX_TRAFFIC_FRACTION * feed;
             double previousLiquid = traffic;
@@ -285,7 +298,7 @@ final class V3ColumnInitializer {
             for (int n = 1; n < nodes; n++) {
                 lower[n] = (n == 1 ? organicRefluxFraction(problem) : 1.0 - withdrawals[n - 1]) * l[n - 1];
                 if (n + 1 < nodes) upper[n] = v[n + 1];
-                if (n == topology.feedTrayNumber()) rhs[n] = -problem.activeComponentBasis().feedFlowMolPerSecond(c);
+                rhs[n] = 0.0 - problem.nodeFeedMolPerSecond(n, c);
             }
             double[] solution = solveTridiagonal(lower, diagonal, upper, rhs);
             for (int n = 0; n < nodes; n++) { liquid[n][c] = l[n] * solution[n]; vapor[n][c] = v[n] * solution[n]; }
@@ -362,8 +375,10 @@ final class V3ColumnInitializer {
         double[] temperatures = temperatures(materialClosed);
         double[][] kValues = phaseRatios(problem, thermo, workspace, flows(materialClosed, true), flows(materialClosed, false),
                 temperatures);
-        ColdTrafficCandidate best = null;
-        for (int liquidProductStep = 1; liquidProductStep < COLD_TRAFFIC_GRID_DIVISIONS; liquidProductStep++) {
+        ColdTrafficCandidate best = V3Reflux.of(problem.input()).total()
+                ? totalRefluxTrafficGrid(problem, kValues, feedFlow, feedVaporFraction) : null;
+        for (int liquidProductStep = 1; !V3Reflux.of(problem.input()).total()
+                && liquidProductStep < COLD_TRAFFIC_GRID_DIVISIONS; liquidProductStep++) {
             for (int vaporProductStep = topology.hasVaporPhase(0) ? 1 : 0;
                  liquidProductStep + vaporProductStep < COLD_TRAFFIC_GRID_DIVISIONS
                          && (topology.hasVaporPhase(0) || vaporProductStep == 0);
@@ -385,6 +400,40 @@ final class V3ColumnInitializer {
                 best, temperatures);
         return new V3DryMeshState(topology, materialClosed.componentCount(), refreshed.liquidFlows(), refreshed.vaporFlows(),
                 temperatures);
+    }
+
+    /**
+     * The cold traffic of a total-reflux column at constant molar overflow: with no liquid product, the grid runs over the
+     * condensate, all of which returns, and over the vapour product.
+     */
+    private static ColdTrafficCandidate totalRefluxTrafficGrid(
+            V3ColumnProblem problem, double[][] kValues, double feedFlow, double feedVaporFraction) {
+        int nodes = problem.topology().nodeCount();
+        ColdTrafficCandidate best = null;
+        for (int condensateStep = 1; condensateStep < COLD_TRAFFIC_GRID_DIVISIONS; condensateStep++) {
+            double condensate = condensateStep / (double) COLD_TRAFFIC_GRID_DIVISIONS * feedFlow;
+            for (int vaporStep = 0; vaporStep < TOTAL_REFLUX_VAPOR_STEPS; vaporStep++) {
+                double vaporProductFraction = totalRefluxVaporFraction(vaporStep);
+                double[] liquidTotals = new double[nodes];
+                double[] vaporTotals = new double[nodes];
+                if (!buildColdTrafficTotals(problem, feedFlow, feedVaporFraction, 0.0, condensate,
+                        vaporProductFraction * feedFlow, liquidTotals, vaporTotals)) continue;
+                best = better(best, coldTrafficCandidate(problem, kValues, feedFlow, feedVaporFraction,
+                        liquidTotals, vaporTotals, 0.0, vaporProductFraction));
+            }
+        }
+        return best;
+    }
+
+    private static double totalRefluxVaporFraction(int step) {
+        double fraction = TOTAL_REFLUX_LARGEST_VAPOR_FRACTION;
+        for (int k = 0; k < step; k++) fraction *= TOTAL_REFLUX_VAPOR_STEP_FACTOR;
+        return fraction;
+    }
+
+    private static ColdTrafficCandidate better(ColdTrafficCandidate best, ColdTrafficCandidate candidate) {
+        return candidate != null && (best == null || candidate.sumRatesMismatch() < best.sumRatesMismatch())
+                ? candidate : best;
     }
 
     /** Applies a bounded bubble-point Newton correction on every non-condenser equilibrium node. */
@@ -461,7 +510,8 @@ final class V3ColumnInitializer {
 
     /**
      * Sequential condenser traffic tear. The liquid node is split into reflux and liquid distillate;
-     * a partial condenser also has an independently solved vapor product.
+     * a partial condenser also has an independently solved vapor product. At total reflux there is no liquid distillate,
+     * and the vapor product is the torn one.
      */
     private static ColdTrafficCandidate refinePartialCondenserTraffic(
             V3ColumnProblem problem,
@@ -474,7 +524,8 @@ final class V3ColumnInitializer {
             ColdTrafficCandidate initial,
             double[] temperatures) {
         ColdTrafficCandidate current = initial;
-        double liquidProductFraction = initial.liquidProductFraction();
+        boolean totalReflux = V3Reflux.of(problem.input()).total();
+        double productFraction = totalReflux ? initial.vaporProductFraction() : initial.liquidProductFraction();
         for (int sweep = 0; sweep < MAXIMUM_PARTIAL_CONDENSER_TEAR_SWEEPS; sweep++) {
             double maximumTemperatureChange = updateBubblePointTemperatures(
                     problem, thermo, workspace, current, temperatures);
@@ -483,16 +534,21 @@ final class V3ColumnInitializer {
             double currentKChange = blendLogPhaseRatios(kValues, currentK, COLD_TRAFFIC_DAMPING);
             EnergyProperties enthalpies = energyProperties(problem, thermo, workspace, current, temperatures);
             if (enthalpies == null) break;
-            ColdTrafficCandidate energyRefreshed = selectPartialCondenserEnergyCandidate(
-                    problem, kValues, feedFlow, feedVaporFraction, liquidProductFraction, enthalpies,
+            ColdTrafficCandidate energyRefreshed = totalReflux
+                    ? selectTotalRefluxEnergyCandidate(problem, kValues, feedFlow, feedVaporFraction, productFraction,
+                            enthalpies, feedMolarEnthalpyJoulesPerMol)
+                    : selectPartialCondenserEnergyCandidate(
+                    problem, kValues, feedFlow, feedVaporFraction, productFraction, enthalpies,
                     feedMolarEnthalpyJoulesPerMol);
             if (energyRefreshed == null) break;
-            double actualLiquidProductFraction = (1.0 - organicRefluxFraction(problem))
+            double actualProductFraction = totalReflux
+                    ? sum(energyRefreshed.vaporFlows()[problem.topology().condenserNode()]) / feedFlow
+                    : (1.0 - organicRefluxFraction(problem))
                     * sum(energyRefreshed.liquidFlows()[problem.topology().condenserNode()]) / feedFlow;
-            if (!(actualLiquidProductFraction > 0.0) || actualLiquidProductFraction >= 1.0) break;
-            double trafficChange = Math.abs(actualLiquidProductFraction - liquidProductFraction);
-            liquidProductFraction += COLD_TRAFFIC_DAMPING
-                    * (actualLiquidProductFraction - liquidProductFraction);
+            if (!(actualProductFraction > 0.0) || actualProductFraction >= 1.0) break;
+            double trafficChange = Math.abs(actualProductFraction - productFraction);
+            productFraction += COLD_TRAFFIC_DAMPING
+                    * (actualProductFraction - productFraction);
             double[][] refreshedK = phaseRatios(problem, thermo, workspace,
                     energyRefreshed.liquidFlows(), energyRefreshed.vaporFlows(), temperatures);
             double refreshedKChange = blendLogPhaseRatios(kValues, refreshedK, COLD_TRAFFIC_DAMPING);
@@ -527,16 +583,17 @@ final class V3ColumnInitializer {
         double liquidProduct = liquidProductFraction * feedFlow;
         if (!(liquidProduct > 0.0) || liquidProduct >= feedFlow) return null;
         double vaporProbe = Math.max(feedFlow * 0.1, 1.0e-6);
+        double condensate = condensate(problem, liquidProduct);
         double zeroMismatch = reboilerTrafficMismatch(
-                problem, enthalpies, feedFlow, liquidProduct, 0.0, feedMolarEnthalpyJoulesPerMol);
+                problem, enthalpies, feedFlow, liquidProduct, condensate, 0.0, feedMolarEnthalpyJoulesPerMol);
         double probeMismatch = reboilerTrafficMismatch(
-                problem, enthalpies, feedFlow, liquidProduct, vaporProbe, feedMolarEnthalpyJoulesPerMol);
+                problem, enthalpies, feedFlow, liquidProduct, condensate, vaporProbe, feedMolarEnthalpyJoulesPerMol);
         double slope = (probeMismatch - zeroMismatch) / vaporProbe;
         if (!Double.isFinite(zeroMismatch) || !Double.isFinite(slope) || Math.abs(slope) <= 1.0e-12) return null;
         double vaporProduct = -zeroMismatch / slope;
         if (!(vaporProduct > 0.0) || liquidProduct + vaporProduct >= feedFlow) return null;
         TrafficTotals traffic = partialCondenserEnergyTrafficTotals(
-                problem, enthalpies, feedFlow, liquidProduct, vaporProduct, feedMolarEnthalpyJoulesPerMol);
+                problem, enthalpies, feedFlow, liquidProduct, condensate, vaporProduct, feedMolarEnthalpyJoulesPerMol);
         if (traffic == null || !positiveFiniteTraffic(traffic)) return null;
         return coldTrafficCandidate(problem, kValues, feedFlow, feedVaporFraction,
                 traffic.liquidTotals(), traffic.vaporTotals(), liquidProductFraction, vaporProduct / feedFlow);
@@ -574,18 +631,59 @@ final class V3ColumnInitializer {
             EnergyProperties enthalpies, double feedMolarEnthalpyJoulesPerMol) {
         double probe = feedFlow * 0.1;
         double zeroMismatch = reboilerTrafficMismatch(
-                problem, enthalpies, feedFlow, 0.0, 0.0, feedMolarEnthalpyJoulesPerMol);
+                problem, enthalpies, feedFlow, 0.0, condensate(problem, 0.0), 0.0, feedMolarEnthalpyJoulesPerMol);
         double probeMismatch = reboilerTrafficMismatch(
-                problem, enthalpies, feedFlow, probe, 0.0, feedMolarEnthalpyJoulesPerMol);
+                problem, enthalpies, feedFlow, probe, condensate(problem, probe), 0.0, feedMolarEnthalpyJoulesPerMol);
         double slope = (probeMismatch - zeroMismatch) / probe;
         if (!Double.isFinite(zeroMismatch) || !Double.isFinite(slope) || Math.abs(slope) <= 1.0e-12) return null;
         double liquidProduct = -zeroMismatch / slope;
         if (!(liquidProduct > 0.0) || liquidProduct >= feedFlow) return null;
         TrafficTotals traffic = partialCondenserEnergyTrafficTotals(
-                problem, enthalpies, feedFlow, liquidProduct, 0.0, feedMolarEnthalpyJoulesPerMol);
+                problem, enthalpies, feedFlow, liquidProduct, condensate(problem, liquidProduct), 0.0, feedMolarEnthalpyJoulesPerMol);
         if (traffic == null || !positiveFiniteTraffic(traffic)) return null;
         return coldTrafficCandidate(problem, kValues, feedFlow, feedVaporFraction,
                 traffic.liquidTotals(), traffic.vaporTotals(), liquidProduct / feedFlow, 0.0);
+    }
+
+    /** The condensate whose distillate is {@code liquidProduct} at the authored reflux ratio. */
+    private static double condensate(V3ColumnProblem problem, double liquidProduct) {
+        return (1.0 + V3Reflux.of(problem.input()).ratio()) * liquidProduct;
+    }
+
+    /**
+     * At total reflux the overhead product is the vapor alone: for a vapor product the energy recurrence determines the
+     * condensate, which all returns. The preferred vapor product and the grid's compete on the phases' sum rates.
+     */
+    private static ColdTrafficCandidate selectTotalRefluxEnergyCandidate(
+            V3ColumnProblem problem, double[][] kValues, double feedFlow, double feedVaporFraction,
+            double preferredVaporProductFraction, EnergyProperties enthalpies, double feedMolarEnthalpyJoulesPerMol) {
+        ColdTrafficCandidate best = totalRefluxEnergyCandidate(problem, kValues, feedFlow, feedVaporFraction,
+                preferredVaporProductFraction, enthalpies, feedMolarEnthalpyJoulesPerMol);
+        for (int step = 0; step < TOTAL_REFLUX_VAPOR_STEPS; step++) {
+            best = better(best, totalRefluxEnergyCandidate(problem, kValues, feedFlow, feedVaporFraction,
+                    totalRefluxVaporFraction(step), enthalpies, feedMolarEnthalpyJoulesPerMol));
+        }
+        return best;
+    }
+
+    private static ColdTrafficCandidate totalRefluxEnergyCandidate(
+            V3ColumnProblem problem, double[][] kValues, double feedFlow, double feedVaporFraction,
+            double vaporProductFraction, EnergyProperties enthalpies, double feedMolarEnthalpyJoulesPerMol) {
+        double vaporProduct = vaporProductFraction * feedFlow;
+        double probe = feedFlow * 0.1;
+        double zeroMismatch = reboilerTrafficMismatch(
+                problem, enthalpies, feedFlow, 0.0, 0.0, vaporProduct, feedMolarEnthalpyJoulesPerMol);
+        double probeMismatch = reboilerTrafficMismatch(
+                problem, enthalpies, feedFlow, 0.0, probe, vaporProduct, feedMolarEnthalpyJoulesPerMol);
+        double slope = (probeMismatch - zeroMismatch) / probe;
+        if (!Double.isFinite(zeroMismatch) || !Double.isFinite(slope) || Math.abs(slope) <= 1.0e-12) return null;
+        double condensate = -zeroMismatch / slope;
+        if (!(condensate > 0.0)) return null;
+        TrafficTotals traffic = partialCondenserEnergyTrafficTotals(
+                problem, enthalpies, feedFlow, 0.0, condensate, vaporProduct, feedMolarEnthalpyJoulesPerMol);
+        if (traffic == null || !positiveFiniteTraffic(traffic)) return null;
+        return coldTrafficCandidate(problem, kValues, feedFlow, feedVaporFraction,
+                traffic.liquidTotals(), traffic.vaporTotals(), 0.0, vaporProductFraction);
     }
 
     private static EnergyProperties energyProperties(
@@ -620,10 +718,11 @@ final class V3ColumnInitializer {
             EnergyProperties enthalpies,
             double feedFlow,
             double liquidProduct,
+            double condensate,
             double vaporProduct,
             double feedMolarEnthalpyJoulesPerMol) {
         TrafficTotals traffic = partialCondenserEnergyTrafficTotals(
-                problem, enthalpies, feedFlow, liquidProduct, vaporProduct, feedMolarEnthalpyJoulesPerMol);
+                problem, enthalpies, feedFlow, liquidProduct, condensate, vaporProduct, feedMolarEnthalpyJoulesPerMol);
         if (traffic == null) return Double.NaN;
         return traffic.trayPredictedReboilerVapor() - traffic.vaporTotals()[problem.topology().reboilerNode()];
     }
@@ -633,6 +732,7 @@ final class V3ColumnInitializer {
             EnergyProperties enthalpies,
             double feedFlow,
             double liquidProduct,
+            double condensate,
             double vaporProduct,
             double feedMolarEnthalpyJoulesPerMol) {
         V3ColumnTopology topology = problem.topology();
@@ -642,8 +742,7 @@ final class V3ColumnInitializer {
         if (!Double.isFinite(bottoms)) return null;
         double[] liquid = new double[reboiler + 1];
         double[] vapor = new double[reboiler + 1];
-        double refluxRatio = specification(problem, V3ColumnSpecification.OrganicRefluxRatio.class).ratio();
-        liquid[0] = (1.0 + refluxRatio) * liquidProduct;
+        liquid[0] = condensate;
         vapor[0] = vaporProduct;
         vapor[1] = liquid[0] + vapor[0];
         double feedBefore = 0.0;
@@ -697,8 +796,11 @@ final class V3ColumnInitializer {
         int components = problem.activeComponentBasis().componentCount();
         double[] liquidTotals = new double[nodes];
         double[] vaporTotals = new double[nodes];
-        if (!buildColdTrafficTotals(problem, feedFlow, feedVaporFraction, liquidProductFraction, vaporProductFraction,
-                liquidTotals, vaporTotals)) {
+        double liquidProduct = liquidProductFraction * feedFlow;
+        double refluxFraction = organicRefluxFraction(problem);
+        if (!(liquidProduct > 0.0) || refluxFraction >= 1.0
+                || !buildColdTrafficTotals(problem, feedFlow, feedVaporFraction, liquidProduct,
+                        liquidProduct / (1.0 - refluxFraction), vaporProductFraction * feedFlow, liquidTotals, vaporTotals)) {
             return null;
         }
         return coldTrafficCandidate(problem, kValues, feedFlow, feedVaporFraction,
@@ -764,19 +866,16 @@ final class V3ColumnInitializer {
             V3ColumnProblem problem,
             double feedFlow,
             double feedVaporFraction,
-            double liquidProductFraction,
-            double vaporProductFraction,
+            double liquidProduct,
+            double condensate,
+            double overheadVapor,
             double[] liquidTotals,
             double[] vaporTotals) {
-        double liquidProduct = liquidProductFraction * feedFlow;
-        double overheadVapor = vaporProductFraction * feedFlow;
         double totalDraw = problem.input().sideDraws().stream().mapToDouble(V3SideDrawSpec::molarFlowMolPerSecond).sum();
         double bottoms = feedFlow - liquidProduct - overheadVapor - totalDraw;
         double refluxFraction = organicRefluxFraction(problem);
         boolean hasVaporProduct = problem.topology().hasVaporPhase(problem.topology().condenserNode());
-        if (!(liquidProduct > 0.0) || (hasVaporProduct ? !(overheadVapor > 0.0) : overheadVapor != 0.0)
-                || !(bottoms > 0.0) || refluxFraction >= 1.0) return false;
-        double condensate = liquidProduct / (1.0 - refluxFraction);
+        if ((hasVaporProduct ? !(overheadVapor > 0.0) : overheadVapor != 0.0) || !(bottoms > 0.0)) return false;
         if (!Double.isFinite(condensate) || condensate <= 0.0) return false;
         liquidTotals[0] = condensate;
         vaporTotals[0] = overheadVapor;
@@ -878,11 +977,10 @@ final class V3ColumnInitializer {
             lower[tray] = tray == 1 ? refluxFraction : 1.0 - withdrawals[tray - 1];
             diagonal[tray] = -(1.0 + phaseRatios[tray]);
             upper[tray] = phaseRatios[tray + 1];
-            rightHandSide[tray] = tray == topology.feedTrayNumber()
-                    ? -problem.activeComponentBasis().feedFlowMolPerSecond(component) : 0.0;
+            rightHandSide[tray] = 0.0 - problem.nodeFeedMolPerSecond(tray, component);
         }
         lower[reboiler] = reboiler == 1 ? refluxFraction : 1.0 - withdrawals[reboiler - 1];
-        rightHandSide[reboiler] = reboiler == topology.feedTrayNumber() ? -problem.activeComponentBasis().feedFlowMolPerSecond(component) : 0.0;
+        rightHandSide[reboiler] = 0.0 - problem.nodeFeedMolPerSecond(reboiler, component);
         diagonal[reboiler] = -(1.0 + phaseRatios[reboiler]);
         return solveTridiagonal(lower, diagonal, upper, rightHandSide);
     }
@@ -901,12 +999,11 @@ final class V3ColumnInitializer {
             lower[row] = tray == 1 ? 0.0 : 1.0 - withdrawals[tray - 1];
             diagonal[row] = -(1.0 + phaseRatios[tray]);
             upper[row] = phaseRatios[tray + 1];
-            rightHandSide[row] = tray == topology.feedTrayNumber()
-                    ? -problem.activeComponentBasis().feedFlowMolPerSecond(component) : 0.0;
+            rightHandSide[row] = 0.0 - problem.nodeFeedMolPerSecond(tray, component);
         }
         int reboilerRow = reboiler - 1;
         lower[reboilerRow] = reboiler == 1 ? 0.0 : 1.0 - withdrawals[reboiler - 1];
-        rightHandSide[reboilerRow] = reboiler == topology.feedTrayNumber() ? -problem.activeComponentBasis().feedFlowMolPerSecond(component) : 0.0;
+        rightHandSide[reboilerRow] = 0.0 - problem.nodeFeedMolPerSecond(reboiler, component);
         diagonal[reboilerRow] = -(1.0 + phaseRatios[reboiler]);
         double[] reducedSolution = solveTridiagonal(lower, diagonal, upper, rightHandSide);
         double[] liquid = new double[reboiler + 1];
@@ -1014,8 +1111,7 @@ final class V3ColumnInitializer {
     }
 
     private static double organicRefluxFraction(V3ColumnProblem problem) {
-        double refluxRatio = specification(problem, V3ColumnSpecification.OrganicRefluxRatio.class).ratio();
-        return refluxRatio / (1.0 + refluxRatio);
+        return V3Reflux.of(problem.input()).returnedFraction();
     }
 
     private static double boundedRatio(double value) {
@@ -1076,7 +1172,8 @@ final class V3ColumnInitializer {
                 throw new IllegalArgumentException("V3 cold traffic mismatch is invalid");
             }
             if (!Double.isFinite(liquidProductFraction) || !Double.isFinite(vaporProductFraction)
-                    || liquidProductFraction <= 0.0 || vaporProductFraction < 0.0
+                    || liquidProductFraction < 0.0 || vaporProductFraction < 0.0
+                    || !(liquidProductFraction + vaporProductFraction > 0.0)
                     || liquidProductFraction + vaporProductFraction >= 1.0) {
                 throw new IllegalArgumentException("V3 cold traffic product fractions are invalid");
             }

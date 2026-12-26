@@ -3,7 +3,6 @@ package com.wormzjl.icheme.fluid.gametest;
 import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.catalyst.Pellet;
-import com.wormzjl.icheme.science.catalyst.Regeneration;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
@@ -17,14 +16,13 @@ import com.wormzjl.icheme.science.reactor.BedStream;
 import com.wormzjl.icheme.science.reactor.EngineBedThermo;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.testworld.HydroCatalysts;
-import com.wormzjl.icheme.testworld.HydroUnitSheets;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/** A reactor's catalyst after 1,000 h on a unit's stored sheet, for the review worlds that start on aged catalyst (batch 2026-12-23-test-world-hydroprocessing). */
+/** A reactor's catalyst after hours of a unit's stored sheet, for the review worlds that start on aged catalyst (batch 2026-12-23-test-world-hydroprocessing). */
 final class AgedCatalyst {
     private AgedCatalyst() {}
 
@@ -44,10 +42,10 @@ final class AgedCatalyst {
     }
 
     /**
-     * Each zone of {@code reactor} after {@link HydroUnitSheets#COKED_HOURS} on {@code oil} at {@code oilKelvin}, {@code gas} at {@code gasKelvin} (NaN: its own) and
-     * {@code cold} as its quench: a bed solve every 100 h, as the sheet's {@code age_hours} lays it.
+     * Each zone of {@code reactor} after {@code hours} on {@code oil} at {@code oilKelvin}, {@code gas} at {@code gasKelvin} (NaN: its own) and
+     * {@code cold} as its quench: as the sheet's {@code age_hours} lays it ({@link BedLife#aged}).
      */
-    static List<CatalystState> of(ReactorDesign reactor, FluidThermodynamics model, FlowStream oil, double oilKelvin, FlowStream gas, double gasKelvin, FlowStream cold) {
+    static List<CatalystState> of(ReactorDesign reactor, FluidThermodynamics model, FlowStream oil, double oilKelvin, FlowStream gas, double gasKelvin, FlowStream cold, double hours) {
         var catalog = MaterialRuntime.active();
         var thermo = new EngineBedThermo(model);
         var axis = thermo.axis(model.tagModel().tags());
@@ -55,16 +53,16 @@ final class AgedCatalyst {
         var feed = bed(model, oil, oilKelvin, false);
         var hydrogen = bed(model, gas, gasKelvin, true);
         var quench = bed(model, cold, Double.NaN, true);
-        double drawn = quench.mass(axis.molarMass()), step = TrickleBedUnit.AGE_STEP_HOURS;
+        double drawn = quench.mass(axis.molarMass());
         var takes = new ArrayList<BedStream>();
         for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(set / drawn));
         var pellets = reactor.zones().stream().map(zone -> Pellet.of(zone.catalyst().orElseThrow(), catalog.catalysts())).toList();
-        return BedLife.run(pellets, Collections.nCopies(pellets.size(), HydroCatalysts.LOADED), (at, worn, mark) -> {
-            var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.catalyticReactions(), axis,
-                    BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), worn, feed, hydrogen, takes, step), thermo, () -> {
+        return BedLife.aged(pellets, Collections.nCopies(pellets.size(), HydroCatalysts.LOADED), hours, (span, worn) -> {
+            var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
+                    BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), worn, feed, hydrogen, takes, span), thermo, () -> {
             });
             return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
-        }, HydroUnitSheets.COKED_HOURS - step, step, new double[0], Regeneration.freeCarrier(catalog.catalyticReactions())).states();
+        });
     }
 
     /** {@code stream} as the bed takes it, at {@code kelvin} (NaN: its own); a gas carries nothing in its trace of cuts. */

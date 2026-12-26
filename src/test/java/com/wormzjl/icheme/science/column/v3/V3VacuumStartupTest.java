@@ -107,7 +107,7 @@ class V3VacuumStartupTest {
 
     @Test
     void aDryTrayHasOnlyGasPressureDrop() {
-        var terms = V3TrayHydraulics.ofDiameter(15).terms(new V3TrayHydraulics.Tray(200,80,600,0,0,700,0.5,0),2000);
+        var terms = V3TrayHydraulics.ofDiameter(15).terms(new V3TrayHydraulics.Tray(200,80,600,0,700,0),2000);
         assertTrue(terms.dryPascal() > 0);
         assertEquals(0.0,terms.liquidPascal());
         assertEquals(0.0,terms.residualPascal());

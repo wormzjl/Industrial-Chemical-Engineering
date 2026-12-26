@@ -3,7 +3,6 @@ package com.wormzjl.icheme.runtime.fluid;
 import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.catalyst.Pellet;
-import com.wormzjl.icheme.science.catalyst.Regeneration;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ReactorLayout;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
@@ -173,7 +172,7 @@ final class HydroReactorWorldTest {
         double held = quench.mass(axis.molarMass());
         var takes = new ArrayList<BedStream>();
         for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(set / held));
-        return assertInstanceOf(BedSolve.Solved.class, BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.catalyticReactions(), axis,
+        return assertInstanceOf(BedSolve.Solved.class, BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
                 BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), states, bed(bench.feed().stream()), bed(bench.hydrogen().stream()), takes, hours), thermo, () -> {
         }));
     }
@@ -188,7 +187,7 @@ final class HydroReactorWorldTest {
 
     /** A second of {@code bench}'s bed on {@code states}, as the sheet makes it. */
     private static BedCycle.CycleResult cycle(Bench bench, List<CatalystState> states) {
-        var table = solve(bench, states, TrickleBedUnit.AGE_STEP_HOURS).table();
+        var table = solve(bench, states, BedLife.AGE_STEP_HOURS).table();
         var axis = table.axis();
         var design = bench.filled();
         var quench = bed(bench.quench().stream());
@@ -197,15 +196,14 @@ final class HydroReactorWorldTest {
         return BedCycle.step(table, new BedCycle.Taken(bed(bench.feed().stream()), bed(bench.hydrogen().stream()), quench.times(set / quench.mass(axis.molarMass())), 1), Double.POSITIVE_INFINITY, design);
     }
 
-    /** The catalyst after {@code hours} at these inlets, laid as the sheet's {@code age_hours} lays it: a bed solve every 100 h. */
+    /** The catalyst after {@code hours} at these inlets, laid as the sheet's {@code age_hours} lays it ({@link BedLife#aged}). */
     private static List<CatalystState> aged(Bench bench, double hours) {
         var catalog = EventPathWorld.CATALOG;
         var pellets = bench.design().zones().stream().map(zone -> Pellet.of(zone.catalyst().orElseThrow(), catalog.catalysts())).toList();
-        double step = TrickleBedUnit.AGE_STEP_HOURS;
-        return BedLife.run(pellets, fresh(bench), (at, worn, mark) -> {
-            var solved = solve(bench, worn, step);
+        return BedLife.aged(pellets, fresh(bench), hours, (span, worn) -> {
+            var solved = solve(bench, worn, span);
             return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
-        }, hours - step, step, new double[0], Regeneration.freeCarrier(catalog.catalyticReactions())).states();
+        });
     }
 
     // ---- The rig ----
@@ -434,13 +432,13 @@ final class HydroReactorWorldTest {
         }
     }
 
-    /** R-301 on 1,000 h old catalyst: slower, and still in specification. */
+    /** R-301 on catalyst a year old: slower, and still in specification. */
     @Test
     void theDieselReactorHoldsItsProductOnCokedCatalyst() throws Exception {
         var bench = diesel();
-        var states = aged(bench, 1000);
-        for (var state : states) assertTrue(state.coke() > 0 && Math.abs(state.processHours() - 1000) < 1, "worn 1,000 h: " + state);
-        proven(bench, states, "R-301 at 1,000 h");
+        var states = aged(bench, HydroUnit.COKED_HOURS);
+        for (var state : states) assertTrue(state.coke() > 0 && state.hardened() > .1 && Math.abs(state.processHours() - HydroUnit.COKED_HOURS) < 1, "worn a year: " + state);
+        proven(bench, states, "R-301 at a year");
     }
 
     /**
@@ -462,24 +460,24 @@ final class HydroReactorWorldTest {
         kept(proven(cracker, fresh(cracker), "R-502 fresh"), "R-502");
     }
 
-    /** R-401 on 1,000 h old catalyst, its oil as hot as the sheet then sets it. */
+    /** R-401 on 500 h old catalyst, its oil as hot as the sheet then sets it. */
     @Test
     void theResidueReactorHoldsItsProductOnCokedCatalyst() throws Exception {
         var bench = residue();
-        var states = aged(bench, 1000);
-        proven(bench.heated(HydroResidueUnit.COKED_INLET, bench.hydrogen().stream().temperature()), states, "R-401 at 1,000 h");
+        var states = aged(bench, HydroResidueUnit.COKED_HOURS);
+        proven(bench.heated(HydroResidueUnit.COKED_INLET, bench.hydrogen().stream().temperature()), states, "R-401 at 500 h");
     }
 
-    /** R-501, then R-502 on the oil it leaves, on 1,000 h old catalyst and as hot as the sheet then sets them. */
+    /** R-501, then R-502 on the oil it leaves, on 7,000 h old catalyst and as hot as the sheet then sets them. */
     @Test
     void theCrackersReactorsHoldTheirProductsOnCokedCatalyst() throws Exception {
         var fresh = treater();
-        var old = aged(fresh, 1000);
+        var old = aged(fresh, HydroCrackerUnit.COKED_HOURS);
         var treater = fresh.heated(HydroCrackerUnit.COKED_INLET, fresh.hydrogen().stream().temperature());
-        proven(treater, old, "R-501 at 1,000 h");
+        proven(treater, old, "R-501 at 7,000 h");
         var clean = cracker(fresh);
         var cracker = clean.after(treater, old).heated(clean.feed().stream().temperature(), HydroCrackerUnit.COKED_HYDROGEN_INLET);
-        proven(cracker, aged(clean, 1000), "R-502 at 1,000 h");
+        proven(cracker, aged(clean, HydroCrackerUnit.COKED_HOURS), "R-502 at 7,000 h");
     }
 
     /** Prints what the reactor keeps between two cycles, by part; the parts share objects, {@code all} counts each once. */

@@ -67,9 +67,9 @@ class CatalystShopColumnTest {
             out.add(List.of(CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "1", delivery, true, true, "", false, false), t),
                     CatalystShopColumn.make(new CatalystShopColumn.Make("", "64", delivery, true, true, "Waiting for the shop's answer", true, false), t),
                     CatalystShopColumn.make(new CatalystShopColumn.Make("A design named at its whole length of sixty-four characters, long", "12", delivery, true, true, "Take the items out of the output slot first", false, true), t)));
-        out.add(List.of(CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Put a used catalyst in the input slot", false, "", false, false), t),
-                CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Input: Nickel-molybdenum 1994", true, "Waiting for the shop's answer", true, false), t),
-                CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Input: Nickel-molybdenum 1994", true, "Spent: its pore mouths are closed with nickel and vanadium, a burn cannot open them", false, true), t)));
+        out.add(List.of(CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Put a used catalyst in the input slot", false, false, "", false, false), t),
+                CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Nickel-molybdenum 1994", true, true, "Waiting for the shop's answer", true, false), t),
+                CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Nickel-molybdenum 1994", true, true, "Spent: its pore mouths are closed with nickel and vanadium, a burn cannot open them", false, true), t)));
         return out;
     }
 
@@ -95,7 +95,7 @@ class CatalystShopColumnTest {
         for (String id : CATALOG.catalysts().phases().keySet()) t.get(CatalystShopColumn.KEY + "phase." + id);
         for (String id : CatalystShopDraft.ADDITIVES) t.get(CatalystShopColumn.KEY + "additive." + id);
         for (String key : List.of("refusal", "waiting", "ready", "copy.none", "test.none", "test.running", "test.done", "test.broken", "regenerate.empty",
-                "regenerate.blank", "regenerate.input", "input", "output", "inventory", "support.none", "name"))
+                "regenerate.blank", "input", "output", "inventory", "support.none", "name"))
             t.get(CatalystShopColumn.KEY + key);
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }

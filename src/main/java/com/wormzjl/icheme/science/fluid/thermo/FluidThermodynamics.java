@@ -413,12 +413,40 @@ public final class FluidThermodynamics {
             var vaporData=vapor[i]>0?viscosity.vaporData(i):null;
             if(vaporData!=null)notices.check(vaporViscosityRanges[i],t,vaporData.minimumTemperatureKelvin(),vaporData.maximumTemperatureKelvin(),"K",node);
         }
+        if(tagModel.boundGas()!=null)amineRanges(state,node,notices);
         for(var population:state.solids().populations()) {
             if(population.material().crystal()==null)continue;
             var record=crystalSolids().of(population.material()).anchored().record();
             notices.check(record.component()+" solid",t,record.minimumTemperature(),record.maximumTemperature(),"K",node);
             notices.check(record.component()+" solid pressure",p,record.minimumPressure(),record.maximumPressure(),"Pa",node);
         }
+    }
+    /**
+     * The law that binds an acid gas to an amine ({@link com.wormzjl.icheme.science.solute.AmineLaw}), for a liquid that holds an
+     * amine beside an acid gas it binds, free or bound: its temperature and the amine's moles, free and bound, per kg of water,
+     * against its data, past which it extrapolates; and where a vessel exchanges nothing: too little water, which is also a
+     * liquid of amine that is not labelled aqueous, and the smaller of two amines ({@code SoluteExchange.balance}).
+     */
+    private void amineRanges(State state,long node,DataRangeNotices notices) {
+        var plan=tagModel.boundGas();int slot=state.slot(AQUEOUS);
+        if(slot<0) {
+            int oil=state.slot(OIL);if(oil<0)return;
+            var x=state.amountsView(oil);var entry=plan.takingPart(x,x);if(entry==null)return;
+            double all=0;for(double n:x)all+=n;
+            // An oil that dissolved a little amine is no solvent short of water.
+            if(com.wormzjl.icheme.science.solute.BoundGasPlan.amine(entry,x,x)>.1*all)notices.say(DataRangeNotices.LITTLE_WATER,node);
+            return;
+        }
+        var x=state.amountsView(slot);double kg=x[x.length-1]*molecularWeight(x.length-1);if(!(kg>0))return;
+        var entry=plan.takingPart(x,x);if(entry==null)return;
+        double amine=com.wormzjl.icheme.science.solute.BoundGasPlan.amine(entry,x,x),gas=0;
+        for(int g=0;g<2;g++)if(entry.binds(g))gas=Math.max(gas,x[entry.gasAt(g)]+x[entry.boundAt(g)]);
+        if(gas>com.wormzjl.icheme.science.solute.BoundGas.MAXIMUM_GAS_MOLALITY*kg){notices.say(DataRangeNotices.LITTLE_WATER,node);return;}
+        String name=components().get(entry.amine());
+        notices.check(name+" acid gas absorption",state.temperature(),com.wormzjl.icheme.science.solute.AmineLaw.MINIMUM_KELVIN,com.wormzjl.icheme.science.solute.AmineLaw.MAXIMUM_KELVIN,"K",node);
+        notices.check(name+" acid gas absorption strength",amine/kg,0,entry.law().interactionCapMolality(),"mol/kg of water",node);
+        for(var other:plan.entries())
+            if(other!=entry&&com.wormzjl.icheme.science.solute.BoundGasPlan.amine(other,x,x)>1e-3*amine){notices.say(DataRangeNotices.SECOND_AMINE,node);break;}
     }
     private final FluidDomain domain;
     /** The crystals the package admits, in declaration order; empty without a crystal competition. */
@@ -504,7 +532,7 @@ public final class FluidThermodynamics {
             if(c<n-1){var name=whole.name(components.get(c));fraction[c]=name.kind().equals("petroleum_fraction");lower[c]=name.lowerKelvin();}
         }
         // WP4b-2: the acids and bases of the whole catalog whose ion tags the axis holds, their volatiles on this model's list.
-        return TagModel.of(tags,profile,molarMass,fraction,lower).withHoldup(holdup).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags))
+        return TagModel.of(tags,profile,molarMass,fraction,lower).withHoldup(holdup).withBoundGas(com.wormzjl.icheme.science.solute.BoundGasPlan.of(components,tags)).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags))
                 // WP4c: the tags that become a solid in a vessel, with the heat of the record that makes them.
                 .withSolids(com.wormzjl.icheme.science.solute.SolidPlan.of(tags,whole.reactions()))
                 // WP4d-1: the ion tags of the catalog's acids and bases are accounts, which may hold a debt; WPK-2: so are the

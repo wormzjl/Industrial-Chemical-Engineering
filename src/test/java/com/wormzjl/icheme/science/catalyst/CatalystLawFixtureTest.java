@@ -106,10 +106,10 @@ class CatalystLawFixtureTest {
         for (var e : CASES.getAsJsonArray("cokeLevels")) {
             var c = e.getAsJsonObject();
             String what = c.get("name").getAsString();
-            var level = CokeLaw.level(d(c, "S") * 1000, d(c, "sites") / referenceSites * d(c, "hydrogenation"), d(c, "asphaltenes"), d(c, "hydrogenAgainstReference"), d(c, "T"));
-            near(d(c, "weak") + 1, level.weak() + 1, what + " weak");
-            near(d(c, "atReference"), level.atReference(), what + " at the reference");
+            var level = CokeLaw.level(d(c, "S") * 1000, d(c, "sites") / referenceSites, d(c, "asphaltenes"), d(c, "resins"), d(c, "hydrogenAgainstReference"), d(c, "T"));
             near(d(c, "level"), level.level(), what + " level");
+            near(d(c, "aging"), level.hardening(), what + " hardening");
+            near(d(c, "covered"), CokeLaw.covered(d(c, "S") * 1000), what + " covering coke");
         }
     }
 
@@ -122,12 +122,11 @@ class CatalystLawFixtureTest {
     @Test void theWearCasesStepsMatch() {
         var wear = CASES.getAsJsonObject("wear");
         var feed = wear.getAsJsonObject("feed");
-        double metalIn = 0, asphaltenes = 0;
+        double metalIn = 0;
         JsonArray w = feed.getAsJsonArray("w");
         for (int i = 0; i < w.size(); i++) {
             double x = w.get(i).getAsDouble();
             metalIn += x * (feed.getAsJsonArray("nickel").get(i).getAsDouble() + feed.getAsJsonArray("vanadium").get(i).getAsDouble());
-            asphaltenes += x * feed.getAsJsonArray("asphaltenes").get(i).getAsDouble();
         }
         var classes = new ArrayList<Wear.MetalClass>();
         for (var e : wear.getAsJsonArray("classes")) {
@@ -142,10 +141,10 @@ class CatalystLawFixtureTest {
         var pellet = pellet(wear.get("pellet").getAsString());
         int n = wear.get("slices").getAsInt();
         double kelvin = d(op, "T"), hours = d(wear, "stepHours"), sg = d(properties, "sg"), lhsv = d(op, "lhsv");
-        double atReference = CokeLaw.level(pellet, pellet("reference"), asphaltenes, 1, kelvin).atReference(), level = d(wear, "cokeLevel");
+        double level = d(wear, "cokeLevel"), hardening = d(wear, "cokeAging");
         double oil = lhsv * 999 * sg / pellet.bulkDensity() * n * hours; // kg of oil per kg of a state's catalyst over a step
         double residence = pellet.bulkDensity() * 3600 / (lhsv * 999 * sg / d(properties, "rhoL")) / n; // kg s/m3 per state
-        var c = new Wear.Conditions(kelvin, d(properties, "muL"), 1, residence, oil, hours, level, atReference, new Wear.Rate(v, eM, tM),
+        var c = new Wear.Conditions(kelvin, d(properties, "muL"), 1, residence, oil, hours, level, hardening, new Wear.Rate(v, eM, tM),
                 new Wear.Rate(v * d(CONSTANTS, "nickelFactor"), eM, tM), new Wear.Rate(d(CONSTANTS, "asphalteneConversion") * 1e-3, d(CONSTANTS, "E_A"), tM),
                 d(CONSTANTS, "D_ASPH") * 1e-9);
         var fresh = CatalystState.fresh(1);
@@ -172,6 +171,7 @@ class CatalystLawFixtureTest {
             near(d(t, "hours"), st.processHours(), what + " hours");
             near(d(t, "metal"), st.metal(), what + " metal");
             near(d(t, "coke"), st.coke(), what + " coke");
+            near(d(t, "aged"), st.hardened(), what + " hardened");
             near(d(t, "mouthMetal"), st.mouthMetal(), what + " mouth metal");
             near(d(t, "mouthShare"), st.mouthShare(), what + " mouth share");
             near(d(t, "mouthFill") + 1, a.mouthFill() + 1, what + " mouth fill");
@@ -185,8 +185,16 @@ class CatalystLawFixtureTest {
     }
 
     @Test void theConstantsAreTheLawChecks() {
-        near(d(CONSTANTS, "COKE_LEVEL"), CokeLaw.LEVEL, "COKE_LEVEL");
+        near(d(CONSTANTS, "COKE_LAYER"), CokeLaw.LAYER, "COKE_LAYER");
         near(d(CONSTANTS, "COKE_DH"), CokeLaw.ENERGY, "COKE_DH");
+        near(d(CONSTANTS, "COKE_H0"), CokeLaw.HALF_CLEAR, "COKE_H0");
+        near(d(CONSTANTS, "COKE_F0"), CokeLaw.NO_PRECURSORS, "COKE_F0");
+        near(d(CONSTANTS, "COKE_RESIN"), CokeLaw.RESIN, "COKE_RESIN");
+        near(d(CONSTANTS, "COKE_AHALF"), CokeLaw.PRECURSOR_HALF, "COKE_AHALF");
+        near(d(CONSTANTS, "COKE_SURFACE"), CokeLaw.SURFACE_POWER, "COKE_SURFACE");
+        near(d(CONSTANTS, "COKE_COVERED"), CokeLaw.COVERED, "COKE_COVERED");
+        near(d(CONSTANTS, "COKE_AGE"), CokeLaw.HARDENING, "COKE_AGE");
+        near(d(CONSTANTS, "COKE_AGE_R0"), CokeLaw.HARDENING_FLOOR, "COKE_AGE_R0");
         near(d(CONSTANTS, "VM") * 1e-3, Wear.SULFIDE_VOLUME, "VM");
         near(d(CONSTANTS, "RHOC") * 1e3, Wear.COKE_DENSITY, "RHOC");
         near(d(CONSTANTS, "TAU"), PoreDiffusion.TORTUOSITY, "TAU");

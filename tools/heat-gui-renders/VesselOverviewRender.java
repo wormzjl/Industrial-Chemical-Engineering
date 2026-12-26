@@ -286,7 +286,7 @@ final class VesselOverviewRender {
         var cards = new ArrayList<CompositionCard<String, CompositionPhase>>();
         // The contents in both groups (batch 2026-12-07-contents-readings): the oil's, and the free water's washed salt with a
         // little caustic.
-        var held = new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, 7.6, 2700.0, 0.0, 0.0, 5.0, true);
+        var held = new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, 7.6, 2700.0, 0.0, 0.0, 5.0, true, List.of(), null, null, null, null, .15, 1.72);
         cards.add(OperationReadouts.vesselCard("inventory", t.get("overview.inventory"), true,
                 VesselComposition.inventory(s.view().state(), COMPONENTS, WEIGHTS), null, units, GuiPrototypes.DIALOG, names, order, compact)
                 .withContents(com.wormzjl.icheme.client.gui.common.ContentsTable.table(held, tr), id -> null, open.contains("inventory")));
@@ -295,15 +295,15 @@ final class VesselOverviewRender {
         double[] cut = {0, 0, 0, 0, 0, .4 * crude / .189, .4 * crude / .288, .2 * crude / .52};
         var streams = List.of(
                 new Stream("crude_in", new double[][]{cut, {0, 0, 0, .002 * crude / .018, 0, 0, 0, 0}, new double[8]},
-                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 25.0, null, null, 150.0, null, null, null, null, null, true)),
+                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 25.0, null, null, 150.0, null, null, null, null, null, true, List.of(), null, null, null, null, .15, 1.72)),
                 // The wash water is the column's sour water, as refiners reuse it: hydrogen chloride 973 mg/kg, pH 1.57.
                 new Stream("wash_in", new double[][]{new double[8], {0, 0, 0, wash / .018, 0, 0, 0, 0}, new double[8]},
                         new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 1.57, 0.0, 973.0, 12.0, 0.0, true)),
                 new Stream("crude_out", new double[][]{cut, {0, 0, 0, .002 * crude / .018, 0, 0, 0, 0}, new double[8]},
-                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, null, null, null, null, null, true)),
+                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, null, null, null, null, null, true, List.of(), null, null, null, null, .15, 1.72)),
                 // The brine with a little oil: the oil's rows from the oil it carries, the free water's washed salt.
                 new Stream("brine_out", new double[][]{new double[8], {0, 0, 0, wash / .018, 0, 0, 0, 0}, new double[8]},
-                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, 6.9, 2700.0, 0.0, 0.0, 0.0, true)));
+                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, 6.9, 2700.0, 0.0, 0.0, 0.0, true, List.of(), null, null, null, null, .15, 1.72)));
         for (var stream : streams) {
             var sample = VesselComposition.stream(stream.rows(), 393.15, 1_420_000.0, COMPONENTS, WEIGHTS);
             cards.add(OperationReadouts.vesselCard(stream.key(), t.get("overview.desalter." + stream.key()), false, sample, null,

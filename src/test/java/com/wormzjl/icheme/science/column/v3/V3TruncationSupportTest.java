@@ -104,6 +104,35 @@ class V3TruncationSupportTest {
         assertTrue(support.retains(4, 1));
     }
 
+    /** A liquid-only condenser point above a vapour-only one on tray one: at total reflux what falls all rises again. */
+    @Test
+    void theCondenserPairKeepsAnEquilibriumRowAtTotalReflux() {
+        for (boolean total : new boolean[] {false, true}) {
+            V3ColumnProblem ratio = problem(V3CondenserPhaseBranch.TWO_PHASE, 1.0, 2);
+            V3ColumnProblem problem = total ? totalReflux(ratio) : ratio;
+            double[][] liquid = uniformFlows(problem);
+            double[][] vapor = uniformFlows(problem);
+            vapor[0] = new double[] {1e-30, 50.0};
+            liquid[1] = new double[] {1e-30, 50.0};
+            V3TruncationSupport support = V3TruncationSupport.derive(problem, 0.0, state(problem, liquid, vapor));
+
+            assertTrue(support.retainsLiquid(0, 0));
+            assertEquals(total, support.retainsVapor(0, 0), "restored only where the pair's determinant is zero");
+            assertFalse(support.retainsLiquid(1, 0));
+            assertTrue(support.retainsVapor(1, 0));
+        }
+    }
+
+    private static V3ColumnProblem totalReflux(V3ColumnProblem ratio) {
+        V3ColumnInput input = ratio.input();
+        List<V3ColumnSpecification> controls = input.specifications().stream()
+                .map(s -> s instanceof V3ColumnSpecification.OrganicRefluxRatio ? new V3ColumnSpecification.TotalReflux() : s).toList();
+        return V3ColumnProblemResolver.resolve(new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(),
+                input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(), input.stageCount(),
+                input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(), controls, input.sideDraws()),
+                V3CondenserPhaseBranch.TWO_PHASE);
+    }
+
     @Test
     void disconnectedUpperGroupIsPrunedEvenWhenPositiveRefluxCreatesACycle() {
         V3ColumnProblem noReflux = problem(V3CondenserPhaseBranch.TWO_PHASE, 0.0, 3);

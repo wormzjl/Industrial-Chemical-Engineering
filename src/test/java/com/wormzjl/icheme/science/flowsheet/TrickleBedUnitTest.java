@@ -292,7 +292,10 @@ final class TrickleBedUnitTest {
         double in = run.streams().get("F").mass() + run.streams().get("H").mass(), hot = run.reports().get("R").readings().get(TrickleBedUnit.MIXED_INLET_TEMPERATURE);
         System.out.printf(Locale.ROOT, "BAND trickle bed oxygen: mixed inlet %.1f -> %.1f K%n", clean, hot);
         assertEquals(in, out.mass(), 1e-5 * in, "the mass closes to the molar masses' rounding");
-        assertEquals(.3, out.amountsView()[AXIS.indexOf("Water")], 1e-9, "the oxygen's water");
+        int acid = TAGS.indexOf("acid");
+        double groups = (run.streams().get("F").tags().total(acid) - out.tags().total(acid)) / TAGS.tags().get(acid).molarMass();
+        assertTrue(groups > 0, "the oil's acids go too");
+        assertEquals(.3 + 2 * groups, out.amountsView()[AXIS.indexOf("Water")], 1e-9, "the oxygen's water, and two of each acid group");
         assertEquals(0, out.amountsView()[AXIS.indexOf("Oxygen")], 1e-9);
         assertTrue(hot - clean > 15 && hot - clean < 35, "0.15 mol/s of oxygen gives 73 kW: " + (hot - clean));
     }

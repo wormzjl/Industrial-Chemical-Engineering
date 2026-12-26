@@ -126,7 +126,7 @@ final class CatalystShopRender {
             case MAKE -> CatalystShopColumn.make(new CatalystShopColumn.Make(reference().name(), "16", CatalystDesign.Delivery.PRESULFIDED, true, true,
                     c == Case.MAKE_WAITING ? T.get(CatalystShopColumn.KEY + "waiting") : HeatDiagramRender.tr("message.icheme.catalyst_shop.made"),
                     c == Case.MAKE_WAITING, false), T);
-            case REGENERATE -> CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate(T.get(CatalystShopColumn.KEY + "regenerate.input", reference().name()), true,
+            case REGENERATE -> CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate(reference().name(), true, true,
                     "", false, false), T);
         };
         Map<String, String> drafts = new HashMap<>();

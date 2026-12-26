@@ -18,11 +18,14 @@ import java.util.Objects;
 final class V3MeshResidualEvaluator {
     private final V3ColumnProblem problem;
     private final V3ThermoModel thermo;
-    private final double feedMolarEnthalpyJoulesPerMol;
-    private final double organicRefluxRatio;
+    /** The enthalpy the process feeds bring to each node. */
+    private final double[] nodeFeedWatts;
+    private final double organicRefluxFraction;
     private final double reboilerDutyWatts;
     private final double totalFeedFlow;
     private final V3ActiveComponentBasis activeComponentBasis;
+    /** The efficiencies of the equilibrium rows; null without any. */
+    private final V3VaporEfficiencies vaporEfficiencies;
 
     V3MeshResidualEvaluator(V3ColumnProblem problem, V3ThermoModel thermo, double feedMolarEnthalpyJoulesPerMol) {
         this.problem = Objects.requireNonNull(problem, "problem");
@@ -33,11 +36,12 @@ final class V3MeshResidualEvaluator {
         if (!Double.isFinite(feedMolarEnthalpyJoulesPerMol)) {
             throw new IllegalArgumentException("V3 MESH feed enthalpy must be finite");
         }
-        this.feedMolarEnthalpyJoulesPerMol = feedMolarEnthalpyJoulesPerMol;
-        this.organicRefluxRatio = specification(V3ColumnSpecification.OrganicRefluxRatio.class).ratio();
-        this.reboilerDutyWatts = specification(V3ColumnSpecification.ReboilerDuty.class).watts();
+        this.nodeFeedWatts = V3ProcessFeeds.nodeEnthalpyWatts(problem, thermo, feedMolarEnthalpyJoulesPerMol);
+        this.organicRefluxFraction = V3Reflux.of(problem.input()).returnedFraction();
+        this.reboilerDutyWatts = V3ColumnDutyLedger.reboilerDutyWatts(problem);
         this.activeComponentBasis = problem.activeComponentBasis();
         this.totalFeedFlow = activeComponentBasis.totalFeedFlowMolPerSecond();
+        this.vaporEfficiencies = V3VaporEfficiencies.of(problem, thermo);
     }
 
     V3MeshResidual evaluate(V3DryMeshState state, V3ThermoWorkspace workspace) {
@@ -259,6 +263,24 @@ final class V3MeshResidualEvaluator {
             }
         }
 
+        if (vaporEfficiencies != null) {
+            // The row is ln y less the logarithm of the vapour passed on and of K x, and ln(K x) is ln y less the equilibrium row.
+            NodeProperties properties = nodeProperties(state, node, workspace, null);
+            for (int component = 0; component < components; component++) {
+                if (!problem.hasEquilibriumRow(node, component)) continue;
+                equilibriumResidual(state, node, component, properties);
+                double share = passedShare(state, node, component, properties.equilibrium()[component],
+                        vaporComposition[activeComponentBasis.publicIndex(component)]);
+                if (Double.isNaN(share)) continue;
+                equilibriumByTemperature[component] *= 1.0 - share;
+                for (int j = 0; j < components; j++) {
+                    equilibriumByLiquidFlow[component][j] *= 1.0 - share;
+                    equilibriumByVaporFlow[component][j] = (1.0 - share) * equilibriumByVaporFlow[component][j]
+                            + share * ((component == j ? 1.0 : 0.0) - vaporComposition[activeComponentBasis.publicIndex(j)]);
+                }
+            }
+        }
+
         double[] liquidEnergyByLiquidFlow = new double[components];
         double liquidEnergyByTemperature = 0.0;
         if (topology.hasLiquidPhase(node) && liquidTotal != 0.0) {
@@ -357,7 +379,7 @@ final class V3MeshResidualEvaluator {
      * Writes the component material imbalance into {@code balance[0]} and its local throughput into {@code balance[1]}.
      *
      * <p>The throughput is the largest absolute term of the same balance at this state: liquid arriving from
-     * above after any side-draw withdrawal, vapour arriving from below, the feed term on the feed tray, and the
+     * above after any side-draw withdrawal, vapour arriving from below, a process feed on its node, and the
      * two outlets. It is the natural denominator of a relative material closure, and it is what makes a trace
      * component's imbalance visible: an imbalance is small only when it is small against the flows that produce
      * it, not when it is small against the component's feed.</p>
@@ -378,7 +400,7 @@ final class V3MeshResidualEvaluator {
                     ? organicRefluxFraction() * state.liquidFlow(0, component) : 0.0)
                     : retained(state, node - 1, retained) * state.liquidFlow(node - 1, component);
             double vaporIn = state.vaporFlow(node + 1, component);
-            double feed = node == topology.feedTrayNumber() ? activeComponentBasis.feedFlowMolPerSecond(component) : 0.0;
+            double feed = problem.nodeFeedMolPerSecond(node, component);
             double liquidOut = state.liquidFlow(node, component);
             double vaporOut = state.vaporFlow(node, component);
             balance[0] = liquidIn + vaporIn + feed - liquidOut - vaporOut;
@@ -387,7 +409,7 @@ final class V3MeshResidualEvaluator {
         }
         double liquidIn = (node == 1 ? organicRefluxFraction() : retained(state, node - 1, retained))
                 * state.liquidFlow(node - 1, component);
-        double feed = node == topology.feedTrayNumber() ? activeComponentBasis.feedFlowMolPerSecond(component) : 0.0;
+        double feed = problem.nodeFeedMolPerSecond(node, component);
         double liquidOut = state.liquidFlow(node, component);
         double vaporOut = state.vaporFlow(node, component);
         balance[0] = liquidIn + feed - liquidOut - vaporOut;
@@ -418,6 +440,7 @@ final class V3MeshResidualEvaluator {
                     - properties.liquidResult().logFugacityCoefficient(publicComponent);
             properties.equilibrium()[component] = residual;
         }
+        if (vaporEfficiencies != null) return efficiencyResidual(state, node, component, residual, properties);
         if (!problem.hasSteamFeeds()) return residual;
         double[] dilution = properties.waterDilution();
         if (dilution[0] == 0.0) {
@@ -425,6 +448,51 @@ final class V3MeshResidualEvaluator {
             dilution[0] = 1.0;
         }
         return residual + dilution[1];
+    }
+
+    /**
+     * The row of a component with a vapour efficiency E, {@code ln y_n - ln[(1 - E) y_in + E K_n x_n]}, where {@code y_in} is
+     * the vapour that enters the tray: the one from below and what a feed brings. {@code equilibrium} is the component's
+     * equilibrium row, {@code ln y_n - ln(K_n x_n)}, returned as it is for a component without an efficiency.
+     */
+    private double efficiencyResidual(V3DryMeshState state, int node, int component, double equilibrium, NodeProperties properties) {
+        double efficiency = vaporEfficiencies.at(node, component), entering = vaporEfficiencies.enteringTotal(state, node);
+        if (Double.isNaN(efficiency) || !(entering > 0.0)) return equilibrium;
+        double leaving = properties.vaporComposition()[activeComponentBasis.publicIndex(component)];
+        double passed = vaporEfficiencies.passedOn(node, component, vaporEfficiencies.entering(state, node, component), entering);
+        return DeterministicMath.log(leaving)
+                - DeterministicMath.log(passed + efficiency * leaving * DeterministicMath.exp(-equilibrium));
+    }
+
+    /** The share of {@code (1 - E) y_in + E K x} that is the vapour passed on, or NaN for an equilibrium row. */
+    private double passedShare(V3DryMeshState state, int node, int component, double equilibrium, double leaving) {
+        double entering = vaporEfficiencies == null ? 0.0 : vaporEfficiencies.enteringTotal(state, node);
+        if (!(entering > 0.0) || Double.isNaN(vaporEfficiencies.at(node, component))) return Double.NaN;
+        double through = vaporEfficiencies.passedOn(node, component, vaporEfficiencies.entering(state, node, component), entering);
+        return through / (through + vaporEfficiencies.at(node, component) * leaving * DeterministicMath.exp(-equilibrium));
+    }
+
+    /**
+     * The derivatives of a node's rows with a vapour efficiency with respect to the log flows of the vapour from the node below,
+     * by row and column component; null where no row of the node reads that vapour. The rows' own-node derivatives are
+     * {@link #localTerms}' and {@link #localDerivatives}'.
+     */
+    double[][] equilibriumByVaporBelow(Reference reference, int node) {
+        if (vaporEfficiencies == null || node + 1 >= reference.state.nodeCount()) return null;
+        V3DryMeshState state = reference.state;
+        double entering = vaporEfficiencies.enteringTotal(state, node);
+        double[][] derivatives = new double[state.componentCount()][];
+        for (int component = 0; component < derivatives.length; component++) {
+            if (!problem.hasEquilibriumRow(node, component) || Double.isNaN(vaporEfficiencies.at(node, component))) continue;
+            equilibriumResidual(state, node, component, reference.properties[node]);
+            double share = passedShare(state, node, component, reference.properties[node].equilibrium()[component],
+                    reference.properties[node].vaporComposition()[activeComponentBasis.publicIndex(component)]);
+            double[] row = derivatives[component] = new double[derivatives.length];
+            if (Double.isNaN(share) || share == 0.0) continue;
+            for (int j = 0; j < row.length; j++) row[j] = share * state.vaporFlow(node + 1, j) / entering;
+            row[component] -= share * state.vaporFlow(node + 1, component) / vaporEfficiencies.entering(state, node, component);
+        }
+        return derivatives;
     }
 
     /**
@@ -453,10 +521,9 @@ final class V3MeshResidualEvaluator {
                     ? (topology.hasLiquidPhase(0) ? organicRefluxFraction() * phaseEnergy(state, 0, true, properties) : 0.0)
                     : (1.0 - problem.liquidWithdrawalFraction(state, node - 1)) * phaseEnergy(state, node - 1, true, properties);
             double vaporIn = phaseEnergy(state, node + 1, false, properties);
-            double feed = node == topology.feedTrayNumber() ? totalFeedFlow * feedMolarEnthalpyJoulesPerMol : 0.0;
             // A prescribed pumparound duty is a constant source term with no state derivative, so no
             // unknown, equation, or Jacobian block changes when it is present.
-            double closure = liquidIn + vaporIn + feed + freeWaterIn + problem.steamFeedEnthalpyWatts(node)
+            double closure = liquidIn + vaporIn + nodeFeedWatts[node] + freeWaterIn + problem.steamFeedEnthalpyWatts(node)
                     + problem.stageHeatWatts(node) - phaseEnergy(state, node, true, properties)
                     - phaseEnergy(state, node, false, properties) - freeWaterEnergy(state, node);
             // Free water returned with the reflux enters tray one as liquid at the drum's temperature; its vapour is in W_1.
@@ -465,7 +532,7 @@ final class V3MeshResidualEvaluator {
         }
         // The sump is never wet, so free water arriving there leaves it entirely as vapour in W_R.
         return (node == 1 ? organicRefluxFraction() : 1.0 - problem.liquidWithdrawalFraction(state, node - 1)) * phaseEnergy(state, node - 1, true, properties) + reboilerDutyWatts
-                + (node == topology.feedTrayNumber() ? totalFeedFlow * feedMolarEnthalpyJoulesPerMol : 0.0)
+                + nodeFeedWatts[node]
                 + problem.steamFeedEnthalpyWatts(node) + freeWaterIn
                 - phaseEnergy(state, node, true, properties) - phaseEnergy(state, node, false, properties);
     }
@@ -646,12 +713,7 @@ final class V3MeshResidualEvaluator {
 
     /** The share of the drum's hydrocarbon liquid that returns to tray one. */
     double organicRefluxFraction() {
-        return organicRefluxRatio / (1.0 + organicRefluxRatio);
-    }
-
-    private <T extends V3ColumnSpecification> T specification(Class<T> type) {
-        return problem.input().specifications().stream().filter(type::isInstance).map(type::cast).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("V3 MESH problem is missing " + type.getSimpleName()));
+        return organicRefluxFraction;
     }
 
     private record NodeProperties(

@@ -55,6 +55,8 @@ class MaterialSoluteTest {
             new Row("cracked",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
             // T3 stage 2: what a hot coil cracked and paid the heat of (bound, as cracked).
             new Row("cracked_paid",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
+            // Batch 2026-12-25-amine-absorption, L1: the amine hot solvent has lost.
+            new Row("degraded_amine",W,TagClass.DISSOLVED,Stranded.WATER,Ion.NONE,Distribution.PROFILE,1),
             // Batch 2026-12-04-steam-generation, WP1: the water's neutral salts and its hardness, stranded on the water.
             new Row("dissolved_salts",W,TagClass.DISSOLVED,Stranded.WATER,Ion.NONE,Distribution.PROFILE,.05),
             new Row("ethane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
@@ -119,7 +121,7 @@ class MaterialSoluteTest {
             assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());
             boolean water=row.id().equals("hardness")||row.id().equals("dissolved_salts");
             boolean catalyst=CATALYST_TAGS.containsKey(row.id());
-            assertTrue(tag.source().contains(water?"batch 2026-12-04-steam-generation":catalyst?"batch 2026-12-12-catalyst-records":"batch 2026-11-16-solute-reaction-system"),row.id());
+            assertTrue(tag.source().contains(row.id().equals("degraded_amine")?"batch 2026-12-25-amine-absorption":water?"batch 2026-12-04-steam-generation":catalyst?"batch 2026-12-12-catalyst-records":"batch 2026-11-16-solute-reaction-system"),row.id());
             assertEquals(java.util.Optional.ofNullable(CATALYST_TAGS.get(row.id())).filter(p->!p.isEmpty()),tag.partOf(),row.id()+": part_of (K1)");
             assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());

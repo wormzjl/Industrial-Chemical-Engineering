@@ -10,7 +10,8 @@ import com.wormzjl.icheme.science.thermo.PengRobinsonKernel;
  * enthalpy), the entropy {@code integral c_p/T dT} from 298.15 K minus {@code R ln(P/1e5)}. Past the fit's range
  * {@code [minimum, maximum]} ({@link #fitRange}, the translated model's own ends, so both continue at the same
  * temperatures) the heat capacity is held at the end value and the enthalpy and entropy integrate it (owner rule of
- * 2026-10-16), as the network's {@code TranslatedPengRobinson} coefficient path does.
+ * 2026-10-16), as the network's {@code TranslatedPengRobinson} coefficient path does. A record's {@code
+ * enthalpy_offset_j_per_mol} is added to the enthalpy at every temperature, and to neither the heat capacity nor the entropy.
  *
  * <p>The ideal gas of a package without a reference spine, shared by the network ({@code HydrocarbonModel}), the phase
  * engine's evaluator of that package ({@code PackageBinding.evaluator}) and the package's crystals
@@ -22,11 +23,15 @@ public final class CoefficientIdealGas implements IdealGasFunction {
     private static final double REFERENCE=298.15;
     private final double[] main,mainPowers;
     private final double minimum,maximum;
+    /** Whether the record states an enthalpy offset: without one the enthalpy is the integral itself, to the bit. */
+    private final boolean shifted;
+    private final double offset;
 
     public CoefficientIdealGas(MaterialCatalog.Property property,double minimum,double maximum) {
         main=property.cp().stream().mapToDouble(Double::doubleValue).toArray();
         mainPowers=powers(main);
         this.minimum=minimum;this.maximum=maximum;
+        shifted=property.enthalpyOffset()!=null;offset=shifted?property.enthalpyOffset():0;
     }
 
     /** The fit of component {@code componentId} of package {@code packageId} over its {@link #fitRange}. */
@@ -58,7 +63,8 @@ public final class CoefficientIdealGas implements IdealGasFunction {
     }
     @Override public double enthalpy(double t) {
         double e=edge(t),h=antiderivative(main,e);
-        return e==t?h:h+fitHeatCapacity(e)*(t-e);
+        if(e!=t)h+=fitHeatCapacity(e)*(t-e);
+        return shifted?h+offset:h;
     }
     @Override public double entropy(double t,double p) {
         double e=edge(t);if(!(p>0))throw new IllegalArgumentException("Ideal-gas entropy needs a positive pressure");

@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import java.util.Objects;
 
 /** Checks the complete resolved dry-column pressure profile before any thermodynamic or numerical work begins. */
@@ -9,7 +9,7 @@ final class V3OperatingDomainValidator {
 
     private V3OperatingDomainValidator() {}
 
-    static Assessment assess(V3ColumnProblem problem, V3PengRobinsonThermo thermo) {
+    static Assessment assess(V3ColumnProblem problem, V3ColumnProperties thermo) {
         problem = Objects.requireNonNull(problem, "problem");
         thermo = Objects.requireNonNull(thermo, "thermo");
         double minimum = Double.POSITIVE_INFINITY;

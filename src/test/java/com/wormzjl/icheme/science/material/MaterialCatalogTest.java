@@ -193,10 +193,12 @@ class MaterialCatalogTest {
             var o=JsonParser.parseString(entry.getValue()).getAsJsonObject();
             // Helium has no triple point (batch 2026-11-15-fluid-interfaces, W1): its record carries no freezing sub-record.
             if(entry.getKey().equals(ROOT+"properties/chemsep_helium.json")) { assertFalse(o.has("freezing")); continue; }
+            // A bound-gas compound (K1 of batch 2026-12-25-amine-absorption) stands for ions in water and has no crystal.
+            if(entry.getKey().startsWith(ROOT+"properties/bound_")) { assertFalse(o.has("freezing")); continue; }
             assertTrue(o.has("freezing"),entry.getKey());o.remove("freezing");entry.setValue(o.toString());stripped++;
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) has its freezing sub-record: 50 before it.
-        assertEquals(56,stripped,"ethanol (W6), 20 bundled datasets and the pilot's 4, the 24 Tier 1 imports (W6), the crude_pr78 CO2 (O11 of batch 2026-11-04-open-thermo-data), the cubic water (W3b step 2, the ice anchor), four rare gases (batch 2026-11-15-fluid-interfaces, W1) and hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system)");
+        assertEquals(59,stripped,"the three amines (K1 of batch 2026-12-25-amine-absorption), ethanol (W6), 20 bundled datasets and the pilot's 4, the 24 Tier 1 imports (W6), the crude_pr78 CO2 (O11 of batch 2026-11-04-open-thermo-data), the cubic water (W3b step 2, the ice anchor), four rare gases (batch 2026-11-15-fluid-interfaces, W1) and hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system)");
         var without=MaterialCatalog.parse(resources);
         for(var p:bundled.packages().values()) {
             assertEquals(p.scientificRevision(),without.requirePackage(p.id()).scientificRevision(),p.id());
@@ -206,6 +208,7 @@ class MaterialCatalogTest {
             for(String component:p.components()) {
                 if(component.equals("Water"))continue; // W3b: the water model holds the triple point and the ice of Water in a cubic.
                 if(component.equals("Helium"))continue; // No triple point (batch 2026-11-15-fluid-interfaces, W1).
+                if(component.contains("thanolamine")&&(component.endsWith("CarbonDioxide")||component.endsWith("HydrogenSulfide")))continue; // Bound gas: no crystal (batch 2026-12-25-amine-absorption, K1).
                 assertTrue(SubRecords.freezingPoint(bundled,p.id(),component).isPresent(),p.id()+" "+component);
                 assertTrue(SubRecords.freezingPoint(without,p.id(),component).isEmpty(),p.id()+" "+component);
             }
@@ -254,7 +257,7 @@ class MaterialCatalogTest {
         for(var entry:bundled.resources().entrySet())if(entry.getKey().startsWith(ROOT+"properties/")) {
             assertTrue(JsonParser.parseString(entry.getValue()).getAsJsonObject().has("critical_volume"),entry.getKey());datasets++;
         }
-        assertEquals(53,datasets,"32 ChemSep datasets (with the five rare gases and hydrogen chloride), 6 TJL19 light ends, nitrogen, TJL20 methane, the cubic water and 12 cuts");
+        assertEquals(62,datasets,"35 ChemSep datasets (with the five rare gases, hydrogen chloride and the three amines), 6 bound-gas compounds, 6 TJL19 light ends, nitrogen, TJL20 methane, the cubic water and 12 cuts");
         var co2Volume=dataset(bundled,id).criticalVolume();
         assertEquals(0.094e-3,co2Volume.volume(),1e-15,"ChemSep's 0.094 m3/kmol");
         assertFalse(co2Volume.estimated());assertEquals("chemsep-8.3-vc-r1",co2Volume.revision());

@@ -150,7 +150,7 @@ final class HydroSizing {
                 HydroCrackerUnit.COLUMN_FEED);
     }
 
-    /** A unit as Size all gives it on fresh and on 1,000 h old catalyst: each item the larger of the two, the charge heater on its hardest case. */
+    /** A unit as Size all gives it on fresh and on aged catalyst: each item the larger of the two, the charge heater on its hardest case. */
     static HydroUnit.Sized sized(Plant plant, Case fresh, Case coked) {
         var units = new LinkedHashMap<String, UnitSize>();
         var pumps = new LinkedHashMap<String, HydroUnit.Pump>();

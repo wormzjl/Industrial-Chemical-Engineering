@@ -114,6 +114,7 @@ final class V3BlockJacobianAssembler {
         double refluxFraction = evaluator.organicRefluxFraction();
         assembleExactMaterialRows(problem, state, baseResidual, refluxFraction, layout, lower, diagonal, upper);
         assembleExactFreeWaterCouplings(problem, state, baseResidual, layout, lower, diagonal, upper);
+        assembleExactEnteringVapor(evaluator, evaluated, layout, lower, diagonal, upper);
 
         V3MeshResidualEvaluator.LocalNodeTerms[] baseTerms = new V3MeshResidualEvaluator.LocalNodeTerms[layout.nodeCount()];
         for (int node = 0; node < baseTerms.length; node++) {
@@ -226,6 +227,28 @@ final class V3BlockJacobianAssembler {
                     node, column, -free * vaporEnthalpy);
             addFreeWaterEnergyCoupling(baseResidual, layout, lower, diagonal, upper,
                     source, column, free * vaporEnthalpy);
+        }
+    }
+
+    /** A row with a vapour efficiency reads the vapour of the node below, which the node's own probes do not move. */
+    private static void assembleExactEnteringVapor(
+            V3MeshResidualEvaluator evaluator,
+            V3MeshResidualEvaluator.Evaluated evaluated,
+            V3StageBlockLayout layout,
+            double[][][] lower,
+            double[][][] diagonal,
+            double[][][] upper) {
+        for (int node = 1; node + 1 < layout.nodeCount(); node++) {
+            double[][] derivatives = evaluator.equilibriumByVaporBelow(evaluated.properties(), node);
+            if (derivatives == null) continue;
+            for (int component = 0; component < derivatives.length; component++) {
+                int row = layout.equilibriumRow(node, component);
+                if (row < 0 || derivatives[component] == null) continue;
+                for (int j = 0; j < derivatives.length; j++) {
+                    int column = layout.vaporColumn(node + 1, j);
+                    if (column >= 0) addGlobal(layout, lower, diagonal, upper, row, column, derivatives[component][j] / evaluated.residual().scale(row));
+                }
+            }
         }
     }
 

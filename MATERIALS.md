@@ -84,6 +84,8 @@ with zero enthalpy at that datum. Existing cubic fits retain their original eval
 
 An optional `temperature_min_kelvin` gives the fit's own lower end where it lies above the record's (it must lie above the record's `temperature_min_kelvin` and at most 298.15 K). On the fluid network the fit's data range is the component's `fluid_domain` temperature range (else the record's own), raised to this end; past it the heat capacity is held at the end value and integrated, so enthalpy and entropy stay continuous with their slopes. Nitrogen declares 273.16 K: its fit passes through the Span et al. 2000 ideal-gas value there, 29.116 J/(mol·K), within 0.05 % of the zero-pressure Cp down to its 63.151 K triple point (owner decision D37). The column evaluates the polynomial itself, inside its package's range.
 
+An optional `enthalpy_offset_j_per_mol` (it needs `ideal_gas_cp`) is a constant added to the compound's ideal-gas enthalpy on the network and in the column, and to nothing else: not to the heat capacity, the entropy or a fugacity, so no phase answer reads it. Absent means none, and the enthalpy is the fit's integral to the bit. It is for a compound that stands for others: an amine with its bound gas lies below its parts by the heat of absorption, so converting them at constant enthalpy releases it. It cancels wherever compounds are conserved.
+
 `models` is required and may contain only `pr78`, with `critical_temperature_kelvin`, `critical_pressure_pascal`, and
 dimensionless `acentric_factor`. A PR78 package requires those fields for each selected property dataset. NRTL is a mixture
 activity model: its binary parameters belong in an interaction set, not in this pure-component record.
@@ -146,7 +148,7 @@ A method is the property model that packages run on. Required: `id`, `revision`,
 `missing_interactions` is explicitly `zero` or `error`. The bundled method uses `zero`, keeping the crude family's original
 assumptions; the pilot overlay uses `error`, and pairs its `rule` resolves count as present. NRTL requires `error` and a complete pair set; absent pair data never means ideal behavior.
 
-The bundled `icheme:crude_pr78` is PR78 on the datasets' fits, with the libraries `icheme:tjl20`, `icheme:dwsim_refinery_pr78` and `icheme:dwsim_refinery_pr78_co2`, `zero`, `icheme:water`, 1 kPa to 2 MPa, and the `cut_pair_v1` liquid-mixture term.
+The bundled `icheme:crude_pr78` is PR78 on the datasets' fits, with the libraries `icheme:tjl20`, `icheme:dwsim_refinery_pr78`, `icheme:dwsim_refinery_pr78_co2`, `icheme:dwsim_refinery_pr78_rare_gases` and `icheme:amine_water_pr78`, `zero`, `icheme:water`, 1 kPa to 2 MPa, and the `cut_pair_v1` liquid-mixture term.
 
 ### `packages`
 

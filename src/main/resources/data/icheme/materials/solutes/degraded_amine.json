@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "degraded_amine",
+  "revision": "degraded_amine-r1",
+  "source": "A water tag of batch 2026-12-25-amine-absorption, L1; its amount counts kg of amine that hot solvent has lost for good, kg for kg, whatever its products are. Its molar mass is nominal (diethanolamine's); no law reads it.",
+  "carriers": [
+    "water"
+  ],
+  "class": "dissolved",
+  "stranded": "water",
+  "molar_mass_kg_per_mol": 0.10513,
+  "maximum_per_kg_carrier": 1
+}

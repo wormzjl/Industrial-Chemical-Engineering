@@ -289,7 +289,8 @@ class NetworkPhaseEngineTest {
             light[model.components().indexOf(id)] = 0.125;
         }
         double[] mixture = new double[hydrocarbons];
-        for (int i = 0; i < hydrocarbons; i++) mixture[i] = i == nitrogen ? 0.1 : (i % 5 + 1) * 0.01;
+        // The amines and their bound-gas compounds, appended last (batch 2026-12-25-amine-absorption), are no part of it: they do not evaporate.
+        for (int i = 0; i < model.components().indexOf("Monoethanolamine"); i++) mixture[i] = i == nitrogen ? 0.1 : (i % 5 + 1) * 0.01;
         record Feed(String name, double[] x, double maximumPressure, boolean gas) {}
         List<Feed> feeds = List.of(new Feed("N2", pureNitrogen, 1e7, true), new Feed("N2/CH4 90/10", lean, 1e7, true),
                 new Feed("light gas", light, 2e6, true), new Feed("20-component mixture", mixture, 2e6, false));

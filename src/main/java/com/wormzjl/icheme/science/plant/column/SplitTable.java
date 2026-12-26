@@ -46,10 +46,12 @@ import java.util.Objects;
  *                          it); empty where the table has none known (a table built without the inspection)
  * @param sump              the sump's volume and the bottoms' molar volume (WP7d), {@link Sump#NONE} where the table has no
  *                          bottoms or was built without a diameter
+ * @param solvent           a column in amine service: what its solve says of the bound gas, the condenser and the sump; null for every
+ *                          other column, whose table is as it was
  */
 public record SplitTable(List<String> axis, List<Product> products, double reboilerPerFeed, double[] pumparoundPerFeed, double condenserPerFeed,
                          Reference reference, boolean[] held, double condenserWaterPerFeed, double waterBelow, double[] airArea, Flood flood,
-                         double[] pumparoundDraw, Sump sump) {
+                         double[] pumparoundDraw, Sump sump, @org.jetbrains.annotations.Nullable Solvent solvent) {
     /** The fan speeds {@link #airArea} is given at: natural draught, then each eighth of full speed. */
     public static final int FAN_STEPS = 8;
     /** The water's id on the network axis. */
@@ -185,6 +187,88 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         }
     }
 
+    /**
+     * A table of amine solvent (package C6 of batch 2026-12-25-amine-absorption). The rows are on apparent moles
+     * ({@link SolventService#apparent}): {@link #split} takes the bound compounds apart, splits, and binds in each product the
+     * shares of its gases the law gave at its solved state. The shares are fixed until the next solve, so a split stays in
+     * proportion to the feed.
+     *
+     * @param service     the amine on this table's axis, which the splits read
+     * @param boundCarbon per product, the share of its carbon dioxide its amine holds
+     * @param boundSulfur per product, the share of its hydrogen sulfide its amine holds
+     * @param oil         kg of liquid hydrocarbon the feed brought per kg of its solvent, which went round the trays to the bottoms
+     * @param anion       mol of a strong acid's anion per mol of the feed's amine, which the solve read
+     * @param idle        whether the condenser condenses nothing: its duty is 0 and the bottoms close the balance
+     * @param boiling     J per mole of feed taken, network basis: the solved feed's enthalpy and the heat that brings it to its boiling
+     *                    point in the sump, the column's own ({@link SolventFeed#boiling}); the most a reboiler gives a solvent it
+     *                    cannot boil. NaN unknown
+     * @param unboiled    a column whose reboiler does not boil its solvent: no tray splits anything, all of the feed is the bottoms'
+     */
+    public record Solvent(SolventService service, double[] boundCarbon, double[] boundSulfur, double oil, double anion, boolean idle, double boiling, boolean unboiled) {
+        public Solvent {
+            Objects.requireNonNull(service, "service");
+            boundCarbon = boundCarbon.clone();
+            boundSulfur = boundSulfur.clone();
+            for (double[] shares : List.of(boundCarbon, boundSulfur))
+                for (double v : shares) if (!(v >= 0 && v <= 1)) throw new IllegalArgumentException("A bound share is 0 to 1");
+            if (!(oil >= 0) || !Double.isFinite(oil) || !(anion >= 0) || !Double.isFinite(anion) || Double.isInfinite(boiling)) throw new IllegalArgumentException("Invalid solvent record");
+        }
+
+        /** The amine's compound id. */
+        public String amine() {
+            return service.amineId();
+        }
+
+        @Override
+        public double[] boundCarbon() {
+            return boundCarbon.clone();
+        }
+
+        @Override
+        public double[] boundSulfur() {
+            return boundSulfur.clone();
+        }
+
+        Solvent withIdle(boolean value) {
+            return new Solvent(service, boundCarbon, boundSulfur, oil, anion, value, boiling, unboiled);
+        }
+    }
+
+    /** The table of a column in no amine service. */
+    public SplitTable(List<String> axis, List<Product> products, double reboilerPerFeed, double[] pumparoundPerFeed, double condenserPerFeed,
+                      Reference reference, boolean[] held, double condenserWaterPerFeed, double waterBelow, double[] airArea, Flood flood,
+                      double[] pumparoundDraw, Sump sump) {
+        this(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, pumparoundDraw, sump, null);
+    }
+
+    /**
+     * The table of a column in amine service whose reboiler cannot boil its solvent and that has no solved one: every compound
+     * to the bottoms at {@code temperature} K and {@code pressure} Pa, the reboiler's heat in it, no condenser duty.
+     */
+    static SplitTable unboiled(List<String> axis, Reference reference, double reboilerPerFeed, String amine, double anion, double boiling, double temperature, double pressure) {
+        double[] all = new double[axis.size()];
+        Arrays.fill(all, 1);
+        boolean[] held = new boolean[axis.size()];
+        for (int i = 0; i < held.length; i++) held[i] = reference.feedFractions[i] > 0;
+        return new SplitTable(axis, List.of(new Product(Port.BOTTOMS, 0, all, temperature, pressure)), reboilerPerFeed, new double[0], 0, reference, held, 0,
+                WATER_ALWAYS, new double[0], Flood.NONE, new double[0], Sump.NONE, new Solvent(new SolventService(amine, axis), new double[1], new double[1], 0, anion, true, boiling, true));
+    }
+
+    /** Whether no tray of this table splits anything ({@link Solvent#unboiled}). */
+    public boolean unboiled() {
+        return solvent != null && solvent.unboiled;
+    }
+
+    /** Whether the reboiler boils a solvent taken at {@code enthalpy} J per mole of feed: brings it to its boiling point in the sump ({@link Solvent#boiling}). */
+    public boolean boils(double enthalpy) {
+        return !(enthalpy + reboilerPerFeed < solvent.boiling);
+    }
+
+    /** This table with {@code value} as its solvent record. */
+    public SplitTable withSolvent(@org.jetbrains.annotations.Nullable Solvent value) {
+        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, pumparoundDraw, sump, value);
+    }
+
     /** A table without a sump ({@link Sump#NONE}). */
     public SplitTable(List<String> axis, List<Product> products, double reboilerPerFeed, double[] pumparoundPerFeed, double condenserPerFeed,
                       Reference reference, boolean[] held, double condenserWaterPerFeed, double waterBelow, double[] airArea, Flood flood,
@@ -195,6 +279,8 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
     public SplitTable {
         Objects.requireNonNull(flood, "flood");
         Objects.requireNonNull(sump, "sump");
+        if (solvent != null && (solvent.boundCarbon.length != products.size() || solvent.boundSulfur.length != products.size()))
+            throw new IllegalArgumentException("A bound share per product");
         axis = List.copyOf(axis);
         products = List.copyOf(products);
         pumparoundPerFeed = pumparoundPerFeed.clone();
@@ -236,17 +322,17 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
 
     /** This table with {@code value} as its hydraulics. */
     public SplitTable withFlood(Flood value) {
-        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, value, pumparoundDraw, sump);
+        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, value, pumparoundDraw, sump, solvent);
     }
 
     /** This table with {@code value} as its pumparounds' draw temperatures, K. */
     public SplitTable withPumparoundDraw(double[] value) {
-        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, value, sump);
+        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, value, sump, solvent);
     }
 
     /** This table with {@code value} as its sump (WP7d). */
     public SplitTable withSump(Sump value) {
-        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, pumparoundDraw, value);
+        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, pumparoundDraw, value, solvent);
     }
 
     @Override
@@ -365,9 +451,20 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         return held.clone();
     }
 
-    /** The product moles of {@code taken} (pooled inlet moles on the axis): each component split by its row. */
+    /**
+     * The product moles of {@code taken} (pooled inlet moles on the axis): each component split by its row; in amine service the
+     * apparent components, bound again in each product ({@link Solvent}).
+     */
     public double[][] split(double[] taken) {
         if (taken.length != axis.size()) throw new IllegalArgumentException("Taken moles on the table's axis");
+        if (solvent == null || solvent.unboiled) return rows(taken);
+        var service = solvent.service;
+        double[][] out = rows(service.apparent(taken));
+        for (int k = 0; k < out.length; k++) service.bind(out[k], solvent.boundCarbon[k], solvent.boundSulfur[k]);
+        return out;
+    }
+
+    private double[][] rows(double[] taken) {
         double[][] out = new double[products.size()][axis.size()];
         for (int i = 0; i < taken.length; i++) {
             double rest = taken[i];
@@ -441,17 +538,7 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
             if (nearest < 0) throw new IllegalArgumentException("The solve holds no hydrocarbon");
             for (int k = 0; k < products.size(); k++) recovery[k][i] = recovery[k][nearest];
         }
-        // Each row to a sum of one exactly: the largest share takes the rounding.
-        for (int i = 0; i < m; i++) {
-            int big = 0;
-            double sum = 0;
-            for (int k = 0; k < products.size(); k++) {
-                sum += recovery[k][i];
-                if (recovery[k][i] > recovery[big][i]) big = k;
-            }
-            recovery[big][i] += 1 - sum;
-            if (recovery[big][i] > 1) recovery[big][i] = 1;
-        }
+        close(recovery);
         var finished = new ArrayList<Product>();
         for (int k = 0; k < products.size(); k++) {
             var p = products.get(k);
@@ -462,6 +549,20 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         double[] pa = new double[input.pumparounds().size()];
         for (int j = 0; j < pa.length; j++) pa[j] = input.pumparounds().get(j).dutyWatts() / feed;
         return new SplitTable(axis, finished, ledger.reboilerWatts() / feed, pa, ledger.condenserWatts() / feed, reference, held);
+    }
+
+    /** Each component's row to a sum of one exactly: the largest share takes the rounding. */
+    static void close(double[][] recovery) {
+        for (int i = 0; i < recovery[0].length; i++) {
+            int big = 0;
+            double sum = 0;
+            for (int k = 0; k < recovery.length; k++) {
+                sum += recovery[k][i];
+                if (recovery[k][i] > recovery[big][i]) big = k;
+            }
+            recovery[big][i] += 1 - sum;
+            if (recovery[big][i] > 1) recovery[big][i] = 1;
+        }
     }
 
     /** A product port and its index among the draws. */
@@ -496,6 +597,8 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
      * taken with it, which is water (the sour water is mostly condensed stripping steam).
      */
     public double perFeed(int k) {
+        // The moles of an amine's product are those it leaves with, its gas bound.
+        if (solvent != null) return Arrays.stream(split(reference.feedFractions)[k]).sum();
         var p = products.get(k);
         var z = reference.feedFractions();
         double share = 0;

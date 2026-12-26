@@ -1,7 +1,7 @@
 package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.V3SimultaneousColumnSolver.NewtonTrace;
-import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
+import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import java.util.List;
 import java.util.Objects;
@@ -49,7 +49,7 @@ final class V3LearnedRoute {
         // Request-only, so it must be answered the same way on both routes and before any candidate is built.
         V3ColumnOutcome.Failure unsuppliedDraws = V3Admission.liquidSupplyScreen(input, liquidSupplyScreenRatio);
         if (unsuppliedDraws != null) return unsuppliedDraws;
-        V3ColumnOutcome.Failure coolingFailure = V3Admission.staticCoolingAdmission(input);
+        V3ColumnOutcome.Failure coolingFailure = V3Admission.staticCoolingAdmission(input, V3ColumnProperties::of);
         if (coolingFailure != null) return coolingFailure;
         // The learned route spends at most options.budgetPolls() control polls (owner decision D2, batch
         // 2026-11-05-neural-retrain): a counter, so the same request takes the same route on any machine.
@@ -65,7 +65,9 @@ final class V3LearnedRoute {
         V3NeuralSeed selectedProfile = null;
         V3ColumnOutcome.Failure lastFailure = null;
         int candidatesTried = 0;
-        model=model.bind(com.wormzjl.icheme.science.material.MaterialRuntime.current(),input);
+        // No model is trained on a liquid with chemistry or on a second feed; the classical backup solves them.
+        model = input.beyondThePlantForm() != null ? V3NeuralInitializer.UNAVAILABLE
+                : model.bind(com.wormzjl.icheme.science.material.MaterialRuntime.current(), input);
         String modelId = model.modelId();
         if (modelId == null || !modelId.matches("[A-Za-z0-9._:/-]{1,96}")) modelId = "invalid-id";
         try {
@@ -140,7 +142,7 @@ final class V3LearnedRoute {
 
     private static V3ColumnOutcome correctNeuralSeed(V3ColumnInput input, V3NeuralSeed seed,
             V3InitializationOptions options, V3SolveControl control, V3SolvePolicy policy) {
-        V3PengRobinsonThermo thermo = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
+        V3ColumnProperties thermo = policy.properties(input);
         if (!thermo.datasetRevision().equals(seed.propertyRevision()))
             throw new IllegalArgumentException("Seed property revision mismatch");
         V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, seed.branch());

@@ -111,9 +111,9 @@ public final class NozzleBore {
         return true;
     }
 
-    /** A world shape's solid: {@link ShapeRasterizer#inside} at each point, on the geometry the world's cache holds. */
+    /** A world shape's solid: {@link ShapeRasterizer#drawn} at each point, on the geometry the world's cache holds. */
     private static ShapeRasterizer.Solid world(EquipmentShape shape) {
-        return (x, y, z) -> ShapeRasterizer.inside(shape, x, y, z);
+        return (x, y, z) -> ShapeRasterizer.drawn(shape, x, y, z);
     }
 
     /** A proposed shape's solid, the probe's where it was the last shape searched. */

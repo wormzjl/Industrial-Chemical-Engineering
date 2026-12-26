@@ -197,12 +197,14 @@ public final class ColumnParts {
         return best;
     }
 
-    /** A liquid product's digest: its water the aqueous part, the rest its oil. */
+    /** A liquid product's digest: its water, or its amine solvent, the aqueous part, the rest its oil. */
     private static CorrosionDigest liquid(CorrosionStandard standard, Product p, double pascal, DoubleUnaryOperator kw) {
         int water = standard.water();
         var oil = p.moles().clone();
-        var aqueous = new double[oil.length];
-        if (water >= 0) { aqueous[water] = oil[water]; oil[water] = 0; }
+        var aqueous = standard.solventPart(oil);
+        if (aqueous != null) for (int c = 0; c < oil.length; c++) oil[c] -= aqueous[c];
+        else aqueous = new double[oil.length];
+        if (water >= 0 && oil[water] != 0) { aqueous[water] = oil[water]; oil[water] = 0; }
         return standard.digest(p.moles(), p.kelvin(), pascal, oil, aqueous, p.sulfur(), p.acid(), constant(kw, p.kelvin()),
                 p.acidIon(), p.baseIon(), p.caustic(), p.hardness());
     }

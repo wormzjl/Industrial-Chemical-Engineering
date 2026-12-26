@@ -24,7 +24,7 @@ public final class V3ColumnProblemResolver {
      */
     public static boolean waterOnAxis(V3ColumnInput input) {
         int water = input.componentBasis().componentIds().indexOf(WATER);
-        return water >= 0 && input.feedComponentMolarFlowsMolPerSecond()[water] > 0.0;
+        return water >= 0 && input.totalFeedFlowsMolPerSecond()[water] > 0.0;
     }
 
     /**
@@ -60,10 +60,8 @@ public final class V3ColumnProblemResolver {
             case VAPOR_ONLY -> V3ColumnTopology.vaporOnly(input.stageCount(), input.feedStageNumber());
             case LIQUID_ONLY -> V3ColumnTopology.liquidOnly(input.stageCount(), input.feedStageNumber());
         };
-        double reflux = input.specifications().stream().filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast).findFirst().orElseThrow().ratio();
-        if (reflux == 0.0) {
-            int firstLiquid = input.feedStageNumber();
+        if (!V3Reflux.of(input).returnsLiquid()) {
+            int firstLiquid = input.topFeedStageNumber();
             for (V3PumparoundSpec cooler : input.pumparounds()) if (cooler.dutyWatts() < 0.0) firstLiquid = Math.min(firstLiquid, cooler.returnTray());
             topology = topology.withFirstLiquidTray(firstLiquid);
         }
@@ -71,7 +69,7 @@ public final class V3ColumnProblemResolver {
         V3CondenserComponentPhases condenserComponentPhases = V3CondenserComponentPhases.from(activeComponentBasis);
         V3DegreeOfFreedomLedger ledger = V3DegreeOfFreedomLedger.create(
                 topology, activeComponentBasis.componentCount(), input.specifications(), condenserComponentPhases,
-                V3TruncationSupport.identity(topology, activeComponentBasis.componentCount()), input.sideDraws());
+                V3TruncationSupport.identity(topology, activeComponentBasis.componentCount()), input.liquidDraws());
         if (!ledger.isValid()) {
             throw new IllegalArgumentException("Invalid V3 degree-of-freedom contract: " + ledger.humanReadableDiagnostic());
         }
@@ -105,7 +103,7 @@ public final class V3ColumnProblemResolver {
         if (support.isIdentity() && !wetTraySet.hasWetTrays()) return problem;
         V3DegreeOfFreedomLedger ledger = V3DegreeOfFreedomLedger.create(problem.topology(),
                 problem.activeComponentBasis().componentCount(), problem.input().specifications(),
-                problem.condenserComponentPhases(), support, problem.input().sideDraws(), wetTraySet);
+                problem.condenserComponentPhases(), support, problem.input().liquidDraws(), wetTraySet);
         if (!ledger.isValid()) {
             throw new IllegalArgumentException("Invalid V3 reduced degree-of-freedom contract: "
                     + ledger.humanReadableDiagnostic());
@@ -147,15 +145,18 @@ public final class V3ColumnProblemResolver {
         if (input.feedStageNumber() < 1 || input.feedStageNumber() > input.stageCount() + 1) {
             throw new IllegalArgumentException("V3 feed must enter below tray 1 and no lower than the last tray");
         }
+        for (V3FeedSpec feed : input.furtherFeeds()) {
+            if (feed.stageNumber() > input.stageCount() + 1) throw new IllegalArgumentException("V3 process feed stage is outside the column");
+        }
         if (nodePressuresPascal != null) requireProfileShape(nodePressuresPascal, input);
         double totalDraw = 0.0;
-        for (V3SideDrawSpec draw : input.sideDraws()) {
+        for (V3SideDrawSpec draw : input.liquidDraws()) {
             if (draw.trayNumber() > input.stageCount()) {
                 throw new IllegalArgumentException("V3 side draw tray is outside the equilibrium-tray range");
             }
             totalDraw += draw.molarFlowMolPerSecond();
         }
-        double totalFeed = java.util.Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum();
+        double totalFeed = java.util.Arrays.stream(input.totalFeedFlowsMolPerSecond()).sum();
         if (totalDraw >= totalFeed) {
             throw new IllegalArgumentException("V3 total side draw rate must be less than the feed rate");
         }
@@ -170,6 +171,7 @@ public final class V3ColumnProblemResolver {
         if (!Double.isFinite(bottomPressure) || bottomPressure <= 0.0) {
             throw new IllegalArgumentException("V3 generated pressure profile is not finite and positive");
         }
+        if (input.chemistry() != null) input.chemistry().requireAxis(input.componentBasis());
         if (!input.steamFeeds().isEmpty() && waterOnAxis(input)) throw new IllegalArgumentException(STEAM_WITH_WATER_ON_AXIS);
         double totalSteam = 0.0;
         for (V3SteamFeedSpec feed : input.steamFeeds()) {
@@ -193,7 +195,7 @@ public final class V3ColumnProblemResolver {
         if (totalSteam > totalFeed) {
             throw new IllegalArgumentException("V3 total steam rate must not exceed the feed rate");
         }
-        double reboilerDuty = input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
+        double reboilerDuty = input.absorber() ? 0.0 : input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
                 .map(V3ColumnSpecification.ReboilerDuty.class::cast).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("V3 input is missing a reboiler-duty specification")).watts();
         if (!input.steamFeeds().isEmpty() && reboilerDuty == 0.0 && !V3SteamFeedSpec.hasSumpFeed(input)) {

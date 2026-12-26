@@ -16,7 +16,8 @@ import java.util.Objects;
  * for every active component of a two-phase node, including one whose flow the support removed from a phase:
  * a mixture fugacity coefficient is a property of the phase composition as a whole, not of the component's
  * own mole fraction, so the ratio still says what the absent phase would carry. That is the quantity the
- * phase reinsertion rule tests and the {@code PHASE_TRUNCATION_DEFECT} audit bounds.</p>
+ * phase reinsertion rule tests and the {@code PHASE_TRUNCATION_DEFECT} audit bounds. Where the component's row has an
+ * efficiency ({@link V3VaporEfficiencies}), the absent phase carries what that row gives, the vapour passed on included.</p>
  *
  * <p>The compositions are the same normalised phase compositions
  * {@link V3MeshResidualEvaluator} assembles its residual from, read leniently: a node whose phase carries no
@@ -42,6 +43,7 @@ final class V3StageEquilibriumRatios {
             throw new IllegalArgumentException("V3 equilibrium-ratio state does not match the resolved problem");
         }
         Node[] nodes = new Node[topology.nodeCount()];
+        V3VaporEfficiencies efficiencies = V3VaporEfficiencies.of(problem, thermo);
         for (int node = 0; node < nodes.length; node++) {
             if (!topology.hasLiquidPhase(node) || !topology.hasVaporPhase(node)) continue;
             double liquidTotal = phaseTotal(state, node, true);
@@ -68,7 +70,8 @@ final class V3StageEquilibriumRatios {
             }
             // The wet VLE row carries a water dilution term, so the vapour total that balances the liquid is
             // the whole molecular vapour including water, not the hydrocarbon vapour alone.
-            nodes[node] = new Node(ratios, liquidTotal, vaporTotal + waterVaporFlow(problem, state, node));
+            nodes[node] = new Node(ratios, liquidTotal, vaporTotal + waterVaporFlow(problem, state, node),
+                    efficiencies, node, efficiencies == null ? 0.0 : efficiencies.enteringTotal(state, node));
         }
         return new V3StageEquilibriumRatios(nodes);
     }
@@ -104,8 +107,13 @@ final class V3StageEquilibriumRatios {
         return Double.isFinite(total) ? total : 0.0;
     }
 
-    /** Equilibrium ratios and the two phase totals of one two-phase node. */
-    record Node(double[] equilibriumRatios, double liquidTotalMolPerSecond, double vaporTotalMolPerSecond) {
+    /**
+     * Equilibrium ratios and the two phase totals of one two-phase node, and the efficiencies of its rows with the whole vapour
+     * that enters it. The calls take that vapour's flow of their component from the node below ({@code vaporFromBelow}): a lift
+     * asks with the one it has just restored there. A row without an efficiency does not read it.
+     */
+    record Node(double[] equilibriumRatios, double liquidTotalMolPerSecond, double vaporTotalMolPerSecond,
+            V3VaporEfficiencies efficiencies, int node, double enteringTotalMolPerSecond) {
         Node {
             equilibriumRatios = Objects.requireNonNull(equilibriumRatios, "equilibriumRatios").clone();
             if (!Double.isFinite(liquidTotalMolPerSecond) || liquidTotalMolPerSecond <= 0.0
@@ -116,17 +124,44 @@ final class V3StageEquilibriumRatios {
 
         @Override public double[] equilibriumRatios() { return equilibriumRatios.clone(); }
 
-        double equilibriumRatio(int component) { return equilibriumRatios[component]; }
+        /** Whether the component's row is not the equilibrium. */
+        private boolean passesOn(int component) {
+            return efficiencies != null && enteringTotalMolPerSecond > 0.0 && !Double.isNaN(efficiencies.at(node, component));
+        }
 
-        /** Vapour flow the equilibrium row would give a component the state carries only in the liquid. */
-        double impliedVaporFlowMolPerSecond(int component, double liquidFlowMolPerSecond) {
+        /** The vapour the row passes on, mol/s. */
+        private double passedOn(int component, double vaporFromBelow) {
+            return efficiencies.passedOn(node, component, efficiencies.entering(node, component, vaporFromBelow), enteringTotalMolPerSecond)
+                    * vaporTotalMolPerSecond;
+        }
+
+        /** Vapour flow the component's row would give it where the state carries it only in the liquid. */
+        double impliedVaporFlowMolPerSecond(int component, double liquidFlowMolPerSecond, double vaporFromBelow) {
             double implied = equilibriumRatios[component] * vaporTotalMolPerSecond / liquidTotalMolPerSecond
                     * liquidFlowMolPerSecond;
+            if (passesOn(component)) implied = passedOn(component, vaporFromBelow) + efficiencies.at(node, component) * implied;
             return Double.isFinite(implied) && implied > 0.0 ? implied : 0.0;
         }
 
-        /** Liquid flow the equilibrium row would give a component the state carries only in the vapour. */
-        double impliedLiquidFlowMolPerSecond(int component, double vaporFlowMolPerSecond) {
+        /**
+         * The liquid of {@code total} mol/s of a component that both phases of the node share by its row; at least 0 and at most
+         * the whole.
+         */
+        double liquidShareMolPerSecond(int component, double total, double vaporFromBelow) {
+            double ratio = equilibriumRatios[component] * vaporTotalMolPerSecond / liquidTotalMolPerSecond;
+            double liquid = passesOn(component)
+                    ? (total - passedOn(component, vaporFromBelow)) / (1.0 + efficiencies.at(node, component) * ratio)
+                    : total / (1.0 + ratio);
+            if (!Double.isFinite(liquid) || liquid < 0.0) liquid = 0.0;
+            return Math.min(liquid, total);
+        }
+
+        /**
+         * Liquid flow the component's row would give it where the state carries it only in the vapour. A row that passes vapour on
+         * says little of the liquid, whose flow is then what the row leaves of the component.
+         */
+        double impliedLiquidFlowMolPerSecond(int component, double vaporFlowMolPerSecond, double vaporFromBelow) {
+            if (passesOn(component)) return liquidShareMolPerSecond(component, vaporFlowMolPerSecond, vaporFromBelow);
             double denominator = equilibriumRatios[component] * vaporTotalMolPerSecond;
             if (!(denominator > 0.0)) return 0.0;
             double implied = liquidTotalMolPerSecond / denominator * vaporFlowMolPerSecond;

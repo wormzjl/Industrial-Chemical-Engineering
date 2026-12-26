@@ -53,7 +53,7 @@ class BedSolvePlugTest {
         var gas = BedStream.empty(n, tags);
         double hydrogen = o.gasToOil() / NORMAL_CUBIC_METRE / (999 * p.gravity()) * oil;
         gas.moles()[AXIS.hydrogen()] = hydrogen;
-        gas.moles()[AXIS.butanes()] = hydrogen * (o.pascal() - o.hydrogenPascal()) / o.hydrogenPascal();
+        gas.moles()[AXIS.components().indexOf("N-butane")] = hydrogen * (o.pascal() - o.hydrogenPascal()) / o.hydrogenPascal();
         return new BedStream[]{feed, gas};
     }
 

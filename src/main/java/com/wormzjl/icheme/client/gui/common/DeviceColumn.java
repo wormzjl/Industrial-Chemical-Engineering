@@ -243,8 +243,8 @@ public final class DeviceColumn {
                 new Column.Reading(prefix + "left", t.get("wall_left"), w.left(), "%", t.get("wall_left.hint")),
                 new Column.Reading(prefix + "rate", t.get("wall_rate"), w.rate(), "mm/y", t.get("wall_rate.hint")),
                 new Column.Reading(prefix + "life", t.get("wall_life"), w.life(), "min", t.get("wall_life.hint")),
-                new Column.Paragraph(t.get("wall_mechanism", w.mechanism()), Palette.TEXT, t.get("wall_mechanism.hint")),
-                new Column.Paragraph(t.get("wall_material", w.material()), Palette.TEXT, t.get("wall_material.hint"))));
+                new Column.Words(t.get("wall_mechanism"), w.mechanism(), t.get("wall_mechanism.hint")),
+                new Column.Words(t.get("wall_material"), w.material(), t.get("wall_material.hint"))));
     }
 
     /** The Trim group: the trim's health and its life, LED meters, then what wears it most. */
@@ -252,7 +252,7 @@ public final class DeviceColumn {
         return new Column.Group(t.get("device_group.trim"), t.get("device_group.trim.hint"), List.of(
                 new Column.Reading("trim:health", t.get("trim_health"), v.health(), "%", t.get("trim_health.hint")),
                 new Column.Reading("trim:life", t.get("trim_life"), v.life(), "min", t.get("trim_life.hint")),
-                new Column.Paragraph(t.get("trim_wear", v.wear()), Palette.TEXT, t.get("trim_wear.hint"))));
+                new Column.Words(t.get("trim_wear"), v.wear(), t.get("trim_wear.hint"))));
     }
 
     /** The Drive group: the driver's line and state, then Open driver, a push button (it opens a page; A100). */

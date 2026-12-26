@@ -1991,7 +1991,7 @@ class ProcessUnitTest {
                 p[u] += radius * Math.cos(angle);
                 p[v] += radius * Math.sin(angle);
                 var box = transform.point(p);
-                if (ShapeRasterizer.inside(shape, box[0], box[1], box[2]) && (own == OwnLine.NONE || !onlyOwnLine(shape, nozzle, own, p))) return false;
+                if (ShapeRasterizer.drawn(shape, box[0], box[1], box[2]) && (own == OwnLine.NONE || !onlyOwnLine(shape, nozzle, own, p))) return false;
             }
             return true;
         }

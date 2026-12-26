@@ -16,6 +16,11 @@ import java.util.Objects;
  * <p>Short inputs (owner Q1, decided after C1): rule B takes the feed and each steam as available up to its rate (a short
  * steam is a new intensive state, which the drift bands send to a solve); rule A, where a solve on the new ratios failed,
  * takes every input at one throughput {@code alpha}. A full product buffer cuts the throughput under both rules.
+ *
+ * <p>Amine service ({@link SplitTable.Solvent}) differs in three places. A condenser that condenses nothing closes nothing: its duty
+ * is 0 and the bottoms' energy is what the balance leaves. A passing cycle heats the solvent it passes ({@link #pass}). And
+ * the trip weighs the condenser's departure on the reboiler's duty, the column's heat: a regenerator's condenser takes only the
+ * small remainder its feed and reboiler leave, so a share of that one says nothing about the split.
  */
 public final class ColumnCycle {
     /** Trip when the closed condenser duty departs from the solved one by more than this share (plan section 6). */
@@ -344,6 +349,7 @@ public final class ColumnCycle {
         if (room.length != table.products().size()) throw new IllegalArgumentException("One room per product");
         double demand = setpoints.feedRate() * seconds;
         if (!(demand > 0)) return idle(table, steam.size(), List.of());
+        if (table.unboiled()) return pass(table, steam.size(), feed, room, rooms, demand, "the reboiler does not boil the solvent");
         // The throughput the outlets allow, from the products of a full take at the set demand: the feed at its composition and
         // each steam at its ratio, whatever the accounts hold, so every share is a share of the set feed (a short feed with a
         // tight outlet weighs the outlet against the whole demand, and the cut never overfills its buffer).
@@ -464,19 +470,31 @@ public final class ColumnCycle {
             paTotal += pa[j];
             left += solvedDuty[j] - pa[j];
         }
-        double condenser = out - energyIn - reboiler - paTotal;
+        var solvent = table.solvent();
+        if (solvent != null && solvent.idle()) {
+            int bottoms = table.product(Port.BOTTOMS, 0);
+            var held = products.get(bottoms);
+            products.set(bottoms, new Account(held.moles(), held.energy() + (energyIn + reboiler + paTotal - out)));
+            out = energyIn + reboiler + paTotal;
+        }
+        double condenser = solvent != null && solvent.idle() ? 0 : out - energyIn - reboiler - paTotal;
         // The condenser closes the balance; the trip compares it with the solved duty plus what the pumparounds left (L3), so a
         // short pumparound alone never trips.
         double solved = table.condenserPerFeed() * fed + left;
         double departure = solved == 0 ? 0 : (condenser - solved) / Math.abs(solved);
+        double scale = solvent == null ? Math.abs(solved) : Math.max(Math.abs(solved), Math.abs(reboiler));
         Condition.Active trip = null;
         boolean heats = fed > 0 && condenser > 0;
-        if (heats) trip = new Condition.Active(Condition.CLOSURE, departure, -1, "the condenser would heat the overhead");
-        else if (fed > 0 && solved != 0 && Math.abs(condenser - solved) > TRIP_DEPARTURE * Math.abs(solved))
+        // An idle condenser closes nothing, so the heat says it: under the boiling point no vapour rises to strip the solvent.
+        if (fed > 0 && solvent != null && solvent.idle() && !table.boils(energyIn / fed))
+            trip = new Condition.Active(Condition.CLOSURE, 0, -1, "the reboiler does not boil the solvent");
+        else if (heats) trip = new Condition.Active(Condition.CLOSURE, departure, -1, "the condenser would heat the overhead");
+        else if (fed > 0 && solved != 0 && Math.abs(condenser - solved) > TRIP_DEPARTURE * scale)
             trip = new Condition.Active(Condition.CLOSURE, departure, -1,
-                    String.format(java.util.Locale.ROOT, "the condenser duty departs %.0f %% from the solved one", 100 * Math.abs(condenser - solved) / Math.abs(solved)));
+                    String.format(java.util.Locale.ROOT, solvent == null ? "the condenser duty departs %.0f %% from the solved one" : "the condenser duty departs from the solved one by %.0f %% of the reboiler's",
+                            100 * Math.abs(condenser - solved) / scale));
         if (trip != null) {
-            var passed = pass(table, steam.size(), feed, room, demand, trip.text());
+            var passed = pass(table, steam.size(), feed, room, rooms, demand, trip.text());
             if (passed != null) return passed;
             // Rule B's short steam stands beside the trip (it binds), so rule A and the steam's solve see what moved.
             var tripped = new java.util.ArrayList<Condition.Active>(List.of(trip));
@@ -497,8 +515,14 @@ public final class ColumnCycle {
      * duty, the condenser 0. Conditions: {@link Condition#PASSING} with the trip's {@code text}, then FEED_SHORT and
      * PRODUCT_FULL where they bound. Mass, components and energy close by construction. Null where the table has no
      * bottoms: the cycle holds.
+     *
+     * <p>In amine service the reboiler goes on heating: the solvent that passes takes the reboiler's duty, as far as its utility
+     * has room, up to its boiling point in the sump ({@link SplitTable.Solvent#boiling}). A sump that does not boil is a liquid
+     * in a heater; its hot bottoms warm the feed through the plant's exchanger until the reboiler boils it. At that limit the
+     * bottoms leave at their boiling point, where the first solved column boils a little. Without it a loop that starts cold
+     * stays cold.</p>
      */
-    private static Step pass(SplitTable table, int steams, Account feed, double[] room, double demand, String text) {
+    private static Step pass(SplitTable table, int steams, Account feed, double[] room, Rooms rooms, double demand, String text) {
         int bottoms = table.product(Port.BOTTOMS, 0);
         if (bottoms < 0) return null;
         int m = table.axis().size();
@@ -510,8 +534,11 @@ public final class ColumnCycle {
         var taken = held > 0 ? feed.part(alpha * demand / held) : Account.empty(m);
         var empty = Account.empty(m);
         var products = new java.util.ArrayList<Account>(java.util.Collections.nCopies(table.products().size(), empty));
-        products.set(bottoms, new Account(taken.moles(), taken.energy()));
-        return new Step(alpha, taken, java.util.Collections.nCopies(steams, empty), products, 0, new double[table.pumparoundPerFeed().length], 0, 0, conditions);
+        double fed = taken.total(), heat = 0;
+        if (table.solvent() != null && !Double.isNaN(table.solvent().boiling()))
+            heat = Math.max(0, Math.min(Math.min(table.reboilerPerFeed() * fed, rooms.reboiler()), table.solvent().boiling() * fed - taken.energy()));
+        products.set(bottoms, new Account(taken.moles(), taken.energy() + heat));
+        return new Step(alpha, taken, java.util.Collections.nCopies(steams, empty), products, heat, new double[table.pumparoundPerFeed().length], 0, 0, conditions);
     }
 
     private static Condition.Active fullOutlet(SplitTable table, int index, double share) {

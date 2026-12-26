@@ -10,7 +10,6 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3CrudeFeed;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
-import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.List;
@@ -338,7 +337,7 @@ class V3SimultaneousColumnSolverTest {
         }, new double[] {400.0, 410.0, 420.0, 430.0, 440.0, 450.0});
     }
 
-    private static final class NewtonManufacturedThermo implements V3ThermoModel {
+    private static final class NewtonManufacturedThermo implements V3ManufacturedProperties {
         private static final double[][] K = {
                 {1.6, 0.4}, {1.2, 0.8}, {12.0 / 7.0, 8.0 / 13.0},
                 {12.0 / 7.0, 8.0 / 13.0}, {12.0 / 7.0, 8.0 / 13.0}, {42.0 / 17.0, 28.0 / 53.0}

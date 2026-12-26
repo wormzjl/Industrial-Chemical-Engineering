@@ -300,7 +300,7 @@ public final class ResultsPage {
      */
     static List<ContentsGroup> contentsRows(SheetContext x, List<@Nullable FlowStream> solved) {
         var out = new ArrayList<ContentsGroup>();
-        var oil = contentsRows(x, solved, List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "resins", "acid", "hydrolysable", "fines", "cracked"));
+        var oil = contentsRows(x, solved, List.of("sulfur", com.wormzjl.icheme.science.solute.TagUnits.NITROGEN.key(), "nickel", "vanadium", "asphaltenes", "salt", "resins", "acid", "hydrolysable", "fines", "cracked", com.wormzjl.icheme.science.solute.TagUnits.HYDROGEN_CARBON.key()));
         var water = contentsRows(x, solved, List.of("water_salt", "water_hardness", "water_dissolved_salts", "water_tds", "water_conductivity", "water_acid", "water_base", "water_caustic", "ph"));
         if (!oil.isEmpty()) out.add(new ContentsGroup(com.wormzjl.icheme.client.gui.common.ContentsTable.OIL, oil));
         if (!water.isEmpty()) out.add(new ContentsGroup(com.wormzjl.icheme.client.gui.common.ContentsTable.WATER, water));

@@ -246,7 +246,7 @@ public record PanelSkin(Door door, Face legend, Face key, Face lit, Face confirm
     @Override
     public void field(Canvas c, Rect r, String value, String hint, boolean editing) {
         window(c, r, LCD.glass());
-        if (!editing) readout(c, r, value, hint, LCD);
+        if (!editing) readout(c, r, segmentsWidth(value) <= r.w() - 6 ? value : Format.entry(value), hint, LCD);
     }
 
     /** A panel meter: the door's 7-segment LEDs, lit in their glass. */
@@ -254,6 +254,12 @@ public record PanelSkin(Door door, Face legend, Face key, Face lit, Face confirm
     public void meter(Canvas c, Rect r, String value) {
         window(c, r, meter.glass());
         readout(c, r, value, "", meter);
+    }
+
+    @Override
+    public void words(Canvas c, Rect r, List<String> lines) {
+        window(c, r, meter.glass());
+        for (int i = 0; i < lines.size(); i++) c.text(lines.get(i), r.x() + 4, r.y() + 5 + i * Measure.LINE, meter.on());
     }
 
     @Override

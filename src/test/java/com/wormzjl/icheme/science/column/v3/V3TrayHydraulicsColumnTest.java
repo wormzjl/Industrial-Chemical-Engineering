@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.column.v3.thermo.V3CrudeFeed;
 import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
 import com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties;
@@ -87,6 +89,32 @@ class V3TrayHydraulicsColumnTest {
         assertTrue(warning.contains("load is too high"), warning);
         assertTrue(warning.contains("5.0 m"), warning);
         assertTrue(warning.contains("widen the column"), warning);
+    }
+
+    /**
+     * The world's package has 15 lines of its own and a pumparound's reading is the 16th. The flooding warning takes the place of
+     * that reading: a column with a full audit says that it floods, and one that does not flood keeps the reading.
+     */
+    @Test
+    void aFullAuditMakesRoomForTheFloodingWarning() {
+        V3ColumnInput crude = V3TestInputs.mediumCrudeInput();
+        String world = "icheme:refinery";
+        var catalog = MaterialCatalog.bundled().restrict(world, crude.componentBasis().componentIds());
+        for (double diameter : new double[] {8.0, 5.0}) {
+            V3ColumnInput input = new V3ColumnInput(crude.schemaVersion(), world, crude.assayId(), crude.componentBasis(),
+                    crude.feedComponentMolarFlowsMolPerSecond(), crude.feedTemperatureKelvin(), crude.stageCount(), crude.feedStageNumber(),
+                    crude.topPressurePascal(), crude.stagePressureDropPascal(), crude.specifications(), crude.sideDraws(), crude.steamFeeds(),
+                    crude.pumparounds(), diameter);
+            V3ColumnOutcome outcome = MaterialRuntime.with(catalog, world,
+                    () -> V3ColumnCalculator.calculateWithAcceptedProfile(input, V3SolveControl.UNBOUNDED, profile -> { }));
+            var result = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString).result();
+            var evidence = result.acceptanceAudit().advisoryEvidence();
+            boolean floods = diameter < 8.0;
+            assertEquals(floods, result.trayHydraulics().orElseThrow().floods());
+            assertEquals(V3AcceptanceAudit.MAXIMUM_EVIDENCE, evidence.size(), evidence::toString);
+            assertTrue(evidence.getLast().startsWith(floods ? "Warning: tray pressure drop is too high: tray 34 is at 163% of flood"
+                    : "smallest cooled-tray vapor leaving/entering ratio"), evidence::getLast);
+        }
     }
 
     /**

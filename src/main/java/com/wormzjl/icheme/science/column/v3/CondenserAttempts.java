@@ -12,12 +12,16 @@ import java.util.Objects;
  */
 final class CondenserAttempts {
     private final EnumSet<V3CondenserPhaseBranch> branches = EnumSet.noneOf(V3CondenserPhaseBranch.class);
+    /** A solved column without reflux whose condenser would condense ({@link V3IdleCondenser}): a start for the one with it. */
+    private V3NeuralSeed condensing;
     private boolean unresolvedPhaseMismatch;
     private boolean requestedDrawRampFailed;
     private boolean pathDependentHeatBound;
 
     void recordAttempt(V3CondenserPhaseBranch branch) { branches.add(Objects.requireNonNull(branch, "branch")); }
     boolean hasAttempted(V3CondenserPhaseBranch branch) { return branches.contains(branch); }
+    void recordCondensing(V3NeuralSeed solved) { condensing = solved; }
+    V3NeuralSeed condensing() { return condensing; }
     void beginPhaseCorrection() { unresolvedPhaseMismatch = true; }
     void finishPhaseCorrection(boolean auditedSuccess) {
         if (auditedSuccess) unresolvedPhaseMismatch = false;

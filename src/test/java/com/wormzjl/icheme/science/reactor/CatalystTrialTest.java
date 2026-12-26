@@ -70,7 +70,7 @@ class CatalystTrialTest {
             assertTrue(residue.metals() < residue.sulfur(), "a residue's metals go harder than its sulfur");
             assertTrue(residue.sulfurAfter() < residue.sulfur(), "the residue's metals and coke cost removal over 2000 h");
             assertTrue(Double.isNaN(diesel.pluggedHours()), "a diesel plugs no pore mouth");
-            // The residue's deposit narrows the mouths to the free carriers over the ratio (SPENT_RULE_REVIEW.md: 11 000 h at 500 h steps).
+            // The residue's deposit narrows the mouths to the free carriers over the ratio (13 000 h at 500 h steps).
             assertTrue(residue.pluggedHours() > 5000 && residue.pluggedHours() < BedLife.SPAN_HOURS, "the residue plugs at " + residue.pluggedHours());
             return null;
         });

@@ -38,14 +38,15 @@ final class ReactorFacts implements FactsSection {
 
     static void state(Fields q, CatalystState s) {
         q.f64(s.coke()).f64(s.nickel()).f64(s.vanadium()).f64(s.mouthMetal()).f64(s.mouthShare()).f64(s.sintered()).f64(s.sulfided()).f64(s.processHours());
-        // Appended after the first eight values, written only when it holds something.
-        if (s.reduced() != 0) q.f64(s.reduced());
+        // Appended after the first eight values, each written only when it or one after it holds something.
+        if (s.reduced() != 0 || s.hardened() != 0) q.f64(s.reduced());
+        if (s.hardened() != 0) q.f64(s.hardened());
     }
 
     static CatalystState state(Record q) {
         double coke = q.f64(0), nickel = q.f64(0), vanadium = q.f64(0), mouth = q.f64(0), share = q.f64(0), sintered = q.f64(0), sulfided = q.f64(0), hours = q.f64(0);
-        double reduced = q.optional().f64(0);
-        return valid(q, "catalyst state", () -> new CatalystState(coke, nickel, vanadium, mouth, share, sintered, sulfided, hours, reduced));
+        double reduced = q.optional().f64(0), hardened = q.f64(0);
+        return valid(q, "catalyst state", () -> new CatalystState(coke, nickel, vanadium, mouth, share, sintered, sulfided, hours, reduced, hardened));
     }
 
     static CatalystDesign design(Record q, String text) {

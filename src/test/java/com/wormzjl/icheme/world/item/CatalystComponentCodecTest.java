@@ -126,7 +126,7 @@ class CatalystComponentCodecTest {
         var record = MaterialCatalog.bundled().catalysts().designs().get(CatalystItem.REFERENCE);
         var pellet = Pellet.of(record.design(), MaterialCatalog.bundled().catalysts());
         var back = through(CatalystStateCodec.CODEC, NbtOps.INSTANCE, worn);
-        assertEquals(Activity.of(pellet, worn, 1).mouthFill(), Activity.of(pellet, back, 1).mouthFill());
+        assertEquals(Activity.of(pellet, worn).mouthFill(), Activity.of(pellet, back).mouthFill());
         double carrier = Regeneration.freeCarrier(MaterialCatalog.bundled().reactions());
         assertEquals(Regeneration.spent(pellet, worn, carrier), Regeneration.spent(pellet, back, carrier));
         assertEquals(Regeneration.plugged(pellet, worn, carrier), Regeneration.plugged(pellet, back, carrier));
@@ -135,14 +135,27 @@ class CatalystComponentCodecTest {
     /** The reduced share (final review FR-15) round trips; at 0 it is left out, so an item made before the field reads 0 and stacks with a new one. */
     @Test
     void aStateWithNoReducedShareReadsNone() {
-        var stripped = new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700, .15);
+        var stripped = new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700, .15, 0);
         assertEquals(stripped, through(CatalystStateCodec.CODEC, NbtOps.INSTANCE, stripped));
         assertEquals(stripped, through(CatalystStateCodec.STREAM_CODEC, stripped));
         var old = CatalystStateCodec.CODEC.encodeStart(JsonOps.INSTANCE, new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700)).getOrThrow().getAsJsonObject();
         assertFalse(old.has(CatalystStateCodec.REDUCED), "the item as it was saved before the field: " + old);
-        assertEquals(new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700, 0), CatalystStateCodec.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow());
+        assertEquals(new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700, 0, 0), CatalystStateCodec.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow());
         old.addProperty(CatalystStateCodec.REDUCED, .3);
         assertTrue(CatalystStateCodec.CODEC.parse(JsonOps.INSTANCE, old).isError(), "more reduced than is not sulfided");
+    }
+
+    /** The share of the sites under hardened coke (batch 2026-12-25-catalyst-life) round trips; at 0 it is left out, so an item made before the field reads 0. */
+    @Test
+    void aStateWithNoHardenedShareReadsNone() {
+        var aged = new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700, .15, .37);
+        assertEquals(aged, through(CatalystStateCodec.CODEC, NbtOps.INSTANCE, aged));
+        assertEquals(aged, through(CatalystStateCodec.STREAM_CODEC, aged));
+        var old = CatalystStateCodec.CODEC.encodeStart(JsonOps.INSTANCE, new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700, .15, 0)).getOrThrow().getAsJsonObject();
+        assertFalse(old.has(CatalystStateCodec.HARDENED), "the item as it was saved before the field: " + old);
+        assertEquals(0, CatalystStateCodec.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow().hardened());
+        old.addProperty(CatalystStateCodec.HARDENED, 1.2);
+        assertTrue(CatalystStateCodec.CODEC.parse(JsonOps.INSTANCE, old).isError(), "more than all sites");
     }
 
     /** Equal states compare equal and encode equal; a state one bit apart in the mouth's share does not; -0.0 and 0.0 are one state. */

@@ -12,6 +12,7 @@ final class V3DryMeshCoordinateMap {
     private final double[] componentFlowScales;
     private final double freeWaterFlowScale;
     private final double[] parametricFreeWaterFlows;
+    /** The set temperature of node 0; NaN without a condenser, where the node takes the top tray's. */
     private final double condenserTemperatureKelvin;
 
     V3DryMeshCoordinateMap(V3ColumnProblem problem) {
@@ -26,7 +27,7 @@ final class V3DryMeshCoordinateMap {
         // A parametric wet set has no free-water coordinate, so its frozen flows have to be restored by the
         // decode: they are part of the problem, not of the Newton vector.
         this.parametricFreeWaterFlows = problem.wetTraySet().parametricFreeWaterFlows();
-        this.condenserTemperatureKelvin = specification(V3ColumnSpecification.CondenserOutletTemperature.class).kelvin();
+        this.condenserTemperatureKelvin = problem.input().overheadKelvin(Double.NaN);
     }
 
     V3ColumnProblem problem() {
@@ -83,6 +84,7 @@ final class V3DryMeshCoordinateMap {
                 case FREE_WATER_FLOW -> freeWater[id.node()] = freeWaterFlow(coordinate);
             }
         }
+        if (Double.isNaN(condenserTemperatureKelvin)) temperatures[0] = temperatures[1];
         return V3DryMeshState.fromOwnedArrays(problem.topology(), components, liquid, vapor, temperatures, freeWater);
     }
 
@@ -130,7 +132,10 @@ final class V3DryMeshCoordinateMap {
         switch (id.family()) {
             case LIQUID_COMPONENT_FLOW -> moved.liquidFlow(id.node(), id.component(), flow(coordinate, id.component()));
             case VAPOR_COMPONENT_FLOW -> moved.vaporFlow(id.node(), id.component(), flow(coordinate, id.component()));
-            case TEMPERATURE -> moved.temperatureKelvin(id.node(), coordinate);
+            case TEMPERATURE -> {
+                moved.temperatureKelvin(id.node(), coordinate);
+                if (id.node() == 1 && Double.isNaN(condenserTemperatureKelvin)) moved.temperatureKelvin(0, coordinate);
+            }
             case FREE_WATER_FLOW -> moved.freeWaterFlow(id.node(), freeWaterFlow(coordinate));
         }
     }
@@ -163,10 +168,5 @@ final class V3DryMeshCoordinateMap {
             throw new IllegalArgumentException("V3 MESH log coordinate decodes outside the finite positive flow domain");
         }
         return flow;
-    }
-
-    private <T extends V3ColumnSpecification> T specification(Class<T> type) {
-        return problem.input().specifications().stream().filter(type::isInstance).map(type::cast).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("V3 MESH problem is missing " + type.getSimpleName()));
     }
 }

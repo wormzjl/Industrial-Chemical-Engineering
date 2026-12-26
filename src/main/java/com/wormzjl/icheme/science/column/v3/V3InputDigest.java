@@ -4,8 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 
 /** SHA-256 digest of the resolved scientific input and explicitly supplied revision identifiers. */
 public record V3InputDigest(String hexadecimalSha256) {
@@ -94,6 +96,35 @@ public record V3InputDigest(String hexadecimalSha256) {
                 put(digest, "pumparound-split", pumparound.split().name());
             }
         }
+        // Only a column with chemistry adds it, so every other digest keeps its bytes.
+        if (input.chemistry() != null && input.chemistry().kind() == V3Chemistry.Kind.SOUR_WATER) {
+            put(digest, "chemistry-sour-water-revision", V3Chemistry.REVISION);
+            put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().sourWater().strongAnion()));
+            put(digest, "chemistry-strong-cation-bits", canonicalBits(input.chemistry().sourWater().strongCation()));
+        } else if (input.chemistry() != null) {
+            put(digest, "chemistry-revision", V3Chemistry.REVISION);
+            put(digest, "chemistry-amine", input.chemistry().amineId());
+            put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().strongAnionPerAmine()));
+        }
+        for (V3FeedSpec feed : input.furtherFeeds()) {
+            put(digest, "further-feed-stage", feed.stageNumber());
+            put(digest, "further-feed-temperature-bits", canonicalBits(feed.temperatureKelvin()));
+            for (double flow : feed.componentMolarFlowsMolPerSecond()) put(digest, "further-feed-flow-bits", canonicalBits(flow));
+        }
+        if (input.trayEfficiencies() != null) {
+            for (String component : input.trayEfficiencies().componentIds()) put(digest, "tray-efficiency-component", component);
+            for (List<Double> tray : input.trayEfficiencies().trays()) {
+                for (double value : tray) put(digest, "tray-efficiency-bits", canonicalBits(value));
+            }
+        }
+        if (input.foaming() != null) {
+            V3Foaming foaming = input.foaming();
+            put(digest, "foaming-law-revision", FoamingLaw.REVISION);
+            for (double value : new double[] {foaming.oil(), foaming.salts(), foaming.degradedAmine(), foaming.solids(), foaming.cleanFactor(),
+                    foaming.carriedOverMolPerSecond()}) put(digest, "foaming-bits", canonicalBits(value));
+            put(digest, "foaming-mist-pad", foaming.mistPad() ? 1 : 0);
+            for (double load : foaming.condensingOil()) put(digest, "foaming-condensing-oil-bits", canonicalBits(load));
+        }
         put(digest, "top-pressure-bits", canonicalBits(input.topPressurePascal()));
         put(digest, "stage-drop-bits", canonicalBits(input.stagePressureDropPascal()));
         // Placement and the positive guard are intentional: a prescribed-drop request keeps its historical byte
@@ -111,6 +142,8 @@ public record V3InputDigest(String hexadecimalSha256) {
                         put(digest, "control-bits", canonicalBits(temperature.kelvin()));
                 case V3ColumnSpecification.OrganicRefluxRatio reflux ->
                         put(digest, "control-bits", canonicalBits(reflux.ratio()));
+                case V3ColumnSpecification.TotalReflux total -> put(digest, "control-form", "TOTAL_REFLUX");
+                case V3ColumnSpecification.Absorber absorber -> put(digest, "control-form", "ABSORBER");
                 case V3ColumnSpecification.ReboilerDuty duty -> put(digest, "control-bits", canonicalBits(duty.watts()));
             }
         }

@@ -20,10 +20,11 @@ import org.junit.jupiter.api.Test;
 class V3CarryOverEntrainmentTest {
     private static final double WATER_MOLECULAR_WEIGHT_KG_PER_MOL = 0.01801528;
     private static final double CARRIED_MOL_PER_SECOND = 30.0;
+    private static final double LIQUID = V3PengRobinsonThermo.rackettDensityKgPerCubicMetre(90.0 / 0.12, 650.0, 0.45, 420.0);
 
     @Test
     void theEntrainmentLimitIsTheFloodFractionTimesTheVapourMassAndFallsWithTheVapourLoad() {
-        V3TrayHydraulics.Tray tray = new V3TrayHydraulics.Tray(1_200.0, 60.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
+        V3TrayHydraulics.Tray tray = new V3TrayHydraulics.Tray(1_200.0, 60.0, 420.0, 90.0, LIQUID, 0.0);
         double previous = Double.POSITIVE_INFINITY;
         for (double diameter : new double[] {3.0, 8.0, 20.0}) {
             V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(diameter);
@@ -33,7 +34,7 @@ class V3CarryOverEntrainmentTest {
             assertTrue(limit < previous, "a wider column moves the vapour slower and lifts less");
             previous = limit;
         }
-        V3TrayHydraulics.Tray still = new V3TrayHydraulics.Tray(0.0, 0.0, 420.0, 90.0, 0.12, 650.0, 0.45, 0.0);
+        V3TrayHydraulics.Tray still = new V3TrayHydraulics.Tray(0.0, 0.0, 420.0, 90.0, LIQUID, 0.0);
         assertEquals(0.0, V3TrayHydraulics.ofDiameter(8.0).entrainmentLimitMolPerSecond(still, 200_000.0), 0.0,
                 "no vapour lifts no water");
 

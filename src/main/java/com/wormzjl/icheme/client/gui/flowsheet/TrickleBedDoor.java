@@ -469,15 +469,16 @@ final class TrickleBedDoor {
                 Door.meter("bed_inlet", x.text("door.reactor.bed_inlet"), read.temperature(u, TrickleBedUnit.MIXED_INLET_TEMPERATURE), u.temperature().symbol()),
                 Door.meter("outlet_temperature", x.text("door.outlet_temperature"), read.temperature(u), u.temperature().symbol()),
                 Door.meter("average", x.text("door.reactor.average"), read.temperature(u, TrickleBedUnit.AVERAGE_TEMPERATURE), u.temperature().symbol()),
-                Door.meter("bed_drop", x.text("door.bed_drop"), read.of(TrickleBedUnit.PRESSURE_DROP, u.pressure().si(1), 3), u.pressure().symbol()),
+                Door.meter("bed_drop", x.text("door.drop"), read.of(TrickleBedUnit.PRESSURE_DROP, u.pressure().si(1), 3), u.pressure().symbol()),
                 Door.meter(x.text("door.sulfur_out"), read.of(TrickleBedUnit.SULFUR_OUT, 1e-6, 1), "mg/kg"),
                 Door.meter(x.text("door.nitrogen_out"), read.of(TrickleBedUnit.NITROGEN_OUT, 1e-6, 1), "mg/kg"),
                 Door.meter(x.text("door.conversion"), read.of(TrickleBedUnit.CONVERSION, .01, 1), "%"),
                 Door.meter(x.text("door.hydrogen_consumed"), read.of(TrickleBedUnit.HYDROGEN_CONSUMED, 1, 3), "kg/s"),
-                Door.meter("hydrogen_inlet", x.text("door.reactor.hydrogen_inlet"), read.of(TrickleBedUnit.HYDROGEN_INLET, u.pressure().si(1), 2), u.pressure().symbol()),
-                Door.meter("hydrogen_outlet", x.text("door.reactor.hydrogen_outlet"), read.of(TrickleBedUnit.HYDROGEN_OUTLET, u.pressure().si(1), 2), u.pressure().symbol()),
                 Door.meter(x.text("door.least_wetting"), read.of(TrickleBedUnit.LEAST_WETTING, .01, 0), "%")));
         r.rows.add(Door.group(x.text("door.reactor.bed"), bed.toArray(Column.Row[]::new)));
+        r.rows.add(Door.group(x.text("door.reactor.hydrogen"),
+                Door.meter("hydrogen_inlet", x.text("door.inlet_pressure"), read.of(TrickleBedUnit.HYDROGEN_INLET, u.pressure().si(1), 2), u.pressure().symbol()),
+                Door.meter("hydrogen_outlet", x.text("door.outlet_pressure"), read.of(TrickleBedUnit.HYDROGEN_OUTLET, u.pressure().si(1), 2), u.pressure().symbol())));
         var zones = new ArrayList<Column.Row>();
         for (int z = 0; z < s.zones().size(); z++) {
             zones.add(Door.meter("zone_rise/" + z, x.text("door.zone_rise", z + 1), read.of(TrickleBedUnit.zone(z, TrickleBedUnit.RISE), 1, 1), "K"));
@@ -529,7 +530,7 @@ final class TrickleBedDoor {
     private static Column.Row[] lifeRows(SheetContext x, SheetUnits u, TrickleBedUnit.LifeStep step, String key) {
         return new Column.Row[]{
                 Door.meter("sulfur_" + key, x.text("door.sulfur_out"), SheetUnits.number(1, step.sulfur() * 1e6), "mg/kg"),
-                Door.meter("drop_" + key, x.text("door.bed_drop"), SheetUnits.number(3, u.pressure().display(step.pressureDrop())), u.pressure().symbol()),
+                Door.meter("drop_" + key, x.text("door.drop"), SheetUnits.number(3, u.pressure().display(step.pressureDrop())), u.pressure().symbol()),
                 Door.meter("sites_" + key, x.text("door.reactor.sites"), SheetUnits.number(0, 100 * step.activity()), "%")};
     }
 

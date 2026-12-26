@@ -1,10 +1,15 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 /** Immutable acceptance evidence consumed by the sole future V3 success gate. */
 public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidence) {
+    static final int MAXIMUM_EVIDENCE = 16;
+    private static final int MAXIMUM_LENGTH = 256;
+    private static final String WARNING = "Warning: ";
+
     public V3AcceptanceAudit(List<Check> checks) {
         this(checks, List.of());
     }
@@ -15,10 +20,31 @@ public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidenc
             throw new IllegalArgumentException("A V3 acceptance audit must contain non-null checks");
         }
         advisoryEvidence = List.copyOf(advisoryEvidence);
-        if (advisoryEvidence.size() > 16 || advisoryEvidence.stream().anyMatch(
-                evidence -> evidence == null || evidence.isBlank() || evidence.length() > 256)) {
+        if (advisoryEvidence.size() > MAXIMUM_EVIDENCE || advisoryEvidence.stream().anyMatch(
+                evidence -> evidence == null || evidence.isBlank() || evidence.length() > MAXIMUM_LENGTH)) {
             throw new IllegalArgumentException("V3 advisory evidence exceeds the bounded contract");
         }
+    }
+
+    /** This audit with one more line, by the rule of {@link #with}. */
+    V3AcceptanceAudit withNotice(String notice) {
+        return new V3AcceptanceAudit(checks, with(advisoryEvidence, notice));
+    }
+
+    /**
+     * Evidence with one more line, cut at its bounded length. Full evidence takes no plain line. For a warning its last plain
+     * line gives way (a package's own lines alone can nearly fill it), and only where all are warnings the last of them does.
+     */
+    static List<String> with(List<String> evidence, String line) {
+        List<String> lines = new ArrayList<>(evidence);
+        if (lines.size() >= MAXIMUM_EVIDENCE) {
+            if (!line.startsWith(WARNING)) return evidence;
+            int plain = lines.size() - 1;
+            while (plain >= 0 && lines.get(plain).startsWith(WARNING)) plain--;
+            lines.remove(plain < 0 ? lines.size() - 1 : plain);
+        }
+        lines.add(line.length() <= MAXIMUM_LENGTH ? line : line.substring(0, MAXIMUM_LENGTH));
+        return List.copyOf(lines);
     }
 
     public boolean accepted() {

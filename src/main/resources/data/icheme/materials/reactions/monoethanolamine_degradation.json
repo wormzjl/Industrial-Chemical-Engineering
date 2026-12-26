@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "monoethanolamine_degradation",
+  "revision": "monoethanolamine_degradation-r1",
+  "source": "Batch 2026-12-25-amine-absorption, L1; LOSS_CORROSION_SOURCES.md, law 1: thermal loss in hot solvent, in proportion to the carbon dioxide it holds; hydrogen sulfide alone degrades nothing. The share of the amine lost per second is rate_per_second * exp(-activation_kelvin * (1/T - 1/reference_kelvin)) * min(loading, loading_cap) * (mol of amine per litre)^concentration_order, the loading mol of carbon dioxide per mol of amine. J. D. Davis, Thermal Degradation of Aqueous Amines Used for Carbon Dioxide Capture, PhD thesis, University of Texas at Austin, 2009, table 4.5: 2 k1 [amine][carbon dioxide], k1 = 1.05e16 exp(-17312/T) L/(mol day), read for 15 to 40 wt%, loadings of 0.2 to 0.5 and 100 to 150 C. 30 wt% at a loading of 0.4 loses 2.2 % in a week at 120 C and 10 % at 135 C.",
+  "uses": [],
+  "makes": [
+    {
+      "tag": "degraded_amine",
+      "ratio": 1,
+      "placement": "same"
+    }
+  ],
+  "law": {
+    "type": "degradation",
+    "amine": "Monoethanolamine",
+    "rate_per_second": 1.8278728956999606e-08,
+    "reference_kelvin": 393.15,
+    "activation_kelvin": 17312,
+    "concentration_order": 1
+  },
+  "window": {},
+  "sites": [
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

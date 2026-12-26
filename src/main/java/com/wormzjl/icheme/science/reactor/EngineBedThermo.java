@@ -12,7 +12,9 @@ import java.util.List;
  * {@link BedThermo.Refused}; a checkpoint's cancel passes through. The standard density is the cuts' (components of kind
  * {@code petroleum_fraction}) from their property records.
  *
- * <p>An aqueous phase is refused: the bed's model has one liquid (the oil) and the solubility law is the oil's. The engine's
+ * <p>Free water is refused: the bed's model has one liquid (the oil) and the solubility law is the oil's. Two liquids of which
+ * neither is water are a gas and an oil near their critical point, as a bed that has run away and spent its hydrogen holds: the
+ * lighter one is the gas. The engine's
  * own dissolved hydrogen is never read for a rate (plan T5): only the phase split, the densities, the viscosities and the gas's
  * moles are. One instance serves one solve at a time (its viscosity workspace is its own): a caller makes one per solve, or
  * keeps one per thread.
@@ -84,17 +86,33 @@ public final class EngineBedThermo implements BedThermo {
         return volume > 0 ? mass / volume : 0;
     }
 
+    private double density(FluidThermodynamics.State state, int phase) {
+        return model.phaseMass(state, phase) / FluidThermodynamics.phaseVolume(state, phase);
+    }
+
     private Flash phases(FluidThermodynamics.State state) {
-        if (FluidThermodynamics.holdsPhase(state, FluidThermodynamics.AQUEOUS))
-            return new Refused("free water at the inlet: heat the feed (an aqueous phase at " + state.temperature() + " K and " + state.pressure() + " Pa, and the bed's model has one liquid)");
         boolean liquid = FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL), gas = FluidThermodynamics.holdsPhase(state, FluidThermodynamics.GAS);
-        int n = components.size();
-        double[] liquidMoles = liquid ? FluidThermodynamics.phaseMoles(state, FluidThermodynamics.OIL) : new double[n];
-        double[] gasMoles = gas ? FluidThermodynamics.phaseMoles(state, FluidThermodynamics.GAS) : new double[n];
-        double liquidDensity = liquid ? model.phaseMass(state, FluidThermodynamics.OIL) / FluidThermodynamics.phaseVolume(state, FluidThermodynamics.OIL) : 0;
-        double gasDensity = gas ? model.vaporDensity(state) : 0;
-        double liquidViscosity = liquid ? model.phaseViscosity(state, FluidThermodynamics.OIL, scratch, null, model.defaultParticles()) : 0;
-        double gasViscosity = gas ? model.vaporViscosity(state, scratch, null) : 0;
+        int n = components.size(), oil = FluidThermodynamics.OIL, light = FluidThermodynamics.GAS;
+        if (FluidThermodynamics.holdsPhase(state, FluidThermodynamics.AQUEOUS)) {
+            double[] second = FluidThermodynamics.phaseMoles(state, FluidThermodynamics.AQUEOUS);
+            double total = 0;
+            for (double moles : second) total += moles;
+            boolean water = second[n - 1] >= .5 * total;
+            if (water || gas || !liquid) return new Refused((water ? "free water at the inlet: heat the feed (an aqueous phase at " : "three fluid phases (at ")
+                    + state.temperature() + " K and " + state.pressure() + " Pa, and the bed's model has one liquid)");
+            gas = true;
+            light = FluidThermodynamics.AQUEOUS;
+            if (density(state, light) > density(state, oil)) {
+                light = FluidThermodynamics.OIL;
+                oil = FluidThermodynamics.AQUEOUS;
+            }
+        }
+        double[] liquidMoles = liquid ? FluidThermodynamics.phaseMoles(state, oil) : new double[n];
+        double[] gasMoles = gas ? FluidThermodynamics.phaseMoles(state, light) : new double[n];
+        double liquidDensity = liquid ? density(state, oil) : 0;
+        double gasDensity = !gas ? 0 : light == FluidThermodynamics.GAS ? model.vaporDensity(state) : density(state, light);
+        double liquidViscosity = liquid ? model.phaseViscosity(state, oil, scratch, null, model.defaultParticles()) : 0;
+        double gasViscosity = !gas ? 0 : light == FluidThermodynamics.GAS ? model.vaporViscosity(state, scratch, null) : model.phaseViscosity(state, light, scratch, null, model.defaultParticles());
         return new Phases(state.temperature(), state.pressure(), liquidMoles, gasMoles, liquidDensity, gasDensity, liquidViscosity, gasViscosity, state.fluidEnthalpy());
     }
 }
