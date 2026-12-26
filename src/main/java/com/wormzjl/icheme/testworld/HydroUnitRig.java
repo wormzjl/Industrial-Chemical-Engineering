@@ -3,6 +3,9 @@ package com.wormzjl.icheme.testworld;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.client.gui.control.ProgramDraft;
+import com.wormzjl.icheme.network.SimulatorResults;
+import com.wormzjl.icheme.runtime.assembly.AssemblyService;
+import com.wormzjl.icheme.runtime.assembly.AssemblyStore;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.ValveSignal;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
@@ -12,6 +15,7 @@ import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
@@ -20,11 +24,15 @@ import com.wormzjl.icheme.science.equipment.ReactorLayout;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.SheetBody;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
+import com.wormzjl.icheme.science.plant.column.Condition;
+import com.wormzjl.icheme.science.plant.column.SolventService;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.world.item.CatalystItem;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
@@ -86,6 +94,14 @@ public abstract class HydroUnitRig {
     public record Lead(BlockPos meets, List<BlockPos> cells) {
         public Lead {
             cells = List.copyOf(cells);
+        }
+    }
+
+    /** An end of a line at the unit's edge that is left for the lines between the units ({@link TreatingLines}): the free cell they begin at, and the way out of the unit from it. */
+    public record End(BlockPos at, Direction out) {
+        /** The unit's own last pipe. */
+        BlockPos pipe() {
+            return at.relative(out.getOpposite());
         }
     }
 
@@ -180,6 +196,15 @@ public abstract class HydroUnitRig {
     public final Map<String, Valve> valves = new LinkedHashMap<>();
     /** Each generator and void at the unit's edge by its stream. */
     public final Map<String, BlockPos> ends = new LinkedHashMap<>();
+    /** Each end left open for the lines between the units, by its stream. */
+    public final Map<String, End> joins = new LinkedHashMap<>();
+    /** Whether the unit's solvent comes from another unit and goes back to it: told before the build, its solvent's ends are then {@link #joins}. */
+    public boolean joined;
+    /** The amine absorber in the unit's gas loop; null without one. */
+    public @Nullable LoopAbsorber absorber;
+    /** The valves of its assembly, each with its outlet, and the pipe its treated gas is read on. */
+    private final Map<BlockPos, Direction> assembly = new LinkedHashMap<>();
+    private @Nullable BlockPos sampled;
     /** Each reading by what it reads: a valve's own, a drum's level. */
     public final Map<String, UUID> readings = new LinkedHashMap<>();
     private final List<Level> levels = new ArrayList<>();
@@ -330,6 +355,15 @@ public abstract class HydroUnitRig {
         return place(tag, ReactorLayout.shape(design, front, ReactorLayout.leastSupport(design), 0), design, x, 0, z);
     }
 
+    /**
+     * The unit's amine absorber {@code absorber} of design {@code input}, its nozzles to {@code front}. It is a column of its own with nothing but its four valves ({@link #valved}): it is
+     * started with the plant's settings, takes the gas its line gives and asks the solvent of its design, gas or not.
+     */
+    public Vessel absorber(LoopAbsorber absorber, V3ColumnInput input, Heading front, int x, int z) {
+        this.absorber = absorber;
+        return place(absorber.tag(), absorber.shape(input, front), x, 0, z);
+    }
+
     /** The power of the motors, the heaters' burners and the coolers' fans: each a source beside its terminal box, or nearby on a cable. */
     public void powered(String... tags) {
         for (var motor : motors.values()) tools.cabled(motor);
@@ -363,6 +397,27 @@ public abstract class HydroUnitRig {
             do cells.add(last = last.relative(turn)); while (plant.kept.contains(last));
         }
         return hold(new Lead(meets, cells), vessel.shape().kind() + " " + role);
+    }
+
+    /** The run out of the absorber's nozzle {@code role}, its assembly's valve on the second pipe, straight until it is clear of the column's box. */
+    Lead valved(Role role) {
+        var vessel = unit(Objects.requireNonNull(absorber).tag());
+        var out = CrudeUnitPlant.out(vessel, role, 0);
+        var lead = lead(vessel, role, out);
+        var at = lead.cells().get(1);
+        assembly.put(at, role == Role.FEED || role == Role.REFLUX ? out.getOpposite() : out);
+        tees.add(at);
+        return lead;
+    }
+
+    /** The {@link #edge} of the solvent's stream {@code stream}, {@code pipes} long; where the unit is {@link #joined} no block stands there: the lines between the units begin at it. */
+    Lead solventEdge(String stream, BlockState end, BlockPos offset, Direction way, int pipes) {
+        if (!joined) return edge(stream, end, offset.getX(), offset.getY(), offset.getZ(), way, pipes);
+        var at = plant.base.offset(offset);
+        joins.put(stream, new End(at, way.getOpposite()));
+        var cells = IntStream.rangeClosed(0, pipes).mapToObj(k -> at.relative(way, k)).toList();
+        hold(new Lead(at, cells), stream);
+        return new Lead(at, cells.subList(1, cells.size()));
     }
 
     /** The run off the boundary block {@code end} (a generator or a void) at the offset ({@code x}, {@code y}, {@code z}), {@code way} into the unit, {@code pipes} long. */
@@ -695,6 +750,15 @@ public abstract class HydroUnitRig {
         ratios.add(new Ratio(valve, List.copyOf(oils), share, most, box(x, z)));
     }
 
+    /** The absorber's treated gas, read for its hydrogen sulfide on the line {@code line} near its start: the alarm of the station's board ({@link HydroControls#board}). */
+    public void treated(String line) {
+        sampled = sensed(line, true, "a composition sensor");
+    }
+
+    private String treatedReading() {
+        return Objects.requireNonNull(absorber).tag() + " treated gas";
+    }
+
     /** The programs of every box and the loop on the column's feed, all on. */
     private void programs() {
         for (var l : feeds) {
@@ -755,11 +819,12 @@ public abstract class HydroUnitRig {
         return new HydroControls.Bed(k.reactor(), IntStream.rangeClosed(1, wells).mapToObj(n -> com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(reactor, "thermowell_" + n)).toList());
     }
 
-    /** The board for the unit's station, which reads every drum's level and every reactor's thermowells: {@link HydroControls#board}. */
+    /** The board for the unit's station, which reads every drum's level, every reactor's thermowells and the treated gas: {@link HydroControls#board}. */
     ProgramDraft board() {
         var drums = new ArrayList<HydroControls.Drum>();
         for (var tag : units.keySet()) if (readings.containsKey(tag + " level")) drums.add(drum(tag));
-        return HydroControls.board(drums, permits.stream().filter(k -> k.reactor() != null).map(this::bed).toList());
+        return HydroControls.board(drums, permits.stream().filter(k -> k.reactor() != null).map(this::bed).toList(),
+                sampled == null ? List.of() : List.of(new HydroControls.Treated(absorber.tag(), readings.get(treatedReading()))));
     }
 
     /** Each drum's body and boot, of those a loop here holds, that stands over a tenth of its set away from it, with its level and its set, percent. */
@@ -797,6 +862,9 @@ public abstract class HydroUnitRig {
 
     /** The valves' bodies, on the pipes laid; {@link #installed} says when they stand. */
     public void install() {
+        // The absorber's go with the column rig's, which has installed its own by now.
+        plant.valves.putAll(assembly);
+        assembly.forEach(plant::install);
         valves.forEach((name, v) -> {
             if (v.duty() == Duty.SHUTOFF) plant.installShutoff(v.at(), v.outlet());
             else plant.install(v.at(), v.outlet());
@@ -852,6 +920,11 @@ public abstract class HydroUnitRig {
                 if (tag == null) throw new IllegalStateException("No composition sensor for " + k.reading());
                 readings.put(k.reading(), tag);
                 YardKit.panel(plant, k.box(), Direction.NORTH, false);
+            }
+            if (sampled != null) {
+                var tag = YardKit.analysed(plant, sampled, new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.GAS, Sensor.Basis.MOLE, SolventService.HYDROGEN_SULFIDE), treatedReading());
+                if (tag == null) throw new IllegalStateException("No composition sensor for " + treatedReading());
+                readings.put(treatedReading(), tag);
             }
             for (var f : fuels) {
                 metered(f.meter(), f.reading());
@@ -927,9 +1000,11 @@ public abstract class HydroUnitRig {
     public final boolean set() {
         if (setAt >= 0) return true;
         if (!ready()) return false;
-        if (plant.column != null && !(checked++ % 20 == 0 && tools.complete() && tools.prepareColumnDrives())) return false;
+        if ((plant.column != null || absorber != null) && checked++ % 20 != 0) return false;
+        if (plant.column != null && !(tools.complete() && tools.prepareColumnDrives())) return false;
         var open = unjoined();
         if (open != null) throw new IllegalStateException(open);
+        if (absorber != null && !absorbs(unit(absorber.tag()))) return false;
         settings();
         controls();
         programs();
@@ -942,6 +1017,20 @@ public abstract class HydroUnitRig {
         setAt = plant.world.onlineTick();
         IChemE.LOGGER.info("hydro_unit_rig set t={}", setAt);
         return true;
+    }
+
+    /** What the absorber's Check or Start last refused. */
+    private String refused = "";
+
+    /** Whether the absorber {@code vessel} runs: its assembly checked and started as a player does it. Its parts' registrations are engine events, so a Start that comes too early is asked again. */
+    private boolean absorbs(Vessel vessel) {
+        var entry = AssemblyService.validate(plant.level, vessel.controller());
+        if (entry == null || entry.status() != AssemblyStore.Status.COMPLETE) {
+            refused = "not complete: " + PlantBuilder.faults(entry);
+            return false;
+        }
+        refused = Objects.requireNonNullElse(AssemblyService.start(plant.level, vessel.origin()), "");
+        return refused.isEmpty();
     }
 
     /** What is set on the unit's own equipment: catalyst, supplies and voids, coolers, purifiers, heaters. */
@@ -982,7 +1071,7 @@ public abstract class HydroUnitRig {
     /** What {@link #set} waits for. */
     public String missing() {
         var out = new ArrayList<String>();
-        if (built) return "the column complete: " + plant.faults();
+        if (built) return (plant.column == null ? "" : "the column complete: " + plant.faults() + " ") + (absorber == null ? "" : absorber.tag() + " started: " + refused);
         if (!installed()) out.add("the valves");
         else if (!fitted()) out.add("the data socket of " + unbound + ", " + cabled + " cabled");
         if (!tools.motorsWired()) out.add("the motors' power");
@@ -990,7 +1079,7 @@ public abstract class HydroUnitRig {
         return String.join(", ", out);
     }
 
-    /** The data socket at {@code at}; the column's by the column, whose origin holds no block of its own. */
+    /** The data socket at {@code at}; the main column's by the column, whose origin holds no block of its own. */
     private com.wormzjl.icheme.runtime.control.@Nullable DataPort socket(BlockPos at) {
         return plant.column != null && at.equals(plant.column.origin()) ? PlantBuilder.port(plant, at, CableMedium.DATA) : YardKit.port(plant, at);
     }
@@ -1103,6 +1192,28 @@ public abstract class HydroUnitRig {
         long id = tools.id(at);
         var r = plant.world.registrations().get(id);
         plant.world.edit(id, r.revision(), r.device(), new FluidDeviceSpec(1, 298.15, pressure, composition));
+    }
+
+    /** The streams of the settled sheet the process simulator of {@code unit} holds: what its supplies give and its absorber is designed on. */
+    static Map<String, FlowStream> sheet(String unit, byte[] simulatorCase) {
+        try {
+            var body = SheetBody.unpack(simulatorCase);
+            return SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), model()).run().streams();
+        } catch (SheetBody.Refused e) {
+            throw new IllegalStateException("The stored sheet of " + unit + " is refused", e);
+        }
+    }
+
+    /** What {@code stream} is made of, by moles, as a void's composition. */
+    static double[] shares(FlowStream stream) {
+        return java.util.Arrays.stream(stream.amounts()).map(n -> n / stream.total()).toArray();
+    }
+
+    /** The absorber's solvent as its lean pump sends it on the sheet, and the rich flash drum's pressure where the rich solvent ends; nothing where the unit is {@link #joined}. */
+    void solventEnds(Map<String, FlowStream> streams) {
+        if (joined) return;
+        supply(LoopAbsorber.LEAN, source(streams.get(LoopAbsorber.LEAN)), bores.get(LoopAbsorber.LEAN), true);
+        sink(LoopAbsorber.RICH, bores.get(LoopAbsorber.RICH), TreatingUnit.FLASH_PRESSURE, shares(streams.get(LoopAbsorber.RICH)));
     }
 
     /** {@code stream} as a generator's charge at its own temperature and pressure, each tag it states by carrier; one that states none holds its cuts' own contents. */
@@ -1278,6 +1389,12 @@ public abstract class HydroUnitRig {
         return moles.getOrDefault(tools.id(ends.get(stream)), Map.of()).getOrDefault(compound, 0.0);
     }
 
+    /** The accounts of the column whose origin is {@code vessel}'s; none while it stands. */
+    private List<double[]> columnAccounts(@Nullable Vessel vessel) {
+        var unit = vessel == null ? null : plant.world.column(plant.position(vessel.origin()));
+        return unit == null ? List.of() : unit.stations().stream().map(s -> s.account().moles()).toList();
+    }
+
     /** What the drums {@code tags} and the column's accounts hold of {@code compound}, mol. */
     public double heldMoles(Iterable<String> tags, String compound) {
         int at = model().components().indexOf(compound);
@@ -1286,8 +1403,7 @@ public abstract class HydroUnitRig {
             var state = state(tag);
             if (state != null) for (var phase : state.phaseMoles()) sum += phase[at];
         }
-        var unit = plant.column == null ? null : plant.world.column(plant.position(plant.column.origin()));
-        if (unit != null) for (var s : unit.stations()) sum += s.account().moles()[at];
+        for (var moles : columnAccounts(plant.column)) sum += moles[at];
         return sum;
     }
 
@@ -1483,19 +1599,60 @@ public abstract class HydroUnitRig {
 
     /** What the plant's column holds in its accounts, kg; 0 while it stands. */
     public double columnHeld() {
-        var unit = plant.world.column(plant.position(plant.column.origin()));
-        if (unit == null) return 0;
+        return kilograms(columnAccounts(plant.column));
+    }
+
+    /** What the absorber holds in its accounts, kg; 0 while it stands. */
+    public double absorberHeld() {
+        return absorber == null ? 0 : kilograms(columnAccounts(unit(absorber.tag())));
+    }
+
+    private double kilograms(List<double[]> accounts) {
         var mass = plant.world.model().molecularWeights();
         double sum = 0;
-        for (var s : unit.stations()) {
-            var n = s.account().moles();
-            for (int c = 0; c < n.length; c++) sum += n[c] * mass[c];
-        }
+        for (var n : accounts) for (int c = 0; c < n.length; c++) sum += n[c] * mass[c];
         return sum;
     }
 
-    /** What crossed the boundary {@code stream}, kg/s, the mean over its network's last interval: a valve at work moves the flow within one. With no balance booked, the flow its page shows. */
+    /** The hydrogen sulfide in the gas the absorber last gave its off gas line, by moles; NaN while it stands. */
+    public double treatedSulfide() {
+        var unit = absorber == null ? null : plant.world.column(plant.position(unit(absorber.tag()).origin()));
+        if (unit != null) for (var s : unit.stations()) if (s.port().name().equals("OFF_GAS")) {
+            var n = s.account().moles();
+            double total = java.util.Arrays.stream(n).sum();
+            if (total > 0) return n[model().components().indexOf(SolventService.HYDROGEN_SULFIDE)] / total;
+        }
+        return Double.NaN;
+    }
+
+    /** The absorber in one line: its state, its solvent in and out, kg/s, and what its treated gas holds. */
+    String absorbed() {
+        var view = plant.world.columnView(plant.position(unit(Objects.requireNonNull(absorber).tag()).origin()));
+        return String.format(java.util.Locale.ROOT, "; %s %s %s%s solvent %.3f rich %.3f kg/s, treated gas %.2f ppm H2S", absorber.tag(), view == null ? "stands" : view.phase(),
+                view == null ? "" : view.conditions().stream().map(c -> c.condition().name()).toList(), view != null && view.refused() ? " REFUSED " + view.engine() : "", crossing(LoopAbsorber.LEAN), crossing(LoopAbsorber.RICH),
+                1e6 * treatedSulfide());
+    }
+
+    /** The most hydrogen sulfide a treated gas may hold at rest, by moles, and how far its solvent may lie from its set. */
+    private static final double TREATED = 10e-6, SOLVENT_BAND = .02;
+    /** What an absorber at rest does not show. */
+    private static final Set<Condition> AWAY = Set.of(Condition.PASSING, Condition.UNTREATED, Condition.IDLE, Condition.SOLVENT_SHORT, Condition.LOW_LINE, Condition.SOLVE_REFUSED, Condition.FOAMING, Condition.FLOODING);
+
+    /** What a report finds away from the absorber's duty. */
+    public List<String> absorberMisses() {
+        var out = new ArrayList<String>();
+        var view = plant.world.columnView(plant.position(unit(Objects.requireNonNull(absorber).tag()).origin()));
+        if (view == null || view.phase() != com.wormzjl.icheme.science.plant.column.OperationView.Phase.RUNNING || view.refused() || view.conditions().stream().anyMatch(c -> AWAY.contains(c.condition())))
+            out.add(absorbed().substring(2));
+        else if (!(treatedSulfide() <= TREATED)) out.add(absorber.tag() + "'s treated gas " + 1e6 * treatedSulfide() + " ppm H2S");
+        double solvent = crossing(LoopAbsorber.LEAN), asked = absorber.pump().flow();
+        if (!(Math.abs(solvent / asked - 1) <= SOLVENT_BAND)) out.add(absorber.tag() + "'s solvent " + solvent + " kg/s for " + asked);
+        return out;
+    }
+
+    /** What crossed the boundary {@code stream}, kg/s, the mean over its network's last interval: a valve at work moves the flow within one. With no balance booked, the flow its page shows; at a join, what its last pipe passes. */
     public double crossing(String stream) {
+        if (joins.containsKey(stream)) return passing(joins.get(stream).pipe());
         long id = tools.id(ends.get(stream));
         if (crossed.isEmpty()) {
             var view = plant.world.view(id);
@@ -1585,6 +1742,12 @@ public abstract class HydroUnitRig {
         });
         var nozzles = plant.unjoined();
         if (nozzles != null) wrong.add(nozzles);
+        unlaid(plant, lines, bores, wrong);
+        return wrong.isEmpty() ? null : String.join("; ", wrong);
+    }
+
+    /** Adds to {@code wrong} where the pipes of {@code lines} do not stand at their {@code bores}, each joined to the one before it. */
+    static void unlaid(PlantBuilder plant, Map<String, List<BlockPos>> lines, Map<String, Double> bores, List<String> wrong) {
         lines.forEach((name, path) -> {
             for (int i = 0; i < path.size(); i++) {
                 var r = plant.world.at(plant.position(path.get(i))).orElse(null);
@@ -1593,7 +1756,6 @@ public abstract class HydroUnitRig {
                 else if (i > 0 && (r.device().joints() & 1 << PlantBuilder.toward(path.get(i), path.get(i - 1)).ordinal()) == 0) wrong.add(name + " is open at " + path.get(i).toShortString());
             }
         });
-        return wrong.isEmpty() ? null : String.join("; ", wrong);
     }
 
     /** What instrument host {@code tag}'s vessel is, 0 while none is bound. */

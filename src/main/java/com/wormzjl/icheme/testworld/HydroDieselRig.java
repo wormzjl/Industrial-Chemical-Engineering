@@ -1,15 +1,10 @@
 package com.wormzjl.icheme.testworld;
 
-import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.runtime.fluid.ReactorOperation;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
-import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
-import com.wormzjl.icheme.science.flowsheet.SheetBody;
-import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
-import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import net.minecraft.core.BlockPos;
@@ -19,7 +14,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,20 +41,20 @@ import static net.minecraft.core.Direction.*;
  *                                    E-303##           ##
  *                                         ##
  *                                         ##
- *                                              X-301
- *                                              ###
+ *                                              X-301  T-302
+ *                                              ###     #
  *                                        K-301 ###
  *                                         ########
  *                                         ########
  *                                        motor ###
  *                                              ###
- *                                     |         | | |    |
- *                                     |         | | |    |
- *                                  make-up    off gas, purge, sour water, flash gas
+ *                                     |         | | | | | |
+ *                                     |         | | | | | |
+ *                                  make-up    off gas, purge, sour water, lean and rich solvent, flash gas
  * </pre>
  * The effluent runs down through the exchangers' shells on their north side; the feed, the hydrogen and the flashed oil enter their
- * tubes from the south, where the bundles are drawn. D-301's gas gives the purge, passes the purifier
- * X-301 to the compressor, goes back west, takes the make-up, then gives the quench. Without T-301 the loop's oil leaves on the south
+ * tubes from the south, where the bundles are drawn. D-301's gas gives the purge, leaves its hydrogen
+ * sulfide to the solvent in T-302, passes the purifier X-301 to the compressor, goes back west, takes the make-up, then gives the quench. Without T-301 the loop's oil leaves on the south
  * edge too. The only meters ahead of a pressure valve have the high-pressure drum between.
  *
  * <p>The offsets below are from the stripper's column. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder in its own
@@ -130,6 +124,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         drum(HydroUnit.HP_SEPARATOR, Heading.SOUTH, 4, -40, 0);
         drum(HydroUnit.LP_SEPARATOR, Heading.SOUTH, 3, -30, 0);
         purifier(HydroUnit.PURIFIER, Heading.NORTH, -45, 17);
+        absorber(HydroUnit.ABSORBER, HydroUnit.ABSORBER.design(MaterialRuntime.active(), streams, HydroUnit.ABSORBER.pressure()), Heading.NORTH, -34, 20);
         compressor(HydroUnit.COMPRESSOR, Heading.NORTH, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, -56, 20);
     }
 
@@ -143,6 +138,8 @@ public final class HydroDieselRig extends HydroUnitRig {
         var purge = edge(HydroUnit.PURGE, sink(), -39, 0, 36, NORTH, 4);
         var sour = edge(HydroUnit.SOUR_WATER, sink(), -36, 0, 36, NORTH, 4);
         var flash = edge(HydroUnit.FLASH_GAS, sink(), -26, 0, 36, NORTH, 4);
+        var lean = solventEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4);
+        var rich = solventEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4);
         var oilOut = stripper ? open(tools.feedLine, CrudeUnitPlant.out(plant.column, Role.FEED, 0)) : edge(LOOP_OIL, sink(), -20, 0, 36, NORTH, 4);
 
         var suction = lead(HydroUnit.CHARGE_PUMP, Role.SUCTION);
@@ -177,6 +174,10 @@ public final class HydroDieselRig extends HydroUnitRig {
         var flashIn = lead(HydroUnit.LP_SEPARATOR, Role.SIDE);
         var flashGas = lead(HydroUnit.LP_SEPARATOR, Role.VAPOUR_OUTLET);
         var flashOil = lead(HydroUnit.LP_SEPARATOR, Role.LIQUID_OUTLET);
+        var sourIn = valved(Role.FEED);
+        var leanIn = valved(Role.REFLUX);
+        var treatedOut = valved(Role.VAPOUR_OUTLET);
+        var richOut = valved(Role.BOTTOMS);
         var purifierIn = lead(HydroUnit.PURIFIER, Role.FEED);
         var purified = lead(HydroUnit.PURIFIER, Role.PRODUCT);
         var regeneration = lead(HydroUnit.PURIFIER, Role.REGENERATION_OUTLET);
@@ -197,13 +198,16 @@ public final class HydroDieselRig extends HydroUnitRig {
         line("effluent 6", coolerOut, separatorIn, sized.bore("effluent 6"));
         tee(HydroUnit.WASH_WATER, wash, "effluent 4", true, sized.bore(HydroUnit.WASH_WATER));
 
-        // The gas: the purge ahead of the purifier, which feeds the compressor; on its discharge the make-up, then the quench.
-        line(HydroUnit.PURIFIER_FEED, separatorGas, purifierIn, sized.bore(HydroUnit.PURIFIER_FEED));
+        // The gas: the purge ahead of the absorber and the purifier, which feeds the compressor; on its discharge the make-up, then the quench.
+        line(LoopAbsorber.GAS, separatorGas, sourIn, sized.bore(LoopAbsorber.GAS));
+        line(HydroUnit.PURIFIER_FEED, treatedOut, purifierIn, sized.bore(HydroUnit.PURIFIER_FEED));
+        line(LoopAbsorber.LEAN, lean, leanIn, sized.bore(LoopAbsorber.LEAN));
+        line(LoopAbsorber.RICH, richOut, rich, RICH_BORE);
         line(HydroUnit.RECYCLE, purified, gasSuction, sized.bore(HydroUnit.RECYCLE));
         line(HydroUnit.PURIFIER_OFF_GAS, regeneration, offGas, sized.bore(HydroUnit.PURIFIER_OFF_GAS));
         line(HydroUnit.TREAT_GAS, gasDischarge, gasIn, sized.bore(HydroUnit.TREAT_GAS));
         line(HydroUnit.HYDROGEN, gasOut, hydrogen, sized.bore(HydroUnit.HYDROGEN));
-        tee(HydroUnit.PURGE, purge, HydroUnit.PURIFIER_FEED, true, PURGE_BORE);
+        tee(HydroUnit.PURGE, purge, LoopAbsorber.GAS, true, PURGE_BORE);
         tee(HydroUnit.MAKEUP, makeup, HydroUnit.TREAT_GAS, true, sized.bore(HydroUnit.MAKEUP));
         tee(HydroUnit.QUENCH, quench, HydroUnit.TREAT_GAS, false, sized.bore(HydroUnit.QUENCH));
 
@@ -219,6 +223,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         valve(HydroUnit.LETDOWN, "separator oil", false, Duty.LEVEL, 0);
         valve(HydroUnit.FLASH_GAS, HydroUnit.FLASH_GAS, true, Duty.PRESSURE, HydroUnit.FLASH_PRESSURE);
         valve(HydroUnit.SOUR_WATER, HydroUnit.SOUR_WATER, true, Duty.LEVEL, 0);
+        treated(HydroUnit.PURIFIER_FEED);
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
         boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, BOOT_LEVEL);
         refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, makeup(), -58, 26);
@@ -236,6 +241,10 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double FEED_VOLUME = .0336, RECYCLE_VOLUME = .1577;
     /** The purge's bore, m, over the sheet's 0.025: the most the make-up gives, 0.6 kg/s of hot gas, passes it at 66 m/s, and a loop that takes less hydrogen vents there. */
     static final double PURGE_BORE = .05;
+    /** The solvent's two ends on the south edge, from the base. */
+    static final BlockPos LEAN_END = new BlockPos(-33, 0, 36), RICH_END = new BlockPos(-30, 0, 36);
+    /** The rich solvent's bore, m, one size over the sheet's: behind the let-down gas comes out of it. */
+    static final double RICH_BORE = .075;
     /** The heater's fuel gas line. */
     static final String FUEL = "FUEL GAS";
     /** The wash water's set, kg/s. */
@@ -262,7 +271,7 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** The most sulfur the oil may carry, kg/kg. */
     static final double SULFUR_LIMIT = 10e-6;
 
-    private final Map<String, FlowStream> streams = new LinkedHashMap<>();
+    private final Map<String, FlowStream> streams = sheet("U-300", HydroUnit.simulatorCase());
 
     @Override
     protected void settings() {
@@ -285,14 +294,7 @@ public final class HydroDieselRig extends HydroUnitRig {
 
     /** The supplies at the settled sheet's own streams, open, and the products' voids. */
     private void boundaries() {
-        try {
-            var body = SheetBody.unpack(HydroUnit.simulatorCase());
-            var catalog = MaterialRuntime.active();
-            var model = FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog));
-            streams.putAll(SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), model).run().streams());
-        } catch (SheetBody.Refused e) {
-            throw new IllegalStateException("The stored sheet of U-300 is refused", e);
-        }
+        solventEnds(streams);
         for (var stream : List.of(HydroUnit.FEED, HydroUnit.WASH_WATER, HydroUnit.MAKEUP)) supply(stream, source(streams.get(stream)), sized.bore(stream), true);
         var catalog = MaterialRuntime.active();
         supply(FUEL, new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(HydroUnit.HEATER).fuelBore(), true);
@@ -300,7 +302,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         sink(HydroUnit.PURIFIER_OFF_GAS, sized.bore(HydroUnit.PURIFIER_OFF_GAS), MAIN, tools.only(catalog, "Hydrogen"));
         sink(HydroUnit.FLASH_GAS, sized.bore(HydroUnit.FLASH_GAS), MAIN, tools.only(catalog, "Hydrogen"));
         sink(HydroUnit.SOUR_WATER, sized.bore(HydroUnit.SOUR_WATER), TANK, tools.only(catalog, "Water"));
-        if (!stripper) sink(LOOP_OIL, sized.bore(HydroUnit.STRIPPER_FEED), TANK, Arrays.stream(streams.get(HydroUnit.STRIPPER_FEED).amounts()).map(n -> n / streams.get(HydroUnit.STRIPPER_FEED).total()).toArray());
+        if (!stripper) sink(LOOP_OIL, sized.bore(HydroUnit.STRIPPER_FEED), TANK, shares(streams.get(HydroUnit.STRIPPER_FEED)));
     }
 
     /** R-301's last cycle, or null before its first. */
@@ -359,7 +361,7 @@ public final class HydroDieselRig extends HydroUnitRig {
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
                 100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(HydroUnit.PURGE),
                 crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + String.format(Locale.ROOT, "; effluent %.3f ppm, D-301's gas %.0f ppm H2S, R-301's activity %s; K-301 %s", 1e6 * effluentSulfur(), 1e6 * gasShare(HydroUnit.HP_SEPARATOR, "HydrogenSulfide"),
-                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + purified() + (stripper ? stripped() : "");
+                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + absorbed() + purified() + (stripper ? stripped() : "");
     }
 
     private String purified() {
@@ -393,7 +395,7 @@ public final class HydroDieselRig extends HydroUnitRig {
 
     /** What the unit takes less what it gives, kg since its first tick, its fuel gas aside. */
     public double imbalance() {
-        return booked(HydroUnit.FEED) + booked(HydroUnit.WASH_WATER) + booked(HydroUnit.MAKEUP) + booked(HydroUnit.PURGE) + booked(HydroUnit.PURIFIER_OFF_GAS) + booked(HydroUnit.SOUR_WATER) + booked(HydroUnit.FLASH_GAS) + (stripper ? booked(STEAM) + PRODUCTS.stream().mapToDouble(this::booked).sum() : booked(LOOP_OIL));
+        return booked(HydroUnit.FEED) + booked(HydroUnit.WASH_WATER) + booked(HydroUnit.MAKEUP) + booked(LoopAbsorber.LEAN) + booked(LoopAbsorber.RICH) + booked(HydroUnit.PURGE) + booked(HydroUnit.PURIFIER_OFF_GAS) + booked(HydroUnit.SOUR_WATER) + booked(HydroUnit.FLASH_GAS) + (stripper ? booked(STEAM) + PRODUCTS.stream().mapToDouble(this::booked).sum() : booked(LOOP_OIL));
     }
 
     /** The coke on the catalyst, kg. */
@@ -406,7 +408,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         return sum;
     }
 
-    /** What the unit keeps, kg, by where: the two drums' contents, the accounts at the reactor's, the purifier's and the stripper's ports, and the coke on the
+    /** What the unit keeps, kg, by where: the two drums' contents, the accounts at the reactor's, the absorber's, the purifier's and the stripper's ports, and the coke on the
      * catalyst, which the oil gives and which a fresh bed takes up fast. */
     public Map<String, Double> parts() {
         var out = new java.util.LinkedHashMap<String, Double>();
@@ -416,6 +418,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         var purifier = topology.purifier(tools.fluidId(unit(HydroUnit.PURIFIER)));
         out.put(HydroUnit.REACTOR, reactor == null ? 0 : accounts(reactor.accounts()));
         out.put(HydroUnit.PURIFIER, purifier == null ? 0 : accounts(purifier.accounts()));
+        out.put(HydroUnit.ABSORBER.tag(), absorberHeld());
         if (stripper) out.put("T-301", columnHeld());
         out.put("coke", coke());
         return out;

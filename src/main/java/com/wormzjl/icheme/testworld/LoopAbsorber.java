@@ -2,6 +2,8 @@ package com.wormzjl.icheme.testworld;
 
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.equipment.ColumnDesign;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
@@ -56,6 +58,15 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
     /** The door of its design, its top at {@code top} Pa: a plant holds it at the least its purifier takes, where a sheet has the separator's pressure less the lines'. */
     ColumnDoor door(double top) {
         return ColumnDoor.of(CrudeUnitPlant.json(settings(top)));
+    }
+
+    /** The column of design {@code input}, its nozzles to {@code front}. */
+    EquipmentShape shape(V3ColumnInput input, EquipmentShape.Heading front) {
+        var shape = EquipmentShape.column(diameter, ColumnDesign.of(input, door(input.topPressurePascal()).choices()).trays(), front, EquipmentShape.minimumSkirt(diameter));
+        ColumnDesign.misfit(shape).ifPresent(reason -> {
+            throw new IllegalStateException(tag + ": " + reason);
+        });
+        return shape;
     }
 
     /** Its design at {@code top} Pa on the gas and the solvent of the settled sheet's {@code streams}: the loop's own flow, which it takes as it comes. */

@@ -1,15 +1,10 @@
 package com.wormzjl.icheme.testworld;
 
-import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
-import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
-import com.wormzjl.icheme.science.flowsheet.SheetBody;
-import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
-import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -17,7 +12,6 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,18 +37,20 @@ import static net.minecraft.core.Direction.*;
  *      ##    #####    #####   #   #    ##              ##   ##   ##  ##        ##
  *      m     #####    #####       #    ##              ##   ##  D-404          ##
  *                                     D-401                                       P-402
- *                                            K-401   X-401                         m#
- *                                            #####  ###                            m
+ *                                            K-401   X-401  T-401                  m#
+ *                                            #####  ###     ###                    m
  *                                            #mm##  ###
  *                                             mm    ###
  *
  *                                        |          |   | |      |    |     |   |    |
  *                                       X-401 off gas     sour fuel oil     off gas  distillate
  *                                  make-up          purge        flash gas      water
+ *                                                   (between sour water and flash gas: lean solvent, rich solvent)
  * </pre>
  * The effluent runs in the exchangers' shells on their north side, part of it round E-401 through its bypass; the residue and the
  * hydrogen enter their tubes from the south, where the bundles are drawn. D-401 parts the effluent hot. Its gas takes the wash water, is
- * cooled into D-402, gives the purge, passes the purifier X-401 to K-401, goes back west, takes the make-up, then gives the quench.
+ * cooled into D-402, gives the purge, leaves its hydrogen
+ * sulfide to the solvent in T-401, passes the purifier X-401 to K-401, goes back west, takes the make-up, then gives the quench.
  * Each separator's oil is let down into a drum of its own, D-403 and D-404; both oils join the steam on its way into D-405, whose oil is the
  * fuel oil. D-405's vapour and D-403's gas are condensed in A-402 into D-406; its oil leaves on P-402. No drum here stands above another:
  * every oil is moved by the pressure it is let down from, but the distillate, for which D-406 stands on 4 m legs; A-402 is over it, so the condensate runs down.
@@ -81,6 +77,14 @@ public final class HydroResidueRig extends HydroUnitRig {
      * stood still beside 600 kg of gas (measured 2026-12-24). Here the drums may fall 7.5 bar, some 50 kg, and K-401 has the displacement and the power for it.
      */
     private static final double PRODUCT_PRESSURE = 137e5;
+    /**
+     * T-401's top in the plant, Pa: under what X-401 takes gas from the drums may still fall, and a column takes no gas from a line that stands under its own pressure. So it stands
+     * half a bar over X-401's least, where the sheet has it just under D-402; its valves pass the gas at any pressure over it.
+     */
+    private static final double ABSORBER_PRESSURE = 138e5;
+    /** The solvent's two ends on the south edge, from the base; the rich solvent's bore, m, one size over the sheet's: behind the let-down gas comes out of it. */
+    static final BlockPos LEAN_END = new BlockPos(117, 0, 40), RICH_END = new BlockPos(121, 0, 40);
+    static final double RICH_BORE = .15;
     /** The fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
     static final String FUEL_OIL_VALVE = "LV-405";
     /** The heater's fuel gas line. */
@@ -131,6 +135,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         cooler(GAS_COOLER, Heading.NORTH, 83, -16);
         drum(COLD_SEPARATOR, Heading.SOUTH, 4, 107, 0);
         purifier(PURIFIER, Heading.NORTH, 100, 18);
+        absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER_PRESSURE), Heading.NORTH, 117, 20);
         compressor(COMPRESSOR, Heading.NORTH, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, 86, 21);
         drum(HOT_FLASH, Heading.SOUTH, 4, 117, 0);
         standing(COLD_FLASH, Heading.NORTH, 3, 126, 0);
@@ -151,6 +156,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         var purifierOff = edge(PURIFIER_OFF_GAS, sink(), 101, 0, 40, NORTH, 4);
         var purge = edge(PURGE, sink(), 109, 0, 40, NORTH, 4);
         var sour = edge(SOUR_WATER, sink(), 113, 0, 40, NORTH, 4);
+        var lean = solventEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4);
+        var rich = solventEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4);
         var flash = edge(FLASH_GAS, sink(), 127, 0, 40, NORTH, 4);
         var fuelOil = edge(FUEL_OIL, sink(), 137, 0, 40, NORTH, 4);
         var offGas = edge(OFF_GAS, sink(), 149, 0, 40, NORTH, 4);
@@ -185,6 +192,10 @@ public final class HydroResidueRig extends HydroUnitRig {
         var coldGas = lead(COLD_SEPARATOR, Role.VAPOUR_OUTLET);
         var coldOil = lead(COLD_SEPARATOR, Role.LIQUID_OUTLET, SOUTH);
         var coldBoot = lead(COLD_SEPARATOR, Role.BOOT_DRAIN, EAST);
+        var sourIn = valved(Role.FEED);
+        var leanIn = valved(Role.REFLUX);
+        var treatedOut = valved(Role.VAPOUR_OUTLET);
+        var richOut = valved(Role.BOTTOMS);
         var purifierIn = lead(PURIFIER, Role.FEED);
         var purified = lead(PURIFIER, Role.PRODUCT);
         var regeneration = lead(PURIFIER, Role.REGENERATION_OUTLET);
@@ -224,13 +235,16 @@ public final class HydroResidueRig extends HydroUnitRig {
         line("hot gas 3", coolerOut, coldIn, sized.bore("hot gas 3"));
         tee(WASH_WATER, wash, "hot gas 1", false, sized.bore(WASH_WATER));
 
-        // The gas: the purge ahead of the purifier, which feeds the compressor; on its discharge the make-up, then the quench.
-        line(PURIFIER_FEED, coldGas, purifierIn, sized.bore(PURIFIER_FEED));
+        // The gas: the purge ahead of the absorber and the purifier, which feeds the compressor; on its discharge the make-up, then the quench.
+        line(LoopAbsorber.GAS, coldGas, sourIn, sized.bore(LoopAbsorber.GAS));
+        line(PURIFIER_FEED, treatedOut, purifierIn, sized.bore(PURIFIER_FEED));
+        line(LoopAbsorber.LEAN, lean, leanIn, sized.bore(LoopAbsorber.LEAN));
+        line(LoopAbsorber.RICH, richOut, rich, RICH_BORE);
         line(RECYCLE, purified, gasSuction, sized.bore(RECYCLE));
         line(PURIFIER_OFF_GAS, regeneration, purifierOff, sized.bore(PURIFIER_OFF_GAS));
         line(TREAT_GAS, gasDischarge, gasIn, sized.bore(TREAT_GAS));
         line(HYDROGEN, gasOut, hydrogen, sized.bore(HYDROGEN));
-        tee(PURGE, purge, PURIFIER_FEED, true, PURGE_BORE);
+        tee(PURGE, purge, LoopAbsorber.GAS, true, PURGE_BORE);
         tee(MAKEUP, makeup, TREAT_GAS, true, sized.bore(MAKEUP));
         tee(QUENCH, quench, TREAT_GAS, false, sized.bore(QUENCH));
         line(SOUR_WATER, coldBoot, sour, sized.bore(SOUR_WATER));
@@ -270,6 +284,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         valve(OFF_GAS, OFF_GAS, true, Duty.PRESSURE, OVERHEAD_PRESSURE);
         valve(SOUR_WATER, SOUR_WATER, true, Duty.LEVEL, 0);
         valve(OVERHEAD_WATER, OVERHEAD_WATER, true, Duty.LEVEL, 0);
+        treated(PURIFIER_FEED);
         level(HOT_SEPARATOR, HOT_LETDOWN, LEVEL);
         level(COLD_SEPARATOR, COLD_LETDOWN, COLD_LEVEL);
         level(HOT_FLASH, HOT_OIL_VALVE, LEVEL);
@@ -328,7 +343,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double WASH_SUPPLY = 155e5, STEAM_MAIN = 4e5;
     /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: the steam flash and the overhead drum stand at 1.6 and 1.4 bar. */
     static final double MAIN = 3e5, TANK = 1.05e5;
-    private final Map<String, FlowStream> streams = new LinkedHashMap<>();
+    private final Map<String, FlowStream> streams = sheet("U-400", simulatorCase());
 
     /**
      * What the heater's set stands under the sheet's oil inlet, K. The sheet brings the hydrogen to 300 °C; E-402 as built has no bypass and brings
@@ -376,13 +391,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The supplies at the settled sheet's own streams, open, and the products' voids. */
     private void boundaries() {
         var catalog = MaterialRuntime.active();
-        try {
-            var body = SheetBody.unpack(simulatorCase());
-            var model = FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog));
-            streams.putAll(SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), model).run().streams());
-        } catch (SheetBody.Refused e) {
-            throw new IllegalStateException("The stored sheet of U-400 is refused", e);
-        }
+        solventEnds(streams);
         supply(FEED, source(streams.get(FEED)), sized.bore(FEED), true);
         supply(MAKEUP, source(streams.get(MAKEUP)), sized.bore(MAKEUP), true);
         supply(WASH_WATER, new FluidDeviceSpec(1, SUPPLY_TEMPERATURE, WASH_SUPPLY, tools.only(catalog, "Water")), sized.bore(WASH_WATER), true);
@@ -392,11 +401,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         for (var gas : List.of(PURIFIER_OFF_GAS, FLASH_GAS)) sink(gas, sized.bore(gas), MAIN, tools.only(catalog, "Hydrogen"));
         sink(OFF_GAS, sized.bore(OFF_GAS), TANK, tools.only(catalog, "Hydrogen"));
         for (var water : List.of(SOUR_WATER, OVERHEAD_WATER)) sink(water, sized.bore(water), TANK, tools.only(catalog, "Water"));
-        for (var oil : OILS) {
-            var stream = streams.get(oil);
-            // The distillate at the edge's pressure: into a tank it would run from D-406 through P-402, whatever the pump's level loop asks.
-            sink(oil, sized.bore(oil), oil.equals(DISTILLATE) ? DISTILLATE_PRESSURE : TANK, Arrays.stream(stream.amounts()).map(n -> n / stream.total()).toArray());
-        }
+        // The distillate at the edge's pressure: into a tank it would run from D-406 through P-402, whatever the pump's level loop asks.
+        for (var oil : OILS) sink(oil, sized.bore(oil), oil.equals(DISTILLATE) ? DISTILLATE_PRESSURE : TANK, shares(streams.get(oil)));
     }
 
     /** D-401's temperature, K; 0 before it holds anything. */
@@ -447,7 +453,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         for (var stream : OUTLETS) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
         var page = plant.world.view(tools.fluidId(unit(PURIFIER)));
         if (page != null && page.purifier() != null) out.append(String.format(Locale.ROOT, "; X-401 %s feed %.3f product %.3f off gas %.4f", page.status(), page.purifier().feed(), page.purifier().product(), page.purifier().offGas()));
-        return out.append("; ").append(hydrogen(List.of(REACTOR, PURIFIER), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
+        return out.append(absorbed()).append("; ").append(hydrogen(List.of(REACTOR, PURIFIER), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
     }
 
     /** The share of methane, ethane and propane in the cold separator's gas, by moles. */
@@ -462,14 +468,14 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     /** What the unit takes less what it gives, kg since its first tick, its fuel gas aside. */
     public double imbalance() {
-        double sum = booked(FEED) + booked(WASH_WATER) + booked(MAKEUP) + booked(STEAM);
+        double sum = booked(FEED) + booked(WASH_WATER) + booked(MAKEUP) + booked(STEAM) + booked(LoopAbsorber.LEAN) + booked(LoopAbsorber.RICH);
         for (var stream : OUTLETS) sum += booked(stream);
         return sum;
     }
 
-    /** What the unit keeps, kg: its drums' contents, the coke on the catalyst and what the reactor's and the purifier's nozzles hold in account. */
+    /** What the unit keeps, kg: its drums' contents, the coke on the catalyst and what the reactor's, the absorber's and the purifier's nozzles hold in account. */
     public double held() {
-        double sum = coke(REACTOR) + accounts(REACTOR) + accounts(PURIFIER);
+        double sum = coke(REACTOR) + accounts(REACTOR) + absorberHeld() + accounts(PURIFIER);
         for (var tag : DRUM_TAGS) sum += state(tag) == null ? 0 : state(tag).mass();
         return sum;
     }
