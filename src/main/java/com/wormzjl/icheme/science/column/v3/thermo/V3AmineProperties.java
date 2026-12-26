@@ -29,8 +29,11 @@ import java.util.Objects;
 public final class V3AmineProperties extends V3AqueousProperties {
     /** Identifies the split of {@link BoundGas} and the law's reading beside the law's own parameters. */
     static final String REVISION = "amine-apparent-r2";
-    /** The largest node pressure of a column, Pa: 70 bar and the drop of its trays. */
-    private static final double MAXIMUM_PASCAL = 7.5e6;
+    /**
+     * The largest node pressure of a column, Pa: over every loop of a hydrotreater or hydrocracker. The solvent's own fugacities take
+     * no pressure term: at 145 bar the acid gas over a solvent reads about a fifth low (an estimate from 35 cm3/mol of dissolved gas).
+     */
+    private static final double MAXIMUM_PASCAL = 2.0e7;
     /** The acid gas per amine in the liquid a mostly gaseous feed is started from. */
     private static final double SPLIT_LOADING = 0.5;
     /** Water and amine are at least this share of the liquid. */
@@ -92,7 +95,7 @@ public final class V3AmineProperties extends V3AqueousProperties {
 
     @Override Scratch newScratch() { return new AmineScratch(this); }
     @Override public String datasetRevision() { return datasetRevision; }
-    /** The flash is proven to 7 MPa, an absorber's pressure at a hydrotreater; the cubic alone stops at its package's own limit. */
+    /** Absorbers and their flash are proven to 20 MPa; the cubic alone stops at its package's own limit. */
     @Override public double maximumPressurePascal() { return Math.max(inner.maximumPressurePascal(), MAXIMUM_PASCAL); }
 
     @Override public boolean outsideDataRange(double temperatureKelvin, double pressurePascal) {

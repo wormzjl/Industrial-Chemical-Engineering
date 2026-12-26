@@ -289,6 +289,24 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the first part is in `main` as 0.45.0 (`e09b1f9d6`). The owner: the job is half done until a player can build
   the unit, and no part is proposed for a merge again; "reserve them and continue". State format 59, shape fields 22 and
   wire `icheme-51` are reserved on `main` (`bf76304cd`). The second part's order of work is in the plan's section 4.
+- 2026-12-26: A2 surveyed and planned (`ABSORBER_EQUIPMENT_PLAN.md`, no code). The column kind stands without its exchangers; its shell has
+  the four nozzles. A system factor in `Rooms.trays` would count foam twice. On the loop gas of the three hydroprocessing units an absorber
+  of 15 trays leaves 1 to 4 ppm; two of the units stand above the amine model's own 75 bar limit.
+- 2026-12-26: `V3AbsorberRun`, the entry for a running absorber: one solve a call on the last profile's efficiencies, condensing oil and
+  carry-over, a first solve without one. After a quarter less solvent and a dirty one three calls stand within 0.1 % of a first solve.
+- 2026-12-26: the amine column model goes to 200 bar (75 before): the loops of the residue and the cracking unit stand at 145 and 131. On
+  their gases 324 of 324 absorbers solve at each of eight pressures from 47 to 250 bar.
+- 2026-12-26: the 13 sour water strippers no start found solve (`V3AqueousRoute.fromAnotherDuty`). All are real columns: six boil gas alone in
+  a sump 6 K under water's boiling point, seven take a feed that is all steam. The last start is the column on another duty. The sweep:
+  1,447 of 1,458 solve, 11 are refused because the reboiler cannot boil the feed.
+- 2026-12-26: the plan's seven questions are decided (its section 11); the purifier stays downstream of the absorber.
+- 2026-12-26: the chemistry's flash on a loop gas. A gas far under its dew point was refused at 131 to 200 bar: the trial liquid held gas at thirty
+  times the feed's fugacity. It is now asked per mole of water and amine. Two wrong answers came to light and went: water with 15 % gas from 47 bar up
+  was one "vapour" (with its neighbours 530 to 680 of 9,720 mixtures a pressure; the cubic's own liquid water passed for a gas), and hydrogen with 2 % water one "liquid". After:
+  no failure on the 9,720 at each of eight pressures from 1.2 to 200 bar, one at 300; one of 155,520 loop gases across their dew point, on the dew
+  point itself, is still refused by type. Up to 10 bar no answer moved.
+- 2026-12-26: run on the absorber's entry, the 200 bar, the strippers and the flash: the picks since `2944f8e62` (1,805 tests), then those since `5094b5f3f`
+  (655), none failed; the sweeps by name: 1,296 absorbers, 216 regenerators, 1,447 of 1,458 strippers. Due, not run: the game tests and the campaign.
 - 2026-12-26: the absorber's equipment plan (`ABSORBER_EQUIPMENT_PLAN.md`, on the column thread's branch) accepted with its
   seven questions answered; S31 (the amine model to 200 bar without a pressure term) is new and open to the owner's veto.
 - 2026-12-26: the pressure swing batch reported a load defect that 0.45.0's nine compounds expose (a saved batch still with

@@ -17,8 +17,14 @@ import java.util.function.Supplier;
  * aqueous seed ({@link V3AqueousInitializer}). Where that fails, a column of fewer trays, refined in warm steps to the
  * request: a tall stripper holds a short front between two pinched sections, and Newton moves a front tray by tray, while a
  * short column places it. None of the classical seeds, features and pressure anchors runs: they are those of a crude.
+ *
+ * <p>{@link #fromAnotherDuty} is the last start of a request that no other one solved.</p>
  */
 final class V3AqueousRoute {
+    /** The reboiler's duty the last start is made at, by the request's own: well over it, then well under it. */
+    private static final double[] DUTIES = {2.0, 0.3};
+    private static final int DUTY_STEPS = 2;
+
     private V3AqueousRoute() {}
 
     static V3SolvePass solve(V3ColumnInput input, V3ColumnProblem problem, V3ColumnProperties thermo, V3SolveControl control,
@@ -41,7 +47,7 @@ final class V3AqueousRoute {
      * What a chain of rungs answers, or null where it ends without starting: whatever it ends on, the failure that is published is
      * the whole request's own.
      */
-    static V3SolvePass fallback(Supplier<V3SolvePass> rungs) {
+    static <T> T fallback(Supplier<T> rungs) {
         try {
             return rungs.get();
         } catch (CancellationException cancelled) {
@@ -70,6 +76,35 @@ final class V3AqueousRoute {
         }
         return withoutFallback(pass, mergedEvents(
                 List.of("aqueous start failed; solved from a column of fewer trays"), pass.solverEvents()));
+    }
+
+    /**
+     * The solved request, reached from the same column on another duty in {@value #DUTY_STEPS} warm steps; null where none is. The duty
+     * says where on the trays the gas leaves the liquid. A column near a boundary (a reboiler that barely boils its feed, a feed that is
+     * all steam) holds that place loosely and no seed finds it; on twice the duty the gas leaves at the top, on a third of it the
+     * trays below stand full of it, and both are easy to start. A column without a reboiler has no such path.
+     */
+    static V3NeuralSeed fromAnotherDuty(V3ColumnInput input, V3CondenserPhaseBranch branch, V3SolveControl control, V3SolvePolicy policy) {
+        double duty = V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class);
+        if (!(duty > 0.0)) return null;
+        for (double factor : DUTIES) {
+            V3NeuralSeed solved = fallback(() -> {
+                V3SolvePass pass = null;
+                for (int step = 0; step <= DUTY_STEPS; step++) {
+                    double share = step / (double) DUTY_STEPS;
+                    V3ColumnInput stage = step == DUTY_STEPS ? input : input.copy()
+                            .specification(new V3ColumnSpecification.ReboilerDuty(duty * (factor + (1.0 - factor) * share))).build();
+                    V3ColumnProperties thermo = policy.properties(stage);
+                    V3ColumnProblem problem = V3ColumnProblemResolver.resolve(stage, branch);
+                    pass = pass == null ? solve(stage, problem, thermo, control, policy, new CondenserAttempts())
+                            : rung(problem, thermo, pass.attempt().state(), control, "cold/aqueous/duty-continuation/fine-fd", policy, new CondenserAttempts());
+                    if (!publishesSuccess(pass.attempt(), pass.audit())) return null;
+                }
+                return V3NeuralSeed.capture(pass.prepared().problem(), pass.attempt().state(), policy.properties(input).datasetRevision());
+            });
+            if (solved != null) return solved;
+        }
+        return null;
     }
 
     private static V3SolvePass rung(V3ColumnProblem problem, V3ColumnProperties thermo, V3DryMeshState seed, V3SolveControl control,

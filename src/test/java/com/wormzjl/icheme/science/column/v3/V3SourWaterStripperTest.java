@@ -5,6 +5,7 @@ import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.CARBON_
 import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.HYDROGEN_SULFIDE;
 import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.METHANE;
 import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.WATER;
+import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.WATER_KG_PER_MOL;
 import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.moles;
 import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference;
 import static com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.stripper;
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeMap;
@@ -140,14 +142,11 @@ class V3SourWaterStripperTest {
 
     /**
      * The game's closure over trays, pressure, duty, strengths, carbon dioxide and feed temperature: 1,458 columns. Each is accepted,
-     * or its reboiler cannot boil the feed, or it is of one of two kinds at the edge of a stripper: the reboiler barely boils the
-     * water (3 bar, 2 MW, a feed at 80 °C), or the feed is water a tenth of a kelvin over its boiling point (1.2 bar, 105 °C) on 16
-     * trays. Left out of the lane ({@code tools/merge-lane/left-out.txt}); run by name when the seed or the model changes.
+     * or its reboiler cannot boil the feed. Left out of the lane ({@code tools/merge-lane/left-out.txt}); run by name when the seed or the model changes.
      */
     @Test
     void theGamesColdStartSolvesTheSweep() {
         var other = new ArrayList<String>();
-        var edges = new ArrayList<String>();
         var classes = new TreeMap<String, Integer>();
         var iterations = new ArrayList<Integer>();
         int cases = 0;
@@ -160,8 +159,7 @@ class V3SourWaterStripperTest {
                     if (outcome instanceof V3ColumnOutcome.Failure failure) {
                         classes.merge(failure.code().name(), 1, Integer::sum);
                         if (failure.code() == V3SolverFailureCode.INFEASIBLE_SPECIFICATION) continue;
-                        boolean edge = bar == 3 && megawatts == 2 && celsius == 80 || bar == 1.2 && celsius == 105 && trays == 16;
-                        (edge ? edges : other).add(trays + " trays, " + bar + " bar, " + megawatts + " MW, " + ammonia + ", " + sulfide + ", " + carbon + " mol/kg, "
+                        other.add(trays + " trays, " + bar + " bar, " + megawatts + " MW, " + ammonia + ", " + sulfide + ", " + carbon + " mol/kg, "
                                 + celsius + " °C: " + failure.code() + " " + failure.summary());
                     } else {
                         classes.merge(outcome.diagnostics().solvePath(), 1, Integer::sum);
@@ -171,9 +169,28 @@ class V3SourWaterStripperTest {
         iterations.sort(null);
         System.out.println("C2b sweep: " + iterations.size() + " of " + cases + " accepted, median " + iterations.get(iterations.size() / 2) + " and at most "
                 + iterations.getLast() + " Newton iterations, " + classes);
-        edges.forEach(line -> System.out.println("C2b sweep: " + line));
         assertTrue(other.isEmpty(), () -> String.join("\n", other));
-        assertTrue(edges.size() <= 15, () -> String.join("\n", edges));
+    }
+
+    /**
+     * Two strippers at the edge, which no seed finds, reached from another duty. At 3 bar 2 MW bring water of 80 °C to 127 °C, 6 K under its
+     * boiling point: gas alone bubbles in the sump, and the condenser idles. At 1.2 bar water of 105 °C is steam: the condenser returns all
+     * of it, and the sixteen trays strip the ammonia it dissolves.
+     */
+    @Test
+    void aStripperAtTheEdgeIsReachedFromAnotherDuty() {
+        var barely = game(stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.sourWater(0, 0)));
+        assertEquals(127.4, barely.temperatures()[7] - 273.15, 0.1);
+        assertEquals(4.06, Arrays.stream(barely.vapor()[7]).sum(), 0.1);
+        assertEquals(V3CondenserPhaseBranch.VAPOR_ONLY, barely.branch());
+        var steam = game(stripper(moles(1, 0.2, 0, 0), 105, 16, 1.2, 2, V3Chemistry.sourWater(0, 0)));
+        assertEquals(V3CondenserPhaseBranch.TWO_PHASE, steam.branch());
+        assertEquals(0.00987, steam.liquid()[17][AMMONIA] / steam.liquid()[17][WATER] / WATER_KG_PER_MOL, 0.0001);
+    }
+
+    private static V3NeuralSeed game(V3ColumnInput input) {
+        var outcome = V3ColumnCalculator.calculateWithStrategy(input, V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+        return assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString).result().warmSeed().orElseThrow();
     }
 
     /** The chloride and the sodium of a sour water drift apart from one another: 1 % of either starts warm, a change of its size does not. */
