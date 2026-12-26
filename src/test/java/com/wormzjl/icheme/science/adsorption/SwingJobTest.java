@@ -110,7 +110,7 @@ class SwingJobTest {
                     read.speed(), read.lift(), read.drop(), read.hottest(), read.productKelvin(), read.tailKelvin());
             profile = solved.profile();
             sequencer.start(solved.result());
-            do sequencer.book(held(), SECONDS, read.feedKelvin(), product, tail); while (!sequencer.due());
+            do sequencer.book(held(), SECONDS, read.feedKelvin(), product, tail); while (!sequencer.due(held(), SECONDS));
         }
     }
 

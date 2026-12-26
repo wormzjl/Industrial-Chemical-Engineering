@@ -3,10 +3,12 @@ package com.wormzjl.icheme.science.adsorption;
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.adsorption.SwingSequencer.Program;
 import com.wormzjl.icheme.science.adsorption.SwingSequencer.StepMode;
+import java.util.ArrayList;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static com.wormzjl.icheme.science.adsorption.SwingLaw.array;
 import static com.wormzjl.icheme.science.adsorption.SwingLaw.d;
@@ -45,7 +47,7 @@ class SwingSequencerTest {
 
         /** Takes {@code f}; true when a bed cycle started. */
         boolean take(double[] f, double seconds, double kelvin, String what) {
-            boolean due = sequencer.due();
+            boolean due = sequencer.due(f, seconds);
             if (due) {
                 var request = sequencer.request(f, seconds, kelvin);
                 if (request.fill()) bed.fill(request.feed().shares(), SwingSequencer.START_PASCAL, request.feed().kelvin());
@@ -126,7 +128,7 @@ class SwingSequencerTest {
         var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject("unit_air_feed");
         var unit = new Unit(u);
         double[] f = array(u.getAsJsonArray("scenario").get(0).getAsJsonObject(), "flows");
-        assertTrue(unit.sequencer.due());
+        assertTrue(unit.sequencer.due(f, 20));
         assertArrayEquals(new double[f.length], unit.sequencer.holdup());
         assertThrows(IllegalStateException.class, () -> unit.sequencer.book(f, 20, 298, unit.product, unit.tail));
         assertThrows(IllegalArgumentException.class, () -> unit.sequencer.request(new double[f.length], 20, 298));
@@ -162,6 +164,136 @@ class SwingSequencerTest {
         }
     }
 
+    /**
+     * While the beds still fill, the tail of the engine cycle that spans two bed cycles lies between its neighbours', whether the
+     * bed cycle is a whole number of engine cycles (600 s) or not (610 s).
+     */
+    @ParameterizedTest @ValueSource(doubles = {150, 152.5}) void theTailIsEvenWhereTwoBedCyclesMeet(double adsorption) {
+        var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject("unit_carbon_time").deepCopy();
+        u.getAsJsonObject("set").addProperty("adsorption", adsorption);
+        var unit = new Unit(u);
+        double[] f = taken(u, 0);
+        double seconds = d(u, "engineSeconds"), all = SwingBed.sum(f);
+        var tails = new ArrayList<Double>();
+        var crossings = new ArrayList<Integer>();
+        for (int k = 0; k < 160; k++) {
+            if (unit.take(f, seconds, d(u, "kelvin"), "cycle " + k) && k > 0) crossings.add(k);
+            tails.add(SwingBed.sum(unit.tail));
+        }
+        assertTrue(crossings.size() >= 5);
+        for (int k : crossings) {
+            double before = tails.get(k - 1), at = tails.get(k), after = tails.get(k + 1);
+            System.out.printf("SWING_CROSSING %.0f s, engine cycle %d of %.0f mol: tail %.0f %.0f %.0f %.0f %.0f mol%n", 4 * adsorption, k, all, tails.get(k - 2), before, at, after, tails.get(k + 2));
+            assertTrue(at >= Math.min(before, after) - 1e-9 * all && at <= Math.max(before, after) + 1e-9 * all, "tail in cycle " + k + ": " + before + ", " + at + ", " + after);
+        }
+    }
+
+    /** A bed cycle of {@code seconds} on 2 mol/s that makes {@code yield} of its feed and holds {@code held}. */
+    private static SwingCycle.Result solved(double seconds, double[] yield, double[] held) {
+        double[] fed = {1, 1}, product = {2 * yield[0], 2 * yield[1]};
+        return new SwingCycle.Result(seconds, 0, 0, fed, product, new double[2], 300, 300, new double[0], new double[0], 0, 0, 0, 0, held, 300, held, 1e5);
+    }
+
+    private static Program program(StepMode mode, double adsorption) {
+        return new Program(2, 0, mode, adsorption, 1, 1, 20e5, 1.5e5);
+    }
+
+    /** Books 2 mol/s over {@code seconds} and holds the balance; gives product and tail in a row. */
+    private static double[] book(SwingSequencer sequencer, double seconds) {
+        double[] f = {seconds, seconds}, product = new double[2], tail = new double[2], had = sequencer.holdup();
+        sequencer.book(f, seconds, 300, product, tail);
+        for (int i = 0; i < 2; i++) assertEquals(had[i] + f[i], product[i] + tail[i] + sequencer.holdup()[i], 1e-12 * (had[i] + f[i]), "the balance of " + i);
+        return new double[]{product[0], product[1], tail[0], tail[1]};
+    }
+
+    /** Each part of the engine cycle that spans two bed cycles is booked by its own table, the new one on the program that waited. */
+    @Test void anEngineCycleThatSpansTwoBedCyclesIsSplit() {
+        var sequencer = new SwingSequencer(program(StepMode.TIME, 40), 20, 2);
+        double[] f = {20, 20};
+        assertTrue(sequencer.due(f, 20));
+        sequencer.start(solved(80, new double[]{.1, 0}, new double[]{30, 40}));
+        for (int k = 0; k < 3; k++) {
+            assertFalse(sequencer.due(f, 20));
+            book(sequencer, 20);
+            assertEquals(0, sequencer.endedProduct());
+        }
+        assertEquals(.75, sequencer.phase(), 1e-12);
+        // An engine cycle of 40 s: 20 s of it end the first bed cycle, 20 s are in the second, which is 100 s long.
+        var next = program(StepMode.TIME, 50);
+        sequencer.program(next);
+        assertTrue(sequencer.due(new double[]{40, 40}, 40));
+        assertEquals(50, sequencer.request(new double[]{40, 40}, 40, 300).settings().adsorptionSeconds());
+        sequencer.start(solved(100, new double[]{.3, 0}, new double[]{60, 90}));
+        assertEquals(next, sequencer.program());
+        assertFalse(sequencer.due(new double[]{40, 40}, 40), "started, it waits for its booking");
+        var saved = SwingSequencer.restore(20, sequencer.holdup(), sequencer.saved());
+        double[] out = book(sequencer, 40);
+        assertEquals(.5 * .1 * 80 + .5 * .3 * 80, out[0], 1e-12);
+        assertEquals(.25, sequencer.endedProduct(), 1e-12);
+        assertEquals(.2, sequencer.phase(), 1e-12);
+        assertArrayEquals(new double[]{30 + .2 * 30, 40 + .2 * 50}, sequencer.holdup(), 1e-12);
+        assertArrayEquals(out, book(saved, 40), "saved between its start and its booking");
+        assertArrayEquals(sequencer.holdup(), saved.holdup());
+        assertEquals(sequencer.endedProduct(), saved.endedProduct());
+    }
+
+    /** A bed cycle no longer than an engine cycle: the new part stops at its own end, and the next engine cycle starts the next one. */
+    @Test void aBedCycleNoLongerThanAnEngineCycleEndsWithIt() {
+        var sequencer = new SwingSequencer(program(StepMode.TIME, 10), 20, 2);
+        for (int k = 0; k < 6; k++) {
+            assertTrue(sequencer.due(new double[]{50, 50}, 50), "in engine cycle " + k);
+            sequencer.start(solved(20, new double[]{.05 * k, 0}, new double[]{30 + k, 40}));
+            double[] out = book(sequencer, 50);
+            assertEquals(1, sequencer.phase());
+            assertEquals(.05 * k * 100, out[0], 1e-12, "all by the new table");
+            assertArrayEquals(new double[]{30 + k, 40}, sequencer.holdup(), 1e-12);
+        }
+        // the model bed itself, two beds at the shortest step
+        var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject("unit_carbon_time").deepCopy();
+        var set = u.getAsJsonObject("set");
+        set.addProperty("beds", 2);
+        set.addProperty("equalizations", 0);
+        set.addProperty("adsorption", SwingSequencer.SHORTEST_STEP);
+        double[] f = taken(u, 0);
+        for (double seconds : new double[]{20, 25}) {
+            var unit = new Unit(u);
+            int started = 0;
+            for (int k = 0; k < 40; k++) if (unit.take(f, seconds, d(u, "kelvin"), "two beds, cycle " + k)) started++;
+            assertEquals(20, unit.sequencer.cycleSeconds(), 1e-9);
+            assertEquals(40, started, "a bed cycle an engine cycle of " + seconds + " s");
+        }
+    }
+
+    /** Without a table before, a new unit and a rebuilt one book their first engine cycle by the new table alone, from what they hold. */
+    @Test void theFirstBedCycleHasNoneBefore() {
+        for (double[] stood : new double[][]{{0, 0}, {10, 70}}) {
+            var sequencer = new SwingSequencer(program(StepMode.TIME, 40), 20, stood);
+            sequencer.start(solved(80, new double[]{.1, 0}, new double[]{30, 40}));
+            double[] out = book(sequencer, 20);
+            assertEquals(.25, sequencer.phase(), 1e-12);
+            assertEquals(0, sequencer.endedProduct());
+            assertEquals(.1 * 40, out[0], 1e-12);
+            assertArrayEquals(new double[]{stood[0] + .25 * (30 - stood[0]), stood[1] + .25 * (40 - stood[1])}, sequencer.holdup(), 1e-12);
+        }
+    }
+
+    /** Where a volume of feed ends the step, no feed moves nothing: at any place in the bed cycle none becomes due. */
+    @Test void withoutFeedTheClockStands() {
+        var sequencer = new SwingSequencer(program(StepMode.FEED_VOLUME, 0), 20, 2);
+        sequencer.start(solved(80, new double[]{.1, 0}, new double[]{30, 40})); // 160 mol a bed cycle
+        for (int k = 0; k < 4; k++) {
+            assertFalse(sequencer.due(new double[2], 20), "at " + sequencer.phase());
+            assertFalse(sequencer.due(new double[]{20, 20}, 20), "at " + sequencer.phase());
+            book(sequencer, 20);
+        }
+        assertEquals(1, sequencer.phase());
+        assertFalse(sequencer.due(new double[2], 20), "at its end");
+        assertTrue(sequencer.due(new double[]{1e-9, 0}, 20), "the next feed starts the next");
+        sequencer.start(solved(80, new double[]{.2, 0}, new double[]{30, 40}));
+        assertEquals(.2 * 40, book(sequencer, 20)[0], 1e-12);
+        assertEquals(.25, sequencer.phase(), 1e-12);
+    }
+
     @Test void aChangedProgramStartsWithTheNextBedCycle() {
         var u = SwingLaw.LAW.getAsJsonObject("units").getAsJsonObject("unit_carbon_time");
         var unit = new Unit(u);
@@ -175,7 +307,7 @@ class SwingSequencerTest {
         var next = new Program(before.beds(), before.equalizations() - 1, StepMode.TIME, 2 * before.adsorptionSeconds(), 0, before.purge(), before.high(), before.low());
         unit.sequencer.program(next);
         assertEquals(next, unit.sequencer.pending());
-        while (!unit.sequencer.due()) {
+        while (!unit.sequencer.due(f, seconds)) {
             unit.take(f, seconds, kelvin, "in the bed cycle");
             plain.take(f, seconds, kelvin, "in the bed cycle");
             assertArrayEquals(plain.product, unit.product, "the bed cycle in force runs on the program it began with");
@@ -212,15 +344,14 @@ class SwingSequencerTest {
         double seconds = d(u, "engineSeconds"), kelvin = d(u, "kelvin");
         assertThrows(IllegalStateException.class, unit.sequencer::again);
         unit.take(f, seconds, kelvin, "first");
-        while (!unit.sequencer.due()) unit.take(f, seconds, kelvin, "first bed cycle");
+        while (!unit.sequencer.due(f, seconds)) unit.take(f, seconds, kelvin, "first bed cycle");
         var table = unit.sequencer.table();
         var program = unit.sequencer.program();
         var next = new Program(program.beds(), program.equalizations(), StepMode.TIME, 2 * program.adsorptionSeconds(), 0, program.purge(), program.high(), program.low());
         unit.sequencer.program(next);
         unit.sequencer.request(f, seconds, kelvin);
         unit.sequencer.again();
-        assertFalse(unit.sequencer.due());
-        assertTrue(unit.sequencer.phase() < 1);
+        assertFalse(unit.sequencer.due(f, seconds));
         assertSame(table, unit.sequencer.table());
         assertEquals(program, unit.sequencer.program());
         assertEquals(next, unit.sequencer.pending());
@@ -241,7 +372,7 @@ class SwingSequencerTest {
         assertTrue(SwingBed.sum(stood) > 0);
         var rebuilt = new Unit(u);
         rebuilt.sequencer = new SwingSequencer(unit.sequencer.program(), rebuilt.bed.volume(), stood);
-        assertTrue(rebuilt.sequencer.due());
+        assertTrue(rebuilt.sequencer.due(f, seconds));
         assertTrue(rebuilt.sequencer.request(f, seconds, kelvin).fill(), "a new model bed");
         double[] out = new double[f.length], in = new double[f.length];
         for (int k = 0; k < 40; k++) {

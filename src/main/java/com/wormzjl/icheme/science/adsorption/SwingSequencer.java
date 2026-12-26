@@ -62,23 +62,29 @@ public final class SwingSequencer {
         }
     }
 
-    /** The table in force: product per mole of feed and what the beds hold (mol) by compound, the bed cycle (s), its feed (mol). */
-    public record Table(double[] yield, double[] held, double cycleSeconds, double perCycle, double productKelvin) {
+    /** The table in force: what ends its steps, product per mole of feed and what the beds hold (mol) by compound, the bed cycle (s), its feed (mol). */
+    public record Table(StepMode mode, double[] yield, double[] held, double cycleSeconds, double perCycle, double productKelvin) {
         public Table {
+            Objects.requireNonNull(mode);
             if (yield.length != held.length || !(cycleSeconds > 0) || !(perCycle >= 0)) throw new IllegalArgumentException("Invalid bed cycle table");
+        }
+
+        /** The part of the bed cycle that {@code all} mol in {@code engineSeconds} go through; without feed the clock stands. */
+        private double step(double all, double engineSeconds) {
+            return !(all > 0) ? 0 : mode == StepMode.FEED_VOLUME ? all / perCycle : engineSeconds / cycleSeconds;
         }
     }
 
     /**
      * A sequencer as it is saved, its holdup aside: the program in force, the one that waits (null: none), what the beds held
      * by the table before, the feed taken since the bed cycle began with its time (s) and last temperature (K; NaN before the
-     * first), the table in force with the equalization pressures carried (null, both, before the first) and the place in the
-     * bed cycle. The arrays are the caller's to leave alone.
+     * first), the table in force with the equalization pressures carried (null, both, before the first), the place in the
+     * bed cycle and the table of a bed cycle that ends within the next booking (null: none does). The arrays are the caller's to leave alone.
      */
-    public record Saved(Program program, Program pending, double[] before, double[] taken, double takenSeconds, double kelvin, Table table, double[] eq, double phase) {
+    public record Saved(Program program, Program pending, double[] before, double[] taken, double takenSeconds, double kelvin, Table table, double[] eq, double phase, Table ended) {
         public Saved {
             Objects.requireNonNull(program);
-            if (before.length != taken.length || (table == null) != (eq == null) || table != null && table.held.length != taken.length || !(takenSeconds >= 0) || !(phase >= 0))
+            if (before.length != taken.length || (table == null) != (eq == null) || table != null && table.held.length != taken.length || ended != null && (table == null || ended.held.length != taken.length) || !(takenSeconds >= 0) || !(phase >= 0 && phase <= 1))
                 throw new IllegalArgumentException("Invalid saved sequencer");
         }
     }
@@ -97,8 +103,12 @@ public final class SwingSequencer {
     private double takenSeconds, kelvin = Double.NaN;
     private Table table;
     private double[] eq;
-    /** The place in the bed cycle: 1 and more asks for the next. */
-    private double phase = 1;
+    /** The place in the bed cycle, 0 to 1. */
+    private double phase;
+    /** The table of the bed cycle that ends within the next booking; null where none does. */
+    private Table ended;
+    /** The share of the last booking's product that the bed cycle which ended in it made. */
+    private double endedProduct;
 
     /** A new unit: it holds nothing. {@code bedVolume} is one bed's, m3 ({@link SwingBed#volume}). */
     public SwingSequencer(Program program, double bedVolume, int compounds) {
@@ -129,12 +139,13 @@ public final class SwingSequencer {
         s.table = saved.table;
         s.eq = saved.eq;
         s.phase = saved.phase;
+        s.ended = saved.ended;
         return s;
     }
 
     /** What {@link #restore} needs besides {@link #holdup}. */
     public Saved saved() {
-        return new Saved(program, pending, before.clone(), taken.clone(), takenSeconds, kelvin, table, eq, phase);
+        return new Saved(program, pending, before.clone(), taken.clone(), takenSeconds, kelvin, table, eq, phase, ended);
     }
 
     /** Sets the program from the next bed cycle on; the last one set counts. */
@@ -152,9 +163,12 @@ public final class SwingSequencer {
         return pending;
     }
 
-    /** True when the next bed cycle starts: {@link #request} and {@link #start} (or {@link #again}) come before {@link #book}. */
-    public boolean due() {
-        return table == null || phase >= 1;
+    /**
+     * True when the next bed cycle starts within the engine cycle that takes {@code f} (mol by compound) in {@code engineSeconds}:
+     * {@link #request} and {@link #start} (or {@link #again}) come before {@link #book}.
+     */
+    public boolean due(double[] f, double engineSeconds) {
+        return table == null || ended == null && phase + table.step(sum(f), engineSeconds) > 1;
     }
 
     /**
@@ -198,6 +212,7 @@ public final class SwingSequencer {
 
     /** Starts the bed cycle on its solved result, with the program its {@link #request} was made on. */
     public void start(SwingCycle.Result r) {
+        begin();
         if (asked != null) {
             if (asked.equals(pending)) pending = null;
             else if (!asked.equals(program) && pending == null) pending = program; // set back while the cycle was solved
@@ -205,24 +220,24 @@ public final class SwingSequencer {
             asked = null;
         }
         double fedAll = sum(r.fed());
-        System.arraycopy(table != null ? table.held : holdup, 0, before, 0, compounds);
+        if (table == null) System.arraycopy(holdup, 0, before, 0, compounds);
         double[] yield = new double[compounds];
         for (int i = 0; i < compounds; i++) yield[i] = fedAll > 0 ? Math.max(0, r.product()[i]) / fedAll : 0;
-        table = new Table(yield, r.held().clone(), r.cycleSeconds(), fedAll * r.cycleSeconds(), r.productKelvin());
+        table = new Table(program.mode, yield, r.held().clone(), r.cycleSeconds(), fedAll * r.cycleSeconds(), r.productKelvin());
         eq = r.eq().clone();
-        begin();
     }
 
     /** The bed cycle in force runs once more on its table: its solve was refused. A program that waits still waits. */
     public void again() {
         if (table == null) throw new IllegalStateException("no bed cycle has started");
-        System.arraycopy(table.held, 0, before, 0, compounds);
         asked = null;
         begin();
     }
 
+    /** The bed cycle in force, if there is one, ends within the next booking: the next one starts from what its table holds. */
     private void begin() {
-        phase -= Math.floor(phase);
+        ended = table;
+        if (table != null) System.arraycopy(table.held, 0, before, 0, compounds);
         Arrays.fill(taken, 0);
         takenSeconds = 0;
     }
@@ -230,22 +245,39 @@ public final class SwingSequencer {
     /**
      * Books one engine cycle: takes {@code f} (mol by compound, not nothing) at {@code feedKelvin} and writes the product and
      * the tail, mol by compound. The unit moves toward what the table's beds hold over the bed cycle; the tail is the rest.
+     *
+     * <p>Feed is booked by the table of the bed cycle it falls in; an engine cycle that spans two bed cycles is split by its share
+     * of each. The new cycle's part stops at that cycle's own end, where it is as long as an engine cycle or shorter: the next one
+     * starts with the next engine cycle.
      */
     public void book(double[] f, double engineSeconds, double feedKelvin, double[] product, double[] tail) {
         if (table == null) throw new IllegalStateException("no bed cycle has started");
-        double all = sum(f);
-        phase += program.mode == StepMode.FEED_VOLUME ? all / table.perCycle : engineSeconds / table.cycleSeconds;
-        double p = Math.min(1, phase);
+        double all = sum(f), old = 0, oldMade = 0, newMade = 0; // old: the share of this engine cycle before the bed cycle that ends in it does
+        if (ended != null) {
+            double left = 1 - phase, step = ended.step(all, engineSeconds);
+            old = step > left ? left / step : 1;
+            phase = 0;
+        }
+        phase = Math.min(1, phase + (1 - old) * table.step(all, engineSeconds));
         for (int i = 0; i < compounds; i++) {
-            target[i] = before[i] + p * (table.held[i] - before[i]);
-            double have = holdup[i] + f[i];
-            product[i] = Math.min(table.yield[i] * all, have);
+            target[i] = before[i] + phase * (table.held[i] - before[i]);
+            double have = holdup[i] + f[i], byOld = ended == null ? 0 : old * ended.yield[i], byNew = (1 - old) * table.yield[i];
+            oldMade += byOld;
+            newMade += byNew;
+            product[i] = Math.min((byOld + byNew) * all, have);
             tail[i] = Math.max(0, have - product[i] - target[i]);
             holdup[i] = have - product[i] - tail[i];
             taken[i] += f[i];
         }
+        endedProduct = oldMade > 0 ? oldMade / (oldMade + newMade) : 0;
+        ended = null;
         takenSeconds += engineSeconds;
         kelvin = feedKelvin;
+    }
+
+    /** The share of the last booking's product that the bed cycle which ended in it made: 0 where none did. */
+    public double endedProduct() {
+        return endedProduct;
     }
 
     /** What the unit holds, mol by compound: a copy. */
@@ -258,7 +290,7 @@ public final class SwingSequencer {
         return table;
     }
 
-    /** The place in the bed cycle, 0 to 1; 1 and more before the next starts. */
+    /** The place in the bed cycle, 0 to 1. */
     public double phase() {
         return phase;
     }

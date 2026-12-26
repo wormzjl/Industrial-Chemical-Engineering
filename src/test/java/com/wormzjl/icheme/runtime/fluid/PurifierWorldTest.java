@@ -342,7 +342,7 @@ final class PurifierWorldTest {
                 rest = new double[places.length];
             }
             double[] f = Arrays.stream(places).mapToDouble(c -> cycle.feed()[c]).toArray();
-            if (direct.due()) {
+            if (direct.due(f, seconds)) {
                 var request = direct.request(f, seconds, KELVIN);
                 var asked = jobs.get(bedCycles).request();
                 assertEquals(request.feed().flow(), asked.feed().flow(), 1e-9 * request.feed().flow(), "the flow of bed cycle " + bedCycles);
@@ -354,6 +354,9 @@ final class PurifierWorldTest {
             }
             direct.book(f, seconds, KELVIN, made, rest);
             double all = sum(cycle.feed());
+            // Each part of the product leaves at the enthalpy of the bed cycle that made it.
+            double old = direct.endedProduct(), enthalpy = (1 - old) * solves.get(bedCycles - 1).readings().productEnthalpy() + (old > 0 ? old * solves.get(bedCycles - 2).readings().productEnthalpy() : 0);
+            assertEquals(enthalpy * sum(cycle.product()), cycle.productEnergy(), 1e-9 * Math.abs(cycle.productEnergy()), "the product's energy in cycle " + k);
             for (int i = 0; i < places.length; i++) {
                 assertEquals(made[i], cycle.product()[places[i]], 1e-9 * all, "product in cycle " + k);
                 assertEquals(rest[i], cycle.tail()[places[i]], 1e-9 * all, "tail gas in cycle " + k);
@@ -403,6 +406,34 @@ final class PurifierWorldTest {
         assertNull(rig.shown().bed().pending());
         assertTrue(rig.shown().product() > 0);
         rig.sound("changes");
+    }
+
+    /** A set stopped where its bed cycle ends, or without feed there, stands and goes on: the next bed cycle starts with the feed's return. */
+    @Test void aStopWhereABedCycleEndsHoldsIt() {
+        for (boolean stop : new boolean[]{true, false}) {
+            var rig = alone();
+            rig.cycles(70);
+            // A shut source leaves the line's gas for a cycle or two more; a stop takes nothing at once.
+            while (rig.shown().bed().phase() < (stop ? .98 : .92)) rig.cycles(1);
+            rig.closes(() -> {
+                if (stop) rig.set(settings(false));
+                else rig.switched(false);
+                rig.cycles(4);
+                double[] stands = rig.unit().holdup().moles();
+                long solved = rig.operation().solved();
+                System.out.println("PURIFIER_STOP at " + rig.shown().bed().phase());
+                assertTrue(rig.shown().bed().phase() > .95, "in the last engine cycles: " + rig.shown().bed().phase());
+                rig.cycles(20);
+                assertArrayEquals(stands, rig.unit().holdup().moles(), "the beds hold what they held");
+                assertEquals(solved, rig.operation().solved(), "no bed cycle without feed");
+                if (stop) rig.set(settings(true));
+                else rig.switched(true);
+                rig.cycles(8);
+                assertTrue(rig.operation().solved() > solved, "the next bed cycle started");
+                assertEquals(sum(stands), sum(rig.unit().holdup().moles()), .02 * sum(stands), "from what the beds held");
+            }, stop ? "stopped at the end of a bed cycle" : "no feed at the end of a bed cycle");
+            rig.sound("a stop at the end of a bed cycle");
+        }
     }
 
     /** A changed setting waits for the next bed cycle and is shown as waiting; a lower product pressure lets the beds down to it. */

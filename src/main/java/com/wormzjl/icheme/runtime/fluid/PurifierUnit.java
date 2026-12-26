@@ -86,15 +86,15 @@ public record PurifierUnit(long id, List<DesalterUnit.Held> accounts, Charge cha
     /**
      * The bed cycle in force: its basis, the sequencer, where the model bed stands and the cycle's readings; the product's share
      * of the feed by its table ({@code share}, by mass) and the feed's mass per mole of held gas, kg ({@code kilograms}), both of
-     * the last cycle's feed.
+     * the last cycle's feed; the product's molar enthalpy, J/mol, of the bed cycle before ({@code endedEnthalpy}).
      */
-    public record Swing(Basis basis, SwingSequencer.Saved sequencer, SwingJob.Profile profile, SwingJob.Readings readings, double share, double kilograms) {
+    public record Swing(Basis basis, SwingSequencer.Saved sequencer, SwingJob.Profile profile, SwingJob.Readings readings, double share, double kilograms, double endedEnthalpy) {
         public Swing {
             Objects.requireNonNull(basis);
             Objects.requireNonNull(readings);
             int n = basis.held.size();
             if (sequencer.table() == null || sequencer.before().length != n || profile.kelvin().length != AdsorbentBed.CELLS || profile.gas().length != n * AdsorbentBed.CELLS
-                    || !(share >= 0 && share <= 1) || !(kilograms >= 0)) throw new IllegalArgumentException("Invalid saved bed cycle");
+                    || !(share >= 0 && share <= 1) || !(kilograms >= 0) || !Double.isFinite(endedEnthalpy)) throw new IllegalArgumentException("Invalid saved bed cycle");
         }
     }
 

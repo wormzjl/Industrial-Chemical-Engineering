@@ -522,12 +522,17 @@ function unit(c, scenario, engineSeconds, o = {}) {
   let filled = false; // built empty: what it holds (H) starts at nothing and nothing is minted
   const set = { ...c.set }, H = new Float64Array(C), before = new Float64Array(C), target = new Float64Array(C), sums = { fed: new Float64Array(C), product: new Float64Array(C), tail: new Float64Array(C) };
   const taken = new Float64Array(C);
-  let table = null, phase = 1, carry = {}, takenSeconds = 0, cycles = 0, kelvin = c.feed.kelvin, row = null;
+  // the place in the bed cycle, 0 to 1
+  let table = null, phase = 0, carry = {}, takenSeconds = 0, cycles = 0, kelvin = c.feed.kelvin, row = null;
   const rows = [], bedVolume = bed.area * bed.length;
   for (let k = 0; k < scenario.length; k++) {
     const sc = scenario[k], f = comps.map(x => (sc.shares[x] ?? 0) * sc.flow * engineSeconds), all = sum(f);
     if (all > 0) {
-      if (phase >= 1) { // the sequencer starts a cycle: its table from the feed of the cycle before, or of this engine cycle before the first
+      // Feed is booked by the table of the bed cycle it falls in; an engine cycle that spans two is split by its share of each. The new
+      // cycle's part stops at that cycle's own end.
+      const step = t => set.mode === 'feed' ? all / t.perCycle : engineSeconds / t.Tc;
+      const ended = table && phase + step(table) > 1 ? table : null, old = ended ? Math.min(1, (1 - phase) / step(ended)) : 0;
+      if (!table || ended) { // the sequencer starts a cycle within this engine cycle: its table from the feed of the cycle before, or of this engine cycle before the first
         const est = takenSeconds > 0 ? { flow: sum(taken) / takenSeconds, y: Array.from(taken, x => x / sum(taken)), T: kelvin } : { flow: all / engineSeconds, y: f.map(x => x / all), T: sc.kelvin ?? kelvin };
         if (set.mode === 'feed') {
           const perStep = set.high * set.volumes * bedVolume / (R * est.T); // mol a bed takes in its step
@@ -543,17 +548,15 @@ function unit(c, scenario, engineSeconds, o = {}) {
         const fedAll = sum(r.fed);
         before.set(table ? table.held : H);
         table = { yield: r.product.map(x => fedAll > 0 ? Math.max(0, x) / fedAll : 0), held: Float64Array.from(r.held), Tc: r.Tc, perCycle: fedAll * r.Tc, productKelvin: r.productKelvin };
-        phase -= Math.floor(phase);
         taken.fill(0);
         takenSeconds = 0;
         cycles++;
         row = { cycle: cycles, at: k * engineSeconds, Tc: r.Tc, fed: 0, product: new Float64Array(C), tail: new Float64Array(C), est: est.flow };
       }
-      phase += set.mode === 'feed' ? all / table.perCycle : engineSeconds / table.Tc;
-      const p = Math.min(1, phase);
+      phase = Math.min(1, (ended ? 0 : phase) + (1 - old) * step(table));
       for (let i = 0; i < C; i++) {
-        target[i] = before[i] + p * (table.held[i] - before[i]);
-        const have = H[i] + f[i], product = Math.min(table.yield[i] * all, have), tail = Math.max(0, have - product - target[i]);
+        target[i] = before[i] + phase * (table.held[i] - before[i]);
+        const have = H[i] + f[i], product = Math.min(((ended ? old * ended.yield[i] : 0) + (1 - old) * table.yield[i]) * all, have), tail = Math.max(0, have - product - target[i]);
         H[i] = have - product - tail;
         sums.fed[i] += f[i]; sums.product[i] += product; sums.tail[i] += tail;
         row.product[i] += product; row.tail[i] += tail;

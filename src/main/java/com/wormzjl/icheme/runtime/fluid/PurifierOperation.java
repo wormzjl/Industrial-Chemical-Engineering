@@ -117,6 +117,8 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         SwingJob.@Nullable Readings readings;
         /** The product's share of the feed by the table in force, by mass, and the feed's mass per mole of held gas, kg, of the last cycle. */
         double share, kilograms;
+        /** The product's molar enthalpy, J/mol, of the bed cycle before: an engine cycle that spans two books each part at its own. */
+        double endedEnthalpy;
 
         Swing(PurifierUnit.Basis basis, SwingSequencer sequencer, int[] places) {
             this.basis = basis;
@@ -125,7 +127,7 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         }
 
         PurifierUnit.@Nullable Swing saved() {
-            return sequencer.table() == null ? null : new PurifierUnit.Swing(basis, sequencer.saved(), profile, readings, share, kilograms);
+            return sequencer.table() == null ? null : new PurifierUnit.Swing(basis, sequencer.saved(), profile, readings, share, kilograms, endedEnthalpy);
         }
     }
 
@@ -384,6 +386,7 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
                 r.swing.readings = from.readings();
                 r.swing.share = from.share();
                 r.swing.kilograms = from.kilograms();
+                r.swing.endedEnthalpy = from.endedEnthalpy();
             }
             r.restored = null;
         }
@@ -391,9 +394,10 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         var s = r.swing;
         s.sequencer.program(set.program);
         var feed = feed(r, r.nextCycle);
-        if (feed == null || r.refused == r.nextCycle || !s.sequencer.due()) return true;
+        if (feed == null || r.refused == r.nextCycle) return true;
         double[] f = held(s, feed.moles());
-        if (!(total(f) > 0)) return true;
+        double seconds = coordinator.time().seconds(CYCLE_TICKS);
+        if (!(total(f) > 0) || !s.sequencer.due(f, seconds)) return true;
         if (s.readings == null && r.refusal != null && r.refusal.basis.equals(set.basis) && r.refusal.program.equals(set.program) && like(r.refusal.feed, feed)) {
             r.refused = r.nextCycle;
             return true;
@@ -405,7 +409,7 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         var model = world.on(compounds);
         double kelvin = s.readings == null ? GUESS : s.readings.feedKelvin();
         r.asked = new Asked(set.basis, set.program, feed, model, new SwingJob.Job(set.adsorbent, set.basis.held(), set.basis.diameter(), set.basis.height(),
-                s.sequencer.request(f, coordinator.time().seconds(CYCLE_TICKS), kelvin), s.profile, PortAccounts.onIsland(model.components(), axis, n), feed.energy(), feed.solids(), set.program.high() - AdsorbentBed.PRESSURE_DROP));
+                s.sequencer.request(f, seconds, kelvin), s.profile, PortAccounts.onIsland(model.components(), axis, n), feed.energy(), feed.solids(), set.program.high() - AdsorbentBed.PRESSURE_DROP));
         r.retried = false;
         submit(r);
         return r.asked == null;
@@ -464,6 +468,7 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         if (set.shut == null && set.basis.equals(asked.basis)) {
             if (outcome instanceof SwingJob.Solved cycle) {
                 s.sequencer.start(cycle.result());
+                s.endedEnthalpy = s.readings == null ? 0 : s.readings.productEnthalpy();
                 s.profile = cycle.profile();
                 s.readings = cycle.readings();
                 r.refusal = null;
@@ -471,8 +476,10 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
             } else {
                 r.refusal = asked;
                 r.reason = outcome instanceof SwingJob.Refused why ? why.reason() : "the solve did not end";
-                if (s.readings != null) s.sequencer.again();
-                else r.refused = r.nextCycle;
+                if (s.readings != null) {
+                    s.sequencer.again();
+                    s.endedEnthalpy = s.readings.productEnthalpy();
+                } else r.refused = r.nextCycle;
             }
         }
         due();
@@ -511,7 +518,8 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         }
         double gas = total(product), gone = total(tail), kept = total(left), pool = before.energy() + feed.energy();
         // With nothing left to share it, the product takes the whole.
-        double energy = gone + kept > 0 ? gas * (s.readings == null ? 0 : s.readings.productEnthalpy()) : pool;
+        double old = s.sequencer.endedProduct();
+        double energy = gone + kept > 0 ? gas * (s.readings == null ? 0 : old * s.endedEnthalpy + (1 - old) * s.readings.productEnthalpy()) : pool;
         pool -= energy;
         double out = gone + kept > 0 ? kept > 0 ? pool * (gone / (gone + kept)) : pool : 0;
         TagSet none = feed.tags() == null ? null : tags.adopt(new double[tags.tagCount()][n]);
@@ -539,7 +547,7 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
     private static @Nullable Bed bed(@Nullable Swing s, double holdup, double flow, double tailKelvin) {
         if (s == null || s.readings == null) return null;
         var x = s.readings;
-        return new Bed(s.sequencer.program(), s.sequencer.pending(), Math.min(1, s.sequencer.phase()), s.sequencer.cycleSeconds(), x.purity(), x.recovery(), x.speed() * flow / x.flow(), x.lift(), x.drop(),
+        return new Bed(s.sequencer.program(), s.sequencer.pending(), s.sequencer.phase(), s.sequencer.cycleSeconds(), x.purity(), x.recovery(), x.speed() * flow / x.flow(), x.lift(), x.drop(),
                 x.hottest(), tailKelvin, holdup);
     }
 
