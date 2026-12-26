@@ -89,13 +89,15 @@ final class V3OperatingDomainValidator {
             /** {@link #detail()} of a column with chemistry, whose limits are those of its solvent's model. */
             String detail(V3Chemistry chemistry) {
                 boolean over = maximumNodePressurePascal > packageMaximumPressurePascal;
-                return "The column's " + bar(over ? maximumNodePressurePascal : minimumNodePressurePascal) + " bar is " + (over ? "over" : "under") + " the "
-                        + (chemistry.kind() == V3Chemistry.Kind.AMINE_SOLVENT ? "amine" : "sour water") + " model's "
-                        + bar(over ? packageMaximumPressurePascal : packageMinimumPressurePascal) + " bar";
+                double pressure = over ? maximumNodePressurePascal : minimumNodePressurePascal, limit = over ? packageMaximumPressurePascal : packageMinimumPressurePascal;
+                int digits = 4;
+                while (bar(pressure, digits).equals(bar(limit, digits))) digits++;
+                return "The column's " + bar(pressure, digits) + " bar is " + (over ? "over" : "under") + " the "
+                        + (chemistry.kind() == V3Chemistry.Kind.AMINE_SOLVENT ? "amine" : "sour water") + " model's " + bar(limit, digits) + " bar";
             }
 
-            private static String bar(double pascal) {
-                return new java.math.BigDecimal(pascal / 1.0e5).round(new java.math.MathContext(4)).stripTrailingZeros().toPlainString();
+            private static String bar(double pascal, int digits) {
+                return new java.math.BigDecimal(pascal / 1.0e5).round(new java.math.MathContext(digits)).stripTrailingZeros().toPlainString();
             }
 
             String detail() {

@@ -68,7 +68,8 @@ class V3AbsorberRunTest {
 
     /**
      * The recycle gas of a residue hydrotreater, 990 mol/s with 2 % of hydrogen sulfide at 145 bar, on 17.8 kg/s of MDEA: 0.9 ppm is left
-     * and the solvent leaves at 0.305. Over the model's 200 bar the request is refused by type, and once: no first solve would change it.
+     * and the solvent leaves at 0.305. Over the model's 200 bar, if by the sump alone, the request is refused by type, and once: no first
+     * solve would change it.
      */
     @Test
     void theLoopOfAResidueHydrotreater() {
@@ -86,6 +87,8 @@ class V3AbsorberRunTest {
             assertEquals("The column's 205.1 bar is over the amine model's 200 bar", failure.summary());
             assertEquals(1, over.passes());
         }
+        var sump = assertInstanceOf(V3ColumnOutcome.Failure.class, V3AbsorberRun.solve(residueLoop(200), null, V3SolveControl.UNBOUNDED).outcome());
+        assertTrue(sump.summary().matches("The column's 200\\.\\d+ bar is over the amine model's 200 bar"), sump.summary());
     }
 
     /** Carbon dioxide comes into a gas that had none: the treated gas has moved by all of it, whatever the hydrogen sulfide did. */
