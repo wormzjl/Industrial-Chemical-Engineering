@@ -523,6 +523,13 @@ dioxide and the strong ions together, with oil as a second liquid; a column take
 `UNIFIED_AQUEOUS_MODEL_PLAN.md` (in work, the merged law run on real inputs first). What stands under any model goes on meanwhile:
 S37, the fix of the gas stop, the sour water review's fixes, the equipment of T1.5 to T1.8.
 
+**Owner's rule, 2026-12-26 21:00, for every reaction model.** "All reaction model needs to be developed with this in mind. Actually
+computed combination in practice can be based on compound matrix of a given system for the sake of performance." So the one water
+chemistry is not a law written for four bases: reactions and species are records, one solver solves them, and a plan compiled once
+per system from the compounds it holds says which species and reactions exist there and which exact algebra is the cheapest. The
+amine law and the sour water law become records of it. The fluid network's own ionisation records are of the same kind; whether
+drums and pipes move to the same solver in this batch is a stage of `UNIFIED_AQUEOUS_MODEL_PLAN.md` for the owner to place.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 

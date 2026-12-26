@@ -13,23 +13,23 @@
 // base's cation, mol of charge per kg of water, in the charge balance and the ionic strength alone. Its pH is on the
 // hydrogen ion's activity.
 
-const ATM = 101325;
-const K = {
+export const ATM = 101325;
+export const K = {
   water: [-13445.9, -22.4773, 0, 140.932],
   carbonic: [-12092.1, -36.7816, 0, 235.482],
   bicarbonate: [-12431.7, -35.4819, 0, 220.067],
   sulfide: [-12995.4, -33.5471, 0, 218.599],
   ammonia: [-3335.7, 1.4971, -0.0370566, 2.76],
 };
-const H = {
+export const H = {
   ammonia: [-157.552, 28.1001, -0.049227, -149.006],
   carbonDioxide: [-6789.04, -11.4519, -0.010454, 94.4914],
   sulfide: [-13236.8, -55.0551, 0.0595651, 342.595],
 };
-const of = (row, T) => Math.exp(row[0] / T + row[1] * Math.log(T) + row[2] * T + row[3]);
-const carbamate = (T) => Math.exp(-8.6 + 2900 / T);
+export const of = (row, T) => Math.exp(row[0] / T + row[1] * Math.log(T) + row[2] * T + row[3]);
+export const carbamate = (T) => Math.exp(-8.6 + 2900 / T);
 // Water's saturation pressure, Pa (Antoine, 1 to 100 C), a stand-in for the engine's water module.
-const saturation = (T) => 133.322 * 10 ** (8.07131 - 1730.63 / (233.426 + (T - 273.15)));
+export const saturation = (T) => 133.322 * 10 ** (8.07131 - 1730.63 / (233.426 + (T - 273.15)));
 
 function gammaIon(form, charge, ionic) {
   const root = Math.sqrt(ionic);
@@ -40,7 +40,7 @@ function gammaIon(form, charge, ionic) {
   return 10 ** (charge * charge * ((-0.511 * root) / (1 + root) + (0.06 * ionic) / (1 + 1.5 * ionic) ** 2));
 }
 
-function speciate(T, N, S, C, form, anion = 0, cation = 0) {
+export function speciate(T, N, S, C, form, anion = 0, cation = 0) {
   const Kw = of(K.water, T);
   const Kb = of(K.ammonia, T);
   const K1 = of(K.carbonic, T);
@@ -103,7 +103,7 @@ function speciate(T, N, S, C, form, anion = 0, cation = 0) {
 
 // T C, total NH3, total H2S, total CO2 (mol/kg water), measured: pressure atm, y NH3, y acid gas;
 // Edwards' own prediction I: molecular NH3, molecular acid gas, pressure atm.
-const POINTS = [
+export const POINTS = [
   ['Table 8', 80, 5.11, 1.14, 0, 1.30, 0.58, 0.095, 3.97, 0.0028, 1.08],
   ['Table 8', 80, 5.56, 5.30, 0, 16.50, 0.0058, 0.970, 0.48, 0.22, 12.91],
   ['Table 8', 80, 9.24, 7.93, 0, 13.20, 0.021, 0.950, 1.45, 0.14, 12.64],
