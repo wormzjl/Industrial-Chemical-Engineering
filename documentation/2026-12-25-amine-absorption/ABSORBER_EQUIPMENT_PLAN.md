@@ -4,6 +4,7 @@
 are built, each in a commit of its own (`7cbb5b747`, `86e704d9f`). Paths are under `src/main/java/com/wormzjl/icheme/`.
 A statement about the code is **read** unless marked. *Measured*: a run of this survey. *Candidate*: reasoned, not checked.
 *Pick*: my proposal. It builds on `COLUMN_PLANT_SERVICE_PLAN.md` (C6); a step here starts when C6b is merged.
+The seven questions are decided (section 11).
 
 ## 0. What decides the package
 
@@ -155,6 +156,9 @@ tolerance (5 % of the treated gas's acid gas), not bit for bit**: both stop at t
 | Wire icheme-51 | The door's and constructor's `NONE`; the solvent inlet and set point in the views; `ColumnWire`'s further feed, absorber specification and foaming | none, by the rule |
 | **Facts schema 37** | `solventPerFeed` at the end of a unit's set points, after the record's `optional` mark, written only when above 0. Precedents in the baseline: `FluidFacts` 181, 312, 390 | 0, a column without a solvent |
 
+The amine-kernel thread writes step a4's chemistry part under state format 59. These fields are appended after its fields and change none
+of them; the order is fixed on its a4 commit, once C6b is merged.
+
 `Port.SOLVENT` is appended; `inlet()` true, `gas()` false. A station's account and its port are facts, saved by name.
 
 ## 9. The test world's three absorbers (for T1)
@@ -180,15 +184,15 @@ factor 0.90. U-400 and U-500 are solved on a scratch copy of the model without t
 - The purifier leaves 6, 21 and 8 ppm today, so all three are at least as clean. On a lean loading of 0.010 they leave 11, 3 and 4 ppm.
 - **U-300 is limited at its bottom**: at a rich loading of 0.40 it leaves 470 ppm on 15 trays, since 0.27 bar of hydrogen sulfide does not load MDEA
   further. 0.30 is its design; 0.40 is fine for the other two. DEA at 30 wt% also serves (11, 3 and 4 ppm at a pick-up of 0.35).
-- **What T1 must retune**: an amine takes acid gas alone. The purifier also took methane, propane and water out; with an absorber the light gas
-  leaves only by the purge and in the oil, so the loop's hydrogen falls.
+- **What changes for T1**: the purifier stays, downstream of the absorber (owner, 2026-12-25: "use amine absorber + purifier in sequence"),
+  and the light gas and the water still leave there. Its hydrogen sulfide load falls from 1.528, 20.17 and 8.47 mol/s to the treated gas's
+  1 to 4 ppm, and that hydrogen sulfide goes with the rich solvent to the regeneration unit instead.
 
 **The highest pressure.** A1's absorbers solve to 75 bar, by the model's limit and not by the solver (*measured*): the three gases on
 MDEA, DEA and MEA, 6, 10 and 20 trays, a pick-up of 0.25, 0.40 and 0.55, two diameters each, clean and dirty solvent, solve 324 of 324 at
 each of 47, 75, 100, 131, 145, 160 and 200 bar, every one settled. The flash alone, on 9,720 mixtures per pressure of 0.1 to 85 % water: no
 failure at 70 and 100 bar, 1 at 131, 3 at 145 and at 200, 9 at 300, each a gas with 0.1 to 1 % water ("did not converge");
-where it splits, both phases stand at one fugacity to 1e-12. An absorber's trays hold no such mixture: a refused flash there is a typed
-failure of one solve, and the table in force goes on.
+where it splits, both phases stand at one fugacity to 1e-12. Corrected since (README, 2026-12-26): no failure from 1.2 to 200 bar, 1 at 300.
 
 ## 10. The build
 
@@ -213,6 +217,7 @@ Each step leaves crude columns and regenerators bit-identical: every branch belo
 4. Moles of every element and energy: taken = given + held + converted, 1e-9.
 5. At a steady feed no solve is asked and the neighbours rest.
 6. A reload in between: the same table, no solve.
+7. Lean oil in place of the solvent, without water on the axis (Q6): rows 1 and 4.
 
 **What could move an existing result.** `Setpoints` gains a field: `equals` and `intensivelyDiffers` must treat 0 as before. The
 `trayNumber` reader must give `node + 1` for every column with a condenser. `ColumnSizing.at` by `copy()` must build the same request
@@ -226,14 +231,16 @@ for crude columns: the input's digest is compared in a test.
   the solve did not hold goes to the treated gas.
 - V3 refuses an absorber without gas or solvent by type (`V3Admission.absorberFeeds`): the unit must not ask then.
 
-## 11. Questions for you
+## 11. Decisions
 
-| # | Question | Options | My pick |
-|---|---|---|---|
-| Q1 | The amine model's pressure limit, 75 bar | A: raise it to 200 bar, on the sweep of section 9; I do it with step 2, since the file is mine. B: keep it; the two units need a let-down to 70 bar and recompression. C: A, with a pressure term (Poynting) on the dissolved gas, which moves every absorber's reference by some percent | A. At 145 bar the missing term leaves about 20 % of the hydrogen sulfide's pressure over the solvent out (*estimate*: 35 cm³/mol), so 1 ppm reads for 1.2 |
-| Q2 | Where "no condenser" is a fact | A: `Condenser.NONE`. B: a separate role field | A |
-| Q3 | `solventPerFeed` in the facts | A: an optional field in schema 37, no new number, as three fields before it. B: facts schema 38, which refuses every world of today. C: no set point, the solvent as it comes | A |
-| Q4 | The lagged numbers over a reload | A: not saved. B: saved under state 59 | A |
-| Q5 | Foam between two solves | A: a band that asks a solve. B: also `Rooms.trays` times the ratio of the factor now to the solved one | A |
-| Q6 | Lean oil absorber | A: allowed without water on the axis. B: refused | A |
-| Q7 | The 5 % margin of section 4 | A: 5 %, the ratio's band. B: another | A |
+Answered by the batch's main thread on 2026-12-26; Q1 is recorded there as simplification S31, open to the owner's veto.
+
+| # | Question | Decided |
+|---|---|---|
+| Q1 | The amine model's pressure limit, 75 bar | Raised to 200 bar (`86e704d9f`); above it the solve stays refused with a reason. No pressure term on the dissolved gas. At 45 °C and 35 cm³/mol the gas's pressure over the solvent reads low by 7 % at 50 bar, 21 % at 145 bar and 30 % at 200 bar |
+| Q2 | Where "no condenser" is a fact | `Condenser.NONE`: a half-built crude column must not read as an absorber |
+| Q3 | `solventPerFeed` in the facts | An optional field in facts schema 37, after the record's optional mark, written only when above 0. The facts row of `FORMATS.md` names it in the same commit. The fact stays the ratio; the screens show and take the solvent's flow in kg/s |
+| Q4 | The lagged numbers over a reload | Not saved |
+| Q5 | Foam between two solves | A band that asks a solve. `Rooms.trays` stays the fouling's capacity alone; section 6 replaces frame (e) here |
+| Q6 | Lean oil absorber | Allowed without water on the axis, with one run case (`AbsorberRunTest` 7). If it needs code of its own beyond the refusals, it is refused with a reason instead |
+| Q7 | The margin of section 4 | 5 % |
