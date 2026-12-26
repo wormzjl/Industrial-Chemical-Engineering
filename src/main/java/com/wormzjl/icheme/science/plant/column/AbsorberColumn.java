@@ -30,6 +30,9 @@ public final class AbsorberColumn {
     /** Why an absorber on oil is refused with water among what its trays would have to dissolve. */
     public static final String WET_OIL = "an absorber on an oil takes no stream whose compounds mix with water: its trays hold one liquid";
 
+    /** Why an absorber in hydrocarbon service is refused with amine in its solvent, asked before what mixes with water. */
+    public static final String UNSERVED = "the solvent holds amine, and a column in hydrocarbon service takes up no acid gas with it: set the column to amine service";
+
     private AbsorberColumn() {
     }
 
@@ -75,6 +78,7 @@ public final class AbsorberColumn {
         double gasRate = gas.rate(), rate = solvent.rate();
         if (!(gasRate > 0)) throw new IllegalArgumentException("no gas");
         if (!(rate > 0)) throw new IllegalArgumentException("no solvent");
+        if (amine == null && SolventService.holdsAmine(model.components(), solvent.moles)) throw new IllegalArgumentException(UNSERVED);
         double tg = kelvin(model, gas, checkpoint), ts = kelvin(model, solvent, checkpoint);
         var axis = model.components();
         SolventFeed feed = null;
@@ -152,7 +156,7 @@ public final class AbsorberColumn {
         var hydraulics = success.result().trayHydraulics().orElse(null);
         if (hydraulics != null) table = table.withFlood(new SplitTable.Flood(hydraulics.maximumFloodFraction() / gasRate, hydraulics.maximumFloodTray(), hydraulics.vaporLimited(),
                 hydraulics.totalDryPascal(), hydraulics.totalLiquidPascal()));
-        return new Answer(success, answer.next(), answer.settled(), table, enthalpy, feed != null ? feed.notice() : SolventService.holdsAmine(axis, solvent.moles) ? SolventService.UNSERVED : null);
+        return new Answer(success, answer.next(), answer.settled(), table, enthalpy, feed != null ? feed.notice() : null);
     }
 
     /** The most weighted oil a tray's gas drops at the solved state behind {@code next}, mg per kg of solvent; 0 where none was read. */

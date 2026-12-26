@@ -1962,7 +1962,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             }
             if(salts!=null)for(int q=0;q<salts.length;q++)tagShares.products()[bottom][q][axis.size()-1]+=salts[q];
             var kept=tags.set(tagShares.kept());
-            if(feedStation!=null&&!kept.zero()){int i=stations.indexOf(station(stations,Port.FEED,0));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
+            // What has no product to go to stays at the inlet that holds what dissolves it: an absorber's solvent, else the feed.
+            if(bringer!=null&&!kept.zero()){int i=stations.indexOf(station(stations,bringer.port(),bringer.index()));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
         }
         for(var s:stations) {
             var taken=taken(step,s);
@@ -2216,6 +2217,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double[] up=onList(design,gas.componentMolarFlowsMolPerSecond().stream().mapToDouble(Double::doubleValue).toArray()),down=onList(design,design.feedComponentMolarFlowsMolPerSecond());
         if(service!=null)down=service.network(down,design.feedTemperatureKelvin(),0);
         double g=Arrays.stream(up).sum(),s=Arrays.stream(down).sum();
+        // A stream none of whose compounds this world has (a data pack took them away) is no reference.
+        if(!(g>0)||!(s>0)){r.missing=new Condition.Active(Condition.SOLVE_REFUSED,"this world has none of the compounds of the design's "+(g>0?"solvent":"gas"));return false;}
         for(int i=0;i<up.length;i++){up[i]/=g;down[i]/=s;}
         var reference=new SplitTable.Reference(up,0,0,new double[0],1,setpoints(u),gas.temperatureKelvin(),new double[0],new double[0],
                 new SplitTable.Reference.Entering(s/g,down,0,0,design.feedTemperatureKelvin(),service));

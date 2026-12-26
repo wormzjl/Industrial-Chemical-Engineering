@@ -134,6 +134,7 @@ final class AbsorberBlockSolve implements Calculation.Law {
             }
             return answer;
         } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
+            if (AbsorberColumn.UNSERVED.equals(refused.getMessage())) throw new FlowsheetFailure("column.unserved");
             throw new FlowsheetFailure("column.failed", String.valueOf(refused.getMessage()));
         }
     }

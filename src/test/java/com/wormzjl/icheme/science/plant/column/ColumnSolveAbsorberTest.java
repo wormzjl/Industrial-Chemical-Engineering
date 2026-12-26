@@ -260,6 +260,13 @@ class ColumnSolveAbsorberTest {
         assertEquals("The column is set to amine solvent; its solvent holds no amine", refused.reason());
     }
 
+    /** F8: an amine on an absorber in hydrocarbon service names the service, not the water it mixes with. */
+    @Test
+    void anAmineInHydrocarbonServiceNamesTheService() {
+        var c = oil();
+        assertEquals(AbsorberColumn.UNSERVED, assertInstanceOf(ColumnSolve.Failed.class, c.with(c.gas(), lean(1.35)).solve(SolventFoaming.Dirt.NONE, null)).reason());
+    }
+
     /** Q6: an oil in the solvent's place, on the package's own model. */
     @Test
     void aLeanOilTakesPropane() {
