@@ -299,7 +299,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: `V3AbsorberRun`, the entry for a running absorber: one solve a call on the last profile's efficiencies, condensing oil and
   carry-over, a first solve without one. After a quarter less solvent and a dirty one three calls stand within 0.1 % of a first solve.
 - 2026-12-26: the amine column model goes to 200 bar (75 before): the loops of the residue and the cracking unit stand at 145 and 131. On
-  their gases 324 of 324 absorbers solve at each of eight pressures from 47 to 250 bar.
+  their gases 324 of 324 absorbers solve at each of 47, 75, 100, 131, 145, 160 and 199 bar; a top at 200 bar has its sump over the limit.
 - 2026-12-26: the 13 sour water strippers no start found solve (`V3AqueousRoute.fromAnotherDuty`). All are real columns: six boil gas alone in
   a sump 6 K under water's boiling point, seven take a feed that is all steam. The last start is the column on another duty. The sweep:
   1,447 of 1,458 solve, 11 are refused because the reboiler cannot boil the feed.
@@ -326,6 +326,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   world's treating plan written by `amine-kernel` (`TEST_WORLD_TREATING_PLAN.md`); both decided on, the plan's section 4. S33 new.
 - 2026-12-26: the owner: "use only 1 active build thread". The packages run one after another from here; the order is in the plan's
   section 4.
+- 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
+  profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
+  `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
 - 2026-12-26: C6a step a4 (`a053b1305`) and C6b (`db9e3ed8a` to `98b12d5e8`): a running amine column's table is saved (state 59), and a player sets
   a column's service, sizes it on a sheet, builds it and starts it (shape fields 22, `icheme-51`). As built: `COLUMN_PLANT_SERVICE_PLAN.md`
   section 10.

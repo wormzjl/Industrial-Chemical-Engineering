@@ -68,7 +68,8 @@ class V3AbsorberRunTest {
 
     /**
      * The recycle gas of a residue hydrotreater, 990 mol/s with 2 % of hydrogen sulfide at 145 bar, on 17.8 kg/s of MDEA: 0.9 ppm is left
-     * and the solvent leaves at 0.305. Over the model's 200 bar the request is refused by type.
+     * and the solvent leaves at 0.305. Over the model's 200 bar, if by the sump alone, the request is refused by type, and once: no first
+     * solve would change it.
      */
     @Test
     void theLoopOfAResidueHydrotreater() {
@@ -79,8 +80,72 @@ class V3AbsorberRunTest {
         var ids = answer.next().profile().input().componentBasis().componentIds();
         assertEquals(0.305, rich[ids.indexOf(H2S)] / rich[ids.indexOf(V3AbsorberTestInputs.MDEA)], 0.003);
         assertEquals(0.38, result(answer).trayHydraulics().orElseThrow().maximumFloodFraction(), 0.01);
-        var over = V3AbsorberRun.solve(residueLoop(205), null, V3SolveControl.UNBOUNDED);
-        assertEquals(V3SolverFailureCode.PROPERTY_OUT_OF_RANGE, assertInstanceOf(V3ColumnOutcome.Failure.class, over.outcome()).code());
+        for (var last : Arrays.asList(null, answer.next())) {
+            var over = V3AbsorberRun.solve(residueLoop(205), last, V3SolveControl.UNBOUNDED);
+            var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, over.outcome());
+            assertEquals(V3SolverFailureCode.PROPERTY_OUT_OF_RANGE, failure.code());
+            assertEquals("The column's 205.1 bar is over the amine model's 200 bar", failure.summary());
+            assertEquals(1, over.passes());
+        }
+        var sump = assertInstanceOf(V3ColumnOutcome.Failure.class, V3AbsorberRun.solve(residueLoop(200), null, V3SolveControl.UNBOUNDED).outcome());
+        assertTrue(sump.summary().matches("The column's 200\\.\\d+ bar is over the amine model's 200 bar"), sump.summary());
+    }
+
+    /** Carbon dioxide comes into a gas that had none: the treated gas has moved by all of it, whatever the hydrogen sulfide did. */
+    @Test
+    void aGasThatAppearsHasMoved() {
+        var input = recycleGas(1, 1, null);
+        var gas = input.furtherFeeds().getFirst();
+        double[] without = gas.flows();
+        without[input.componentBasis().componentIds().indexOf(CO2)] = 0;
+        var before = solved(input.copy().furtherFeeds(List.of(new V3FeedSpec(gas.stageNumber(), gas.temperatureKelvin(), without))).build(), null).next();
+        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+        assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solveOn(input, before.profile(), before.efficiencies(), V3SolveControl.UNBOUNDED, solved));
+        assertEquals(0, before.profile().vapor()[1][input.componentBasis().componentIds().indexOf(CO2)]);
+        assertTrue(solved.get().moved() >= 1 && !solved.get().settled(), "moved " + solved.get().moved());
+    }
+
+    /**
+     * A quarter more solvent on the efficiencies of the state before leaves a treated gas within 5 % of the last one, 5 µmol/s of carbon dioxide; on
+     * its own ones a seventh of that is left. The answer says that it does not stand, and the calls after it reach the end.
+     */
+    @Test
+    void aTreatedGasThatStaysDoesNotSettleOnOldEfficiencies() {
+        var before = solved(treater(0.8), null);
+        var input = treater(1);
+        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+        assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solveOn(input.withFoaming(CLEAN.with(before.next().foaming().condensingOil(),
+                before.next().foaming().carriedOverMolPerSecond())), before.next().profile(), before.next().efficiencies(), V3SolveControl.UNBOUNDED, solved));
+        assertTrue(solved.get().moved() < V3AbsorberEfficiencies.SETTLED, "moved " + solved.get().moved());
+        assertFalse(solved.get().settled());
+        var answer = before;
+        int calls = 0;
+        do answer = solved(input, answer.next()); while (++calls < V3AbsorberEfficiencies.MAXIMUM_PASSES && !answer.settled());
+        assertTrue(answer.settled(), "calls " + calls);
+        var whole = solved(input, null);
+        for (String gas : List.of(CO2, H2S)) assertEquals(treated(whole, gas), treated(answer, gas), 0.05 * treated(whole, gas), gas);
+        double lagging = solved.get().profile().vapor()[1][input.componentBasis().componentIds().indexOf(CO2)];
+        assertTrue(lagging > 5 * treated(whole, CO2), "carbon dioxide " + lagging + " and at its end " + treated(whole, CO2));
+    }
+
+    /** 1,000 mol/s with 4 % of carbon dioxide and 2 % of hydrogen sulfide at 70 bar on DEA, ten trays, its solvent by a factor. */
+    private static V3ColumnInput treater(double solvent) {
+        double amine = 182 * solvent;
+        return V3AbsorberTestInputs.amine("Diethanolamine", V3AbsorberTestInputs.flows(13.6 * amine, amine, 0.002 * amine, 0.005 * amine, 0, 0, 0), 45,
+                V3AbsorberTestInputs.flows(0, 0, 40, 20, 900, 40, 0), 40, 10, 70).copy().diameter(1.6).foaming(CLEAN).build();
+    }
+
+    /** A solve whose profile the rate law refuses keeps the efficiencies it took and does not stand: they are of a state gone by. */
+    @Test
+    void aProfileTheRateLawRefusesDoesNotSettle() {
+        var input = recycleGas(1, 1, null);
+        var last = solved(input, null).next();
+        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+        assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solveOn(input, last.profile(), last.efficiencies(), V3SolveControl.UNBOUNDED, solved,
+                profile -> { throw new IllegalArgumentException("gas density"); }));
+        assertFalse(solved.get().settled());
+        assertEquals(last.efficiencies(), solved.get().implied());
+        assertTrue(solved.get().success().result().acceptanceAudit().advisoryEvidence().stream().anyMatch(line -> line.contains("gas density")));
     }
 
     private static V3ColumnInput residueLoop(double bar) {
@@ -102,7 +167,10 @@ class V3AbsorberRunTest {
         assertTrue(solved(recycleGas(1, 1, CLEAN), last).passes() > 1, "a solvent that foams needs a profile that says of its foam");
     }
 
-    /** Values on which the request fails give way to a first solve, whose answer stands: more solvent carried over than is fed, and than runs down the top tray. */
+    /**
+     * More solvent carried over than is fed is no start; more than runs down the top tray is one on which the request fails. Either gives way
+     * to a first solve, whose answer stands.
+     */
     @Test
     void aStartThatFailsGivesWay() {
         var input = recycleGas(1, 1, CLEAN);
@@ -110,7 +178,7 @@ class V3AbsorberRunTest {
         for (double carried : new double[] {5000, 1200}) {
             var answer = solved(input, new V3AbsorberRun.Lagged(first.next().profile(), first.next().efficiencies(),
                     first.next().foaming().with(first.next().foaming().condensingOil(), carried)));
-            assertEquals(1 + first.passes(), answer.passes());
+            assertEquals((carried == 5000 ? 0 : 1) + first.passes(), answer.passes());
             assertEquals(treated(first, H2S), treated(answer, H2S));
         }
     }
