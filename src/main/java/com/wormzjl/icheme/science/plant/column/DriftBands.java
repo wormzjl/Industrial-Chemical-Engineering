@@ -62,6 +62,11 @@ public final class DriftBands {
     /** The strong acid's anion per mole of a solvent's amine off the solved one that asks a new solve: 0.005 leans a regenerator's bottoms by 0.0025 in loading. */
     public static final double STRONG_ANION = 0.005;
 
+    /** The same of a sour water, mol per kg of its water: as much ammonia stays with an anion, 34 mg/kg. */
+    public static final double STRONG_IONS = .002;
+    /** What a sour water holds of ammonia and hydrogen sulfide, off the solved, as a share of it: it is 1 % of the feed's moles, so the band of the composition alone would let it double unseen. */
+    public static final double SOUR_GAS = .1;
+
     /** A trigger, the value that crossed its band, and the cycles in a row the band has to stay crossed before it asks a solve: 0 for all but an absorber's load. */
     public record Crossing(Trigger trigger, double value, int standing) {
         public Crossing(Trigger trigger, double value) {

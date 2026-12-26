@@ -88,7 +88,7 @@ public final class AbsorberColumn {
         SolventFoaming foaming = null;
         double slope;
         if (amine != null) {
-            feed = new SolventFeed(model, packageId, design, new SolventService(amine, axis), solvent.moles, gas.moles, gas.pressure, tg, anion, solvent.pressure, ts, checkpoint);
+            feed = new SolventFeed(model, packageId, design, new SolventService(amine, axis), solvent.moles, gas.moles, gas.pressure, tg, anion, 0, solvent.pressure, ts, checkpoint);
             ts = ColumnSolve.temperature(feed::specific, solvent.enthalpy / rate, ts);
             if (Double.isNaN(ts)) throw new IllegalArgumentException("the solvent's enthalpy has no temperature");
             slope = feed.specific(ts + .5) - feed.specific(ts - .5);
@@ -123,7 +123,7 @@ public final class AbsorberColumn {
         var reference = new SplitTable.Reference(z, gas.enthalpy / gasRate, slope(model, gas, tg, checkpoint), new double[0], gasRate / set.designFeedRate(), set, tg, new double[0], new double[0], entering);
         var table = SplitTable.of(world, ColumnSolve.boilingPoints(model.whole().catalog(), packageId, world), input, success.result(), reference);
         if (feed != null) {
-            table = feed.table(table, at, Double.NaN);
+            table = feed.table(table, at, Double.NaN, ts);
             if (input.foaming() != null) table = table.withSolvent(table.solvent().withFoaming(foaming.withCondensing(condensing(answer.next()))));
         } else if (water >= 0 && gas.moles[water] + solvent.moles[water] > 0) table = table.bypassed(at[water], gas.moles[water] / (gas.moles[water] + solvent.moles[water]));
 

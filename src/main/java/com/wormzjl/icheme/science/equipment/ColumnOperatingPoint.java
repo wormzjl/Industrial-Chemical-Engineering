@@ -68,12 +68,13 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
             // A strong acid in the run's solvent is the feed's, not the design's.
             if (ColumnService.of(design) == ColumnService.AMINE && ColumnService.of(accepted) == ColumnService.AMINE && design.chemistry().amineId().equals(accepted.chemistry().amineId()))
                 accepted = accepted.withChemistry(design.chemistry());
+            if (ColumnService.of(design) == ColumnService.SOUR_WATER && ColumnService.of(accepted) == ColumnService.SOUR_WATER) accepted = accepted.withChemistry(design.chemistry());
             // The run works out what foams the solvent, and an absorber's its efficiencies; a design states neither.
             if (design.foaming() == null && accepted.chemistry() != null) accepted = accepted.withFoaming(null);
             if (design.absorber() && accepted.absorber()) accepted = accepted.withTrayEfficiencies(null).withFoaming(null);
             double built = ColumnDesign.builtDiameter(design.columnDiameterMetres());
             if (summary == null || !design.usesTrayHydraulics() || summary.columnDiameterMetres() != built || summary.maximumFloodTray() > design.stageCount()
-                    || design.returnsRefluxFreeWater() || !design.withColumnDiameter(built).equals(accepted))
+                    || design.returnsRefluxFreeWater() || !design.withSteamOnAxis().withColumnDiameter(built).equals(accepted.withSteamOnAxis()))
                 return null;
             return new DesignHydraulics(built, summary.totalPressureDropPascal(), summary.maximumFloodFraction(), design.trayNumber(summary.maximumFloodTray()));
         }

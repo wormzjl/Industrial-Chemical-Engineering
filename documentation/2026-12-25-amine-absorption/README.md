@@ -387,10 +387,22 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
   numbers and keeps its number; the facts image is `schema-37-absorber`. Three older faults found on the way stand open there (T1 to T3): an absorber's first solve
   fails on a solvent no warmer than its gas.
+- 2026-12-26: that first solve starts from a warmer solvent (`d023b0dca`), and T3 has its case (`4b9f13780`); both written, not compiled, not run.
+- 2026-12-26: the sour water stripper as a player's column planned (`SOUR_WATER_SERVICE_PLAN.md`): a third service of the column; its ions become moles in the inlet's
+  account and ions again in the bottoms; no new format number.
+- 2026-12-26: its steps W-a to W-f and their tests written (`b11eb6784` to `3e440bca1`), not compiled, not run.
+- 2026-12-26: Q1 to Q4 decided as picked. W-g (live steam into the sump), the mass per station in the tests and the salt's notice from Lewis 1969 written, not compiled, not run. The guessed 50 °C is 38.8 °C.
+- 2026-12-26: the sour water service and T1 run. On its own branch: every class selected since `767c314e8` passes, 5,753 tests in 849 classes, after four classes failed in the first run and were put right (test lists that gave an absorber the new service, a class missing from the equipment gates' list in `build.gradle`, a `Math.log10`), and the ten column batches of the world tests pass; 16 regenerators' tables and 96 cycles are the same bits as before.
+  T1: the diesel treater's first solve settles at every solvent temperature from 25 to 45 °C at 1.0, 1.35 and 2.7 kg/s, in one call each. The stripper's numbers are in its plan, section 8.
+- 2026-12-26: the batch branch (W1, the draw by layer, the regeneration unit) merged into the sour water service: a feed whose sulfide comes as bisulfide is stripped as its molecules are. The package's classes run once on the merge.
 
 ## Open items
 
 - The plan's section 7 holds the open items.
+- The column model holds a strong ion at the sump's molality on every tray (`SOUR_WATER_SERVICE_PLAN.md`, section 8): with a kettle and 0.10 mol/kg of chloride the bottoms read up to about 150 mg/kg of ammonia too much.
+- The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.
+- An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
+- A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).
 - A plunger pump whose drive holds a discharge pressure does not answer, and a player gets no word of it. Measured on P-603: its valve set from 14.1 to 17 kg/s, the pump stays at 148 of 300 rpm
   and 14.02 kg/s, the valve wide open, 143.7 bar of rise for a set discharge of 150. `ShaftTrains.Duty.pressureShare` asks for a step of speed under `ShaftTrain.SPEED_DEADBAND` (0.4 % of slip over
   250 bar). The owner's: whether that mode is refused on a plunger pump, with a reason.

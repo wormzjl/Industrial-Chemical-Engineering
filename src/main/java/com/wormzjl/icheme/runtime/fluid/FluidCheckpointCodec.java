@@ -157,7 +157,7 @@ import java.util.function.Function;
  * credit to its two give accounts, absent for none known, with no new number.</p>
  * <p>59 (batch 2026-12-25-amine-absorption, C6): a column unit's table ends, after its sump, with its amine service's part
  * ({@code SplitTable.Solvent}: the amine, the bound shares per product, the feed's oil and strong acid, the idle flag, the
- * boiling enthalpy and whether the solvent boils), none for every other column. A state below 59 is refused whole.</p>
+ * boiling enthalpy and whether the solvent boils; of a sour water, with no amine, its ions), none for every other column. A state below 59 is refused whole.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */

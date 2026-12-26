@@ -116,6 +116,10 @@ public final class SelectionColumn {
                 }
                 rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
                 rows.add(Door.meter(x.text("door.reboiler"), read.of("reboiler", 1e6, 2), "MW"));
+                if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER) {
+                    rows.add(Door.meter(x.text("door.stripped_ammonia"), read.of("stripped_ammonia", 1e-6, 1), "mg/kg"));
+                    rows.add(Door.meter(x.text("door.stripped_sulfide"), read.of("stripped_sulfide", 1e-6, 1), "mg/kg"));
+                }
             }
             default -> {
             }

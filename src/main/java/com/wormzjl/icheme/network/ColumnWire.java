@@ -113,7 +113,8 @@ public final class ColumnWire {
     /** A saved design: the trays, the diameter and the components. */
     static void writeInput(RegistryFriendlyByteBuf buffer, V3ColumnInput input) {
         var amine = input.chemistry() != null && input.chemistry().kind() == V3Chemistry.Kind.AMINE_SOLVENT ? input.chemistry() : null;
-        String beyond = input.chemistry() != null && amine == null ? "chemistry" : input.trayEfficiencies() != null ? "tray efficiency" : null;
+        var sour = input.chemistry() == null ? null : input.chemistry().sourWater();
+        String beyond = input.trayEfficiencies() != null ? "tray efficiency" : null;
         if (beyond != null) throw new EncoderException("The column's wire form has no " + beyond);
         buffer.writeVarInt(input.schemaVersion());
         buffer.writeUtf(input.packageId(), MAX_IDENTIFIER_LENGTH);
@@ -156,9 +157,9 @@ public final class ColumnWire {
             buffer.writeVarInt(pumparound.split().ordinal());
         }
         // What few columns have, named by one byte of flags (batch 2026-12-25-amine-absorption), so that a column without them ends in a 0:
-        // an amine solvent's chemistry, the amine and its strong acid's anion; an absorber's gas beside its solvent; what foams a solvent as its run worked it out.
+        // an amine solvent's chemistry, the amine and its strong acid's anion; an absorber's gas beside its solvent; what foams a solvent as its run worked it out; a sour water's two strong ions.
         var foaming = input.foaming();
-        buffer.writeByte((amine != null ? HAS_AMINE : 0) | (input.furtherFeeds().isEmpty() ? 0 : HAS_FURTHER_FEEDS) | (foaming != null ? HAS_FOAMING : 0));
+        buffer.writeByte((amine != null ? HAS_AMINE : 0) | (input.furtherFeeds().isEmpty() ? 0 : HAS_FURTHER_FEEDS) | (foaming != null ? HAS_FOAMING : 0) | (sour != null ? HAS_SOUR_WATER : 0));
         if (amine != null) {
             buffer.writeUtf(amine.amineId(), MAX_COMPONENT_IDENTIFIER_LENGTH);
             buffer.writeDouble(amine.strongAnionPerAmine());
@@ -175,10 +176,14 @@ public final class ColumnWire {
             buffer.writeVarInt(foaming.condensingOil().size());
             for (double load : foaming.condensingOil()) buffer.writeDouble(load);
         }
+        if (sour != null) {
+            buffer.writeDouble(sour.strongAnion());
+            buffer.writeDouble(sour.strongCation());
+        }
     }
 
     /** The flags of what a column's input ends with. */
-    private static final int HAS_AMINE = 1, HAS_FURTHER_FEEDS = 2, HAS_FOAMING = 4;
+    private static final int HAS_AMINE = 1, HAS_FURTHER_FEEDS = 2, HAS_FOAMING = 4, HAS_SOUR_WATER = 8;
     /** What stands for the reflux ratio's quantity in a column that returns all of its condensate; its value is 0. */
     private static final String TOTAL_REFLUX = "TOTAL_REFLUX";
     /** The one specification of a column without a condenser; its value is 0. */
@@ -235,7 +240,7 @@ public final class ColumnWire {
                 pumparounds.add(new V3PumparoundSpec(returnTray, drawTray, duty, splitOrdinal(buffer.readVarInt())));
             }
             int flags = buffer.readUnsignedByte();
-            if ((flags & ~(HAS_AMINE | HAS_FURTHER_FEEDS | HAS_FOAMING)) != 0) throw new DecoderException("Unknown V3 input flags " + flags);
+            if ((flags & ~(HAS_AMINE | HAS_FURTHER_FEEDS | HAS_FOAMING | HAS_SOUR_WATER)) != 0 || (flags & HAS_AMINE) != 0 && (flags & HAS_SOUR_WATER) != 0) throw new DecoderException("Unknown V3 input flags " + flags);
             var chemistry = (flags & HAS_AMINE) != 0 ? new V3Chemistry(buffer.readUtf(MAX_COMPONENT_IDENTIFIER_LENGTH), finite(buffer.readDouble(), "strong anion")) : null;
             int feedCount = (flags & HAS_FURTHER_FEEDS) == 0 ? 0 : readCount(buffer, V3ColumnInput.MAX_FURTHER_FEEDS, "further feed", 9 + 8 * componentCount);
             List<V3FeedSpec> feeds = new ArrayList<>(feedCount);
@@ -247,6 +252,7 @@ public final class ColumnWire {
                 feeds.add(new V3FeedSpec(stage, temperature, moles));
             }
             var foaming = (flags & HAS_FOAMING) != 0 ? readFoaming(buffer) : null;
+            if ((flags & HAS_SOUR_WATER) != 0) chemistry = V3Chemistry.sourWater(finite(buffer.readDouble(), "strong anion"), finite(buffer.readDouble(), "strong cation"));
             return new V3ColumnInput(schemaVersion, packageId, assayId, new V3ComponentBasis(componentIds), flows,
                     feedTemperature, stages, feedStage, topPressure, pressureDrop, specifications, draws, steam,
                     pumparounds, columnDiameter, 0, chemistry, feeds, null, foaming);

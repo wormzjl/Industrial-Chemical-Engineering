@@ -92,7 +92,11 @@ their own (`rebound`). Set points are per mole of the network's feed, its gas bo
 - `Run.anion` is the feed's strong acid per mole of amine, read from the feed account's tags each cycle; the job carries it
   (`ColumnSolve.Taken.strongAnion`).
 - In the split of the tags, strong acids whole and every other dissolved tag on the water, but a weak ion, go to the
-  bottoms' water; `TopSplit` gets the weak entries alone (`SolventService.weak`), none in a passing cycle.
+  bottoms' water; `TopSplit` gets the weak entries alone (`AqueousService.weak`), none in a passing cycle.
+- **Sour water service.** Before the step, the ions the feed station held by the tick join its available account as their gases, at their
+  dissolved enthalpy in the solved feed. After it, those of the share taken move from the station's tags to its moles, and the bottoms give
+  back the table's ionised share, at the bottoms' price, as tags on their water; both are booked (`converted`). A passing cycle gives back the
+  ions it took at the price they came at. `TopSplit` gets nothing; chloride, caustic and what else is dissolved go to the bottoms (`dissolved`).
 - The bottom's site gets the solvent (`BottomSite.Solvent`) and the reboiler's kettles' hold-up (`kettlePools`: each kettle
   partnered with a side of the reboiler), for the amine's thermal loss ([solutes-reactions.md](solutes-reactions.md)).
 

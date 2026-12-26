@@ -17,7 +17,7 @@ final class CondenserAttempts {
     private boolean unresolvedPhaseMismatch;
     private boolean requestedDrawRampFailed;
     private boolean pathDependentHeatBound;
-    /** The Newton iterations of the aqueous route's rungs ({@link V3AqueousRoute}). */
+    /** The Newton iterations of the aqueous and the absorber's route's rungs ({@link V3AqueousRoute}, {@link V3AbsorberRoute}). */
     private int iterations;
 
     void recordAttempt(V3CondenserPhaseBranch branch) { branches.add(Objects.requireNonNull(branch, "branch")); }

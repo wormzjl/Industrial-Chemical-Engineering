@@ -196,31 +196,67 @@ public final class SheetTags {
      * sour water's water; a kept debt (D15) leaves on the sour water's water where it has flow, else on the bottoms on its
      * carriers as pooled, so each entry closes over the unit. The sour water's pH is the reading {@link #PH}. With
      * {@code pooled} null, or no speciation in the model, this is {@link #split}. In amine service ({@code solvent}) what
-     * stays dissolved in the solvent stands in the bottoms' water ({@link com.wormzjl.icheme.science.plant.column.SolventService#salts}).
+     * stays dissolved in the solvent stands in the bottoms' water ({@link com.wormzjl.icheme.science.plant.column.AqueousService#salts}).
      */
     public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, boolean solvent) {
         var plan = pooled == null ? null : thermo.tagModel().speciation();
         if (!solvent || pooled == null || products.get(BOTTOMS).empty()) return top(thermo, pooled, products, report, plan);
         var model = thermo.tagModel();
         double[][] kg = pooled.kg(), rows = new double[kg.length][pooled.carriers()];
-        double[] salts = com.wormzjl.icheme.science.plant.column.SolventService.salts(model, kg);
+        double[] salts = com.wormzjl.icheme.science.plant.column.AqueousService.salts(model, kg);
         for (int t = 0; t < rows.length; t++) rows[t][pooled.carriers() - 1] = salts[t];
-        if (plan != null) plan = com.wormzjl.icheme.science.plant.column.SolventService.weak(plan);
+        if (plan != null) plan = com.wormzjl.icheme.science.plant.column.AqueousService.weak(plan);
         var out = new ArrayList<>(top(thermo, model.set(kg), products, report, plan));
         out.set(BOTTOMS, out.get(BOTTOMS).withTags(out.get(BOTTOMS).tags().plus(model.set(rows))));
         return out;
     }
 
     /**
+     * A sour water stripper's products in {@link #top}'s order, each gas whole in them: {@code share} of what the bottoms hold of each compound
+     * becomes its ion, a tag on their water, and the fluid's mass and enthalpy it takes are booked as leaving, as a receiver's are. The
+     * strong ions and what else is dissolved go down with the water, the rest by {@link #split}.
+     */
+    public static List<FlowStream> sourWater(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, double[] share) {
+        var model = thermo.tagModel();
+        var held = products.get(BOTTOMS);
+        if (held.empty() || model.tagCount() == 0) return split(thermo, pooled, products, BOTTOMS);
+        double[][] kg = pooled == null ? new double[model.tagCount()][held.amountsView().length] : pooled.kg(), rows = new double[kg.length][held.amountsView().length];
+        double[] salts = com.wormzjl.icheme.science.plant.column.AqueousService.dissolved(model, kg);
+        int water = thermo.water();
+        for (int t = 0; t < rows.length; t++) rows[t][water] = salts[t];
+        double[] left = held.amounts(), none = new double[left.length];
+        boolean ionised = false;
+        if (model.speciation() != null) for (var e : model.speciation().entries()) {
+            double x = e.law().strong() ? 0 : left[e.compound()] * share[e.compound()];
+            if (!(x > 0)) continue;
+            left[e.compound()] -= x;
+            rows[e.tag()][water] += x * e.molarMass();
+            ionised = true;
+        }
+        var moved = new ArrayList<>(products);
+        if (ionised) {
+            double t = held.temperature(), p = held.pressure();
+            double less = thermo.model().state(t, p, none, none, held.amounts()).enthalpy() - thermo.model().state(t, p, none, none, left.clone()).enthalpy();
+            var restated = thermo.atEnthalpy(p, held.enthalpy() - less, left, t, held.solids());
+            report.leaves(held.mass() - restated.mass(), held.enthalpy() - restated.enthalpy());
+            moved.set(BOTTOMS, restated);
+        }
+        var out = new ArrayList<>(split(thermo, model.set(kg), moved, BOTTOMS));
+        var tags = out.get(BOTTOMS).tags();
+        out.set(BOTTOMS, out.get(BOTTOMS).withTags(tags == null ? model.set(rows) : tags.plus(model.set(rows))));
+        return out;
+    }
+
+    /**
      * An absorber's two products, its treated gas and its bottoms, after its trays: what is dissolved goes down with the solvent
-     * where that holds water ({@link com.wormzjl.icheme.science.plant.column.SolventService#dissolved}), the rest by {@link #split}.
+     * where that holds water ({@link com.wormzjl.icheme.science.plant.column.AqueousService#dissolved}), the rest by {@link #split}.
      */
     public static List<FlowStream> contact(FlowThermo thermo, @Nullable TagSet pooled, FlowStream gas, FlowStream bottoms) {
         var outlets = List.of(gas, bottoms);
         if (pooled == null || !(bottoms.amountsView()[thermo.water()] > 0)) return split(thermo, pooled, outlets, 1);
         var model = thermo.tagModel();
         double[][] kg = pooled.kg(), rows = new double[kg.length][pooled.carriers()];
-        double[] salts = com.wormzjl.icheme.science.plant.column.SolventService.dissolved(model, kg);
+        double[] salts = com.wormzjl.icheme.science.plant.column.AqueousService.dissolved(model, kg);
         for (int t = 0; t < rows.length; t++) rows[t][pooled.carriers() - 1] = salts[t];
         var out = split(thermo, model.set(kg), outlets, 1);
         return List.of(out.get(0), out.get(1).withTags(out.get(1).tags().plus(model.set(rows))));
