@@ -415,6 +415,15 @@ the stored lane with `compare.mjs`, no new hold, none refused. D-501 of that uni
 product then arrives 5,785 ticks after the settings, of the 6,000 allowed. The branch reaches the batch branch after it has merged the
 absorber and its picks pass. The absorber's review fixes are written by the column thread and are being tested.
 
+State, 2026-12-26 16:45: **the absorber's review fixes are merged, tested** (`9029a6110` to `39a5e88a8`; select's picks since `adc22ba60`:
+679 classes, 4,622 tests, no failure, counted by me in the thread's stored results; ten world test batches by its report). Measured by
+the thread: a regenerator's flood on clean solvent goes from 0.610 to 0.642 (the 30 kg/s check regenerator at 1.8 m; the clean factor
+0.95); a swing of the gas's hydrogen sulfide from 0.52 to 0.63 % asks no solve; gas first or solvent first both end at 3.594 ppm with
+one solve each, without the 50 % rule; the trays' flood cuts U-300's gas at 7.3 times its design. Found while testing, and to be fixed
+in the route's start (T1 of the review): an absorber's first solve fails where the solvent is no warmer than the gas (the treater:
+gas 45 °C, solvent 25 to 45 °C fails, from 47 °C solves); until then its gas goes by untreated. T2 and T3 of the review are open items.
+`amine-kernel` has Gradle and builds U-600 (T1.1 to T1.4, written); the column thread writes T1's fix, then the sour water service's plan.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
