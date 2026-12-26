@@ -212,7 +212,7 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   quench one that must reach the set plus the drop of the zones under the first distributor that took any. Send to block carries the setup
   (`SentDesign.reactor`) with the zones at 0 kg, and the constructor builds it (`ReactorLayout`,
   [equipment-designs.md](equipment-designs.md)). The unit and its readings: [simulator-units.md](simulator-units.md).
-- **Adsorber sets** (`AdsorberSizing`, the `swing_adsorber` tile; batch 2026-12-25-pressure-swing-adsorption, S1): the product
+- **Adsorber sets** (`AdsorberSizing`, the `swing_adsorber` tile): the product
   depends on the beds, so the set is its door's, as a reactor's is (`Size.fact` false): Auto proposes nothing, and Size all
   leaves the beds and the diameter. `ADSORBER_LIFT` (SHOULD, at most 0.6) reads the run's gas speed over a bed on feed
   as a share of the speed that lifts the pellets, at the run's flow. The reading `least_diameter` on the door says which
@@ -315,4 +315,4 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 - A steam kettle's drum readings are on `<id>/shell`, the shell calculation's report; `SheetSizing.drum` takes the report id.
 - A pumparound kettle changes nothing in the run: only `BlockSizing` and `SheetSizing.designs` read the row's `cooler`.
 
-**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption).

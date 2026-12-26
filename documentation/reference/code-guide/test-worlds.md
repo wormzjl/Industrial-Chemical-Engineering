@@ -1,6 +1,6 @@
 # The test worlds: two world types that build plants
 
-Up: [code guide](README.md). The control yard's stations and examples: [wired-control-power.md](wired-control-power.md#the-column-test-worlds-control-yard). The reactors: [trickle-bed.md](trickle-bed.md). The gas purifier and the cut units: [runtime-units.md](runtime-units.md). The Gradle tasks that run the review worlds: [verification.md](verification.md).
+Up: [code guide](README.md). The control yard's stations and examples: [wired-control-power.md](wired-control-power.md#the-column-test-worlds-control-yard). The reactors: [trickle-bed.md](trickle-bed.md). The adsorber sets: [adsorption.md](adsorption.md). The cut units: [runtime-units.md](runtime-units.md). The Gradle tasks that run the review worlds: [verification.md](verification.md).
 
 ## Read this when
 
@@ -137,10 +137,11 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 
 ## Traps
 
+- The adsorber sets X-301, X-401 and X-501 stand in the recycle loops without an adsorbent, so they are shut: their loops send no gas through them. The sheets still run the placeholder purifier (tile `adsorber`), so a rig's set does not make what its sheet says.
 - A set point changed in a unit's class makes its sheet, its sizes and its case stale together. Correct them from the unit's test, not by hand.
 - Only the review runs call `HydroUnitRig.book()`. In the world itself `crossing` reads the published flow and `sulfur` the unit's port instead.
 - A flowmeter counts along its pipe as the pipe was laid, so it may read a stream below zero: every program compares a flow's size.
 - A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
 - The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
-**Snapshot:** `1bc97c6aa`, 2026-12-26 (batch 2026-12-25-hydroprocessing-light-gas).
+**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption).
