@@ -56,7 +56,7 @@ public final class AdsorbentShopColumn {
                 new Column.Reading("pellet_diameter", t.get(KEY + "pellet_diameter"), number("%.1f", adsorbent.pelletDiameter() * 1000), "mm", t.get(KEY + "pellet_diameter.hint")))));
         rows.add(new Column.Group(t.get(KEY + "group.gases"), t.get(KEY + "group.gases.hint"), List.of(
                 new Column.Words(t.get(KEY + "held"), list(gases.held(), names, t), t.get(KEY + "held.hint")),
-                new Column.Words(t.get(KEY + "not_held"), list(gases.passing(), names, t), t.get(KEY + "not_held.hint")))));
+                new Column.Words(t.get(KEY + "not_adsorbed"), list(gases.passing(), names, t), t.get(KEY + "not_adsorbed.hint")))));
         return new Shown(rows, List.of(close(t)), null);
     }
 
