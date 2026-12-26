@@ -55,8 +55,8 @@ public final class SourWaterService extends AqueousService {
         return SALT_SLOPE / (SALT_INTERCEPT - DeterministicMath.log10(ammonia * each * (sulfide * each)));
     }
 
-    /** The least share of a feed's moles that is its water, and of a sour gas. */
-    private static final double LEAST_WATER = 1e-3, LEAST_GAS = 1e-9;
+    /** The least share of a feed's moles that is its water. */
+    private static final double LEAST_WATER = 1e-3;
 
     public SourWaterService(List<String> axis) {
         super(axis.size(), place(axis, SplitTable.WATER));
@@ -67,7 +67,9 @@ public final class SourWaterService extends AqueousService {
         double total = Arrays.stream(feed).sum();
         if (!(amount(axis, feed, SplitTable.WATER) > LEAST_WATER * total)) throw new IllegalArgumentException(NO_WATER);
         if (SolventService.holdsAmine(axis, feed)) throw new IllegalArgumentException(AMINE);
-        if (!(amount(axis, feed, AMMONIA) + amount(axis, feed, HYDROGEN_SULFIDE) > LEAST_GAS * total)) throw new IllegalArgumentException(NO_GAS);
+        // One of them has to stand on the column's axis.
+        double least = DriftBands.NEW_COMPONENT * total;
+        if (!(amount(axis, feed, AMMONIA) > least) && !(amount(axis, feed, HYDROGEN_SULFIDE) > least)) throw new IllegalArgumentException(NO_GAS);
     }
 
     private static double amount(List<String> axis, double[] feed, String id) {
