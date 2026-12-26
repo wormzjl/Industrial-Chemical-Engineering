@@ -1890,8 +1890,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(bound!=null)topology.converted(bound,0,Map.of());
         if(freed!=null) {
             // The ions of what the cycle takes become their gas in the inlet, at the molecule's enthalpy in the solved feed, so the feed keeps
-            // its temperature: an ion carries none in the network.
-            int i=stations.indexOf(feedStation);double part=Math.min(1,step.feedMoles()/feedAvailable.total());
+            // its temperature: an ion carries none in the network. A rounding more than taken stays in the inlet, so the take never passes what is there.
+            int i=stations.indexOf(feedStation);double part=Math.min(1,(1+1e-12)*step.feedMoles()/feedAvailable.total());
             var gas=new Account(freed.moles(),freed.energy(molecular)).part(part);var gone=times(tags.set(freed.kg()),part);
             feedStation=feedStation.withAccount(feedStation.account().plus(gas)).withTags(AccountTags.of(less(tagsOf(feedStation),gone),feedStation.tags(),tags));
             stations.set(i,feedStation);topology.converted(gas.moles(),gas.energy(),byId(gone,1));
