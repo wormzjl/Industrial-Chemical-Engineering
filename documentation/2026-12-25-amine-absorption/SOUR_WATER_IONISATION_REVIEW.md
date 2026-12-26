@@ -152,4 +152,11 @@ heats needs more surface, and H-502 less fire.
 water in equal volumes up to the water's stock over the step length, so a shorter step draws more water. In the saved
 hold the column's feed line stands at about half water by mass. With the water's draw limited to its stock over 10 s or
 30 s (a scratch patch) the held job solves within its budget; unpatched it does not. The saved state already holds the wet
-line, so what refused the first step is not known. The form of the fix is with the main thread.
+line, so what refused the first step is not known.
+
+- Measured: the stocks, the line's share of water, the two outcomes of the held job.
+- Read: the law's dependence on the step (`PhaseDraw.Segment.mixed`, `StepEquations.capacities`).
+- Candidate: that this law started the hold, and that shorter steps then kept it going.
+- The form of the fix is decided (the smaller liquid's share is its layer's height over the nozzle's bore, at most one half), not built.
+- The held job, the patch and the replay program: `tmp/u500-hold/` of the worktree `boiler-merge-prep-b4b03b`. Replay:
+  `HoldRun` with `-Dhold.data=<job>/data -Dmotorhold.island=2108`; the patch reads `-Dtau=<seconds>`.
