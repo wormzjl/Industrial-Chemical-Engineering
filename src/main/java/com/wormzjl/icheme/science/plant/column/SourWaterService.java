@@ -130,6 +130,27 @@ public final class SourWaterService extends AqueousService {
         return out;
     }
 
+    /**
+     * Per compound of {@code model}'s list, J/mol: what a little of its molecule adds to the enthalpy of {@code liquid}, a sour water at
+     * {@code kelvin} and {@code pascal}. An ion that becomes this molecule leaves the water's temperature as it was. 0 where no record ionises it.
+     */
+    public static double[] dissolved(FluidThermodynamics model, double[] liquid, double kelvin, double pascal) {
+        double[] out = new double[liquid.length], none = new double[liquid.length];
+        var plan = model.tagModel().speciation();
+        double little = LITTLE * Arrays.stream(liquid).sum();
+        if (plan == null || !(little > 0)) return out;
+        double before = model.state(kelvin, pascal, none, none, liquid.clone()).enthalpy();
+        for (var e : plan.entries()) {
+            double[] more = liquid.clone();
+            more[e.compound()] += little;
+            out[e.compound()] = (model.state(kelvin, pascal, none, none, more).enthalpy() - before) / little;
+        }
+        return out;
+    }
+
+    /** The share of the water a molecule's dissolved enthalpy is read with. */
+    private static final double LITTLE = 1e-4;
+
     /** The share by which the ammonia and the hydrogen sulfide of {@code feed}, moles, stand off those of the solved {@code fractions}. */
     public static double drift(List<String> axis, double[] feed, double[] fractions) {
         double total = Arrays.stream(feed).sum(), off = 0, solved = 0;

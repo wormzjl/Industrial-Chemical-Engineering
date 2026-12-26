@@ -107,6 +107,13 @@ public final class SheetCompounds {
                 var family = com.wormzjl.icheme.science.plant.column.SolventService.compounds(amine);
                 if (List.of(family.get(0), family.get(3), family.get(4)).stream().anyMatch(held::contains)) held.addAll(family);
             }
+        // A sour water stripper turns ions into their gas and back: every gas an ionisation record names.
+        if (sheet.units().stream().anyMatch(unit -> unit.type().equals("column") && com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.serviceOf(unit.params()) == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER)) {
+            for (var id : List.of(com.wormzjl.icheme.science.plant.column.SourWaterService.AMMONIA, com.wormzjl.icheme.science.plant.column.SourWaterService.HYDROGEN_SULFIDE)) held.add(pack.canonicalId(id));
+            for (var record : catalog.ionisations())
+                if (record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law && law.kind() != com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
+                    held.add(pack.canonicalId(law.volatileId()));
+        }
         // A trickle bed makes hydrogen sulfide and ammonia, takes hydrogen, and cracks
         // a cut to every lighter cut and to the butanes and pentanes: the package's cuts and those compounds, where it has them.
         if (sheet.units().stream().anyMatch(unit -> unit.type().equals(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE))) {

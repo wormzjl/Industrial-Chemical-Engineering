@@ -148,17 +148,16 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     }
 
     /**
-     * This column on a feed of {@code flows}, mol/s on {@code axis}, water among them, as its service solves it: in amine service on
-     * the solvent's apparent compounds with its chemistry.
+     * This column on a feed of {@code flows}, mol/s on {@code axis}, water among them, as its service solves it: on the apparent
+     * compounds of an amine solvent, or of a sour water whose ions the flows count as gases, with its chemistry.
      *
-     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service, a draw, a steam row or a steam ejector in amine service
+     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service, a draw, a steam row or a steam ejector in its service
      */
     public V3ColumnInput solvent(String packageId, List<String> axis, double[] flows, double temperature) {
-        if (service != ColumnService.AMINE) throw new IllegalStateException("A column in " + service + " service");
-        if (!draws.isEmpty()) throw new IllegalArgumentException(SolventService.NO_DRAWS);
-        if (!steam.isEmpty()) throw new IllegalArgumentException(SolventService.NO_STEAM);
-        if (service.refusesEjector(topPressure, ejector.vacuum())) throw new IllegalArgumentException(SolventService.NO_EJECTOR);
-        var request = SolventService.request(axis, flows);
+        if (service == ColumnService.HYDROCARBON) throw new IllegalStateException("A column in " + service + " service");
+        String refused = service.refuses(!draws.isEmpty(), !steam.isEmpty(), true, topPressure, ejector.vacuum());
+        if (refused != null) throw new IllegalArgumentException(refused);
+        var request = service == ColumnService.AMINE ? SolventService.request(axis, flows) : com.wormzjl.icheme.science.plant.column.SourWaterService.request(axis, flows);
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId.isEmpty() ? packageId : assayId, request.basis(), request.flows(), temperature, stages, feedStage, topPressure, stageDrop,
                 specifications(), List.of(), List.of(), coolers(), diameter).withChemistry(request.chemistry());
     }
@@ -229,6 +228,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     }
 
     private static ColumnDoor absorber(Params p) {
+        if (!service(p).absorbs()) throw new FlowsheetFailure("unit.setting", SERVICE);
         int stages = (int) p.number("stages");
         return new ColumnDoor(p.text("assay", ""), stages, stages + 1, p.number("top_pressure"), p.number("stage_drop"), p.number("diameter", 0), 0, 0, 0, ColumnComponents.Condenser.NONE, 0, 0,
                 List.of(), List.of(), List.of(), ColumnComponents.Units.ONE, new Ejector(EjectorUnit.DISCHARGE_PRESSURE, EjectorUnit.MOTIVE_PRESSURE), ColumnComponents.Exchangers.STANDARD, service(p));

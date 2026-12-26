@@ -33,15 +33,16 @@ public final class SolventColumn {
      * @param outcome  the column's own, a success or a failure, which leaves no products
      * @param kelvin   the feed's temperature as the column's flash reads it
      * @param notice   what the solve says of bound gas its law did not settle, or null
+     * @param ions     of a sour water, what its bottoms hold as ions; null for an amine. The products hold every gas whole
      */
-    public record Answer(V3ColumnOutcome outcome, List<Product> products, double kelvin, @Nullable String notice) {
+    public record Answer(V3ColumnOutcome outcome, List<Product> products, double kelvin, @Nullable String notice, SplitTable.Solvent.@Nullable Ions ions) {
     }
 
     /**
      * @param model    the network's model, water last on its list, with the service's compounds on it
      * @param catalog  the column's package on the same list, water on it
      * @param design   the column: its trays, pressures, specifications and pumparounds; its feed is not read
-     * @param feed     mol/s on {@code model}'s list
+     * @param feed     mol/s on {@code model}'s list, a sour water's ions as their gases
      * @param enthalpy the feed's, W
      * @param anion    mol/s of a strong acid's anion in the feed
      * @param cation   mol/s of caustic's, which a sour water reads
@@ -70,7 +71,7 @@ public final class SolventColumn {
                 design.topPressurePascal(), design.stagePressureDropPascal(), design.specifications(), List.of(), List.of(), design.pumparounds(), design.columnDiameterMetres()).withChemistry(solvent.chemistry())
                 .withFoaming(design.columnDiameterMetres() > 0 ? solvent.foaming(packageId, dirt).request() : null);
         var outcome = ColumnSolve.calculate(input, seed, catalog, screen, ColumnSolve.ColdStart.LEARNED, checkpoint);
-        if (!(outcome instanceof V3ColumnOutcome.Success success)) return new Answer(outcome, List.of(), t, null);
+        if (!(outcome instanceof V3ColumnOutcome.Success success)) return new Answer(outcome, List.of(), t, null, null);
         double watts = 0, receiver = 0;
         for (var s : design.specifications()) {
             if (s instanceof V3ColumnSpecification.ReboilerDuty d) watts = d.watts();
@@ -96,6 +97,6 @@ public final class SolventColumn {
         // A condenser that condenses nothing takes no duty: what the two property packages differ by goes to the bottoms, as in the running column.
         if (table.condenserPerFeed() == 0 || condenser >= 0) products.replaceAll(p -> p.port() != Port.BOTTOMS ? p
                 : new Product(p.port(), p.moles(), p.temperature(), p.pressure(), p.enthalpy() - condenser, null));
-        return new Answer(outcome, products, t, solvent.notice());
+        return new Answer(outcome, products, t, solvent.notice(), java.util.Objects.requireNonNull(table.solvent()).ions());
     }
 }

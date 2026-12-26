@@ -188,23 +188,14 @@ final class SolventFeed {
 
     /**
      * A sour water's ions as its table keeps them (the feed at {@code kelvin}), null for an amine: {@code share} is what the bottoms hold as
-     * ions, on the list {@code at} maps the model's onto. A molecule's dissolved enthalpy is what a little of it adds to the feed's liquid.
+     * ions, on the list {@code at} maps the model's onto.
      */
     SplitTable.Solvent.@Nullable Ions ions(double kelvin, int[] at, double[] share) {
         if (service.amineId() != null) return null;
-        double[] dissolved = new double[share.length], none = new double[solvent.length];
-        var plan = model.tagModel().speciation();
-        double little = LITTLE * Arrays.stream(solvent).sum(), before = plan == null ? 0 : model.state(kelvin, pressure, none, none, solvent.clone()).enthalpy();
-        if (plan != null) for (var e : plan.entries()) {
-            double[] more = solvent.clone();
-            more[e.compound()] += little;
-            dissolved[at[e.compound()]] = (model.state(kelvin, pressure, none, none, more).enthalpy() - before) / little;
-        }
+        double[] dissolved = new double[share.length], own = SourWaterService.dissolved(model, solvent, kelvin, pressure);
+        for (int i = 0; i < own.length; i++) dissolved[at[i]] = own[i];
         return new SplitTable.Solvent.Ions(strongCation, share, dissolved);
     }
-
-    /** The share of the feed a molecule's dissolved enthalpy is read with. */
-    private static final double LITTLE = 1e-4;
 
     /**
      * The enthalpy, J per mole of feed taken, of a feed that boils in the sump: {@code enthalpy}, the feed's at {@code kelvin}, and
