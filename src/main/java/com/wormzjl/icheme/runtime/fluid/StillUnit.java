@@ -84,6 +84,11 @@ public record StillUnit(long id,long water,long distillate,long vent,long burner
         return new StillUnit(id,water,distillate,vent,burners,design.volume(),design.heater(),design.condenser(),design.stages(),head,venting,burning,firing,reflux,heated,condensed,slots,headTags,ventingTags);
     }
     public StillUnit withAccounts(Account head,Account venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,slots,headTags,ventingTags);}
+    /**
+     * The accounts and their tags replaced together (a rebuild onto another compound list, {@code FluidFacts.rebuild}): no
+     * unit stands in between with the tags of one basis on the accounts of another, which the constructor refuses.
+     */
+    public StillUnit withAccounts(Account head,Account venting,AccountTags headTags,AccountTags ventingTags){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,slots,headTags,ventingTags);}
     /** The accounts' tags replaced (WP7b). */
     public StillUnit withTags(AccountTags head,AccountTags venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,this.head,this.venting,burning,firing,reflux,heated,condensed,slots,head,venting);}
     public StillUnit withBurning(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,value,firing,reflux,heated,condensed,slots,headTags,ventingTags);}
