@@ -343,7 +343,7 @@ real one does behind its compressor and as a trickle-bed reactor's feed does in 
 throttle a recycle loop unless the player set it above the loop's flow and designed the column for that. The test world's plan loses
 its factor of 1.2. A column whose design pressure is above what the loop gives takes no gas: the player is told so by a notice.
 
-Decided, 2026-12-26 11:45: **the draw of two liquids at a bottom nozzle** (found by `amine-kernel` on the hydrocracking unit retuned
+Decided, 2026-12-26 11:45 (the form superseded at 13:35, below): **the draw of two liquids at a bottom nozzle** (found by `amine-kernel` on the hydrocracking unit retuned
 for W1, `83febe3bd`: the island of both stages holds while the unit comes up). *Read* by me in `PhaseDraw.Segment.mixed` and
 `StepEquations.capacities`: a bottom nozzle asks each liquid for its equal-volume share and takes the one that runs out at its stock
 over the step, so 5 kg of free water under a draw of 34 kg/s leave within one step of any length, and a halved step doubles the
@@ -362,6 +362,8 @@ less), up to all of the flow; my "at most one half" is withdrawn. For a thin lay
 are the same. It changes what a bottom nozzle gives from every vessel that holds two liquids: the lower one, then the mix within
 one bore of the interface, then the upper one. The bore is the run's narrowest section. D3 B's own package names one hold campaign
 of at most 200 seeds; it runs once, in the build, after the absorber.
+The plan as revised (`738ea50b0`, filed in this folder) is accepted. The turbid half of D3 B is not in the fluid step (no vessel
+holds a dispersion band), so it stays an open item of the dynamic settling batch. No test world drum settles differently under it.
 
 Decided by the owner, 2026-12-26: the absorber keeps the tray column's model ("Keep tray column"); no 3D model of its own.
 
