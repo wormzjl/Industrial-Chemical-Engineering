@@ -60,7 +60,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     public static final BlockPos BELOW = new BlockPos(-2, 0, -34), ABOVE = new BlockPos(170, 44, 43);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.01885 m³ a turn, so its set flow, 0.202 m³/s, needs 642 rpm;
-     * at the sheet's rise it takes 382 kW there, 5,680 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 6,690 N·m
+     * at the sheet's rise it takes 370 kW there, 5,500 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 6,690 N·m
      * at 642. Based at the frame's rated 800 rpm it would give 5,370 N·m, and stall.
      */
     static final double COMPRESSOR_KILOWATTS = 450, COMPRESSOR_SPEED = 600;
@@ -71,18 +71,8 @@ public final class HydroResidueRig extends HydroUnitRig {
      * 9,500 ticks at factor 4 to come to its set, at 2.5 % 0.39 m³ and 1,200 (measured, computed). D-406 at 5 % holds 0.31 m³, a minute of P-402's flow.
      */
     private static final double COLD_LEVEL = 2.5, SMALL_LEVEL = 10, OVERHEAD_LEVEL = 5;
-    /**
-     * X-401's product, Pa: the sheet has it a bar under D-402, and it takes gas from half a bar over its product, so D-401 and D-402 could give the
-     * loop nothing. In a feed outage the reactor gives its gas back some 50 kg later than before, K-401's suction ran down to 78 bar and the loop
-     * stood still beside 600 kg of gas (measured 2026-12-24). Here the drums may fall 7.5 bar, some 50 kg, and K-401 has the displacement and the power for it.
-     * Since T-401 stands ahead of it, D-402 is at 138.1 bar at rest, and most of that stock is not there.
-     */
-    private static final double PRODUCT_PRESSURE = 137e5;
-    /**
-     * T-401's top in the plant, Pa: under what X-401 takes gas from the drums may still fall, and a column takes no gas from a line that stands under its own pressure. So it stands
-     * half a bar over X-401's least, where the sheet has it just under D-402; its valves pass the gas at any pressure over it.
-     */
-    private static final double ABSORBER_PRESSURE = 138e5;
+    /** What the purge valve holds D-402 under, Pa: over the pressure T-401 holds it at, so it opens only where the loop has more gas than T-401 and X-401 take. */
+    private static final double PURGE_PRESSURE = 145e5;
     /** The solvent's two ends on the south edge, from the base. */
     static final BlockPos LEAN_END = new BlockPos(117, 0, 40), RICH_END = new BlockPos(121, 0, 40);
     /** The fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
@@ -135,7 +125,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         cooler(GAS_COOLER, Heading.NORTH, 83, -16);
         drum(COLD_SEPARATOR, Heading.SOUTH, 4, 107, 0);
         purifier(PURIFIER, Heading.NORTH, 100, 18);
-        absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER_PRESSURE), Heading.NORTH, 117, 20);
+        absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.NORTH, 117, 20);
         compressor(COMPRESSOR, Heading.NORTH, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, 86, 21);
         drum(HOT_FLASH, Heading.SOUTH, 4, 117, 0);
         standing(COLD_FLASH, Heading.NORTH, 3, 126, 0);
@@ -272,7 +262,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         valve(WASH_WATER, WASH_WATER, true, Duty.FLOW, WASH_KILOGRAMS);
         valve(MAKEUP, MAKEUP, true, Duty.FLOW, makeupKilograms());
         valve(STEAM, STEAM, true, Duty.FLOW, STEAM_KILOGRAMS);
-        valve(PURGE, PURGE, true, Duty.PRESSURE, COLD_PRESSURE);
+        valve(PURGE, PURGE, true, Duty.PRESSURE, PURGE_PRESSURE);
         // The let-downs beside the drums they fill: what flashes over the valve has a short way.
         valve(HOT_LETDOWN, "hot oil 2", false, Duty.LEVEL, 0);
         valve(COLD_LETDOWN, "cold oil 2", false, Duty.LEVEL, 0);
@@ -301,7 +291,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         cascade(BYPASS, "feed 2", FEED_PREHEAT, BYPASS_LEAST, BYPASS_MOST, false, 53, 14);
     }
 
-    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 323 K, the solvent's, and {@link #PRODUCT_PRESSURE}, its 4.92 kg/s of distillate. */
+    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 323 K, the solvent's, and {@link HydroResidueUnit#PURIFIER_PRESSURE}, its 4.92 kg/s of distillate. */
     static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .2017, DISTILLATE_VOLUME = .00563;
     /**
      * The most the feed exchanger's bypass is asked for, kg/s: what its valve passes wide open, 27 to 29 (measured). Fresh catalyst takes 24.6
@@ -333,14 +323,14 @@ public final class HydroResidueRig extends HydroUnitRig {
      * The loop outside X-401 takes up some 6 kg of hydrogen a bar and holds 240 kg outside D-402, 125 s of K-401's flow (measured); 60 s is three cycles.
      * The most, kg/s, fills the empty loop, 930 kg of hydrogen at 145 bar: some 45 m/s in its 0.1 m line at 160 bar.
      */
-    static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(ABSORBER_PRESSURE), MAKEUP_REST = .93, MAKEUP_MOST = 4;
+    static final double MAKEUP_REST = .93, MAKEUP_MOST = 4;
 
     private ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(MAKEUP_REST * makeupKilograms(), MAKEUP_MOST, MAKEUP_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
+        return new ControlExamples.Makeup(MAKEUP_REST * makeupKilograms(), MAKEUP_MOST, COLD_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
     }
 
-    /** What the wash water and the steam stand at behind their valves, Pa. */
-    static final double WASH_SUPPLY = 155e5, STEAM_MAIN = 4e5;
+    /** What the make-up hydrogen, the wash water and the steam stand at behind their valves, Pa. */
+    static final double HYDROGEN_SUPPLY = 160e5, WASH_SUPPLY = 155e5, STEAM_MAIN = 4e5;
     /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: the steam flash and the overhead drum stand at 1.6 and 1.4 bar. */
     static final double MAIN = 3e5, TANK = 1.05e5;
     private final Map<String, FlowStream> streams = sheet("U-400", simulatorCase());
@@ -374,7 +364,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         boundaries();
         cools(GAS_COOLER, COLD_TEMPERATURE);
         cools(OVERHEAD_COOLER, OVERHEAD_TEMPERATURE);
-        purifies(PURIFIER, PRODUCT_PRESSURE);
+        purifies(PURIFIER, PURIFIER_PRESSURE);
         tools.fire(unit(HEATER), inlet());
     }
 
@@ -393,7 +383,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         var catalog = MaterialRuntime.active();
         solventEnds(streams);
         supply(FEED, source(streams.get(FEED)), sized.bore(FEED), true);
-        supply(MAKEUP, source(streams.get(MAKEUP)), sized.bore(MAKEUP), true);
+        supply(MAKEUP, new FluidDeviceSpec(1, SUPPLY_TEMPERATURE, HYDROGEN_SUPPLY, tools.only(catalog, "Hydrogen")), sized.bore(MAKEUP), true);
         supply(WASH_WATER, new FluidDeviceSpec(1, SUPPLY_TEMPERATURE, WASH_SUPPLY, tools.only(catalog, "Water")), sized.bore(WASH_WATER), true);
         supply(STEAM, new FluidDeviceSpec(1, STEAM_TEMPERATURE, STEAM_MAIN, tools.only(catalog, "Water")), sized.bore("flash feed"), true);
         supply(FUEL, new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(HEATER).fuelBore(), true);

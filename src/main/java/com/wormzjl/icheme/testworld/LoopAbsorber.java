@@ -57,8 +57,13 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
      * the sheet has under a part in 100,000 there. The rich solvent leaves the column slowly enough to part from its gas, one size over what its flow alone asks.
      */
     static SizingFacts kept(HydroUnit.Sized sized, String line) {
-        var out = SizingFacts.NONE;
-        for (String name : List.of(line, RICH)) out = out.with(name, new SizingFacts.LineFacts(SizingFacts.Mode.FIXED, null, null, sized.lines().get(name), new JsonObject(), new JsonObject()));
+        return kept(SizingFacts.NONE, sized, List.of(line, RICH));
+    }
+
+    /** {@code facts}, and the lines {@code names} at their sizes of {@code sized}. */
+    static SizingFacts kept(SizingFacts facts, HydroUnit.Sized sized, List<String> names) {
+        var out = facts;
+        for (String name : names) out = out.with(name, new SizingFacts.LineFacts(SizingFacts.Mode.FIXED, null, null, sized.lines().get(name), new JsonObject(), new JsonObject()));
         return out;
     }
 
