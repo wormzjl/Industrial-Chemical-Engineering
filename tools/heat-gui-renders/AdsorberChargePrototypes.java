@@ -24,7 +24,7 @@ final class AdsorberChargePrototypes {
         var out = new ArrayList<GuiPrototypes.Prototype>();
         for (int[] window : new int[][]{{464, 254}, {320, 240}})
             out.add(new GuiPrototypes.Prototype("adsorber-charge-" + window[0] + "x" + window[1], window[0], window[1],
-                    (d, s) -> door(d, new AdsorberChargeLayout.Input(TEXTS.get("adsorbent.carbon_molecular_sieve"), hydrogen, 31, 1042, AdsorberChargeLayout.Message.READY))));
+                    (d, s) -> door(d, new AdsorberChargeLayout.Input(TEXTS.get("adsorbent.carbon_molecular_sieve"), List.of(TEXTS.get("adsorption_process.nitrogen_from_air")), 31, 1042, AdsorberChargeLayout.Message.READY))));
         out.add(new GuiPrototypes.Prototype("adsorber-charge-empty-running-320x240", 320, 240,
                 (d, s) -> door(d, new AdsorberChargeLayout.Input(null, List.of(), 0, 0, AdsorberChargeLayout.Message.RUNNING))));
         out.add(new GuiPrototypes.Prototype("adsorber-charge-other-320x240", 320, 240,
