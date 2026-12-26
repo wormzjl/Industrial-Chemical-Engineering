@@ -12,7 +12,7 @@ Sources: four readers and a critic on `21b58edf3` (the rigs, the column world, t
 3. **Safe on no reading.** `DRIVE_RUN` and the fuel valve fail to 0, not to their last value.
 4. **No live reading at the build.** A flow limit compares the magnitude, `Max(x, −x)`, so the meter's direction does not matter.
 5. **The device's own page holds its running set** (flow, temperature, level), also where a program takes it over later. A valve in a cascade stands wide until its temperature reads.
-6. **No controller writes a fired heater's set** (owner, 2026-12-02). Each heater has one set: H-301 335 °C, H-401 306, H-501 310, H-502 460, H-503 350.
+6. **No controller writes a fired heater's set** (owner, 2026-12-02). Each heater has one set: H-301 335 °C, H-401 306, H-501 310, H-502 405 (460 before hydrogen sulfide ionised in the wash water, 2026-12-26), H-503 350.
 7. **A program that starts or stops something carries an alarm** with a text that says what it did. One that only sets a flow (a cascade, a ratio, a make-up) has none: the station's board says when a drum or a bed is off.
 8. Everything is cabled. Supplies stand open from the build.
 

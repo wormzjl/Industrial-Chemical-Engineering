@@ -1,6 +1,6 @@
 # Hydrogen sulfide ionises in free water (W1, plan D8)
 
-2026-12-25, branch `claude/amine-kernel-probe-5b4aa4`, not merged: the three hydroprocessing units wait for package T1 (last section).
+2026-12-25, branch `claude/amine-kernel-probe-5b4aa4`; merged into `claude/amine-column-plant` on 2026-12-26 (`b537c8baa`) with the hydroprocessing units retuned (last section).
 
 ## Summary
 
@@ -8,7 +8,7 @@
 - **Built.** The record `hydrogen_sulfide_ionisation` and the tag `bisulfide` (kg of sulfur on the water). No second ion, no carbonate.
 - **Against `SourWaterLaw`.** With ammonia both fugacities are 1.07 times the law's at 40 °C and 1.12 to 1.13 times at 110 °C; with chloride up to 1.22. The limit was 1.5.
 - **One site needed code.** `TopSplit` sent a column's hydrogen sulfide whole to the off gas. A weak acid now keeps the column's own split.
-- **Moved.** The hydroprocessing units: the wash water holds the ammonia. U-500 does not settle at its set points; it is retuned in T1.
+- **Moved.** The hydroprocessing units: the wash water holds the ammonia. U-500 did not settle at its old set points; R-502's hydrogen now comes at 678 K, not 733 (last section).
 
 ## The constant
 
@@ -69,39 +69,73 @@ sum of the loss is the bisulfide. In the feeds with ammonia, the ammonia and hyd
 | `VacuumUnitPlantTest`, "no size moves" | reflux pump's head 19.969483407082063 → …162 m | the residue's sheet lists one more compound, at zero. The catalog without the new record moves the same digits (…1963) when 1e-300 mol/s of hydrogen sulfide is fed. Now compared at 12 digits |
 | `TagSetTest` | one more account | the ion of an acid is one |
 
-Red until T1, with the cause of the next section: `HydroCrackerUnitTest` (the whole class: its sheet does not settle), `HydroDieselUnitTest` and `HydroResidueUnitTest`
-(`theSheetMakesThePlansProducts`, `theStoredCaseIsTheSettledSheet`, and the sized-again method that is left out of the lane).
-The world tests of the three units pass.
+## The hydroprocessing units retuned (2026-12-26)
 
-## For T1: the hydroprocessing units
+**Expected.** D-501's water holds the ammonia as ammonium bisulfide, 1.28 mol/s of each. The ammonia in the clean oil to R-502 falls from 0.0055 to
+0.0005 mol/s, and nothing slows its catalyst. At one conversion the bed then stands colder. R-502 converts 0.58, as planned, and
+takes 97 mol/s of hydrogen. Of the make-up of 340 mol/s, 188 react in R-501, 97 in R-502, 34 dissolve, 10 leave with the purifier's off gas and 11 with the purge.
 
-**Cause.** D-501's water now holds 1.28 mol/s each of ammonium and bisulfide, so the ammonia in the clean oil to R-502 falls from 0.0060 to 0.0005 mol/s. R-502 is no
-longer slowed. At today's make-up (333 mol/s) the treating loop runs empty: not steady after 90 passes.
+**What it did** at the old set points. R-502 would convert 0.73, over its limit of 0.70, and take 116 mol/s or more. That is over what the make-up
+brings: the purge stood at nothing, the treating loop ran down to 656 of its 1,000 mol/s, and the sheet did not settle.
 
-| U-500, fresh catalyst | Hydrogen inlet | Make-up | Conversion | R-502's hydrogen | Purge hydrogen |
+**The change.** H-502 fires R-502's hydrogen to 678 K (405 °C), on aged catalyst to 703 K (430 °C). The beds stand at 636 to 642 K, 18 to 20 K colder. Make-ups, flows, pressures and controls stay.
+The table is run on today's code, make-up 340.1 mol/s fresh and 289.9 at 7,000 h:
+
+| U-500 | H-502's outlet, K | Conversion | R-502's hydrogen | Purge hydrogen | Beds' outlets, K |
 |---|---|---|---|---|---|
-| Before W1 | 733 K | 333 mol/s | 0.589 | 188 g/s | 10.4 mol/s |
-| After, make-up raised | 733 K | 360 | 0.715, over the limit of 0.70 | 231 | 14.8 |
-| After | 693 K | 333 | 0.612 | 206 | 1.5 |
-| **After, recipe** | **683 K** | **333** | **0.567** (plan 0.58) | **191** | **9.0** (plan 10.5) |
-| After | 673 K | 333 | 0.519 | 176 | 17.0 |
+| Fresh, before W1 | 733 | 0.617 | 96.8 mol/s | 10.1 | 656 to 660 |
+| Fresh, after | 733 | 0.728, not steady | 115.8 | 0 | 659 to 666 |
+| | 693 | 0.652, not steady | 108.0 | 0 | 643 to 649 |
+| | 683 | 0.603 | 100.3 | 6.6 | 638 to 644 |
+| | **678** | **0.578** (plan 0.58) | **96.5** | **10.7** (plan 10.5) | 636 to 642 |
+| 7,000 h, before W1 | 753 | 0.361 | 57.2 | 8.7 | 656 to 659 |
+| 7,000 h, after | 708 | 0.354 | 58.9 | 7.0 | 642 to 644 |
+| | **703** | **0.341** | **57.2** | **8.8** | 640 to 642 |
+| | 698 | 0.330 | 55.6 | 10.5 | 638 to 640 |
 
-**Recipe.**
+**The other set points.** The gas ahead of the purifier holds less hydrogen sulfide, so less of it gives the same recycle: `PURIFIER_FLOW` of U-400 990.7 → 985.8 mol/s,
+of U-500 1,022.2 → 1,021. U-400's overhead cooler stands at 53 °C, not 52: at 52 the aged case asks A-402 for 0.5 % more surface than it has. The next
+size has one path and loses 0.22 bar, over the 0.2 between the flash and the drum. U-300 keeps every set point.
 
-1. `CRACKER_HYDROGEN_INLET` 733 → about 685 K; `COKED_HYDROGEN_INLET` (753 K) found the same way, not run.
-2. U-400: `PURIFIER_FLOW` set again, its compressor reads 954.9 mol/s against 950.
-3. Made again: the sizes, products, column feeds and bypasses of `HydroUnit`, `HydroResidueUnit` and `HydroCrackerUnit`, then `u300.case`, `u400.case` and `u500.case`.
+**Sizes** (Size all, the larger of fresh and aged). U-300 keeps all. U-400: the purifier's feed line 0.2 → 0.15 m. U-500: R-502's effluent is colder, so what it
+heats needs more surface, and H-502 less fire.
 
-**A make-up on pressure control** (read in `HydroCrackerRig.makeup`, not run): the built unit has one. It holds D-501 at 130.8 bar with up to 4.5 kg/s, seven times
-the sheet's flow, so the loop would have stayed full at about 345 mol/s without a retune, but with the conversion over 0.70. Only the sheet, whose make-up is a fixed feed, runs empty.
-
-**The gases before and after**, U-300 and U-400 at their present set points (mol/s):
-
-| Stream | Hydrogen sulfide | Ammonia |
+| U-500 | Old | New |
 |---|---|---|
-| U-300 recycle gas | 0.00153 → 0.00150 | 0.00001 → 0 |
-| U-300 purifier off gas | 1.526 → 1.496 | 0.0097 → 0.0007 |
-| U-300 stripper off gas | 0.627 → 0.612 | 0.0088 → 0 |
-| U-400 recycle gas | 0.0204 → 0.0163 | 0.0008 → 0.0001 |
-| U-400 purifier off gas | 20.40 → 16.25 | 0.795 → 0.060 |
-| U-400 sour water, molecular | 0.271 → 0.206 | 3.971 → 0.357 |
+| E-503, clean oil | 0.75 by 7 m, crossflow | 1.0 by 6 m |
+| E-502, hydrogen | 1.5 by 10 m | 1.75 by 10 m |
+| E-506, column feed | 0.75 by 7 m, crossflow | 1.0 by 5 m |
+| A-502 | 4.0 by 8 m bays, 2 by 3 | 3.5 by 7 m, 2 by 4 |
+| H-502 | 5.5 by 11 m, 8.85 MW, fuel line 0.1 m | 5.0 by 10 m, 6.37 MW, 0.075 m |
+| T-501's receiver | 2.0 by 6 m | 2.0 by 5 m |
+
+**Moved references.** Bounds are the tests' own.
+
+| Reference | Old → new | Bound |
+|---|---|---|
+| `u300.case`, `u400.case`, `u500.case` | made again | each stream's mass 0.2 % |
+| U-500 fresh: naphtha, jet, diesel, unconverted oil, kg/s | 4.909, 4.044, 5.226, 11.642 → 4.804, 4.080, 5.275, 11.679 | 1 %; the plan's 10 % |
+| U-500 aged, the same | 3.286, 4.803, 5.898, 11.656 → 3.244, 4.824, 5.934, 11.660 | 1 % |
+| U-500 purifier off gas, fresh, aged, kg/s | 0.411, 0.437 → 0.373, 0.399 | 1 % |
+| U-500 column feed: temperature; ammonia, mol/s | 594.40 → 594.72 K; 0.00055 → 4e-7 | 0.5 K; 1 % and 1e-4 |
+| U-500 reflux pump, m³/h | 106.0 → 103.8 | 1 % |
+| U-500 bypass of E-503, fresh and aged, clean and fouled | 0.630, 0.534, 0.611, 0.502 → 0.615, 0.538, 0.603, 0.522 | 0.01 |
+| R-502's first bed's rise | 8.2 → 7.3 K (plan 7) | 10 % |
+| U-500's notices on the sheet | R-502's hydrogen solubility no longer leaves its data's range | exact |
+| U-400 purifier off gas, fresh, aged, kg/s | 1.047, 1.042 → 0.892, 0.900 | 1 % |
+| U-400 sour water, fresh, kg/s | 1.868 → 1.802 | 1 % |
+| U-400 flash gas, fresh, aged, kg/s | 0.0282, 0.0308 → 0.0236, 0.0262 | 1 % |
+| U-400 off gas, distillate, fuel oil, fresh, kg/s | 0.2505, 4.872, 26.403 → 0.2459, 4.876, 26.397 | 1 %; the plan's 10 % |
+| U-300 purifier off gas, stripper off gas, fresh, kg/s | 0.0800, 0.0324 → 0.0789, 0.0317 | 1 % |
+| U-300 stripper feed: hydrogen sulfide, ammonia, mol/s | 0.893, 0.0090 → 0.875, 0.0007 | 1 % and 1e-4 |
+| `HydroLoopWorldTest`, wash water out of the boot | out alone, within 10 % of 40 mol/s → out and the drum's rise, 39.8, within 3 % | the drain is open 30 s of every 45: two minutes of it give 37.5 to 45 by where they start |
+
+**The gases and waters after** (mol/s, fresh):
+
+| Stream | Hydrogen sulfide | Ammonia | Bisulfide, ammonium |
+|---|---|---|---|
+| U-300 purifier feed; sour water | 1.497; 0.012 | 0.0007; 0.003 | sour water 0.052 each |
+| U-400 purifier feed; sour water; overhead water | 15.97; 0.20; 0.005 | 0.065; 0.38; 0.08 | 4.49; 0.154 each |
+| U-500 purifier feed; sour water 1 | 7.52; 0.09 | 0.020; 0.11 | 1.28 each |
+
+WORLD_RUNS

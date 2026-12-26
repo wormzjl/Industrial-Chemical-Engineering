@@ -28,13 +28,13 @@ station (DCS) and its process simulator. Nothing passes between the units. Every
 product goes to a void there (*read*: `HydroUnitRig.edge`, `supply`, `sink`).
 
 **The loop gas ahead of each purifier**, at the fresh design point (`ABSORBER_EQUIPMENT_PLAN.md` section 9) and after W1, which sends
-part of the hydrogen sulfide away with the sour water (`SOUR_WATER_IONISATION_REVIEW.md`). Step 2 records the sheets again: its numbers replace these.
+part of the hydrogen sulfide away with the sour water (`SOUR_WATER_IONISATION_REVIEW.md`; the second numbers are the stored cases' since the retune).
 
 | Unit | From, to | Pressure | Flow | H2S before, after W1 | Ammonia before, after W1 |
 |---|---|---|---|---|---|
-| U-300 | D-301, X-301 | 47.0 bar, 45 °C | 265 mol/s, 0.60 kg/s | 1.53, 1.50 mol/s | 0.0097, 0.0007 mol/s |
-| U-400 | D-402, X-401 | 145.0 bar, 45 °C | 991 mol/s, 2.96 kg/s | 20.2, 16.3 | 0.83, 0.06 |
-| U-500 | D-501 and the cracking loop's bleed, X-501 | 131.0 bar, 45 °C | 1,022 mol/s, 2.43 kg/s | 8.5, about 7.2 (*computed*) | 0.21, under 0.02 (*candidate*) |
+| U-300 | D-301, X-301 | 47.0 bar, 45 °C | 265 mol/s, 0.60 kg/s | 1.53, 1.497 mol/s | 0.0097, 0.0007 mol/s |
+| U-400 | D-402, X-401 | 145.0 bar, 45 °C | 986 mol/s, 2.81 kg/s | 20.2, 15.97 | 0.83, 0.065 |
+| U-500 | D-501 and the cracking loop's bleed, X-501 | 131.0 bar, 45 °C | 1,021 mol/s, 2.39 kg/s | 8.5, 7.52 | 0.21, 0.020 |
 
 **Sour water today** (`HydroUnit.SIZED` and its sisters, fresh): section 7.
 
@@ -54,7 +54,7 @@ ground south of U-300 and U-400 beside U-500's second row is free: 340 blocks wi
 | | T-302 (U-300) | T-401 (U-400) | T-502 (U-500) |
 |---|---|---|---|
 | Trays, diameter | 15, 1.0 m | 15, 1.5 m | 15, 1.0 m |
-| Solvent before W1 (after, *computed* at one rich loading) | 1.35 kg/s (1.35) | 17.8 (14.3) | 7.48 (6.4) |
+| Solvent before W1 (after, *computed* at one rich loading) | 1.35 kg/s (1.32) | 17.8 (14.1) | 7.48 (6.64) |
 | Treated gas on lean 0.0045 at 50 °C (*measured*) | 2.2 ppm H2S | 0.7 | 0.9 |
 | The same at 45 °C | 2.0 | 0.6 | 0.8 |
 | Rich solvent | 0.304, 46 °C | 0.305, 56 °C | 0.304, 50 °C |
@@ -216,12 +216,12 @@ Mol/s, *measured* on the absorbers at a lean temperature of 50 °C and the regen
 
 | Water, fresh (*read*) | kg/s | What is in it |
 |---|---|---|
-| U-300 sour water, stripper water | 0.71, 0.36 | Ammonium bisulfide 0.01 mol/s; hydrogen sulfide |
-| U-400 sour water, overhead water | 1.87, 1.02 | Ammonia 4.7 mol/s, bound to hydrogen sulfide as ammonium bisulfide after W1: 4.3 wt% ammonia (*computed*) |
-| U-500 sour waters 1 and 2, column water | 1.81, 1.07, 0.90 | Ammonium and bisulfide 1.28 mol/s each in the first; little in the others |
-| Together | 7.7 | About 6 mol/s of ammonia, 1.3 wt% |
+| U-300 sour water, stripper water | 0.71, 0.36 | Ammonium and bisulfide 0.052 mol/s each in the first, 0.001 in the second; hydrogen sulfide 0.012 |
+| U-400 sour water, overhead water | 1.80, 1.02 | Ammonium and bisulfide 4.49 mol/s each and 0.38 of ammonia in the first, 0.15 each and 0.08 in the second: 4.6 and 0.4 wt% ammonia |
+| U-500 sour waters 1 and 2, column water | 1.79, 1.07, 0.90 | Ammonium and bisulfide 1.28 mol/s each, ammonia 0.11 and hydrogen sulfide 0.09 in the first; under 0.002 in the others |
+| Together | 7.65 | 6.5 mol/s of ammonia, 1.45 wt%; 6.3 of hydrogen sulfide |
 
-After step 2 these numbers are taken from the new cases. The waters are let down to one degassing drum at 1.5 to 2 bar, whose gas is
+The waters are let down to one degassing drum at 1.5 to 2 bar, whose gas is
 hydrogen and hydrogen sulfide. The stripper stands in U-600's box, east of T-601, with a kettle or live steam; its off gas joins the acid gas void. The solved range is in C2b's sweep (1,434 of 1,458).
 It is built when the sour water service is a column's service on the plant side.
 
@@ -241,7 +241,7 @@ It is built when the sour water service is a column's service on the plant side.
 
 **What moves an existing reference.** T1.5 moves all three cases and what the unit tests record from them: purifier off gas (hydrogen sulfide 1.5, 16 and 7 mol/s to under 0.001), recycle gas
 (6, 21 and 8 ppm to the purifier's share of 2), compressor duties, and every number behind them by little. Each is stated with old value, new value and bound. T1.1 to T1.4 move nothing.
-Step 2 (W1 and the retune) moves the same cases first.
+W1 and the retune moved the same cases first (2026-12-26).
 
 **Pitfalls.**
 - The gas set as a cap (section 2). It is the first thing to run: U-300 alone with its absorber.

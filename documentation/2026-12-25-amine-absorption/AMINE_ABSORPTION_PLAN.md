@@ -277,7 +277,7 @@ package is reviewed.
 | C2b | The sour water stripper's column model on `SourWaterLaw` (apparent totals, strong ions as inputs), the stripper in test scope | J2, C5 | `column-service-property`; done, merged (`9ef0eaa60`) with the 17 review fixes; 1,434 of 1,458 strippers of its sweep solve (11 refused as infeasible, 13 fail in two edge groups); 3,461 picked tests pass |
 | C6 | Aqueous service in the plant and on the sheet: ports with a feed's oil liquid sent round the trays (D10), split table, assembly, door, sizing | C4 | `amine-kernel`, Opus high: the survey and build plan is `COLUMN_PLANT_SERVICE_PLAN.md`, accepted with its ten questions answered (below); C6a (engine) in work, C6b (door, sheet, formats) after its review. C6a (steps a1 to a3 and a5), the shared `BoundGas` and the trip rule merged (`a380b3563`), under review; step a4 and C6b wait for the format numbers. C6a as built: a cold loop at 6 MW from 40 °C boils by itself (first accepted solve after 66 s of play, lean loading within 0.02 of its end after 405 s; at 9 MW per 30 kg/s 165 s); 3,131 selected tests pass |
 | A2 | The absorber as equipment, running unit, sheet tile and door, sizing, Send to block | A1, C6 | Opus medium, the look built in the main thread |
-| W1 | Hydrogen sulfide's ionisation record, the bisulfide tag, sour water in vessels, sheet drums and receivers | J2 | `amine-kernel` (it knows the catalog's pins and recorded data); in work, parked on its branch until T1 (below) |
+| W1 | Hydrogen sulfide's ionisation record, the bisulfide tag, sour water in vessels, sheet drums and receivers | J2 | `amine-kernel`; built, merged 2026-12-26 with the hydrocracking unit retuned |
 | N1 | Vessel exchange for bound compounds in `SoluteExchange`: the law's fugacity equals the vessel's, at constant enthalpy; the split rule shared as `science/solute/BoundGas` | J1, K1 | `amine-law`; done, merged, its review (`VESSEL_EXCHANGE_REVIEW.md`) worked off and merged (`40e364cd2`): 6,889 picked tests pass in 1,073 classes. Before the review: Its 13 tests pass, and 5,534 of the 5,535 its changes reach (the one red is the language file test, which waits for the translation commit) |
 | L1 | Loss and corrosion (D9): the mechanism, the degradation reaction and its tag (the anion is C6a's) | J1, C6a | `amine-kernel`; built, merged, under review |
 | F1 | Liquid hydrocarbon and foaming (D10): the tendency, the system factor, the notice, the carry-over draw | C6, A1 | F1a, the law and the column model in test scope: built, merged (`3c14ef0be`), under review; 648 of 648 absorbers of its sweep solve; a 1.4 m absorber at 66 % of clean flood reads 73 % on clean solvent and 111 % on a dirty one, which carries 1.5 % of the gas's mass in solvent. F1b, the plant side (`Rooms`, conditions, ports, sizing), waits for C6b; it must pass the foaming record on where a request is rebuilt (`SolventFeed`, `ColumnSizing`) and give the flooding warning a place among a column's 16 lines |
@@ -455,10 +455,9 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
   picks 218 classes in `test` (1,503 tests), 105 tests in `holdGates`, 35 in `equipmentGates`, no failure.
 - W1 moves the hydrocracking unit of the test world: its cold separator's water now takes the ammonia as ammonium
   bisulfide (1.28 mol/s each), the ammonia reaching the second reactor falls from 0.0060 to 0.0005 mol/s, its
-  conversion rises from 0.59 to 0.71 and the treating loop runs empty at today's make-up. The retune (the hydrogen
-  inlet 733 to about 685 K) is T1's: the three unit classes and their cases are the acid-removal batch's files today,
-  and T1's absorbers move the same set points again. So W1 stays on `claude/amine-kernel-probe-5b4aa4`, unmerged, and
-  **T1 starts after the acid-removal batch has landed**.
+  conversion rises from 0.59 to 0.71 and the treating loop runs empty at today's make-up. **Closed 2026-12-26**: W1 is
+  merged and the unit retuned. Its hydrogen inlet is 678 K (703 K on aged catalyst), its conversion 0.58, its make-up as
+  before (`SOUR_WATER_IONISATION_REVIEW.md`, last section). T1's absorbers move the same cases again, by little.
 - The vessel's three amine notices (law extrapolated, too little water, a second amine) show at the detailed
   information level only, like every data-range notice: a player at the default level does not see why an amine takes
   up nothing.
