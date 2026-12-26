@@ -364,6 +364,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
   numbers and keeps its number; the facts image is `schema-37-absorber`. Three older faults found on the way stand open there (T1 to T3): an absorber's first solve
   fails on a solvent no warmer than its gas.
+- 2026-12-26: that first solve starts from a warmer solvent (`d023b0dca`), and T3 has its case (`4b9f13780`); both written, not compiled, not run.
+- 2026-12-26: the sour water stripper as a player's column planned (`SOUR_WATER_SERVICE_PLAN.md`): a third service of the column; its ions become moles in the inlet's
+  account and ions again in the bottoms; no new format number.
 
 ## Open items
 
