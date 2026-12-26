@@ -881,6 +881,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
                 case SAVE_COLUMN -> {
                     var input = ColumnDoors.input(x, door.id());
                     if (input == null) doorView.said = lang("flowsheet.file.column_no_feed");
+                    else if (input.absorber()) doorView.said = lang("flowsheet.file.column_absorber");
                     else {
                         ColumnTemplates.saveColumn(minecraft, name, input);
                         doorView.said = lang("flowsheet.file.template_saved", name);

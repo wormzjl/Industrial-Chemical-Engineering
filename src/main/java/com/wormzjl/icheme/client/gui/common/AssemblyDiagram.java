@@ -65,11 +65,12 @@ public final class AssemblyDiagram {
     public static AssemblyDiagram of(ColumnTrays trays) {
         var c = Objects.requireNonNull(trays.components(), "A column without a component design has no assembly");
         var d = new AssemblyDiagram();
+        if (c.absorber()) return d.absorber();
         // A vacuum top held by a vacuum pump has no ejector (batch 2026-11-10-vacuum-pump).
         boolean vac = c.ejector() && !c.vacuumPump(), ket = c.kettle(), trim = c.condenser() == ColumnComponents.Condenser.AIR_THEN_WATER,
                 air = trim || c.condenser() == ColumnComponents.Condenser.AIR_COOLER,
                 // All of the condensate goes back: no boot, no water line, no tee, no distillate.
-                refluxed = c.service().refluxesAll();
+                refluxed = !c.overhead().parts();
 
         d.part(COLUMN, t("part.column"), t("where.column"), null);
         // The overhead: the ejector, the condenser (an air-then-water one: the air cooler, then its water trim), the receiver and its three lines.
@@ -117,6 +118,20 @@ public final class AssemblyDiagram {
         if (vac) d.valve(MOTIVE_VALVE);
         d.ports(trays, c, vac, ket, air, trim, standard, refluxed);
         return d;
+    }
+
+    /** An absorber: the column and its four boundary valves, no overhead train. */
+    private AssemblyDiagram absorber() {
+        part(COLUMN, t("part.column"), t("where.column_absorber"), null);
+        part(FEED_VALVE, t("part.gas_valve"), t("where.gas_valve"), null);
+        valve(SOLVENT_VALVE);
+        part(OFFGAS_VALVE, t("part.offgas_valve"), t("where.offgas_valve_column"), null);
+        part(BOTTOMS_VALVE, t("part.bottoms_valve"), t("where.bottoms_valve_absorber"), null);
+        port(COLUMN, Role.VAPOUR_OUTLET, 0, OFFGAS_VALVE);
+        port(COLUMN, Role.REFLUX, 0, SOLVENT_VALVE);
+        port(COLUMN, Role.FEED, 0, FEED_VALVE);
+        port(COLUMN, Role.BOTTOMS, 0, BOTTOMS_VALVE);
+        return this;
     }
 
     /** The ports: each nozzle the blueprint names, and the part it pipes to. Their order sets the laying tool's colours: keep it. */

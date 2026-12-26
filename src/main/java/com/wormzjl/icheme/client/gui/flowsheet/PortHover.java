@@ -33,7 +33,7 @@ public final class PortHover {
         String role = passage == null ? place.port() : free || Boolean.TRUE.equals(wiring.isInlet(unit.id(), place.port()))
                 ? passage.in() : passage.out();
         String label = free ? texts.get(PORT + "either", name(texts, passage.in()), Door.lower(name(texts, passage.out())))
-                : plant ? physicalName(texts, unit.type(), role, box.placeholder()) : name(texts, role);
+                : gas(unit, role) ? texts.get(PORT + "gas") : plant ? physicalName(texts, unit.type(), role, box.placeholder()) : name(texts, role);
         var lines = new ArrayList<String>();
         lines.add(plant && unit.name().isBlank() ? label : texts.get(PORT + "hover", unit.name(), label));
         boolean both = plant || passage != null;
@@ -53,6 +53,11 @@ public final class PortHover {
             if (port != null) lines.add(texts.get(PORT + left(port)));
         }
         return String.join("\n", lines);
+    }
+
+    /** Whether a unit's {@code role} is the inlet of the gas an absorber treats, which the model calls its feed. */
+    static boolean gas(Flowsheet.Unit unit, String role) {
+        return role.equals("feed") && unit.type().equals("column") && com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.of(unit.params()).absorber();
     }
 
     private static boolean meets(Flowsheet.@Nullable End end, SheetLayout.Place place) {

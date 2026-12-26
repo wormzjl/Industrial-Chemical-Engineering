@@ -189,7 +189,7 @@ class AssemblyParallelTest {
 
     @Test
     void identicalUnitsInParallelFillTheirStepsAndTheAssemblyIsComplete() {
-        for (var condenser : Condenser.values()) {
+        for (var condenser : java.util.EnumSet.range(Condenser.AIR_COOLER, Condenser.AIR_THEN_WATER)) {
             var p = plant(trays(condenser, new ColumnComponents.Units(3, 1, List.of(2))), new Build(3, 1, 2, false, false, condenser == Condenser.EXCHANGER));
             var r = p.match();
             assertTrue(r.complete(), condenser + ": " + r.slots());

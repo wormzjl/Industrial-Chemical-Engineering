@@ -54,7 +54,7 @@ class ColumnBlockTest {
         int count = 0;
         for (int stages : new int[]{6, 20, 40, 62})
             for (int arrangement = 0; arrangement < 3; arrangement++)
-                for (var condenser : ColumnComponents.Condenser.values())
+                for (var condenser : java.util.EnumSet.range(ColumnComponents.Condenser.AIR_COOLER, ColumnComponents.Condenser.AIR_THEN_WATER))
                     for (double reboiler : new double[]{0, 18e6})
                         for (double top : new double[]{1.4e5, .3e5})
                             for (int pa = 0; pa <= ColumnTrays.MAX_PUMPAROUNDS; pa++)
@@ -110,6 +110,13 @@ class ColumnBlockTest {
                                         check.accept(new Params(amine));
                                     }
         assertTrue(count > 5000, "the sweep ran: " + count);
+        // An absorber (batch 2026-12-25-amine-absorption): its trays alone.
+        for (int stages : new int[]{2, 6, 15, 20, 40, 62}) {
+            var json = door(ColumnComponents.Condenser.NONE, 0, 47e5).json();
+            json.addProperty("stages", stages);
+            for (var rows : List.of("draws", "steam", "pumparounds")) json.remove(rows);
+            check.accept(new Params(json));
+        }
     }
 
     /** One straight run of a pipe: x0, y0, x1, y1. */
@@ -194,10 +201,25 @@ class ColumnBlockTest {
         });
     }
 
+    /** An absorber: the tower and its four valves, the solvent in over the top tray, the gas in under the last, the treated gas up and the solvent down. */
+    @Test
+    void anAbsorberDrawsItsTowerAndFourValves() {
+        var json = door(ColumnComponents.Condenser.NONE, 0, 47e5).json();
+        for (var rows : List.of("draws", "steam", "pumparounds")) json.remove(rows);
+        var box = SheetLayout.of(one(new Params(json)), SheetFixture.M).box("u");
+        var block = box.block();
+        assertEquals(java.util.Set.of("column", "feed_valve", "solvent_valve", "offgas_valve", "bottoms_valve"), block.parts().stream().map(p -> p.slot().part()).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(java.util.Set.of("feed", "solvent", "overhead", "bottoms"), box.places().stream().map(p -> p.port()).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(block.spot("solvent").y() < block.tower().y() + block.tower().h() / 4 && block.spot("feed").y() > block.tower().y() + 3 * block.tower().h() / 4);
+        assertEquals(SheetLayout.Side.TOP, block.spot("overhead").side());
+        assertTrue(block.notes().isEmpty(), "no condenser, drum or reflux to name");
+        assertEquals(List.of("port.solvent", "port.gas"), block.marks().stream().map(SheetLayout.Mark::key).toList());
+    }
+
     /** A column in amine service returns all of its condensate: no tee, distillate or water, a receiver without a boot, and a stand for each of its ports. */
     @Test
     void anAmineColumnDrawsNoDistillateAndNoWater() {
-        for (var condenser : ColumnComponents.Condenser.values())
+        for (var condenser : java.util.EnumSet.range(ColumnComponents.Condenser.AIR_COOLER, ColumnComponents.Condenser.AIR_THEN_WATER))
             for (double top : new double[]{1.8e5, .3e5}) {
                 var json = door(condenser, 8e6, top).json();
                 json.addProperty(ColumnDoor.SERVICE, com.wormzjl.icheme.science.equipment.ColumnService.AMINE.name());
@@ -220,7 +242,7 @@ class ColumnBlockTest {
             var block = block(door);
             var tower = block.tower();
             var marks = block.marks();
-            assertEquals(1 + ColumnDoor.of(door).steam().size(), marks.size(), label(door));
+            assertEquals((ColumnDoor.of(door).absorber() ? 2 : 1) + ColumnDoor.of(door).steam().size(), marks.size(), label(door));
             for (int i = 0; i < marks.size(); i++) {
                 int y = marks.get(i).y();
                 assertTrue(y - 5 >= tower.y() && y + 5 <= tower.bottom(), "on the tower: " + label(door));

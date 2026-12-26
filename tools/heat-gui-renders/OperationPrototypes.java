@@ -252,6 +252,17 @@ final class OperationPrototypes {
         return new OperationView.Stream(port, index, rate, rate * kgPerMole, target, target * kgPerMole, temperature, pressure, fill);
     }
 
+    /** An absorber on a hydrotreater's loop gas (batch 2026-12-25-amine-absorption): short of solvent and foaming. */
+    static OperationView absorber() {
+        var streams = List.of(stream(Port.FEED, 0, 265, Double.NaN, .00224, 318.15, 48e5, .4), stream(Port.SOLVENT, 0, 41.7, 46.3, .0291, 323.15, 48e5, .5),
+                stream(Port.OFF_GAS, 0, 263.6, Double.NaN, .00208, 325.2, 47e5, .4), stream(Port.BOTTOMS, 0, 43.1, Double.NaN, .0294, 319.2, 47.1e5, .6));
+        var conditions = List.of(new Condition.Active(Condition.SOLVENT_SHORT, .9, -1, "90 % of the set solvent is there"),
+                new Condition.Active(Condition.HIGH_LOAD, .87, 15, "tray 15 at 87 % of flood"), new Condition.Active(Condition.FOAMING, .8, -1, "foaming: 80 % of the clean trays' capacity"));
+        return new OperationView(OperationView.Phase.RUNNING, conditions, 1, null, "RUNNING", true, true, Setpoints.absorber(265, 1.35), null, streams, List.of(),
+                new OperationView.Solve(DriftBands.Trigger.SOLVENT_RATIO, OperationView.Solve.Route.WARM, 45), new OperationView.Trays(7_070, .87, 7_070, .167, 15, 15),
+                new OperationView.Wear(0, .97, .04, Metallurgy.CARBON_STEEL));
+    }
+
     private static OperationView outletLimited() {
         var base = crude(1, 3, 1);
         var condition = new Condition.Active(Condition.PRODUCT_FULL, base.alpha(), 2, "", new PortIndex(Port.DISTILLATE, 0));

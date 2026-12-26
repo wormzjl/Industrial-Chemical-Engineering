@@ -164,6 +164,7 @@ final class V3ClientPresets {
     static ColumnService service(V3ColumnTemplate template){return template.service().isEmpty()?ColumnService.HYDROCARBON:ColumnService.valueOf(template.service());}
     /** The column of {@code input}, with its feed as the design feed: a solvent's as its stream carries it, its gas bound. */
     private static V3ColumnTemplate template(V3ColumnInput input){
+        if(input.absorber())throw new IllegalArgumentException("A template holds a column with a condenser");
         var service=ColumnService.of(input);double[] flows=input.feedComponentMolarFlowsMolPerSecond();
         double feed=service==ColumnService.AMINE?SolventService.networkMoles(input.componentBasis().componentIds(),flows,input.feedTemperatureKelvin()):Arrays.stream(flows).sum();
         return new V3ColumnTemplate(feed*3.6,input.stageCount()+2,input.feedStageNumber()+1,

@@ -109,7 +109,7 @@ All read. The step is that of `ABSORBER_EQUIPMENT_PLAN.md` section 10.
 | the balance under vacuum | F2 | `underVacuumItTakesAVacuumPump` on the sheet (each vacuum) and in `ColumnServiceTest`; the door in `DoorUnitsTest` |
 | the feed's target in kg/s | F3 | in `AmineColumnRunTest.aRegeneratorComesUpByItselfAndRestsAtASteadyFeed` |
 | a template of an amine column | F4 | `ColumnTemplatesTest.anAmineColumnsTemplateKeepsItsService` |
-| a saved point its service cannot run on | F7, F10 | `ColumnServiceTest.aSavedPointAsksOrSaysWhyNot`. **Left out**: the reason shown by a running column with a table in force |
+| a saved point its service cannot run on | F7, F10 | `ColumnServiceTest.aSavedPointAsksOrSaysWhyNot`. The reason beside a table in force: `AbsorberRunTest.theReasonShowsBesideATableInForce` (package A2) |
 | the service's name in any case | F8 | `FlowsheetAmineColumnTest.theServiceReadsInAnyCase` |
 | a sheet run with draws or steam is refused | | `aDrawAndStrippingSteamAreRefused` |
 | Start's set points as network moles | | the point `ColumnStarts` reads, in `aSavedPointAsksOrSaysWhyNot`; Start itself in the game test `assembly-amine`, not run since the fixes |
@@ -118,5 +118,5 @@ All read. The step is that of `ABSORBER_EQUIPMENT_PLAN.md` section 10.
 | results of format 4 dropped, and an amine column's display through format 5 | | `itsStoredResultsHoldItsRequest` |
 | hydrogen sulfide and a second amine; oil; a pumparound | | in `anotherAmineStartsAgain`; `oilAndAPumparoundCloseToo` |
 | the diameter `Size all` gives | | 3.0 m held in `sizeAllSizesTheRegenerator` |
-| the warning `column.unserved` | | **left out**: it shows only on a run that solves, and the hydrocarbon solver refused the three feeds with an amine that were tried |
-| the warning `column.unsettled` | | **left out**: no test has a column whose answer carries that notice |
+| the warning `column.unserved` | | package A2: `ColumnNoticeTest`, and on the door before a run `DoorUnitsTest.anAmineInAHydrocarbonColumnIsSaidBeforeTheRun`; a run the solver refuses now names the service too |
+| the warning `column.unsettled` | | package A2: `ColumnNoticeTest` |

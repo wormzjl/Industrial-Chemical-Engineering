@@ -105,7 +105,7 @@ class SheetLayoutTest {
 
     @Test
     void aColumnsPortsHold14PxApartAtEveryRowCount() {
-        for (var condenser : ColumnComponents.Condenser.values())
+        for (var condenser : java.util.EnumSet.range(ColumnComponents.Condenser.AIR_COOLER, ColumnComponents.Condenser.AIR_THEN_WATER))
             for (double reboiler : new double[]{0, 18e6})
                 for (int pa = 0; pa <= 4; pa++)
                     for (int steam = 0; steam <= 2; steam++)

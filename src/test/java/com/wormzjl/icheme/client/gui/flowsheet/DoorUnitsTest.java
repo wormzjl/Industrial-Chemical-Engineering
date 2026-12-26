@@ -101,6 +101,86 @@ class DoorUnitsTest {
         assertEquals(ratio, back.reflux(), 0);
     }
 
+    /** An amine in a hydrocarbon column's feed is on its status line before any run; the service the column needs takes it away. */
+    @Test
+    void anAmineInAHydrocarbonColumnIsSaidBeforeTheRun() {
+        var sample = SheetFixture.sample();
+        var column = sample.units().stream().filter(u -> u.id().equals("T-101")).findFirst().orElseThrow();
+        var view = new Door.View();
+        SheetEditor editor = null;
+        for (var amounts : List.of(java.util.Map.of("Water", 60.0, "Methane", 8.0), java.util.Map.of("Water", 60.0, "Methyldiethanolamine", 8.0))) {
+            var feed = new Flowsheet.Stream("F", "F", null, new Flowsheet.End("T-101", "feed"), new Flowsheet.Feed(330, 8e5, amounts, List.of()));
+            editor = SheetFixture.editor(new Flowsheet(sample.basis(), List.of(column), List.of(feed), sample.settings()));
+            var x = context(editor, SheetUnits.DEFAULT);
+            assertEquals(amounts.containsKey("Methyldiethanolamine"), x.text("column.unserved").equals(ColumnDoors.door(x, "T-101", view).status()));
+        }
+        var x = context(editor, SheetUnits.DEFAULT);
+        assertEquals(x.text("column.unserved"), ColumnDoors.door(x, "T-101", view).status());
+        ColumnDoors.door(x, "T-101", view).actions().button("service:amine");
+        x = context(editor, SheetUnits.DEFAULT);
+        assertNotEquals(x.text("column.unserved"), ColumnDoors.door(x, "T-101", view).status());
+    }
+
+    /**
+     * The door without a condenser (batch 2026-12-25-amine-absorption): the Equipment page's None makes it an absorber, whose draws go, whose
+     * trays count from its top one and whose gas and solvent are its streams'; it saves with both streams there; a condenser comes back whole.
+     */
+    @Test
+    void theColumnDoorWithoutACondenserIsAnAbsorber() {
+        var c = com.wormzjl.icheme.science.plant.column.AbsorberTestCase.treater();
+        var sample = SheetFixture.sample();
+        var column = sample.units().stream().filter(u -> u.id().equals("T-101")).findFirst().orElseThrow();
+        var gas = new Flowsheet.Stream("G", "G", null, new Flowsheet.End("T-101", "feed"), new Flowsheet.Feed(c.gasKelvin(), 48e5, amounts(c.gas()), List.of()));
+        var lean = new Flowsheet.Stream("S", "S", null, new Flowsheet.End("T-101", "solvent"), new Flowsheet.Feed(c.solventKelvin(), 48e5, amounts(c.solvent()), List.of()));
+        var editor = SheetFixture.editor(new Flowsheet(sample.basis(), List.of(column), List.of(gas), sample.settings()));
+        var view = new Door.View();
+        view.tab = CalculatorColumn.Page.EQUIPMENT.ordinal();
+        int trays = ColumnDoor.of(column.params()).stages();
+        ColumnDoors.door(context(editor, SheetUnits.DEFAULT), "T-101", view).actions().button("condenser:none");
+        var door = ColumnDoor.of(editor.unit("T-101").params());
+        assertTrue(door.absorber());
+        assertFalse(editor.unit("T-101").params().json().has("draws"));
+        var x = context(editor, SheetUnits.DEFAULT);
+        assertNull(ColumnDoors.input(x, "T-101"), "no solvent yet: no design");
+        view.tab = CalculatorColumn.Page.COLUMN.ordinal();
+        var shown = ColumnDoors.door(x, "T-101", view);
+        assertEquals(Integer.toString(trays), shown.values().get("s2"), "the trays alone");
+        for (String gone : List.of("s4", "s5", "s6", "s3")) assertTrue(shown.columns().stream().allMatch(rows -> field(rows, gone) == null), gone);
+        shown.actions().entry("s2", "15");
+        shown.actions().entry("s7", "47");
+        shown.actions().entry("s9", "1");
+        shown.actions().button("service:amine");
+        assertEquals(15, ColumnDoor.of(editor.unit("T-101").params()).stages());
+
+        var both = SheetFixture.editor(new Flowsheet(sample.basis(), List.of(editor.unit("T-101")), List.of(gas, lean), sample.settings()));
+        x = context(both, SheetUnits.DEFAULT);
+        var design = ColumnDoors.input(x, "T-101");
+        assertNotNull(design);
+        assertTrue(design.absorber());
+        assertEquals(c.design().chemistry().amineId(), design.chemistry().amineId());
+        assertEquals(265, design.furtherFeeds().getFirst().componentMolarFlowsMolPerSecond().stream().mapToDouble(Double::doubleValue).sum(), 1);
+        for (var page : CalculatorColumn.Page.values()) {
+            view.tab = page.ordinal();
+            var at = ColumnDoors.door(x, "T-101", view);
+            assertFalse(at.status().contains("column."), at.status());
+        }
+        // Under ambient pressure it is refused, and the door says so before a run.
+        view.tab = CalculatorColumn.Page.COLUMN.ordinal();
+        ColumnDoors.door(x, "T-101", view).actions().entry("s7", "0.5");
+        x = context(both, SheetUnits.DEFAULT);
+        assertEquals(x.text("column.absorber_vacuum"), ColumnDoors.door(x, "T-101", view).status());
+        ColumnDoors.door(x, "T-101", view).actions().button("condenser:exchanger");
+        var back = ColumnDoor.of(both.unit("T-101").params());
+        assertFalse(back.absorber());
+        assertEquals(15, back.stages());
+    }
+
+    private static java.util.Map<String, Double> amounts(double[] moles) {
+        var out = new java.util.LinkedHashMap<String, Double>();
+        for (int i = 0; i < moles.length; i++) if (moles[i] > 0) out.put(SheetFixture.FLUIDS.axis().get(i), moles[i]);
+        return out;
+    }
+
     /** In amine service under vacuum the door's Ejector key is off with its reason, and the status line says it until a vacuum pump is set (S33). */
     @Test
     void anAmineColumnUnderVacuumTakesAPump() {

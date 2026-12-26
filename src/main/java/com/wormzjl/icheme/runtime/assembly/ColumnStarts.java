@@ -46,6 +46,7 @@ public final class ColumnStarts {
             case "draw_valve" -> Port.DRAW;
             case "bottoms_valve" -> Port.BOTTOMS;
             case "motive_valve" -> Port.MOTIVE;
+            case "solvent_valve" -> Port.SOLVENT;
             default -> null;
         };
     }

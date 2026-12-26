@@ -105,6 +105,13 @@ class ColumnTemplatesTest {
         assertThrows(IllegalArgumentException.class, () -> V3ClientPresets.decode(json.replace("AMINE", "BRINE"), V3ClientPresets.Kind.COLUMN));
     }
 
+    /** A template holds a column with a condenser: an absorber has no file to be. */
+    @org.junit.jupiter.api.Test
+    void anAbsorberIsNoTemplate() {
+        var absorber = com.wormzjl.icheme.science.plant.column.AbsorberTestCase.treater().design();
+        assertThrows(IllegalArgumentException.class, () -> V3ClientPresets.columnJson("Absorber", absorber));
+    }
+
     private V3ClientPresets library() {
         return new V3ClientPresets(game, n -> getClass().getClassLoader().getResourceAsStream(n));
     }

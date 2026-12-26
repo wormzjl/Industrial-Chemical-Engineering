@@ -74,6 +74,11 @@ public class SolventService {
      * @throws IllegalArgumentException the refusal a column shows: a feed without amine or water, or with a second amine
      */
     public static String amineOf(List<String> axis, double[] feed) {
+        return amineOf(axis, feed, "feed");
+    }
+
+    /** The same of the stream a player knows as {@code stream}: a column's feed, or an absorber's solvent, whose gas holds no amine. */
+    public static String amineOf(List<String> axis, double[] feed, String stream) {
         double total = 0, first = 0, second = 0;
         for (double n : feed) total += n;
         String found = null, other = null;
@@ -93,16 +98,16 @@ public class SolventService {
                 other = id;
             }
         }
-        if (!(first > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its feed holds no amine");
+        if (!(first > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its " + stream + " holds no amine");
         int water = axis.indexOf(SplitTable.WATER);
-        if (water < 0 || !(feed[water] > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its feed holds no water");
+        if (water < 0 || !(feed[water] > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its " + stream + " holds no water");
         if (second > SECOND_AMINE * first)
             throw new IllegalArgumentException("The column's solvent holds two amines, " + found + " and " + other + "; it runs on one");
         return found;
     }
 
     /** The note of a column in hydrocarbon service whose feed holds more than {@link #LEAST_AMINE} of an amine: its solve releases no bound gas. */
-    static final String UNSERVED = "Warning: the feed holds amine solvent; a column in hydrocarbon service releases no bound gas";
+    public static final String UNSERVED = "Warning: the feed holds amine solvent; a column in hydrocarbon service releases no bound gas";
 
     /** Whether {@code feed} holds a solvent's worth of any amine, free or bound. */
     public static boolean holdsAmine(List<String> axis, double[] feed) {
@@ -166,13 +171,47 @@ public class SolventService {
         return n > 0 && salts > 0 ? salts / n : 0;
     }
 
+    /** Mol of carbon dioxide and hydrogen sulfide, free and bound, per mole of this service's amine in {@code moles}; 0 without the amine. */
+    public double loading(double[] moles) {
+        double[] apparent = apparent(moles);
+        return apparent[amine] > 0 ? (apparent[carbon] + apparent[sulfur]) / apparent[amine] : 0;
+    }
+
+    /**
+     * The most acid gas {@code lean} can hold per mole of amine under {@code gas} at {@code kelvin} and {@code pascal}: where the acid gases it
+     * took up, in the gas's own proportion, stand over it at their pressure in that gas. What the trays do short of it is their own; past
+     * it no tray takes any more. Its own loading where the gas brings none; 0 without amine or water.
+     *
+     * @param anionPerAmine mol of a strong acid's anion per mol of amine
+     */
+    public double limit(double[] lean, double[] gas, double kelvin, double pascal, double anionPerAmine) {
+        double[] held = apparent(lean);
+        double a = held[amine], kilograms = held[water] * WATER_KILOGRAMS, c = gas[carbon], s = gas[sulfur], total = java.util.Arrays.stream(gas).sum();
+        if (!(a > 0) || !(kilograms > 0)) return 0;
+        double own = (held[carbon] + held[sulfur]) / a;
+        if (!(c + s > 0)) return own;
+        double over = (c + s) / total * pascal, m = a / kilograms;
+        var state = new AmineLaw.State();
+        double low = 0, high = LIMIT_LOADING;
+        for (int i = 0; i < 40; i++) {
+            double added = .5 * (low + high) * m / (c + s);
+            AmineLaw.solve(law, kelvin, m, held[carbon] / kilograms + added * c, held[sulfur] / kilograms + added * s, Math.max(0, anionPerAmine) * m, state);
+            if (state.converged && state.carbonDioxidePascal + state.hydrogenSulfidePascal < over) low = .5 * (low + high);
+            else high = .5 * (low + high);
+        }
+        return own + low;
+    }
+
+    /** kg per mole of water, and the most acid gas per amine {@link #limit} looks for. */
+    private static final double WATER_KILOGRAMS = .0180153, LIMIT_LOADING = 2;
+
     /** The amine this service reads. */
     public String amineId() {
         return amineId;
     }
 
     /** Which of {@code axis} are other amines and their bound compounds: a trace of one is carried as the solvent's own amine, down the column. */
-    boolean[] others(List<String> axis) {
+    public boolean[] others(List<String> axis) {
         boolean[] out = new boolean[axis.size()];
         for (String id : V3Chemistry.AMINES) {
             if (id.equals(amineId)) continue;
@@ -259,10 +298,19 @@ public class SolventService {
      * acid's or base's ion, which {@link TopSplit} strips. It stands in the bottoms' water.
      */
     public static double[] salts(TagModel tags, double[][] pooled) {
+        return salts(tags, pooled, false);
+    }
+
+    /** What stays dissolved in an absorber's bottoms, taken out of {@code pooled} the same way: a weak acid's or base's ion with the rest, for nothing strips it there. */
+    public static double[] dissolved(TagModel tags, double[][] pooled) {
+        return salts(tags, pooled, true);
+    }
+
+    private static double[] salts(TagModel tags, double[][] pooled, boolean weak) {
         double[] salts = new double[tags.tagCount()];
         var volatiles = new HashSet<Integer>();
         if (tags.speciation() != null) for (var e : tags.speciation().entries()) {
-            if (!e.law().strong()) {
+            if (!e.law().strong() && !weak) {
                 volatiles.add(e.tag());
                 continue;
             }

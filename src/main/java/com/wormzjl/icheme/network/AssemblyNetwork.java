@@ -424,12 +424,13 @@ public final class AssemblyNetwork {
         b.writeDouble(s.refluxRatio());
         b.writeDouble(s.reboilerPerFeed());
         for (double[] values : List.of(s.steamPerFeed(), s.drawsPerFeed(), s.pumparoundsPerFeed())) Wire.doubles(b, values);
+        b.writeDouble(s.solventFlow());
     }
 
     private static Setpoints readSetpoints(RegistryFriendlyByteBuf b) {
         double design = b.readDouble(), feed = b.readDouble(), condenser = b.readDouble(), reflux = b.readDouble(), reboiler = b.readDouble();
         return new Setpoints(design, feed, condenser, reflux, reboiler, Wire.doubles(b, MAX_VALUES, "set point"), Wire.doubles(b, MAX_VALUES, "set point"),
-                Wire.doubles(b, MAX_VALUES, "set point"));
+                Wire.doubles(b, MAX_VALUES, "set point"), b.readDouble());
     }
 
     private static AssemblyView read(RegistryFriendlyByteBuf b) {
@@ -719,9 +720,11 @@ public final class AssemblyNetwork {
     }
 
     private static void open(ServerPlayer player, BlockPos origin, BlockPos column, BlockPos anchor, EquipmentShape clicked, long selected) {
+        var opened = com.wormzjl.icheme.world.level.block.EquipmentStructure.find(player.serverLevel(), column);
+        boolean absorber = opened != null && opened.shape().trays() != null && opened.shape().trays().absorber();
         double reach = AssemblyMenu.REACH + Math.max(clicked.sizeX(), Math.max(clicked.sizeY(), clicked.sizeZ()));
         player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new AssemblyMenu(id, inventory, origin, column, anchor, reach, selected),
-                Component.translatable("gui.icheme.assembly.title")), buffer -> {
+                Component.translatable(absorber ? "gui.icheme.assembly.title_absorber" : "gui.icheme.assembly.title")), buffer -> {
             buffer.writeBlockPos(origin);
             buffer.writeBlockPos(column);
             buffer.writeBlockPos(anchor);

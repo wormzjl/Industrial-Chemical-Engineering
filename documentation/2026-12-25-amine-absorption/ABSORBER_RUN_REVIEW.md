@@ -99,8 +99,10 @@ No test for:
   over the model's range. Vapours, liquids and splits are the same mixtures in every other case. Loop gases: 1 of 155,520 before and after.
 - New set, 6,972 solvents and waters with a light gas at each of 1.2 to 200 bar: 2 refused, both at 200 bar, DEA of 20 mol% at a loading of 0.9.
 - The new rule of F2 asks more: the 756 steps settle in 2.9 calls on average (2.4 before), 5 of them on the sixth call, one past the
-  limit of five in a row. The efficiencies alone, without the treated gas's own change, would do in 2.6 calls with 2.7 % at worst; not taken, a
-  choice for the main thread.
+  limit of five in a row. **Decided since (main thread)**: in a run, settled is the efficiencies alone, with
+  foaming's two conditions; the first solve's own loop keeps its rule. The 756 steps then settle in 1, 2, 3, 4, 5 and 6 calls in 43, 367, 233, 74, 34 and 5
+  cases, 2.6 on average, and stand 2.7 % off their end at worst. The five that pass five in a row are 0.5 to 0.9 % off after the fifth: there the
+  unit keeps its table and says so.
 - 13 strippers of the last start moved, by 3e-7 of a trace at most: their last step is published, not solved once more.
 - The tests of section 4's list are in `V3AbsorberRunTest`, `V3SourWaterStripperTest` and `V3AminePropertiesTest`. Not covered there: the new flash rules
   on sour water (its 14,080 mixtures of 1.2 to 6 bar answer as before) and a column between 145 and 200 bar outside the sweeps.

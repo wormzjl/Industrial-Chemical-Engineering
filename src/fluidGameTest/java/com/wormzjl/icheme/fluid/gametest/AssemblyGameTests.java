@@ -141,17 +141,66 @@ public final class AssemblyGameTests {
      */
     @GameTest(template = "empty", timeoutTicks = 1200, batch = "assembly-amine")
     public static void anAmineColumnValidatesAndStartsWithTwoProducts(GameTestHelper helper) {
-        var plant = plant(helper, helper.absolutePos(new BlockPos(28, 4, 24)), new BlockPos(-28, -3, -22), new BlockPos(28, 28, 18));
+        started(helper, plant(helper, helper.absolutePos(new BlockPos(28, 4, 24)), new BlockPos(-28, -3, -22), new BlockPos(28, 28, 18)), AssemblyGameTests::amineColumn,
+                AssemblyGameTests::amineSlots, AssemblyGameTests::amineRuns);
+    }
+
+    /**
+     * An absorber (batch 2026-12-25-amine-absorption, A2): a column without a condenser and its four valves validates, starts, and has its
+     * gas, its solvent, its treated gas and its bottoms.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "assembly-absorber")
+    public static void anAbsorberValidatesAndStartsWithItsFourValves(GameTestHelper helper) {
+        started(helper, plant(helper, helper.absolutePos(new BlockPos(28, 4, 24)), new BlockPos(-10, -3, -10), new BlockPos(10, 28, 10)), AssemblyGameTests::absorber, (p, failure) -> {
+            complete(p, failure);
+            if (failure[0] != null) return;
+            var slots = p.entry().report().slots().stream().map(s -> s.slot().part()).sorted().toList();
+            if (!slots.equals(List.of("bottoms_valve", "column", "feed_valve", "offgas_valve", "solvent_valve"))) failure[0] = "slots: " + slots;
+            if (failure[0] == null) failure[0] = p.unjoined();
+        }, (p, failure) -> {
+            var unit = p.world.column(p.position(p.column.origin()));
+            var view = p.world.columnView(p.position(p.column.origin()));
+            if (unit == null || !unit.running()) failure[0] = "the absorber does not run";
+            else {
+                var ports = unit.stations().stream().map(s -> s.port().name()).sorted().toList();
+                if (!ports.equals(List.of("BOTTOMS", "FEED", "OFF_GAS", "SOLVENT"))) failure[0] = "ports: " + ports;
+                else if (!view.setpoints().absorber() || Math.abs(view.setpoints().solventFlow() - 1.35) > .1) failure[0] = "set points: " + view.setpoints();
+            }
+            AssemblyService.stop(p.level, p.column.origin());
+        });
+    }
+
+    /** The absorber of {@code AbsorberTestCase.treater}: 265 mol/s of a hydrotreater's loop gas on 1.35 kg/s of 45 wt% amine, 15 trays at 47 bar. */
+    private static void absorber(PlantBuilder plant) {
+        plant.hold();
+        double amine = 1.35 * 1000 * .45 / 119.163, water = 1.35 * 1000 * .55 / 18.0153;
+        var input = new com.wormzjl.icheme.science.column.v3.V3ColumnInput(com.wormzjl.icheme.science.column.v3.V3ColumnInput.SCHEMA_VERSION, "icheme:refinery", "icheme:absorber",
+                new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(List.of("Hydrogen", "HydrogenSulfide", "Methyldiethanolamine", "Water")), new double[] {0, .005 * amine, amine, water}, 323.15, 15, 1, 47e5, 700,
+                List.of(new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.Absorber()), List.of(), List.of(), List.of(), 1, 0,
+                new com.wormzjl.icheme.science.column.v3.V3Chemistry("Methyldiethanolamine", 0),
+                List.of(new com.wormzjl.icheme.science.column.v3.V3FeedSpec(16, 318.15, new double[] {262.8, 1.528, 0, .65})));
+        var column = plant.column = plant.place(EquipmentShape.column(1, com.wormzjl.icheme.science.equipment.ColumnDesign.of(input, ColumnComponents.Choices.DEFAULT).trays(),
+                EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(1)), 0, 0, 0);
+        plant.outside(column, Role.FEED, false, true);
+        plant.outside(column, Role.REFLUX, false, true);
+        plant.offgasEnd = plant.outside(column, Role.VAPOUR_OUTLET, true, true);
+        plant.outside(column, Role.BOTTOMS, true, true);
+        for (var valve : plant.valves.entrySet()) plant.install(valve.getKey(), valve.getValue());
+    }
+
+    /** {@code plant} as {@code build} makes it, checked by {@code slots}, started as a player asks it, then read by {@code runs}. */
+    private static void started(GameTestHelper helper, PlantBuilder plant, java.util.function.Consumer<PlantBuilder> build, java.util.function.BiConsumer<PlantBuilder, String[]> slots,
+                                java.util.function.BiConsumer<PlantBuilder, String[]> runs) {
         String[] failure = {null}, refused = {null};
         int[] asked = {0};
         try {
-            amineColumn(plant);
+            build.accept(plant);
         } catch (RuntimeException e) {
             failure[0] = "build: " + e.getMessage();
             com.wormzjl.icheme.IChemE.LOGGER.error("assembly_gametest build failed", e);
         }
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(failure[0] != null || plant.valvesInstalled(), "Waiting for the valves")).thenExecute(() -> {
-            if (failure[0] == null) amineSlots(plant, failure);
+            if (failure[0] == null) slots.accept(plant, failure);
         }).thenWaitUntil(() -> {
             // The parts' registrations are engine events of their own: Start is asked again until they are in, as a player asks it.
             if (failure[0] != null) return;
@@ -159,7 +208,7 @@ public final class AssemblyGameTests {
             if (refused[0] != null && ++asked[0] > 600) failure[0] = "Start: " + refused[0];
             helper.assertTrue(refused[0] == null || failure[0] != null, "Start: " + refused[0]);
         }).thenExecute(() -> {
-            if (failure[0] == null) amineRuns(plant, failure);
+            if (failure[0] == null) runs.accept(plant, failure);
             plant.remove();
         }).thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the plant to leave")).thenExecute(() -> {
             plant.release();

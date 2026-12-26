@@ -395,10 +395,15 @@ public final class ResultsPage {
                         rows.add(new String[]{SheetUnits.megawatts(Math.abs(report.readings().get("duty"))) + " MW", x.text("results.pa", pa, stateOf(x, x.into(id, "pa/" + pa + "/in"), x.outOf(id, "pa/" + pa + "/out")))});
                     }
                 }
+                boolean absorber = ColumnDoor.of(unit.params()).absorber();
                 double condenser = results.reading(id, "condenser");
                 String water = stateOf(x, x.into(id, "condenser_in"), x.outOf(id, "condenser_out"));
                 // Air then water (C1): the air cooler's share to 40 °C, then the trim's on the cooling water's pair.
-                if (ColumnDoor.of(unit.params()).condenser() == ColumnComponents.Condenser.AIR_THEN_WATER) {
+                if (absorber) {
+                    // No duty: how far the solvent is loaded, for one that binds its gas.
+                    double loading = results.reading(id, "loading");
+                    if (!Double.isNaN(loading)) rows.add(new String[]{SheetUnits.number(3, loading), x.text("results.loading")});
+                } else if (ColumnDoor.of(unit.params()).condenser() == ColumnComponents.Condenser.AIR_THEN_WATER) {
                     rows.add(new String[]{SheetUnits.megawatts(Math.abs(results.reading(id, "condenser_air"))) + " MW", x.text("results.condenser_air")});
                     rows.add(new String[]{SheetUnits.megawatts(Math.abs(results.reading(id, "condenser_water"))) + " MW", x.text("results.trim", water)});
                 } else rows.add(new String[]{SheetUnits.megawatts(Math.abs(condenser)) + " MW", x.text("results.condenser", water)});

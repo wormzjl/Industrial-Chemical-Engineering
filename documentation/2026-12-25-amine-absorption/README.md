@@ -351,6 +351,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   open for the main thread's decision before A2.4.
 - 2026-12-26: that review's findings fixed (`e3ea05adf`, its State column): in amine service a vacuum column takes a vacuum pump, not a steam ejector
   (S33); a template keeps the service; a saved point its service cannot run on says why (`ColumnPoint`). The picks since `8f1030805` pass (5,106 tests, 741 classes).
+- 2026-12-26: the absorber as equipment, A2.1 to A2.7 and F1b (`69309ed3f` to `72d4a5b96`): a column without a condenser and a reboiler is designed on a sheet, built, started and run with its
+  gas and its solvent; no new format number. As built: `ABSORBER_EQUIPMENT_PLAN.md` section 13. The solvent ratio's band as ruled (S35): a gas that swings by 20 % asks 0 to 8 solves in 240 cycles
+  instead of 40.
 
 ## Open items
 

@@ -49,6 +49,8 @@ final class ColumnBlockSolve implements Calculation.Law {
     private final ColumnDoor door;
     private final int components;
     private @Nullable V3NeuralSeed warm;
+    /** Whether the last feed holds an amine this column, in hydrocarbon service, does not serve. */
+    private boolean unserved;
     /** What the last solve took in, fluid alone: the feed, then the steam rows (WP8a: their tags pool into the products). */
     private List<FlowStream> inlets = List.of();
     /** The basis of the last input solved, on which its profile's fractions stand. */
@@ -162,7 +164,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             valved = valves(supplies);
             var steam = new ArrayList<V3SteamFeedSpec>();
             for (int i = 0; i < valved.size(); i++) steam.add(new V3SteamFeedSpec(door.steam().get(i).stage(), valved.get(i).total(), valved.get(i).temperature()));
-            accepted = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE ? solvent(flashed, report) : run(flashed, steam, report);
+            accepted = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE ? solvent(flashed, inert.held().massKg(), report) : run(flashed, steam, report);
             result = accepted.result();
             warm = result.warmSeed().orElse(warm);
             var solved = result.inspection().orElseThrow().nodes();
@@ -259,7 +261,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         var thermo = u.thermo();
         return switch (door.condenser()) {
             case EXCHANGER -> whole;
-            case AIR_COOLER -> 0;
+            case AIR_COOLER, NONE -> 0;
             case AIR_THEN_WATER -> ColumnSolve.trim(thermo.model(), result.inspection().orElseThrow(), java.util.Objects.requireNonNull(basis), thermo.axis(), door.condenserTemperature(), whole, thermo.checkpoint());
         };
     }
@@ -276,7 +278,8 @@ final class ColumnBlockSolve implements Calculation.Law {
     private V3ColumnOutcome.Success run(FlowStream flashed, List<V3SteamFeedSpec> rows, Report report) {
         var thermo = u.thermo();
         double[] amounts = flashed.amounts();
-        if (com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(thermo.axis(), amounts)) report.note(Note.warning(u.id(), "column.unserved"));
+        unserved = com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(thermo.axis(), amounts);
+        if (unserved) report.note(Note.warning(u.id(), "column.unserved"));
         if (ColumnWater.onAxis(thermo.catalog(), thermo.packageId(), thermo.axis(), amounts)) {
             for (int i = 0; i < rows.size(); i++)
                 if (rows.get(i).molarFlowMolPerSecond() > 0) throw new FlowsheetFailure("column.steam_on_axis", door.steam().get(i).id());
@@ -299,9 +302,9 @@ final class ColumnBlockSolve implements Calculation.Law {
 
     /**
      * The column in amine service on the feed as flashed ({@link com.wormzjl.icheme.science.plant.column.SolventColumn}), a strong
-     * acid's salt read from the feed's tags.
+     * acid's salt and the degraded amine read from the feed's tags, and {@code particles} kg/s of solids in it.
      */
-    private V3ColumnOutcome.Success solvent(FlowStream flashed, Report report) {
+    private V3ColumnOutcome.Success solvent(FlowStream flashed, double particles, Report report) {
         var thermo = u.thermo();
         double[] amounts = flashed.amounts();
         try {
@@ -309,13 +312,14 @@ final class ColumnBlockSolve implements Calculation.Law {
             var service = new com.wormzjl.icheme.science.plant.column.SolventService(java.util.Objects.requireNonNull(asked.chemistry()).amineId(), thermo.axis());
             double anion = service.anionPerAmine(thermo.tagModel().speciation(), amounts, flashed.tags()) * service.apparent(amounts)[service.amine()];
             answer = com.wormzjl.icheme.science.plant.column.SolventColumn.solve(thermo.model(), ColumnUnit.catalogFor(thermo, true), asked, amounts, flashed.enthalpy(), anion,
-                    flashed.pressure(), flashed.temperature(), warm, ColumnUnit.SCREEN, thermo.checkpoint());
+                    com.wormzjl.icheme.science.plant.column.SolventFoaming.Dirt.of(thermo.tagModel(), flashed.tags(), 1, particles), flashed.pressure(), flashed.temperature(), warm, ColumnUnit.SCREEN, thermo.checkpoint());
         } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
             throw new FlowsheetFailure("column.failed", String.valueOf(refused.getMessage()));
         }
         if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) answer.outcome()).summary());
         basis = success.result().inspection().orElseThrow().input().componentBasis();
-        if (answer.notice() != null) report.note(Note.warning(u.id(), "column.unsettled"));
+        var notice = notice(u.id(), answer.notice());
+        if (notice != null) report.note(notice);
         return success;
     }
 
@@ -416,7 +420,14 @@ final class ColumnBlockSolve implements Calculation.Law {
         basis = input.componentBasis();
         var outcome = ColumnSolve.calculate(input, warm, catalog, ColumnUnit.SCREEN, ColumnSolve.ColdStart.LEARNED, u.thermo().checkpoint());
         if (outcome instanceof V3ColumnOutcome.Success success) return success;
+        // An amine in a hydrocarbon column is the player's to mend before what the solve says of it.
+        if (unserved) throw new FlowsheetFailure("column.unserved");
         throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) outcome).summary());
+    }
+
+    /** What a solve's own {@code said} is on the sheet of column {@code unit}, or null for nothing said. */
+    static @Nullable Note notice(String unit, @Nullable String said) {
+        return said == null ? null : Note.warning(unit, said.equals(com.wormzjl.icheme.science.plant.column.SolventService.UNSERVED) ? "column.unserved" : "column.unsettled");
     }
 
     /**
@@ -565,7 +576,7 @@ final class ColumnBlockSolve implements Calculation.Law {
     }
 
     /** {@code column.frozen}: the compound, where it solidifies (a port or "tray n"), the temperature there, K, and the crystal. */
-    private static FlowsheetFailure failure(String compound, String node, double temperature, String crystal) {
+    static FlowsheetFailure failure(String compound, String node, double temperature, String crystal) {
         return new FlowsheetFailure("column.frozen", compound, node, String.format(Locale.ROOT, "%.1f", temperature), crystal);
     }
 

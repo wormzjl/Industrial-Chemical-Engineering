@@ -23,7 +23,9 @@ import java.util.Set;
  * their pumps too; the ejector stands before the condenser, so the receiver behind it stands at the ejector's discharge and its
  * gas and water leave through their valves alone; the motive steam comes in through its own valve. A column whose service
  * returns all of its condensate (amine, batch 2026-12-25-amine-absorption) takes any drum as its receiver and has no water
- * valve, tee or distillate valve: its reflux pump and valve lead straight to the reflux nozzle. Minecraft-free.
+ * valve, tee or distillate valve: its reflux pump and valve lead straight to the reflux nozzle. A column without a condenser, an
+ * absorber, has its four boundary valves alone: the gas's on the feed nozzle, the solvent's on the reflux nozzle, the off gas's on the
+ * column's own vapour outlet and the bottoms'. Minecraft-free.
  */
 public final class ColumnBlueprint {
     public static final Slot COLUMN = new Slot("column", 0), EJECTOR = new Slot("ejector", 0), CONDENSER = new Slot("condenser", 0),
@@ -36,7 +38,9 @@ public final class ColumnBlueprint {
             // A vacuum pump on the receiver's vapour outlet, and the pump on its boot's water (batch 2026-11-10-vacuum-pump).
             VACUUM_PUMP = new Slot("vacuum_pump", 0), WATER_PUMP = new Slot("water_pump", 0),
             // Under a vacuum, the pump on the bottoms before their valve, and the ejector's motive steam valve (batch 2026-12-22-test-world-vacuum-unit).
-            BOTTOMS_PUMP = new Slot("bottoms_pump", 0), MOTIVE_VALVE = new Slot("motive_valve", 0);
+            BOTTOMS_PUMP = new Slot("bottoms_pump", 0), MOTIVE_VALVE = new Slot("motive_valve", 0),
+            // An absorber's solvent, on the reflux nozzle (batch 2026-12-25-amine-absorption).
+            SOLVENT_VALVE = new Slot("solvent_valve", 0);
 
     private static final Form VALVE = new FittingForm(Fitting.CONTROL_VALVE), INLINE_PUMP = new FittingForm(Fitting.INLINE_PUMP),
             PUMP = new UnitForm(Kind.PUMP, false, Role.SUCTION, Role.DISCHARGE, Set.of()),
@@ -87,6 +91,14 @@ public final class ColumnBlueprint {
         var slots = new ArrayList<Slot>();
         var links = new ArrayList<Link>();
         slots.add(COLUMN);
+        if (c.absorber()) {
+            slots.addAll(List.of(FEED_VALVE, SOLVENT_VALVE, OFFGAS_VALVE, BOTTOMS_VALVE));
+            links.add(new Link("feed", Start.at(COLUMN, Role.FEED, 0), List.of(Step.of(FEED_VALVE, VALVE)), new Outside(), true, FEED_VALVE));
+            links.add(new Link("solvent", Start.at(COLUMN, Role.REFLUX, 0), List.of(Step.of(SOLVENT_VALVE, VALVE)), new Outside(), true, SOLVENT_VALVE));
+            links.add(new Link("offgas", Start.at(COLUMN, Role.VAPOUR_OUTLET, 0), List.of(Step.of(OFFGAS_VALVE, VALVE)), new Outside(), false, OFFGAS_VALVE));
+            links.add(new Link("bottoms", Start.at(COLUMN, Role.BOTTOMS, 0), List.of(Step.of(BOTTOMS_VALVE, VALVE)), new Outside(), false, BOTTOMS_VALVE));
+            return new Blueprint(COLUMN, slots, links);
+        }
         // The vacuum's two forms; either way the column's own liquids leave through pumps.
         boolean vacuum = c.ejector(), pumped = c.vacuumPump(), ejected = vacuum && !pumped;
         if (ejected) slots.add(EJECTOR);
@@ -96,7 +108,7 @@ public final class ColumnBlueprint {
         slots.add(RECEIVER);
         if (pumped) slots.add(VACUUM_PUMP);
         slots.add(OFFGAS_VALVE);
-        boolean refluxed = c.service().refluxesAll();
+        boolean refluxed = !c.overhead().parts();
         if (pumped && !refluxed) slots.add(WATER_PUMP);
         slots.addAll(refluxed ? List.of(REFLUX_PUMP, REFLUX_VALVE, FEED_VALVE) : List.of(WATER_VALVE, REFLUX_PUMP, REFLUX_TEE, REFLUX_VALVE, DISTILLATE_VALVE, FEED_VALVE));
 
@@ -111,6 +123,7 @@ public final class ColumnBlueprint {
                 overhead.add(Step.of(CONDENSER, AIR_COOLER_THROUGH, EXCHANGER_THROUGH).withCount(c.units().condenser()));
                 overhead.add(Step.of(TRIM_CONDENSER, ((UnitForm)EXCHANGER_CONDENSER).withExchangerType(c.exchangers().trim()), AIR_COOLER).withCount(c.units().trim()));
             }
+            case NONE -> throw new IllegalStateException("An absorber has no overhead line");
         }
         var last = trimmed ? TRIM_CONDENSER : CONDENSER;
         links.add(new Link("overhead", Start.at(COLUMN, Role.VAPOUR_OUTLET, 0), overhead, new AtUnit(), false, last));
@@ -172,11 +185,11 @@ public final class ColumnBlueprint {
 
     /**
      * The slot whose units' water sides cool a column's condenser: the condenser's own for an exchanger, the trim's for an
-     * air-then-water condenser, none for an air cooler.
+     * air-then-water condenser, none for an air cooler or an absorber.
      */
     public static @org.jetbrains.annotations.Nullable Slot waterCooled(ColumnComponents.Condenser condenser) {
         return switch (condenser) {
-            case AIR_COOLER -> null;
+            case AIR_COOLER, NONE -> null;
             case EXCHANGER -> CONDENSER;
             case AIR_THEN_WATER -> TRIM_CONDENSER;
         };

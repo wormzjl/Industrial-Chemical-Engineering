@@ -56,6 +56,25 @@ class ColumnBlueprintTest {
         assertEquals(new ToPort(new PortSpec(COLUMN, Role.REFLUX, 0)), link(blueprint, "reflux").finish());
     }
 
+    /** An absorber (shape fields 22): the four boundary valves on the column's own four nozzles, and nothing on its top. */
+    @Test
+    void anAbsorberHasItsFourValvesAlone() {
+        for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values()) {
+            var trays = trays(new ColumnComponents(Condenser.NONE, Pump.STANDARD, List.of(), false, false).withService(service), List.of(), List.of(), List.of());
+            trays = new ColumnTrays(20, 21, trays.draws(), trays.steam(), trays.pumparounds(), trays.components());
+            var blueprint = ColumnBlueprint.of(trays);
+            assertEquals(List.of(COLUMN, FEED_VALVE, SOLVENT_VALVE, OFFGAS_VALVE, BOTTOMS_VALVE), blueprint.slots());
+            assertEquals(List.of("feed", "solvent", "offgas", "bottoms"), blueprint.links().stream().map(Link::name).toList());
+            assertEquals(List.of(true, true, false, false), blueprint.links().stream().map(Link::upstream).toList());
+            var column = EquipmentShape.column(2, trays, EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(2));
+            var nozzles = new HashSet<PortSpec>();
+            for (var nozzle : column.nozzles()) nozzles.add(new PortSpec(COLUMN, nozzle.role(), 0));
+            assertEquals(Set.of(new PortSpec(COLUMN, Role.FEED, 0), new PortSpec(COLUMN, Role.REFLUX, 0), new PortSpec(COLUMN, Role.VAPOUR_OUTLET, 0), new PortSpec(COLUMN, Role.BOTTOMS, 0)), nozzles);
+            assertEquals(nozzles, columnPorts(blueprint));
+            assertEquals(List.of(), ColumnDesign.misfit(column).stream().toList());
+        }
+    }
+
     /**
      * A vacuum top held by a vacuum pump (batch 2026-11-10-vacuum-pump, owner V5): no ejector; the pump of the design's type on the
      * receiver's vapour outlet before the offgas valve, and a pump of the reflux pump's kind on the boot's water before its valve.

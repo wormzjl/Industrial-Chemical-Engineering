@@ -186,6 +186,29 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
 
   A strong acid's anion holds amine (`Taken.strongAnion`, band `STRONG_ANION`) and stays in the bottoms' water, as does
   every other tag dissolved in the solvent's water but a weak ion: `TagSplit` alone would give the gas a share by its water vapour.
+- **An absorber** (`ColumnComponents.Condenser.NONE`: no condenser, reflux, reboiler, draw, pumparound or steam). `ColumnTrays.overhead()`
+  answers what a column's overhead does (`Overhead`: `REFLUX_RATIO`, `RETURNS_ALL`, `NONE`). The gas is its `FEED`, under the last tray
+  (`feed()` = `trays + 1`); the solvent enters over the top tray (`Port.SOLVENT`, the REFLUX nozzle). Its trays count from the top one:
+  `ColumnTrays.count`, `SplitTable.trayNumber`, `V3ColumnInput.trayNumber`; in every other column the condenser is tray 1.
+  - The player sets the solvent's flow, kg/s (`Setpoints.solventFlow`); the gas has no set and comes as its line brings it.
+  - `AbsorberColumn.solve` calls V3's running absorber: up to five solves a job settle the tray efficiencies. Short of settled the
+    unit keeps its table and asks again (`next`); after five calls in a row it stops asking and says so in a notice.
+  - `ColumnCycle.contact` runs a cycle on `SplitTable.meet`. With `x` the solvent per gas taken over the solved ratio, `psi` =
+    min(1, 1/(.95 x)) of the solvent meets gas, and `phi` of the gas meets solvent; the rest leaves as it came. For an oil `phi` is
+    min(1, x/.95). An amine takes the acid gas of all it meets up to its limit (`Reference.Entering.limit`), and only past it gas goes by.
+    The limit is 5 % under the loading whose gas pressure in the sump equals the feed gas's (`SolventService.limit`).
+    The bottoms are what the treated gas leaves, so moles and energy close exactly. Flood and the off gas's room cut the gas, the
+    bottoms' room cuts the solvent. Before the first solve the gas passes untreated (`UNTREATED`), and the loop fills.
+  - Its bands beside a column's: `SOLVENT_RATIO`, `LOADING` (the solvent's own, and what both inlets bring), the solvent's composition and
+    enthalpy, `PROFILE` (the efficiencies not settled yet) and `FOAMING`. Each asks at once but the
+    load (solvent per gas, then throughput), which has to stand (`Crossing.standing`, counted by `DriftBands.asks`): 6 cycles toward a
+    heavier one (`HEAVIER_STANDING`), where the table reads the gas too clean; 60 toward a lighter one (`LIGHTER_STANDING`), where it reads too
+    dirty; 6 again past half as much solvent again (`FAR_LIGHTER`), as after a start whose solvent line still filled.
+  - In amine service the solvent is read by `SolventService` from its own inlet, never from the gas. In hydrocarbon service the solvent
+    is an oil without water. Under ambient pressure an absorber is refused.
+- **Foaming in a plant** (`SolventFoaming`, F1b): each solve of an amine column or absorber takes what the solvent holds that foams it (oil,
+  salts, degraded amine, solids) and the fouled trays' factor; the table's flood carries the factor (`SplitTable.Flood`), a moved factor
+  asks a solve, and `FOAMING` is the notice. The laws: [column-v3.md](column-v3.md), `V3Foaming`.
 
 ## Laws and constants
 

@@ -82,7 +82,8 @@ public enum EquipmentAlarm {
     /** The alarm a column's condition raises, or null: a pending solve, a refused set point and the notices raise none. */
     public static EquipmentAlarm of(Condition condition) {
         return switch (condition) {
-            case FEED_SHORT -> LOW_FEED;
+            // An absorber's solvent under its set, or a gas line under its pressure (batch 2026-12-25-amine-absorption).
+            case FEED_SHORT, SOLVENT_SHORT, LOW_LINE -> LOW_FEED;
             case STEAM_SHORT, MOTIVE_SHORT -> LOW_STEAM;
             case PRODUCT_FULL -> BLOCKED;
             case COOLING_SHORT, PUMPAROUND_SHORT -> COOLING_LIMITED;
@@ -91,8 +92,8 @@ public enum EquipmentAlarm {
             case NO_POWER -> NO_POWER;
             case SOLVE_REFUSED -> OFF_TABLE;
             // A passing column (L1 of batch 2026-11-17-column-cold-feed) makes no products: an upset.
-            case CLOSURE, FROZEN, LEAKING, PASSING -> UPSET;
-            case OFF_TABLE, SETPOINT_REFUSED, ADVISORY, FEED_WATER_ROUTED, UNMETERED, HIGH_LOAD, TRAYS_FOULED, THIN_WALL, WEEPING -> null;
+            case CLOSURE, FROZEN, LEAKING, PASSING, UNTREATED -> UPSET;
+            case OFF_TABLE, SETPOINT_REFUSED, ADVISORY, FEED_WATER_ROUTED, UNMETERED, HIGH_LOAD, TRAYS_FOULED, THIN_WALL, WEEPING, IDLE, FOAMING -> null;
         };
     }
 

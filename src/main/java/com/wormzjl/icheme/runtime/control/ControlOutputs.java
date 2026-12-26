@@ -37,12 +37,20 @@ final class ControlOutputs {
                 served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, hosts.unitRecord(host, record), master, unit));
         var column = master != null ? world.column(master) : null;
         long own = column != null ? column.id() : unit;
-        return own == 0 ? out : inService(out, world.columnService(own));
+        return own == 0 ? out : inService(out, world.columnOverhead(own));
     }
 
-    /** What of {@code out} a column in {@code service} offers: one that returns all of its condensate has no reflux ratio to set. */
-    static List<ControlOutput> inService(List<ControlOutput> out, com.wormzjl.icheme.science.equipment.ColumnService service) {
-        return service.refluxesAll() ? out.stream().filter(o -> o.kind() != ControlOutput.Kind.COLUMN_REFLUX).toList() : out;
+    /**
+     * What of {@code out} a column with {@code overhead} offers: one that returns all of its condensate has no reflux ratio to set. An
+     * absorber has no set of its own to offer: its gas inlet takes what its line gives, and a loop on its solvent works a valve in
+     * the solvent's line.
+     */
+    static List<ControlOutput> inService(List<ControlOutput> out, com.wormzjl.icheme.science.equipment.Overhead overhead) {
+        return switch (overhead) {
+            case REFLUX_RATIO -> out;
+            case RETURNS_ALL -> out.stream().filter(o -> o.kind() != ControlOutput.Kind.COLUMN_REFLUX).toList();
+            case NONE -> out.stream().filter(o -> o.kind() != ControlOutput.Kind.COLUMN_REFLUX && o.kind() != ControlOutput.Kind.COLUMN_CONDENSER && o.kind() != ControlOutput.Kind.COLUMN_FEED).toList();
+        };
     }
 
     /**

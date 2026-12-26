@@ -108,6 +108,12 @@ public final class SelectionColumn {
                 rows.add(Door.meter(x.text("door.pressure"), read.pressure(u), u.pressure().symbol()));
             }
             case "column" -> {
+                // An absorber has neither: what its solvent carries off, in amine service.
+                var door = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.of(unit.params());
+                if (door.absorber()) {
+                    if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE) rows.add(Door.meter(x.text("door.loading"), read.of("loading", 1, 3), "mol/mol"));
+                    break;
+                }
                 rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
                 rows.add(Door.meter(x.text("door.reboiler"), read.of("reboiler", 1e6, 2), "MW"));
             }

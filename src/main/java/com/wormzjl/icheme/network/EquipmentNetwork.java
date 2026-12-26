@@ -838,7 +838,7 @@ public final class EquipmentNetwork {
             var name = EquipmentStructure.name(player.serverLevel(), vessel);
             player.sendSystemMessage(!name.isEmpty() ? Component.translatable("message.icheme.equipment.built_named", name, kind, placed, at)
                     : design.form().column()
-                    ? Component.translatable("message.icheme.equipment.built_column", vessel.shape().diameter(), vessel.shape().trays().trays() + 2, placed, at)
+                    ? Component.translatable("message.icheme.equipment.built_column", vessel.shape().diameter(), vessel.shape().trays().count(), placed, at)
                     : vessel.shape().designed() ? Component.translatable("message.icheme.equipment.built_unit",
                     kind, placed, at)
                     : Component.translatable("message.icheme.equipment.built", design.diameter(), design.tangentLength(), placed, at));
@@ -914,9 +914,12 @@ public final class EquipmentNetwork {
     static Component imported(SentDesign sent) {
         var column = sent.column();
         if (column != null && sent.tag().isEmpty())
-            return Component.translatable("message.icheme.equipment.imported", column.trays().trays() + 2, column.trays().feed() + 1, column.diameter());
+            return column.trays().absorber() ? Component.translatable("message.icheme.equipment.imported_absorber", column.trays().count(), column.diameter())
+                    : Component.translatable("message.icheme.equipment.imported", column.trays().count(), column.trays().feed() + 1, column.diameter());
+        if (column != null && column.trays().absorber())
+            return Component.translatable("message.icheme.equipment.imported_absorber_named", name(sent), column.trays().count(), column.diameter());
         if (column != null)
-            return Component.translatable("message.icheme.equipment.imported_column", name(sent), column.trays().trays() + 2, column.trays().feed() + 1, column.diameter());
+            return Component.translatable("message.icheme.equipment.imported_column", name(sent), column.trays().count(), column.trays().feed() + 1, column.diameter());
         return Component.translatable("message.icheme.equipment.imported_unit", name(sent), kind(sent.shape()), sent.count());
     }
 
