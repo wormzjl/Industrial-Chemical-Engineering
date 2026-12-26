@@ -239,6 +239,7 @@ class V3AbsorberTest {
             if (--left[0] < 0) throw new CancellationException("deadline");
         }, V3SolveStrategy.DRIFT_SPEC, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
         assertTrue(known.code() != V3SolverFailureCode.INTERNAL_ERROR, known::toString);
+        assertTrue(known.summary().startsWith("The last start ran out of time; a changed set point tries again. "), known::summary);
         System.out.println("A1 cold solvent, cut off: " + known.code() + " " + known.summary());
     }
 
