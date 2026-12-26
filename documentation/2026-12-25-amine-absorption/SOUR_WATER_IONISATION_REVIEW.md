@@ -147,16 +147,27 @@ heats needs more surface, and H-502 less fire.
 | U-500 fresh, W1 with the retune | **fails**: the island of both stages is held from t = 5,000 and does not come back; the oil pumps trip |
 | U-500 aged, W1 with the retune | up by itself, every reading in its range from t = 9,100 to the end at 10,300 |
 | U-400 fresh, W1 with the retune | up by itself; passed, the pump and make-up outages included |
+| U-500 fresh, retune and the draw by layer (`21c4edd86`) | no hold, up by itself; **fails** after the first outage: conversion 0.41, falling to 0.36, for 0.45 at least |
+| The same with D-501 at 10 % | up by itself; all outage phases passed, conversion 0.59 to 0.67 at their ends |
+| U-500 aged, U-400 fresh, both changes | up by themselves; passed |
 
-**Open: the hold of the fresh U-500.** D-504 holds 5 kg of free water under 4.6 m3 of oil. Its bottom nozzle draws oil and
-water in equal volumes up to the water's stock over the step length, so a shorter step draws more water. In the saved
-hold the column's feed line stands at about half water by mass. With the water's draw limited to its stock over 10 s or
-30 s (a scratch patch) the held job solves within its budget; unpatched it does not. The saved state already holds the wet
-line, so what refused the first step is not known.
+**Closed: the hold of the fresh U-500.** D-504 holds 5 kg of free water under 4.6 m3 of oil. Its bottom nozzle drew oil and water in equal
+volumes up to the water's stock over the step, so a shorter step drew more water, and in the saved hold the column's feed line stood at
+half water by mass. The nozzle now draws by layer (`BOTTOM_NOZZLE_DRAW_PLAN.md`, section 11): the held job solves and the unit does not hold.
+That the old draw started the hold is not proved.
 
-- Measured: the stocks, the line's share of water, the two outcomes of the held job.
-- Read: the law's dependence on the step (`PhaseDraw.Segment.mixed`, `StepEquations.capacities`).
-- Candidate: that this law started the hold, and that shorter steps then kept it going.
-- The form of the fix is decided (the smaller liquid's share is its layer's height over the nozzle's bore, at most one half), not built.
-- The held job, the patch and the replay program: `tmp/u500-hold/` of the worktree `boiler-merge-prep-b4b03b`. Replay:
-  `HoldRun` with `-Dhold.data=<job>/data -Dmotorhold.island=2108`; the patch reads `-Dtau=<seconds>`.
+**D-501's level, 5 → 10 %.** *Expected*: after an outage R-502 returns to the sheet's conversion, 0.58. *It did* 0.41, then 0.36, with every
+temperature at its set.
+
+- Measured in the saved world: 2.8e-4 of the 1.8e-3 m³/s of wash water left D-501 with the oil, its ammonium bisulfide in it. D-502, at 250 °C,
+  boiled the ammonia out. The clean oil carried 0.0053 mol/s of ammonia (sheet 0.0005), R-502's recycle gas 5 ppm (sheet 0.001).
+- Computed: with that ammonia the cracking rate is about 0.75 of the sheet's. The 678 K rest on the sheet, where the ammonia is gone; the old
+  733 K had hidden it.
+- Read (`Separation`): a drop settles where its speed times the oil layer's area is over the oil's flow. At 5 % the lying drum's oil is narrow:
+  0.84 of the need, from the measured share. At 10 % the area is 1.4 times as large, 1.18 (computed).
+- After: ammonia in the recycle gas 0.0 ppm. The unit takes 1,200 ticks more to its conversion, for D-501 keeps the first oil's nitrogen longer.
+- No set point of the sheet and no recorded case moves.
+
+**Open.** Ions that arrive in a vessel without free water are given back to their compounds at the next interval's start (`SoluteExchange`,
+read), so a part leaves with the oil as ions: D-502's oil held 2.5 mol of ammonium (measured, at 5 %). Nothing arrives there now; a player's
+drum that carries sour water into a hot one shows it.

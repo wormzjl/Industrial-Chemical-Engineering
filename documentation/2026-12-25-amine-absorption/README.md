@@ -354,7 +354,10 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: S34 planned (`BOTTOM_NOZZLE_DRAW_PLAN.md`, by reading, nothing built). The same day form A gave way to form W, the draw by
   layer: it carries out the settled half of the owner's D3 B of 2026-11-17 (`2026-11-17-dynamic-settling`). Built after the absorber.
 - 2026-12-26: S34's code written with its tests and the guide's lines (`amine-kernel`, its branch), in two steps: `PortEnd` with the law as
-  it was (`59a1f6ea5`), then the draw by layer. Unproved: nothing compiled, no test run; the build waits for the one build thread.
+  it was (`59a1f6ea5`), then the draw by layer (`ae675424a`).
+- 2026-12-26: S34 proved (`BOTTOM_NOZZLE_DRAW_PLAN.md` section 11): step 1 with W1's due picks (6,999 tests), the tip's picks, the held job, the
+  campaign (the same five holds, none new). U-500 no longer holds. Its rig's D-501 holds 10 %, not 5, so no wash water goes on with the oil; the fresh
+  and aged U-500 and U-400 pass in the built world. W1 and its retune are closed.
 
 ## Open items
 
