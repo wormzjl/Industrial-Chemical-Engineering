@@ -205,8 +205,33 @@ public non-sealed class SolventService extends AqueousService {
     }
 
     @Override
+    String noDraws() {
+        return NO_DRAWS;
+    }
+
+    @Override
+    String unboiled() {
+        return "the reboiler does not boil the solvent";
+    }
+
+    @Override
+    String heat() {
+        return "the reboiler's";
+    }
+
+    @Override
+    boolean takesSteam() {
+        return false;
+    }
+
+    @Override
     double cleanFactor() {
         return FoamingLaw.REGENERATOR;
+    }
+
+    @Override
+    boolean foamsByDirt() {
+        return true;
     }
 
     @Override

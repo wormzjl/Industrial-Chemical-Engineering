@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 class SourWaterServiceTest {
     private static final FluidThermodynamics WORLD = FluidThermodynamics.forNetwork(MaterialCatalog.bundled(), "icheme:refinery");
     private static final List<String> AXIS = WORLD.components();
-    private static final int WATER = AXIS.size() - 1, AMMONIA = AXIS.indexOf("Ammonia"), SULFIDE = AXIS.indexOf("HydrogenSulfide");
     private static final SourWaterService SERVICE = new SourWaterService(AXIS);
+    private static final int WATER = AXIS.size() - 1, AMMONIA = AXIS.indexOf("Ammonia"), SULFIDE = AXIS.indexOf("HydrogenSulfide");
 
     /** Mol of water, ammonia and hydrogen sulfide on the world list. */
     static double[] moles(double water, double ammonia, double sulfide) {
@@ -157,12 +157,12 @@ class SourWaterServiceTest {
     @Test
     void theOffGasSaltsWhereItsTwoGasesMeetTheSolidsConstant() {
         double water = 6_800 / (160_000 - 6_800.0) * 5;
-        double salt = SourWaterService.salt(AXIS, moles(water, 3, 2), 1.6e5);
+        double salt = SERVICE.salt(AXIS, moles(water, 3, 2), 1.6e5);
         assertEquals(273.15 + 38.8, salt, .3);
-        assertTrue(SourWaterService.salt(AXIS, moles(water, 3, 2), 3e5) > salt + 8);
+        assertTrue(SERVICE.salt(AXIS, moles(water, 3, 2), 3e5) > salt + 8);
         // At the default 85 °C a third of it is water: far from its salt.
-        assertTrue(SourWaterService.salt(AXIS, moles(2.8, 3, 2), 1.6e5) < 273.15 + 40);
-        assertEquals(0, SourWaterService.salt(AXIS, moles(1, 3, 0), 1.6e5));
+        assertTrue(SERVICE.salt(AXIS, moles(2.8, 3, 2), 1.6e5) < 273.15 + 40);
+        assertEquals(0, SERVICE.salt(AXIS, moles(1, 3, 0), 1.6e5));
         // At 25 °C the two gases stand at 0.33 atm each over the solid.
         assertEquals(.331, Math.sqrt(Math.pow(10, SourWaterService.SALT_INTERCEPT - SourWaterService.SALT_SLOPE / 298.15)), .001);
     }

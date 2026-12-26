@@ -1865,8 +1865,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 .withTrays(trays);
         ColumnCycle.ProductEnergy priced=(k,n)->{double e=0;var h=energy[k];for(int i=0;i<n.length;i++)e+=n[i]*h[i];return e;};
         var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,false);
-        // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
-        if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!same(r,r.refused.asked(),Beside.of(r),set,b,designDemand)))r.ruleA=false;
+        // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more. A
+        // cycle that passes splits nothing a short steam could spoil.
+        if(r.ruleA&&(b.passing()||Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!same(r,r.refused.asked(),Beside.of(r),set,b,designDemand)))r.ruleA=false;
         ran=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,true):b);
         }
         if(amine!=null) {

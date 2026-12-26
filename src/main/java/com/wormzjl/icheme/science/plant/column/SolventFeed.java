@@ -47,7 +47,7 @@ final class SolventFeed {
     private final double pressure, rate, strongAnion, strongCation;
     /** The shares of the feed's two gases that arrived bound: what a liquid keeps where the law does not settle. */
     private final double[] arrived;
-    /** Of a sour water, the off gas's temperature, K, and the one under which its ammonia and hydrogen sulfide fall out of it. */
+    /** The off gas's temperature, K, and the one under which its salt falls out of it ({@link AqueousService#salt}). */
     private double offGas = Double.NaN, salt = Double.NaN;
     /** The products that kept them. */
     private final List<String> unsettled = new ArrayList<>();
@@ -144,9 +144,9 @@ final class SolventFeed {
         return Arrays.stream(place).mapToDouble(this::vapour).toArray();
     }
 
-    /** What the feed of a column with a condenser foams by, with {@code dirt}, kg/s; a sour water foams by what it is, whatever it holds. */
+    /** What the feed of a column with a condenser foams by, with {@code dirt}, kg/s. */
     SolventFoaming foaming(String packageId, SolventFoaming.Dirt dirt) {
-        if (service.amineId() == null) return SolventFoaming.of(1, 0, 0, SolventFoaming.Dirt.NONE, service.cleanFactor());
+        if (!service.foamsByDirt()) return SolventFoaming.of(1, 0, 0, SolventFoaming.Dirt.NONE, service.cleanFactor());
         return foaming(packageId, dirt, service.cleanFactor());
     }
 
@@ -209,11 +209,11 @@ final class SolventFeed {
     }
 
     /**
-     * A sour water's ions as its table keeps them (the feed at {@code kelvin}), null for an amine: {@code share} is what the bottoms hold as
-     * ions, on the list {@code at} maps the model's onto.
+     * The ions as the table keeps them (the feed at {@code kelvin}): {@code share} is what the bottoms hold as ions, on the list {@code at} maps the
+     * model's onto; null for a service whose gases are no ions.
      */
     SplitTable.Solvent.@Nullable Ions ions(double kelvin, int[] at, double[] share) {
-        if (service.amineId() != null) return null;
+        if (!service.ionises()) return null;
         double[] dissolved = new double[share.length], own = SourWaterService.dissolved(model, solvent, kelvin, pressure);
         for (int i = 0; i < own.length; i++) dissolved[at[i]] = own[i];
         return new SplitTable.Solvent.Ions(strongCation, share, dissolved);
@@ -273,18 +273,16 @@ final class SolventFeed {
             var p = solved.products().get(k);
             products.add(new SplitTable.Product(p.port(), p.index(), rows[k], p.temperature(), p.pressure()));
             if (p.port() == Port.OFF_GAS) {
-                if (service.amineId() == null) {
-                    double[] gas = new double[m];
-                    for (int i = 0; i < at.length; i++) gas[at[i]] = rows[k][at[i]] * taken(i);
-                    offGas = p.temperature();
-                    salt = SourWaterService.salt(solved.axis(), gas, p.pressure());
-                }
+                double[] gas = new double[m];
+                for (int i = 0; i < at.length; i++) gas[at[i]] = rows[k][at[i]] * taken(i);
+                offGas = p.temperature();
+                salt = service.salt(solved.axis(), gas, p.pressure());
                 continue;
             }
             double[] liquid = new double[apparent.length];
             for (int i = 0; i < liquid.length; i++) liquid[i] = Math.max(0, rows[k][at[i]] * taken(i) - (k == bottoms ? nozzles[i] : 0));
             double per = service.basis(liquid), anion = k == bottoms && per > 0 ? strongAnion * service.basis(apparent) / per : 0;
-            if (k == bottoms && service.amineId() == null) ionised = ionised(solved.axis(), at, liquid, p);
+            if (k == bottoms && service.ionises()) ionised = ionised(solved.axis(), at, liquid, p);
             double[] share = service.shares(liquid, p.temperature(), anion);
             if (share == null) {
                 share = arrived;

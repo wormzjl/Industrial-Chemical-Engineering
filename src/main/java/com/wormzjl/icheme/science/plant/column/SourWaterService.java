@@ -46,8 +46,9 @@ public final class SourWaterService extends AqueousService {
     static final double SALT_INTERCEPT = 14.82, SALT_SLOPE = 4705;
     private static final double ATMOSPHERE = 101_325;
 
-    /** The temperature, K, under which an off gas of {@code moles} on {@code axis} at {@code pascal} drops ammonium hydrosulfide ({@link #SALT_SLOPE}); 0 for a gas that lacks either. */
-    static double salt(List<String> axis, double[] moles, double pascal) {
+    /** Ammonium hydrosulfide's ({@link #SALT_SLOPE}); a gas that lacks either of the two drops none. */
+    @Override
+    double salt(List<String> axis, double[] moles, double pascal) {
         double total = Arrays.stream(moles).sum(), ammonia = amount(axis, moles, AMMONIA), sulfide = amount(axis, moles, HYDROGEN_SULFIDE);
         if (!(ammonia > 0) || !(sulfide > 0)) return 0;
         double each = pascal / ATMOSPHERE / total;
@@ -118,6 +119,11 @@ public final class SourWaterService extends AqueousService {
             kg[e.tag()] = whole[e.tag()];
         }
         return new Freed(moles, kg);
+    }
+
+    @Override
+    boolean ionises() {
+        return true;
     }
 
     /**
@@ -203,8 +209,34 @@ public final class SourWaterService extends AqueousService {
     }
 
     @Override
+    String noDraws() {
+        return NO_DRAWS;
+    }
+
+    /** Its heat is a reboiler's, live steam's, or both. */
+    @Override
+    String unboiled() {
+        return "the heat in the sump does not boil the water";
+    }
+
+    @Override
+    String heat() {
+        return "the sump's heat";
+    }
+
+    @Override
+    boolean takesSteam() {
+        return true;
+    }
+
+    @Override
     double cleanFactor() {
         return FoamingLaw.SOUR_WATER_STRIPPER;
+    }
+
+    @Override
+    boolean foamsByDirt() {
+        return false;
     }
 
     @Override
