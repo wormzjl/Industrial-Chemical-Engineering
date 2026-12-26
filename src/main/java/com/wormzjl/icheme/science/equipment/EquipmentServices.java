@@ -364,11 +364,11 @@ public final class EquipmentServices {
                     if (on != null) return on;
                 }
             }
-            // An adsorber set on the skirt of its first bed: over the access opening at its front, else at its sides over the lines.
+            // An adsorber set on the skirt of its first bed: at its sides over the lower lines, else at its front, where the first top line's tee stands.
             case ADSORBER -> {
                 var axis = north.transform().point(unit.fluidPoint);
                 var skirt = Set.of(Material.SUPPORT);
-                for (int f : new int[] {2, 5, 4}) {
+                for (int f : new int[] {5, 4, 2}) {
                     int along = f < 4 ? 2 : 0;
                     double[] wanted = {axis[0], y, axis[2]};
                     var at = attempt(() -> mountingPoint(surface, along, wanted, (f & 1) == 1 ? 1 : -1, skirt, axis[2 - along]));
