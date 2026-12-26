@@ -38,6 +38,7 @@ and corrosion, the units in the reaction test world.
 | [COLUMN_PLANT_REVIEW.md](COLUMN_PLANT_REVIEW.md) | Code review of the plant's amine service (C6a), the trip rule and loss and corrosion (L1): findings F1 to F15, claims without a test |
 | [FOAMING_COLUMN_REVIEW.md](FOAMING_COLUMN_REVIEW.md) | Code review of foaming in the column model (F1a) and the warm start of a salted solvent: findings F1 to F12, claims without a test, points for F1b |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Code review of a player's column in amine service (C6a step a4, C6b): findings F1 to F11, the 26 places the absorber's package changes, behaviour without a test |
+| [ABSORBER_EQUIPMENT_REVIEW.md](ABSORBER_EQUIPMENT_REVIEW.md) | Review of the absorber as equipment (A2), by reading: 5 defects, 3 risks, 12 notes; the 26 sites of the player's side, each handled or not |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -341,6 +342,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   plan is accepted as revised (`738ea50b0`).
 - 2026-12-26: the absorber as equipment merged into the batch branch: a player sets a tray column without a condenser, feeds lean solvent
   at the top and gas under the bottom tray, sets the solvent's flow and starts it. Under review; no client look yet.
+- 2026-12-26: the absorber as equipment reviewed (`ABSORBER_EQUIPMENT_REVIEW.md`): 5 defects, 3 risks, 12 notes. Books, wire and engine
+  schedule right; a hidden cap at twice the design's gas (F1), oil that comes with the gas leaves at the wrong end (F2). Fixes: the column thread.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.

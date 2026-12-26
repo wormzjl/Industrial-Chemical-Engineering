@@ -395,6 +395,17 @@ State, 2026-12-26 15:05: **the absorber as equipment is merged into the batch br
 by batch name, among them one that builds an absorber and presses Start; its stored results show no failure. No client look yet. A
 reviewer reads the diff; the fixes are the column thread's. `amine-kernel` now builds and proves the draw law (S34), then W1's retune.
 
+Decided, 2026-12-26 15:25, on `ABSORBER_EQUIPMENT_REVIEW.md` (a reviewer's read of A2: 5 defects, 3 risks, 12 notes; conservation, wire,
+engine schedule and crude columns found right). All findings are fixed by the column thread. Rulings beyond the proposed fixes:
+
+- F2: liquid hydrocarbon that arrives with the gas is split at the gas nozzle and joins the bottoms, as D10's first row says, and it
+  counts in the foaming tendency with the solvent's own oil, as D10's third row says ("feeds' oil and condensing load").
+- F6: the first solve is asked once both streams have been taken for 6 cycles in a row; the rule "more than 50 % over" goes; a changed
+  solvent set asks a solve at once, as every set point does. S35's two standings stay.
+- F7: the loading band takes the two standings; the composition and enthalpy bands stay as they are.
+- N1: regenerators do move with A2 (foam and the clean factor in the request, the sizing on 0.85): each moved value is stated with its
+  old value, new value and bound in the review's State column.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
