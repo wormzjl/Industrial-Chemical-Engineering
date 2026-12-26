@@ -2110,7 +2110,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // and were not refused (plan section 6, W2); a passing cycle's is as a trip's, the closure's where no band was left.
         // An absorber's first solve takes the set points as they stand, once both of its streams run.
         DriftBands.Trigger trigger=!t.untreated()&&r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
-                :DriftBands.asks(t,given,designDemand,r.standing).map(DriftBands.Crossing::trigger).orElseGet(()->step.passing()?DriftBands.Trigger.CLOSURE:beside(r,t,step));
+                :DriftBands.asks(t,given,designDemand,r.standing,step.passing()?DriftBands.Trigger.CLOSURE:beside(r,t,step)).map(DriftBands.Crossing::trigger).orElse(null);
         // An absorber's solve takes both of its streams (V3 refuses one by its kind): what stands serves until they are there.
         if(trigger!=null&&step.feedMoles()>0&&(!t.absorber()||step.solvent().total()>0))request(r,u,tick,trigger,given);
         publish(r,step.conditions(),unmetered);

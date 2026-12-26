@@ -150,6 +150,8 @@ final class HydroSizing {
                 HydroCrackerUnit.COLUMN_FEED);
         /** U-600 fires nothing and has no catalyst that ages. */
         static final Plant TREATING = new Plant(null, null, TreatingUnit.REGENERATOR, TreatingUnit.COLUMN_FEED);
+        /** Nor has U-700. */
+        static final Plant SOUR_WATER = new Plant(null, null, SourWaterUnit.STRIPPER, SourWaterUnit.COLUMN_FEED);
     }
 
     /** A unit as Size all gives it on fresh and on aged catalyst: each item the larger of the two, the charge heater on its hardest case. */
@@ -158,7 +160,8 @@ final class HydroSizing {
         var pumps = new LinkedHashMap<String, HydroUnit.Pump>();
         var fires = new LinkedHashMap<String, HydroUnit.Fire>();
         fresh.sized().units().forEach((id, unit) -> {
-            if (unit.size() == null || id.equals(plant.column())) return;
+            // A column's diameter is its door's: the unit's own is read beside, an absorber's stands on its sheet (HydroChecks.absorber).
+            if (unit.size() == null || unit.size() instanceof ColumnSizing.Size) return;
             var other = coked.sized().units().get(id);
             units.put(id, larger(unit, other));
             if (unit.size() instanceof PumpSizing.Size) {
@@ -188,10 +191,13 @@ final class HydroSizing {
     private static HydroUnit.Column column(String column, String stream, Case fresh, Case coked) {
         double water = Math.max(fresh.reading(column, "condenser_water"), coked.reading(column, "condenser_water"));
         var feed = new LinkedHashMap<String, Double>();
-        // An amine column's water is its solvent; any other's is the trace a drum leaves in the oil.
-        boolean solvent = com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(MODEL.components(), fresh.stream(stream).amounts());
+        // An amine column's water is its solvent and a sour water column's is its feed, whose ions count as their gases; any other's is the trace a drum leaves in the oil, as its amine is what the
+        // absorber's gas carries.
+        boolean sour = column.equals(SourWaterUnit.STRIPPER), solvent = sour || com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(MODEL.components(), fresh.stream(stream).amounts());
         for (String id : MODEL.components()) {
-            double n = id.equals("Water") && !solvent ? 0 : fresh.moles(stream, id);
+            double n = (id.equals("Water") || id.equals(TreatingUnit.AMINE)) && !solvent ? 0 : fresh.moles(stream, id);
+            if (sour && id.equals(SourWaterUnit.AMMONIA)) n += fresh.tag(stream, "ammonium") / SourWaterUnitSheets.NITROGEN;
+            if (sour && id.equals(SourWaterUnit.SULFIDE)) n += fresh.tag(stream, "bisulfide") / SourWaterUnitSheets.SULFUR;
             if (n > 0) feed.put(id, n);
         }
         return new HydroUnit.Column(Math.max(diameter(column, fresh), diameter(column, coked)), fresh.reading(column, "feed_temperature"), feed, water(water));
@@ -235,7 +241,7 @@ final class HydroSizing {
         return out;
     }
 
-    private static double diameter(String column, Case at) {
+    static double diameter(String column, Case at) {
         return ((ColumnSizing.Size) at.sized().units().get(column).size()).diameter();
     }
 

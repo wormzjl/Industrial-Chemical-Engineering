@@ -67,7 +67,8 @@ ground south of U-300 and U-400 beside U-500's second row is free: 340 blocks wi
   stays at the separator, whose pressure its valve holds. The purifier, the compressor and the make-up keep their places.
 - **Pressure.** The absorber takes 15 trays of about 700 Pa, 0.1 bar, and two open valves. *Read*: U-300's make-up holds D-301 at 46.8 bar
   and X-301 takes gas from 46.5; U-500's holds D-501 at 130.8 and X-501 takes gas from 130.5; U-400 has 1 bar. So X-301's and X-501's product
-  set goes from 46.0 to 45.5 and from 130.0 to 129.5 bar. The compressors then work 1 % (U-300) and 0.4 % (U-500) harder on the ratio.
+  set goes from 46.0 to 45.5 and from 130.0 to 129.5 bar. The compressors then work 6 % (U-300) and
+  4 % (U-500) harder: the rise is small, so half a bar counts (section 6.1).
 - **The absorber has no gas set.** It takes what the line gives; the compressor sets the loop's flow, and the feed and off gas valves open by themselves. The
   sheet's design is the loop's own flow. The one set is the solvent's flow, kg/s. It runs from the start, gas or not, so the loop fills before the first gas.
 - **What the unit does with a changed load**: gas goes by untreated only from 5 % under the solvent's equilibrium loading. A load 5 % heavier asks a new solve
@@ -189,7 +190,7 @@ Where this differs from the table above, this holds.
 | Reflux pump | 12 m³/h, 25 m | 7.1 m³/h, 24 m |
 
 **Run** (*measured*). Alone (batch `treating`): every mark by 1,986 ticks, three reports in a row at its sets at 6,600; mass, amine and sulfide close to
-rounding, but for a report in which a line's buffer is minted (its first flow, an edit of its valve: buffers are no inventory and are booked nowhere). At rest: lean loading
+rounding, in every report, with what the junctions relax counted (D46). At rest: lean loading
 0.0033, strength 45.0 wt%, 121.4 °C at the kettle, column feed 111 °C, acid gas 0.89 kg/s.
 
 **The lean pumps** (*measured*). The lean flows stand on their sets. U-400's solvent 15 % up: 16.215 kg/s, the other two unmoved, P-603's spillback 2.9 to 0.8 kg/s. At a half: 7.05 kg/s, 10.0 back.
@@ -253,7 +254,7 @@ Mol/s, *measured* on the absorbers at a lean temperature of 50 °C and the regen
 - **Amine**: the vapour takes traces and degradation runs on the corrosion year (S9), under 0.1 % a week of play. The solution's level loop replaces it.
 - **Ammonia**: under 0.1 mol/s after W1. It dissolves in the solvent, boils out in T-601 and leaves with the acid gas, 0.3 % of it. No salt settles: its product with the
   hydrogen sulfide is about 0.5 by 170 kPa at 60 °C, a tenth of what ammonium bisulfide needs at 25 °C (*computed*; no crystal of it is in the catalog, *candidate*). Its share in the reflux grows until the off gas carries it.
-- **Chloride**: none reaches these gases; the wash waters take it.
+- **Chloride**: the three units' feeds state none, so none is in any gas or water here (*read*, section 7.3).
 
 ## 6. The lines between the units
 
@@ -267,18 +268,267 @@ Mol/s, *measured* on the absorbers at a lean temperature of 50 °C and the regen
 - **Forced chunks, flag, station**: as for a fourth unit. The joining lines' chunks are held by U-600's entry.
 - **Base positions**: `ReactionTestWorld.bases` lays a row. U-600 needs a place of its own: a field of `Unit` (south of the row, its east edge against U-500's box). The row's own positions do not move.
 
-## 7. The sour water stripper (known now; designed after its package)
+### 6.1 The absorbers and the lines (T1.5 to T1.7, 2026-12-26; two units come up late)
 
-| Water, fresh (*read*) | kg/s | What is in it |
+Where this differs from sections 2 and 6, this holds. Every number here is *computed* until the runs.
+
+| Item | As written | Why |
 |---|---|---|
-| U-300 sour water, stripper water | 0.71, 0.36 | Ammonium and bisulfide 0.052 mol/s each in the first, 0.001 in the second; hydrogen sulfide 0.012 |
-| U-400 sour water, overhead water | 1.80, 1.02 | Ammonium and bisulfide 4.49 mol/s each and 0.38 of ammonia in the first, 0.15 each and 0.08 in the second: 4.6 and 0.4 wt% ammonia |
-| U-500 sour waters 1 and 2, column water | 1.79, 1.07, 0.90 | Ammonium and bisulfide 1.28 mol/s each, ammonia 0.11 and hydrogen sulfide 0.09 in the first; under 0.002 in the others |
-| Together | 7.65 | 6.5 mol/s of ammonia, 1.45 wt%; 6.3 of hydrogen sulfide |
+| Sheets | `LoopAbsorber`: one absorber per unit, 15 trays, tops at 46.4, 144.6 and 130.4 bar; X-301, X-401, X-501 give 45.5, 144 and 129.5 bar. In U-500 the cracking loop's bleed joins ahead of it | |
+| U-400 in the plant | T-401's top at 138 bar, not the sheet's 144.6 | X-401 may let the drums fall to 137.5 bar in an outage, and a column takes no gas from a line under its own pressure |
+| Motors | K-301 200 kW, K-501 450 kW; the recycle sets for the absorber's pressure | The compressors' work goes up |
+| Solvent off | X-301, X-401 and X-501 and their off gas lines keep their sizes: they carry the whole hydrogen sulfide then | |
+| Start | The assembly is checked and started with the unit's settings, once (`HydroUnitRig.set`) | An absorber takes its line's gas and asks its solvent from the start |
+| Alarm | A composition sensor on the treated gas; TREATED GAS OVER 50 ppm on the station's board once it has been under | |
+| Rich lines | 0.075, 0.15 and 0.10 m, one size over the sheets' | Gas comes out behind the let-down |
+| Places, from the units' bases | T-302 (-34, 20), T-401 (117, 20), T-502 (-28, -62) | Beside the purifiers |
+| Solvent's ends | U-300 and U-400 on the south edge; U-500 on the **east** edge of its treating row; U-600's **all on its north edge** (the lean ones stood on the south edge) | The south edge of U-500's treating row faces its cracking row |
+| Lines | In the gap north of U-600: lean on racks 4 blocks up, a lane each; rich 6 blocks up, U-400's through to U-600 and the other two ending on it. Raised together, up to 8 more, where something stands in the way | Lean and rich never meet; a player walks under |
+| Lengths | Lean 489, 308 and 145 pipes for U-300, U-400 and U-500; rich 286, 245 and 205 | From the units' places; no cell shared, no other unit's box crossed |
+| Alone | A supply of lean solvent as its pump sends it, a void at 7 bar for the rich | |
+| Joined | Only `ReactionTestWorld.UNITS` whole: U-600 then has no rich supply and no lean valves, and a flowmeter on each lean line | The absorbers' valves set the solvent |
 
-The waters are let down to one degassing drum at 1.5 to 2 bar, whose gas is
-hydrogen and hydrogen sulfide. The stripper stands in U-600's box, east of T-601, with a kettle or live steam; its off gas joins the acid gas void. The solved range is in C2b's sweep (1,434 of 1,458).
-It is built when the sour water service is a column's service on the plant side.
+**Proved (2026-12-26, *measured*).** The three sheets settle with their absorbers: hydrogen sulfide to the purifier 2.2, 0.4 and 0.5 ppm by moles in U-300, U-400 and U-500, rich loading 0.303.
+Unit tests, the `treating`, `hydro-purifier` and four `hydro-reactor` game tests, the three rig builds and `review-reaction-build` pass. The treating books close to 1e-14 over vessels, boundaries and the
+junction term, with no report left out. U-300 comes up in 4,829 ticks and its oil runs on through 600 ticks without solvent.
+
+**Open: U-400 and U-500 come up late (*measured*, each alone).** Ticks after the settings, limit 6,000; before is the joined world without absorbers.
+
+| Mark | Before | With the absorber |
+|---|---|---|
+| U-400 fuel oil | 3,201 | 3,202 |
+| U-400 distillate, levels | 5,601, 5,701 | not by 6,000 (D-406 at 5.0 % and D-402 at 2.2 % of 2.5 then) |
+| U-500 hydrogen to R-501 | 1,501 | 2,103 |
+| U-500 oil on R-501, on R-502 | 2,201, 3,301 | 2,901, 5,008 |
+| U-500 unconverted oil | 3,703 | 5,503 |
+| U-500 naphtha, jet, diesel, column water, off gas | 4,958 to 5,785 | not by 6,000 |
+
+- *Read*: an absorber's off gas leaves as a column's product does, its account over 24 cycles (`ColumnOperation.giveRate`, `BUFFER_CYCLES`): a lag of 1,200 ticks. The recycle compressor gets its gas that much later.
+  *Measured*: X-401's feed rises from 0.1 to 2.2 kg/s over some 1,000 ticks; after the solvent's outage T-302's treated gas falls by 0.63 per 600 ticks, a lag of 1,300.
+- *Measured*: the treated gas stops for 100 to 200 ticks at the cycle the first solved table applies (T-401 at 3,000, T-502 at 2,500), and T-502's again at 3,700. There R-501 lost its hydrogen and P-501 stopped for 1,000 ticks.
+  *Read*: an outlet gives nothing while its line's list lacks one compound of its account (`ColumnOperation.outletPlan`). A new table is not looked at in its own cycle, so the outlet asked for the longer list
+  when its next slice was planned, a cycle later, and stood for that cycle. Every cut unit's outlet runs on meanwhile (fault 51 of the hydroprocessing batch); a column's did not, and an absorber is the first
+  column whose product flows before its first table.
+  *Decided (2026-12-26)*: until a list has grown, every outlet of every column gives what the list carries of its account, at that share of its rate, and the rest waits at its own enthalpy. The first form
+  (`4e5775eaf`) did so for an absorber's gas alone and also put all of the unit's compounds on its outlets' lists; the column thread makes it general and drops the lists, which would have put the amine on the
+  whole recycle loop's. Test: `AbsorberRunTest.aNewCompoundDoesNotStopTheTreatedGas`. The treated gas's buffer becomes 4 cycles of its make (S37).
+- **P-501's 1,000 ticks** are its own permissive (`HydroControls.permissive`) at work. *Measured*: R-501 got 9.5 kg of hydrogen in the cycle to 3,600 where it got 47, and the pump stood by 3,701; its bed was at 209 °C and
+  D-502 empty, so of the program's three reasons only the hydrogen's (under 0.443 kg/s for 20 s of process time) is left; the meter itself is not in the log. The reactor's hydrogen was 0 at 3,801 and 3,901,
+  0.34 at 4,001 and 0.68 at 4,101, over the 0.664 that lets the oil back; the program wants it to stand for 60 s of process time, 300 ticks; the pump started at 4,401, was at speed at 4,601, and the oil was on R-501 at 4,701. So 400 ticks are
+  the missing gas, 300 the timer, 300 the pump and the empty line.
+- *Measured*: D-402 stands at 138.1 bar where it stood at 141 to 143: T-401 takes all gas over its own 138 bar.
+- First solvent to first gas, and to the first solved table, ticks: T-302 600 and 1,300; T-401 1,400 and 2,100; T-502 1,000 and 1,700. The solvent is the supply's at 50 °C. The joined world has not run.
+- The treated gas is under 10 ppm late, for its account keeps the untreated gas: T-302 10,200 ticks after its first solvent; T-401 46 ppm and T-502 10.1 ppm at 6,000.
+
+**On the merged engine (`542b2daac`, 2026-12-26, *measured*).** The outlet rule for every column and the 4-cycle buffer are in. Last mark, ticks after the settings, limit 6,000, and the treated gas then:
+
+| Unit | Alone, before | Alone, now | Joined, now | Hydrogen sulfide in the treated gas |
+|---|---|---|---|---|
+| U-300 | 4,529 | **3,901**; then fails in its last phase (1) | 4,001 | 1,128 ppm at the mark, under 10 from 5,400; before, from some 11,000 |
+| U-400 | distillate not by 6,000 | **distillate 6,001**; then never at its sets (2, 3) | levels 8,301 | 1.6 ppm alone, 0.3 joined |
+| U-500 | five products not by 6,000 | **off gas alone not by 6,000**; the other products 5,801 (4) | six products and the levels not by 12,000 (5) | 0.55 ppm |
+| U-600 | passes | 1,901, passes | 3,729 | |
+
+1. **T-302 keeps a refusal for good** after the oil's outage (*measured*): one solve, asked at tick 20,700 of the leaner gas after the outage, was refused at 20,900: "a point that sank below its support floor left the Newton system
+   singular". None was asked again to the end 24,000 ticks later (corrected: not a failure at every attempt). *Read*: the notice goes only with an accepted solve, and once the gas is back in the bands of the table in force no solve is asked.
+   The gas is right again (5,744 ppm in, 1.5 to 3 ppm out). Facts for the column thread: `tmp/merged-engine-faults/README.md`.
+2. **U-400's oil overheats and its pump trips** (*measured*): 498 °C in R-401 at 5,401, limit 500; P-401's box stops the oil, alone at 5,700 and joined at 9,500. The feed exchanger's bypass should hold the oil at its set;
+   it stood at 10.85 kg/s from 2,901 to 4,401 while the oil out of E-401 went from 302 to 331 °C and the heater, at no duty, let it through. Before the merge it went to 26 kg/s by 4,801 and the bed stayed at 410 °C.
+   *Traced* on both engines (`tmp/merged-engine-faults/TRACE.md`): the law, the limits and the set are the same; what differs is the gas. T-401's treated gas now leaves its account 1.6 to 6 times faster from 1,700 to 2,000, so K-401 is at full flow by 2,000
+   (2,560 before), the make-up falls to 0.83 kg/s at once and R-401 gets 0.95 kg/s of hydrogen instead of 3.4 to 1.5: its hottest well is at 325 °C at 2,100 against 255. The oil passes its set at 2,800 (2,900 before).
+   The first step (+0.85 kg/s) is then answered by a reading that rises. The law waits for it to rest: looks at 40, 80 and 160 s, the last at 159.8 s, 0.2 s short of the wait's end, so the next is at 320 s. It drops the answer as one against the action,
+   steps 0.85 again without a gain, and makes its first full move (+4.25) at 5,199. Before the merge the reading happened to fall by 0.9 K at the first look, the law took that for its gain and was at 19.35 kg/s by 3,184.
+   **Written, not run in a plant:** the law's look nearest the end of the wait ends it, and a reading that a look after the first finds further from its set and still going away is answered at once by another step, twice the last while there is no gain,
+   else the error less the answers still on their way (`SearchLaw`; AUTO keeps waiting). *Modelled* (`tmp/search-law/`): U-400's loop fitted to the traces trips after 635 s with the law before and is within 2 K after 520 s now; of 4,000 such plants 11 % trip, 41 % before.
+   Of 24,000 stable plants as many settle as before (90 %), of those with a dead time to 10 scans 80 %, 71 % before; the mean overshoot rises by up to 0.05 of a full step.
+   The distillate itself waits for D-406's oil to reach the 6 % at which P-402 starts: 1.7 % at 5,400, 6.6 % at 6,000.
+3. **T-401 stays LIMITED** (*measured*): PRODUCT_FULL from 3,801 and FLOODING from 6,900. The full outlet is the treated gas. It gives what K-401 draws, some 19,000 mol a cycle, and the column is offered 20,000 to 30,000; what it cannot take stays in the inlet's account, and
+   `ColumnCycle.contact` reads the flood on that account. The surplus is older than the merge: the make-up's program wants D-402 at 144.5 bar, while T-401's open inlet holds it at 138.1, so it adds 0.21 kg/s for good (*computed*, 0.835 against 0.837 logged).
+   Forty cycles of buffer hid it (full near tick 17,000), four show it by 2,600.
+   **Written, not run:** the 6.4 bar are no loss. The sheet has T-401's top at 144.6 bar under D-402's 145; the plant has it at 138 (T1.6), and no valve ahead of it throttles, so D-402 stands at 138 and the trays' 0.1 bar. The make-up's set is now what the absorber takes its gas at
+   (`LoopAbsorber.takesFrom`): 138.1 bar for 144.5 in U-400, 46.5 for 46.8 in U-300, 130.5 for 130.8 in U-500, where the drums stood at 46.47 and 130.50 (*measured*). It takes 0.21, 0.004 and 0.005 kg/s off the make-up at rest, 33, 7 and 0.7 % of what the units use.
+4. **U-500's off gas** waits for T-501's table: the fractionator passes its first feed to the bottoms while its solves are refused (5,301 to 5,901, feed moving with R-502's warming). It gave 0.0006 kg/s at 5,901; the mark is 0.0026.
+5. **Joined, twelve networks were held twice** (ticks 4,200 and 4,600, *measured*): "no result within the solve limit", 45 s of real time for one job. The holds came with new network numbers, so after a rebuild (*candidate*: a list that grew). P-501 and P-502 stopped; P-501 came back,
+   P-502 turns at full speed without flow to the end, D-502 fills to 100 %, and R-502 gets no oil. After it the log has 36 purifier OVERDRAWN and 19 reactor AHEAD errors; U-300 alone logs 4 AHEAD, the other single units none.
+
+**After the fixes** (*measured*, merge `df06dcd65`: the law, the make-up's sets, the absorbers' cold seed and S45). The ticks count from the settings.
+
+| Unit | Last mark, before the merge | on the merged engine | now | Hydrogen sulfide in the treated gas at 6,000, ppm: before, merged, now | Report |
+|---|---|---|---|---|---|
+| U-300 alone | 4,529 | 3,901 | 3,901 | 315, 2.7, 2.7 | clean, all six phases |
+| U-400 alone | distillate missing | 6,001 | 5,601 | 46, 1.6, 0.5 | not clean: D-402 at 138.1 bar, the check asks for the sheet's 145 |
+| U-500 alone | six marks missing | off gas missing | off gas missing | 10, 0.6, 291 | not reached |
+| Joined | not run | 8,301 (U-400), U-500 seven marks missing, 12 networks held | 7,502 (U-400), 6,201 (U-500) | U-300 0.8, U-400 0.1, U-500 0.6 | clean, nothing held, no OVERDRAWN or AHEAD line |
+
+- Items 1 to 3 are gone, item 5 too. Item 4 stands: T-501's solves are refused from 4,800 to the end and it passes its feed to 5,600; its off gas is 0.0012 kg/s at 6,000, the mark 0.0026. In the joined world the off gas comes at 5,257.
+- **New, U-500 alone:** T-502 passes hydrogen sulfide from 4,400 to 5,000, to 1,900 ppm. The oil's first gas brings some three times the gas for a cycle or two, with a quarter of the sulfide, and T-502's solve was asked in it. Its table is of that gas and stands until the next solve, 600 ticks later at the least.
+  Reproduced in kind with the ask moved onto the surge: 217 and 343 ppm in single cycles, 0.6 with the ask beside it. It does not happen with the settings 100 ticks later.
+- **New, joined:** U-400's oil is off from 2,100 to 3,100. K-401's swing at its start leaves 0.447 kg/s of hydrogen for one cycle, under the interlock's 0.451, and it then stands at 0.75 to 0.81, under the 0.811 the oil waits for, to 2,600. The make-up gives 0.63 where it gave 0.84.
+- T-401 calls PRODUCT_FULL for single cycles, and D-402 then goes to 144 or 145 bar for one or two.
+- U-300 alone: R-301's effluent network is held once, for 200 ticks at 10,600 ("Fluid TP equilibrium did not converge: evaluation refused: Invalid composition"), and clears itself; such a hold was in both runs before, too. Saves: `tmp/merged-engine-faults/saves/U-300-11001`, `-11103`.
+
+**Moved references.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
+
+| Reference | Old | New |
+|---|---|---|
+| Purifier off gas, fresh, kg/s: U-300, U-400, U-500 | 0.0789, 0.892, 0.373 | 0.0318, 0.359, 0.125 |
+| The same, aged | 0.0792, 0.900, 0.399 | 0.0318, 0.367, 0.152 |
+| The same, fresh, K | 321.2, 317.5, 318.9 | 329.5, 323.7, 327.2 |
+| Purge, fresh, kg/s | 0.00173, 0.0296, 0.0253 | 0.00167, 0.0253, 0.0228 |
+| U-400 distillate, fresh and aged, kg/s | 4.876, 5.216 | 5.041, 5.396 |
+| U-400 fuel oil, fresh and aged, kg/s | 26.40, 26.02 | 26.21, 25.82 |
+| U-400 hydrogen purged (test's bound 10 %), mol/s | 10 | 8.6 |
+| U-400 recycle and purifier flow, mol/s; overhead, K | 950, 985.8; 326.15 | 938, 973.4; 328.15 |
+| U-500 sour flash gas, fresh and aged, kg/s | 0.576, 0.711 | 0.582, 0.721 |
+| U-500 column feed, methane to pentane | | 0.8 to 1.4 % more |
+| Purifier pressure, bar: U-300, U-500 | 46, 130 | 45.5, 129.5 |
+| A-301 | 3.0 by 6 m, 4 in series | 3.5 by 7 m, 3 in series |
+| A-501 | 3.0 by 6 m, 5 paths of 2 | 4.5 by 9 m, 4 in series |
+| P-402's duty, m³/h; its suction; the loop gas line of U-400 | 24.12; 0.10; 0.20 m | 24.99; 0.15; 0.15 m |
+| Absorbers T-401, T-502, m; rich lines, m (as first written) | 1.5, 1.0; 0.05, 0.10, 0.075 | 2.0, 1.5; 0.075, 0.15, 0.125 |
+| Bypass shares, E-401, E-501, E-503, E-505 | | up by at most 0.011 |
+
+The compressors take 165, 376 and 427 kW on the sheets (K-301, K-401, K-501). U-400's recycle is a little smaller so that K-401's frame keeps its fifth to spare on a warmer suction; its overhead is 2 K warmer so that A-402 keeps two paths.
+
+## 7. The sour water stripper (T1.8; decided 2026-12-26)
+
+**Expected.** The wash water leaves the three cold separators with the feeds' nitrogen as ammonium bisulfide, about 1 mol/kg. Heated to 114 °C the salt comes apart, and steam carries both gases out at the top.
+Five waters, 6.4 kg/s, hold 6.6 mol/s of ammonia and 6.3 of hydrogen sulfide; the water leaves with 37 mg/kg of ammonia and 2 of sulfide. It takes 2.4 MW, 1.1 kg/s of steam.
+
+| Water (*measured*: the three sheets run again) | kg/s without the ions | Ammonia; hydrogen sulfide, mol/s, with their ions | Its pressure, bar |
+|---|---|---|---|
+| U-300 sour water | 0.71 | 0.055; 0.064 | 47 |
+| U-400 sour water | 1.80 | 4.90; 4.72 | 145 |
+| U-400 overhead water | 1.01 | 0.22; 0.15 | 1.4 |
+| U-500 sour water 1 | 1.79 | 1.39; 1.37 | 131 |
+| U-500 sour water 2 | 1.07 | 0.0006; 0.002 | 142 |
+| *Left out (S2)*: U-300 stripper water, U-500 column water | 0.36, 0.90 | none in either sheet | 2.0, 1.6 |
+
+```
+ five waters, one line, 1.2 bar        off gas, 85 °C, 1.6 bar -> void
+      |        gas -> void                  |
+      v         |                     condenser --> receiver --+
+  +-------+-----+    P-701   E-701    +-------+                |
+  | D-701 |---------> (4 bar) tubes ->| T-701 |<-- all of it --+
+  +-------+                95 °C      | 12    |
+                             ^ shell  | trays |<-> kettle, 2.4 MW, steam 5 bar
+     stripped water, 63 °C <-+--------+-------+ 114 °C
+```
+
+**Numbers** (*computed* with `SourWaterUnitSheets` in the game's own sheet, plain java; 95 °C feed on tray 2, 1.6 bar at the top, condenser 85 °C):
+
+| Duty, MW | kJ per kg of water | Ammonia, mg/kg | Hydrogen sulfide, mg/kg |
+|---|---|---|---|
+| 1.8 | 283 | 1,233 | 165 |
+| 2.0 | 314 | 323 | 36 |
+| 2.2 | 346 | 99 | 8 |
+| **2.4** | **377** | **37** | **2.0** |
+| 2.7 | 424 | 11 | 0.2 |
+| 2.4, 10 trays | 377 | 102 | 9 |
+
+- `SOUR_WATER_SERVICE_PLAN.md` section 8 has 155 and 15 mg/kg from 10 trays at 300 kJ/kg, on a third of the ammonia; no point here has its duty per kg.
+- A 20 % larger feed on 2.4 MW instead of 2.9 leaves 324 mg/kg. The design is 1.2 times the sheet, and a running column's duty goes with its feed, so at 11, 55 and 120 % of the feed the water is the same.
+- Off gas 0.444 kg/s: 6.6 mol/s of ammonia, 6.2 of sulfide, 6.7 of water. Its salt falls out near 40 °C (that plan's section 3); it leaves at 85.
+- The drum lets go all of the 0.025 mol/s of hydrogen and 0.07 of sulfide: too little to fill it, so a nitrogen pad does.
+
+| Item | Size all | In the plant |
+|---|---|---|
+| D-701, degassing drum | lying, 1.5 by 4 m | The same; 40 % is 2.6 t, 410 s of all five waters |
+| P-701 | 0.065 m, 26 m³/h, 29 m | |
+| E-701 | 0.75 m, 3 m tubes; 1.3 MW | |
+| T-701 | 1.5 m, 12 trays | Kettle on high saddles as T-601's |
+| Condenser, kettle, receiver, reflux pump | 0.75 by 3 m; 0.5 by 4 m; 1.5 by 4 m; 3.0 m³/h, 22 m | The receiver lies, at the size of T-601's; a lying one of 1.0 m is not built |
+| Lines, m | waters 0.075; feed 0.075; bottoms 0.15; off gas 0.15; steam 0.15 | The joining line 0.1: 6.4 kg/s at 0.8 m/s |
+
+**Pressure decides the drum.** U-400's overhead water stands at 1.4 bar and has no pump. The drum at 1.2 bar takes it: 0.2 bar for a valve and some 300 m of 0.1 m pipe at 0.13 m/s, under 1 kPa (*computed*). The line
+goes up on a rack and down again; its receiver stands on saddles, so the top of the line stays over 1 bar only if the rack is no more than 3 m over that receiver's liquid (*candidate*, the layout test's question).
+
+**Controls.** Everything on from the build.
+
+| Device | Control | Set |
+|---|---|---|
+| The units' five water valves | As today, each on its drum's boot level | |
+| D-701's storage valve | D-701's level, fills only | 35 % |
+| D-701's gas valve; nitrogen on the same line | Pressure; the pad fills the drum before the gas can | 1.2 bar; 1.1 bar |
+| P-701 | Runs at its duty while D-701 holds liquid (`lowLevel`) | on over 6 %, off under 3 % |
+| T-701's feed | D-701's level (`feedLevel`), at most 1.2 times the sheet. With the level on the pump's flow the column read FEED_SHORT for good (*measured*) | 40 % |
+| Kettle | Constant duty per feed | 2.4 MW at 6.4 kg/s |
+| Condensate valve | At most | 1.6 kg/s |
+| Alarm | AMMONIA IN STRIPPED WATER over 100 mg/kg, from a composition sensor on the line, armed once it has been under | |
+
+**The start (S5, ruled 2026-12-26).** The 6,000 ticks count from the settings, alone and in the joined world. Sour water from storage (`STORED SOUR WATER`, the five waters' mix at 3 bar) fills D-701 to 35 %, 2.2 t, through a level
+valve that is on from the build, as D-602's solution make-up; the column's feed holds 40 %, 2.6 t, over it, so the valve shuts once the units' waters hold that level.
+
+- Ruled out: a drum placed with its charge (owner decision D54: a placed vessel holds nothing), and none at all: U-300's and U-400's 2.5 kg/s fill 2.6 t in 5,200 ticks.
+- A charge at the set would not feed T-701 anyway: with no water coming in the level control shuts the feed. T-701 comes up on the waters that have arrived.
+- *Measured*, joined, before U-700 is there: U-300's and U-400's sour waters run from some 550 ticks, U-400's overhead from 2,601, U-500's first from some 4,100 in bursts; its second never came (alone, 5,801).
+- T1.8e reports when each water arrives, when T-701 first holds its marks on what it has (U-300's and U-400's waters are 55 % of its feed, a valid load), and the margin to 6,000. No mark or layout is changed to meet it; a miss goes to
+  the owner with those numbers.
+
+**Alone it comes up (*measured*, game test `sour-water`)**: last mark 1,901 ticks (off gas), without the storage 3,201; the drum at its level at 756. The storage gives 21 kg/s, then nothing from 900 on. The water is under 100 mg/kg of
+ammonia from some 4,300 and goes to 37, the sheet's 37.1; three reports in a row stand at 6,600 to 7,800. Water closes to round-off, ammonia and sulfide to 0.05 %; while the lines fill, up to 16 %, as the ions in them are not counted.
+
+### 7.1 Decisions
+
+Ruled 2026-12-26: S1 A, S2 B, S3 A, S4 A as picked. S5: from the settings in every world, the drum filled from storage as above.
+
+| # | Question | Options | My pick |
+|---|---|---|---|
+| S1 | Its place | A: a unit of its own, **U-700**, west of U-600 behind the row, with its sheet at spawn, its station and its own chunks. B: in U-600's box, as section 7 said before. A rig of this world lays one column (`CrudeUnitPlant.Rig`, `PlantBuilder.column`), so B needs a second one in it first | **A** |
+| S2 | Which waters | A: all seven. B: the five above. The other two hold next to nothing on their sheets (U-300's 0.0007 mol/s of each gas, all as ions: 32 mg/kg of ammonia, less than U-700's own stripped water; U-500's under 0.00002) and end in the columns' own rigs, at 2.0 and 1.6 bar | **B** |
+| S3 | Heat | A: a kettle, as T-601. B: live steam into the sump, 1.1 kg/s, which leaves with the water; no kettle, no condensate | **A**. B would show the live steam sump in a world, and can come as an option of the same rig |
+| S4 | The stripped water | A: a void. B: back to the units as wash water: four pressures from 49 to 145 bar, five pumps, and the salt that stays in a closed loop | **A** |
+| S5 | The time limit | A: 6,000 ticks alone; in the whole world its marks count from the first water of the last unit. B: from the settings, as every other unit. U-500's two waters come with its oil, 2,900 and 5,000 ticks in (*measured*, before the gas stop's fix) | **A** |
+
+### 7.2 Steps
+
+| Step | What | Hangs on | Proof |
+|---|---|---|---|
+| T1.8a | `TreatingLines`: the lines that run into one get a method of their own, so the waters use it as the rich solvent does; `HydroUnitRig.solventEdge` becomes `openEdge` | nothing | `TreatingLinesTest` as it stands |
+| T1.8b | `SourWaterUnit`, `SourWaterUnitSheets`, `u700.case`, `SourWaterUnitTest` (sizes again, the stored case, both gases close, 37 mg/kg). **Passes** | S1 to S3 | that test |
+| T1.8c | `SourWaterRig`; game test `sour-water`: comes up alone in 6,000 ticks, three reports in a row, the stripped water under 100 mg/kg, ammonia, sulfide and water close to 1 % (the ions in the lines' buffers and the column's accounts are not counted). **Passes.** The ammonia alarm is not in it | S1, S3, S4 | the batch |
+| T1.8d | The five waters' ends open where the world is joined. U-500's first one stands between its two rows and moves to the east edge of its treating row, as the solvent's did | S1, S2 | `review-cracker-rig`, the units' boxes unchanged |
+| T1.8e | After T1.5 to T1.7 are proved, so that the whole world's marks are not mixed. The water line on a rack of its own, 8 blocks up; U-700 from the behind row's west, so U-600 does not move; the ammonia alarm; `UNITS`, station, title, alarm; `review-reaction-build`, `review-reaction-world` | S1, S2, S5 | those |
+
+### 7.3 What the waters hold: the test world's cases for the one water chemistry
+
+The owner decided one chemistry for every column on 2026-12-26 (`AMINE_ABSORPTION_PLAN.md`). *Read* from the five stored cases run again; mol/s, an ion counted as the gas it came from.
+
+| Water stream | Water | Amine, free and bound | Ammonia (of it as ammonium) | Hydrogen sulfide (of it bound or as bisulfide) | Hydrogen | Light hydrocarbons and oil cuts |
+|---|---|---|---|---|---|---|
+| U-300 rich solvent | 40.1 | 4.99 | 0.0007 (none stated) | 1.51 (1.50) | 0.020 | 0.0003 |
+| U-400 rich solvent | 430 | 53.3 | **0.064** (none stated) | 16.1 (16.0) | 0.75 | 0.086 |
+| U-500 rich solvent | 202 | 25.1 | 0.020 (none stated) | 7.60 (7.55) | 0.28 | 0.009 |
+| **T-601's feed, the three together** | **673** | **83.3** | **0.085** | **25.2 (25.0)** | **1.05** | **0.095, 3 g/s of it light** |
+| U-300 sour water | 39.1 | 4e-7 | 0.055 (0.052) | 0.064 (0.052) | 0.0013 | 0.00001 |
+| U-400 sour water | 99.3 | 9e-7 | **4.90 (4.51)** | **4.72 (4.52)** | 0.0097 | 0.0021 |
+| U-400 overhead water | 56.0 | 6e-7 | 0.224 (0.141) | 0.145 (0.141) | 0.0001 | 0.0001 |
+| U-500 sour water 1 | 99.2 | 1.4e-6 | 1.39 (1.28) | 1.37 (1.28) | 0.0087 | 0.0004 |
+| U-500 sour water 2 | 59.4 | 1e-9 | 0.0006 (0.0006) | 0.0023 (0.0006) | 0.0055 | 0.0007 |
+| **T-701's sour water, the five together** | **353** | **3e-6** | **6.57 (5.99)** | **6.29 (5.99)** | **0.025** | **0.003** |
+
+**What must stand together in one column**
+
+1. **T-601: amine, hydrogen sulfide and ammonia**, 1 mol of ammonia to 980 of amine and 300 of sulfide. Ammonia can leave with the acid gas alone, so it gathers in the reflux until that gas carries it: its share there is the
+   case, not its share in the feed. The amount in the reflux is **not computed**: U-600's own sheet has no ammonia, and amine service has it as a dissolved gas and no ion.
+2. **The absorbers: the same three on the trays, in gas that brings the ammonia**. U-400's takes 0.064 mol/s, all of it: its treated gas has none. The stored rich solvents hold it as the molecule beside bisulfide, where one
+   chemistry would have some of it as ammonium and free as much amine.
+3. **T-701: ammonia and sulfide with a trace of amine**, 1 mol to 2 million of ammonia. It must not make the column an amine column. As amine does not boil out, it leaves with the stripped water, 0.06 mg/kg.
+4. **Columns that have no service today**: U-300's stripper takes 0.87 mol/s of sulfide and 0.0007 of ammonia with its oil and steam, U-500's fractionator 0.066 and 4e-7. Both have a water in the receiver, U-300's with 0.0007 of
+   each as ions. One chemistry reaches these too; their marks and the stored cases are what would move.
+
+**What the test world does not hold, so other cases must prove it**
+
+- **Carbon dioxide: none** in any stream of the five sheets. The make-up hydrogen brings none.
+- **Chloride, caustic and any other strong ion: none.** The three feeds state no salt; their naphthenic acids (1.6, 14.7 and 14.0 g/s of the acid tag in the feeds) are gone behind the first bed.
+- **A second liquid of oil in a column's feed: none on a sheet.** What oil the waters hold is dissolved. A drum in the world can carry more over; nothing here measures it. D-601 and D-701 let most of the hydrogen go before their columns
+  (1.03 of 1.09 mol/s, and nearly all of 0.025).
+
+**In the joined world and on no unit's own sheet:** the 0.085 mol/s of ammonia and the 0.095 of hydrocarbons reach T-601 only when U-600 is joined to the three units; its sheet, its case and its game test have neither. T-701's
+sheet leaves out the hydrocarbons and the amine.
+
+**Where a service is named** (*read*): once a column kind, in `LoopAbsorber.settings` (all three absorbers), `TreatingUnitSheets.column` and `SourWaterUnitSheets.column`. The rigs, `HydroUnit.options` and the tests take it from the
+design. `TreatingRig`, `TreatingUnitSheets` and `TreatingUnitTest` also use `SolventService` itself, for the loading and the bound compounds; those follow the class, not the name.
 
 ## 8. The build
 
@@ -289,9 +539,9 @@ It is built when the sour water service is a column's service on the plant side.
 | T1.3 | `HydroControls`: pressure drive's permissive, skimming, composition hold; board alarms; `Service.SOLVENT`, `Service.treating` | no | `HydroControlsTest`, `ServiceTest` cases |
 | T1.4 | `ReactionTestWorld`: `Unit` with a place, U-600's entry, its station and trends; title in `en_us.json` | no | `ReactionTestWorldTest`; review batch `review-reaction-world` once |
 | T1.5 | The absorbers on the three sheets: a column tile ahead of the purifier with a lean source; `PURIFIER_PRESSURE` of U-300 and U-500; sizes and cases again | A2.6 | `HydroDieselUnitTest`, `HydroResidueUnitTest`, `HydroCrackerUnitTest` |
-| T1.6 | `absorber(tag, x, z)` in `HydroUnitRig`; the three rigs; edge ends, source and void when alone | A2.5 | Batches `hydro-reactor`, `-residue`, `-treater`, `-cracker`: up within 6,000 ticks; with the solvent shut for 600 ticks the oil never stops |
-| T1.7 | `TreatingLines`; all four units joined | A2 | A new batch `review-treating-world`: the whole world comes up; then at rest |
-| T1.8 | The sour water stripper | sour water service | Its own plan |
+| T1.6 | `absorber(tag, x, z)` in `HydroUnitRig`; the three rigs; edge ends, source and void when alone | A2.5 | Batches `review-hydro-diesel`, `-residue`, `-cracker` (the `hydro-reactor` ones test a reactor alone): up within 6,000 ticks; with the solvent shut for 600 ticks the oil never stops |
+| T1.7 | `TreatingLines`; all four units joined | A2 | `TreatingLinesTest` (routes); `review-reaction-build` (every joint); `review-reaction-world`: the whole world comes up, then three reports in a row with the gas treated and U-600 at its sets |
+| T1.8 | The sour water stripper | sour water service | Section 7.2 |
 | T1.9 | Code guide `test-worlds.md`, README, FORMATS untouched | | |
 
 **What moves an existing reference.** T1.5 moves all three cases and what the unit tests record from them: purifier off gas (hydrogen sulfide 1.5, 16 and 7 mol/s to under 0.001), recycle gas

@@ -46,8 +46,8 @@ public final class HydroControls {
      * empty drum reads 0 on both levels, which is no layer.
      */
     static final double SKIM_HIGH = .10, SKIM_LOW = .05, SKIM_LEAST = .3;
-    /** What the station's board calls a drum high, percent, and a bed hot, K: 420 °C. */
-    static final double DRUM_HIGH = 75, BED_WARM = 693.15;
+    /** What the station's board calls a drum high, percent, and a bed hot, K: 420 °C; the hydrogen sulfide it calls a treated gas sour at, by moles, and the band on each side of it. */
+    static final double DRUM_HIGH = 75, BED_WARM = 693.15, GAS_SOUR = 50e-6, SOUR_BAND = 5e-6;
     /** An alarm's priority: a pump or a fuel valve that was stopped, and a reading on its way there. */
     private static final int STOPPED = 1, WARNS = 2;
 
@@ -68,6 +68,10 @@ public final class HydroControls {
             wells = List.copyOf(wells);
             if (wells.isEmpty()) throw new IllegalArgumentException(tag + " has no thermowell");
         }
+    }
+
+    /** The gas an absorber treats, by its hydrogen sulfide's reading. */
+    record Treated(String absorber, UUID sulfide) {
     }
 
     /** A drum ahead of a pump whose level, percent, the pump's flow holds, m³/s at most {@code most}. */
@@ -208,8 +212,11 @@ public final class HydroControls {
         return s.draft();
     }
 
-    /** The board of a unit's station: it works nothing; an alarm for each drum over {@link #DRUM_HIGH} percent and each reactor with a thermowell over 420 °C. */
-    static ProgramDraft board(List<Drum> drums, List<Bed> beds) {
+    /**
+     * The board of a unit's station: it works nothing; an alarm for each drum over {@link #DRUM_HIGH} percent, each reactor with a thermowell over 420 °C, and each treated gas over
+     * {@link #GAS_SOUR}, from the first time it was under.
+     */
+    static ProgramDraft board(List<Drum> drums, List<Bed> beds, List<Treated> gases) {
         var s = new Sheet();
         s.add(new Block.Constant("drum_high", Dimension.LEVEL_SHARE, DRUM_HIGH), 0, 0).add(new Block.Constant("bed_warm", Dimension.TEMPERATURE, BED_WARM), 0, 45);
         int y = 90;
@@ -223,6 +230,11 @@ public final class HydroControls {
             s.wires.addAll(part.wires);
             s.add(new Compare("warm_" + i, Compare.Mode.ABOVE, 1, false), 480, y, hottest, "bed_warm").add(new Block.Alarm("bed_" + i, WARNS, "BED OVER 420 °C (" + beds.get(i).tag() + ")"), 600, y, "warm_" + i);
         }
+        // An ABOVE stands off until its first reading, a BELOW on: the clean gas is the one whose share, turned round, stands over the limit turned round.
+        for (int i = 0; i < gases.size(); i++, y += 90)
+            s.add(new Block.Tag("sulfide_" + i, gases.get(i).sulfide(), Dimension.FRACTION), 0, y).add(new Block.Linear("turned_" + i, -1, 0, Dimension.FRACTION), 200, y, "sulfide_" + i)
+                    .add(new Block.Constant("sour_" + i, Dimension.FRACTION, -GAS_SOUR), 200, y + 45).add(new Compare("clean_" + i, Compare.Mode.ABOVE, SOUR_BAND, false), 320, y, "turned_" + i, "sour_" + i)
+                    .lost("treated_" + i, "clean_" + i, WARNS, "TREATED GAS OVER " + Math.round(GAS_SOUR * 1e6) + " ppm (" + gases.get(i).absorber() + ")", 560, y);
         return s.draft();
     }
 
@@ -288,8 +300,12 @@ public final class HydroControls {
 
         /** An alarm {@code text} while the state {@code state} is off, from the first time it was on. */
         Sheet lost(String id, String state, String text, int x, int y) {
+            return lost(id, state, STOPPED, text, x, y);
+        }
+
+        Sheet lost(String id, String state, int priority, String text, int x, int y) {
             return add(new Block.Toggle(id + "_0", false), x - 120, y + 45).add(new Block.Latch(id + "_been"), x, y + 45, state, id + "_0").add(new Block.Not(id + "_off"), x, y, state)
-                    .add(new Block.And(id + "_now"), x + 120, y + 20, id + "_been", id + "_off").add(new Block.Alarm(id, STOPPED, text), x + 240, y + 20, id + "_now");
+                    .add(new Block.And(id + "_now"), x + 120, y + 20, id + "_been", id + "_off").add(new Block.Alarm(id, priority, text), x + 240, y + 20, id + "_now");
         }
 
         /** Drive {@code driver}'s flow by the level of {@code holds}: its reading straight into the hold and the hold straight into the handle, so the engine's own level law works it. */

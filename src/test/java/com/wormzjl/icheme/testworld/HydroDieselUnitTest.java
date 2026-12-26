@@ -25,7 +25,7 @@ final class HydroDieselUnitTest {
     /** The sulfur a diesel may hold, and the most a bed may rise, K. */
     private static final double SPECIFICATION = 10e-6, RISE = 55;
     private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroUnit.FEED, HydroUnit.MAKEUP, 3e-3, List.of(HydroUnit.REACTOR), List.of(HydroUnit.PRODUCT, HydroUnit.NAPHTHA, HydroUnit.OFF_GAS,
-            HydroUnit.FLASH_GAS, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, HydroUnit.SOUR_WATER, HydroUnit.STRIPPER_WATER));
+            HydroUnit.FLASH_GAS, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, HydroUnit.SOUR_WATER, HydroUnit.STRIPPER_WATER, LoopAbsorber.RICH));
 
     private static HydroSizing.Case fresh;
 
@@ -72,7 +72,7 @@ final class HydroDieselUnitTest {
         assertEquals(2.6, off, .26, "hydrogen in the purifier's off gas");
         assertEquals(6.4, HydroUnit.MAKEUP_FLOW - reacted - purge - off, .64, "hydrogen dissolved");
         assertEquals(287, fresh.stream(HydroUnit.TREAT_GAS).total(), 1, "gas to the reactor");
-        assertEquals(HydroUnit.PURIFIER_FLOW, fresh.stream(HydroUnit.PURIFIER_FEED).total(), 1e-6, "the purifier is not short");
+        HydroChecks.treats(fresh, HydroUnit.ABSORBER, HydroUnit.PURIFIER_FEED, HydroUnit.PURIFIER_FLOW, 5);
         assertEquals(HydroUnit.RECYCLE_FLOW, fresh.stream(HydroUnit.RECYCLE).total(), .002 * HydroUnit.RECYCLE_FLOW, "the compressor's set flow");
         HydroChecks.sulfide(fresh, HydroUnit.TREAT_GAS);
         assertEquals(21.3, fresh.stream(HydroUnit.PRODUCT).mass(), 2.13);
@@ -135,6 +135,7 @@ final class HydroDieselUnitTest {
         var old = HydroSizing.sizedAll(sheet(hours));
         var again = HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.DIESEL, young.join(), old));
         HydroChecks.sizes(HydroUnit.SIZED, again);
+        HydroChecks.absorber(HydroUnit.ABSORBER, young.join(), old);
 
         var coked = HydroSizing.rated(built(hours));
         HydroChecks.closes(coked, EDGE);

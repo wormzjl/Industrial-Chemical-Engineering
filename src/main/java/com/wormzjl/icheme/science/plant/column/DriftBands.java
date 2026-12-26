@@ -44,9 +44,10 @@ public final class DriftBands {
     /** An absorber's solvent per mole of gas, relative: the margin its cycle bridges ({@link SplitTable#CONTACT_MARGIN}). */
     public static final double SOLVENT_RATIO = SplitTable.CONTACT_MARGIN;
     /**
-     * The cycles an absorber's load stands past its band before it asks a solve: toward a heavier one (less solvent per gas, more gas, or
-     * more acid gas in either), where the table reads the gas cleaner than it is, and toward a lighter one, where it reads dirtier. A load
-     * that swings round the table's, or an inlet that fills, is no new state. A first solve waits as a heavier load does, for both streams.
+     * The cycles an absorber's state stands past a band of its table before it asks a solve: past any band and toward a heavier load (less
+     * solvent per gas, more gas, or more acid gas in either), where the table reads the gas cleaner than it is, and toward a lighter load,
+     * where it reads dirtier. Its gas passes in seconds and has no vessel before it, so a surge, a load that swings round the table's or an
+     * inlet that fills is no new state. A first solve waits as a heavier load does, for both streams.
      */
     public static final int HEAVIER_STANDING = 6, LIGHTER_STANDING = 60;
     /**
@@ -67,34 +68,52 @@ public final class DriftBands {
     /** What a sour water holds of ammonia and hydrogen sulfide, off the solved, as a share of it: it is 1 % of the feed's moles, so the band of the composition alone would let it double unseen. */
     public static final double SOUR_GAS = .1;
 
-    /** A trigger, the value that crossed its band, and the cycles in a row the band has to stay crossed before it asks a solve: 0 for all but an absorber's load. */
+    /** A trigger, the value that crossed its band, and the cycles in a row the band has to stay crossed before it asks a solve: 0 for all but an absorber's, and for its new component. */
     public record Crossing(Trigger trigger, double value, int standing) {
         public Crossing(Trigger trigger, double value) {
             this(trigger, value, 0);
         }
     }
 
-    /** How many cycles in a row an absorber's load has stood past its band, on the same side of it. Memory only: a reload counts again. */
+    /**
+     * How long an absorber's state has stood: the cycles in a row it has been past a band of the table in force, toward each side, and those
+     * in which its streams came as the cycle before. Memory only: a reload counts again.
+     */
     public static final class Standing {
-        private static final int HEAVIER = 1, LIGHTER = 2, WAITING = 3;
-        private int side, cycles;
+        private SplitTable.@Nullable Reference of;
+        private ColumnCycle.@Nullable Step before;
+        private int met, past, lighter, open, still;
 
-        /** Counts a cycle at {@code load} (null: inside its band); whether it has stood. */
-        private boolean stood(@Nullable Load load) {
-            count(load == null ? 0 : load.heavier ? HEAVIER : LIGHTER);
-            return load != null && cycles >= load.crossing.standing();
+        /** Counts {@code step} on the table of {@code reference}: what stood past another's bands has not stood past these. */
+        private void take(SplitTable.Reference reference, ColumnCycle.Step step, double designDemand) {
+            if (of != reference) past = lighter = open = 0;
+            of = reference;
+            still = before != null && alike(before, step, designDemand) ? still + 1 : 1;
+            before = step;
         }
 
-        /** Counts a cycle in which a column that waits for its first solve took {@code both} its streams, or not; whether it has for long enough. */
-        private boolean met(boolean both) {
-            count(both ? WAITING : 0);
-            return both && cycles >= HEAVIER_STANDING;
+        /**
+         * Whether a state that has been past its band for {@code cycles} asks: after {@code standing} of them once its streams have come alike
+         * for {@link #HEAVIER_STANDING}, and as many cycles later at the latest, for a state that keeps moving.
+         */
+        private boolean stood(int cycles, int standing) {
+            return cycles > 0 && (cycles >= standing && still >= HEAVIER_STANDING || cycles >= Math.max(standing, HEAVIER_STANDING) + HEAVIER_STANDING);
         }
+    }
 
-        private void count(int now) {
-            cycles = now == side ? cycles + 1 : 1;
-            side = now;
-        }
+    /** Whether {@code now}'s gas and solvent came as {@code before}'s did: within the bands of the throughput, the solvent per gas and each composition. */
+    private static boolean alike(ColumnCycle.Step before, ColumnCycle.Step now, double designDemand) {
+        double was = before.feedMoles(), gas = now.feedMoles(), had = before.solvent().total(), solvent = now.solvent().total();
+        return was > 0 && gas > 0 && had > 0 && solvent > 0 && Math.abs(gas - was) <= THROUGHPUT * designDemand
+                && Math.abs(solvent / gas - had / was) <= SOLVENT_RATIO * had / was
+                && apart(before.feed().moles(), was, now.feed().moles(), gas) <= COMPOSITION && apart(before.solvent().moles(), had, now.solvent().moles(), solvent) <= COMPOSITION;
+    }
+
+    /** The sum of the differences between the shares of {@code a}, {@code of} mol, and of {@code b}, {@code in} mol. */
+    private static double apart(double[] a, double of, double[] b, double in) {
+        double l1 = 0;
+        for (int i = 0; i < a.length; i++) l1 += Math.abs(b[i] / in - a[i] / of);
+        return l1;
     }
 
     /** The band an absorber's load has left, and to which side. */
@@ -102,17 +121,30 @@ public final class DriftBands {
     }
 
     /**
-     * The first band {@code step} leaves round {@code table}'s reference that asks a solve now: one that need not stand, else the load's once
-     * it has stood on {@code standing}, which counts this cycle. An absorber that waits for its first solve asks it once it has taken its gas
-     * and its solvent for {@link #HEAVIER_STANDING} cycles in a row: a line that still fills is no state to solve.
+     * What asks a solve of the state {@code step} took: the first band it leaves round {@code table}'s reference, else {@code beside}, what else
+     * its column has to say (null: nothing). An absorber asks it of a state that has stood on {@code standing}, which counts this cycle; only a
+     * component its table did not hold asks at once. One that waits for its first solve asks it once it has taken its gas and its solvent for
+     * {@link #HEAVIER_STANDING} cycles in a row: a line that still fills is no state to solve.
      */
-    public static Optional<Crossing> asks(SplitTable table, ColumnCycle.Step step, double designDemand, Standing standing) {
-        if (table.untreated())
-            return standing.met(step.feedMoles() > 0 && step.solvent().total() > 0) ? Optional.of(new Crossing(Trigger.START, 0, HEAVIER_STANDING)) : Optional.empty();
-        var load = load(table.reference(), step, designDemand);
-        boolean stood = standing.stood(load);
-        var now = immediate(table.reference(), table.held(), step, designDemand).or(() -> closure(step));
-        return now.isPresent() || !stood ? now : Optional.of(load.crossing);
+    public static Optional<Crossing> asks(SplitTable table, ColumnCycle.Step step, double designDemand, Standing standing, @Nullable Trigger beside) {
+        var reference = table.reference();
+        if (!table.absorber()) return check(table, step, designDemand).or(() -> Optional.ofNullable(beside).map(trigger -> new Crossing(trigger, 0)));
+        standing.take(reference, step, designDemand);
+        if (table.untreated()) {
+            standing.met = step.feedMoles() > 0 && step.solvent().total() > 0 ? standing.met + 1 : 0;
+            return standing.met >= HEAVIER_STANDING ? Optional.of(new Crossing(Trigger.START, 0, HEAVIER_STANDING)) : Optional.empty();
+        }
+        var load = load(reference, step, designDemand);
+        var now = state(reference, table.held(), step, designDemand)
+                .or(() -> Optional.ofNullable(beside == Trigger.PROFILE ? null : beside).map(trigger -> new Crossing(trigger, 0, HEAVIER_STANDING)))
+                .or(() -> Optional.ofNullable(load).filter(Load::heavier).map(Load::crossing));
+        standing.past = now.isPresent() ? standing.past + 1 : 0;
+        standing.lighter = load != null && !load.heavier ? standing.lighter + 1 : 0;
+        standing.open = beside == Trigger.PROFILE ? standing.open + 1 : 0;
+        if (now.isPresent() && (now.get().standing() == 0 || standing.stood(standing.past, now.get().standing()))) return now;
+        if (load != null && standing.stood(standing.lighter, LIGHTER_STANDING)) return Optional.of(load.crossing);
+        // What the last solve left open is of the state it took: the next one is of a state that stands.
+        return standing.stood(standing.open, 0) ? Optional.of(new Crossing(Trigger.PROFILE, 0)) : Optional.empty();
     }
 
     /**
@@ -135,28 +167,38 @@ public final class DriftBands {
      * not the state's: W2 asks this of a refused state.
      */
     public static Optional<Crossing> check(SplitTable.Reference reference, boolean[] held, ColumnCycle.Step step, double designDemand) {
-        return immediate(reference, held, step, designDemand).or(() -> Optional.ofNullable(load(reference, step, designDemand)).map(Load::crossing));
+        return state(reference, held, step, designDemand).or(() -> Optional.ofNullable(load(reference, step, designDemand)).map(Load::crossing));
     }
 
-    /** The first band left that asks at once: every one but an absorber's {@link #load}. */
-    private static Optional<Crossing> immediate(SplitTable.Reference reference, boolean[] held, ColumnCycle.Step step, double designDemand) {
-        double fed = step.feedMoles();
-        if (!(fed > 0)) return Optional.empty();
+    /** The first band left but an absorber's {@link #load}: it asks at once, and an absorber's once it has stood, but for a component its table did not hold. */
+    private static Optional<Crossing> state(SplitTable.Reference reference, boolean[] held, ColumnCycle.Step step, double designDemand) {
+        if (!(step.feedMoles() > 0)) return Optional.empty();
+        var component = component(held, step);
+        if (component.isPresent()) return component;
+        var band = band(reference, step, designDemand);
+        return reference.solvent() == null ? band : band.map(left -> new Crossing(left.trigger, left.value, HEAVIER_STANDING));
+    }
+
+    /** A component the table borrowed a row for, in what {@code step} took of the feed, a steam or a solvent. */
+    private static Optional<Crossing> component(boolean[] held, ColumnCycle.Step step) {
+        double fed = step.feedMoles(), taken = step.solvent().total();
+        double[] feed = step.feed().moles(), lean = step.solvent().moles();
+        for (int i = 0; i < feed.length; i++) if (!held[i] && feed[i] / fed > NEW_COMPONENT) return Optional.of(new Crossing(Trigger.COMPONENT, feed[i] / fed));
+        for (var steam : step.steam()) {
+            double most = Math.max(steam.total(), fed);
+            double[] n = steam.moles();
+            for (int i = 0; i < n.length; i++) if (!held[i] && n[i] > NEW_COMPONENT * most) return Optional.of(new Crossing(Trigger.COMPONENT, n[i] / most));
+        }
+        for (int i = 0; i < lean.length; i++) if (!held[i] && lean[i] > NEW_COMPONENT * taken) return Optional.of(new Crossing(Trigger.COMPONENT, lean[i] / taken));
+        return Optional.empty();
+    }
+
+    /** The first band of the feed's state {@code step} leaves, else of an absorber's solvent, else of the throughput. */
+    private static Optional<Crossing> band(SplitTable.Reference reference, ColumnCycle.Step step, double designDemand) {
+        double fed = step.feedMoles(), l1 = 0;
         double[] feed = step.feed().moles();
         double[] z = reference.feedFractions();
-        double l1 = 0;
-        for (int i = 0; i < feed.length; i++) {
-            double share = feed[i] / fed;
-            if (!held[i] && share > NEW_COMPONENT) return Optional.of(new Crossing(Trigger.COMPONENT, share));
-            l1 += Math.abs(share - z[i]);
-        }
-        for (int j = 0; j < step.steam().size(); j++) {
-            double s = step.steam().get(j).total();
-            for (int i = 0; i < feed.length; i++) {
-                double n = step.steam().get(j).moles()[i];
-                if (!held[i] && n > NEW_COMPONENT * Math.max(s, fed)) return Optional.of(new Crossing(Trigger.COMPONENT, n / Math.max(s, fed)));
-            }
-        }
+        for (int i = 0; i < feed.length; i++) l1 += Math.abs(feed[i] / fed - z[i]);
         if (l1 > COMPOSITION) return Optional.of(new Crossing(Trigger.COMPOSITION, l1));
         double h = step.feed().energy() / fed;
         double slope = Math.abs(reference.enthalpySlope());
@@ -177,10 +219,7 @@ public final class DriftBands {
             double q = booked[j] / fed, scale = Math.max(Math.abs(q), Math.abs(duties[j]));
             if (scale > 0 && Math.abs(q - duties[j]) > PUMPAROUND * scale) return Optional.of(new Crossing(Trigger.PUMPAROUND, (q - duties[j]) / scale));
         }
-        if (reference.solvent() != null) {
-            var crossing = solvent(reference, held, step);
-            return Optional.ofNullable(crossing);
-        }
+        if (reference.solvent() != null) return Optional.ofNullable(solvent(reference, step));
         double alpha = designDemand > 0 ? fed / designDemand : 0;
         return Math.abs(alpha - reference.alpha()) > THROUGHPUT ? Optional.of(new Crossing(Trigger.THROUGHPUT, alpha)) : Optional.empty();
     }
@@ -224,16 +263,13 @@ public final class DriftBands {
     }
 
     /** The first band beside the {@link #load}'s an absorber's solvent leaves round the one that entered at {@code reference}, or null. */
-    private static @Nullable Crossing solvent(SplitTable.Reference reference, boolean[] held, ColumnCycle.Step step) {
+    private static @Nullable Crossing solvent(SplitTable.Reference reference, ColumnCycle.Step step) {
         var entered = reference.solvent();
         double[] lean = step.solvent().moles(), was = entered.fractions();
         double taken = step.solvent().total(), l1 = 0;
         // Without a solvent there is nothing to solve; what stands serves again when it comes back.
         if (!(taken > 0)) return null;
-        for (int i = 0; i < lean.length; i++) {
-            if (!held[i] && lean[i] > NEW_COMPONENT * taken) return new Crossing(Trigger.COMPONENT, lean[i] / taken);
-            l1 += Math.abs(lean[i] / taken - was[i]);
-        }
+        for (int i = 0; i < lean.length; i++) l1 += Math.abs(lean[i] / taken - was[i]);
         if (l1 > COMPOSITION) return new Crossing(Trigger.COMPOSITION, l1);
         double h = step.solvent().energy() / taken, slope = Math.abs(entered.slope());
         return slope > 0 && Math.abs(h - entered.enthalpy()) > ENTHALPY_KELVIN * slope ? new Crossing(Trigger.ENTHALPY, (h - entered.enthalpy()) / slope) : null;

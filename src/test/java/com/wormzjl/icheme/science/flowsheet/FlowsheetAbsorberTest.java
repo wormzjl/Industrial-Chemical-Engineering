@@ -95,6 +95,34 @@ final class FlowsheetAbsorberTest {
         assertEquals(ppm(run.streams().get("overhead"), H2S), ppm(again.streams().get("overhead"), H2S), .01 * 3.64);
     }
 
+    /** What its door shows is what was asked, without the tray efficiencies the solve found: so the sheet goes to its block and back, and the reopened one treats its gas the same. */
+    @Test
+    void itsSheetGoesToItsBlockAndBack() {
+        var c = AbsorberTestCase.treater();
+        var sheet = sheet(c);
+        var model = com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(CATALOG, NETWORK);
+        var run = run(sheet, null);
+        var display = run.reports().get("T").display();
+        assertNull(display.inspection().orElseThrow().input().trayEfficiencies());
+        assertNotNull(run.reports().get("T").warm().absorber().efficiencies(), "the solve did find some, and its next one takes them");
+
+        var sent = new java.util.ArrayList<byte[]>();
+        var tokens = RevisionNotice.tokens(CATALOG);
+        var host = new com.wormzjl.icheme.client.gui.screens.inventory.SimulatorBlockHost(() -> CATALOG, false, null, false, tokens, sent::add);
+        host.runner().restore(new com.wormzjl.icheme.client.gui.flowsheet.SimulatorHost.Finished(sheet, run, 1, null, RevisionNotice.tokens(sheet, CATALOG)));
+        host.store(sheet);
+        assertEquals(1, sent.size());
+
+        var opened = new com.wormzjl.icheme.client.gui.screens.inventory.SimulatorBlockHost(() -> CATALOG, false, null, true, tokens, bytes -> {});
+        var again = opened.replayed(sent.getFirst(), model);
+        assertNotNull(again);
+        var back = opened.last().run();
+        assertEquals(display, back.reports().get("T").display());
+        assertEquals(run.reports().get("T").readings(), back.reports().get("T").readings());
+        assertArrayEquals(run.streams().get("overhead").amounts(), back.streams().get("overhead").amounts());
+        assertArrayEquals(run.streams().get("overhead").amounts(), run(again, back).streams().get("overhead").amounts(), "a reopened sheet starts cold, as the first run did");
+    }
+
     @Test
     void aLeanOilTakesPropaneOnASheet() {
         var c = AbsorberTestCase.oil();

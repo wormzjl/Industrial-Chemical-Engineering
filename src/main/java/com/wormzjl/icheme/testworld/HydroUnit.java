@@ -85,8 +85,10 @@ public final class HydroUnit {
     public static final double WASH_FLOW = 40, WASH_PRESSURE = 49e5, SUPPLY_TEMPERATURE = 313.15;
     /** The cold high-pressure separator, which the purge valve holds. */
     public static final double SEPARATOR_TEMPERATURE = 318.15, SEPARATOR_PRESSURE = 47e5;
-    /** The purifier: its product's set pressure, over its drop and its feed line's under the separator; the gas that gives the compressor its set flow. */
-    public static final double PURIFIER_PRESSURE = 46e5, PURIFIER_FLOW = 265;
+    /** The absorber ahead of the purifier, under the separator by its trays: it sets the pressure of the loop's gas in the plant, 46.5 bar. */
+    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-302", "U-300", 1, 46.4e5);
+    /** The purifier: its product's set pressure, over its drop and its feed line's under the absorber; the separator's gas that gives the compressor its set flow. */
+    public static final double PURIFIER_PRESSURE = 45.5e5, PURIFIER_FLOW = 265;
     /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on catalyst a year old, which takes less. */
     public static final double LOOP_PRESSURE = 54e5, RECYCLE_FLOW = 260, MAKEUP_FLOW = 26.84, COKED_MAKEUP_FLOW = 23.361;
     /** The low-pressure drum. */
@@ -202,7 +204,7 @@ public final class HydroUnit {
         out.put(REACTOR, new ReactorSizing.Size(reactor()));
         out.put(HYDROGEN_EXCHANGER, new ExchangerSizing.Size(false, 1, 1.0, 5));
         out.put(STRIPPER_EXCHANGER, new ExchangerSizing.Size(false, 1, 0.75, 7));
-        out.put(EFFLUENT_COOLER, new AirCoolerSizing.Size(3.0, 6, new ProcessUnit.Bank(1, 4), 1));
+        out.put(EFFLUENT_COOLER, new AirCoolerSizing.Size(3.5, 7, new ProcessUnit.Bank(1, 3), 1));
         out.put(HP_SEPARATOR, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 6, true));
         out.put(PURIFIER, new AdsorberSizing.Size(1.6, 2));
         out.put(COMPRESSOR, new CompressorSizing.Size(UnitType.PISTON, 0.2, 2));
@@ -243,6 +245,9 @@ public final class HydroUnit {
         out.put(SOUR_WATER, new LineSizing.Size(0.05, 1));
         out.put("separator gas", new LineSizing.Size(0.15, 1));
         out.put(PURGE, new LineSizing.Size(0.025, 1));
+        out.put(LoopAbsorber.GAS, new LineSizing.Size(0.15, 1));
+        out.put(LoopAbsorber.LEAN, new LineSizing.Size(0.05, 1));
+        out.put(LoopAbsorber.RICH, new LineSizing.Size(0.075, 1));
         out.put(PURIFIER_FEED, new LineSizing.Size(0.15, 1));
         out.put(PURIFIER_OFF_GAS, new LineSizing.Size(0.025, 1));
         out.put(RECYCLE, new LineSizing.Size(0.15, 1));
@@ -270,48 +275,50 @@ public final class HydroUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Methane", 7.40707e-5);
-        out.put("Ethane", 0.00234064);
-        out.put("Propane", 0.024433);
-        out.put("Isobutane", 0.0241908);
-        out.put("N-butane", 0.0658755);
-        out.put("Isopentane", 0.0850573);
+        out.put("Methane", 7.40765e-5);
+        out.put("Ethane", 0.00234074);
+        out.put("Propane", 0.0244335);
+        out.put("Isobutane", 0.0241910);
+        out.put("N-butane", 0.0658759);
+        out.put("Isopentane", 0.0850575);
         out.put("N-pentane", 0.122783);
-        out.put("crude_pc01", 0.590395);
+        out.put("crude_pc01", 0.590396);
         out.put("crude_pc02", 2.71974);
-        out.put("crude_pc03", 8.56845);
-        out.put("crude_pc04", 68.7627);
+        out.put("crude_pc03", 8.56846);
+        out.put("crude_pc04", 68.7628);
         out.put("crude_pc05", 50.9353);
         out.put("crude_pc06", 0.00588535);
-        out.put("Hydrogen", 0.925447);
-        out.put("HydrogenSulfide", 0.874768);
-        out.put("Ammonia", 6.80612e-4);
+        out.put("Hydrogen", 0.925464);
+        out.put("HydrogenSulfide", 0.874265);
+        out.put("Ammonia", 0.000682591);
         return out;
     }
 
     private static Map<String, Product> fresh() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.70561, 318.219, 4700000.0, 1.69789e-13));
-        out.put(PURGE, new Product(0.00172722, 318.219, 4700000.0, 6.60141e-9));
-        out.put(PURIFIER_OFF_GAS, new Product(0.0788671, 321.238, 500000.0, 5.0494e-8));
-        out.put(FLASH_GAS, new Product(0.0192888, 320.513, 700000.0, 2.44707e-8));
-        out.put(OFF_GAS, new Product(0.0316568, 313.15, 200000.0, 1.35312e-7));
-        out.put(NAPHTHA, new Product(1.3706, 313.15, 200000.0, 1.37292e-7));
-        out.put(STRIPPER_WATER, new Product(0.362659, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2755, 472.339, 205170.0, 2.68425e-8));
+        out.put(SOUR_WATER, new Product(0.705614, 318.221, 4700000.0, 1.68442e-13));
+        out.put(PURGE, new Product(0.00166624, 318.221, 4700000.0, 6.54853e-9));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0317903, 329.518, 500000.0, 1.23980e-7));
+        out.put(LoopAbsorber.RICH, new Product(1.36769, 319.288, 4647050.0, 6.50522e-12));
+        out.put(FLASH_GAS, new Product(0.0192858, 320.515, 700000.0, 2.42782e-8));
+        out.put(OFF_GAS, new Product(0.0316413, 313.150, 200000.0, 1.34266e-7));
+        out.put(NAPHTHA, new Product(1.37060, 313.150, 200000.0, 1.35940e-7));
+        out.put(STRIPPER_WATER, new Product(0.362660, 313.150, 200000.0, 0));
+        out.put(PRODUCT, new Product(21.2755, 472.340, 205170.0, 2.66428e-8));
         return out;
     }
 
     private static Map<String, Product> coked() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.705588, 318.225, 4700000.0, 1.22258e-12));
-        out.put(PURGE, new Product(0.00160701, 318.225, 4700000.0, 5.1821e-8));
-        out.put(PURIFIER_OFF_GAS, new Product(0.0791806, 321.243, 500000.0, 3.95001e-7));
-        out.put(FLASH_GAS, new Product(0.0193212, 320.519, 700000.0, 1.88236e-7));
-        out.put(OFF_GAS, new Product(0.0318138, 313.15, 200000.0, 9.68212e-7));
-        out.put(NAPHTHA, new Product(1.37057, 313.15, 200000.0, 1.89384e-6));
-        out.put(STRIPPER_WATER, new Product(0.362656, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2689, 472.332, 205170.0, 7.00055e-7));
+        out.put(SOUR_WATER, new Product(0.705593, 318.225, 4700000.0, 1.21675e-12));
+        out.put(PURGE, new Product(0.00155436, 318.225, 4700000.0, 5.15461e-8));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0318180, 329.557, 500000.0, 9.75536e-7));
+        out.put(LoopAbsorber.RICH, new Product(1.36798, 319.288, 4647050.0, 5.08587e-11));
+        out.put(FLASH_GAS, new Product(0.0193178, 320.519, 700000.0, 1.87278e-7));
+        out.put(OFF_GAS, new Product(0.0317991, 313.150, 200000.0, 9.63822e-7));
+        out.put(NAPHTHA, new Product(1.37056, 313.150, 200000.0, 1.88017e-6));
+        out.put(STRIPPER_WATER, new Product(0.362657, 313.150, 200000.0, 0));
+        out.put(PRODUCT, new Product(21.2689, 472.332, 205170.0, 6.91133e-7));
         return out;
     }
 

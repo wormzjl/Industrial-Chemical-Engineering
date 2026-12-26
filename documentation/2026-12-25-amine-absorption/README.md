@@ -45,7 +45,8 @@ and corrosion, the units in the reaction test world.
 | [UNIFIED_AQUEOUS_MODEL_PLAN.md](UNIFIED_AQUEOUS_MODEL_PLAN.md) | Plan, 2026-12-26: one water chemistry for the whole network and every column, by the owner's rule. Species and reactions as records, one solver, a plan per compound list whose matrix and active set pick the algebra; two links to the phases; where the ions live; simplifications S38 to S44; stages A1 to A6 |
 | [UNIFIED_AQUEOUS_A1_REVIEW.md](UNIFIED_AQUEOUS_A1_REVIEW.md) | Review by reading, 2026-12-26, of stage A1 (`science/aqueous`, 41 records): 4 defects, 5 risks, what A2 needs; constants and algebra found right |
 | [UNIFIED_AQUEOUS_A2_DESIGN.md](UNIFIED_AQUEOUS_A2_DESIGN.md) | Design, 2026-12-26, before the closure's code, of stage A2 (its section 9: ammonia's Henry record, built): one closure for a vessel, its two bookings, trigger, no answer, what the records replace, the tests that move |
-| [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md) | Two faults of the absorbers on the merged engine, 2026-12-26: T-302's refused solve (the cold seed) and its notice, T-401's flooding notice; what a full treated gas outlet does, with options |
+| [UNIFIED_AQUEOUS_A2_REVIEW.md](UNIFIED_AQUEOUS_A2_REVIEW.md) | Review by reading, 2026-12-27, of stage A2 (the network on the one law, 48b693483): 13 findings with their rulings, 11 to fix before its Gradle run; the booking in a live interval found exact |
+| [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md) | Faults of the columns on the merged engine, 2026-12-26 and 27 (T-502's table of a surge and T-501's start in sections 4 and 5): T-302's refused solve (the cold seed) and its notice, T-401's flooding notice; what a full treated gas outlet does, with options |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -400,8 +401,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   and aged U-500 and U-400 pass in the built world. W1 and its retune are closed.
 - 2026-12-26: U-600, the regeneration unit of the reaction test world, written without a build (T1.1 to T1.4 of `TEST_WORLD_TREATING_PLAN.md`, section 3.1:
   sheet, rig, controls, world entry, tests).
+- 2026-12-26: the three loop absorbers T-302, T-401 and T-502 on their sheets and in their rigs, and the solvent's lines between the units, written without a build (T1.5 to T1.7 of
+  `TEST_WORLD_TREATING_PLAN.md`, section 6.1). The stored cases of U-300 to U-500 hold no absorber until their unit tests make them again.
 - 2026-12-26: U-600 built and proved: it comes up by itself in 1,986 ticks and gives lean solvent at a loading of 0.0033; sizes from Size all, `u600.case` stored. The world's
   four units come up side by side. The lean pumps run at a set flow with a spillback that holds their discharge.
+- 2026-12-26: a sheet with a solved absorber can be stored: its display holds the asked input (`bdde14f90`). The three absorbers built and proved in part (`TEST_WORLD_TREATING_PLAN.md`,
+  section 6.1): sheets, cases, game tests and joints pass, U-300 comes up in 4,829 ticks; U-400 and U-500 miss the 6,000. Open: the off gas's lag in the engine. The joined world has not run.
 - 2026-12-26: the review's findings on that absorber (`ABSORBER_EQUIPMENT_REVIEW.md`, its State column) fixed and tested on `adc22ba60`. State 59 gains two foaming
   numbers and keeps its number; the facts image is `schema-37-absorber`. Three older faults found on the way stand open there (T1 to T3): an absorber's first solve
   fails on a solvent no warmer than its gas.
@@ -420,6 +425,13 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   `HeavyOilInAGasLineTest` had a valve next to a void, which join nothing; with a pipe between it shows the stop from 10 mg/kg of `crude_pc11` or `crude_pc12`.
   Every class selected since `a1b9ea314` passes but `LanguageFilesTest` (it waits for the translations), and so do the ten column batches of the world tests; amine tables, and a running hydrocarbon column, regenerator and stripper, stay to the bit.
 - 2026-12-26: an outlet of any column runs on while its line learns a compound: it gives what the line's list carries, and the rest waits (from the plant thread's `4e5775eaf`).
+- 2026-12-26: why the treated gas stopped at a new table: its outlet waited for its line's compound list. First fixed for absorbers alone (`4e5775eaf`), then for every column, as the line above says.
+- 2026-12-26: T1.8, the sour water stripper, planned as U-700 with its numbers from the game's own sheet: five waters, 6.4 kg/s, 2.4 MW, 37 mg/kg of ammonia left. Five decisions open (`TEST_WORLD_TREATING_PLAN.md` section 7.1).
+- 2026-12-26: on their picks, U-700's sheet, sizes, stored case, unit test, plant and game test written (T1.8b, T1.8c), compiled with javac, not run.
+- 2026-12-26: what the four units' waters and the stripper's hold that the one water chemistry must carry at once, read from the stored cases (`TEST_WORLD_TREATING_PLAN.md` section 7.3).
+- 2026-12-26: the batch branch merged; U-600 and U-700 pass alone, U-300, U-400, U-500 and the joined world fail on five findings (the plan, section 6.1, "On the merged engine"). U-700's drum is filled to 35 % from storage at the start, so its last mark alone is at 1,901 ticks.
+- 2026-12-26: two findings traced and answered in code: a control loop steps at once on a reading that goes away from its set, and its wait ends at its last look (`SearchLaw`); the make-up of U-300, U-400 and U-500 is set at the pressure their absorbers take the gas at (the plan, section 6.1, items 2 and 3).
+- 2026-12-26: with the column thread's fixes merged, U-300's review and the joined world pass; U-400 is up at 5,601; U-500's off gas is still late, its absorber keeps a table of a gas surge, and U-400's oil stops for 1,000 ticks in the joined world (the plan, "After the fixes").
 - 2026-12-26: `COLUMN_SERVICE_READERS.md`: every reader of a column's service, the texts that name one, and the amine law beside the sour water law.
 - 2026-12-26: stage A1 of `UNIFIED_AQUEOUS_MODEL_PLAN.md`: `science/aqueous`, one law for any set of bases and acids, from records and a plan per list of compounds; nothing calls it yet.
 - 2026-12-26: the review of stage A1 fixed: homes, capacities, revisions, the passes over a strong acid's film, and each constant's own range.
@@ -427,6 +439,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: S45: an absorber's gas inlet aims at one cycle of gas, not six, so a line behind it that takes less is felt before it; a full treated gas outlet is a limit only while it holds gas back. An outlet that was shut gives again once its line is open, in every column: a make of round-off held its rate at nothing. All of it and stage A1 run with Gradle.
 - 2026-12-26: stage A2 opened: its design note; ammonia takes the aqueous law's Henry constant into its pair with water (dilute, 1.02 and 1.00 of Edwards at 40 and 110 °C, for 0.72; at 5 mol/kg 1.43 and 1.18; kept, S46).
 - 2026-12-26: stage A2 written, no Gradle run yet: one water chemistry in every vessel, sheet drum and column receiver (`AqueousExchange`, `AqueousPlan`), its records in the catalog under `materials/aqueous/`, the tag `bicarbonate`. The old network laws and the four ionisation records are gone; the columns' own laws stay until A3. What moved: `UNIFIED_AQUEOUS_A2_DESIGN.md`, section 11.
+- 2026-12-27: stage A2 reviewed by reading (`UNIFIED_AQUEOUS_A2_REVIEW.md`): 13 findings ruled, 11 to fix before its Gradle run; the three that weigh most are an ion transfer a replay can lose, a sheet's drum that takes one answer where a vessel repeats, and a `pending` that stays due where nothing moves.
+- 2026-12-27: an absorber asks a solve of a state that has stood, so a surge of gas leaves no table (S47, T-502); a steam column whose feed is liquid without its steam starts from a hotter feed (T-501); the dilute vapour's viscosity stands beside the kernel. Direct calls only ([COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md), sections 4 to 6).
 
 ## Open items
 
