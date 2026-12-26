@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -850,6 +851,58 @@ final class PurifierWorldTest {
         rig.feed(GAS, FLOW);
         for (var t : tails(rig.w, rig.id, 6, "2.6 m, after the rise")) assertEquals(t[3], t[1], 12, "the booked tail of a bed cycle after the rise");
         rig.sound("a rise in a start");
+    }
+
+    /**
+     * A program changed on a set at its steady state: the product's pressure let down to six tenths, so the model bed gives off what it
+     * held above it, then set back, then half the time on feed. The booked tail keeps to the model's over the bed cycle that runs out on
+     * the old program and the six after it: 7.2 K apart at most, and 5 K of margin.
+     */
+    @Test void aChangedProgramKeepsTheTailWarm() {
+        var rig = alone();
+        rig.cycles(20 * 30);
+        // the product's line takes gas at the lower pressure too
+        rig.edit(0, -2, r -> new WorldTopologyLedger.Registration(r.device(), at(.5 * SET, rig.w), r.revision() + 1));
+        for (var t : tails(rig.w, rig.id, 2, "2.6 m, steady")) assertEquals(t[3], t[1], 12, "the booked tail of a bed cycle");
+        var programs = new LinkedHashMap<String, FluidDeviceSpec.Purifier>();
+        programs.put("2.6 m, the pressure lowered", new FluidDeviceSpec.Purifier(.6 * SET, TAIL, FluidDeviceSpec.Purifier.StepMode.TIME, 150, 1.4, 1.2, FluidDeviceSpec.Purifier.MOST_EQUALIZATIONS, true));
+        programs.put("2.6 m, the pressure raised", settings(true));
+        programs.put("2.6 m, half the time on feed", new FluidDeviceSpec.Purifier(SET, TAIL, FluidDeviceSpec.Purifier.StepMode.TIME, 75, 1.4, 1.2, FluidDeviceSpec.Purifier.MOST_EQUALIZATIONS, true));
+        for (var p : programs.entrySet()) {
+            rig.set(p.getValue());
+            var rows = tails(rig.w, rig.id, 7, p.getKey());
+            assertEquals(p.getValue().productSet() + 5e4, rig.shown().bed().program().high(), 1e-6, "the program runs");
+            assertEquals(p.getValue().adsorptionSeconds(), rig.shown().bed().program().adsorptionSeconds(), "the program runs");
+            for (var t : rows) assertEquals(t[3], t[1], 12, "the booked tail of a bed cycle: " + p.getKey());
+        }
+        rig.sound("changed programs");
+    }
+
+    /**
+     * Oxygen from air, the law check's `unit_air_feed` set (two beds, one equalization, 6 bar, a step by its feed) on the game's smallest
+     * beds, the feed the same per volume of bed; the adsorbent holds the nitrogen, most of the gas. 3 K apart at most, and 5 K of margin.
+     */
+    @Test void theTailOfAnAirSetIsAsWarmAsTheModelsOverAStart() {
+        var air = Map.of("Nitrogen", .7811, "Oxygen", .2096, "Argon", .0093);
+        var beds = new AdsorberCharge.Size(1, 2);
+        double high = 6e5, low = 101325, height = AdsorberBeds.depth(1), volume = Math.PI / 4 * height, flow = .22 / (Math.PI / 4 * .1628 * .1628 * .93) * volume;
+        var spec = new FluidDeviceSpec.Purifier(high, low, FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME, 30, 1.69, 1, 1, true);
+        var w = new EventPathWorld();
+        w.runTo(100);
+        var rig = new Rig(w, spec, 0, beds);
+        rig.charge(new PurifierUnit.Charge("zeolite_13x", 2 * volume * MaterialRuntime.active().adsorbents().adsorbents().get("zeolite_13x").bulkDensity()));
+        line(w, 0, 1, NORTH);
+        w.place(0, Y, 2, Kind.VALVE, NORTH, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, rate(air, flow), new UUID(8, 1), 1), null, BORE);
+        line(w, 0, 3, NORTH);
+        w.place(0, Y, 4, Kind.GENERATOR, NORTH, new FluidDeviceSpec(1, 298.15, high + 1.5e5, moles(air)), BORE);
+        line(w, 0, -1, NORTH);
+        sink(w, 0, -2, NORTH, high - 1e5);
+        line(w, 1, 0, EAST);
+        sink(w, 2, 0, EAST, .8e5);
+        var rows = tails(w, rig.id, 8, "air, 1 m");
+        print("air", rig.shown());
+        for (var t : rows) assertEquals(t[3], t[1], 8, "the booked tail of a bed cycle");
+        rig.sound("an air set's start");
     }
 
     /** A unit rebuilt on its facts and then saved keeps the reservoir it started from. */
