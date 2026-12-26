@@ -26,11 +26,16 @@ class ProcessOutletTest extends PortFixture {
             List.of(new PassiveNetwork.Pipe(10,0,1,new PipeResistance.Geometry(10,bore,PipeResistance.DEFAULT_ROUGHNESS_METRES,0)).withPorts(port,PassiveNetwork.PhasePort.BULK)));
         return new PassiveStepSolver(model).solve(graph,dt,NOOP);
     }
-    @Test void ordinaryBottomDrawsEqualLiquidVolumes(){
-        var result=run(PassiveNetwork.PhasePort.LIQUID,.4,.4,VesselGeometry.prism(1,1),.1);
-        var stream=result.pipeTransfers().getFirst().forward();assertTrue(stream.phaseVolumes()[0]>0);assertTrue(stream.phaseVolumes()[1]>0);
-        assertEquals(stream.phaseVolumes()[0],stream.phaseVolumes()[1],1e-8*java.util.Arrays.stream(stream.phaseVolumes()).sum());
-        assertEquals(0,stream.phaseVolumes()[2],1e-14);
+    /** An ordinary bottom outlet draws the layer its nozzle stands in: 0.4 m of water under oil covers a 10 mm bore and leaves
+     * alone; a 4 mm layer leaves at its height over the bore, the oil over it taking the rest of the bore. */
+    @Test void anOrdinaryBottomDrawsTheLayersOverItsBore(){
+        var g=VesselGeometry.prism(1,1);
+        var deep=run(PassiveNetwork.PhasePort.LIQUID,.4,.4,g,.1).pipeTransfers().getFirst().forward();
+        assertTrue(deep.phaseVolumes()[1]>0);assertEquals(0,deep.phaseVolumes()[0],1e-14);assertEquals(0,deep.phaseVolumes()[2],1e-14);
+        double layer=FluidThermodynamics.phaseVolume(mixture(.4,.004,1),FluidThermodynamics.AQUEOUS);assertEquals(.004,layer,1e-5);
+        var thin=run(PassiveNetwork.PhasePort.LIQUID,.4,.004,g,.1).pipeTransfers().getFirst().forward();
+        double drawn=thin.phaseVolumes()[0]+thin.phaseVolumes()[1];assertTrue(drawn>0);
+        assertEquals(layer/.01,thin.phaseVolumes()[1]/drawn,1e-6);assertEquals(0,thin.phaseVolumes()[2],1e-14);
     }
     @Test void bootAndBodyHaveSeparateLiquidStreams(){
         var g=VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM,2,6,2.0/3,.7);
@@ -85,33 +90,29 @@ class ProcessOutletTest extends PortFixture {
         }
     }
     /**
-     * A bottom end's vanishing-flow stream follows the amounts (the seed-236 world): 1 m3 of water carrying an 8e-24 m3
-     * pentane film draws the water's own density and viscosity to round-off over a 2 L line, not a half-and-half mix. The
-     * stream is half and half once each liquid fills half the line, and continuous on the way there.
+     * A bottom end's vanishing-flow stream follows the layers (the seed-236 world): 1 m3 of water carrying an 8e-24 m3
+     * pentane film draws the water, to the bit of its share, density, viscosity and column. Turned round, water under 1 m3 of
+     * oil takes its layer's height over the bore, from nothing to all of the stream.
      */
     @Test void aTraceFilmDoesNotTurnTheBottomStreamHalfOil(){
-        int n=mw.length-1,pentane=index("N-pentane");double t=298.15,p=250000,waterMoles=997/mw[water],line=.002;
-        var end=new PortEnd(PassiveNetwork.PhasePort.LIQUID,VesselGeometry.prism(2,1),.05,line);
+        int n=mw.length-1,pentane=index("N-pentane");double t=298.15,p=250000,perVolume=997/mw[water],bore=.05,area=2;
+        var end=new PortEnd(PassiveNetwork.PhasePort.LIQUID,VesselGeometry.prism(area,1),bore,.002);
         double[] film=new double[n];film[pentane]=7e-20;
-        var filmed=TestPhases.state(model,t,p,film,new double[n],waterMoles,0);var clean=TestPhases.state(model,t,p,new double[n],new double[n],waterMoles,0);
-        assertTrue(FluidThermodynamics.holdsPhase(filmed,FluidThermodynamics.OIL)&&PhaseDraw.mixedLiquids(filmed,PassiveNetwork.PhasePort.LIQUID));
-        double oil=FluidThermodynamics.phaseVolume(filmed,FluidThermodynamics.OIL);assertTrue(oil<1e-22);
-        assertEquals(oil/line,PhaseDraw.mixedShares(filmed,end)[FluidThermodynamics.OIL],1e-12*oil/line);
+        var filmed=TestPhases.state(model,t,p,film,new double[n],perVolume,0);var clean=TestPhases.state(model,t,p,new double[n],new double[n],perVolume,0);
+        assertTrue(PhaseDraw.mixedLiquids(filmed,PassiveNetwork.PhasePort.LIQUID));
+        assertTrue(FluidThermodynamics.phaseVolume(filmed,FluidThermodynamics.OIL)<1e-22);
+        assertEquals(0,PhaseDraw.oilShare(model,filmed,end));assertEquals(FluidThermodynamics.AQUEOUS,PhaseDraw.leading(model,filmed,end.port(),0));
         double rho=PortStreams.endDensity(model,clean,end);
-        assertEquals(rho,PortStreams.endDensity(model,filmed,end),1e-12*rho);
-        var scratch=new com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace();
-        double mu=model.phaseViscosity(clean,FluidThermodynamics.AQUEOUS,scratch,null,model.defaultParticles());
-        assertEquals(mu,PortStreams.mixedViscosity(model,filmed,end,scratch,model.defaultParticles()),1e-12*mu);
-        double previous=0;
-        boolean half=false;
-        for(double moles:new double[]{1e-6,1e-3,.1,1,5,8,10,20,100}){
-            double[] layer=new double[n];layer[pentane]=moles;var state=TestPhases.state(model,t,p,layer,new double[n],waterMoles,0);
-            double share=PhaseDraw.mixedShares(state,end)[FluidThermodynamics.OIL],held=FluidThermodynamics.phaseVolume(state,FluidThermodynamics.OIL);
-            assertTrue(share>=previous&&share<=.5,"the oil share grows with the film and stops at half");
-            if(held>=line/2){assertEquals(.5,share);half=true;}else assertEquals(held/line,share,1e-12);
-            previous=share;
+        assertEquals(rho,PortStreams.endDensity(model,filmed,end),1e-12*rho);assertEquals(rho,PortStreams.columnDensity(model,filmed,end),1e-12*rho);
+        var solver=new PassiveStepSolver(model);double mu=solver.endViscosity(0,clean,end);
+        assertEquals(mu,solver.endViscosity(0,filmed,end),1e-12*mu);
+        double[] oil=new double[n];oil[pentane]=626/mw[pentane];double previous=0;
+        for(double cubicMetres:new double[]{0,1e-15,1e-9,1e-6,1e-3,.01,.05,.09,.11,.2}){
+            var state=TestPhases.state(model,t,p,oil,new double[n],cubicMetres*perVolume,0);
+            double share=1-PhaseDraw.oilShare(model,state,end),layer=FluidThermodynamics.phaseVolume(state,FluidThermodynamics.AQUEOUS)/area;
+            assertEquals(Math.min(1,layer/bore),share,1e-12,cubicMetres+" m3 of water");assertTrue(share>=previous);previous=share;
         }
-        assertTrue(half,"the sweep reaches a film filling half the line");
+        assertEquals(1,previous,"a layer over the bore is the whole stream");
     }
     /** A round vessel's bottom head weighs the solids its liquid carries, as the prismatic law's condensed mass does. */
     @Test void aSlurryHeadWeighsItsSolids(){

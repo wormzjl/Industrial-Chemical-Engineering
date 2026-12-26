@@ -353,6 +353,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   (S33); a template keeps the service; a saved point its service cannot run on says why (`ColumnPoint`). The picks since `8f1030805` pass (5,106 tests, 741 classes).
 - 2026-12-26: S34 planned (`BOTTOM_NOZZLE_DRAW_PLAN.md`, by reading, nothing built). The same day form A gave way to form W, the draw by
   layer: it carries out the settled half of the owner's D3 B of 2026-11-17 (`2026-11-17-dynamic-settling`). Built after the absorber.
+- 2026-12-26: S34's code written with its tests and the guide's lines (`amine-kernel`, its branch), in two steps: `PortEnd` with the law as
+  it was (`59a1f6ea5`), then the draw by layer. Unproved: nothing compiled, no test run; the build waits for the one build thread.
 
 ## Open items
 

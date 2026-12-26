@@ -73,13 +73,13 @@ public final class PortStreams {
      * end, and at a phase port the stream of the first phase of its priority order the state holds
      * ({@link PhaseDraw#leading}, decision D11); the bulk's when the state holds none of the three. The draw reads an
      * end's density here (a start flow's loss and cap, a mover's suction, rise limit and column); what stands in the
-     * connection is {@link #columnDensity}. A LIQUID end holding both liquids draws the stream
-     * {@link PhaseDraw#mixedShares} names.
+     * connection is {@link #columnDensity}. A LIQUID end on two liquids draws them by their
+     * layers ({@link PhaseDraw#oilShare}): one of them, or both ({@link PhaseDraw#mixed}).
      */
     static double endDensity(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end) {
-        if(PhaseDraw.mixedLiquids(s,end.port())){var shares=PhaseDraw.mixedShares(s,end);
-            return shares[FluidThermodynamics.OIL]*phaseDensity(model,s,FluidThermodynamics.OIL)+shares[FluidThermodynamics.AQUEOUS]*phaseDensity(model,s,FluidThermodynamics.AQUEOUS);}
-        int phase=PhaseDraw.leading(model,s,end.port());
+        double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil))return oil*phaseDensity(model,s,FluidThermodynamics.OIL)+(1-oil)*phaseDensity(model,s,FluidThermodynamics.AQUEOUS);
+        int phase=PhaseDraw.leading(model,s,end.port(),oil);
         return phase<0?s.mass()/s.volume():phaseDensity(model,s,phase);
     }
     /** The density of one phase stream of {@code s}: the vapour's ({@link FluidThermodynamics#vaporDensity}) or a liquid's
@@ -97,12 +97,24 @@ public final class PortStreams {
      * port's phases, the bulk's; in between the column is continuous in the phase volumes. Read from the leading phase
      * instead, 1.83e-8 m3 of condensate (880 kg/m3) at a bottom port over a 2 m drop of 2 L line stood as a 17.3 kPa
      * column no step could drain; as the line's gas plus the condensate's share it is 44.5 Pa. Read on the trial state,
-     * so the Jacobian differentiates it.
+     * so the Jacobian differentiates it. A LIQUID end's two liquids stand at the share it draws them in
+     * ({@link PhaseDraw#fillMixed}).
      */
-    static double columnDensity(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end) {
+    static double columnDensity(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end){return columnDensity(model,s,end,PhaseDraw.oilShare(model,s,end));}
+    /** {@link #columnDensity} at the oil's volume share {@code oilShare} ({@link PhaseDraw#oilShare}): the start state's within a step,
+     * whose draw it is. */
+    static double columnDensity(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end,double oilShare) {
         var port=end.port();double volume=end.volume();
         if(port==PassiveNetwork.PhasePort.BULK)return endDensity(model,s,end);
-        if(PhaseDraw.mixedLiquids(s,port)){var filled=PhaseDraw.fillMixed(s,volume,1);double mass=0;for(int phase=0;phase<3;phase++)if(filled[phase]>0)mass+=phaseDensity(model,s,phase)*filled[phase];return mass/volume;}
+        if(PhaseDraw.mixedLiquids(s,port)) {
+            var filled=PhaseDraw.fillMixed(s,volume,1,oilShare);double mass=0;
+            for(int phase=0;phase<3;phase++) {
+                if(!(filled[phase]>0))continue;
+                if(filled[phase]==volume)return phaseDensity(model,s,phase);
+                mass+=phaseDensity(model,s,phase)*filled[phase];
+            }
+            return mass/volume;
+        }
         int leading=PhaseDraw.leading(model,s,port);
         if(leading<0)return s.mass()/s.volume();
         if(!(FluidThermodynamics.phaseVolume(s,leading)<volume))return phaseDensity(model,s,leading);
@@ -123,35 +135,37 @@ public final class PortStreams {
     /** The velocity limit of what leaves a node through {@code port} at a vanishing flow ({@link #endDensity}'s stream);
      * the bulk's at a BULK end and when the state holds none of the phases. */
     static double endVelocityLimit(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end) {
-        if(PhaseDraw.mixedLiquids(s,end.port()))return Math.min(model.phaseVelocityLimit(s,FluidThermodynamics.OIL),model.phaseVelocityLimit(s,FluidThermodynamics.AQUEOUS));
-        int phase=PhaseDraw.leading(model,s,end.port());
+        double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil))return Math.min(model.phaseVelocityLimit(s,FluidThermodynamics.OIL),model.phaseVelocityLimit(s,FluidThermodynamics.AQUEOUS));
+        int phase=PhaseDraw.leading(model,s,end.port(),oil);
         return phase<0?model.velocityLimit(s):model.phaseVelocityLimit(s,phase);
     }
-    /** The viscosity of a {@link PhaseDraw#mixedLiquids} end's stream: its liquids' own, weighted by their
-     * {@link PhaseDraw#mixedShares} there. */
-    static double mixedViscosity(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end,com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace scratch,double[] particles) {
-        var shares=PhaseDraw.mixedShares(s,end);
-        return shares[FluidThermodynamics.OIL]*model.phaseViscosity(s,FluidThermodynamics.OIL,scratch,null,particles)+shares[FluidThermodynamics.AQUEOUS]*model.phaseViscosity(s,FluidThermodynamics.AQUEOUS,scratch,null,particles);
+    /** The viscosity of the stream of an end that draws both liquids ({@link PhaseDraw#mixed}) at the oil's volume share
+     * {@code oilShare}: its liquids' own, weighted by their shares. */
+    static double mixedViscosity(FluidThermodynamics model,FluidThermodynamics.State s,double oilShare,com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace scratch,double[] particles) {
+        return oilShare*model.phaseViscosity(s,FluidThermodynamics.OIL,scratch,null,particles)+(1-oilShare)*model.phaseViscosity(s,FluidThermodynamics.AQUEOUS,scratch,null,particles);
     }
     /** The solid mass share of what leaves a node through {@code port} at a vanishing flow: none in the gas, a liquid's share
      * of the solids over its stream's mass, the bulk share at a BULK end and when the state holds none of the phases. A
-     * LIQUID end holding both liquids carries each one's solids in its {@link PhaseDraw#mixedShares} of the stream. */
+     * LIQUID end drawing both liquids carries each one's solids in its share of the stream. */
     static double solidShare(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end) {
-        if(PhaseDraw.mixedLiquids(s,end.port())){
-            var shares=PhaseDraw.mixedShares(s,end);double solids=0,fluid=0;
-            for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS}){double held=FluidThermodynamics.phaseVolume(s,phase);
-                solids+=shares[phase]*FluidThermodynamics.phaseSolidShare(s,phase)*s.solidMoments().mass()/held;fluid+=shares[phase]*model.phaseMass(s,phase)/held;}
+        double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil)){
+            double solids=0,fluid=0;
+            for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS}){double held=FluidThermodynamics.phaseVolume(s,phase),share=phase==FluidThermodynamics.OIL?oil:1-oil;
+                solids+=share*FluidThermodynamics.phaseSolidShare(s,phase)*s.solidMoments().mass()/held;fluid+=share*model.phaseMass(s,phase)/held;}
             return solids/fluid;
         }
-        int phase=PhaseDraw.leading(model,s,end.port());
+        int phase=PhaseDraw.leading(model,s,end.port(),oil);
         if(phase<0)return s.solidMoments().mass()/s.mass();
         return phase==FluidThermodynamics.GAS?0:FluidThermodynamics.phaseSolidShare(s,phase)*s.solidMoments().mass()/model.phaseMass(s,phase);
     }
     /** The mass flow of a suction volume flow of what leaves through {@code port}, {@code Q m / V}, multiplied and divided
      * in the order the bulk start flows always were ({@code Q*mass/volume}, not {@code Q*(mass/volume)}). */
     static double suctionMassFlow(FluidThermodynamics model,double volumeFlow,FluidThermodynamics.State s,PortEnd end) {
-        if(PhaseDraw.mixedLiquids(s,end.port()))return volumeFlow*endDensity(model,s,end);
-        int phase=PhaseDraw.leading(model,s,end.port());
+        double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil))return volumeFlow*endDensity(model,s,end);
+        int phase=PhaseDraw.leading(model,s,end.port(),oil);
         if(phase<0)return volumeFlow*s.mass()/s.volume();
         return volumeFlow*model.phaseMass(s,phase)/FluidThermodynamics.phaseVolume(s,phase);
     }
@@ -160,19 +174,22 @@ public final class PortStreams {
      * the fluid the connection carries: the solids a liquid or bulk end also draws are left behind, as {@link #endStream}
      * leaves them (LNG drawn with 1.3 % of dry ice at its stored energy flashed 1.3 % of its methane to vapour). */
     static double[] endMoles(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end) {
-        if(PhaseDraw.mixedLiquids(s,end.port()))return PhaseLayout.totalAmounts(mixedLiquidStream(model,s,end));
-        return fluidMoles(s,PhaseDraw.leading(model,s,end.port()));
+        double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil))return PhaseLayout.totalAmounts(mixedLiquidStream(model,s,oil));
+        return fluidMoles(s,PhaseDraw.leading(model,s,end.port(),oil));
     }
     /** The fluid mass of {@link #endMoles}' stream, kg: the phase's (or the node's) mass without its solids; a dry end, which
      * draws no fluid ({@link #endStream} is null there), keeps its whole mass. */
     static double endMass(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end) {
-        if(PhaseDraw.mixedLiquids(s,end.port()))return mixedLiquidStream(model,s,end).mass();
-        return fluidMass(model,s,PhaseDraw.leading(model,s,end.port()));
+        double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil))return mixedLiquidStream(model,s,oil).mass();
+        return fluidMass(model,s,PhaseDraw.leading(model,s,end.port(),oil));
     }
     /** The fluid's specific enthalpy of {@link #endMoles}' stream, J/kg, its solids left behind (see {@link #endMoles}). */
     static double endSpecificEnthalpy(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end) {
-        if(PhaseDraw.mixedLiquids(s,end.port())){var mixed=mixedLiquidStream(model,s,end);return mixed.enthalpy()/mixed.mass();}
-        return fluidSpecificEnthalpy(model,s,PhaseDraw.leading(model,s,end.port()));
+        double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil)){var mixed=mixedLiquidStream(model,s,oil);return mixed.enthalpy()/mixed.mass();}
+        return fluidSpecificEnthalpy(model,s,PhaseDraw.leading(model,s,end.port(),oil));
     }
     /**
      * What a phase-port outflow the pass drew carries per kilogram of fluid ({@code rates}, the six entries of
@@ -222,8 +239,9 @@ public final class PortStreams {
      * no flash, so nothing a flash's window or answer could refuse. Null when the stream carries no fluid (dry solids).
      */
     static FluidThermodynamics.State endStream(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end) {
-        if(PhaseDraw.mixedLiquids(s,end.port()))return mixedLiquidStream(model,s,end);
-        int phase=PhaseDraw.leading(model,s,end.port()),n=s.componentCount();
+        double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil))return mixedLiquidStream(model,s,oil);
+        int phase=PhaseDraw.leading(model,s,end.port(),oil),n=s.componentCount();
         double[][] out=new double[3][n];double mass=0;
         for(int slot=0;slot<3;slot++) {
             // A BULK end draws every slot; a phase end the slot holding its phase.
@@ -235,11 +253,10 @@ public final class PortStreams {
         for(double[] row:out)for(int c=0;c<n;c++)row[c]/=mass;
         return model.adoptingState(s.temperature(),s.pressure(),out[0],out[1],out[2],null);
     }
-    /** {@link #endStream} of a {@link PhaseDraw#mixedLiquids} end: each liquid in its {@link PhaseDraw#mixedShares} there,
-     * per kilogram of fluid, its solids left behind. */
-    private static FluidThermodynamics.State mixedLiquidStream(FluidThermodynamics model,FluidThermodynamics.State s,PortEnd end){
-        var shares=PhaseDraw.mixedShares(s,end);
-        double oil=shares[FluidThermodynamics.OIL]/FluidThermodynamics.phaseVolume(s,FluidThermodynamics.OIL),water=shares[FluidThermodynamics.AQUEOUS]/FluidThermodynamics.phaseVolume(s,FluidThermodynamics.AQUEOUS);
+    /** {@link #endStream} of an end that draws both liquids ({@link PhaseDraw#mixed}), the oil at the volume share
+     * {@code oilShare}, per kilogram of fluid, its solids left behind. */
+    private static FluidThermodynamics.State mixedLiquidStream(FluidThermodynamics model,FluidThermodynamics.State s,double oilShare){
+        double oil=oilShare/FluidThermodynamics.phaseVolume(s,FluidThermodynamics.OIL),water=(1-oilShare)/FluidThermodynamics.phaseVolume(s,FluidThermodynamics.AQUEOUS);
         int n=s.componentCount();double[][] out=new double[3][n];double mass=0;
         for(int label:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS}) {
             int slot=s.slot(label);if(slot<0)continue;double share=label==FluidThermodynamics.OIL?oil:water;

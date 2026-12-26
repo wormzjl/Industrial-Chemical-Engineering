@@ -231,8 +231,8 @@ public final class NetworkReduction {
         var pipe=graph.pipes().get(edge);double flow=Double.POSITIVE_INFINITY;
         for(int node:new int[]{pipe.first(),pipe.second()}) {
             var s=graph.reservoirs().get(node).state();var end=PortEnd.at(graph,pipe,node);var particles=particles(model,graph.reservoirs().get(node));
-            double density=PortStreams.endDensity(model,s,end);int phase=PhaseDraw.leading(model,s,end.port());
-            double viscosity=PhaseDraw.mixedLiquids(s,end.port())?PortStreams.mixedViscosity(model,s,end,scratch,particles):phase<0?viscosity(model,s,scratch,particles):model.phaseViscosity(s,phase,scratch,null,particles);
+            double density=PortStreams.endDensity(model,s,end);double oil=PhaseDraw.oilShare(model,s,end);int phase=PhaseDraw.leading(model,s,end.port(),oil);
+            double viscosity=PhaseDraw.mixed(oil)?PortStreams.mixedViscosity(model,s,oil,scratch,particles):phase<0?viscosity(model,s,scratch,particles):model.phaseViscosity(s,phase,scratch,null,particles);
             double slope;
             if(pipe.filter()==null)slope=pipe.loss(0,density,viscosity).massFlowDerivative();
             else{double loading=pipe.filter().loading();slope=PassiveStepSolver.cakeResistance(pipe.filter(),viscosity,loading)/density;}

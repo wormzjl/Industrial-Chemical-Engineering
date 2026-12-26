@@ -9,9 +9,10 @@ import static com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOU
 
 /**
  * What a vessel's phase port draws (decision D11: ports carry mixed phases by priority). Priority: a bottom
- * ({@link PassiveNetwork.PhasePort#LIQUID}) port draws the vessel's two liquids at equal volume rates while the seed holds
- * both and neither reaches its capacity ({@link Segment#mixed}); otherwise the liquid that runs out first at its capacity,
- * then the other, then the gas, and with one liquid held the oil, then the water, then the gas. A top
+ * ({@link PassiveNetwork.PhasePort#LIQUID}) port draws from the bottom up over the height of its bore: the heavier
+ * liquid alone while its layer covers the bore, both by their layers' heights where the layer is thinner
+ * ({@link #oilShare}, {@link Segment#mixed}); a liquid the share would draw past its capacity goes at its capacity, then the
+ * other, then the gas. A top
  * ({@link PassiveNetwork.PhasePort#VAPOR}) port draws the gas, then the lighter liquid ({@link FluidThermodynamics#heavierLiquid}),
  * then the heavier; a boot's water port the heavier liquid first, its hydrocarbon port the oil first; an overflow the
  * lighter liquid first ({@link #order}). Each liquid carries its volume share of the solids
@@ -37,7 +38,8 @@ final class PhaseDraw {
      * draws the bulk, but the gas alone where the bulk end of a donor holding solids but no liquid draws its gas (owner
      * decision D33, {@link FluidThermodynamics#bulkDrawsGas}). A BULK end has no segment either way: what it carries in a
      * step is its node's transport ({@code PassiveStepSolver.Equations}). An OVERFLOW port skims the surface: the lighter
-     * liquid, then the heavier, then the gas ({@link OpenVessel}). */
+     * liquid, then the heavier, then the gas ({@link OpenVessel}). A LIQUID port's order says what follows its liquids and
+     * which one a single liquid is; two liquids go by their layers ({@link #oilShare}). */
     static int[] order(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.PhasePort port) {
         if(port==PassiveNetwork.PhasePort.BULK)return FluidThermodynamics.bulkDrawsGas(state)?new int[]{GAS}:null;
         int heavy=model.heavierLiquid(state),light=heavy==OIL?AQUEOUS:OIL;
@@ -53,38 +55,67 @@ final class PhaseDraw {
      * bulk and for a state holding none of the three (then the port draws the bulk). The stream every reader of what a port
      * sends reads (a start flow's loss and velocity cap, a mover's suction, the mobility check): the priority stream's limit
      * as the flow goes to zero. What stands in the port's connection is its {@link #fill} (owner decision D34). A LIQUID
-     * port holding both liquids has no one leading phase (-1 too): every reader asks {@link #mixedLiquids} first and reads
-     * the {@link #mixedShares} stream there, never the bulk. */
+     * port on both liquids has -1 here too: which one it draws is its layers' question
+     * ({@link #leading(FluidThermodynamics,FluidThermodynamics.State,PassiveNetwork.PhasePort,double)}). */
     static int leading(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.PhasePort port) {
-        if(port==PassiveNetwork.PhasePort.LIQUID&&FluidThermodynamics.holdsPhase(state,OIL)&&FluidThermodynamics.holdsPhase(state,AQUEOUS))return -1;
+        if(mixedLiquids(state,port))return -1;
         var order=order(model,state,port);if(order==null)return -1;
         for(int phase:order)if(FluidThermodynamics.holdsPhase(state,phase))return phase;
         return -1;
     }
+    /** {@link #leading(FluidThermodynamics,FluidThermodynamics.State,PassiveNetwork.PhasePort)} of an end whose {@link #oilShare}
+     * on {@code state} is {@code oilShare}: the one liquid a LIQUID end draws at the share 1 or 0; -1 where it draws both
+     * ({@link #mixed}: every reader asks that first and reads the two liquids there, never the bulk). */
+    static int leading(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double oilShare) {
+        return oilShare==1?OIL:oilShare==0?AQUEOUS:leading(model,state,port);
+    }
+    /** Whether a LIQUID {@code port} stands on two liquids. */
     static boolean mixedLiquids(FluidThermodynamics.State state,PassiveNetwork.PhasePort port){
         return port==PassiveNetwork.PhasePort.LIQUID&&FluidThermodynamics.holdsPhase(state,OIL)&&FluidThermodynamics.holdsPhase(state,AQUEOUS);
     }
+    /** Whether an end of {@link #oilShare} {@code oilShare} draws both liquids. */
+    static boolean mixed(double oilShare){return oilShare>0&&oilShare<1;}
     /**
-     * The volume shares (indexed by phase; the gas's 0) of the liquid a {@link #mixedLiquids} port draws at a vanishing
-     * flow: what first fills the volume of {@code end}'s connection (decision D34's reference) under the equal-volume draw. The
-     * two liquids go in equal volumes until the smaller is spent and the larger takes the rest. When together they fill
-     * less than the connection, both go in whole. So the stream is half and half while each liquid fills half the
-     * connection, and it is continuous in either amount. Read as the rate's limit (always half and half), a 8.7e-24 m3 film
-     * over 1 m3 of water drew a stream half oil, and the junction it fed seeded far from what any step delivers (seed 236).
-     * Half and half when the connection has no volume.
+     * The volume share of the oil in the liquid a LIQUID end draws from {@code state}, the water taking the rest: 1 with oil
+     * alone, 0 with water alone, by the layers' heights over the bore with both ({@link #lowerShare}, the lower layer the
+     * {@link FluidThermodynamics#heavierLiquid}). NaN for any other port and for a state holding no liquid.
+     *
+     * <p>A bottom nozzle opens on what stands over it: 5 L of water under 4.6 m3 of oil is a 6 mm layer over a 150 mm bore,
+     * and 4 % of the stream. Drawn at the oil's volume rate instead, as the port did, that layer left at 19 kg/s for a
+     * quarter of a second, and the draw's rate followed the step's length (batch 2026-12-25-amine-absorption, S34).</p>
      */
-    static double[] mixedShares(FluidThermodynamics.State state,PortEnd end){
-        double[] shares=new double[3];double volume=end.volume();
-        if(!(volume>0)){shares[OIL]=shares[AQUEOUS]=.5;return shares;}
-        double oil=FluidThermodynamics.phaseVolume(state,OIL),water=FluidThermodynamics.phaseVolume(state,AQUEOUS);
-        double shared=Math.min(volume/2,Math.min(oil,water)),rest=volume-2*shared;
-        double o=shared+Math.min(oil-shared,rest),w=shared+Math.min(water-shared,rest-(o-shared)),total=o+w;
-        shares[OIL]=o/total;shares[AQUEOUS]=w/total;return shares;
+    static double oilShare(FluidThermodynamics model,FluidThermodynamics.State state,PortEnd end) {
+        if(end.port()!=PassiveNetwork.PhasePort.LIQUID)return Double.NaN;
+        boolean oil=FluidThermodynamics.holdsPhase(state,OIL),water=FluidThermodynamics.holdsPhase(state,AQUEOUS);
+        if(!oil||!water)return oil?1:water?0:Double.NaN;
+        int lower=model.heavierLiquid(state);
+        double share=lowerShare(end.geometry(),end.bore(),FluidThermodynamics.phaseVolume(state,lower),FluidThermodynamics.phaseVolume(state,lower==OIL?AQUEOUS:OIL));
+        return lower==OIL?share:1-share;
     }
-    /** Equal-volume column/sample, retaining the finite-inventory dilution of the existing column law. */
-    static double[] fillMixed(FluidThermodynamics.State state,double volume,int ends){
+    /**
+     * The volume share of the lower of two liquid layers ({@code lowerVolume} under {@code upperVolume}, m3) in what a bottom
+     * nozzle of {@code bore} (m) draws from a vessel of {@code geometry}: the lower layer's height over the bore, 1 where it
+     * covers the bore; over the liquid's depth where that is less than a bore.
+     */
+    static double lowerShare(VesselGeometry geometry,double bore,double lowerVolume,double upperVolume) {
+        double bottom=geometry.heightAt(0),layer=geometry.heightAt(lowerVolume)-bottom,window=Math.min(bore,geometry.heightAt(lowerVolume+upperVolume)-bottom);
+        // Films too thin for the heights to resolve: by volume, which a flat floor's heights are.
+        if(!(window>0))return lowerVolume/(lowerVolume+upperVolume);
+        return layer>=window?1:Math.max(0,layer/window);
+    }
+    /**
+     * What a LIQUID end fills {@code volume} (m3) with, by phase id: the two liquids at the oil's volume share
+     * {@code oilShare} ({@link #oilShare}; 1 or 0 with one of them) until one is spent, then the oil, the water and the gas
+     * up to what {@code state} holds of each over {@code ends}, the gas taking the rest (the larger liquid where the state
+     * holds no gas). The LIQUID counterpart of {@link #fill}, for the same two readers.
+     */
+    static double[] fillMixed(FluidThermodynamics.State state,double volume,int ends,double oilShare){
         double[] result=new double[3];double oil=FluidThermodynamics.phaseVolume(state,OIL)/ends,water=FluidThermodynamics.phaseVolume(state,AQUEOUS)/ends;
-        double shared=Math.min(volume/2,Math.min(oil,water));result[OIL]=shared;result[AQUEOUS]=shared;double remaining=volume-2*shared;
+        double drawn=Double.isNaN(oilShare)?0:volume;
+        if(oilShare>0)drawn=Math.min(drawn,oil/oilShare);
+        if(oilShare<1)drawn=Math.min(drawn,water/(1-oilShare));
+        if(drawn>0){result[OIL]=oilShare*drawn;result[AQUEOUS]=(1-oilShare)*drawn;}
+        double remaining=volume-drawn;
         for(int phase:new int[]{OIL,AQUEOUS,GAS}){
             if(!FluidThermodynamics.holdsPhase(state,phase))continue;
             double available=Math.max(0,FluidThermodynamics.phaseVolume(state,phase)/ends-result[phase]);
@@ -124,27 +155,30 @@ final class PhaseDraw {
      * One port end's draw for one pass: its priority {@code order}, the per-phase {@code capacity} (kg/s, by phase id), the
      * phases {@code pinned} at their capacity (in order, drawn at the step's start state) and the {@code marginal} phase
      * (drawn at the end state) that carries the rest of the outflow; {@code marginal} is -1 when the seed holds no phase to
-     * draw it from.
+     * draw it from. {@code oilShare}: the oil's volume share where the end draws both liquids together, neither at its
+     * capacity ({@link #mixed}); NaN for every other segment. It is the step's start state's, so the share of a step is
+     * one number, whatever its iterates and its passes hold.
      */
-    record Segment(int[] order,double[] capacity,int[] pinned,int marginal,boolean mixed) {
-        Segment(int[] order,double[] capacity,int[] pinned,int marginal){this(order,capacity,pinned,marginal,false);}
-        /** Equal volume-rate draw; one depleted liquid becomes pinned and the other takes the remainder. */
-        static Segment mixed(double[] capacity,boolean[] held,boolean[] startHeld,double outflow,double oilDensity,double waterDensity) {
-            return mixed(capacity,held,startHeld,outflow,oilDensity,waterDensity,true);
-        }
-        /** As above; {@code gasDisplaced} as in {@link #decide(int[],double[],boolean[],boolean[],double,boolean)}. */
-        static Segment mixed(double[] capacity,boolean[] held,boolean[] startHeld,double outflow,double oilDensity,double waterDensity,boolean gasDisplaced) {
-            return mixed(capacity,held,startHeld,outflow,oilDensity,waterDensity,gasDisplaced,0,null);
-        }
-        /** As above, decided within the band {@code band} about each capacity, {@code standing} kept inside it ({@link #beyond}). */
-        static Segment mixed(double[] capacity,boolean[] held,boolean[] startHeld,double outflow,double oilDensity,double waterDensity,boolean gasDisplaced,
+    record Segment(int[] order,double[] capacity,int[] pinned,int marginal,double oilShare) {
+        Segment(int[] order,double[] capacity,int[] pinned,int marginal){this(order,capacity,pinned,marginal,Double.NaN);}
+        /** Whether this segment draws both liquids at {@link #oilShare}. */
+        boolean mixed(){return !Double.isNaN(oilShare);}
+        /**
+         * A LIQUID end's segment at the start state's {@code oilShare} ({@link PhaseDraw#oilShare}), {@code oilDensity} and
+         * {@code waterDensity} (kg/m3) the seed's, the start state's for a liquid the seed has lost. At the share 1 or 0 the
+         * end draws one liquid, then the other, then the gas ({@link #decide}). Between them it draws both, each at its share
+         * of the outflow, while that is within its capacity; a liquid past its capacity goes at its capacity and the other
+         * takes the rest. A liquid the seed has lost while the share leaves some of it in the vessel (a thin layer that
+         * evaporates within the step) keeps its share, drawn at the start state; the gas follows once both are gone.
+         * {@code gasDisplaced}, {@code band} and {@code standing} as in {@link #decide}.
+         */
+        static Segment mixed(double oilShare,double[] capacity,boolean[] held,boolean[] startHeld,double outflow,double oilDensity,double waterDensity,boolean gasDisplaced,
                              double band,Segment standing) {
-            int[] order={OIL,AQUEOUS,GAS};
-            if(!held[OIL]||!held[AQUEOUS])return decide(order,capacity,held,startHeld,outflow,gasDisplaced,band,standing);
-            double sum=oilDensity+waterDensity,oilShare=oilDensity/sum,waterShare=waterDensity/sum;
-            if(!beyond(outflow*oilShare,capacity[OIL],band,standing,OIL)&&!beyond(outflow*waterShare,capacity[AQUEOUS],band,standing,AQUEOUS))
-                return new Segment(order,capacity,new int[0],OIL,true);
-            int first=capacity[OIL]/oilShare<=capacity[AQUEOUS]/waterShare?OIL:AQUEOUS,second=first==OIL?AQUEOUS:OIL;
+            if(!PhaseDraw.mixed(oilShare))return decide(oilShare==0?new int[]{AQUEOUS,OIL,GAS}:new int[]{OIL,AQUEOUS,GAS},capacity,held,startHeld,outflow,gasDisplaced,band,standing);
+            double oil=oilShare*oilDensity,water=(1-oilShare)*waterDensity,oilMass=oil/(oil+water),waterMass=water/(oil+water);
+            if((held[OIL]||held[AQUEOUS])&&!beyond(outflow*oilMass,capacity[OIL],band,standing,OIL)&&!beyond(outflow*waterMass,capacity[AQUEOUS],band,standing,AQUEOUS))
+                return new Segment(new int[]{OIL,AQUEOUS,GAS},capacity,new int[0],held[OIL]?OIL:AQUEOUS,oilShare);
+            int first=capacity[OIL]/oilMass<=capacity[AQUEOUS]/waterMass?OIL:AQUEOUS,second=first==OIL?AQUEOUS:OIL;
             return decide(new int[]{first,second,GAS},capacity,held,startHeld,outflow,gasDisplaced,band,standing);
         }
         /**
@@ -161,10 +195,13 @@ final class PhaseDraw {
         }
         /** Whether this segment pins {@code phase}. */
         boolean pins(int phase){for(int p:pinned)if(p==phase)return true;return false;}
-        double[] rates(int marginal,double outflow,double oilDensity,double waterDensity) {
-            if(!mixed||oilDensity<=0||waterDensity<=0)return rates(marginal,outflow);
-            double[] result=new double[6];double total=oilDensity+waterDensity;
-            result[OIL]=outflow*oilDensity/total;result[AQUEOUS]=outflow*waterDensity/total;return result;
+        /** {@link #rates(int,double)}, and a {@link #mixed} segment's: each liquid its share of {@code outflow}, at its density at
+         * the end state ({@code oilEnd}, {@code waterEnd}, kg/m3) or, where that no longer holds it (0), at the start state's. */
+        double[] rates(int marginal,double outflow,double oilEnd,double waterEnd,double oilStart,double waterStart) {
+            if(!mixed())return rates(marginal,outflow);
+            double oil=oilShare*(oilEnd>0?oilEnd:oilStart),water=(1-oilShare)*(waterEnd>0?waterEnd:waterStart),total=oil+water;
+            double[] result=new double[6];
+            result[oilEnd>0?OIL:3+OIL]=outflow*oil/total;result[waterEnd>0?AQUEOUS:3+AQUEOUS]=outflow*water/total;return result;
         }
         /**
          * The segment an outflow {@code outflow} (kg/s; zero or negative is no outflow) lands in. Walk the order over the
@@ -210,9 +247,9 @@ final class PhaseDraw {
         /** A compact code of the pinned set and the marginal phase, for the pass loop's cycle key. */
         byte code() {
             int mask=0;for(int phase:pinned)mask|=1<<phase;
-            return (byte)(marginal+1|mask<<2|(mixed?64:0));
+            return (byte)(marginal+1|mask<<2|(mixed()?64:0));
         }
-        boolean samePhases(Segment other){return mixed==other.mixed&&marginal==other.marginal&&Arrays.equals(pinned,other.pinned);}
+        boolean samePhases(Segment other){return mixed()==other.mixed()&&marginal==other.marginal&&Arrays.equals(pinned,other.pinned);}
         /** Whether this segment pins the gas. */
         boolean pinsGas(){for(int phase:pinned)if(phase==GAS)return true;return false;}
         /** The pinned total, {@code C = sum c}. */

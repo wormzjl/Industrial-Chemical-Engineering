@@ -1730,9 +1730,9 @@ public final class PassiveStepSolver {
     /** The viscosity of what leaves a node through {@code end} at a vanishing flow; the bulk's at a BULK end and when the
      * state holds none of the phases. */
     double endViscosity(int node,FluidThermodynamics.State s,PortEnd end) {
-        var particles=particles(node);
-        if(PhaseDraw.mixedLiquids(s,end.port()))return PortStreams.mixedViscosity(model,s,end,viscosities,particles);
-        int phase=PhaseDraw.leading(model,s,end.port());
+        var particles=particles(node);double oil=PhaseDraw.oilShare(model,s,end);
+        if(PhaseDraw.mixed(oil))return PortStreams.mixedViscosity(model,s,oil,viscosities,particles);
+        int phase=PhaseDraw.leading(model,s,end.port(),oil);
         return phase<0?viscosity(s,null,particles):model.phaseViscosity(s,phase,viscosities,null,particles);
     }
     /**

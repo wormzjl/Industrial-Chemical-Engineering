@@ -191,10 +191,10 @@ public final class InletPhase {
     private record Source(int node,PassiveNetwork.PhasePort port,double[] drawn) {}
     private static Source source(FluidThermodynamics model,PassiveNetwork graph,int edge,double targetVolumeFlow,double duration) {
         var walk=walk(graph,edge);var node=graph.reservoirs().get(walk.node());
-        PassiveNetwork.PhasePort port;
+        var pipe=graph.pipes().get(walk.via()<0?edge:walk.via());PassiveNetwork.PhasePort port;
         if(node.junction())port=PassiveNetwork.PhasePort.BULK;
-        else port=walk.via()<0?graph.pipes().get(edge).firstPort():graph.pipes().get(walk.via()).portAt(walk.node());
-        return new Source(walk.node(),port,draw(model,graph,walk.node(),port,targetVolumeFlow*Math.max(duration,0)));
+        else port=walk.via()<0?pipe.firstPort():pipe.portAt(walk.node());
+        return new Source(walk.node(),port,draw(model,graph,walk.node(),PortEnd.of(node,port,pipe),targetVolumeFlow*Math.max(duration,0)));
     }
 
     /**
@@ -250,16 +250,17 @@ public final class InletPhase {
 
     /**
      * The volume (m3) of each phase stream ({@link FluidThermodynamics#phaseVolume}, solids with their liquid) drawn from
-     * {@code node} through {@code port} for a target volume {@code volume}, the port's priority fill shared among the
-     * vessel's phase-port outlets ({@link PhaseDraw#fill}); null for the bulk (a BULK end, or a vessel holding none of the
-     * phases). With no target volume, the leading phase alone (a unit volume).
+     * {@code node} through its end {@code from} for a target volume {@code volume}, the port's priority fill shared among the
+     * vessel's phase-port outlets ({@link PhaseDraw#fill}, a LIQUID end's {@link PhaseDraw#fillMixed}); null for the bulk (a
+     * BULK end, or a vessel holding none of the phases). With no target volume, a unit volume of what the end draws at a
+     * vanishing flow: the leading phase alone, or the two liquids in their shares.
      */
-    private static double[] draw(FluidThermodynamics model,PassiveNetwork graph,int node,PassiveNetwork.PhasePort port,double volume) {
-        if(port==PassiveNetwork.PhasePort.BULK)return null;
-        var state=graph.reservoirs().get(node).state();
+    private static double[] draw(FluidThermodynamics model,PassiveNetwork graph,int node,PortEnd from,double volume) {
+        var port=from.port();if(port==PassiveNetwork.PhasePort.BULK)return null;
+        var state=graph.reservoirs().get(node).state();double oil=PhaseDraw.oilShare(model,state,from);
         if(!(volume>0)) {
-            if(PhaseDraw.mixedLiquids(state,port)){var sample=new double[3];sample[FluidThermodynamics.OIL]=.5;sample[FluidThermodynamics.AQUEOUS]=.5;return sample;}
-            int leading=PhaseDraw.leading(model,state,port);if(leading<0)return null;
+            if(PhaseDraw.mixed(oil)){var sample=new double[3];sample[FluidThermodynamics.OIL]=oil;sample[FluidThermodynamics.AQUEOUS]=1-oil;return sample;}
+            int leading=PhaseDraw.leading(model,state,port,oil);if(leading<0)return null;
             double[] drawn=new double[3];drawn[leading]=1;return drawn;
         }
         // The vessel's phase-port ends that may carry outflow from it by the static rule: each phase is shared among them.
@@ -268,7 +269,7 @@ public final class InletPhase {
             if((end==0?pipe.first():pipe.second())!=node||(end==0?pipe.firstPort():pipe.secondPort())==PassiveNetwork.PhasePort.BULK)continue;
             if(PassiveStepSolver.boundaryAllowed(graph,pipe,end==0?1:-1))ends++;
         }
-        return port==PassiveNetwork.PhasePort.LIQUID?PhaseDraw.fillMixed(state,volume,Math.max(1,ends)):PhaseDraw.fill(state,PhaseDraw.order(model,state,port),volume,Math.max(1,ends));
+        return port==PassiveNetwork.PhasePort.LIQUID?PhaseDraw.fillMixed(state,volume,Math.max(1,ends),oil):PhaseDraw.fill(state,PhaseDraw.order(model,state,port),volume,Math.max(1,ends));
     }
 
     /** What a stream delivers to a device that draws all of it: the three measures on its bulk, never dry, as from a
