@@ -123,7 +123,8 @@ enum Service {
         return switch (name) {
             case HydroUnit.FEED, "feed 1", "feed 2", "crossover", HydroUnit.CHARGE -> FEED_OIL;
             case HydroUnit.EFFLUENT, "effluent 2", "effluent 3", "effluent 4", "effluent 6" -> EFFLUENT;
-            case HydroUnit.MAKEUP, HydroUnit.PURIFIER_FEED, HydroUnit.RECYCLE, HydroUnit.TREAT_GAS, HydroUnit.HYDROGEN, HydroUnit.QUENCH -> HYDROGEN;
+            case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
+            case HydroUnit.MAKEUP, LoopAbsorber.GAS, HydroUnit.PURIFIER_FEED, HydroUnit.RECYCLE, HydroUnit.TREAT_GAS, HydroUnit.HYDROGEN, HydroUnit.QUENCH -> HYDROGEN;
             case HydroDieselRig.FUEL, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, HydroUnit.FLASH_GAS -> FUEL_GAS;
             case "separator oil", "flashed oil", HydroUnit.STRIPPER_FEED, "feed", CrudeUnitPlant.BOTTOMS -> OIL;
             case HydroUnit.WASH_WATER -> WATER;
@@ -137,7 +138,8 @@ enum Service {
         return switch (name) {
             case HydroResidueUnit.FEED, "feed 1", "feed 2", "crossover", HydroResidueUnit.CHARGE, "hot oil 2", "hot oil 3", HydroResidueUnit.FUEL_OIL -> HEAVY_OIL;
             case HydroResidueUnit.EFFLUENT, HydroResidueUnit.BYPASS, "effluent 4", "effluent 5", "hot gas 1", "hot gas 3" -> EFFLUENT;
-            case HydroResidueUnit.MAKEUP, HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.RECYCLE, HydroResidueUnit.TREAT_GAS, HydroResidueUnit.HYDROGEN,
+            case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
+            case HydroResidueUnit.MAKEUP, LoopAbsorber.GAS, HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.RECYCLE, HydroResidueUnit.TREAT_GAS, HydroResidueUnit.HYDROGEN,
                     HydroResidueUnit.QUENCH -> HYDROGEN;
             case HydroResidueRig.FUEL, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.OFF_GAS -> FUEL_GAS;
             case "cold oil 2", "cold oil 3", "overhead 1", "overhead 2", "hot flash gas 2", "distillate 1", HydroResidueUnit.DISTILLATE -> OIL;
@@ -154,7 +156,8 @@ enum Service {
             case HydroCrackerUnit.FEED, "feed 1", "feed 2", "crossover 1", HydroCrackerUnit.CHARGE -> FEED_OIL;
             case HydroCrackerUnit.TREATED, "treated 4", "treated 5", "treated 8", "treated 10", HydroCrackerRig.FEED_BYPASS, HydroCrackerRig.LETDOWN_BYPASS,
                     HydroCrackerUnit.CRACKED, "cracked 4", "cracked 5", "cracked 7", "cracked 8", HydroCrackerRig.OIL_BYPASS -> EFFLUENT;
-            case HydroCrackerUnit.MAKEUP, HydroCrackerUnit.PURIFIER_FEED, HydroCrackerUnit.RECYCLE, HydroCrackerUnit.TREAT_GAS, HydroCrackerUnit.TREATER_HYDROGEN,
+            case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
+            case HydroCrackerUnit.MAKEUP, LoopAbsorber.GAS, HydroCrackerUnit.PURIFIER_FEED, HydroCrackerUnit.RECYCLE, HydroCrackerUnit.TREAT_GAS, HydroCrackerUnit.TREATER_HYDROGEN,
                     HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.RECYCLE_2, HydroCrackerUnit.TREAT_GAS_2, "hydrogen 4", "crossover 2", HydroCrackerUnit.CRACKER_HYDROGEN,
                     HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.BLEED -> HYDROGEN;
             case HydroCrackerRig.FUEL, HydroCrackerRig.GAS_HEATER_FUEL, HydroCrackerRig.COLUMN_FUEL, HydroCrackerUnit.PURGE, HydroCrackerUnit.PURIFIER_OFF_GAS,
@@ -169,7 +172,7 @@ enum Service {
 
     /** What U-600's line {@code name} carries. Its column's reflux is sour water. */
     static @Nullable Service treating(String name) {
-        for (var pump : TreatingUnit.LEAN_PUMPS) if (name.equals(pump.suction()) || name.equals(pump.lean()) || name.equals(pump.spillback())) return SOLVENT;
+        for (var pump : TreatingUnit.LEAN_PUMPS) if (name.equals(pump.suction()) || name.equals(pump.lean()) || name.equals(pump.rich()) || name.equals(pump.spillback())) return SOLVENT;
         return switch (name) {
             case TreatingUnit.RICH, "rich 1", TreatingUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS, "lean 1", "lean 2", "lean 3", "lean 4", TreatingUnit.LEAN, TreatingUnit.SOLUTION_MAKEUP -> SOLVENT;
             case TreatingUnit.FLASH_GAS, TreatingUnit.ACID_GAS, "overhead" -> FUEL_GAS;
@@ -178,6 +181,18 @@ enum Service {
             case TreatingUnit.CONDENSATE, TreatingUnit.WATER_MAKEUP -> WATER;
             case "receiver out", "reflux" -> WASTE_WATER;
             case TreatingUnit.NITROGEN, TreatingUnit.VENT, TreatingUnit.FLASH_NITROGEN -> NITROGEN;
+            default -> column(name);
+        };
+    }
+
+    /** What U-700's line {@code name} carries: sour water until the stripper, water behind it. Its column's reflux is sour water. */
+    static @Nullable Service sourWater(String name) {
+        return switch (name) {
+            case SourWaterUnit.FEED, SourWaterUnit.STORED, "sour 1", "sour 2", SourWaterUnit.COLUMN_FEED, "feed", "receiver out", "reflux" -> WASTE_WATER;
+            case CrudeUnitPlant.BOTTOMS, "stripped 1", SourWaterUnit.STRIPPED, SourWaterUnit.CONDENSATE -> WATER;
+            case SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, "overhead" -> FUEL_GAS;
+            case SourWaterUnit.STEAM -> STEAM;
+            case SourWaterUnit.NITROGEN -> NITROGEN;
             default -> column(name);
         };
     }

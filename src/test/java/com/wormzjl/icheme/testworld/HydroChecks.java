@@ -2,6 +2,7 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
+import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
@@ -48,6 +49,12 @@ final class HydroChecks {
             return out.stream().mapToDouble(s -> at.tag(s, id)).sum();
         }
 
+        /** The hydrogen sulfide that leaves, free and bound to the absorber's amine, less what the lean solvent brings, mol/s. */
+        double sulfide(HydroSizing.Case at) {
+            String free = "HydrogenSulfide", bound = V3Chemistry.boundHydrogenSulfide(TreatingUnit.AMINE);
+            return moles(at, free) + moles(at, bound) - at.moles(LoopAbsorber.LEAN, free) - at.moles(LoopAbsorber.LEAN, bound);
+        }
+
         /** The hydrogen its reactors take up, mol/s. */
         double reacted(HydroSizing.Case at) {
             return reactors.stream().mapToDouble(r -> at.reading(r, TrickleBedUnit.HYDROGEN_CONSUMED)).sum() / HydroSizing.MODEL.molecularWeights()[HydroSizing.MODEL.components().indexOf("Hydrogen")];
@@ -65,7 +72,7 @@ final class HydroChecks {
         double makeup = at.moles(edge.makeup(), "Hydrogen");
         assertEquals(makeup, edge.reacted(at) + edge.moles(at, "Hydrogen"), 1e-3 * makeup, "hydrogen");
         double sulfur = at.tag(edge.feed(), "sulfur") / .032065, nitrogen = at.tag(edge.feed(), "nitrogen") / .014007;
-        assertEquals(sulfur, edge.moles(at, "HydrogenSulfide") + (edge.tag(at, "sulfur") + edge.tag(at, "bisulfide")) / .032065, 1e-3 * sulfur, "sulfur");
+        assertEquals(sulfur, edge.sulfide(at) + (edge.tag(at, "sulfur") + edge.tag(at, "bisulfide")) / .032065, 1e-3 * sulfur, "sulfur");
         // A column's water holds its ammonia as ammonium, counted as nitrogen. Each unit closes nitrogen exactly.
         assertEquals(nitrogen, edge.moles(at, "Ammonia") + (edge.tag(at, "nitrogen") + edge.tag(at, "ammonium")) / .014007, edge.ammonia() * nitrogen, "nitrogen");
     }
@@ -83,6 +90,20 @@ final class HydroChecks {
     static void sulfide(HydroSizing.Case at, String stream) {
         double share = at.moles(stream, "HydrogenSulfide") / at.stream(stream).total();
         assertTrue(share > 0 && share <= 5e-4, () -> stream + " holds " + share * 1e6 + " ppm of hydrogen sulfide");
+    }
+
+    /** The absorber takes the loop's whole gas and leaves the purifier under {@code ppm} of hydrogen sulfide, its solvent loaded to what the three share. */
+    static void treats(HydroSizing.Case at, LoopAbsorber absorber, String treated, double gas, double ppm) {
+        assertEquals(gas, at.stream(LoopAbsorber.GAS).total(), 1e-6, "the purifier's set flow passes the absorber");
+        assertEquals(absorber.pump().flow(), at.stream(LoopAbsorber.LEAN).mass(), .01 * absorber.pump().flow(), "the pump's solvent");
+        double left = 1e6 * at.moles(treated, "HydrogenSulfide") / at.stream(treated).total(), loading = at.reading(absorber.tag(), "loading");
+        assertTrue(left > 0 && left < ppm, () -> absorber.tag() + " leaves " + left + " ppm of hydrogen sulfide");
+        assertEquals(.305, loading, .02, absorber.tag() + "'s rich loading");
+    }
+
+    /** The absorber's diameter is the larger of what Size all gives it on fresh and on aged catalyst. */
+    static void absorber(LoopAbsorber held, HydroSizing.Case fresh, HydroSizing.Case coked) {
+        assertEquals(held.diameter(), Math.max(HydroSizing.diameter(held.tag(), fresh), HydroSizing.diameter(held.tag(), coked)), 0, held.tag());
     }
 
     /** The hydrogen {@code purge} and the purifier's {@code off} gas lose, mol/s, is at most {@code most}: half of what the purge alone lost before the purifier. */

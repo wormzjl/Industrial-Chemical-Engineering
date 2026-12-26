@@ -32,12 +32,12 @@ import static net.minecraft.core.Direction.*;
  *    ####        T-601  kettle    |     |               |
  *  receiver       ##     ##    E-601  D-601   A-601   D-602   P-602  P-603  P-604
  *    ####  pump   ##     ##     #      ##     ######   ###     #      ##     ##
- *                                                                |      |      |
- *                                      gas, oil                  lean solvent to the absorbers
+ *                                      gas, oil                  |      |      |
+ *                                                                lean solvent to the absorbers, on the north edge
  * </pre>
  * The solvent goes round without a booster pump: D-601's pressure lifts it into the column, and the column's, with the kettle on high saddles, brings it back through both
  * exchangers to D-602. Alone, the unit takes a rich stream of its own and gives its lean solvent to voids that stand at the absorbers' pressures, behind valves that pass what
- * the absorbers ask. A lean pump runs at a set flow, a fifth over that; what the valve leaves goes back to D-602.
+ * the absorbers ask; in the reaction test world its solvent's ends are left open for {@link TreatingLines}, and the absorbers' own valves are the only ones. A lean pump runs at a set flow, a fifth over that; what the valve leaves goes back to D-602.
  *
  * <p>The offsets below are from the regenerator's column. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder; its feed and its kettle's product and heat are this unit's.
  */
@@ -48,6 +48,10 @@ public final class TreatingRig extends HydroUnitRig {
     static final double RICH_SHARE = .98, RICH_SUPPLY = 12e5;
     /** What the unit's edge takes its products at, Pa: the flash gas a fuel gas main, the oil a tank, the condensate its header; the absorbers stand 5 bar under the lean pumps' discharge. */
     static final double MAIN = 3e5, TANK = 2e5, CONDENSATE_HEADER = 3e5, ABSORBER_UNDER = 5e5;
+    /** The solvent's ends on the north edge, from the base: the rich one, and the first pump's lean one, the others' a pump's place further east each. */
+    static final BlockPos RICH_END = new BlockPos(36, 0, -27), LEAN_END = new BlockPos(88, 0, -27);
+    /** Blocks from one lean pump to the next. */
+    static final int PUMPS_APART = 11;
     private static final List<String> DRUMS = List.of(TreatingUnit.FLASH_DRUM, TreatingUnit.SURGE_DRUM);
     /** The solvent's compounds: its amine, free and with a gas bound to it; the sulfide, free and bound. */
     private static final List<String> AMINES = List.of(TreatingUnit.AMINE, V3Chemistry.boundHydrogenSulfide(TreatingUnit.AMINE), V3Chemistry.boundCarbonDioxide(TreatingUnit.AMINE)),
@@ -89,7 +93,7 @@ public final class TreatingRig extends HydroUnitRig {
         int x = 86;
         for (var pump : TreatingUnit.LEAN_PUMPS) {
             plunger(pump.tag(), Heading.NORTH, pump.set(), pump.discharge(), x, 0);
-            x += 11;
+            x += PUMPS_APART;
         }
     }
 
@@ -97,7 +101,7 @@ public final class TreatingRig extends HydroUnitRig {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
         var steam = edge(TreatingUnit.STEAM, generator(), 12, 0, -27, SOUTH, 4);
         var condensate = edge(TreatingUnit.CONDENSATE, sink(), 20, 0, -27, SOUTH, 4);
-        var rich = edge(TreatingUnit.RICH, generator(), 36, 0, -27, SOUTH, 4);
+        var rich = openEdge(TreatingUnit.RICH, generator(), RICH_END, SOUTH, 4);
         var water = edge(TreatingUnit.WATER_MAKEUP, generator(), 62, 0, -27, SOUTH, 4);
         var solution = edge(TreatingUnit.SOLUTION_MAKEUP, generator(), 66, 0, -27, SOUTH, 4);
         var nitrogen = edge(TreatingUnit.NITROGEN, generator(), 76, 0, -27, SOUTH, 4);
@@ -106,7 +110,7 @@ public final class TreatingRig extends HydroUnitRig {
         var gas = edge(TreatingUnit.FLASH_GAS, sink(), 43, 0, 40, NORTH, 4);
         var pad = edge(TreatingUnit.FLASH_NITROGEN, generator(), 48, 0, 40, NORTH, 4);
         var leans = new ArrayList<Lead>();
-        for (int i = 0; i < TreatingUnit.LEAN_PUMPS.size(); i++) leans.add(edge(TreatingUnit.LEAN_PUMPS.get(i).lean(), sink(), 88 + 11 * i, 0, 40, NORTH, 4));
+        for (int i = 0; i < TreatingUnit.LEAN_PUMPS.size(); i++) leans.add(openEdge(TreatingUnit.LEAN_PUMPS.get(i).lean(), sink(), LEAN_END.east(PUMPS_APART * i), SOUTH, 4));
         var feed = open(tools.feedLine, CrudeUnitPlant.out(plant.column, Role.FEED, 0));
         var kettle = Objects.requireNonNull(tools.kettle);
         var bottoms = open(Objects.requireNonNull(tools.kettleLine), CrudeUnitPlant.out(kettle, Role.LIQUID_OUTLET, 0));
@@ -163,7 +167,8 @@ public final class TreatingRig extends HydroUnitRig {
             line(pump.lean(), discharges.get(i), leans.get(i), sized.bore(pump.lean()));
         }
 
-        valve(TreatingUnit.RICH, TreatingUnit.RICH, true, Duty.FLOW, richFlow());
+        // Joined, the absorbers' own valves let the rich solvent down and take the lean one.
+        if (!joined) valve(TreatingUnit.RICH, TreatingUnit.RICH, true, Duty.FLOW, richFlow());
         valve(TreatingUnit.CONDENSATE, TreatingUnit.CONDENSATE, false, Duty.FLOW, TreatingUnit.STEAM_MOST);
         valve(TreatingUnit.FLASH_GAS, TreatingUnit.FLASH_GAS, false, Duty.PRESSURE, TreatingUnit.FLASH_PRESSURE);
         valve(TreatingUnit.SKIMMED_OIL, TreatingUnit.SKIMMED_OIL, true, Duty.SHUTOFF, 0);
@@ -172,7 +177,8 @@ public final class TreatingRig extends HydroUnitRig {
         valve(TreatingUnit.SOLUTION_MAKEUP, TreatingUnit.SOLUTION_MAKEUP, true, Duty.LEVEL, 0);
         // A plunger pump gives what its speed displaces: the absorber's valve takes its set of it, and the spillback the rest, at the pressure its valve holds.
         for (var pump : pumps) {
-            valve(pump.lean(), pump.lean(), false, Duty.FLOW, pump.flow());
+            if (joined) gauge(pump.lean());
+            else valve(pump.lean(), pump.lean(), false, Duty.FLOW, pump.flow());
             spillback(pump.spillback(), pump.lean(), "lean 4", sized.bore(pump.lean()), pump.discharge());
         }
 
@@ -180,7 +186,7 @@ public final class TreatingRig extends HydroUnitRig {
         skim(TreatingUnit.FLASH_DRUM, TreatingUnit.SKIMMED_OIL, 46, 26);
         fill(TreatingUnit.SURGE_DRUM, TreatingUnit.SOLUTION_MAKEUP, TreatingUnit.SURGE_LEVEL);
         strength(TreatingUnit.WATER_MAKEUP, "lean 4", TreatingUnit.AMINE, TreatingUnit.AMINE_SHARE, TreatingUnit.WATER_MOST, 66, 26);
-        for (int i = 0; i < pumps.size(); i++) lowLevel(pumps.get(i).tag(), TreatingUnit.SURGE_DRUM, 84 + 11 * i, 26);
+        for (int i = 0; i < pumps.size(); i++) lowLevel(pumps.get(i).tag(), TreatingUnit.SURGE_DRUM, 84 + PUMPS_APART * i, 26);
     }
 
     private static Flowsheet.Feed richFeed() {
@@ -223,9 +229,7 @@ public final class TreatingRig extends HydroUnitRig {
     /** The supplies, open, and the products' voids. */
     private void boundaries() {
         var catalog = MaterialRuntime.active();
-        var rich = richFeed();
         double[] nitrogen = tools.only(catalog, "Nitrogen"), water = tools.only(catalog, "Water"), solution = fractions(TreatingUnitSheets.solution());
-        supply(TreatingUnit.RICH, new FluidDeviceSpec(1, rich.temperature(), RICH_SUPPLY, fractions(rich.amounts())), sized.bore(TreatingUnit.RICH), true);
         supply(TreatingUnit.STEAM, new FluidDeviceSpec(1, TreatingUnit.STEAM_TEMPERATURE, TreatingUnit.STEAM_PRESSURE, water), sized.bore(TreatingUnit.STEAM), true);
         supply(TreatingUnit.WATER_MAKEUP, new FluidDeviceSpec(1, HydroUnit.SUPPLY_TEMPERATURE, TreatingUnit.SUPPLY_PRESSURE, water), sized.bore(TreatingUnit.WATER_MAKEUP), true);
         supply(TreatingUnit.SOLUTION_MAKEUP, new FluidDeviceSpec(1, HydroUnit.SUPPLY_TEMPERATURE, TreatingUnit.SUPPLY_PRESSURE, solution), TreatingUnit.SOLUTION_BORE, true);
@@ -236,6 +240,9 @@ public final class TreatingRig extends HydroUnitRig {
         sink(TreatingUnit.CONDENSATE, TreatingUnit.CONDENSATE_BORE, CONDENSATE_HEADER, water);
         sink(TreatingUnit.VENT, TreatingUnit.NITROGEN_BORE, CrudeUnitPlant.ATMOSPHERE, nitrogen);
         sink(TreatingUnit.ACID_GAS, sized.bore(TreatingUnit.ACID_GAS), CrudeUnitPlant.ATMOSPHERE, nitrogen);
+        if (joined) return;
+        var rich = richFeed();
+        supply(TreatingUnit.RICH, new FluidDeviceSpec(1, rich.temperature(), RICH_SUPPLY, fractions(rich.amounts())), sized.bore(TreatingUnit.RICH), true);
         for (var pump : TreatingUnit.LEAN_PUMPS) sink(pump.lean(), sized.bore(pump.lean()), pump.discharge() - ABSORBER_UNDER, solution);
     }
 
@@ -296,14 +303,14 @@ public final class TreatingRig extends HydroUnitRig {
         return out;
     }
 
-    /** What the unit holds in its drums and its column's accounts, as {@link #imbalance} counts it, and the compounds in its lines' buffers, which keep their mass and change what they are made of. */
+    /** What the unit holds in its drums and its column's accounts, as {@link #imbalance} counts it, and the compounds its lines' buffers took from what passed them ({@link #relaxedMoles}): a buffer is no inventory. */
     public Map<String, Double> held() {
         var out = new LinkedHashMap<String, Double>();
         double drums = 0;
         for (var tag : DRUMS) drums += state(tag) == null ? 0 : state(tag).mass();
         out.put("mass", drums + columnHeld());
-        out.put("amine", AMINES.stream().mapToDouble(id -> heldMoles(DRUMS, id) + bufferMoles(id)).sum());
-        out.put("sulfide", SULFIDES.stream().mapToDouble(id -> heldMoles(DRUMS, id) + bufferMoles(id)).sum());
+        out.put("amine", AMINES.stream().mapToDouble(id -> heldMoles(DRUMS, id) + relaxedMoles(id)).sum());
+        out.put("sulfide", SULFIDES.stream().mapToDouble(id -> heldMoles(DRUMS, id) + relaxedMoles(id)).sum());
         return out;
     }
 
@@ -348,7 +355,7 @@ public final class TreatingRig extends HydroUnitRig {
         var out = new ArrayList<String>();
         for (var pump : TreatingUnit.LEAN_PUMPS) {
             double lean = crossing(pump.lean()), back = through(pump.spillback()), discharge = pressure(TreatingUnit.SURGE_DRUM) + rise(pump.tag());
-            if (!(Math.abs(lean / asked(pump) - 1) <= FLOW_BAND)) out.add(pump.lean() + " " + lean + " kg/s for " + asked(pump));
+            if (!(Math.abs(lean / asked(pump) - 1) <= (joined ? SOLVENT_BAND : FLOW_BAND))) out.add(pump.lean() + " " + lean + " kg/s for " + asked(pump));
             if (!(Math.abs(discharge / pump.discharge() - 1) <= DISCHARGE_BAND)) out.add(pump.tag() + "'s discharge " + discharge / 1e5 + " bar for " + pump.discharge() / 1e5);
             double given = pump.set() * TreatingUnit.SOLVENT_DENSITY;
             if (!(Math.abs((lean + back) / given - 1) <= DENSITY_BAND)) out.add(pump.tag() + " gives " + (lean + back) + " kg/s for " + given);

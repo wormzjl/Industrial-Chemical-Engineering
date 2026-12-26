@@ -63,7 +63,7 @@ public final class HydroCrackerReviewWorld {
         private double in, held, fed;
 
         Cracker(HydroCrackerRig rig, boolean outages) {
-            super("U-500", rig, !outages ? List.of() : List.of(new Outage(HydroCrackerUnit.MAKEUP, 600, null, () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, false), () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, true)),
+            super("U-500", rig, !outages ? List.of() : List.of(Outage.solvent(rig), new Outage(HydroCrackerUnit.MAKEUP, 600, null, () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, false), () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, true)),
                     new Outage(HydroCrackerUnit.OIL_PUMP, 1200, HydroCrackerUnit.OIL_PUMP, () -> new RigWatch(rig).permitted(HydroCrackerUnit.OIL_PUMP, false), () -> new RigWatch(rig).permitted(HydroCrackerUnit.OIL_PUMP, true)),
                     // Long enough that the loops run down and the oil trips on its hydrogen.
                     new Outage(HydroCrackerUnit.MAKEUP + ", LONG", 3000, HydroCrackerUnit.CHARGE_PUMP, () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, false), () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, true))));
@@ -99,6 +99,7 @@ public final class HydroCrackerReviewWorld {
             near(out, HydroCrackerUnit.TREATER_SEPARATOR, HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE);
             near(out, HydroCrackerUnit.CRACKER_SEPARATOR, HydroCrackerUnit.CRACKER_SEPARATOR_PRESSURE);
             out.addAll(rig.offLevels());
+            out.addAll(rig.absorberMisses());
             double n = rig.bound(HydroCrackerUnit.GAS_DRUM, "nitrogen"), kept = rig.held() - held, closure = (rig.imbalance() - in - kept) / (rig.booked(HydroCrackerUnit.FEED) - fed);
             double[] sulfide = rig.sulfideToReactors(), recycled = rig.recycled();
             if (!(n <= NITROGEN)) out.add("nitrogen " + 1e6 * n + " ppm");

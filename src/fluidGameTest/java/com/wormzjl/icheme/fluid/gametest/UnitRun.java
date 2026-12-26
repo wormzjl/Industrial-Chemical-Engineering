@@ -2,6 +2,7 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.HydroUnitRig;
+import com.wormzjl.icheme.testworld.LoopAbsorber;
 import net.minecraft.gametest.framework.GameTestHelper;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,8 +30,16 @@ abstract class UnitRun<R extends HydroUnitRig> {
     /** The one mark no product waits for: it may come as late as a phase's reports. */
     private static final String LEVELS = "levels at their sets";
 
-    /** What is taken from the unit for {@code ticks} and given back, and the oil pump whose box must stop it meanwhile (null: none need). */
-    record Outage(String what, int ticks, @Nullable String stops, Runnable off, Runnable on) {
+    /** What is taken from the unit for {@code ticks} and given back, and the oil pump whose box must stop it meanwhile (null: none need); {@code through}: no oil pump may stop for it. */
+    record Outage(String what, int ticks, @Nullable String stops, boolean through, Runnable off, Runnable on) {
+        Outage(String what, int ticks, @Nullable String stops, Runnable off, Runnable on) {
+            this(what, ticks, stops, false, off, on);
+        }
+
+        /** The solvent of {@code rig}'s absorber off for 600 ticks: the purifier behind it takes the hydrogen sulfide, and the oil goes on. */
+        static Outage solvent(HydroUnitRig rig) {
+            return new Outage(LoopAbsorber.LEAN, REPORT, null, true, () -> RigWatch.supply(rig, LoopAbsorber.LEAN, false), () -> RigWatch.supply(rig, LoopAbsorber.LEAN, true));
+        }
     }
 
     final R rig;
@@ -95,6 +104,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
             var outage = outages.get(phase / 2);
             log(now);
             if (outage.stops() != null && stops.stream().noneMatch(s -> s.startsWith(outage.stops() + " "))) failure = outage.what() + " off for " + outage.ticks() + " ticks did not stop " + outage.stops();
+            if (outage.through() && !stops.isEmpty()) failure = outage.what() + " off for " + outage.ticks() + " ticks stopped the oil: " + stops;
             outage.on().run();
             IChemE.LOGGER.info("unit_run {} t={} {} back", unit, now, outage.what());
             close(now);

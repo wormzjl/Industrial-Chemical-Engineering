@@ -2,6 +2,7 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
+import com.wormzjl.icheme.testworld.HydroUnitRig;
 import com.wormzjl.icheme.testworld.TreatingRig;
 import com.wormzjl.icheme.testworld.TreatingUnit;
 import net.minecraft.core.BlockPos;
@@ -34,7 +35,7 @@ public final class TreatingGameTests {
         });
     }
 
-    /** The share of what crossed the unit in a report its books may miss by: rounding. A line's buffer is no inventory: what it is minted with, on its first flow and after an edit of its valve, is booked nowhere, so those reports do not close. */
+    /** The share of what crossed the unit in a report its books may miss by: rounding. The books are its vessels, its boundaries and the junction term ({@link HydroUnitRig#relaxedMoles}). */
     private static final double CLOSURE = 1e-6;
 
     private static final class Treating extends UnitRun<TreatingRig> {

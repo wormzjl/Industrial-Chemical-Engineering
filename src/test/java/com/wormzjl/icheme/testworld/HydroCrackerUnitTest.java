@@ -30,7 +30,7 @@ final class HydroCrackerUnitTest {
     private static final double RISE = 55, CRACKER_RISE = 20;
     private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroCrackerUnit.FEED, HydroCrackerUnit.MAKEUP, 6e-3, List.of(HydroCrackerUnit.TREATER, HydroCrackerUnit.CRACKER),
             List.of(HydroCrackerUnit.PURGE, HydroCrackerUnit.PURIFIER_OFF_GAS, HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.SOUR_WATER_2, HydroCrackerUnit.DRUM_GAS, HydroCrackerUnit.FLASH_GAS, HydroCrackerUnit.OFF_GAS, HydroCrackerUnit.NAPHTHA,
-                    HydroCrackerUnit.COLUMN_WATER, HydroCrackerUnit.JET, HydroCrackerUnit.DIESEL, HydroCrackerUnit.UNCONVERTED));
+                    HydroCrackerUnit.COLUMN_WATER, HydroCrackerUnit.JET, HydroCrackerUnit.DIESEL, HydroCrackerUnit.UNCONVERTED, LoopAbsorber.RICH));
 
     private static HydroSizing.Case fresh;
 
@@ -58,7 +58,7 @@ final class HydroCrackerUnitTest {
     /** Each frame's motor turns it at its set flow with a fifth to spare, at the sheet's torque; based at the frame's rated speed it would stall. */
     @Test
     void theCompressorsMotorsTurnThemAtTheirSetFlows() {
-        turns(HydroCrackerUnit.TREATER_COMPRESSOR, "suction gas", HydroCrackerRig.TREATER_VOLUME, HydroCrackerRig.TREATER_KILOWATTS, HydroCrackerRig.TREATER_SPEED, 412, 7595);
+        turns(HydroCrackerUnit.TREATER_COMPRESSOR, "suction gas", HydroCrackerRig.TREATER_VOLUME, HydroCrackerRig.TREATER_KILOWATTS, HydroCrackerRig.TREATER_SPEED, 420, 7900);
         turns(HydroCrackerUnit.CRACKER_COMPRESSOR, HydroCrackerUnit.RECYCLE_2, HydroCrackerRig.CRACKER_VOLUME, HydroCrackerRig.CRACKER_KILOWATTS, HydroCrackerRig.CRACKER_SPEED, 642, 5821);
     }
 
@@ -100,6 +100,7 @@ final class HydroCrackerUnitTest {
         assertEquals(10.1, off, 1.01, "hydrogen in the purifier's off gas");
         assertEquals(34, HydroCrackerUnit.MAKEUP_FLOW - reacted - purged - off, 3.4, "hydrogen dissolved");
         assertEquals(HydroCrackerUnit.RECYCLE_FLOW, fresh.stream(HydroCrackerUnit.RECYCLE).total(), .002 * HydroCrackerUnit.RECYCLE_FLOW, "the treating loop's set flow");
+        HydroChecks.treats(fresh, HydroCrackerUnit.ABSORBER, HydroCrackerUnit.PURIFIER_FEED, HydroCrackerUnit.PURIFIER_FLOW, 3);
         assertEquals(.00025, fresh.moles(HydroCrackerUnit.RECYCLE_2, "HydrogenSulfide") / HydroCrackerUnit.RECYCLE_FLOW_2, .00003, "hydrogen sulfide in the cracking loop");
         assertEquals(4.9, fresh.stream(HydroCrackerUnit.NAPHTHA).mass(), .49);
         assertEquals(4.3, fresh.stream(HydroCrackerUnit.JET).mass(), .43);
@@ -157,6 +158,7 @@ final class HydroCrackerUnitTest {
         var first = CompletableFuture.supplyAsync(() -> HydroSizing.sizedAll(young()));
         var second = HydroSizing.sizedAll(old(), coked.run());
         HydroChecks.sizes(HydroCrackerUnit.SIZED, HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.CRACKER, first.join(), second)));
+        HydroChecks.absorber(HydroCrackerUnit.ABSORBER, first.join(), second);
         assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.LETDOWN_EXCHANGER, HydroCrackerUnit.OIL_EXCHANGER), HydroCrackerUnit.BYPASSES.keySet());
         bypass(HydroCrackerUnit.FEED_EXCHANGER, first.join(), second, HydroCrackerUnit.TREATED, "feed 1", "feed 2");
         bypass(HydroCrackerUnit.LETDOWN_EXCHANGER, first.join(), second, "treated 5", "flashing oil 1", HydroCrackerUnit.DRUM_FEED);

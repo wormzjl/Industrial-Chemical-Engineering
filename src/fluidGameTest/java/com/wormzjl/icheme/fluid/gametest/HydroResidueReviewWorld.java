@@ -79,7 +79,8 @@ public final class HydroResidueReviewWorld {
         private final Map<String, Double> crossed = new HashMap<>();
 
         Residue(HydroResidueRig rig, String... outages) {
-            super("U-400", rig, java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, s.equals(HydroResidueUnit.MAKEUP) ? HydroResidueUnit.CHARGE_PUMP : null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true))).toList());
+            super("U-400", rig, outages.length == 0 ? List.of() : java.util.stream.Stream.concat(java.util.stream.Stream.of(Outage.solvent(rig)),
+                    java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, s.equals(HydroResidueUnit.MAKEUP) ? HydroResidueUnit.CHARGE_PUMP : null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
         }
 
         @Override
@@ -126,6 +127,7 @@ public final class HydroResidueReviewWorld {
             double p = rig.pressure(HydroResidueUnit.COLD_SEPARATOR) / HydroResidueUnit.COLD_PRESSURE;
             if (!(Math.abs(p - 1) <= .02)) out.add("D-402 at " + p + " of its pressure");
             out.addAll(rig.offLevels());
+            out.addAll(rig.absorberMisses());
             double feed = crossed(null, HydroResidueUnit.FEED), laid = rig.coke(HydroResidueUnit.REACTOR) - coke;
             double rate = feed / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), asked = rig.feed();
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);

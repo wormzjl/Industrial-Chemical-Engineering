@@ -122,7 +122,7 @@ public final class HydroUnitSheets {
     /**
      * U-300 on {@code oil}, its catalyst {@code hours} process hours old, with {@code makeup} mol/s of make-up hydrogen. The diesel goes through the charge pump, the
      * feed-effluent exchanger and the fired heater to the reactor. The effluent heats the feed, the hydrogen and the stripper's
-     * feed, takes its wash water and is cooled into the cold high-pressure separator; its gas goes back through the
+     * feed, takes its wash water and is cooled into the cold high-pressure separator; its gas goes back through the absorber, the
      * purifier and the compressor with the make-up, less the purge; its oil through the low-pressure drum to the steam stripper.
      */
     public static Flowsheet diesel(MaterialCatalog catalog, Oil oil, double hours, double makeup) {
@@ -160,7 +160,7 @@ public final class HydroUnitSheets {
         gas.put("HydrogenSulfide", 1.6);
         s.guess("separator gas", HydroUnit.HP_SEPARATOR, "gas", HydroUnit.PURGE_SPLIT, "in", new Flowsheet.Feed(HydroUnit.SEPARATOR_TEMPERATURE, HydroUnit.SEPARATOR_PRESSURE, gas, List.of()));
         s.stream(HydroUnit.PURGE, HydroUnit.PURGE_SPLIT, "out/purge", null, null);
-        s.stream(HydroUnit.PURIFIER_FEED, HydroUnit.PURGE_SPLIT, "out/purifier", HydroUnit.PURIFIER, PurifierUnit.IN);
+        HydroUnit.ABSORBER.on(s, catalog, HydroUnit.PURGE_SPLIT, HydroUnit.PURIFIER_FEED, HydroUnit.PURIFIER, HydroUnit.PURIFIER_FLOW, 560, -160);
         s.stream(HydroUnit.PURIFIER_OFF_GAS, HydroUnit.PURIFIER, PurifierUnit.OFF_GAS, null, null);
         s.stream(HydroUnit.RECYCLE, HydroUnit.PURIFIER, PurifierUnit.PRODUCT, HydroUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroUnit.COMPRESSOR, "out", HydroUnit.MAKEUP_MIXER, "in/1");
@@ -183,7 +183,7 @@ public final class HydroUnitSheets {
         s.stream(HydroUnit.NAPHTHA, HydroUnit.STRIPPER, ColumnUnit.DISTILLATE, null, null);
         s.stream(HydroUnit.STRIPPER_WATER, HydroUnit.STRIPPER, ColumnUnit.WATER, null, null);
         s.stream(HydroUnit.PRODUCT, HydroUnit.STRIPPER, ColumnUnit.BOTTOMS, null, null);
-        return s.build(catalog, HydroCatalysts.library(HydroCatalysts.COMO));
+        return s.build(catalog, HydroCatalysts.library(HydroCatalysts.COMO), FlowsheetSolver.Settings.DEFAULT, LoopAbsorber.kept(HydroUnit.SIZED, HydroUnit.PURIFIER_OFF_GAS));
     }
 
     /** U-300's charge pump and heater alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */
@@ -231,7 +231,7 @@ public final class HydroUnitSheets {
      * U-400 on {@code oil}, its catalysts {@code hours} process hours old the oil at {@code inlet} K into the reactor, with {@code makeup} mol/s of make-up hydrogen. The residue
      * goes through the charge pump, the feed-effluent exchanger and the fired heater to the reactor. The effluent heats the
      * feed, part of it round the exchanger, then the hydrogen, and parts hot; the hot gas takes its wash water and is cooled
-     * into the cold separator, whose gas goes back through the purifier and the compressor with the make-up, less the purge. Both oils are let down
+     * into the cold separator, whose gas goes back through the absorber, the purifier and the compressor with the make-up, less the purge. Both oils are let down
      * apart and flashed together with steam.
      */
     public static Flowsheet residue(MaterialCatalog catalog, Oil oil, double hours, double inlet, double makeup) {
@@ -271,7 +271,7 @@ public final class HydroUnitSheets {
         s.unit(HydroResidueUnit.QUENCH_SPLIT, "splitter", 560, 60, share("quench", HydroResidueUnit.QUENCH_SHARE, "top"));
         s.guess("separator gas", HydroResidueUnit.COLD_SEPARATOR, "gas", HydroResidueUnit.PURGE_SPLIT, "in", new Flowsheet.Feed(HydroResidueUnit.COLD_TEMPERATURE, HydroResidueUnit.COLD_PRESSURE, gas, List.of()));
         s.stream(HydroResidueUnit.PURGE, HydroResidueUnit.PURGE_SPLIT, "out/purge", null, null);
-        s.stream(HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.PURGE_SPLIT, "out/purifier", HydroResidueUnit.PURIFIER, PurifierUnit.IN);
+        HydroResidueUnit.ABSORBER.on(s, catalog, HydroResidueUnit.PURGE_SPLIT, HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.PURIFIER, HydroResidueUnit.PURIFIER_FLOW, 740, -190);
         s.stream(HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.PURIFIER, PurifierUnit.OFF_GAS, null, null);
         s.stream(HydroResidueUnit.RECYCLE, HydroResidueUnit.PURIFIER, PurifierUnit.PRODUCT, HydroResidueUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroResidueUnit.COMPRESSOR, "out", HydroResidueUnit.MAKEUP_MIXER, "in/1");
@@ -322,7 +322,7 @@ public final class HydroUnitSheets {
         s.stream(HydroResidueUnit.OVERHEAD_WATER, HydroResidueUnit.OVERHEAD_DRUM, "water", null, null);
         s.stream("distillate 1", HydroResidueUnit.OVERHEAD_DRUM, "oil", HydroResidueUnit.DISTILLATE_PUMP, "in");
         s.stream(HydroResidueUnit.DISTILLATE, HydroResidueUnit.DISTILLATE_PUMP, "out", null, null);
-        return s.build(catalog, library(catalog, HydroResidueUnit.BEDS));
+        return s.build(catalog, library(catalog, HydroResidueUnit.BEDS), FlowsheetSolver.Settings.DEFAULT, LoopAbsorber.kept(HydroResidueUnit.SIZED, HydroResidueUnit.PURIFIER_OFF_GAS));
     }
 
     /** U-400's charge pump and heater alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */
@@ -385,7 +385,7 @@ public final class HydroUnitSheets {
         s.guess("separator gas 1", HydroCrackerUnit.TREATER_SEPARATOR, "gas", HydroCrackerUnit.PURGE_SPLIT, "in", new Flowsheet.Feed(HydroCrackerUnit.SEPARATOR_TEMPERATURE,
                 HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE, inOrder(Map.entry("Hydrogen", 1045.0), Map.entry("HydrogenSulfide", 9.0)), List.of()));
         s.stream(HydroCrackerUnit.PURGE, HydroCrackerUnit.PURGE_SPLIT, "out/purge", null, null);
-        s.stream(HydroCrackerUnit.PURIFIER_FEED, HydroCrackerUnit.PURGE_SPLIT, "out/purifier", HydroCrackerUnit.PURIFIER, PurifierUnit.IN);
+        HydroCrackerUnit.ABSORBER.on(s, catalog, HydroCrackerUnit.PURGE_SPLIT, HydroCrackerUnit.PURIFIER_FEED, HydroCrackerUnit.PURIFIER, HydroCrackerUnit.PURIFIER_FLOW, 740, -190);
         s.stream(HydroCrackerUnit.PURIFIER_OFF_GAS, HydroCrackerUnit.PURIFIER, PurifierUnit.OFF_GAS, null, null);
         s.stream(HydroCrackerUnit.RECYCLE, HydroCrackerUnit.PURIFIER, PurifierUnit.PRODUCT, HydroCrackerUnit.SUCTION_MIXER, "in/1");
         s.stream("suction gas", HydroCrackerUnit.SUCTION_MIXER, "out", HydroCrackerUnit.TREATER_COMPRESSOR, "in");
@@ -470,7 +470,8 @@ public final class HydroUnitSheets {
         // The purifier passes its set gas and the purge takes the rest: a recycle's step taken further than it came round leaves the
         // compressor short, and a loop that gains only its purge's gas a pass does not come back. So a step goes twice as far at most.
         var plain = FlowsheetSolver.Settings.DEFAULT;
-        return s.build(catalog, library(catalog, HydroCrackerUnit.TREATER_BEDS, HydroCrackerUnit.CRACKER_BEDS), new FlowsheetSolver.Settings(plain.flowTolerance(), plain.temperatureTolerance(), plain.maxPasses(), -1, 0));
+        return s.build(catalog, library(catalog, HydroCrackerUnit.TREATER_BEDS, HydroCrackerUnit.CRACKER_BEDS), new FlowsheetSolver.Settings(plain.flowTolerance(), plain.temperatureTolerance(), plain.maxPasses(), -1, 0),
+                LoopAbsorber.kept(HydroCrackerUnit.SIZED, HydroCrackerUnit.PURIFIER_OFF_GAS));
     }
 
     /** U-500's charge pump and heater alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */

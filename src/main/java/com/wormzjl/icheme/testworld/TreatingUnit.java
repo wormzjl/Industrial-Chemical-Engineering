@@ -75,6 +75,11 @@ public final class TreatingUnit {
         public String lean() {
             return "LEAN SOLVENT TO " + unit;
         }
+
+        /** The stream back from its absorber, let down there. */
+        public String rich() {
+            return RICH + " FROM " + unit;
+        }
     }
 
     public static final List<LeanPump> LEAN_PUMPS = List.of(new LeanPump("P-602", "U-300", 1.32, 52e5), new LeanPump("P-603", "U-400", 14.1, 150e5), new LeanPump("P-604", "U-500", 6.64, 136e5));

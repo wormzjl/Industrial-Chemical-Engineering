@@ -709,7 +709,10 @@ public final class PlantBuilder {
 
     /** The slots not in place, for a failure's message. */
     public String faults() {
-        var entry = entry();
+        return faults(entry());
+    }
+
+    static String faults(AssemblyStore.@Nullable Entry entry) {
         if (entry == null || entry.report() == null) return "no report: " + entry;
         var out = new StringBuilder();
         for (var s : entry.report().slots())
