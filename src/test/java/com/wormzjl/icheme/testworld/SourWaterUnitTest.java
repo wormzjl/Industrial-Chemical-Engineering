@@ -116,7 +116,6 @@ final class SourWaterUnitTest {
         assertNotNull(options.layout().kettle());
         assertEquals(Set.of("offgas", CrudeUnitPlant.BOTTOMS), options.productBores().keySet());
         var design = options.design().apply(HydroSizing.CATALOG);
-        assertEquals(ColumnService.SOUR_WATER, ColumnService.of(design));
         var set = Setpoints.of(ColumnOperatingPoint.of(design), ColumnService.of(design));
         double feed = SourWaterUnit.SIZED.column().feed().values().stream().mapToDouble(n -> n).sum();
         assertEquals(HydroUnit.DESIGN_MARGIN * feed, set.designFeedRate(), .005 * set.designFeedRate());

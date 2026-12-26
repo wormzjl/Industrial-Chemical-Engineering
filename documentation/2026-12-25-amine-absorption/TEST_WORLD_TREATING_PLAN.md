@@ -254,7 +254,7 @@ Mol/s, *measured* on the absorbers at a lean temperature of 50 °C and the regen
 - **Amine**: the vapour takes traces and degradation runs on the corrosion year (S9), under 0.1 % a week of play. The solution's level loop replaces it.
 - **Ammonia**: under 0.1 mol/s after W1. It dissolves in the solvent, boils out in T-601 and leaves with the acid gas, 0.3 % of it. No salt settles: its product with the
   hydrogen sulfide is about 0.5 by 170 kPa at 60 °C, a tenth of what ammonium bisulfide needs at 25 °C (*computed*; no crystal of it is in the catalog, *candidate*). Its share in the reflux grows until the off gas carries it.
-- **Chloride**: none reaches these gases; the wash waters take it.
+- **Chloride**: the three units' feeds state none, so none is in any gas or water here (*read*, section 7.3).
 
 ## 6. The lines between the units
 
@@ -416,7 +416,7 @@ water comes with the units: U-500's first not before 2,900 ticks (its oil's mark
 | # | Question | Options | My pick |
 |---|---|---|---|
 | S1 | Its place | A: a unit of its own, **U-700**, west of U-600 behind the row, with its sheet at spawn, its station and its own chunks. B: in U-600's box, as section 7 said before. A rig of this world lays one column (`CrudeUnitPlant.Rig`, `PlantBuilder.column`), so B needs a second one in it first | **A** |
-| S2 | Which waters | A: all seven. B: the five above. The other two hold neither gas on their sheets and end in the columns' own rigs, at 2.0 and 1.6 bar | **B** |
+| S2 | Which waters | A: all seven. B: the five above. The other two hold next to nothing on their sheets (U-300's 0.0007 mol/s of each gas, all as ions: 32 mg/kg of ammonia, less than U-700's own stripped water; U-500's under 0.00002) and end in the columns' own rigs, at 2.0 and 1.6 bar | **B** |
 | S3 | Heat | A: a kettle, as T-601. B: live steam into the sump, 1.1 kg/s, which leaves with the water; no kettle, no condensate | **A**. B would show the live steam sump in a world, and can come as an option of the same rig |
 | S4 | The stripped water | A: a void. B: back to the units as wash water: four pressures from 49 to 145 bar, five pumps, and the salt that stays in a closed loop | **A** |
 | S5 | The time limit | A: 6,000 ticks alone; in the whole world its marks count from the first water of the last unit. B: from the settings, as every other unit. U-500's two waters come with its oil, 2,900 and 5,000 ticks in (*measured*, before the gas stop's fix) | **A** |
@@ -430,6 +430,46 @@ water comes with the units: U-500's first not before 2,900 ticks (its oil's mark
 | T1.8c | `SourWaterRig`; game test `sour-water`: comes up alone in 6,000 ticks, three reports in a row, the stripped water under 100 mg/kg, ammonia, sulfide and water close to 1 % (the ions in the lines' buffers and the column's accounts are not counted). **Written on my picks, compiled with javac, not run**: whether its lines find their way is the first run's question. The ammonia alarm is not in it | S1, S3, S4 | the batch |
 | T1.8d | The five waters' ends open where the world is joined. U-500's first one stands between its two rows and moves to the east edge of its treating row, as the solvent's did | S1, S2 | `review-cracker-rig`, the units' boxes unchanged |
 | T1.8e | After T1.5 to T1.7 are proved, so that the whole world's marks are not mixed. The water line on a rack of its own, 8 blocks up; U-700 from the behind row's west, so U-600 does not move; the ammonia alarm; `UNITS`, station, title, alarm; `review-reaction-build`, `review-reaction-world` | S1, S2, S5 | those |
+
+### 7.3 What the waters hold: the test world's cases for the one water chemistry
+
+The owner decided one chemistry for every column on 2026-12-26 (`AMINE_ABSORPTION_PLAN.md`). *Read* from the five stored cases run again; mol/s, an ion counted as the gas it came from.
+
+| Water stream | Water | Amine, free and bound | Ammonia (of it as ammonium) | Hydrogen sulfide (of it bound or as bisulfide) | Hydrogen | Light hydrocarbons and oil cuts |
+|---|---|---|---|---|---|---|
+| U-300 rich solvent | 40.1 | 4.99 | 0.0007 (none stated) | 1.51 (1.50) | 0.020 | 0.0003 |
+| U-400 rich solvent | 430 | 53.3 | **0.064** (none stated) | 16.1 (16.0) | 0.75 | 0.086 |
+| U-500 rich solvent | 202 | 25.1 | 0.020 (none stated) | 7.60 (7.55) | 0.28 | 0.009 |
+| **T-601's feed, the three together** | **673** | **83.3** | **0.085** | **25.2 (25.0)** | **1.05** | **0.095, 3 g/s of it light** |
+| U-300 sour water | 39.1 | 4e-7 | 0.055 (0.052) | 0.064 (0.052) | 0.0013 | 0.00001 |
+| U-400 sour water | 99.3 | 9e-7 | **4.90 (4.51)** | **4.72 (4.52)** | 0.0097 | 0.0021 |
+| U-400 overhead water | 56.0 | 6e-7 | 0.224 (0.141) | 0.145 (0.141) | 0.0001 | 0.0001 |
+| U-500 sour water 1 | 99.2 | 1.4e-6 | 1.39 (1.28) | 1.37 (1.28) | 0.0087 | 0.0004 |
+| U-500 sour water 2 | 59.4 | 1e-9 | 0.0006 (0.0006) | 0.0023 (0.0006) | 0.0055 | 0.0007 |
+| **T-701's sour water, the five together** | **353** | **3e-6** | **6.57 (5.99)** | **6.29 (5.99)** | **0.025** | **0.003** |
+
+**What must stand together in one column**
+
+1. **T-601: amine, hydrogen sulfide and ammonia**, 1 mol of ammonia to 980 of amine and 300 of sulfide. Ammonia can leave with the acid gas alone, so it gathers in the reflux until that gas carries it: its share there is the
+   case, not its share in the feed. The amount in the reflux is **not computed**: U-600's own sheet has no ammonia, and amine service has it as a dissolved gas and no ion.
+2. **The absorbers: the same three on the trays, in gas that brings the ammonia**. U-400's takes 0.064 mol/s, all of it: its treated gas has none. The stored rich solvents hold it as the molecule beside bisulfide, where one
+   chemistry would have some of it as ammonium and free as much amine.
+3. **T-701: ammonia and sulfide with a trace of amine**, 1 mol to 2 million of ammonia. It must not make the column an amine column. As amine does not boil out, it leaves with the stripped water, 0.06 mg/kg.
+4. **Columns that have no service today**: U-300's stripper takes 0.87 mol/s of sulfide and 0.0007 of ammonia with its oil and steam, U-500's fractionator 0.066 and 4e-7. Both have a water in the receiver, U-300's with 0.0007 of
+   each as ions. One chemistry reaches these too; their marks and the stored cases are what would move.
+
+**What the test world does not hold, so other cases must prove it**
+
+- **Carbon dioxide: none** in any stream of the five sheets. The make-up hydrogen brings none.
+- **Chloride, caustic and any other strong ion: none.** The three feeds state no salt; their naphthenic acids (1.6, 14.7 and 14.0 g/s of the acid tag in the feeds) are gone behind the first bed.
+- **A second liquid of oil in a column's feed: none on a sheet.** What oil the waters hold is dissolved. A drum in the world can carry more over; nothing here measures it. D-601 and D-701 let most of the hydrogen go before their columns
+  (1.03 of 1.09 mol/s, and nearly all of 0.025).
+
+**In the joined world and on no unit's own sheet:** the 0.085 mol/s of ammonia and the 0.095 of hydrocarbons reach T-601 only when U-600 is joined to the three units; its sheet, its case and its game test have neither. T-701's
+sheet leaves out the hydrocarbons and the amine.
+
+**Where a service is named** (*read*): once a column kind, in `LoopAbsorber.settings` (all three absorbers), `TreatingUnitSheets.column` and `SourWaterUnitSheets.column`. The rigs, `HydroUnit.options` and the tests take it from the
+design. `TreatingRig`, `TreatingUnitSheets` and `TreatingUnitTest` also use `SolventService` itself, for the loading and the bound compounds; those follow the class, not the name.
 
 ## 8. The build
 
