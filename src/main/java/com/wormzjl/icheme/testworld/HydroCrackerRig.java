@@ -202,8 +202,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
         var purifierOff = edge(PURIFIER_OFF_GAS, sink(), -45, 0, TREATING + 40, NORTH, 4);
         var purge = edge(PURGE, sink(), -38, 0, TREATING + 40, NORTH, 4);
         var sour = edge(SOUR_WATER, sink(), -32, 0, TREATING + 40, NORTH, 4);
-        var lean = solventEdge(LoopAbsorber.LEAN, generator(), LEAN_END, WEST, 4);
-        var rich = solventEdge(LoopAbsorber.RICH, sink(), RICH_END, WEST, 4);
+        var lean = openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, WEST, 4);
+        var rich = openEdge(LoopAbsorber.RICH, sink(), RICH_END, WEST, 4);
         var gasFuel = edge(GAS_HEATER_FUEL, generator(), -137, 0, 14, EAST, 4);
         var wash2 = edge(WASH_WATER_2, generator(), -92, 0, -30, SOUTH, 4);
         var makeup = edge(MAKEUP, generator(), -98, 0, 40, NORTH, 4);

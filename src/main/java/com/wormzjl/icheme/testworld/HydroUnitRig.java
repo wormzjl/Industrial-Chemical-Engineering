@@ -410,8 +410,8 @@ public abstract class HydroUnitRig {
         return lead;
     }
 
-    /** The {@link #edge} of the solvent's stream {@code stream}, {@code pipes} long; where the unit is {@link #joined} no block stands there: the lines between the units begin at it. */
-    Lead solventEdge(String stream, BlockState end, BlockPos offset, Direction way, int pipes) {
+    /** The {@link #edge} of the stream {@code stream} between units, {@code pipes} long; where the unit is {@link #joined} no block stands there: the lines between the units begin at it. */
+    Lead openEdge(String stream, BlockState end, BlockPos offset, Direction way, int pipes) {
         if (!joined) return edge(stream, end, offset.getX(), offset.getY(), offset.getZ(), way, pipes);
         var at = plant.base.offset(offset);
         joins.put(stream, new End(at, way.getOpposite()));

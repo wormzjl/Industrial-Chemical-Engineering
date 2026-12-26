@@ -65,14 +65,23 @@ public final class TreatingLines {
             var cells = cells(j.reaches(), j.leaves(), low.getZ() - 1 - 2 * i, high.getX() + 2, low.getY() + LEAN_RACK + raised);
             out.add(new Run(j.pump().lean(), cells.reversed(), j.leaves().pipe(), j.reaches().pipe()));
         }
+        var rich = new LinkedHashMap<String, End>();
+        joins.stream().sorted(Comparator.comparingDouble(join -> -join.pump().flow())).forEach(j -> rich.put(j.pump().rich(), j.rich()));
+        if (!joins.isEmpty()) out.addAll(collected(rich, joins.getFirst().returns(), low.getZ() - 1 - 2 * joins.size(), high.getX() + 4, low.getY() + RICH_RACK + raised));
+        return out;
+    }
+
+    /** The lines from the units' ends {@code from}, by their names, to the one end {@code to}: the first goes through, and each of the others ends on the first cell of a line before it ({@link #cells}). */
+    static List<Run> collected(Map<String, End> from, End to, int lane, int east, int y) {
+        var out = new ArrayList<Run>();
         var taken = new HashSet<BlockPos>();
-        for (var j : joins.stream().sorted(Comparator.comparingDouble(join -> -join.pump().flow())).toList()) {
-            var cells = cells(j.rich(), j.returns(), low.getZ() - 1 - 2 * joins.size(), high.getX() + 4, low.getY() + RICH_RACK + raised);
-            int end = 0;
-            while (end < cells.size() && !taken.contains(cells.get(end))) end++;
-            out.add(new Run(j.pump().rich(), cells.subList(0, end), j.rich().pipe(), end < cells.size() ? cells.get(end) : j.returns().pipe()));
-            taken.addAll(cells.subList(0, end));
-        }
+        from.forEach((name, end) -> {
+            var cells = cells(end, to, lane, east, y);
+            int last = 0;
+            while (last < cells.size() && !taken.contains(cells.get(last))) last++;
+            out.add(new Run(name, cells.subList(0, last), end.pipe(), last < cells.size() ? cells.get(last) : to.pipe()));
+            taken.addAll(cells.subList(0, last));
+        });
         return out;
     }
 

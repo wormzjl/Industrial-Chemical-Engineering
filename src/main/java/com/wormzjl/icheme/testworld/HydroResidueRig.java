@@ -155,8 +155,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         var purifierOff = edge(PURIFIER_OFF_GAS, sink(), 101, 0, 40, NORTH, 4);
         var purge = edge(PURGE, sink(), 109, 0, 40, NORTH, 4);
         var sour = edge(SOUR_WATER, sink(), 113, 0, 40, NORTH, 4);
-        var lean = solventEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4);
-        var rich = solventEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4);
+        var lean = openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4);
+        var rich = openEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4);
         var flash = edge(FLASH_GAS, sink(), 127, 0, 40, NORTH, 4);
         var fuelOil = edge(FUEL_OIL, sink(), 137, 0, 40, NORTH, 4);
         var offGas = edge(OFF_GAS, sink(), 149, 0, 40, NORTH, 4);

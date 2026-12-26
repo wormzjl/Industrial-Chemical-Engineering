@@ -101,7 +101,7 @@ public final class TreatingRig extends HydroUnitRig {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
         var steam = edge(TreatingUnit.STEAM, generator(), 12, 0, -27, SOUTH, 4);
         var condensate = edge(TreatingUnit.CONDENSATE, sink(), 20, 0, -27, SOUTH, 4);
-        var rich = solventEdge(TreatingUnit.RICH, generator(), RICH_END, SOUTH, 4);
+        var rich = openEdge(TreatingUnit.RICH, generator(), RICH_END, SOUTH, 4);
         var water = edge(TreatingUnit.WATER_MAKEUP, generator(), 62, 0, -27, SOUTH, 4);
         var solution = edge(TreatingUnit.SOLUTION_MAKEUP, generator(), 66, 0, -27, SOUTH, 4);
         var nitrogen = edge(TreatingUnit.NITROGEN, generator(), 76, 0, -27, SOUTH, 4);
@@ -110,7 +110,7 @@ public final class TreatingRig extends HydroUnitRig {
         var gas = edge(TreatingUnit.FLASH_GAS, sink(), 43, 0, 40, NORTH, 4);
         var pad = edge(TreatingUnit.FLASH_NITROGEN, generator(), 48, 0, 40, NORTH, 4);
         var leans = new ArrayList<Lead>();
-        for (int i = 0; i < TreatingUnit.LEAN_PUMPS.size(); i++) leans.add(solventEdge(TreatingUnit.LEAN_PUMPS.get(i).lean(), sink(), LEAN_END.east(PUMPS_APART * i), SOUTH, 4));
+        for (int i = 0; i < TreatingUnit.LEAN_PUMPS.size(); i++) leans.add(openEdge(TreatingUnit.LEAN_PUMPS.get(i).lean(), sink(), LEAN_END.east(PUMPS_APART * i), SOUTH, 4));
         var feed = open(tools.feedLine, CrudeUnitPlant.out(plant.column, Role.FEED, 0));
         var kettle = Objects.requireNonNull(tools.kettle);
         var bottoms = open(Objects.requireNonNull(tools.kettleLine), CrudeUnitPlant.out(kettle, Role.LIQUID_OUTLET, 0));

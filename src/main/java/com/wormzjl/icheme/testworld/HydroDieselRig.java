@@ -138,8 +138,8 @@ public final class HydroDieselRig extends HydroUnitRig {
         var purge = edge(HydroUnit.PURGE, sink(), -39, 0, 36, NORTH, 4);
         var sour = edge(HydroUnit.SOUR_WATER, sink(), -36, 0, 36, NORTH, 4);
         var flash = edge(HydroUnit.FLASH_GAS, sink(), -26, 0, 36, NORTH, 4);
-        var lean = solventEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4);
-        var rich = solventEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4);
+        var lean = openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4);
+        var rich = openEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4);
         var oilOut = stripper ? open(tools.feedLine, CrudeUnitPlant.out(plant.column, Role.FEED, 0)) : edge(LOOP_OIL, sink(), -20, 0, 36, NORTH, 4);
 
         var suction = lead(HydroUnit.CHARGE_PUMP, Role.SUCTION);
