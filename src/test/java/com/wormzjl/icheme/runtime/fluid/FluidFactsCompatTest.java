@@ -282,6 +282,37 @@ class FluidFactsCompatTest {
                 .with(ReactorCut.Nozzle.EFFLUENT,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(out,-1.1e6),none,null));
         world.ledger.reactor(unit);
     }
+    /** The world the newest image holds: the corpus world with an absorber beside it. */
+    private EventPathWorld newestWorld() {
+        var world=corpusWorld();absorberUnit(world);
+        world.runTo(world.ledger.onlineTick()+20);return world;
+    }
+    /**
+     * A running absorber (facts schema 37 appended, batch 2026-12-25-amine-absorption, A2): its solvent's set flow, and its gas and solvent
+     * inlets with what they hold, a cycle of the reference unit's streams. The image {@code schema-37-absorber} holds it.
+     */
+    private static void absorberUnit(EventPathWorld world) {
+        var plant=com.wormzjl.icheme.science.plant.column.AbsorberTestCase.treater();var list=world.model.components();
+        long[] valves=new long[2];
+        for(int line=0;line<2;line++) {
+            world.place(40,64,-200-4*line,Kind.PIPE,Direction.EAST,.05);valves[line]=world.place(41,64,-200-4*line,Kind.VALVE,Direction.EAST);
+        }
+        world.runTo(world.ledger.onlineTick()+20);
+        long unit=world.ledger.reserve(1),first=world.ledger.nextIdentity();
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();var stations=new ArrayList<ColumnUnit.Station>();
+        for(int line=0;line<2;line++) {
+            var at=new PhysicalFluidTopology.Position(EventPathWorld.DIM,40,64,-200-4*line,PhysicalFluidTopology.PORT_LANE);
+            var port=PhysicalFluidTopology.Device.builder(first+line,at,Kind.VOID,Direction.EAST,world.registry.registrations().get(valves[line]).device().geometry(),new FlowControl.Passive())
+                    .ports(List.of(new PhysicalFluidTopology.Port(at,Direction.EAST,PassiveNetwork.PhasePort.BULK))).build();
+            edits.add(new WorldTopologyLedger.Edit(first+line,new WorldTopologyLedger.Registration(port,new FluidDeviceSpec(1,320,47e5,FluidDeviceSpec.nitrogen(CATALOG).composition()),0)));
+            var moles=onto(line==0?plant.gas():plant.solvent(),com.wormzjl.icheme.science.plant.column.AbsorberTestCase.AXIS,list);
+            for(int i=0;i<moles.length;i++)moles[i]*=5;
+            stations.add(new ColumnUnit.Station(line==0?com.wormzjl.icheme.science.plant.column.Port.FEED:com.wormzjl.icheme.science.plant.column.Port.SOLVENT,0,first+line,valves[line],
+                    new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,line==0?-1.5e5:-4.9e7)));
+        }
+        world.ledger.column(new ColumnUnit(unit,new PhysicalFluidTopology.Position(EventPathWorld.DIM,40,70,-200),true,plant.setpoints(),stations,ColumnUnit.Totals.empty(list.size())));
+        world.registry.submit(edits,first+2,null);
+    }
     /** A gas purifier (facts schema 37 appended, batch 2026-12-23-test-world-hydroprocessing, PG): its set pressure and its three accounts. The image {@code schema-37-purifiers} holds it. */
     private static void purifierUnit(EventPathWorld world) {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-160);
@@ -1567,7 +1598,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (a column's product pumps, last). */
-    private static final String NEWEST="schema-37-hardened";
+    private static final String NEWEST="schema-37-absorber";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1848,7 +1879,8 @@ class FluidFactsCompatTest {
      * image before it a share of 0; {@code schema-37-product-pumps} a column's pumps on its products (batch
      * 2026-12-22-test-world-vacuum-unit), every image before it none; {@code schema-37-purifiers} a gas purifier, its set pressure and
      * its three accounts (batch 2026-12-23-test-world-hydroprocessing, PG), every image before it none; {@code schema-37-hardened}
-     * a zone's catalyst with sites under hardened coke (batch 2026-12-25-catalyst-life), every image before it a share of 0.
+     * a zone's catalyst with sites under hardened coke (batch 2026-12-25-catalyst-life), every image before it a share of 0; {@code schema-37-absorber}
+     * an absorber's solvent flow and its solvent inlet (batch 2026-12-25-amine-absorption), every image before it none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1858,7 +1890,7 @@ class FluidFactsCompatTest {
             // Schema 37 (batch 2026-11-16-solute-reaction-system): the corpus world, its salted tank, its still's tagged head and its
             // column's tagged feed station (schema 36's image is the exchanger bypass fixture); written again by batch
             // 2026-11-26-desalter-unit with its desalter unit, its accounts and contents with salt.
-            write(image(corpusWorld()),written);
+            write(image(newestWorld()),written);
             fail("No corpus image "+NEWEST+" of facts schema "+FluidFacts.SCHEMA+": copy "+written.toAbsolutePath()+" to "+current);
         }
         try(var images=Files.list(CORPUS)) {
@@ -1998,6 +2030,8 @@ class FluidFactsCompatTest {
         for(var u:new TreeMap<>(world.columns()).values()) {
             if(!text.isEmpty())text.append(";");
             text.append(u.id()).append(":").append(u.running()).append(":").append(u.setpoints().feedRate()).append(":").append(u.totals().taken().total()).append(":condenser=").append(u.condenser());
+            // Inside schema 37 (batch 2026-12-25-amine-absorption): an absorber's solvent flow, written only where there is one, as an older image has none.
+            if(u.setpoints().absorber())text.append(":solvent=").append(u.setpoints().solventFlow());
             // Schema 8: the further water sides, written only where there are some, as an older image has none.
             if(u.condensers().size()>1)text.append(":condensers=").append(u.condensers());
             // Schema 9: the air condenser's surface, written only where there is one, as an older image has none.

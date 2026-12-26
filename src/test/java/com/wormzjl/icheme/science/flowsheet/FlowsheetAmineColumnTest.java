@@ -240,6 +240,22 @@ final class FlowsheetAmineColumnTest {
         org.junit.jupiter.api.Assertions.assertFalse(as.get(2).contains("MonoethanolamineHydrogenSulfide"));
     }
 
+    /** What a regenerator's flood moved by with F1b (review N1): a clean solvent keeps 95 % of a non-foaming one's capacity, so the trays read 1/0.95 of the flood they read before. */
+    @Test
+    void aCleanSolventsFloodStandsOnItsSystemFactor() {
+        var sheet = sheet(design(7.5e6, 323.15).withColumnDiameter(1.8), null);
+        var ran = run(sheet, null).reports().get("T").display().inspection().orElseThrow().input();
+        assertNotNull(ran.foaming());
+        double[] flood = new double[2];
+        for (int k = 0; k < 2; k++) {
+            var outcome = ColumnSolve.calculate(k == 0 ? ran.withFoaming(null) : ran, null, CATALOG, com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit.SCREEN, ColumnSolve.ColdStart.LEARNED, () -> {
+            });
+            flood[k] = assertInstanceOf(com.wormzjl.icheme.science.column.v3.V3ColumnOutcome.Success.class, outcome).result().trayHydraulics().orElseThrow().maximumFloodFraction();
+        }
+        System.out.printf(java.util.Locale.ROOT, "REGENERATOR 1.8 m: flood %.4f before, %.4f now%n", flood[0], flood[1]);
+        assertEquals(1 / .95, flood[1] / flood[0], .005);
+    }
+
     /** Size all gives the column a diameter and trays its loads fit, and reads the solvent as the column solves it. */
     @Test
     void sizeAllSizesTheRegenerator() {

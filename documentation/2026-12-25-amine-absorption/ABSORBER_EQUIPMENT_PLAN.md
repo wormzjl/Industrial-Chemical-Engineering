@@ -197,7 +197,8 @@ where it splits, both phases stand at one fugacity to 1e-12. Corrected since (RE
 
 ## 10. The build
 
-Each step leaves crude columns and regenerators bit-identical: every branch below is behind `Condenser.NONE` or a non-null record.
+Each step leaves crude columns bit-identical: every branch below is behind `Condenser.NONE` or a non-null record. Regenerators move with A2 (section 13,
+"What moved for a regenerator"): their solvent's foam is in the solve and in the sizing.
 
 | Step | Files and change | Proof |
 |---|---|---|
@@ -372,8 +373,10 @@ amine takes nearly all the acid gas until it is loaded: fresh solves on more and
   gas read 122 ppm for a fresh 340, too clean; with the margin it reads 410, on the dirty side. The limit is saved with the table (state 59).
 - 5 % short of solvent, or a gas 20 % over the solved rate, asks a solve once it has stood for 6 cycles. The table reads the gas cleaner than it is there.
 - 5 % over, or a gas 20 % under, asks once it has stood for 60 cycles, 5 minutes of play. The table reads the gas dirtier than it is there.
-- More than 50 % over asks after 6 cycles too. Where the gas came first, the first table is solved of a solvent whose line still fills, and would read
-  1476 ppm for 5 minutes instead of 3.6.
+- The acid gas in either stream is a load as the flows are, and its band has the same two standings (review, F7).
+- The first solve is asked once both streams have been taken for 6 cycles in a row (review, F6). Asked in the first cycle that had both, it was of a
+  solvent whose line still filled, and the table read 1476 ppm for 3.6.
+- A changed solvent flow is a set point: it runs at once and asks its solve at once.
 - The standing is a property of the band (`DriftBands.Crossing`), 0 for every other band, so no other column moves.
 
 | Swing of ± 20 %, 240 cycles | Solves before | Solves now | Treated gas now | At most under a fresh solve |
@@ -394,6 +397,27 @@ that goes by, and has the same standing.
 
 Found on the way in the simulator's column door, for every column: the products' keys showed their internal ids, and the pressure drop's heading passed one
 value to a text of two. Both are fixed.
+
+**What moved for a regenerator** (F1b, review N1). Its solvent's foam is in the solve: a clean one keeps 95 % of a non-foaming solvent's capacity. A moved
+factor asks a solve (`FOAMING`), and the sizing designs on 0.85.
+
+| Value | Before | Now | Bound |
+|---|---|---|---|
+| Any regenerator's flood, clean solvent | f | f / 0.95 | 5.3 % up; more only by what the solvent holds that foams |
+| The check regenerator's flood (30 kg/s, 16 trays, 1.8 m) | 0.610 | 0.642 (*measured*, `aCleanSolventsFloodStandsOnItsSystemFactor`) | the same |
+| T-601's flood at 1.8 m | 0.70 | 0.74 (*computed*) | the same |
+| The flood a sizing reads | f × the design margin | f × the margin / 0.85 | 17.6 % up, so at most 8.5 % on a diameter the trays set |
+| T-601's diameter by Size all | 3.0 m | 3.0 m (`sizeAllSizesTheRegenerator`) | the sump's hold-up sets it |
+
+**After the review** (`ABSORBER_EQUIPMENT_REVIEW.md`):
+
+- An outlet's buffer is sized on the gas the column takes where that is more than the design's, so only the trays limit the gas.
+  At 7 times the design's gas they stand at 96 % of flood; at 9 times the flood cuts it to 1,944 mol/s, 7.3 times the design (*measured*; section 12 reckoned 5.9).
+- Liquid hydrocarbon that comes with the gas falls into the sump at the gas's nozzle, leaves with the rich solvent and foams it. Oil that a tray's gas drops
+  derates that tray, and the notice names it. Between two solves the gas's oil follows only where the solved gas carried some.
+- A limit names the share of its own stream: of the gas that arrived in the cycle, or of the set solvent. A limit that lasts throttles its inlet, so little
+  more arrives than is taken and the share rises to 100 %.
+- An absorber in hydrocarbon service whose solvent holds an amine names the service, in a plant and on a sheet.
 
 **One absorber through the three paths** (15 trays, 1 m, 47 bar, 265 mol/s with 0.58 % hydrogen sulfide on 1.35 kg/s of 45 wt% MDEA; *measured*): the
 running unit's treated gas holds 3.61 ppm, the sheet's 3.63 ppm. Rich loading 0.305; flood 16.8 % clean and 20.7 % with salts. Sizing picks 1.0 m, and

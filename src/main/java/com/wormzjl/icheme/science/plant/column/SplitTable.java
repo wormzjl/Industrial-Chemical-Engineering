@@ -237,7 +237,7 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
      * @param service     the amine on this table's axis, which the splits read
      * @param boundCarbon per product, the share of its carbon dioxide its amine holds
      * @param boundSulfur per product, the share of its hydrogen sulfide its amine holds
-     * @param oil         kg of liquid hydrocarbon the feed brought per kg of its solvent, which went round the trays to the bottoms
+     * @param oil         kg of liquid hydrocarbon the feed, or an absorber's two streams, brought per kg of its solvent, which went round the trays to the bottoms
      * @param anion       mol of a strong acid's anion per mol of the feed's amine, which the solve read
      * @param idle        whether the condenser condenses nothing: its duty is 0 and the bottoms close the balance
      * @param boiling     J per mole of feed taken, network basis: the solved feed's enthalpy and the heat that brings it to its boiling

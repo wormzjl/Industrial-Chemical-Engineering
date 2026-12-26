@@ -18,15 +18,19 @@ import org.jetbrains.annotations.Nullable;
  * @param degraded degraded amine, percent of its mass
  * @param solids   particles, mg per kg of solvent
  * @param clean    the factor of the column's trays on a clean solvent
+ * @param gasOil   weighted liquid oil that came with an absorber's gas and fell into its sump, mg per kg of solvent: it foams the solvent
+ *                 as the solvent's own does
+ * @param condensing the most weighted oil that any tray's gas drops at the solved state, mg per kg of solvent. The solve derates each
+ *                 tray by its own ({@link V3Foaming#condensingOil}), so it stands in the flood and in {@link #kept}, not in {@link #factor}
  */
-public record SolventFoaming(double oil, double salts, double degraded, double solids, double clean) {
+public record SolventFoaming(double oil, double salts, double degraded, double solids, double clean, double gasOil, double condensing) {
     /** The network's tag of degraded amine. */
     public static final String DEGRADED = "degraded_amine";
     /** How far the factor stands under the clean one before a column says that its solvent foams. */
     public static final double NOTICED = .04;
 
     public SolventFoaming {
-        for (double v : new double[] {oil, salts, degraded, solids}) if (!(v >= 0) || !Double.isFinite(v)) throw new IllegalArgumentException("Invalid foaming amount " + v);
+        for (double v : new double[] {oil, salts, degraded, solids, gasOil, condensing}) if (!(v >= 0) || !Double.isFinite(v)) throw new IllegalArgumentException("Invalid foaming amount " + v);
         if (!(clean >= FoamingLaw.LEAST && clean <= 1)) throw new IllegalArgumentException("Invalid clean system factor " + clean);
     }
 
@@ -53,9 +57,14 @@ public record SolventFoaming(double oil, double salts, double degraded, double s
         }
     }
 
-    /** A solvent of {@code mass} kg with {@code oil} kg of weighted liquid oil and {@code dirt}, in a column of clean factor {@code clean}. */
-    public static SolventFoaming of(double mass, double oil, Dirt dirt, double clean) {
-        return new SolventFoaming(1e6 * oil / mass, 100 * dirt.salts / mass, 100 * dirt.degraded / mass, 1e6 * dirt.solids / mass, clean);
+    /** A solvent of {@code mass} kg with {@code oil} kg of weighted liquid oil, {@code gasOil} kg that came with its gas, and {@code dirt}, in a column of clean factor {@code clean}. */
+    public static SolventFoaming of(double mass, double oil, double gasOil, Dirt dirt, double clean) {
+        return new SolventFoaming(1e6 * oil / mass, 100 * dirt.salts / mass, 100 * dirt.degraded / mass, 1e6 * dirt.solids / mass, clean, 1e6 * gasOil / mass, 0);
+    }
+
+    /** This with {@code value} mg/kg as the most oil a tray's gas drops. */
+    SolventFoaming withCondensing(double value) {
+        return new SolventFoaming(oil, salts, degraded, solids, clean, gasOil, value);
     }
 
     /**
@@ -63,32 +72,57 @@ public record SolventFoaming(double oil, double salts, double degraded, double s
      * mg/kg more than when its liquid oil was read: what is dissolved stays, so the difference is liquid.
      */
     public SolventFoaming moved(double mass, double heavier, Dirt dirt) {
-        return new SolventFoaming(Math.max(0, oil + heavier), 100 * dirt.salts / mass, 100 * dirt.degraded / mass, 1e6 * dirt.solids / mass, clean);
+        return new SolventFoaming(Math.max(0, oil + heavier), 100 * dirt.salts / mass, 100 * dirt.degraded / mass, 1e6 * dirt.solids / mass, clean, gasOil, condensing);
     }
 
-    /** The share of a clean, non-foaming column's capacity its trays keep. */
+    /**
+     * This on {@code mass} kg of solvent beside an absorber's {@code gas}, moles, against the solved {@code reference}. A gas that carried
+     * liquid oil is full of it, so what it brings more of foaming hydrocarbon is liquid; one that carried none has none until a solve finds it.
+     */
+    public SolventFoaming withGas(double[] gas, SplitTable.Reference reference, double mass, double[] weights, double[] molarMasses) {
+        if (!(gasOil > 0) || !(mass > 0)) return this;
+        double moles = Arrays.stream(gas).sum();
+        // Kg of weighted oil per mole of gas, as solved and now.
+        double solved = 1e-6 * gasOil * reference.solvent().ratio() * mass(reference.solvent().fractions(), molarMasses);
+        double now = moles > 0 ? Math.max(0, solved + weighted(gas, weights, molarMasses) / moles - weighted(reference.feedFractions(), weights, molarMasses)) : 0;
+        return new SolventFoaming(oil, salts, degraded, solids, clean, 1e6 * now * moles / mass, condensing);
+    }
+
+    /** The share of a clean, non-foaming column's capacity its trays keep by what its two streams bring, which the bands compare. */
     public double factor() {
-        return FoamingLaw.systemFactor(clean, FoamingLaw.foam(oil, salts, degraded, solids));
+        return factor(oil + gasOil);
+    }
+
+    /** The share the worst tray keeps, with the oil its gas drops on it: what a player reads. */
+    public double kept() {
+        return factor(oil + gasOil + condensing);
+    }
+
+    private double factor(double liquid) {
+        return FoamingLaw.systemFactor(clean, FoamingLaw.foam(liquid, salts, degraded, solids));
     }
 
     /** Whether it foams enough to say so. */
     public boolean foams() {
-        return clean - factor() >= NOTICED;
+        return clean - kept() >= NOTICED;
     }
 
     /** What foams it most. */
     public FoamingLaw.Cause cause() {
-        return FoamingLaw.cause(oil, salts, degraded, solids);
+        return FoamingLaw.cause(oil + gasOil + condensing, salts, degraded, solids);
     }
 
     /** The finding in words. */
     public String text() {
-        return String.format(Locale.ROOT, "the solvent foams: the trays keep %.0f %% of their capacity; most of it from %s", 100 * factor(), cause().words);
+        String most = cause().words;
+        if (cause() == FoamingLaw.Cause.OIL && condensing >= Math.max(oil, gasOil)) most = "oil that condenses from the gas; a warmer solvent keeps it a gas";
+        else if (cause() == FoamingLaw.Cause.OIL && gasOil >= oil) most = "oil that comes with the gas as a liquid";
+        return String.format(Locale.ROOT, "the solvent foams: the trays keep %.0f %% of their capacity; most of it from %s", 100 * kept(), most);
     }
 
     /** As the column model reads it. */
     public V3Foaming request() {
-        return new V3Foaming(oil, salts, degraded, solids, clean, true);
+        return new V3Foaming(oil + gasOil, salts, degraded, solids, clean, true);
     }
 
     /** Kg of weighted foaming hydrocarbon in {@code moles}, by each compound's weight and molar mass. */
