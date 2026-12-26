@@ -45,11 +45,18 @@ public final class SwingSequencer {
     }
 
     /**
-     * A bed cycle to solve: its feed and settings, the pressures carried from the last cycle (null before the first), and
-     * whether the model bed is new: then it is first filled with the feed's gas at {@link #START_PASCAL} and the feed's
-     * temperature.
+     * A bed cycle to solve: its feed and settings, what ends its adsorption step, the pressures carried from the last cycle
+     * (null before the first), and whether the model bed is new: then it is first filled with the feed's gas at
+     * {@link #START_PASCAL} and the feed's temperature.
      */
-    public record Request(Feed feed, SwingSettings settings, double[] carriedEq, boolean fill) {
+    public record Request(Feed feed, SwingSettings settings, StepMode mode, double[] carriedEq, boolean fill) {
+        /** This request with its feed at {@code kelvin}: a step a volume of feed ends takes the longer the colder the feed. */
+        public Request at(double kelvin) {
+            if (kelvin == feed.kelvin()) return this;
+            double seconds = mode == StepMode.FEED_VOLUME ? settings.adsorptionSeconds() * (feed.kelvin() / kelvin) : settings.adsorptionSeconds();
+            return new Request(new Feed(feed.flow(), feed.shares(), kelvin),
+                    new SwingSettings(settings.beds(), settings.equalizations(), seconds, settings.purge(), settings.high(), settings.low()), mode, carriedEq, fill);
+        }
     }
 
     /** The table in force: product per mole of feed and what the beds hold (mol) by compound, the bed cycle (s), its feed (mol). */
@@ -166,7 +173,7 @@ public final class SwingSequencer {
         if (program.mode == StepMode.FEED_VOLUME) {
             adsorption = adsorptionSeconds(beds, equalizations, program.volumes, program.high, bedVolume, flow, t);
         }
-        return new Request(new Feed(flow, shares, t), new SwingSettings(beds, equalizations, adsorption, program.purge, program.high, program.low),
+        return new Request(new Feed(flow, shares, t), new SwingSettings(beds, equalizations, adsorption, program.purge, program.high, program.low), program.mode,
                 eq != null && eq.length == equalizations ? eq : null, table == null);
     }
 

@@ -13,6 +13,8 @@ import java.util.Arrays;
  * <p>The object owns the gas kept and the working arrays for one count of compounds. One thread reuses it cycle after cycle.
  */
 public final class SwingCycle {
+    /** The steps between two calls of a run's checkpoint. */
+    private static final int CHECKED = 64;
     /** The most equalizations a chart has. */
     private static final int MOST_EQUALIZATIONS = 4;
 
@@ -65,8 +67,9 @@ public final class SwingCycle {
     private final double[] now, mean, made, back;
 
     // the cycle in hand: the time the chart has run, the time stepped, and the temperature's integral
-    private double largest, clock, stepped, meanKelvin;
+    private double largest, clock, stepped, meanKelvin, peakKelvin;
     private SwingBed bed;
+    private Runnable checkpoint;
 
     public SwingCycle(int compounds) {
         this.compounds = compounds;
@@ -104,7 +107,11 @@ public final class SwingCycle {
             bed.inventory(now);
             for (int i = 0; i < compounds; i++) mean[i] += now[i] * dt;
             double tb = 0;
-            for (int j = 0; j < bed.cells; j++) tb += bed.kelvin[j];
+            for (int j = 0; j < bed.cells; j++) {
+                tb += bed.kelvin[j];
+                peakKelvin = Math.max(peakKelvin, bed.kelvin[j]);
+            }
+            if (checkpoint != null && bed.steps % CHECKED == 0) checkpoint.run();
             meanKelvin += tb / bed.cells * dt;
             stepped += dt;
             if (end.feedShares != null) for (int i = 0; i < compounds; i++) fed.moles[i] += Math.max(bed.lastA(), 0) * dt * end.feedShares[i];
@@ -136,6 +143,16 @@ public final class SwingCycle {
      * the last cycle's {@link Result#eq}, or null for a first cycle.
      */
     public Result run(SwingBed bed, SwingSettings set, Feed feed, double[] carriedEq) {
+        return run(bed, set, feed, carriedEq, null);
+    }
+
+    /** The highest temperature a cell of the bed had after a step of the last run, K. */
+    public double peakKelvin() {
+        return peakKelvin;
+    }
+
+    /** {@link #run(SwingBed, SwingSettings, Feed, double[])} that calls {@code checkpoint} now and then: what it throws ends the run. */
+    public Result run(SwingBed bed, SwingSettings set, Feed feed, double[] carriedEq, Runnable checkpoint) {
         int beds = set.beds(), equalizations = set.equalizations();
         double high = set.high(), low = set.low(), adsorption = set.adsorptionSeconds();
         if (bed.compounds != compounds || feed.shares.length != compounds) throw new IllegalArgumentException("a cycle for " + compounds + " compounds, a bed for " + bed.compounds + ", a feed of " + feed.shares.length);
@@ -144,8 +161,9 @@ public final class SwingCycle {
         double cycleSeconds = CycleChart.cycleSeconds(beds, equalizations, adsorption);
         double perBed = feed.flow * cycleSeconds / (beds * adsorption); // mol/s while the bed is on feed
         this.bed = bed;
+        this.checkpoint = checkpoint;
         largest = CycleChart.largestStep(adsorption);
-        clock = stepped = meanKelvin = 0;
+        clock = stepped = meanKelvin = peakKelvin = 0;
         Arrays.fill(mean, 0);
         fed.clear();
         product.clear();
@@ -240,6 +258,7 @@ public final class SwingCycle {
         bed.inventory(left);
         for (int k = 0; k < equalizations; k++) eq[k] = .5 * (reached[k] + eq[k]);
         this.bed = null;
+        this.checkpoint = null;
         return new Result(cycleSeconds, unit, perBed, fedRate, productRate, tailRate, madeKelvin, tail.kelvin(), eq, reached, purged, wanted, used, madeMoles,
                 held, meanKelvin / stepped, left, bed.pressure());
     }
