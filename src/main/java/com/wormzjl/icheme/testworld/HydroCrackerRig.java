@@ -73,11 +73,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
     private static final int TREATING = -80;
     /**
      * The frames' motors, kW, and their base speeds, rpm: the speed each takes its set flow at. K-501 is 2 throws of 0.25 m, 0.0319 m³ a
-     * turn, so 0.219 m³/s at 412 rpm; K-502 6 of 0.15 m, 0.0292 m³ a turn, 0.312 m³/s at 642 rpm. On the sheet's pressures they need 7,600
-     * and 5,820 N·m. A motor holds its full torque up to its base speed: 9,320 and 7,460 N·m, 1.2 and 1.3 times that. Based at the frames'
-     * rated 738 and 873 rpm the same motors give 5,180 and 5,470 N·m, and would stall.
+     * turn, so 0.223 m³/s at 420 rpm; K-502 6 of 0.15 m, 0.0292 m³ a turn, 0.312 m³/s at 642 rpm. On the sheet's pressures they need 7,900
+     * and 5,820 N·m. A motor holds its full torque up to its base speed: 10,480 and 7,460 N·m, 1.3 times that. Based at the frames'
+     * rated 738 and 873 rpm the same motors give 5,820 and 5,470 N·m, and would stall.
      */
-    static final double TREATER_KILOWATTS = 400, TREATER_SPEED = 410, CRACKER_KILOWATTS = 500, CRACKER_SPEED = 640;
+    static final double TREATER_KILOWATTS = 450, TREATER_SPEED = 410, CRACKER_KILOWATTS = 500, CRACKER_SPEED = 640;
     /**
      * The least height, m, of D-502's oil nozzle over P-502's suction. The oil boils, so the height alone feeds the pump: it needs 3.8 m at
      * 0.0334 m³/s, and its suction line takes a part.
@@ -401,9 +401,9 @@ public final class HydroCrackerRig extends HydroUnitRig {
 
     /**
      * What the drives hold at suction, m³/s: the sheet's 26.4 kg/s of gas oil at 528 K, its 26.1 kg/s of clean oil at 523 K and 2 bar, 1,000
-     * mol/s of purified gas at 319 K and 130 bar, 1,550 mol/s of D-503's gas at 318 K and 142 bar.
+     * mol/s of purified gas at 323 K, the solvent's, and 129.5 bar, 1,550 mol/s of D-503's gas at 318 K and 142 bar.
      */
-    static final double FEED_VOLUME = .03393, OIL_VOLUME = .03344, TREATER_VOLUME = .2191, CRACKER_VOLUME = .3121;
+    static final double FEED_VOLUME = .03393, OIL_VOLUME = .03344, TREATER_VOLUME = .2231, CRACKER_VOLUME = .3121;
     /**
      * The most each exchanger's valve is asked for, kg/s: a little over the most its exchanger needs, fresh or aged, clean or fouled (4.6, 14.9 and 14.5). A loop
      * that may ask for far more than the open valve passes gets no answer to its moves and stays where it is.
@@ -449,7 +449,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
 
     /**
      * What works the make-up. All of it enters the cracking loop, and the treating loop lives on that loop's surplus through V-503. So the
-     * make-up does not hold D-503, whose bleed it would shut, but D-501, at 130.8 bar: X-501 takes gas from 130.5, the purge opens at 131. A treating loop
+     * make-up does not hold D-503, whose bleed it would shut, but D-501, at 130.8 bar: T-502 takes gas from 130.5, X-501 from 130.0, the purge opens at 131. A treating loop
      * short of gas asks for more, D-503 rises to its 142 bar, and V-503 passes the rest on. With the purge shut the unit uses 0.97 of the sheet's make-up.
      * The most, kg/s, fills the two empty loops, some 1,700 kg of hydrogen, 590 of it in D-501 and 240 in D-503: 52 m/s in its 0.1 m line at 152 bar.
      * The treating loop holds 150 s of K-501's flow outside D-501, some 300 kg in X-501, R-501 and the lines (measured; at the 60 s first estimated the loop

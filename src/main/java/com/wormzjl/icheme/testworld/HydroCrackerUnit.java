@@ -82,8 +82,13 @@ public final class HydroCrackerUnit {
     public static final double TREATER_HYDROGEN_PREHEAT = 573.15;
     /** The cold separators' temperature; D-501, which the purge valve holds; the wash water ahead of its cooler. */
     public static final double SEPARATOR_TEMPERATURE = 318.15, TREATER_SEPARATOR_PRESSURE = 131e5, WASH_PRESSURE = 133e5, WASH_FLOW = 100;
-    /** The purifier: its product's set pressure, over its drop and its feed line's under D-501, where the cracking loop's bleed joins; the gas that gives {@link #RECYCLE_FLOW}. */
-    public static final double PURIFIER_PRESSURE = 130e5, PURIFIER_FLOW = 1021;
+    /**
+     * The absorber ahead of the purifier, 0.3 bar under D-501's gas in the plant, which the make-up holds at 130.8 bar. In the plant the cracking loop's bleed joins
+     * ahead of it and passes it; on the sheet the bleed goes to the compressor, and the purifier's set flow is the whole gas of either.
+     */
+    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-502", "U-500", 1, 130.4e5);
+    /** The purifier: its product's set pressure, over its drop and its feed line's under the absorber; the gas that gives {@link #RECYCLE_FLOW}. */
+    public static final double PURIFIER_PRESSURE = 129.5e5, PURIFIER_FLOW = 1021;
     /** The treating loop: the compressor's discharge, and what it takes of the purifier's product. */
     public static final double TREATER_LOOP_PRESSURE = 142e5, RECYCLE_FLOW = 1000;
     /** D-502's pressure and its feed's temperature, which the letdown exchanger's bypass holds: ammonia and hydrogen sulfide leave the oil here. */
@@ -194,6 +199,9 @@ public final class HydroCrackerUnit {
         out.put(SOUR_WATER, new LineSizing.Size(0.05, 1));
         out.put("separator gas 1", new LineSizing.Size(0.15, 1));
         out.put(PURGE, new LineSizing.Size(0.05, 1));
+        out.put(LoopAbsorber.GAS, new LineSizing.Size(0.15, 1));
+        out.put(LoopAbsorber.LEAN, new LineSizing.Size(0.075, 1));
+        out.put(LoopAbsorber.RICH, new LineSizing.Size(0.075, 1));
         out.put(PURIFIER_FEED, new LineSizing.Size(0.15, 1));
         out.put(PURIFIER_OFF_GAS, new LineSizing.Size(0.1, 1));
         out.put(RECYCLE, new LineSizing.Size(0.15, 1));
@@ -279,7 +287,8 @@ public final class HydroCrackerUnit {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
         out.put(SOUR_WATER, new HydroUnit.Product(1.7927, 318.224, 1.31e7, 9.29978e-16));
         out.put(PURGE, new HydroUnit.Product(0.0253306, 318.224, 1.31e7, 2.3727e-11));
-        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.373099, 318.872, 500000.0, 1.51964e-10));
+        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.117, 318.872, 500000.0, 1.51964e-10));
+        out.put(LoopAbsorber.RICH, new HydroUnit.Product(6.914, 323, 13050500.0, 0));
         out.put(DRUM_GAS, new HydroUnit.Product(0.576081, 523.078, 200000.0, 2.53901e-9));
         out.put(SOUR_WATER_2, new HydroUnit.Product(1.07093, 318.197, 1.42e7, 6.72452e-15));
         out.put(FLASH_GAS, new HydroUnit.Product(0.125555, 325.318, 800000.0, 6.58614e-10));
@@ -296,7 +305,8 @@ public final class HydroCrackerUnit {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
         out.put(SOUR_WATER, new HydroUnit.Product(1.79249, 318.224, 1.31e7, 7.55489e-15));
         out.put(PURGE, new HydroUnit.Product(0.0210571, 318.224, 1.31e7, 1.89899e-10));
-        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.398819, 318.807, 500000.0, 1.14906e-9));
+        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.143, 318.807, 500000.0, 1.14906e-9));
+        out.put(LoopAbsorber.RICH, new HydroUnit.Product(6.914, 323, 13050500.0, 0));
         out.put(DRUM_GAS, new HydroUnit.Product(0.710615, 523.052, 200000.0, 1.36005e-8));
         out.put(SOUR_WATER_2, new HydroUnit.Product(1.07146, 318.202, 1.42e7, 2.4582e-14));
         out.put(FLASH_GAS, new HydroUnit.Product(0.0814087, 325.465, 800000.0, 3.1222e-9));

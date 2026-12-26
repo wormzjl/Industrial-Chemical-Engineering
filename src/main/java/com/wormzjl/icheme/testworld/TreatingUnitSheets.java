@@ -49,7 +49,7 @@ public final class TreatingUnitSheets {
         s.unit(TreatingUnit.MAKEUP_MIXER, "mixer", 190, 300, "{\"inlets\":2}");
         s.unit(TreatingUnit.SURGE_DRUM, "drum", 260, 290, HydroUnitSheets.drum(TreatingUnit.SURGE_PRESSURE));
         s.guess("lean 1", TreatingUnit.REGENERATOR, ColumnUnit.BOTTOMS, TreatingUnit.EXCHANGER, "shell_a",
-                solvent(catalog, TreatingUnit.LEAN_LOADING, 0, 0, TreatingUnit.LEAN_BOILS, TreatingUnit.COLUMN_PRESSURE + TreatingUnit.TRAYS * HydroUnit.TRAY_DROP));
+                solvent(catalog, TreatingUnit.SOLVENT_FLOW, TreatingUnit.LEAN_LOADING, 0, 0, TreatingUnit.LEAN_BOILS, TreatingUnit.COLUMN_PRESSURE + TreatingUnit.TRAYS * HydroUnit.TRAY_DROP));
         s.stream("lean 2", TreatingUnit.EXCHANGER, "shell_b", TreatingUnit.LEAN_COOLER, "a");
         s.stream("lean 3", TreatingUnit.LEAN_COOLER, "b", TreatingUnit.MAKEUP_MIXER, "in/1");
         s.feed(TreatingUnit.WATER_MAKEUP, TreatingUnit.MAKEUP_MIXER, "in/2", water(HydroUnit.SUPPLY_TEMPERATURE, TreatingUnit.SUPPLY_PRESSURE, TreatingUnit.WATER_LOST));
@@ -93,16 +93,21 @@ public final class TreatingUnitSheets {
      */
     static Flowsheet.Feed rich(MaterialCatalog catalog) {
         double amine = TreatingUnit.SOLVENT_FLOW * TreatingUnit.AMINE_SHARE / AMINE_MASS;
-        return solvent(catalog, TreatingUnit.LEAN_LOADING + TreatingUnit.SULFIDE_TAKEN / amine, TreatingUnit.WATER_TAKEN, TreatingUnit.HYDROGEN_TAKEN, TreatingUnit.RICH_TEMPERATURE, TreatingUnit.RICH_PRESSURE);
+        return solvent(catalog, TreatingUnit.SOLVENT_FLOW, TreatingUnit.LEAN_LOADING + TreatingUnit.SULFIDE_TAKEN / amine, TreatingUnit.WATER_TAKEN, TreatingUnit.HYDROGEN_TAKEN, TreatingUnit.RICH_TEMPERATURE, TreatingUnit.RICH_PRESSURE);
     }
 
-    /** The absorbers' solvent at {@code loading}, mol of hydrogen sulfide per mol of amine, with {@code water} and {@code hydrogen} beside its own, mol/s. */
-    private static Flowsheet.Feed solvent(MaterialCatalog catalog, double loading, double water, double hydrogen, double temperature, double pressure) {
+    /** The lean solvent of the absorber {@code pump} feeds, as the pump sends it. */
+    static Flowsheet.Feed lean(MaterialCatalog catalog, TreatingUnit.LeanPump pump) {
+        return solvent(catalog, pump.flow(), TreatingUnit.LEAN_LOADING, 0, 0, TreatingUnit.LEAN_TEMPERATURE, pump.discharge());
+    }
+
+    /** {@code flow} kg/s of solvent at {@code loading}, mol of hydrogen sulfide per mol of amine, with {@code water} and {@code hydrogen} beside its own, mol/s. */
+    private static Flowsheet.Feed solvent(MaterialCatalog catalog, double flow, double loading, double water, double hydrogen, double temperature, double pressure) {
         var axis = FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog)).components();
         double[] apparent = new double[axis.size()];
-        double amine = TreatingUnit.SOLVENT_FLOW * TreatingUnit.AMINE_SHARE / AMINE_MASS;
+        double amine = flow * TreatingUnit.AMINE_SHARE / AMINE_MASS;
         apparent[axis.indexOf(TreatingUnit.AMINE)] = amine;
-        apparent[axis.indexOf("Water")] = TreatingUnit.SOLVENT_FLOW * (1 - TreatingUnit.AMINE_SHARE) / WATER_MASS + water;
+        apparent[axis.indexOf("Water")] = flow * (1 - TreatingUnit.AMINE_SHARE) / WATER_MASS + water;
         apparent[axis.indexOf(SolventService.HYDROGEN_SULFIDE)] = loading * amine;
         double[] moles = new SolventService(TreatingUnit.AMINE, axis).network(apparent, temperature, 0);
         moles[axis.indexOf("Hydrogen")] = hydrogen;

@@ -158,7 +158,8 @@ final class HydroSizing {
         var pumps = new LinkedHashMap<String, HydroUnit.Pump>();
         var fires = new LinkedHashMap<String, HydroUnit.Fire>();
         fresh.sized().units().forEach((id, unit) -> {
-            if (unit.size() == null || id.equals(plant.column())) return;
+            // A column's diameter is its door's: the unit's own is read beside, an absorber's stands on its sheet (HydroChecks.absorber).
+            if (unit.size() == null || unit.size() instanceof ColumnSizing.Size) return;
             var other = coked.sized().units().get(id);
             units.put(id, larger(unit, other));
             if (unit.size() instanceof PumpSizing.Size) {
@@ -235,7 +236,7 @@ final class HydroSizing {
         return out;
     }
 
-    private static double diameter(String column, Case at) {
+    static double diameter(String column, Case at) {
         return ((ColumnSizing.Size) at.sized().units().get(column).size()).diameter();
     }
 

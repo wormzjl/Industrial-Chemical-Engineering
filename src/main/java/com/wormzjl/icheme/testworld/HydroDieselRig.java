@@ -71,10 +71,10 @@ public final class HydroDieselRig extends HydroUnitRig {
     public static final BlockPos BELOW = new BlockPos(-134, 0, -31), ABOVE = new BlockPos(24, 44, 42);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm: the speed the frame takes its set flow at (0.0188 m³ a turn, so
-     * 0.155 m³/s at 493 rpm). A motor gives its full power from its base speed up and its full torque below it, and a piston
-     * frame's torque goes with its pressures, not its speed: the plan's 160 kW at 800 rpm gave 95 kW at 478 rpm, and stalled.
+     * 0.158 m³/s at 503 rpm). It takes some 160 kW from 45.5 to 54 bar. A motor gives its full power from its base speed up and its full torque below it, and a piston
+     * frame's torque goes with its pressures, not its speed: 160 kW based at 800 rpm gave 95 kW at 478 rpm, and stalled.
      */
-    static final double COMPRESSOR_KILOWATTS = 160, COMPRESSOR_SPEED = 480;
+    static final double COMPRESSOR_KILOWATTS = 200, COMPRESSOR_SPEED = 480;
     /** The drums' levels, percent of their height, a minute or two of the oil: the drums stand in series, and each fills to its set before the next gets any. The water's in the boot, percent of its depth. */
     public static final double LEVEL = 25, BOOT_LEVEL = 50;
     /** The loop's oil where no stripper takes it. */
@@ -231,9 +231,9 @@ public final class HydroDieselRig extends HydroUnitRig {
 
     /**
      * What the two drives hold at suction, m³/s: the sheet's 22.71 kg/s of diesel at 503.8 K and 3 bar, and its 260 mol/s of
-     * purified gas at 321 K and 46 bar.
+     * purified gas at 323 K, the solvent's, and 45.5 bar.
      */
-    static final double FEED_VOLUME = .0336, RECYCLE_VOLUME = .1547;
+    static final double FEED_VOLUME = .0336, RECYCLE_VOLUME = .1577;
     /** The purge's bore, m, over the sheet's 0.025: the most the make-up gives, 0.6 kg/s of hot gas, passes it at 66 m/s, and a loop that takes less hydrogen vents there. */
     static final double PURGE_BORE = .05;
     /** The heater's fuel gas line. */
@@ -246,7 +246,7 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** The make-up valve's own set, kg/s: the sheet's 26.75 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
     /**
-     * What works the make-up. X-301 takes gas from 46.5 bar and the purge opens at 47: the make-up holds D-301 between them, so at rest
+     * What works the make-up. T-302 takes gas from 46.5 bar, X-301 from 46.0, and the purge opens at 47: the make-up holds D-301 between them, so at rest
      * the purge is shut and the light ends leave with X-301's off gas alone. The unit uses 0.93 of the sheet's make-up with the purge shut. The loop takes up
      * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
      * The most, kg/s, fills the empty loop, 80 kg of hydrogen at 47 bar: 75 m/s in its 0.05 m line at 54 bar.

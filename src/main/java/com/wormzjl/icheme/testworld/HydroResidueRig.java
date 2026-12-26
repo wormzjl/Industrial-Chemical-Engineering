@@ -63,9 +63,9 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The box. */
     public static final BlockPos BELOW = new BlockPos(-2, 0, -34), ABOVE = new BlockPos(170, 44, 43);
     /**
-     * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.01885 m³ a turn, so its set flow, 0.198 m³/s, needs 630 rpm;
-     * at the sheet's rise it takes 375 kW there, 5,680 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 6,820 N·m
-     * at 630. Based at the frame's rated 800 rpm it would give 5,370 N·m, and stall.
+     * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.01885 m³ a turn, so its set flow, 0.202 m³/s, needs 642 rpm;
+     * at the sheet's rise it takes 382 kW there, 5,680 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 6,690 N·m
+     * at 642. Based at the frame's rated 800 rpm it would give 5,370 N·m, and stall.
      */
     static final double COMPRESSOR_KILOWATTS = 450, COMPRESSOR_SPEED = 600;
     /** The drums' levels, percent of their height, two or three minutes of the oil: the drums stand in series, and each fills to its set before the next gets any. The water's in a boot, percent of its depth. */
@@ -286,8 +286,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         cascade(BYPASS, "feed 2", FEED_PREHEAT, BYPASS_LEAST, BYPASS_MOST, false, 53, 14);
     }
 
-    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 318 K and {@link #PRODUCT_PRESSURE}, its 4.92 kg/s of distillate. */
-    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00563;
+    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 323 K, the solvent's, and {@link #PRODUCT_PRESSURE}, its 4.92 kg/s of distillate. */
+    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .2017, DISTILLATE_VOLUME = .00563;
     /**
      * The most the feed exchanger's bypass is asked for, kg/s: what its valve passes wide open, 27 to 29 (measured). Fresh catalyst takes 24.6
      * and old 26.4. Asked for 31, the loop had to come back through 3 kg/s that move nothing, and feed 2 stood 16 K low for 4,000 ticks.

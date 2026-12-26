@@ -28,7 +28,7 @@ final class HydroResidueUnitTest {
     /** The most a bed may rise, K. */
     private static final double RISE = 55;
     private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroResidueUnit.FEED, HydroResidueUnit.MAKEUP, 6e-3, List.of(HydroResidueUnit.REACTOR), List.of(HydroResidueUnit.FUEL_OIL,
-            HydroResidueUnit.DISTILLATE, HydroResidueUnit.OFF_GAS, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.SOUR_WATER, HydroResidueUnit.OVERHEAD_WATER));
+            HydroResidueUnit.DISTILLATE, HydroResidueUnit.OFF_GAS, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.SOUR_WATER, HydroResidueUnit.OVERHEAD_WATER, LoopAbsorber.RICH));
     private static final HydroUnitSheets.Oil OIL = HydroUnitSheets.RESIDUE.times(HydroResidueUnit.FEED_SHARE);
 
     private static HydroSizing.Case fresh;
@@ -72,6 +72,7 @@ final class HydroResidueUnitTest {
         assertEquals(9.6, off, .96, "hydrogen in the purifier's off gas");
         assertEquals(27, HydroResidueUnit.MAKEUP_FLOW - reacted - purged - off, 2.7, "hydrogen dissolved");
         assertEquals(HydroResidueUnit.RECYCLE_FLOW, fresh.stream(HydroResidueUnit.RECYCLE).total(), .002 * HydroResidueUnit.RECYCLE_FLOW, "the compressor's set flow");
+        HydroChecks.treats(fresh, HydroResidueUnit.ABSORBER, HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.PURIFIER_FLOW, 2);
         HydroChecks.sulfide(fresh, HydroResidueUnit.TREAT_GAS);
         assertEquals(26.4, fresh.stream(HydroResidueUnit.FUEL_OIL).mass(), 2.6);
         assertEquals(4.9, fresh.stream(HydroResidueUnit.DISTILLATE).mass(), .49);
@@ -110,7 +111,7 @@ final class HydroResidueUnitTest {
         double rated = UnitRatings.compressorSpeed(frame.diameter()), rpm = rated * HydroResidueRig.RECYCLE_VOLUME / UnitDesign.displacement(frame);
         double needs = fresh.run().reports().get(HydroResidueUnit.COMPRESSOR).readings().get("power"), motor = 1000 * HydroResidueRig.COMPRESSOR_KILOWATTS;
         assertEquals(800, rated, 1e-6);
-        assertEquals(630, rpm, 1);
+        assertEquals(642, rpm, 1);
         assertEquals(5615, Motor.torque(needs, rpm), 60);
         assertTrue(Motor.availablePower(motor, HydroResidueRig.COMPRESSOR_SPEED, rpm) >= 1.15 * needs, () -> "needs " + needs + " W");
         assertTrue(Motor.availablePower(motor, rated, rpm) < needs, "a motor based at the rated speed");
@@ -123,6 +124,7 @@ final class HydroResidueUnitTest {
         var held = CompletableFuture.supplyAsync(() -> HydroSizing.rated(HydroSizing.holding(sheet(HydroResidueUnit.COKED_HOURS, HydroResidueUnit.COKED_INLET), null, HydroResidueUnit.SIZED)));
         var old = HydroSizing.sizedAll(sheet(HydroResidueUnit.COKED_HOURS, HydroResidueUnit.COKED_INLET));
         HydroChecks.sizes(HydroResidueUnit.SIZED, HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.RESIDUE, young.join(), old)));
+        HydroChecks.absorber(HydroResidueUnit.ABSORBER, young.join(), old);
         assertEquals(Set.of(HydroResidueUnit.FEED_EXCHANGER), HydroResidueUnit.BYPASSES.keySet());
         HydroChecks.bypass(HydroResidueUnit.BYPASSES.get(HydroResidueUnit.FEED_EXCHANGER), HydroResidueUnit.SIZED, HydroResidueUnit.FEED_EXCHANGER, young.join(), old, HydroResidueUnit.EFFLUENT, "feed 1", "feed 2");
 
