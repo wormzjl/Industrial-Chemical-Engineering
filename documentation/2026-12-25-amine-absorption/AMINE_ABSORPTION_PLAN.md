@@ -439,6 +439,15 @@ valve that holds the discharge pressure carries the rest; the absorber's solvent
 read the valve's set through the pipe is against the owner's rule on control links. That a pressure-holding drive on a plunger pump
 says nothing to the player is an open item for the owner.
 
+State, 2026-12-26 17:20: **the batch branch holds W1 with the hydrocracking unit's retune, the draw by layer (S34) and the regeneration
+unit U-600** (T1.1 to T1.4; merge of `c6f917a1a`). By the thread's report: U-600 comes up by itself, every mark by 1,986 ticks, lean
+loading 0.0033 at rest, levels at their sets, mass, amine and sulfide closed; the world of four units comes up with no network held
+(last marks at 4,257, 5,701, 5,785 and 1,986 ticks of 6,000). The lean pumps hold 1.2 times their absorber's solvent and a spillback
+holds each discharge pressure: with U-400's solvent set at the design, 15 % up and at half, its flow is 14.100, 16.215 and 7.050 kg/s
+and the other two do not move. Counted by me: its last stored run, 55 classes, 387 tests, no failure. In work: the column thread
+tests the first solve's fix (T1 of the absorber's review) and the sour water service it wrote (`SOUR_WATER_SERVICE_PLAN.md`, W-a to
+W-h); `amine-kernel` writes the three absorbers and the lines between the units (T1.5 to T1.7).
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 

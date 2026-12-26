@@ -351,6 +351,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   up with no hold; no new hold among the 68 watch seeds. Not in the batch branch yet.
 - 2026-12-26: the absorber's review fixes merged, tested (4,622 tests, ten world test batches). Open from the testing: an absorber's
   first solve fails on a solvent no warmer than its gas (fix in work); `ABSORBER_EQUIPMENT_REVIEW.md` T1 to T3.
+- 2026-12-26: W1 with the hydrocracking unit's retune, the draw by layer (S34) and the regeneration unit U-600 (T1.1 to T1.4) merged into
+  the batch branch. U-600 comes up by itself; its lean pumps run on a set flow with spillbacks. The sour water service is written, not run.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
