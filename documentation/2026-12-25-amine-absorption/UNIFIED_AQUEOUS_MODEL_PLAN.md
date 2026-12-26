@@ -254,6 +254,20 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
   must not enter a logarithm; the cap applies to the pair terms alone.
 - **Done**: the six tests pass; `AmineLaw` and `SourWaterLaw` untouched and still used.
 
+**As built** (2026-12-26; compiled with javac, tests run without Gradle). What differs from the text above, or was open in it:
+
+- A carbamate's constant is the formation constant times the amine's acid constant, both to the power 1 (`AmineLaw`'s `Kc = AmH AmCOO / (Am² CO2)`).
+- A pair term is scaled by the cap of the master its two members are made of; a pair of two capped masters by the lower scale.
+- Anions beyond the cations that pair them (a trace of amine under much carbon dioxide) stand with the hydrogen ion: they count
+  as the gas's molecule. So a bound compound cannot exceed its amine, and with one amine above that the share is exactly 1.
+- Ammonia's tag counts the nitrogen of its carbamate too; the carbon goes by the share rule.
+- The plan's masters stand in the order of the system's list; it is null without `Water` too.
+- Measured: one amine alone within 3.9e-14 of `AmineLaw` on the 72 states, 3.1e-14 with a strong anion up to twice the amine; the script's 40 states
+  within 6.0e-11 at the engine's density of water (the script's stand-in moves a pressure by 1.6e-5 at 40 °C and 1.1e-4 at 125 °C); the vessel link within 1.4e-14 of the tray; 5,000 random
+  waters: elements to 5e-16, charges to 9e-16, no failure. Hydrogen chloride's pressure over today's: 1.050 at 1 mol/kg, 0.947 at 3.
+- Balances solved in the charge equation, 40 to 120 °C: 26 for one amine (as `AmineLaw`), 31 for sour water, 32 for MDEA with ammonia, 31 for MEA, DEA and ammonia with 115
+  steps of the star's equation; at most 247 in the random waters.
+
 ### A2. The network on it
 
 Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound gas, 749-822), `TagTransport.java:561-574`,

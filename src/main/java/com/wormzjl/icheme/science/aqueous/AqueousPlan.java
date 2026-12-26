@@ -1,0 +1,263 @@
+package com.wormzjl.icheme.science.aqueous;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.stream.IntStream;
+
+/**
+ * What a system's water can hold, worked out once from its compounds (batch 2026-12-25-amine-absorption,
+ * UNIFIED_AQUEOUS_MODEL_PLAN.md section 2.3): the masters its list names, in the list's order, every species made of them
+ * alone, their pair terms, and where each master's ions are kept.
+ *
+ * <p>A list names compounds a water holds none of, so a solve reads a {@link Part sub-plan} for the masters it holds: the
+ * species of those alone, split into parts that no species couples, each with the cheapest algebra that is exact for it
+ * ({@link Algebra}). A sub-plan is built when its set of masters is first met and kept. A plan is immutable but for that, and
+ * may be read by several threads.</p>
+ */
+public final class AqueousPlan {
+    /** A cap on the masters of one plan: a sub-plan stands under the bits of its masters. */
+    private static final int MOST_MASTERS = 16;
+    private static final int[] NONE = {};
+
+    /** How a part's balances are solved at a given hydrogen ion. */
+    public enum Algebra {
+        /** One master: its balance is linear. */
+        ALONE,
+        /** Two masters and species of one of each: a quadratic. */
+        PAIR,
+        /** Every coupling species holds one hub with one other master: one equation in the hub, which rises. */
+        STAR,
+        /** Anything else: Newton on all of the part's balances. */
+        GENERAL
+    }
+
+    /** The masters of the plan, their compounds' places in the list, and their ion tags' places on the tag axis (-1 for none). */
+    final List<AqueousRecords.Master> masters;
+    private final int[] compound, tag;
+    /** {@code bound[gas][amine]}: the place in the list of the compound of the two masters, or -1. */
+    private final int[][] bound;
+    /** {@code binding[gas][amine]}: whether the records name such a compound; by master: whether it is an amine some gas binds, or a gas with one. */
+    private final boolean[][] binding;
+    final boolean[] binder, shares;
+    final List<AqueousRecords.Species> species;
+    /** The constants the plan reads. */
+    final AqueousRecords.Constant[] constants;
+    /** Each master's Henry constant among them, or -1. */
+    final int[] henry;
+    /** By species: the constants of its product and their powers; its masters and their counts. */
+    final int[][] constant, power, member, count;
+    final int[] protons, waters;
+    /** By place, the masters first and then the species: the charge and the ion size, 0 for a master. */
+    final int[] charge;
+    final double[] size;
+    /** The place of the hydrogen ion. */
+    final int hydrogen;
+    /** The pair terms: two places, twice the coefficient in kg/mol, and the masters whose caps scale it (-1 for none). */
+    private final int[] first, second, firstCap, secondCap;
+    private final double[] twiceBeta;
+    /** The strong ions' tags: places on the tag axis, and charges. */
+    private final int[] strongTag, strongCharge;
+    private final AtomicReferenceArray<Active> active;
+
+    /** The plan for one set of masters present: what a solve loops over. Places as in the plan. */
+    static final class Active {
+        final int[] masters, species;
+        final int[] first, second, firstCap, secondCap;
+        final double[] twiceBeta;
+        final Part[] parts;
+
+        private Active(int[] masters, int[] species, AqueousPlan plan, int[] pairs, Part[] parts) {
+            this.masters = masters; this.species = species; this.parts = parts;
+            first = pick(plan.first, pairs); second = pick(plan.second, pairs);
+            firstCap = pick(plan.firstCap, pairs); secondCap = pick(plan.secondCap, pairs);
+            twiceBeta = Arrays.stream(pairs).mapToDouble(k -> plan.twiceBeta[k]).toArray();
+        }
+    }
+
+    /**
+     * Masters that species couple, and those species.
+     *
+     * @param masters the part's masters; the hub first where there is one
+     * @param species the species that hold them, by place in the plan's list
+     * @param own by master of {@code masters}: the species that hold it alone
+     * @param links by master of {@code masters}: the species that hold it with the hub; the hub's own entry is empty
+     */
+    public record Part(Algebra algebra, int[] masters, int[] species, int[][] own, int[][] links) {}
+
+    private AqueousPlan(AqueousRecords records, List<String> compounds, List<String> tags, List<AqueousRecords.Master> masters) {
+        this.masters = List.copyOf(masters);
+        int n = masters.size();
+        compound = masters.stream().mapToInt(m -> compounds.indexOf(m.compound())).toArray();
+        tag = masters.stream().mapToInt(m -> m.ionTag() == null ? -1 : tags.indexOf(m.ionTag())).toArray();
+        bound = new int[n][n]; binding = new boolean[n][n]; binder = new boolean[n]; shares = new boolean[n];
+        for (int g = 0; g < n; g++) for (int a = 0; a < n; a++) {
+            String held = masters.get(g).bound().get(masters.get(a).compound());
+            bound[g][a] = held == null ? -1 : compounds.indexOf(held);
+            binding[g][a] = held != null;
+            binder[a] |= held != null;
+            shares[g] = !masters.get(g).bound().isEmpty();
+        }
+        var ids = masters.stream().map(AqueousRecords.Master::id).toList();
+        species = records.species().values().stream().filter(s -> ids.containsAll(s.masters().keySet())).toList();
+
+        var used = new ArrayList<String>();
+        constant = new int[species.size()][]; power = new int[species.size()][]; member = new int[species.size()][]; count = new int[species.size()][];
+        for (int i = 0; i < species.size(); i++) {
+            var s = species.get(i);
+            var product = s.constants().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList();
+            constant[i] = product.stream().mapToInt(e -> place(used, e.getKey())).toArray();
+            power[i] = product.stream().mapToInt(Map.Entry::getValue).toArray();
+            member[i] = s.masters().keySet().stream().mapToInt(ids::indexOf).sorted().toArray();
+            count[i] = Arrays.stream(member[i]).map(j -> s.masters().get(ids.get(j))).toArray();
+        }
+        henry = masters.stream().mapToInt(m -> m.henry() == null ? -1 : place(used, m.henry())).toArray();
+        constants = used.stream().map(records.constants()::get).toArray(AqueousRecords.Constant[]::new);
+        protons = species.stream().mapToInt(AqueousRecords.Species::protons).toArray();
+        waters = species.stream().mapToInt(AqueousRecords.Species::water).toArray();
+        charge = IntStream.concat(IntStream.generate(() -> 0).limit(n), species.stream().mapToInt(AqueousRecords.Species::charge)).toArray();
+        size = java.util.stream.DoubleStream.concat(java.util.stream.DoubleStream.generate(() -> 0).limit(n),
+                species.stream().mapToDouble(AqueousRecords.Species::size)).toArray();
+
+        var places = new ArrayList<>(ids);
+        for (var s : species) places.add(s.id());
+        hydrogen = places.indexOf(AqueousRecords.HYDROGEN_ION);
+        var terms = records.pairs().stream().filter(p -> places.contains(p.first()) && places.contains(p.second())).toList();
+        first = terms.stream().mapToInt(p -> places.indexOf(p.first())).toArray();
+        second = terms.stream().mapToInt(p -> places.indexOf(p.second())).toArray();
+        firstCap = Arrays.stream(first).map(this::capped).toArray();
+        secondCap = Arrays.stream(second).map(this::capped).toArray();
+        twiceBeta = terms.stream().mapToDouble(p -> 2 * p.beta()).toArray();
+
+        var strong = records.strongIons().values().stream().filter(s -> s.tag() != null && tags.contains(s.tag())).toList();
+        strongTag = strong.stream().mapToInt(s -> tags.indexOf(s.tag())).toArray();
+        strongCharge = strong.stream().mapToInt(AqueousRecords.StrongIon::charge).toArray();
+        active = new AtomicReferenceArray<>(1 << n);
+    }
+
+    /**
+     * The plan of a system that lists {@code compounds} and the solute tags {@code tags}, by id; null where it lists no water
+     * or no compound that is a master, so that such a system costs one null test.
+     */
+    public static AqueousPlan of(AqueousRecords records, List<String> compounds, List<String> tags) {
+        if (!compounds.contains("Water")) return null;
+        var masters = new ArrayList<AqueousRecords.Master>();
+        for (String id : compounds) for (var m : records.masters().values()) if (m.compound().equals(id)) masters.add(m);
+        if (masters.isEmpty()) return null;
+        if (masters.size() > MOST_MASTERS) throw new IllegalArgumentException("A water chemistry of " + masters.size() + " masters");
+        return new AqueousPlan(records, compounds, tags, masters);
+    }
+
+    /** The count of masters; a solve's totals and capacities stand in their order. */
+    public int size() { return masters.size(); }
+    /** All places: the masters and then the species. */
+    int places() { return charge.length; }
+    public String master(int m) { return masters.get(m).id(); }
+    /** The place of the master of {@code compound}, or -1. */
+    public int masterOf(String compound) {
+        for (int m = 0; m < masters.size(); m++) if (masters.get(m).compound().equals(compound)) return m;
+        return -1;
+    }
+    /** The place among {@link #speciesIds} of a species, or -1. */
+    public int speciesOf(String id) { return speciesIds().indexOf(id); }
+    public List<String> speciesIds() { return species.stream().map(AqueousRecords.Species::id).toList(); }
+    /** The place in the system's list of master {@code m}'s compound. */
+    public int compound(int m) { return compound[m]; }
+    /** The place on the tag axis of the tag that counts master {@code m}'s ions, or -1. */
+    public int tag(int m) { return tag[m]; }
+    /** The place in the system's list of the compound of gas {@code gas} with amine {@code amine}, two masters, or -1. */
+    public int bound(int gas, int amine) { return bound[gas][amine]; }
+    /** Whether the records name a compound of the two masters, listed by the system or not. */
+    boolean binds(int gas, int amine) { return binding[gas][amine]; }
+    public int strongIons() { return strongTag.length; }
+    public int strongTag(int i) { return strongTag[i]; }
+    public int strongCharge(int i) { return strongCharge[i]; }
+
+    /** The parts of a water that holds the masters of {@code mask}, bit {@code m} for master {@code m}. */
+    public List<Part> parts(int mask) { return List.of(active(mask).parts); }
+
+    /** The matrix as text: a species a line with its count of each master, its protons, waters and charge. */
+    public String matrix() {
+        var text = new StringBuilder("species");
+        for (var m : masters) text.append(' ').append(m.id());
+        text.append(" p w z\n");
+        for (int i = 0; i < species.size(); i++) {
+            text.append(species.get(i).id());
+            for (var m : masters) text.append(' ').append(species.get(i).masters().getOrDefault(m.id(), 0));
+            text.append(' ').append(protons[i]).append(' ').append(waters[i]).append(' ').append(species.get(i).charge()).append('\n');
+        }
+        return text.toString();
+    }
+
+    Active active(int mask) {
+        var held = active.get(mask);
+        if (held != null) return held;
+        // Two threads that meet a new set together build it twice, equal; the first one's is kept.
+        active.compareAndSet(mask, null, build(mask));
+        return active.get(mask);
+    }
+
+    private Active build(int mask) {
+        int[] present = IntStream.range(0, masters.size()).filter(m -> (mask >> m & 1) != 0).toArray();
+        int[] exist = IntStream.range(0, species.size()).filter(i -> Arrays.stream(member[i]).allMatch(m -> (mask >> m & 1) != 0)).toArray();
+        int n = masters.size();
+        int[] pairs = IntStream.range(0, first.length).filter(k -> exists(first[k], n, mask, exist) && exists(second[k], n, mask, exist)).toArray();
+
+        // The masters a species couples join one part, under its least master.
+        int[] top = IntStream.range(0, n).toArray();
+        for (int i : exist) for (int m : member[i]) {
+            int from = top[m], to = top[member[i][0]], least = Math.min(from, to);
+            for (int j = 0; j < n; j++) if (top[j] == from || top[j] == to) top[j] = least;
+        }
+        var parts = new ArrayList<Part>();
+        for (int m : present) if (top[m] == m) parts.add(part(Arrays.stream(present).filter(j -> top[j] == m).toArray(), exist));
+        return new Active(present, exist, this, pairs, parts.toArray(Part[]::new));
+    }
+
+    private static boolean exists(int place, int masters, int mask, int[] species) {
+        return place < masters ? (mask >> place & 1) != 0 : Arrays.stream(species).anyMatch(i -> i == place - masters);
+    }
+
+    private Part part(int[] members, int[] exist) {
+        int[] inside = Arrays.stream(exist).filter(i -> member[i].length > 0 && holds(members, member[i][0])).toArray();
+        boolean simple = Arrays.stream(inside).allMatch(i -> member[i].length <= 2 && Arrays.stream(count[i]).allMatch(c -> c == 1));
+        if (simple && members.length > 1) {
+            int[] coupling = Arrays.stream(inside).filter(i -> member[i].length == 2).toArray();
+            int[] hubs = Arrays.stream(members).filter(m -> Arrays.stream(coupling).allMatch(i -> holds(member[i], m))).toArray();
+            if (hubs.length > 0) {
+                // Of two masters the later one: either root of the quadratic is the same.
+                int hub = hubs[hubs.length - 1];
+                int[] ordered = IntStream.concat(IntStream.of(hub), Arrays.stream(members).filter(m -> m != hub)).toArray();
+                return new Part(members.length == 2 ? Algebra.PAIR : Algebra.STAR, ordered, inside, own(ordered, inside),
+                        Arrays.stream(ordered).mapToObj(m -> m == hub ? NONE : Arrays.stream(coupling).filter(i -> holds(member[i], m)).toArray()).toArray(int[][]::new));
+            }
+        }
+        return new Part(simple && members.length == 1 ? Algebra.ALONE : Algebra.GENERAL, members, inside, own(members, inside), null);
+    }
+
+    private int[][] own(int[] members, int[] inside) {
+        return Arrays.stream(members).mapToObj(m -> Arrays.stream(inside).filter(i -> member[i].length == 1 && member[i][0] == m).toArray()).toArray(int[][]::new);
+    }
+
+    /** The master whose cap scales the terms of a place: the capped one of its masters, the least cap where it has several; -1 for none. */
+    private int capped(int place) {
+        int[] held = place < masters.size() ? new int[] {place} : member[place - masters.size()];
+        int least = -1;
+        for (int m : held) if (Double.isFinite(masters.get(m).pairCap()) && (least < 0 || masters.get(m).pairCap() < masters.get(least).pairCap())) least = m;
+        return least;
+    }
+
+    private static boolean holds(int[] list, int value) {
+        for (int v : list) if (v == value) return true;
+        return false;
+    }
+
+    private static int place(List<String> list, String id) {
+        if (!list.contains(id)) list.add(id);
+        return list.indexOf(id);
+    }
+
+    private static int[] pick(int[] from, int[] places) { return Arrays.stream(places).map(k -> from[k]).toArray(); }
+}

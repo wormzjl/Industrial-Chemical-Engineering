@@ -52,7 +52,8 @@ law that joins `dm-law.mjs` and `sour-water-law.mjs`. Three layers:
 Options of the checks and of `point`: `--nocap` (no cap on the amine's molality in the interactions; `AmineLaw` has the cap,
 `dm-law.mjs` does not), `--general`, `--hardwired` (the reference), `--dmroot` (the reference with `dm-law.mjs`'s form of the
 quadratic's root, which does not converge in some states where a strong anion exceeds the base), `--oldcarbamate` (water's activity
-left in the ammonia carbamate, the form before its correction).
+left in the ammonia carbamate, the form before its correction), `--density=<g/cm3>` (water's, in place of `dm-law.mjs`'s stand-in; the
+states of `AqueousLawTest` take the engine's, up to 8e-4 from it).
 
 ## How to run
 

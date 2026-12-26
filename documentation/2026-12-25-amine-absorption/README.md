@@ -418,6 +418,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   Every class selected since `a1b9ea314` passes but `LanguageFilesTest` (it waits for the translations), and so do the ten column batches of the world tests; amine tables, and a running hydrocarbon column, regenerator and stripper, stay to the bit.
 - 2026-12-26: an outlet of any column runs on while its line learns a compound: it gives what the line's list carries, and the rest waits (from the plant thread's `4e5775eaf`).
 - 2026-12-26: `COLUMN_SERVICE_READERS.md`: every reader of a column's service, the texts that name one, and the amine law beside the sour water law.
+- 2026-12-26: stage A1 of `UNIFIED_AQUEOUS_MODEL_PLAN.md`: `science/aqueous`, one law for any set of bases and acids, from records and a plan per list of compounds; nothing calls it yet.
 
 ## Open items
 

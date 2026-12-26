@@ -15,7 +15,8 @@
 //   node aqueous-law.mjs point <C> [--MEA= --DEA= --MDEA= --NH3= --CO2= --H2S= --anion= --cation=]   one state, full digits
 // Options: --nocap (no cap on the interactions), --general (the general solve in place of the star), --hardwired (the
 // reference), --dmroot (the reference with dm-law.mjs's form of the root), --oldcarbamate (water's activity in the
-// ammonia carbamate, the form before its correction).
+// ammonia carbamate, the form before its correction), --density=<g/cm3> (water's, in place of Thiesen's form: AqueousLawTest's
+// states take the engine's).
 
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -355,7 +356,7 @@ export function solve(T, totals, options = {}) {
   };
   const lnConstants = system.constants.map(lnConstant);
   const lnK = species.map((s) => s.K.reduce((sum, [c, power]) => sum + power * lnConstants[c], 0));
-  const { A, B } = dm.debyeHueckel(T);
+  const { A, B } = dm.debyeHueckel(T, options.density);
   const scale = system.caps.map(([j, cap]) => (options.cap !== false && total[j] > cap ? cap / total[j] : 1));
   let strongCharge = 0;
   let strongIonic = 0;
@@ -601,7 +602,7 @@ export function hardWired(T, bases, C, S, options = {}) {
   const [CO2, HCO3, CO3, H2S, HS, H, OH] = SHARED.map((_, i) => 3 * n + i);
   const formers = names.map((_, i) => i).filter((i) => k.Kc[i] > 0);
   const dmRoot = options.dmRoot === true;
-  const { A, B } = dm.debyeHueckel(T);
+  const { A, B } = dm.debyeHueckel(T, options.density);
   const stats = { newton: 0, newtonStopped: 0 };
 
   const m = new Array(count).fill(0);
@@ -1284,6 +1285,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (values.hardwired || values.dmroot) mode.hardWired = true;
   if (values.dmroot) mode.dmRoot = true;
   if (values.oldcarbamate) mode.oldCarbamate = true;
+  if (values.density) mode.density = values.density;
   const proofs = {
     records: () => proofRecords(Number(rest[1] ?? 20000)), carbamate: proofCarbamate, general: () => proofGeneral(Number(rest[1] ?? 20000)),
     'made-up': () => proofMadeUp(Number(rest[1] ?? 5000)), cost: () => proofCost(Number(rest[1] ?? 1000)), plans: proofPlans,
@@ -1300,5 +1302,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else if (command === 'point' && rest.length === 1) {
     const bases = Object.fromEntries(BASES.filter((b) => values[b] > 0).map((b) => [b, values[b]]));
     console.log(JSON.stringify(speciate(Number(rest[0]) + 273.15, bases, values.CO2 ?? 0, values.H2S ?? 0, { anion: values.anion ?? 0, cation: values.cation ?? 0 }), null, 1));
-  } else console.log('commands: check1 to check5 | proof records|carbamate|general|made-up|cost|plans [states] | plan <master> ... | point <C> --<master>=<mol/kg> --anion= --cation=   options: --nocap --general --hardwired --dmroot --oldcarbamate');
+  } else console.log('commands: check1 to check5 | proof records|carbamate|general|made-up|cost|plans [states] | plan <master> ... | point <C> --<master>=<mol/kg> --anion= --cation=   options: --nocap --general --hardwired --dmroot --oldcarbamate --density=');
 }
