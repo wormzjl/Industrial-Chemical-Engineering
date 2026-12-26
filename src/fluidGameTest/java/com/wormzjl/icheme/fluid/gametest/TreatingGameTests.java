@@ -33,8 +33,8 @@ public final class TreatingGameTests {
         });
     }
 
-    /** The share of what crossed the unit in a report its books may miss by. */
-    private static final double CLOSURE = .01;
+    /** The share of what crossed the unit in a report its books may miss by: rounding. A line that fills on its first flow is a mint, so the reports of the start do not close. */
+    private static final double CLOSURE = 1e-6;
 
     private static final class Treating extends UnitRun<TreatingRig> {
         private Map<String, Double> in, held;

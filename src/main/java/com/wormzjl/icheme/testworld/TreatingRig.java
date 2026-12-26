@@ -292,14 +292,14 @@ public final class TreatingRig extends HydroUnitRig {
         return out;
     }
 
-    /** What the unit holds in its drums and its column's accounts, as {@link #imbalance} counts it; the lines' buffers are no stock. */
+    /** What the unit holds in its drums and its column's accounts, as {@link #imbalance} counts it, and the compounds in its lines' buffers, which keep their mass and change what they are made of. */
     public Map<String, Double> held() {
         var out = new LinkedHashMap<String, Double>();
         double drums = 0;
         for (var tag : DRUMS) drums += state(tag) == null ? 0 : state(tag).mass();
         out.put("mass", drums + columnHeld());
-        out.put("amine", AMINES.stream().mapToDouble(id -> heldMoles(DRUMS, id)).sum());
-        out.put("sulfide", SULFIDES.stream().mapToDouble(id -> heldMoles(DRUMS, id)).sum());
+        out.put("amine", AMINES.stream().mapToDouble(id -> heldMoles(DRUMS, id) + bufferMoles(id)).sum());
+        out.put("sulfide", SULFIDES.stream().mapToDouble(id -> heldMoles(DRUMS, id) + bufferMoles(id)).sum());
         return out;
     }
 

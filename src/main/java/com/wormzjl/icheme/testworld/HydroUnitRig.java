@@ -1359,6 +1359,16 @@ public abstract class HydroUnitRig {
         return sum;
     }
 
+    /** What the lines' junctions hold of {@code compound}, mol, as {@link #buffers}: a buffer keeps its mass, and what passes it changes what it is made of. */
+    public double bufferMoles(String compound) {
+        double sum = 0;
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            int at = plant.world.diagnosticModel(snapshot.id()).components().indexOf(compound);
+            if (at >= 0) for (var node : snapshot.graph().reservoirs()) if (node.junction() && !node.empty() && !node.inventory().placeholder()) sum += node.inventory().moles()[at];
+        }
+        return sum;
+    }
+
     /** The coke on reactor {@code tag}'s catalyst, kg. */
     public double coke(String tag) {
         var reactor = plant.world.view(tools.fluidId(unit(tag))).reactor();
