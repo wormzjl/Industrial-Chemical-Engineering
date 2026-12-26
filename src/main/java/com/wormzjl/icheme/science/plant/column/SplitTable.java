@@ -91,13 +91,19 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
                             double feedTemperature, double[] steamTemperatures, double[] pumparounds, @org.jetbrains.annotations.Nullable Entering solvent) {
         /**
          * An absorber's solvent as it entered: its moles per mole of gas, its mole fractions on the axis, its specific enthalpy (J/mol,
-         * network basis) with its slope (J/mol K), its temperature (K, NaN unknown), and the service that reads its amine, null for
-         * a solvent without one (an oil).
+         * network basis) with its slope (J/mol K), its temperature (K, NaN unknown), the service that reads its amine, null for
+         * a solvent without one (an oil), and the most acid gas per amine it takes from that gas ({@link #CONTACT_MARGIN} short of {@link SolventService#limit} in the sump),
+         * at least what it left with; 0 where none is known.
          */
-        public record Entering(double ratio, double[] fractions, double enthalpy, double slope, double temperature, @org.jetbrains.annotations.Nullable SolventService service) {
+        public record Entering(double ratio, double[] fractions, double enthalpy, double slope, double temperature, @org.jetbrains.annotations.Nullable SolventService service, double limit) {
+            /** A solvent whose limit is not known. */
+            public Entering(double ratio, double[] fractions, double enthalpy, double slope, double temperature, @org.jetbrains.annotations.Nullable SolventService service) {
+                this(ratio, fractions, enthalpy, slope, temperature, service, 0);
+            }
+
             public Entering {
                 fractions = fractions.clone();
-                if (!(ratio >= 0) || !Double.isFinite(ratio) || !Double.isFinite(enthalpy) || !Double.isFinite(slope)) throw new IllegalArgumentException("Invalid solvent reference");
+                if (!(ratio >= 0) || !Double.isFinite(ratio) || !Double.isFinite(enthalpy) || !Double.isFinite(slope) || !(limit >= 0) || !Double.isFinite(limit)) throw new IllegalArgumentException("Invalid solvent reference");
             }
 
             @Override
@@ -301,14 +307,17 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
      * {@code gas} and {@code solvent}, mol on the axis, over the trays. Mass passes between them only where both are there: short of
      * solvent, part of the gas finds none; short of gas, the solvent runs down as it came. Both shares are continuous in the ratio.
      * A compound the solve did not hold stays in the stream that brought it.
+     *
+     * <p>An oil's gas finds no solvent from {@link #CONTACT_MARGIN} short of the solved ratio. An amine takes all the acid gas it meets up to
+     * its limit ({@link Reference.Entering#limit}), so there gas goes by only past what the solvent there is can hold.</p>
      */
     public Meeting meet(double[] gas, double[] solvent) {
         double g = Arrays.stream(gas).sum(), s = Arrays.stream(solvent).sum(), solved = reference.solvent == null ? 0 : reference.solvent.ratio;
         double phi = 0, psi = 0;
         if (!untreated && g > 0 && s > 0 && solved > 0) {
             double x = s / g / solved;
-            phi = Math.min(1, x / (1 - CONTACT_MARGIN));
             psi = Math.min(1, 1 / ((1 - CONTACT_MARGIN) * x));
+            phi = reference.solvent.limit > 0 ? contact(gas, solvent, psi) : Math.min(1, x / (1 - CONTACT_MARGIN));
         }
         double[] pooled = new double[gas.length];
         for (int i = 0; i < pooled.length; i++) if (held[i]) pooled[i] = phi * gas[i] + psi * solvent[i];
@@ -321,6 +330,25 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         }
         return new Meeting(phi, psi, treated, top, bottom);
     }
+
+    /** The share of {@code gas} the share {@code psi} of an amine {@code solvent} can take the acid gas of. */
+    private double contact(double[] gas, double[] solvent, double psi) {
+        var service = reference.solvent.service;
+        double all = rich(gas, solvent, 1, psi), none = rich(gas, solvent, 0, psi), most = reference.solvent.limit * (1 + LIMIT_ROUNDING) * psi * service.apparent(solvent)[service.amine()];
+        return all <= most || !(all > none) ? 1 : Math.max(0, (most - none) / (all - none));
+    }
+
+    /** The acid gas that leaves at the bottom of the shares {@code phi} and {@code psi}, mol. */
+    private double rich(double[] gas, double[] solvent, double phi, double psi) {
+        double[] pooled = new double[gas.length];
+        for (int i = 0; i < pooled.length; i++) if (held[i]) pooled[i] = phi * gas[i] + psi * solvent[i];
+        double[] bottom = split(pooled)[product(Port.BOTTOMS, 0)];
+        var service = reference.solvent.service;
+        return service.loading(bottom) * service.apparent(bottom)[service.amine()];
+    }
+
+    /** What a table solved at its own limit may stand over it by rounding. */
+    private static final double LIMIT_ROUNDING = 1e-9;
 
     /** The table of a column with one feed. */
     public SplitTable(List<String> axis, List<Product> products, double reboilerPerFeed, double[] pumparoundPerFeed, double condenserPerFeed,
@@ -468,6 +496,13 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
     /** This table with {@code value} as its pumparounds' draw temperatures, K. */
     public SplitTable withPumparoundDraw(double[] value) {
         return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, reference, held, condenserWaterPerFeed, waterBelow, airArea, flood, value, sump, solvent, untreated);
+    }
+
+    /** An amine absorber's table with {@code value} as its solvent's limit ({@link Reference.Entering}). */
+    SplitTable withLimit(double value) {
+        var at = reference.solvent;
+        var limited = reference.withSolvent(new Reference.Entering(at.ratio, at.fractions, at.enthalpy, at.slope, at.temperature, at.service, value));
+        return new SplitTable(axis, products, reboilerPerFeed, pumparoundPerFeed, condenserPerFeed, limited, held, condenserWaterPerFeed, waterBelow, airArea, flood, pumparoundDraw, sump, solvent, untreated);
     }
 
     /** This table with {@code value} as its sump (WP7d). */

@@ -799,7 +799,7 @@ final class FluidFacts {
                     // F1b (state format 59): what foamed the solvent the solve read, where its trays were rated.
                     if(foam!=null)q.f64(foam.oil()).f64(foam.salts()).f64(foam.degraded()).f64(foam.solids()).f64(foam.clean());})
                 // A2.5 (state format 59): an absorber's solvent as it entered, and whether its table is still the one before its first solve; none for every other column.
-                .list(ref.solvent()==null?List.of():List.of(ref.solvent()),(q,v)->q.bool(t.untreated()).f64(v.ratio()).doubles(v.fractions()).f64(v.enthalpy()).f64(v.slope()).f64(v.temperature()).text(v.service()==null?"":v.service().amineId()));
+                .list(ref.solvent()==null?List.of():List.of(ref.solvent()),(q,v)->q.bool(t.untreated()).f64(v.ratio()).doubles(v.fractions()).f64(v.enthalpy()).f64(v.slope()).f64(v.temperature()).text(v.service()==null?"":v.service().amineId()).f64(v.limit()));
     }
     /** A column unit's engine state as saved, or null where it does not validate. */
     private static ColumnUnit.State columnState(Record f) {
@@ -845,8 +845,8 @@ final class FluidFacts {
         // An absorber's solvent (state format 59): one this build cannot read drops the state, and the column passes both streams until it has solved.
         var untreated=new boolean[1];
         var entered=f.list(List.<Optional<com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering>>of(),q->{
-            untreated[0]=q.bool(false);double ratio=q.f64(-1);var x=q.doubles(new double[0]);double h=q.f64(0),slope=q.f64(0),kelvin=q.f64(Double.NaN);var amine=q.text("");
-            try{return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering(ratio,x,h,slope,kelvin,amine.isEmpty()?null:new com.wormzjl.icheme.science.plant.column.SolventService(amine,axis)));}catch(RuntimeException invalid){return Optional.empty();}});
+            untreated[0]=q.bool(false);double ratio=q.f64(-1);var x=q.doubles(new double[0]);double h=q.f64(0),slope=q.f64(0),kelvin=q.f64(Double.NaN);var amine=q.text("");double limit=q.f64(0);
+            try{return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering(ratio,x,h,slope,kelvin,amine.isEmpty()?null:new com.wormzjl.icheme.science.plant.column.SolventService(amine,axis),limit));}catch(RuntimeException invalid){return Optional.empty();}});
         if(entered.size()>1||entered.contains(Optional.<com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering>empty()))return null;
         if(flood==null||sump==null||solvent.size()>1||solvent.contains(Optional.<com.wormzjl.icheme.science.plant.column.SplitTable.Solvent>empty()))return null;
         try {

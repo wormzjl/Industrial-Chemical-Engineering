@@ -71,13 +71,13 @@ public record AbsorberTestCase(V3ColumnInput design, double[] gas, double gasKel
     }
 
     /** The solve of this gas and solvent, {@code dirt} in the solvent, on what a solve before left. */
-    ColumnSolve.Outcome solve(SolventFoaming.Dirt dirt, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.Lagged last) {
+    public ColumnSolve.Outcome solve(SolventFoaming.Dirt dirt, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.Lagged last) {
         double bottom = ColumnSolve.Job.stagePressure(design, design.stageCount() + 1);
         var taken = new ColumnSolve.Taken(gas, enthalpy(gas, gasKelvin, bottom), List.of(), 0, dirt, new ColumnSolve.Taken.Solvent(solvent, enthalpy(solvent, solventKelvin, design.topPressurePascal())));
         return ColumnSolve.run(ColumnSolve.Job.absorber(DriftBands.Trigger.START, design, setpoints(), taken, bottom, design.topPressurePascal(), last), WORLD.on(List.of("Hydrogen")), 1, () -> {});
     }
 
-    AbsorberTestCase with(double[] gas, double[] solvent) {
+    public AbsorberTestCase with(double[] gas, double[] solvent) {
         return new AbsorberTestCase(design, gas, gasKelvin, solvent, solventKelvin, amine);
     }
 }

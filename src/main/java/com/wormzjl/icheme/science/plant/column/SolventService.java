@@ -177,6 +177,34 @@ public class SolventService {
         return apparent[amine] > 0 ? (apparent[carbon] + apparent[sulfur]) / apparent[amine] : 0;
     }
 
+    /**
+     * The most acid gas {@code lean} can hold per mole of amine under {@code gas} at {@code kelvin} and {@code pascal}: where the acid gases it
+     * took up, in the gas's own proportion, stand over it at their pressure in that gas. What the trays do short of it is their own; past
+     * it no tray takes any more. Its own loading where the gas brings none; 0 without amine or water.
+     *
+     * @param anionPerAmine mol of a strong acid's anion per mol of amine
+     */
+    public double limit(double[] lean, double[] gas, double kelvin, double pascal, double anionPerAmine) {
+        double[] held = apparent(lean);
+        double a = held[amine], kilograms = held[water] * WATER_KILOGRAMS, c = gas[carbon], s = gas[sulfur], total = java.util.Arrays.stream(gas).sum();
+        if (!(a > 0) || !(kilograms > 0)) return 0;
+        double own = (held[carbon] + held[sulfur]) / a;
+        if (!(c + s > 0)) return own;
+        double over = (c + s) / total * pascal, m = a / kilograms;
+        var state = new AmineLaw.State();
+        double low = 0, high = LIMIT_LOADING;
+        for (int i = 0; i < 40; i++) {
+            double added = .5 * (low + high) * m / (c + s);
+            AmineLaw.solve(law, kelvin, m, held[carbon] / kilograms + added * c, held[sulfur] / kilograms + added * s, Math.max(0, anionPerAmine) * m, state);
+            if (state.converged && state.carbonDioxidePascal + state.hydrogenSulfidePascal < over) low = .5 * (low + high);
+            else high = .5 * (low + high);
+        }
+        return own + low;
+    }
+
+    /** kg per mole of water, and the most acid gas per amine {@link #limit} looks for. */
+    private static final double WATER_KILOGRAMS = .0180153, LIMIT_LOADING = 2;
+
     /** The amine this service reads. */
     public String amineId() {
         return amineId;

@@ -97,6 +97,64 @@ class ColumnSolveAbsorberTest {
         assertEquals(1, dirty.products().get(dirty.product(Port.BOTTOMS, 0)).share(oil), 1e-12, "the oil goes round the trays");
     }
 
+    /**
+     * An amine's table at other ratios than its own: the solvent takes all the acid gas up to its limit, then gas goes by; the treated gas
+     * beside fresh solves at the same gas rate; and which ratios leave the bands at once, which only once they last.
+     */
+    @Test
+    void anAmineTakesItsGasUpToItsLimit() {
+        var c = treater();
+        var table = solved(c, SolventFoaming.Dirt.NONE).table();
+        var service = table.reference().solvent().service();
+        double limit = table.reference().solvent().limit(), demand = Arrays.stream(c.gas()).sum();
+        System.out.printf("ABSORBER limit loading %.4f%n", limit);
+        assertEquals(.376, limit, .015, "by the 0.376 where fresh solves on more and more gas level off");
+        double[][] fresh = {{.8, 2.9}, {1, 3.6}, {1.1, 6.7}, {1.2, 54}, {1.3, 340}, {1.5, 1019}};
+        double last = 0;
+        for (double[] at : fresh) {
+            var met = table.meet(times(c.gas(), at[0]), c.solvent());
+            double ppm = 1e6 * met.top()[AXIS.indexOf(H2S)] / Arrays.stream(met.top()).sum();
+            System.out.printf("ABSORBER gas %.2f: %.1f ppm on the table of 1.00, %.1f of a fresh solve, %.4f of the gas in contact%n", at[0], ppm, at[1], met.phi());
+            assertEquals(at[1], ppm, Math.max(60, .3 * at[1]), "gas " + at[0]);
+            assertTrue(ppm >= .99 * last);
+            assertTrue(service.loading(met.bottom()) <= limit * (1 + 1e-3));
+            last = ppm;
+        }
+        // Nothing jumps where the limit is reached.
+        double low = 1, high = 1.5;
+        while (high - low > 1e-10) if (table.meet(times(c.gas(), .5 * (low + high)), c.solvent()).phi() < 1) high = .5 * (low + high); else low = .5 * (low + high);
+        double[] under = table.meet(times(c.gas(), low), c.solvent()).top(), over = table.meet(times(c.gas(), high), c.solvent()).top();
+        for (int i = 0; i < under.length; i++) assertEquals(under[i], over[i], 1e-6, AXIS.get(i));
+        // A load past its band asks once it has stood: 6 cycles toward a heavier one, 60 toward a lighter one short of half as much solvent again, from new on either side.
+        for (double[] at : new double[][] {{1.04, 0}, {1.07, 6}, {.97, 0}, {.9, 60}, {.7, 60}, {.6, 6}}) {
+            var step = taken(table, c, at[0]);
+            int standing = DriftBands.check(table, step, demand * SECONDS).map(DriftBands.Crossing::standing).orElse(0);
+            assertEquals((int) at[1], standing, "gas " + at[0]);
+            var stood = new DriftBands.Standing();
+            assertTrue(DriftBands.asks(table, taken(table, c, at[0] > 1 ? .9 : 1.1), demand * SECONDS, stood).isEmpty());
+            int asked = 0;
+            for (int cycle = 1; cycle <= 100 && asked == 0; cycle++) if (DriftBands.asks(table, step, demand * SECONDS, stood).isPresent()) asked = cycle;
+            assertEquals((int) at[1], asked, "gas " + at[0]);
+        }
+        // More of both streams alike is the throughput's.
+        double more = 1.25;
+        var step = ColumnCycle.contact(table, SECONDS, account(times(c.gas(), more), table.reference().feedEnthalpy()), account(times(c.solvent(), more), table.reference().solvent().enthalpy()),
+                more * Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);
+        var crossing = DriftBands.check(table, step, demand * SECONDS).orElseThrow();
+        assertEquals(DriftBands.Trigger.THROUGHPUT, crossing.trigger());
+        assertEquals(DriftBands.HEAVIER_STANDING, crossing.standing());
+    }
+
+    private static ColumnCycle.Step taken(SplitTable table, AbsorberTestCase c, double gas) {
+        return ColumnCycle.contact(table, SECONDS, account(times(c.gas(), gas), table.reference().feedEnthalpy()), account(c.solvent(), table.reference().solvent().enthalpy()),
+                Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);
+    }
+
+    private static Account account(double[] perSecond, double enthalpy) {
+        double[] moles = times(perSecond, SECONDS);
+        return new Account(moles, enthalpy * Arrays.stream(moles).sum());
+    }
+
     @Test
     void aSolventWithoutAmineSaysSo() {
         var c = treater();

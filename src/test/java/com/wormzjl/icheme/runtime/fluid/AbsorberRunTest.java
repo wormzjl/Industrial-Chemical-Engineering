@@ -9,11 +9,14 @@ import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.column.v3.V3AbsorberRun;
 import com.wormzjl.icheme.science.plant.column.AbsorberTestCase;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.Condition;
+import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.Port;
+import com.wormzjl.icheme.science.plant.column.SolventFoaming;
 import com.wormzjl.icheme.science.plant.column.SolventService;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -201,8 +204,10 @@ class AbsorberRunTest {
 
     /** {@code r}'s world as a save holds it, read again, with new solves of its own. */
     private static Rig reload(Rig r) {
+        // As the game saves (FluidWorldAuthority.capture): the islands first, whose steady ones book what their lines moved up to this tick.
+        var islands = r.world.entries();
         var saved = FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(r.world.ledger.snapshot()), r.world.ledger.onlineTick(), k -> r.world.model);
-        var again = new EventPathWorld(1, saved, r.world.entries());
+        var again = new EventPathWorld(1, saved, islands);
         var ops = new ColumnOperation(again.ledger, again.registry, again.coordinator, again.model);
         r.world.coordinator.transits().forEach(again.coordinator::transit);
         again.coordinator.ports(ops);
@@ -348,9 +353,12 @@ class AbsorberRunTest {
         var table = r.run().table;
         double before = r.top(H2S);
         var again = reload(r);
-        run(again, 30, 10, "ABSORBER_RELOADED");
+        again.cycles(1);
+        assertEquals(1, r.run().last.solvent().total() / again.run().last.solvent().total(), 1e-6, "the first cycle has what the lines brought");
+        run(again, 29, 10, "ABSORBER_RELOADED");
         assertEquals(0, again.solves.asked());
         assertEquals(table.reference().solvent().ratio(), again.run().table.reference().solvent().ratio(), 0);
+        assertEquals(table.reference().solvent().limit(), again.run().table.reference().solvent().limit(), 0);
         assertEquals(table.solvent().foaming(), again.run().table.solvent().foaming());
         assertFalse(again.run().table.untreated());
         assertEquals(before, again.top(H2S), .02 * before);
@@ -365,7 +373,7 @@ class AbsorberRunTest {
         assertEquals(before, read.top(H2S), .05 * before);
     }
 
-    /** Proof 1 of section 12 and the parent's case: the gas at half, once and one and a half of the design's, and swinging by a fifth of it. */
+    /** Proof 1 of section 12 and the parent's case: the gas at half, once and one and a half of the design's, and swinging by a fifth of it: a swing asks no solve a cycle, and a turn-down gets its table. */
     @Test
     void theGasIsTakenAsItComesAndASwingAsksFewSolves() {
         var r = rig(AbsorberTestCase.treater(), Built.FULL);
@@ -378,20 +386,64 @@ class AbsorberRunTest {
             assertTrue(held(r, Port.FEED) < 2 * 265 * share * r.seconds(), "the account does not grow");
             assertFalse(r.says(Condition.FEED_SHORT));
         }
-        for (int period : new int[] {8, 12, 60}) {
+        r.cycles(DriftBands.LIGHTER_STANDING);
+        // What a settled solve of its own gives at each gas rate, ppm.
+        double[] truth = new double[13];
+        for (int i = 0; i < truth.length; i++) truth[i] = fresh(r.plant, .8 + .4 * i / 12);
+        System.out.println("ABSORBER_SWING fresh solves from 0.8 to 1.2 of the gas: " + Arrays.toString(truth));
+        for (int period : new int[] {12, 60, 240}) {
             int asked = r.solves.asked();
-            double worst = 0, best = 1e9;
+            double worst = 0, best = 1e9, under = 0;
             for (int c = 0; c < 240; c++) {
                 r.hold(0, 1 + .2 * Math.sin(2 * Math.PI * c / period));
                 r.cycles(1);
-                worst = Math.max(worst, r.top(H2S));
-                best = Math.min(best, r.top(H2S));
+                double shown = r.top(H2S), at = Math.max(0, Math.min(11.999, (r.run().last.feedMoles() / r.seconds() / 265 - .8) * 30));
+                worst = Math.max(worst, shown);
+                best = Math.min(best, shown);
+                under = Math.max(under, truth[(int) at] * (1 - at % 1) + truth[(int) at + 1] * (at % 1) - shown);
             }
-            System.out.printf(Locale.ROOT, "ABSORBER_SWING of 20 %% every %.0f s: %d solves in %.0f process seconds, the treated gas between %.2f and %.2f ppm%n", period * r.seconds(), r.solves.asked() - asked,
-                    240 * r.seconds(), best, worst);
+            int count = r.solves.asked() - asked;
+            System.out.printf(Locale.ROOT, "ABSORBER_SWING of 20 %% every %.0f s: %d solves in %.0f process seconds, the treated gas between %.2f and %.2f ppm, at most %.1f under a fresh solve%n",
+                    period * r.seconds(), count, 240 * r.seconds(), best, worst, under);
             for (var line : r.solves.log.subList(asked, r.solves.asked())) System.out.println("ABSORBER_SWING   " + line);
+            assertTrue(count <= (period < 24 ? 0 : 12), "a swing of " + period + " cycles asked " + count);
+            assertTrue(worst < 80, "a fresh solve at the peak gives 54 ppm: " + worst);
+            assertTrue(under < 47, "shown under a fresh solve by " + under);
+        }
+        // A lasting load gets its table: a heavier one after 6 cycles, a lighter one after 60.
+        r.hold(0, 1);
+        run(r, 90, 90, "ABSORBER_FLOW");
+        for (double share : new double[] {1.15, 1}) {
+            int stands = share > 1 ? DriftBands.HEAVIER_STANDING : DriftBands.LIGHTER_STANDING;
+            var table = r.run().table;
+            r.hold(0, share);
+            int cycles = 0;
+            while (r.run().table == table && cycles < 90) {
+                r.cycles(1);
+                cycles++;
+            }
+            System.out.printf(Locale.ROOT, "ABSORBER_SWING a lasting %.2f of the gas has its table after %d cycles%n", share, cycles);
+            assertTrue(cycles >= stands && cycles <= stands + 5, "gas " + share + ": " + cycles);
+            assertEquals(share, r.run().table.reference().alpha(), .02);
+            r.cycles(30);
         }
         closes(r, "ABSORBER_SWING");
+    }
+
+    /** Parts per million of hydrogen sulfide in the treated gas of a settled solve at {@code share} of the case's gas. */
+    private static double fresh(AbsorberTestCase plant, double share) {
+        var gas = Arrays.stream(plant.gas()).map(n -> n * share).toArray();
+        var c = plant.with(gas, plant.solvent());
+        V3AbsorberRun.Lagged last = null;
+        for (int i = 0; ; i++) {
+            var solved = assertInstanceOf(ColumnSolve.Solved.class, c.solve(SolventFoaming.Dirt.NONE, last));
+            if (!solved.settled() && i < 9) {
+                last = solved.lagged();
+                continue;
+            }
+            double[] top = solved.table().meet(gas, plant.solvent()).top();
+            return 1e6 * top[AbsorberTestCase.AXIS.indexOf(H2S)] / Arrays.stream(top).sum();
+        }
     }
 
     /** Proof 2 of section 12: the treated gas's line shut and opened. */

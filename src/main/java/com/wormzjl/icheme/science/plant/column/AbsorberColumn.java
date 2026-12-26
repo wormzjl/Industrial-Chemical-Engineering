@@ -143,6 +143,12 @@ public final class AbsorberColumn {
                     : FluidThermodynamics.liquidStreamVolume(model.flashTP(rich.temperature(), rich.pressure(), down.clone(), checkpoint));
             if (volume > 0) table = table.withSump(new SplitTable.Sump(ColumnTrays.sumpVolume(design.columnDiameterMetres()), volume / Arrays.stream(down).sum()));
         }
+        if (amine != null) {
+            var service = table.reference().solvent().service();
+            double most = service.limit(solventWorld, gasWorld, table.products().get(bottoms).temperature(), table.products().get(bottoms).pressure(), anion > 0 ? anion / service.apparent(solventWorld)[service.amine()] : 0);
+            // The trays come near that equilibrium, not to it: fresh solves on more and more gas level off 3 % under it.
+            table = table.withLimit(Math.max((1 - SplitTable.CONTACT_MARGIN) * most, service.loading(met.bottom())));
+        }
         var hydraulics = success.result().trayHydraulics().orElse(null);
         if (hydraulics != null) table = table.withFlood(new SplitTable.Flood(hydraulics.maximumFloodFraction() / gasRate, hydraulics.maximumFloodTray(), hydraulics.vaporLimited(),
                 hydraulics.totalDryPascal(), hydraulics.totalLiquidPascal()));

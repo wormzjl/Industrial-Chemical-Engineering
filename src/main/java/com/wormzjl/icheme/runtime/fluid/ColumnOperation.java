@@ -193,6 +193,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         long waitUntil=Long.MIN_VALUE/2;boolean retried;
         /** An absorber's: what its last solve left for the next one, and how many solves of one state in a row left their profile unsettled ({@link #PROFILE_SOLVES}). Memory only: a reload's next solve finds its own. */
         com.wormzjl.icheme.science.column.v3.V3AbsorberRun.Lagged lagged;int unsettled;
+        final DriftBands.Standing standing=new DriftBands.Standing();
         /** Amine service: what the last cycle's solvent brought beside its compounds, kg, and what foams it (null: not known). State: read again each cycle. */
         SolventFoaming.Dirt dirt=SolventFoaming.Dirt.NONE;SolventFoaming foaming;
         /** Each compound's weight as a foaming oil ({@link com.wormzjl.icheme.science.column.v3.V3Foaming#oilWeights}), by the design's package; null until a cycle asks. */
@@ -2028,7 +2029,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var given=step.passing()?attempted(set,feedAvailable,steam):step;
         DriftBands.Trigger trigger=r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
                 :t.untreated()?DriftBands.Trigger.START
-                :DriftBands.check(t,given,designDemand).map(DriftBands.Crossing::trigger).orElse(step.passing()?DriftBands.Trigger.CLOSURE:drifted(r,t));
+                :DriftBands.asks(t,given,designDemand,r.standing).map(DriftBands.Crossing::trigger).orElse(step.passing()?DriftBands.Trigger.CLOSURE:drifted(r,t));
         // An absorber's solve takes both of its streams (V3 refuses one by its kind): what stands serves until they are there.
         if(trigger!=null&&step.feedMoles()>0&&(!t.absorber()||step.solvent().total()>0))request(r,u,tick,trigger,given);
         publish(r,step.conditions(),unmetered);
