@@ -120,4 +120,4 @@ The draws were never reached, so the shares of them that a poor oil gets were no
 
 ## 6. The layering of the absorber's efficiencies
 
-`V3AbsorberEfficiencies` imported the network's `MixtureViscosity` (since fa24e7f52); the column may read the kernel, not the network. The dilute vapour's law is now `science/thermo/DiluteVaporViscosity`, and both read it. No result moves.
+`V3AbsorberEfficiencies` imported the network's `MixtureViscosity` (since fa24e7f52); the column may read the kernel and the materials, not the network. The dilute vapour's law is now `science/material/DiluteVaporViscosity`, and both read it. No result moves.
