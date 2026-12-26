@@ -305,6 +305,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   was one "vapour" (with its neighbours 530 to 680 of 9,720 mixtures a pressure; the cubic's own liquid water passed for a gas), and hydrogen with 2 % water one "liquid". After:
   no failure on the 9,720 at each of eight pressures from 1.2 to 200 bar, one at 300; one of 155,520 loop gases across their dew point, on the dew
   point itself, is still refused by type. Up to 10 bar no answer moved.
+- 2026-12-26: run on the absorber's entry, the 200 bar, the strippers and the flash: the picks since `2944f8e62` (1,805 tests), then those since `5094b5f3f`
+  (655), none failed; the sweeps by name: 1,296 absorbers, 216 regenerators, 1,447 of 1,458 strippers. Due, not run: the game tests and the campaign.
 
 ## Open items
 
