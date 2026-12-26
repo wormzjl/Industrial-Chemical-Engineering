@@ -51,6 +51,14 @@ The rig of `AbsorberRunTest`, 265 mol/s of gas, a downstream valve at 99 % of th
 - At rest PRODUCT_FULL stands at a share of 1.000: the column takes all that arrives and still says LIMITED, for as long as the line sets the flow.
 - When the line opens again, the waiting gas goes through at once: 4.3 times the design's gas in one cycle, 4,150 ppm behind it. That is part of the plant's swings of 64 to 736 mol/s in an outage.
 
+**The same in U-400** (the plant thread's trace, ticks after the settings; mol a cycle). The full outlet is the treated gas's. The recycle compressor behind it draws 18,700 to 19,800 whatever the outlet holds, and the column is offered more.
+
+- Full first at 2,600 and for good from 3,800. What is taken from then on is what the outlet gives, 19,100 to 20,000.
+- The gas in the inlet's account grows from 22,000 at 3,800 to 134,000 at 7,400. The last six cycles add 6,300, 5,200, 4,200, 3,400, 2,700 and 2,200: it comes to rest near 140,000 (*extrapolated*), which is six cycles left after each take, as in the rig.
+- FLOODING began at 6,800, where 111,700 mol waited. The trays passed 20,000, 18 % of their flood.
+- Before the merge the account of the treated gas grew by 2,130 a cycle in 508,000 mol of room, so it would have been full near tick 17,000.
+- The surplus is the plant's own: the make-up's program wants the drum at 144.5 bar, and T-401's open inlet holds it at 138.1. The drum can rise only when T-401's inlet closes against its full outlet, which now waits for six cycles of gas.
+
 | Option | What it moves |
 |---|---|
 | A. Words only: a treated gas's outlet is a limit only while it holds back a part of what arrives | T-401 comes to rest without LIMITED once the gas line follows, 600 cycles late. No flow moves |
