@@ -394,6 +394,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: Q1 to Q4 decided as picked. W-g (live steam into the sump), the mass per station in the tests and the salt's notice from Lewis 1969 written, not compiled, not run. The guessed 50 °C is 38.8 °C.
 - 2026-12-26: the sour water service and T1 run. On its own branch: every class selected since `767c314e8` passes, 5,753 tests in 849 classes, after four classes failed in the first run and were put right (test lists that gave an absorber the new service, a class missing from the equipment gates' list in `build.gradle`, a `Math.log10`), and the ten column batches of the world tests pass; 16 regenerators' tables and 96 cycles are the same bits as before.
   T1: the diesel treater's first solve settles at every solvent temperature from 25 to 45 °C at 1.0, 1.35 and 2.7 kg/s, in one call each. The stripper's numbers are in its plan, section 8.
+- 2026-12-26: the batch branch (W1, the draw by layer, the regeneration unit) merged into the sour water service: a feed whose sulfide comes as bisulfide is stripped as its molecules are. The package's classes run once on the merge.
 
 ## Open items
 

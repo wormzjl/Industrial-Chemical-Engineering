@@ -111,12 +111,11 @@ public final class ColumnDoors {
             double[] ions = com.wormzjl.icheme.science.plant.column.SourWaterService.freed(x.fluids().model().tagModel().speciation(), last.tags(), flows.length).moles();
             for (int i = 0; i < flows.length; i++) flows[i] += ions[i];
         }
-        var steam = door.steam().stream().map(s -> new com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec(s.stage(), s.flow(), s.temperature())).toList();
-        var asked = door.solvent(x.fluids().pack().id(), axis, flows, temperature, steam);
+        var asked = door.solvent(x.fluids().pack().id(), axis, flows, temperature);
         var display = display(x, id);
         var ran = display == null ? null : display.inspection().map(com.wormzjl.icheme.science.column.v3.V3ColumnInspection::input).orElse(null);
         if (ran == null || Math.abs(ran.feedTemperatureKelvin() - temperature) > 25) return asked;
-        var read = door.solvent(x.fluids().pack().id(), axis, flows, ran.feedTemperatureKelvin(), steam);
+        var read = door.solvent(x.fluids().pack().id(), axis, flows, ran.feedTemperatureKelvin());
         // The run works out what foams the water or the solvent; a design does not state it.
         return read.withSteamOnAxis().equals(ran.withFoaming(null).withChemistry(read.chemistry())) ? read : asked;
     }

@@ -147,6 +147,11 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
                 specifications(), draws.stream().map(d -> new V3SideDrawSpec(d.tray(), d.flow())).toList(), steam, coolers(), diameter);
     }
 
+    /** {@link #solvent(String, List, double[], double, List)} with a sour water's live steam as its rows set it. */
+    public V3ColumnInput solvent(String packageId, List<String> axis, double[] flows, double temperature) {
+        return solvent(packageId, axis, flows, temperature, steam.stream().map(s -> new V3SteamFeedSpec(s.stage(), s.flow(), s.temperature())).toList());
+    }
+
     /**
      * This column on a feed of {@code flows}, mol/s on {@code axis}, water among them, as its service solves it: on the apparent
      * compounds of an amine solvent, or of a sour water whose ions the flows count as gases, with its chemistry.

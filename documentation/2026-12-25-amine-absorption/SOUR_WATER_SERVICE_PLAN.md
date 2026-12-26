@@ -22,7 +22,7 @@ unless marked. *Reasoned*: not checked by a run. *Pick*: my proposal.
 | `SourWaterLaw` (Edwards 1978) on the trays | built, tested |
 | Live steam as a feed at the sump | the model solves it: 77 mol/s in place of 3 MW, 96 mg/kg of ammonia. The plant refuses steam with water on the axis |
 | Ammonium and chloride in the network, `TopSplit` | on main |
-| Bisulfide in the network (W1) | on `claude/amine-column-plant`, not in this branch. Without it a sour water holds its sulfide as molecules here; the code below reads the ionisation records and names no ion, so it needs no change after the merge |
+| Bisulfide in the network (W1) | merged after the first runs. The code below reads the ionisation records and names no ion: it needed no change |
 | System factor 0.60, whatever the water holds | `FoamingLaw.SOUR_WATER_STRIPPER_DESIGN`, `V3Foaming.systemFactor` |
 
 ## 2. What the player gets
@@ -169,6 +169,8 @@ Ammonia in all its forms and hydrogen sulfide in the bottoms, mg per kg of their
 - Mass at the inlets, at the products, between the two and over the ledger, every compound and the energy hold within the tests' 1e-9 of what came in (the printed mass, moles and energy within 1e-14), on a kettle, on live steam, and while the column passes its feed.
 - A steady column asks one solve, two with chloride in its feed (its first is of the design's water), and none after.
 - 16 regenerators, four of them unboiled, and 96 of their cycles are the same bits as in the build of `767c314e8`.
+- **With bisulfide** (the batch branch merged): 0.19 of the feed's 0.20 mol/kg of hydrogen sulfide arrives as bisulfide beside as much ammonium. The bottoms hold 14.73 mg/kg of
+  hydrogen sulfide and 154.9 of ammonia, the same as of a feed of molecules; 97.5 % of that sulfide and 6.8 % of the ammonia leave as ions (0 and 3.9 % without the record). Every number of the table stays.
 - **Found by the runs:** the solve gave the trays the chloride per kg of feed water while live steam thinned it, so 0.088 mol/kg of chloride held 0.102 of ammonia. Corrected; now 0.090.
 
 **Left in the column model.** Its trays hold a strong ion at one molality, the sump's, while the water on them is about 11 % more than in a kettle's sump. So with a kettle
