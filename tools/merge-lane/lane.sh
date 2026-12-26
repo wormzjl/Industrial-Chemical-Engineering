@@ -5,7 +5,8 @@
 #         this line of commits;
 #   base: test slowGates whole (printed lines) and the campaign with the ported harness, on main in a scratch worktree.
 # Usage: bash tools/merge-lane/lane.sh <base|head> [--all] [steps...]
-#   steps: test regression gametest campaign (default: all for head, test campaign for base).
+#   steps: test regression gametest campaign (default: all for head, test campaign for base); optional, only by name:
+#         the tests of left-out.txt and the campaign's optional seeds. Only on the owner's word: it needs LANE_FULL=owner.
 #   --all, base: every step whole, every test, and the campaign's 3 x 1000 seeds, whatever changed. Only on the
 #         owner's word: they need LANE_FULL=owner.
 #   LANE_SEEDS=<seeds> runs the campaign on those seeds (1-1000 for the full one) whether it is due or not.
@@ -22,6 +23,8 @@ case $side in base) steps=${*:-test campaign}; force=true;; head) steps=${*:-tes
 if $force && [ "${LANE_FULL:-}" != owner ]; then
   echo "lane.sh: --all and base run every test and all 3000 campaign seeds. AGENTS.md: only when the owner asks."
   echo "         On the owner's word: LANE_FULL=owner bash tools/merge-lane/lane.sh $side ..."; exit 2; fi
+case " $steps " in *" optional "*) if [ "${LANE_FULL:-}" != owner ]; then
+  echo "lane.sh: the optional step runs every test of left-out.txt. Only when the owner asks: LANE_FULL=owner bash tools/merge-lane/lane.sh $side optional"; exit 2; fi;; esac
 REL=${LANE_OUT:-tmp/merge-lane}/$side; OUT=$WT/$REL; mkdir -p "$OUT"
 LANE=$WT/tools/merge-lane
 FORMS=$WT/tools/unified-thermo-port-forms
@@ -51,6 +54,9 @@ fuzz(){ local label=$1 harness=$2 dists=$3 extra=$4 status=0
     bash "$CLASSIFY" "$OUT/$label-$dist-report.txt" > /dev/null; echo "== $label $dist"
     grep -E '^SUMMARY' "$OUT/$label-$dist-report.txt" | sed -E 's/ (wallMs|seedMsSum)=[0-9]+//g'; done
   return $status; }
+# The counts of a results folder, and its failed tests on FAILED lines.
+totals(){ grep -hoE '<testsuite [^>]*>' "$1"/*.xml | grep -oE '(tests|failures|errors|skipped)="[0-9]+"' | awk -F'"' '{s[$1]+=$2} END{for(k in s) printf "%s%d ", k, s[k]; print ""}'
+  awk '/<testcase /{n=$0; sub(/.*<testcase name="/,"",n); sub(/".*/,"",n)} /<(failure|error)[ >]/{f=FILENAME; sub(/.*TEST-/,"",f); sub(/\.xml$/,"",f); print "   FAILED " f " " n}' "$1"/*.xml | sort -u; }
 # The selection, once per lane: what each test task runs and whether chain-100, the GameTests and the campaign are due.
 select_tests(){ [ -s "$SEL" ] && return 0
   if $force; then printf '%s\n' 'TASK test ALL' 'TASK holdGates ALL' 'TASK columnGates ALL' 'TASK equipmentGates ALL' \
@@ -74,8 +80,7 @@ for s in $steps; do
           gradle "$OUT/gates.gradle.txt" "${ran[@]}" --continue -PtestForks=$FORKS --max-workers=$WORKERS "${filters[@]}" $(record test)
           for t in "${ran[@]}"; do ls build/test-results/$t/*.xml > /dev/null 2>&1 && cp build/test-results/$t/*.xml "$OUT/results/"; done
           grep -E '^> Task :\S+ FAILED' "$OUT/gates.gradle.txt"
-          grep -hoE '<testsuite [^>]*>' "$OUT"/results/*.xml | grep -oE '(tests|failures|errors|skipped)="[0-9]+"' | awk -F'"' '{s[$1]+=$2} END{for(k in s) printf "%s%d ", k, s[k]; print ""}'
-          awk '/<testcase /{n=$0; sub(/.*<testcase name="/,"",n); sub(/".*/,"",n)} /<(failure|error)[ >]/{f=FILENAME; sub(/.*TEST-/,"",f); sub(/\.xml$/,"",f); print "   FAILED " f " " n}' "$OUT"/results/*.xml | sort -u
+          totals "$OUT/results"
           node "$LANE/printed.mjs" "$OUT/results" "$OUT/printed.txt"; grep -E '^(LiquidJunctionTransientTest|MixedGasJunctionTransientTest) ' "$OUT/printed.txt" > "$OUT/junction.txt"
           [ -s "$OUT/junction.txt" ] && wc -l < "$OUT/junction.txt" || { rm -f "$OUT/junction.txt"; echo "   junction tests not selected: the baseline's lines stand"; }
           save test "$OUT/results";;
@@ -96,6 +101,15 @@ for s in $steps; do
           # Only a run of the watch list or more is the campaign's last run: a replay of a few seeds is not.
           if $ok && [ -z "${LANE_SEEDS:-}" -o "${LANE_SEEDS:-}" = 1-1000 ]; then node "$LANE/affected.mjs" stamp campaign "$OUT"; fi
           else echo "== campaign skipped: $(why campaign)"; fi;;
+    optional) # No load sets are saved and no stamp is written: the lane's selection stays as it was.
+          gradle "$OUT/optional-classes.gradle.txt" testClasses compileFluidGameTestJava || { echo "compile failed: $OUT/optional-classes.gradle.txt"; exit 2; }
+          node "$LANE/affected.mjs" optional > "$OUT/optional-picks.txt" || exit 2
+          ran=($(cut -d' ' -f1 "$OUT/optional-picks.txt" | sort -u)); touch "$OUT/optional-start"
+          gradle "$OUT/optional.gradle.txt" "${ran[@]}" --continue -PtestForks=$FORKS --max-workers=$WORKERS --init-script "$LANE/record.init.gradle" -PlaneTests=$REL/optional-picks.txt
+          rm -rf "$OUT/optional-results"; mkdir -p "$OUT/optional-results"
+          for t in "${ran[@]}"; do find build/test-results/$t -name '*.xml' -newer "$OUT/optional-start" -exec cp {} "$OUT/optional-results/" \;; done
+          totals "$OUT/optional-results"
+          fuzz campaign-optional-coking "$FORMS/hold-fuzz-bundled" random "-PholdFuzzHot=true -PholdFuzzCoking=true -PholdFuzzSlices=240";;
     *) echo "unknown step $s"; exit 2;;
   esac
 done

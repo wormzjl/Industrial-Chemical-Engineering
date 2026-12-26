@@ -33,3 +33,17 @@ Lane: `tools/merge-lane/`, `tools/agent-guard/`, `AGENTS.md`. No source, no test
 2. The shared load map (`tools/merge-lane/logs/` in the main checkout) holds the first lane's load sets, 8 classes to a JVM, at `0951c5d2e`; the campaign is stamped there. The GameTests have no stamp and have not run on the merged 0.34.3 tree.
 3. Wall-deadline holds in tests at 8 workers (`BlanketDrainWorldTest`, `HoldClassWorldsTest`): each needs a replay alone in a lane where it appears. Review, section 6, item 2.
 4. Owner decisions in the review, section 5: timing in the campaign's budget class; the 200-seed quick check.
+
+## Second cut, 2026-12-27
+
+The pressure swing batch's final lane took about 28 minutes. The owner set the ceiling to 15 minutes and had the cut tests moved to an optional set. Sizes are from stored results; no lane has run with the cuts.
+
+| Step | That lane | Expected |
+|---|---|---|
+| Selection | 3.5 min | 1 min (measured) |
+| Tests | 10.5 min | about 7.5 min |
+| Regression and GameTests | 1.5 min | 1.5 min |
+| Cold and bundled campaigns | 2.5 min | 2.5 min |
+| Coking campaign | 9.5 min | about 1.5 min |
+
+What changed, and what moved, is in the last history line of [`tools/merge-lane/README.md`](../../tools/merge-lane/README.md). Coking seeds 246 and 431 stopped holding between the lanes of 2026-12-24 and 2026-12-25 and have run to their end since, 554 s and 497 s of solver time each.
