@@ -337,7 +337,7 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
     private Standing standing(long unit) {
         var reg = topology.active().get(unit);
         if (!PurifierCut.cut(reg)) return Standing.shut(Notice.NO_SET, "no adsorber set");
-        var spec = reg.spec().purifier();
+        var spec = cut.planned(unit, reg.spec().purifier());
         var charge = cut.unit(unit).charge();
         if (!(spec.productSet() > 0)) return Standing.shut(Notice.NO_SET, "the set takes nothing until its product has a set pressure");
         if (!spec.run()) return Standing.shut(Notice.SEQUENCER_STOPPED, "the sequencer is off");

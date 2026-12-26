@@ -336,6 +336,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
         towers.controlPlans(id->unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.TOWER_TDS));
         // A reactor's planned quench sets: the handle's index is the distributor's place from the top, from 1.
         reactors.controlPlans((id,k)->controls==null?Double.NaN:controls.unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.REACTOR_QUENCH,k+1));
+        // An adsorber set's planned step, purge and run: read when a bed cycle's program is built.
+        purifiers.controlPlans(new PurifierCut.Plans(){
+            public double stepTime(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.ADSORBER_STEP_TIME);}
+            public double stepFeed(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.ADSORBER_STEP_FEED);}
+            public double purge(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.ADSORBER_PURGE);}
+            public double run(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.ADSORBER_RUN);}
+        });
         boilers.controlPlans(new BoilerCut.Plans(){
             public double pressure(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
             public double tds(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}

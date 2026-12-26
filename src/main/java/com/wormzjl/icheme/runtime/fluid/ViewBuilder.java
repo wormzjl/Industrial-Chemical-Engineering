@@ -721,7 +721,7 @@ final class ViewBuilder {
                 fed?finite(shown.temperature()):null,fed?shown.sulfideIn():null,fed?shown.sulfideOut():null,authority.adsorberBeds(id),bed==null?null:program(bed.program()),bed==null||bed.pending()==null?null:program(bed.pending()),
                 charge.holds()?new FluidView.PurifierCharge(charge.adsorbent(),authority.adsorberChargeItems(id),authority.adsorberChargeCapacity(id)):null,
                 bed==null?null:new FluidView.PurifierBed(bed.phase(),bed.seconds(),finite(bed.purity()),finite(bed.recovery()),finite(bed.speed()),finite(bed.lift()),finite(bed.drop()),finite(bed.hottest()),finite(bed.tailTemperature()),finite(bed.holdup())),
-                shown==null?List.of():shown.said().stream().map(s->s.notice().name()).toList(),null);
+                shown==null?List.of():shown.said().stream().map(s->s.notice().name()).toList(),authority.purifiers.held(id));
         String status=shown==null?"WAITING: the unit's first cycle":"RUNNING";
         if(shown!=null)for(var notice:shown.notices())status=notice+" / "+status;
         var view=new FluidView(id,registration.revision(),authority.topology.onlineTick(),authority.topology.onlineTick(),clauses(id,registration,status,""),null,shown==null?0:shown.feed(),List.of(),null,authority.model.time().seconds(PurifierOperation.CYCLE_TICKS),List.of(),null);

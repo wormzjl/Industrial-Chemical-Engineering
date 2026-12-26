@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.adsorption.AdsorbentBed;
+import com.wormzjl.icheme.science.adsorption.SwingSequencer;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
@@ -92,11 +93,65 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
         KIND.boundaries(records, stock, model);
     }
 
+    /**
+     * A control program's plans for a set (batch 2026-12-25-pressure-swing-adsorption, W3), NaN for none: a bed's time on feed, s; the feed of a
+     * step, bed volumes; the purge ratio; whether the sequencer runs, 1 or 0. The stored settings never change.
+     */
+    public interface Plans {
+        double stepTime(long id);
+
+        double stepFeed(long id);
+
+        double purge(long id);
+
+        double run(long id);
+    }
+
+    private static final Plans NO_PLANS = new Plans() {
+        @Override public double stepTime(long id) {
+            return Double.NaN;
+        }
+
+        @Override public double stepFeed(long id) {
+            return Double.NaN;
+        }
+
+        @Override public double purge(long id) {
+            return Double.NaN;
+        }
+
+        @Override public double run(long id) {
+            return Double.NaN;
+        }
+    };
+
     private final PurifierOperation operation;
+    private Plans controlPlans = NO_PLANS;
 
     public PurifierCut(WorldTopologyLedger topology, IslandCoordinator coordinator, LongFunction<Long> owner, FluidThermodynamics world) {
         super(KIND, new Ledger<PurifierUnit>(topology::purifier, topology::purifier, topology::purifiers, topology::removePurifier), topology, coordinator, owner, world);
         operation = new PurifierOperation(this, topology, coordinator, owner, world);
+    }
+
+    /** Where the sequencer reads its controllers' plans ({@code FluidWorldAuthority}: the ADSORBER handles). */
+    public void controlPlans(Plans plans) {
+        controlPlans = Objects.requireNonNull(plans);
+    }
+
+    /** What controllers hold of set {@code id}, each plan within its setting's range; null where they hold nothing. */
+    FluidView.@Nullable PurifierHeld held(long id) {
+        double time = controlPlans.stepTime(id), feed = controlPlans.stepFeed(id), purge = controlPlans.purge(id), run = controlPlans.run(id);
+        if (Double.isNaN(time) && Double.isNaN(feed) && Double.isNaN(purge) && Double.isNaN(run)) return null;
+        return new FluidView.PurifierHeld(Double.isNaN(time) ? null : (Double) Math.clamp(time, SwingSequencer.SHORTEST_STEP, SwingSequencer.LONGEST_STEP),
+                Double.isNaN(feed) ? null : (Double) Math.clamp(feed, FluidDeviceSpec.Purifier.LEAST_FEED_VOLUMES, FluidDeviceSpec.Purifier.MOST_FEED_VOLUMES),
+                Double.isNaN(purge) ? null : (Double) Math.clamp(purge, 0, FluidDeviceSpec.Purifier.MOST_PURGE), Double.isNaN(run) ? null : (Boolean) (run != 0));
+    }
+
+    /** {@code stored}, set {@code id}'s settings, with what controllers hold in their place. */
+    FluidDeviceSpec.Purifier planned(long id, FluidDeviceSpec.Purifier stored) {
+        var h = held(id);
+        return h == null ? stored : new FluidDeviceSpec.Purifier(stored.productSet(), stored.tailSet(), stored.stepMode(), h.adsorptionSeconds() == null ? stored.adsorptionSeconds() : h.adsorptionSeconds(),
+                h.feedVolumes() == null ? stored.feedVolumes() : h.feedVolumes(), h.purge() == null ? stored.purge() : h.purge(), stored.equalizations(), h.run() == null ? stored.run() : h.run());
     }
 
     /** The unit cycles. */

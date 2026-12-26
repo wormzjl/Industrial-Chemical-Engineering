@@ -331,6 +331,26 @@ class ControlPlansTest {
         assertThrows(IllegalArgumentException.class, () -> write(first, Double.NaN));
     }
 
+    /** An adsorber set's plans (batch 2026-12-25-pressure-swing-adsorption, W3): no band, a stop is a plan, and every plan goes with its holder. */
+    @Test
+    void anAdsorberSetsPlansTakeAtOnce() {
+        long[] tick = {1000};
+        var plans = columnPlans(tick);
+        var time = ControlOutput.of(52, ControlOutput.Kind.ADSORBER_STEP_TIME);
+        var run = ControlOutput.of(52, ControlOutput.Kind.ADSORBER_RUN);
+        plans.scanned(A, Map.of(time, new HandleWrite.Value(120), run, new HandleWrite.Value(0)));
+        assertEquals(Set.of(52L), plans.commit());
+        assertEquals(120.0, plans.setPlan(time));
+        assertEquals(0.0, plans.setPlan(run), "a stop is a plan");
+        plans.retain(Set.of());
+        assertEquals(Set.of(52L), plans.commit());
+        assertNull(plans.setPlan(time));
+        assertNull(plans.setPlan(run));
+        assertEquals(0.0, ((HandleWrite.Value) write(time, -5)).value());
+        assertEquals(1.0, ((HandleWrite.Value) write(run, 3)).value());
+        assertThrows(IllegalArgumentException.class, () -> write(time, Double.NaN));
+    }
+
     private static HandleWrite write(ControlOutput output, double value) {
         return ControlLaw.write(output, value, output.dimension(), null, new UUID(0, 9), 1, 0).write();
     }
