@@ -402,7 +402,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the batch branch (W1, the draw by layer, the regeneration unit) merged into the sour water service: a feed whose sulfide comes as bisulfide is stripped as its molecules are. The package's classes run once on the merge.
 - 2026-12-26: G1, the Field Guide's chapter "Gas treating": seven read steps, 16 terms, seven advancements; five refusals and warnings of the sheet now say what to do. No Gradle run: the guide's test methods were called directly on the source tree and pass, and the chapter was rendered. Translations wait for the batch's translation commit.
 - 2026-12-26: the fixes of `SOUR_WATER_SERVICE_REVIEW.md` written, each its own commit (`SOUR_WATER_SERVICE_PLAN.md`, section 9). No Gradle run: compiled with `javac`, and the touched column classes run on that build pass; an amine column's bits stay. The Gradle run follows the plant thread's.
-- 2026-12-26: the salt of a cold off gas is ammonium bisulfide everywhere; the refusals and warnings the batch wrote in Java end with what the player can do; a running absorber or regenerator shows the loading of its bottoms on Basic info, and the guide names it. No Gradle run: compiled with `javac`, the touched classes run on that build.
+- 2026-12-26: the salt of a cold off gas is ammonium bisulfide everywhere; the refusals and warnings the batch wrote in Java end with what the player can do; a running absorber or regenerator shows the loading of its bottoms on Basic info, and the guide's term "loading" names it. No Gradle run: compiled with `javac`, the touched classes run on that build.
+- 2026-12-26: the review's fixes and G1 run with Gradle; the equipment gates' list lacked the stripper's test inputs. S37 built: an absorber's treated gas is buffered for 4 cycles of its make, not 24.
+  `HeavyOilInAGasLineTest` had a valve next to a void, which join nothing; with a pipe between it shows the stop from 10 mg/kg of `crude_pc11` or `crude_pc12`.
 
 ## Open items
 

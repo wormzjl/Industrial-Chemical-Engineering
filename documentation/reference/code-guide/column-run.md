@@ -183,7 +183,7 @@ a product or a utility side after one cycle plus how late its island is. The bat
 
 **A cycle** (`cycle`): the set points in force are the accepted ones (`running`: the table's reference set points at the
 unit's feed rate, or a control loop's plan below it, `feedRate`; the requested ones before any table). Room in each
-product is the design feed rate × `bufferSeconds()` × its share per feed, less its account and what the outlet gave
+product is the design feed rate × `bufferSeconds(unit, port)` × its share per feed, less its account and what the outlet gave
 after the fence (`Gift`, `givenSince`): the account as of the cycle's tick, since an outlet slice that crossed the tick
 has booked past it. An outlet that holds more than a new table's buffer keeps the buffer it had (`capacity`,
 `Run.capacities`, memory only) until it has given the rest: a receiver does not shrink when the column makes less of its
@@ -427,7 +427,9 @@ nothing books.
 
 **Time factor.** A cycle is `CYCLE_TICKS` online ticks and advances `cycleSeconds()` of process time; every per-cycle
 rate divides by it. The windows are counts of cycles, so they answer in the same play time at any factor
-(`inletAimSeconds()`, `bufferSeconds()`, `condenserHoldSeconds()`).
+(`inletAimSeconds()`, `bufferSeconds(unit, port)`, `condenserHoldSeconds()`). A product's buffer is its receiver's level, 24 cycles
+(`BUFFER_CYCLES`), and its outlet aims at half of it. An absorber's treated gas has no receiver: 4 cycles (`GAS_CYCLES`), the
+least that covers a cycle's make and the outlet line's slices, which start up to a cycle after the column's.
 
 **Instruments.** `ColumnSolve.Solved` carries the accepted `V3ColumnInspection` to the apply tick; `ColumnOperation`
 reduces it to `ColumnUnit.Probes` (top, bottom and reflux pressure and temperature, internal mass-per-feed

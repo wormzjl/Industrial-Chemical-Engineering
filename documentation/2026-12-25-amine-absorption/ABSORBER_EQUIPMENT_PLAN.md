@@ -418,6 +418,19 @@ factor asks a solve (`FOAMING`), and the sizing designs on 0.85.
 - A limit names the share of its own stream: of the gas that arrived in the cycle, or of the set solvent. A limit that lasts throttles its inlet, so little
   more arrives than is taken and the share rises to 100 %.
 - An absorber in hydrocarbon service whose solvent holds an amine names the service, in a plant and on a sheet.
+- The treated gas has no receiver (S37). Its buffer is 4 cycles of its make (`ColumnOperation.GAS_CYCLES`), not the 24 of a drum or a sump, and its
+  outlet aims at 2. One function, `bufferSeconds(unit, port)`, gives every product's; the cycle's room, the outlet's rate and plan and the shown fill read it.
+  An aim of one cycle does not work: the outlet's line solves up to a cycle after the column, so the account runs dry before the next credit.
+
+| Buffer, cycles (*measured*, treater, the line at five phases) | 95 % of the make given in cycle | Cycles at rest of 200 | A 40 s swing of 20 % cut, of 240 cycles | Outlet shut: the gas inlet at zero in cycle |
+|---|---|---|---|---|
+| 24, as before (one phase) | 24 % in cycle 3 | > 100 | 0 | 15 |
+| 2 | 1 to 2 | 0 | 61 at one phase, else 0 | 3 to 4 |
+| 3 | 2 to 3 | 0 at three phases, 175 and 200 at two | 0 | 4 to 5 |
+| 4 | 3 to 5 | 188 to 200 | 0 | 4 to 5 |
+| 6 | 5 to 10 | 180 to 200 | 0 | 5 to 6 |
+
+  The swings of the table above ask the same solves and show the same hydrogen sulfide as with 24 cycles.
 
 **One absorber through the three paths** (15 trays, 1 m, 47 bar, 265 mol/s with 0.58 % hydrogen sulfide on 1.35 kg/s of 45 wt% MDEA; *measured*): the
 running unit's treated gas holds 3.61 ppm, the sheet's 3.63 ppm. Rich loading 0.305; flood 16.8 % clean and 20.7 % with salts. Sizing picks 1.0 m, and

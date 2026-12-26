@@ -62,6 +62,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * accounts answer in the same play time at any time factor: 2 min of feed and 8 min of products at 4.
      */
     public static final int INLET_AIM_CYCLES=6,BUFFER_CYCLES=24;
+    /**
+     * The same of a treated gas that no condenser stands behind (S37 of batch 2026-12-25-amine-absorption): a product's buffer is its
+     * receiver's level, a reflux drum's or the sump's, and this gas has no receiver: it leaves as the trays pass it. Its outlet aims at half
+     * of this, a cycle's make and a cycle more, because the line's slices start up to a cycle after the column's: with less the account
+     * runs dry before the next credit, and the line never rests.
+     */
+    public static final int GAS_CYCLES=4;
     /** The share of an outlet's available moles a slice may take: a margin over the valve's regulation tolerance (shared with the desalter unit). */
     static final double TAKE_MARGIN=PortAccounts.TAKE_MARGIN;
     /**
@@ -423,7 +430,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     long fence(){return 0;}
     /** {@link #INLET_AIM_CYCLES}, {@link #BUFFER_CYCLES} and {@link #CONDENSER_HOLD_CYCLES} in process seconds (30, 120 and 60 s at factor 1). */
     double inletAimSeconds(){return INLET_AIM_CYCLES*cycleSeconds();}
-    double bufferSeconds(){return BUFFER_CYCLES*cycleSeconds();}
+    /** The process seconds of its make that {@code u}'s product at {@code port} is buffered for: what its outlet aims at half of, and its room. */
+    double bufferSeconds(ColumnUnit u,Port port){return (port==Port.OFF_GAS&&absorber(u)?GAS_CYCLES:BUFFER_CYCLES)*cycleSeconds();}
     double condenserHoldSeconds(){return CONDENSER_HOLD_CYCLES*cycleSeconds();}
 
     public ColumnOperation(WorldTopologyLedger topology,PhysicalRegistry registry,IslandCoordinator coordinator,List<String> axis,double[] weights) {
@@ -2157,9 +2165,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var last=runs.get(u.id());rate=Math.max(rate,rate*t.reference().alpha());
             if(last!=null&&last.last!=null)rate=Math.max(rate,last.last.feedMoles()/cycleSeconds());
         }
-        double design=rate*bufferSeconds();double[] out=new double[t.products().size()];
-        double motive=motiveRate(u);double[][] with=motive>0?t.split(water(motive*bufferSeconds())):null;
-        for(int k=0;k<out.length;k++)out[k]=design*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
+        double[] out=new double[t.products().size()];
+        double motive=motiveRate(u);double[][] with=motive>0?t.split(water(motive*bufferSeconds(u,Port.OFF_GAS))):null;
+        for(int k=0;k<out.length;k++)out[k]=rate*bufferSeconds(u,t.products().get(k).port())*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
         return out;
     }
     /**
@@ -2206,7 +2214,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 int product=r.table==null?-1:r.table.product(s.port(),s.index());
                 // Round-off, or what the take margin left, is no stream (outletPlan).
                 boolean stream=held*molarMass>TRACE_KG&&!(product>=0&&held<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*r.table.perFeed(product));
-                var level=new Level(tick,held,stream?giveRate(made,held*molarMass)/molarMass:0,molarMass);log.addLast(level);
+                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(u,s.port()))/molarMass:0,molarMass);log.addLast(level);
                 long start=tick+fence();var owner=registry.owner(s.device());
                 coordinator.portPlanned(owner,s.device(),anew,start,n->outletPlan(owner,left,r,s,n,new IslandClock.Slice(start,start+CYCLE_TICKS,1)));
                 continue;
@@ -2475,7 +2483,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var model=coordinator.model(island);
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
-        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=level!=null?level.kilogramsPerSecond():giveRate(made,mass);
+        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=level!=null?level.kilogramsPerSecond():giveRate(made,mass,bufferSeconds(u,s.port()));
         double target=Math.min(cap,rate);
         var plan=new PortPlan(node.id(),s.valve(),target,temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,Math.min(1,target/cap));
         // A solvent's column gives what it makes, as the cut units' outlets do: the account's own makeup, set at each wake, swung by
@@ -2494,12 +2502,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * What an outlet gives from the cycle that left {@code held} kg in its account, kg/s: what the last credit {@code made} over
-     * a cycle, by the account's fill against half its buffer ({@link PortAccounts#outletRate}); an account nothing is made into
+     * a cycle, by the account's fill against half its buffer of {@code seconds} ({@link PortAccounts#outletRate}); an account nothing is made into
      * leaves over a cycle.
      */
-    private double giveRate(@Nullable Credit made,double held) {
+    private double giveRate(@Nullable Credit made,double held,double seconds) {
         double produced=made==null?0:mass(made.product().moles())/cycleSeconds();
-        return produced>0?PortAccounts.outletRate(produced,held,produced*bufferSeconds()/2,Double.POSITIVE_INFINITY):held/cycleSeconds();
+        return produced>0?PortAccounts.outletRate(produced,held,produced*seconds/2,Double.POSITIVE_INFINITY):held/cycleSeconds();
     }
     /**
      * The ports whose islands must grow (V2): an outlet before it gives its account, the feed inlet before its island
