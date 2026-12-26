@@ -41,6 +41,7 @@ and corrosion, the units in the reaction test world.
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Code review of a player's column in amine service (C6a step a4, C6b): findings F1 to F11, the 26 places the absorber's package changes, behaviour without a test |
 | [ABSORBER_EQUIPMENT_REVIEW.md](ABSORBER_EQUIPMENT_REVIEW.md) | Review of the absorber as equipment (A2), by reading: 5 defects, 3 risks, 12 notes; the 26 sites of the player's side, each handled or not |
 | [SOUR_WATER_SERVICE_REVIEW.md](SOUR_WATER_SERVICE_REVIEW.md) | Review of the sour water service and of the absorber's first solve (T1), by reading: 4 defects, 4 risks, 12 notes; the rulings are in the plan's section 4 |
+| [NETWORK_SOLUTE_SURVEY.md](NETWORK_SOLUTE_SURVEY.md) | Survey by reading, 2026-12-26: how the network's solutes, speciation and every other reaction model stand today (tags, records, the plan per compound list, where the laws run, books, formats, the owner's earlier decisions), for the one model of `UNIFIED_AQUEOUS_MODEL_PLAN.md` |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -360,6 +361,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   schedule found right. Rulings in the plan; the chloride on the trays is simplification S36. Fixes not written yet.
 - 2026-12-26: the three absorbers in the test world (T1.5 to T1.7): sheets, cases and unit tests pass, U-300 comes up; U-400 and U-500
   miss the 6,000 ticks. Causes: the off gas's 24-cycle account (S37, in build) and a gas stop at a new table (in diagnosis).
+- 2026-12-26: the owner's rule: one reaction model for any mixture, for the whole network and the columns, its computed set from each
+  system's compounds. The service a player sets goes. Survey filed (`NETWORK_SOLUTE_SURVEY.md`); the merged law prototyped in
+  `tools/amine-absorption/aqueous-law.mjs`; the plan in work.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
