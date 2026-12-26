@@ -165,6 +165,8 @@ temperature at its set.
   733 K had hidden it.
 - Read (`Separation`): a drop settles where its speed times the oil layer's area is over the oil's flow. At 5 % the lying drum's oil is narrow:
   0.84 of the need, from the measured share. At 10 % the area is 1.4 times as large, 1.18 (computed).
+- After, measured: D-501's boot gives 1.794 of the 1.802 kg/s of wash water (1.52 at 5 %); the rest is what the oil dissolves. Every product is
+  there 5,785 ticks after the settings on fresh catalyst and 5,685 on aged; the limit is 6,000 (5 minutes of play), and at 5 % it was 4,657.
 - After: ammonia in the recycle gas 0.0 ppm. The unit takes 1,200 ticks more to its conversion, for D-501 keeps the first oil's nitrogen longer.
 - No set point of the sheet and no recorded case moves.
 

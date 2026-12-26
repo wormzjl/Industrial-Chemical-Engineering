@@ -362,4 +362,6 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 ## Open items
 
 - The plan's section 7 holds the open items.
+- `SoluteExchange` splits a vessel's ions and compounds at the interval's start only: ions that arrive in a hot drum without free water stay ions
+  until the next interval, and a part leaves with the oil. Seen at U-500's D-502 with a sixth of D-501's wash water carried over. Not built.
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.
