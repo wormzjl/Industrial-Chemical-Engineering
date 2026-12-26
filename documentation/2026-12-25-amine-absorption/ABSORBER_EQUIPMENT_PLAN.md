@@ -118,7 +118,8 @@ Per tray the two efficiencies and the condensing oil, and one carried flow: 3 n 
 the last accepted profile (`V3AbsorberEfficiencies.of`, `V3FoamingProfile.of`).
 
 - **Where they live**: with the profile. `ColumnOperation.Run` holds the warm seed already; step 2's entry returns both as one
-  object (`V3AbsorberRun.Lagged`) that replaces the bare seed there. Nothing is added per unit but those numbers.
+  object (`V3AbsorberRun.Lagged`) that replaces the bare seed there. A column holds the profile it already keeps, those 3 n + 1 numbers and,
+  in the profile's request, the 3 n + 1 it was solved with: 442 + 46 + 46 numbers on 15 trays with 12 components.
 - **Saved: no.** A reload resumes on the saved table (C6a, a4) and asks no solve. The next one has no profile and runs
   the first solve's passes, 2 or 3 solves in place of 1, once per column and reload. *Pick*; the other form is 500 bytes per
   column under state 59 that save one or two solves.
@@ -190,7 +191,7 @@ factor 0.90. U-400 and U-500 are solved on a scratch copy of the model without t
 
 **The highest pressure.** A1's absorbers solve to 75 bar, by the model's limit and not by the solver (*measured*): the three gases on
 MDEA, DEA and MEA, 6, 10 and 20 trays, a pick-up of 0.25, 0.40 and 0.55, two diameters each, clean and dirty solvent, solve 324 of 324 at
-each of 47, 75, 100, 131, 145, 160 and 200 bar, every one settled. The flash alone, on 9,720 mixtures per pressure of 0.1 to 85 % water: no
+each of 47, 75, 100, 131, 145, 160 and 199 bar, every one settled (a top at 200 bar has its sump over the limit). The flash alone, on 9,720 mixtures per pressure of 0.1 to 85 % water: no
 failure at 70 and 100 bar, 1 at 131, 3 at 145 and at 200, 9 at 300, each a gas with 0.1 to 1 % water ("did not converge");
 where it splits, both phases stand at one fugacity to 1e-12. Corrected since (README, 2026-12-26): no failure from 1.2 to 200 bar, 1 at 300.
 
@@ -239,7 +240,7 @@ Answered by the batch's main thread on 2026-12-26; Q1 is recorded there as simpl
 
 | # | Question | Decided |
 |---|---|---|
-| Q1 | The amine model's pressure limit, 75 bar | Raised to 200 bar (`86e704d9f`); above it the solve stays refused with a reason. No pressure term on the dissolved gas. At 45 °C and 35 cm³/mol the gas's pressure over the solvent reads low by 7 % at 50 bar, 21 % at 145 bar and 30 % at 200 bar |
+| Q1 | The amine model's pressure limit, 75 bar | Raised to 200 bar (`86e704d9f`); above it the solve stays refused with a reason. No pressure term on the dissolved gas. At 45 °C and 35 cm³/mol the gas's pressure over the solvent reads low by 6 % at 50 bar, 17 % at 145 bar and 23 % at 200 bar |
 | Q2 | Where "no condenser" is a fact | `Condenser.NONE`: a half-built crude column must not read as an absorber |
 | Q3 | `solventPerFeed` in the facts | An optional field in facts schema 37, after the record's optional mark, written only when above 0. The facts row of `FORMATS.md` names it in the same commit. The fact stays the ratio; the screens show and take the solvent's flow in kg/s |
 | Q4 | The lagged numbers over a reload | Not saved |
