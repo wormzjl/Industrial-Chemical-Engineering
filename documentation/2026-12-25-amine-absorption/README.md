@@ -339,6 +339,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   owner's D3 B of 2026-11-17.
 - 2026-12-26: the owner keeps the full scope (the draw law, W1's retune and the stripper's plant side stay in the batch). The draw
   plan is accepted as revised (`738ea50b0`).
+- 2026-12-26: the absorber as equipment merged into the batch branch: a player sets a tray column without a condenser, feeds lean solvent
+  at the top and gas under the bottom tray, sets the solvent's flow and starts it. Under review; no client look yet.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.

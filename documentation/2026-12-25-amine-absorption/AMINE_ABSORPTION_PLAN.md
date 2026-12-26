@@ -390,6 +390,11 @@ State, 2026-12-26 13:20: the fixes of `COLUMN_PLAYER_SIDE_REVIEW.md` (F1 to F11,
 branch (`16196ecd9`); select's picks since `8f1030805` passed on them (741 classes, 5,106 tests, the thread's stored results). Step 1 of
 the order below is done; step 2, the absorber as equipment, is next. `amine-kernel` holds and writes `BOTTOM_NOZZLE_DRAW_PLAN.md`.
 
+State, 2026-12-26 15:05: **the absorber as equipment is merged into the batch branch** (A2.1 to A2.7, F1b and its band, `049a52383` to
+`83032723e`; as built: `ABSORBER_EQUIPMENT_PLAN.md` section 13). The thread reports select's 435 picked classes green, 10 world tests
+by batch name, among them one that builds an absorber and presses Start; its stored results show no failure. No client look yet. A
+reviewer reads the diff; the fixes are the column thread's. `amine-kernel` now builds and proves the draw law (S34), then W1's retune.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
