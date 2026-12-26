@@ -95,7 +95,7 @@ their own (`rebound`). Set points are per mole of the network's feed, its gas bo
   bottoms' water; `TopSplit` gets the weak entries alone (`AqueousService.weak`), none in a passing cycle.
 - **Sour water service.** Before the step, the ions the feed station held by the tick join its available account as their gases, at their
   dissolved enthalpy in the solved feed. After it, those of the share taken move from the station's tags to its moles, and the bottoms give
-  back the table's ionised share, at the bottoms' price, as tags on their water; both are booked (`converted`). A passing cycle gives back the
+  back the table's ionised share, at the molecule's dissolved enthalpy in them (`Ions.leaving`), as tags on their water; both are booked (`converted`). A passing cycle gives back the
   ions it took at the price they came at. `TopSplit` gets nothing; chloride, caustic and what else is dissolved go to the bottoms (`dissolved`).
 - The bottom's site gets the solvent (`BottomSite.Solvent`) and the reboiler's kettles' hold-up (`kettlePools`: each kettle
   partnered with a side of the reboiler), for the amine's thermal loss ([solutes-reactions.md](solutes-reactions.md)).
@@ -287,7 +287,7 @@ bottoms product's energy before it is credited. The hydrolysis's acid then leave
 `Run.residence` and `Run.conversions` keep the last cycle's, memory only.
 
 The column is one wall, read at its spots from the cycle's own feed, products and tags after the top's split
-(`ColumnParts`: the feed as it entered, the bottom, each side draw, the top at the probes' readings, the condenser at the
+(`ColumnParts`: the feed as it entered, a sour water's ions as ions, the bottom, each side draw, the top at the probes' readings, the condenser at the
 sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; the trip and notices name no spot:
 [integrity.md](integrity.md#columns).
 
@@ -301,7 +301,8 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
 - A failed solve keeps the old table with the text `the <trigger> solve failed (<reason>), the table of N s ago kept`
   (before any table: `Refusal.FIRST_SOLVE`, NOT READY). A refused SETPOINT solve gives SETPOINT_REFUSED and keeps the
   accepted set points until Apply (`edited`) or a move away; in amine service, one that puts an unboiled table in force stands as a
-  refused state. Any other refused solve stores the state as `Refused`, which ends as its bands are left or, where the reboiler
+  refused state. Any other refused solve stores the state it was asked of (`Asked`: the reference, the compounds held, and beside them the strong ions and the foam's
+  factor) as `Refused`, which ends as the state taken is no longer `same` or, where the reboiler
   did not boil the solvent (`Refused.unboiled`), as the feed boils; a
   refused STEAM_RATIO solve sets rule A. A transient failure (`Failed.transientFailure`: deadline, worker failure,
   shutdown) is asked once more after `TRANSIENT_WAIT`. A solve that gives a product the column has no nozzle for is
