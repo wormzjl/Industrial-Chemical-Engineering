@@ -297,6 +297,34 @@ the vessel exchange, loss and corrosion, foaming in the column's hydraulics.
 Main took wire `icheme-50` with 0.44.14 (the hydroprocessing batch). When this batch reserves its numbers, the wire is
 the next free one then (`icheme-51` as of 2026-12-26); state format 59 and shape fields 22 are still free on main.
 
+**Reserved, 2026-12-26** (the owner: "reserve them and continue"; `bf76304cd` on `main`): state format 59, shape fields 22,
+wire `icheme-51`. The batch's absorber and stripper go under the same three numbers. A reservation row becomes the real
+row in the commit that declares its number.
+
+### The second part (from 2026-12-26)
+
+The first part, the calculation, is in `main` as 0.45.0. The owner, 2026-12-26: the job is done when a player can build and
+run the unit; nothing more merges into `main` before that, and no part is proposed for a merge.
+
+| Order | Package | Thread | Starts |
+|---|---|---|---|
+| 1 | C6a step a4, then C6b (b1 to b5): a column in amine service saved, started from its assembly, on the sheet, on the wire and on its screens | `amine-kernel` | 2026-12-26 |
+| 1 | A2's survey and build plan (`ABSORBER_EQUIPMENT_PLAN.md`); the column model's entry for a running absorber; the test world's three absorbers in numbers | `column-service-property` | 2026-12-26 |
+| 2 | A2 on the plant side and F1b: the absorber runs, foams and is sized | `column-service-property` | when C6b is merged and the plan accepted |
+| 2 | T1, first part: W1 merged, the regeneration unit in the reaction test world, the retune of the hydrocracking unit | `amine-kernel` | when C6b is merged |
+| 3 | The sour water service on the plant side: the stripper as equipment | `column-service-property` | when A2 is merged |
+| 3 | T1, second part: the three absorbers, then the stripper | `amine-kernel` | when A2 is merged; the stripper after its package |
+| 4 | G1: the pages, the Field Guide chapter, the bound compounds' names, the notices a player reads, translations | `amine-law` | when A2 is merged |
+
+One thread at a time owns the plant's column files: `amine-kernel` through C6b, then `column-service-property` through A2,
+F1b and the sour water service.
+
+The absorber's frame (2026-12-26, mine, open to the survey's findings): it is the tray column a player already builds, with
+neither a condenser nor a reboiler in its assembly. The role comes from what is built; the service fact says which
+property model. No new block or model unless the column kind cannot stand without its exchangers. Its efficiencies, its
+carry-over and its condensing load come from the last accepted profile (D6). Built with everything on, it comes up by
+itself: gas without solvent passes untreated with a notice, solvent without gas passes.
+
 Decisions on C6 (2026-12-25, from the survey's questions): a column's service is a fact the player sets (hydrocarbon,
 amine solvent; sour water later), and which amine it is comes from the feed; a feed that does not fit is refused with
 its reason; no blended solvents in a column (a second amine above 1e-3 of the first is refused). In amine service a

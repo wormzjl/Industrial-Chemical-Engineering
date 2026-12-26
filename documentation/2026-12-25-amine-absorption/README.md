@@ -286,6 +286,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   nine compounds. What is left before the merge into `main`: the owner's version.
 - 2026-12-26: the owner chose 0.45.0. The first part merges into `main` under that version; the batch goes on with the
   packages that wait for the format numbers (the plan's section 4).
+- 2026-12-26: the first part is in `main` as 0.45.0 (`e09b1f9d6`). The owner: the job is half done until a player can build
+  the unit, and no part is proposed for a merge again; "reserve them and continue". State format 59, shape fields 22 and
+  wire `icheme-51` are reserved on `main` (`bf76304cd`). The second part's order of work is in the plan's section 4.
 
 ## Open items
 
