@@ -440,6 +440,14 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
 
 ## 7. Open items
 
+- **A defect this batch's first merge exposed in `main` 0.45.0** (found by the pressure swing batch, 2026-12-26; read in the
+  code here, measured on that batch's branch, not run on `main`): a world saved before 0.45.0 that holds a batch still with
+  tagged accounts does not load its fluid network. The nine compounds change the compound list, so every saved world is
+  rebuilt from its facts; `FluidFacts.rebuild` (line 1114) sets a still's new accounts before its tags, and `StillUnit`'s
+  check of the tags against the accounts throws. The line is older than this batch. The test that guards it,
+  `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`, is left out of the lane
+  (`tools/merge-lane/left-out.txt`), so the final lane did not run it. The fix is the pressure swing batch's, one commit;
+  whether it goes to `main` as a patch is the owner's.
 - W1 moves the hydrocracking unit of the test world: its cold separator's water now takes the ammonia as ammonium
   bisulfide (1.28 mol/s each), the ammonia reaching the second reactor falls from 0.0060 to 0.0005 mol/s, its
   conversion rises from 0.59 to 0.71 and the treating loop runs empty at today's make-up. The retune (the hydrogen

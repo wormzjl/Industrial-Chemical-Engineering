@@ -291,6 +291,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   wire `icheme-51` are reserved on `main` (`bf76304cd`). The second part's order of work is in the plan's section 4.
 - 2026-12-26: the absorber's equipment plan (`ABSORBER_EQUIPMENT_PLAN.md`, on the column thread's branch) accepted with its
   seven questions answered; S31 (the amine model to 200 bar without a pressure term) is new and open to the owner's veto.
+- 2026-12-26: the pressure swing batch reported a load defect that 0.45.0's nine compounds expose (a saved batch still with
+  tagged accounts; the plan's section 7, first item). Its guard test is left out of the lane and did not run before the merge.
 
 ## Open items
 
