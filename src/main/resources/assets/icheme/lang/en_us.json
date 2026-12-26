@@ -1664,6 +1664,7 @@
   "gui.icheme.vessel.unit_support.stirred_reactor": "Bottom valve outlet %s m above the ground",
   "gui.icheme.vessel.adsorber": "Beds %s m across, %s m of adsorbent, %s m tangent to tangent",
   "gui.icheme.vessel.adsorber.deck": "Top platform at %s m",
+  "subtitles.icheme.adsorber_switch": "Adsorber set switches",
   "gui.icheme.vessel.unit_support.adsorber": "Skirts %s m high",
   "gui.icheme.vessel.tank": "%s m across, %s m shell, fill height %s m",
   "gui.icheme.vessel.tank.roof": "Pontoon roof, its ring %s m wide, on legs %s m long",

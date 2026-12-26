@@ -32,7 +32,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
  * S4 A). Client thread only; it adds no process state.
  * <ul>
  * <li>Sources: the noise watch's ({@link #accept}: valves, vents, fans, falling water, burners, gearboxes, kettles, and
- * the one-shot knock), the flares' roar and pilots and the stills' burner, firebox and pot from their watched states
+ * the one-shots, a pipe's knock and an adsorber set's switch), the flares' roar and pilots and the stills' burner, firebox and pot from their watched states
  * ({@link ProcessStates#flares}, {@link ProcessStates#stills}), and the movers' and drivers' loops
  * ({@link MoverSounds#emitters}, {@link DriverSounds#emitters}), whose watches stay theirs.</li>
  * <li>The noise watch's poll once a second ({@link FluidNetwork#requestNoise}).</li>
@@ -49,7 +49,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 public final class FxSounds {
     /** Ticks a loop takes to reach new targets (2 s, the gap between two publications is 5 s), and to start or fade out. */
     static final int EASE=40,FADE=10;
-    /** A knock at one place plays once per publication: a repeat within this many ticks is the same one. */
+    /** A one-shot (a knock, an adsorber set's switch) at one place plays once per publication: a repeat within this many ticks is the same one. */
     static final long KNOCK_TICKS=120;
     /** A flare at its rated heat and its pilots, in dB. */
     static final double FLARE_ROAR=120,FLARE_PILOT=85;
@@ -62,7 +62,7 @@ public final class FxSounds {
     private static int age;
     private FxSounds(){}
 
-    /** The noise watch's answer: the sources it plays from the next choice on; a knock plays now, once. */
+    /** The noise watch's answer: the sources it plays from the next choice on; a one-shot plays now, once. */
     public static void accept(List<Noise.Source> sources) {
         var mc=Minecraft.getInstance();if(mc.level==null){noise=List.of();return;}
         noise=sources.stream().filter(s->!s.kind().oneShot()).toList();FxStats.set(FxStats.Counter.NOISE,noise.size());
@@ -80,7 +80,7 @@ public final class FxSounds {
     /** The loop a noise source plays: a vent hisses as a gas valve does (lower pitched), a kettle boils as a pot does. */
     static String kind(Noise.Kind kind) {
         return switch(kind){case VALVE_GAS,VENT->"valve_gas";case VALVE_LIQUID->"valve_liquid";case VALVE_CAVITATING->"valve_cavitating";case VALVE_FLASHING->"valve_flashing";case FAN->"fan_whoosh";case WATER_FALL->"water_fall";
-            case BURNER->"burner_roar";case GEAR->"gear_whine";case KETTLE->"pot_boil";case PIPE_KNOCK->"pipe_knock";case EJECTOR->"ejector_jet";case TRANSFORMER->"transformer_hum";case FIRE->"fire_draught";};
+            case BURNER->"burner_roar";case GEAR->"gear_whine";case KETTLE->"pot_boil";case PIPE_KNOCK->"pipe_knock";case EJECTOR->"ejector_jet";case TRANSFORMER->"transformer_hum";case FIRE->"fire_draught";case ADSORBER_SWITCH->"adsorber_switch";};
     }
     private static SoundEvent sound(String kind){return BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,kind));}
     private static boolean audible(Minecraft mc){return mc.options.getSoundSourceVolume(SoundSource.BLOCKS)>0&&mc.options.getSoundSourceVolume(SoundSource.MASTER)>0;}

@@ -565,8 +565,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /**
      * The presentation cadence's noise levels (S2 A): only while someone asks. The islands with a device within
      * {@link Noise#RANGE} blocks of a watcher are read once each (as stored), and an island's levels are computed again only
-     * when it committed a new interval since; the gearboxes near a watcher are read from their shaft trains. A knock is a
-     * one-shot: it stays one cadence.
+     * when it committed a new interval since; the gearboxes near a watcher are read from their shaft trains, the
+     * shell boilers and adsorber sets from their last cycles, here because each is a cut unit and no island's member. A knock
+     * and a set's switch are one-shots: each stays one cadence.
      */
     private void publishNoise() {
         long now=topology.onlineTick();var watchers=noise.watchers(now);
@@ -603,6 +604,19 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var p=r.device().position();var pos=cell(r);
             boolean heard=false;for(var s:stands)heard|=s.serverLevel().dimension().location().toString().equals(p.dimension())&&s.position().distanceToSqr(pos.getCenter())<=Noise.RANGE*Noise.RANGE;
             if(heard)boilerNoise(gears.computeIfAbsent(p.dimension(),d->new ArrayList<>()),pos,r.spec().boiler().heater(),r.spec().boiler().rating(),boilers.operation().reading(id));
+        }
+        // The adsorber sets near a watcher (batch 2026-12-25-pressure-swing-adsorption), cut units too: a set whose bed cycle came to
+        // another step since the last publication opened a bed to its tail gas header. Without feed the phase stands, and it is silent.
+        var steps=new HashMap<Long,Integer>();
+        for(var unit:topology.purifiers().values()) {
+            var r=registrations().get(unit.id());var swing=unit.state()==null?null:unit.state().swing();if(r==null||swing==null)continue;
+            var p=r.device().position();var pos=cell(r);
+            boolean heard=false;for(var s:stands)heard|=s.serverLevel().dimension().location().toString().equals(p.dimension())&&s.position().distanceToSqr(pos.getCenter())<=Noise.RANGE*Noise.RANGE;
+            if(heard)steps.put(unit.id(),Noise.step(swing.sequencer().phase(),swing.sequencer().program().beds()));
+        }
+        for(long id:noise.switches(steps)) {
+            var r=registrations().get(id);var cycle=topology.purifier(id).state().swing().sequencer();var program=cycle.program();
+            Noise.add(gears.computeIfAbsent(r.device().position().dimension(),d->new ArrayList<>()),cell(r),Noise.Kind.ADSORBER_SWITCH,Noise.blowdown(program.equalizations(),cycle.eq(),program.high(),program.low()),1);
         }
         noise.machines(gears);
     }

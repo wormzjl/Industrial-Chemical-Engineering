@@ -182,6 +182,8 @@ public final class ModBlocks {
     /** A desalter's transformer under its field's load (batch 2026-11-16-solute-reaction-system, WP6 P2). */
     public static final DeferredHolder<SoundEvent,SoundEvent> TRANSFORMER_HUM=loop("transformer_hum");
     public static final DeferredHolder<SoundEvent,SoundEvent> PIPE_KNOCK=loop("pipe_knock");
+    /** An adsorber set's next bed opening to the tail gas header, a one-shot (batch 2026-12-25-pressure-swing-adsorption). */
+    public static final DeferredHolder<SoundEvent,SoundEvent> ADSORBER_SWITCH=loop("adsorber_switch");
     /** A steam ejector's motive jet (batch 2026-11-10-steam-ejector-flow). */
     public static final DeferredHolder<SoundEvent,SoundEvent> EJECTOR_JET=loop("ejector_jet");
     /** A hand valve's quarter turn at the click, a one-shot (owner 2026-11-10: tools/process-sounds/valve_turn_candidates.py). */
