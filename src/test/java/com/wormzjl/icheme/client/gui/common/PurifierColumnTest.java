@@ -155,6 +155,7 @@ class PurifierColumnTest {
             if (notice == PurifierOperation.Notice.NO_SET) continue;
             assertEquals(texts.get("status." + notice.name().toLowerCase(Locale.ROOT)), PurifierColumn.status(page(true, null, null, List.of(notice.name(), "NOT_HELD")), texts));
         }
+        for (var alarm : com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.ADSORBER) texts.get("status." + alarm.name().toLowerCase(Locale.ROOT));
         var unset = new FluidView.Purifier(0, null, null, null, null, null, null, null, null, 4, null, null, null, null, List.of("NO_SET"), null);
         assertEquals(texts.get("purifier.no_set"), PurifierColumn.status(unset, texts));
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
