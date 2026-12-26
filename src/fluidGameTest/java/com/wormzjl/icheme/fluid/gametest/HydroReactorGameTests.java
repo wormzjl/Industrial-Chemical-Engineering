@@ -395,8 +395,7 @@ public final class HydroReactorGameTests {
                     shown.conditions().forEach(c -> conditions.add(c.name()));
                     shown.table().forEach(c -> conditions.add(c.name()));
                     if (!rises(bench, shown)) {
-                        // the table of its start is still in force, or none is: a zone may be dry while the hydrogen and the oil come up, not in the cycles that count
-                        conditions.remove(BedTable.Notice.DRY_ZONE.name());
+                        // the table of its start is still in force, or none is
                         cycles[0] = 0;
                         seen[0] = Double.POSITIVE_INFINITY;
                         seen[1] = 0;
