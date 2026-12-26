@@ -1916,7 +1916,7 @@ class FluidFactsCompatTest {
      * a zone's catalyst with sites under hardened coke (batch 2026-12-25-catalyst-life), every image before it a share of 0;
      * {@code schema-37-adsorber} an adsorber set's sequencer settings, charge and holdup (batch 2026-12-25-pressure-swing-adsorption,
      * W1), every image before it the default settings and neither of the two; {@code schema-37-absorber}
-     * an absorber's solvent flow and its solvent inlet (batch 2026-12-25-amine-absorption), every image before it none.
+     * an absorber's solvent flow and its solvent inlet (batch 2026-12-25-amine-absorption), every image before it none; the adsorber set's fields too.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1969,7 +1969,7 @@ class FluidFactsCompatTest {
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
                 assertEquals(expected.getProperty("purifiers",""),purifiers(ledger,savedBasis(image)),folder+": gas purifiers");
                 for(var u:ledger.purifiers().values()) {
-                    boolean appended=folder.endsWith("schema-37-adsorber");
+                    boolean appended=folder.endsWith("schema-37-adsorber")||folder.endsWith("schema-37-absorber");
                     assertEquals(appended?SEQUENCED:new FluidDeviceSpec.Purifier(145.5e5),ledger.active().get(u.id()).spec().purifier(),folder+": sequencer settings");
                     assertEquals(appended?new PurifierUnit.Charge("activated_carbon",1200):PurifierUnit.Charge.NONE,u.charge(),folder+": adsorbent charge");
                     assertEquals(appended,!u.holdup().equals(PurifierUnit.Holdup.NONE),folder+": holdup");
