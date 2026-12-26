@@ -368,7 +368,8 @@ design a run asked 40 solves in 240 cycles, the most the spacing allows, and the
 amine takes nearly all the acid gas until it is loaded: fresh solves on more and more gas level off at a rich loading of 0.376. So for an amine:
 
 - Gas goes by only past the solvent's limit: 5 % under the loading at which the acid gas over the solvent in the sump reaches its pressure in the feed gas
-  (0.386 here, so 0.367). It is saved with the table (state 59).
+  (0.386 here, so 0.367). The 5 % is the cycle's own margin (`SplitTable.CONTACT_MARGIN`), put on the limit loading. With the limit itself 1.3 times the
+  gas read 122 ppm for a fresh 340, too clean; with the margin it reads 410, on the dirty side. The limit is saved with the table (state 59).
 - 5 % short of solvent, or a gas 20 % over the solved rate, asks a solve once it has stood for 6 cycles. The table reads the gas cleaner than it is there.
 - 5 % over, or a gas 20 % under, asks once it has stood for 60 cycles, 5 minutes of play. The table reads the gas dirtier than it is there.
 - More than 50 % over asks after 6 cycles too. Where the gas came first, the first table is solved of a solvent whose line still fills, and would read
