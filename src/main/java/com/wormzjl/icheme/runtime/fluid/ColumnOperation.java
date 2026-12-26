@@ -981,7 +981,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(k<0)return Double.NaN;
             mass+=rate*weights[k];
         }
-        return mass/(service.refluxesAll()?set.designFeedRate():design.feedRate());
+        return mass/(service==com.wormzjl.icheme.science.equipment.ColumnService.AMINE?set.designFeedRate():design.feedRate());
     }
     /**
      * The bottom's reaction site of {@code r}'s last cycle as the Operation page's Reactions table shows it (WP9 P3): its

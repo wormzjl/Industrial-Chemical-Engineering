@@ -334,7 +334,7 @@ class CalculatorColumnTest {
         for (int width : widths())
             for (int height : HEIGHTS)
                 for (var in : columnInputs()) {
-                    if (in.service().refluxesAll()) continue;
+                    if (in.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE) continue;
                     String at = width + " by " + height + " " + in;
                     var rows = CalculatorColumn.column(in, t);
                     var areas = CalculatorColumn.door(width, height, rows.two());

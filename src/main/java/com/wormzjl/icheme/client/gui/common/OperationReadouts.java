@@ -51,7 +51,7 @@ public final class OperationReadouts {
 
         private static Group of(CompositionKind kind) {
             return switch (kind) {
-                case FEED -> INPUT;
+                case FEED, SOLVENT -> INPUT;
                 case OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS -> OUTPUT;
                 case PUMPAROUND_DRAW, PUMPAROUND_RETURN -> PA;
                 case CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE -> UTILITIES;

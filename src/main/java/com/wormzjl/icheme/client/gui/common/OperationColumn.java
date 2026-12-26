@@ -103,7 +103,7 @@ public final class OperationColumn {
 
     /** The same for {@code v}'s column: a service that returns all of its condensate has no reflux ratio. */
     static boolean shown(String key, OperationView v) {
-        return shown(key, v.setpoints()) && !(key.equals("reflux") && v.service().refluxesAll());
+        return shown(key, v.setpoints()) && !(key.equals("reflux") && !com.wormzjl.icheme.science.equipment.Overhead.of(v.setpoints().absorber() ? com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser.NONE : com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser.EXCHANGER, v.service()).parts());
     }
 
     /** The set points as the entries show them, by key, in the client's units. */

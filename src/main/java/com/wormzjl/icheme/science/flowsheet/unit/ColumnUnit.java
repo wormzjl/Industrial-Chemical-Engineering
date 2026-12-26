@@ -92,7 +92,7 @@ public final class ColumnUnit implements UnitModel {
 
     /** The outlets of {@code door}'s products but its draws: a service that returns all of its condensate gives no distillate and no sour water. */
     static List<String> products(ColumnDoor door) {
-        return door.service().refluxesAll() ? List.of(OVERHEAD, BOTTOMS) : List.of(OVERHEAD, DISTILLATE, WATER, BOTTOMS);
+        return door.overhead().parts() ? List.of(OVERHEAD, DISTILLATE, WATER, BOTTOMS) : List.of(OVERHEAD, BOTTOMS);
     }
 
     @Override public List<Port> ports(Params params) {

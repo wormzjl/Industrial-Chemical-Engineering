@@ -42,7 +42,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
      * diameter and at least one tray, its draws, steam feeds and pumparounds lie on its trays, every nozzle finds a row by
      * its tray on a side of the shell (on the least skirt; the constructor checks its own again, {@link #misfit}), and a column
      * without reboiler duty is stripped by steam into its sump (the column solver refuses it otherwise: nothing boils up
-     * at the bottom).
+     * at the bottom). An input without a condenser is an absorber's, whatever condenser the choices name.
      *
      * @throws IllegalArgumentException with the reason, in words for the player
      */
@@ -59,17 +59,21 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
         if (trays.trays() != input.stageCount() || trays.draws().size() != input.sideDraws().size() || trays.steam().size() != input.steamFeeds().size()
                 || trays.pumparounds().size() != input.pumparounds().size())
             throw new IllegalArgumentException("a side draw, steam feed or pumparound lies outside the trays");
-        double duty = input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
+        if (input.absorber()) {
+            if (ColumnService.beyond(input) != null) throw new IllegalArgumentException("a column with " + ColumnService.beyond(input) + " cannot be built");
+            if (ColumnComponents.ejectorRequired(input.topPressurePascal())) throw new IllegalArgumentException(ColumnComponents.ABSORBER_ALONE);
+        }
+        double duty = input.absorber() ? 0 : input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
                 .mapToDouble(s -> ((V3ColumnSpecification.ReboilerDuty) s).watts()).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("the design has no reboiler duty"));
         var service = ColumnService.of(input);
-        if (service == ColumnService.AMINE) {
+        if (service == ColumnService.AMINE && !input.absorber()) {
             if (!input.sideDraws().isEmpty()) throw new IllegalArgumentException(SolventService.NO_DRAWS);
             if (!input.steamFeeds().isEmpty()) throw new IllegalArgumentException(SolventService.NO_STEAM);
             if (!ColumnComponents.kettleRequired(duty)) throw new IllegalArgumentException(SolventService.NO_DUTY);
             if (service.refusesEjector(input.topPressurePascal(), choices.vacuum())) throw new IllegalArgumentException(SolventService.NO_EJECTOR);
         }
-        if (!ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
+        if (!input.absorber() && !ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
             throw new IllegalArgumentException("without reboiler duty the column needs stripping steam into its bottom tray");
         double diameter = builtDiameter(input.columnDiameterMetres());
         var layout = layout(trays, input, choices, duty);
@@ -95,6 +99,9 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
     }
 
     private static ColumnTrays layout(ColumnTrays trays, V3ColumnInput input, ColumnComponents.Choices choices, double duty) {
+        // The condenser follows the input: the player's kind is kept for a column that has one.
+        if (input.absorber()) choices = choices.withCondenser(ColumnComponents.Condenser.NONE);
+        else if (choices.condenser() == ColumnComponents.Condenser.NONE) throw new IllegalArgumentException("a column without a condenser needs a solvent on its top tray");
         return trays.withComponents(ColumnComponents.resolve(choices.withService(ColumnService.of(input)), input.topPressurePascal(), duty, trays.pumparounds().size())).withOperating(ColumnOperatingPoint.of(input));
     }
 

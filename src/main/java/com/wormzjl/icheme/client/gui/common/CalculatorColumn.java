@@ -329,7 +329,7 @@ public final class CalculatorColumn {
             services.add(position("service:" + name, t.get(KEY + "service." + name), in.service() == service, in.editable(), t.get(KEY + "service." + name + ".hint")));
         }
         left.add(group("service", t, new Column.Buttons(services)));
-        boolean refluxed = in.service().refluxesAll();
+        boolean refluxed = in.service() == ColumnService.AMINE;
         left.add(group("column", t, field("s2", "trays", "", "tray_count", t), field("s9", "diameter", "m", "diameter", t),
                 field("s7", "top_pressure", in.pressure(), "top_pressure", t)));
         left.add(feedGroup(in.unit(), in.flow(), t));

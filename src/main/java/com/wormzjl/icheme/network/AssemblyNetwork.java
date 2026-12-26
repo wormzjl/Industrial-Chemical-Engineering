@@ -424,12 +424,13 @@ public final class AssemblyNetwork {
         b.writeDouble(s.refluxRatio());
         b.writeDouble(s.reboilerPerFeed());
         for (double[] values : List.of(s.steamPerFeed(), s.drawsPerFeed(), s.pumparoundsPerFeed())) Wire.doubles(b, values);
+        b.writeDouble(s.solventFlow());
     }
 
     private static Setpoints readSetpoints(RegistryFriendlyByteBuf b) {
         double design = b.readDouble(), feed = b.readDouble(), condenser = b.readDouble(), reflux = b.readDouble(), reboiler = b.readDouble();
         return new Setpoints(design, feed, condenser, reflux, reboiler, Wire.doubles(b, MAX_VALUES, "set point"), Wire.doubles(b, MAX_VALUES, "set point"),
-                Wire.doubles(b, MAX_VALUES, "set point"));
+                Wire.doubles(b, MAX_VALUES, "set point"), b.readDouble());
     }
 
     private static AssemblyView read(RegistryFriendlyByteBuf b) {

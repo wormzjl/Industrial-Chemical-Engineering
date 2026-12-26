@@ -49,6 +49,26 @@ public final class FoamingLaw {
         return tendency / (1.0 + tendency);
     }
 
+    /** What foams a solvent, with the words a player reads. */
+    public enum Cause {
+        OIL("oil"), SALTS("heat stable salts"), DEGRADED("degraded amine"), SOLIDS("particles");
+
+        public final String words;
+
+        Cause(String words) {
+            this.words = words;
+        }
+    }
+
+    /** The largest of {@link #foam}'s four terms: solids count by what they add to the foam of the other three. */
+    public static Cause cause(double oil, double salts, double degraded, double solids) {
+        double[] terms = {Math.min(oil, MOST_OIL) / OIL_SCALE, BY_SALTS * salts, BY_DEGRADED * degraded, 0};
+        terms[3] = (terms[0] + terms[1] + terms[2]) * Math.min(solids, MOST_SOLIDS) / MOST_SOLIDS;
+        int most = 0;
+        for (int i = 1; i < terms.length; i++) if (terms[i] > terms[most]) most = i;
+        return Cause.values()[most];
+    }
+
     /**
      * The system factor of an amine column's trays whose clean solvent has {@code clean}: percent of flood is the clean column's
      * over it. Not for a sour water stripper, whose factor is {@link #SOUR_WATER_STRIPPER} whatever its water holds.

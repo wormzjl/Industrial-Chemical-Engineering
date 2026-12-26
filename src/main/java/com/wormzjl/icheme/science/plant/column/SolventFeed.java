@@ -27,6 +27,9 @@ import org.jetbrains.annotations.Nullable;
  * <p><b>Oil</b> (plan D10). The liquid hydrocarbon the network's flash finds in the feed never meets a tray: it leaves the feed
  * at the nozzle and joins the bottoms at the feed's temperature. A compound that is partly oil has its row moved by that
  * share, so the cycle needs no rule of its own.</p>
+ *
+ * <p><b>An absorber's solvent.</b> The same on its top tray, beside the gas under its last one: the column's compounds are both
+ * streams', and its rows, bound shares and priced products are of the two together.</p>
  */
 final class SolventFeed {
     /** A compound's least share of the feed's moles, outside its oil, that stands on the column's axis: below it takes a neighbour's row, as {@link DriftBands#NEW_COMPONENT} allows. */
@@ -42,6 +45,8 @@ final class SolventFeed {
     private final List<String> unsettled = new ArrayList<>();
     /** On the model's list, mol/s: the feed's apparent moles, its oil, and the rest. */
     private final double[] apparent, oil, solvent;
+    /** An absorber's gas, apparent; null for a column with one feed. */
+    private final double @Nullable [] gas;
     private final V3ComponentBasis basis;
     private final double[] flows;
     /** The model's place of each axis component. */
@@ -57,7 +62,14 @@ final class SolventFeed {
      * @param kelvin  the network's temperature of the feed at {@code pressure} Pa, where its oil is read
      */
     SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, SolventService service, double[] feed, double anion, double pressure, double kelvin, Runnable checkpoint) {
+        this(model, packageId, design, service, feed, null, anion, pressure, kelvin, checkpoint);
+    }
+
+    /** The same, of an absorber's solvent {@code feed} beside its {@code gas}, mol/s on {@code model}'s list. */
+    SolventFeed(FluidThermodynamics model, String packageId, V3ColumnInput design, SolventService service, double[] feed, double @Nullable [] gas, double anion, double pressure, double kelvin, Runnable checkpoint) {
         this.model = model;
+        this.gas = gas == null ? null : service.apparent(gas);
+        double gasRate = gas == null ? 0 : Arrays.stream(gas).sum();
         this.design = design;
         this.pressure = pressure;
         List<String> axis = model.components();
@@ -74,7 +86,7 @@ final class SolventFeed {
         boolean[] others = service.others(axis);
         for (int i = 0; i < feed.length; i++) {
             solvent[i] = Math.max(0, apparent[i] - oil[i]);
-            if (solvent[i] > LEAST * rate && !others[i]) {
+            if ((solvent[i] > LEAST * rate || this.gas != null && this.gas[i] > LEAST * gasRate) && !others[i]) {
                 ids.add(axis.get(i));
                 places.add(i);
             }
@@ -102,6 +114,23 @@ final class SolventFeed {
 
     double[] flows() {
         return flows.clone();
+    }
+
+    /** The gas on the column's compounds, mol/s. */
+    double[] gasFlows() {
+        return Arrays.stream(place).mapToDouble(i -> gas[i]).toArray();
+    }
+
+    /** What the solvent foams by, with {@code dirt}, kg/s, in a column of clean factor {@code clean}. */
+    SolventFoaming foaming(String packageId, SolventFoaming.Dirt dirt, double clean) {
+        double[] molar = model.molecularWeights();
+        return SolventFoaming.of(SolventFoaming.mass(apparent, molar),
+                SolventFoaming.weighted(oil, com.wormzjl.icheme.science.column.v3.V3Foaming.oilWeights(model.catalog(), packageId, model.components()), molar), dirt, clean);
+    }
+
+    /** What the column takes of the compound at {@code i}, mol/s: the feed's, and an absorber's gas's. */
+    private double taken(int i) {
+        return gas == null ? apparent[i] : apparent[i] + gas[i];
     }
 
     V3Chemistry chemistry() {
@@ -153,7 +182,7 @@ final class SolventFeed {
         boolean[] held = solved.held();
         for (int i = 0; i < at.length; i++) {
             if (oil[i] > 0) {
-                oilShare[at[i]] = oil[i] / apparent[i];
+                oilShare[at[i]] = oil[i] / taken(i);
                 held[at[i]] = true;
             }
             oilMass += oil[i] * model.molecularWeight(i);
@@ -177,7 +206,7 @@ final class SolventFeed {
             products.add(new SplitTable.Product(p.port(), p.index(), rows[k], p.temperature(), p.pressure()));
             if (p.port() == Port.OFF_GAS) continue;
             double[] liquid = new double[apparent.length];
-            for (int i = 0; i < liquid.length; i++) liquid[i] = Math.max(0, rows[k][at[i]] * apparent[i] - (k == bottoms ? oil[i] : 0));
+            for (int i = 0; i < liquid.length; i++) liquid[i] = Math.max(0, rows[k][at[i]] * taken(i) - (k == bottoms ? oil[i] : 0));
             double anion = k == bottoms && liquid[service.amine()] > 0 ? anionPerAmine * apparent[service.amine()] / liquid[service.amine()] : 0;
             double[] share = service.shares(liquid, p.temperature(), anion);
             if (share == null) {
@@ -186,7 +215,7 @@ final class SolventFeed {
             }
             // Of all the product's gas, its oil's included.
             for (int i = 0; i < at.length; i++) {
-                double whole = rows[k][at[i]] * apparent[i];
+                double whole = rows[k][at[i]] * taken(i);
                 if (!(whole > 0)) continue;
                 if (at[i] == c) carbon[k] = share[0] * liquid[i] / whole;
                 if (at[i] == s) sulfur[k] = share[1] * liquid[i] / whole;

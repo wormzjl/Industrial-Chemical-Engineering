@@ -26,12 +26,19 @@ public final class PortConditions {
     public static Conditions estimate(ColumnOperatingPoint point, ColumnTrays trays, Port port, int index) {
         return switch (port) {
             case FEED -> new Conditions(stage(point, trays, trays.feed()), point.feedTemperature());
+            case SOLVENT -> new Conditions(point.topPressure(), point.solvent().temperature());
             case STEAM -> new Conditions(stage(point, trays, trays.steam().get(index)), point.steam().get(index).temperature());
-            case OFF_GAS, SOUR_WATER, DISTILLATE -> new Conditions(point.topPressure(), point.condenserTemperature());
+            // An absorber's gas leaves at its top tray, near the solvent's temperature.
+            case OFF_GAS, SOUR_WATER, DISTILLATE -> new Conditions(point.topPressure(), point.solvent() != null ? point.solvent().temperature() : point.condenserTemperature());
             case DRAW -> new Conditions(stage(point, trays, trays.draws().get(index)), point.feedTemperature());
             case BOTTOMS -> new Conditions(stage(point, trays, trays.trays()), point.feedTemperature());
             case MOTIVE -> new Conditions(SteamEjector.LEAST_MOTIVE, MOTIVE_TEMPERATURE);
         };
+    }
+
+    /** The stage the {@link Port#FEED} port of a column solved on {@code design} enters: its feed's, an absorber's gas under the last tray. */
+    public static int feedStage(V3ColumnInput design) {
+        return design.absorber() ? design.furtherFeeds().getFirst().stageNumber() : design.feedStageNumber();
     }
 
     /** The pressure at stage {@code j}, Pa: stage {@code trays + 1} is the sump. */
@@ -50,7 +57,7 @@ public final class PortConditions {
     /**
      * The pressure of port {@code port} number {@code index} of a column solved on {@code design} with {@code interval} Pa
      * between trays, Pa ({@link #stage}): the feed at its feed tray, a steam at its stage, a draw at its tray, the bottoms at
-     * the bottom tray, the condenser's ports at the top (WP8 of batch 2026-11-27-port-lines-and-desalter-unit); the ejector's
+     * the bottom tray, the condenser's ports and an absorber's solvent at the top (WP8 of batch 2026-11-27-port-lines-and-desalter-unit); the ejector's
      * motive steam at the least pressure the ejector works on, whatever the stages. NaN for a draw or a steam the design does
      * not have.
      */
@@ -58,11 +65,11 @@ public final class PortConditions {
         double top = design.topPressurePascal();
         int trays = design.stageCount();
         return switch (port) {
-            case FEED -> stage(top, interval, trays, design.feedStageNumber());
+            case FEED -> stage(top, interval, trays, feedStage(design));
             case STEAM -> index >= 0 && index < design.steamFeeds().size() ? stage(top, interval, trays, design.steamFeeds().get(index).stageNumber()) : Double.NaN;
             case DRAW -> index >= 0 && index < design.sideDraws().size() ? stage(top, interval, trays, design.sideDraws().get(index).trayNumber()) : Double.NaN;
             case BOTTOMS -> stage(top, interval, trays, trays);
-            case OFF_GAS, SOUR_WATER, DISTILLATE -> top;
+            case OFF_GAS, SOUR_WATER, DISTILLATE, SOLVENT -> top;
             case MOTIVE -> SteamEjector.LEAST_MOTIVE;
         };
     }

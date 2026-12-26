@@ -14,6 +14,7 @@ import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.plant.column.SolventService;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.equipment.Overhead;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
 import com.wormzjl.icheme.science.flowsheet.Members;
 import com.wormzjl.icheme.science.flowsheet.Params;
@@ -43,6 +44,10 @@ import org.jetbrains.annotations.Nullable;
  *                       a vacuum pump on the receiver's vapour outlet, which takes only the vent and no steam
  * @param service        what the column runs on (batch 2026-12-25-amine-absorption), {@code service} by name, hydrocarbon where
  *                       absent. In amine service all of the condensate goes back, and {@code reflux} is not read
+ *
+ * <p>A column without a condenser ({@code NONE}) is an absorber: a solvent comes down its own line onto the top tray and the feed, a
+ * gas, enters under the last one. The door then has no condenser temperature, reflux, reboiler, draw, steam or pumparound; what the
+ * sheet holds of them stays there for the day it has a condenser again.</p>
  */
 public record ColumnDoor(String assayId, int stages, int feedStage, double topPressure, double stageDrop, double diameter,
                          double condenserTemperature, double reflux, double reboilerDuty, ColumnComponents.Condenser condenser, double condenserDrop, double reboilerDrop,
@@ -160,7 +165,24 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         return pumparounds.stream().map(p -> new V3PumparoundSpec(p.returnTray(), p.drawTray(), p.duty(), p.split())).toList();
     }
 
+    /** What stands on the column's top. */
+    public Overhead overhead() {
+        return Overhead.of(condenser, service);
+    }
+
+    /** Whether the column is an absorber. */
+    public boolean absorber() {
+        return condenser == ColumnComponents.Condenser.NONE;
+    }
+
+    private static ColumnDoor absorber(Params p) {
+        int stages = (int) p.number("stages");
+        return new ColumnDoor(p.text("assay", ""), stages, stages + 1, p.number("top_pressure"), p.number("stage_drop"), p.number("diameter", 0), 0, 0, 0, ColumnComponents.Condenser.NONE, 0, 0,
+                List.of(), List.of(), List.of(), ColumnComponents.Units.ONE, new Ejector(EjectorUnit.DISCHARGE_PRESSURE, EjectorUnit.MOTIVE_PRESSURE), ColumnComponents.Exchangers.STANDARD, service(p));
+    }
+
     public static ColumnDoor of(Params p) {
+        if (condenser(p) == ColumnComponents.Condenser.NONE) return absorber(p);
         var ids = new HashSet<String>();
         var draws = new ArrayList<Draw>();
         for (var row : p.rows("draws")) draws.add(new Draw(id(row, "draw", ids), (int) row.number("tray"), row.number("flow")));
@@ -175,7 +197,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         }
         var service = service(p);
         return new ColumnDoor(p.text("assay", ""), (int) p.number("stages"), (int) p.number("feed_stage"), p.number("top_pressure"), p.number("stage_drop"), p.number("diameter", 0),
-                p.number("condenser_temperature"), service.refluxesAll() ? p.number("reflux", 0) : p.number("reflux"), p.number("reboiler_duty"), condenser(p), p.number("condenser_drop", 0), p.number("reboiler_drop", 0), draws, steam, pumparounds,
+                p.number("condenser_temperature"), Overhead.of(condenser(p), service).parts() ? p.number("reflux") : p.number("reflux", 0), p.number("reboiler_duty"), condenser(p), p.number("condenser_drop", 0), p.number("reboiler_drop", 0), draws, steam, pumparounds,
                 new ColumnComponents.Units(units(p, CONDENSER_UNITS), units(p, KETTLE_UNITS), coolers, units(p, TRIM_UNITS)),
                 new Ejector(p.number(EJECTOR_DISCHARGE, EjectorUnit.DISCHARGE_PRESSURE), p.number(EJECTOR_MOTIVE, EjectorUnit.MOTIVE_PRESSURE), vacuum(p)),readExchangers(p.json()),service);
     }
@@ -328,7 +350,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         json.addProperty("top_pressure", template.topPressure() * 1e5);
         json.addProperty("diameter", template.diameter());
         json.addProperty("condenser_temperature", template.topTemperature());
-        if (!service(new Params(json)).refluxesAll()) json.addProperty("reflux", template.refluxRatio());
+        if (Overhead.of(condenser(new Params(json)), service(new Params(json))).parts()) json.addProperty("reflux", template.refluxRatio());
         json.addProperty("reboiler_duty", template.reboilerDuty() * 1e6);
         var draws = new JsonArray();
         for (var draw : template.draws()) {

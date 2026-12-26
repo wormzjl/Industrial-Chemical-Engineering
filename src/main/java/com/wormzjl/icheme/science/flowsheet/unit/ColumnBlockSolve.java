@@ -259,7 +259,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         var thermo = u.thermo();
         return switch (door.condenser()) {
             case EXCHANGER -> whole;
-            case AIR_COOLER -> 0;
+            case AIR_COOLER, NONE -> 0;
             case AIR_THEN_WATER -> ColumnSolve.trim(thermo.model(), result.inspection().orElseThrow(), java.util.Objects.requireNonNull(basis), thermo.axis(), door.condenserTemperature(), whole, thermo.checkpoint());
         };
     }

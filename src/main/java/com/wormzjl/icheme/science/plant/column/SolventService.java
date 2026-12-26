@@ -74,6 +74,11 @@ public class SolventService {
      * @throws IllegalArgumentException the refusal a column shows: a feed without amine or water, or with a second amine
      */
     public static String amineOf(List<String> axis, double[] feed) {
+        return amineOf(axis, feed, "feed");
+    }
+
+    /** The same of the stream a player knows as {@code stream}: a column's feed, or an absorber's solvent, whose gas holds no amine. */
+    public static String amineOf(List<String> axis, double[] feed, String stream) {
         double total = 0, first = 0, second = 0;
         for (double n : feed) total += n;
         String found = null, other = null;
@@ -93,9 +98,9 @@ public class SolventService {
                 other = id;
             }
         }
-        if (!(first > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its feed holds no amine");
+        if (!(first > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its " + stream + " holds no amine");
         int water = axis.indexOf(SplitTable.WATER);
-        if (water < 0 || !(feed[water] > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its feed holds no water");
+        if (water < 0 || !(feed[water] > LEAST_AMINE * total)) throw new IllegalArgumentException("The column is set to amine solvent; its " + stream + " holds no water");
         if (second > SECOND_AMINE * first)
             throw new IllegalArgumentException("The column's solvent holds two amines, " + found + " and " + other + "; it runs on one");
         return found;
@@ -164,6 +169,12 @@ public class SolventService {
         if (plan != null && held != null) for (var e : plan.entries()) if (e.law().strong()) salts += held.total(e.tag()) / e.molarMass();
         double n = apparent(moles)[amine];
         return n > 0 && salts > 0 ? salts / n : 0;
+    }
+
+    /** Mol of carbon dioxide and hydrogen sulfide, free and bound, per mole of this service's amine in {@code moles}; 0 without the amine. */
+    public double loading(double[] moles) {
+        double[] apparent = apparent(moles);
+        return apparent[amine] > 0 ? (apparent[carbon] + apparent[sulfur]) / apparent[amine] : 0;
     }
 
     /** The amine this service reads. */

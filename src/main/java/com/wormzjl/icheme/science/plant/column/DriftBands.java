@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.plant.column;
 
 import java.util.Optional;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * When a running column solves again (batch 2026-10-28-column-operation, plan section 6, bands set by C1): the intensive
@@ -35,8 +36,22 @@ public final class DriftBands {
 
     /** Why a column solves: the band left, or another cause. */
     public enum Trigger {
-        START, SETPOINT, COMPONENT, COMPOSITION, ENTHALPY, STEAM_RATIO, PUMPAROUND, THROUGHPUT, CLOSURE
+        START, SETPOINT, COMPONENT, COMPOSITION, ENTHALPY, STEAM_RATIO, PUMPAROUND, THROUGHPUT, CLOSURE,
+        /** An absorber's solvent per mole of gas, its load of acid gas, the profile its last solve left unsettled, and the foam its trays stand on. */
+        SOLVENT_RATIO, LOADING, PROFILE, FOAMING
     }
+
+    /** An absorber's solvent per mole of gas, relative: the margin its cycle bridges ({@link SplitTable#CONTACT_MARGIN}). */
+    public static final double SOLVENT_RATIO = SplitTable.CONTACT_MARGIN;
+    /**
+     * The acid gas per mole of amine an absorber's two inlets bring together, 5 % of a rich loading of 0.40 (the band of the
+     * composition alone would let 0.58 % of hydrogen sulfide in a gas grow by 70 % unseen).
+     */
+    public static final double LOADING = .02;
+    /** The acid gas per mole of amine the solvent itself brings: this share of it, and at least the second. */
+    public static final double LEAN_SHARE = .1, LEAN_LOADING = .002;
+    /** The trays' system factor against the one the table was solved with. */
+    public static final double SYSTEM_FACTOR = .02;
 
     /** The strong acid's anion per mole of a solvent's amine off the solved one that asks a new solve: 0.005 leans a regenerator's bottoms by 0.0025 in loading. */
     public static final double STRONG_ANION = 0.005;
@@ -100,9 +115,61 @@ public final class DriftBands {
             double q = booked[j] / fed, scale = Math.max(Math.abs(q), Math.abs(duties[j]));
             if (scale > 0 && Math.abs(q - duties[j]) > PUMPAROUND * scale) return Optional.of(new Crossing(Trigger.PUMPAROUND, (q - duties[j]) / scale));
         }
+        if (reference.solvent() != null) {
+            var crossing = solvent(reference, held, step);
+            if (crossing != null) return Optional.of(crossing);
+        }
         double alpha = designDemand > 0 ? fed / designDemand : 0;
         if (Math.abs(alpha - reference.alpha()) > THROUGHPUT) return Optional.of(new Crossing(Trigger.THROUGHPUT, alpha));
         return Optional.empty();
+    }
+
+    /** The first band an absorber's solvent leaves round the one that entered at {@code reference}, or null. */
+    private static @Nullable Crossing solvent(SplitTable.Reference reference, boolean[] held, ColumnCycle.Step step) {
+        var entered = reference.solvent();
+        double[] gas = step.feed().moles(), lean = step.solvent().moles(), was = entered.fractions();
+        double taken = step.solvent().total(), ratio = taken / step.feedMoles(), l1 = 0;
+        // Without a solvent there is nothing to solve; what stands serves again when it comes back.
+        if (!(taken > 0)) return null;
+        if (Math.abs(ratio - entered.ratio()) > SOLVENT_RATIO * entered.ratio()) return new Crossing(Trigger.SOLVENT_RATIO, ratio);
+        for (int i = 0; i < lean.length; i++) {
+            if (!held[i] && lean[i] > NEW_COMPONENT * taken) return new Crossing(Trigger.COMPONENT, lean[i] / taken);
+            l1 += Math.abs(lean[i] / taken - was[i]);
+        }
+        if (l1 > COMPOSITION) return new Crossing(Trigger.COMPOSITION, l1);
+        if (entered.service() != null) {
+            double[] z = reference.feedFractions();
+            for (int i = 0; i < z.length; i++) {
+                z[i] += entered.ratio() * was[i];
+                gas[i] += lean[i];
+            }
+            double own = entered.service().loading(lean), solvedOwn = entered.service().loading(was);
+            if (Math.abs(own - solvedOwn) > Math.max(LEAN_LOADING, LEAN_SHARE * solvedOwn)) return new Crossing(Trigger.LOADING, own);
+            double load = entered.service().loading(gas);
+            if (Math.abs(load - entered.service().loading(z)) > LOADING) return new Crossing(Trigger.LOADING, load);
+        }
+        double h = step.solvent().energy() / taken, slope = Math.abs(entered.slope());
+        return slope > 0 && Math.abs(h - entered.enthalpy()) > ENTHALPY_KELVIN * slope ? new Crossing(Trigger.ENTHALPY, (h - entered.enthalpy()) / slope) : null;
+    }
+
+    /**
+     * What an absorber's step took of its solvent as a reference beside its gas; {@code like} the table's, whose slope and service it
+     * keeps, or null where none is known. Null for a step without a solvent.
+     */
+    private static @Nullable SplitTable.Reference.Entering entering(ColumnCycle.Step step, @Nullable SplitTable.Reference like) {
+        double taken = step.solvent().total(), gas = step.feedMoles();
+        if (!(taken > 0) || !(gas > 0)) return null;
+        double[] z = step.solvent().moles();
+        for (int i = 0; i < z.length; i++) z[i] /= taken;
+        var known = like == null ? null : like.solvent();
+        return new SplitTable.Reference.Entering(taken / gas, z, step.solvent().energy() / taken, known == null ? 0 : known.slope(), Double.NaN, known == null ? null : known.service());
+    }
+
+    /** {@link #reference(ColumnCycle.Step, double, Setpoints, double)} of an absorber's step beside the table's own reference {@code like}, whose slopes it keeps. */
+    public static SplitTable.Reference reference(ColumnCycle.Step step, double designDemand, Setpoints setpoints, SplitTable.Reference like) {
+        var gas = reference(step, designDemand, setpoints, like.enthalpySlope());
+        return new SplitTable.Reference(gas.feedFractions(), gas.feedEnthalpy(), gas.enthalpySlope(), gas.steamRatios(), gas.alpha(), setpoints, Double.NaN,
+                gas.steamTemperatures(), gas.pumparounds(), entering(step, like));
     }
 
     /**

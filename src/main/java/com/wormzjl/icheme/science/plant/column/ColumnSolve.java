@@ -69,12 +69,28 @@ public final class ColumnSolve {
      * @param feedEnthalpy J/mol on the network's basis; NaN at a start, which solves at the design's feed temperature
      * @param steam        one per steam inlet of the design
      * @param strongAnion  mol/s of a strong acid's anion in the feed, which holds as much of a solvent's amine; read in amine service alone
+     * @param dirt         kg/s of what foams the solvent beside its oil; read in amine service alone
+     * @param solvent      an absorber's solvent, which holds the anion and the dirt, its feed the gas; null for a column with one feed
      */
-    public record Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion) {
+    public record Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion, SolventFoaming.Dirt dirt, @org.jetbrains.annotations.Nullable Solvent solvent) {
+        /** An absorber's solvent as rates: mol/s on the world list and J/mol on the network's basis. */
+        public record Solvent(double[] moles, double enthalpy) {
+            public Solvent {
+                moles = moles.clone();
+                if (!Double.isFinite(enthalpy)) throw new IllegalArgumentException("Invalid solvent enthalpy " + enthalpy);
+            }
+        }
+
         public Taken {
+            Objects.requireNonNull(dirt, "dirt");
             feed = feed.clone();
             steam = List.copyOf(steam);
             if (!(strongAnion >= 0) || !Double.isFinite(strongAnion)) throw new IllegalArgumentException("Invalid strong anion " + strongAnion);
+        }
+
+        /** A feed whose solvent, if it is one, is clean. */
+        public Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion) {
+            this(feed, feedEnthalpy, steam, strongAnion, SolventFoaming.Dirt.NONE, null);
         }
 
         /** A feed without a strong acid. */
@@ -102,11 +118,28 @@ public final class ColumnSolve {
      * stage pressure, {@link #stagePressure}). {@code fallbacks} are the pumparound duties to try in order where those fail,
      * before the set points' and their {@link #PUMPAROUND_SHARES}: the engine's half-way step, the set points' and the duties
      * of the table in force (batch 2026-12-22-test-world-vacuum-unit); none at a start or an edit. {@code draws} is the share of
-     * the set points' side draws the table in force was solved at ({@link #lowered}), 1 without one.
+     * the set points' side draws the table in force was solved at ({@link #lowered}), 1 without one. {@code solventPressure}, Pa, is where
+     * an absorber's solvent enters and {@code lagged} what its last accepted solve left the next, in place of the seed; both unread by
+     * a column with a condenser.
      */
     public record Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
-                      double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks, double draws) {
+                      double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks, double draws,
+                      double solventPressure, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged) {
+        /** A column with a condenser. */
+        public Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
+                   double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks, double draws) {
+            this(trigger, design, setpoints, taken, seed, condenser, pumparounds, feedPressure, steamPressures, fallbacks, draws, design.topPressurePascal(), null);
+        }
+
+        /** An absorber's solve of what it took, its gas and its solvent at their ports' pressures. */
+        public static Job absorber(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, double gasPressure, double solventPressure,
+                                   com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged) {
+            return new Job(trigger, design, setpoints, taken, null, ColumnComponents.Condenser.NONE, new double[0], gasPressure, new double[0], List.of(), 1, solventPressure, lagged);
+        }
+
         public Job {
+            if (design.absorber() != (taken.solvent() != null)) throw new IllegalArgumentException("An absorber takes a gas and a solvent, every other column one feed");
+            if (!(solventPressure > 0) || !Double.isFinite(solventPressure)) throw new IllegalArgumentException("Invalid solvent pressure " + solventPressure);
             Objects.requireNonNull(trigger, "trigger");
             Objects.requireNonNull(design, "design");
             Objects.requireNonNull(setpoints, "setpoints");
@@ -283,9 +316,16 @@ public final class ColumnSolve {
      * @param drawCurves      each pumparound's draw liquid as a heat curve from 300 K to its draw tray's temperature at the tray's
      *                        pressure, on default films (L5 of batch 2026-11-17-column-cold-feed): the stream its cooler meets; one
      *                        per pumparound, null where the solve gave no liquid there, empty without an inspection. Memory only (D6)
+     * @param lagged          an absorber's, for its next solve; null for a column with a condenser. Memory only
+     * @param settled         whether that next solve of the same streams would give the same
      */
     public record Solved(SplitTable table, double[][] enthalpy, V3NeuralSeed seed, double solvedCondenser, String route, String note, com.wormzjl.icheme.science.column.v3.V3ColumnInspection inspection,
-                         List<String> advisories, List<HeatCurve> drawCurves) implements Outcome {
+                         List<String> advisories, List<HeatCurve> drawCurves, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged, boolean settled) implements Outcome {
+        /** A column with a condenser. */
+        public Solved(SplitTable table, double[][] enthalpy, V3NeuralSeed seed, double solvedCondenser, String route, String note, com.wormzjl.icheme.science.column.v3.V3ColumnInspection inspection,
+                      List<String> advisories, List<HeatCurve> drawCurves) {
+            this(table, enthalpy, seed, solvedCondenser, route, note, inspection, advisories, drawCurves, null, true);
+        }
         /** The most advisories a solve carries to the column's conditions, its warnings before the rest. */
         public static final int MAX_ADVISORIES = 4;
         public Solved(SplitTable table,double[][] enthalpy,V3NeuralSeed seed,double duty,String route,String note){this(table,enthalpy,seed,duty,route,note,null);}
@@ -335,6 +375,7 @@ public final class ColumnSolve {
         String packageId = model.domain().packageId();
         try {
             var world = model.whole().components();
+            if (job.taken().solvent() != null) return absorber(job, model, packageId, world, checkpoint);
             if (job.design().chemistry() != null) {
                 // Amine service: the list carries the solvent's five compounds whether or not the feed island does.
                 String amine = SolventService.amineOf(world, job.taken().feed());
@@ -552,6 +593,51 @@ public final class ColumnSolve {
         return String.format(java.util.Locale.ROOT, "the feed line does not carry %d of the design's compounds yet (%s%s)", lacking.size(), named, lacking.size() > 3 ? ", ..." : "");
     }
 
+    /** An absorber's solve ({@link AbsorberColumn}): in amine service the solvent names the amine, else both streams stand on the package's own model. */
+    private static Outcome absorber(Job job, FluidThermodynamics model, String packageId, List<String> world, Runnable checkpoint) {
+        var taken = job.taken();
+        double[] gas = taken.feed(), solvent = taken.solvent().moles();
+        String amine = job.design().chemistry() == null ? null : SolventService.amineOf(world, solvent, "solvent");
+        var compounds = new java.util.TreeSet<>(model.compounds());
+        for (int i = 0; i < world.size(); i++) if (gas[i] + solvent[i] > 0 && !world.get(i).equals(SplitTable.WATER)) compounds.add(world.get(i));
+        if (amine != null) compounds.addAll(SolventService.compounds(amine));
+        var wet = model.whole().on(compounds, true);
+        var catalog = amine != null ? wet.catalog() : model.whole().on(compounds, false).catalog();
+        return MaterialRuntime.with(wet.catalog(), packageId, () -> {
+            var axis = wet.components();
+            int[] at = axis.stream().mapToInt(world::indexOf).toArray();
+            double[] own = Arrays.stream(at).mapToDouble(i -> gas[i]).toArray(), lean = Arrays.stream(at).mapToDouble(i -> solvent[i]).toArray();
+            double rate = Arrays.stream(own).sum(), solventRate = Arrays.stream(lean).sum();
+            var design = job.design();
+            var answer = AbsorberColumn.solve(wet, catalog, world, at, design, job.setpoints(),
+                    new AbsorberColumn.Inlet(own, taken.feedEnthalpy() * rate, job.feedPressure(), design.furtherFeeds().getFirst().temperatureKelvin()),
+                    new AbsorberColumn.Inlet(lean, taken.solvent().enthalpy() * solventRate, job.solventPressure(), design.feedTemperatureKelvin()),
+                    amine, taken.strongAnion(), taken.dirt(), job.lagged(), checkpoint);
+            if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) {
+                var failure = (V3ColumnOutcome.Failure) answer.outcome();
+                return new Failed(failure.code().name() + ": " + failure.summary());
+            }
+            var table = answer.table();
+            var met = table.meet(gas, solvent);
+            double coldest = Double.POSITIVE_INFINITY;
+            for (int k = 0; k < 2; k++) {
+                var product = table.products().get(k);
+                double[] all = product.port() == Port.OFF_GAS ? met.top() : met.bottom(), moles = Arrays.stream(at).mapToDouble(i -> all[i]).toArray();
+                double watts = 0;
+                for (int i = 0; i < all.length; i++) watts += answer.enthalpy()[k][i] * all[i];
+                coldest = Math.min(coldest, product.temperature());
+                var solid = frozen(wet, product.temperature(), product.pressure(), moles, watts, checkpoint);
+                if (solid != null) return new Frozen(product.port().name().toLowerCase(java.util.Locale.ROOT), solid, product.temperature());
+            }
+            var inspection = success.result().inspection().orElse(null);
+            var cold = inspection == null ? null : coldestTray(wet, inspection, coldest, checkpoint);
+            if (cold != null) return cold;
+            var advisories = new ArrayList<>(success.result().acceptanceAudit().advisoryEvidence());
+            if (answer.notice() != null) advisories.addFirst(answer.notice());
+            return new Solved(table, answer.enthalpy(), null, 0, success.diagnostics().solvePath(), "", inspection, advisories, List.of(), answer.next(), answer.settled());
+        });
+    }
+
     private static Outcome solve(Job job, FluidThermodynamics model, String packageId, double screen, Runnable checkpoint, boolean onAxis,
                                  MaterialCatalog catalog, @org.jetbrains.annotations.Nullable String amine) {
         var design = job.design();
@@ -764,11 +850,12 @@ public final class ColumnSolve {
             case EXCHANGER -> condenser;
             case AIR_COOLER -> 0;
             case AIR_THEN_WATER -> trim(model, success.result().inspection().orElseThrow(), basis, axis, setpoints.condenserTemperature(), condenser * rate, checkpoint) / rate;
+            case NONE -> throw new IllegalArgumentException("A column without a condenser is an absorber");
         };
         // An outlet's booking difference is the water's below this temperature, the air's at or above it (the owner's "divide by temperature").
         double waterBelow = switch (job.condenser()) {
             case EXCHANGER -> SplitTable.WATER_ALWAYS;
-            case AIR_COOLER -> SplitTable.WATER_NEVER;
+            case AIR_COOLER, NONE -> SplitTable.WATER_NEVER;
             case AIR_THEN_WATER -> HeatSides.AIR_SPLIT_TEMPERATURE;
         };
         // The air's surface per feed at each fan step (U2): an air cooler's from the top to the receiver, air then water's to the split.

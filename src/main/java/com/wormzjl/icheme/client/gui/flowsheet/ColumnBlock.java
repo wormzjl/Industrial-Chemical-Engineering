@@ -242,7 +242,7 @@ public final class ColumnBlock {
         boolean kettle = ColumnComponents.kettleRequired(door.reboilerDuty()), air = door.condenser() == ColumnComponents.Condenser.AIR_COOLER, trimmed = door.condenser() == ColumnComponents.Condenser.AIR_THEN_WATER, ejector = ColumnComponents.ejectorRequired(door.topPressure()) && !door.ejector().vacuum().pump();
         // What draws a vacuum top (batch 2026-12-22-test-world-vacuum-unit): the ejector before the condenser, or a pump on the receiver. Either way a
         // pump lifts each draw and the bottoms, and a receiver under a pump has one on its water too, all of the reflux pump's kind.
-        boolean vacuum = ColumnComponents.ejectorRequired(door.topPressure()), pumped = vacuum && !ejector, refluxed = door.service().refluxesAll(), lifted = choices.refluxPump() == ColumnComponents.Pump.STANDARD;
+        boolean vacuum = ColumnComponents.ejectorRequired(door.topPressure()), pumped = vacuum && !ejector, refluxed = !door.overhead().parts(), lifted = choices.refluxPump() == ColumnComponents.Pump.STANDARD;
         var runs = runs(door);
         var draws = new ArrayList<>(door.draws());
         draws.sort(Comparator.comparingInt(ColumnDoor.Draw::tray));

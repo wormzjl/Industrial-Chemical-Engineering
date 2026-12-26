@@ -50,7 +50,15 @@ public final class ShapeRepair {
     public record SavedOperating(String packageId, String assayId, List<String> components, double[] feed, double feedTemperature, double topPressure,
                                  double stageDrop, double condenserTemperature, double refluxRatio, double reboilerDuty, double[] steamFlows,
                                  double[] steamTemperatures, double[] draws, double[] pumparoundDuties, List<String> pumparoundSplits,
-                                 @Nullable SavedHydraulics hydraulics) {
+                                 @Nullable SavedHydraulics hydraulics, @Nullable SavedSolvent solvent) {
+        /** A point without a solvent: every column with a condenser. */
+        public SavedOperating(String packageId, String assayId, List<String> components, double[] feed, double feedTemperature, double topPressure,
+                              double stageDrop, double condenserTemperature, double refluxRatio, double reboilerDuty, double[] steamFlows,
+                              double[] steamTemperatures, double[] draws, double[] pumparoundDuties, List<String> pumparoundSplits, @Nullable SavedHydraulics hydraulics) {
+            this(packageId, assayId, components, feed, feedTemperature, topPressure, stageDrop, condenserTemperature, refluxRatio, reboilerDuty, steamFlows,
+                    steamTemperatures, draws, pumparoundDuties, pumparoundSplits, hydraulics, null);
+        }
+
         public SavedOperating {
             components = List.copyOf(components);
             pumparoundSplits = List.copyOf(pumparoundSplits);
@@ -70,7 +78,8 @@ public final class ShapeRepair {
                 pas.add(new ColumnOperatingPoint.Pumparound(pumparoundDuties[i], split));
             }
             var point = new ColumnOperatingPoint(packageId, assayId, components, Arrays.stream(feed).boxed().toList(), feedTemperature, topPressure, stageDrop,
-                    condenserTemperature, refluxRatio, reboilerDuty, steam, Arrays.stream(draws).boxed().toList(), pas);
+                    condenserTemperature, refluxRatio, reboilerDuty, steam, Arrays.stream(draws).boxed().toList(), pas, null,
+                    solvent == null ? null : new ColumnOperatingPoint.Solvent(Arrays.stream(solvent.flows()).boxed().toList(), solvent.temperature()));
             if (hydraulics == null) return point;
             try {
                 if (hydraulics.tray() > trayCount + 1) throw new IllegalArgumentException("limiting tray outside the tray stack");
@@ -80,6 +89,10 @@ public final class ShapeRepair {
                 return point;
             }
         }
+    }
+
+    /** An absorber's solvent as saved (shape fields 22): its rates on the point's components and its temperature. */
+    public record SavedSolvent(double[] flows, double temperature) {
     }
 
     /** A design's clean hydraulics as saved, with missing numbers represented as invalid values. */

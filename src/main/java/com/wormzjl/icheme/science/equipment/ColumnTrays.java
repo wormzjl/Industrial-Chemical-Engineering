@@ -76,6 +76,9 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
         if (turns.size() > MAX_TURNS) throw new IllegalArgumentException("Too many turned nozzles: " + turns.size());
         var seen = new java.util.HashSet<String>();
         for (var turn : turns) if (!seen.add(turn.role() + "#" + turn.index())) throw new IllegalArgumentException("A nozzle turned twice: " + turn);
+        if (components != null && components.absorber() && !(draws.isEmpty() && steam.isEmpty())) throw new IllegalArgumentException(ColumnComponents.ABSORBER_ALONE);
+        if (operating != null && components != null && components.absorber() != (operating.solvent() != null))
+            throw new IllegalArgumentException("An absorber's operating point has a solvent, and no other column's has one");
         if (operating != null && (components == null || !operating.fits(new ColumnTrays(trays, feed, draws, steam, pumparounds))))
             throw new IllegalArgumentException("An operating point belongs to a design with components and fits its trays");
         if (!designSpecs.parts().isEmpty() && (components == null || !ColumnBlueprint.of(
@@ -218,7 +221,9 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
         for (var feed : input.steamFeeds()) steam.add(feed.stageNumber());
         var pumparounds = new ArrayList<Pumparound>();
         for (var p : input.pumparounds()) pumparounds.add(new Pumparound(p.drawTray(), p.returnTray()));
-        return new ColumnTrays(Math.max(1, input.stageCount()), input.feedStageNumber(), List.of(), List.of(), List.of())
+        // An absorber's feed is its gas, under the last tray; its solvent enters on the top one by the reflux nozzle.
+        int feed = input.absorber() && !input.furtherFeeds().isEmpty() ? input.furtherFeeds().getFirst().stageNumber() : input.feedStageNumber();
+        return new ColumnTrays(Math.max(1, input.stageCount()), feed, List.of(), List.of(), List.of())
                 .refit(Math.max(1, input.stageCount()), draws, steam, pumparounds);
     }
 

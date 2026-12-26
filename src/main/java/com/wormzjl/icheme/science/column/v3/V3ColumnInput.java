@@ -219,8 +219,8 @@ public record V3ColumnInput(
         return foaming == null || !absorber() || !foaming.condensingOil().isEmpty();
     }
 
-    /** The number notices give a node: the condenser is tray 1, and an absorber, which has none, counts from its top tray. */
-    int trayNumber(int node) {
+    /** The number a player reads for a node: the condenser is tray 1, and an absorber, which has none, counts from its top tray. */
+    public int trayNumber(int node) {
         return absorber() ? Math.max(1, node) : node + 1;
     }
 

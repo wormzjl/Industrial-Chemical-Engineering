@@ -183,7 +183,9 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     public enum CompositionKind {
         FEED, OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS, PUMPAROUND_DRAW,
-        CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE, PUMPAROUND_RETURN;
+        CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE, PUMPAROUND_RETURN,
+        /** An absorber's solvent as it enters; its {@link #FEED} is the gas (batch 2026-12-25-amine-absorption). */
+        SOLVENT;
 
         public static CompositionKind of(Port port) {
             return switch (port) {
@@ -195,6 +197,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
                 case DRAW -> DRAW;
                 case BOTTOMS -> BOTTOMS;
                 case MOTIVE -> EJECTOR_MOTIVE;
+                case SOLVENT -> SOLVENT;
             };
         }
     }
