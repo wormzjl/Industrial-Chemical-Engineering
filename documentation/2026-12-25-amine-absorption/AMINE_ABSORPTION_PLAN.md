@@ -448,6 +448,11 @@ chloride tag (D9); the `degraded_amine` tag (D9); one new corrosion mechanism (D
   `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`, is left out of the lane
   (`tools/merge-lane/left-out.txt`), so the final lane did not run it. The fix is the pressure swing batch's, one commit;
   whether it goes to `main` as a patch is the owner's.
+  **Fixed in 0.45.1** (`c13fb8a00`, the owner's word; written here at that batch's request, `a78462f92`): a still's accounts
+  and tags are set together. The guard test then failed on its own comparison of the desalters', reactors', purifiers',
+  boilers' and tower units' accounts (62 compounds against lines recorded on 53); it now compares them on the image's saved
+  compound list, and it left the lane's left-out list. On `main` with the fix: the guard's class 39 tests, the selector's
+  picks 218 classes in `test` (1,503 tests), 105 tests in `holdGates`, 35 in `equipmentGates`, no failure.
 - W1 moves the hydrocracking unit of the test world: its cold separator's water now takes the ammonia as ammonium
   bisulfide (1.28 mol/s each), the ammonia reaching the second reactor falls from 0.0060 to 0.0005 mol/s, its
   conversion rises from 0.59 to 0.71 and the treating loop runs empty at today's make-up. The retune (the hydrogen

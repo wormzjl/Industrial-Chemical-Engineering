@@ -293,6 +293,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   seven questions answered; S31 (the amine model to 200 bar without a pressure term) is new and open to the owner's veto.
 - 2026-12-26: the pressure swing batch reported a load defect that 0.45.0's nine compounds expose (a saved batch still with
   tagged accounts; the plan's section 7, first item). Its guard test is left out of the lane and did not run before the merge.
+- 2026-12-26: that defect is fixed in `main` as 0.45.1 (`c13fb8a00`, the owner: "Yes, 0.45.1"); the batch branch holds it.
 
 ## Open items
 
