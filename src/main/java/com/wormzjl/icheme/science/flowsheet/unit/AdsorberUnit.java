@@ -1,13 +1,12 @@
 package com.wormzjl.icheme.science.flowsheet.unit;
 
 import com.wormzjl.icheme.science.adsorption.Adsorbent;
+import com.wormzjl.icheme.science.adsorption.AdsorbentBed;
 import com.wormzjl.icheme.science.adsorption.CycleChart;
 import com.wormzjl.icheme.science.adsorption.SwingBed;
 import com.wormzjl.icheme.science.adsorption.SwingCycle;
-import com.wormzjl.icheme.science.adsorption.SwingReadings;
 import com.wormzjl.icheme.science.adsorption.SwingSequencer;
 import com.wormzjl.icheme.science.adsorption.SwingSettings;
-import com.wormzjl.icheme.science.adsorption.SwingSolid;
 import com.wormzjl.icheme.science.adsorption.SwingSteady;
 import com.wormzjl.icheme.science.equipment.AdsorberBeds;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -23,9 +22,7 @@ import com.wormzjl.icheme.science.flowsheet.Report;
 import com.wormzjl.icheme.science.flowsheet.SheetTags;
 import com.wormzjl.icheme.science.flowsheet.UnitModel;
 import com.wormzjl.icheme.science.flowsheet.WiredUnit;
-import com.wormzjl.icheme.science.fluid.network.NetworkReduction;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
-import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -53,14 +50,13 @@ import java.util.List;
 public final class AdsorberUnit implements UnitModel {
     public static final String TYPE = "swing_adsorber", IN = "in", PRODUCT = "product", OFF_GAS = "off_gas";
     /** What a bed takes of the feed's pressure at most, Pa: the product leaves this far under the pressure the bed works at. */
-    public static final double PRESSURE_DROP = 5e4;
+    public static final double PRESSURE_DROP = AdsorbentBed.PRESSURE_DROP;
     /** The gas's speed over a bed is best at most this share of the speed that lifts the pellets. */
     public static final double LIFTING_SHARE = .6;
     /** The settings' defaults: beds, bed diameter (m), tail pressure (Pa), adsorption time (s), feed a step (bed volumes), purge ratio. */
     public static final int BEDS = 2;
     public static final double DIAMETER = 1, TAIL_PRESSURE = 1.5e5, ADSORPTION_TIME = 150, STEP_VOLUMES = 1.4, PURGE = 1.2;
-    /** The model bed's cells. */
-    private static final int CELLS = 20;
+    private static final int CELLS = AdsorbentBed.CELLS;
     /** Gases without data over this share of the feed are named in a note. */
     private static final double NOT_HELD_SHARE = 1e-3;
     /** A product under this share of the feed is none. */
@@ -220,23 +216,17 @@ public final class AdsorberUnit implements UnitModel {
         double kelvin = gas.temperature();
         int n = held.length;
         var compounds = new ArrayList<String>();
-        double[] shares = new double[n], capacity = new double[n], molarMass = new double[n], viscosity = new double[n];
-        // One viscosity for every compound, the whole feed's: only the drop and the lifting speed read it.
-        Arrays.fill(viscosity, NetworkReduction.viscosity(model, gas.state(), new MixtureViscosity.Workspace(), model.defaultParticles()));
+        double[] shares = new double[n];
         for (int i = 0; i < n; i++) {
-            String id = thermo.axis().get(held[i]);
-            compounds.add(id);
+            compounds.add(thermo.axis().get(held[i]));
             shares[i] = in.amountsView()[held[i]] / flow;
-            capacity[i] = model.hydrocarbon.evaluator().idealGas(model.hydrocarbon.species().indexOf(id)).heatCapacity(kelvin);
-            molarMass[i] = thermo.molarMass(held[i]);
         }
-        var solid = SwingSolid.of(setup.adsorbent(), compounds);
-        var bed = new SwingBed(setup.diameter(), setup.depth(), CELLS, solid, capacity);
+        var charged = new AdsorbentBed(setup.adsorbent(), compounds, setup.diameter(), setup.depth(), CELLS,
+                AdsorbentBed.Gases.of(model, compounds, kelvin, AdsorbentBed.viscosity(model, gas.state())));
+        var bed = charged.bed();
         var feed = new SwingCycle.Feed(flow, shares, kelvin);
         var settings = setup.settings(high, bed.volume(), feed);
         String key = setup.adsorbent().id() + " " + setup.adsorbent().revision() + " " + compounds + " " + setup.diameter() + " " + setup.depth() + " " + CELLS;
-        double[] clean = new double[n];
-        clean[solid.light(shares, high, kelvin, settings.adsorptionSeconds())] = 1;
 
         var from = kept[0] != null && kept[0].key().equals(key) ? kept[0] : null;
         kept[0] = null; // a solve that ends in a refusal leaves no state
@@ -251,7 +241,7 @@ public final class AdsorberUnit implements UnitModel {
             }
         }
         if (outcome == null) {
-            bed.fill(clean, settings.low(), kelvin);
+            charged.fill(settings, feed);
             try {
                 outcome = SwingSteady.solve(solver, bed, settings, feed, null, thermo.checkpoint());
             } catch (SwingBed.StepRefused refused) {
@@ -265,7 +255,7 @@ public final class AdsorberUnit implements UnitModel {
         report.bed(kept[0]);
 
         if (!outcome.settled()) report.note(Note.warning(u.id(), "purifier.unsettled"));
-        var read = SwingReadings.of(bed, solid, settings, feed, result, 0, molarMass, viscosity);
+        var read = charged.readings(settings, feed, result, 0);
         report.reading(CYCLE_TIME, result.cycleSeconds());
         report.reading(FEED_VOLUMES, read.volumes());
         report.reading(GAS_SPEED, read.speed());
