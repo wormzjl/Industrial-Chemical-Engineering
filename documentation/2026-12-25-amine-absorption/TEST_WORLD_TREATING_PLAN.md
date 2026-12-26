@@ -400,6 +400,20 @@ Open: three lines are yellow at their built sizes: separator gas (3 %), sour gas
 - **U-400 joined is late by itself, not by a supply** (*measured*): hydrogen, wash water, oil and steam come at the ticks they come alone. Lean amine comes 332 ticks after the settings, at 17.0 kg/s, where alone it falls from 25 to 14. D-402 fills later: at 4,150 it lacks 17 points of its set, alone 9, with D-401 at 300 and 320 °C and the bypass at 16.0 and 20.2 kg/s (*candidate*: a cooler D-401 sends less oil over). D-404 waits for D-402.
 - **D-504 joined**, again as before: 20 % at 2.4 bar, 29 % at 5.4 with T-501's feed limited to 46 %, 26 % at 7.7 with 93 %, 14 % at 8.0, its set of 10 at 6,101.
 
+**The column thread's fixes on these loops** (f41369b8a merged at 7035e8f2b; the last runs before the loops change). The selected tests pass (3,408), `treating` and the joined world pass, nothing held.
+
+| Ticks from the settings | Alone | Joined |
+|---|---|---|
+| U-300: last levels | | 3,801 |
+| U-400: distillate, levels | 5,701, 5,301 | 5,901, 6,201 |
+| U-500: unconverted oil, products, off gas, levels | 4,503, 5,701, not by 6,000, 5,301 | 4,003, 4,557, 5,257, 6,101 |
+| U-600: acid gas | | 3,729 |
+
+- **T-502's surge is gone.** Its treated gas holds 1.3 ppm hydrogen sulfide at 4,201 and 0.55 to 0.78 from 4,401 to 6,001, alone; it reached 1,900 before. Joined: 77 ppm at 4,157, 2.6 at 5,357, 0.5 at 5,957.
+- **T-501 still refuses alone.** Asks after its start: 5,000 (feed 35 mol/s, on its way to 157), 5,600 (60 mol/s) and 6,200 (86 mol/s), none solved: two without convergence at a side draw with no liquid under it, one out of time. Off gas 0.0006 kg/s at 6,001 for a mark of 0.0026. Joined it stands on its table with no refusal, off gas 0.0037 at 5,957.
+- **New, U-500 alone: P-502 may never lift** (*measured*, two runs of one build). Its suction line is empty of oil when D-502 first fills. In one run the pump turns at 2,950 rpm on 0.8 kW and gives nothing to the end, D-502 rising to 62 %, so R-502 gets no oil. In the other it stands the same way ("cannot drive forward flow", its most rise 539 Pa, then 2.1 bar) for 600 ticks and lifts at 4,101. A pump that passes nothing does not renew the gas at its suction, and nothing lets that gas rise to the drum (*candidate*). An engine fault, not worked round.
+- U-400's hydrogen outage as before: D-401 at 341.4 °C.
+
 **Moved references.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
 
 | Reference | Old | New |

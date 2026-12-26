@@ -440,6 +440,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: S45: an absorber's gas inlet aims at one cycle of gas, not six, so a line behind it that takes less is felt before it; a full treated gas outlet is a limit only while it holds gas back. An outlet that was shut gives again once its line is open, in every column: a make of round-off held its rate at nothing. All of it and stage A1 run with Gradle.
 - 2026-12-27: stage A2 reviewed by reading (`UNIFIED_AQUEOUS_A2_REVIEW.md`): 13 findings ruled, 11 to fix before its Gradle run; the three that weigh most are an ion transfer a replay can lose, a sheet's drum that takes one answer where a vessel repeats, and a `pending` that stays due where nothing moves.
 - 2026-12-27: an absorber asks a solve of a state that has stood, so a surge of gas leaves no table (S47, T-502); a steam column whose feed is liquid without its steam starts from a hotter feed (T-501); the dilute vapour's viscosity stands beside the kernel. Direct calls only ([COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md), sections 4 to 6).
+- 2026-12-27: those fixes run on the three units (plan 6.1): T-502's surge is gone, the joined world passes; alone, T-501 still refuses and P-502 may stand on a gas-filled suction. The shared hydrogen unit designed ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 
 ## Open items
 
