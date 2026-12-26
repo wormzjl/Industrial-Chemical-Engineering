@@ -423,7 +423,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: stage A1 of `UNIFIED_AQUEOUS_MODEL_PLAN.md`: `science/aqueous`, one law for any set of bases and acids, from records and a plan per list of compounds; nothing calls it yet.
 - 2026-12-26: the review of stage A1 fixed: homes, capacities, revisions, the passes over a strong acid's film, and each constant's own range.
 - 2026-12-26: an absorber's cold seed reads its K against the gas that enters, which solves the refused gases of T-302's outage; the start from a warmer solvent, a cure of the same fault, is removed. A refusal's notice leaves with its state, and gas waiting behind a full outlet is no flood (`COLUMN_FAULTS_REVIEW.md`).
-- 2026-12-26: S45: an absorber's gas inlet aims at one cycle of gas, not six, so a line behind it that takes less is felt before it; a full treated gas outlet is a limit only while it holds gas back. All of it and stage A1 run with Gradle.
+- 2026-12-26: S45: an absorber's gas inlet aims at one cycle of gas, not six, so a line behind it that takes less is felt before it; a full treated gas outlet is a limit only while it holds gas back. An outlet that was shut gives again once its line is open, in every column: a make of round-off held its rate at nothing. All of it and stage A1 run with Gradle.
 
 ## Open items
 

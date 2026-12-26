@@ -547,7 +547,14 @@ class AbsorberRunTest {
         assertEquals(1.35, mass(r.run().last.solvent().moles()) / r.seconds(), .01, "the solvent goes on");
         assertTrue(held(r, Port.FEED) < 12 * 265 * r.seconds(), "the account stays bounded: " + held(r, Port.FEED));
         r.hold(2, 1000);
-        run(r, 60, 10, "ABSORBER_FREED");
+        int back = 0;
+        while (back < 40 && r.run().last.feedMoles() < .95 * 265 * r.seconds()) {
+            r.cycles(1);
+            back++;
+        }
+        assertTrue(back <= 6, "the gas is back in cycle " + back);
+        run(r, 60 - back, 10, "ABSORBER_FREED");
+        assertEquals(265, r.run().last.feedMoles() / r.seconds(), 3, "the flow of before");
         assertEquals(before, r.top(H2S), .05 * before);
         closes(r, "ABSORBER_BLOCK");
     }

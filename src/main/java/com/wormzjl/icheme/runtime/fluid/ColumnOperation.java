@@ -2222,8 +2222,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 double total=s.account().total(),held=total+givenSince(r,s.device(),tick-fence()),molarMass=molar(s.account().moles());
                 int product=r.table==null?-1:r.table.product(s.port(),s.index());
                 // Round-off, or what the take margin left, is no stream (outletPlan).
-                boolean stream=held*molarMass>TRACE_KG&&!(product>=0&&held<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*r.table.perFeed(product));
-                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(u,s.port()))/molarMass:0,molarMass);log.addLast(level);
+                double least=product<0?0:least(u,r.table,product);boolean stream=held*molarMass>TRACE_KG&&!(held<least);
+                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(u,s.port()),least)/molarMass:0,molarMass);log.addLast(level);
                 long start=tick+fence();var owner=registry.owner(s.device());
                 coordinator.portPlanned(owner,s.device(),anew,start,n->outletPlan(owner,left,r,s,n,new IslandClock.Slice(start,start+CYCLE_TICKS,1)));
                 continue;
@@ -2481,7 +2481,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // What the take margin left of the last take is not a stream ({@link #LEAST_CYCLES}): under a thousandth of the design
         // production of one cycle, the account's capacity over its cycles (the room a cycle fills, {@code cycle}).
         int product=table==null?-1:table.product(s.port(),s.index());
-        if(product>=0&&total<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*table.perFeed(product))total=0;
+        double least=product<0?0:least(u,table,product);if(total<least)total=0;
         if(table!=null)for(var p:table.products())if(p.port()==s.port()&&p.index()==s.index())temperature=p.temperature();
         if(!(total>0))return PortAccounts.idle(node,s.valve());
         // The port gives on its island's own compound list (V2): a product compound the island does not carry yet first grows
@@ -2499,7 +2499,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var model=coordinator.model(island);
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
-        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(u,s.port())));
+        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(u,s.port()),least));
         double target=Math.min(cap,rate);
         var plan=new PortPlan(node.id(),s.valve(),target,temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,Math.min(1,target/cap));
         // A solvent's column gives what it makes, as the cut units' outlets do: the account's own makeup, set at each wake, swung by
@@ -2527,13 +2527,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var given=new PortPlan(plan.node(),plan.valve(),plan.massTarget(),temperature,mine,plan.solids(),made.product().energy()/total,carried,plan.most(),share);
         return com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.stands(given,mass,plan)?given:plan;
     }
+    /** The mol of {@code t}'s {@code product} in a cycle under which it is no stream: a thousandth ({@link #LEAST_CYCLES}) of its make at the design feed. */
+    private double least(ColumnUnit u,SplitTable t,int product){return LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*t.perFeed(product);}
     /**
      * What an outlet gives from the cycle that left {@code held} kg in its account, kg/s: what the last credit {@code made} over
-     * a cycle, by the account's fill against half its buffer of {@code seconds} ({@link PortAccounts#outletRate}); an account nothing is made into
-     * leaves over a cycle.
+     * a cycle, by the account's fill against half its buffer of {@code seconds} ({@link PortAccounts#outletRate}); an account nothing is made into,
+     * under {@code least} mol, leaves over a cycle. A shut outlet's room comes down to round-off, and the column makes just that: a rate of
+     * twice it would hold the account full for good once the line is open.
      */
-    private double giveRate(@Nullable Credit made,double held,double seconds) {
-        double produced=made==null?0:mass(made.product().moles())/cycleSeconds();
+    private double giveRate(@Nullable Credit made,double held,double seconds,double least) {
+        double produced=made==null||made.product().total()<least?0:mass(made.product().moles())/cycleSeconds();
         return produced>0?PortAccounts.outletRate(produced,held,produced*seconds/2,Double.POSITIVE_INFINITY):held/cycleSeconds();
     }
     /**

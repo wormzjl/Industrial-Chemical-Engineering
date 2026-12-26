@@ -59,6 +59,10 @@ The rig of `AbsorberRunTest`, 265 mol/s of gas, a downstream valve at 99 % of th
 - Before the merge the account of the treated gas grew by 2,130 a cycle in 508,000 mol of room, so it would have been full near tick 17,000.
 - The surplus is the plant's own: the make-up's program wants the drum at 144.5 bar, and T-401's open inlet holds it at 138.1. The drum can rise only when T-401's inlet closes against its full outlet, which now waits for six cycles of gas.
 
+**A shut outlet stayed shut** (found 2026-12-26 by the comparison of the run tests' printed flows; older than this batch of fixes). A shut outlet's room came down to round-off, the column made just that, 1.8e-12 mol, and
+an outlet gives at most twice its last make: once the line was open it gave 1e-15 kg/s with 5,273 mol waiting, for good. The test read the treated gas's quality and not its flow. A make under a
+thousandth of the design's (`LEAST_CYCLES`, the measure of a stream elsewhere) now counts as none, so the account leaves over a cycle, for every column's outlet: the gas is back at its flow in the second cycle.
+
 | Option | What it moves |
 |---|---|
 | A. Words only: a treated gas's outlet is a limit only while it holds back a part of what arrives | T-401 comes to rest without LIMITED once the gas line follows, 600 cycles late. No flow moves |

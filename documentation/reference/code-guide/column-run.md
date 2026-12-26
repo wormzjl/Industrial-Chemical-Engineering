@@ -431,7 +431,8 @@ nothing books.
 rate divides by it. The windows are counts of cycles, so they answer in the same play time at any factor
 (`inletAimSeconds(unit, port)`, `bufferSeconds(unit, port)`, `condenserHoldSeconds()`). A product's buffer is its receiver's level, 24 cycles
 (`BUFFER_CYCLES`), and its outlet aims at half of it. An absorber's treated gas has no receiver: 4 cycles (`GAS_CYCLES`), the
-least that covers a cycle's make and the outlet line's slices, which start up to a cycle after the column's.
+least that covers a cycle's make and the outlet line's slices, which start up to a cycle after the column's. A make under
+`LEAST_CYCLES` of the design's counts as none, and its outlet gives what the account holds over a cycle (`giveRate`).
 
 **Instruments.** `ColumnSolve.Solved` carries the accepted `V3ColumnInspection` to the apply tick; `ColumnOperation`
 reduces it to `ColumnUnit.Probes` (top, bottom and reflux pressure and temperature, internal mass-per-feed
