@@ -88,3 +88,26 @@ Where a term is not listed, use the standard chemical-engineering term, and use 
 | parked (component) | mis de côté | apartado | 退避 |
 | pumparound (short) | RC | PA | PA |
 | pressure drop (limit rows) | perte ch. | caída | 圧損 |
+
+## Pressure swing adsorption (batch 2026-12-25-pressure-swing-adsorption)
+
+"Zeolite 13X" stays as it is in every language. Alarm words in capitals stay in English.
+
+| English | Français | Español | 日本語 | 中文 |
+|---|---|---|---|---|
+| adsorbent | adsorbant | adsorbente | 吸着剤 | 吸附剂 |
+| adsorber set | batterie d'adsorbeurs | conjunto de adsorbedores | 吸着塔セット | 吸附器组 |
+| bed | lit | lecho | 床 | 床层 |
+| bed cycle | cycle de lit | ciclo de lecho | 床サイクル | 床层循环 |
+| adsorption time | temps d'adsorption | tiempo de adsorción | 吸着時間 | 吸附时间 |
+| equalization | égalisation | igualación | 均圧 | 均压 |
+| purge | purge | purga | パージ | 吹扫 |
+| tail gas | gaz résiduaire | gas residual | オフガス | 尾气 |
+| recovery | récupération | recuperación | 回収率 | 回收率 |
+| purity | pureté | pureza | 純度 | 纯度 |
+| sequencer | séquenceur | secuenciador | シーケンサー | 顺控器 |
+| pressure swing | modulation de pression | variación de presión | 圧力スイング | 变压 |
+| charge (adsorbent in a set) | charge | carga | 充填量 | 装填量 |
+| let down (a bed) | détendre | despresurizar | 減圧する | 降压 |
+| activated carbon | charbon actif | carbón activado | 活性炭 | 活性炭 |
+| carbon molecular sieve | tamis moléculaire carboné | tamiz molecular de carbono | カーボンモレキュラーシーブ | 碳分子筛 |
