@@ -41,7 +41,7 @@ class AdsorberChargeTest {
     }
 
     private static PurifierOperation.Shown shown(double feed) {
-        return new PurifierOperation.Shown(feed, 0, 0, Double.NaN, 0, 0, 0, 0, List.of());
+        return new PurifierOperation.Shown(feed, 0, 0, Double.NaN, 0, 0, 0, 0, List.of(), null);
     }
 
     @Test void theBedsHoldTheirVolumeAtTheBulkDensity() {

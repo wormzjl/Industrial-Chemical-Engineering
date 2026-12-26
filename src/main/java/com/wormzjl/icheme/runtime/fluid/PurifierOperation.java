@@ -47,10 +47,34 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
     public static final double LEAST_CHARGE = .25;
     /** Compounds the adsorbent does not hold are named over the first share of the feed by mole, each over the second. */
     private static final double NOT_HELD_SHARE = 1e-3, NAMED_SHARE = 1e-4;
-    /** The notices a unit's status names. */
-    public static final String NO_SET = "NO SET PRESSURE", STOPPED = "STOPPED", NO_ADSORBENT = "NO ADSORBENT", NO_BEDS = "NO BEDS", ONE_BED = "ONE BED", LOW_CHARGE = "LOW CHARGE",
-            TAIL_PRESSURE = "TAIL PRESSURE", CYCLE_REFUSED = "CYCLE REFUSED", NOT_HELD = "NOT HELD", BED_LIFTING = "BED LIFTING",
-            LONGEST_STEP = "LONGEST STEP", SHORTEST_STEP = "SHORTEST STEP";
+    /** What a set can have to say, by name: the page and the control system read the names, the status string its {@code text}. */
+    public enum Notice {
+        NO_SET("NO SET PRESSURE"), SEQUENCER_STOPPED("STOPPED"), NO_ADSORBENT("NO ADSORBENT"), NO_BEDS("NO BEDS"), ONE_BED("ONE BED"), LOW_CHARGE("LOW CHARGE"), TAIL_PRESSURE("TAIL PRESSURE"),
+        CYCLE_REFUSED("CYCLE REFUSED"), NOT_HELD("NOT HELD"), BED_LIFTING("BED LIFTING"), NO_NET_PRODUCT("NO NET PRODUCT"), LONGEST_STEP("LONGEST STEP"), SHORTEST_STEP("SHORTEST STEP");
+
+        public final String text;
+
+        Notice(String text) {
+            this.text = text;
+        }
+
+        Said of(String detail) {
+            return new Said(this, detail);
+        }
+    }
+
+    /** A notice with what it says of this unit. */
+    public record Said(Notice notice, String detail) {
+        @Override
+        public String toString() {
+            return notice.text + ": " + detail;
+        }
+    }
+
+    /** {@link Notice#NO_SET}'s words. */
+    public static final String NO_SET = Notice.NO_SET.text;
+    /** A bed cycle whose product is under this share of its feed has none. */
+    private static final double NO_PRODUCT = 1e-9;
 
     /** Where the bed cycles are solved: on a worker, the outcome handed back on the server thread (null: the worker did not finish it). */
     public interface Solves {
@@ -67,18 +91,19 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
 
     /**
      * What a reader sees of a unit's last cycle: its feed, product and tail gas, kg/s; the product's temperature, K (NaN without product);
-     * the hydrogen in the product and in the tail gas, mol/s; the hydrogen sulfide's mole share in the feed and in the product; its notices;
+     * the hydrogen in the product and in the tail gas, mol/s; the hydrogen sulfide's mole share in the feed and in the product; what it says ({@code said});
      * and its bed cycle, null before the first.
      */
-    public record Shown(double feed, double product, double offGas, double temperature, double hydrogen, double hydrogenLost, double sulfideIn, double sulfideOut, List<String> notices, @Nullable Bed bed) {
+    public record Shown(double feed, double product, double offGas, double temperature, double hydrogen, double hydrogenLost, double sulfideIn, double sulfideOut, List<Said> said, @Nullable Bed bed) {
         static final Shown IDLE = idle(List.of(), null);
 
-        Shown(double feed, double product, double offGas, double temperature, double hydrogen, double hydrogenLost, double sulfideIn, double sulfideOut, List<String> notices) {
-            this(feed, product, offGas, temperature, hydrogen, hydrogenLost, sulfideIn, sulfideOut, notices, null);
+        static Shown idle(List<Said> said, @Nullable Bed bed) {
+            return new Shown(0, 0, 0, Double.NaN, 0, 0, 0, 0, List.copyOf(said), bed);
         }
 
-        static Shown idle(List<String> notices, @Nullable Bed bed) {
-            return new Shown(0, 0, 0, Double.NaN, 0, 0, 0, 0, List.copyOf(notices), bed);
+        /** What the unit says, in the status string's words. */
+        public List<String> notices() {
+            return said.stream().map(Said::toString).toList();
         }
     }
 
@@ -101,9 +126,9 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
     }
 
     /** What a set stands with at a cycle: its beds and its program, or the notice why it is shut. */
-    private record Standing(@Nullable String shut, @Nullable Adsorbent adsorbent, PurifierUnit.@Nullable Basis basis, SwingSequencer.@Nullable Program program) {
-        static Standing shut(String notice, String text) {
-            return new Standing(notice + ": " + text, null, null, null);
+    private record Standing(@Nullable Said shut, @Nullable Adsorbent adsorbent, PurifierUnit.@Nullable Basis basis, SwingSequencer.@Nullable Program program) {
+        static Standing shut(Notice notice, String text) {
+            return new Standing(notice.of(text), null, null, null);
         }
     }
 
@@ -311,23 +336,23 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
     /** What unit {@code unit} stands with now. */
     private Standing standing(long unit) {
         var reg = topology.active().get(unit);
-        if (!PurifierCut.cut(reg)) return Standing.shut(NO_SET, "no adsorber set");
+        if (!PurifierCut.cut(reg)) return Standing.shut(Notice.NO_SET, "no adsorber set");
         var spec = reg.spec().purifier();
         var charge = cut.unit(unit).charge();
-        if (!(spec.productSet() > 0)) return Standing.shut(NO_SET, "the set takes nothing until its product has a set pressure");
-        if (!spec.run()) return Standing.shut(STOPPED, "the sequencer is off");
-        if (!charge.holds()) return Standing.shut(NO_ADSORBENT, "the set takes nothing until its beds are charged");
+        if (!(spec.productSet() > 0)) return Standing.shut(Notice.NO_SET, "the set takes nothing until its product has a set pressure");
+        if (!spec.run()) return Standing.shut(Notice.SEQUENCER_STOPPED, "the sequencer is off");
+        if (!charge.holds()) return Standing.shut(Notice.NO_ADSORBENT, "the set takes nothing until its beds are charged");
         var adsorbent = MaterialRuntime.active().adsorbents().adsorbents().get(charge.adsorbent());
-        if (adsorbent == null) return Standing.shut(NO_ADSORBENT, "no record of " + charge.adsorbent());
+        if (adsorbent == null) return Standing.shut(Notice.NO_ADSORBENT, "no record of " + charge.adsorbent());
         var held = axis.stream().filter(adsorbent.gases()::containsKey).toList();
-        if (held.isEmpty()) return Standing.shut(NO_ADSORBENT, "it holds no gas of this world");
+        if (held.isEmpty()) return Standing.shut(Notice.NO_ADSORBENT, "it holds no gas of this world");
         var size = sizes.apply(unit);
-        if (size == null) return Standing.shut(NO_BEDS, "the set's structure is not known");
-        if (size.beds() < 2) return Standing.shut(ONE_BED, "a swing needs two beds");
+        if (size == null) return Standing.shut(Notice.NO_BEDS, "the set's structure is not known");
+        if (size.beds() < 2) return Standing.shut(Notice.ONE_BED, "a swing needs two beds");
         double area = size.beds() * Math.PI / 4 * size.diameter() * size.diameter(), full = AdsorberBeds.depth(size.diameter()), height = Math.min(full, charge.kilograms() / (area * adsorbent.bulkDensity()));
-        if (height < LEAST_CHARGE * full) return Standing.shut(LOW_CHARGE, "the set takes nothing under a quarter of its full charge");
+        if (height < LEAST_CHARGE * full) return Standing.shut(Notice.LOW_CHARGE, "the set takes nothing under a quarter of its full charge");
         double high = spec.productSet() + AdsorbentBed.PRESSURE_DROP;
-        if (!(spec.tailSet() < high)) return Standing.shut(TAIL_PRESSURE, "the tail gas is set at the beds' pressure or over it");
+        if (!(spec.tailSet() < high)) return Standing.shut(Notice.TAIL_PRESSURE, "the tail gas is set at the beds' pressure or over it");
         int most = CycleChart.mostEqualizations(size.beds()), equalizations = spec.equalizations() == FluidDeviceSpec.Purifier.MOST_EQUALIZATIONS ? most : Math.min(most, spec.equalizations());
         var mode = switch (spec.stepMode()) {
             case TIME -> SwingSequencer.StepMode.TIME;
@@ -498,9 +523,9 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         var set = standing(r.unit);
         var feed = set.shut == null ? feed(r, tick) : null;
         var s = r.swing;
-        var notices = new ArrayList<String>();
+        var notices = new ArrayList<Said>();
         if (set.shut != null) notices.add(set.shut);
-        else if (r.reason != null) notices.add(CYCLE_REFUSED + (s.readings == null ? ": the set takes nothing" : ": the last bed cycle runs once more") + " (" + r.reason + ")");
+        else if (r.reason != null) notices.add(Notice.CYCLE_REFUSED.of((s.readings == null ? "the set takes nothing" : "the last bed cycle runs once more") + " (" + r.reason + ")"));
         double[] in = feed == null ? null : feed.moles(), f = feed == null ? null : held(s, in);
         double fed = feed == null ? 0 : total(f), seconds = coordinator.time().seconds(CYCLE_TICKS);
         if (feed != null) r.weight = cut.weight(in);
@@ -538,11 +563,12 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
             for (int i = 0; i < f.length; i++) table[s.places[i]] = yield[i] * fed;
             s.share = Math.min(1, cut.mass(table) / cut.mass(in));
             s.kilograms = cut.mass(in) / fed;
+            if (!(total(yield) > NO_PRODUCT)) notices.add(Notice.NO_NET_PRODUCT.of("the beds keep all of this bed cycle's product"));
         }
         notHeld(in, fed, s, notices);
-        if (cut.mass(in) / seconds > LIFTS * liftingFeed(r.unit)) notices.add(BED_LIFTING + ": the feed is held at the speed that lifts the pellets");
-        if (s.sequencer.longest()) notices.add(LONGEST_STEP + ": the feed is too small for the set feed per step");
-        if (s.sequencer.shortest()) notices.add(SHORTEST_STEP + ": the feed is too large for the set feed per step");
+        if (cut.mass(in) / seconds > LIFTS * liftingFeed(r.unit)) notices.add(Notice.BED_LIFTING.of("the feed is held at the speed that lifts the pellets"));
+        if (s.sequencer.longest()) notices.add(Notice.LONGEST_STEP.of("the feed is too small for the set feed per step"));
+        if (s.sequencer.shortest()) notices.add(Notice.SHORTEST_STEP.of("the feed is too large for the set feed per step"));
         double tailKelvin = gone > 0 && s.readings != null ? s.readings.tailKelvin(out / gone) : Double.NaN;
         r.shown = new Shown(cut.mass(in) / seconds, cut.mass(product) / seconds, cut.mass(tail) / seconds, gas > 0 ? s.sequencer.productKelvin() : Double.NaN, hydrogen < 0 ? 0 : product[hydrogen] / seconds,
                 hydrogen < 0 ? 0 : tail[hydrogen] / seconds, sulfide < 0 ? 0 : in[sulfide] / total(in), sulfide < 0 || !(gas > 0) ? 0 : product[sulfide] / gas, List.copyOf(notices), bed(s, kept, fed / seconds, tailKelvin));
@@ -558,12 +584,12 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
     }
 
     /** The notice of the compounds in {@code in} that the adsorbent does not hold, {@code fed} mol of it held. */
-    private void notHeld(double[] in, double fed, Swing s, List<String> notices) {
+    private void notHeld(double[] in, double fed, Swing s, List<Said> notices) {
         double all = total(in);
         if (!(all - fed > NOT_HELD_SHARE * all)) return;
         var names = new ArrayList<String>();
         for (int c = 0; c < in.length; c++) if (in[c] > NAMED_SHARE * all && !s.basis.held().contains(axis.get(c))) names.add(axis.get(c));
-        notices.add(NOT_HELD + ": " + String.join(", ", names) + " leave with the tail gas");
+        notices.add(Notice.NOT_HELD.of(String.join(", ", names) + " leave with the tail gas"));
     }
 
     private static double total(double[] n) {

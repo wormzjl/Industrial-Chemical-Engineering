@@ -144,7 +144,7 @@ final class ProcessEquipmentOverviewRender {
         if (example.kind() == ProcessEquipmentFigure.Kind.SAFETY_VALVE)
             return DeviceColumn.reliefValve(true, "kPa", "320.0", "238.0", "0.00", "kg/min", false, t);
         if (example.kind() == ProcessEquipmentFigure.Kind.PURIFIER)
-            return PurifierColumn.rows(new FluidView.Purifier(145.5e5, 2.664, 1.916, .748, 868.5, 9.6, 317.8, .0208, 21.5e-6), true, BoilerOverviewRender.UNITS, t);
+            return PurifierColumn.rows(new FluidView.Purifier(145.5e5, 2.664, 1.916, .748, 868.5, 9.6, 317.8, .0208, 21.5e-6, 4, null, null, null, null, List.of()), true, BoilerOverviewRender.UNITS, t);
         var kind = com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.valueOf(switch (example.kind()) {
             case RESERVOIR -> "RESERVOIR";
             case KETTLE, STILL -> example.inventory() ? "RESERVOIR" : "HEAT_SIDE";

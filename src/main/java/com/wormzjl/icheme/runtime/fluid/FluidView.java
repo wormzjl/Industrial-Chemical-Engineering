@@ -17,9 +17,25 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * A gas purifier unit's page (batch 2026-12-23-test-world-hydroprocessing, PG), from its last cycle ({@code PurifierOperation.Shown}) and
      * its fact; display data, no protocol number. The product's set pressure, Pa absolute (0: none). From the last cycle, null before the
      * first: its feed, product and off gas, kg/s; the hydrogen in the product and in the off gas, mol/s. Null too where the cycle took no
-     * feed: the temperature both leave at, K, and the hydrogen sulfide in the feed and in the product, mol/mol.
+     * feed: the product's temperature, K, and the hydrogen sulfide in the feed and in the product, mol/mol. Since batch
+     * 2026-12-25-pressure-swing-adsorption (W3): the set's {@code beds} (0: not known); the settings its bed cycle runs on and those that
+     * start with the next one (null: none); its adsorbent (null: uncharged); its bed cycle's readings (null before the first); the names
+     * of what it has to say, the first the gravest ({@code PurifierOperation.Notice}).
      */
-    public record Purifier(double productSet,Double feed,Double product,Double offGas,Double hydrogen,Double hydrogenLost,Double temperature,Double sulfideIn,Double sulfideOut) {}
+    public record Purifier(double productSet,Double feed,Double product,Double offGas,Double hydrogen,Double hydrogenLost,Double temperature,Double sulfideIn,Double sulfideOut,
+                           int beds,@org.jetbrains.annotations.Nullable PurifierProgram program,@org.jetbrains.annotations.Nullable PurifierProgram pending,@org.jetbrains.annotations.Nullable PurifierCharge charge,@org.jetbrains.annotations.Nullable PurifierBed bed,List<String> alarms) {
+        public Purifier {alarms=alarms==null?List.of():List.copyOf(alarms);}
+    }
+    /** The settings a set's bed cycle runs on: its pressures, Pa absolute; what ends a step; a bed's time on feed, s; the feed of a step, bed volumes; the purge ratio; its equalizations. */
+    public record PurifierProgram(double productSet,double tailSet,FluidDeviceSpec.Purifier.StepMode stepMode,double adsorptionSeconds,double feedVolumes,double purge,int equalizations) {}
+    /** A set's adsorbent: its id, the items it holds and the items that fill it. */
+    public record PurifierCharge(String adsorbent,int items,int full) {}
+    /**
+     * A set's bed cycle: the place in it, 0 to 1, and its length, s; the light gas's share of the product and the light gas in it per light
+     * gas fed (null without product); the gas's speed over a bed on feed and the speed that lifts the pellets, m/s; a bed's pressure
+     * drop, Pa; the hottest bed temperature and the tail gas's (null without tail gas), K; what the beds hold, mol.
+     */
+    public record PurifierBed(double phase,double seconds,Double purity,Double recovery,Double speed,Double lift,Double drop,Double hottest,Double tailTemperature,Double holdup) {}
     /** Every field but a reactor unit's. */
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state, double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange, double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo, List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still,Chimney chimney,Relief relief,Converter converter,Integrity integrity,Trim trim,List<VesselNozzle> boundaryNozzles,@org.jetbrains.annotations.Nullable Contents contents,@org.jetbrains.annotations.Nullable Boiler boiler){this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents,boiler,null,null);}
     /** This view with {@code value} as its reactor unit's page (null: none). */

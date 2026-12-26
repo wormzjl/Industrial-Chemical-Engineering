@@ -468,6 +468,23 @@ final class PurifierWorldTest {
         rig.sound("a changed program");
     }
 
+    /** Beds that fill give no product and say so; the first bed cycle that gives some ends it. */
+    @Test void aBedCycleWithNoProductSaysSo() {
+        var rig = alone();
+        boolean said = false;
+        for (int k = 0; k < 100; k++) {
+            rig.cycles(1);
+            var shown = rig.shown();
+            if (shown == null || shown.bed() == null || !(shown.feed() > 0)) continue;
+            boolean none = shown.said().stream().anyMatch(s -> s.notice() == PurifierOperation.Notice.NO_NET_PRODUCT);
+            if (none) assertEquals(0, shown.product(), 1e-9, "in cycle " + k);
+            said |= none;
+        }
+        assertTrue(said, "the first bed cycle keeps all its gas");
+        assertTrue(rig.shown().product() > 0);
+        assertTrue(rig.shown().said().isEmpty(), "" + rig.shown().said());
+    }
+
     /** A pressure set is its port's: an edit of the tail's recompiles the tail port at it as an edit of the product's does the product's, and no other port moves. */
     @Test void anEditedPressureSetMovesItsPort() {
         var rig = alone();
@@ -482,12 +499,12 @@ final class PurifierWorldTest {
 
     /** A set that cannot run takes no feed and says why; what it lacks starts it. */
     @Test void aSetThatCannotRunTakesNothing() {
-        shut(settings(true), 0, BEDS, PurifierOperation.NO_ADSORBENT);
-        shut(settings(true), .24 * full(), BEDS, PurifierOperation.LOW_CHARGE);
-        shut(settings(false), full(), BEDS, PurifierOperation.STOPPED);
-        shut(settings(true).withProductSet(0), full(), BEDS, PurifierOperation.NO_SET);
-        shut(settings(true), full(), new AdsorberCharge.Size(2.6, 1), PurifierOperation.ONE_BED);
-        shut(new FluidDeviceSpec.Purifier(SET, SET + 5e4, FluidDeviceSpec.Purifier.StepMode.TIME, 150, 1.4, 1.2, 2, true), full(), BEDS, PurifierOperation.TAIL_PRESSURE);
+        shut(settings(true), 0, BEDS, PurifierOperation.Notice.NO_ADSORBENT.text);
+        shut(settings(true), .24 * full(), BEDS, PurifierOperation.Notice.LOW_CHARGE.text);
+        shut(settings(false), full(), BEDS, PurifierOperation.Notice.SEQUENCER_STOPPED.text);
+        shut(settings(true).withProductSet(0), full(), BEDS, PurifierOperation.Notice.NO_SET.text);
+        shut(settings(true), full(), new AdsorberCharge.Size(2.6, 1), PurifierOperation.Notice.ONE_BED.text);
+        shut(new FluidDeviceSpec.Purifier(SET, SET + 5e4, FluidDeviceSpec.Purifier.StepMode.TIME, 150, 1.4, 1.2, 2, true), full(), BEDS, PurifierOperation.Notice.TAIL_PRESSURE.text);
     }
 
     private static void shut(FluidDeviceSpec.Purifier settings, double kilograms, AdsorberCharge.Size beds, String notice) {
@@ -518,7 +535,7 @@ final class PurifierWorldTest {
             assertEquals(cycle.feed()[propane], cycle.tail()[propane], "in cycle " + k);
             assertEquals(0, cycle.product()[propane]);
         }
-        assertTrue(rig.shown().notices().stream().anyMatch(n -> n.startsWith(PurifierOperation.NOT_HELD) && n.contains("Propane")), "it is named: " + rig.shown().notices());
+        assertTrue(rig.shown().notices().stream().anyMatch(n -> n.startsWith(PurifierOperation.Notice.NOT_HELD.text) && n.contains("Propane")), "it is named: " + rig.shown().notices());
         assertTrue(rig.shown().product() > 0);
         rig.sound("propane");
 
@@ -541,7 +558,7 @@ final class PurifierWorldTest {
         assertEquals(cycle.feed()[water], cycle.tail()[water]);
         assertEquals(0, cycle.product()[water]);
         assertTrue(rig.shown().product() > 0);
-        assertTrue(rig.shown().notices().stream().anyMatch(n -> n.startsWith(PurifierOperation.NOT_HELD) && n.contains("Water")), "it is named: " + rig.shown().notices());
+        assertTrue(rig.shown().notices().stream().anyMatch(n -> n.startsWith(PurifierOperation.Notice.NOT_HELD.text) && n.contains("Water")), "it is named: " + rig.shown().notices());
         rig.sound("wet");
     }
 
@@ -579,7 +596,7 @@ final class PurifierWorldTest {
         }
         print("wide open", rig.shown());
         System.out.println("PURIFIER_LIFT speed over lifting speed at most " + most);
-        assertTrue(rig.shown().notices().stream().anyMatch(n -> n.startsWith(PurifierOperation.BED_LIFTING)), "it says so: " + rig.shown().notices());
+        assertTrue(rig.shown().notices().stream().anyMatch(n -> n.startsWith(PurifierOperation.Notice.BED_LIFTING.text)), "it says so: " + rig.shown().notices());
         assertEquals(1, most, .05, "the gas goes at the lifting speed");
         rig.sound("wide open");
     }
@@ -587,17 +604,18 @@ final class PurifierWorldTest {
     /** A feed too small, or too large, for the feed set per step runs the sequencer's longest, or shortest, step and says so. */
     @Test void aFeedVolumeOutsideTheSequencersRangeRunsItsLimitAndSaysSo() {
         var small = new AdsorberCharge.Size(1, BEDS.beds());
-        volumes(BEDS, 4, 1.2, PurifierOperation.LONGEST_STEP, 3600);
-        volumes(small, 170, .6, PurifierOperation.SHORTEST_STEP, 10);
+        volumes(BEDS, 4, 1.2, PurifierOperation.Notice.LONGEST_STEP.text, 3600);
+        volumes(small, 170, .6, PurifierOperation.Notice.SHORTEST_STEP.text, 10);
         volumes(BEDS, FLOW, 1.2, null, 0);
     }
 
     private static void volumes(AdsorberCharge.Size beds, double flow, double volumes, String notice, double seconds) {
         var rig = alone(GAS, flow, new FluidDeviceSpec.Purifier(SET, TAIL, FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME, 150, volumes, 1.2, FluidDeviceSpec.Purifier.MOST_EQUALIZATIONS, true), full(beds), beds);
         // A set asks for a bed's volume of feed in four cycles until it makes product: the large feed comes after that.
-        rig.cycles(PurifierOperation.SHORTEST_STEP.equals(notice) ? 60 : 12);
+        rig.cycles(PurifierOperation.Notice.SHORTEST_STEP.text.equals(notice) ? 60 : 12);
         print(flow + " mol/s", rig.shown());
-        var steps = rig.shown().notices().stream().filter(n -> n.startsWith(PurifierOperation.LONGEST_STEP) || n.startsWith(PurifierOperation.SHORTEST_STEP)).toList();
+        if (seconds == 3600) assertEquals(List.of(PurifierOperation.Notice.LONGEST_STEP), rig.shown().said().stream().map(PurifierOperation.Said::notice).filter(n -> n != PurifierOperation.Notice.NO_NET_PRODUCT).toList(), "by name");
+        var steps = rig.shown().notices().stream().filter(n -> n.startsWith(PurifierOperation.Notice.LONGEST_STEP.text) || n.startsWith(PurifierOperation.Notice.SHORTEST_STEP.text)).toList();
         assertEquals(notice == null ? 0 : 1, steps.size(), "notices " + rig.shown().notices());
         if (notice == null) return;
         assertTrue(steps.getFirst().startsWith(notice), steps.getFirst());
@@ -618,7 +636,7 @@ final class PurifierWorldTest {
         long asked = rig.operation().solved();
         rig.cycles(60);
         print("refused", rig.shown());
-        assertTrue(rig.shown().notices().getFirst().startsWith(PurifierOperation.CYCLE_REFUSED), "it says why: " + rig.shown().notices());
+        assertTrue(rig.shown().notices().getFirst().startsWith(PurifierOperation.Notice.CYCLE_REFUSED.text), "it says why: " + rig.shown().notices());
         assertEquals(product, rig.shown().product(), .02 * product, "the last bed cycle goes on");
         assertTrue(rig.operation().solved() - asked >= 2 && rig.operation().solved() - asked <= 3, "asked once a bed cycle: " + (rig.operation().solved() - asked));
         rig.operation().solves(PurifierOperation.INLINE);
@@ -636,7 +654,7 @@ final class PurifierWorldTest {
         double held = mass(first.unit().held(PurifierCut.Nozzle.FEED).account().moles());
         long refused = first.operation().solved();
         first.cycles(40);
-        assertTrue(first.shown().notices().getFirst().startsWith(PurifierOperation.CYCLE_REFUSED), "it says why: " + first.shown().notices());
+        assertTrue(first.shown().notices().getFirst().startsWith(PurifierOperation.Notice.CYCLE_REFUSED.text), "it says why: " + first.shown().notices());
         assertEquals(held, mass(first.unit().held(PurifierCut.Nozzle.FEED).account().moles()), 1e-6, "the feed's account stands");
         assertEquals(refused, first.operation().solved(), "the same feed is not asked again");
         first.sound("refused");

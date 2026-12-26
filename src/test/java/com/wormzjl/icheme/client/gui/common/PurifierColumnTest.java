@@ -19,8 +19,8 @@ class PurifierColumnTest {
 
     /** The residue unit's purifier at its rate ({@code reading}), or before its first cycle. */
     static FluidView.Purifier page(boolean reading) {
-        return reading ? new FluidView.Purifier(145.5e5, 2.664, 1.916, .748, 868.5, 9.6, 317.8, .020792, 21.5e-6)
-                : new FluidView.Purifier(145.5e5, null, null, null, null, null, null, null, null);
+        return reading ? new FluidView.Purifier(145.5e5, 2.664, 1.916, .748, 868.5, 9.6, 317.8, .020792, 21.5e-6, 4, null, null, null, null, List.of())
+                : new FluidView.Purifier(145.5e5, null, null, null, null, null, null, null, null, 4, null, null, null, null, List.of());
     }
 
     private static List<Column.Row> rows(boolean reading, boolean edit, HeatControlColumn.Texts texts) {
@@ -44,7 +44,7 @@ class PurifierColumnTest {
         for (var group : PurifierColumn.rows(page(false), true, BoilerColumnTest.UNITS, texts).subList(1, 4))
             for (var row : ((Column.Group) group).rows()) assertEquals("—", ((Column.Reading) row).value(), "before the first cycle");
         assertNull(PurifierColumn.status(page(true), texts));
-        assertEquals(texts.get("purifier.no_set"), PurifierColumn.status(new FluidView.Purifier(0, null, null, null, null, null, null, null, null), texts));
+        assertEquals(texts.get("purifier.no_set"), PurifierColumn.status(new FluidView.Purifier(0, null, null, null, null, null, null, null, null, 4, null, null, null, null, List.of()), texts));
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
     }
 
