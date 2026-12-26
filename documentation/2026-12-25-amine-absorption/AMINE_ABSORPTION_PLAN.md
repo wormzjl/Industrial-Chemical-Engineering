@@ -354,6 +354,8 @@ most one half; the stock over the step stays only as an upper limit. A boot on D
 engine fault). It is built by `amine-kernel` after the absorber, from a plan (`BOTTOM_NOZZLE_DRAW_PLAN.md`) that I review first; it
 changes the network solver's files (`PhaseDraw`, `StepEquations`), so the pressure swing batch gets a notice before it is built.
 
+Decided by the owner, 2026-12-26: the absorber keeps the tray column's model ("Keep tray column"); no 3D model of its own.
+
 State, 2026-12-26 13:20: the fixes of `COLUMN_PLAYER_SIDE_REVIEW.md` (F1 to F11, `e3ea05adf`, `7f001e98c`) are merged into the batch
 branch (`16196ecd9`); select's picks since `8f1030805` passed on them (741 classes, 5,106 tests, the thread's stored results). Step 1 of
 the order below is done; step 2, the absorber as equipment, is next. `amine-kernel` holds and writes `BOTTOM_NOZZLE_DRAW_PLAN.md`.
