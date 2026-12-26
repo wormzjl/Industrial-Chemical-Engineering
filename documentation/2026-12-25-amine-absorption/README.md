@@ -334,6 +334,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   section 10.
 - 2026-12-26: code review of C6a step a4 and C6b (`COLUMN_PLAYER_SIDE_REVIEW.md`), by reading: 4 defects, 2 risks, 5 notes. A sheet cannot run after
   its amine changed (F1), loses the ejector's steam under vacuum (F2); the feed's target in kg/s reads 4.8 % low (F3); a template drops the service (F4).
+- 2026-12-26: the absorber's gas set weighed (`ABSORBER_EQUIPMENT_PLAN.md` section 12): proposed no gas set, the solvent's flow a set of its own;
+  open for the main thread's decision before A2.4.
 
 ## Open items
 
