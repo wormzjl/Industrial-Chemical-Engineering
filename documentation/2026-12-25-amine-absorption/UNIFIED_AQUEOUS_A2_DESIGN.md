@@ -65,6 +65,16 @@ The balances of today solve the law once per step of a root in each gas; the ves
 - **Records or the tag axis:** `MaterialSoluteTest`, `AmineRecordsTest`, `RefineryImportTest`, `FluidCheckpointCodecTest`.
 - **Left out of `select`, by name:** the four `FluidFactsCompatTest` methods, `FluidCheckpointStoreTest.tenThousandIslandsSaveAndLoadThroughTheIndex`, `ColumnSolveTest.aSavedPointOnARemovedPackageStarts`.
 - **New [D]:** a vessel with MDEA, ammonia, both gases and chloride (one pH, every element closes, the amine's gas falls as ammonia rises); repeated starts of it end at no move within 3; an account and a tag transfer of carbon dioxide at one node, in one interval; a sheet's drum against the world's vessel at one T and P; a vessel past 100 mol/kg rests.
+## 9. Ammonia's Henry record (built before the rest, S38) [M]
+`chemsep_ammonia.json` holds `henry_in_water` in Edwards' form (`molal_series`), the coefficients of the law's `ammonia_henry`; a test holds the two equal. Of ammonia's 61 pairs only water's changes: k −0.276 to −0.257 at 25 °C and −0.249 at 100 °C. The cubic's fugacity over `H m`, before and now:
 
-## 9. To rule
+| mol/kg | 0 | 1 | 3 | 5 |
+|---|---|---|---|---|
+| 40 °C | 0.722, now 1.016 | 0.793, now 1.099 | 0.938, now 1.265 | 1.083, now **1.427** |
+| 110 °C | 0.723, now 0.998 | 0.764, now 1.039 | 0.841, now 1.114 | 0.912, now **1.181** |
+
+Above the plan's 10 % at 5 mol/kg. Edwards' own term for ammonia with itself, which the law leaves out (S44), is 1.142 and 1.063 of it at 5 mol/kg. One constant k cannot meet both ends. A local-composition cell for this pair (alpha 0.1, two energies at 25 and 100 °C) holds 0.96 to 1.05 of `H m` from 0 to 5 mol/kg at 40 and 110 °C, and 1.27 and 1.06 at 10; its hot vapour is not checked.
+
+## 10. To rule
+- Ammonia above 1 mol/kg of molecule: the record as it is, or the cell.
 - The order "bound first where the amine gives back" (2), and one closing equilibrium for both transfers (1.6). Neither changes a steady state; they decide what one interval books.

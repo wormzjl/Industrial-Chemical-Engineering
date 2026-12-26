@@ -9,14 +9,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.aqueous.AqueousPlan.Algebra;
+import com.wormzjl.icheme.science.material.DerivedPairs;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.TagKind;
+import com.wormzjl.icheme.science.thermo.PengRobinsonKernel;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -158,6 +161,35 @@ final class AqueousPlanTest {
         refused("ammonia_set", "[\"ammonia\"]", "[\"amonia\"]", "ammonia_set: masters: unknown amonia");
         refused("chloride", "\"pair_range_mol_per_kg\": 3", "\"pair_range_mol_per_kg\": 0", "pair_range_mol_per_kg: must be positive");
         refused("hydrogen_ion", "\"constants\": {}", "\"constants\": {\"carbonic\": 1}", "a chemistry needs the species hydrogen_ion");
+    }
+
+    /**
+     * Ammonia's record holds the law's own Henry constant (S38), so a vessel's cubic and a tray hold the molecule by one
+     * constant: the pair with water meets it at infinite dilution, and no other pair of ammonia is another for it.
+     */
+    @Test void theCubicHoldsAmmoniaByTheLawsConstant() {
+        String refinery = "icheme:refinery";
+        var catalog = MaterialCatalog.bundled().withWater(refinery);
+        var water = catalog.requirePackage(refinery).water();
+        var henry = catalog.henryInWater(refinery, "Ammonia").orElseThrow();
+        var law = RECORDS.constants().get(RECORDS.masters().get("ammonia").henry());
+        for (double kelvin : new double[]{273.15, 313.15, 383.15, 423.15})
+            assertEquals(1, henry.pascal(water, kelvin) * water.molarMass() / law.at(kelvin), 1e-15, kelvin + " K");
+        var kernel = DerivedPairs.derive(catalog, refinery, List.of("Ammonia", "Water")).kernel(200, 900, 1, 1e8);
+        for (double kelvin : new double[]{313.15, 383.15}) {
+            var phase = kernel.newEvaluation();
+            kernel.evaluate(kelvin, 3e5, new double[]{1e-9, 1 - 1e-9}, PengRobinsonKernel.Root.LIQUID, kernel.newWorkspace(), phase);
+            double cubic = Math.exp(phase.logFugacityCoefficient(0)) * 3e5 * water.molarMass();
+            System.out.printf(Locale.ROOT, "ammonia over water at %.2f K, dilute: the cubic's constant over Edwards' %.4f%n", kelvin, cubic / law.at(kelvin));
+            assertEquals(1, cubic / law.at(kelvin), .05, kelvin + " K");
+        }
+        var sources = new HashMap<String, DerivedPairs.Source>();
+        for (var pair : DerivedPairs.derive(catalog, refinery, List.of("Ammonia", "HydrogenSulfide", "CarbonDioxide", "Monoethanolamine",
+                "Hydrogen", "Methane", "Propane", "crude_pc05", "Water")).pairs())
+            if (pair.first().equals("Ammonia")) sources.put(pair.second(), pair.source());
+        assertEquals(Map.of("HydrogenSulfide", DerivedPairs.Source.MISSING, "CarbonDioxide", DerivedPairs.Source.MISSING,
+                "Monoethanolamine", DerivedPairs.Source.MISSING, "Hydrogen", DerivedPairs.Source.HYDROGEN, "Methane", DerivedPairs.Source.EPPR78,
+                "Propane", DerivedPairs.Source.NONPOLAR, "crude_pc05", DerivedPairs.Source.NONPOLAR, "Water", DerivedPairs.Source.HENRY), sources);
     }
 
     private static void refused(String id, String text, String by, String why) {
