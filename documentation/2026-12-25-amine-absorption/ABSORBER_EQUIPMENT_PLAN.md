@@ -109,7 +109,7 @@ A cycle takes `g` (gas) and `s` (solvent), moles per compound, and reads `x`, it
 - **Bands** (`DriftBands`), beside those of today: acid gas per amine over both inlets 0.02 (5 % of a rich loading of 0.40; the
   present 0.005 of a mole fraction would let 0.58 % of hydrogen sulfide grow by 70 % unseen); the solvent's own acid gas per amine
   by 10 % or 0.002; each inlet's enthalpy by 1 K of that inlet; the ratio by 5 %; throughput as today.
-- **Set points** (section 12 proposes another form). `feedRate` is the gas; `solventPerFeed` is new, the solvent per mole of the set gas. The solvent inlet asks
+- **Set points** (replaced by section 12: no gas set, the solvent's flow in kg/s). `feedRate` is the gas; `solventPerFeed` is new, the solvent per mole of the set gas. The solvent inlet asks
   for `solventPerFeed × feedRate` whether the gas comes or not, so the loop fills. The condenser temperature is 0 (none), the reboiler 0.
 
 ## 5. Frame (c): the lagged numbers
@@ -247,13 +247,13 @@ Answered by the batch's main thread on 2026-12-26; Q1 is recorded there as simpl
 | Q5 | Foam between two solves | A band that asks a solve. `Rooms.trays` stays the fouling's capacity alone; section 6 replaces frame (e) here |
 | Q6 | Lean oil absorber | Allowed without water on the axis, with one run case (`AbsorberRunTest` 7). If it needs code of its own beyond the refusals, it is refused with a reason instead |
 | Q7 | The margin of section 4 | 5 % |
-| Q8 | The gas set | Open. Proposed: none; the solvent's flow is the set (section 12, form (b)) |
+| Q8 | The gas set | None (section 12, form (b)): the gas inlet takes what its line gives. The player sets the solvent's flow, `solventFlow` in kg/s, an optional field of facts schema 37, written only when above 0. It replaces `solventPerFeed` and Q3's "the fact stays the ratio" |
 
 ## 12. The absorber's gas set (before A2.4)
 
-Proposed on 2026-12-26 by the column thread; the main thread decides. *Read* on `e1754b11e`; nothing was run.
+Proposed on 2026-12-26 by the column thread; the main thread took form (b) the same day (Q8). *Read* on `e1754b11e`; nothing was run.
 
-**Pick: (b).** The gas inlet has no set and takes what its line gives, as the trickle-bed reactor's feed does. The solvent's flow is a set of its
+**Form (b).** The gas inlet has no set and takes what its line gives, as the trickle-bed reactor's feed does. The solvent's flow is a set of its
 own, in kg/s. The trays' flood, the off gas's room and the lines limit the gas, and nothing the player has to know.
 
 ### The physics

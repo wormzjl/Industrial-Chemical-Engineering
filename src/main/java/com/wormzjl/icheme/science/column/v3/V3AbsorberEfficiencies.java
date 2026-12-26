@@ -117,9 +117,9 @@ final class V3AbsorberEfficiencies {
     /**
      * One solve of {@code input}, which has no efficiencies, on those that the accepted profile {@code last} of a like request
      * implies; the foaming of {@code input} holds that profile's condensing oil and carry-over. It starts warm from the profile. An unsettled
-     * answer is no fault here and gets no notice: {@link Solved#settled} says it. The change of the treated gas is here also that of the request, so
-     * it is settled only where the efficiencies it took are those its profile implies, too ({@link #SETTLED_EFFICIENCY}); one whose
-     * profile the rate law refuses is not.
+     * answer is no fault here and gets no notice: {@link Solved#settled} says it. The change of the treated gas is here also that of the request and
+     * says nothing of the answer, so it is settled where the efficiencies it took are those its profile implies ({@link #SETTLED_EFFICIENCY}) and its
+     * foaming stands; one whose profile the rate law refuses is not.
      */
     static V3ColumnOutcome solveOn(V3ColumnInput input, V3NeuralSeed last, V3TrayEfficiencies efficiencies, V3SolveControl control, AtomicReference<Solved> solved) {
         return solveOn(input, last, efficiencies, control, solved, V3AbsorberEfficiencies::of);
@@ -183,7 +183,7 @@ final class V3AbsorberEfficiencies {
                 solved.set(new Solved(success, profile, efficiencies, pass, moved, foaming, start == null));
                 return success;
             }
-            boolean settled = moved < SETTLED && derated < SETTLED_FACTOR && carried < SETTLED && apart < SETTLED_EFFICIENCY;
+            boolean settled = (start == null ? moved < SETTLED : apart < SETTLED_EFFICIENCY) && derated < SETTLED_FACTOR && carried < SETTLED;
             last = new Solved(success, profile, efficiencies, pass, moved, foaming, settled);
             if (!settled && pass < most) continue;
             if (start != null) {
