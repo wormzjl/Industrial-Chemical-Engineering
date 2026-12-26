@@ -506,6 +506,16 @@ diagnoses it by reading and its stored traces. The limit of 6,000 ticks is the o
 branch is not merged until T1.5 to T1.7 are proved. `bdde14f90` (a display's input is what was asked) is accepted. The column
 thread has Gradle: its review fixes, the guide package, then S37.
 
+Decided, 2026-12-26 20:15: **the treated gas's stop at a new table** (`amine-kernel`, by reading and its traces; commit `4e5775eaf` on its
+branch, a first form, not run). *Read*: a column's outlet gives nothing while its line's network lacks one compound of its account
+(`ColumnOperation.outletPlan`) and asks for the longer list; in the cycle where a new table takes force the ask comes with the next
+planned slice, up to one cycle later. An absorber is the first column whose product flows before its first solved table. *Measured*:
+X-401's and X-501's inlets got no hydrogen in that cycle; R-501 then fell under its hydrogen permissive and P-501 stood about 1,000
+ticks (400 without gas, 300 the permissive's timer, 300 the pump and the empty line: the permissive stays). The rule, one for every
+column and outlet: an outlet gives what its line's list carries of its account, at that share of its rate, and the rest waits at its
+own enthalpy until the list has grown, as the cut units have it. Not taken: an absorber's outlets naming every compound the unit
+holds, which would put the amine and the bound compounds on the recycle gas loop's list. The column thread builds it after S37.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
