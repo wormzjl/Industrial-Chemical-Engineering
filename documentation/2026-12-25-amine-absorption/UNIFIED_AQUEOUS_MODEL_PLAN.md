@@ -108,7 +108,7 @@ MDEA alone in a list that also names MEA and ammonia must take the closed form, 
 | A tray (the column's liquid model) | `1 / gamma_M` | only the dissolved molecule counts; the gas's fugacity is `H_M · a_M` |
 | A vessel, a gas | `H_M / (F_M · W)` | `F_M` the fugacity per molecular mole in the whole vessel from the flash (*read*: `SoluteExchange.java:807`), `W` the free water: the molecule in every phase counts |
 | A vessel, an amine | `1 / gamma_M` | the free amine is in the water |
-| Hydrogen chloride | 0 on a tray, `1 / (F_M · W)` in a vessel | a strong acid has no molecule in the water; its activity is its fugacity |
+| Hydrogen chloride | 0 on a tray, `101325 / (F_M · W)` in a vessel (`F_M` in Pa/mol) | a strong acid has no molecule in the water; its activity is its fugacity in atm, the unit of its lumped constant |
 
 So a vessel takes one solve where it takes two today, with one pH, and the amine sees ammonium and caustic. The ions' side is
 the same law with the same constants on a tray and in a drum; only the molecule's own solubility differs (S38).
@@ -140,7 +140,7 @@ an acid are both present; a strong ion is present with any master. Else nothing 
 | Carbonic, bicarbonate, sulfide dissociation; water; Henry of CO2 and H2S; A and B | Weiland 1993 (the amine law's) | the pair terms were fitted with them; one amine alone stays to rounding |
 | Each amine's acid and carbamate constants, pair terms, ion sizes, caps | Weiland 1993 (the amine law's) | as today |
 | Ammonium's acid constant, ammonia's carbamate, ammonia's Henry | Edwards 1978 (the sour water law's) | as today; NH4+ size 2.5, NH2COO− 4.5; no pair terms (S44) |
-| Hydrogen chloride | today's record's lumped constant, against its fugacity; `beta(H+, Cl−) = 0.132`; Cl− size 3.0 | section 4, S39. Its master has no molecule in the water: its activity is its fugacity, its capacity 0 on a tray and `1 / (F · W)` in a vessel |
+| Hydrogen chloride | today's record's lumped constant, against its fugacity; `beta(H+, Cl−) = 0.132`; Cl− size 3.0 | section 4, S39. Its master has no molecule in the water: its activity is its fugacity, its capacity 0 on a tray and `101325 / (F · W)` in a vessel |
 
 ### 2.8 Rates
 
@@ -223,6 +223,7 @@ against today's Bromley form, as a ratio of the pressure over the acid (the coef
 | Sour water trays, the stripper's products | constants and activity | ammonia's pressure +1 to +7 %, sulfide's −1 to +10 % |
 | `u300.case` to `u700.case`, their sizes and set points | the three rows above | made again in A5; the H2S record alone moved a furnace set point from 733 to 678 K |
 | `SpeciationTest`'s hydrogen chloride pin (1 %) | S39 | 5 % to 3 mol/kg |
+| A water's pH on screens, walls and sheets | the one law's pH is on the hydrogen ion's activity | higher by 0.08 at an ionic strength of 0.1 mol/kg, 0.13 at 1 |
 
 ## 6. Stages
 
@@ -243,16 +244,23 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
   1. One amine alone, 72 states of `AmineLawTest`: within 1e-11 relative of `AmineLaw`, for MEA, DEA, MDEA, with a list that
      also names the other bases at zero.
   2. 40 states of the script (sour water with and without CO2 and strong ions; MDEA with ammonia; MEA with MDEA; MEA, DEA and
-     ammonia): within 1e-12 relative.
+     ammonia): within 1e-10 relative (the script's passes stop there), at the engine's density of water.
   3. The vessel link: a state solved with `c = H/(F W)` gives the same ions as the tray link at the same fugacities.
   4. The homes: one amine alone, all ionised gas bound, share exactly 1; a trace of amine in sour water; bound never above its
      amine over 5,000 random states; each element closes to 1e-12.
   5. The plan: the matrix printed for "MDEA, NH3, CO2, H2S" as the script prints it; the structure chosen per mask; a list
      without a master gives null.
   6. Hydrogen chloride against the table of section 4.
+- **Shared files**: A1 changes neither `MaterialCatalog.java` nor `Reaction.java`. `AqueousRecords` has its own reader and its
+  files stand in `data/icheme/materials/aqueous/`, which the catalog does not read. The catalog's hook (about 10 lines) comes in
+  A2: the pressure swing adsorption batch held the file as its hot file and released it on 2026-12-26 (its commit `7f0f570c4`
+  on `claude/psa-look`); that batch merges this one and resolves where the two changes meet.
 - **Pitfalls**: the root form (2.3); a share that must be exactly 1.0 with one cation; `-0.0` in a total; a master at zero
   must not enter a logarithm; the cap applies to the pair terms alone.
 - **Done**: the six tests pass; `AmineLaw` and `SourWaterLaw` untouched and still used.
+- **Reviewed** 2026-12-26 (`UNIFIED_AQUEOUS_A1_REVIEW.md`): constants, mass action, charge balance and the four algebras found
+  right; four defects (an amine's cation booked on a tag it does not have where its list holds no acid gas; a throw on an
+  absent gas's capacity; pair terms without a revision; the cap untested) and five risks, ruled and fixed in A1.
 
 **As built** (2026-12-26; compiled with javac, tests run without Gradle). What differs from the text above, or was open in it:
 
