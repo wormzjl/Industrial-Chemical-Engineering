@@ -226,7 +226,7 @@ final class PathWalk {
             }
         }
         var block = blocks.get(id);
-        Integer stage = port.equals(ColumnUnit.FEED) ? (Integer) door.feedStage() : null;
+        Integer stage = port.equals(ColumnUnit.FEED) ? (Integer) door.feedStage() : port.equals(ColumnUnit.SOLVENT) ? (Integer) 1 : null;
         for (var row : door.steam()) if (port.equals(ColumnUnit.steamPort(row))) stage = row.stage();
         Double tray = block == null || stage == null ? null : block.inspection().nodes().get(stage).pressurePascal() / 1e5;
         end(walk, id, tray, steps, null, paths);

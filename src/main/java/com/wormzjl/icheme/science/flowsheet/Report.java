@@ -36,8 +36,13 @@ public final class Report {
      * @param seed     the calculator's warm start, on the package revision it names
      * @param feedTray the feed tray's pressure (Pa)
      * @param stages   each steam row's stage pressure (Pa, by stage)
+     * @param absorber what an absorber's solve left to its next, whose profile {@code seed} is; null for every other column
      */
-    public record Warm(V3NeuralSeed seed, double feedTray, Map<Integer, Double> stages) {
+    public record Warm(V3NeuralSeed seed, double feedTray, Map<Integer, Double> stages, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@Nullable Lagged absorber) {
+        public Warm(V3NeuralSeed seed, double feedTray, Map<Integer, Double> stages) {
+            this(seed, feedTray, stages, null);
+        }
+
         public Warm {
             stages = Map.copyOf(stages);
         }

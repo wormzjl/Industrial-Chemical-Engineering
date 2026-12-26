@@ -54,12 +54,13 @@ final class ColumnGlass {
                 var display = display(x, id);
                 var inspection = display == null ? null : display.inspection().orElse(null);
                 double[] shares = null;
-                if (inspection != null && inspection.nodes().size() == n + 2) {
-                    double min = inspection.nodes().stream().mapToDouble(V3ColumnInspection.Node::temperatureKelvin).min().orElse(0), max = inspection.nodes().stream().mapToDouble(V3ColumnInspection.Node::temperatureKelvin).max().orElse(1);
+                if (inspection != null && inspection.nodes().size() == n + 2 && inspection.input().absorber() == door.absorber()) {
+                    var trays = trays(inspection);
+                    double min = trays.stream().mapToDouble(V3ColumnInspection.Node::temperatureKelvin).min().orElse(0), max = trays.stream().mapToDouble(V3ColumnInspection.Node::temperatureKelvin).max().orElse(1);
                     shares = new double[n + 2];
                     for (int i = 0; i < n + 2; i++) shares[i] = (inspection.nodes().get(i).temperatureKelvin() - min) / Math.max(1e-9, max - min);
                 }
-                var in = new CalculatorColumn.DrawingInput(n, door.feedStage(), draws, pas, steams, Math.clamp(view.tray, 0, n + 1), view.connection, view.index, shares);
+                var in = new CalculatorColumn.DrawingInput(n, door.feedStage(), draws, pas, steams, Math.clamp(view.tray, door.first(), door.last()), view.connection, view.index, shares, door.absorber());
                 return CalculatorColumn.drawing(in, box, 0, x.m(), x.t(), node -> "");
             }
 
@@ -76,18 +77,23 @@ final class ColumnGlass {
         };
     }
 
+    /** The nodes a player calls trays: an absorber's two ends are none. */
+    private static List<V3ColumnInspection.Node> trays(V3ColumnInspection view) {
+        return view.input().absorber() ? view.nodes().subList(1, view.input().stageCount() + 1) : view.nodes();
+    }
+
     /** A connection point's place in the list: what goes in, the pairs, what comes out. */
     private static int rank(String port) {
-        return port.equals("feed") ? 0 : port.startsWith("steam/") || port.equals("motive") ? 1 : port.startsWith("condenser") ? 2 : port.startsWith("reboiler") ? 3 : port.startsWith("pa/") ? 4 : port.equals("overhead") ? 5 : port.equals("distillate") ? 6
+        return port.equals("feed") || port.equals("solvent") ? 0 : port.startsWith("steam/") || port.equals("motive") ? 1 : port.startsWith("condenser") ? 2 : port.startsWith("reboiler") ? 3 : port.startsWith("pa/") ? 4 : port.equals("overhead") ? 5 : port.equals("distillate") ? 6
                 : port.equals("water") ? 7 : port.startsWith("draw/") ? 8 : 9;
     }
 
     /** A connection point's name, with its tray where it has one. */
     private static String point(SheetContext x, ColumnDoor door, String port) {
-        int tray = port.equals("feed") ? door.feedStage() : -1;
+        int tray = port.equals("feed") && !door.absorber() ? door.feedStage() : -1;
         for (var draw : door.draws()) if (port.equals("draw/" + draw.id())) tray = draw.tray();
         for (var steam : door.steam()) if (port.equals("steam/" + steam.id())) tray = steam.stage();
-        String name = StreamDoors.portName(x, port);
+        String name = door.absorber() && port.equals("feed") ? x.text("port.gas") : StreamDoors.portName(x, port);
         return tray < 0 ? name : x.text("door.port_tray", name, tray + 1);
     }
 
@@ -106,7 +112,7 @@ final class ColumnGlass {
                 var area = new Rect(box.x(), box.y(), content.width(), box.h());
                 c.clip(box);
                 CalculatorColumn.draw(c, content.duties(), area, scroll.offset());
-                CalculatorColumn.draw(c, content.points(), area, scroll.offset() - content.duties().height() - CalculatorColumn.PITCH);
+                CalculatorColumn.draw(c, content.points(), area, scroll.offset() - content.below());
                 c.unclip();
                 scroll.drawBar(c, skin);
             }
@@ -120,7 +126,12 @@ final class ColumnGlass {
     /** The Equipment glass's content {@code width} wide: the pumps' duties, a blank line, then the connection points. */
     record Equipment(int width, CalculatorColumn.Sheet duties, CalculatorColumn.Sheet points) {
         int height() {
-            return duties.height() + CalculatorColumn.PITCH + points.height();
+            return below() + points.height();
+        }
+
+        /** Where the connection points start: under the pumps, where there are any. */
+        int below() {
+            return duties.height() == 0 ? 0 : duties.height() + CalculatorColumn.PITCH;
         }
     }
 
@@ -148,7 +159,7 @@ final class ColumnGlass {
             rows.add(List.of(point(x, door, port.id()), stream == null ? x.text("door.none") : stream.name(), props == null ? "" : u.t(props.temperature()) + " " + u.temperature().symbol(),
                     Double.isNaN(heat) ? "" : SheetUnits.megawatts(Math.abs(heat)) + " MW"));
         }
-        return new Equipment(width, CalculatorColumn.pumpDuties(pumps, width, m, x.t()), new CalculatorColumn.SheetBuilder(width, m).grid(head, rows, 2).build());
+        return new Equipment(width, pumps.isEmpty() ? new CalculatorColumn.SheetBuilder(width, m).build() : CalculatorColumn.pumpDuties(pumps, width, m, x.t()), new CalculatorColumn.SheetBuilder(width, m).grid(head, rows, 2).build());
     }
 
     /** The heat of a pair, shown on its inlet: a part's reading, {@code T-101/pa 1}; air then water's, its trim's. */
@@ -195,12 +206,18 @@ final class ColumnGlass {
 
     /** The Tray view's readings on the display keys; {@code dropPascals} NaN where the stage has no tray (the condenser, the reboiler). */
     static List<List<String>> nodePairs(SheetContext x, V3ColumnInspection.Node node, double dropPascals) {
+        return nodePairs(x, node, dropPascals, false);
+    }
+
+    /** {@code amine}: a solvent's tray holds the solution and one vapour, water among both, and no other phase. */
+    static List<List<String>> nodePairs(SheetContext x, V3ColumnInspection.Node node, double dropPascals, boolean amine) {
         var u = x.units();
         String p = " " + u.pressure().symbol(), flow = " " + u.molesUnit();
-        return List.of(List.of(c(x, "field.temperature"), u.t(node.temperatureKelvin()) + " " + u.temperature().symbol()), List.of(c(x, "reading.pressure"), u.p(node.pressurePascal()) + p),
-                List.of(c(x, "tray_dp"), Double.isNaN(dropPascals) ? "—" : u.drop(dropPascals) + p), List.of(c(x, "hc_liquid"), u.moles(node.liquidMolPerSecond()) + flow),
-                List.of(c(x, "hc_vapor"), u.moles(node.vaporMolPerSecond()) + flow), List.of(c(x, "water_vapor"), u.moles(node.waterVaporMolPerSecond()) + flow),
+        var out = List.of(List.of(c(x, "field.temperature"), u.t(node.temperatureKelvin()) + " " + u.temperature().symbol()), List.of(c(x, "reading.pressure"), u.p(node.pressurePascal()) + p),
+                List.of(c(x, "tray_dp"), Double.isNaN(dropPascals) ? "—" : u.drop(dropPascals) + p), List.of(c(x, amine ? "solvent_phase" : "hc_liquid"), u.moles(node.liquidMolPerSecond()) + flow),
+                List.of(c(x, amine ? "vapor_phase" : "hc_vapor"), u.moles(node.vaporMolPerSecond()) + flow), List.of(c(x, "water_vapor"), u.moles(node.waterVaporMolPerSecond()) + flow),
                 List.of(c(x, "free_water"), u.moles(node.freeWaterMolPerSecond()) + flow));
+        return amine ? out.subList(0, 5) : out;
     }
 
     /**
@@ -255,16 +272,19 @@ final class ColumnGlass {
 
         private void profile(Canvas c, Rect box, V3ColumnInspection inspection) {
             var m = c.measure();
-            int nodes = inspection.nodes().size();
+            // The plots number their first node 1: an absorber's top tray, a condenser.
+            var trays = trays(inspection);
+            boolean absorber = inspection.input().absorber();
+            int nodes = trays.size();
             if (view.metric == Metric.DROP) {
-                int head = CalculatorColumn.heading(c, box, x.text("door.column_dp", dropText(x, totalDrop(inspection))), List.of(), m);
-                var values = new double[nodes];
+                int head = CalculatorColumn.heading(c, box, x.text("door.column_dp", x.units().drop(totalDrop(inspection)), x.units().pressure().symbol()), List.of(), m);
+                var values = new double[inspection.nodes().size()];
                 for (int i = 2; i <= inspection.input().stageCount(); i++) values[i] = drop(inspection, i);
-                CalculatorColumn.drops(c, CalculatorColumn.plot(box, head), values, pascals -> dropText(x, pascals));
+                CalculatorColumn.drops(c, CalculatorColumn.plot(box, head), values, pascals -> dropText(x, pascals), absorber ? 0 : 1);
                 return;
             }
-            boolean traffic = view.metric == Metric.TRAFFIC;
-            var legend = !traffic ? List.<CalculatorColumn.Legend>of() : List.of(new CalculatorColumn.Legend(c(x, "traffic.organic"), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "traffic.vapor"), CalculatorColumn.TRAFFIC[1]),
+            boolean traffic = view.metric == Metric.TRAFFIC, amine = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE;
+            var legend = !traffic ? List.<CalculatorColumn.Legend>of() : amine ? List.of(new CalculatorColumn.Legend(c(x, "solvent_phase"), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "vapor_phase"), CalculatorColumn.TRAFFIC[1])) : List.of(new CalculatorColumn.Legend(c(x, "traffic.organic"), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "traffic.vapor"), CalculatorColumn.TRAFFIC[1]),
                     new CalculatorColumn.Legend(c(x, "traffic.water"), CalculatorColumn.TRAFFIC[2]), new CalculatorColumn.Legend(c(x, "traffic.aqueous"), CalculatorColumn.TRAFFIC[3]));
             String title = switch (view.metric) {
                 case TEMPERATURE -> c(x, "temperature", x.units().temperature().symbol());
@@ -274,9 +294,9 @@ final class ColumnGlass {
             int head = CalculatorColumn.heading(c, box, title, legend, m);
             var plot = CalculatorColumn.plot(box, head);
             if (plot.h() < 12) return;
-            int series = traffic ? 4 : 1;
+            int series = !traffic ? 1 : amine ? 2 : 4;
             var values = new double[series][nodes];
-            for (int s = 0; s < series; s++) for (int i = 0; i < nodes; i++) values[s][i] = value(inspection.nodes().get(i), s);
+            for (int s = 0; s < series; s++) for (int i = 0; i < nodes; i++) values[s][i] = value(trays.get(i), s);
             if (!CalculatorColumn.profile(c, plot, values, traffic ? CalculatorColumn.TRAFFIC : new int[]{Palette.ACCENT}))
                 CalculatorColumn.draw(c, new CalculatorColumn.SheetBuilder(box.w(), m).note(c(x, "absent_phase"), Palette.WARN).build(), new Rect(box.x(), box.y() + head, box.w(), box.h() - head), 0);
         }
@@ -304,7 +324,8 @@ final class ColumnGlass {
 
         private CalculatorColumn.SheetBuilder heat(@Nullable V3ColumnDisplayResult display, int width, Canvas c) {
             var out = new CalculatorColumn.SheetBuilder(width, c.measure()).note(c(x, "signed_heat"), Palette.MUTED);
-            if (display != null) display.dutyLedger().ifPresent(d -> {
+            if (display != null && door.absorber()) display.dutyLedger().ifPresent(d -> out.note(c(x, "feed_enthalpy", SheetUnits.number(1, d.feedEnthalpyWatts() / 1e6)), Palette.TEXT));
+            else if (display != null) display.dutyLedger().ifPresent(d -> {
                 out.note(c(x, "tray_duty", 1, SheetUnits.number(1, d.condenserWatts() / 1e6)), Palette.TEXT).note(c(x, "tray_duty", door.stages() + 2, SheetUnits.number(1, d.reboilerWatts() / 1e6)), Palette.TEXT)
                         .note(c(x, "stage_heat", SheetUnits.number(1, d.stageHeatTotalWatts() / 1e6)), Palette.TEXT).note(c(x, "feed_enthalpy", SheetUnits.number(1, d.feedEnthalpyWatts() / 1e6)), Palette.TEXT).note(c(x, "steam_enthalpy", SheetUnits.number(1, d.steamEnthalpyWatts() / 1e6)), Palette.TEXT);
                 for (var stage : d.stageDuties()) out.note(c(x, "tray_duty", stage.trayNumber() + 1, SheetUnits.number(1, stage.dutyWatts() / 1e6)), Palette.TEXT);
@@ -314,11 +335,11 @@ final class ColumnGlass {
 
         private CalculatorColumn.SheetBuilder tray(@Nullable V3ColumnInspection inspection, int width, Canvas c) {
             var out = new CalculatorColumn.SheetBuilder(width, c.measure());
-            int n = door.stages(), selected = Math.clamp(view.tray, 0, n + 1);
-            out.note(c(x, selected == 0 ? "top_tray" : selected == n + 1 ? "bottom_tray" : "tray", selected + 1), Palette.TEXT);
+            int n = door.stages(), selected = Math.clamp(view.tray, door.first(), door.last());
+            out.note(c(x, selected == 0 ? "top_tray" : selected == n + 1 ? "bottom_tray" : "tray", door.number(selected)), Palette.TEXT);
             if (inspection == null || selected >= inspection.nodes().size()) return out.note(c(x, "solve_to_inspect"), Palette.MUTED);
             var node = inspection.nodes().get(selected);
-            for (var pair : nodePairs(x, node, selected > 0 && selected <= n ? drop(inspection, selected) : Double.NaN)) out.pair(pair.get(0), pair.get(1));
+            for (var pair : nodePairs(x, node, selected > (door.absorber() ? 1 : 0) && selected <= n ? drop(inspection, selected) : Double.NaN, door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE)) out.pair(pair.get(0), pair.get(1));
             out.blank();
             var rows = new ArrayList<List<String>>();
             var basis = inspection.input().componentBasis();
@@ -331,9 +352,9 @@ final class ColumnGlass {
             if (display == null) return out.note(c(x, "solve_profiles"), Palette.MUTED);
             if (inspection != null) {
                 var wet = new ArrayList<String>();
-                for (int i = 1; i <= inspection.input().stageCount(); i++) if (inspection.nodes().get(i).freeWaterMolPerSecond() > 0) wet.add(Integer.toString(i + 1));
-                out.note(c(x, "wet_trays", wet.isEmpty() ? c(x, "none") : String.join(", ", wet)), Palette.TEXT).note(x.text("door.column_dp", dropText(x, totalDrop(inspection))), Palette.TEXT);
-                display.trayHydraulics().ifPresent(h -> out.note(c(x, h.floods() ? "flooding" : "below_flood", h.maximumFloodTray() + 1), h.floods() ? Palette.WARN : Palette.TEXT).note(c(x, "worst_flood", SheetUnits.number(1, h.maximumFloodFraction() * 100)), Palette.TEXT));
+                for (int i = 1; i <= inspection.input().stageCount(); i++) if (inspection.nodes().get(i).freeWaterMolPerSecond() > 0) wet.add(Integer.toString(door.number(i)));
+                out.note(c(x, "wet_trays", wet.isEmpty() ? c(x, "none") : String.join(", ", wet)), Palette.TEXT).note(x.text("door.column_dp", x.units().drop(totalDrop(inspection)), x.units().pressure().symbol()), Palette.TEXT);
+                display.trayHydraulics().ifPresent(h -> out.note(c(x, h.floods() ? "flooding" : "below_flood", door.number(h.maximumFloodTray())), h.floods() ? Palette.WARN : Palette.TEXT).note(c(x, "worst_flood", SheetUnits.number(1, h.maximumFloodFraction() * 100)), Palette.TEXT));
             }
             out.note(c(x, "iterations", display.newtonIterations()), Palette.TEXT).note(c(x, "residual", fraction(display.maximumScaledResidual())), Palette.TEXT).note(c(x, "closure", fraction(display.closureTolerance())), Palette.TEXT);
             display.inspection().ifPresent(v -> {

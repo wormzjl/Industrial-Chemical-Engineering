@@ -2,7 +2,9 @@ package com.wormzjl.icheme.science.flowsheet.unit;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.column.v3.V3FeedSpec;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
@@ -161,6 +163,38 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
                 specifications(), List.of(), List.of(), coolers(), diameter).withChemistry(request.chemistry());
     }
 
+    /**
+     * This absorber on a gas and a solvent, mol/s on {@code axis}, water among them: in amine service on the apparent compounds of
+     * both with the solvent's chemistry, else on the package's compounds, whose water its trays do not dissolve.
+     *
+     * @throws IllegalArgumentException the refusal a player reads: a solvent that holds no amine, or more than one
+     */
+    public V3ColumnInput absorber(String packageId, List<String> axis, double[] gas, double gasKelvin, double[] solvent, double solventKelvin) {
+        if (!absorber()) throw new IllegalStateException("A column with a condenser");
+        V3Chemistry chemistry = null;
+        double[] up = gas, down = solvent;
+        boolean[] others = new boolean[axis.size()];
+        if (service == ColumnService.AMINE) {
+            var held = new SolventService(SolventService.amineOf(axis, solvent, "solvent"), axis);
+            chemistry = new V3Chemistry(held.amineId(), 0);
+            up = held.apparent(gas);
+            down = held.apparent(solvent);
+            others = held.others(axis);
+        }
+        double least = com.wormzjl.icheme.science.plant.column.DriftBands.NEW_COMPONENT, rate = java.util.Arrays.stream(gas).sum() * least, lean = java.util.Arrays.stream(solvent).sum() * least;
+        var ids = new ArrayList<String>();
+        var rising = new ArrayList<Double>();
+        var falling = new ArrayList<Double>();
+        for (int i = 0; i < axis.size(); i++) {
+            if (others[i] || !(up[i] > rate || down[i] > lean) || chemistry == null && axis.get(i).equals(com.wormzjl.icheme.science.plant.column.ColumnWater.WATER)) continue;
+            ids.add(axis.get(i));
+            rising.add(up[i]);
+            falling.add(down[i]);
+        }
+        return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId.isEmpty() ? packageId : assayId, new V3ComponentBasis(ids), falling.stream().mapToDouble(Double::doubleValue).toArray(), solventKelvin,
+                stages, 1, topPressure, stageDrop, specifications(), List.of(), List.of(), List.of(), diameter, 0, chemistry, List.of(new V3FeedSpec(stages + 1, gasKelvin, rising)));
+    }
+
     private List<V3PumparoundSpec> coolers() {
         return pumparounds.stream().map(p -> new V3PumparoundSpec(p.returnTray(), p.drawTray(), p.duty(), p.split())).toList();
     }
@@ -173,6 +207,25 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     /** Whether the column is an absorber. */
     public boolean absorber() {
         return condenser == ColumnComponents.Condenser.NONE;
+    }
+
+    /** The number a player reads for node {@code node}: the condenser is tray 1, and an absorber, which has none, counts from its top tray. */
+    public int number(int node) {
+        return absorber() ? node : node + 1;
+    }
+
+    /** The node a player means by tray {@code number}. */
+    public int node(int number) {
+        return absorber() ? number : number - 1;
+    }
+
+    /** The first node that is a tray to a player, and the last: the condenser's and the sump's count, an absorber's ends do not. */
+    public int first() {
+        return absorber() ? 1 : 0;
+    }
+
+    public int last() {
+        return absorber() ? stages : stages + 1;
     }
 
     private static ColumnDoor absorber(Params p) {
@@ -292,11 +345,11 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         var door = new JsonObject();
         door.addProperty("assay", input.assayId());
         door.addProperty("stages", input.stageCount());
-        door.addProperty("feed_stage", input.feedStageNumber());
+        door.addProperty("feed_stage", input.absorber() ? Math.max(1, input.stageCount() / 2) : input.feedStageNumber());
         door.addProperty("top_pressure", input.topPressurePascal());
         door.addProperty("stage_drop", input.stagePressureDropPascal());
         door.addProperty("diameter", input.columnDiameterMetres());
-        door.addProperty("condenser", condenser.name());
+        door.addProperty("condenser", (input.absorber() ? ColumnComponents.Condenser.NONE : condenser).name());
         if (ColumnService.of(input) != ColumnService.HYDROCARBON) door.addProperty(SERVICE, ColumnService.of(input).name());
         for (var specification : input.specifications()) {
             switch (specification) {
@@ -305,7 +358,12 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
                 case V3ColumnSpecification.TotalReflux total -> {
                     // The service's own: the door sets no ratio.
                 }
-                case V3ColumnSpecification.Absorber absorber -> throw new IllegalArgumentException("The column's door has no absorber");
+                case V3ColumnSpecification.Absorber absorber -> {
+                    // No quantity is set; these stand for the day the column has a condenser again.
+                    door.addProperty("condenser_temperature", 318.15);
+                    door.addProperty("reflux", 1);
+                    door.addProperty("reboiler_duty", 0);
+                }
                 case V3ColumnSpecification.ReboilerDuty d -> door.addProperty("reboiler_duty", d.watts());
             }
         }
@@ -350,6 +408,8 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         json.addProperty("top_pressure", template.topPressure() * 1e5);
         json.addProperty("diameter", template.diameter());
         json.addProperty("condenser_temperature", template.topTemperature());
+        // A template is a column with an overhead.
+        if (condenser(new Params(json)) == ColumnComponents.Condenser.NONE) json.addProperty("condenser", ColumnComponents.Choices.DEFAULT.condenser().name());
         if (Overhead.of(condenser(new Params(json)), service(new Params(json))).parts()) json.addProperty("reflux", template.refluxRatio());
         json.addProperty("reboiler_duty", template.reboilerDuty() * 1e6);
         var draws = new JsonArray();
@@ -409,6 +469,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
 
     /** What the calculator's column specifications are for this door. */
     public List<V3ColumnSpecification> specifications() {
+        if (absorber()) return List.of(new V3ColumnSpecification.Absorber());
         return List.of(new V3ColumnSpecification.CondenserOutletTemperature(condenserTemperature), service.reflux(reflux), new V3ColumnSpecification.ReboilerDuty(reboilerDuty));
     }
 

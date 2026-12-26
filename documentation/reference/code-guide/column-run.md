@@ -83,10 +83,12 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 **Amine service** ([column-operation.md](column-operation.md)). `ColumnOperation` puts the refusal's unboiled table in force
 while the run has no solved one (`solved`, `unboiled`); the first solved table then moves the ports as a first table does. A
 cycle books the bound compounds it took apart and bound again through `WorldTopologyLedger.converted`, at no energy of
-their own (`rebound`). Set points are per mole of the network's feed, its gas bound. No column in a game is in this
-service yet: `SavedEquipment` rebuilds a design without its chemistry.
-- `save` stores no table of this service, so a reload asks a START solve and its accounts stand. The rest of the state (levels,
-  credits, probes) goes with the table.
+their own (`rebound`). Set points are per mole of the network's feed, its gas bound.
+- `save` stores the table with its solvent part (state format 59), so a reload runs on it. The feed's lagged numbers are not saved.
+- The outlets of a column with a solvent take the last credit's flow while the level stands within the deadband (`credited`), so a
+  steady loop's lines rest; a crude column's outlets ask as before.
+- An absorber has two inlets: `cycle` takes both accounts to `ColumnCycle.contact`, `levels` opens the gas valve while the account
+  empties and asks the solvent's set flow always. A gas line under the column's own pressure is a notice that names both, bar.
 - `Run.anion` is the feed's strong acid per mole of amine, read from the feed account's tags each cycle; the job carries it
   (`ColumnSolve.Taken.strongAnion`).
 - In the split of the tags, strong acids whole and every other dissolved tag on the water, but a weak ion, go to the

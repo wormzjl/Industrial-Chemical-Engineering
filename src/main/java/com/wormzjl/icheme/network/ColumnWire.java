@@ -8,6 +8,8 @@ import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
 import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
+import com.wormzjl.icheme.science.column.v3.V3FeedSpec;
+import com.wormzjl.icheme.science.column.v3.V3Foaming;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.ControlledQuantity;
 import com.wormzjl.icheme.science.column.v3.V3ColumnStreamProperties;
 import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
@@ -111,7 +113,7 @@ public final class ColumnWire {
     /** A saved design: the trays, the diameter and the components. */
     static void writeInput(RegistryFriendlyByteBuf buffer, V3ColumnInput input) {
         var amine = input.chemistry() != null && input.chemistry().kind() == V3Chemistry.Kind.AMINE_SOLVENT ? input.chemistry() : null;
-        String beyond = (amine == null || input.foaming() != null ? input : input.withChemistry(null)).beyondThePlantForm();
+        String beyond = input.chemistry() != null && amine == null ? "chemistry" : input.trayEfficiencies() != null ? "tray efficiency" : null;
         if (beyond != null) throw new EncoderException("The column's wire form has no " + beyond);
         buffer.writeVarInt(input.schemaVersion());
         buffer.writeUtf(input.packageId(), MAX_IDENTIFIER_LENGTH);
@@ -131,7 +133,7 @@ public final class ColumnWire {
         buffer.writeDouble(input.columnDiameterMetres());
         buffer.writeVarInt(input.specifications().size());
         for (V3ColumnSpecification specification : input.specifications()) {
-            buffer.writeUtf(specification instanceof V3ColumnSpecification.TotalReflux ? TOTAL_REFLUX : specification.controlledQuantity().name(), MAX_COMPONENT_IDENTIFIER_LENGTH);
+            buffer.writeUtf(specification instanceof V3ColumnSpecification.TotalReflux ? TOTAL_REFLUX : specification instanceof V3ColumnSpecification.Absorber ? ABSORBER : specification.controlledQuantity().name(), MAX_COMPONENT_IDENTIFIER_LENGTH);
             buffer.writeDouble(specificationValue(specification));
         }
         buffer.writeVarInt(input.sideDraws().size());
@@ -159,10 +161,27 @@ public final class ColumnWire {
             buffer.writeUtf(amine.amineId(), MAX_COMPONENT_IDENTIFIER_LENGTH);
             buffer.writeDouble(amine.strongAnionPerAmine());
         }
+        // An absorber's gas beside its solvent, and what foams a solvent as its run worked it out (the same batch's absorber).
+        buffer.writeVarInt(input.furtherFeeds().size());
+        for (V3FeedSpec feed : input.furtherFeeds()) {
+            buffer.writeVarInt(feed.stageNumber());
+            buffer.writeDouble(feed.temperatureKelvin());
+            for (double flow : feed.componentMolarFlowsMolPerSecond()) buffer.writeDouble(flow);
+        }
+        var foaming = input.foaming();
+        buffer.writeBoolean(foaming != null);
+        if (foaming != null) {
+            for (double value : new double[] {foaming.oil(), foaming.salts(), foaming.degradedAmine(), foaming.solids(), foaming.cleanFactor(), foaming.carriedOverMolPerSecond()}) buffer.writeDouble(value);
+            buffer.writeBoolean(foaming.mistPad());
+            buffer.writeVarInt(foaming.condensingOil().size());
+            for (double load : foaming.condensingOil()) buffer.writeDouble(load);
+        }
     }
 
     /** What stands for the reflux ratio's quantity in a column that returns all of its condensate; its value is 0. */
     private static final String TOTAL_REFLUX = "TOTAL_REFLUX";
+    /** The one specification of a column without a condenser; its value is 0. */
+    private static final String ABSORBER = "ABSORBER";
 
     static V3ColumnInput readInput(RegistryFriendlyByteBuf buffer) {
         try {
@@ -187,12 +206,12 @@ public final class ColumnWire {
             double pressureDrop = finite(buffer.readDouble(), "pressure drop");
             double columnDiameter = finite(buffer.readDouble(), "column diameter");
             int specificationCount = readCount(buffer, 3, "specification");
-            if (specificationCount != 3) throw new DecoderException("V3 specification count must be three");
+            if (specificationCount != 3 && specificationCount != 1) throw new DecoderException("V3 specification count must be three, or an absorber's one");
             List<V3ColumnSpecification> specifications = new ArrayList<>(specificationCount);
             for (int index = 0; index < specificationCount; index++) {
                 String quantity = buffer.readUtf(MAX_COMPONENT_IDENTIFIER_LENGTH);
                 double value = finite(buffer.readDouble(), "specification");
-                specifications.add(quantity.equals(TOTAL_REFLUX) ? new V3ColumnSpecification.TotalReflux() : specification(ControlledQuantity.valueOf(quantity), value));
+                specifications.add(quantity.equals(TOTAL_REFLUX) ? new V3ColumnSpecification.TotalReflux() : quantity.equals(ABSORBER) ? new V3ColumnSpecification.Absorber() : specification(ControlledQuantity.valueOf(quantity), value));
             }
             int drawCount = readCount(buffer, V3ColumnInput.MAX_SIDE_DRAWS, "side draw", SIDE_DRAW_MINIMUM_BYTES);
             List<V3SideDrawSpec> draws = new ArrayList<>(drawCount);
@@ -215,9 +234,19 @@ public final class ColumnWire {
                 pumparounds.add(new V3PumparoundSpec(returnTray, drawTray, duty, splitOrdinal(buffer.readVarInt())));
             }
             var chemistry = buffer.readBoolean() ? new V3Chemistry(buffer.readUtf(MAX_COMPONENT_IDENTIFIER_LENGTH), finite(buffer.readDouble(), "strong anion")) : null;
+            int feedCount = readCount(buffer, V3ColumnInput.MAX_FURTHER_FEEDS, "further feed", 9 + 8 * componentCount);
+            List<V3FeedSpec> feeds = new ArrayList<>(feedCount);
+            for (int index = 0; index < feedCount; index++) {
+                int stage = buffer.readVarInt();
+                double temperature = finite(buffer.readDouble(), "further feed temperature");
+                double[] moles = new double[componentCount];
+                for (int c = 0; c < componentCount; c++) moles[c] = finite(buffer.readDouble(), "further feed flow");
+                feeds.add(new V3FeedSpec(stage, temperature, moles));
+            }
+            var foaming = buffer.readBoolean() ? readFoaming(buffer) : null;
             return new V3ColumnInput(schemaVersion, packageId, assayId, new V3ComponentBasis(componentIds), flows,
                     feedTemperature, stages, feedStage, topPressure, pressureDrop, specifications, draws, steam,
-                    pumparounds, columnDiameter).withChemistry(chemistry);
+                    pumparounds, columnDiameter, 0, chemistry, feeds, null, foaming);
         } catch (DecoderException invalidWire) {
             throw invalidWire;
         } catch (IllegalArgumentException | NullPointerException | IndexOutOfBoundsException invalid) {
@@ -225,6 +254,16 @@ public final class ColumnWire {
             // decoder contract so the connection is dropped rather than the read escaping as a raw runtime failure.
             throw new DecoderException("Invalid V3 input", invalid);
         }
+    }
+
+    private static V3Foaming readFoaming(RegistryFriendlyByteBuf buffer) {
+        double[] value = new double[6];
+        for (int i = 0; i < value.length; i++) value[i] = finite(buffer.readDouble(), "foaming");
+        boolean mistPad = buffer.readBoolean();
+        int trays = readCount(buffer, V3ColumnInput.MAX_STAGE_COUNT, "foaming tray", 8);
+        List<Double> loads = new ArrayList<>(trays);
+        for (int i = 0; i < trays; i++) loads.add(finite(buffer.readDouble(), "condensing oil"));
+        return new V3Foaming(value[0], value[1], value[2], value[3], value[4], mistPad, loads, value[5]);
     }
 
     static void writeDisplayResult(RegistryFriendlyByteBuf buffer, V3ColumnDisplayResult result) {
@@ -377,7 +416,7 @@ public final class ColumnWire {
             case V3ColumnSpecification.CondenserOutletTemperature temperature -> temperature.kelvin();
             case V3ColumnSpecification.OrganicRefluxRatio reflux -> reflux.ratio();
             case V3ColumnSpecification.TotalReflux total -> 0;
-            case V3ColumnSpecification.Absorber absorber -> throw new EncoderException("The column's wire form has no absorber");
+            case V3ColumnSpecification.Absorber absorber -> 0;
             case V3ColumnSpecification.ReboilerDuty duty -> duty.watts();
         };
     }

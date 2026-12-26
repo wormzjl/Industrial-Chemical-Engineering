@@ -19,6 +19,7 @@ import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.fluid.network.HeatCurve;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.util.ArrayList;
@@ -714,13 +715,15 @@ public final class ColumnSolve {
         // At the duties the job asks (L4): the set points' at a start or an edit, the relaxed ones that follow the coolers otherwise.
         double[] paRatios = job.pumparounds();
         var chemistry = solvent == null ? null : solvent.chemistry();
+        // F1b: what foams the solvent stands in the solved flood, where the trays are rated.
+        var foaming = solvent == null || !(design.columnDiameterMetres() > 0) ? null : solvent.foaming(packageId, taken.dirt(), FoamingLaw.REGENERATOR);
         V3ColumnSpecification reflux = solvent == null ? new V3ColumnSpecification.OrganicRefluxRatio(setpoints.refluxRatio()) : new V3ColumnSpecification.TotalReflux();
         java.util.function.BiFunction<double[], Double, V3ColumnInput> inputAt = (duties, share) -> new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), basis, flows, t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(),
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(setpoints.condenserTemperature()),
                         reflux,
                         new V3ColumnSpecification.ReboilerDuty(setpoints.reboilerPerFeed() * rate)),
-                draws(design, drawRatios, share * rate), steamFeeds, pumparounds(design, duties, rate), design.columnDiameterMetres()).withChemistry(chemistry);
+                draws(design, drawRatios, share * rate), steamFeeds, pumparounds(design, duties, rate), design.columnDiameterMetres()).withChemistry(chemistry).withFoaming(foaming == null ? null : foaming.request());
         var warm = warm(job.seed(), basis);
         DrawSolve solve = (duties, share) -> MaterialRuntime.with(catalog, packageId,
                 () -> V3ColumnCalculator.calculateWithoutPressureRise(inputAt.apply(duties, share), checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen));
@@ -782,6 +785,7 @@ public final class ColumnSolve {
         var solved = SplitTable.of(world, boilingPoints(model.whole().catalog(), packageId, world), input, success.result(), reference);
         // In amine service the solve's streams are apparent moles: the table takes the network's apart and binds them again.
         if (solvent != null) solved = solvent.table(solved, at, boiling);
+        if (foaming != null) solved = solved.withSolvent(solved.solvent().withFoaming(foaming));
         // Each product's partial molar enthalpies and the closure on the network's basis.
         double[] pooled = worldFeed.clone();
         double in = h * rate;

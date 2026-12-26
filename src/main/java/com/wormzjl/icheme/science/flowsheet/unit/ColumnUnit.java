@@ -41,10 +41,12 @@ import java.util.List;
  *
  * <p>In amine service ({@link ColumnDoor#service}; batch 2026-12-25-amine-absorption) the feed's reading, the solve and its products
  * are the running column's ({@code SolventColumn}): off gas and bottoms alone, each in the phase the column gave it.
+ *
+ * <p>Without a condenser the column is an absorber ({@link AbsorberBlockSolve}): a second inlet, {@code solvent}, and no side.
  */
 public final class ColumnUnit implements UnitModel {
     /** The column's ports; a draw's, a steam row's and a pumparound's carry their row's id after their prefix. */
-    public static final String FEED = "feed", OVERHEAD = "overhead", DISTILLATE = "distillate", WATER = "water", BOTTOMS = "bottoms", DRAW = "draw/", STEAM = "steam/", PUMPAROUND = "pa/";
+    public static final String FEED = "feed", SOLVENT = "solvent", OVERHEAD = "overhead", DISTILLATE = "distillate", WATER = "water", BOTTOMS = "bottoms", DRAW = "draw/", STEAM = "steam/", PUMPAROUND = "pa/";
     public static final String CONDENSER_IN = "condenser_in", CONDENSER_OUT = "condenser_out", REBOILER_IN = "reboiler_in", REBOILER_OUT = "reboiler_out";
     static final String MOTIVE = "motive";
     /** The passages of the condenser's and the kettle's sheet sides, by the door's drops. */
@@ -98,13 +100,14 @@ public final class ColumnUnit implements UnitModel {
     @Override public List<Port> ports(Params params) {
         var door = ColumnDoor.of(params);
         var ports = new ArrayList<>(List.of(Port.in(FEED)));
+        if (door.absorber()) ports.add(Port.in(SOLVENT));
         for (String port : products(door)) ports.add(Port.out(port));
         if (door.condenser().waterCooled()) ports.addAll(List.of(Port.utilityIn(CONDENSER_IN), Port.out(CONDENSER_OUT)));
         if (ColumnComponents.kettleRequired(door.reboilerDuty())) ports.addAll(List.of(Port.utilityIn(REBOILER_IN), Port.out(REBOILER_OUT)));
         for (var pumparound : door.pumparounds()) ports.addAll(List.of(Port.utilityIn(pumparoundIn(pumparound)), Port.out(pumparoundOut(pumparound))));
         for (var steam : door.steam()) ports.add(Port.utilityIn(steamPort(steam)));
         for (var draw : door.draws()) ports.add(Port.out(drawPort(draw)));
-        if (ColumnComponents.ejectorRequired(door.topPressure()) && !door.ejector().vacuum().pump()) ports.add(Port.optionalIn(MOTIVE));
+        if (!door.absorber() && ColumnComponents.ejectorRequired(door.topPressure()) && !door.ejector().vacuum().pump()) ports.add(Port.optionalIn(MOTIVE));
         return ports;
     }
 
@@ -123,6 +126,7 @@ public final class ColumnUnit implements UnitModel {
 
     @Override public List<Calculation> calculations(WiredUnit u) {
         var door = ColumnDoor.of(u.params());
+        if (door.absorber()) return List.of(new AbsorberBlockSolve(u, door).calculation());
         var solve = new ColumnBlockSolve(u, door);
         var calculations = new ArrayList<Calculation>();
         calculations.add(solve.calculation());

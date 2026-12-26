@@ -572,7 +572,7 @@ public final class ColumnCycle {
         if (noGas) conditions.add(new Condition.Active(Condition.IDLE, noSolvent ? "waiting for its gas and its solvent" : "no gas: the solvent passes"));
         else if (noSolvent || table.untreated())
             conditions.add(new Condition.Active(Condition.UNTREATED, noSolvent ? "no solvent: the gas passes untreated" : "waiting for the first solve: the gas passes untreated"));
-        if (share < 1 && !noSolvent) conditions.add(new Condition.Active(Condition.SOLVENT_SHORT, share, -1, String.format(java.util.Locale.ROOT, "%.0f %% of the set solvent is there", 100 * share)));
+        if (share < SOLVENT_THERE && !noSolvent) conditions.add(new Condition.Active(Condition.SOLVENT_SHORT, share, -1, String.format(java.util.Locale.ROOT, "%.0f %% of the set solvent is there", 100 * share)));
         double loaded = flood.fraction(takenGas.total() / seconds) / trays;
         if (loaded >= Condition.HIGH_LOAD_FRACTION)
             conditions.add(new Condition.Active(Condition.HIGH_LOAD, loaded, flood.tray(),
@@ -584,6 +584,9 @@ public final class ColumnCycle {
         products[bottoms] = new Account(met.bottom(), takenGas.energy() + takenSolvent.energy() - up);
         return Step.absorber(held > 0 ? takenGas.total() / held : 1, takenGas, takenSolvent, List.of(products), conditions);
     }
+
+    /** The share of its set solvent from which an absorber says nothing of it: a supply that brings just that much stands a hair under it. */
+    private static final double SOLVENT_THERE = .99;
 
     /** The passes that share two products' rooms between an absorber's two streams. */
     private static final int ROOM_PASSES = 8;

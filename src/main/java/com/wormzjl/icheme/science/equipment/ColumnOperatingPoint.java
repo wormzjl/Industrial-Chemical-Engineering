@@ -68,7 +68,8 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
             // A strong acid in the run's solvent is the feed's, not the design's.
             if (ColumnService.of(design) == ColumnService.AMINE && ColumnService.of(accepted) == ColumnService.AMINE && design.chemistry().amineId().equals(accepted.chemistry().amineId()))
                 accepted = accepted.withChemistry(design.chemistry());
-            // An absorber's run works out its efficiencies and its foam; its design states neither.
+            // The run works out what foams the solvent, and an absorber's its efficiencies; a design states neither.
+            if (design.foaming() == null && accepted.chemistry() != null) accepted = accepted.withFoaming(null);
             if (design.absorber() && accepted.absorber()) accepted = accepted.withTrayEfficiencies(null).withFoaming(null);
             double built = ColumnDesign.builtDiameter(design.columnDiameterMetres());
             if (summary == null || !design.usesTrayHydraulics() || summary.columnDiameterMetres() != built || summary.maximumFloodTray() > design.stageCount()

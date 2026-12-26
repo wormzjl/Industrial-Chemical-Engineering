@@ -210,6 +210,16 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
         return Objects.checkIndex(k - 1, trays + 1) == trays ? bottomSpace(diameter) / 2 : bottomSpace(diameter) + (trays - k) * SPACING;
     }
 
+    /** Whether these are an absorber's: no condenser and no reboiler. */
+    public boolean absorber() {
+        return components != null && components.absorber();
+    }
+
+    /** The trays a player counts: the condenser and the reboiler among them, where the column has any. */
+    public int count() {
+        return absorber() ? trays : trays + 2;
+    }
+
     /**
      * The trays of a column calculator's input: its interior trays (at least one), feed stage, side draws, steam feeds
      * and pumparounds, by the calculator's own numbers.

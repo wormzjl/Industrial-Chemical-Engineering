@@ -2,8 +2,11 @@ package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.column.v3.V3Foaming;
 import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
+import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.Arrays;
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What foams the amine solvent a column takes ({@link FoamingLaw}; package F1b of batch 2026-12-25-amine-absorption), and the share
@@ -17,6 +20,8 @@ import java.util.Locale;
  * @param clean    the factor of the column's trays on a clean solvent
  */
 public record SolventFoaming(double oil, double salts, double degraded, double solids, double clean) {
+    /** The network's tag of degraded amine. */
+    public static final String DEGRADED = "degraded_amine";
     /** How far the factor stands under the clean one before a column says that its solvent foams. */
     public static final double NOTICED = .04;
 
@@ -31,6 +36,16 @@ public record SolventFoaming(double oil, double salts, double degraded, double s
 
         public Dirt {
             for (double v : new double[] {salts, degraded, solids}) if (!(v >= 0) || !Double.isFinite(v)) throw new IllegalArgumentException("Invalid solvent dirt " + v);
+        }
+
+        /** The {@code share} taken of {@code held}'s tags on {@code tags}' axis, a strong acid's as its anion, with {@code solids} kg of particles. */
+        public static Dirt of(TagModel tags, @Nullable TagSet held, double share, double solids) {
+            double salts = 0, degraded = 0;
+            if (held != null) {
+                if (tags.speciation() != null) for (var e : tags.speciation().entries()) if (e.law().strong()) salts += held.total(e.tag()) * share;
+                for (int t = 0; t < tags.tagCount(); t++) if (tags.tags().get(t).id().equals(DEGRADED)) degraded = held.total(t) * share;
+            }
+            return new Dirt(Math.max(0, salts), Math.max(0, degraded), Math.max(0, solids));
         }
 
         public Dirt times(double by) {

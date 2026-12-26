@@ -107,7 +107,7 @@ public class SolventService {
     }
 
     /** The note of a column in hydrocarbon service whose feed holds more than {@link #LEAST_AMINE} of an amine: its solve releases no bound gas. */
-    static final String UNSERVED = "Warning: the feed holds amine solvent; a column in hydrocarbon service releases no bound gas";
+    public static final String UNSERVED = "Warning: the feed holds amine solvent; a column in hydrocarbon service releases no bound gas";
 
     /** Whether {@code feed} holds a solvent's worth of any amine, free or bound. */
     public static boolean holdsAmine(List<String> axis, double[] feed) {
@@ -183,7 +183,7 @@ public class SolventService {
     }
 
     /** Which of {@code axis} are other amines and their bound compounds: a trace of one is carried as the solvent's own amine, down the column. */
-    boolean[] others(List<String> axis) {
+    public boolean[] others(List<String> axis) {
         boolean[] out = new boolean[axis.size()];
         for (String id : V3Chemistry.AMINES) {
             if (id.equals(amineId)) continue;
@@ -270,10 +270,19 @@ public class SolventService {
      * acid's or base's ion, which {@link TopSplit} strips. It stands in the bottoms' water.
      */
     public static double[] salts(TagModel tags, double[][] pooled) {
+        return salts(tags, pooled, false);
+    }
+
+    /** What stays dissolved in an absorber's bottoms, taken out of {@code pooled} the same way: a weak acid's or base's ion with the rest, for nothing strips it there. */
+    public static double[] dissolved(TagModel tags, double[][] pooled) {
+        return salts(tags, pooled, true);
+    }
+
+    private static double[] salts(TagModel tags, double[][] pooled, boolean weak) {
         double[] salts = new double[tags.tagCount()];
         var volatiles = new HashSet<Integer>();
         if (tags.speciation() != null) for (var e : tags.speciation().entries()) {
-            if (!e.law().strong()) {
+            if (!e.law().strong() && !weak) {
                 volatiles.add(e.tag());
                 continue;
             }

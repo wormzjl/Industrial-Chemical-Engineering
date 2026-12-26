@@ -90,6 +90,11 @@ The column block, the one unit with more than one calculation:
 
 ## Contracts
 
+- **An absorber** (a door whose condenser is `NONE`). `ColumnUnit` gives it four ports: `feed` (the gas), `solvent`, `overhead` and `bottoms`.
+  `AbsorberBlockSolve` builds the request (`ColumnDoor.absorber`) and calls the running absorber's solve (`AbsorberColumn`); the products
+  are `SplitTable.meet`'s at the solved ratio, the bottoms closing moles and energy, and `SheetTags.contact` splits the tags. `Report` reads
+  the rich solvent's `loading`. It fails without a gas or a solvent, and under ambient pressure (`column.absorber_vacuum`).
+- **An amine that comes to a hydrocarbon column** is said on the door before a run (`ColumnDoors.status`, `column.unserved`), and by the run.
 - **The column against the world.** The block calls the running column's own solve (`ColumnSolve.calculate`), with its
   own cold start (`LEARNED`; the world's is `CLASSICAL`) and at V3's default screen ratio, on the sheet model's view
   of the sheet's compounds with or without water (`catalogFor`: `FlowThermo.catalog()` is the list without water, the

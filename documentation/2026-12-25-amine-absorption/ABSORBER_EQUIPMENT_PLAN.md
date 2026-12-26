@@ -343,3 +343,28 @@ Two more forms, both ruled out:
   a player and is not in A2.
 - **Hunting** (*candidate*): an open valve between a separator and a fixed pressure follows the separator's swings. The reactor's feed runs this way in the same three
   loops. Watch the throughput band in the first run: a loop that swings by more than 20 % would ask solve after solve.
+
+## 13. As built (2026-12-26)
+
+Sections 2 to 7 and section 12's form (b) are built. No number beyond state 59, shape fields 22, facts 37 and `icheme-51` was needed.
+
+| Where | What differs from the plan, or was added |
+|---|---|
+| A2.1 | `refluxesAll()` is gone. `ColumnTrays.overhead()` answers `REFLUX_RATIO`, `RETURNS_ALL` or `NONE` |
+| A2.3 | The solve is `AbsorberColumn`, a class of its own. After a fifth call in a row that does not settle, the unit keeps its table and a notice says so |
+| A2.3 | The amine is read from the solvent's inlet. `ColumnPoint` says why where the point has no solvent, or a solvent without amine |
+| A2.5 | An outlet of a column with a solvent takes the last credit's flow while its level stands within the deadband. Without it the rich line never rested |
+| A2.5 | A notice names the gas line's pressure and the column's, bar, where the line stands under the column |
+| F1b | A foamed solvent whose boiling enthalpy is not known writes 0 for it in the table and reads it back as not known |
+| A2.6 | `AbsorberBlockSolve` beside `ColumnBlockSolve`. The rich solvent's loading is a reading of the run. A column is sized on the solvent's design factor, 0.80 for an absorber and 0.85 for a regenerator |
+| A2.6 | `column.unserved` shows on the door from the feed's compounds before a run, and a run that fails on such a feed names the service |
+| A2.7 | The Equipment page's None makes an absorber; its trays count from the top one on every page, in the notices and on the constructor |
+| A2.7 | A template holds a column with a condenser. An absorber is refused with a reason that points to Save design |
+| A2.7 | In amine service the Results page names the liquid Solvent and the gas Vapor |
+
+Found on the way in the simulator's column door, for every column: the products' keys showed their internal ids, and the pressure drop's heading passed one
+value to a text of two. Both are fixed.
+
+**One absorber through the three paths** (15 trays, 1 m, 47 bar, 265 mol/s with 0.58 % hydrogen sulfide on 1.35 kg/s of 45 wt% MDEA; *measured*): the
+running unit's treated gas holds 3.61 ppm, the sheet's 3.63 ppm. Rich loading 0.305; flood 16.8 % clean and 20.7 % with salts. Sizing picks 1.0 m, and
+1.5 m at five times the flow.

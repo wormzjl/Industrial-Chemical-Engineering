@@ -114,7 +114,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
         if (missing.isEmpty()) return Optional.empty();
         var u = missing.getFirst();
         String where = u.turned() ? "by its tray on the " + SIDE_NAMES[u.side()] + " side it is turned to" : "by its tray on any side";
-        return Optional.of(nozzle(u) + " has no free row " + where + " of a " + (column.trays().trays() + 2) + "-tray column");
+        return Optional.of(nozzle(u) + " has no free row " + where + " of a " + column.trays().count() + "-tray column");
     }
 
     /** The sides a column's side nozzle faces, by {@link EquipmentShape#side} index, in words. */

@@ -336,14 +336,14 @@ public final class OperationReadouts {
             case INTEGRITY -> {
                 hint = t.get(KEY + "readout.integrity.hint");
                 tables.add(new Table(OperationColumn.fouling(v, t)));
-                addConditionTable(tables, v.conditions().stream().filter(a -> a.condition() == Condition.TRAYS_FOULED).toList(), t);
+                addConditionTable(tables, v.conditions().stream().filter(a -> a.condition() == Condition.TRAYS_FOULED).toList(), v, t);
                 // The column's reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system): the sour water's pH, the bottom's site.
                 var reactions = OperationColumn.reactions(v, t);
                 if (!reactions.isEmpty()) tables.add(new Table(reactions));
                 // The wall closes the page, as Corrosion closes every pane (owner, 2026-12-01).
                 tables.add(new Table(OperationColumn.corrosion(v, t)));
                 addConditionTable(tables, v.conditions().stream()
-                        .filter(a -> a.condition() != Condition.TRAYS_FOULED && page(a.condition()) == page).toList(), t);
+                        .filter(a -> a.condition() != Condition.TRAYS_FOULED && page(a.condition()) == page).toList(), v, t);
             }
             case SOLVER -> {
                 hint = t.get(KEY + "readout.solver.hint");
@@ -559,7 +559,7 @@ public final class OperationReadouts {
     private static void addConditions(List<Table> tables, OperationView view, Texts t, Page page, InformationDetail detail) {
         var conditions = view.conditions().stream()
                 .filter(a -> page(a.condition()) == page && OperationColumn.showsCondition(a, detail)).toList();
-        addConditionTable(tables, conditions, t);
+        addConditionTable(tables, conditions, view, t);
         if (page == Page.SOLVER) {
             for (var condition : conditions) {
                 if (!condition.text().isBlank()) {
@@ -570,11 +570,11 @@ public final class OperationReadouts {
         }
     }
 
-    private static void addConditionTable(List<Table> tables, List<Condition.Active> conditions, Texts t) {
+    private static void addConditionTable(List<Table> tables, List<Condition.Active> conditions, OperationView v, Texts t) {
         if (conditions.isEmpty()) return;
         var colours = new int[conditions.size() + 1];
         for (int i = 0; i < conditions.size(); i++) colours[i + 1] = OperationColumn.colour(conditions.get(i).condition().rank);
-        tables.add(new Table(OperationColumn.conditions(conditions, t), colours, false));
+        tables.add(new Table(OperationColumn.conditions(conditions, v.setpoints().absorber(), t), colours, false));
     }
 
     private static Page page(Condition condition) {

@@ -646,7 +646,7 @@ public final class SimulatorRender {
                 p.wire(new int[]{place.x(), place.y(), place.x() + dx, place.y() + dy}, false, false, Palette.MUTED);
                 p.square(place.x(), place.y(), SheetLayout.PORT, place.rgb());
                 // An end of a reversible passage by the role it plays, as the game names it.
-                var passage = layout.wiring().passage(place.unit(), place.port());
+                var passage = com.wormzjl.icheme.science.flowsheet.Wiring.of(sheet).passage(place.unit(), place.port());
                 String name = StreamDoors.portName(scene.context(), passage == null ? place.port() : place.port().equals(passage.a()) ? passage.in() : passage.out());
                 if (dy == 0) p.label(name, place.x() + dx + (dx < 0 ? -3 : 3), place.y(), dx < 0 ? 1f : 0f, Palette.MUTED);
                 else p.label(name, place.x(), place.y() + dy + (dy < 0 ? -6 : 7), place.x() < b.rect().x() + b.rect().w() / 2 - 4 ? 1f : place.x() > b.rect().x() + b.rect().w() / 2 + 4 ? 0f : .5f, Palette.MUTED);
@@ -1441,6 +1441,81 @@ public final class SimulatorRender {
         sheet(out, "06-amine-sizing", W, H, List.of("T-201 after Size all"), List.of(sized(sized, s -> s.sizing.unit = "T-201")));
     }
 
+    /**
+     * A column without a condenser (batch 2026-12-25-amine-absorption, A2.7; {@code -Donly=absorber}): a hydrotreater's loop gas, 265 mol/s
+     * at 47 bar with 0.58 % hydrogen sulfide, on 1.35 kg/s of 45 wt% amine over 15 trays: its block, its door's pages, the Results
+     * page's views, the states a door shows before a run, and the assembly drawing.
+     */
+    private static void absorber(Path out) throws Exception {
+        var axis = FluidThermodynamics.forNetwork(CATALOG, NETWORK).components();
+        double kilograms = 1.35, amineMoles = 1000 * .45 / 119.163 * kilograms;
+        double[] apparent = new double[axis.size()];
+        apparent[axis.indexOf("Water")] = 1000 * .55 / 18.0153 * kilograms;
+        apparent[axis.indexOf("Methyldiethanolamine")] = amineMoles;
+        apparent[axis.indexOf("HydrogenSulfide")] = .005 * amineMoles;
+        double[] moles = new com.wormzjl.icheme.science.plant.column.SolventService("Methyldiethanolamine", axis).network(apparent, 323.15, 0);
+        var lean = new LinkedHashMap<String, Double>();
+        for (int c = 0; c < moles.length; c++) if (moles[c] > 0) lean.put(axis.get(c), moles[c]);
+        var gas = new LinkedHashMap<String, Double>();
+        gas.put("Hydrogen", 262.6);
+        gas.put("HydrogenSulfide", 1.528);
+        gas.put("Methane", .15);
+        gas.put("Water", .66);
+        String settings = "{\"service\":\"AMINE\",\"stages\":15,\"top_pressure\":47e5,\"stage_drop\":700,\"condenser\":\"NONE\",\"diameter\":1}";
+        var sheet = new Sheet().unit("T-301", "column", 170, 60, settings).feed("LOOP GAS", "T-301", "feed", new Flowsheet.Feed(318.15, 48e5, gas, List.of()), 60, 330)
+                .feed("LEAN", "T-301", "solvent", new Flowsheet.Feed(323.15, 48e5, lean, List.of()), 60, 110).product("TREATED GAS", "T-301", "overhead", 360, 40).product("RICH", "T-301", "bottoms", 360, 420).build();
+        long start = System.nanoTime();
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        double seconds = (System.nanoTime() - start) / 1e9;
+        System.out.printf("absorber sheet: %s, mass gap %.3g, heat gap %.3g W, notes %s%n", run.status(), run.massGap(), run.heatGap(), com.wormzjl.icheme.client.gui.flowsheet.NoteText.all(run));
+        var host = new Host(false, null);
+        sheet(out, "01-absorber-sheet", W, H, List.of("An absorber: a solvent on the top tray, a gas under the last", "T-301 selected"),
+                List.of(scene(sheet, run, seconds, host, nothing()), scene(sheet, run, seconds, host, s -> s.gestures.select(new SheetGestures.Selection(true, "T-301")))));
+        for (int[] size : new int[][]{{DW, DH}, {320, 240}}) {
+            var pages = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+            for (int tab = 0; tab < 4; tab++) {
+                var view = new Door.View();
+                view.tab = tab;
+                pages.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-301", view)));
+            }
+            grid(out, size[0] == DW ? "02-absorber-door" : "03-absorber-door-smallest", size[0], size[1], List.of("The Column page", "The Feed page", "The Results page", "The Equipment page"), pages);
+        }
+        var views = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var names = new ArrayList<String>();
+        for (var kind : com.wormzjl.icheme.client.gui.common.CalculatorColumn.View.values()) {
+            for (var metric : com.wormzjl.icheme.client.gui.common.CalculatorColumn.Metric.values()) {
+                if (kind != com.wormzjl.icheme.client.gui.common.CalculatorColumn.View.PROFILES && metric.ordinal() > 0) continue;
+                var view = new Door.View();
+                view.tab = 2;
+                view.results = kind;
+                view.metric = metric;
+                view.tray = 15;
+                names.add("Results: " + kind.key() + (kind == com.wormzjl.icheme.client.gui.common.CalculatorColumn.View.PROFILES ? ", " + metric.key() : ""));
+                views.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-301", view)));
+            }
+        }
+        grid(out, "04-absorber-results", DW, DH, names, views);
+        var low = withParams(sheet, "T-301", j -> j.addProperty("top_pressure", .5e5));
+        var plain = withParams(sheet, "T-301", j -> j.remove("service"));
+        grid(out, "05-absorber-door-states", DW, DH, List.of("Under ambient pressure", "The same absorber in hydrocarbon service"),
+                List.of((d, s) -> door(d, ColumnDoors.door(new Scene(low, null, 0, host).context(), "T-301", new Door.View())),
+                        (d, s) -> door(d, ColumnDoors.door(new Scene(plain, null, 0, host).context(), "T-301", new Door.View()))));
+        var trays = new com.wormzjl.icheme.science.equipment.ColumnTrays(15, 16, List.of(), List.of(), List.of(),
+                new ColumnComponents(ColumnComponents.Condenser.NONE, ColumnComponents.Pump.STANDARD, List.of(), false, false).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE));
+        sheet(out, "06-absorber-assembly", W, H, List.of("The assembly check of an absorber"), List.of((d, s) -> GuiPrototypes.assemblyDoor(d, trays, GuiPrototypes.assemblyReport(trays, Map.of()), com.wormzjl.icheme.science.assembly.ColumnBlueprint.SOLVENT_VALVE, false)));
+        for (int[] size : new int[][]{{464, 254}, {320, 240}}) {
+            var running = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+            var titles = new ArrayList<String>();
+            for (var page : com.wormzjl.icheme.client.gui.common.OperationReadouts.Page.values())
+                for (boolean open : page.ordinal() == 0 ? new boolean[]{false, true} : new boolean[]{false}) {
+                    titles.add("A running absorber: " + page.name().toLowerCase(java.util.Locale.ROOT) + (open ? ", its set point" : ""));
+                    running.add((d, s) -> OperationPrototypes.door(d, OperationPrototypes.absorber(), page, open, false, OperationPrototypes.UNITS));
+                }
+            grid(out, size[0] == 464 ? "07-absorber-operation" : "08-absorber-operation-smallest", size[0], size[1], titles, running);
+        }
+    }
+
     /** {@code sheet} with unit {@code id}'s settings changed by {@code change}. */
     private static Flowsheet withParams(Flowsheet sheet, String id, Consumer<JsonObject> change) {
         var units = new ArrayList<Flowsheet.Unit>();
@@ -1981,6 +2056,11 @@ public final class SimulatorRender {
         // -Donly=amine: a column in amine service (batch 2026-12-25-amine-absorption, C6b b5).
         if ("amine".equals(System.getProperty("only"))) {
             amine(out);
+            return;
+        }
+        // -Donly=absorber: a column without a condenser (the same batch, A2.7).
+        if ("absorber".equals(System.getProperty("only"))) {
+            absorber(out);
             return;
         }
         // -Donly=open: Open, with the bundled examples first, and its prompts (sheets 17 and 25), with no run.

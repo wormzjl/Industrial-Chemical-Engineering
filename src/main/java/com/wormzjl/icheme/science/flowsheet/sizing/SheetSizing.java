@@ -322,6 +322,7 @@ public final class SheetSizing {
         /** The nozzle a sheet port of the column leaves or enters by: feed, bottoms, a draw, a steam row. */
         double nozzle(String port) {
             if (port.equals(ColumnUnit.FEED)) return nozzle(EquipmentShape.Role.FEED, 1);
+            if (port.equals(ColumnUnit.SOLVENT)) return nozzle(EquipmentShape.Role.REFLUX, 1);
             if (port.equals(ColumnUnit.BOTTOMS)) return nozzle(EquipmentShape.Role.BOTTOMS, 1);
             for (int i = 0; i < door.draws().size(); i++) if (port.equals(ColumnUnit.drawPort(door.draws().get(i)))) return nozzle(EquipmentShape.Role.DRAW, i + 1);
             for (int i = 0; i < door.steam().size(); i++) if (port.equals(ColumnUnit.steamPort(door.steam().get(i)))) return nozzle(EquipmentShape.Role.STEAM, i + 1);

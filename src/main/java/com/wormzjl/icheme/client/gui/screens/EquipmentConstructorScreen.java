@@ -379,7 +379,7 @@ public final class EquipmentConstructorScreen extends Screen {
         var panel = switch (page) {
             case CHOOSE -> ConstructorColumn.choose(category != null ? category : Equipment.of(form).category, Equipment.of(form), EquipmentNetwork.IMPORT_REACH, EquipmentConstructorScreen::tr);
             case DESIGN -> ConstructorColumn.design(new ConstructorColumn.Design(form, diameter, tangentLength, support, forward, right, up, bank,
-                    form.column() ? new ConstructorColumn.Imported(column != null ? column.diameter() : diameter, shownTrays().trays() + 2, shownTrays().feed() + 1) : null,
+                    form.column() ? new ConstructorColumn.Imported(column != null ? column.diameter() : diameter, shownTrays().count(), shownTrays().absorber() ? 0 : shownTrays().feed() + 1) : null,
                     new ConstructorColumn.Outlet(outlets(), outlet(), words()), EquipmentNetwork.IMPORT_REACH,towerBank,duty,exchangerType,still,material,exchangerBypass,
                     form.kind() == EquipmentShape.Kind.DESALTER ? design().desalterPressure() : 0,
                     form.kind() == EquipmentShape.Kind.KETTLE ? service : EquipmentShape.Service.REBOILER, statedZones()),
@@ -718,7 +718,8 @@ public final class EquipmentConstructorScreen extends Screen {
     }
 
     /** A side nozzle's name: its role and, where its role has several, its number. */
-    private static String nozzleName(ColumnDesign.SideNozzle n) {
+    private String nozzleName(ColumnDesign.SideNozzle n) {
+        if (shownTrays().absorber() && (n.role() == EquipmentShape.Role.REFLUX || n.role() == EquipmentShape.Role.FEED)) return tr(ConstructorColumn.KEY + "nozzle.role." + (n.role() == EquipmentShape.Role.FEED ? "gas" : "solvent"));
         return tr(ConstructorColumn.KEY + "nozzle.role." + n.role().name().toLowerCase(Locale.ROOT), n.index());
     }
 
@@ -729,6 +730,8 @@ public final class EquipmentConstructorScreen extends Screen {
     /** Where side nozzle {@code n} stands, its trays numbered as the column calculator numbers them (tray 1 is the condenser). */
     private Place place(ColumnDesign.SideNozzle n) {
         var t = shownTrays();
+        // An absorber's top tray is its first.
+        int above = t.absorber() ? 0 : 1;
         int k = switch (n.role()) {
             case REFLUX -> 1;
             case FEED -> t.feed();
@@ -740,12 +743,12 @@ public final class EquipmentConstructorScreen extends Screen {
         };
         if (k > t.trays()) {
             boolean out = n.role() == EquipmentShape.Role.BOTTOMS;
-            return new Place(out ? new UnitDesign.Line("nozzle.sump_out") : new UnitDesign.Line("nozzle.sump_in", t.trays() + 1), t.trays() + 1);
+            return new Place(out ? new UnitDesign.Line("nozzle.sump_out") : new UnitDesign.Line("nozzle.sump_in", t.trays() + above), t.trays() + 1);
         }
         return switch (n.role()) {
-            case REFLUX, FEED, RETURN -> new Place(new UnitDesign.Line("nozzle.over", k + 1), k - .5);
-            case STEAM -> new Place(new UnitDesign.Line("nozzle.under_in", k + 1), k + .5);
-            default -> new Place(new UnitDesign.Line("nozzle.under_out", k + 1), k + .5);
+            case REFLUX, FEED, RETURN -> new Place(new UnitDesign.Line("nozzle.over", k + above), k - .5);
+            case STEAM -> new Place(new UnitDesign.Line("nozzle.under_in", k + above), k + .5);
+            default -> new Place(new UnitDesign.Line("nozzle.under_out", k + above), k + .5);
         };
     }
 

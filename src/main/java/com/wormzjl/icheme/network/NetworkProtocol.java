@@ -95,7 +95,9 @@ package com.wormzjl.icheme.network;
  * ({@code CatalystStateCodec.STREAM_CODEC}, ten doubles).
  * {@code icheme-51} (batch 2026-12-25-amine-absorption, its second part): a column's input ends with its amine chemistry (a flag, then
  * the amine's id and its strong acid's anion per amine) and may name total reflux in its specifications; a column's component choices end
- * with its service ({@code ColumnWire}); a column's operation view ends with its service ({@code AssemblyNetwork}).
+ * with its service ({@code ColumnWire}); a column's operation view ends with its service ({@code AssemblyNetwork}). An absorber's input
+ * names {@code ABSORBER} as its one specification and ends with its gas and with what foams its solvent; its set points end with the
+ * solvent's flow, kg/s.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */

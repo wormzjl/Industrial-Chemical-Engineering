@@ -28,7 +28,7 @@ class AssemblyDiagramTest {
     private static List<ColumnTrays> designs() {
         var steams = List.<List<Integer>>of(List.of(), List.of(18), List.of(17, 18), List.of(SUMP), List.of(18, SUMP));
         var out = new ArrayList<ColumnTrays>();
-        for (var condenser : Condenser.values())
+        for (var condenser : List.of(Condenser.AIR_COOLER, Condenser.EXCHANGER, Condenser.AIR_THEN_WATER))
             for (boolean ejector : new boolean[]{false, true})
                 for (boolean kettle : new boolean[]{false, true})
                     for (var steam : steams) {
@@ -50,13 +50,16 @@ class AssemblyDiagramTest {
                                     }
                     }
         out.addAll(amines());
+        // An absorber, on an amine and on an oil.
+        for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values())
+            out.add(new ColumnTrays(TRAYS, SUMP, List.of(), List.of(), List.of(), new ColumnComponents(Condenser.NONE, Pump.STANDARD, List.of(), false, false).withService(service)));
         return out;
     }
 
     /** Columns in amine service (batch 2026-12-25-amine-absorption), which return all of their condensate: every condenser, pump and vacuum. */
     private static List<ColumnTrays> amines() {
         var out = new ArrayList<ColumnTrays>();
-        for (var condenser : Condenser.values())
+        for (var condenser : List.of(Condenser.AIR_COOLER, Condenser.EXCHANGER, Condenser.AIR_THEN_WATER))
             for (var vacuum : new ColumnComponents.Vacuum[]{null, ColumnComponents.Vacuum.EJECTOR, ColumnComponents.Vacuum.LIQUID_RING, ColumnComponents.Vacuum.DRY_SCREW})
                 for (var pump : Pump.values())
                     for (int n = 0; n <= ColumnTrays.MAX_PUMPAROUNDS; n++) {
@@ -93,7 +96,7 @@ class AssemblyDiagramTest {
             assertEquals(new HashSet<>(blueprint.slots()), new HashSet<>(parts.stream().map(AssemblyDiagram.Part::slot).toList()), trays::toString);
             checked++;
         }
-        assertEquals(1400 * Condenser.values().length + amines().size(), checked);
+        assertEquals(1400 * 3 + amines().size() + 2, checked);
     }
 
     /**

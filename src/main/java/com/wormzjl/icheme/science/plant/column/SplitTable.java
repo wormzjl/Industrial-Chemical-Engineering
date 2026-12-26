@@ -104,6 +104,11 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
             public double[] fractions() {
                 return fractions.clone();
             }
+
+            /** The solvent's temperature at specific enthalpy {@code h}, J/mol, as {@link Reference#feedTemperature} reads the feed's. */
+            public double temperature(double h) {
+                return slope > 0 && Double.isFinite(h) ? temperature + (h - enthalpy) / slope : temperature;
+            }
         }
 
         /** The state of a column with one feed. */

@@ -126,6 +126,29 @@ class ColumnWireTest {
         }
     }
 
+    /** An absorber's request (batch 2026-12-25-amine-absorption): its one specification, its gas beside its solvent, and what foams the solvent. */
+    @Test
+    void wireRoundTripsAnAbsorberAndItsFoaming() throws Exception {
+        for (var c : List.of(com.wormzjl.icheme.science.plant.column.AbsorberTestCase.treater(), com.wormzjl.icheme.science.plant.column.AbsorberTestCase.oil())) {
+            var plain = c.design();
+            assertEquals(plain, wireRoundTrip(plain));
+            if (plain.chemistry() == null) continue;
+            var foamed = plain.withFoaming(new com.wormzjl.icheme.science.column.v3.V3Foaming(120, 4000, 900, 3, .9, true, java.util.Collections.nCopies(plain.stageCount(), 12.5), .4));
+            assertEquals(foamed, wireRoundTrip(foamed));
+        }
+        // More feeds than the contract, and a feed with nothing behind it.
+        for (int forged : new int[] {V3ColumnInput.MAX_FURTHER_FEEDS + 1, 1}) {
+            var buffer = buffer();
+            try {
+                writeInput(buffer, sideDrawInput(0));
+                buffer.setByte(buffer.writerIndex() - 2, forged);
+                assertInstanceOf(DecoderException.class, readWireFailure(buffer));
+            } finally {
+                buffer.release();
+            }
+        }
+    }
+
     @Test
     void fourPumparoundsAndExactZeroRefluxSurviveBothTransports() throws Exception {
         V3ColumnInput input = pumparoundInput(4, 0.0);
@@ -139,8 +162,8 @@ class ColumnWireTest {
         RegistryFriendlyByteBuf buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(0, 4.17));
-            // The pumparound count varint, then the flag of a solvent's chemistry; an out-of-contract count is refused before allocation.
-            buffer.setByte(buffer.writerIndex() - 2, V3ColumnInput.MAX_PUMPAROUNDS + 1);
+            // The pumparound count varint, then the chemistry's flag, the further feeds' count and the foaming's flag; an out-of-contract count is refused before allocation.
+            buffer.setByte(buffer.writerIndex() - 4, V3ColumnInput.MAX_PUMPAROUNDS + 1);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -149,8 +172,8 @@ class ColumnWireTest {
         buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(1, 4.17));
-            // One entry trails as varint return, varint draw, eight duty bytes, varint split ordinal, before the chemistry flag.
-            buffer.setDouble(buffer.writerIndex() - 10, Double.NaN);
+            // One entry trails as varint return, varint draw, eight duty bytes, varint split ordinal, before those three.
+            buffer.setDouble(buffer.writerIndex() - 12, Double.NaN);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -159,7 +182,7 @@ class ColumnWireTest {
         buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(1, 4.17));
-            buffer.setByte(buffer.writerIndex() - 2, V3PumparoundSpec.Split.values().length);
+            buffer.setByte(buffer.writerIndex() - 4, V3PumparoundSpec.Split.values().length);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -388,7 +411,8 @@ class ColumnWireTest {
         try {
             writeInput(buffer, sideDrawInput(0));
             // After the counts stands the flag of an amine solvent's chemistry.
-            int index = buffer.writerIndex() - countsFromEnd - 1;
+            // The chemistry's flag, the further feeds' count and the foaming's flag end the input.
+            int index = buffer.writerIndex() - countsFromEnd - 3;
             assertEquals(0, buffer.getByte(index), () -> "expected the empty " + field + " count at this offset");
             buffer.setByte(index, forgedCount);
             Throwable cause = failure(() -> readInput(buffer));

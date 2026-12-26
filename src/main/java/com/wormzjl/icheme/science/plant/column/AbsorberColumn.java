@@ -150,7 +150,7 @@ public final class AbsorberColumn {
     }
 
     /** The treated gas {@code moles}, mol/s on the model's list, at its solved state: the network's flash of it, for it takes drops of solvent along; a gas where that does not answer. */
-    static FluidThermodynamics.State treated(FluidThermodynamics model, SplitTable.Product product, double[] moles, Runnable checkpoint) {
+    public static FluidThermodynamics.State treated(FluidThermodynamics model, SplitTable.Product product, double[] moles, Runnable checkpoint) {
         try {
             return model.flashTP(product.temperature(), product.pressure(), moles.clone(), checkpoint);
         } catch (IllegalArgumentException | IllegalStateException none) {

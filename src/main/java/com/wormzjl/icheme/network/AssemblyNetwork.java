@@ -720,9 +720,11 @@ public final class AssemblyNetwork {
     }
 
     private static void open(ServerPlayer player, BlockPos origin, BlockPos column, BlockPos anchor, EquipmentShape clicked, long selected) {
+        var opened = com.wormzjl.icheme.world.level.block.EquipmentStructure.find(player.serverLevel(), column);
+        boolean absorber = opened != null && opened.shape().trays() != null && opened.shape().trays().absorber();
         double reach = AssemblyMenu.REACH + Math.max(clicked.sizeX(), Math.max(clicked.sizeY(), clicked.sizeZ()));
         player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new AssemblyMenu(id, inventory, origin, column, anchor, reach, selected),
-                Component.translatable("gui.icheme.assembly.title")), buffer -> {
+                Component.translatable(absorber ? "gui.icheme.assembly.title_absorber" : "gui.icheme.assembly.title")), buffer -> {
             buffer.writeBlockPos(origin);
             buffer.writeBlockPos(column);
             buffer.writeBlockPos(anchor);
