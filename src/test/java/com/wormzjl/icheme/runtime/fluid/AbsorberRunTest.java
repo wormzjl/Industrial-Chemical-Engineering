@@ -446,6 +446,27 @@ class AbsorberRunTest {
         }
     }
 
+    /** Proof 3 of section 12: at two and a half times the design's gas nothing limits; at seven times the trays' flood does, and says so. */
+    @Test
+    void onlyTheTraysLimitTheGas() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        run(r, 50, 50, "ABSORBER_MORE");
+        r.hold(0, 2.5);
+        run(r, 150, 25, "ABSORBER_MORE");
+        assertEquals(2.5 * 265, r.run().last.feedMoles() / r.seconds(), 8);
+        assertFalse(r.says(Condition.PRODUCT_FULL) || r.says(Condition.FLOODING), r.ops.conditions(r.unit)::toString);
+        r.hold(0, 7);
+        run(r, 150, 25, "ABSORBER_FLOODS");
+        double carried = r.run().lastTable.flood().fraction(r.run().last.feedMoles() / r.seconds());
+        System.out.printf(Locale.ROOT, "ABSORBER_FLOODS %.0f mol/s at %.3f of flood; %s%n", r.run().last.feedMoles() / r.seconds(), carried, r.ops.conditions(r.unit));
+        assertTrue(r.says(Condition.FLOODING), r.ops.conditions(r.unit)::toString);
+        assertFalse(r.says(Condition.PRODUCT_FULL), r.ops.conditions(r.unit)::toString);
+        assertEquals(1, carried, 1e-6);
+        assertTrue(r.ops.status(r.unit).contains("LIMITED: flooding"), r.ops.status(r.unit));
+        assertEquals(1.35, mass(r.run().last.solvent().moles()) / r.seconds(), .01, "the solvent goes on");
+        closes(r, "ABSORBER_FLOODS");
+    }
+
     /** Proof 2 of section 12: the treated gas's line shut and opened. */
     @Test
     void aBlockedTreatedGasClosesTheGasInletAlone() {

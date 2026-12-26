@@ -2085,10 +2085,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * Each product's buffer, mol: {@link #bufferSeconds} of its make at the design feed rate, and of the motive steam that
-     * leaves with it (the receiver behind an ejector takes both).
+     * leaves with it (the receiver behind an ejector takes both). An absorber's gas has no set and may pass its design's rate: its
+     * buffers are of the larger make, the table's or the last cycle's, as the rate its outlets give is ({@link #giveRate}).
      */
     private double[] buffers(ColumnUnit u,SplitTable t) {
-        double design=u.setpoints().designFeedRate()*bufferSeconds();double[] out=new double[t.products().size()];
+        double rate=u.setpoints().designFeedRate();
+        if(absorber(u)) {
+            var last=runs.get(u.id());rate=Math.max(rate,rate*t.reference().alpha());
+            if(last!=null&&last.last!=null)rate=Math.max(rate,last.last.feedMoles()/cycleSeconds());
+        }
+        double design=rate*bufferSeconds();double[] out=new double[t.products().size()];
         double motive=motiveRate(u);double[][] with=motive>0?t.split(water(motive*bufferSeconds())):null;
         for(int k=0;k<out.length;k++)out[k]=design*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
         return out;
