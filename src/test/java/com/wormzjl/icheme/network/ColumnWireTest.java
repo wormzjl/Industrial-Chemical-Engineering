@@ -139,8 +139,8 @@ class ColumnWireTest {
         RegistryFriendlyByteBuf buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(0, 4.17));
-            // The trailing byte is the pumparound count varint; an out-of-contract count is refused before allocation.
-            buffer.setByte(buffer.writerIndex() - 1, V3ColumnInput.MAX_PUMPAROUNDS + 1);
+            // The pumparound count varint, then the flag of a solvent's chemistry; an out-of-contract count is refused before allocation.
+            buffer.setByte(buffer.writerIndex() - 2, V3ColumnInput.MAX_PUMPAROUNDS + 1);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -149,8 +149,8 @@ class ColumnWireTest {
         buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(1, 4.17));
-            // One entry trails as varint return, varint draw, eight duty bytes, varint split ordinal.
-            buffer.setDouble(buffer.writerIndex() - 9, Double.NaN);
+            // One entry trails as varint return, varint draw, eight duty bytes, varint split ordinal, before the chemistry flag.
+            buffer.setDouble(buffer.writerIndex() - 10, Double.NaN);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -159,7 +159,7 @@ class ColumnWireTest {
         buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(1, 4.17));
-            buffer.setByte(buffer.writerIndex() - 1, V3PumparoundSpec.Split.values().length);
+            buffer.setByte(buffer.writerIndex() - 2, V3PumparoundSpec.Split.values().length);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
