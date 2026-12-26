@@ -1,6 +1,6 @@
 # The sour water stripper as a player's column. Build plan
 
-2026-12-26, on `4b9f13780`. No plant code yet. Paths are under `src/main/java/com/wormzjl/icheme/`. A statement about the code is **read**
+2026-12-26, on `4b9f13780`. W-a to W-f and W-h are written (`b11eb6784` to `3e440bca1`), not compiled, not run; W-g waits for Q1. Paths are under `src/main/java/com/wormzjl/icheme/`. A statement about the code is **read**
 unless marked. *Reasoned*: not checked by a run. *Pick*: my proposal.
 
 ## 0. What decides the package

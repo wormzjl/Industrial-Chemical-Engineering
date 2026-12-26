@@ -367,6 +367,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: that first solve starts from a warmer solvent (`d023b0dca`), and T3 has its case (`4b9f13780`); both written, not compiled, not run.
 - 2026-12-26: the sour water stripper as a player's column planned (`SOUR_WATER_SERVICE_PLAN.md`): a third service of the column; its ions become moles in the inlet's
   account and ions again in the bottoms; no new format number.
+- 2026-12-26: its steps W-a to W-f and their tests written (`b11eb6784` to `3e440bca1`), not compiled, not run. Live steam (W-g) waits for the plan's Q1.
 
 ## Open items
 
