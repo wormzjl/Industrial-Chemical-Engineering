@@ -107,16 +107,18 @@ The draws were never reached, so the shares of them that a poor oil gets were no
 
 **What the family lacks.** T-302's is the same kind: a cold start whose vapour is not the column's. There the seed read a vapour that is not there; here the first column has none.
 
-**The fix.** `V3ContinuationLadder.dryStartKelvin`: a feed with under 4 % of vapour without its steam starts at the temperature that gives it 45 %, and the steam's ramp takes it back to its own as the steam comes in. It is the definition of the one dry start, not another start, and a column over 4 % is untouched to the bit.
+**The fix.** `V3ContinuationLadder.solveStageContinuation`: where the column without steam does not stand on its first grid of four trays and its feed gives under 4 % of vapour (`dryStartKelvin`), its feed starts at the temperature that gives 45 %, and the steam's ramp takes it back to its own as the steam comes in. A column whose first grid stands is untouched to the bit, whatever its feed.
 
 - The ask at 6,300 solves, its draws at 25 % of their sets: 11 % of the feed leaves above the feed tray. The bottoms are at 285 °C.
 - The asks at 5,100 and 5,700 are refused still. The first is no column. The second solves without draws alone, and the shares of the draws end at a tenth.
-- 420 cold starts (gas oil 2 to 35 % converted, 170 to 340 °C, half to one and a half of the steam, no draws and a quarter): 139 solved before, 227 now. Two that solved do not now, both at 200 and 230 °C.
+- 420 cold starts (gas oil 2 to 35 % converted, 170 to 340 °C, half to one and a half of the steam, no draws and a quarter): 139 solved before, 232 now, and all of the 139 on the path they had.
+  As first built, every feed under 4 % was heated: 227, and two were lost. Both have naphtha enough for a cool top: 35 % of the design's oil at 200 °C with half the steam (3.8 % vapour dry, top tray 81 °C) and 10 % at 230 °C (2.1 %, 116 °C).
+  They stood from their own temperature, and from the heated feed, some 200 K hotter at the top, the steam's ramp did not come down to them, in steps of 10 K neither. The first is a column that solves round 200 °C; the second solves at that one point alone, not 1 K beside it nor on its feed rounded to four digits.
 - The least dry vapour of a column that solves in the test classes is 5.0 % (T-301).
 
 **Open.** In U-500 alone the third ask is applied 6,000 ticks after the settings, the plant's last mark. Two things would bring it earlier, neither built: a last share of no draws at all, which solves at 5,700; and an ask sooner than 600 ticks after a refusal, for the oil warms by 120 K between two asks.
 
-**Test.** `ColumnDrawShareTest.theFirstOilStartsAColumnThatBoilsOnlyOverItsSteam`.
+**Test.** `ColumnDrawShareTest.theFirstOilStartsAColumnThatBoilsOnlyOverItsSteam` and `aStartThatStandsIsNotHeated` (the first of the two).
 
 ## 6. The layering of the absorber's efficiencies
 
