@@ -41,8 +41,9 @@ final class SolventFeed {
 
     private final FluidThermodynamics model;
     private final AqueousService service;
-    private final V3Chemistry chemistry;
-    /** The strong ions are per the service's basis: a mole of amine, or a kg of a sour water. */
+    /** What the trays solve with. Its strong ions stand in all the water that leaves the sump, live steam's with it. */
+    private V3Chemistry chemistry;
+    /** The strong ions are per the service's basis in the feed: a mole of amine, or a kg of a sour water. */
     private final double pressure, rate, strongAnion, strongCation;
     /** The shares of the feed's two gases that arrived bound: what a liquid keeps where the law does not settle. */
     private final double[] arrived;
@@ -172,6 +173,10 @@ final class SolventFeed {
         steam = rate;
         steamKelvin = kelvin;
         steamEnthalpy = watts;
+        double[] water = apparent.clone();
+        water[service.follows()] += rate;
+        double thinner = service.basis(apparent) / service.basis(water);
+        chemistry = service.chemistry(strongAnion * thinner, strongCation * thinner);
     }
 
     V3Chemistry chemistry() {
@@ -314,7 +319,7 @@ final class SolventFeed {
 
     /** What a solve says of the products whose bound gas the law did not settle, or of an off gas that salts; null of neither. */
     @Nullable String notice() {
-        if (salting()) return String.format(Locale.ROOT, "Warning: the off gas leaves at %.1f °C; under %.1f °C its ammonia and hydrogen sulfide fall out of it as solid ammonium hydrosulfide", offGas - 273.15, salt - 273.15);
+        if (salting()) return String.format(Locale.ROOT, "Warning: the off gas leaves at %.1f °C; under about %.0f °C its ammonia and hydrogen sulfide fall out of it as solid ammonium hydrosulfide", offGas - 273.15, salt - 273.15);
         return unsettled.isEmpty() ? null : "Warning: the bound gas of the " + String.join(", ", unsettled) + " did not settle; it keeps the feed's share";
     }
 

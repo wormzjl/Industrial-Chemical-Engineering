@@ -343,7 +343,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         }
         if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) answer.outcome()).summary());
         basis = success.result().inspection().orElseThrow().input().componentBasis();
-        if (service.amineId() == null) for (var product : answer.products()) if (product.port() == com.wormzjl.icheme.science.plant.column.Port.BOTTOMS) {
+        if (answer.ions() != null) for (var product : answer.products()) if (product.port() == com.wormzjl.icheme.science.plant.column.Port.BOTTOMS) {
             // What the water keeps, in all its forms, per kg of it.
             double water = product.moles()[thermo.water()] * thermo.molarMass(thermo.water());
             int ammonia = thermo.axis().indexOf(com.wormzjl.icheme.science.plant.column.SourWaterService.AMMONIA), sulfide = thermo.axis().indexOf(com.wormzjl.icheme.science.plant.column.SourWaterService.HYDROGEN_SULFIDE);

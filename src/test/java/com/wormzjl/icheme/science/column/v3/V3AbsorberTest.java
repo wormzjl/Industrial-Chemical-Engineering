@@ -230,7 +230,10 @@ class V3AbsorberTest {
         System.out.println("A1 cold solvent: " + solved.diagnostics().solvePath() + ", " + solved.diagnostics().newtonIterations() + " Newton iterations, " + polls[0] + " polls");
         assertTrue(solved.result().acceptanceAudit().accepted());
         assertTrue(solved.diagnostics().solvePath().startsWith("cold/absorber/solvent-continuation"), solved.diagnostics().solvePath());
-        assertTrue(solved.diagnostics().newtonIterations() > 20, "the iterations of the whole way");
+        // The iterations are those of the whole way: the warmer column's own and what each step down took.
+        var warmer = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(input.copy().feed(input.feedComponentMolarFlowsMolPerSecond(), 273.15 + 50).build(), () -> {},
+                V3SolveStrategy.DRIFT_SPEC, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+        assertTrue(solved.diagnostics().newtonIterations() > warmer.diagnostics().newtonIterations(), () -> "the warmer column alone took " + warmer.diagnostics().newtonIterations());
         int[] left = {polls[0] - 5};
         var known = assertInstanceOf(V3ColumnOutcome.Failure.class, V3ColumnCalculator.calculateWithStrategy(input, () -> {
             if (--left[0] < 0) throw new CancellationException("deadline");

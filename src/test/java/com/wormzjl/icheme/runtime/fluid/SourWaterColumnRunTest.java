@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
+import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -75,8 +76,14 @@ class SourWaterColumnRunTest {
             var s = column().station(port, 0);
             int c = axis().indexOf(compound), t = tag == null ? -1 : tag(tag);
             double n = s.account().moles()[c];
-            if (t >= 0) n += AccountTags.onAxis(s.tags(), world.model.tagModel()).total(t) / molarMass;
+            if (t >= 0) n += tags(port).total(t) / molarMass;
             return n + (moved ? moved(s.device(), compound, tag, molarMass) : 0);
+        }
+
+        /** What station {@code port} holds in its tags; none where it has none stated. */
+        TagSet tags(Port port) {
+            var held = AccountTags.onAxis(column().station(port, 0).tags(), world.model.tagModel());
+            return held == null ? world.model.tagModel().set(new double[world.model.tagModel().tagCount()][axis().size()]) : held;
         }
 
         double moved(long device, String compound, String tag, double molarMass) {
@@ -178,7 +185,7 @@ class SourWaterColumnRunTest {
         r.world.runTo(tick);
         System.out.println(label + " " + r.ops.status(r.unit) + " " + r.solves.log);
         var last = r.ops.run(r.unit).last;
-        if (last != null && last.feedMoles() > 0) System.out.printf(Locale.ROOT, "%s %s, ammonia %.1f mg/kg in all its forms less the ions, %d solves%n", label, last.passing() ? "passing" : "stripping", r.ammonia(), r.solves.asked);
+        if (last != null && last.feedMoles() > 0) System.out.printf(Locale.ROOT, "%s %s, ammonia %.1f mg/kg in all its forms, %d solves%n", label, last.passing() ? "passing" : "stripping", r.ammonia(), r.solves.asked);
     }
 
     /** What came in of each gas, molecule and ion, stands in the inlet or left at the top or the bottoms; so do the strong ion and the energy with the duties and the ledger's conversions. */
@@ -229,7 +236,7 @@ class SourWaterColumnRunTest {
         var none = new double[r.axis().size()];
         double inlets = 0, outlets = 0, in = 0, taken = weigh(r, r.column().totals().taken().moles()), made = weigh(r, r.column().totals().produced().moles());
         for (var s : r.column().stations()) {
-            var held = AccountTags.onAxis(s.tags(), model.tagModel());
+            var held = r.tags(s.port());
             double[] through = r.tally.at(s.device());
             java.util.function.IntToDoubleFunction all = t -> held.total(t) + through[t];
             double kg = weigh(r, s.account().moles()) + weigh(r, r.tally.movedMoles.getOrDefault(s.device(), none)) + ions(r, all, false);
@@ -263,9 +270,7 @@ class SourWaterColumnRunTest {
         run(r, 6_000, "SOUR_WATER");
         var run = r.ops.run(r.unit);
         assertFalse(run.last.passing(), () -> r.ops.status(r.unit));
-        double share = run.lastTable.solvent().ions().share()[r.axis().indexOf("Ammonia")];
-        // The molecules the bottoms carry and their ions: the model's 155 mg/kg.
-        assertEquals(155, r.ammonia() / (1 - share), 8);
+        assertEquals(155, r.ammonia(), 5);
         closes(r);
         int asked = r.solves.asked;
         run(r, 12_000, "SOUR_WATER");
@@ -294,11 +299,11 @@ class SourWaterColumnRunTest {
         double[] a = ions.ops.run(ions.unit).lastTable.products().get(bottoms).recovery(), b = molecules.ops.run(molecules.unit).lastTable.products().get(bottoms).recovery();
         assertEquals(b[ammonia], a[ammonia], .01 * b[ammonia], "the same share of the ammonia stays");
         assertEquals(ions.ops.run(ions.unit).lastTable.reference().feedTemperature(), molecules.ops.run(molecules.unit).lastTable.reference().feedTemperature(), .1, "an ion that becomes its gas keeps the water's temperature");
-        // The bottoms' ammonium holds the chloride: 0.1 mol per kg of the feed's water, 1 mol/s.
-        var tags = AccountTags.onAxis(ions.column().station(Port.BOTTOMS, 0).tags(), ions.world.model.tagModel());
-        double ammonium = tags.total(ions.tag("ammonium")) / NITROGEN + ions.tally.at(ions.bottoms)[ions.tag("ammonium")] / NITROGEN;
-        double chloride = tags.total(ions.tag("acid_chloride")) / CHLORIDE + ions.tally.at(ions.bottoms)[ions.tag("acid_chloride")] / CHLORIDE;
-        assertEquals(1, ammonium / chloride, .05, "ammonium per chloride");
+        // The bottoms' ammonium holds the chloride: 0.1 mol per kg of the feed's water, 1 mol/s. Before its first solve with chloride in the feed the column split none.
+        double[] before = charge(ions);
+        run(ions, 8_000, "SOUR_WATER_IONS");
+        double[] after = charge(ions);
+        assertEquals(1, (after[0] - before[0]) / (after[1] - before[1]), .03, "ammonium per chloride");
     }
 
     /** Live steam in place of the reboiler: up by itself, the column model's 96 mg/kg, the steam's water in the bottoms; no steam line, no strip. */
@@ -310,10 +315,23 @@ class SourWaterColumnRunTest {
         assertFalse(run.last.passing(), () -> r.ops.status(r.unit) + r.solves.log);
         assertEquals(77, run.last.steam().getFirst().total() / r.world.model.time().seconds(ColumnOperation.CYCLE_TICKS), 2);
         assertEquals(0, run.last.reboiler(), 0);
+        // The steam thins the chloride: 0.1 mol per kg of the feed's water is 0.088 in the bottoms, whose ammonium it holds.
+        double molality = r.ammonia() / 17_030.5;
+        assertTrue(molality > .088 && molality < .098, "ammonia " + molality + " mol/kg");
         closes(r);
         int asked = r.solves.asked;
         run(r, 14_000, "SOUR_WATER_STEAM");
         assertEquals(asked, r.solves.asked, () -> "no solve at a steady feed: " + r.solves.log);
+        closes(r);
+    }
+
+    /** The same without chloride: the column model's 96 mg/kg, a little under it on the header's hotter steam. */
+    @Test
+    void liveSteamAloneStripsFreeSourWater() {
+        var r = rig(0, 0, 0, 77);
+        run(r, 8_000, "SOUR_WATER_STEAM_FREE");
+        assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
+        assertEquals(90, r.ammonia(), 12);
         closes(r);
     }
 
@@ -328,6 +346,13 @@ class SourWaterColumnRunTest {
         closes(r);
     }
 
+    /** Mol of ammonium and of chloride the bottoms have given and hold. */
+    private static double[] charge(Rig r) {
+        double[] moved = r.tally.at(r.bottoms);
+        int a = r.tag("ammonium"), c = r.tag("acid_chloride");
+        return new double[] {(r.tags(Port.BOTTOMS).total(a) + moved[a]) / NITROGEN, (r.tags(Port.BOTTOMS).total(c) + moved[c]) / CHLORIDE};
+    }
+
     /** A reboiler that does not boil the water passes it, and gives back the ions it took. */
     @Test
     void aColumnThatPassesGivesBackTheIonsItTook() {
@@ -335,8 +360,8 @@ class SourWaterColumnRunTest {
         run(r, 3_000, "SOUR_WATER_PASSES");
         assertTrue(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
         closes(r);
-        double in = -r.tally.at(r.feed)[r.tag("ammonium")], held = AccountTags.onAxis(r.column().station(Port.FEED, 0).tags(), r.world.model.tagModel()).total(r.tag("ammonium"));
-        double out = AccountTags.onAxis(r.column().station(Port.BOTTOMS, 0).tags(), r.world.model.tagModel()).total(r.tag("ammonium")) + r.tally.at(r.bottoms)[r.tag("ammonium")];
+        double in = -r.tally.at(r.feed)[r.tag("ammonium")], held = r.tags(Port.FEED).total(r.tag("ammonium"));
+        double out = r.tags(Port.BOTTOMS).total(r.tag("ammonium")) + r.tally.at(r.bottoms)[r.tag("ammonium")];
         assertEquals(in - held, out, 1e-9 * in, "kg of ammonium");
     }
 

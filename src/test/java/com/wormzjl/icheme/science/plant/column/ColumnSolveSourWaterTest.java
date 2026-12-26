@@ -133,6 +133,19 @@ class ColumnSolveSourWaterTest {
         assertEquals(step.feed().energy() + brought.getFirst().energy() + step.condenser(), given, 1e-9 * Math.abs(given));
     }
 
+    /** Live steam thins the chloride: 0.1 mol per kg of the feed's water stands as 0.088 in the bottoms, and holds that much ammonia and no more. */
+    @Test
+    void liveSteamThinsTheChloride() {
+        var design = steamed(0, 77);
+        double[] pooled = feed(design);
+        var solved = solved(design, 1, 0);
+        pooled[WATER] += 77;
+        double molality = milligrams(solved, pooled, AMMONIA) / 17_030.5, chloride = 1 / (pooled[WATER] * WORLD.molecularWeight(WATER));
+        System.out.printf(Locale.ROOT, "SOUR_WATER_SOLVE steam alone with chloride: ammonia %.4f mol/kg over %.4f of chloride%n", molality, chloride);
+        assertTrue(molality > chloride && molality < chloride + .008, molality + " over " + chloride);
+        assertEquals(.1, solved.table().solvent().anion(), 1e-9);
+    }
+
     /** 5 mol/s of steam does not boil the water: it condenses in the sump whole and leaves with the water it warmed. At 77 mol/s the same table takes no more than brings the sump to its boiling point. */
     @Test
     void steamThatDoesNotBoilTheWaterWarmsIt() {
