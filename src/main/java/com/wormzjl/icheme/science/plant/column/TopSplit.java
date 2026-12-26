@@ -18,6 +18,11 @@ import java.util.Arrays;
  * table. A debt at least as large as the compound ({@code N <= 0}, D15) leaves the compound at 0 in every product and stays at
  * the feed. The entries' rows do not reach {@link TagSplit}: the ions of a volatile do not take their carrier's way.</p>
  *
+ * <p>A weak acid ({@link SpeciationPlan.Entry#weakAcid}: hydrogen sulfide) that the products hold keeps the column's own split
+ * (batch 2026-12-25-amine-absorption, W1). Its molecule dissolves in the distillate and the draws as well as in the water, so only
+ * what the receiver's water takes can ionise: the ions come from the overhead products' part, and what stays molecular keeps the
+ * shares the column gave it. One that no product holds (a tag alone) leaves at the top as the others do.</p>
+ *
  * <p>Per entry the closure is by construction: the products' compound plus the ions (plus a kept debt) is {@code N}.</p>
  */
 public final class TopSplit {
@@ -83,6 +88,10 @@ public final class TopSplit {
         var ions = new double[entries];
         var total = new double[entries];
         var ion = new double[entries];
+        // What meets the sour water, mol; per entry that keeps the column's split its moles in all products and in the overhead's, else 0.
+        var top = new double[entries];
+        var held = new double[entries];
+        var overhead = new double[entries];
         for (int e = 0; e < entries; e++) {
             var entry = plan.entries().get(e);
             double kg = 0;
@@ -90,6 +99,11 @@ public final class TopSplit {
             ion[e] = kg / entry.molarMass();
             total[e] = pooledMoles[entry.compound()] + ion[e];
             Arrays.fill(rest[entry.tag()], 0);
+            if (entry.weakAcid()) for (int k = 0; k < products; k++) {
+                held[e] += productMoles[k][entry.compound()];
+                if (k == offGas || k == distillate || k == sourWater) overhead[e] += productMoles[k][entry.compound()];
+            }
+            top[e] = held[e] > 0 ? overhead[e] * (total[e] / held[e]) : total[e];
         }
         double w = sourWater < 0 ? 0 : productMoles[sourWater][water] * waterMolarMass;
         double pH = Double.NaN;
@@ -98,10 +112,10 @@ public final class TopSplit {
             var solved = new ArrayList<Integer>();
             var species = new ArrayList<Speciation.Species>();
             for (int e = 0; e < entries; e++) {
-                if (!(total[e] > 0)) continue;
+                if (!(top[e] > 0)) continue;
                 var entry = plan.entries().get(e);
                 solved.add(e);
-                species.add(new Speciation.Species(entry.law(), total[e], fugacity.perMole(entry.compound())));
+                species.add(new Speciation.Species(entry.law(), top[e], fugacity.perMole(entry.compound())));
             }
             if (!species.isEmpty()) {
                 SolverDiagnostics.count(SolverDiagnostics.speciations);
@@ -110,7 +124,7 @@ public final class TopSplit {
                 var found = result.ions();
                 for (int s = 0; s < solved.size(); s++) {
                     int e = solved.get(s);
-                    ions[e] = Math.max(0, Math.min(total[e], found[s]));
+                    ions[e] = Math.max(0, Math.min(top[e], found[s]));
                 }
             }
         }
@@ -134,7 +148,10 @@ public final class TopSplit {
                 made[e] = molecular - before;
                 if (ions[e] > 0) tags[sourWater][entry.tag()][water] += ions[e] * entry.molarMass();
                 int target = offGas >= 0 ? offGas : distillate;
-                if (target >= 0) after[target][e] = molecular;
+                if (held[e] > 0) for (int k = 0; k < products; k++) {
+                    double solved = productMoles[k][compound];
+                    if (solved > 0) after[k][e] = k == offGas || k == distillate || k == sourWater ? solved * ((top[e] - ions[e]) / overhead[e]) : solved * (total[e] / held[e]);
+                } else if (target >= 0) after[target][e] = molecular;
                 else {
                     var alone = new double[carriers];
                     alone[compound] = molecular;

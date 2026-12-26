@@ -115,6 +115,40 @@ class TopSplitTest {
         for (int k = 0; k < 3; k++) if (k != DISTILLATE) assertEquals(0, neither.after()[k][a], 0);
     }
 
+    /**
+     * Hydrogen sulfide keeps the column's own split (W1 of batch 2026-12-25-amine-absorption): 0.8 of it in the off gas, 0.1 in the
+     * distillate, 0.1 in a product below. The overhead's part meets the sour water with as much ammonia; what stays molecular
+     * keeps the overhead's shares, the product below its own to the bit. A feed's bisulfide goes by the same shares.
+     */
+    @Test
+    void aWeakAcidKeepsTheColumnsSplit() {
+        var model = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery").on(List.of("HydrogenSulfide", "Ammonia", "crude_pc02"));
+        var axis = model.tagModel(); var plan = axis.speciation();
+        int m = model.componentCount(), sulfide = model.components().indexOf("HydrogenSulfide"), ammonia = model.components().indexOf("Ammonia"), water = m - 1, draw = 3;
+        int s = plan.entries().get(0).compound() == sulfide ? 0 : 1, b = 1 - s, tag = plan.entries().get(s).tag();
+        assertTrue(plan.entries().get(s).weakAcid() && !plan.entries().get(b).weakAcid());
+        var moles = new double[m];
+        moles[water] = NW; moles[sulfide] = 10; moles[ammonia] = 2;
+        var products = new double[4][m];
+        products[SOUR_WATER][water] = NW; products[OFF_GAS][sulfide] = 8; products[DISTILLATE][sulfide] = 1; products[draw][sulfide] = 1; products[OFF_GAS][ammonia] = 2;
+        for (double bisulfide : new double[]{0, 5}) {
+            var pooled = new double[axis.tagCount()][m];
+            pooled[tag][water] = bisulfide * .032065;
+            var r = TopSplit.split(plan, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> c == sulfide ? 2e3 : 50, MW);
+            double grown = 1 + bisulfide / 10, left = 9 * grown - r.ions()[s];
+            assertTrue(r.ions()[s] > .4 && r.ions()[s] < 2, "the ammonia's bisulfide: " + r.ions()[s]);
+            assertEquals(grown, r.after()[draw][s], 1e-15, "below the top nothing meets the water");
+            assertEquals(left * 8 / 9, r.after()[OFF_GAS][s], 1e-14);
+            assertEquals(left / 9, r.after()[DISTILLATE][s], 1e-14);
+            assertEquals(r.ions()[s] * .032065, r.tags()[SOUR_WATER][tag][water], 0);
+            double sum = r.ions()[s];
+            for (var product : r.after()) sum += product[s];
+            assertEquals(10 + bisulfide, sum, 1e-14 * 15, "sulfur");
+        }
+        var dry = TopSplit.split(plan, new double[axis.tagCount()][m], moles, products, null, OFF_GAS, DISTILLATE, -1, T, c -> 1, MW);
+        for (int k = 0; k < 4; k++) assertEquals(0, dry.change()[k][s], 0, "without a sour water the column's products to the bit");
+    }
+
     @Test
     void aDebtLargerThanTheCompoundLeavesTheCompoundAtZeroAndStaysAtTheFeed() {
         int m = MODEL.componentCount(), a = entry(HCL), t = tag("acid_chloride");

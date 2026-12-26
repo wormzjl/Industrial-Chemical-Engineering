@@ -182,7 +182,7 @@ class TagTransportTest {
         System.out.println("TAG_COUNTERS case4 passes=" + counts[0] + " factorizations=" + counts[1] + " solves=" + counts[2]);
     }
 
-    // 5. The aqueous port is a boot's water port: it draws the heavier liquid first (a LIQUID port draws both liquids at equal volume rates, D11).
+    // 5. The aqueous port is a boot's water port: it draws the heavier liquid first (a LIQUID port draws the layers over its bore).
     @Test void anAqueousPortCarriesTheWatersSaltAndLeavesTheCutsSalt() {
         var donor = vessel(330, 3e5, .3, .3);
         assertTrue(FluidThermodynamics.holdsPhase(donor, FluidThermodynamics.AQUEOUS) && FluidThermodynamics.holdsPhase(donor, FluidThermodynamics.OIL));

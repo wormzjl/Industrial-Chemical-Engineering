@@ -247,11 +247,11 @@ class ContentViscosityTest {
     @Test void aPartnerBuiltWithoutAVectorReadsTheDefault() {
         var s = state(MODEL, moles("icheme:oil_sand_dilbit"), 393.15);
         var law = new com.wormzjl.icheme.science.fluid.network.HeatSide(10, com.wormzjl.icheme.science.fluid.network.HeatCurve.Films.DEFAULT, wall(), 0, 0, 8, 1);
-        var partner = new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Partner(s, PassiveNetwork.PhasePort.BULK, .01, .5, law);
+        var partner = new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Partner(s, com.wormzjl.icheme.science.fluid.network.PortEnd.bulk(.01), .5, law);
         assertNull(partner.particles());
         assertSame(MODEL.defaultParticles(), partner.particlesOn(MODEL));
         assertSame(MODEL.defaultParticles(), partner.withModel(MODEL).particlesOn(MODEL), "a model alone carries no vector");
-        var pool = new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Partner(s, PassiveNetwork.PhasePort.BULK, 0, 0, null, new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Bath(393.15, 1000));
+        var pool = new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Partner(s, com.wormzjl.icheme.science.fluid.network.PortEnd.bulk(0), 0, null, new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Bath(393.15, 1000));
         assertSame(MODEL.defaultParticles(), pool.particlesOn(MODEL));
     }
 

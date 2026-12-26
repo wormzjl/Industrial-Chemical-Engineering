@@ -382,8 +382,8 @@ public final class TagTransport {
         var streams = new ArrayList<PipeTransfer>(flows.length);
         for (int e = 0; e < flows.length; e++) {
             if (!(Math.abs(flows[e]) > 0)) continue;
-            var pipe = pipes.get(e); boolean forward = flows[e] > 0;
-            var stream = PortStreams.endStream(thermo, nodes.get(forward ? pipe.first() : pipe.second()).state(), forward ? pipe.firstPort() : pipe.secondPort(), pipe.volume());
+            var pipe = pipes.get(e); boolean forward = flows[e] > 0; var donor = nodes.get(forward ? pipe.first() : pipe.second());
+            var stream = PortStreams.endStream(thermo, donor.state(), PortEnd.of(donor, forward ? pipe.firstPort() : pipe.secondPort(), pipe));
             // A moment of the flow: against it every buffer is large, so what a junction passes on is its mean whatever the balance leaves open.
             if (stream != null) streams.add(PipeTransfer.of(pipe.id(), stream, Math.abs(flows[e]) * MOMENT, forward));
         }

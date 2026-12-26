@@ -325,6 +325,11 @@ class HydroLoopWorldTest {
             return TestPhases.liquidVolume(s) + TestPhases.waterVolume(s);
         }
 
+        /** The drum's water, mol. */
+        double water() {
+            return node("drum").inventory().moles()[w.model.components().indexOf("Water")];
+        }
+
         double level() {
             return shell.heightAt(liquid()) / shell.height();
         }
@@ -494,20 +499,22 @@ class HydroLoopWorldTest {
 
     /**
      * Two minutes of the loop at rest, its hydrogen counted at the boundaries. No reactor burns any here (the make-up is the sheet's less
-     * that): what the oil and the water do not take up leaves by the purge.
+     * that): what the oil and the water do not take up leaves by the purge. The wash water leaves or stands in the drum: its drain opens for some
+     * 30 s of every 45, so the two minutes may start on a full boot and end on an empty one.
      */
     private static void balance(Rig rig) {
         var before = new HashMap<String, double[]>();
         for (var name : List.of("purge", "water", "oil", "makeup")) before.put(name, rig.boundaries.at.get(rig.ids.get(name)).clone());
+        double stood = rig.water();
         rig.run(4 * REPORT);
         holds(rig, "steady");
         int hydrogen = rig.w.model.components().indexOf("Hydrogen");
         double given = -left(rig, before, "makeup", hydrogen), dissolved = left(rig, before, "oil", hydrogen) + left(rig, before, "water", hydrogen);
-        double purge = left(rig, before, "purge", hydrogen), water = left(rig, before, "water", -1);
-        System.out.printf(Locale.ROOT, "HYDRO_LOOP mean hydrogen: make-up %.3f, purge %.3f, with the oil and the water %.3f; purge in all %.3f, water %.3f mol/s%n", given, purge, dissolved, left(rig, before, "purge", -1), water);
+        double purge = left(rig, before, "purge", hydrogen), water = left(rig, before, "water", -1), rise = (rig.water() - stood) / (4 * REPORT / 20.0);
+        System.out.printf(Locale.ROOT, "HYDRO_LOOP mean hydrogen: make-up %.3f, purge %.3f, with the oil and the water %.3f; purge in all %.3f, water %.3f and %.3f more in the drum mol/s%n", given, purge, dissolved, left(rig, before, "purge", -1), water, rise);
         assertEquals(rig.makeup, given, .01 * rig.makeup, "the make-up at its set");
         assertEquals(given - dissolved, purge, .03 * (given - dissolved), "the purge's hydrogen");
-        assertEquals(HydroUnit.WASH_FLOW, water, .1 * HydroUnit.WASH_FLOW, "the wash water comes out of the boot");
+        assertEquals(HydroUnit.WASH_FLOW, water + rise, .03 * HydroUnit.WASH_FLOW, "the wash water comes out of the boot or stands in it");
     }
 
     /** Runs whole reports until three in a row hold, at most {@code reports}. */

@@ -73,6 +73,7 @@ public final class YardKit {
             case TEMPERATURE -> ModItems.TEMPERATURE_PROBE.get();
             case FLOW -> ModItems.FLOWMETER.get();
             case LEVEL -> ModItems.DIGITAL_LEVEL_METER.get();
+            case COMPOSITION -> ModItems.COMPOSITION_SENSOR.get();
             default -> throw new IllegalArgumentException("The yard fits no " + kind + " sensor");
         };
     }
@@ -97,15 +98,13 @@ public final class YardKit {
         }
         for (var s : plant.world.instruments().allSensors())
             if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) return s.instance();
-        var fitter = FakePlayerFactory.get(level, new GameProfile(new UUID(0x6963686d79617264L, 21), "ControlYardFitter"));
+        var fitter = FakePlayerFactory.get(level, FITTER);
         fitter.setGameMode(GameType.CREATIVE);
         fitter.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item(kind)));
         var tried = new ArrayList<String>();
         for (var m : Sensor.mounts(h, kind)) {
             if (mount != null && !m.id().equals(mount)) continue;
-            var eye = m.centre().add(m.normal().scale(1.6));
-            fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
-            fitter.lookAt(EntityAnchorArgument.Anchor.EYES, m.centre());
+            look(fitter, m);
             plant.world.instruments().requestSensor(fitter, InteractionHand.MAIN_HAND, kind);
             for (var s : plant.world.instruments().allSensors())
                 if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) {
@@ -116,6 +115,35 @@ public final class YardKit {
         }
         IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no mount took it; mounts {}", what, kind, host.toShortString(), tried);
         return null;
+    }
+
+    /**
+     * A composition sensor fitted on {@code host} as {@link #fit(PlantBuilder, BlockPos, Sensor.Kind, String)} fits one, reading the one channel {@code channel}, chosen on its page by the same
+     * player from the same place. The channel's tag, which a program reads, or null with a log line where no mount takes it or the channel is refused.
+     */
+    static @Nullable UUID analysed(PlantBuilder plant, BlockPos host, Sensor.Channel channel, String what) {
+        var instance = fit(plant, host, Sensor.Kind.COMPOSITION, what);
+        var h = instance == null ? null : InstrumentHosts.at(plant.level, host);
+        if (h == null) return null;
+        var sensor = plant.world.instruments().sensors(h.identity()).stream().filter(s -> s.instance().equals(instance)).findFirst().orElseThrow();
+        var fitter = FakePlayerFactory.get(plant.level, FITTER);
+        for (var m : Sensor.mounts(h, Sensor.Kind.COMPOSITION)) if (m.id().equals(sensor.key().mount())) look(fitter, m);
+        var refused = plant.world.instruments().channelsAnswer(fitter, sensor.key(), instance, h.metadata().revision(), List.of(channel));
+        if (refused != null) {
+            IChemE.LOGGER.warn("control_yard sensor={} at={}: channel {} refused: {}", what, host.toShortString(), channel.words(), refused);
+            return null;
+        }
+        return channel.tag(instance);
+    }
+
+    /** Who fits the sensors. */
+    private static final GameProfile FITTER = new GameProfile(new UUID(0x6963686d79617264L, 21), "ControlYardFitter");
+
+    /** {@code fitter} 1.6 m in front of {@code mount}, looking at it. */
+    private static void look(net.minecraft.server.level.ServerPlayer fitter, com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount) {
+        var eye = mount.centre().add(mount.normal().scale(1.6));
+        fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
+        fitter.lookAt(EntityAnchorArgument.Anchor.EYES, mount.centre());
     }
 
     /**

@@ -132,7 +132,8 @@ final class UnitStation {
         var world = plant.world;
         var out = new ArrayList<BlockPos>();
         for (var sensor : world.instruments().allSensors()) {
-            if (!shown.readings().containsValue(sensor.instance())) continue;
+            // A composition sensor's readings go by its channels' tags.
+            if (!shown.readings().containsValue(sensor.instance()) && sensor.channels().stream().noneMatch(c -> shown.readings().containsValue(c.tag(sensor.instance())))) continue;
             var record = world.registrations().get(sensor.key().host());
             if (record == null || record.device().kind() != TopologyCompiler.Kind.PIPE) continue;
             var p = record.device().position();

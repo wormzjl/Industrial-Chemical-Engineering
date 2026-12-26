@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_sulfide_ionisation",
+  "revision": "hydrogen_sulfide_ionisation-r1",
+  "source": "Hydrogen sulfide in free water, a weak acid (batch 2026-12-25-amine-absorption, plan D8, W1): K = gamma^2 h m / f = 1.019e-8 mol2 kg-2 atm-1 at 298.15 K, the first dissociation constant 9.925e-8 mol/kg (pKa 7.00) over the Henry constant 9.739 kg atm/mol, both of T. J. Edwards, G. Maurer, J. Newman and J. M. Prausnitz, AIChE J. 24 (1978) 966, Tables 1 and 3. Their quotient falls below its value at 25 C and rises again, which one slope cannot follow: the slope -55 K is the one of the smallest largest error from 25 to 150 C, 0.81 of the full form at 74 C, 0.89 at 40 C, 0.90 at 110 C and 1.23 at 150 C. Bromley's B = 0, the activity form of the sour water equilibrium (SourWaterLaw). No second dissociation.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "ionisation",
+    "kind": "acid",
+    "volatile": "HydrogenSulfide",
+    "ion": "bisulfide",
+    "constant_at_reference": 1.019e-8,
+    "reference_kelvin": 298.15,
+    "slope_kelvin": -55,
+    "strong": false,
+    "bromley": 0
+  },
+  "window": {
+    "free_water": "required"
+  },
+  "sites": [
+    "vessel"
+  ],
+  "enthalpy": "none"
+}

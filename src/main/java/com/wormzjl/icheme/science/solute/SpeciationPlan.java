@@ -24,6 +24,14 @@ public record SpeciationPlan(List<Entry> entries, Reaction.Ionisation water, int
             Objects.requireNonNull(law);
             if (compound < 0 || tag < 0) throw new IllegalArgumentException("an entry names a compound of the model and a tag of the axis");
         }
+
+        /**
+         * Whether the compound is a weak acid: hydrogen sulfide, a main gas of a column that dissolves in its liquids, where the
+         * strong acid and the base are traces that leave at the top (batch 2026-12-25-amine-absorption, W1).
+         */
+        public boolean weakAcid() {
+            return law.kind() == Reaction.Ionisation.Kind.ACID && !law.strong();
+        }
     }
 
     public SpeciationPlan {

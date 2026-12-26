@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
+import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
@@ -191,7 +192,7 @@ public final class HydroUnit {
 
     // -- sizes, as Size all gives them --
     /** U-300's sizes: what the simulator's Size all gave on 2026-12-24 (main 0.44.9), each item the larger of the fresh and the one-year case. The heater fires most on half of the feed with no hot effluent. */
-    public static final Sized SIZED = new Sized(units(), pumps(), lines(), fires(), new Column(3.0, 499.644, columnFeed(), 0.2), fresh(), coked());
+    public static final Sized SIZED = new Sized(units(), pumps(), lines(), fires(), new Column(3.0, 499.675, columnFeed(), 0.2), fresh(), coked());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
@@ -216,7 +217,7 @@ public final class HydroUnit {
     private static Map<String, Pump> pumps() {
         var out = new LinkedHashMap<String, Pump>();
         out.put(CHARGE_PUMP, new Pump(133.022, 950.085));
-        out.put(REFLUX_PUMP, new Pump(21.096, 23.3133));
+        out.put(REFLUX_PUMP, new Pump(21.0918, 23.3115));
         return out;
     }
 
@@ -269,48 +270,48 @@ public final class HydroUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Methane", 7.40497e-5);
-        out.put("Ethane", 0.00234052);
+        out.put("Methane", 7.40707e-5);
+        out.put("Ethane", 0.00234064);
         out.put("Propane", 0.024433);
         out.put("Isobutane", 0.0241908);
-        out.put("N-butane", 0.0658757);
+        out.put("N-butane", 0.0658755);
         out.put("Isopentane", 0.0850573);
         out.put("N-pentane", 0.122783);
         out.put("crude_pc01", 0.590395);
         out.put("crude_pc02", 2.71974);
-        out.put("crude_pc03", 8.56851);
-        out.put("crude_pc04", 68.7643);
-        out.put("crude_pc05", 50.9384);
-        out.put("crude_pc06", 0.00588616);
-        out.put("Hydrogen", 0.924901);
-        out.put("HydrogenSulfide", 0.892526);
-        out.put("Ammonia", 0.00895605);
+        out.put("crude_pc03", 8.56845);
+        out.put("crude_pc04", 68.7627);
+        out.put("crude_pc05", 50.9353);
+        out.put("crude_pc06", 0.00588535);
+        out.put("Hydrogen", 0.925447);
+        out.put("HydrogenSulfide", 0.874768);
+        out.put("Ammonia", 6.80612e-4);
         return out;
     }
 
     private static Map<String, Product> fresh() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.7062, 318.219, 4700000.0, 1.70759e-13));
-        out.put(PURGE, new Product(0.00172988, 318.219, 4700000.0, 6.58473e-9));
-        out.put(PURIFIER_OFF_GAS, new Product(0.0800404, 321.239, 500000.0, 4.97182e-8));
-        out.put(FLASH_GAS, new Product(0.0194334, 320.511, 700000.0, 2.42944e-8));
-        out.put(OFF_GAS, new Product(0.0324163, 313.15, 200000.0, 1.33582e-7));
-        out.put(NAPHTHA, new Product(1.37079, 313.15, 200000.0, 1.37137e-7));
-        out.put(STRIPPER_WATER, new Product(0.362644, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2753, 472.337, 205170.0, 2.68368e-8));
+        out.put(SOUR_WATER, new Product(0.70561, 318.219, 4700000.0, 1.69789e-13));
+        out.put(PURGE, new Product(0.00172722, 318.219, 4700000.0, 6.60141e-9));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0788671, 321.238, 500000.0, 5.0494e-8));
+        out.put(FLASH_GAS, new Product(0.0192888, 320.513, 700000.0, 2.44707e-8));
+        out.put(OFF_GAS, new Product(0.0316568, 313.15, 200000.0, 1.35312e-7));
+        out.put(NAPHTHA, new Product(1.3706, 313.15, 200000.0, 1.37292e-7));
+        out.put(STRIPPER_WATER, new Product(0.362659, 313.15, 200000.0, 0));
+        out.put(PRODUCT, new Product(21.2755, 472.339, 205170.0, 2.68425e-8));
         return out;
     }
 
     private static Map<String, Product> coked() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.706003, 318.225, 4700000.0, 1.22757e-12));
-        out.put(PURGE, new Product(0.00160896, 318.225, 4700000.0, 5.17396e-8));
-        out.put(PURIFIER_OFF_GAS, new Product(0.080005, 321.243, 500000.0, 3.90816e-7));
-        out.put(FLASH_GAS, new Product(0.0194228, 320.518, 700000.0, 1.8732e-7));
-        out.put(OFF_GAS, new Product(0.0323418, 313.15, 200000.0, 9.59912e-7));
-        out.put(NAPHTHA, new Product(1.37068, 313.15, 200000.0, 1.89296e-6));
-        out.put(STRIPPER_WATER, new Product(0.362646, 313.15, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2688, 472.33, 205170.0, 6.99869e-7));
+        out.put(SOUR_WATER, new Product(0.705588, 318.225, 4700000.0, 1.22258e-12));
+        out.put(PURGE, new Product(0.00160701, 318.225, 4700000.0, 5.1821e-8));
+        out.put(PURIFIER_OFF_GAS, new Product(0.0791806, 321.243, 500000.0, 3.95001e-7));
+        out.put(FLASH_GAS, new Product(0.0193212, 320.519, 700000.0, 1.88236e-7));
+        out.put(OFF_GAS, new Product(0.0318138, 313.15, 200000.0, 9.68212e-7));
+        out.put(NAPHTHA, new Product(1.37057, 313.15, 200000.0, 1.89384e-6));
+        out.put(STRIPPER_WATER, new Product(0.362656, 313.15, 200000.0, 0));
+        out.put(PRODUCT, new Product(21.2689, 472.332, 205170.0, 7.00055e-7));
         return out;
     }
 
@@ -358,7 +359,7 @@ public final class HydroUnit {
             feed[i] = DESIGN_MARGIN * n;
         });
         var input = ColumnDoor.of(CrudeUnitPlant.json(settings)).input(pack, feed, column.feedTemperature(), List.of(steam));
-        return CrudeUnitPlant.withDiameter(input, column.diameter());
+        return input.withColumnDiameter(column.diameter());
     }
 
     /** T-301's rig on {@code s} ({@link #options(Tower, Sized)}), its feed from E-303. */
@@ -367,18 +368,18 @@ public final class HydroUnit {
     }
 
     /**
-     * A steam stripped column of these units, as its rig is laid.
+     * A column of these units, steam stripped or in amine service with a kettle, as its rig is laid.
      *
      * @param tag      its tag, which its members' names start with
      * @param feed     the stream that feeds it
-     * @param products the stream each of the rig's product lines carries: {@code offgas}, {@code distillate}, {@code water}, {@code drawN}, {@code bottoms}
+     * @param products the stream each of the rig's product lines carries: {@code offgas}, {@code distillate}, {@code water}, {@code drawN}, {@code bottoms}; a column that returns all of its condensate has neither the second nor the third
      */
     record Tower(String tag, V3ColumnInput input, String feed, Map<String, String> products) {
     }
 
     /**
-     * {@code tower}'s rig on {@code s}, as {@link VacuumUnitPlant#options} makes its column's: the condenser's shells and the booted receiver
-     * north-west of the column, the reflux pump west of it, no pumparound, the pumps' motors on FE. Its feed comes from the unit: the
+     * {@code tower}'s rig on {@code s}, as {@link VacuumUnitPlant#options} makes its column's: the condenser's shells and the receiver, booted where the column gives
+     * water, north-west of the column, the reflux pump west of it, the kettle of a column that has one east of it, no pumparound, the pumps' motors on FE. Its feed comes from the unit: the
      * caller lays the rig with the feed line open ({@link CrudeUnitPlant.Rig#layout}) and pipes to {@link CrudeUnitPlant.Rig#feedLine}.
      *
      * @throws IllegalStateException where two units would stand within two blocks of each other
@@ -386,7 +387,7 @@ public final class HydroUnit {
     static CrudeUnitPlant.Options options(Tower tower, Sized s) {
         var input = tower.input();
         String condenserTag = SheetSizing.member(tower.tag(), "condenser"), receiverTag = SheetSizing.member(tower.tag(), "receiver"), refluxTag = SheetSizing.member(tower.tag(), "reflux pump");
-        var design = ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()));
+        var design = ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()).withService(ColumnService.of(input)));
         var column = EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(design.diameter()));
         int gap = 7;
         var boxes = new LinkedHashMap<String, int[]>();
@@ -401,11 +402,12 @@ public final class HydroUnit {
             condensers.add(at);
         }
         // The receiver on saddles high enough for its boot's drain line to clear the ground.
+        boolean boot = design.components().overhead().parts();
         var sized = s.shape(receiverTag);
         double diameter = sized.diameter(), length = sized.tangentLength();
         int support = Math.max(CrudeUnitPlant.RECEIVER_SUPPORT, sized.support());
-        var receiver = CrudeUnitPlant.receiver(diameter, length, support);
-        while (CrudeUnitPlant.foot(receiver, Role.BOOT_DRAIN) < 0) receiver = CrudeUnitPlant.receiver(diameter, length, ++support);
+        var receiver = CrudeUnitPlant.receiver(diameter, length, support, boot);
+        while (boot && CrudeUnitPlant.foot(receiver, Role.BOOT_DRAIN) < 0) receiver = CrudeUnitPlant.receiver(diameter, length, ++support, boot);
         int[] r = CrudeUnitPlant.extent(receiver);
         var drumAt = new BlockPos(condensers.getFirst().getX() + e[0] - gap - r[1], 0, north - r[5]);
         put(boxes, "receiver", receiver, drumAt);
@@ -413,8 +415,17 @@ public final class HydroUnit {
         int[] p = CrudeUnitPlant.extent(reflux);
         var refluxAt = new BlockPos(c[0] - gap - 3 - p[1], 0, c[4] - p[4]);
         put(boxes, "reflux pump", reflux, refluxAt);
+        EquipmentShape kettle = null;
+        BlockPos kettleAt = null;
+        if (design.components().kettle()) {
+            var built = s.shape(SheetSizing.member(tower.tag(), "reboiler"));
+            kettle = EquipmentShape.designed(built.kind(), built.diameter(), (int) Math.round(built.tangentLength()), built.front(), Math.max(KETTLE_SUPPORT, built.support()), built.bank())
+                    .withExchangerType(built.exchangerType());
+            kettleAt = new BlockPos(c[1] + KETTLE_GAP - CrudeUnitPlant.extent(kettle)[0], 0, 0);
+            put(boxes, "kettle", kettle, kettleAt);
+        }
         int[] box = box(boxes);
-        var layout = new CrudeUnitPlant.Layout(condensers, List.of(), drumAt, diameter, length, support, refluxAt, List.of(), List.of(), null, CrudeUnitPlant.Layout.REVIEW.corner(),
+        var layout = new CrudeUnitPlant.Layout(condensers, List.of(), drumAt, diameter, length, support, refluxAt, List.of(), List.of(), kettleAt, CrudeUnitPlant.Layout.REVIEW.corner(),
                 new BlockPos(box[0] - 16, 0, box[4] - 16), new BlockPos(box[1] + 16, Math.max(box[3] + 8, 44), box[5] + 16));
         var products = new LinkedHashMap<String, Double>();
         tower.products().forEach((line, stream) -> products.put(line, s.bore(stream)));
@@ -422,9 +433,17 @@ public final class HydroUnit {
                 "reflux", Math.max(s.bore(SheetSizing.member(tower.tag(), "pump out")), s.bore(SheetSizing.member(tower.tag(), "reflux"))), CrudeUnitPlant.CONDENSER_WATER, Objects.requireNonNull(s.column()).condenserWater());
         IChemE.LOGGER.info("hydro_unit layout tag={} column={} box={}..{}", tower.tag(), CrudeUnitPlant.describe(column), layout.below().toShortString(), layout.above().toShortString());
         // No pumparound: the cooler's shape is asked for and never placed.
-        return new CrudeUnitPlant.Options(1, any -> input, ColumnComponents.Condenser.EXCHANGER, condenser, null, condenser, null, s.bore(tower.feed()), CrudeUnitPlant.STEAM_BORE, 0, 0, true, false,
+        return new CrudeUnitPlant.Options(1, any -> input, ColumnComponents.Condenser.EXCHANGER, condenser, null, condenser, kettle, s.bore(tower.feed()), CrudeUnitPlant.STEAM_BORE, 0, 0, true, false,
                 layout, input.columnDiameterMetres(), reflux, List.of(), List.of(), products, lines, CrudeUnitPlant.BEND_COST, null, ColumnDesignSpecs.EMPTY);
     }
+
+    /**
+     * A kettle whose product goes on without a pump, m: its saddles, and the skirt that lets its column's sump, a metre or more over the kettle's pool, run into it
+     * ({@link CrudeUnitPlant.Rig#skirt}). The solvent leaves the pool boiling, at the column's pressure: the height keeps the drum it goes to from asking for a head.
+     */
+    static final int KETTLE_SUPPORT = 4, KETTLE_SKIRT = 7;
+    /** Blocks between a column's box and its kettle's: its feed line and its valve stand between. */
+    private static final int KETTLE_GAP = 9;
 
     /** {@code shape} at {@code at} among {@code boxes}, each {min x, max x, min y, max y, min z, max z}, clear of the others by two blocks on the ground. */
     private static int[] put(Map<String, int[]> boxes, String name, EquipmentShape shape, BlockPos at) {

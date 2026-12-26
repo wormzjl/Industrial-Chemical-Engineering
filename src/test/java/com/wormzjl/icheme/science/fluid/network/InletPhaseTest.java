@@ -239,6 +239,33 @@ class InletPhaseTest extends PortFixture {
         assertTrue(TestPhases.waterVolume(tank)<1e-6,"the port drew the water");
     }
 
+    /**
+     * A set-flow pump on the bottom port of a tank of 0.1 m3 of water under 0.3 m3 of n-pentane (1 m2 of floor, 50 mm bore,
+     * 5 L/s): it moves the water, then both, then the pentane, at its volume flow throughout, so its mass flow falls from the
+     * water's density to the pentane's without a jump. It is never refused, and no gas reads at its suction while a slice of
+     * liquid is left. The water covers the bore for 10 s; then its layer falls by 1/e every 10 s, so over the 5 s slices the
+     * mix's density falls by at most 40 % of the two densities' difference, 150 kg/m3.
+     */
+    @Test void aPumpOnTwoLiquidsMovesTheWaterThenBothThenTheOil() {
+        double target=.005,interval=5,t=298.15,p=300000;int pentane=index("N-pentane");
+        double[] n=new double[mw.length];n[pentane]=.3*626/mw[pentane];n[water]=.1*997/mw[water];n[nitrogen]=p*.6/(FluidThermodynamics.R*t);
+        var unit=model.flashTP(t,p,n,NOOP);for(int c=0;c<n.length;c++)n[c]/=unit.volume();
+        var start=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,model.flashTP(t,p,n,NOOP)),new PassiveNetwork.Reservoir(2,0,nitrogenAt(350000),PassiveNetwork.NodeKind.VOID)),
+                List.of(pipe(10,0,1,line(5,.05),new FlowControl.Pump(target,500000),PhasePort.LIQUID,PhasePort.BULK)));
+        var run=drive("two liquids",start,interval,14);double previous=Double.NaN;var densities=new ArrayList<Double>();
+        for(int i=0;i<run.slices().size();i++) {
+            var before=i==0?start:run.graphs().get(i-1);var slice=run.slices().get(i);
+            var supply=InletPhase.supply(model,before,0,target,interval);
+            assertEquals(0,supply.vapourVolumeShare(),"slice "+i+": liquid is left");
+            assertEquals(FlowControl.Mode.MOVER_LAW,slice.endpointModes().getFirst(),"slice "+i+" on its law");
+            double density=slice.averageMassFlows()[0]/target;densities.add(density);
+            if(i>0){assertTrue(density<=previous*(1+1e-3),"the density only falls: "+densities);assertTrue(previous-density<=160,"without a jump: "+densities);}
+            previous=density;
+        }
+        var state=start.reservoirs().getFirst().state();double heavy=PortStreams.phaseDensity(model,state,FluidThermodynamics.AQUEOUS),light=PortStreams.phaseDensity(model,state,FluidThermodynamics.OIL);
+        assertEquals(heavy,densities.getFirst(),.01*heavy,"the water first");assertEquals(light,densities.getLast(),.02*light,"the pentane last");
+    }
+
     // ---- Fixture 8: certified replay with a pump on a gassy supply -----------------------------------------------------
 
     /**

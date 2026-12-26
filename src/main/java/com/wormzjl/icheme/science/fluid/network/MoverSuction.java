@@ -114,7 +114,7 @@ final class MoverSuction {
     double suctionSupply(PassiveNetwork graph,int edge,int supplier,int link,double supplierEnd,FluidThermodynamics.State s) {
         var line=graph.pipes().get(link);var node=graph.reservoirs().get(supplier);
         double lift=graph.reservoirs().get(graph.pipes().get(edge).first()).elevation()-node.elevation();
-        return supplierEnd-PortStreams.columnDensity(model,s,line.portAt(supplier),line.volume())*GRAVITY*lift;
+        return supplierEnd-PortStreams.columnDensity(model,s,PortEnd.of(node,line.portAt(supplier),line))*GRAVITY*lift;
     }
     /**
      * The vapour pressure of the liquid the pump on connection {@code edge} draws, for the whole solve
