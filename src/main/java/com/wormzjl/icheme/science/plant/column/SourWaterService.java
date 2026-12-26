@@ -38,7 +38,7 @@ public final class SourWaterService extends AqueousService {
     public static final String NO_STEAM = "a column in sour water service takes its live steam into the sump, below its last tray";
 
     /**
-     * Solid ammonium hydrosulfide over its gases, NH4HS(s) = NH3 + H2S: log10 of the product of the two partial pressures, atm², is
+     * Solid ammonium bisulfide, or hydrosulfide, over its gases, NH4HS(s) = NH3 + H2S: log10 of the product of the two partial pressures, atm², is
      * {@code 14.82 - 4705 K / T}. J. S. Lewis, The clouds of Jupiter and the NH3-H2O and NH3-H2S systems, Icarus 10 (1969), as printed in
      * equation 30 of Li, Ingersoll and Oyafuso (arXiv:1801.05529). It is stated for 180 to 300 K; the reference stripper's off gas meets it at
      * 312 K, 12 K past that.
@@ -46,7 +46,7 @@ public final class SourWaterService extends AqueousService {
     static final double SALT_INTERCEPT = 14.82, SALT_SLOPE = 4705;
     private static final double ATMOSPHERE = 101_325;
 
-    /** Ammonium hydrosulfide's ({@link #SALT_SLOPE}); a gas that lacks either of the two drops none. */
+    /** Ammonium bisulfide's ({@link #SALT_SLOPE}); a gas that lacks either of the two drops none. */
     @Override
     double salt(List<String> axis, double[] moles, double pascal) {
         double total = Arrays.stream(moles).sum(), ammonia = amount(axis, moles, AMMONIA), sulfide = amount(axis, moles, HYDROGEN_SULFIDE);

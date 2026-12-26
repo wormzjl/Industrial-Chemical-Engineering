@@ -76,7 +76,7 @@
     "heat_stable_salt": "gas_treating/trouble",
     "sour_water": "gas_treating/stripper",
     "stripped_water": "gas_treating/stripper",
-    "ammonium_hydrosulfide": "gas_treating/stripper"
+    "ammonium_bisulfide": "gas_treating/stripper"
   },
   "chapters": [
     {

@@ -330,7 +330,7 @@ final class SolventFeed {
 
     /** What a solve says of the products whose bound gas the law did not settle, or of an off gas that salts; null of neither. */
     @Nullable String notice() {
-        if (offGas < salt) return String.format(Locale.ROOT, "Warning: the off gas leaves at %.1f °C; under about %.0f °C its ammonia and hydrogen sulfide fall out of it as solid ammonium hydrosulfide", offGas - 273.15, salt - 273.15);
+        if (offGas < salt) return String.format(Locale.ROOT, "Warning: the off gas leaves at %.1f °C; under about %.0f °C its ammonia and hydrogen sulfide fall out of it as solid ammonium bisulfide; set a warmer condenser", offGas - 273.15, salt - 273.15);
         return unsettled.isEmpty() ? null : "Warning: the bound gas of the " + String.join(", ", unsettled) + " did not settle; it keeps the feed's share";
     }
 
