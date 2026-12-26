@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-27
+
 ### Added
 
 - Pressure swing adsorption (batch `2026-12-25-pressure-swing-adsorption`; merges `2e3ff4a0e`, `14afd1511`, `bc087cf93`, `c227105e3`, commits `1c8019a7f`, `ee4201483`, `32b925974`, `e88b2d8d1`). The adsorber set purifies hydrogen or separates oxygen or nitrogen from air. The Catalyst Shop makes its adsorbents: a process picks activated carbon, zeolite 13X or carbon molecular sieve, a pilot test shows purity and recovery at three adsorption times, and an item holds 100 kg. A set is charged with one adsorbent through its page while it takes no feed; without one it is shut. Its beds then take feed, share their pressure, are let down, purged and filled again, and what they give follows from the gas, the pressures, the beds and the sequencer's settings. The Overview shows purity, recovery, temperatures and the bed cycle; a Controls page sets the two pressures, what ends a step, the purge and the equalizations, beside a chart of one bed's steps. A controller can run the sequencer and set the adsorption time, the feed per step and the purge ratio; purity, the hottest bed and eleven alarms are on the set's data socket. The process simulator has the set as a tile that runs the same beds. The set is drawn as a pressure swing unit: bare painted vessels, every switching valve and header at grade, feed and product at the front, tail gas at the back; it sounds when a bed switches. The Field Guide gains a chapter on adsorption and six terms.
