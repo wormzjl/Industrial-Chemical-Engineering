@@ -475,7 +475,7 @@ final class PurifierWorldTest {
     @Test void aControllersPlanRunsInTheSettingsPlace() {
         var rig = alone();
         double[] plan = {Double.NaN, Double.NaN};
-        rig.w.purifiers().controlPlans(new PurifierCut.Plans() {
+        rig.w.purifiers.controlPlans(new PurifierCut.Plans() {
             @Override public double stepTime(long id) {
                 return id == rig.id ? plan[0] : Double.NaN;
             }
@@ -492,31 +492,32 @@ final class PurifierWorldTest {
                 return id == rig.id ? plan[1] : Double.NaN;
             }
         });
-        rig.cycles(5);
-        assertNull(rig.w.purifiers().held(rig.id));
+        rig.cycles(70);
+        while (rig.shown().bed().phase() > .5) rig.cycles(1);
+        assertNull(rig.w.purifiers.held(rig.id));
         assertEquals(150, rig.shown().bed().program().adsorptionSeconds());
         plan[0] = 90;
         rig.cycles(1);
         assertEquals(90, rig.shown().bed().pending().adsorptionSeconds(), "it waits for the next bed cycle");
-        assertEquals(90, rig.w.purifiers().held(rig.id).adsorptionSeconds());
+        assertEquals(90, rig.w.purifiers.held(rig.id).adsorptionSeconds());
         rig.cycles(35);
         assertEquals(90, rig.shown().bed().program().adsorptionSeconds());
         assertEquals(360, rig.shown().bed().seconds(), 1e-9);
         plan[0] = 1;
-        assertEquals(10, rig.w.purifiers().held(rig.id).adsorptionSeconds(), "a plan stands within the setting's range");
+        assertEquals(10, rig.w.purifiers.held(rig.id).adsorptionSeconds(), "a plan stands within the setting's range");
         plan[0] = Double.NaN;
         plan[1] = 0;
         rig.cycles(2);
-        assertTrue(rig.shown().notices().contains(PurifierOperation.Notice.SEQUENCER_STOPPED.text), "" + rig.shown().notices());
+        assertTrue(rig.shown().said().stream().anyMatch(n -> n.notice() == PurifierOperation.Notice.SEQUENCER_STOPPED), "" + rig.shown().notices());
         assertEquals(settings(true), rig.w.ledger.active().get(rig.id).spec().purifier(), "the stored settings stand");
         rig.set(settings(false));
         plan[1] = 1;
         rig.cycles(30);
-        assertFalse(rig.shown().notices().contains(PurifierOperation.Notice.SEQUENCER_STOPPED.text), "the plan runs a stopped set");
+        assertFalse(rig.shown().said().stream().anyMatch(n -> n.notice() == PurifierOperation.Notice.SEQUENCER_STOPPED), "the plan runs a stopped set");
         assertEquals(150, rig.shown().bed().program().adsorptionSeconds(), "with no plan the stored time runs");
         plan[1] = Double.NaN;
         rig.cycles(2);
-        assertTrue(rig.shown().notices().contains(PurifierOperation.Notice.SEQUENCER_STOPPED.text), "with no plan the stored switch stands");
+        assertTrue(rig.shown().said().stream().anyMatch(n -> n.notice() == PurifierOperation.Notice.SEQUENCER_STOPPED), "with no plan the stored switch stands");
         rig.sound("a controller's plans");
     }
 
