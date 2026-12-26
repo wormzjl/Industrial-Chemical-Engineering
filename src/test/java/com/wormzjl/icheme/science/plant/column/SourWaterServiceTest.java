@@ -1,0 +1,141 @@
+package com.wormzjl.icheme.science.plant.column;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.wormzjl.icheme.science.column.v3.V3Chemistry;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.solute.TagSet;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** What stands between a sour water of the network and a stripper's axis ({@code SOUR_WATER_SERVICE_PLAN.md}): its ions, its strong charge and its refusals. */
+class SourWaterServiceTest {
+    private static final FluidThermodynamics WORLD = FluidThermodynamics.forNetwork(MaterialCatalog.bundled(), "icheme:refinery");
+    private static final List<String> AXIS = WORLD.components();
+    private static final int WATER = AXIS.size() - 1, AMMONIA = AXIS.indexOf("Ammonia"), SULFIDE = AXIS.indexOf("HydrogenSulfide");
+    private static final SourWaterService SERVICE = new SourWaterService(AXIS);
+
+    /** Mol of water, ammonia and hydrogen sulfide on the world list. */
+    static double[] moles(double water, double ammonia, double sulfide) {
+        double[] out = new double[AXIS.size()];
+        out[WATER] = water;
+        out[AMMONIA] = ammonia;
+        out[SULFIDE] = sulfide;
+        return out;
+    }
+
+    /** Tags of the world by id, kg on the water. */
+    static TagSet tags(Object... kilograms) {
+        var model = WORLD.tagModel();
+        double[][] kg = new double[model.tagCount()][AXIS.size()];
+        for (int i = 0; i < kilograms.length; i += 2) kg[model.indexOf((String) kilograms[i])][WATER] = (Double) kilograms[i + 1];
+        return model.set(kg);
+    }
+
+    /** Every ion of a weak acid or base becomes its gas by its own molar mass; a strong acid's and caustic stay. */
+    @Test
+    void theIonsOfAFeedAreItsGases() {
+        var plan = WORLD.tagModel().speciation();
+        assertNotNull(plan);
+        double[] expected = new double[AXIS.size()];
+        double[][] kg = new double[WORLD.tagModel().tagCount()][AXIS.size()];
+        int weak = 0;
+        for (var e : plan.entries()) {
+            kg[e.tag()][WATER] = 3 * e.molarMass();
+            if (e.law().strong()) continue;
+            expected[e.compound()] = 3;
+            weak++;
+        }
+        kg[plan.caustic()][WATER] = 1;
+        assertTrue(weak > 0 && expected[AMMONIA] == 3, "ammonia has an ion");
+        var held = WORLD.tagModel().set(kg);
+        var freed = SourWaterService.freed(plan, held, AXIS.size());
+        assertArrayEquals(expected, freed.moles(), 1e-12);
+        var left = WORLD.tagModel().less(held.kg(), freed.kg());
+        for (var e : plan.entries()) assertEquals(e.law().strong() ? 3 * e.molarMass() : 0, Arrays.stream(left[e.tag()]).sum(), 1e-15);
+        assertEquals(1, left[plan.caustic()][WATER], 0);
+        assertTrue(SourWaterService.freed(plan, tags(), AXIS.size()).none());
+        assertTrue(SourWaterService.freed(plan, null, AXIS.size()).none());
+        // A debt is no gas.
+        assertTrue(SourWaterService.freed(plan, tags("ammonium", -1.0), AXIS.size()).none());
+    }
+
+    /** Strong charge is counted per kg of water. */
+    @Test
+    void theStrongIonsStandPerKilogramOfWater() {
+        double[] feed = moles(1000 / 18.0153, 1, 0);
+        var plan = WORLD.tagModel().speciation();
+        assertEquals(1, SERVICE.basis(feed), 1e-6);
+        var held = tags("acid_chloride", .035453 * .02, "caustic", plan.causticMolarMass() * .01);
+        assertEquals(.02, SERVICE.strongAnion(plan, feed, held), 1e-6);
+        assertEquals(.01, SERVICE.strongCation(plan, feed, held), 1e-6);
+        assertEquals(V3Chemistry.sourWater(.02, .01), SERVICE.chemistry(.02, .01));
+    }
+
+    /** What the bottoms hold is ionised by the network's law: with chloride in it at least as much ammonia as chloride, with as much caustic hardly any. */
+    @Test
+    void chlorideHoldsAmmoniaInTheBottomsAndCausticFreesIt() {
+        double[] liquid = moles(10_000 / 18.0153, .2, 0);
+        double none = SourWaterService.ionised(WORLD, liquid, 0, 0, 388, 1.7e5)[AMMONIA], held = SourWaterService.ionised(WORLD, liquid, .1, 0, 388, 1.7e5)[AMMONIA],
+                freed = SourWaterService.ionised(WORLD, liquid, .1, .1, 388, 1.7e5)[AMMONIA];
+        assertTrue(none > 0 && none < .1, "ammonia alone hardly ionises: " + none);
+        assertTrue(held >= .5 && held < .6, "the chloride's own ammonia: " + held);
+        assertEquals(none, freed, .02);
+        for (double share : SourWaterService.ionised(WORLD, new double[AXIS.size()], 0, 0, 388, 1.7e5)) assertEquals(0, share, 0);
+    }
+
+    /** A molecule's dissolved enthalpy is what it adds to the water: the water keeps its temperature when an ion becomes one. */
+    @Test
+    void anIonThatBecomesItsGasKeepsTheWatersTemperature() {
+        double[] liquid = moles(1000, 4, 2), more = liquid.clone(), none = new double[AXIS.size()];
+        double each = SourWaterService.dissolved(WORLD, liquid, 360, 6e5)[AMMONIA];
+        more[AMMONIA] += 5;
+        double before = WORLD.state(360, 6e5, none, none, liquid.clone()).enthalpy(), after = WORLD.state(360, 6e5, none, none, more).enthalpy();
+        double slope = WORLD.state(361, 6e5, none, none, liquid.clone()).enthalpy() - before;
+        assertEquals(0, (before + 5 * each - after) / slope, .01, "K");
+    }
+
+    @Test
+    void aFeedThatIsNoSourWaterIsRefused() {
+        var amine = moles(1000, 5, 5);
+        amine[AXIS.indexOf("Monoethanolamine")] = 100;
+        assertEquals(SourWaterService.NO_WATER, refusal(moles(0, 5, 5)));
+        assertEquals(SourWaterService.NO_GAS, refusal(moles(1000, 0, 0)));
+        assertEquals(SourWaterService.AMINE, refusal(amine));
+        assertEquals(V3Chemistry.sourWater(0, 0), ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 5, 0)));
+        assertEquals(V3Chemistry.sourWater(0, 0), ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 0, 5)));
+        // A trace of an amine is no compound of its column's axis.
+        amine[AXIS.indexOf("Monoethanolamine")] = .1;
+        assertEquals(java.util.Set.of("Water", "Ammonia", "HydrogenSulfide"), java.util.Set.copyOf(SourWaterService.request(AXIS, amine).basis().componentIds()));
+    }
+
+    private static String refusal(double[] feed) {
+        return assertThrows(IllegalArgumentException.class, () -> ColumnService.SOUR_WATER.chemistry(AXIS, feed)).getMessage();
+    }
+
+    /** What the player gives a stripper that it does not take, each in its own words; an absorber takes no such service. */
+    @Test
+    void aStripperRefusesWhatARegeneratorDoes() {
+        var service = ColumnService.SOUR_WATER;
+        var pump = ColumnComponents.Vacuum.LIQUID_RING;
+        assertEquals(SourWaterService.NO_DRAWS, service.refuses(true, false, true, 1.6e5, pump));
+        assertEquals(SourWaterService.NO_STEAM, service.refuses(false, true, true, 1.6e5, pump));
+        assertEquals(SourWaterService.NO_DUTY, service.refuses(false, false, false, 1.6e5, pump));
+        assertEquals(SourWaterService.NO_EJECTOR, service.refuses(false, false, true, .3e5, ColumnComponents.Vacuum.EJECTOR));
+        assertNull(service.refuses(false, false, true, .3e5, pump));
+        assertNull(ColumnService.HYDROCARBON.refuses(true, true, false, .3e5, ColumnComponents.Vacuum.EJECTOR));
+        assertFalse(service.absorbs());
+    }
+
+    /** Twice the ammonia is 0.5 % of the feed's moles: the sour water's own band sees it. */
+    @Test
+    void theBandOfASourWaterIsOfWhatItHolds() {
+        double[] solved = Arrays.stream(moles(1000, 5, 5)).map(n -> n / 1010).toArray();
+        assertEquals(0, SourWaterService.drift(AXIS, moles(2000, 10, 10), solved), 1e-12);
+        assertEquals(.5, SourWaterService.drift(AXIS, moles(1000, 10, 5), solved), .01);
+    }
+}

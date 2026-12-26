@@ -1,0 +1,104 @@
+package com.wormzjl.icheme.science.flowsheet;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.JsonObject;
+import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** The sheet's column in sour water service: the column model's reference stripper on a stream's water, with part of its ammonia as ions. */
+final class FlowsheetSourWaterTest {
+    private static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
+    private static final String NETWORK = CATALOG.presets().network().packageId();
+    private static final FluidThermodynamics MODEL = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
+    private static final List<String> AXIS = MODEL.components();
+    private static final FlowThermo THERMO = new FlowThermo(MODEL, CATALOG, NETWORK, () -> {
+    });
+    private static final double NITROGEN = .014007, CHLORIDE = .035453;
+
+    private static Flowsheet sheet(V3ColumnInput design, double chloride, double ammonium) {
+        var amounts = new LinkedHashMap<String, Double>();
+        double[] flows = design.feedComponentMolarFlowsMolPerSecond();
+        for (int c = 0; c < flows.length; c++) if (flows[c] > 0) amounts.put(design.componentBasis().componentId(c), flows[c]);
+        amounts.merge("Ammonia", -10 * ammonium, Double::sum);
+        var stated = new LinkedHashMap<String, Map<String, Double>>();
+        if (chloride > 0) stated.put("acid_chloride", Map.of("Water", chloride * CHLORIDE));
+        if (ammonium > 0) stated.put("ammonium", Map.of("Water", ammonium * NITROGEN));
+        var crude = stated.isEmpty() ? null : new Flowsheet.Crude("sour water", Map.of(), new JsonObject(), Map.of(), stated);
+        var unit = new Flowsheet.Unit("T", "column", "T", 0, 0, ColumnDoor.from(design, ColumnComponents.Condenser.EXCHANGER));
+        var streams = List.of(new Flowsheet.Stream("feed", "feed", null, new Flowsheet.End("T", "feed"), new Flowsheet.Feed(design.feedTemperatureKelvin(), 6e5, amounts, List.of(), new JsonObject(), crude)),
+                new Flowsheet.Stream("overhead", "overhead", new Flowsheet.End("T", "overhead"), null, null),
+                new Flowsheet.Stream("bottoms", "bottoms", new Flowsheet.End("T", "bottoms"), null, null));
+        return new Flowsheet(new Flowsheet.Basis(NETWORK, "test", AXIS), List.of(unit), streams, FlowsheetSolver.Settings.DEFAULT);
+    }
+
+    private static FlowsheetRun run(Flowsheet sheet) {
+        var run = FlowsheetRuns.run(sheet, CATALOG, () -> {
+        }, null);
+        assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
+        return run;
+    }
+
+    /** Mol/s of {@code compound} in {@code stream} with its ion. */
+    private static double all(FlowStream stream, String compound, String tag, double molarMass) {
+        double n = stream.amounts()[AXIS.indexOf(compound)];
+        int t = THERMO.tagModel().indexOf(tag);
+        return stream.tags() == null || t < 0 ? n : n + stream.tags().total(t) / molarMass;
+    }
+
+    private static void closes(FlowsheetRun run) {
+        var feed = run.streams().get("feed");
+        var gas = run.streams().get("overhead");
+        var bottoms = run.streams().get("bottoms");
+        assertEquals(all(feed, "Ammonia", "ammonium", NITROGEN), all(gas, "Ammonia", "ammonium", NITROGEN) + all(bottoms, "Ammonia", "ammonium", NITROGEN), 1e-9, "ammonia");
+        assertEquals(all(feed, "HydrogenSulfide", "bisulfide", .03206), all(gas, "HydrogenSulfide", "bisulfide", .03206) + all(bottoms, "HydrogenSulfide", "bisulfide", .03206), 1e-9, "hydrogen sulfide");
+        assertEquals(run.massIn(), run.massOut(), 1e-9 * run.massIn(), "mass");
+        assertEquals(run.heatIn(), run.heatOut(), 1e-6 * run.duties(), "energy");
+    }
+
+    /** 155 and 15 mg/kg at 3 MW, as the column model has them; every ion the bottoms hold stands on their water. */
+    @Test
+    void theSheetsStripperIsTheModels() {
+        var design = V3SourWaterTestInputs.reference(3);
+        assertEquals(ColumnService.SOUR_WATER, ColumnDoor.of(ColumnDoor.from(design, ColumnComponents.Condenser.EXCHANGER)).service());
+        var run = run(sheet(design, 0, 0));
+        closes(run);
+        var readings = run.reports().get("T").readings();
+        assertEquals(155, 1e6 * readings.get("stripped_ammonia"), 5);
+        assertEquals(15, 1e6 * readings.get("stripped_sulfide"), 1);
+        assertTrue(run.streams().get("bottoms").tags().total(THERMO.tagModel().indexOf("ammonium")) > 0, "some of the ammonia ionises");
+    }
+
+    /** A third of the ammonia as ammonium beside chloride gives the bottoms of a feed that holds it all as molecules. */
+    @Test
+    void ionsAreStrippedAsTheirGas() {
+        var design = V3SourWaterTestInputs.reference(3);
+        var ions = run(sheet(design, .1, .1));
+        var molecules = run(sheet(design, .1, 0));
+        closes(ions);
+        closes(molecules);
+        double expected = molecules.reports().get("T").readings().get("stripped_ammonia");
+        assertTrue(expected > .0017, "the chloride keeps 0.1 mol/kg: " + expected);
+        assertEquals(expected, ions.reports().get("T").readings().get("stripped_ammonia"), .01 * expected);
+        assertEquals(molecules.reports().get("T").readings().get("feed_temperature"), ions.reports().get("T").readings().get("feed_temperature"), .1);
+    }
+
+    /** What the door refuses is said before a solve. */
+    @Test
+    void aStripperOnWaterAloneSaysWhatIsMissing() {
+        var sheet = sheet(V3SourWaterTestInputs.stripper(V3SourWaterTestInputs.moles(0, 0, 0, 1e-3), 95, 10, 1.6, 3, com.wormzjl.icheme.science.column.v3.V3Chemistry.sourWater(0, 0)), 0, 0);
+        var run = FlowsheetRuns.run(sheet, CATALOG, () -> {
+        }, null);
+        assertNotEquals(FlowsheetRun.Status.STEADY, run.status());
+        assertTrue(run.log().toString().contains("no ammonia and no hydrogen sulfide"), () -> "log " + run.log());
+    }
+}

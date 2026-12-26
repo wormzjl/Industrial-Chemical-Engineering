@@ -309,7 +309,7 @@ class ColumnWireTest {
 
     /**
      * A column in amine service crosses whole ({@code icheme-51}): its chemistry, its total reflux and its service; so does the
-     * request an idle condenser closed on, whose reflux is 0. Sour water has no bytes.
+     * request an idle condenser closed on, whose reflux is 0, and a sour water's with its two strong ions.
      */
     @Test
     void aColumnInAmineServiceCrossesWithItsChemistryItsTotalRefluxAndItsService() {
@@ -317,7 +317,7 @@ class ColumnWireTest {
                 .withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", .02));
         var idle = new V3ColumnInput(regenerator.schemaVersion(), regenerator.packageId(), regenerator.assayId(), regenerator.componentBasis(), regenerator.feedComponentMolarFlowsMolPerSecond(), 373.15, 16, 3, 2e5, 700,
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(380), new V3ColumnSpecification.OrganicRefluxRatio(0), new V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of()).withChemistry(regenerator.chemistry());
-        for (var input : List.of(regenerator, idle)) {
+        for (var input : List.of(regenerator, idle, com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference(3).withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.sourWater(.01, .02)))) {
             RegistryFriendlyByteBuf buffer = buffer();
             try {
                 ColumnWire.writeInput(buffer, input);
@@ -329,8 +329,6 @@ class ColumnWireTest {
         }
         RegistryFriendlyByteBuf buffer = buffer();
         try {
-            assertThrows(io.netty.handler.codec.EncoderException.class, () -> ColumnWire.writeInput(buffer, regenerator.withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.sourWater(0, 0))));
-            buffer.clear();
             for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values()) {
                 var choices = com.wormzjl.icheme.science.equipment.ColumnComponents.Choices.DEFAULT.withService(service);
                 ColumnWire.writeChoices(buffer, choices);

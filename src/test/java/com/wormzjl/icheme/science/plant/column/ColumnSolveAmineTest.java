@@ -242,7 +242,7 @@ class ColumnSolveAmineTest {
             }
         };
         MaterialRuntime.with(MaterialCatalog.bundled(), "icheme:refinery", () -> {
-            var solvent = new SolventFeed(WORLD, "icheme:refinery", design, service, feed, 0, 2e5, 373.15, () -> {});
+            var solvent = new SolventFeed(WORLD, "icheme:refinery", design, service, feed, 0, 0, 2e5, 373.15, () -> {});
             double rate = Arrays.stream(feed).sum();
             double[] gas = new double[AXIS.size()], lean = new double[AXIS.size()], z = Arrays.stream(feed).map(n -> n / rate).toArray();
             Arrays.fill(lean, 1);
@@ -251,7 +251,7 @@ class ColumnSolveAmineTest {
             boolean[] held = new boolean[AXIS.size()];
             var set = new Setpoints(rate, rate, 323.15, 1, 7.5e6 / rate, new double[0], new double[0], new double[0]);
             var table = solvent.table(new SplitTable(AXIS, List.of(new SplitTable.Product(Port.OFF_GAS, 0, gas, 323.15, 2e5), new SplitTable.Product(Port.BOTTOMS, 0, lean, 397, 2.1e5)), 7.5e6 / rate, new double[0], -1000,
-                    new SplitTable.Reference(z, 0, 80, new double[0], 1, set, 373.15, new double[0]), held), java.util.stream.IntStream.range(0, AXIS.size()).toArray(), Double.NaN);
+                    new SplitTable.Reference(z, 0, 80, new double[0], 1, set, 373.15, new double[0]), held), java.util.stream.IntStream.range(0, AXIS.size()).toArray(), Double.NaN, 373.15);
             assertEquals("Warning: the bound gas of the bottoms did not settle; it keeps the feed's share", solvent.notice());
             int bound = AXIS.indexOf("MonoethanolamineCarbonDioxide"), free = AXIS.indexOf("CarbonDioxide");
             assertEquals(feed[bound] / (feed[bound] + feed[free]), table.solvent().boundCarbon()[1], 1e-12);

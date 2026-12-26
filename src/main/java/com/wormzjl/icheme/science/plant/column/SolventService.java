@@ -22,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>One amine: a solvent that holds a second one above {@link #SECOND_AMINE} of the first is refused, since the law reads no blend.</p>
  */
-public final class SolventService extends AqueousService {
+public non-sealed class SolventService extends AqueousService {
     /** The gases an amine binds, by their ids. */
     public static final String CARBON_DIOXIDE = "CarbonDioxide", HYDROGEN_SULFIDE = "HydrogenSulfide";
     /** The least share of a feed's moles that is a solvent's amine, or its water. */

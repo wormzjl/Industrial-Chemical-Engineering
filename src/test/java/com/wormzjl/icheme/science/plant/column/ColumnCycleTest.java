@@ -745,7 +745,7 @@ class ColumnCycleTest {
         assertEquals(BOILING * FED, under.products().get(1).energy(), 1e-2);
         assertFalse(regenerate(table, -46_000 + 1e-6, ColumnCycle.Rooms.NONE).passing());
         // A column that has no solved table passes every cycle, never past the boiling point.
-        var none = SplitTable.unboiled(SOLVENT_AXIS, table.reference(), 6000, "Monoethanolamine", 0, BOILING, 390, 2.1e5);
+        var none = SplitTable.unboiled(SOLVENT_AXIS, table.reference(), 6000, new SolventService("Monoethanolamine", SOLVENT_AXIS), 0, null, BOILING, 390, 2.1e5);
         assertEquals(-41_000 * FED, regenerate(none, -47_000, ColumnCycle.Rooms.NONE).products().getFirst().energy(), 1e-6);
         var hot = regenerate(none, -42_000, ColumnCycle.Rooms.NONE);
         assertEquals(2000 * FED, hot.reboiler(), 1e-6);
