@@ -673,9 +673,19 @@
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "overview:readings" },
-      { "anchor": "group:device_group.boiler_controls" },
-      { "anchor": "group:device_group.purifier_hydrogen" },
+      { "anchor": "group:device_group.purifier_adsorbent" },
+      { "anchor": "group:device_group.purifier_quality" },
       { "anchor": "status" }
+    ]
+  },
+  "fluid_device.purifier_controls": {
+    "stops": [
+      { "anchor": "group:device_group.purifier_sequencer" },
+      { "anchor": "group:device_group.purifier_pressures" },
+      { "anchor": "group:device_group.purifier_step" },
+      { "anchor": "group:device_group.purifier_purge" },
+      { "anchor": "glass" },
+      { "anchor": "tab:overview" }
     ]
   },
   "fluid_device.reactor": {

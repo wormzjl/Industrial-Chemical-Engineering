@@ -20,14 +20,16 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * feed: the product's temperature, K, and the hydrogen sulfide in the feed and in the product, mol/mol. Since batch
      * 2026-12-25-pressure-swing-adsorption (W3): the set's {@code beds} (0: not known); the settings its bed cycle runs on and those that
      * start with the next one (null: none); its adsorbent (null: uncharged); its bed cycle's readings (null before the first); the names
-     * of what it has to say, the first the gravest ({@code PurifierOperation.Notice}).
+     * of what it has to say, the first the gravest ({@code PurifierOperation.Notice}); the settings a controller holds (null: none).
      */
     public record Purifier(double productSet,Double feed,Double product,Double offGas,Double hydrogen,Double hydrogenLost,Double temperature,Double sulfideIn,Double sulfideOut,
-                           int beds,@org.jetbrains.annotations.Nullable PurifierProgram program,@org.jetbrains.annotations.Nullable PurifierProgram pending,@org.jetbrains.annotations.Nullable PurifierCharge charge,@org.jetbrains.annotations.Nullable PurifierBed bed,List<String> alarms) {
+                           int beds,@org.jetbrains.annotations.Nullable PurifierProgram program,@org.jetbrains.annotations.Nullable PurifierProgram pending,@org.jetbrains.annotations.Nullable PurifierCharge charge,@org.jetbrains.annotations.Nullable PurifierBed bed,List<String> alarms,@org.jetbrains.annotations.Nullable PurifierHeld held) {
         public Purifier {alarms=alarms==null?List.of():List.copyOf(alarms);}
     }
     /** The settings a set's bed cycle runs on: its pressures, Pa absolute; what ends a step; a bed's time on feed, s; the feed of a step, bed volumes; the purge ratio; its equalizations. */
     public record PurifierProgram(double productSet,double tailSet,FluidDeviceSpec.Purifier.StepMode stepMode,double adsorptionSeconds,double feedVolumes,double purge,int equalizations) {}
+    /** What a controller holds of a set's sequencer, null for a setting it leaves alone: a bed's time on feed, s; the feed of a step, bed volumes; the purge ratio; whether it runs. */
+    public record PurifierHeld(Double adsorptionSeconds,Double feedVolumes,Double purge,Boolean run) {}
     /** A set's adsorbent: its id, the items it holds and the items that fill it. */
     public record PurifierCharge(String adsorbent,int items,int full) {}
     /**

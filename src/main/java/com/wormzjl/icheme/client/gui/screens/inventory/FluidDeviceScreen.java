@@ -196,6 +196,12 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean reactor() { return reactorOverview != null; }
     /** The reactor's Controls or Catalyst page: its door column at the left, the vessel on the glass beside it. */
     private boolean reactorPage() { return reactor() && (page == Page.CONTROLS || page == Page.CATALYST); }
+    /** An adsorber set (batch 2026-12-25-pressure-swing-adsorption, W3): its Overview, and its Controls page. */
+    private boolean adsorberSet() { return equipmentKind == EquipmentShape.Kind.ADSORBER; }
+    /** The set's Controls page: its door column at the left, the step chart on the glass beside it. */
+    private boolean adsorberPage() { return adsorberSet() && page == Page.CONTROLS; }
+    /** A page with a door column of its own at the left of its glass. */
+    private boolean sidePage() { return reactorPage() || adsorberPage(); }
     private boolean equipmentOverviewPage() { return hasEquipmentOverview() && page == Page.OVERVIEW; }
     /** A page that is one glass across the screen, its tables and entries on it: every page but the Overview. */
     private boolean fullGlass() { return page != Page.OVERVIEW; }
@@ -234,6 +240,12 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private String boilerHeldShown="";
     /** Which of a reactor's quench valves a controller held at the last rebuild (W4.3). */
     private String reactorHeldShown="";
+    /** Which rows the adsorber set's Controls page had at the last rebuild: its beds, what a controller holds, what waits for the next bed cycle. */
+    private String adsorberShown="";
+    /** The adsorber set's choices as the form has them, drafts until Apply. */
+    private com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Purifier.StepMode adsorberMode;
+    private int adsorberEqualizations;
+    private boolean adsorberRun;
     /** The key of a heat side's or an in-line mover's disabled controller door hover, or null. */
     private String hostOff;
     /**
@@ -280,7 +292,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A tour's anchor on the screen (Tour): a frame place (DeviceTour.frame); the title; a door widget's or meter's slot or a group by its plate, scrolled into view where {@code reveal}. */
     private Rect anchor(String key,boolean reveal){
         int i=tabPages.indexOf(page);
-        if (reactorPage() && key.equals("glass")) return com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth, imageHeight).glass().moved(leftPos, topPos);
+        if (sidePage() && key.equals("glass")) return com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth, imageHeight).glass().moved(leftPos, topPos);
         if (fullGlass() && page != Page.ANALYSER && key.equals("glass")) return pageWell().moved(leftPos, topPos);
         if (equipmentOverviewPage()) {
             var layout = overviewLayout();
@@ -431,6 +443,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(data==null||fixed()||page==Page.PERFORMANCE)return false;
         // A reactor's typed sets are on its Controls page, its blanket and safety valve on the Overview; its other pages send nothing with Apply.
         if(reactor())return page==Page.CONTROLS?data.controls().reactor()!=null:page==Page.OVERVIEW&&(blanket()||relief());
+        if(adsorberSet())return page==Page.CONTROLS?data.controls().purifier()!=null:page==Page.OVERVIEW&&(blanket()||relief());
         if(processOverview!=null&&page==Page.DATASHEET)return false;
         if(furnace())return page==Page.OVERVIEW&&burners();
         if(valveOnly())return page==Page.OVERVIEW&&relief();
@@ -611,7 +624,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         PERFORMANCE,
         /** A composition sensor's channels and card (control system brief 12). */
         ANALYSER,
-        /** A trickle-bed reactor's outlet pressure set and quench valves' flow sets (W4.6). */
+        /** A trickle-bed reactor's outlet pressure set and quench valves' flow sets (W4.6); an adsorber set's settings. */
         CONTROLS,
         /** A trickle-bed reactor's zones' catalyst: mass, design, state, and the key that opens the loading menu (W4.6). */
         CATALYST,
@@ -743,6 +756,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var reactorView=data.view().reactor();var quenchHold=new StringBuilder();
         if(reactorView!=null)for(int k=0;k<reactorView.quenchHeld().length;k++)quenchHold.append(reactorView.held(k)==null?'-':'x');
         if(!quenchHold.toString().equals(reactorHeldShown)){reactorHeldShown=quenchHold.toString();rebuildNext=true;}
+        // An adsorber set's bed cycle taking the settings that waited, or a controller's hold, adds, takes or changes rows.
+        var set=data.view().purifier();String setShown=set==null?"":set.beds()+"/"+set.pending()+"/"+(set.pending()==null?null:set.program())+"/"+held(set.held());
+        if(!setShown.equals(adsorberShown)){adsorberShown=setShown;if(adsorberPage())rebuildNext=true;}
         // A boiler's page arriving, a controller's hold on one of its set points coming or going (WP8), or the item in a solid
         // boiler's slot changing, adds, takes or renames rows.
         var boiler=boilerPage();var boilerHold=boiler==null?null:boiler.held();
@@ -779,8 +795,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.put(com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET,new NumericDraft(c.reactor().outlet(),pressureUnit));
             for(int k=0;k<c.reactor().quench().length;k++)fields.put(com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+(k+1),new NumericDraft(c.reactor().quench()[k],flowRateUnit));
         }
-        // A gas purifier's product pressure set.
-        if(c.purifier()!=null)fields.put(PurifierColumn.SET,new NumericDraft(c.purifier().productSet(),pressureUnit));
+        // An adsorber set's settings: its entries prefilled with what its facts hold, its choices with theirs.
+        if(c.purifier()!=null){
+            var s=c.purifier();
+            fields.put(PurifierColumn.SET,new NumericDraft(s.productSet(),pressureUnit));fields.put(PurifierColumn.TAIL_SET,new NumericDraft(s.tailSet(),pressureUnit));
+            fields.put(PurifierColumn.SECONDS,new NumericDraft(s.adsorptionSeconds()));fields.put(PurifierColumn.VOLUMES,new NumericDraft(s.feedVolumes()));fields.put(PurifierColumn.PURGE,new NumericDraft(s.purge()));
+            adsorberMode=s.stepMode();adsorberEqualizations=s.equalizations();adsorberRun=s.run();
+        }
         if(c.boiler()!=null){
             fields.put(BoilerColumn.SET,new NumericDraft(c.boiler().set(),pressureUnit));
             fields.put(BoilerColumn.TDS,new NumericDraft(BoilerColumn.milligrams(c.boiler().tds())));
@@ -887,7 +908,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var next=flowRateUnit.next();if(convertUnit(next,"volumeFlow","massFlow","converterRate",com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+1,com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+2,com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+3)){flowRateUnit=next;ClientConfig.flowTime(next);rebuild();}
     }
     private void togglePressure(){
-        var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief","desalter_pressure",PurifierColumn.SET,BoilerColumn.SET,com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET)){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
+        var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief","desalter_pressure",PurifierColumn.SET,PurifierColumn.TAIL_SET,BoilerColumn.SET,com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET)){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
     }
     private void rebuild(){
         rebuildNext=false;String focused=editors.entrySet().stream().filter(e->e.getValue()==getFocused()).map(Map.Entry::getKey).findFirst().orElse(null);
@@ -920,6 +941,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(pipe()&&data.view().pipeInfo().connections().size()>1){tabs.add("connections");pages.add(Page.CONNECTIONS);}
         // A trickle-bed reactor's sets and catalyst (W4.6), before its datasheet; its nozzles are on its Overview, so no Outlets.
         if(reactor()){tabs.add("reactor_controls");pages.add(Page.CONTROLS);tabs.add("catalyst");pages.add(Page.CATALYST);}
+        if(adsorberSet()){tabs.add("purifier_controls");pages.add(Page.CONTROLS);}
         if(tank()&&vesselOverview==null&&coolingOverview==null&&!reactor()&&(processOverview==null||processOverview.isReservoir())){
             tabs.add("outlets");
             pages.add(Page.OUTLETS);
@@ -982,13 +1004,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(page==Page.ANALYSER)analyserApply(footer.get(1),by);else if(hasApply()){var apply=footer.get(1);var key=doorAction("apply",apply.x(),by,apply.width(),this::apply).primary(true);if(!controlsApply())key.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.apply_name.hint")));}
         if(data==null){
             if(equipmentOverviewPage())buildDevice();
-            if(reactorPage())buildReactorPage();
+            if(sidePage())buildSidePage();
             configureScroll(page==Page.DATASHEET?datasheetGlass().lines().size():0);
             if(focused!=null&&editors.containsKey(focused)){setFocused(editors.get(focused));editors.get(focused).setCursorPosition(cursor);}
             return;
         }
         if(equipmentOverviewPage())buildDevice();
-        if(page==Page.ANALYSER){buildAnalyser();configureScroll(0);}else if(reactorPage()){buildReactorPage();configureScroll(0);}else if(page==Page.OVERVIEW||page==Page.PERFORMANCE)configureScroll(0);else if(page==Page.COMPOSITION)buildComposition();else if(page==Page.SOLIDS)buildSolids();
+        if(page==Page.ANALYSER){buildAnalyser();configureScroll(0);}else if(sidePage()){buildSidePage();configureScroll(0);}else if(page==Page.OVERVIEW||page==Page.PERFORMANCE)configureScroll(0);else if(page==Page.COMPOSITION)buildComposition();else if(page==Page.SOLIDS)buildSolids();
         else if(page==Page.OUTLETS)configureScroll(data.view().outlets().size());else if(page==Page.DATASHEET)configureScroll(datasheetGlass().lines().size());
         // A tank's view has no pipe information: its Accessory page has nothing to scroll.
         else configureScroll(data.view().pipeInfo()==null?0:data.view().pipeInfo().connections().size());
@@ -1103,6 +1125,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         boolean driver=driverApply();
         if(!deviceControlsApply()||driver&&generalDraft.version==generalDraft.saved){saveName();return;}
         if(!canEdit())return;
+        if(adsorberPage()){applyAdsorberSets();return;}
         if(page==Page.CONTROLS){applyReactorSets();return;}
         // An exchanger's Overview sends its trim and its side's control, each where drafted.
         if (exchanger() && page == Page.OVERVIEW) {
@@ -1134,7 +1157,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var controls=new FluidNetwork.Controls(fields.get("temperature").si(),fields.get("pressure").si(),
                 fields.get("diameter").value(),PipeResistance.DEFAULT_ROUGHNESS_METRES,fields.get("volumeFlow").si(),
                 fields.get("maximumAddedPressure").si(),composition.moleFractions(),solids(),fields.get("maximumPressureRatio").value(),powerOn?FluidNetwork.Power.ON:FluidNetwork.Power.OFF,valveSource,fields.get("massFlow").si(),
-                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor).withContentsOf(contentsOf).withDesalter(desalterForm()).withBoiler(boilerForm()).withTowerTds(towerTdsForm()).withPurifier(purifierForm());
+                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor).withContentsOf(contentsOf).withDesalter(desalterForm()).withBoiler(boilerForm()).withTowerTds(towerTdsForm()).withPurifier(menu.clientData().controls().purifier());
             var form=still()!=null?controls.withStill(stillDrafts.controls(fields)):controls;
             submit("apply",generalDraft,command->FluidNetwork.sendEdit(menu,revision,command,form));
             saveName();
@@ -1260,7 +1283,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             overviewTableGlass = skin.well(canvas, layout.composition());
         } else {
             pageBox=skin.well(canvas,page==Page.ANALYSER?AnalyserColumns.layout(imageWidth,imageHeight).glass()
-                    :reactorPage()?com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth,imageHeight).glass():pageWell());
+                    :sidePage()?com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth,imageHeight).glass():pageWell());
         }
         skin.softKeys(canvas,FluidGuiLayout.softKeys(imageWidth,imageHeight));
         g.pose().popPose();
@@ -1287,7 +1310,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             doorStatus(canvas,skin,tr("waiting"),MUTED);
             if(equipmentOverviewPage()&&overviewReadingsShown())renderDevice(canvas,skin);
             if (equipmentOverviewPage()) renderEquipmentOverview(canvas, skin);
-            else if(reactorPage())renderReactorPage(canvas,skin);
+            else if(sidePage())renderSidePage(canvas,skin);
             else if(page==Page.DATASHEET){renderDatasheet(canvas,hoverX,hoverY);drawTableScroll(g);}
             return;
         }
@@ -1316,8 +1339,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (firing != null) words = firing.text();
         // A fired or electric drum switched off says so (batch 2026-12-09-boiler-revision), the engine's line still on hover.
         var boilerOff = boilerPage() != null ? com.wormzjl.icheme.client.gui.common.BoilerColumn.status(boilerPage(), status, FluidDeviceScreen::tr)
-                : purifierPage() != null ? PurifierColumn.status(purifierPage(), FluidDeviceScreen::tr) : null;
+                : null;
         if (boilerOff != null) words = boilerOff;
+        // What keeps an adsorber set from running, or what it runs against, in words.
+        var setWords = PurifierColumn.status(purifierPage(), FluidDeviceScreen::tr);
+        if (setWords != null) words = setWords;
         // What a reactor's table notes and its last cycle met (an excursion, hydrogen short, a quench short), the gravest first, in words (W4.6).
         var reactorWords = reactorPage() || equipmentOverviewPage() && reactor()
                 ? com.wormzjl.icheme.client.gui.common.ReactorColumn.status(view.reactor(), status, FluidDeviceScreen::tr) : null;
@@ -1334,7 +1360,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             }
         }
         if(page==Page.ANALYSER){var card=analyser.card(data);if(card!=null)words=AnalyserColumns.status(card.label(),card.mount(),AnalyserPage.set(card),analyserPending(),FluidDeviceScreen::assemblyText);}
-        doorStatus(canvas,skin,words,noSignal||warning(status)||firing!=null&&firing.warning()||trimWarning||reactorWords!=null?WARN:MUTED);
+        doorStatus(canvas,skin,words,noSignal||warning(status)||firing!=null&&firing.warning()||trimWarning||reactorWords!=null||setWords!=null?WARN:MUTED);
         if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=noSignal?tr("valve_no_signal.hint")+"\n"+status:words.equals(status)?words:words+"\n"+status;
         if (equipmentOverviewPage()) {
             if (overviewReadingsShown()) renderDevice(canvas, skin);
@@ -1349,7 +1375,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         else if(page==Page.OUTLETS)renderOutlets(canvas,mouseX-leftPos,mouseY-topPos);
         else if(page==Page.DATASHEET)renderDatasheet(canvas,mouseX-leftPos,mouseY-topPos);
         else if(page==Page.ANALYSER)renderAnalyser(canvas,skin);
-        else if(reactorPage())renderReactorPage(canvas,skin);
+        else if(sidePage())renderSidePage(canvas,skin);
         else {
             int w=tableWidth();text(canvas,tr("solid_col.0"),tableX(),116,TEXT,w/2);
             text(canvas,tr("solid_col.1"),tableX()+w/2,116,TEXT,w/4);text(canvas,tr("solid_col.2"),tableX()+3*w/4,116,TEXT,w/4);
@@ -1828,26 +1854,94 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** The data the reactor page's rows were last placed from: they are placed again for their texts when new data arrives. */
     private FluidNetwork.MenuData reactorPageData;
 
+    private List<Column.Row> sideRows() { return adsorberPage() ? adsorberControlRows() : reactorPageRows(); }
+
     /** The Controls or the Catalyst page's door column at the left of its glass, its widgets kept at their slots. */
-    private void buildReactorPage() {
-        door.layout(com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth, imageHeight).door(), reactorPageRows(), GuiCanvas.measure(font));
+    private void buildSidePage() {
+        door.layout(com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth, imageHeight).door(), sideRows(), GuiCanvas.measure(font));
         reactorPageData = menu.clientData();
         placedRows = null;
         keepWidgets(this::deviceAction);
     }
 
-    /** The Controls or the Catalyst page: its door (placed again when new data arrives), and the vessel's strip and profile on its glass. */
-    private void renderReactorPage(GuiCanvas canvas, Skin skin) {
+    /** The Controls or the Catalyst page: its door (placed again when new data arrives), and the vessel's strip and profile, or an adsorber set's step chart, on its glass. */
+    private void renderSidePage(GuiCanvas canvas, Skin skin) {
         var data = menu.clientData();
         if (data != reactorPageData) {
             reactorModel = null;
-            door.place(reactorPageRows(), GuiCanvas.measure(font));
+            door.place(sideRows(), GuiCanvas.measure(font));
             reactorPageData = data;
         }
         drawDoor(canvas, skin);
         if (pageBox == null) return;
+        if (adsorberPage()) { renderStepChart(canvas, pageBox); return; }
         if (reactorModel == null) reactorModel = reactorModel(data == null ? null : data.view());
         renderReactorFigure(canvas, pageBox);
+    }
+
+    /** The pending action of an adsorber set's settings: its outcome's name on the message line. */
+    private static final String ADSORBER_SET = "purifier_apply";
+
+    /** The adsorber set's Controls rows: its stored figures with the choices as the form has them. */
+    private List<Column.Row> adsorberControlRows() {
+        var data = menu.clientData();
+        var stored = data == null ? null : data.controls().purifier();
+        return PurifierColumn.controls(purifierPage(), stored == null || adsorberMode == null ? null : new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Purifier(stored.productSet(), stored.tailSet(), adsorberMode,
+                stored.adsorptionSeconds(), stored.feedVolumes(), stored.purge(), adsorberEqualizations, adsorberRun), canEdit(), boilerUnits(), FluidDeviceScreen::tr);
+    }
+
+    /** Which of the set's settings a controller holds, for the rebuild that turns entries to meters and back. */
+    private static String held(com.wormzjl.icheme.runtime.fluid.FluidView.@Nullable PurifierHeld held) {
+        return held == null ? "" : (held.adsorptionSeconds() != null) + "/" + (held.feedVolumes() != null) + "/" + (held.purge() != null) + "/" + (held.run() != null);
+    }
+
+    /**
+     * The adsorber set's settings: one queued edit, pending until the engine's reply, a refusal on the message line. An entry
+     * the page shows as a meter (the mode does not read it, a controller holds it) goes as the set holds it stored; the server merges
+     * each setting by itself.
+     */
+    private void applyAdsorberSets() {
+        var accepted = menu.clientData().controls();
+        var stored = accepted.purifier();
+        FluidNetwork.PurifierSets sets;
+        try {
+            sets = new FluidNetwork.PurifierSets(typed(PurifierColumn.SET, stored.productSet()), typed(PurifierColumn.TAIL_SET, stored.tailSet()), adsorberMode,
+                    typed(PurifierColumn.SECONDS, stored.adsorptionSeconds()), typed(PurifierColumn.VOLUMES, stored.feedVolumes()), typed(PurifierColumn.PURGE, stored.purge()), adsorberEqualizations, adsorberRun);
+        } catch (IllegalArgumentException e) {
+            message = tr("invalid_input");
+            return;
+        }
+        var form = accepted.withPurifier(sets);
+        submit(ADSORBER_SET, generalDraft, command -> FluidNetwork.sendEdit(menu, revision, command, form));
+        saveName();
+        rebuild();
+    }
+
+    /** What entry {@code key} holds, SI, where the page has it; else {@code stored}. */
+    private double typed(String key, double stored) {
+        return editors.containsKey(key) ? fields.get(key).si() : stored;
+    }
+
+    private void renderStepChart(GuiCanvas canvas, Rect glass) {
+        var in = com.wormzjl.icheme.client.gui.common.AdsorberChart.Input.of(purifierPage(), boilerUnits());
+        if (in == null) {
+            com.wormzjl.icheme.client.gui.common.AdsorberChart.waiting(canvas, glass, FluidDeviceScreen::tr);
+            return;
+        }
+        var chart = com.wormzjl.icheme.client.gui.common.AdsorberChart.layout(glass, in, FluidDeviceScreen::tr, canvas.measure());
+        com.wormzjl.icheme.client.gui.common.AdsorberChart.draw(canvas, chart, FluidDeviceScreen::tr);
+        var tip = chart.tip(hoverX, hoverY, FluidDeviceScreen::tr);
+        if (!tip.isEmpty()) hovered = String.join("\n", tip);
+    }
+
+    /** The adsorber set's Overview: its adsorbent by name, the processes it serves, and the groups of the gases this world has. */
+    private List<Column.Row> adsorberRows() {
+        var page = purifierPage();
+        var charge = page == null ? null : page.charge();
+        var components = menu.clientData().components();
+        return PurifierColumn.overview(new PurifierColumn.Input(page, charge == null ? null : com.wormzjl.icheme.world.item.AdsorbentItem.name(charge.adsorbent()).getString(),
+                charge == null ? List.of() : com.wormzjl.icheme.world.item.AdsorbentItem.processes(charge.adsorbent(), MaterialRuntime.active().adsorbents()).stream().map(Component::getString).toList(),
+                components.contains("Hydrogen"), components.contains("HydrogenSulfide")), canEdit(), boilerUnits(), FluidDeviceScreen::tr);
     }
 
     private String overviewComponentName(String id) {
@@ -1966,8 +2060,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private @Nullable com.wormzjl.icheme.runtime.fluid.FluidView.Boiler boilerPage(){var data=menu.clientData();return data==null?null:data.view().boiler();}
     /** A gas purifier's page as published, or null for a device that is none or before its first view. */
     private @Nullable com.wormzjl.icheme.runtime.fluid.FluidView.Purifier purifierPage(){var data=menu.clientData();return data==null?null:data.view().purifier();}
-    /** The purifier's product pressure set to send: the entry as it stands. */
-    private FluidNetwork.@Nullable PurifierSets purifierForm(){var data=menu.clientData();return data==null||data.controls().purifier()==null?null:data.controls().purifier().withProductSet(fields.get(PurifierColumn.SET).si());}
     /** A boiler's set points as published (WP8), or null for a device that is no boiler. */
     private @Nullable FluidNetwork.BoilerSets boilerSets(){var data=menu.clientData();return data==null?null:data.controls().boiler();}
     /** The boiler's pane: its Controls and Readings (BoilerColumn), then its relief valve and its wall's Corrosion. */
@@ -2395,7 +2487,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(menu.clientData()==null)return BoundaryOverview.waitingRows(boundaryKind,temperatureUnit,pressureUnit,flowRateUnit,FluidDeviceScreen::tr);
         // A boiler unit's pane (steam generation batch, WP8), whichever kind it is: its set points, its readings, its wall.
         if (page == Page.OVERVIEW && boilerPage() != null) return boilerRows();
-        if (page == Page.OVERVIEW && purifierPage() != null) return VesselOverview.alignedUnits(PurifierColumn.rows(purifierPage(), canEdit() && menu.clientData().controls().purifier() != null, boilerUnits(), FluidDeviceScreen::tr));
+        if (page == Page.OVERVIEW && purifierPage() != null) return VesselOverview.alignedUnits(adsorberRows());
         if (equipmentOverviewPage() && processOverview != null && processOverview.isConverter()) {
             if (converter() == null)
                 return BoundaryOverview.waitingRows(null, temperatureUnit, pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
@@ -2557,12 +2649,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             switch(action){
                 case "phase_basis"->phaseBasis=preferredPhaseBasis=phaseBasis.next();
                 case "power:off","power:on"->powerOn=action.endsWith(":on");
+                case PurifierColumn.STOP,PurifierColumn.RUN->adsorberRun=action.equals(PurifierColumn.RUN);
                 case "valve:mass"->valveSource=com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW;
                 case "valve:volume"->valveSource=com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.VOLUME_FLOW;
                 case "still_firing:off","still_firing:on"->stillDrafts.firing=action.endsWith(":on");
                 case "still_reflux:closed","still_reflux:open"->stillDrafts.open=action.endsWith(":open");
                 case "converter_mode:off","converter_mode:balance","converter_mode:to_icheme","converter_mode:to_forge"->converterDrafts.mode=ConverterDoor.Mode.valueOf(action.substring("converter_mode:".length()).toUpperCase(java.util.Locale.ROOT));
-                default->{}
+                default->{
+                    if(action.startsWith(PurifierColumn.STEP_MODE))adsorberMode=com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Purifier.StepMode.valueOf(action.substring(PurifierColumn.STEP_MODE.length()));
+                    else if(action.startsWith(PurifierColumn.EQUALIZATIONS))adsorberEqualizations=Integer.parseInt(action.substring(PurifierColumn.EQUALIZATIONS.length()));
+                }
             }
             rebuild();
         }

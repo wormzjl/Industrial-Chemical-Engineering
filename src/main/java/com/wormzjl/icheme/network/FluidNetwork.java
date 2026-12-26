@@ -257,8 +257,6 @@ public final class FluidNetwork {
         public static PurifierSets of(FluidDeviceSpec.Purifier p){return new PurifierSets(p.productSet(),p.tailSet(),p.stepMode(),p.adsorptionSeconds(),p.feedVolumes(),p.purge(),p.equalizations(),p.run());}
         /** The settings {@code spec}'s set holds stored, or null for a device that is no gas purifier. */
         public static PurifierSets of(FluidDeviceSpec spec){return spec.purifier()==null?null:of(spec.purifier());}
-        /** These settings with the product's pressure {@code value}, Pa absolute. */
-        public PurifierSets withProductSet(double value){return new PurifierSets(value,tailSet,stepMode,adsorptionSeconds,feedVolumes,purge,equalizations,run);}
     }
     /**
      * What a menu shows: a static part and a live part as one validated record. The server builds it at a bucket

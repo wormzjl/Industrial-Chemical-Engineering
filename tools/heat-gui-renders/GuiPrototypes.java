@@ -96,6 +96,8 @@ public final class GuiPrototypes {
         else if (only.startsWith("boiler-overview-built")) all = framed(BoilerOverviewRender.sheets());
         // The built trickle-bed reactor's pages (batch 2026-12-11-catalyst-trickle-bed, W4.5 and W4.6; option B).
         else if (only.startsWith("reactor-overview-built")) all = framed(ReactorOverviewRender.sheets());
+        // An adsorber set's pages (batch 2026-12-25-pressure-swing-adsorption, W3).
+        else if (only.startsWith("adsorber-set-built")) all = framed(AdsorberSetRender.sheets());
         // The shipped catalyst shop (batch 2026-12-12-catalyst-item-shop, C2).
         else if (only.startsWith("catalyst-shop-built")) all = framed(CatalystShopRender.sheets());
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
@@ -141,6 +143,7 @@ public final class GuiPrototypes {
         out.addAll(framed(FurnaceOverviewRender.sheets()));
         out.addAll(framed(BoilerOverviewRender.sheets()));
         out.addAll(framed(ReactorOverviewRender.sheets()));
+        out.addAll(framed(AdsorberSetRender.sheets()));
         out.addAll(exchangerOverviews());
         out.addAll(OperationPrototypes.wall());
         out.add(titleStrip());

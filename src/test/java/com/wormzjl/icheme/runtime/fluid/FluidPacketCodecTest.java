@@ -399,8 +399,8 @@ class FluidPacketCodecTest {
         var program=new FluidView.PurifierProgram(29e5,1.5e5,FluidDeviceSpec.Purifier.StepMode.TIME,150,1.4,1.2,2);
         var next=new FluidView.PurifierProgram(29e5,1.5e5,FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME,150,2,1.2,2);
         var bed=new FluidView.PurifierBed(.4,600,.99995,.88,.05,.21,900.0,330.0,null,52000.0);
-        var running=new FluidView.Purifier(29e5,1.2,.4,.8,170.0,20.0,309.0,0.0,0.0,4,program,next,new FluidView.PurifierCharge("icheme:activated_carbon",1800,1810),bed,List.of("NOT_HELD","SHORTEST_STEP"));
-        var fresh=new FluidView.Purifier(0,null,null,null,null,null,null,null,null,0,null,null,null,null,List.of());
+        var running=new FluidView.Purifier(29e5,1.2,.4,.8,170.0,20.0,309.0,0.0,0.0,4,program,next,new FluidView.PurifierCharge("icheme:activated_carbon",1800,1810),bed,List.of("NOT_HELD","SHORTEST_STEP"),new FluidView.PurifierHeld(90.0,null,null,true));
+        var fresh=new FluidView.Purifier(0,null,null,null,null,null,null,null,null,0,null,null,null,null,List.of(),null);
         var sets=new FluidNetwork.PurifierSets(29e5,1.5e5,FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME,150,2,1.2,-1,true);
         for(var page:List.of(running,fresh)) {
             var data=new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,base.view().withPurifier(page),base.controls().withPurifier(sets),base.components(),base.presets(),"",base.materialNames(),base.molecularWeights());
