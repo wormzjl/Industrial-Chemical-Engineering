@@ -31,7 +31,7 @@ import static net.minecraft.core.Direction.*;
  *                                               gas, nitrogen
  *                              stripped water
  * </pre>
- * The waters collect in D-701, whose level P-701's flow holds; the column takes what the pump sends. Its pressure, with the kettle on high saddles, brings the stripped water through E-701 and out without
+ * The waters collect in D-701, whose level the column's feed holds; P-701 runs at its duty behind that valve. Its pressure, with the kettle on high saddles, brings the stripped water through E-701 and out without
  * a pump. Alone, the unit takes the five waters as one stream of its own. The offsets below are from the stripper's column. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder; its feed and its
  * kettle's product and heat are this unit's, as {@link TreatingRig}'s are.
  */
@@ -72,6 +72,7 @@ public final class SourWaterRig extends HydroUnitRig {
         tools.finish();
         ends.put(SourWaterUnit.SOUR_GAS, Objects.requireNonNull(tools.ends.get("offgas")));
         install();
+        powered();
         holds(SourWaterUnit.FEED_PUMP, FEED_VOLUME);
     }
 
@@ -123,7 +124,8 @@ public final class SourWaterRig extends HydroUnitRig {
         if (!joined) valve(SourWaterUnit.FEED, SourWaterUnit.FEED, true, Duty.FLOW, sourFlow());
         valve(SourWaterUnit.CONDENSATE, SourWaterUnit.CONDENSATE, false, Duty.FLOW, SourWaterUnit.STEAM_MOST);
         valve(SourWaterUnit.DRUM_GAS, SourWaterUnit.DRUM_GAS, false, Duty.PRESSURE, SourWaterUnit.DRUM_PRESSURE);
-        lowLevel(SourWaterUnit.FEED_PUMP, SourWaterUnit.DRUM, SourWaterUnit.DRUM_LEVEL, FEED_VOLUME, 52, 26);
+        lowLevel(SourWaterUnit.FEED_PUMP, SourWaterUnit.DRUM, 52, 26);
+        feedLevel(SourWaterUnit.DRUM, SourWaterUnit.DRUM_LEVEL, 38, 26);
     }
 
     /** The five waters by what a meter weighs, kg/s: their compounds, an ion's mass being its tag's. */

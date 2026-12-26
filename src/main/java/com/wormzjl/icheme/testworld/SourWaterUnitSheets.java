@@ -71,7 +71,11 @@ public final class SourWaterUnitSheets {
     /** The ions of {@link #sour}, kg of the atom that names each per kg of water. */
     static Map<String, Map<String, Double>> ions() {
         double salt = SourWaterUnit.sum(SourWaterUnit.Water::salt) / (SourWaterUnit.water() * WATER_MASS);
-        return Map.of("ammonium", Map.of("Water", salt * NITROGEN), "bisulfide", Map.of("Water", salt * SULFUR));
+        // In one order in every run: the stored case is this sheet byte for byte.
+        var ions = new LinkedHashMap<String, Map<String, Double>>();
+        ions.put("ammonium", Map.of("Water", salt * NITROGEN));
+        ions.put("bisulfide", Map.of("Water", salt * SULFUR));
+        return ions;
     }
 
     /** {@code flow} kg/s of water. */

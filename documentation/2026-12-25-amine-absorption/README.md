@@ -421,6 +421,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: T1.8, the sour water stripper, planned as U-700 with its numbers from the game's own sheet: five waters, 6.4 kg/s, 2.4 MW, 37 mg/kg of ammonia left. Five decisions open (`TEST_WORLD_TREATING_PLAN.md` section 7.1).
 - 2026-12-26: on their picks, U-700's sheet, sizes, stored case, unit test, plant and game test written (T1.8b, T1.8c), compiled with javac, not run.
 - 2026-12-26: what the four units' waters and the stripper's hold that the one water chemistry must carry at once, read from the stored cases (`TEST_WORLD_TREATING_PLAN.md` section 7.3).
+- 2026-12-26: the batch branch merged; U-600 and U-700 pass alone, U-300, U-400, U-500 and the joined world fail on five findings (the plan, section 6.1, "On the merged engine"). U-700's start charge is open (section 7).
 
 ## Open items
 
