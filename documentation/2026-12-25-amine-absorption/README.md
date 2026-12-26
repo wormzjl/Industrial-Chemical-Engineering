@@ -333,6 +333,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the fixes of the review of the player's side (F1 to F11) merged (`16196ecd9`): a sheet runs again after its amine
   changed, an amine column under vacuum takes a vacuum pump, the feed's target reads the solvent's mass, a template keeps the service,
   and a saved point its service cannot run on says why.
+- 2026-12-26: the absorber as equipment in build (`column-service-property`); the owner: it keeps the tray column's model. The plan of
+  the bottom nozzle's draw (`BOTTOM_NOZZLE_DRAW_PLAN.md`, on `claude/amine-column-plant`) reviewed: S34 is the draw by layer, the
+  owner's D3 B of 2026-11-17.
 - 2026-12-26: that review worked off (its State column and section 5): a running absorber stands only on efficiencies within 0.005 of those its
   profile implies; the flash decides a phase by a settled fugacity test or refuses; the start from another duty has its own path. The picks since
   `98b43f205` pass (1,901 tests, 277 classes), and by name the sweeps of 1,296 absorbers, 648 foaming ones, 216 regenerators and 1,447 of 1,458 strippers.
