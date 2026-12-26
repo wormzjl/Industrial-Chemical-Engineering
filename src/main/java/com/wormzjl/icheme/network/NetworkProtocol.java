@@ -95,7 +95,8 @@ package com.wormzjl.icheme.network;
  * ({@code CatalystStateCodec.STREAM_CODEC}, ten doubles).
  * {@code icheme-52} (batch 2026-12-25-pressure-swing-adsorption, taken on its branch; {@code icheme-51} is the amine absorption
  * batch's, on its branch): an adsorber set's adsorbent menu ({@code icheme:adsorber_charge}, opening data: origin, reach, unit) and
- * {@code adsorber_charge_open} (a device page asks for its set's adsorbent menu).
+ * {@code adsorber_charge_open} (a device page asks for its set's adsorbent menu); the catalyst shop's
+ * {@code catalyst_shop_make_adsorbent} (container, adsorbent id, count).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */

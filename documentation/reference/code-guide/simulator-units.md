@@ -272,6 +272,8 @@ The column block, the one unit with more than one calculation:
   with a column's warm start by `Report.cold`); a new bed, or one the kept state does not suit, starts as clean adsorbent in
   the light gas (`SwingSolid.light`). The drop and the lifting speed read one viscosity, the feed mixture's. The world's
   unit runs the same bed, cycle and sequencer, one bed cycle at a time ([runtime-units.md](runtime-units.md)).
+  The bed from a record, its first fill and its readings are `AdsorbentBed`, which `AdsorbentTrial` shares: a process record's
+  pilot trial at 0.8, 1 and 1.2 times its adsorption time, the catalyst shop's Test ([catalyst.md](catalyst.md)).
 - **Placeholder gas purifier** (`PurifierUnit`, type `adsorber`, off the palette, run by the test world's three hydroprocessing sheets, on `science/purifier/GasPurifier`; batch 2026-12-23-test-world-hydroprocessing): the
   adsorber set as a placeholder for an amine absorber and a pressure swing unit. `HYDROGEN_RECOVERY` 99 % of the hydrogen and
   `SLIP` 0.1 % of every other compound leave as product, whatever the size, load or age; the rest, all solids and all tags
@@ -315,7 +317,7 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 | A fired heater's coils | `FiredHeaterUnit` | `PassageEndsTest`, `SampleReactionsTest` (`anUnsizedConvectionCoilReactsInTheSizedHeatersCoil`), `FlowsheetExamplesTest` |
 | A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`), `SteamGeneratorUnitTest` (`aTowersBlowdownHoldsItsTarget`, `planThreeEightsTowerAgreesWithTheWorld`), `CoolingTowerBasinTest` (the basin's ports, the closed loop, Size all's circulation) |
 | A trickle bed on the sheet, its life and its rating | `TrickleBedUnit`, `ReactorSizing` | `TrickleBedUnitTest` (a diesel loses its sulfur and the balances close; rated and sent with its setup; a heater, bed and drum sheet solves, sizes and lands its reactor; an aged catalyst leaves more sulfur; no hydrogen, no run; a quench set is a flow; oxygen in the hydrogen burns), `TrickleBedLifeTest` (a zone ends at the first step `Regeneration.plugged` names, and the life reads that rule alone), `ReactorSizingTest` |
-| A splitter, the adsorber set | `SplitterUnit`; `AdsorberUnit`, `SwingSteady`; the world's `GasPurifier` | `FlowsheetUnitsTest` (`aSplitterTakesFlowsAndRefusesMoreThanArrives`, `aGasLoopOnSetFlowsFillsFromEmpty`); `AdsorberUnitTest`, `PurifierUnitTest`, `GasPurifierTest`, `PurifierTableTest` |
+| A splitter, the adsorber set | `SplitterUnit`; `AdsorberUnit`, `SwingSteady`; the world's `GasPurifier` | `FlowsheetUnitsTest` (`aSplitterTakesFlowsAndRefusesMoreThanArrives`, `aGasLoopOnSetFlowsFillsFromEmpty`); `AdsorberUnitTest`, `AdsorbentTrialTest`, `PurifierUnitTest`, `GasPurifierTest`, `PurifierTableTest` |
 | A boiler drum, the shell boiler, a kettle in steam service | `SteamDrum`, `ShellBoilerUnit`, `ExchangerUnit` | `SteamGeneratorUnitTest` (the blowdown share, mass and energy closed, the sheet's hardness, a fixed feed, a refused feed, a tagged water, `aKettleInSteamServiceRaisesSteamFromItsTubesHeat`, `aDrumFedShortBoilsDryAndClosesEnergy`) |
 
 ## Traps

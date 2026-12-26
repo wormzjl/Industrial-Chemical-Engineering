@@ -64,6 +64,38 @@ public final class CatalystShopColumn {
         }
     }
 
+    /** What the shop makes, chosen in the title strip on every page: catalyst or an adsorbent ({@link AdsorbentShopColumn}). */
+    public enum Product {
+        CATALYST(Page.DESIGN, Page.TEST, Page.MAKE, Page.REGENERATE), ADSORBENT(Page.DESIGN, Page.TEST, Page.MAKE);
+
+        private final List<Page> pages;
+
+        Product(Page... pages) {
+            this.pages = List.of(pages);
+        }
+
+        /** The product's pages, as its tabs order them. */
+        public List<Page> pages() {
+            return pages;
+        }
+
+        public String key() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /**
+     * The product keys on the title strip of a screen {@code width} wide, right of its {@code plate}, as wide as their texts
+     * ask, in {@link Product} order; where they do not both fit before the help key, each half the room.
+     */
+    public static List<Rect> productKeys(int width, Rect plate, HeatControlColumn.Texts t, com.wormzjl.icheme.client.gui.common.kit.Measure m) {
+        int x = plate.right() + TitleStrip.GAP, room = TitleStrip.keys(width, 2).getLast().x() - TitleStrip.GAP - x;
+        int[] w = new int[Product.values().length];
+        for (var p : Product.values()) w[p.ordinal()] = m.width(t.get(KEY + "product." + p.key())) + 10;
+        if (w[0] + Column.BUTTON_GAP + w[1] > room) w[0] = w[1] = (room - Column.BUTTON_GAP) / 2;
+        return List.of(new Rect(x, TitleStrip.TOP, w[0], TitleStrip.HEIGHT), new Rect(x + w[0] + Column.BUTTON_GAP, TitleStrip.TOP, w[1], TitleStrip.HEIGHT));
+    }
+
     /**
      * Whether a screen {@code width} wide shows the Design and Test pages' door and glass in one pane, one at a time behind
      * two keys ({@link #showKeys}): where the glass beside the column would be under {@link #GLASS_LEAST} px, as the
@@ -170,7 +202,7 @@ public final class CatalystShopColumn {
     }
 
     /** The close key every page's footer starts with. */
-    private static Column.Button close(HeatControlColumn.Texts t) {
+    static Column.Button close(HeatControlColumn.Texts t) {
         return new Column.Button("close", t.get(KEY + "close"), true, null);
     }
 
@@ -233,7 +265,7 @@ public final class CatalystShopColumn {
     }
 
     /** The Make and Regenerate columns' last row: the answer line, amber for a wait or a refusal, or an empty line of the same room. */
-    private static Column.Row answer(String text, boolean warns) {
+    static Column.Row answer(String text, boolean warns) {
         return text.isEmpty() ? new Column.Paragraph(" ", Palette.MUTED) : new Column.Paragraph(text, warns ? Palette.WARN : Palette.ACCENT);
     }
 

@@ -409,6 +409,30 @@
       { "anchor": "output" }
     ]
   },
+  "catalyst_shop.adsorbent_design": {
+    "stops": [
+      { "anchor": "products" },
+      { "anchor": "group:adsorbent_shop.group.process" },
+      { "anchor": "group:adsorbent_shop.group.gases" },
+      { "anchor": "glass" }
+    ]
+  },
+  "catalyst_shop.adsorbent_test": {
+    "stops": [
+      { "anchor": "tab:test" },
+      { "anchor": "run" },
+      { "anchor": "group:adsorbent_shop.group.trial" },
+      { "anchor": "glass" }
+    ]
+  },
+  "catalyst_shop.adsorbent_make": {
+    "stops": [
+      { "anchor": "tab:make" },
+      { "anchor": "count" },
+      { "anchor": "make" },
+      { "anchor": "output" }
+    ]
+  },
   "substation.overview": {
     "show": "control/reserve",
     "stops": [

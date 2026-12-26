@@ -100,6 +100,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("adsorber-set-built")) all = framed(AdsorberSetRender.sheets());
         // The shipped catalyst shop (batch 2026-12-12-catalyst-item-shop, C2).
         else if (only.startsWith("catalyst-shop-built")) all = framed(CatalystShopRender.sheets());
+        else if (only.startsWith("catalyst-shop-adsorbent")) all = framed(CatalystShopRender.adsorbents());
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("equipment-constructor-kettle-")) all = kettleConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
