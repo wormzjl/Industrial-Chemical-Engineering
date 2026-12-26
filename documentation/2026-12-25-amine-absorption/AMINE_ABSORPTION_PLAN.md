@@ -463,6 +463,15 @@ sizes a carried junction's buffer again and books nothing, by the owner's decisi
 inventory) and of 2026-10-19. The mint rule is for a junction's first fill. No engine change; the treating unit's test closes its
 balance over vessels and boundaries with the junction term, as the engine's own tests do.
 
+Decided, 2026-12-26 18:05: **a sheet with a solved absorber could not be stored** (`amine-kernel`, *measured* in the unit tests of U-300
+and U-500: `EncoderException`, "The column's wire form has no tray efficiency"; a defect the absorber as equipment left). *Read*: an
+absorber's solve leaves the Murphree efficiencies it found in its result's input, `ColumnWire.writeInput` refuses such an input, and
+nothing under `client/` or `science/flowsheet/` reads them but `ColumnSizing`, which takes them off. The rule: a display's input is
+what was asked, a fact; the efficiencies are state of the solve. The sheet's absorber makes its display from the asked input, as the
+calculator's and the plant's absorbers are sent; the wire's refusal stays, because an input that holds efficiencies is solved once
+with them (`V3AbsorberEfficiencies`), and a stored one that reached a request would solve a changed gas with old values. No wire or
+format number. Built by `amine-kernel` in its Gradle turn, with a test that stores and reads back such a sheet.
+
 **One active build thread** (the owner, 2026-12-26 10:40: "use only 1 active build thread"). The table's parallel rows above no
 longer run side by side. The order, one thread building at a time, the other holding or reading:
 
