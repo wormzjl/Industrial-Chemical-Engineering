@@ -289,7 +289,6 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-26: the first part is in `main` as 0.45.0 (`e09b1f9d6`). The owner: the job is half done until a player can build
   the unit, and no part is proposed for a merge again; "reserve them and continue". State format 59, shape fields 22 and
   wire `icheme-51` are reserved on `main` (`bf76304cd`). The second part's order of work is in the plan's section 4.
-
 - 2026-12-26: A2 surveyed and planned (`ABSORBER_EQUIPMENT_PLAN.md`, no code). The column kind stands without its exchangers; its shell has
   the four nozzles. A system factor in `Rooms.trays` would count foam twice. On the loop gas of the three hydroprocessing units an absorber
   of 15 trays leaves 1 to 4 ppm; two of the units stand above the amine model's own 75 bar limit.

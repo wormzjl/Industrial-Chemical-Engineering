@@ -1,6 +1,7 @@
 # A2: an absorber in a plant. Survey and build plan
 
-2026-12-26, on `2944f8e62`. No plant code yet. Paths are under `src/main/java/com/wormzjl/icheme/`.
+2026-12-26, on `2944f8e62`. No plant code yet; the column model's entry of section 5 (`V3AbsorberRun`) and the pressure limit of Q1 (form A)
+are built, each in a commit of its own (`7cbb5b747`, `86e704d9f`). Paths are under `src/main/java/com/wormzjl/icheme/`.
 A statement about the code is **read** unless marked. *Measured*: a run of this survey. *Candidate*: reasoned, not checked.
 *Pick*: my proposal. It builds on `COLUMN_PLANT_SERVICE_PLAN.md` (C6); a step here starts when C6b is merged.
 
