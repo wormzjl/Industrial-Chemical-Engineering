@@ -311,8 +311,9 @@ junction term, with no report left out. U-300 comes up in 4,829 ticks and its oi
   column whose product flows before its first table.
   *Built, compiled with javac, not run*: an absorber's two outlets name what the unit holds in any account, so the treated gas's line lists the solvent's compounds from the first solvent; and until a list has
   grown, the treated gas gives what the list carries of it, at that share of its rate. Test: `AbsorberRunTest.aNewCompoundDoesNotStopTheTreatedGas`.
-- **P-501's 1,000 ticks** are its own permissive (`HydroControls.permissive`) at work. The hydrogen to R-501 fell under 0.443 kg/s (*measured*: 1.02, then 0 at 3,801 and 3,901, 0.34 at 4,001) and the pump
-  stopped. It passed 0.664 at 4,101 (0.68); the program wants it to stand for 60 s of process time, 300 ticks; the pump started at 4,401, was at speed at 4,601, and the oil was on R-501 at 4,701. So 400 ticks are
+- **P-501's 1,000 ticks** are its own permissive (`HydroControls.permissive`) at work. *Measured*: R-501 got 9.5 kg of hydrogen in the cycle to 3,600 where it got 47, and the pump stood by 3,701; its bed was at 209 °C and
+  D-502 empty, so of the program's three reasons only the hydrogen's (under 0.443 kg/s for 20 s of process time) is left; the meter itself is not in the log. The reactor's hydrogen was 0 at 3,801 and 3,901,
+  0.34 at 4,001 and 0.68 at 4,101, over the 0.664 that lets the oil back; the program wants it to stand for 60 s of process time, 300 ticks; the pump started at 4,401, was at speed at 4,601, and the oil was on R-501 at 4,701. So 400 ticks are
   the missing gas, 300 the timer, 300 the pump and the empty line.
 - *Measured*: D-402 stands at 138.1 bar where it stood at 141 to 143: T-401 takes all gas over its own 138 bar.
 - First solvent to first gas, and to the first solved table, ticks: T-302 600 and 1,300; T-401 1,400 and 2,100; T-502 1,000 and 1,700. The solvent is the supply's at 50 °C. The joined world has not run.
