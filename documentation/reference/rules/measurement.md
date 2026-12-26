@@ -34,7 +34,10 @@ The full rules of the `AGENTS.md` section "Gradle, measurement and verification"
 - Every thread, the main thread and every sub-thread, takes its test classes from the selection, never from a hand list:
   1. After `testClasses`, run `node tools/merge-lane/affected.mjs select --since <commit>`, with the batch branch's `tools/merge-lane`.
      - `<commit>` is the commit of the thread's last passing run, else the commit it started from.
-     - The selection picks a class by the methods it ran where the load map holds its method record, else by the files it loaded (`tools/merge-lane/README.md`, "The selection" and "Method-level selection").
+     - The selection picks a class by the changed methods it ran, the changed files it reads and the changed language keys its code names (`tools/merge-lane/README.md`, "Method-level selection").
+     - Read its `CAUSE` and `NOTE` lines before the run. A cause that has nothing to do with the change is a defect of the selection: report it, do not run around it.
+     - Where a `NOTE` counts unrecorded classes among the picks, add `-PlaneRecord=<folder>` to the run and, after the commit, run `affected.mjs save --new <folder> build/test-results/<task>...`.
+     - A new test that checks every line of a language file gets its line in `tools/merge-lane/text-whole.txt`.
   2. Write its `PICK` lines, with `PICK ` stripped, to a file.
   3. Run `./gradlew --init-script tools/merge-lane/record.init.gradle -PlaneTests=<file> <the tasks the lines name>`, with the worker limit above.
   4. With no `PICK` line, do not run.

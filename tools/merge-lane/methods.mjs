@@ -5,9 +5,15 @@
 //           debug tables left out (so a comment or a moved line moves none either). A lambda body is folded into the
 //           methods that create it: in their code the lambda stands as its own digest, not its numbered name.
 //   strings the string constants its code loads (ldc and bootstrap arguments): the files it may name;
-//   refs    the mod's classes its code names (owners of fields and methods, new, casts, class constants).
+//   refs    the mod's classes its code names (owners of fields and methods, new, casts, class constants);
+//   calls   the mod's methods its code names, and touch the classes whose members it names: the static call graph that
+//           stands in for a test class with no record (affected.mjs, reachable);
+//   lines   the source lines its code stands on, sorted;
+//   walks   whether it lists a folder or goes from a file to its neighbours (Files.walk, resolveSibling and the like).
 // and per class its shape: what reflection and dispatch see beyond the code (flags, supertypes, annotations, record
-// components, fields, and its instance methods that are not private).
+// components, fields, and its instance methods that are not private); and its form, the part of the shape that a test
+// which ran none of the changed methods can still see: no static or private field, and of the methods only those that
+// override one (a new static field, or a new method that overrides nothing, reaches nobody who does not name it).
 // Method keys are "<class>.<name><descriptor>" with the class's internal name less com/wormzjl/icheme/.
 import fs from 'fs';
 import path from 'path';
@@ -25,6 +31,8 @@ for (const [ops, n] of [[[0x10, 0x12, 0x15, 0x16, 0x17, 0x18, 0x19, 0x36, 0x37, 
 for (let op = 0x99; op <= 0xa8; op++) LEN[op] = 3;
 LEN[0xaa] = LEN[0xab] = LEN[0xc4] = 0;
 const CP_WIDE = new Set([0x13, 0x14, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbb, 0xbd, 0xc0, 0xc1, 0xc5]);
+
+const WALKERS = new Set(['walk', 'walkFileTree', 'list', 'listFiles', 'find', 'newDirectoryStream', 'getParent', 'getParentFile', 'resolveSibling']);
 
 function parse(buf) {
   let p = 8;
@@ -120,15 +128,21 @@ function describe(c) {
   // One method's code, resolved: its digest text, the strings it loads, the classes it names, the lambdas it creates.
   const codeOf = m => {
     const code = m.attrs.find(a => a.name === 'Code');
-    if (!code) return { text: '', strings: [], refs: [], lambdas: [] };
+    if (!code) return { text: '', strings: [], refs: [], lambdas: [], calls: [], touch: [], lines: [], walks: false };
     const len = buf.readUInt32BE(code.at + 4), start = code.at + 8, end = start + len;
-    const parts = [], strings = new Set(), refs = new Set(), lambdas = new Set();
+    const parts = [], strings = new Set(), refs = new Set(), lambdas = new Set(), calls = new Set(), touch = new Set();
+    let walks = false;
     const note = i => {
       const e = cp[i];
       if (!e) return;
       if (e.tag === 8) strings.add(utf(e.a));
       else if (e.tag === 7) refs.add(utf(e.a).replace(/^\[+L?|;$/g, ''));
-      else if (e.tag === 9 || e.tag === 10 || e.tag === 11) refs.add(memberOf(i).owner);
+      else if (e.tag === 9 || e.tag === 10 || e.tag === 11) {
+        const t = memberOf(i);
+        refs.add(t.owner); touch.add(t.owner);
+        if (e.tag !== 9 && t.owner?.startsWith(PREFIX)) calls.add(`${short(t.owner)}.${t.name}${t.desc}`);
+        if (WALKERS.has(t.name) && /^java\/(nio\/file|io)\//.test(t.owner ?? '')) walks = true;
+      }
       else if (e.tag === 15) { const l = lambdaOf(i); if (l) lambdas.add(l); else note(e.a); }
       else if (e.tag === 18 || e.tag === 17) { const b = bootstrap[e.a]; note(b.ref); for (const x of b.args) note(x); }
     };
@@ -150,7 +164,15 @@ function describe(c) {
       const type = buf.readUInt16BE(q + 6);
       handlers.push(`${buf.readUInt16BE(q)}-${buf.readUInt16BE(q + 2)}>${buf.readUInt16BE(q + 4)}:${type ? render(type) : '*'}`);
     }
-    return { text: parts.join(' ') + ' | ' + handlers.join(' '), strings: [...strings], refs: [...refs].filter(r => r.startsWith(PREFIX)).map(short), lambdas: [...lambdas] };
+    const lineSet = new Set();
+    let q = end + 2 + 8 * buf.readUInt16BE(end);
+    for (let k = buf.readUInt16BE(q), at = q + 2; k > 0; k--) {
+      const name = utf(buf.readUInt16BE(at)), size = buf.readUInt32BE(at + 2);
+      if (name === 'LineNumberTable') for (let j = 0; j < buf.readUInt16BE(at + 6); j++) lineSet.add(buf.readUInt16BE(at + 8 + 4 * j + 2));
+      at += 6 + size;
+    }
+    return { text: parts.join(' ') + ' | ' + handlers.join(' '), strings: [...strings], refs: [...refs].filter(r => r.startsWith(PREFIX)).map(short), lambdas: [...lambdas],
+      calls: [...calls], touch: [...touch].filter(r => r?.startsWith(PREFIX)).map(short), lines: [...lineSet].sort((a, b) => a - b), walks };
   };
   const codes = new Map();
   const codeFor = m => { if (!codes.has(m)) codes.set(m, codeOf(m)); return codes.get(m); };
@@ -190,12 +212,20 @@ function describe(c) {
     permitted ? Array.from({ length: buf.readUInt16BE(permitted.at) }, (_, k) => render(buf.readUInt16BE(permitted.at + 2 + 2 * k))).join(',') : '',
     c.fields.map(f => `${f.access} ${f.name}:${f.desc} ${meta(f.attrs)}`).join(';'),
     c.methods.filter(m => !(m.access & 0x000A) && m.name[0] !== '<').map(m => `${m.access} ${m.name}${m.desc}`).sort().join(';')].join('\n'));
-  return { self: c.self, superName: c.superName, interfaces: c.interfaces, methods, shape };
+  const isEnum = c.superName === 'java/lang/Enum';
+  const formed = [c.access & ~0x20, c.superName, c.interfaces.join(','), meta(c.attrs), components,
+    c.fields.filter(f => f.access & 0x4000 || !isEnum && !(f.access & 0x000A)).map(f => `${f.access} ${f.name}:${f.desc} ${meta(f.attrs)}`).join(';')].join('\n');
+  const instance = c.methods.filter(m => !(m.access & 0x000A) && m.name[0] !== '<').map(m => ({ sig: m.name + m.desc, access: m.access }));
+  return { self: c.self, superName: c.superName, interfaces: c.interfaces, methods, shape, formed, instance };
 }
+// Supertypes outside the mod whose methods are known: a class with no other outside supertype overrides only these.
+const PLAIN = new Set(['java/lang/Object', 'java/lang/Record', 'java/lang/Enum']);
+const OBJECT = new Set(['toString()Ljava/lang/String;', 'hashCode()I', 'equals(Ljava/lang/Object;)Z', 'clone()Ljava/lang/Object;']);
 
 // Every class of the given source sets, described. Classes outside com/wormzjl/icheme/ are skipped.
 export function scan(root, sets) {
-  const out = { methods: new Map(), shapes: new Map(), supers: new Map(), byClass: new Map(), creators: new Map() };
+  const out = { methods: new Map(), shapes: new Map(), supers: new Map(), byClass: new Map(), creators: new Map(), forms: new Map(), subs: new Map(), outside: new Set() };
+  const seen = new Map();
   for (const set of sets) {
     const dir = path.join(root, 'build/classes/java', set);
     if (!fs.existsSync(dir)) continue;
@@ -207,18 +237,43 @@ export function scan(root, sets) {
       if (!c.self.startsWith(PREFIX)) continue;
       const cls = short(c.self);
       out.shapes.set(cls, c.shape);
+      seen.set(cls, c);
       out.supers.set(cls, [c.superName, ...c.interfaces].filter(s => s?.startsWith(PREFIX)).map(short));
       const keys = [];
       for (const m of c.methods) {
         if (!m.hasCode) continue;
         const key = `${cls}.${m.name}${m.desc}`;
         keys.push(key);
-        out.methods.set(key, { digest: m.digest, strings: m.strings, refs: m.refs, lambdas: m.lambdas.map(l => `${cls}.${l}`) });
+        out.methods.set(key, { digest: m.digest, strings: m.strings, refs: m.refs, lambdas: m.lambdas.map(l => `${cls}.${l}`), calls: m.calls, touch: m.touch, lines: m.lines, walks: m.walks });
         for (const l of m.lambdas) { const lk = `${cls}.${l}`; if (!out.creators.has(lk)) out.creators.set(lk, []); out.creators.get(lk).push(key); }
       }
       out.byClass.set(cls, keys);
     } };
     walk(dir);
+  }
+  // The forms need the supertypes' methods. outside: the classes that extend or implement a type outside the mod, whose
+  // methods code outside the mod can call.
+  const inherited = new Map();
+  const above = cls => { // the instance methods declared above a class, and whether a supertype outside the mod may declare more
+    if (inherited.has(cls)) return inherited.get(cls);
+    const r = { sigs: new Set(), open: false };
+    inherited.set(cls, r);
+    const c = seen.get(cls);
+    for (const s of c ? [c.superName, ...c.interfaces] : []) {
+      if (!s || PLAIN.has(s)) continue;
+      if (!s.startsWith(PREFIX) || !seen.has(short(s))) { r.open = true; continue; }
+      const up = above(short(s));
+      for (const m of seen.get(short(s)).instance) r.sigs.add(m.sig);
+      for (const x of up.sigs) r.sigs.add(x);
+      if (up.open) r.open = true;
+    }
+    return r;
+  };
+  for (const [cls, c] of seen) {
+    const up = above(cls);
+    if (up.open) out.outside.add(cls);
+    out.forms.set(cls, hash(c.formed + '\n' + c.instance.filter(m => up.open || up.sigs.has(m.sig) || OBJECT.has(m.sig)).map(m => `${m.access} ${m.sig}`).sort().join(';')));
+    for (const s of out.supers.get(cls)) { if (!out.subs.has(s)) out.subs.set(s, []); out.subs.get(s).push(cls); }
   }
   return out;
 }
@@ -238,5 +293,5 @@ export function folder(s) {
   return fold;
 }
 
-// What a digest table stores: per method its digest, per class its shape.
-export const table = s => ({ methods: Object.fromEntries([...s.methods].map(([k, v]) => [k, v.digest])), shapes: Object.fromEntries(s.shapes) });
+// What a digest table stores: per method its digest, per class its shape and its form.
+export const table = s => ({ methods: Object.fromEntries([...s.methods].map(([k, v]) => [k, v.digest])), shapes: Object.fromEntries(s.shapes), forms: Object.fromEntries(s.forms) });
