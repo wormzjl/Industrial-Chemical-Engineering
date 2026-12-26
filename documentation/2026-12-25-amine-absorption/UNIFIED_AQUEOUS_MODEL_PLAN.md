@@ -108,6 +108,7 @@ MDEA alone in a list that also names MEA and ammonia must take the closed form a
 | A tray (the column's liquid model) | `1 / gamma_M` | only the dissolved molecule counts; the gas's fugacity is `H_M · a_M` |
 | A vessel, a gas | `H_M / (F_M · W)` | `F_M` the fugacity per molecular mole in the whole vessel from the flash (*read*: `SoluteExchange.java:807`), `W` the free water: the molecule in every phase counts |
 | A vessel, an amine | `1 / gamma_M` | the free amine is in the water |
+| Hydrogen chloride | 0 on a tray, `1 / (F_M · W)` in a vessel | a strong acid has no molecule in the water; its activity is its fugacity |
 
 So a vessel takes one solve where it takes two today, with one pH, and the amine sees ammonium and caustic. The ions' side is
 the same law with the same constants on a tray and in a drum; only the molecule's own solubility differs (S38).
@@ -139,7 +140,7 @@ an acid are both present; a strong ion is present with any master. Else nothing 
 | Carbonic, bicarbonate, sulfide dissociation; water; Henry of CO2 and H2S; A and B | Weiland 1993 (the amine law's) | the pair terms were fitted with them; one amine alone stays to the bit |
 | Each amine's acid and carbamate constants, pair terms, ion sizes, caps | Weiland 1993 (the amine law's) | as today |
 | Ammonium's acid constant, ammonia's carbamate, ammonia's Henry | Edwards 1978 (the sour water law's) | as today; NH4+ size 2.5, NH2COO− 4.5; no pair terms (S44) |
-| Hydrogen chloride | today's record's lumped constant; `beta(H+, Cl−) = 0.132`; Cl− size 3.0 | section 4, S39 |
+| Hydrogen chloride | today's record's lumped constant, against its fugacity; `beta(H+, Cl−) = 0.132`; Cl− size 3.0 | section 4, S39. Its master has no molecule in the water: its activity is its fugacity, its capacity 0 on a tray and `1 / (F · W)` in a vessel |
 
 ### 2.8 Rates
 
