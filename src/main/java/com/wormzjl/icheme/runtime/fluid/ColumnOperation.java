@@ -1809,12 +1809,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var solventAvailable=solventStation==null?Account.empty(weights.length):available.get(solventStation.device());
         // A sour water's ions have no moles: what the feed station held of them by the tick is its gas from here on, as the column's rows,
         // bands and balances count it. The station keeps its ions but those of what the cycle takes (below).
-        var ions=t.solvent()==null?null:t.solvent().ions();SourWaterService.Freed freed=null;double[] molecular=null;
+        var ions=t.solvent()==null?null:t.solvent().ions();SourWaterService.Freed freed=null;
         if(ions!=null&&tagged()&&feedStation!=null&&feedStation.device()!=0) {
-            freed=SourWaterService.freed(tags.speciation(),availableTags.get(feedStation.device()),axis.size());molecular=ions.dissolved();
+            freed=SourWaterService.freed(tags.speciation(),availableTags.get(feedStation.device()),axis.size());
             if(freed.none())freed=null;
             else {
-                feedAvailable=feedAvailable.plus(new Account(freed.moles(),freed.energy(molecular)));available.put(feedStation.device(),feedAvailable);
+                feedAvailable=feedAvailable.plus(new Account(freed.moles(),freed.energy(ions::arriving)));available.put(feedStation.device(),feedAvailable);
                 availableTags.put(feedStation.device(),less(availableTags.get(feedStation.device()),tags.set(freed.kg())));
             }
         }
@@ -1912,7 +1912,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // The ions of what the cycle takes become their gas in the inlet, at the molecule's enthalpy in the solved feed, so the feed keeps
             // its temperature: an ion carries none in the network. A rounding more than taken stays in the inlet, so the take never passes what is there.
             int i=stations.indexOf(feedStation);double part=Math.min(1,(1+1e-12)*step.feedMoles()/feedAvailable.total());
-            var gas=new Account(freed.moles(),freed.energy(molecular)).part(part);var gone=times(tags.set(freed.kg()),part);
+            var gas=new Account(freed.moles(),freed.energy(ions::arriving)).part(part);var gone=times(tags.set(freed.kg()),part);
             feedStation=feedStation.withAccount(feedStation.account().plus(gas)).withTags(AccountTags.of(less(tagsOf(feedStation),gone),feedStation.tags(),tags));
             stations.set(i,feedStation);topology.converted(gas.moles(),gas.energy(),byId(gone,1));
         }
@@ -1969,15 +1969,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // passes unboiled gives nothing to the top.
             double[] salts=null;double[][] water=null;
             if(ions!=null&&bottom>=0) {
-                // A sour water's gases left with the trays' rows. What the bottoms hold of them is ionised again there, at the bottoms' own
-                // price: the share the solve found, or, of a feed that passed no tray, all that arrived as ions, at the price it came at.
+                // A sour water's gases left with the trays' rows. What the bottoms hold of them is ionised again there, at the molecule's enthalpy
+                // in them: the share the solve found, or, of a feed that passed no tray, all that arrived as ions, at the price it came at.
                 plan=null;salts=AqueousService.dissolved(tags,pooled);water=new double[tags.tagCount()][axis.size()];
-                double[] share=ions.share(),back=new double[axis.size()];var a=products.get(bottom);var n=a.moles();var all=feedAvailable.moles();double joule=0;
+                var back=new double[axis.size()];var a=products.get(bottom);var n=a.moles();var all=feedAvailable.moles();double joule=0;
                 for(var e:tags.speciation()==null?List.<com.wormzjl.icheme.science.solute.SpeciationPlan.Entry>of():tags.speciation().entries()) {
                     int c=e.compound();if(e.law().strong())continue;
-                    double x=step.passing()?freed==null||!(all[c]>0)?0:n[c]*Math.min(1,freed.moles()[c]/all[c]):n[c]*share[c];
+                    double x=step.passing()?freed==null||!(all[c]>0)?0:n[c]*Math.min(1,freed.moles()[c]/all[c]):n[c]*ions.share(c);
                     if(!(x>0))continue;
-                    n[c]-=x;back[c]-=x;joule-=x*(step.passing()?molecular[c]:r.enthalpy[bottom][c]);water[e.tag()][waterRow]+=x*e.molarMass();
+                    n[c]-=x;back[c]-=x;joule-=x*(step.passing()?ions.arriving(c):ions.leaving(c));water[e.tag()][waterRow]+=x*e.molarMass();
                 }
                 products.set(bottom,new Account(n,a.energy()+joule));productMoles[bottom]=n.clone();
                 topology.converted(back,joule,byId(tags.set(water),-1));
@@ -2020,7 +2020,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(bringer!=null&&!kept.zero()){int i=stations.indexOf(station(stations,bringer.port(),bringer.index()));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
         }
         // What the cycle left of the ions is no gas of the station's.
-        if(freed!=null)available.put(feedStation.device(),feedAvailable.less(new Account(freed.moles(),freed.energy(molecular)).part(Math.max(0,1-step.feedMoles()/feedAvailable.total()))));
+        if(freed!=null)available.put(feedStation.device(),feedAvailable.less(new Account(freed.moles(),freed.energy(ions::arriving)).part(Math.max(0,1-step.feedMoles()/feedAvailable.total()))));
         for(var s:stations) {
             var taken=taken(step,s);
             if(taken!=null&&s.device()!=0)clamp(s.device(),PortAccounts.beyond(s.account().moles(),taken.moles()));

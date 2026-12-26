@@ -212,11 +212,11 @@ public final class SheetTags {
     }
 
     /**
-     * A sour water stripper's products in {@link #top}'s order, each gas whole in them: {@code share} of what the bottoms hold of each compound
-     * becomes its ion, a tag on their water, and the fluid's mass and enthalpy it takes are booked as leaving, as a receiver's are. The
-     * strong ions and what else is dissolved go down with the water, the rest by {@link #split}.
+     * A sour water stripper's products in {@link #top}'s order, each gas whole in them: the share {@code ions} give of what the bottoms hold of each
+     * compound becomes its ion, a tag on their water, and the fluid's mass and enthalpy it takes, at the running column's own price, are booked as
+     * leaving, as a receiver's are; null without a flow. The strong ions and what else is dissolved go down with the water, the rest by {@link #split}.
      */
-    public static List<FlowStream> sourWater(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, double[] share) {
+    public static List<FlowStream> sourWater(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, com.wormzjl.icheme.science.plant.column.SplitTable.Solvent.@Nullable Ions ions) {
         var model = thermo.tagModel();
         var held = products.get(BOTTOMS);
         if (held.empty() || model.tagCount() == 0) return split(thermo, pooled, products, BOTTOMS);
@@ -224,20 +224,20 @@ public final class SheetTags {
         double[] salts = com.wormzjl.icheme.science.plant.column.AqueousService.dissolved(model, kg);
         int water = thermo.water();
         for (int t = 0; t < rows.length; t++) rows[t][water] = salts[t];
-        double[] left = held.amounts(), none = new double[left.length];
+        double[] left = held.amounts();
+        double less = 0;
         boolean ionised = false;
-        if (model.speciation() != null) for (var e : model.speciation().entries()) {
-            double x = e.law().strong() ? 0 : left[e.compound()] * share[e.compound()];
+        if (ions != null && model.speciation() != null) for (var e : model.speciation().entries()) {
+            double x = e.law().strong() ? 0 : left[e.compound()] * ions.share(e.compound());
             if (!(x > 0)) continue;
             left[e.compound()] -= x;
+            less += x * ions.leaving(e.compound());
             rows[e.tag()][water] += x * e.molarMass();
             ionised = true;
         }
         var moved = new ArrayList<>(products);
         if (ionised) {
-            double t = held.temperature(), p = held.pressure();
-            double less = thermo.model().state(t, p, none, none, held.amounts()).enthalpy() - thermo.model().state(t, p, none, none, left.clone()).enthalpy();
-            var restated = thermo.atEnthalpy(p, held.enthalpy() - less, left, t, held.solids());
+            var restated = thermo.atEnthalpy(held.pressure(), held.enthalpy() - less, left, held.temperature(), held.solids());
             report.leaves(held.mass() - restated.mass(), held.enthalpy() - restated.enthalpy());
             moved.set(BOTTOMS, restated);
         }

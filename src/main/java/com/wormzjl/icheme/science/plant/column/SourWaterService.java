@@ -101,10 +101,10 @@ public final class SourWaterService extends AqueousService {
             return Arrays.stream(moles).noneMatch(n -> n > 0);
         }
 
-        /** J of these gases at {@code each}, J/mol on the list. */
-        public double energy(double[] each) {
+        /** J of these gases at {@code each}, J/mol of the compound at a place of the list. */
+        public double energy(java.util.function.IntToDoubleFunction each) {
             double sum = 0;
-            for (int i = 0; i < moles.length; i++) if (moles[i] > 0) sum += moles[i] * each[i];
+            for (int i = 0; i < moles.length; i++) if (moles[i] > 0) sum += moles[i] * each.applyAsDouble(i);
             return sum;
         }
     }

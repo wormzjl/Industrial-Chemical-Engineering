@@ -782,7 +782,7 @@ public final class ColumnSolve {
             // The reboiler heats what it cannot boil: the bottoms leave at the feed's enthalpy and its duty.
             double heated = t + Math.min(setpoints.reboilerPerFeed(), Math.max(0, boiling - h)) / feedSlope;
             if (live && steamRatios.length > 0) heated = solvent.warmed(boiling, h, setpoints.reboilerPerFeed(), t, feedSlope);
-            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), service, solvent.strongAnion(), solvent.ions(t, at, new double[world.size()]), boiling, heated, Job.stagePressure(design, design.stageCount())));
+            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), service, solvent.strongAnion(), solvent.ions(t, at), boiling, heated, Job.stagePressure(design, design.stageCount())));
         }
         var success = (V3ColumnOutcome.Success) outcome;
         // A liquid that would settle into two is a notice, never a failure (W5 D5).

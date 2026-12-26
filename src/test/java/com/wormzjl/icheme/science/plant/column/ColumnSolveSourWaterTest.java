@@ -70,7 +70,7 @@ class ColumnSolveSourWaterTest {
             assertEquals(List.of(Port.OFF_GAS, Port.BOTTOMS), table.products().stream().map(SplitTable.Product::port).sorted().toList());
             System.out.printf(Locale.ROOT, "SOUR_WATER_SOLVE %.1f MW: ammonia %.1f mg/kg, hydrogen sulfide %.2f, bottoms %.1f °C, condenser %.0f kW, ionised %.4f of the ammonia and %.4f of the sulfide%n", megawatts[n],
                     milligrams(solved, feed, AMMONIA), milligrams(solved, feed, SULFIDE), table.bottomsTemperature() - 273.15, table.condenserPerFeed() * Arrays.stream(feed).sum() / 1e3,
-                    table.solvent().ions().share()[AMMONIA], table.solvent().ions().share()[SULFIDE]);
+                    table.solvent().ions().share(AMMONIA), table.solvent().ions().share(SULFIDE));
             assertEquals(ammonia[n], milligrams(solved, feed, AMMONIA), .03 * ammonia[n]);
             assertEquals(sulfide[n], milligrams(solved, feed, SULFIDE), .05 * sulfide[n]);
             assertNull(table.solvent().amine());
@@ -183,10 +183,10 @@ class ColumnSolveSourWaterTest {
         assertEquals(milligrams(clean, feed, AMMONIA), milligrams(freed, feed, AMMONIA), 10);
         var ions = fixed.table().solvent().ions();
         double[] bottoms = fixed.table().split(feed)[fixed.table().product(Port.BOTTOMS, 0)];
-        assertTrue(ions.share()[AMMONIA] * bottoms[AMMONIA] >= .099, "the chloride's ammonium, 0.1 mol/s: " + ions.share()[AMMONIA] * bottoms[AMMONIA]);
+        assertTrue(ions.share(AMMONIA) * bottoms[AMMONIA] >= .099, "the chloride's ammonium, 0.1 mol/s: " + ions.share(AMMONIA) * bottoms[AMMONIA]);
         assertEquals(.01, fixed.table().solvent().anion(), 1e-9);
         assertEquals(.01, freed.table().solvent().ions().cation(), 1e-9);
-        assertNotEquals(0, ions.dissolved()[AMMONIA]);
+        assertNotEquals(0, ions.arriving(AMMONIA));
     }
 
     /** Too little duty to boil the water: the column passes it, heated, as a regenerator does. */

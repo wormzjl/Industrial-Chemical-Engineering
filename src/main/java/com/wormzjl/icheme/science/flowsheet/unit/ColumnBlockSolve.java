@@ -329,7 +329,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         try {
             if (ions != null) {
                 double[] each = com.wormzjl.icheme.science.plant.column.SourWaterService.dissolved(thermo.model(), amounts, flashed.temperature(), flashed.pressure());
-                joined = ions.energy(each);
+                joined = ions.energy(i -> each[i]);
                 for (int i = 0; i < components; i++) amounts[i] += ions.moles()[i];
             }
             var asked = door.solvent(thermo.packageId(), thermo.axis(), amounts, flashed.temperature(), rows);
@@ -489,7 +489,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             streams.set(3, bottom.bottoms());
         }
         var tagged = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER ? com.wormzjl.icheme.science.flowsheet.SheetTags.sourWater(u.thermo(), bottom.pooled(), streams, report,
-                result == null || answer == null || answer.ions() == null ? new double[components] : answer.ions().share())
+                result == null || answer == null ? null : answer.ions())
                 : com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report, door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
         var written = ColumnUnit.products(door);
         for (int k = 0; k < 4; k++) if (written.contains(ports.get(k))) u.write(board, report, ports.get(k), tagged.get(k));

@@ -328,7 +328,7 @@ class SourWaterColumnRunTest {
         closes(ions);
         int sulfide = ions.axis().indexOf("HydrogenSulfide"), w = ions.axis().size() - 1;
         double[] n = ions.ops.run(ions.unit).last.products().get(ions.ops.run(ions.unit).lastTable.product(Port.BOTTOMS, 0)).moles(), plain = molecules.ops.run(molecules.unit).last.products().get(molecules.ops.run(molecules.unit).lastTable.product(Port.BOTTOMS, 0)).moles();
-        double left = 1e6 * n[sulfide] * .0340809 / (n[w] * .0180153), whole = 1e6 * plain[sulfide] * .0340809 / (plain[w] * .0180153), share = ions.ops.run(ions.unit).lastTable.solvent().ions().share()[sulfide];
+        double left = 1e6 * n[sulfide] * .0340809 / (n[w] * .0180153), whole = 1e6 * plain[sulfide] * .0340809 / (plain[w] * .0180153), share = ions.ops.run(ions.unit).lastTable.solvent().ions().share(sulfide);
         System.out.printf(Locale.ROOT, "SOUR_WATER_BISULFIDE hydrogen sulfide %.2f mg/kg against %.2f of the molecules, %.4f of it bisulfide; ammonia %.1f against %.1f%n", left, whole, share, ions.ammonia(), molecules.ammonia());
         assertEquals(whole, left, .02 * whole);
         assertEquals(molecules.ammonia(), ions.ammonia(), .02 * molecules.ammonia());
@@ -406,9 +406,8 @@ class SourWaterColumnRunTest {
         var b = again.ledger.column(r.unit).state().table().solvent();
         assertNotNull(a.ions());
         assertNull(b.amine());
-        assertEquals(a.ions().cation(), b.ions().cation(), 0);
-        assertArrayEquals(a.ions().share(), b.ions().share());
-        assertArrayEquals(a.ions().dissolved(), b.ions().dissolved());
+        assertFalse(a.ions().each().isEmpty());
+        assertEquals(a.ions(), b.ions());
         assertEquals(a.anion(), b.anion(), 0);
     }
 }
