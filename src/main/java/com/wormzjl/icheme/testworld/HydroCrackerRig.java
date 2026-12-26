@@ -88,9 +88,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * water's drops to settle (number 0.84), a sixth of that water went on to D-502, and its ammonia with the clean oil to R-502's catalyst.
      */
     private static final Map<String, Double> LEVELS = Map.of(TREATER_SEPARATOR, 10., GAS_DRUM, 10., CRACKER_SEPARATOR, 10., FLASH_DRUM, 10.);
-    /** The solvent's two ends on the east edge of the treating row, from the base: the south edge there faces the cracking row. The rich solvent's bore, m, one size over the sheet's: behind the let-down gas comes out of it. */
+    /** The solvent's two ends on the east edge of the treating row, from the base: the south edge there faces the cracking row. */
     static final BlockPos LEAN_END = new BlockPos(22, 0, TREATING + 18), RICH_END = new BlockPos(22, 0, TREATING + 22);
-    static final double RICH_BORE = .1;
     /** The shutoff valve on H-502's fuel, and the valve at the column feed's end without a column. */
     static final String FUEL_SHUTOFF = "XV-502", OIL_VALVE = "LV-504";
     /** The heaters' fuel gas lines. */
@@ -284,7 +283,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         line(LoopAbsorber.GAS, separatorGas, sourIn, sized.bore(LoopAbsorber.GAS));
         line(PURIFIER_FEED, treatedOut, purifierIn, sized.bore(PURIFIER_FEED));
         line(LoopAbsorber.LEAN, lean, leanIn, sized.bore(LoopAbsorber.LEAN));
-        line(LoopAbsorber.RICH, richOut, rich, RICH_BORE);
+        line(LoopAbsorber.RICH, richOut, rich, sized.bore(LoopAbsorber.RICH));
         line(RECYCLE, purified, gasSuction, sized.bore(RECYCLE));
         line(PURIFIER_OFF_GAS, regeneration, purifierOff, sized.bore(PURIFIER_OFF_GAS));
         line(TREAT_GAS, gasDischarge, gasSides.tubeIn, sized.bore(TREAT_GAS));

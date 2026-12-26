@@ -204,7 +204,7 @@ public final class HydroUnit {
         out.put(REACTOR, new ReactorSizing.Size(reactor()));
         out.put(HYDROGEN_EXCHANGER, new ExchangerSizing.Size(false, 1, 1.0, 5));
         out.put(STRIPPER_EXCHANGER, new ExchangerSizing.Size(false, 1, 0.75, 7));
-        out.put(EFFLUENT_COOLER, new AirCoolerSizing.Size(3.0, 6, new ProcessUnit.Bank(1, 4), 1));
+        out.put(EFFLUENT_COOLER, new AirCoolerSizing.Size(3.5, 7, new ProcessUnit.Bank(1, 3), 1));
         out.put(HP_SEPARATOR, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 6, true));
         out.put(PURIFIER, new AdsorberSizing.Size(1.6, 2));
         out.put(COMPRESSOR, new CompressorSizing.Size(UnitType.PISTON, 0.2, 2));
@@ -247,7 +247,7 @@ public final class HydroUnit {
         out.put(PURGE, new LineSizing.Size(0.025, 1));
         out.put(LoopAbsorber.GAS, new LineSizing.Size(0.15, 1));
         out.put(LoopAbsorber.LEAN, new LineSizing.Size(0.05, 1));
-        out.put(LoopAbsorber.RICH, new LineSizing.Size(0.05, 1));
+        out.put(LoopAbsorber.RICH, new LineSizing.Size(0.075, 1));
         out.put(PURIFIER_FEED, new LineSizing.Size(0.15, 1));
         out.put(PURIFIER_OFF_GAS, new LineSizing.Size(0.025, 1));
         out.put(RECYCLE, new LineSizing.Size(0.15, 1));

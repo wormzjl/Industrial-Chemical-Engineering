@@ -202,7 +202,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         line(LoopAbsorber.GAS, separatorGas, sourIn, sized.bore(LoopAbsorber.GAS));
         line(HydroUnit.PURIFIER_FEED, treatedOut, purifierIn, sized.bore(HydroUnit.PURIFIER_FEED));
         line(LoopAbsorber.LEAN, lean, leanIn, sized.bore(LoopAbsorber.LEAN));
-        line(LoopAbsorber.RICH, richOut, rich, RICH_BORE);
+        line(LoopAbsorber.RICH, richOut, rich, sized.bore(LoopAbsorber.RICH));
         line(HydroUnit.RECYCLE, purified, gasSuction, sized.bore(HydroUnit.RECYCLE));
         line(HydroUnit.PURIFIER_OFF_GAS, regeneration, offGas, sized.bore(HydroUnit.PURIFIER_OFF_GAS));
         line(HydroUnit.TREAT_GAS, gasDischarge, gasIn, sized.bore(HydroUnit.TREAT_GAS));
@@ -243,8 +243,6 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double PURGE_BORE = .05;
     /** The solvent's two ends on the south edge, from the base. */
     static final BlockPos LEAN_END = new BlockPos(-33, 0, 36), RICH_END = new BlockPos(-30, 0, 36);
-    /** The rich solvent's bore, m, one size over the sheet's: behind the let-down gas comes out of it. */
-    static final double RICH_BORE = .075;
     /** The heater's fuel gas line. */
     static final String FUEL = "FUEL GAS";
     /** The wash water's set, kg/s. */

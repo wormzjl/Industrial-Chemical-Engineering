@@ -77,7 +77,7 @@ public final class HydroResidueUnit {
     /** The wash water ahead of the air cooler, which dissolves the ammonium salts; the water's and the make-up hydrogen's temperature. */
     public static final double WASH_FLOW = 100, SUPPLY_TEMPERATURE = 313.15;
     /** The absorber ahead of the purifier. */
-    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-401", "U-400", 1.5, 144.6e5);
+    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-401", "U-400", 2, 144.6e5);
     /** The purifier: its product's set pressure, over its drop and its feed line's under the absorber; the gas that gives the compressor its set flow. */
     public static final double PURIFIER_PRESSURE = 144e5, PURIFIER_FLOW = 985.8;
     /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on 500 h old catalyst, which takes less. */
@@ -162,7 +162,7 @@ public final class HydroResidueUnit {
         out.put(PURGE, new LineSizing.Size(0.05, 1));
         out.put(LoopAbsorber.GAS, new LineSizing.Size(0.15, 1));
         out.put(LoopAbsorber.LEAN, new LineSizing.Size(0.1, 1));
-        out.put(LoopAbsorber.RICH, new LineSizing.Size(0.1, 1));
+        out.put(LoopAbsorber.RICH, new LineSizing.Size(0.15, 1));
         out.put(PURIFIER_FEED, new LineSizing.Size(0.15, 1));
         out.put(PURIFIER_OFF_GAS, new LineSizing.Size(0.15, 1));
         out.put(RECYCLE, new LineSizing.Size(0.15, 1));

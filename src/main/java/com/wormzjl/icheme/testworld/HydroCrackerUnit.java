@@ -86,7 +86,7 @@ public final class HydroCrackerUnit {
      * The absorber ahead of the purifier, 0.3 bar under D-501's gas in the plant, which the make-up holds at 130.8 bar. In the plant the cracking loop's bleed joins
      * ahead of it and passes it; on the sheet the bleed goes to the compressor, and the purifier's set flow is the whole gas of either.
      */
-    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-502", "U-500", 1, 130.4e5);
+    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-502", "U-500", 1.5, 130.4e5);
     /** The purifier: its product's set pressure, over its drop and its feed line's under the absorber; the gas that gives {@link #RECYCLE_FLOW}. */
     public static final double PURIFIER_PRESSURE = 129.5e5, PURIFIER_FLOW = 1021;
     /** The treating loop: the compressor's discharge, and what it takes of the purifier's product. */
@@ -201,7 +201,7 @@ public final class HydroCrackerUnit {
         out.put(PURGE, new LineSizing.Size(0.05, 1));
         out.put(LoopAbsorber.GAS, new LineSizing.Size(0.15, 1));
         out.put(LoopAbsorber.LEAN, new LineSizing.Size(0.075, 1));
-        out.put(LoopAbsorber.RICH, new LineSizing.Size(0.075, 1));
+        out.put(LoopAbsorber.RICH, new LineSizing.Size(0.125, 1));
         out.put(PURIFIER_FEED, new LineSizing.Size(0.15, 1));
         out.put(PURIFIER_OFF_GAS, new LineSizing.Size(0.1, 1));
         out.put(RECYCLE, new LineSizing.Size(0.15, 1));

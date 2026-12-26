@@ -160,7 +160,7 @@ public final class HydroUnitSheets {
         gas.put("HydrogenSulfide", 1.6);
         s.guess("separator gas", HydroUnit.HP_SEPARATOR, "gas", HydroUnit.PURGE_SPLIT, "in", new Flowsheet.Feed(HydroUnit.SEPARATOR_TEMPERATURE, HydroUnit.SEPARATOR_PRESSURE, gas, List.of()));
         s.stream(HydroUnit.PURGE, HydroUnit.PURGE_SPLIT, "out/purge", null, null);
-        HydroUnit.ABSORBER.on(s, catalog, HydroUnit.PURGE_SPLIT, HydroUnit.PURIFIER_FEED, HydroUnit.PURIFIER, 560, -160);
+        HydroUnit.ABSORBER.on(s, catalog, HydroUnit.PURGE_SPLIT, HydroUnit.PURIFIER_FEED, HydroUnit.PURIFIER, HydroUnit.PURIFIER_FLOW, 560, -160);
         s.stream(HydroUnit.PURIFIER_OFF_GAS, HydroUnit.PURIFIER, PurifierUnit.OFF_GAS, null, null);
         s.stream(HydroUnit.RECYCLE, HydroUnit.PURIFIER, PurifierUnit.PRODUCT, HydroUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroUnit.COMPRESSOR, "out", HydroUnit.MAKEUP_MIXER, "in/1");
@@ -271,7 +271,7 @@ public final class HydroUnitSheets {
         s.unit(HydroResidueUnit.QUENCH_SPLIT, "splitter", 560, 60, share("quench", HydroResidueUnit.QUENCH_SHARE, "top"));
         s.guess("separator gas", HydroResidueUnit.COLD_SEPARATOR, "gas", HydroResidueUnit.PURGE_SPLIT, "in", new Flowsheet.Feed(HydroResidueUnit.COLD_TEMPERATURE, HydroResidueUnit.COLD_PRESSURE, gas, List.of()));
         s.stream(HydroResidueUnit.PURGE, HydroResidueUnit.PURGE_SPLIT, "out/purge", null, null);
-        HydroResidueUnit.ABSORBER.on(s, catalog, HydroResidueUnit.PURGE_SPLIT, HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.PURIFIER, 740, -190);
+        HydroResidueUnit.ABSORBER.on(s, catalog, HydroResidueUnit.PURGE_SPLIT, HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.PURIFIER, HydroResidueUnit.PURIFIER_FLOW, 740, -190);
         s.stream(HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.PURIFIER, PurifierUnit.OFF_GAS, null, null);
         s.stream(HydroResidueUnit.RECYCLE, HydroResidueUnit.PURIFIER, PurifierUnit.PRODUCT, HydroResidueUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroResidueUnit.COMPRESSOR, "out", HydroResidueUnit.MAKEUP_MIXER, "in/1");
@@ -385,7 +385,7 @@ public final class HydroUnitSheets {
         s.guess("separator gas 1", HydroCrackerUnit.TREATER_SEPARATOR, "gas", HydroCrackerUnit.PURGE_SPLIT, "in", new Flowsheet.Feed(HydroCrackerUnit.SEPARATOR_TEMPERATURE,
                 HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE, inOrder(Map.entry("Hydrogen", 1045.0), Map.entry("HydrogenSulfide", 9.0)), List.of()));
         s.stream(HydroCrackerUnit.PURGE, HydroCrackerUnit.PURGE_SPLIT, "out/purge", null, null);
-        HydroCrackerUnit.ABSORBER.on(s, catalog, HydroCrackerUnit.PURGE_SPLIT, HydroCrackerUnit.PURIFIER_FEED, HydroCrackerUnit.PURIFIER, 740, -190);
+        HydroCrackerUnit.ABSORBER.on(s, catalog, HydroCrackerUnit.PURGE_SPLIT, HydroCrackerUnit.PURIFIER_FEED, HydroCrackerUnit.PURIFIER, HydroCrackerUnit.PURIFIER_FLOW, 740, -190);
         s.stream(HydroCrackerUnit.PURIFIER_OFF_GAS, HydroCrackerUnit.PURIFIER, PurifierUnit.OFF_GAS, null, null);
         s.stream(HydroCrackerUnit.RECYCLE, HydroCrackerUnit.PURIFIER, PurifierUnit.PRODUCT, HydroCrackerUnit.SUCTION_MIXER, "in/1");
         s.stream("suction gas", HydroCrackerUnit.SUCTION_MIXER, "out", HydroCrackerUnit.TREATER_COMPRESSOR, "in");

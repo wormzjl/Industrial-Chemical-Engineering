@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
@@ -13,6 +14,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -41,18 +43,23 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
         return "{\"assay\":\"\",\"service\":\"AMINE\",\"stages\":" + TRAYS + ",\"top_pressure\":" + top + ",\"stage_drop\":" + HydroUnit.TRAY_DROP + ",\"diameter\":" + diameter + ",\"condenser\":\"NONE\"}";
     }
 
-    /** It on {@code sheet} at ({@code x}, {@code y}): {@code splitter}'s purifier outlet through it to {@code purifier}. */
-    void on(HydroUnitSheets.Sheet sheet, MaterialCatalog catalog, String splitter, String treated, String purifier, int x, int y) {
+    /** It on {@code sheet} at ({@code x}, {@code y}): {@code splitter}'s purifier outlet through it to {@code purifier}. The loop may be torn behind it, so its gas has a first estimate: {@code hydrogen} mol/s. */
+    void on(HydroUnitSheets.Sheet sheet, MaterialCatalog catalog, String splitter, String treated, String purifier, double hydrogen, int x, int y) {
         sheet.unit(tag, "column", x, y, settings(pressure));
         sheet.stream(GAS, splitter, "out/purifier", tag, ColumnUnit.FEED);
         sheet.feed(LEAN, tag, ColumnUnit.SOLVENT, TreatingUnitSheets.lean(catalog, pump()));
-        sheet.stream(treated, tag, ColumnUnit.OVERHEAD, purifier, PurifierUnit.IN);
+        sheet.guess(treated, tag, ColumnUnit.OVERHEAD, purifier, PurifierUnit.IN, new Flowsheet.Feed(TreatingUnit.LEAN_TEMPERATURE, pressure, Map.of("Hydrogen", hydrogen), List.of()));
         sheet.stream(RICH, tag, ColumnUnit.BOTTOMS, null, null);
     }
 
-    /** The facts of a unit's sheet: the purifier's off gas {@code line} stays at its size of {@code sized}, on which it carries the loop's whole hydrogen sulfide while no solvent runs. The sheet has under a part in 100,000 of it there. */
+    /**
+     * The facts of a unit's sheet: two lines stay at their sizes of {@code sized}. The purifier's off gas {@code line} carries the loop's whole hydrogen sulfide while no solvent runs, of which
+     * the sheet has under a part in 100,000 there. The rich solvent leaves the column slowly enough to part from its gas, one size over what its flow alone asks.
+     */
     static SizingFacts kept(HydroUnit.Sized sized, String line) {
-        return SizingFacts.NONE.with(line, new SizingFacts.LineFacts(SizingFacts.Mode.FIXED, null, null, sized.lines().get(line), new JsonObject(), new JsonObject()));
+        var out = SizingFacts.NONE;
+        for (String name : List.of(line, RICH)) out = out.with(name, new SizingFacts.LineFacts(SizingFacts.Mode.FIXED, null, null, sized.lines().get(name), new JsonObject(), new JsonObject()));
+        return out;
     }
 
     /** The door of its design, its top at {@code top} Pa: a plant holds it at the least its purifier takes, where a sheet has the separator's pressure less the lines'. */

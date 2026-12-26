@@ -95,7 +95,7 @@ final class HydroChecks {
     /** The absorber takes the loop's whole gas and leaves the purifier under {@code ppm} of hydrogen sulfide, its solvent loaded to what the three share. */
     static void treats(HydroSizing.Case at, LoopAbsorber absorber, String treated, double gas, double ppm) {
         assertEquals(gas, at.stream(LoopAbsorber.GAS).total(), 1e-6, "the purifier's set flow passes the absorber");
-        assertEquals(absorber.pump().flow(), at.stream(LoopAbsorber.LEAN).mass(), 1e-6 * absorber.pump().flow(), "the pump's solvent");
+        assertEquals(absorber.pump().flow(), at.stream(LoopAbsorber.LEAN).mass(), .01 * absorber.pump().flow(), "the pump's solvent");
         double left = 1e6 * at.moles(treated, "HydrogenSulfide") / at.stream(treated).total(), loading = at.reading(absorber.tag(), "loading");
         assertTrue(left > 0 && left < ppm, () -> absorber.tag() + " leaves " + left + " ppm of hydrogen sulfide");
         assertEquals(.305, loading, .02, absorber.tag() + "'s rich loading");

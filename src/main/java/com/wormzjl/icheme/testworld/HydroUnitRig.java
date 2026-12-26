@@ -1364,6 +1364,7 @@ public abstract class HydroUnitRig {
         for (var snapshot : snapshots) {
             var result = snapshot.lastResult().orElse(null);
             long to = snapshot.clock().committedTick();
+            relaxed(snapshot, to);
             if (result == null || !(result.advancedSeconds() > 0) || to <= bookedTo.getOrDefault(snapshot.id(), Long.MIN_VALUE)) continue;
             bookedTo.put(snapshot.id(), to);
             var model = plant.world.diagnosticModel(snapshot.id());
@@ -1388,6 +1389,44 @@ public abstract class HydroUnitRig {
         }
     }
 
+
+    /** A junction's buffer as it was last seen: its amounts by {@code compounds}, at the committed tick {@code at}. */
+    private record Buffer(List<String> compounds, double[] moles, long at) {
+    }
+
+    private final Map<Long, Buffer> buffers = new HashMap<>();
+    private final Map<String, Double> relaxed = new HashMap<>();
+
+    /**
+     * The junction term of the network's ledger (owner decision D46): a buffer is no inventory, but what passes it over an interval changes what it is made of, and vessels and boundaries close
+     * only with that change. An edit sizes the buffers anew between two intervals and books nothing; that is no term. A buffer's first fill is booked at its fitting, and is taken off here.
+     */
+    private void relaxed(com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot snapshot, long to) {
+        var compounds = plant.world.diagnosticModel(snapshot.id()).components();
+        var result = snapshot.lastResult().orElse(null);
+        if (result != null && result.advancedSeconds() > 0) {
+            for (var node : result.graph().reservoirs()) {
+                var last = node.junction() ? buffers.get(node.id()) : null;
+                if (last == null || to <= last.at()) continue;
+                relaxed(compounds, node.inventory().moles(), 1);
+                relaxed(last.compounds(), last.moles(), -1);
+            }
+            for (var b : result.boundaries()) {
+                var last = b.kind() == com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.MINT ? buffers.get(b.nodeId()) : null;
+                if (last != null && to > last.at()) relaxed(compounds, b.moles(), -1);
+            }
+        }
+        for (var node : snapshot.graph().reservoirs()) if (node.junction()) buffers.put(node.id(), new Buffer(compounds, node.inventory().moles(), to));
+    }
+
+    private void relaxed(List<String> compounds, double[] moles, int sign) {
+        for (int c = 0; c < moles.length; c++) if (moles[c] != 0) relaxed.merge(compounds.get(c), sign * moles[c], Double::sum);
+    }
+
+    /** What the lines' buffers took of {@code compound} from what passed them since the first {@link #book}, mol. */
+    public double relaxedMoles(String compound) {
+        return relaxed.getOrDefault(compound, 0.0);
+    }
 
     /** By boundary, each compound it gave the plant (above 0) or took since the first {@link #book}, mol. */
     private final Map<Long, Map<String, Double>> moles = new HashMap<>();
@@ -1485,16 +1524,6 @@ public abstract class HydroUnitRig {
                 for (int c = 0; c < moles.length; c++) sum += moles[c] * mass[c];
                 sum += node.inventory().solids().massKg();
             }
-        }
-        return sum;
-    }
-
-    /** What the lines' junctions hold of {@code compound}, mol, as {@link #buffers}: a buffer keeps its mass, and what passes it changes what it is made of. */
-    public double bufferMoles(String compound) {
-        double sum = 0;
-        for (var snapshot : plant.world.diagnosticSnapshots()) {
-            int at = plant.world.diagnosticModel(snapshot.id()).components().indexOf(compound);
-            if (at >= 0) for (var node : snapshot.graph().reservoirs()) if (node.junction() && !node.empty() && !node.inventory().placeholder()) sum += node.inventory().moles()[at];
         }
         return sum;
     }
@@ -1642,7 +1671,7 @@ public abstract class HydroUnitRig {
     }
 
     /** The most hydrogen sulfide a treated gas may hold at rest, by moles, and how far its solvent may lie from its set. */
-    static final double TREATED = 10e-6, SOLVENT_BAND = .02;
+    static final double TREATED_MOST = 10e-6, SOLVENT_BAND = .02;
     /** What an absorber at rest does not show. */
     private static final Set<Condition> AWAY = Set.of(Condition.PASSING, Condition.UNTREATED, Condition.IDLE, Condition.SOLVENT_SHORT, Condition.LOW_LINE, Condition.SOLVE_REFUSED, Condition.FOAMING, Condition.FLOODING);
 
@@ -1652,7 +1681,7 @@ public abstract class HydroUnitRig {
         var view = plant.world.columnView(plant.position(unit(Objects.requireNonNull(absorber).tag()).origin()));
         if (view == null || view.phase() != com.wormzjl.icheme.science.plant.column.OperationView.Phase.RUNNING || view.refused() || view.conditions().stream().anyMatch(c -> AWAY.contains(c.condition())))
             out.add(absorbed().substring(2));
-        else if (!(treatedSulfide() <= TREATED)) out.add(absorber.tag() + "'s treated gas " + 1e6 * treatedSulfide() + " ppm H2S");
+        else if (!(treatedSulfide() <= TREATED_MOST)) out.add(absorber.tag() + "'s treated gas " + 1e6 * treatedSulfide() + " ppm H2S");
         double solvent = crossing(LoopAbsorber.LEAN), asked = absorber.pump().flow();
         if (!(Math.abs(solvent / asked - 1) <= SOLVENT_BAND)) out.add(absorber.tag() + "'s solvent " + solvent + " kg/s for " + asked);
         return out;

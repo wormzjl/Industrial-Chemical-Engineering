@@ -288,6 +288,15 @@ Where this differs from sections 2 and 6, this holds. Every number here is *comp
 | Alone | A supply of lean solvent as its pump sends it, a void at 7 bar for the rich | |
 | Joined | Only `ReactionTestWorld.UNITS` whole: U-600 then has no rich supply and no lean valves, and a flowmeter on each lean line | The absorbers' valves set the solvent |
 
+**Proving, first part (2026-12-26, stopped part way).** It compiles on the batch branch at `40ebdb03d`. The three sheets settle with their absorbers (*measured*): hydrogen sulfide to the purifier
+2.2, 0.4 and 0.5 ppm by moles in U-300, U-400 and U-500. Not proved yet: no unit test of the three has passed, no game test or review has run.
+
+- **Open, stops the stored cases**: `ColumnWire.writeInput` refuses a column whose input holds tray efficiencies, which every solved absorber's has. No sheet with an absorber can be stored. Asked of the main thread.
+- The absorbers' gas behind them has a first estimate: U-400's loop is torn there and started empty (`splitter.over`).
+- Size all, for five minutes in the sump: T-401 2.0 m and T-502 1.5 m, where 1.5 and 1.0 m were written. T-302 stays at 1.0 m. A-301 becomes 3.5 by 7 m, three in series (3.0 by 6 m, four).
+- The rich lines have one size, the sheet's and the plant's: 0.075, 0.15 and 0.125 m. At 0.1 m T-502's outlet stood at 0.93 m/s, over its 0.9.
+- `TreatingGameTests` closes its books over vessels, boundaries and the junction term (`HydroUnitRig.relaxedMoles`), as D46 has it. Not run.
+
 **To watch in the runs.** The make-up solution comes at 40 °C, under the gas's 45 °C, and an absorber's first solve fails on a solvent no warmer than its gas (T1 to T3 of `ABSORBER_EQUIPMENT_PLAN.md`).
 In the joined world the gas may then pass untreated until the regenerator has warmed the loop to 50 °C (*read*, not run). No mark of a hydroprocessing unit waits for it, as the purifiers take the load.
 U-600's own marks do wait for the absorbers: its rich solvent is what they give.

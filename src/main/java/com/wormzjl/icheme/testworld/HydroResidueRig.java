@@ -82,9 +82,8 @@ public final class HydroResidueRig extends HydroUnitRig {
      * half a bar over X-401's least, where the sheet has it just under D-402; its valves pass the gas at any pressure over it.
      */
     private static final double ABSORBER_PRESSURE = 138e5;
-    /** The solvent's two ends on the south edge, from the base; the rich solvent's bore, m, one size over the sheet's: behind the let-down gas comes out of it. */
+    /** The solvent's two ends on the south edge, from the base. */
     static final BlockPos LEAN_END = new BlockPos(117, 0, 40), RICH_END = new BlockPos(121, 0, 40);
-    static final double RICH_BORE = .15;
     /** The fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
     static final String FUEL_OIL_VALVE = "LV-405";
     /** The heater's fuel gas line. */
@@ -239,7 +238,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         line(LoopAbsorber.GAS, coldGas, sourIn, sized.bore(LoopAbsorber.GAS));
         line(PURIFIER_FEED, treatedOut, purifierIn, sized.bore(PURIFIER_FEED));
         line(LoopAbsorber.LEAN, lean, leanIn, sized.bore(LoopAbsorber.LEAN));
-        line(LoopAbsorber.RICH, richOut, rich, RICH_BORE);
+        line(LoopAbsorber.RICH, richOut, rich, sized.bore(LoopAbsorber.RICH));
         line(RECYCLE, purified, gasSuction, sized.bore(RECYCLE));
         line(PURIFIER_OFF_GAS, regeneration, purifierOff, sized.bore(PURIFIER_OFF_GAS));
         line(TREAT_GAS, gasDischarge, gasIn, sized.bore(TREAT_GAS));
