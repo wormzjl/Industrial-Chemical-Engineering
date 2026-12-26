@@ -271,16 +271,16 @@ The column block, the one unit with more than one calculation:
   `purifier.pressure`. A solve starts where the last one ended, from pass to pass and from run to run (`Report.Bed`, dropped
   with a column's warm start by `Report.cold`); a new bed, or one the kept state does not suit, starts as clean adsorbent in
   the light gas (`SwingSolid.light`). The drop and the lifting speed read one viscosity, the feed mixture's. The world's
-  unit still runs the fixed law of `GasPurifier` ([runtime-units.md](runtime-units.md)).
+  unit runs the same bed, cycle and sequencer, one bed cycle at a time ([runtime-units.md](runtime-units.md)).
 - **Placeholder gas purifier** (`PurifierUnit`, type `adsorber`, off the palette, run by the test world's three hydroprocessing sheets, on `science/purifier/GasPurifier`; batch 2026-12-23-test-world-hydroprocessing): the
   adsorber set as a placeholder for an amine absorber and a pressure swing unit. `HYDROGEN_RECOVERY` 99 % of the hydrogen and
   `SLIP` 0.1 % of every other compound leave as product, whatever the size, load or age; the rest, all solids and all tags
   leave as off gas. Both leave at the one temperature at which they carry the feed's energy (`GasPurifier.split`), so the
   unit has no duty. The product stands at the feed's pressure less `PRESSURE_DROP` 0.5 bar, or at the door's set; the off gas
-  at `PurifierTable.offGasPressure` (5 bar, at most 0.5 bar over the product), never above the feed's. A feed under the
+  at `GasPurifier.offGasPressure` (5 bar, at most 0.5 bar over the product), never above the feed's. A feed under the
   set plus the drop warns `purifier.pressure`; a product pressure not above 0 fails `unit.pressure`. Readings `temperature`,
   `off_gas_pressure`, `sulfide_in`, `sulfide_out` (mole shares), `hydrogen_out`, `hydrogen_lost` (mol/s). The world's unit
-  uses the same law ([runtime-units.md](runtime-units.md)).
+  no longer runs this law ([runtime-units.md](runtime-units.md)).
 - **Refusals.** Each unit refuses what the world's device refuses, as a `FlowsheetFailure` whose note key the solver
   shows.
 
