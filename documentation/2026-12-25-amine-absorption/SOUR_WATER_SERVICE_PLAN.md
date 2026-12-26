@@ -87,7 +87,7 @@ bottoms' and the off gas's rows. A sump under its boiling point condenses the st
 steam alone warms its feed as one on a kettle does. In the cycle each mole of condensed steam counts at the boiling sump's own enthalpy per mole. That is
 exact at the solved state and off by the sump's share of dissolved gas, about 1 % of the condensate's heat, away from it.
 
-**The off gas's salt.** Under `p(NH3) p(H2S) = K` ammonium hydrosulfide falls out of the gas. K: `log10 (K / atm²) = 14.82 - 4705 K / T`, J. S. Lewis,
+**The off gas's salt.** Under `p(NH3) p(H2S) = K` ammonium bisulfide (also called hydrosulfide) falls out of the gas. K: `log10 (K / atm²) = 14.82 - 4705 K / T`, J. S. Lewis,
 *The clouds of Jupiter and the NH3-H2O and NH3-H2S systems*, Icarus 10 (1969), read as printed in equation 30 of Li, Ingersoll and Oyafuso (arXiv:1801.05529).
 Moeckel et al. (arXiv:2209.03513, CC BY 4.0, equation 15) print 14.83 and 4715 for it, also base 10; a third paper (arXiv:2509.04034, equation 11) prints
 the numbers of the first as a natural logarithm. Base 10 is the right one: its slope is 90 kJ per mole of solid, two gases' worth; a natural one's 39.
