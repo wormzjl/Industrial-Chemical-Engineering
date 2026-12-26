@@ -370,18 +370,35 @@ junction term, with no report left out. U-300 comes up in 4,829 ticks and its oi
 - **D-504 at 27 % on a set of 10 % (joined):** its pressure holds the liquid (*candidate*, from the stored readings; to be measured in U-500's next run). The first oil finds it at 2.4 bar, 0.6 over T-501, where alone it finds 4.3 to 5.6. Only the oil's own flash gas raises it to its set of 8, its gas valve is shut all the while.
   T-501's feed is limited to 45 % at 5.4 bar and to 96 % at 7.8; at 8 bar the level falls, 15.5 % and then 10.3 %. No control of the plant is at fault.
 
-**U-400 at one pressure** (*computed*, the sheet settled by direct call; not built). D-402 138.105, T-401 138.0, X-401 137 bar.
+**U-400 at one pressure, built** (2026-12-27, ruled). The sheet has what the world has: D-402 138.105, T-401 138.0, X-401 137, D-401 140.6, K-401's discharge 152 bar (the world's K-401 takes 355 kW from 137 bar, which is some 152; at 160 it needs 557 kW, and its motor gives 450). R-401 stays at 150; the world's make-up supply (160 bar) and its purge set (145) are the rig's own constants now.
+K-401 and five lines stay as built, fixed on the sheet (`HydroResidueUnit.kept`); Size all would give K-401 0.15 x 4 for 0.2 x 2, hot gas 2, separator gas and sour gas 0.2 for 0.15 m, hot oil 2 0.2 for 0.25, distillate 1 0.1 for 0.15.
+Open: three lines are yellow at their built sizes: separator gas (3 %), sour gas (1 %), hot gas 2 (4 %, aged).
 
-| Sheet | K-401 needs | What moves |
+| Reference | Old | New |
 |---|---|---|
-| K-401 to 160 bar as today | 557 kW, its motor gives 450 | does not stand |
-| K-401 to 152, D-401 140.6, R-401 150, the make-up's supply 160 | 370 kW | Size all: K-401 0.15 x 4 for 0.2 x 2; hot gas 2, separator gas, sour gas 0.2 for 0.15 m; hot oil 2 0.2 for 0.25; distillate 1 0.1 for 0.15 |
-| The same at the built sizes | 370 kW | three lines yellow by 1 to 4 %: separator gas, sour gas, hot gas 2 (aged) |
+| U-400 purge, fresh and aged, kg/s; its hydrogen, mol/s (test's bound 10 %) | 0.0253, 0.0221; 8.6 | 0.0299, 0.0269; 10.1 |
+| Fuel oil, fresh and aged, kg/s | 26.21, 25.82 | 26.28, 25.89 |
+| Distillate, fresh and aged, kg/s | 5.041, 5.396 | 4.977, 5.325 |
+| Off gas; flash gas, fresh, kg/s | 0.264; 0.0252 | 0.252; 0.0240 |
+| Sulfur in the fuel oil, fresh and aged, kg/s | 1.478e-4, 4.687e-4 | 1.505e-4, 4.729e-4 |
+| Purifier off gas, fresh, K | 323.7 | 324.0 |
+| K-401's torque, N m; P-402's flow, m3/h | 5,615; 24.99 | 5,496; 24.66 |
+| U-400's sour water to U-700, ammonia, sulfide, salt, mol/s | 0.3827, 0.2017, 4.515 | 0.3977, 0.1962, 4.505 |
+| Its overhead water, the same | 0.0829, 0.00425, 0.1411 | 0.0789, 0.00432, 0.1385 |
+| U-700's hydrogen sulfide in, mol/s; drum gas, kg/s | 6.293; 0.00278 | 6.276; 0.00264 |
 
-The world's K-401 takes 355 kW from 137 bar, so it stands at some 152. Fuel oil 26.21 to 26.28, distillate 5.04 to 4.98, purge 0.0253 to 0.0298 kg/s (fresh).
+**The hydrogen trip waits two cycles** (ruled). It had a timer already, `HydroControls.GONE`, of one cycle (100 ticks, 20 process seconds). A program can scan one low reading at both ends of its cycle, and that counts 20 s: so the start swing's one cycle at 0.447 stopped P-401. It is 40 s now, for P-301, P-401, P-501 and P-502 alike. The marks and the restart stay. The make-up stays as it was: its line, valve and program are right.
 
-**U-400's make-up** (*computed* and *measured*; not built). Size all keeps its line at 0.1 m; the valve passes 4.0 kg/s in the fill and 0.63 at rest. Its program holds it at 0.63 through the start: T-401 holds D-402 at the set and K-401's meter is full, so it sees no lack while R-401 gets 0.75.
-A standing 20 % more is no answer: with the old set it began at 0.84, D-402 went to 144 bar and T-401 stayed full and flooding to the end.
+| Ticks from the settings | Before | Now |
+|---|---|---|
+| U-400 alone: levels, distillate | 5,301, 5,601 | 5,301, 5,701 |
+| U-400 joined: distillate, levels | 7,102, 7,502 | 5,901, 6,201 |
+| U-500 joined: levels | 6,201 | 6,101 |
+
+- U-300's review and the joined world pass, nothing held. A first run of the joined world stopped at U-500 with five networks held at once by the solve limit, a wall-clock budget; replayed alone it passes.
+- **Open, U-400 alone:** its report is clean, so the review goes on to its outages for the first time on this engine. The solvent's passes. In the hydrogen's, D-401 reaches 341.7 °C on its design's 340 and the run ends there. The hydrogen falls to 0.390 and stays, so the trip is right; the oil runs one cycle longer than before. D-401 stands at 329 °C at rest, 318 to 320 in the batch before. What the old time would have given was never run.
+- **U-400 joined is late by itself, not by a supply** (*measured*): hydrogen, wash water, oil and steam come at the ticks they come alone. Lean amine comes 332 ticks after the settings, at 17.0 kg/s, where alone it falls from 25 to 14. D-402 fills later: at 4,150 it lacks 17 points of its set, alone 9, with D-401 at 300 and 320 °C and the bypass at 16.0 and 20.2 kg/s (*candidate*: a cooler D-401 sends less oil over). D-404 waits for D-402.
+- **D-504 joined**, again as before: 20 % at 2.4 bar, 29 % at 5.4 with T-501's feed limited to 46 %, 26 % at 7.7 with 93 %, 14 % at 8.0, its set of 10 at 6,101.
 
 **Moved references.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
 
