@@ -86,4 +86,47 @@ class UnbalancedValveSetTest extends PortFixture {
         assertEquals(.4,flows[FIRST],1e-6,describe(committed));assertEquals(.6,flows[SECOND],1e-6,describe(committed));assertEquals(1,flows[OUTLET],1e-6,describe(committed));
         assertEquals(0,flows[BRANCH],0,describe(committed));assertEquals(160e5,committed.graph().reservoirs().get(3).state().pressure(),.5e5,describe(committed));
     }
+
+    /**
+     * The same header with a back-pressure valve, shut at its set of 155 bar, for the branch: the supplies are asked for more than the outlet
+     * takes, and the header rises to that set before it reaches the weaker supply's 160 bar. The valve opens, holds it and takes the rest.
+     */
+    @Test void aShutPressureValveTakesWhatAHeaderHasTooMuch() {
+        var end=new PassiveNetwork.Reservoir(6,0,nitrogenAt(140e5),PassiveNetwork.NodeKind.VOID);
+        var relief=new PassiveNetwork.Pipe(14,3,5,LINE,new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE,155e5,SENSOR,0));
+        var before=header(.6,.6,1.2,0);var nodes=new ArrayList<>(before.reservoirs());nodes.set(5,end);var pipes=new ArrayList<>(before.pipes());pipes.set(BRANCH,relief);
+        var balanced=new PassiveNetwork(nodes,pipes,before.scheduledTransfers());
+        var run=run(balanced,end,header(.6,.6,1,0).pipes().subList(0,BRANCH),relief);var flows=run.endpointFlows();
+        assertEquals(.6,flows[FIRST],1e-6,describe(run));assertEquals(.6,flows[SECOND],1e-6,describe(run));assertEquals(1,flows[OUTLET],1e-6,describe(run));
+        assertEquals(.2,flows[BRANCH],1e-6,describe(run));assertEquals(FlowControl.Mode.VALVE_REGULATING,run.endpointModes().get(BRANCH),describe(run));
+        assertEquals(155e5,run.graph().reservoirs().get(3).state().pressure(),1,describe(run));
+    }
+
+    /**
+     * A hydrogen header (batch 2026-12-25-amine-absorption): a valve gives a unit's product to a compressor, whose header feeds a user's flow
+     * valve, an import at 156 bar and a spillback to the compressor's suction at 160. The user takes 1.34 and the import gives what the unit does
+     * not; then the unit gives more than the user takes. The import shuts, the header rises to the spillback's set, and the suction rises to the
+     * unit's pressure, whose valve stands open and passes what the user takes: what goes round the spillback changes no balance.
+     */
+    @Test void aHeadersSpillbackOpensWhenItsImportShuts() {
+        double user=1.34,volume=1.6/nitrogenAt(22e5).mass();
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,nitrogenAt(22e5),PassiveNetwork.NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,nitrogenAt(10e5)),
+                PassiveNetwork.placeholderJunction(3,0,nitrogenAt(156e5)),new PassiveNetwork.Reservoir(4,0,nitrogenAt(152e5),PassiveNetwork.NodeKind.VOID),
+                new PassiveNetwork.Reservoir(5,0,nitrogenAt(156e5),PassiveNetwork.NodeKind.GENERATOR));
+        var spillback=new PassiveNetwork.Pipe(25,2,1,LINE,new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE,160e5,SENSOR,0));
+        var graph=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,List.of(valve(21,0,1,.6),new PassiveNetwork.Pipe(22,1,2,LINE,new FlowControl.Compressor(volume,20)),valve(23,2,3,user),
+                new PassiveNetwork.Pipe(24,4,2,LINE),spillback)),model);
+        var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;
+        for(int slice=0;slice<4;slice++) {
+            if(slice==2){var pipes=new ArrayList<>(graph.pipes());pipes.set(0,valve(21,0,1,1.42));graph=new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());}
+            solver.replayStart(graph,committed);committed=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();
+            assertEquals(1,committed.advancedSeconds(),0,"slice "+slice+" commits whole");
+            if(slice==1)assertEquals(user-.6,committed.endpointFlows()[3],1e-6,"the import gives the rest: "+Arrays.toString(committed.endpointFlows()));
+        }
+        var flows=committed.endpointFlows();String said=Arrays.toString(flows)+" "+committed.endpointModes();
+        assertEquals(user,flows[2],1e-6,said);assertEquals(user,flows[0],1e-6,said);assertEquals(0,flows[3],0,said);
+        assertEquals(flows[1]-user,flows[4],1e-6,said);assertTrue(flows[4]>.1,said);
+        assertEquals(FlowControl.Mode.VALVE_OPEN,committed.endpointModes().get(0),said);
+        assertEquals(160e5,graph.reservoirs().get(2).state().pressure(),1,said);assertEquals(22e5,graph.reservoirs().get(1).state().pressure(),.1e5,said);
+    }
 }

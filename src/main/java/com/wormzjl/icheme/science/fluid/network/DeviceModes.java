@@ -217,13 +217,21 @@ final class DeviceModes {
      * has no root unless the set flows balance, and nothing states its pressure. In the plant the pressure moves until a valve
      * stands wide open: it falls where the outlets ask for more than the inlets bring, so an outlet opens, the one into the
      * highest pressure; it rises where they ask for less, so an inlet opens, the one from the lowest. That valve passes what
-     * the others leave it, less than its set. {@code flows} are the failed iterate's: a regulating valve's its set flow, a mover's about its displacement.
-     * Whether a valve was opened.
+     * the others leave it, less than its set. A pressure that rises opens a shut pressure valve first, the one with the lowest set, where
+     * that set lies under the inlet's pressure (batch 2026-12-25-amine-absorption: a hydrogen header between its compressors and its users,
+     * whose spillback stayed shut). What such a valve lets go may come back to the same movers' suction and leaves the balance as it was: so the
+     * same is asked of each group joined through movers and pressure valves too ({@link #groups}).
+     * {@code flows} are the failed iterate's: a regulating valve's its set flow, a mover's about its displacement. Whether a valve was opened.
      */
     static boolean openForLevel(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double[] flows) {
-        int[] pocket=PassiveStepSolver.pockets(graph,modes,boundaryClosed,true);double[] net=new double[pocket.length],through=new double[pocket.length];
+        boolean pocket=openUnbalanced(graph,modes,boundaryClosed,flows,PassiveStepSolver.pockets(graph,modes,boundaryClosed,true));
+        return openUnbalanced(graph,modes,boundaryClosed,flows,groups(graph,modes,boundaryClosed))||pocket;
+    }
+    /** {@link #openForLevel}'s change on the sets of junctions {@code of}: by node, the index of its set, or -1. */
+    private static boolean openUnbalanced(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double[] flows,int[] of) {
+        double[] net=new double[of.length],through=new double[of.length];
         for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)||PassiveStepSolver.displaces(graph.pipes().get(edge),modes.get(edge),boundaryClosed[edge])) {
-            int from=pocket[graph.pipes().get(edge).first()],to=pocket[graph.pipes().get(edge).second()];if(from==to)continue;
+            int from=of[graph.pipes().get(edge).first()],to=of[graph.pipes().get(edge).second()];if(from==to)continue;
             if(from>=0){net[from]-=flows[edge];through[from]+=Math.abs(flows[edge]);}
             if(to>=0){net[to]+=flows[edge];through[to]+=Math.abs(flows[edge]);}
         }
@@ -232,14 +240,41 @@ final class DeviceModes {
             if(!(Math.abs(net[set])>LEVEL_BALANCE*through[set]))continue;
             int opens=-1;double most=0;
             for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)) {
-                var pipe=graph.pipes().get(edge);int from=pocket[pipe.first()],to=pocket[pipe.second()];
+                var pipe=graph.pipes().get(edge);int from=of[pipe.first()],to=of[pipe.second()];
                 if(from==to||(net[set]<0?from:to)!=set)continue;
                 double pressure=net[set]<0?graph.reservoirs().get(pipe.second()).state().pressure():-graph.reservoirs().get(pipe.first()).state().pressure();
                 if(opens<0||pressure>most){opens=edge;most=pressure;}
             }
-            if(opens>=0){modes.set(opens,FlowControl.Mode.VALVE_OPEN);changed=true;}
+            int relief=net[set]>0?relief(graph,modes,boundaryClosed,of,set,opens<0?Double.POSITIVE_INFINITY:-most):-1;
+            if(relief>=0){modes.set(relief,FlowControl.Mode.VALVE_REGULATING);changed=true;}
+            else if(opens>=0){modes.set(opens,FlowControl.Mode.VALVE_OPEN);changed=true;}
         }
         return changed;
+    }
+    /** The shut pressure valve out of {@code set} that a rising pressure opens first: the lowest set under {@code under}, Pa, and over what it gives into; -1 for none. */
+    private static int relief(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,int[] of,int set,double under) {
+        int relief=-1;
+        for(int edge=0;edge<modes.size();edge++)if(!boundaryClosed[edge]&&modes.get(edge)==FlowControl.Mode.CLOSED&&graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&valve.pressureControl()) {
+            var pipe=graph.pipes().get(edge);double opensAt=valve.targetPressure();
+            if(of[pipe.first()]==set&&of[pipe.second()]!=set&&!forwardForbidden(graph,pipe)&&opensAt<under&&opensAt>graph.reservoirs().get(pipe.second()).state().pressure()){relief=edge;under=opensAt;}
+        }
+        return relief;
+    }
+    /** By node, the group of junctions it is joined to by every open connection but the regulating flow valves (the index of a member); -1 where the group reaches a node that is no junction. */
+    private static int[] groups(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
+        int[] group=new int[graph.reservoirs().size()];for(int i=0;i<group.length;i++)group[i]=i;
+        for(boolean moved=true;moved;) {
+            moved=false;
+            for(int edge=0;edge<modes.size();edge++) {
+                if(PassiveStepSolver.closedEdge(modes.get(edge),boundaryClosed[edge])||regulatesFlow(graph,modes,boundaryClosed,edge))continue;
+                var pipe=graph.pipes().get(edge);int least=Math.min(group[pipe.first()],group[pipe.second()]);
+                if(group[pipe.first()]!=least||group[pipe.second()]!=least){group[pipe.first()]=group[pipe.second()]=least;moved=true;}
+            }
+        }
+        boolean[] open=new boolean[group.length];
+        for(int i=0;i<group.length;i++)if(!graph.reservoirs().get(i).junction())open[group[i]]=true;
+        for(int i=0;i<group.length;i++)if(open[group[i]])group[i]=-1;
+        return group;
     }
     /** The share of what passes a set of junctions below which its set flows balance: the tolerance a pass's rows converge to. */
     private static final double LEVEL_BALANCE=PassiveStepSolver.NEWTON_TOLERANCE;
