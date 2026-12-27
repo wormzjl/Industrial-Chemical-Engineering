@@ -45,8 +45,8 @@ class HydroLoopWorldTest {
     private static final int Y = 66, CADENCE = 100, REPORT = 600;
     /** The drum's level set, a share of its height; the boot's water, a share of its depth. */
     private static final double LEVEL = .5, BOOT = .5;
-    private static final double OIL_BORE = HydroUnit.SIZED.bore("separator oil"), GAS_BORE = HydroUnit.SIZED.bore("separator gas"), FEED_BORE = HydroUnit.SIZED.bore("effluent 6"),
-            SMALL_BORE = HydroUnit.SIZED.bore(HydroUnit.PURGE);
+    private static final double OIL_BORE = HydroUnit.SIZED.bore("separator oil"), GAS_BORE = HydroUnit.SIZED.bore(com.wormzjl.icheme.testworld.LoopAbsorber.GAS), FEED_BORE = HydroUnit.SIZED.bore("effluent 6"),
+            SMALL_BORE = HydroUnit.SIZED.bore(com.wormzjl.icheme.testworld.LoopAbsorber.PURGE);
 
     /** The bore at which one block of line takes about the 7 bar between the compressor's discharge and the drum at the treat gas's flow. */
     private static final double LOOP_BORE = .047;

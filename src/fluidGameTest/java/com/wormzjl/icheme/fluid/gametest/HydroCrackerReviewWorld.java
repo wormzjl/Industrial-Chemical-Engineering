@@ -111,7 +111,7 @@ public final class HydroCrackerReviewWorld {
             if (!(conversion >= (rig.aged ? LEAST_AGED_CONVERSION : LEAST_CONVERSION) && conversion <= MOST_CONVERSION)) out.add("conversion " + conversion);
             if (rig.column) rig.columnMisses(report, out);
             IChemE.LOGGER.info("hydro_cracker rest D-501 {} bar D-503 {} bar make-up {} bleed {} purge {} kg/s K-501 {} K-502 {} of their flows; nitrogen {} ppm conversion {} H2S {} {} percent ammonia {} ppm closure {}",
-                    rig.pressure(HydroCrackerUnit.TREATER_SEPARATOR) / 1e5, rig.pressure(HydroCrackerUnit.CRACKER_SEPARATOR) / 1e5, rig.crossing(HydroCrackerUnit.MAKEUP), rig.bled(), rig.crossing(HydroCrackerUnit.PURGE), recycled[0], recycled[1],
+                    rig.pressure(HydroCrackerUnit.TREATER_SEPARATOR) / 1e5, rig.pressure(HydroCrackerUnit.CRACKER_SEPARATOR) / 1e5, rig.crossing(HydroCrackerUnit.MAKEUP), rig.bled(), rig.crossing(com.wormzjl.icheme.testworld.LoopAbsorber.PURGE), recycled[0], recycled[1],
                     1e6 * n, conversion, 100 * sulfide[0], 100 * sulfide[1], 1e6 * ammonia, closure);
             IChemE.LOGGER.info("hydro_cracker holds {} kg; no stock: lines {} kg, junctions {} kg", rig.parts(), RigWatch.inLines(rig), rig.buffers());
             return out;

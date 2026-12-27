@@ -388,7 +388,7 @@ public final class SheetLayout {
                 default -> new int[]{w / 2, h, B};
             };
             // The adsorber set: gas in high on the left, off gas from the top, the product low on the right.
-            case "adsorber", com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> switch (id) {
+            case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> switch (id) {
                 case "in" -> new int[]{0, h / 4, L};
                 case "off_gas" -> new int[]{w / 2, 0, T};
                 default -> new int[]{w, 3 * h / 4, R};

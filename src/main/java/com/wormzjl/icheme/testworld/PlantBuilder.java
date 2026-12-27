@@ -680,6 +680,15 @@ public final class PlantBuilder {
             throw new IllegalStateException("The valve at " + at.toShortString() + " did not install");
     }
 
+    /** A check valve on the pipe at {@code at}, which lets nothing back from {@code outlet}, as the fitting item installs one. */
+    public void installCheck(BlockPos at, Direction outlet) {
+        var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, outlet).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.CHECK);
+        level.setBlock(at, FluidDeviceBlock.connectedState(state, level, at), Block.UPDATE_ALL);
+        long id = world.at(position(at)).orElseThrow(() -> new IllegalStateException("No pipe at " + at.toShortString())).device().id();
+        if (!world.installPipeValve(id, PhysicalFluidTopology.Direction.valueOf(outlet.name()), PhysicalFluidTopology.Cutoff.CHECK))
+            throw new IllegalStateException("The check valve at " + at.toShortString() + " did not install");
+    }
+
     /** An automated shutoff valve on the pipe at {@code at}, its outlet {@code outlet}, as the fitting item installs one. */
     public void installShutoff(BlockPos at, Direction outlet) {
         var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, outlet).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.ACTUATED);

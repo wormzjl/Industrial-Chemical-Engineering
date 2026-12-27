@@ -345,7 +345,7 @@ public abstract class HydroUnitRig {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
     }
 
-    /** A gas purifier: an adsorber set, its feed and product headers' ends to {@code front}, its off gas behind. */
+    /** An adsorber set, its feed and product headers' ends to {@code front}, its off gas behind. */
     public Vessel purifier(String tag, Heading front, int x, int z) {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
     }
@@ -624,6 +624,20 @@ public abstract class HydroUnitRig {
         throw new IllegalStateException("No straight pipe for " + name + " on " + line);
     }
 
+    /** The check valves by their names: where each stands, and the way it lets the stream through. */
+    private final Map<String, End> checks = new LinkedHashMap<>();
+
+    /** Check valve {@code name} on the line {@code line}, on the clear pipe nearest the line's start: the stream goes along the line and never back. */
+    void check(String name, String line) {
+        var path = lines.get(line);
+        for (int i = 1; i < path.size() - 1; i++) {
+            if (!clear(path, i) || !open(path, i)) continue;
+            checks.put(name, new End(path.get(i), PlantBuilder.toward(path.get(i), path.get(i + 1))));
+            return;
+        }
+        throw new IllegalStateException("No straight pipe for " + name + " on " + line);
+    }
+
     /** Whether a valve on pipe {@code i} of {@code path} can be reached: the cells beside it are free, where its probe and its data socket stand. */
     private boolean open(List<BlockPos> path, int i) {
         var at = path.get(i);
@@ -756,6 +770,18 @@ public abstract class HydroUnitRig {
         sampled = sensed(line, true, "a composition sensor");
     }
 
+    /** What leaves a loop over its valve's pressure, to the fuel gas main; nothing at rest. */
+    static final String RELIEF = "LOOP RELIEF";
+
+    /**
+     * The loop's gas behind its absorber: the line {@code recycle} from {@code treated} to the compressor's suction, and off its start {@link LoopAbsorber#PURGE} to {@code purge}, behind a flow valve set
+     * to the sheet's, 1 % of the recycle. What the loop's hydrogen brings and no reaction takes leaves there: nitrogen, carbon monoxide, the light gas the beds make.
+     */
+    void treatedGas(String recycle, Lead treated, Lead suction, Lead purge, Map<String, FlowStream> streams) {
+        line(recycle, treated, suction, sized.bore(recycle));
+        tee(LoopAbsorber.PURGE, purge, recycle, true, sized.bore(LoopAbsorber.PURGE));
+    }
+
     private String treatedReading() {
         return Objects.requireNonNull(absorber).tag() + " treated gas";
     }
@@ -867,6 +893,7 @@ public abstract class HydroUnitRig {
         // The absorber's go with the column rig's, which has installed its own by now.
         plant.valves.putAll(assembly);
         assembly.forEach(plant::install);
+        checks.forEach((name, end) -> plant.installCheck(end.at(), end.out()));
         valves.forEach((name, v) -> {
             if (v.duty() == Duty.SHUTOFF) plant.installShutoff(v.at(), v.outlet());
             else plant.install(v.at(), v.outlet());
@@ -1214,8 +1241,11 @@ public abstract class HydroUnitRig {
     }
 
     /** The absorber's solvent as its lean pump sends it on the sheet, and the rich flash drum's pressure where the rich solvent ends; nothing where the unit is {@link #joined}. */
-    void solventEnds(Map<String, FlowStream> streams) {
+    void loopEnds(Map<String, FlowStream> streams) {
         if (joined) return;
+        // As U-800's header gives the make-up, and at the pressure its feed takes the purge in at.
+        supply(HydroUnit.MAKEUP, source(streams.get(HydroUnit.MAKEUP)), bores.get(HydroUnit.MAKEUP), true);
+        sink(LoopAbsorber.PURGE, bores.get(LoopAbsorber.PURGE), HydrogenUnit.RAW_PRESSURE, shares(streams.get(LoopAbsorber.PURGE)));
         supply(LoopAbsorber.LEAN, source(streams.get(LoopAbsorber.LEAN)), bores.get(LoopAbsorber.LEAN), true);
         sink(LoopAbsorber.RICH, bores.get(LoopAbsorber.RICH), TreatingUnit.FLASH_PRESSURE, shares(streams.get(LoopAbsorber.RICH)));
     }
@@ -1717,6 +1747,12 @@ public abstract class HydroUnitRig {
         return null;
     }
 
+    /** The pressure at the end of line {@code name}, Pa; 0 before its first reading. */
+    double linePressure(String name) {
+        var reading = reading(name);
+        return reading == null ? 0 : reading.pressure();
+    }
+
     /** The temperature of what passes the end of line {@code name}, K; NaN where nothing does. */
     public double temperature(String name) {
         var reading = reading(name);
@@ -1730,26 +1766,6 @@ public abstract class HydroUnitRig {
             if (r == null || r.device().heat() == null) throw new IllegalStateException(tag + " is not registered");
             plant.world.edit(id, r.revision(), r.device().withHeat(r.device().heat().withControl(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, outlet, 0, 1))), r.spec());
         }
-    }
-
-    /** Purifier {@code tag}'s product pressure, Pa, as its page sets it: it takes gas from half a bar over it. */
-    public void purifies(String tag, double pressure) {
-        long id = tools.fluidId(unit(tag));
-        var r = plant.world.registrations().get(id);
-        if (r == null || r.spec().purifier() == null) throw new IllegalStateException(tag + " is not registered");
-        plant.world.edit(id, r.revision(), r.device(), r.spec().withPurifier(new FluidDeviceSpec.Purifier(pressure)));
-    }
-
-    /** What purifier {@code tag} gives, kg/s; 0 before its first cycle. */
-    public double product(String tag) {
-        var view = plant.world.view(tools.fluidId(unit(tag)));
-        return view == null || view.purifier() == null || view.purifier().product() == null ? 0 : view.purifier().product();
-    }
-
-    /** The hydrogen sulfide in purifier {@code tag}'s product, by moles; NaN while its last cycle took no gas. */
-    public double sulfideOut(String tag) {
-        var view = plant.world.view(tools.fluidId(unit(tag)));
-        return view == null || view.purifier() == null || view.purifier().sulfideOut() == null ? Double.NaN : view.purifier().sulfideOut();
     }
 
     /** What {@code tag}'s drive makes its machine carry, m³/s at suction; 0 while it has none. */

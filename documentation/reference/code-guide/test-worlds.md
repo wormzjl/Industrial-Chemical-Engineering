@@ -104,7 +104,7 @@ The drums stand in series, and each fills to its set before the next gets any, s
 - **A cable cell takes at most four joints** (`CableTree.JOINTS`), its sockets' among them. A cable that lies already counts as one piece with every socket on it, so a station joins the unit's own cables instead of replacing them.
 - **To add a unit**: its class, its sheet, its case, its rig, one entry in `ReactionTestWorld.UNITS` (its box, build, status line and the readings its station plots), and its title in `en_us.json`.
 
-- **Lines between units** (`TreatingLines`): the solvent of the absorbers (`LoopAbsorber`, one in each hydroprocessing unit's gas loop) comes from U-600 and goes back to it. A rig told `joined` leaves those ends open (`HydroUnitRig.solventEdge`, `joins`); alone it has a supply and a void there. Only `ReactionTestWorld.UNITS` whole is joined.
+- **Lines between units** (`UnitLines` lays them): the solvent of the absorbers (`TreatingLines`; `LoopAbsorber`, one in each hydroprocessing unit's gas loop) comes from U-600 and goes back to it; the hydrogen of the three loops (`HydrogenLines`) comes from U-800's header, and their purges go back to its feed. A rig told `joined` leaves those ends open (`HydroUnitRig.openEdge`, `joins`); alone it has a supply and a void there. Only `ReactionTestWorld.UNITS` whole is joined.
 
 ## Formats
 
@@ -139,7 +139,7 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 
 ## Traps
 
-- The adsorber sets X-301, X-401 and X-501 stand in the recycle loops without an adsorbent, so they are shut: their loops send no gas through them. The sheets still run the placeholder purifier (tile `adsorber`), so a rig's set does not make what its sheet says.
+- A loop's gas is no longer pure hydrogen: what the reactors make of methane and carbon monoxide leaves by the 1 % purge alone, so U-400's treated gas settles at 80 % hydrogen over many rounds. The sheets start their recycles near that answer (`LOOP_GAS`); from pure hydrogen the solver took the slow climb for a trace that never settles.
 - A set point changed in a unit's class makes its sheet, its sizes and its case stale together. Correct them from the unit's test, not by hand.
 - Only the review runs call `HydroUnitRig.book()`. In the world itself `crossing` reads the published flow and `sulfur` the unit's port instead.
 - A flowmeter counts along its pipe as the pipe was laid, so it may read a stream below zero: every program compares a flow's size.

@@ -64,12 +64,12 @@ final class ReactionTestWorldTest {
         return out;
     }
 
-    /** U-600 serves the three: it stands south of them, its station between, and the row stands as it stood without it. */
+    /** U-800 and U-600 serve the three: they stand south of them, their stations between, and the row stands as it stood without them. */
     @Test
-    void theTreatingUnitStandsBehindTheRow() {
+    void theServingUnitsStandBehindTheRow() {
         var units = ReactionTestWorld.UNITS;
-        assertEquals(List.of("U-300", "U-400", "U-500", "U-600"), units.stream().map(ReactionTestWorld.Unit::name).toList());
-        assertEquals(List.of("U-600"), units.stream().filter(ReactionTestWorld.Unit::behind).map(ReactionTestWorld.Unit::name).toList());
+        assertEquals(List.of("U-300", "U-400", "U-500", "U-800", "U-600"), units.stream().map(ReactionTestWorld.Unit::name).toList());
+        assertEquals(List.of("U-800", "U-600"), units.stream().filter(ReactionTestWorld.Unit::behind).map(ReactionTestWorld.Unit::name).toList());
         var boxes = boxes();
         var last = boxes.getLast();
         assertEquals(SPAWN.getY(), last.y0(), "on the ground");

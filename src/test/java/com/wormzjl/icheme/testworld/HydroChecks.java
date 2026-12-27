@@ -92,9 +92,9 @@ final class HydroChecks {
         assertTrue(share > 0 && share <= 5e-4, () -> stream + " holds " + share * 1e6 + " ppm of hydrogen sulfide");
     }
 
-    /** The absorber takes the loop's whole gas and leaves the purifier under {@code ppm} of hydrogen sulfide, its solvent loaded to what the three share. */
-    static void treats(HydroSizing.Case at, LoopAbsorber absorber, String treated, double gas, double ppm) {
-        assertEquals(gas, at.stream(LoopAbsorber.GAS).total(), 1e-6, "the purifier's set flow passes the absorber");
+    /** The absorber takes the loop's whole gas and leaves under {@code ppm} of hydrogen sulfide in it, its solvent loaded to what the three share. */
+    static void treats(HydroSizing.Case at, LoopAbsorber absorber, double ppm) {
+        String treated = LoopAbsorber.TREATED;
         assertEquals(absorber.pump().flow(), at.stream(LoopAbsorber.LEAN).mass(), .01 * absorber.pump().flow(), "the pump's solvent");
         double left = 1e6 * at.moles(treated, "HydrogenSulfide") / at.stream(treated).total(), loading = at.reading(absorber.tag(), "loading");
         assertTrue(left > 0 && left < ppm, () -> absorber.tag() + " leaves " + left + " ppm of hydrogen sulfide");
@@ -106,10 +106,12 @@ final class HydroChecks {
         assertEquals(held.diameter(), Math.max(HydroSizing.diameter(held.tag(), fresh), HydroSizing.diameter(held.tag(), coked)), 0, held.tag());
     }
 
-    /** The hydrogen {@code purge} and the purifier's {@code off} gas lose, mol/s, is at most {@code most}: half of what the purge alone lost before the purifier. */
-    static void loses(HydroSizing.Case at, String purge, String off, double most) {
-        double lost = at.moles(purge, "Hydrogen") + at.moles(off, "Hydrogen");
-        assertTrue(at.moles(purge, "Hydrogen") > 0 && lost <= most, () -> "the unit loses " + lost + " mol/s of hydrogen");
+    /** The loop's purge is 1 % of its recycle {@code recycle}, within a tenth of that, and U-800 has it as {@code unit}'s. */
+    static void purges(HydroSizing.Case at, String unit, double recycle) {
+        var purge = at.stream(LoopAbsorber.PURGE);
+        assertEquals(.01 * recycle, purge.total(), .001 * recycle, "the purge");
+        var held = HydrogenUnit.LOOPS.stream().filter(l -> l.unit().equals(unit)).findFirst().orElseThrow();
+        held.purge().forEach((id, n) -> assertEquals(n, at.moles(LoopAbsorber.PURGE, id), .02 * n + 1e-3 * purge.total(), id + " in U-800's purge from " + unit));
     }
 
     static Set<String> warnings(FlowsheetRun run) {

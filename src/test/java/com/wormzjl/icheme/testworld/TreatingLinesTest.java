@@ -29,7 +29,7 @@ final class TreatingLinesTest {
         return ControlYard.Box.of(bases.get(i).offset(units.get(i).below()), bases.get(i).offset(units.get(i).above()));
     }
 
-    private List<TreatingLines.Run> runs(int raised) {
+    private List<UnitLines.Run> runs(int raised) {
         var home = bases.getLast();
         var joins = new java.util.ArrayList<Join>();
         for (int i = 0; i < TreatingUnit.LEAN_PUMPS.size(); i++) {
@@ -39,7 +39,13 @@ final class TreatingLinesTest {
             joins.add(new Join(pump, new End(home.offset(TreatingRig.LEAN_END.east(TreatingRig.PUMPS_APART * i)), Direction.NORTH), new End(bases.get(i).offset(ends.lean()), ends.out()),
                     new End(bases.get(i).offset(ends.rich()), ends.out()), new End(home.offset(TreatingRig.RICH_END), Direction.NORTH)));
         }
-        return TreatingLines.runs(joins, box(3).low(), box(3).high(), raised);
+        return TreatingLines.runs(joins, home().low(), home().high(), raised);
+    }
+
+    /** U-600's box: it stands last. */
+    private ControlYard.Box home() {
+        assertEquals("U-600", units.getLast().name());
+        return box(units.size() - 1);
     }
 
     private static int apart(BlockPos a, BlockPos b) {
@@ -48,10 +54,10 @@ final class TreatingLinesTest {
 
     @Test
     void everyLineRunsPipeByPipeFromOneUnitsEndToTheOthers() {
-        for (int raised : new int[] {0, TreatingLines.RAISED}) {
+        for (int raised : new int[] {0, UnitLines.RAISED}) {
             var runs = runs(raised);
             assertEquals(6, runs.size());
-            assertEquals(6, runs.stream().map(TreatingLines.Run::name).distinct().count());
+            assertEquals(6, runs.stream().map(UnitLines.Run::name).distinct().count());
             var taken = new HashSet<BlockPos>();
             for (var run : runs) {
                 assertEquals(1, apart(run.before(), run.cells().getFirst()), run.name());

@@ -960,7 +960,7 @@ public final class ControlExamples {
 
     /**
      * The make-up of a gas loop, from two readings an operator watches: the drum's pressure and the compressor's flow at suction. A drum's pressure adds up the
-     * error of the flow, so the search law of a {@code Hold} would swing on it; and while the loop is short of gas a purifier holds the drum at its own inlet's
+     * error of the flow, so the search law of a {@code Hold} would swing on it; and while the loop is short of gas an absorber holds the drum at its own inlet's
      * pressure, so that the pressure no longer says how much is missing. The compressor's flow does, by its size: a pipe teed into the suction line may turn
      * its meter round. The program has no memory: nothing winds up, and it is switched on at any time. A compressor that stands ({@code speed}) asks for nothing.
      */

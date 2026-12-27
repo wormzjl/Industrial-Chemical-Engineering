@@ -25,7 +25,7 @@ final class HydroDieselUnitTest {
     /** The sulfur a diesel may hold, and the most a bed may rise, K. */
     private static final double SPECIFICATION = 10e-6, RISE = 55;
     private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroUnit.FEED, HydroUnit.MAKEUP, 3e-3, List.of(HydroUnit.REACTOR), List.of(HydroUnit.PRODUCT, HydroUnit.NAPHTHA, HydroUnit.OFF_GAS,
-            HydroUnit.FLASH_GAS, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, HydroUnit.SOUR_WATER, HydroUnit.STRIPPER_WATER, LoopAbsorber.RICH));
+            HydroUnit.FLASH_GAS, LoopAbsorber.PURGE, HydroUnit.SOUR_WATER, HydroUnit.STRIPPER_WATER, LoopAbsorber.RICH));
 
     private static HydroSizing.Case fresh;
 
@@ -60,25 +60,25 @@ final class HydroDieselUnitTest {
     @Test
     void theSheetClosesItsBalances() {
         HydroChecks.closes(fresh, EDGE);
-        assertEquals(Set.of(HydroUnit.WASH_MIXER + " mixer.pressures", HydroUnit.REACTOR + " trickle_bed.quench_round"), HydroChecks.warnings(fresh.run()));
+        // The make-up comes at the header's 160 bar, which the plant's valve takes down.
+        assertEquals(Set.of(HydroUnit.WASH_MIXER + " mixer.pressures", HydroUnit.MAKEUP_MIXER + " mixer.pressures", HydroUnit.REACTOR + " trickle_bed.quench_round"), HydroChecks.warnings(fresh.run()));
     }
 
     /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %. */
     @Test
     void theSheetMakesThePlansProducts() {
-        double reacted = EDGE.reacted(fresh), purge = fresh.moles(HydroUnit.PURGE, "Hydrogen"), off = fresh.moles(HydroUnit.PURIFIER_OFF_GAS, "Hydrogen");
+        double reacted = EDGE.reacted(fresh), purge = fresh.moles(LoopAbsorber.PURGE, "Hydrogen");
         assertEquals(17, reacted, 1.7, "hydrogen reacted");
-        assertEquals(.8, purge, .08, "hydrogen purged");
-        assertEquals(2.6, off, .26, "hydrogen in the purifier's off gas");
-        assertEquals(6.4, HydroUnit.MAKEUP_FLOW - reacted - purge - off, .64, "hydrogen dissolved");
+        assertEquals(2.58, purge, .26, "hydrogen purged");
+        assertEquals(6.4, HydroUnit.MAKEUP_FLOW - reacted - purge, .64, "hydrogen dissolved");
         assertEquals(287, fresh.stream(HydroUnit.TREAT_GAS).total(), 1, "gas to the reactor");
-        HydroChecks.treats(fresh, HydroUnit.ABSORBER, HydroUnit.PURIFIER_FEED, HydroUnit.PURIFIER_FLOW, 5);
+        HydroChecks.treats(fresh, HydroUnit.ABSORBER, 5);
         assertEquals(HydroUnit.RECYCLE_FLOW, fresh.stream(HydroUnit.RECYCLE).total(), .002 * HydroUnit.RECYCLE_FLOW, "the compressor's set flow");
         HydroChecks.sulfide(fresh, HydroUnit.TREAT_GAS);
         assertEquals(21.3, fresh.stream(HydroUnit.PRODUCT).mass(), 2.13);
         assertEquals(1.4, fresh.stream(HydroUnit.NAPHTHA).mass(), .14);
         assertEquals(8.6, fresh.reading(HydroUnit.REACTOR, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .86, "the first bed's rise");
-        HydroChecks.loses(fresh, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, 3.4);
+        HydroChecks.purges(fresh, "U-300", HydroUnit.RECYCLE_FLOW);
         inSpecification(fresh);
         HydroChecks.products(HydroUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
@@ -139,7 +139,6 @@ final class HydroDieselUnitTest {
 
         var coked = HydroSizing.rated(built(hours));
         HydroChecks.closes(coked, EDGE);
-        HydroChecks.loses(coked, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, 5.3);
         inSpecification(coked);
         assertEquals(.7e-6, coked.tag(HydroUnit.PRODUCT, "sulfur") / coked.stream(HydroUnit.PRODUCT).mass(), .07e-6);
         HydroChecks.sulfide(coked, HydroUnit.TREAT_GAS);
