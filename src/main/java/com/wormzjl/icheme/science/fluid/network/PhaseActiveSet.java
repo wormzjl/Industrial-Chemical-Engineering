@@ -156,10 +156,22 @@ final class PhaseActiveSet {
         for(int i=0;i<phases.length;i++)if(phases[i]!=0)result.set(i,model.folded(states.get(i),false,phases[i]));
         return result;
     }
-    /** Whether {@code states} hold a phase the solve has struck ({@code struck}, by node). */
-    static boolean givenBack(List<FluidThermodynamics.State> states,int[] struck) {
-        for(int i=0;i<struck.length;i++)if((FluidThermodynamics.phaseBits(states.get(i))&struck[i])!=0)return true;
-        return false;
+    /** Moves the phases {@code states} give back to a fitting the solve had struck them from ({@code struck}, by node) into {@code standing}: a converged
+     * point's check gives them back, or a pass without them fails and they stand as before the strike. */
+    static void givenBack(List<FluidThermodynamics.State> states,int[] struck,int[] standing) {
+        for(int i=0;i<struck.length;i++){int back=FluidThermodynamics.phaseBits(states.get(i))&struck[i];struck[i]&=~back;standing[i]|=back;}
+    }
+    /** {@code seeds} with each fitting that has lost a phase to a strike since {@code before} as it was there: those phases stand from here on ({@link #givenBack}). */
+    static List<FluidThermodynamics.State> unstruck(List<FluidThermodynamics.State> seeds,List<FluidThermodynamics.State> before,int[] struck,int[] standing) {
+        var result=new ArrayList<>(seeds);
+        for(int i=0;i<struck.length;i++)if((FluidThermodynamics.phaseBits(before.get(i))&struck[i])!=0)result.set(i,before.get(i));
+        givenBack(before,struck,standing);
+        return result;
+    }
+    /** What the solve has settled about each node's phases, for a pass's key: those folded for good, and those given back ({@link #givenBack}). */
+    static int[] verdicts(int[] folded,int[] standing) {
+        int[] codes=new int[folded.length];for(int i=0;i<codes.length;i++)codes[i]=folded[i]|standing[i]<<8;
+        return codes;
     }
     /**
      * The seeds with every node of {@code nodes} that this solve has not laid out so before ({@code relaid}) at the flash of what

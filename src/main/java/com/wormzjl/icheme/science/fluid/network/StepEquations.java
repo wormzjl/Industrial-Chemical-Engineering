@@ -1166,11 +1166,13 @@ final class StepEquations implements SparseNewton.Equations {
             if(leaps)layout[node].resplit(variables,candidate,offset);
         }
     }
-    /** Thrown at an accepted point that empties a phase of a fitting ({@link #accepted}): {@code phases}, by node, the phases that leave ({@link FluidThermodynamics#phaseBits}), and the point's {@code states}. */
+    /** Thrown at an accepted point that empties a phase of a fitting ({@link #accepted}): {@code phases}, by node, the phases that leave ({@link FluidThermodynamics#phaseBits}). */
     static final class PhaseLeaves extends RuntimeException {
-        final int[] phases;final List<FluidThermodynamics.State> states;
-        PhaseLeaves(int[] phases,List<FluidThermodynamics.State> states){super(null,null,false,false);this.phases=phases;this.states=states;}
+        final int[] phases;
+        PhaseLeaves(int[] phases){super(null,null,false,false);this.phases=phases;}
     }
+    /** The phases, by node, that this solve has given back to a fitting ({@link PhaseActiveSet#givenBack}) or that the last converged point's check proposed: the pass does not end for them. Null for none. */
+    int @org.jetbrains.annotations.Nullable [] standing;
     /**
      * Ends the pass where a phase of a fitting stands under the vanishing share and under the share it started with ({@link PhaseActiveSet#leaving}): the verdict a
      * fitting's own closure gives ({@link PhaseLayout.Vanished}). The rows of a phase that cannot stand have no root, but the Newton can follow it down for good, by at most
@@ -1182,9 +1184,10 @@ final class StepEquations implements SparseNewton.Equations {
         for(int i=0;i<layout.length;i++) {
             if(layout[i]==null||!graph.reservoirs().get(i).junction()||ConservativeTransport.Emptying.empties(solver.emptyings,i)||layout[i].activePhaseCount()<2)continue;
             int bits=PhaseActiveSet.leaving(solver.constants.inputStates.get(i),seeds.get(i),cachedStates[i]);
+            if(standing!=null)bits&=~standing[i];
             if(bits!=0){if(leaving==null)leaving=new int[layout.length];leaving[i]=bits;}
         }
-        if(leaving!=null)throw new PhaseLeaves(leaving,states(variables));
+        if(leaving!=null)throw new PhaseLeaves(leaving);
     }
     /**
      * Whether a trial that moves a slot ratio of {@code node} by more than {@link #SPLIT_LEAP} takes the phases' equilibrium at its own amounts,

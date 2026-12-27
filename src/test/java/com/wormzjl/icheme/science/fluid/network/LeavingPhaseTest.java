@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.science.fluid.network;
 
 import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
-import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.thermo.TestPhases;
 import java.util.*;
@@ -64,13 +63,18 @@ class LeavingPhaseTest extends PortFixture {
         } finally{SolverDiagnostics.ENABLED=enabled;}
     }
 
-    /** The Newton can pass under the share on its way to a point that holds the phase: the check of the next pass's point gives it back, and no point without it is accepted. */
-    @Test void aPhaseThatComesBackRefusesTheStep() {
-        var graph=line(.05,420);
-        var refused=assertThrows(SparseNewton.Nonconvergence.class,()->solver.solve(graph,.4,NOOP));
-        assertEquals("A phase that left a fitting came back",refused.getMessage());
-        var half=solver.solve(graph,.2,NOOP);
-        assertTrue(TestPhases.waterLiquid(half.states().get(WET))>.02,"a smaller step holds it");
+    /** The Newton can pass under the share on its way to a point that holds the phase: the check of the point without it gives it back, and the pass after goes to its end. */
+    @Test void aPhaseTheConvergedPointGivesBackStands() {
+        var graph=line(.05,420);boolean enabled=SolverDiagnostics.ENABLED;SolverDiagnostics.ENABLED=true;
+        try {
+            long left=SolverDiagnostics.phasesLeft.sum(),passes=SolverDiagnostics.activeSetPasses.sum();
+            var step=solver.solve(graph,.4,NOOP);
+            left=SolverDiagnostics.phasesLeft.sum()-left;passes=SolverDiagnostics.activeSetPasses.sum()-passes;
+            System.out.println("LEAVING_PHASE_BACK passes="+passes+" left="+left+" water="+TestPhases.waterLiquid(step.states().get(WET)));
+            assertEquals(1,left,"struck once, and not again after it is given back");
+            assertEquals(3,passes,"the one that emptied it, the one without it, and the step");
+            assertTrue(TestPhases.waterLiquid(step.states().get(WET))>1e-3,"the step's end holds the water");
+        } finally{SolverDiagnostics.ENABLED=enabled;}
     }
 
     @Test void aPhaseIsJudgedAgainstWhatTheStepStartedWith() {
@@ -79,13 +83,23 @@ class LeavingPhaseTest extends PortFixture {
         assertEquals(0,PhaseActiveSet.leaving(film(wet,1e-9),wet,film),"one that grew since the start stays");
         assertEquals(AQUEOUS,PhaseActiveSet.leaving(dry,wet,film),"where the start had none, against the pass's own");
         assertEquals(0,PhaseActiveSet.leaving(wet,wet,wet));
-        int[] struck={0,AQUEOUS};
-        assertTrue(PhaseActiveSet.givenBack(List.of(wet,wet),struck));
-        assertFalse(PhaseActiveSet.givenBack(List.of(wet,dry),struck));
+        int[] struck={0,AQUEOUS},standing={0,0};
         var without=solver.phaseSet.without(List.of(film,film),struck);
         assertSame(film,without.get(0));
         assertEquals(0,FluidThermodynamics.phaseBits(without.get(1))&AQUEOUS);
         assertArrayEquals(film.totals(),without.get(1).totals(),1e-15,"what it held joins the gas");
+        PhaseActiveSet.givenBack(List.of(wet,dry),struck,standing);
+        assertArrayEquals(new int[]{0,0},standing);assertArrayEquals(new int[]{0,AQUEOUS},struck);
+        PhaseActiveSet.givenBack(List.of(wet,wet),struck,standing);
+        assertArrayEquals(new int[]{0,AQUEOUS},standing,"given back: it stands");assertArrayEquals(new int[]{0,0},struck);
+    }
+    /** A pass without the phase that fails gives it back: the fitting as it was before the strike, the other nodes as they are now. */
+    @Test void aFailedPassGivesBackWhatWasStruck() {
+        var wet=wetNitrogen(.007);var dry=dryNitrogen(318.15,1e6);var now=dryNitrogen(320,1e6);
+        int[] struck={AQUEOUS,0},standing={0,0};
+        var again=PhaseActiveSet.unstruck(List.of(dry,now),List.of(wet,wet),struck,standing);
+        assertSame(wet,again.get(0));assertSame(now,again.get(1));
+        assertArrayEquals(new int[]{AQUEOUS,0},standing);assertArrayEquals(new int[]{0,0},struck);
     }
     /** {@code wet} with {@code moles} of its water as liquid. */
     private FluidThermodynamics.State film(FluidThermodynamics.State wet,double moles) {
