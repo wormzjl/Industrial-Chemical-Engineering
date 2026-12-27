@@ -187,4 +187,20 @@ class UnbalancedValveSetTest extends PortFixture {
             else{assertEquals(FlowControl.Mode.CLOSED,committed.endpointModes().get(1),said);assertEquals(0,committed.endpointFlows()[0],1e-6,said);}
         }
     }
+
+    /**
+     * A gas valve opens into a loop beside a make-up valve from a header at 160 bar. The header's import at 156 bar and the loop's own way out are shut on the pressures the solve
+     * started from. The way out is taken back with the valve. The import is not while the make-up valve holds its flow: the header stands where it stood. Wide open, the valve joins the two.
+     */
+    @Test void anOpenedValveTakesBackItsOwnLineAlone() {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,nitrogenAt(156e5),PassiveNetwork.NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,nitrogenAt(160e5)),PassiveNetwork.placeholderJunction(3,0,nitrogenAt(130e5)),
+                new PassiveNetwork.Reservoir(4,0,nitrogenAt(140e5),PassiveNetwork.NodeKind.GENERATOR),new PassiveNetwork.Reservoir(5,0,nitrogenAt(135e5),PassiveNetwork.NodeKind.VOID));
+        var graph=new PassiveNetwork(nodes,List.of(new PassiveNetwork.Pipe(51,0,1,LINE),valve(52,1,2,.6),valve(53,3,2,2),new PassiveNetwork.Pipe(54,2,4,LINE)));
+        for(var makeup:List.of(FlowControl.Mode.VALVE_REGULATING,FlowControl.Mode.VALVE_OPEN)) {
+            boolean[] start={true,false,false,true},closed=start.clone();boolean joined=makeup==FlowControl.Mode.VALVE_OPEN;
+            var modes=new ArrayList<>(List.of(FlowControl.Mode.PASSIVE,makeup,FlowControl.Mode.VALVE_REGULATING,FlowControl.Mode.PASSIVE));
+            assertArrayEquals(new boolean[]{joined,false,false,true},OneWayClosures.reopenLine(graph,2,start,closed,modes),makeup.name());
+            assertArrayEquals(new boolean[]{!joined,false,false,false},closed,makeup.name());
+        }
+    }
 }
