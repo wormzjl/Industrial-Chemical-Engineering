@@ -68,6 +68,26 @@ final class GasPocketTest extends PortFixture {
         assertTrue(GasPocket.read(plant(gas,gas),model,99,10,VALVE,5e5,6e5).behind());
     }
 
+    /** A machine takes a volume: 0.05 m3/s at one bar more is 0.05 m3 of that bar's gas a second. On the side it draws from, once, and no other machine between. */
+    @Test
+    void aMachineDrawsFromItsSuctionByVolume() {
+        var a=nitrogenAt(5e5);var b=nitrogenAt(8e5);var compressor=new FlowControl.Compressor(.05,3);
+        double bar=1e5/(FluidThermodynamics.R*298.15)*mw[nitrogen];
+        var from=read(plant(a,b,line(13,A,B,compressor)),6e5);
+        assertTrue(from.draws()&&from.room());assertEquals(.05*bar,from.drawn(),.01*.05*bar);assertEquals(0,read(plant(a,b,line(13,A,B,compressor)),5e5).drawn());
+        assertEquals(-.05*bar,read(plant(a,b,line(13,A,B,compressor)),4e5).drawn(),.01*.05*bar,"a set below the reading");
+        assertEquals(.05*bar,read(plant(a,b,line(13,A,B,compressor),line(14,A,B,new FlowControl.Passive())),6e5).drawn(),.01*.05*bar,"both its sides in the pocket: once");
+        var into=read(plant(a,b,line(13,B,A,compressor)),6e5);assertFalse(into.draws());assertEquals(0,into.drawn(),"read on its discharge");
+        var still=read(plant(a,b,line(13,A,B,new FlowControl.Compressor(.05,3,false))),6e5);assertFalse(still.draws());assertEquals(0,still.drawn(),"a machine that stands");assertTrue(still.room());
+        assertFalse(read(plant(a,b,line(13,A,B,new FlowControl.Pump(.05,3e5,true))),6e5).draws(),"a pump");
+        assertNotEquals(from.members(),read(plant(a,b,open(13,A,B)),6e5).members());
+        // What it is seen to pass, where it passes any.
+        var graph=plant(a,b,line(13,A,B,compressor));
+        assertEquals(.04/.05*from.drawn(),GasPocket.read(graph,model,DRUM,0,VALVE,5e5,6e5,pipe->.04).drawn(),1e-12);
+        // Behind one machine another draws from another space.
+        assertEquals(from.drawn(),read(plant(a,b,line(13,A,B,compressor),line(14,B,TEE,new FlowControl.Compressor(.1,3))),6e5).drawn(),1e-12);
+    }
+
     @Test
     void anEmptyVesselHasAllItsRoomToFill() {
         var empty=PassiveNetwork.emptyVessel(DRUM,5,1,model);var graph=plant(nitrogenAt(5e5),nitrogenAt(5e5));
