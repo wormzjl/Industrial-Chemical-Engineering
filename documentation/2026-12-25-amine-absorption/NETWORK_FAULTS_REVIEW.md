@@ -194,7 +194,7 @@ again: section 9.
 
 ## 9. Open: the hydrogen network held as the first oils come
 
-Five of six joined runs were held between ticks 3,300 and 3,610; only joined-7 was not. The saves are in this worktree's `tmp/u800-hold/`. No cure is built.
+Five of six joined runs were held between ticks 3,300 and 3,610; only joined-7 was not. The saves are in this worktree's `tmp/u800-hold/`.
 
 | Run, tick | Save | What the replay shows (*measured*) |
 |---|---|---|
@@ -224,3 +224,31 @@ Five of six joined runs were held between ticks 3,300 and 3,610; only joined-7 w
 
 A replay of `j8-3607` needs the control boxes' sets from the later save (`hold.laws`): on the compiled graph's own, every valve at 0, the step solves in 5 s. Later in that run, from 3,875, the Jacobian is singular;
 whether that is a cause or follows from the network standing still while its neighbours ran on is not shown.
+
+**A, a phase that leaves** (28 December). As first built (fb05b845c) a pass ends at the first accepted point that holds a phase of a fitting under the vanishing share, the next pass goes without it, and a phase the converged point gives back
+refuses the step. Five standing tests failed on it, one of them with a hold. The point that empties a phase is a trial and can be far from any state (steam at 1 kPa, gas at 72 K), so a phase that stands is struck too. *Measured*:
+
+| Form | Standing tests that fail | `j8-4208`, million state calls (3.95 before) |
+|---|---|---|
+| first point, given back = refused step (as built) | 5 | 2.85 |
+| 3, 5 falling points in a row | 2, 1 | 4.24, not run |
+| 8 falling points in a row | 0 | 3.73 |
+| first point, next pass from the pass's own start, given back = refused step | 4 | not run |
+| first point, next pass from the trial point, given back = it stands | 2 | not run |
+| first point, next pass from the pass's own start, given back = it stands for the rest of the solve | 0 | 0.75 |
+
+The numbers of failing tests are of those five, for the forms between. The last form is in the worktree, not committed: it departs from the ruled "given back = a refused step" and awaits the main thread's word. In it a phase of a fitting is struck and given back once at most, so there is no cycle, and no point without it is accepted. `select`'s picks on it: 3,440 cases, one moved. `StarvedRegulatingValveTest` compared the outlet's mean
+with the feed within 2 % over twelve slices of a drum that fills and drains; it was 193.83 for 198.1 kg/s. The drum gained the other 4.27 kg/s. The test closes that balance now, to 1e-6.
+
+**B, the feed valve** (*measured*). The flow is not the cause: the exchanger side behind D-504 (pipe 107) gives the same heat per kilogram at 1e-9 and at 1 kg/s, and its wall stands at 325.7 K. The heat curve is. It is sampled on the liquid the fitting held as the
+step began, and the law reads the arriving liquid's enthalpy on it. At 1e-9 kg/s, by the composition of the point: an inlet at 325.7 K, +0.0 kJ/kg; at 364.2 K, +5.2 (it should be cooled); at 330.2 K, +165; at 311.6 K, +189, and fitting 104
+goes to 386 K behind a wall of 325.7 K. A curve is renewed for another stream only after a pass has converged. Of the passes that fail, side 107 misreads its inlet by over 5 K in 38 of 45 (`joined-6-3501`) and 28 of 39 (`j8-3607`).
+Two forms tried in the replay, on the last form of A; failing passes without a phase emptied, and million state calls:
+
+| Form | `j8-4208` | `joined-6-3501` | `j8-3607` |
+|---|---|---|---|
+| none | 1; 0.75 | 42; 4.17 | 39; 5.02 |
+| the curve sampled at the pass's start on what the start's flows bring | 11; 2.27 | 22; 2.05 | 38; 4.61, held |
+| the inlet read less the enthalpy its other composition has at the curve's temperature | 12; 2.44 | 24; 2.43 | 22; 3.55 |
+
+One replay is one path, and `j8-4208`'s 0.75 is a lucky one. No form ends the failures: what is left stalls mostly at fittings 62 (one phase where its own equilibrium has three) and 35.
