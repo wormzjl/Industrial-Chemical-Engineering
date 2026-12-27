@@ -455,6 +455,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: stage A3, steps 1 to 3 (`7390debdd`, `995ad894a` and the commit of this line): one property model, one set of tray rates and one class (`WaterTrays`) for every column whose trays hold water. A column runs on the heavier liquid of what comes to it, whatever it was designed for; an amine column takes live steam; the two service classes are gone. Direct calls only; oil columns to the bit. The sheets of U-600 and U-700 wait for their new stored numbers.
 - 2026-12-27: the same law on a compressor's suction line, without a vessel (S49, second part; `GasPocket.drawn`). Direct calls only.
 - 2026-12-27: a full outlet gives by the make its buffer is of, not by a last make it closed down itself (T-502 behind K-501; `COLUMN_FAULTS_REVIEW.md`, section 7). Direct calls only; U-500 alone is the proof.
+- 2026-12-27: stage A3, steps 4 and 5 (`452eed4df`, `f69c8fbe3` and the commit of this line): a column has no service. The player says where the condensate goes (parted by a reflux ratio, or all returned); what the trays hold follows from the feed and is a reading. Clean water goes through a stripper until its gas comes (S52). Formats keep their numbers. Direct calls and software renders only.
 
 ## Open items
 

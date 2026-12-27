@@ -95,10 +95,13 @@ The column block, the one unit with more than one calculation:
   `AbsorberBlockSolve` builds the request (`ColumnDoor.absorber`) and calls the running absorber's solve (`AbsorberColumn`); the products
   are `SplitTable.meet`'s at the solved ratio, the bottoms closing moles and energy, and `SheetTags.contact` splits the tags. `Report` reads
   the rich solvent's `loading`. It fails without a gas or a solvent, and under ambient pressure (`column.absorber_vacuum`).
-- **A sour water stripper** (`ColumnBlockSolve`, service `SOUR_WATER`): the feed's ions enter the block as gases and what the bottoms ionise
-  leaves as tags (`SheetTags.sourWater`), both booked on the report; the readings `stripped_ammonia` and `stripped_sulfide` are what the
-  bottoms hold in all forms, kg per kg of water. Its live steam comes down its row's port as any steam does; `column.salt` warns of a cold off gas, with its temperature and the salt's point. An ion leaves at the running column's price (`Ions.leaving`).
-- **An amine that comes to a hydrocarbon column** is said on the door before a run (`ColumnDoors.status`, `column.unserved`), and by the run.
+- **Water trays** (`ColumnBlockSolve.wet`): the feed's flash says what the trays hold (`ColumnSolve.trays`), and no setting does. The feed's ions enter the block as gases and what the bottoms ionise
+  leaves as tags (`SheetTags.sourWater`), both booked on the report. The readings are the lean `loading` where
+  the bottoms carry an amine, else `stripped_ammonia` and `stripped_sulfide`, what they hold in all forms, kg per kg of water.
+  The setting `condensate` parts the condensate by the reflux ratio, with a distillate of water, or returns all of it, with none. Its live steam comes down its row's port as any steam does; `column.salt` warns of a cold off gas, with its temperature and the salt's point. An ion leaves at the running column's price (`Ions.leaving`).
+- **What the trays hold** is a reading of the door before a run too (`ColumnDoors.water`, kept in `SheetState.trays`), and what such trays do not take
+  (a side draw, steam onto a tray, a sump without heat) is said there and by the run. So is an amine
+  that comes to trays of oil (`column.unserved`).
 - **The column against the world.** The block calls the running column's own solve (`ColumnSolve.calculate`), with its
   own cold start (`LEARNED`; the world's is `CLASSICAL`) and at V3's default screen ratio, on the sheet model's view
   of the sheet's compounds with or without water (`catalogFor`: `FlowThermo.catalog()` is the list without water, the
