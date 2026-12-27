@@ -63,7 +63,16 @@ if (lane('laneRecord') || lane('laneTests')) allprojects { p ->
         def mine = picks[task.name]
         if (mine) {
             task.setTestNameIncludePatterns(mine.findAll { !it.startsWith('!') })
-            mine.findAll { it.startsWith('!') }.each { task.filter.excludeTestsMatching(it.substring(1)) }
+            // Gradle also asks the classes round a nested test class (Outer$Inner.method as Outer.method) and runs the
+            // test when one of them is included, so a nested test is left out under each of those names.
+            mine.findAll { it.startsWith('!') }.each { line ->
+                def filter = line.substring(1), dot = filter.lastIndexOf('.'), cls = filter.substring(0, dot)
+                while (true) {
+                    task.filter.excludeTestsMatching(cls + filter.substring(dot))
+                    if (!cls.contains('$')) break
+                    cls = cls.substring(0, cls.lastIndexOf('$'))
+                }
+            }
         }
         if (record) {
             task.forkEvery = group

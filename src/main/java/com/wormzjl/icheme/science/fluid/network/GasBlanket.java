@@ -54,11 +54,11 @@ public final class GasBlanket {
     /** Whether {@code node} is a vessel with a gas blanketing valve. */
     static boolean fitted(PassiveNetwork.Reservoir node){return node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&node.inventory().blanket()>0;}
     /** Whether {@code state} of a fitted vessel holds gas the laws can read. */
-    private static boolean gas(PassiveNetwork.Reservoir node) {
+    static boolean gas(PassiveNetwork.Reservoir node) {
         return !node.empty()&&!PassiveStepSolver.holdsNoFluid(node)&&FluidThermodynamics.holdsPhase(node.state(),GAS)&&node.state().vaporVolume()>0;
     }
     /**
-     * The law of both ends of the band: the gas, mol, fitted vessel {@code node} lacks at pressure {@code reference} ({@code
+     * The law of both ends of the band: the gas, mol, vessel {@code node} lacks at pressure {@code reference} ({@code
      * sign} -1, the pad) or holds in excess of it ({@code sign} +1, the vent) over a step in which its condensed phases gain
      * {@code inflow} m3 (negative when they leave): the share {@code response} of what it lacks or holds in excess now, over
      * {@link #GAMMA}, and the gas at {@code reference} of the room its liquid vacates (pad) or takes (vent), in full: gas that
@@ -83,6 +83,13 @@ public final class GasBlanket {
     private static double excess(PassiveNetwork.Reservoir node,double inflow,double response) {
         if(!fitted(node)||!node.inventory().rigid()||!gas(node))return 0;
         return gap(node,inflow,response,ventPressure(node.inventory().blanket()),1,true);
+    }
+    /** Whether closed vessel {@code node} has room gas can fill: it holds gas, or no fluid at all. One full of liquid has none. */
+    static boolean roomy(PassiveNetwork.Reservoir node){return node.empty()||PassiveStepSolver.holdsNoFluid(node)||gas(node);}
+    /** The gas {@code node} lacks at {@code reference} Pa as its liquid stands, mol, or below 0 what it holds in excess: {@link #gap} both ways, for a pressure held by a valve on a line ({@link GasPocket}). */
+    static double lack(PassiveNetwork.Reservoir node,double reference) {
+        boolean gas=gas(node);double pad=gap(node,0,1,reference,-1,gas);
+        return pad>0?pad:-gap(node,0,1,reference,1,gas);
     }
     /** Whether a fitted vessel whose liquid stands has gas to give the atmosphere: such a vessel is never at rest ({@link NetworkReduction#atRest}). */
     static boolean venting(PassiveNetwork.Reservoir node){return excess(node,0,1)>0;}
@@ -141,7 +148,7 @@ public final class GasBlanket {
         return rates==null?java.util.Map.of():rates;
     }
     /** The mean molar mass of what {@code donor} gives a gas line, kg/mol: its gas's, or its whole contents' when it holds none. */
-    private static double molarMass(FluidThermodynamics model,PassiveNetwork.Reservoir donor) {
+    static double molarMass(FluidThermodynamics model,PassiveNetwork.Reservoir donor) {
         var state=donor.state();
         var n=FluidThermodynamics.holdsPhase(state,GAS)?FluidThermodynamics.phaseMoles(state,GAS):PhaseLayout.totalAmounts(state);
         double moles=0,mass=0;for(int c=0;c<n.length;c++){moles+=n[c];mass+=n[c]*model.molecularWeight(c);}

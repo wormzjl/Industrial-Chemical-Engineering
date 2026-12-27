@@ -99,14 +99,13 @@ final class StillLines {
         SolverDiagnostics.count(SolverDiagnostics.stillLineFittings,walked);
         return any?new Exchange(new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers()),moved.snapshot()):none;
     }
-    private static boolean liquidOutlet(PassiveNetwork.PhasePort port) {
+    static boolean liquidOutlet(PassiveNetwork.PhasePort port) {
         return port==PassiveNetwork.PhasePort.LIQUID||port==PassiveNetwork.PhasePort.BOOT_WATER||port==PassiveNetwork.PhasePort.BOOT_HC;
     }
     /** Whether connection {@code e} lets fluid by both ways at once. */
     private static boolean open(PassiveNetwork graph,PassiveNetwork committed,boolean[] shut,int e) {
         var pipe=graph.pipes().get(e);
-        if(shut[e]||pipe.effectiveBlockedDirections()!=0||committed.pipes().get(e).effectiveBlockedDirections()!=0)return false;
-        return pipe.control() instanceof FlowControl.Passive||pipe.control() instanceof FlowControl.ControlValve valve&&valve.bare()&&!valve.pressureControl();
+        return !shut[e]&&pipe.bothWays()&&committed.pipes().get(e).effectiveBlockedDirections()==0;
     }
     /** Per node, whether every connection of it moves no more than a gauge reads. */
     private static boolean[] still(PassiveNetwork graph,FluidThermodynamics model,double[] flows,int[][] edges,MixtureViscosity.Workspace scratch) {
@@ -118,7 +117,7 @@ final class StillLines {
         return still;
     }
     /** The liquid, m3, a vessel's {@code port} draws first; 0 where it draws gas. */
-    private static double outletVolume(FluidThermodynamics.State state,PassiveNetwork.PhasePort port) {
+    static double outletVolume(FluidThermodynamics.State state,PassiveNetwork.PhasePort port) {
         double water=port==PassiveNetwork.PhasePort.BOOT_HC?0:FluidThermodynamics.phaseVolume(state,FluidThermodynamics.AQUEOUS),oil=port==PassiveNetwork.PhasePort.BOOT_WATER?0:FluidThermodynamics.phaseVolume(state,FluidThermodynamics.OIL);
         return Math.max(0,water)+Math.max(0,oil);
     }

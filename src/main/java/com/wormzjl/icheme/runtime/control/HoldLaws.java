@@ -14,7 +14,8 @@ import java.util.*;
  * The engine's own laws for a control box's {@link Block.Hold} (batch 2026-12-01-control-system, brief 1 step 3;
  * CONTROL_SYSTEM_PLAN.md section 5, the native and balance laws), moved from {@code ControlLaw.decide} with every operation
  * and its order: a control valve's flow (the series correction), pressure (the intervening line's loss) and level (the
- * inventory balance, {@link InventoryControl}); a heat outlet's target; a still's firing or reflux; a column's feed. One
+ * inventory balance, {@link InventoryControl}), and the pressure of a gas space a valve feeds (the same balance on its gas, S49);
+ * a heat outlet's target; a still's firing or reflux; a column's feed. One
  * per decision: it holds the key and settings, sensor, reading and handle it answers for. Each law answers the setpoint, or
  * as a refusal the status the law gave there. The level and still samples are {@link State}, which {@code ControlLaw} keeps
  * between cadences by key (a hold's cells cannot hold them); the hold's limits are infinite and none of these laws reads
@@ -29,9 +30,10 @@ final class HoldLaws implements Scan.Regulator {
     /**
      * A level controller's last sample: its sensor and output, the reading's tick and inventory, what the island booked
      * through the actuator at that tick (null where none is), and the flow it asked for (the output in force). The inventory
-     * and the flow are a volume, or a mass where {@code mass} holds (a column's feed); a sample of the other is no history.
+     * and the flow are a volume, or a mass where {@code mass} holds (a column's feed, a gas pocket); a sample of the other is no history.
+     * A gas pocket's ({@link #fill}) is what it stood over its set {@code set}, by its vessels {@code pocket} ({@link GasPocket#members}); a level's are 0.
      */
-    record LevelSample(UUID sensor, long output, boolean mass, long tick, double inventory, IslandCoordinator.Transported booked, double requested) {}
+    record LevelSample(UUID sensor, long output, boolean mass, long pocket, double set, long tick, double inventory, IslandCoordinator.Transported booked, double requested) {}
 
     /** A still controller's last correction: its pot, handle and target, the reading's tick and the setpoint. */
     record StillSample(long output, boolean firing, double target, long tick, double value) {}
@@ -39,10 +41,38 @@ final class HoldLaws implements Scan.Regulator {
     /** The laws' samples by key, kept between cadences: state, never saved. */
     record State(Map<UUID, LevelSample> levels, Map<UUID, ControlService.LevelDecision> levelDecisions, Map<UUID, StillSample> stills) {}
 
+    /** What a valve's pressure law and the inventory balance ask of the world: {@link FluidWorldAuthority}'s own answers, or a network's alone. */
+    interface Process {
+        /** The action the lines give a valve on a sensor's host, or null. */
+        ControlSettings.Action action(long sensorHost, long valve);
+
+        FluidWorldAuthority.InstrumentReading reading(long device);
+
+        GasPocket gas(long sensorSource, long valve, double measured, double set);
+
+        IslandCoordinator.Transported transported(long actuator);
+
+        long onlineTick();
+
+        com.wormzjl.icheme.science.fluid.SimulationTime time();
+
+        static Process of(FluidWorldAuthority world) {
+            return world == null ? null : new Process() {
+                public ControlSettings.Action action(long sensorHost, long valve) { return world.controlAction(sensorHost, valve); }
+                public FluidWorldAuthority.InstrumentReading reading(long device) { return world.instrumentPipeReading(device); }
+                public GasPocket gas(long sensorSource, long valve, double measured, double set) { return world.gasPocket(sensorSource, valve, measured, set); }
+                public IslandCoordinator.Transported transported(long actuator) { return world.transported(actuator); }
+                public long onlineTick() { return world.onlineTick(); }
+                public com.wormzjl.icheme.science.fluid.SimulationTime time() { return world.time(); }
+            };
+        }
+    }
+
     /** Below this, kg/s, a still is taken to give no distillate. */
     private static final double FLOWING = 1e-9;
 
     private final FluidWorldAuthority world;
+    private final Process process;
     private final State state;
     private final UUID key;
     private final ControlSettings settings;
@@ -57,7 +87,14 @@ final class HoldLaws implements Scan.Regulator {
      */
     HoldLaws(FluidWorldAuthority world, State state, UUID key, ControlSettings settings, ControlInput sensor,
              Sensor.Reading reading, ControlOutput output, long unit) {
+        this(world, Process.of(world), state, key, settings, sensor, reading, output, unit);
+    }
+
+    /** The laws on {@code process}; without a {@code world} a valve's flow, level and heat laws have nothing to read. */
+    HoldLaws(FluidWorldAuthority world, Process process, State state, UUID key, ControlSettings settings, ControlInput sensor,
+             Sensor.Reading reading, ControlOutput output, long unit) {
         this.world = world;
+        this.process = process;
         this.state = state;
         this.key = key;
         this.settings = settings;
@@ -75,7 +112,7 @@ final class HoldLaws implements Scan.Regulator {
             case MOVER_FLOW -> mover(pv.value(), sp.value());
             case STILL_FIRING, STILL_REFLUX -> still(pv.value(), sp.value());
             case COLUMN_FEED -> column(sp.value());
-            case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> valve(pv.value(), sp.value());
+            case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> valve(block, pv.value(), sp.value());
             case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> drive(pv.value(), sp.value());
             // A run takes a program's state wire only (brief 8).
             // An effort is held by the search law in a program (no native pair resolves to it).
@@ -96,13 +133,13 @@ final class HoldLaws implements Scan.Regulator {
 
     /**
      * A control valve's law on its sensor: FLOW its target, corrected for the series line where both flow; PRESSURE the
-     * upstream node's pressure that holds the sensor's; LEVEL the balancing volume flow. {@code measured} is the reading in
+     * upstream node's pressure that holds the sensor's, or on a valve that lets gas in ({@link #fill}) the mass flow that does; LEVEL the balancing volume flow. {@code measured} is the reading in
      * the settings' unit, {@code goal} the target.
      */
-    private Scan.Regulated valve(double measured, double goal) {
+    private Scan.Regulated valve(Block.Hold block, double measured, double goal) {
         var s = settings;
         if (sensor.kind() == Sensor.Kind.LEVEL || sensor.kind() == Sensor.Kind.PRESSURE) {
-            var action = world.controlAction(sensor.key().host(), s.output());
+            var action = process.action(sensor.key().host(), s.output());
             if (action != null && action != s.action())
                 return refusal("CHECK FLOW DIRECTION");
         }
@@ -124,8 +161,7 @@ final class HoldLaws implements Scan.Regulator {
                 }
             }
             case PRESSURE -> {
-                if (s.action() != ControlSettings.Action.OUTLET)
-                    return refusal("PRESSURE: OUTLET ACTION");
+                if (s.action() == ControlSettings.Action.INLET) return fill(block, measured, goal);
                 var local = world.instrumentPipeReading(s.output());
                 if (local == null) return refusal("NO SIGNAL");
                 source = FlowControl.ValveSource.PRESSURE;
@@ -147,6 +183,48 @@ final class HoldLaws implements Scan.Regulator {
             default -> Dimension.MASS_FLOW;
         };
         return Scan.Regulated.of(Signal.of(target, dimension));
+    }
+
+    /**
+     * The mass flow through a valve that lets gas into the space the sensor reads which brings its pressure from {@code measured} to {@code set} Pa (S49 of batch
+     * 2026-12-25-amine-absorption): the level's balance ({@link #level}) on the gas of the pocket the space belongs to ({@link GasPocket}). What the
+     * pocket takes that the valve does not actuate (a reaction, a solution, a purge) shows in that balance, so the flow comes out equal to it. Loops that fill
+     * one pocket share what it is off by. Within the hold's limits; below 0 there is none, for a valve takes nothing back.
+     */
+    private Scan.Regulated fill(Block.Hold block, double measured, double set) {
+        var pocket = process.gas(sensor.source(), settings.output(), measured, set);
+        if (pocket == null || !pocket.room()) return refusal("NO GAS BALANCE");
+        if (pocket.behind()) return refusal("CHECK FLOW DIRECTION");
+        var valve = process.reading(settings.output());
+        double flow = valve == null ? 0 : Math.max(0, valve.massFlow());
+        // What came in since the last sample less what the pocket took: how much less it is below the set of then.
+        var before = state.levels().get(key);
+        var then = before == null || before.pocket() == 0 || before.set() == set ? pocket : process.gas(sensor.source(), settings.output(), measured, before.set());
+        double gained = before == null || before.pocket() != pocket.members() || then == null ? 0 : -then.below() - before.inventory();
+        double asked = level(settings.output(), pocket.held(), Math.max(0, pocket.held() + SHARE * pocket.lack()), flow, false, true,
+                new Filled(pocket.members(), set, -pocket.below(), gained));
+        // The hold's limits are in its output's unit; on a pressure's there is none for a flow.
+        double each = block.out() == Dimension.MASS_FLOW ? 1 : block.out() == Dimension.VOLUME_FLOW && valve != null ? valve.density() : Double.NaN;
+        if (each > 0) asked = Math.max(0, Math.clamp(asked, block.low() * each, block.high() * each));
+        return Scan.Regulated.of(Signal.of(asked, Dimension.MASS_FLOW));
+    }
+
+    /** The gas pocket a balance is on: its vessels, its set, Pa, the gas it stands over that and has gained since the loop's last sample, kg. */
+    private record Filled(long pocket, double set, double over, double gained) {}
+
+    /**
+     * The part of the gas a pocket lacks that one decision brings. A valve's flow acts up to a cadence after the reading it was asked on: with the whole
+     * lack each time the loop would answer its own correction for good (its poles at that delay are those of z² - z + share). A quarter is the most that does not
+     * overshoot there: an error halves in a cadence, z = ½ twice; with no delay it falls to three quarters.
+     */
+    static final double SHARE = .25;
+
+    /** How many loops fill gas pocket {@code pocket}, this one among them: those whose last sample, of this cadence or the one before, counted the same vessels through another valve. */
+    private int filling(long pocket) {
+        int loops = 1;
+        for (var other : state.levels().values())
+            if (other.pocket() == pocket && other.output() != settings.output() && other.tick() + 2L * ControlService.CADENCE >= reading.tick()) loops++;
+        return loops;
     }
 
     /**
@@ -260,7 +338,7 @@ final class HoldLaws implements Scan.Regulator {
         // a volume at the valve is not the volume that left the vessel. The target height at the vessel's own liquid density.
         double held = level.mass(boot, weight, world.model().molecularWeights());
         double asked = level(world.columnFeedValve(unit), held, held * level.volumeAt(boot, height) / volume,
-                Math.abs(valve.massFlow()), true, true);
+                Math.abs(valve.massFlow()), true, true, null);
         // The column's account stands between the plan and its valve: the plan at which the valve passes what is asked.
         return columnFeed(asked, molarMass, moles -> world.columnFeedPlan(unit, moles));
     }
@@ -294,7 +372,7 @@ final class HoldLaws implements Scan.Regulator {
         double height = settings.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
         if (height > reading.span()) return refusal("TARGET OUT OF RANGE");
         boolean boot = boot();
-        double asked = level(actuator, level.volume(boot, world.denseWeight(vessel)), level.volumeAt(boot, height), Math.max(0, flow), outlet, false);
+        double asked = level(actuator, level.volume(boot, world.denseWeight(vessel)), level.volumeAt(boot, height), Math.max(0, flow), outlet, false, null);
         return Scan.Regulated.of(Signal.of(asked, Dimension.VOLUME_FLOW));
     }
 
@@ -306,8 +384,11 @@ final class HoldLaws implements Scan.Regulator {
      * island's clock) it is the flow at the reading, as before. A reading that has not advanced since the last decision
      * holds that decision: the balance over a zero interval is undefined, and the output already in force is the best
      * estimate there is. It stores its sample: one call a decision.
+     * <p>{@code filled}: the gas pocket, null for a level. Its gain is not the gas's mass alone, for a pressure falls too as gas cools. Where its
+     * vessels are not the last sample's, a valve opened or shut among them, it tells no flow: the actuated one stands for the balance. Several loops on one pocket each see the others' flow as the pocket's
+     * own: each corrects its part of the balance and of the error alone, or they would answer each other for good.
      */
-    private double level(long actuator, double inventory, double desired, double flowNow, boolean outlet, boolean mass) {
+    private double level(long actuator, double inventory, double desired, double flowNow, boolean outlet, boolean mass, Filled filled) {
         var s = settings;
         var levels = state.levels();
         var levelDecisions = state.levelDecisions();
@@ -316,29 +397,31 @@ final class HoldLaws implements Scan.Regulator {
                 && previous.mass() == mass;
         if (same && reading.tick() == previous.tick()) {
             var last = levelDecisions.get(key);
-            levelDecisions.put(key, new ControlService.LevelDecision(world.onlineTick(), previous.tick(),
+            levelDecisions.put(key, new ControlService.LevelDecision(process.onlineTick(), previous.tick(),
                     last == null ? Double.NaN : last.horizonSeconds(), true, last != null && last.booked()));
             return previous.requested();
         }
-        var booked = world.transported(actuator);
+        var booked = process.transported(actuator);
         // A booking that stands at another tick than the reading's is not this sample's.
         if (booked != null && booked.tick() != reading.tick()) booked = null;
         double prior = Double.NaN, elapsed = 0, mean = flowNow;
         boolean exact = false;
         if (same && reading.tick() > previous.tick()) {
-            prior = previous.inventory();
-            elapsed = world.time().seconds(reading.tick() - previous.tick());
+            prior = filled == null ? previous.inventory() : inventory - filled.gained();
+            elapsed = process.time().seconds(reading.tick() - previous.tick());
             if (booked != null && booked.continues(previous.booked())) {
                 double passed = mass ? booked.mass() - previous.booked().mass() : booked.volume() - previous.booked().volume();
                 mean = Math.max(0, passed / elapsed);
                 exact = true;
             }
         }
-        double horizon = InventoryControl.horizon(world.time().seconds(ControlService.CADENCE), elapsed,
-                booked == null ? Double.NaN : world.time().seconds(booked.sliceTicks()));
-        double requested = Math.max(0, InventoryControl.target(inventory, desired, mean, prior, elapsed, horizon, outlet));
-        levels.put(key, new LevelSample(sensor.instance(), s.output(), mass, reading.tick(), inventory, booked, requested));
-        levelDecisions.put(key, new ControlService.LevelDecision(world.onlineTick(), reading.tick(), horizon, false, exact));
+        double horizon = InventoryControl.horizon(process.time().seconds(ControlService.CADENCE), elapsed,
+                booked == null ? Double.NaN : process.time().seconds(booked.sliceTicks()));
+        int loops = filled == null ? 1 : filling(filled.pocket());
+        double requested = Math.max(0, InventoryControl.target(inventory / loops, desired / loops, mean, prior / loops, elapsed, horizon, outlet));
+        levels.put(key, new LevelSample(sensor.instance(), s.output(), mass, filled == null ? 0 : filled.pocket(), filled == null ? 0 : filled.set(), reading.tick(),
+                filled == null ? inventory : filled.over(), booked, requested));
+        levelDecisions.put(key, new ControlService.LevelDecision(process.onlineTick(), reading.tick(), horizon, false, exact));
         return requested;
     }
 

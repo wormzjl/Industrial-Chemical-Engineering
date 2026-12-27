@@ -398,6 +398,10 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
     public record Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,
                        PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> observationPoints,double actuatorArea,HeatLaw heat,double reactionHeat,double crest) {
         public record ObservationPoint(long host,double fraction,double elevation,boolean reversed){public ObservationPoint{if(host<=0||!Double.isFinite(fraction)||fraction<0||fraction>1||!Double.isFinite(elevation))throw new IllegalArgumentException("Invalid observation point");}}
+        /** Whether fluid passes both ways at once: an open pipe or a valve that stands open, no mover, no regulating or shut valve, no check valve, no settled bed. */
+        public boolean bothWays() {
+            return effectiveBlockedDirections()==0&&(control instanceof FlowControl.Passive||control instanceof FlowControl.ControlValve valve&&valve.bare()&&!valve.pressureControl());
+        }
         /** A connection that climbs no higher than its ends. */
         public static final double NO_CREST=Double.NEGATIVE_INFINITY;
         /** No higher than its ends. */
