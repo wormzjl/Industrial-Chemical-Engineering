@@ -49,6 +49,7 @@ and corrosion, the units in the reaction test world.
 | [SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md) | P-502 may never lift in U-500 alone, 2026-12-27: a still line keeps the gas it was built with; cause, two runs of one build, options, and the rule as built (S48) |
 | [MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md) | Make-up hydrogen on pressure control, 2026-12-27 (S49): a valve that feeds a gas space holds its pressure; the real practice, the law, its tests, and what a rig's `refill` becomes |
 | [ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md) | Plan, 2026-12-27, not built: an absorber's gas side as a vessel of the network, so a recycle loop is one gas space; the five faults of the buffered gas ports, the facts, three options, the steps. Starts when the test world passes (owner) |
+| [UNIFIED_AQUEOUS_A3_FINDINGS_REVIEW.md](UNIFIED_AQUEOUS_A3_FINDINGS_REVIEW.md) | Stage A3 read by a second reader, 2026-12-28 (a6388b4af against 2cfc2beba): 10 findings with rulings, three a player can reach (a water wash behind an amine absorber passes its gas untreated; caustic beside a trace of amine; an ejector's steam booked to the sump) |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -450,6 +451,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: the same law on a compressor's suction line, without a vessel (S49, second part; `GasPocket.drawn`). Direct calls only.
 - 2026-12-27: the pressure law on a compressor's suction failed its proof on U-300 (0.461 kg/s of make-up against 0.053 used, the rest through the separator's relief): an absorber shows a shortage only behind it and a surplus only ahead of it. The three units keep their make-up programs. Owner: the absorber's gas side is changed after the test world passes ([ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md), from a read-only design study).
 - 2026-12-27: a full outlet gives by the make its buffer is of, not by a last make it closed down itself (T-502 behind K-501; `COLUMN_FAULTS_REVIEW.md`, section 7). Direct calls only; U-500 alone is the proof.
+- 2026-12-28: stage A3 (every column on the one water chemistry, on its branch, direct calls only) read by a second reader: 10 findings ruled ([UNIFIED_AQUEOUS_A3_FINDINGS_REVIEW.md](UNIFIED_AQUEOUS_A3_FINDINGS_REVIEW.md)); three share one cause, an amine asked as more than nothing and not as a solvent's worth.
 
 ## Open items
 
