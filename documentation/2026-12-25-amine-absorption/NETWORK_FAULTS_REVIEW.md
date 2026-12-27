@@ -189,7 +189,20 @@ valve too: through the loop's back-pressure valve and its make-up valve into the
 | Active-set passes | 191 | 29 |
 | Residual evaluations | 16,421 | 3,225 |
 
-**After both**, the joined world passes its review: two holds, at 707 and 1,000 while the networks fill, and none after.
+**After both**, the joined world passed its review once (joined-7): two holds, at 707 and 1,000 while the networks fill, and none after. The next run, on the make-up's new time (516abcb4d), was held
+again: section 9.
 
-**Open.** Two holds of earlier joined runs are not explained. At 3,307 there is no save. At 3,607 the replay is over 45 s still, with both cures: all four reactor inlets stand shut one tick after a
-compile, and how that point came about is not traced. A step of this network is dear besides: at 3,400, with no valve changing, 48 of its 301 Newton solves stall on fittings with a trace of liquid (14,016 residual evaluations).
+## 9. Open: the hydrogen network held as the first oils come
+
+Five of six joined runs were held between ticks 3,300 and 3,610; only joined-7 was not. The saves are in this worktree's `tmp/u800-hold/`. No cure is built.
+
+| Run, tick | Save | What the replay shows (*measured*) |
+|---|---|---|
+| joined-8, 3,408 and 3,409 | `j8-3607`, `j8-4208` | over 45 s. At 3,409: 153 passes, 10 valve changes, 56 Newton solves that end without a root, 18,673 residual evaluations with the trace on; of 143 phases proposed 141 are refused |
+| joined-5, 3,607 | `joined-5` | over 45 s. 468 passes, 240 valve changes: another kind, valves that open and regulate in turn |
+| joined-6, 3,400 | `joined-6-3501` | solved, dear: 14,016 residual evaluations, 48 solves without a root, no valve change |
+| joined-4, 3,307 | none | |
+
+In joined-8 the rows that fail are the phase balances of the lines U-500's first cracked oil comes into: ahead of and behind D-503 (nodes 106 and 62, D-503 itself 38), at D-504 (35, 104), and of fittings of
+hot hydrogen with oil's vapour (24, 47). They fail in turn, not one of them alone. A replay of `j8-3607` needs the control boxes' sets from the later save (`hold.laws`): on the compiled graph's own, every valve at
+0, the step solves in 5 s. Later in that run, from 3,875, the Jacobian is singular; whether that is a cause or follows from the network standing still while its neighbours ran on is not shown.
