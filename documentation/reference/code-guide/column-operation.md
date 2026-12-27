@@ -186,6 +186,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   a gas comes (`Failed.gasless`); a sheet passes it too, with a warning (`ColumnBlockSolve.clean`). Live
   steam into the sump is a process feed of water (`V3ColumnInput.withSteamOnAxis`); `Solvent.boiling` is then per mole of feed and steam, and
   `ColumnCycle.boils` counts the steam's heat over it. A reflux ratio parts the condensate as on oil: the distillate is water with its ions.
+  The trays' gases are on the rate law, as an absorber's (`V3RatedTrays`).
   Four rules differ in the cycle:
   - an idle condenser (`idle`) has no duty; the bottoms' energy closes the balance, and the column passes where the
     reboiler does not boil its feed (`boils`);

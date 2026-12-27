@@ -50,7 +50,7 @@ In 10 the column passes its feed for three minutes of play while oil and water c
 Under 1 a tray sends ammonia down. Under the law that is so down to tray 15, so 16 % leaves with the gas and 84 % with the lean solvent. Methyldiethanolamine has twice the vapour there (0.10 to 0.13) and passes 1 at tray 5: 99 % to the gas.
 
 **The six doubts.**
-1. *Rated trays from a trace of amine.* True. Water against a gas with 5 % each of CO2 and H2S, ten trays [M]: at 5 bar the H2S that slips goes from 4.008 to 4.084 of 5 mol/s when 2e-6 of amine comes, CO2 from 4.688 to 4.770; at 50 bar H2S from 0.0034 to 0.021. The rated trays are the better answer (efficiencies 0.11 and 0.29 at 5 bar), so the cure is rated trays for any water, not a floor. Not built: it moves every water wash.
+1. *Rated trays from a trace of amine.* True. Water against a gas with 5 % each of CO2 and H2S, ten trays [M]: at 5 bar the H2S that slips goes from 4.008 to 4.084 of 5 mol/s when 2e-6 of amine comes, CO2 from 4.688 to 4.770; at 50 bar H2S from 0.0034 to 0.021. The rated trays are the better answer (efficiencies 0.11 and 0.29 at 5 bar), so the cure is rated trays for any water, not a floor. Not built: it moves every water wash. **Built since**, [RATED_TRAYS_REVIEW.md](RATED_TRAYS_REVIEW.md).
 2. *`Run.ions`.* 62 numbers, 0.5 kB a column, null unless ions came with the last cycle on oil trays. Left.
 3. *A reopened sheet.* True where the water weighs one to two times the oil. Cured: a sheet's first pass takes the heavier liquid, so its answer does not hang on the runs before it; the choice holds within one run.
 4. *A gas feed on the sheet.* No difference: `WaterTrays.hold` asks at the condenser's temperature as a start does.

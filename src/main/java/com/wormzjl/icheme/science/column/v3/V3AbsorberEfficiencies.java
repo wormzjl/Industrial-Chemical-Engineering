@@ -20,8 +20,9 @@ import java.util.function.Function;
 import java.util.stream.IntStream;
 
 /**
- * The tray efficiencies of the gases an amine absorber takes up (plan D6 of batch
- * 2026-12-25-amine-absorption): {@link TrayRateLaw} on every tray of a profile. They are inputs of a solve, never its unknowns:
+ * The tray efficiencies of the gases that water trays take up or give off as ions (plan D6 of batch
+ * 2026-12-25-amine-absorption; for any water since S54): {@link TrayRateLaw} on every tray of a profile. An absorber's solves are here, a
+ * boiled column's in {@link V3RatedTrays}. They are inputs of a solve, never its unknowns:
  * {@link #solve} takes them from the seed, solves, takes them from that profile and solves again until the treated gas stands. A
  * running column brings those of its last profile ({@link Solved#implied}) and solves once ({@link #solveOn}); both run
  * through {@link V3AbsorberRun}.
@@ -74,10 +75,10 @@ final class V3AbsorberEfficiencies {
         }
     }
 
-    /** An accepted state of an amine column with a diameter, at the pressures its own traffic marches: all its readings take these. */
+    /** An accepted state of a column on water trays with a diameter, at the pressures its own traffic marches: all its readings take these. */
     record Profile(V3ColumnProblem problem, V3DryMeshState state, V3AqueousProperties thermo, V3TrayHydraulics hydraulics,
             V3TrayHydraulics.Tray[] traffic, double[] pressures) {
-        /** @throws IllegalArgumentException when the profile is of no amine column with a diameter */
+        /** @throws IllegalArgumentException when the profile is of no column on water trays with a diameter */
         static Profile of(V3NeuralSeed seed) {
             if (refusal(seed.input()) != null) throw new IllegalArgumentException(refusal(seed.input()));
             V3ColumnProblem problem = V3ColumnProblemResolver.resolve(seed.input(), seed.branch());
@@ -99,7 +100,7 @@ final class V3AbsorberEfficiencies {
      * whose profile the rate law refuses, on the efficiencies it was solved with, and one after which a pass fails. A tray whose
      * condensing oil the cubic does not split off counts none, with a notice. All passes read one catalog.
      *
-     * <p>Every refusal is a typed failure: a request that is no amine absorber with a diameter, one that has efficiencies (it is
+     * <p>Every refusal is a typed failure: a request that is no absorber on water trays with a diameter, one that has efficiencies (it is
      * solved by the calculator, once), one the admission refuses, a seed that gives no efficiencies, and a first pass that fails.</p>
      */
     static V3ColumnOutcome solve(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved) {
@@ -215,7 +216,7 @@ final class V3AbsorberEfficiencies {
     }
 
     /** The largest difference of an efficiency between two sets of one column. */
-    private static double apart(V3TrayEfficiencies taken, V3TrayEfficiencies implied) {
+    static double apart(V3TrayEfficiencies taken, V3TrayEfficiencies implied) {
         double apart = 0.0;
         for (int tray = 1; tray <= taken.trays().size(); tray++) {
             for (int gas = 0; gas < taken.componentIds().size(); gas++) apart = Math.max(apart, Math.abs(taken.at(tray, gas) - implied.at(tray, gas)));
@@ -242,9 +243,9 @@ final class V3AbsorberEfficiencies {
     }
 
     /**
-     * The efficiencies that an accepted profile of an amine column implies: what a running column brings to its next cycle.
+     * The efficiencies that an accepted profile of a column on water trays implies: what a running column brings to its next cycle.
      *
-     * @throws IllegalArgumentException when the profile is of no amine column with a diameter, or the rate law refuses a tray
+     * @throws IllegalArgumentException when the profile is of no column on water trays with a diameter, or the rate law refuses a tray
      */
     static V3TrayEfficiencies of(V3NeuralSeed profile) {
         return of(Profile.of(profile));
@@ -310,8 +311,9 @@ final class V3AbsorberEfficiencies {
                 tray.massFraction[a] = liquid[amines[a]] * amineMasses[a] / kilograms;
                 tray.free[a] = molecules[amines[a]] * liquid[amines[a]] / tray.liquidFlow;
             }
-            tray.carbonDioxideLoading = carbon < 0 ? 0.0 : liquid[carbon] / moles;
-            tray.hydrogenSulfideLoading = sulfur < 0 ? 0.0 : liquid[sulfur] / moles;
+            // What the bases hold: the gas that stands as its molecule is the water's.
+            tray.carbonDioxideLoading = carbon < 0 || moles == 0.0 ? 0.0 : liquid[carbon] * (1.0 - molecules[carbon]) / moles;
+            tray.hydrogenSulfideLoading = sulfur < 0 || moles == 0.0 ? 0.0 : liquid[sulfur] * (1.0 - molecules[sulfur]) / moles;
             tray.carbonDioxidePressure = carbon < 0 ? 0.0 : vapor[carbon] / vaporMoles * tray.pressure;
             tray.hydrogenSulfidePressure = sulfur < 0 ? 0.0 : vapor[sulfur] / vaporMoles * tray.pressure;
             TrayRateLaw.solve(tray, law);
@@ -325,15 +327,16 @@ final class V3AbsorberEfficiencies {
 
     /** Why the law has nothing to work on in this request; null where it has. */
     private static String refusal(V3ColumnInput input) {
-        return !served(input) || !input.usesTrayHydraulics() ? "V3 tray efficiencies need an amine column with a diameter" : null;
+        return !served(input) || !input.usesTrayHydraulics() ? "V3 tray efficiencies need trays that hold water and a diameter" : null;
     }
 
-    /** Whether the law reads the trays of {@code input}: water with an amine whose rates the records state. The trays of any other column are equilibrium trays. */
+    /** Whether the law reads the trays of {@code input}: water, whatever stands in it, and a gas that it takes up as an ion. An oil's trays are equilibrium trays. */
     static boolean served(V3ColumnInput input) {
-        return input.chemistry() != null && rated(input.componentBasis().componentIds()).length > 0;
+        AqueousPlan plan = input.chemistry() == null ? null : MaterialRuntime.current().aqueousPlan(input.componentBasis().componentIds());
+        return plan != null && input.componentBasis().componentIds().stream().anyMatch(id -> plan.masterOf(id) >= 0 && !plan.stays(plan.masterOf(id)));
     }
 
-    /** The places on {@code axis} of the amines with rates. */
+    /** The places on {@code axis} of the bases with rates. */
     private static int[] rated(List<String> axis) {
         AqueousPlan plan = MaterialRuntime.current().aqueousPlan(axis);
         return plan == null ? new int[0] : IntStream.range(0, axis.size()).filter(c -> plan.masterOf(axis.get(c)) >= 0 && plan.rate(plan.masterOf(axis.get(c))) != null).toArray();

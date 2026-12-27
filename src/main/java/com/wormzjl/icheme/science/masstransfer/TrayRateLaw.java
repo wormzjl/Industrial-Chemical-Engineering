@@ -5,8 +5,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.thermo.water.Iapws97Region1;
 
 /**
- * The rate law of an amine absorber's sieve tray (batch 2026-12-25-amine-absorption, plan D6): a Murphree vapour efficiency
- * for hydrogen sulfide and one for carbon dioxide from one tray's state. Pure: no column type, no catalog. Its reference is
+ * The rate law of a sieve tray that holds water (batch 2026-12-25-amine-absorption, plan D6): a Murphree vapour efficiency
+ * for hydrogen sulfide and one for carbon dioxide from one tray's state, whatever bases stand in the water, or none. Pure: no column type, no catalog. Its reference is
  * {@code tools/amine-absorption/tray-rate-law.mjs}; the sources as read are the batch's {@code TRAY_MASS_TRANSFER_DATA.md},
  * {@code VERSTEEG_KINETICS_DATA.md} and {@code WEILAND_PROPERTIES_DATA.md}. SI units.
  *
@@ -68,7 +68,7 @@ public final class TrayRateLaw {
         public double gasMolarMass, gasDiffusionVolume;
         /** kg/m3. */
         public double liquidDensity;
-        /** The gases' moles per mole of all amines. */
+        /** What the bases hold of the gases, as ions and bound, mole per mole of the bases; 0 without one. */
         public double carbonDioxideLoading, hydrogenSulfideLoading;
         /** The gases' partial pressures in the tray's vapour, Pa. */
         public double carbonDioxidePressure, hydrogenSulfidePressure;
@@ -239,7 +239,6 @@ public final class TrayRateLaw {
         positive("gas density", t.gasDensity); positive("gas viscosity", t.gasViscosity);
         positive("gas molar mass", t.gasMolarMass); positive("gas diffusion volume", t.gasDiffusionVolume);
         positive("liquid density", t.liquidDensity);
-        if (t.amines.length == 0) throw new IllegalArgumentException("amines: the law needs one with a rate");
         double fraction = 0;
         for (int a = 0; a < t.amines.length; a++) {
             java.util.Objects.requireNonNull(t.amines[a], "rate");

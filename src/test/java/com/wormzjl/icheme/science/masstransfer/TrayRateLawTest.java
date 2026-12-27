@@ -407,9 +407,6 @@ final class TrayRateLawTest {
             fields.get(i).accept(t, wrong);
             assertThrows(IllegalArgumentException.class, () -> solution(t), "input " + i + " at " + wrong);
         }
-        Tray other = worked(MDEA);
-        other.amines = new Rate[0];
-        assertThrows(IllegalArgumentException.class, () -> solution(other));
         assertFalse(Double.isNaN(carbon(worked(MDEA))));
     }
 
@@ -432,5 +429,36 @@ final class TrayRateLawTest {
         long[] bits = new long[values.length];
         for (int i = 0; i < bits.length; i++) bits[i] = Double.doubleToRawLongBits(values[i]);
         return bits;
+    }
+
+    /** A water without a base takes both gases by the two films alone; a trace of an amine or of ammonia moves nothing, and more ammonia takes the hydrogen sulfide's proton at once. */
+    @Test
+    void aWaterNeedsNoBase() {
+        State none = new State(), some = new State();
+        Tray water = highPressure(MDEA);
+        water.amines = new Rate[0];
+        water.massFraction = water.free = new double[0];
+        TrayRateLaw.solve(water, none);
+        for (var gas : List.of(none.carbonDioxide, none.hydrogenSulfide)) {
+            assertEquals(1, gas.enhancement, 0);
+            assertTrue(gas.efficiency > 0 && gas.efficiency < 1);
+        }
+        assertEquals(1, none.viscosityRatio, 0);
+        double before = none.hydrogenSulfide.efficiency;
+        for (Rate base : List.of(MDEA, rate("ammonia"))) {
+            Tray trace = highPressure(base);
+            trace.massFraction[0] = 1e-7;
+            trace.free[0] = 1e-4;
+            TrayRateLaw.solve(trace, some);
+            assertEquals(none.carbonDioxide.efficiency, some.carbonDioxide.efficiency, 1e-5);
+            assertEquals(before, some.hydrogenSulfide.efficiency, 1e-5);
+        }
+        Tray ammonia = highPressure(rate("ammonia"));
+        ammonia.massFraction[0] = .01;
+        ammonia.free[0] = 300;
+        TrayRateLaw.solve(ammonia, some);
+        assertTrue(some.hydrogenSulfide.enhancement > 2 && some.hydrogenSulfide.efficiency > before);
+        // 0.107 m3/(mol s) at 5 °C, the value a thesis works out from Pinsent's expression.
+        assertEquals(.107, rate("ammonia").at(278.15, 0, 0), .001);
     }
 }

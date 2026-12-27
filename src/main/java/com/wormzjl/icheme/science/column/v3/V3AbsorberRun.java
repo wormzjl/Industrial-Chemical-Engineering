@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>Without a profile it is a first solve, which repeats until the treated gas stands ({@link V3AbsorberEfficiencies#solve}).
  * With one it is a single solve; where the state moved much since, {@link Answer#settled} is false and the same request, asked
- * again on the answer's own values, comes to what a first solve finds. An absorber without an amine (an oil, a water wash) has
+ * again on the answer's own values, comes to what a first solve finds. An absorber on an oil has
  * nothing lagged: its trays are equilibrium trays.</p>
  */
 public final class V3AbsorberRun {

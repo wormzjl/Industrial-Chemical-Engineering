@@ -10,6 +10,7 @@ import com.wormzjl.icheme.science.column.v3.V3InitializationOptions;
 import com.wormzjl.icheme.science.column.v3.V3NeuralRegistry;
 import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
+import com.wormzjl.icheme.science.column.v3.V3RatedTrays;
 import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
 import com.wormzjl.icheme.science.column.v3.V3SolveStrategy;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
@@ -517,12 +518,12 @@ public final class ColumnSolve {
      */
     public static V3ColumnOutcome calculate(V3ColumnInput input, V3NeuralSeed seed, MaterialCatalog catalog, double screen, ColdStart cold, Runnable checkpoint) {
         var warm = warm(seed, input.componentBasis());
-        return MaterialRuntime.with(catalog, input.packageId(), () -> {
-            if (cold == ColdStart.CLASSICAL) return V3ColumnCalculator.calculateWithStrategy(input, checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen);
-            var outcome = warm == null ? null : V3ColumnCalculator.calculateWithStrategy(input, checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen);
-            if (!(outcome instanceof V3ColumnOutcome.Success)) outcome = V3ColumnCalculator.calculate(input, checkpoint::run, 0, 0, LEARNED_START, V3NeuralRegistry.bundled().bind(catalog, input), screen);
+        return MaterialRuntime.with(catalog, input.packageId(), () -> V3RatedTrays.solve(input, warm, (asked, from) -> {
+            if (cold == ColdStart.CLASSICAL) return V3ColumnCalculator.calculateWithStrategy(asked, checkpoint::run, V3SolveStrategy.AGGRESSIVE, from, screen);
+            var outcome = from == null ? null : V3ColumnCalculator.calculateWithStrategy(asked, checkpoint::run, V3SolveStrategy.AGGRESSIVE, from, screen);
+            if (!(outcome instanceof V3ColumnOutcome.Success)) outcome = V3ColumnCalculator.calculate(asked, checkpoint::run, 0, 0, LEARNED_START, V3NeuralRegistry.bundled().bind(catalog, asked), screen);
             return outcome;
-        });
+        }));
     }
 
     /**

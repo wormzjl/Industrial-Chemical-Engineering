@@ -61,7 +61,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 
 | Class | Role | Lines |
 |---|---|---|
-| [`TrayRateLaw`](../../../src/main/java/com/wormzjl/icheme/science/masstransfer/TrayRateLaw.java) | The Murphree vapour efficiencies of hydrogen sulfide and carbon dioxide on an amine absorber's sieve tray: `solve` from a caller-filled `Tray` into a caller-owned `State` (a `Gas` each; the interface area, its regime, the liquid side, the properties); `gasFilm`, the efficiency of a gas that only takes up a proton (ammonia). An amine's data are its record's `Rate`. Called by the column's `V3AbsorberEfficiencies` | 262 |
+| [`TrayRateLaw`](../../../src/main/java/com/wormzjl/icheme/science/masstransfer/TrayRateLaw.java) | The Murphree vapour efficiencies of hydrogen sulfide and carbon dioxide on a sieve tray that holds water: `solve` from a caller-filled `Tray` into a caller-owned `State` (a `Gas` each; the interface area, its regime, the liquid side, the properties); `gasFilm`, the efficiency of a gas that only takes up a proton (ammonia). An amine's data are its record's `Rate`. Called by the column's `V3AbsorberEfficiencies` | 262 |
 | [`FoamingLaw`](../../../src/main/java/com/wormzjl/icheme/science/masstransfer/FoamingLaw.java) | The foaming of an amine solvent: `oilWeight`, `foam`, `systemFactor`, `entrainedShare`, `padHolds`, `carriedShare`, `liquidHead`; no state, `REVISION` bumped with any number | 101 |
 
 **`science/reaction/`** ([source](../../../src/main/java/com/wormzjl/icheme/science/reaction/)), pure.
@@ -243,17 +243,18 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   - Checked against measured points in the batch's reviews (`UNIFIED_AQUEOUS_A3_REVIEW.md`). The references are `tools/amine-absorption/aqueous-law.mjs`, `dm-law.mjs` for
     one amine and `sour-water-law.mjs` for Edwards' method.
   - No class of the solvers, the plant's columns or the sheet names a compound of this chemistry (`LayeringTest.theSolversNameNoGasOfTheWater`): a new one is new records.
-- **An absorber tray's efficiencies** (`TrayRateLaw`; SI). Two films, the liquid mixed: `1/NOG = 1/NG + λ/(E NL)`,
+- **A water tray's efficiencies** (`TrayRateLaw`; SI), in an absorber, a stripper and a regenerator. Two films, the liquid mixed: `1/NOG = 1/NG + λ/(E NL)`,
   `E_MV = 1 − exp(−NOG)`, `λ = (He/RT)(QG/QL)`; every other component stands at equilibrium. NG and NL are the AIChE's (1958):
   `(0.776 + 4.57 hw − 0.238 Fs + 104.8 QL/Wl)/√Sc` and `19700 √D (0.4 Fs + 0.17) tL`. The interface area is Zuiderweg's
   (1982), `40 φ^−0.3 X^0.37` in spray and `43 φ^−0.3 X^0.53` in froth. The two do not meet at the switch, `FP = 3 Wl hL/Ab`,
   so between half and twice it the logarithm of the area goes from one to the other by a smoothstep in `ln FP`. It enters
   through carbon dioxide's Hatta number alone, `Ha = √(k2 [free amine] D)/kL`. Enhancement: Wellek (1978) with the film model's
   instantaneous limit, at which hydrogen sulfide stands; the gas at the interface is the vapour's own equilibrium. Rate
-  constants: Versteeg 1996 (MEA), Tomcej and Otto (MDEA), a zwitterion set at 25 °C with MEA's temperature factor (DEA).
+  constants: Pinsent 1956 (ammonia, a base like the amines), Versteeg 1996 (MEA), Tomcej and Otto (MDEA), a zwitterion set at 25 °C with MEA's temperature factor (DEA).
   Properties: carbon dioxide's diffusivity and Henry constant in water (Versteeg 1996), the diffusivity by the viscosity
   ratio to the power −0.8, that ratio by Weiland 1998 on the sum of the two loadings; hydrogen sulfide diffuses as carbon
   dioxide, with the water chemistry's Henry constant; the amines by Snijder 1993; the gas by Fuller (`transport/gas_diffusion_volumes.json`, `FluidData.diffusionVolumes`); water's surface tension (IAPWS).
+  Without a base both gases meet the two films alone (enhancement 1).
   No clear liquid, or a gas load far above flooding (NG at 0), gives an efficiency of 0; no gas flow the gas film alone.
   `tools/amine-absorption/tray-rate-law.mjs` is its reference.
 - **The pH that is read** (`WaterReader`; walls, contents, a column's parts). The one law on all the masters of the records, whatever the list

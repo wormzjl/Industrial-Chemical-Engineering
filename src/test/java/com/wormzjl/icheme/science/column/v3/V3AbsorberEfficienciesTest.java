@@ -218,8 +218,8 @@ class V3AbsorberEfficienciesTest {
         var whole = V3AbsorberTestInputs.recycleGas(0).copy().diameter(2).build();
         var gas = whole.furtherFeeds().getFirst();
         double[] solvent = whole.feedComponentMolarFlowsMolPerSecond();
-        assertRefused(whole.copy().diameter(0).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need an amine column with a diameter");
-        assertRefused(V3AbsorberTestInputs.oil().copy().diameter(2).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need an amine");
+        assertRefused(whole.copy().diameter(0).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need trays that hold water and a diameter");
+        assertRefused(V3AbsorberTestInputs.oil().copy().diameter(2).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need trays that hold water");
         assertRefused(V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6).copy().diameter(2).build(),
                 V3SolverFailureCode.INVALID_INPUT, "V3 first solve is for an absorber");
         assertRefused(V3AbsorberTestInputs.with(whole, 0, 0.5), V3SolverFailureCode.INVALID_INPUT, "V3 first solve finds the tray efficiencies");
@@ -263,5 +263,28 @@ class V3AbsorberEfficienciesTest {
 
     private static double treated(V3AbsorberEfficiencies.Solved solved, String gas) {
         return left(solved, gas) / java.util.Arrays.stream(solved.profile().vapor()[1]).sum();
+    }
+
+    /** A water wash is on the law's trays whether or not its gas brings a trace of amine (S54). */
+    @Test
+    void aTraceOfAmineMovesNoWash() {
+        for (double bar : new double[] {5, 50}) {
+            double[] slip = new double[3];
+            for (int k = 0; k < 3; k++) {
+                double[] water = {3000, 0, 0, 0, 0}, gas = {0, 5, 5, 90, 0};
+                water[4] = 3000 * new double[] {0, 2e-6, 1e-5}[k];
+                int n = k == 0 ? 4 : 5;
+                var ids = List.of("Water", CO2, H2S, "Nitrogen", V3AbsorberTestInputs.MDEA).subList(0, n);
+                var answer = V3AbsorberRun.solve(V3AbsorberTestInputs.absorber(new V3ComponentBasis(ids), java.util.Arrays.copyOf(water, n), 40, java.util.Arrays.copyOf(gas, n), 40, 10, bar, V3AbsorberTestInputs.DROP, V3Chemistry.WATER)
+                        .copy().diameter(2.4).build(), null, V3SolveControl.UNBOUNDED);
+                assertTrue(answer.settled(), () -> answer.outcome().toString());
+                double[] treated = answer.next().profile().vapor()[1];
+                double carbon = treated[ids.indexOf(CO2)];
+                slip[k] = treated[ids.indexOf(H2S)];
+                System.out.printf(java.util.Locale.ROOT, "RATED wash at %.0f bar, %.0e of amine: %.4f mol/s of hydrogen sulfide left, %.4f of carbon dioxide%n", bar, water[4] / 3000, slip[k], carbon);
+            }
+            assertEquals(slip[0], slip[1], .005 * slip[0]);
+            assertEquals(slip[0], slip[2], .03 * slip[0]);
+        }
     }
 }
