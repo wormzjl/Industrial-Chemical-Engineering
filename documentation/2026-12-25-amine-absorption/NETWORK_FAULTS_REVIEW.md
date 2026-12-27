@@ -1,6 +1,6 @@
 # Network faults found by the shared hydrogen unit
 
-Two faults of the fluid network, found 2026-12-27 while the reaction test world's plants ran on U-800. Both rules name no unit and no
+Faults of the fluid network, found 2026-12-27 while the reaction test world's plants ran on U-800. Both rules name no unit and no
 device. Header rule: ed1859978 (rising half) and f735b0d36 (falling half). Oil film rule: b1b2e032b.
 
 ## 1. A header whose spillback stays shut
@@ -79,3 +79,27 @@ Counters, no times. The held cycles are one island's; U-300's are its whole save
 | U-300 from tick 11,001, 1,000 ticks | 1,221 to 885 | 259 (154) to 198 (152) | 104,921 to 64,347 | 3 to 0 |
 | U-300 from tick 19,201, 600 ticks | 495 to 499 | 117 (105) to 118 (107) | 51,766 to 42,032 | 0 to 0 |
 
+## 4. Open: a reactor's hydrogen port shut for the whole solve (the joined world, 2026-12-27)
+
+**Seen** (*measured*, joined world with V-503 on K-501's suction). The hydrogen network, one island of 112 nodes over U-800 and the three
+loops, is held from tick 3,504 to the end: "no result within the solve limit" of 45 s. X-801 stands with it and the loops run dry. The
+replay of the save (`tmp/u800-hold/joined-1`, island 9668) takes 47 steps in 45 s, 11 of them good, down to 2e-7 s.
+
+**Expected.** V-503 brings K-501 some 2.2 kg/s. R-501's quench takes its 0.94, the rest goes through the port to R-501's top.
+
+**What it does** (*read* from the replay's passes; pipes 44 K-501, 10 quench, 8 port of R-501):
+
+1. The step's first point has K-501 at its largest pressure ratio, 3, its suction at 45 bar and its flow at 0.004 kg/s. The quench, held at
+   its set, takes 0.94 all the same, so 0.94 kg/s runs backwards out of the port.
+2. A port is a one-way end: it is shut for the rest of the solve. The quench then opens and the point stands.
+3. The next pass finds K-501 at 2.16 kg/s. The quench goes back to its set, and with the port shut nothing takes the rest or states the
+   discharge's pressure: the matrix is singular.
+4. The header rule finds the discharge's flows in balance, for it counts a mover with the failed iterate's flow, which Newton has set to 0.94.
+   Every flow valve of the network is opened instead, and no such point has a root.
+
+**Not settled:** why the same modes have two points, 0.004 and 2.16 kg/s. The iterate's flows of the plain lines in the second do not balance
+at the port of R-502, so they may be the lines' own laws and not what is carried.
+
+**Candidates**, none built: (a) a flow valve whose junction brings less than its set opens before a one-way end behind it is shut; (b) a rising
+pressure gives back, once a solve, a one-way outlet that this solve shut, and a mover counts there with its displacement. (a) is the plant's
+own order: the valve goes wide open before the reactor blows back.
