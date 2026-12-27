@@ -49,7 +49,7 @@
 | The units on accounts: desalter, boiler drum, tower basin, reactor, purifier | Unchanged, as ruled: they settle their ions by accounts and solve no water. Their walls and contents read `WaterReader` |
 
 ## Open
-- **The top and the condenser of a column that returns its condensate** (T-601, T-701) are read dry or not at all: the parts are read from the products, and the returned water is in none. They are a real stripper's most attacked places. Older than A4; not changed here.
+- **The top and the condenser of a column that returns its condensate** (T-601, T-701) are read dry or not at all: the parts are read from the products, and the returned water is in none. They are a real stripper's most attacked places. Older than A4; not changed here. **Cured 2026-12-28**, [RATED_TRAYS_REVIEW.md](RATED_TRAYS_REVIEW.md), section 2.
 - An amine beside ammonia at an absorber's pressure: the "partial pressure" of a liquid without vapour is its mole share times 100 bar (as before), which overstates it.
 
 ## Tests by direct call

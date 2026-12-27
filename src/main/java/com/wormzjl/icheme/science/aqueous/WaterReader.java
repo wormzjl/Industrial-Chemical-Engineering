@@ -31,6 +31,9 @@ public final class WaterReader {
     private static final double TRACE = 1e-9;
     /** Mol of strong acid, or of what does not react, per kg of water, above which a water is read as one at it: concentrated acid. */
     static final double MOST_STRONG = 12;
+    /** Mol of vapour over a kilogram of water that the water does not change. */
+    private static final double PLENTY = 1e7;
+    private static final double WATER_KG_PER_MOL = .0180153;
     private static final ThreadLocal<AqueousState> LAW = ThreadLocal.withInitial(AqueousState::new);
 
     private final AqueousRecords records;
@@ -240,6 +243,36 @@ public final class WaterReader {
         var law = LAW.get();
         AqueousLaw.solve(plan, kelvin, totals, capacities, strong / kg, base / kg, law);
         return new Water(Double.isFinite(law.pH) ? law.pH : Double.NaN, acid, anions, left);
+    }
+
+    /**
+     * What a kilogram of water holds under {@code vapour}, of which it takes nothing: mol by the list, with every gas whole, at
+     * {@code kelvin} and {@code pascal}. A strong acid and an amine are in no vapour that has left water. Zeros but for the water where nothing
+     * reads.
+     */
+    public double[] under(double[] vapour, double kelvin, double pascal) {
+        var out = new double[vapour.length];
+        if (water < 0) return out;
+        out[water] = 1 / WATER_KG_PER_MOL;
+        double all = 0;
+        for (double n : vapour) all += amount(n);
+        if (plan == null || !(all > 0) || !(kelvin > 0) || !(pascal > 0)) return out;
+        double[] totals = new double[own.length], capacities = new double[own.length];
+        for (int m = 0; m < own.length; m++) {
+            capacities[m] = AqueousLaw.IN_WATER;
+            if (own[m] < 0 || plan.strong(m) || plan.stays(m)) continue;
+            totals[m] = amount(vapour[own[m]]) / all * PLENTY;
+            capacities[m] = 1 + plan.capacity(m, pascal / PLENTY, 1, kelvin);
+        }
+        var law = LAW.get();
+        AqueousLaw.solve(plan, kelvin, totals, capacities, 0, 0, law);
+        for (int m = 0; m < own.length; m++) {
+            if (!(totals[m] > 0)) continue;
+            double held = law.molecule(m) + law.tagged(m);
+            for (int a = 0; a < own.length; a++) if (a != m) held += law.bound(m, a);
+            out[own[m]] = amount(held);
+        }
+        return out;
     }
 
     private static double amount(double x) { return x > 0 && x < Double.POSITIVE_INFINITY ? x : 0; }

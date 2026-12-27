@@ -689,4 +689,28 @@ class AmineColumnRunTest {
         assertEquals(0, u.totals().produced().moles()[r.axis().indexOf("HydrogenChloride")], 0);
         closes(r);
     }
+
+    /** A regenerator's wall meets the water it returns, at the top tray and in the receiver, before a reload and after it, which asks no solve. */
+    @Test
+    void theWallMeetsTheReturnedWaterAcrossAReload() {
+        var r = rig(373.15, 373.15, 7.5e6, 323.15, 0);
+        r.ops.wear(() -> Integrity.Settings.DEFAULT, FluidWorldAuthority.corrosionStandards(r.world.catalog, r.world.model));
+        run(r, 4_000, 10, "AMINE_WALL");
+        var again = reload(r);
+        again.ops.wear(() -> Integrity.Settings.DEFAULT, FluidWorldAuthority.corrosionStandards(again.world.catalog, again.world.model));
+        run(again, r.world.ledger.onlineTick() + 1_000, 10, "AMINE_WALL_AGAIN");
+        assertEquals(0, again.solves.asked, () -> "no solve after the reload: " + again.solves.log);
+        for (var kind : List.of(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER)) {
+            double[] rate = new double[2];
+            for (int k = 0; k < 2; k++) {
+                var digest = (k == 0 ? r : again).ops.run(r.unit).spots.stream().filter(s -> s.part().kind() == kind).findFirst().orElseThrow().digest();
+                assertTrue(digest.wet(), kind + " is wet");
+                rate[k] = com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, digest).rate();
+            }
+            System.out.printf(Locale.ROOT, "AMINE_WALL %s: %.3f mm/y of carbon steel, %.3f after the reload%n", kind, rate[0], rate[1]);
+            assertTrue(rate[0] > .1);
+            assertEquals(rate[0], rate[1], 1e-3 * rate[0]);
+        }
+        assertTrue(again.column().wallLoss() > r.column().wallLoss() && r.column().wallLoss() > 0, "a wall's loss is a fact");
+    }
 }

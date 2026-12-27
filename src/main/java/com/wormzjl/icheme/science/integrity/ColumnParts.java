@@ -20,10 +20,11 @@ import java.util.function.DoubleUnaryOperator;
  * <li>{@link Kind#TOP}: the vapour leaving the top tray, the off gas, distillate and sour water products with the reflux (the
  * distillate's oil), at the solve's top temperature and pressure. Wet where the top is less than {@link #DEW_MARGIN} above
  * the water dew point, the saturation temperature of pure water at {@code y_w P_top} ({@code y_w} the water's share of the
- * top's moles); then {@link #FIRST_CONDENSATE} of the overhead's water is liquid and holds all the acid. Without the top's
- * readings, no part.</li>
+ * top's moles); then {@link #FIRST_CONDENSATE} of the overhead's water is liquid and holds all the acid. Where the trays hold
+ * water, it is the top tray's liquid under its vapour. Without the top's readings, no part.</li>
  * <li>{@link Kind#CONDENSER}: the same three products at the condenser's outlet, the sour water product's temperature and
- * pressure (else the distillate's). Wet where the cycle makes sour water: all of it is the aqueous liquid.</li>
+ * pressure (else the distillate's). Wet where the cycle makes sour water: all of it is the aqueous liquid. A condensate that
+ * goes back whole is no product: the caller names the receiver's liquid as the distillate.</li>
  * </ul>
  * The oil is the distillate's and the reflux's at the top and condenser, the off gas a vapour. The pH is the acid side of
  * the digest: the hydrogen chloride of the part (the compound plus the acid ions of its products) against its ammonia
@@ -82,8 +83,14 @@ public final class ColumnParts {
         public Product(Stream port, int index, double[] moles, double kelvin, double pascal) { this(port, index, moles, kelvin, pascal, null, null, WaterReader.Ions.NONE); }
     }
 
-    /** The top's readings: its temperature (K), pressure (Pa) and the reflux's moles over the cycle. */
-    public record Top(double kelvin, double pascal, double refluxMoles) {}
+    /**
+     * The top's readings: its temperature (K), pressure (Pa) and the reflux's moles over the cycle. Where the top tray holds water, its {@code vapour} and
+     * its {@code tray}'s liquid, moles over the cycle with every gas whole; else null.
+     */
+    public record Top(double kelvin, double pascal, double refluxMoles, double[] vapour, double[] tray) {
+        /** An oil's top. */
+        public Top(double kelvin, double pascal, double refluxMoles) { this(kelvin, pascal, refluxMoles, null, null); }
+    }
 
     /** A part and its digest. */
     public record Read(Part part, CorrosionDigest digest) {}
@@ -117,7 +124,8 @@ public final class ColumnParts {
             out.add(new Read(Part.BOTTOM, liquid(standard, p, Double.isNaN(bottomPascal) ? p.pascal() : bottomPascal)));
         products.stream().filter(p -> p.port() == Stream.DRAW).sorted((a, b) -> Integer.compare(a.index(), b.index()))
                 .forEach(p -> out.add(new Read(new Part(Kind.DRAW, p.index()), liquid(standard, p, p.pascal()))));
-        if (gas == null && distillate == null && sour == null) return out;
+        boolean tray = top != null && top.tray() != null && Double.isFinite(top.kelvin()) && top.kelvin() > 0 && Double.isFinite(top.pascal()) && top.pascal() > 0;
+        if (gas == null && distillate == null && sour == null && !tray) return out;
         var overhead = new Product[]{gas, distillate, sour};
         // The distillate's oil: what its water does not hold, the reflux's composition. A distillate that is a water refluxes none.
         var oil = new double[n];
@@ -125,7 +133,14 @@ public final class ColumnParts {
         boolean wetReflux = distillate != null && standard.chemistry().waters(distillate.moles());
         var drum = distillate == null ? null : aqueous(standard, distillate.moles());
         if (distillate != null) for (int c = 0; c < n; c++) { double x = distillate.moles()[c] - drum[c]; if (x > 0) { oil[c] = x; oilMoles += x; } }
-        if (top != null && Double.isFinite(top.kelvin()) && top.kelvin() > 0 && Double.isFinite(top.pascal()) && top.pascal() > 0) {
+        if (tray) {
+            // On water trays the water at the top is the tray's, under the vapour that leaves it: no first condensate has to be taken for it.
+            var held = top.tray().clone();
+            var aqueous = aqueous(standard, held);
+            var moles = top.vapour().clone();
+            for (int c = 0; c < n; c++) { moles[c] += held[c]; held[c] -= aqueous[c]; }
+            out.add(new Read(new Part(Kind.TOP, 0), standard.digest(moles, top.kelvin(), top.pascal(), held, aqueous, null, null, WaterReader.Ions.NONE)));
+        } else if (top != null && Double.isFinite(top.kelvin()) && top.kelvin() > 0 && Double.isFinite(top.pascal()) && top.pascal() > 0) {
             double reflux = !wetReflux && top.refluxMoles() > 0 && Double.isFinite(top.refluxMoles()) && oilMoles > 0 ? top.refluxMoles() / oilMoles : 0;
             var moles = sum(overhead, n);
             var liquidOil = oil.clone();

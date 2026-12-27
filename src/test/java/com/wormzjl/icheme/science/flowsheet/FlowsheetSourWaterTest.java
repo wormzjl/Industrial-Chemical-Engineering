@@ -194,4 +194,37 @@ public final class FlowsheetSourWaterTest {
         assertEquals(run.massIn(), run.massOut(), 1e-9 * run.massIn(), "mass");
         assertEquals(run.heatIn(), run.heatOut(), 1, "energy, of 3 MW");
     }
+
+    /**
+     * The wall of a column that returns its condensate meets the receiver's water and the top tray's (S55). Neither is a product, so both are read
+     * under their vapours: the receiver's as the solve has it, the tray's near it.
+     */
+    @Test
+    void theReturnedCondensateIsReadOnTheWall() {
+        var design = V3SourWaterTestInputs.reference(3);
+        var sheet = sheet(design, 0, 0);
+        var run = run(sheet);
+        var standard = com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.standard(THERMO);
+        var spots = com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.spots(sheet, run, sheet.units().getFirst(), THERMO, standard);
+        var kinds = com.wormzjl.icheme.science.integrity.ColumnParts.Kind.values();
+        assertEquals(List.of(kinds[0], kinds[1], kinds[3], kinds[4]), spots.stream().map(s -> s.part().kind()).toList(), "feed, bottom, top, condenser");
+        var nodes = ((com.wormzjl.icheme.science.column.v3.V3ColumnDisplayResult) run.reports().get("T").display()).inspection().orElseThrow();
+        var ids = nodes.input().componentBasis().componentIds();
+        for (int node = 0; node < 2; node++) {
+            var at = nodes.nodes().get(node);
+            double[] vapour = new double[AXIS.size()];
+            for (int c = 0; c < ids.size(); c++) vapour[AXIS.indexOf(ids.get(c))] = at.vaporFractions().get(c);
+            double[] water = standard.chemistry().under(vapour, at.temperatureKelvin(), at.pressurePascal());
+            for (String gas : List.of("Ammonia", "HydrogenSulfide")) {
+                double solved = at.liquidFractions().get(ids.indexOf(gas)) / at.liquidFractions().get(ids.indexOf("Water")) / .0180153;
+                assertEquals(solved, water[AXIS.indexOf(gas)], (node == 0 ? .02 : .2) * solved, gas + " at node " + node);
+            }
+            var digest = spots.get(3 - node).digest();
+            assertTrue(digest.wet());
+            assertEquals(at.temperatureKelvin(), digest.temperature(), .01);
+            double rate = com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, digest).rate();
+            System.out.printf(java.util.Locale.ROOT, "SOUR_WALL node %d: pH %.2f, %.3f mm/y of carbon steel%n", node, digest.ph(), rate);
+            assertTrue(rate > com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, spots.getFirst().digest()).rate(), "worse than the feed");
+        }
+    }
 }

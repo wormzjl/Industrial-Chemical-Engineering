@@ -177,7 +177,9 @@ them in the cycle's own ledger update, beside the totals (numbers in `ColumnWear
    (the probes' kg per mol of feed over the distillate oil's molar mass) at the probes' top temperature and pressure, wet
    below 15 K over the water dew point of that vapour (`V3WaterProperties.saturationTemperatureKelvin` at `y_w P`), then a
    tenth of its water liquid and holding all the acid; `CONDENSER` the same three at the sour water's temperature and
-   pressure, all the sour water aqueous. Without probes no `TOP`. `ColumnParts.rating` rates each spot by
+   pressure, all the sour water aqueous. On water trays `TOP` is the top tray's water under its vapour, and a condensate that goes back is read at `CONDENSER`
+   as the distillate the column does not have: no product holds either, so `ColumnPartsInput.overhead` has them from the off gas, the products and the probes' reflux
+   (`WaterReader.under`: the water that stands under a vapour). Without probes no `TOP`. `ColumnParts.rating` rates each spot by
    `CorrosionLaw.inside` on the column's material (where corrosion is on), the solids part (`min(5, 0.5 φ/0.01)` × the
    erosion factor, where erosion is on) added to the bottom spot alone, and takes the largest, the first in the order on a
    tie: `Run.wallRate`, with its mechanism (`EROSION` where the solids' share is the larger), wet flag and pH. A cycle that

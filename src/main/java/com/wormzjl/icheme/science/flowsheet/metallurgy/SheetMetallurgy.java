@@ -289,6 +289,8 @@ public final class SheetMetallurgy {
         var weights = thermo.model().molecularWeights();
         var read = inspection == null ? null : ColumnPartsInput.inspected(inspection, thermo.axis(), weights, water >= 0 ? thermo.axis().get(water) : "");
         var top = read == null || ColumnDoor.of(unit.params()).absorber() ? null : ColumnPartsInput.top(read.topTemperature(), read.topPressure(), read.refluxMass(), distillate, water, weights);
+        if (top != null && inspection.input().chemistry() != null) top = ColumnPartsInput.wet(top, ColumnPartsInput.overhead(standard.chemistry(), list, read.topTemperature(), read.topPressure(),
+                read.refluxTemperature(), read.refluxPressure(), read.refluxMass(), weights), list);
         return ColumnParts.read(standard, list, weights, top, read == null ? Double.NaN : read.bottomPressure(), ColumnPartsInput.dew());
     }
 

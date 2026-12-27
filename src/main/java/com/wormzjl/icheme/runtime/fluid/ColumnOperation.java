@@ -1265,6 +1265,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(r.probes!=null&&!t.absorber()) {
             int d=t.product(Port.DISTILLATE,0);
             top=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.top(r.probes.topTemperature(),r.probes.topPressure(),r.probes.refluxPerFeed()*feedMoles,d>=0?products.get(d).moles():null,axis.indexOf(SplitTable.WATER),weights);
+            // Water trays: the water at the top, from what is saved of the solve.
+            if(t.solvent()!=null)top=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.wet(top,com.wormzjl.icheme.science.plant.column.ColumnPartsInput.overhead(standard.chemistry(),list,r.probes.topTemperature(),
+                    r.probes.topPressure(),r.probes.refluxTemperature(),r.probes.refluxPressure(),r.probes.refluxPerFeed()*feedMoles,weights),list);
         }
         var dew=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.dew();
         var read=com.wormzjl.icheme.science.integrity.ColumnParts.read(standard,list,weights,top,r.probes!=null?r.probes.bottomPressure():Double.NaN,dew);
