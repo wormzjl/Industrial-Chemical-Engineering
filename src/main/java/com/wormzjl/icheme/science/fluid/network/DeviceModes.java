@@ -291,6 +291,24 @@ final class DeviceModes {
         }
         return supply;
     }
+    /**
+     * The flow valve that stands wide open before one-way end {@code edge}, which a converged point's {@code flows} cross the forbidden way, is shut (batch
+     * 2026-12-25-amine-absorption): one that asks a pocket ({@link PassiveStepSolver#pockets}) for more than the others bring it draws the rest out of that end. In the
+     * plant the pocket's pressure falls until the valve is wide open and passes what there is, and nothing runs back. Of several the one into the
+     * highest pressure, as in {@link #openForLevel}; -1 where the pocket has its flows without that end.
+     */
+    static int starvedBehind(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,int edge,double[] flows) {
+        var shut=boundaryClosed.clone();shut[edge]=true;int[] of=PassiveStepSolver.pockets(graph,modes,shut,true);
+        var end=graph.pipes().get(edge);int set=of[flows[edge]>0?end.second():end.first()];if(set<0)return -1;
+        double net=0,through=0,most=0;int opens=-1;
+        for(int e=0;e<modes.size();e++) {
+            var pipe=graph.pipes().get(e);int from=of[pipe.first()],to=of[pipe.second()];if(shut[e]||from==to||from!=set&&to!=set)continue;
+            net+=to==set?flows[e]:-flows[e];through+=Math.abs(flows[e]);
+            if(from!=set||!regulatesFlow(graph,modes,shut,e))continue;
+            double pressure=graph.reservoirs().get(pipe.second()).state().pressure();if(opens<0||pressure>most){opens=e;most=pressure;}
+        }
+        return net<-LEVEL_BALANCE*through?opens:-1;
+    }
     /** By node, the group of junctions it is joined to by every open connection but the regulating flow valves (the index of a member); -1 where the group reaches a node that is no junction. */
     private static int[] groups(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
         int[] group=new int[graph.reservoirs().size()];for(int i=0;i<group.length;i++)group[i]=i;

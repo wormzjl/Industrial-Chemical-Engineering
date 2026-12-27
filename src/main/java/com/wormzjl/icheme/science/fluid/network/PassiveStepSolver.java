@@ -720,6 +720,8 @@ public final class PassiveStepSolver {
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): the connections at a void or generator
         // end this solve has restarted in their allowed direction ({@link OneWayClosures#allowedRestart}), and how many restarts it took.
         boolean[] restarted=new boolean[graph.pipes().size()];int restarts=0;
+        // The one-way ends a converged point of this solve shut, each with the mode it had: a new statement of the step takes them back.
+        var shutHere=new FlowControl.Mode[graph.pipes().size()];
         // The flow valves a failed pass has opened in this solve ({@link DeviceModes#openFailedRegulators}).
         boolean[] openedOnFailure=new boolean[graph.pipes().size()],unstalled=new boolean[graph.reservoirs().size()];
         // What the next pass's start point is handed (S-03): the first pass the junctions the seeds restated; each pass consumes it.
@@ -912,6 +914,13 @@ public final class PassiveStepSolver {
             // Decision A272: one active-set change per pass, a device's mode first, then a boundary closure. A boundary
             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
             // mode, so the reversible correction comes first.
+            // A flow valve that gets less than its set draws the rest out of a one-way end: it opens, and the end is shut with it ({@link
+            // DeviceModes#starvedBehind}). It goes before any other change, for the flows that end lends say nothing of the devices behind it.
+            int starved=illegalDirection<0?-1:DeviceModes.starvedBehind(graph,modes,boundaryClosed,illegalDirection,flows);
+            if(starved>=0) {
+                deviceChange=-1;deviceNext=null;modes.set(starved,FlowControl.Mode.VALVE_OPEN);
+                shutHere[illegalDirection]=modes.get(illegalDirection);OneWayClosures.closeBoundary(graph,illegalDirection,boundaryClosed,modes);changed=true;
+            }
             if(deviceChange>=0) {
                 var deviceBefore=modes.get(deviceChange);changedFrom=deviceBefore;
                 if(SolverDiagnostics.ENABLED&&flowValve(graph.pipes().get(deviceChange))
@@ -955,7 +964,7 @@ public final class PassiveStepSolver {
                 // own law's flow on the step-start states, where that flow goes the allowed way.
                 var restart=restarted[illegalDirection]?null:closures.allowedRestart(graph,illegalDirection);
                 if(restart!=null){restarted[illegalDirection]=true;restarts++;passStart=new PassStart(restart,false,null);continue;}
-                OneWayClosures.closeBoundary(graph,illegalDirection,boundaryClosed,modes);changed=true;
+                shutHere[illegalDirection]=modes.get(illegalDirection);OneWayClosures.closeBoundary(graph,illegalDirection,boundaryClosed,modes);changed=true;
             }
             // A confirmed emptying (keptEmptying) was decided on the network this active set states, so a mode or closure
             // change decides it again.
@@ -1102,6 +1111,8 @@ public final class PassiveStepSolver {
                 else if(moved&&++donorRounds>DONOR_SAMPLES){stepTooLong=true;throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");}
                 if(fuller!=null||moved) {
                     restarts++;seeds=projection.states();
+                    // The step is stated anew: what a converged point of the old statement shut may carry flow in this one.
+                    for(int e=0;e<shutHere.length;e++)if(shutHere[e]!=null){boundaryClosed[e]=false;modes.set(e,shutHere[e]);shutHere[e]=null;}
                     carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
                 }
             }

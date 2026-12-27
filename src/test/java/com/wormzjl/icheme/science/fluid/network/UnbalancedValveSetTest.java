@@ -135,4 +135,33 @@ class UnbalancedValveSetTest extends PortFixture {
         assertEquals(.36,flows[0],1e-6,said);assertEquals(user,flows[2],1e-6,said);assertEquals(user-.36,flows[3],1e-6,said);assertEquals(0,flows[4],0,said);
         assertEquals(156e5,graph.reservoirs().get(2).state().pressure(),.1e5,said);
     }
+
+    /**
+     * The gas of a reactor (batch 2026-12-25-amine-absorption): a compressor on a supply {@code supply} feeds a quench valve set for .94 kg/s into 135 bar and the
+     * reactor's own inlet, an open line into 135.2 that lets nothing back.
+     */
+    private PassiveNetwork quenched(double supply) {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,nitrogenAt(supply),PassiveNetwork.NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,nitrogenAt(136e5)),
+                new PassiveNetwork.Reservoir(3,0,nitrogenAt(135e5),PassiveNetwork.NodeKind.VOID),new PassiveNetwork.Reservoir(4,0,nitrogenAt(135.2e5),PassiveNetwork.NodeKind.VOID));
+        return PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,List.of(new PassiveNetwork.Pipe(31,0,1,LINE,new FlowControl.Compressor(2/nitrogenAt(100e5).mass(),3)),valve(32,1,2,.94),
+                new PassiveNetwork.Pipe(33,1,3,LINE))),model);
+    }
+
+    /**
+     * The compressor gives 2 kg/s, and both ways take gas. Then its supply falls to 46 bar, close to its largest ratio, and it passes less than the quench asks for: the valve
+     * stands open and passes that, and nothing runs back out of the reactor's inlet. The supply comes back, and the inlet takes its share again.
+     */
+    @Test void aStarvedValveOpensBeforeAOneWayEndShuts() {
+        var graph=quenched(100e5);var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;
+        for(int slice=0;slice<6;slice++) {
+            if(slice==2||slice==4){var nodes=new ArrayList<>(graph.reservoirs());nodes.set(0,new PassiveNetwork.Reservoir(1,0,nitrogenAt(slice==2?46e5:100e5),PassiveNetwork.NodeKind.GENERATOR));graph=new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());}
+            solver.replayStart(graph,committed);committed=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();
+            var flows=committed.endpointFlows();String said="slice "+slice+" "+Arrays.toString(flows)+" "+committed.endpointModes();
+            assertEquals(1,committed.advancedSeconds(),0,said);assertEquals(flows[0],flows[1]+flows[2],1e-6,said);
+            if(slice==2||slice==3) {
+                assertTrue(flows[0]>.01&&flows[0]<.94,said);assertEquals(flows[0],flows[1],1e-6,said);assertEquals(0,flows[2],0,said);
+                assertEquals(FlowControl.Mode.VALVE_OPEN,committed.endpointModes().get(1),said);
+            } else {assertEquals(.94,flows[1],1e-6,said);assertTrue(flows[2]>.5,said);}
+        }
+    }
 }
