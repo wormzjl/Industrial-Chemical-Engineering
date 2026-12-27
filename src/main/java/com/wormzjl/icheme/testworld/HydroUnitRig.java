@@ -121,9 +121,20 @@ public abstract class HydroUnitRig {
     }
 
     /** A cascade: the temperature read on the pipe {@code probe} sets the flow of valve {@code valve}, {@code least} to {@code most} kg/s; {@code warms}: more flow raises it; from a controller box. */
-    private record Cascade(String valve, BlockPos probe, double kelvin, double least, double most, boolean warms, BlockPos box) {
+    private record Cascade(String valve, BlockPos probe, @Nullable BlockPos hotProbe, HydroControls.@Nullable Ahead ahead, double kelvin, double least, double most, boolean warms, BlockPos box) {
         String reading() {
             return valve + " temperature";
+        }
+
+        String hot() {
+            return valve + " hot side";
+        }
+    }
+
+    /** Reactor {@code reactor}'s quench valves, each the share {@code shares} of the gas of the loop make-up valve {@code makeup} refills, at most {@code most}, kg/s: {@link HydroControls#quench}. */
+    private record Quench(String reactor, String makeup, List<Double> shares, List<Double> most, BlockPos box) {
+        String title() {
+            return reactor + " quench";
         }
     }
 
@@ -211,6 +222,7 @@ public abstract class HydroUnitRig {
     private final List<FeedLevel> feeds = new ArrayList<>();
     private final List<Cascade> cascades = new ArrayList<>();
     private final List<Permit> permits = new ArrayList<>();
+    private final List<Quench> quenches = new ArrayList<>();
     private final List<Skim> skims = new ArrayList<>();
     private final List<Strength> strengths = new ArrayList<>();
     private final List<Fuel> fuels = new ArrayList<>();
@@ -689,6 +701,18 @@ public abstract class HydroUnitRig {
         return at;
     }
 
+    /**
+     * The quench valves of {@code reactor} pass the shares {@code shares} of its loop's gas, from the top, each at most {@code most} kg/s ({@link HydroControls#quench}): what the
+     * loop's compressor takes and what its make-up valve {@code makeup} gives, by the meters {@link #refill} has on both. A controller box at the offset ({@code x}, 0, {@code z}).
+     */
+    public void quenches(String reactor, String makeup, List<Double> shares, List<Double> most, int x, int z) {
+        quenches.add(new Quench(reactor, makeup, List.copyOf(shares), List.copyOf(most), box(x, z)));
+    }
+
+    private Refill refill(Quench q) {
+        return refills.stream().filter(r -> r.valve().equals(q.makeup())).findFirst().orElseThrow();
+    }
+
     /** The clear pipe of line {@code line} nearest its start ({@code first}) or its end, taken for the sensor {@code what}. */
     private BlockPos sensed(String line, boolean first, String what) {
         var path = lines.get(line);
@@ -708,7 +732,13 @@ public abstract class HydroUnitRig {
      */
     public void cascade(String valve, String line, double kelvin, double least, double most, boolean warms, int x, int z) {
         if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
-        cascades.add(new Cascade(valve, sensed(line, true, "a probe"), kelvin, least, most, warms, box(x, z)));
+        cascades.add(new Cascade(valve, sensed(line, true, "a probe"), null, null, kelvin, least, most, warms, box(x, z)));
+    }
+
+    /** The same for a valve whose more flow cools, that follows the temperature on the line {@code hot}, by a probe near its start: {@link HydroControls.Ahead}. */
+    public void cascade(String valve, String line, double kelvin, String hot, HydroControls.Ahead ahead, double least, double most, int x, int z) {
+        if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
+        cascades.add(new Cascade(valve, sensed(line, true, "a probe"), sensed(hot, true, "a probe"), ahead, kelvin, least, most, false, box(x, z)));
     }
 
     /**
@@ -792,7 +822,11 @@ public abstract class HydroUnitRig {
             var column = Objects.requireNonNull(socket(plant.column.origin()));
             YardKit.loop(plant.world, panel(l.box()), new ControlSettings(l.drum() + " level", true, readings.get(l.drum() + " level"), column.host(), Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
         }
-        for (var c : cascades) program(c.box(), HydroControls.cascade(readings.get(c.reading()), readings.get(c.valve()), device(c.valve()), c.kelvin(), c.least(), c.most(), c.warms()), c.valve());
+        for (var c : cascades) program(c.box(), c.ahead() != null ? HydroControls.cascade(readings.get(c.reading()), readings.get(c.hot()), device(c.valve()), c.kelvin(), c.ahead(), c.least(), c.most())
+                : HydroControls.cascade(readings.get(c.reading()), readings.get(c.valve()), device(c.valve()), c.kelvin(), c.least(), c.most(), c.warms()), c.valve());
+        for (var q : quenches)
+            program(q.box(), HydroControls.quench(vessel(q.reactor()), List.of(readings.get(refill(q).takers().getFirst().flow()), readings.get(q.makeup())),
+                    q.shares().stream().mapToDouble(v -> v).toArray(), q.most().stream().mapToDouble(v -> v).toArray()), q.title());
         for (var k : permits) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
             var holds = !k.regulates() ? null : new HydroControls.Holds(readings.get(k.holds() + " level"), k.percent(), k.most());
@@ -925,6 +959,7 @@ public abstract class HydroUnitRig {
             }
             for (var c : cascades) {
                 probed(c.probe(), c.reading());
+                if (c.hotProbe() != null) probed(c.hotProbe(), c.hot());
                 YardKit.panel(plant, c.box(), Direction.NORTH, false);
             }
             for (var r : refills) {
@@ -961,12 +996,17 @@ public abstract class HydroUnitRig {
                 YardKit.panel(plant, f.box(), Direction.NORTH, false);
             }
             for (var r : ratios) YardKit.panel(plant, r.box(), Direction.NORTH, false);
+            for (var q : quenches) YardKit.panel(plant, q.box(), Direction.NORTH, false);
             fitted = true;
         }
         for (var l : levels) if (!wired(l.reading(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
         // Its own name: the drum may have a level valve too, whose cable has the reading's.
         for (var l : feeds) if (!wired(l.drum() + " level to the feed", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
-        for (var c : cascades) if (!wired(c.reading(), c.probe(), valves.get(c.valve()).at(), c.box())) return false;
+        for (var c : cascades) {
+            var hosts = new ArrayList<>(List.of(c.probe(), valves.get(c.valve()).at(), c.box()));
+            if (c.hotProbe() != null) hosts.add(c.hotProbe());
+            if (!wired(c.reading(), hosts.toArray(BlockPos[]::new))) return false;
+        }
         for (var r : refills) {
             var hosts = new ArrayList<>(List.of(unit(r.drum()).controller(), valves.get(r.valve()).at(), r.box()));
             for (var t : r.takers()) hosts.addAll(List.of(t.meter(), unit(t.compressor()).controller()));
@@ -979,6 +1019,7 @@ public abstract class HydroUnitRig {
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
+        for (var q : quenches) if (!wired(q.title(), unit(q.reactor()).controller(), refill(q).takers().getFirst().meter(), valves.get(q.makeup()).at(), q.box())) return false;
         for (var k : skims) if (!wired(k.title(), unit(k.drum()).controller(), valves.get(k.valve()).at(), k.box())) return false;
         for (var k : strengths) if (!wired(k.reading(), k.sample(), valves.get(k.valve()).at(), k.box())) return false;
         for (var f : fuels) if (!wired(f.reading(), f.meter(), valves.get(f.shutoff()).at(), f.box())) return false;

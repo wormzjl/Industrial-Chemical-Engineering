@@ -269,8 +269,8 @@ public final class HydroUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Methane", 5.61002E-4);
-        out.put("Ethane", 0.00741395);
+        out.put("Methane", 5.78749E-4);
+        out.put("Ethane", 0.00746374);
         out.put("Propane", 0.0402641);
         out.put("Isobutane", 0.0313244);
         out.put("N-butane", 0.0800165);
@@ -285,8 +285,8 @@ public final class HydroUnit {
         out.put("Hydrogen", 0.923672);
         out.put("HydrogenSulfide", 0.87806);
         out.put("Ammonia", 6.5443E-4);
-        out.put("Nitrogen", 2.86174E-5);
-        out.put("CarbonMonoxide", 0.00266338);
+        out.put("Nitrogen", 2.98619E-5);
+        out.put("CarbonMonoxide", 0.00276484);
         return out;
     }
 

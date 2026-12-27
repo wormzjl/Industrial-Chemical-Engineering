@@ -59,7 +59,12 @@ final class HydroControlsTest {
             return out.toString();
         }
 
-        Signal scan(ControlOutput.Kind kind) {
+        /** The first handle of {@code kind}, or the one on its output {@code index}. */
+        private UUID handle(ControlOutput.Kind kind, int... index) {
+            return draft.nodes().stream().map(ProgramDraft.Node::handle).filter(h -> h != null && h.kind() == kind && (index.length == 0 || h.index() == index[0])).findFirst().orElseThrow().id();
+        }
+
+        Signal scan(ControlOutput.Kind kind, int... index) {
             last = Scan.run(compiled, new Scan.Inputs() {
                 @Override
                 public Signal tag(UUID asked, Dimension dimension) {
@@ -73,8 +78,7 @@ final class HydroControlsTest {
                 }
             }, memory, 20);
             memory = last.memory();
-            var handle = draft.nodes().stream().filter(n -> n.handle() != null && n.handle().kind() == kind).findFirst().orElseThrow().handle();
-            return last.handles().get(handle.id());
+            return last.handles().get(handle(kind, index));
         }
 
         /** The texts of the alarms on after the last scan. */
@@ -301,6 +305,35 @@ final class HydroControlsTest {
         assertEquals(numbers.usual(), box.with(tag(12), 0).with(tag(13), 0).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "it stands");
     }
 
+    /** The bypass follows the hot side's temperature by itself, the loop only trims it, and the whole stays in the valve's range. */
+    @Test
+    void theBypassFollowsTheEffluentAndTheLoopTrimsIt() {
+        var box = new Box(HydroControls.cascade(COOL_WELL, HOT_WELL, VALVE, 547, new HydroControls.Ahead(655, 20, .2, 4), 10, 27));
+        double[] trim = {0};
+        box.regulator = (block, pv, sp, cells, seconds) -> {
+            assertEquals(List.of(-4., 4., Block.Hold.Action.REVERSE), List.of(block.low(), block.high(), block.action()));
+            return Scan.Regulated.of(Signal.of(trim[0], block.out()));
+        };
+        var kind = ControlOutput.Kind.VALVE_MASS_FLOW;
+        assertEquals(22, box.with(COOL_WELL, 547).with(HOT_WELL, 665).scan(kind).value(), 1e-12);
+        trim[0] = -3;
+        assertEquals(19, box.scan(kind).value(), 1e-12);
+        assertEquals(10, box.with(HOT_WELL, 560).scan(kind).value(), 1e-12);
+        trim[0] = 4;
+        assertEquals(27, box.with(HOT_WELL, 700).scan(kind).value(), 1e-12);
+    }
+
+    /** Each quench valve passes its share of the loop's gas, compressor and make-up together, whichever way a meter was laid, and no more than its limit; with no reading, none. */
+    @Test
+    void theQuenchIsAShareOfTheLoopsGas() {
+        var box = new Box(HydroControls.quench(VALVE, List.of(tag(8), tag(9)), new double[]{.05, .3}, new double[]{.2, 1.7})).with(tag(8), -2).with(tag(9), .6);
+        assertEquals(.13, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 1).value(), 1e-12);
+        assertEquals(.78, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value(), 1e-12);
+        assertEquals(.2, box.with(tag(9), 4).scan(ControlOutput.Kind.REACTOR_QUENCH, 1).value(), 1e-12);
+        assertEquals(1.7, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value(), 1e-12);
+        assertEquals(0, box.with(tag(8), Double.NaN).scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value());
+    }
+
     /** Every program as a box takes it: it compiles, within a box's blocks, its handles each once, its texts in what an alarm holds. */
     @Test
     void everyProgramIsWhatABoxTakes() {
@@ -315,6 +348,8 @@ final class HydroControlsTest {
         drafts.put("fuel", HydroControls.fuel(FLOW, VALVE, 13, 10));
         drafts.put("ratio", HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081));
         drafts.put("cascade", HydroControls.cascade(COOL_WELL, FLOW, VALVE, 500, 10, 27, false));
+        drafts.put("cascade with its hot side ahead", HydroControls.cascade(COOL_WELL, HOT_WELL, VALVE, 547, new HydroControls.Ahead(655, 20, .2, 4), 10, 27));
+        drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(8), tag(9)), new double[]{.04, .17, .3}, new double[]{.2, .9, 1.7}));
         drafts.put("make-up", HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, HydroDieselRig.makeup(), new HydroControls.Second(tag(12), tag(13), .3, 10, 60)));
         drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells())), List.of(new HydroControls.Treated("T-502", tag(50)))));
         drafts.forEach((name, draft) -> {

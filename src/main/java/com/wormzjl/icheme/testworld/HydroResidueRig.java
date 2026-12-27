@@ -60,8 +60,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     public static final BlockPos BELOW = new BlockPos(-2, 0, -34), ABOVE = new BlockPos(170, 44, 43);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.01885 m³ a turn, so its set flow, 0.192 m³/s, needs 610 rpm;
-     * at the sheet's rise it takes 333 kW there, 5,210 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 7,040 N·m
-     * at 610. Based at the frame's rated 800 rpm it would give 5,370 N·m, 3 % over the need.
+     * at the sheet's rise it takes 338 kW there, 5,290 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 7,040 N·m
+     * at 610. Based at the frame's rated 800 rpm it would give 5,370 N·m, 2 % over the need.
      */
     static final double COMPRESSOR_KILOWATTS = 450, COMPRESSOR_SPEED = 600;
     /** The drums' levels, percent of their height, two or three minutes of the oil: the drums stand in series, and each fills to its set before the next gets any. The water's in a boot, percent of its depth. */
@@ -282,10 +282,13 @@ public final class HydroResidueRig extends HydroUnitRig {
         lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, OVERHEAD_LEVEL, SPARE * DISTILLATE_VOLUME, 161, 24);
         refill(MAKEUP, COLD_SEPARATOR, COMPRESSOR, RECYCLE, makeup(), 104, 14);
         permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, 14, 14);
+        // The loop's gas is hydrogen at the start and twice as heavy at rest: a set in kg/s would cool too much at the one or too little at the other.
+        double gas = streams.get(TREAT_GAS).mass();
+        quenches(REACTOR, MAKEUP, QUENCH_FLOWS.stream().map(flow -> flow / gas).toList(), QUENCH_FLOWS.stream().map(flow -> SPARE * flow).toList(), 33, 14);
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
         ratio(STEAM, List.of(HOT_OIL_VALVE, COLD_OIL_VALVE), STEAM_SHARE, STEAM_KILOGRAMS, 131, 14);
         // The bypass holds the oil out of E-401; the heater adds what the reactor's inlet needs beyond it.
-        cascade(BYPASS, "feed 2", FEED_PREHEAT, BYPASS_LEAST, BYPASS_MOST, false, 53, 14);
+        cascade(BYPASS, "feed 2", FEED_PREHEAT, EFFLUENT, BYPASS_AHEAD, BYPASS_LEAST, BYPASS_MOST, 53, 14);
     }
 
     /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 938 mol/s of treated gas at 323 K and 138 bar, its 4.35 kg/s of distillate. */
@@ -295,9 +298,14 @@ public final class HydroResidueRig extends HydroUnitRig {
      * and old 26.4. Asked for 31, the loop had to come back through 3 kg/s that move nothing, and feed 2 stood 16 K low for 4,000 ticks.
      */
     static final double BYPASS_MOST = 27;
+    /**
+     * What the bypass passes at the effluent's temperature, before the loop on feed 2 trims it: 14, 21 and 26 kg/s at 627, 655 and 680 K, the first two estimated from the plant's
+     * runs, the last the sheet's.
+     */
+    static final HydroControls.Ahead BYPASS_AHEAD = new HydroControls.Ahead(655, 20.4, .226, 4);
     /** The least it is asked for: shut to 0.77 kg/s it once sent the feed in 60 °C too hot (measured, fault 45). And the valve's own set, until feed 2 reads: what fresh catalyst takes. */
     static final double BYPASS_LEAST = 10, BYPASS_OWN = 24.6;
-    /** The marks of the hydrogen to R-401, kg/s, its oil waits for: 0.9 and 0.5 of the sheet's. */
+    /** The marks of the hydrogen to R-401, kg/s, its oil waits for: 0.7 and 0.4 of what comes while the loop holds hydrogen alone; the heavier gas of later stands further over them. */
     static final double HYDROGEN_STANDS = .811, HYDROGEN_GONE = .451;
     /**
      * The bypass's bore, m, over the sheet's 0.15, which is sized for the sheet's fixed 40 % of the effluent. Holding the oil at its set on the

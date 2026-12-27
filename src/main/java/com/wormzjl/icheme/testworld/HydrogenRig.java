@@ -46,10 +46,10 @@ public final class HydrogenRig extends HydroUnitRig {
     /** The spare the unit carries over the make-ups on fresh catalyst: the raw gas's valve and the frames' volumes. */
     static final double SPARE = 1.2;
     /**
-     * What each stage's drive holds at suction, m³/s: {@link #SPARE} times the make-ups, 792 mol/s, at 22 bar and 320 K, and at 41.2 and 81.1 bar and 313 K. The motors' rating, kW, a fifth over the 2,090 kW a
+     * What each stage's drive holds at suction, m³/s: {@link #SPARE} times the make-ups, 805 mol/s, at 22 bar and 320 K, and at 41.2 and 81.1 bar and 313 K. The motors' rating, kW, a fifth over the 2,130 kW a
      * stage takes there, and their base speeds, rpm: the speed each frame gives that volume at.
      */
-    static final List<Double> VOLUMES = List.of(.970, .511, .2657), SPEEDS = List.of(590., 620., 500.);
+    static final List<Double> VOLUMES = List.of(.986, .519, .270), SPEEDS = List.of(600., 640., 510.);
     static final double KILOWATTS = 2500;
     /** The blocks between two stages, and the first's place, from the base. */
     private static final int STAGES_APART = 24, FIRST_STAGE = 24;

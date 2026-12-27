@@ -16,25 +16,25 @@ Raw hydrogen and the three loops' purges go through one adsorber set. Three comp
 
 | Stream | mol/s | State |
 |---|---|---|
-| Raw hydrogen (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %) | 1,148 | 23 bar, 310 K |
-| Purges, 1 % of each recycle, after its absorber | 2.6 + 9.4 + 10.0 | the loops' pressure, let down to 23 bar |
-| Product, 99.94 % H2 (CO 0.06 %) at 74.4 % recovery | 660 (1.34 kg/s) | 22 bar |
-| Tail gas (44 % H2, 39 % CO2) | 509 | 1.5 bar, to a void |
-| Make-up: U-300 26.0, U-400 300.4, U-500 333.4 | 660 | 160 bar, 40 °C |
+| Raw hydrogen (H2 75.5, CO2 17.5, CH4 4, CO 2.5, N2 0.5 %) | 1,167 | 23 bar, 310 K |
+| Purges, 1 % of each recycle, after its absorber | 2.6 + 9.2 + 10.0 | the loops' pressure, let down to 23 bar |
+| Product, 99.93 % H2 (CO 0.07 %) at 74.4 % recovery | 671 (1.37 kg/s) | 22 bar |
+| Tail gas (45 % H2, 39 % CO2) | 517 | 1.5 bar, to a void |
+| Make-up: U-300 26.0, U-400 311.7, U-500 333.7 | 671 | 160 bar, 40 °C |
 
-The recycles are no longer pure: the light gas the reactors make leaves only by the purge, the oils and the solvent. Hydrogen in the treated gas, fresh / aged: U-300 99.5 / 99.5 %, U-400 80.2 / 81.9 % (methane 13.8, ethane 3.3), U-500 96.9 / 95.3 %.
+The recycles are no longer pure: the light gas the reactors make leaves only by the purge, the oils and the solvent. Hydrogen in the treated gas, fresh / aged: U-300 99.5 / 99.5 %, U-400 89.0 / 90.4 % (methane 7.3, ethane 1.9), U-500 97.1 / 95.3 %.
 
 ## Equipment (Size all on the sheet)
 
 | Tag | What | Size |
 |---|---|---|
 | X-801 | the set | 4 beds of 3.4 m; 1,190 items of activated carbon, loaded by the rig; product 22 bar, tail 1.5 bar, a step ends at 1.35 bed volumes, purge ratio 1.2, 2 equalizations |
-| K-801, K-802, K-803 | reciprocating, 22 > 41.2 > 81.1 > 160 bar | 4 x 0.30, 2 x 0.30 and 2 x 0.25 m; their drives hold 0.970, 0.511 and 0.266 m³/s, a fifth over the need |
-| A-801, A-802, A-803 | air coolers to 40 °C | 3 bays of 5 x 10 m, 5 of 4 x 8, 3 of 5 x 10 |
+| K-801, K-802, K-803 | reciprocating, 22 > 41.2 > 81.1 > 160 bar | 4 x 0.30, 10 x 0.15 and 2 x 0.25 m; their drives hold 0.986, 0.519 and 0.270 m³/s, a fifth over the need |
+| A-801, A-802, A-803 | air coolers to 40 °C | each 5 bays of 3 x 6 m, two in series |
 
 - **Three stages, where section 11 has two.** Two discharge at 174 °C; the simulator's limit for hydrogen is 135 °C. The three discharge at 132, 128 and 129 °C.
 - **160 bar, where section 11 has about 150.** U-400's and U-500's make-ups join loops at 152 bar.
-- **Power:** 1.64 + 1.75 + 1.78 = 5.2 MW on the shafts, 6.2 MW with the spare. One motor of 2,500 kW a stage, on a source of its own, as every motor in this world; the coolers' fans likewise.
+- **Power:** 1.67 + 1.78 + 1.82 = 5.3 MW on the shafts, 6.3 MW with the spare. One motor of 2,500 kW a stage, on a source of its own, as every motor in this world; the coolers' fans likewise.
 
 ## Controls, all on from the build
 
@@ -43,6 +43,9 @@ The recycles are no longer pure: the light gas the reactors make leaves only by 
 - **The spill-back** from the header to K-801's suction holds the header at 160 bar.
 - **Each make-up valve** keeps its program and its set, at its absorber's own pressure; its usual flow is now the sheet's make-up whole (0.93 and 0.97 of it while the purge was a shut pressure valve).
 - **Each loop's purge** is a flow valve on the treated gas, at the sheet's kg/s. The pressure valve on the separator gas stays as the loop's relief, shut at rest.
+
+- **U-400's quench is a share of its loop's gas** (the thread's choice, open to the main thread). With the 1 % purge and the old sets in kg/s the gas is 6.0 kg/kmol at rest against 2.0 before, so they carried 40 % of the moles and bed 4 left at 432 °C, over the batch's 420 (computed). The three valves now pass 58 % of what K-401 and the make-up give: the hottest bed leaves the sheet at 407 °C, the gas is 3.9 kg/kmol. Valves on the beds' temperatures were run first and came too late: bed 4 reached 493 °C (measured).
+- **E-401's bypass follows the effluent's temperature, and the loop on feed 2 trims it by up to 4 kg/s.** Alone, that loop moved from 10 to 13 kg/s where 26 were needed, waiting four cycles for the answer to each move, while feed 2 and the reactor heated each other to 500 °C (measured, two runs). With the effluent ahead, feed 2 stood on its set at 4,200 ticks.
 
 ## The hydrogen pipeline (the main thread's decision, 2026-12-27; the owner may take it out)
 

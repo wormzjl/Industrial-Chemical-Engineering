@@ -71,8 +71,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
     private static final int TREATING = -80;
     /**
      * The frames' motors, kW, and their base speeds, rpm: the speed each takes its set flow at. K-501 is 2 throws of 0.25 m, 0.0319 m³ a
-     * turn, so 0.223 m³/s at 420 rpm; K-502 6 of 0.15 m, 0.0292 m³ a turn, 0.312 m³/s at 642 rpm. On the sheet's pressures they need 7,900
-     * and 5,820 N·m. A motor holds its full torque up to its base speed: 10,480 and 7,460 N·m, 1.3 times that. Based at the frames'
+     * turn, so 0.222 m³/s at 419 rpm; K-502 6 of 0.15 m, 0.0292 m³ a turn, 0.312 m³/s at 642 rpm. On the sheet's pressures they need 7,350
+     * and 5,820 N·m. A motor holds its full torque up to its base speed: 10,480 and 7,460 N·m, 1.4 and 1.3 times that. Based at the frames'
      * rated 738 and 873 rpm the same motors give 5,820 and 5,470 N·m, and would stall.
      */
     static final double TREATER_KILOWATTS = 450, TREATER_SPEED = 410, CRACKER_KILOWATTS = 500, CRACKER_SPEED = 640;

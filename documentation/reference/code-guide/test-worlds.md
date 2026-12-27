@@ -57,7 +57,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 | `HydroUnitSheets` | The units' flowsheets (`diesel`, `residue`, `cracker`), their feeds, and the sheets of the charge heater's cold start (`dieselCharge` and the like) |
 | `HydroCatalysts` | Five catalyst designs in code, no catalog records and not in the Catalyst Shop: `HDM`, `HDM2`, `COMO`, `NIMO`, `NIW_Y`; `LOADED` is fresh presulfided catalyst |
 | `HydroUnitRig` | The pieces a unit's plant is built from, by tag, its controls, and `set()`, which puts every setting in at once; it names no unit |
-| `HydroControls` | The programs of the units' controller boxes: `permissive`, `lowLevel`, `fuel`, `ratio`, `cascade`, `makeup`, `board` |
+| `HydroControls` | The programs of the units' controller boxes: `permissive`, `lowLevel`, `fuel`, `ratio`, `cascade`, `quench`, `makeup`, `board` |
 | `HydroDieselRig`, `HydroResidueRig`, `HydroCrackerRig` | One unit's layout (drawn in the class comment), controls, settings and status line |
 
 ## Main flow
@@ -98,6 +98,8 @@ The drums stand in series, and each fills to its set before the next gets any, s
 
 - **The permissives** are saved programs in controller boxes (`HydroControls`), one box a device: they work after a reload as before it. Each lets go and comes back by itself; with no reading a pump stands and a fuel valve shuts. A flow is compared by its size, so the way a meter's pipe was laid does not matter. Each carries its alarm (`OIL OFF: NO HYDROGEN (P-301)`), which waits until the unit has run once: a start is no alarm.
 - **A reactor is read by all its thermowells**, over its data socket: a hot zone ahead of a quench is seen, which the outlet would hide. The wells read nothing while nothing flows; the program counts the bed cool until the hydrogen stands. A bed that waits for its first table reads what passes.
+- **U-400's quench** is a share of its loop's gas (`HydroControls.quench`): R-401's three valves pass 5, 19 and 34 % of what K-401 and the make-up valve give. What cools a bed is the moles, and the loop's gas is hydrogen at the start and twice as heavy at rest, so a set in kg/s would cool too much at the one or too little at the other. A valve on the temperature of the bed below it comes too late: the beds heat by 30 to 50 K in 100 ticks.
+- **U-400's feed heats its own reactor's feed**: E-401's bypass follows the effluent's temperature (`HydroControls.Ahead`), and the loop on the feed's temperature only trims it. The loop alone waits for the answer to each move and falls behind.
 - **The make-up** is a saved program too (`ControlExamples.makeup`, with a second compressor `HydroControls.makeup`): the usual flow, plus what the separator lacks in pressure, plus what the compressors lack in flow while they run.
 - **The settings are in memory only until they are in**, some seconds of play. A world closed before that does not resume them: its forced chunks are freed at the next load, and each login says so (`message.icheme.reaction_test.closed`). A world whose flag says built is never built in again.
 - **A world is recognised by its flat settings** (`ColumnTestWorld.isPreset`), so the two presets differ in one layer of dirt. Two presets with the same ground would both build (`ReactionTestWorldTest`).

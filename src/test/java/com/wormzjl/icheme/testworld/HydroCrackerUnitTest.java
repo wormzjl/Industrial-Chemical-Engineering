@@ -58,7 +58,7 @@ final class HydroCrackerUnitTest {
     /** Each frame's motor turns it at its set flow with a fifth to spare, at the sheet's torque; based at the frame's rated speed it would stall. */
     @Test
     void theCompressorsMotorsTurnThemAtTheirSetFlows() {
-        turns(HydroCrackerUnit.TREATER_COMPRESSOR, "suction gas", HydroCrackerRig.TREATER_VOLUME, HydroCrackerRig.TREATER_KILOWATTS, HydroCrackerRig.TREATER_SPEED, 420, 7900);
+        turns(HydroCrackerUnit.TREATER_COMPRESSOR, "suction gas", HydroCrackerRig.TREATER_VOLUME, HydroCrackerRig.TREATER_KILOWATTS, HydroCrackerRig.TREATER_SPEED, 419, 7348);
         turns(HydroCrackerUnit.CRACKER_COMPRESSOR, HydroCrackerUnit.RECYCLE_2, HydroCrackerRig.CRACKER_VOLUME, HydroCrackerRig.CRACKER_KILOWATTS, HydroCrackerRig.CRACKER_SPEED, 642, 5821);
     }
 
@@ -100,7 +100,7 @@ final class HydroCrackerUnitTest {
         assertEquals(35.3, HydroCrackerUnit.MAKEUP_FLOW - reacted - purged, 3.5, "hydrogen dissolved");
         assertEquals(HydroCrackerUnit.RECYCLE_FLOW, fresh.stream(HydroCrackerUnit.RECYCLE).total(), .002 * HydroCrackerUnit.RECYCLE_FLOW, "the treating loop's set flow");
         HydroChecks.treats(fresh, HydroCrackerUnit.ABSORBER, 3);
-        assertEquals(.00025, fresh.moles(HydroCrackerUnit.RECYCLE_2, "HydrogenSulfide") / HydroCrackerUnit.RECYCLE_FLOW_2, .00003, "hydrogen sulfide in the cracking loop");
+        assertEquals(.00021, fresh.moles(HydroCrackerUnit.RECYCLE_2, "HydrogenSulfide") / HydroCrackerUnit.RECYCLE_FLOW_2, .00003, "hydrogen sulfide in the cracking loop");
         assertEquals(4.9, fresh.stream(HydroCrackerUnit.NAPHTHA).mass(), .49);
         assertEquals(4.3, fresh.stream(HydroCrackerUnit.JET).mass(), .43);
         assertEquals(5.4, fresh.stream(HydroCrackerUnit.DIESEL).mass(), .54);
