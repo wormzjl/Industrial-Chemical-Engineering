@@ -131,8 +131,8 @@ public abstract class HydroUnitRig {
         }
     }
 
-    /** Reactor {@code reactor}'s quench valves, each the share {@code shares} of the gas of the loop make-up valve {@code makeup} refills, at most {@code most}, kg/s: {@link HydroControls#quench}. */
-    private record Quench(String reactor, String makeup, List<Double> shares, List<Double> most, BlockPos box) {
+    /** Reactor {@code reactor}'s quench valves, each the share {@code shares} of the gas that the meter {@code meter} on the loop's suction and make-up valve {@code makeup} read, at most {@code most}, kg/s: {@link HydroControls#quench}. */
+    private record Quench(String reactor, BlockPos meter, String makeup, List<Double> shares, List<Double> most, BlockPos box) {
         String title() {
             return reactor + " quench";
         }
@@ -183,15 +183,8 @@ public abstract class HydroUnitRig {
     private record Ratio(String valve, List<String> oils, double share, double most, BlockPos box) {
     }
 
-    /** A compressor whose suction the pipe {@code meter} reads. */
-    private record Taker(String compressor, BlockPos meter) {
-        String flow() {
-            return compressor + " flow";
-        }
-    }
-
-    /** A gas loop's make-up: valve {@code valve} by drum {@code drum}'s pressure and what the first compressor of {@code takers} takes, and a second, as {@code numbers} and {@code second} say; from a controller box. */
-    private record Refill(String valve, String drum, List<Taker> takers, ControlExamples.Makeup numbers, double @Nullable [] second, BlockPos box) {
+    /** A gas loop's feed: valve {@code valve} holds drum {@code drum} at {@code set}, Pa, with at most {@code most}, kg/s, from a controller box: {@link HydroControls#feed}. */
+    private record Refill(String valve, String drum, double set, double most, BlockPos box) {
         String pressure() {
             return drum + " pressure";
         }
@@ -705,14 +698,10 @@ public abstract class HydroUnitRig {
 
     /**
      * The quench valves of {@code reactor} pass the shares {@code shares} of its loop's gas, from the top, each at most {@code most} kg/s ({@link HydroControls#quench}): what the
-     * loop's compressor takes and what its make-up valve {@code makeup} gives, by the meters {@link #refill} has on both. A controller box at the offset ({@code x}, 0, {@code z}).
+     * loop's compressor takes from the line {@code suction}, by a flowmeter on it, and what its make-up valve {@code makeup} gives, by its own. A controller box at the offset ({@code x}, 0, {@code z}).
      */
-    public void quenches(String reactor, String makeup, List<Double> shares, List<Double> most, int x, int z) {
-        quenches.add(new Quench(reactor, makeup, List.copyOf(shares), List.copyOf(most), box(x, z)));
-    }
-
-    private Refill refill(Quench q) {
-        return refills.stream().filter(r -> r.valve().equals(q.makeup())).findFirst().orElseThrow();
+    public void quenches(String reactor, String suction, String makeup, List<Double> shares, List<Double> most, int x, int z) {
+        quenches.add(new Quench(reactor, sensed(suction, false, "a flowmeter"), makeup, List.copyOf(shares), List.copyOf(most), box(x, z)));
     }
 
     /** The clear pipe of line {@code line} nearest its start ({@code first}) or its end, taken for the sensor {@code what}. */
@@ -827,7 +816,7 @@ public abstract class HydroUnitRig {
         for (var c : cascades) program(c.box(), c.ahead() != null ? HydroControls.cascade(readings.get(c.reading()), readings.get(c.hot()), device(c.valve()), c.kelvin(), c.ahead(), c.least(), c.most())
                 : HydroControls.cascade(readings.get(c.reading()), readings.get(c.valve()), device(c.valve()), c.kelvin(), c.least(), c.most(), c.warms()), c.valve());
         for (var q : quenches)
-            program(q.box(), HydroControls.quench(vessel(q.reactor()), List.of(readings.get(refill(q).takers().getFirst().flow()), readings.get(q.makeup())),
+            program(q.box(), HydroControls.quench(vessel(q.reactor()), List.of(readings.get(q.title() + " gas"), readings.get(q.makeup())),
                     q.shares().stream().mapToDouble(v -> v).toArray(), q.most().stream().mapToDouble(v -> v).toArray()), q.title());
         for (var k : permits) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
@@ -839,15 +828,7 @@ public abstract class HydroUnitRig {
         for (var k : strengths) program(k.box(), HydroControls.dilute(readings.get(k.reading()), device(k.valve()), k.share(), k.most()), k.reading());
         for (var f : fuels) program(f.box(), HydroControls.fuel(readings.get(f.reading()), device(f.shutoff()), f.high(), f.low()), f.heater() + " fuel permissive");
         for (var r : ratios) program(r.box(), HydroControls.ratio(r.oils().stream().map(oil -> valves.containsKey(oil) ? readings.get(oil) : casing(oil, "flow_rate")).toList(), device(r.valve()), r.share(), r.most()), r.valve() + " in ratio");
-        for (var r : refills) {
-            var first = r.takers().getFirst();
-            HydroControls.Second second = null;
-            if (r.second() != null) {
-                var also = r.takers().getLast();
-                second = new HydroControls.Second(readings.get(also.flow()), speed(also.compressor()), r.second()[0], r.second()[1], r.second()[2]);
-            }
-            program(r.box(), HydroControls.makeup(readings.get(r.pressure()), readings.get(first.flow()), speed(first.compressor()), readings.get(r.valve()), device(r.valve()), r.numbers(), second), "Make-up hydrogen");
-        }
+        for (var r : refills) program(r.box(), HydroControls.feed(readings.get(r.pressure()), device(r.valve()), r.set(), r.most()), r.valve() + " by " + r.pressure());
     }
 
     private UUID panel(BlockPos box) {
@@ -906,22 +887,12 @@ public abstract class HydroUnitRig {
     }
 
     /**
-     * Metered valve {@code valve} on a gas loop's make-up, worked by {@link ControlExamples#makeup} with the numbers {@code m}: drum {@code drum}'s
-     * pressure, and what compressor {@code compressor} takes, read by a flowmeter on its suction line {@code suction}. A controller box at the offset
-     * ({@code x}, 0, {@code z}).
+     * Metered valve {@code valve} feeds a gas loop and holds its drum {@code drum} at {@code pressure}, Pa, with at most {@code most}, kg/s ({@link HydroControls#feed}). It joins the
+     * loop with no regulating valve between: such a valve ends the gas its law counts. A controller box at the offset ({@code x}, 0, {@code z}).
      */
-    public void refill(String valve, String drum, String compressor, String suction, ControlExamples.Makeup m, int x, int z) {
+    public void refill(String valve, String drum, double pressure, double most, int x, int z) {
         if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
-        refills.add(new Refill(valve, drum, List.of(new Taker(compressor, sensed(suction, false, "a flowmeter"))), m, null, box(x, z)));
-    }
-
-    /**
-     * The make-up of {@link #refill} on valve {@code valve} counts what a second compressor lacks too: {@code compressor}, on its suction line {@code suction}, which is
-     * to take {@code flow} m³/s of gas of {@code density} kg/m³, the loop holding {@code holdUpSeconds} of it.
-     */
-    public void refillAlso(String valve, String compressor, String suction, double flow, double density, double holdUpSeconds) {
-        refills.replaceAll(r -> !r.valve().equals(valve) ? r : new Refill(valve, r.drum(), List.of(r.takers().getFirst(), new Taker(compressor, sensed(suction, false, "a flowmeter"))), r.numbers(),
-                new double[]{flow, density, holdUpSeconds}, r.box()));
+        refills.add(new Refill(valve, drum, pressure, most, box(x, z)));
     }
 
     /** The valves' bodies, on the pipes laid; {@link #installed} says when they stand. */
@@ -968,7 +939,6 @@ public abstract class HydroUnitRig {
                 var id = YardKit.fit(plant, unit(r.drum()).controller(), Sensor.Kind.PRESSURE, "pressure_top", r.pressure());
                 if (id == null) throw new IllegalStateException("No pressure sensor for " + r.valve());
                 readings.put(r.pressure(), id);
-                for (var t : r.takers()) metered(t.meter(), t.flow());
                 YardKit.panel(plant, r.box(), Direction.NORTH, false);
             }
             for (var k : permits) {
@@ -998,7 +968,10 @@ public abstract class HydroUnitRig {
                 YardKit.panel(plant, f.box(), Direction.NORTH, false);
             }
             for (var r : ratios) YardKit.panel(plant, r.box(), Direction.NORTH, false);
-            for (var q : quenches) YardKit.panel(plant, q.box(), Direction.NORTH, false);
+            for (var q : quenches) {
+                metered(q.meter(), q.title() + " gas");
+                YardKit.panel(plant, q.box(), Direction.NORTH, false);
+            }
             fitted = true;
         }
         for (var l : levels) if (!wired(l.reading(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
@@ -1010,9 +983,7 @@ public abstract class HydroUnitRig {
             if (!wired(c.reading(), hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var r : refills) {
-            var hosts = new ArrayList<>(List.of(unit(r.drum()).controller(), valves.get(r.valve()).at(), r.box()));
-            for (var t : r.takers()) hosts.addAll(List.of(t.meter(), unit(t.compressor()).controller()));
-            if (!wired(r.pressure(), hosts.toArray(BlockPos[]::new))) return false;
+            if (!wired(r.valve() + " by " + r.pressure(), unit(r.drum()).controller(), valves.get(r.valve()).at(), r.box())) return false;
         }
         for (var k : permits) {
             var driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump())));
@@ -1021,7 +992,7 @@ public abstract class HydroUnitRig {
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
-        for (var q : quenches) if (!wired(q.title(), unit(q.reactor()).controller(), refill(q).takers().getFirst().meter(), valves.get(q.makeup()).at(), q.box())) return false;
+        for (var q : quenches) if (!wired(q.title(), unit(q.reactor()).controller(), q.meter(), valves.get(q.makeup()).at(), q.box())) return false;
         for (var k : skims) if (!wired(k.title(), unit(k.drum()).controller(), valves.get(k.valve()).at(), k.box())) return false;
         for (var k : strengths) if (!wired(k.reading(), k.sample(), valves.get(k.valve()).at(), k.box())) return false;
         for (var f : fuels) if (!wired(f.reading(), f.meter(), valves.get(f.shutoff()).at(), f.box())) return false;

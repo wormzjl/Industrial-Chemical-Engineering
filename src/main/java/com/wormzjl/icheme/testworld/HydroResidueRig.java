@@ -280,11 +280,11 @@ public final class HydroResidueRig extends HydroUnitRig {
         boot(COLD_SEPARATOR, SOUR_WATER, BOOT_LEVEL);
         boot(OVERHEAD_DRUM, OVERHEAD_WATER, BOOT_LEVEL);
         lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, OVERHEAD_LEVEL, SPARE * DISTILLATE_VOLUME, 161, 24);
-        refill(MAKEUP, COLD_SEPARATOR, COMPRESSOR, RECYCLE, makeup(), 104, 14);
+        refill(MAKEUP, COLD_SEPARATOR, COLD_PRESSURE, MAKEUP_MOST, 104, 14);
         permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, 14, 14);
         // The loop's gas is hydrogen at the start and twice as heavy at rest: a set in kg/s would cool too much at the one or too little at the other.
         double gas = streams.get(TREAT_GAS).mass();
-        quenches(REACTOR, MAKEUP, QUENCH_FLOWS.stream().map(flow -> flow / gas).toList(), QUENCH_FLOWS.stream().map(flow -> SPARE * flow).toList(), 33, 14);
+        quenches(REACTOR, RECYCLE, MAKEUP, QUENCH_FLOWS.stream().map(flow -> flow / gas).toList(), QUENCH_FLOWS.stream().map(flow -> SPARE * flow).toList(), 33, 14);
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
         ratio(STEAM, List.of(HOT_OIL_VALVE, COLD_OIL_VALVE), STEAM_SHARE, STEAM_KILOGRAMS, 131, 14);
         // The bypass holds the oil out of E-401; the heater adds what the reactor's inlet needs beyond it.
@@ -323,16 +323,10 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double WASH_KILOGRAMS = WASH_FLOW * .01801528;
 
     /**
-     * What works the make-up. T-401 takes all gas over 138.1 bar and so holds D-402 there; the relief opens at 145. The make-up's set is T-401's pressure,
-     * so at rest D-402 lacks nothing. Set at 144.5 bar, as before T-401 stood there, it gave a third more than the unit uses, for good (measured 2026-12-26). The unit uses the sheet's make-up: what reacts, what leaves in the oils, and the purge, which its valve holds.
-     * The loop takes up some 6 kg of hydrogen a bar and holds 240 kg outside D-402, 125 s of K-401's flow (measured); 60 s is three cycles.
-     * The most, kg/s, fills the empty loop, 930 kg of hydrogen at 145 bar: some 45 m/s in its 0.1 m line at 160 bar.
+     * The most the make-up lets in, kg/s. It holds D-402 at T-401's pressure: T-401 takes all gas over 138.1 bar and so holds D-402 there; the relief opens at 145. So at rest D-402 lacks
+     * nothing. The most fills the empty loop, 930 kg of hydrogen at 145 bar: some 45 m/s in its 0.1 m line at 160 bar.
      */
     static final double MAKEUP_MOST = 4;
-
-    private ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, COLD_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
-    }
 
     /** What the wash water and the steam stand at behind their valves, Pa. */
     static final double WASH_SUPPLY = 155e5, STEAM_MAIN = 4e5;

@@ -46,7 +46,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 | Class | Role |
 |---|---|
 | `ColumnTestWorld`, `CrudeUnitPlant`, `VacuumUnitPlant`, `SizingCache` | The column world's build and start; the crude unit's rig, which every column here is laid on (`CrudeUnitPlant.Rig`, `Options`); the vacuum unit; the sizes computed at Create World |
-| `ControlYard`, `YardStation`, `ControlExamples` | The yard. `ControlExamples` also holds the programs the reaction units use: `makeup` (a gas loop's make-up) and `trip` |
+| `ControlYard`, `YardStation`, `ControlExamples` | The yard. `ControlExamples` also holds the program the reaction units use, `trip` |
 | `PlantBuilder`, `RouteSearch`, `ForcedChunks` | Places structures, lays lines as the laying tool does (`lay`: each pipe joined only to its neighbours on the line), keeps service spaces clear (`keep`); the line search; the forced chunks with an owner a claim |
 | `Service` | The colour code: each service's line paint, `equipment(kind)`, and each unit's lines by name (`crude`, `vacuum`, `diesel`, `residue`, `cracker`) |
 | `YardKit`, `CableTree` | Fits sensors, writes panels, loops and programs, cables sockets; the pure planner of a data cable through a set of sockets |
@@ -57,7 +57,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 | `HydroUnitSheets` | The units' flowsheets (`diesel`, `residue`, `cracker`), their feeds, and the sheets of the charge heater's cold start (`dieselCharge` and the like) |
 | `HydroCatalysts` | Five catalyst designs in code, no catalog records and not in the Catalyst Shop: `HDM`, `HDM2`, `COMO`, `NIMO`, `NIW_Y`; `LOADED` is fresh presulfided catalyst |
 | `HydroUnitRig` | The pieces a unit's plant is built from, by tag, its controls, and `set()`, which puts every setting in at once; it names no unit |
-| `HydroControls` | The programs of the units' controller boxes: `permissive`, `lowLevel`, `fuel`, `ratio`, `cascade`, `quench`, `makeup`, `board` |
+| `HydroControls` | The programs of the units' controller boxes: `permissive`, `lowLevel`, `fuel`, `ratio`, `cascade`, `quench`, `feed`, `board` |
 | `HydroDieselRig`, `HydroResidueRig`, `HydroCrackerRig` | One unit's layout (drawn in the class comment), controls, settings and status line |
 
 ## Main flow
@@ -80,7 +80,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 3. *Case.* `data/icheme/test_world/u300.case`, `u400.case` and `u500.case` hold the settled sheet with its results, as a simulator block stores it. The spawn's simulators load it, and a rig's `settings()` takes its supplies' streams from it.
 4. *Blocks.* A rig's `build()` lays its column first where it has one (`CrudeUnitPlant.Rig.layout`), then the units (`exchanger`, `drum`, `pump`, `compressor`, `heater`, `cooler`, `purifier`, `reactor`), all of stainless steel, each at its size and with its box kept clear.
 5. *Pipes.* Every nozzle's straight run and every edge's (`lead`, `edge`), then the lines between them (`line`, `tee`, `link`) at the sized bores. All leads come first, so that no line takes another's way.
-6. *Controls.* Valves by `Duty` (`FLOW`, `PRESSURE`, `LEVEL`, `SHUTOFF`), each with its own set, and the declared loops: `level`, `boot`, `feedLevel` (a column's feed on a drum's level), `cascade` (a temperature by an exchanger's bypass or its own leg), `refill` and `refillAlso` (the make-up), `ratio` (the stripping steam or a wash water to the oils, read at valves or at pumps), `permissive`, `lowLevel`, `fuel`. `holds` gives a pump's or a compressor's drive its flow. `fitted()` adds meters, probes, controller boxes and data cables once the valves stand and the sockets bind.
+6. *Controls.* Valves by `Duty` (`FLOW`, `PRESSURE`, `LEVEL`, `SHUTOFF`), each with its own set, and the declared loops: `level`, `boot`, `feedLevel` (a column's feed on a drum's level), `cascade` (a temperature by an exchanger's bypass or its own leg), `refill` (the valve that feeds a gas loop, by its drum's pressure), `ratio` (the stripping steam or a wash water to the oils, read at valves or at pumps), `permissive`, `lowLevel`, `fuel`. `holds` gives a pump's or a compressor's drive its flow. `fitted()` adds meters, probes, controller boxes and data cables once the valves stand and the sockets bind.
 
 **It comes up by itself** (`HydroUnitRig.set`; owner, 2026-12-24: no scripted start). Once the engine has bound what was built (`ready()`; the column checked), everything goes in at one tick: the unit's own settings (`settings()`: catalyst, open supplies, coolers, purifiers, heaters), the level loops, every box's program, the compressors, the column's Start. What must wait for something waits by a control of the plant ([CONTROL_SCHEME.md](../../2026-12-23-test-world-hydroprocessing/CONTROL_SCHEME.md)):
 
@@ -88,7 +88,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 - *P-402* runs while D-406 holds liquid, its flow holding that level.
 - *H-502's fuel* is open while the clean oil flows (on over 13.05 kg/s, off under 10.45): with no oil R-502 would take its gas's heat.
 - *The stripping steam to D-405* is in ratio to the oils let down to it.
-- *The make-up* refills the loops at up to 0.6, 4 and 4.5 kg/s; U-500's also counts what K-502 lacks, and is wide until D-501 reads.
+- *The make-up* refills the loops at up to 0.6, 4 and 4.5 kg/s; U-500's fills the cracking loop, and V-503 lets up to 2.5 of it into the treating loop. Both are wide until their drums read.
 - *U-500's wash waters* are in ratio to the oils of P-501 and P-502, and their valves stand shut until the boxes write.
 - *E-503's loop* (U-500) gives at least 8 kg/s: R-502 heats its own oil there, and the loop starts while only gas passes.
 
@@ -100,7 +100,7 @@ The drums stand in series, and each fills to its set before the next gets any, s
 - **A reactor is read by all its thermowells**, over its data socket: a hot zone ahead of a quench is seen, which the outlet would hide. The wells read nothing while nothing flows; the program counts the bed cool until the hydrogen stands. A bed that waits for its first table reads what passes.
 - **U-400's quench** is a share of its loop's gas (`HydroControls.quench`): R-401's three valves pass 5, 19 and 34 % of what K-401 and the make-up valve give. What cools a bed is the moles, and the loop's gas is hydrogen at the start and twice as heavy at rest, so a set in kg/s would cool too much at the one or too little at the other. A valve on the temperature of the bed below it comes too late: the beds heat by 30 to 50 K in 100 ticks.
 - **U-400's feed heats its own reactor's feed**: E-401's bypass follows the effluent's temperature (`HydroControls.Ahead`), and the loop on the feed's temperature only trims it. The loop alone waits for the answer to each move and falls behind.
-- **The make-up** is a saved program too (`ControlExamples.makeup`, with a second compressor `HydroControls.makeup`): the usual flow, plus what the separator lacks in pressure, plus what the compressors lack in flow while they run.
+- **The make-up** holds a separator's pressure (`HydroControls.feed`): one hold on the valve that feeds the loop, which is the engine's own law, the balance of the loop's gas (`HoldLaws.fill`). Its set is the pressure the loop's absorber takes all gas at. U-500 has two such loops: the make-up holds D-503, whose loop it enters, and V-503 holds D-501 with gas from that loop; a regulating valve between a sensor and its valve would end the gas the law counts.
 - **The settings are in memory only until they are in**, some seconds of play. A world closed before that does not resume them: its forced chunks are freed at the next load, and each login says so (`message.icheme.reaction_test.closed`). A world whose flag says built is never built in again.
 - **A world is recognised by its flat settings** (`ColumnTestWorld.isPreset`), so the two presets differ in one layer of dirt. Two presets with the same ground would both build (`ReactionTestWorldTest`).
 - **A cable cell takes at most four joints** (`CableTree.JOINTS`), its sockets' among them. A cable that lies already counts as one piece with every socket on it, so a station joins the unit's own cables instead of replacing them.
@@ -114,7 +114,7 @@ Two saved flags on the overworld, `icheme_column_test_world` and `icheme_reactio
 
 ## Tests and gates
 
-Offline, task `test`: `ServiceTest` (the colour code), `ReactionTestWorldTest` (the presets, the row, the texts, the flag), `HydroControlsTest` (the units' programs on tables of readings), `ControlExamplesTest` (the make-up's among them), `CableTreeTest`, `UnitPermissivesTest` (the column world's programs through the refusal at Apply, and what they write). The unit classes are slow gates (`holdGates`): `HydroDieselUnitTest`, `HydroResidueUnitTest` and `HydroCrackerUnitTest` run each sheet, close its balances, and compare the products and the stored case with what the simulator gives. A stale case is written to `build/hydro-cases/`, to copy over the resource once its change is understood. Their tests that size the unit again and hold old catalyst are in `left-out.txt`: run them by name when the unit changes. `HydroReactorWorldTest`, `PurifierWorldTest` and `HydroLoopWorldTest` run the reactors, the purifier and U-300's gas loop in the fluid engine without a level ([verification-tests.md](verification-tests.md)).
+Offline, task `test`: `ServiceTest` (the colour code), `ReactionTestWorldTest` (the presets, the row, the texts, the flag), `HydroControlsTest` (the units' programs on tables of readings), `ControlExamplesTest`, `CableTreeTest`, `UnitPermissivesTest` (the column world's programs through the refusal at Apply, and what they write). The unit classes are slow gates (`holdGates`): `HydroDieselUnitTest`, `HydroResidueUnitTest` and `HydroCrackerUnitTest` run each sheet, close its balances, and compare the products and the stored case with what the simulator gives. A stale case is written to `build/hydro-cases/`, to copy over the resource once its change is understood. Their tests that size the unit again and hold old catalyst are in `left-out.txt`: run them by name when the unit changes. `HydroReactorWorldTest`, `PurifierWorldTest` and `HydroLoopWorldTest` run the reactors, the purifier and U-300's gas loop in the fluid engine without a level ([verification-tests.md](verification-tests.md)).
 
 GameTests of `icheme_fluid_test`, each piece alone on its sheet's streams: batches `hydro-reactor` (R-301), `hydro-reactor-residue` (R-401), `hydro-reactor-treater` (R-501), `hydro-reactor-cracker` (R-502).
 

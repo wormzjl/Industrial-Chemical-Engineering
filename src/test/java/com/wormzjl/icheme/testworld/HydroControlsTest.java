@@ -291,18 +291,19 @@ final class HydroControlsTest {
         assertEquals(1.081, box.with(FLOW, 60).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
     }
 
-    /** U-500's make-up counts what each running compressor lacks: 1 % of K-502's flow at 10 kg/m³ and 60 s of hold-up, over 60 s. */
+    /** A loop's feed is one hold between the drum's pressure and the valve's flow, which the engine takes for its own law; without a reading the valve stays as it stands. */
     @Test
-    void theMakeupCountsASecondCompressor() {
-        var numbers = HydroDieselRig.makeup();
-        var second = new HydroControls.Second(tag(12), tag(13), .3121, 10, 60);
-        var box = new Box(HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, numbers, second)).with(tag(8), numbers.pressure()).with(tag(9), numbers.suctionFlow()).with(tag(10), 493)
-                .with(tag(11), 0).with(tag(12), .3121).with(tag(13), 500);
-        assertEquals(numbers.usual(), box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
-        assertEquals(numbers.usual(), box.with(tag(9), -numbers.suctionFlow()).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "its meter turned round");
-        assertEquals(numbers.usual() + .003121 * 10, box.with(tag(12), .3121 * .99).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-9);
-        assertEquals(numbers.usual(), box.with(tag(12), .3121 + .03).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "more than its set is no surplus");
-        assertEquals(numbers.usual(), box.with(tag(12), 0).with(tag(13), 0).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "it stands");
+    void theFeedOfAGasLoopIsAHoldOnItsDrumsPressure() {
+        var box = new Box(HydroControls.feed(tag(8), VALVE, 138e5, 4)).with(tag(8), 130e5);
+        double[] asked = new double[2];
+        box.regulator = (block, pv, sp, cells, seconds) -> {
+            asked[0] = pv.value();
+            asked[1] = sp.value();
+            return Scan.Regulated.of(Signal.of(.63, Dimension.MASS_FLOW));
+        };
+        assertEquals(.63, box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value());
+        assertArrayEquals(new double[]{130e5, 138e5}, asked);
+        assertFalse(new Box(HydroControls.feed(tag(8), VALVE, 138e5, 4)).scan(ControlOutput.Kind.VALVE_MASS_FLOW).good());
     }
 
     /** The bypass follows the hot side's temperature by itself, the loop only trims it, and the whole stays in the valve's range. */
@@ -350,7 +351,7 @@ final class HydroControlsTest {
         drafts.put("cascade", HydroControls.cascade(COOL_WELL, FLOW, VALVE, 500, 10, 27, false));
         drafts.put("cascade with its hot side ahead", HydroControls.cascade(COOL_WELL, HOT_WELL, VALVE, 547, new HydroControls.Ahead(655, 20, .2, 4), 10, 27));
         drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(8), tag(9)), new double[]{.04, .17, .3}, new double[]{.2, .9, 1.7}));
-        drafts.put("make-up", HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, HydroDieselRig.makeup(), new HydroControls.Second(tag(12), tag(13), .3, 10, 60)));
+        drafts.put("make-up", HydroControls.feed(tag(8), VALVE, 138e5, 4));
         drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells())), List.of(new HydroControls.Treated("T-502", tag(50)))));
         drafts.forEach((name, draft) -> {
             assertDoesNotThrow(() -> compiled(draft), name);
