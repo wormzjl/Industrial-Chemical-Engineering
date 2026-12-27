@@ -61,7 +61,7 @@ public final class HydroReviewWorld {
 
         Diesel(HydroDieselRig rig, String... outages) {
             super("U-300", rig, java.util.stream.Stream.concat(java.util.stream.Stream.of(Outage.solvent(rig)),
-                    java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
+                    java.util.Arrays.stream(outages).map(s -> s.equals(HydroUnit.MAKEUP) ? Outage.hydrogen(rig, s) : new Outage(s, 600, null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
         }
 
         @Override

@@ -30,15 +30,23 @@ abstract class UnitRun<R extends HydroUnitRig> {
     /** The one mark no product waits for: it may come as late as a phase's reports. */
     private static final String LEVELS = "levels at their sets";
 
-    /** What is taken from the unit for {@code ticks} and given back, and the oil pump whose box must stop it meanwhile (null: none need); {@code through}: no oil pump may stop for it. */
-    record Outage(String what, int ticks, @Nullable String stops, boolean through, Runnable off, Runnable on) {
+    /** What is taken from the unit for {@code ticks} and given back, and the oil pump whose box must stop it meanwhile (null: none need); {@code through}: no oil pump may stop for it; {@code unheld}: no network may stand held in it. */
+    record Outage(String what, int ticks, @Nullable String stops, boolean through, boolean unheld, Runnable off, Runnable on) {
         Outage(String what, int ticks, @Nullable String stops, Runnable off, Runnable on) {
-            this(what, ticks, stops, false, off, on);
+            this(what, ticks, stops, false, false, off, on);
+        }
+
+        /**
+         * The make-up hydrogen {@code supply} of {@code rig} off for 600 ticks. The loop keeps its gas, and the top gas falls by the make-up's flow and no more, so a unit rides through: whether its
+         * controls stop the oil is theirs. What must hold is the limits, of the beds and of the unit's vessels ({@link UnitRun#limits}), and that nothing stands held.
+         */
+        static Outage hydrogen(HydroUnitRig rig, String supply) {
+            return new Outage(supply, REPORT, null, false, true, () -> RigWatch.supply(rig, supply, false), () -> RigWatch.supply(rig, supply, true));
         }
 
         /** The solvent of {@code rig}'s absorber off for 600 ticks: the purifier behind it takes the hydrogen sulfide, and the oil goes on. */
         static Outage solvent(HydroUnitRig rig) {
-            return new Outage(LoopAbsorber.LEAN, REPORT, null, true, () -> RigWatch.supply(rig, LoopAbsorber.LEAN, false), () -> RigWatch.supply(rig, LoopAbsorber.LEAN, true));
+            return new Outage(LoopAbsorber.LEAN, REPORT, null, true, false, () -> RigWatch.supply(rig, LoopAbsorber.LEAN, false), () -> RigWatch.supply(rig, LoopAbsorber.LEAN, true));
         }
     }
 
@@ -222,6 +230,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
             saveAt = now + 100;
             watch.save(unit, now, phase % 2 == 1 ? "the outage's start" : "the supply's return");
         }
+        if (phase % 2 == 1 && !stuck.isEmpty() && outages.get(phase / 2).unheld()) failure = "a network stands held with " + outages.get(phase / 2).what() + " off: " + stuck;
         if (stuck.isEmpty()) free = now;
         else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
     }

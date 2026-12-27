@@ -80,7 +80,7 @@ public final class HydroResidueReviewWorld {
 
         Residue(HydroResidueRig rig, String... outages) {
             super("U-400", rig, outages.length == 0 ? List.of() : java.util.stream.Stream.concat(java.util.stream.Stream.of(Outage.solvent(rig)),
-                    java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, s.equals(HydroResidueUnit.MAKEUP) ? HydroResidueUnit.CHARGE_PUMP : null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
+                    java.util.Arrays.stream(outages).map(s -> s.equals(HydroResidueUnit.MAKEUP) ? Outage.hydrogen(rig, s) : new Outage(s, 600, null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
         }
 
         @Override
