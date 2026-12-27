@@ -91,9 +91,9 @@ public final class V3ColumnResult {
             V3ColumnInput input = problem.input();
             int worst = 1;
             for (int tray = 2; tray <= input.stageCount(); tray++) {
-                if (input.foaming().systemFactor(input.chemistry(), tray) < input.foaming().systemFactor(input.chemistry(), worst)) worst = tray;
+                if (input.foaming().systemFactor(tray) < input.foaming().systemFactor(worst)) worst = tray;
             }
-            return new Foaming(input.trayNumber(worst), input.foaming().systemFactor(input.chemistry(), worst), input.foaming().oilOn(worst), input.foamingWorkedOut(),
+            return new Foaming(input.trayNumber(worst), input.foaming().systemFactor(worst), input.foaming().oilOn(worst), input.foamingWorkedOut(),
                     V3ColumnStreamProperties.carriesOver(problem) ? V3ColumnStreamProperties.carryOver(problem, state, thermo) : null);
         }
     }

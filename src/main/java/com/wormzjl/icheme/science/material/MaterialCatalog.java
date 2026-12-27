@@ -382,6 +382,14 @@ public final class MaterialCatalog {
     /** The records of the water chemistry (kind {@code aqueous}, batch 2026-12-25-amine-absorption): acids, bases and their ions. In no identity, as the tags. */
     private final AqueousRecords aqueous;
     public AqueousRecords aqueous(){return aqueous;}
+    private final Map<List<String>, java.util.Optional<com.wormzjl.icheme.science.aqueous.AqueousPlan>> aqueousPlans = new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * What the water of a column can hold whose model lists {@code compounds}, on every tag of the catalog; null where it lists no
+     * water or nothing the chemistry reads. Compiled once a list.
+     */
+    public com.wormzjl.icheme.science.aqueous.AqueousPlan aqueousPlan(List<String> compounds) {
+        return aqueousPlans.computeIfAbsent(List.copyOf(compounds), list -> java.util.Optional.ofNullable(com.wormzjl.icheme.science.aqueous.AqueousPlan.on(aqueous, list, tags))).orElse(null);
+    }
     /** The salts' equilibrium records ({@link Reaction.Equilibrium}, WP4d-1), sorted by id. */
     public List<Reaction> equilibria(){return reactions.stream().filter(r->r.law() instanceof Reaction.Equilibrium).toList();}
     /** The transformation record {@code id}, empty when the catalog has none. */

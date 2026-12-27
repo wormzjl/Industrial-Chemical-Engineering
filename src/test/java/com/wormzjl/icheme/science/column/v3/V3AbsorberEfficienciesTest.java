@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CancellationException;
@@ -108,7 +108,7 @@ class V3AbsorberEfficienciesTest {
             var outcome = V3AbsorberEfficiencies.solve(input, V3SolveControl.UNBOUNDED, solved, profile -> {
                 if (calls.incrementAndGet() == refusedPass) throw new IllegalArgumentException("gas density: must be finite and above 0, got NaN");
                 return V3AbsorberEfficiencies.of(profile);
-            }, V3AmineProperties::oilFromGas);
+            }, V3AqueousProperties::oilFromGas);
             var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome);
             assertEquals(refusedPass, solved.get().passes());
             assertEquals(solved.get().used(), solved.get().implied());
@@ -156,7 +156,7 @@ class V3AbsorberEfficienciesTest {
             }, solved, profile -> {
                 read.incrementAndGet();
                 return V3AbsorberEfficiencies.of(profile);
-            }, V3AmineProperties::oilFromGas);
+            }, V3AqueousProperties::oilFromGas);
             var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString);
             assertEquals(success, solved.get().success());
             assertEquals(failing - 1, solved.get().passes());
@@ -171,7 +171,7 @@ class V3AbsorberEfficienciesTest {
             }, new AtomicReference<>(), profile -> {
                 cancelled.incrementAndGet();
                 return V3AbsorberEfficiencies.of(profile);
-            }, V3AmineProperties::oilFromGas));
+            }, V3AqueousProperties::oilFromGas));
         }
         var none = new AtomicReference<V3AbsorberEfficiencies.Solved>();
         assertInstanceOf(V3ColumnOutcome.Failure.class, V3AbsorberEfficiencies.solve(input, () -> { throw new IllegalStateException("the first fails"); }, none));

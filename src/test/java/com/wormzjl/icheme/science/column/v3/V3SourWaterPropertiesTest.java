@@ -18,11 +18,13 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
-import com.wormzjl.icheme.science.column.v3.thermo.V3SourWaterProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
-import com.wormzjl.icheme.science.solute.SourWaterLaw;
+import com.wormzjl.icheme.science.aqueous.AqueousLaw;
+import com.wormzjl.icheme.science.aqueous.AqueousPlan;
+import com.wormzjl.icheme.science.aqueous.AqueousState;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,8 +40,8 @@ class V3SourWaterPropertiesTest {
     /** Strong anion and cation, mol per kg of water. */
     private static final double[][] STRONG = {{0, 0}, {0.01, 0}, {0, 0.01}, {0.02, 0.05}};
 
-    private static V3SourWaterProperties model(double... strong) {
-        return V3SourWaterProperties.of(V3SourWaterTestInputs.reference(3).withChemistry(V3Chemistry.sourWater(strong[0], strong[1])));
+    private static V3AqueousProperties model(double... strong) {
+        return V3AqueousProperties.of(V3SourWaterTestInputs.reference(3).withChemistry(new V3Chemistry(strong[0], strong[1], false)));
     }
 
     private static double[] normalized(double[] amounts) {
@@ -49,7 +51,7 @@ class V3SourWaterPropertiesTest {
 
     @Test
     void theGasFugacitiesAreTheLaws() {
-        var state = new SourWaterLaw.State();
+        var state = new AqueousState();
         for (double[] strong : STRONG) {
             var model = model(strong);
             var workspace = model.newWorkspace();
@@ -58,13 +60,29 @@ class V3SourWaterPropertiesTest {
                 double[] x = normalized(kilogram);
                 double kelvin = 273.15 + celsius, kilograms = x[WATER] * WATER_KG_PER_MOL;
                 var liquid = model.fugacity(kelvin, PASCAL, x, Root.LIQUID, workspace);
-                SourWaterLaw.solve(kelvin, x[AMMONIA] / kilograms, x[HYDROGEN_SULFIDE] / kilograms, Math.max(1e-14, x[CARBON_DIOXIDE] / kilograms), strong[0], strong[1], state);
+                law(kelvin, x, kilograms, strong[0], strong[1], state);
                 String at = celsius + " °C " + Arrays.toString(kilogram) + Arrays.toString(strong);
-                assertEquals(state.ammoniaPascal, fugacity(liquid, x, AMMONIA), 1e-12 * state.ammoniaPascal, at);
-                assertEquals(state.hydrogenSulfidePascal, fugacity(liquid, x, HYDROGEN_SULFIDE), 1e-12 * state.hydrogenSulfidePascal, at);
-                if (x[CARBON_DIOXIDE] > 0) assertEquals(state.carbonDioxidePascal, fugacity(liquid, x, CARBON_DIOXIDE), 1e-12 * state.carbonDioxidePascal, at);
+                for (int gas : new int[] {AMMONIA, HYDROGEN_SULFIDE, CARBON_DIOXIDE}) if (x[gas] > 0) {
+                    double pascal = state.pressure(place(gas));
+                    assertEquals(pascal, fugacity(liquid, x, gas), 1e-12 * pascal, at);
+                }
             }
         }
+    }
+
+    private static AqueousPlan plan() {
+        return MaterialCatalog.bundled().aqueousPlan(V3SourWaterTestInputs.BASIS.componentIds());
+    }
+
+    private static int place(int component) {
+        return plan().masterOf(V3SourWaterTestInputs.BASIS.componentIds().get(component));
+    }
+
+    /** The one water chemistry on a liquid of {@code x} in {@code kilograms} of water. */
+    private static void law(double kelvin, double[] x, double kilograms, double anion, double cation, AqueousState state) {
+        double[] totals = new double[plan().size()];
+        for (int gas : new int[] {AMMONIA, HYDROGEN_SULFIDE, CARBON_DIOXIDE}) totals[place(gas)] = Math.max(1e-14, x[gas] / kilograms);
+        AqueousLaw.solve(plan(), kelvin, totals, null, anion, cation, state);
     }
 
     private static double fugacity(V3FugacityResult phase, double[] x, int component) {
@@ -83,17 +101,17 @@ class V3SourWaterPropertiesTest {
         MaterialRuntime.with(view, V3AmineTestInputs.PACKAGE_ID, () -> {
             var cubic = V3PengRobinsonThermo.fromRegisteredPackage(V3AmineTestInputs.PACKAGE_ID);
             var held = cubic.componentBasis().componentIds();
-            var state = new SourWaterLaw.State();
+            var state = new AqueousState();
             var model = model(0.01, 0);
             for (double kelvin : new double[] {323.15, 388.15}) for (double[] kilogram : new double[][] {moles(0.3, 0.2, 0.05, 1e-3), moles(5, 2, 0, 1e-3)}) {
                 double[] x = normalized(kilogram), molecules = new double[held.size()];
                 double kilograms = x[WATER] * WATER_KG_PER_MOL;
-                SourWaterLaw.solve(kelvin, x[AMMONIA] / kilograms, x[HYDROGEN_SULFIDE] / kilograms, Math.max(1e-14, x[CARBON_DIOXIDE] / kilograms), 0.01, 0, state);
+                law(kelvin, x, kilograms, 0.01, 0, state);
                 molecules[held.indexOf("Water")] = x[WATER];
                 molecules[held.indexOf("Methane")] = x[METHANE];
-                molecules[held.indexOf("Ammonia")] = state.molality(SourWaterLaw.Species.AMMONIA) * kilograms;
-                molecules[held.indexOf("HydrogenSulfide")] = state.molality(SourWaterLaw.Species.HYDROGEN_SULFIDE) * kilograms;
-                molecules[held.indexOf("CarbonDioxide")] = x[CARBON_DIOXIDE] == 0 ? 0 : state.molality(SourWaterLaw.Species.CARBON_DIOXIDE) * kilograms;
+                molecules[held.indexOf("Ammonia")] = state.molecule(place(AMMONIA)) * kilograms;
+                molecules[held.indexOf("HydrogenSulfide")] = state.molecule(place(HYDROGEN_SULFIDE)) * kilograms;
+                molecules[held.indexOf("CarbonDioxide")] = x[CARBON_DIOXIDE] == 0 ? 0 : state.molecule(place(CARBON_DIOXIDE)) * kilograms;
                 double[] truth = normalized(molecules);
                 double total = Arrays.stream(molecules).sum();
                 var expected = cubic.fugacity(kelvin, PASCAL, truth, Root.LIQUID, cubic.newWorkspace());
@@ -197,9 +215,9 @@ class V3SourWaterPropertiesTest {
         var model = model(0, 0);
         var workspace = model.newWorkspace();
         assertNull(model.liquidNotice(358.15, moles(6, 2, 0, 0), workspace));
-        assertEquals("holds too little water for the chemistry of sour water", model.liquidNotice(358.15, new double[] {1e-7, 1, 0, 0, 0}, workspace));
-        assertEquals("holds a liquid outside the data of sour water's chemistry", model.liquidNotice(323.15, moles(24, 12, 0, 0), workspace));
-        assertEquals("holds a liquid outside the data of sour water's chemistry", model.liquidNotice(430, moles(0.1, 0, 0, 0), workspace));
+        assertEquals("holds too little water for its chemistry", model.liquidNotice(358.15, new double[] {1e-7, 1, 0, 0, 0}, workspace));
+        assertEquals("holds a liquid outside the data of its water's chemistry", model.liquidNotice(323.15, moles(24, 12, 0, 0), workspace));
+        assertEquals("holds a liquid outside the data of its water's chemistry", model.liquidNotice(430, moles(0.1, 0, 0, 0), workspace));
     }
 
     /** Chloride holds ammonia as ammonium and lowers its pressure; sodium sets it free again and holds the sulfide. */
@@ -223,16 +241,14 @@ class V3SourWaterPropertiesTest {
     @Test
     void theSelectorAnswersTheSourWaterModelAndRefusesAWrongAxis() {
         var input = V3SourWaterTestInputs.reference(3);
-        var model = assertInstanceOf(V3SourWaterProperties.class, V3ColumnProperties.of(input));
-        assertEquals(V3Chemistry.Kind.SOUR_WATER, input.chemistry().kind());
-        assertTrue(model.datasetRevision().endsWith(SourWaterLaw.REVISION), model::datasetRevision);
-        assertRefused(withComponent(input, "Methane", "Diethanolamine"), "no amine in sour water");
+        var model = assertInstanceOf(V3AqueousProperties.class, V3ColumnProperties.of(input));
+        assertTrue(model.datasetRevision().contains("ammonia_set@"), model::datasetRevision);
+        var amine = V3AqueousProperties.of(withComponent(input, "Methane", "Diethanolamine"));
+        assertTrue(amine.datasetRevision().contains("diethanolamine_pairs@"), amine::datasetRevision);
         assertRefused(withComponent(input, "Methane", "MonoethanolamineCarbonDioxide"), "total gases");
-        assertRefused(withComponent(input, "Water", "Nitrogen"), "needs Water");
-        assertThrows(IllegalArgumentException.class, () -> V3Chemistry.sourWater(-0.1, 0));
-        assertThrows(IllegalArgumentException.class, () -> V3Chemistry.sourWater(0, Double.NaN));
-        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry("Monoethanolamine", 0, new V3Chemistry.SourWater(0, 0)));
-        assertThrows(NullPointerException.class, () -> new V3Chemistry(null, 0));
+        assertRefused(withComponent(input, "Water", "Nitrogen"), "need Water");
+        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(-0.1, 0, false));
+        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(0, Double.NaN, false));
     }
 
     private static V3ColumnInput withComponent(V3ColumnInput input, String component, String instead) {
@@ -253,10 +269,10 @@ class V3SourWaterPropertiesTest {
     @Test
     void theStrongIonsArePartOfTheRequest() {
         var input = V3SourWaterTestInputs.reference(3);
-        var salted = input.withChemistry(V3Chemistry.sourWater(0.01, 0));
+        var salted = input.withChemistry(new V3Chemistry(0.01, 0, false));
         assertNotEquals(input, salted);
-        assertEquals(input, salted.withChemistry(V3Chemistry.sourWater(-0.0, 0)));
-        var digests = List.of(input, salted, input.withChemistry(V3Chemistry.sourWater(0, 0.01)), input.withChemistry(null)).stream().map(request ->
+        assertEquals(input, salted.withChemistry(new V3Chemistry(-0.0, 0, false)));
+        var digests = List.of(input, salted, input.withChemistry(new V3Chemistry(0, 0.01, false)), input.withChemistry(null)).stream().map(request ->
                 V3InputDigest.of(V3ColumnProblemResolver.resolve(request, V3CondenserPhaseBranch.TWO_PHASE), "f", "p", "a").hexadecimalSha256()).distinct().toList();
         assertEquals(4, digests.size());
     }

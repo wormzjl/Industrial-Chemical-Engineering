@@ -166,8 +166,8 @@ public final class ColumnSizing {
         var ids = solved.componentBasis().componentIds();
         double[] apparent = new double[axis.size()], none = new double[axis.size()];
         for (int i = 0; i < ids.size(); i++) ColumnUnit.add(apparent, axis, ids.get(i), node.liquidFractions().get(i), flow);
-        var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(chemistry, axis);
-        return thermo.at(thermo.model().state(node.temperatureKelvin(), node.pressurePascal(), none, none, service.network(apparent, node.temperatureKelvin(), chemistry.strongAnionPerAmine())));
+        var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(solved, axis);
+        return thermo.at(thermo.model().state(node.temperatureKelvin(), node.pressurePascal(), none, none, service.network(apparent, node.temperatureKelvin(), chemistry.strongAnion())));
     }
 
     /** {@code flow} mol/s of {@code fractions} on the column's basis, plus {@code water} mol/s, on the sheet's axis. */
@@ -276,7 +276,7 @@ public final class ColumnSizing {
     static double dirtyLater(V3ColumnInput solved) {
         var foam = solved.foaming();
         // A sour water foams by what it is: its factor holds that already.
-        if (foam == null || solved.chemistry().sourWater() != null) return 1;
+        if (foam == null || com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(solved) == null) return 1;
         double design = solved.absorber() ? FoamingLaw.ABSORBER_DESIGN : FoamingLaw.REGENERATOR_DESIGN;
         return Math.max(1, FoamingLaw.systemFactor(foam.cleanFactor(), FoamingLaw.foam(foam.oil(), foam.salts(), foam.degradedAmine(), foam.solids())) / design);
     }

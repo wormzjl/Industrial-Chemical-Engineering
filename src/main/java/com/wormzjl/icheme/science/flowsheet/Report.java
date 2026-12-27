@@ -58,8 +58,7 @@ public final class Report {
             String id = seed.input().packageId();
             if (catalog.packages().get(id) == null) return false;
             var chemistry = seed.input().chemistry();
-            if (chemistry != null && chemistry.kind() == com.wormzjl.icheme.science.column.v3.V3Chemistry.Kind.AMINE_SOLVENT
-                    && !com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties.covers(catalog, seed.input())) return false;
+            if (chemistry != null && !com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties.covers(catalog, seed.input())) return false;
             // A chemistry's model has its own identity, the package's within it: the model says it.
             String identity = chemistry == null ? com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo.columnIdentity(catalog, id)
                     : com.wormzjl.icheme.science.material.MaterialRuntime.with(catalog, id, () -> com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties.of(seed.input()).datasetRevision());

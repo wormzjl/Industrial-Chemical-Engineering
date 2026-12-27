@@ -61,7 +61,7 @@ class ColumnSolveSourWaterTest {
     /** The column model's bottoms at three duties, an off gas and bottoms alone, and a cycle whose moles and energy close. */
     @Test
     void theStripperOfTheNetworksSourWaterIsTheModels() {
-        double[] megawatts = {2.5, 3, 3.5}, ammonia = {573, 155, 47}, sulfide = {68, 15, 2.9};
+        double[] megawatts = {2.5, 3, 3.5}, ammonia = {512, 135, 40.9}, sulfide = {43.3, 7.90, 1.13};
         for (int n = 0; n < megawatts.length; n++) {
             var design = V3SourWaterTestInputs.reference(megawatts[n]);
             double[] feed = feed(design);
@@ -108,7 +108,7 @@ class ColumnSolveSourWaterTest {
         return out;
     }
 
-    /** 77 mol/s of steam into the sump, 3 MW of latent heat, and no reboiler: the column model's 96 mg/kg of ammonia, and the steam's water leaves with the bottoms. */
+    /** 77 mol/s of steam into the sump, 3 MW of latent heat, and no reboiler: the column model's 85 mg/kg of ammonia, and the steam's water leaves with the bottoms. */
     @Test
     void liveSteamStripsInPlaceOfTheReboiler() {
         var design = steamed(0, 77);
@@ -120,7 +120,7 @@ class ColumnSolveSourWaterTest {
         var step = ColumnCycle.step(table, table.reference().setpoints(), SECONDS, new Account(taken, table.reference().feedEnthalpy() * Arrays.stream(taken).sum()), brought, new double[] {Double.MAX_VALUE, Double.MAX_VALUE}, (k, v) -> dot(h[k], v), false);
         assertFalse(step.passing() || step.tripped(), () -> "it strips: " + step.conditions());
         var bottoms = step.products().get(table.product(Port.BOTTOMS, 0)).moles();
-        assertEquals(96, 1e6 * bottoms[AMMONIA] * WORLD.molecularWeight(AMMONIA) / (bottoms[WATER] * WORLD.molecularWeight(WATER)), 5);
+        assertEquals(84.8, 1e6 * bottoms[AMMONIA] * WORLD.molecularWeight(AMMONIA) / (bottoms[WATER] * WORLD.molecularWeight(WATER)), 4);
         assertTrue(bottoms[WATER] > taken[WATER] + 60 * SECONDS, "the steam's water in the bottoms");
         assertEquals(0, step.reboiler(), 0);
         double given = 0;

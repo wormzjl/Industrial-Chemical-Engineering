@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.wormzjl.icheme.science.column.v3.V3AmineTestInputs;
 import com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.Solvent;
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
-import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.solute.AmineLaw.Species;
@@ -32,7 +32,7 @@ class AmineColumnEnthalpyTest {
     @Test
     void theLiquidsEnthalpyIsTheNetworksOnTheTrueComposition() {
         for (Solvent solvent : List.of(V3AmineTestInputs.MEA, V3AmineTestInputs.DEA, V3AmineTestInputs.MDEA)) {
-            var model = V3AmineProperties.of(V3AmineTestInputs.regenerator(solvent, 30.0, 0.45, 0.05, 373.15, 20, 3, PASCAL, 7.5e6));
+            var model = V3AqueousProperties.of(V3AmineTestInputs.regenerator(solvent, 30.0, 0.45, 0.05, 373.15, 20, 3, PASCAL, 7.5e6));
             var workspace = model.newWorkspace();
             var ids = new ArrayList<>(solvent.basis().componentIds());
             ids.addAll(List.of(V3Chemistry.boundCarbonDioxide(solvent.amine()), V3Chemistry.boundHydrogenSulfide(solvent.amine()), "Nitrogen"));

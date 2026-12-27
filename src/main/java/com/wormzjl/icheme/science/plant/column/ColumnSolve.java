@@ -385,7 +385,7 @@ public final class ColumnSolve {
             if (job.taken().solvent() != null) return absorber(job, model, packageId, world, checkpoint);
             if (job.design().chemistry() != null) {
                 // The list carries an amine's five compounds, and a sour water's freed gases, whether or not the feed island does.
-                var service = AqueousService.serving(job.design().chemistry(), world, job.taken().feed());
+                var service = AqueousService.serving(job.design(), world, job.taken().feed());
                 // A draw's rate is per mole of the network's feed, the column's of apparent moles, so none is taken.
                 if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed(service.noDraws());
                 var compounds = new java.util.TreeSet<>(model.compounds());

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.aqueous.AqueousPlan;
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
+import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
@@ -28,9 +29,25 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
         this.water = water;
     }
 
-    /** The service of a column's {@code chemistry} on {@code axis}. */
-    public static AqueousService of(V3Chemistry chemistry, List<String> axis) {
-        return named(chemistry.amineId(), axis);
+    /** The service on {@code axis} of a column's request, which runs on water trays. */
+    public static AqueousService of(V3ColumnInput input, List<String> axis) {
+        return named(amineOf(input), axis);
+    }
+
+    /** The amine a request on water trays feeds, or null. */
+    public static @Nullable String amineOf(V3ColumnInput input) {
+        List<String> axis = input.componentBasis().componentIds();
+        double[] feed = input.feedComponentMolarFlowsMolPerSecond();
+        String found = null;
+        double most = SolventService.holdsAmine(axis, feed) ? 0 : Double.POSITIVE_INFINITY;
+        for (String id : V3Chemistry.AMINES) {
+            int i = axis.indexOf(id);
+            if (i >= 0 && feed[i] > most) {
+                most = feed[i];
+                found = id;
+            }
+        }
+        return found;
     }
 
     /** The service of amine {@code amineId}, or of sour water where that is null or empty: how a table's saved state names it. */
@@ -38,9 +55,9 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
         return amineId == null || amineId.isEmpty() ? new SourWaterService(axis) : new SolventService(amineId, axis);
     }
 
-    /** The service of {@code chemistry}'s kind that fits {@code feed}, moles on {@code axis}. @throws IllegalArgumentException the refusal a column shows for a feed that fits none */
-    static AqueousService serving(V3Chemistry chemistry, List<String> axis, double[] feed) {
-        if (chemistry.kind() == V3Chemistry.Kind.AMINE_SOLVENT) return new SolventService(SolventService.amineOf(axis, feed), axis);
+    /** The service of {@code design}'s kind that fits {@code feed}, moles on {@code axis}. @throws IllegalArgumentException the refusal a column shows for a feed that fits none */
+    static AqueousService serving(V3ColumnInput design, List<String> axis, double[] feed) {
+        if (amineOf(design) != null) return new SolventService(SolventService.amineOf(axis, feed), axis);
         SourWaterService.require(axis, feed);
         return new SourWaterService(axis);
     }

@@ -290,7 +290,7 @@ class SourWaterColumnRunTest {
         run(r, 6_000, "SOUR_WATER");
         var run = r.ops.run(r.unit);
         assertFalse(run.last.passing(), () -> r.ops.status(r.unit));
-        assertEquals(155, r.ammonia(), 5);
+        assertEquals(135, r.ammonia(), 5);
         closes(r);
         int asked = r.solves.asked;
         run(r, 12_000, "SOUR_WATER");
@@ -373,7 +373,7 @@ class SourWaterColumnRunTest {
         var r = rig(0, 0, 0, 77);
         run(r, 8_000, "SOUR_WATER_STEAM_FREE");
         assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
-        assertEquals(97, r.ammonia(), 5);
+        assertEquals(84.8, r.ammonia(), 4);
         closes(r);
     }
 
@@ -396,7 +396,7 @@ class SourWaterColumnRunTest {
         source(r, 20, 3e5, Map.of());
         run(r, 13_000, "SOUR_WATER_STEAM_BACK");
         assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit) + r.solves.log);
-        assertEquals(97, r.ammonia(), 5);
+        assertEquals(84.8, r.ammonia(), 4);
         closes(r);
     }
 
@@ -409,7 +409,7 @@ class SourWaterColumnRunTest {
     void aRefusedSolveIsAskedAgainWhenTheChlorideMoves() {
         var r = rig(3, 0, 0);
         run(r, 6_000, "SOUR_WATER_REFUSED");
-        assertEquals(155, r.ammonia(), 5);
+        assertEquals(135, r.ammonia(), 5);
         r.solves.refuse = true;
         source(r, 0, 6e5, Map.of("acid_chloride", .2));
         run(r, 12_000, "SOUR_WATER_REFUSED");
@@ -429,7 +429,7 @@ class SourWaterColumnRunTest {
 
     /**
      * Caustic beside the chloride sets its ammonia free: a new solve is asked, and the bottoms are the column model's of water that holds as much of
-     * both, 186 mg/kg, where water without either has 155: the salt's own ions leave a little more of the ammonia as ammonium.
+     * both, 176 mg/kg, where water without either has 135: the salt's own ions leave a little more of the ammonia as ammonium.
      */
     @Test
     void causticFreesTheAmmoniaOfTheChloride() {
@@ -442,7 +442,7 @@ class SourWaterColumnRunTest {
         assertEquals(.1, solvent.ions().cation(), .003);
         // The last solve still had a little more chloride than caustic, within the band of the two: 193 mg/kg.
         assertEquals(0, solvent.anion() - solvent.ions().cation(), .002);
-        assertEquals(190, r.ammonia(), 8);
+        assertEquals(176, r.ammonia(), 8);
         closes(r);
     }
 
@@ -485,10 +485,10 @@ class SourWaterColumnRunTest {
         return com.wormzjl.icheme.science.integrity.ColumnParts.rating(feed, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL).rate();
     }
 
-    /** A tenth of the steam does not boil the water: it condenses in the sump, warms the water and leaves with it. */
+    /** A sixteenth of the steam does not boil the water: it condenses in the sump, warms the water and leaves with it. */
     @Test
     void steamThatDoesNotBoilTheWaterLeavesWithIt() {
-        var r = rig(0, 0, 0, 7);
+        var r = rig(0, 0, 0, 5);
         run(r, 4_000, "SOUR_WATER_WARMED");
         var last = r.ops.run(r.unit).last;
         assertTrue(last.passing(), () -> r.ops.status(r.unit));

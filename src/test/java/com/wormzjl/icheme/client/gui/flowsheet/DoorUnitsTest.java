@@ -157,7 +157,7 @@ class DoorUnitsTest {
         var design = ColumnDoors.input(x, "T-101");
         assertNotNull(design);
         assertTrue(design.absorber());
-        assertEquals(c.design().chemistry().amineId(), design.chemistry().amineId());
+        assertEquals(com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(c.design()), com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(design));
         assertEquals(265, design.furtherFeeds().getFirst().componentMolarFlowsMolPerSecond().stream().mapToDouble(Double::doubleValue).sum(), 1);
         for (var page : CalculatorColumn.Page.values()) {
             view.tab = page.ordinal();

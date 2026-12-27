@@ -9,7 +9,7 @@ import java.util.Objects;
  * What foams the solvent of a column with chemistry (plan D10 of batch 2026-12-25-amine-absorption), read by
  * {@link FoamingLaw}. The caller states the solvent: its weighted liquid oil and its solids in mg/kg, its salt anions and its
  * degraded amine in percent by mass, the system factor of the column when it is clean, and whether a mist pad stands over the
- * top tray. A sour water stripper's factor is {@code cleanFactor} whatever its liquid holds.
+ * top tray.
  *
  * <p>The last two are the solve's own, as tray efficiencies are, taken from a state worked out before
  * ({@link V3FoamingProfile}): {@code condensingOil}, the weighted oil in mg/kg that each tray's gas would drop, one value a tray
@@ -52,10 +52,9 @@ public record V3Foaming(double oil, double salts, double degradedAmine, double s
         return condensingOil.isEmpty() ? oil : oil + condensingOil.get(tray - 1);
     }
 
-    /** The system factor of a tray, 1 the top one, in a column of this chemistry. */
-    double systemFactor(V3Chemistry chemistry, int tray) {
-        return chemistry.kind() == V3Chemistry.Kind.SOUR_WATER ? cleanFactor
-                : FoamingLaw.systemFactor(cleanFactor, FoamingLaw.foam(oilOn(tray), salts, degradedAmine, solids));
+    /** The system factor of a tray, 1 the top one. */
+    double systemFactor(int tray) {
+        return FoamingLaw.systemFactor(cleanFactor, FoamingLaw.foam(oilOn(tray), salts, degradedAmine, solids));
     }
 
     /** This on a column of {@code count} trays: each takes the oil of the tray at its own height. */

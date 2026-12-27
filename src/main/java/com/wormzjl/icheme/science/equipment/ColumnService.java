@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.equipment;
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
+import com.wormzjl.icheme.science.plant.column.AqueousService;
 import com.wormzjl.icheme.science.plant.column.SolventService;
 import com.wormzjl.icheme.science.plant.column.SourWaterService;
 import java.util.List;
@@ -26,11 +27,7 @@ public enum ColumnService {
 
     /** The service of a column's request. */
     public static ColumnService of(V3ColumnInput input) {
-        if (input.chemistry() == null) return HYDROCARBON;
-        return switch (input.chemistry().kind()) {
-            case AMINE_SOLVENT -> AMINE;
-            case SOUR_WATER -> SOUR_WATER;
-        };
+        return input.chemistry() == null ? HYDROCARBON : AqueousService.amineOf(input) != null ? AMINE : SOUR_WATER;
     }
 
     /** Whether a condenser in this service returns all of its condensate ({@link Overhead#RETURNS_ALL}). */
@@ -79,10 +76,13 @@ public enum ColumnService {
     public @Nullable V3Chemistry chemistry(List<String> components, double[] flows, String stream) {
         return switch (this) {
             case HYDROCARBON -> null;
-            case AMINE -> new V3Chemistry(SolventService.amineOf(components, flows, stream), 0);
+            case AMINE -> {
+                SolventService.amineOf(components, flows, stream);
+                yield V3Chemistry.WATER;
+            }
             case SOUR_WATER -> {
                 SourWaterService.require(components, flows);
-                yield V3Chemistry.sourWater(0, 0);
+                yield V3Chemistry.WATER;
             }
         };
     }

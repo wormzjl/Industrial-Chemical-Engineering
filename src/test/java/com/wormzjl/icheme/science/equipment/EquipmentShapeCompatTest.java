@@ -673,7 +673,7 @@ class EquipmentShapeCompatTest {
         var same = EquipmentShellBlockEntity.readShape(tag);
         assertEquals(built, same.shape());
         assertEquals(List.of(), same.repairs());
-        assertEquals("Monoethanolamine", same.shape().trays().operating().input(same.shape().trays(), 3).chemistry().amineId());
+        assertEquals("Monoethanolamine", com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(same.shape().trays().operating().input(same.shape().trays(), 3)));
         assertFalse(saved(everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null && s.trays().components().service() == ColumnService.HYDROCARBON).findFirst().orElseThrow())
                 .getCompound("Components").contains("Service"), "a hydrocarbon design writes no field");
         var older = tag.copy();

@@ -72,7 +72,7 @@ public final class FlowsheetSourWaterTest {
         assertEquals(run.heatIn(), run.heatOut(), 1e-6 * run.duties(), "energy");
     }
 
-    /** 155 and 15 mg/kg at 3 MW, as the column model has them; every ion the bottoms hold stands on their water. */
+    /** 135 and 8 mg/kg at 3 MW, as the column model has them; every ion the bottoms hold stands on their water. */
     @Test
     void theSheetsStripperIsTheModels() {
         var design = V3SourWaterTestInputs.reference(3);
@@ -80,8 +80,8 @@ public final class FlowsheetSourWaterTest {
         var run = run(sheet(design, 0, 0));
         closes(run);
         var readings = run.reports().get("T").readings();
-        assertEquals(155, 1e6 * readings.get("stripped_ammonia"), 5);
-        assertEquals(15, 1e6 * readings.get("stripped_sulfide"), 1);
+        assertEquals(135, 1e6 * readings.get("stripped_ammonia"), 5);
+        assertEquals(7.9, 1e6 * readings.get("stripped_sulfide"), 1);
         assertTrue(run.streams().get("bottoms").tags().total(THERMO.tagModel().indexOf("ammonium")) > 0, "some of the ammonia ionises");
     }
 
@@ -99,7 +99,7 @@ public final class FlowsheetSourWaterTest {
         assertEquals(molecules.reports().get("T").readings().get("feed_temperature"), ions.reports().get("T").readings().get("feed_temperature"), .1);
     }
 
-    /** Live steam into the sump, from the door's own row, in place of the reboiler: the column model's 96 mg/kg, and its water leaves with the bottoms. */
+    /** Live steam into the sump, from the door's own row, in place of the reboiler: the column model's 85 mg/kg, and its water leaves with the bottoms. */
     @Test
     void liveSteamStripsOnTheSheet() {
         var d = V3SourWaterTestInputs.reference(0);
@@ -107,7 +107,7 @@ public final class FlowsheetSourWaterTest {
                 d.topPressurePascal(), d.stagePressureDropPascal(), d.specifications(), List.of(), List.of(new com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec(d.stageCount() + 1, 77, 406.7)), List.of(), d.columnDiameterMetres()).withChemistry(d.chemistry());
         var run = run(sheet(design, 0, 0));
         closes(run);
-        assertEquals(96, 1e6 * run.reports().get("T").readings().get("stripped_ammonia"), 5);
+        assertEquals(84.8, 1e6 * run.reports().get("T").readings().get("stripped_ammonia"), 5);
         int water = AXIS.indexOf("Water");
         assertTrue(run.streams().get("bottoms").amounts()[water] > run.streams().get("feed").amounts()[water] + 60);
     }
@@ -128,7 +128,7 @@ public final class FlowsheetSourWaterTest {
     /** What the door refuses is said before a solve. */
     @Test
     void aStripperOnWaterAloneSaysWhatIsMissing() {
-        var sheet = sheet(V3SourWaterTestInputs.stripper(V3SourWaterTestInputs.moles(0, 0, 0, 1e-3), 95, 10, 1.6, 3, com.wormzjl.icheme.science.column.v3.V3Chemistry.sourWater(0, 0)), 0, 0);
+        var sheet = sheet(V3SourWaterTestInputs.stripper(V3SourWaterTestInputs.moles(0, 0, 0, 1e-3), 95, 10, 1.6, 3, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER), 0, 0);
         var run = FlowsheetRuns.run(sheet, CATALOG, () -> {
         }, null);
         assertNotEquals(FlowsheetRun.Status.STEADY, run.status());

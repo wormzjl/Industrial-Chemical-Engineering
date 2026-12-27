@@ -55,7 +55,7 @@ public record AbsorberTestCase(V3ColumnInput design, double[] gas, double gasKel
             down.add(apparent[i]);
         }
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, "icheme:refinery", "icheme:absorber", new V3ComponentBasis(ids), down.stream().mapToDouble(Double::doubleValue).toArray(), solventKelvin, trays, 1,
-                top, drop, List.of(new V3ColumnSpecification.Absorber()), List.of(), List.of(), List.of(), diameter, 0, amine == null ? null : new V3Chemistry(amine, 0),
+                top, drop, List.of(new V3ColumnSpecification.Absorber()), List.of(), List.of(), List.of(), diameter, 0, amine == null ? null : V3Chemistry.WATER,
                 List.of(new V3FeedSpec(trays + 1, gasKelvin, up)));
     }
 

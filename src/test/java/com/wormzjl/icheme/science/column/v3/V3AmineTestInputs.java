@@ -39,7 +39,18 @@ public final class V3AmineTestInputs {
                 flows, feedKelvin, trays, feedTray, topPascal, 700.0, List.of(
                         new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.TotalReflux(),
                         new V3ColumnSpecification.ReboilerDuty(dutyWatts)), List.of(), List.of(), List.of(),
-                V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 0.0, new V3Chemistry(solvent.amine(), 0.0));
+                V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 0.0, V3Chemistry.WATER);
+    }
+
+    /**
+     * The test world's regenerator T-601 (methyldiethanolamine, 23 kg/s) with {@code ammonia} mol/s in its feed, 0.085 where its three
+     * absorbers bring it, and {@code anion} mol of a strong acid's per mol of amine.
+     */
+    static V3ColumnInput withAmmonia(double ammonia, double anion) {
+        return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, PACKAGE_ID, "icheme:amine_solution",
+                new V3ComponentBasis(List.of("Water", MDEA.amine(), "HydrogenSulfide", "Ammonia", "Hydrogen")), new double[] {675.5, 83.31, 25.26, ammonia, 0.0587},
+                378.15, 16, 3, 1.8e5, 700.0, List.of(new V3ColumnSpecification.CondenserOutletTemperature(333.15), new V3ColumnSpecification.TotalReflux(),
+                new V3ColumnSpecification.ReboilerDuty(6.667e6)), List.of(), List.of(), List.of(), 2.5, 0.0, new V3Chemistry(anion, 0, true));
     }
 
     static V3ColumnInput withDuty(V3ColumnInput input, double watts) {

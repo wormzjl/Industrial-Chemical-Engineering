@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.Solvent;
-import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FugacityResult;
@@ -45,7 +45,7 @@ class V3AminePropertiesTest {
         return V3AmineTestInputs.regenerator(solvent, 30.0, 0.45, 0.05, 373.15, 20, 3, PASCAL, 7.5e6);
     }
 
-    private static V3AmineProperties model(Solvent solvent) { return V3AmineProperties.of(input(solvent)); }
+    private static V3AqueousProperties model(Solvent solvent) { return V3AqueousProperties.of(input(solvent)); }
 
     private static AmineLaw.Amine law(Solvent solvent) {
         return solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : solvent == V3AmineTestInputs.DEA ? AmineLaw.DEA : AmineLaw.MDEA;
@@ -101,7 +101,7 @@ class V3AminePropertiesTest {
         }
     }
 
-    private static double perAmine(V3AmineProperties model, Solvent solvent, int gas, double loading, V3ThermoWorkspace workspace) {
+    private static double perAmine(V3AqueousProperties model, Solvent solvent, int gas, double loading, V3ThermoWorkspace workspace) {
         double[] x = normalized(solvent.moles(gas == CARBON_DIOXIDE ? loading : 0, gas == CARBON_DIOXIDE ? 0 : loading, 0));
         return model.molarEnthalpy(353.15, PASCAL, x, Root.LIQUID, workspace) / x[AMINE];
     }
@@ -221,7 +221,7 @@ class V3AminePropertiesTest {
         }
         double[] feed = V3AbsorberTestInputs.flows(0, 0, 5, 5, 40, 90, 0);
         var input = V3AbsorberTestInputs.amine("Monoethanolamine", V3AbsorberTestInputs.flows(800, 100, 1, 1, 0, 0, 0), 40, feed, 40, 10, 50);
-        var model = V3AmineProperties.of(input);
+        var model = V3AqueousProperties.of(input);
         List<String> axis = input.componentBasis().componentIds();
         double[] hydrogen = new double[axis.size()];
         hydrogen[axis.indexOf("Water")] = 0.02;
@@ -243,7 +243,7 @@ class V3AminePropertiesTest {
     void aLoopGasCrossesItsDewPoint() {
         var input = V3AbsorberTestInputs.amine("Methyldiethanolamine", V3AbsorberTestInputs.flows(800, 100, 1, 1, 0, 0, 0), 40,
                 V3AbsorberTestInputs.flows(0, 0, 5, 5, 40, 90, 0), 40, 10, 50);
-        var model = V3AmineProperties.of(input);
+        var model = V3AqueousProperties.of(input);
         var workspace = model.newWorkspace();
         List<String> axis = input.componentBasis().componentIds();
         double low = 1e-4, high = 1e-2;
@@ -393,7 +393,7 @@ class V3AminePropertiesTest {
         }
     }
 
-    private static double[] slopes(V3AmineProperties model, double[] x, double kelvin, int variable, double step, V3ThermoWorkspace workspace) {
+    private static double[] slopes(V3AqueousProperties model, double[] x, double kelvin, int variable, double step, V3ThermoWorkspace workspace) {
         double[][] values = new double[2][];
         for (int side = 0; side < 2; side++) {
             double signed = side == 0 ? step : -step;
@@ -425,8 +425,8 @@ class V3AminePropertiesTest {
                 }
             }
             assertNull(model.liquidNotice(353.15, solvent.moles(0.3, 0, 0), workspace));
-            assertEquals("holds too little water for the amine's chemistry", model.liquidNotice(353.15, new double[] {1e-7, 1, 0, 0, 0}, workspace));
-            assertEquals("holds a liquid outside the data of the amine's chemistry",
+            assertEquals("holds too little water for its chemistry", model.liquidNotice(353.15, new double[] {1e-7, 1, 0, 0, 0}, workspace));
+            assertEquals("holds a liquid outside the data of its water's chemistry",
                     model.liquidNotice(353.15, new double[] {1, 1, 0.1, 0, 0}, workspace));
         }
     }
@@ -462,7 +462,7 @@ class V3AminePropertiesTest {
     @Test
     void aLocalJacobianOfTwentyTraysCostsTwoProbesPerUnknown() {
         var input = input(V3AmineTestInputs.MEA);
-        var model = V3AmineProperties.of(input);
+        var model = V3AqueousProperties.of(input);
         assertFalse((V3ColumnProperties) model instanceof V3ThermoDerivatives);
         var problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE);
         var state = V3ColumnInitializer.initialize(problem, model, model.newWorkspace()).state();
@@ -484,24 +484,23 @@ class V3AminePropertiesTest {
     }
 
     @Test
-    void theSelectorAnswersTheAmineModelAndRefusesAWrongAxis() {
+    void theSelectorAnswersTheWaterModelAndRefusesAWrongAxis() {
         var input = input(V3AmineTestInputs.MEA);
-        var model = assertInstanceOf(V3AmineProperties.class, V3ColumnProperties.of(input));
+        var model = assertInstanceOf(V3AqueousProperties.class, V3ColumnProperties.of(input));
         assertEquals(input.componentBasis(), model.componentBasis());
-        assertTrue(model.datasetRevision().endsWith("mea@" + AmineLaw.MEA.revision() + "+" + AmineLaw.SHARED_REVISION), model::datasetRevision);
+        assertTrue(model.datasetRevision().contains("monoethanolamine_pairs@monoethanolamine_pairs-r1"), model::datasetRevision);
         var other = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
         assertThrows(IllegalArgumentException.class, () -> model.fugacity(353.15, PASCAL, new double[] {1, 0, 0, 0, 0}, Root.LIQUID, other.newWorkspace()));
 
-        assertRefused(input.withChemistry(new V3Chemistry("Ethanolamine", 0)), "no law");
-        assertRefused(input.withChemistry(new V3Chemistry("Diethanolamine", 0)), "needs Diethanolamine");
-        assertRefused(on(input, "Methane", "Diethanolamine"), "one amine");
+        var two = V3AqueousProperties.of(on(input, "Methane", "Diethanolamine"));
+        assertTrue(two.datasetRevision().contains("diethanolamine_pairs@"), two::datasetRevision);
         assertRefused(on(input, "Methane", "MonoethanolamineCarbonDioxide"), "total gases");
-        assertRefused(on(input, "Water", "Nitrogen"), "needs Water");
+        assertRefused(on(input, "Water", "Nitrogen"), "need Water");
         var cut = assertInstanceOf(V3ColumnOutcome.Failure.class, V3ColumnCalculator.calculate(input, V3SolveControl.UNBOUNDED, 1e-4, 0,
                 V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
         assertEquals(V3SolverFailureCode.INVALID_INPUT, cut.code());
         assertTrue(cut.summary().contains("cutoff"), cut::summary);
-        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry("Monoethanolamine", -0.1));
+        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(-0.1, 0, true));
     }
 
     private static V3ColumnInput on(V3ColumnInput input, String component, String instead) {
@@ -524,7 +523,7 @@ class V3AminePropertiesTest {
     void theChemistryIsPartOfTheRequest() {
         var input = input(V3AmineTestInputs.MEA);
         var plain = input.withChemistry(null);
-        var salted = input.withChemistry(new V3Chemistry("Monoethanolamine", 0.02));
+        var salted = input.withChemistry(new V3Chemistry(0.02, 0, true));
         assertNotEquals(input, plain);
         assertNotEquals(input, salted);
         assertEquals(input, salted.withChemistry(input.chemistry()));
@@ -539,14 +538,51 @@ class V3AminePropertiesTest {
     @Test
     void theStoreOfFeedFlashesKnowsTheSalt() {
         var input = input(V3AmineTestInputs.MEA);
-        var salted = input.withChemistry(new V3Chemistry("Monoethanolamine", 0.05));
+        var salted = input.withChemistry(new V3Chemistry(0.05, 0, true));
         V3SolveScratch.within(() -> {
-            var clean = V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), V3AmineProperties.of(input), input.feeds().getFirst());
-            var other = V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(salted, V3CondenserPhaseBranch.TWO_PHASE), V3AmineProperties.of(salted), salted.feeds().getFirst());
+            var clean = V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), V3AqueousProperties.of(input), input.feeds().getFirst());
+            var other = V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(salted, V3CondenserPhaseBranch.TWO_PHASE), V3AqueousProperties.of(salted), salted.feeds().getFirst());
             assertNotSame(clean, other);
-            assertSame(clean, V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), V3AmineProperties.of(input), input.feeds().getFirst()));
+            assertSame(clean, V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), V3AqueousProperties.of(input), input.feeds().getFirst()));
             return null;
         });
+    }
+
+    /**
+     * Water that holds nothing the chemistry reads is the package's cubic to the bit; a second amine that is not there moves no gas;
+     * ammonia beside the amine binds sulfide too, so the sulfide's pressure falls and part of the ammonia is no molecule.
+     */
+    @Test
+    void oneModelReadsWhatTheAxisHolds() {
+        var plain = on(on(on(on(input(V3AmineTestInputs.MEA), V3AmineTestInputs.MEA.amine(), "Hydrogen"), "CarbonDioxide", "Nitrogen"), "HydrogenSulfide", "Ethane"), "Methane", "Propane");
+        var ids = new ArrayList<>(plain.componentBasis().componentIds());
+        ids.remove("Water");
+        var view = com.wormzjl.icheme.science.material.MaterialCatalog.bundled().restrict(plain.packageId(), ids).withWater(plain.packageId());
+        double[] x = normalized(new double[] {50, 0.01, 0.02, 0.01, 0.03});
+        com.wormzjl.icheme.science.material.MaterialRuntime.with(view, plain.packageId(), () -> {
+            var cubic = V3PengRobinsonThermo.fromRegisteredPackage(plain.packageId());
+            var model = V3AqueousProperties.of(plain);
+            double[] on = new double[x.length];
+            for (int c = 0; c < x.length; c++) on[cubic.componentBasis().componentIds().indexOf(plain.componentBasis().componentId(c))] = x[c];
+            var expected = cubic.fugacity(353.15, PASCAL, on, Root.LIQUID, cubic.newWorkspace());
+            var liquid = model.fugacity(353.15, PASCAL, x, Root.LIQUID, model.newWorkspace());
+            for (int c = 0; c < x.length; c++) assertEquals(expected.logFugacityCoefficient(cubic.componentBasis().componentIds().indexOf(plain.componentBasis().componentId(c))),
+                    liquid.logFugacityCoefficient(c));
+            assertEquals(expected.molarEnthalpyJoulesPerMol(), liquid.molarEnthalpyJoulesPerMol());
+            assertNull(model.liquidNotice(353.15, x, model.newWorkspace()));
+            return null;
+        });
+        var mdea = V3AmineTestInputs.MDEA;
+        var one = model(mdea);
+        var two = V3AqueousProperties.of(on(input(mdea), "Methane", "Monoethanolamine"));
+        var ammonia = V3AqueousProperties.of(on(input(mdea), "Methane", "Ammonia"));
+        double[] rich = normalized(mdea.moles(0.05, 0.3, 0)), sour = rich.clone();
+        sour[METHANE] = 0.02 * rich[AMINE];
+        double sulfide = fugacity(one.fugacity(353.15, PASCAL, rich, Root.LIQUID, one.newWorkspace()), rich, HYDROGEN_SULFIDE);
+        assertEquals(sulfide, fugacity(two.fugacity(353.15, PASCAL, rich, Root.LIQUID, two.newWorkspace()), rich, HYDROGEN_SULFIDE), 1e-9 * sulfide);
+        assertTrue(fugacity(ammonia.fugacity(353.15, PASCAL, sour, Root.LIQUID, ammonia.newWorkspace()), sour, HYDROGEN_SULFIDE) < 0.99 * sulfide);
+        double molecule = ammonia.moleculeShares(353.15, sour, ammonia.newWorkspace())[METHANE];
+        assertTrue(molecule > 0.1 && molecule < 0.9, "the ammonia's molecule: " + molecule);
     }
 
     /** A strong acid's anion holds amine: less gas is bound, so its fugacity rises. */
@@ -555,7 +591,7 @@ class V3AminePropertiesTest {
         var solvent = V3AmineTestInputs.MEA;
         double[] x = normalized(solvent.moles(0.3, 0, 0));
         var clean = model(solvent);
-        var salted = V3AmineProperties.of(input(solvent).withChemistry(new V3Chemistry(solvent.amine(), 0.05)));
+        var salted = V3AqueousProperties.of(input(solvent).withChemistry(new V3Chemistry(0.05, 0, true)));
         assertTrue(salted.fugacity(393.15, PASCAL, x, Root.LIQUID, salted.newWorkspace()).logFugacityCoefficient(CARBON_DIOXIDE)
                 > clean.fugacity(393.15, PASCAL, x, Root.LIQUID, clean.newWorkspace()).logFugacityCoefficient(CARBON_DIOXIDE) + 0.1);
         assertArrayEquals(clean.componentBasis().componentIds().toArray(), salted.componentBasis().componentIds().toArray());

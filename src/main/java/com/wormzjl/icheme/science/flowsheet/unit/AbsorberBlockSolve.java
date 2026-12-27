@@ -115,7 +115,7 @@ final class AbsorberBlockSolve implements Calculation.Law {
         var thermo = u.thermo();
         try {
             var design = door.absorber(thermo.packageId(), thermo.axis(), gas.amounts(), gas.temperature(), solvent.amounts(), solvent.temperature());
-            String amine = design.chemistry() == null ? null : design.chemistry().amineId();
+            String amine = design.chemistry() == null ? null : com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(design);
             double anion = 0;
             if (amine != null) {
                 var service = new SolventService(amine, thermo.axis());

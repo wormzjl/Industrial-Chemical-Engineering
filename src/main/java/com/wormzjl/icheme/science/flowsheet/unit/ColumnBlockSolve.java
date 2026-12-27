@@ -333,7 +333,7 @@ final class ColumnBlockSolve implements Calculation.Law {
                 for (int i = 0; i < components; i++) amounts[i] += ions.moles()[i];
             }
             var asked = door.solvent(thermo.packageId(), thermo.axis(), amounts, flashed.temperature(), rows);
-            var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(java.util.Objects.requireNonNull(asked.chemistry()), thermo.axis());
+            var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(asked, thermo.axis());
             var plan = thermo.tagModel().aqueous();
             double per = service.basis(amounts), anion = service.strongAnion(plan, amounts, flashed.tags()) * per, cation = service.strongCation(plan, amounts, flashed.tags()) * per;
             answer = com.wormzjl.icheme.science.plant.column.SolventColumn.solve(thermo.model(), ColumnUnit.catalogFor(thermo, true), asked, amounts, flashed.enthalpy() + joined, valved.stream().mapToDouble(FlowStream::enthalpy).sum(), anion, cation,

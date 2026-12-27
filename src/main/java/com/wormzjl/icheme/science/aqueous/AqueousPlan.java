@@ -257,11 +257,16 @@ public final class AqueousPlan {
     public boolean strong(int m) { return strong[m]; }
     /** Whether master {@code m} is an amine that a gas binds to. */
     public boolean binder(int m) { return binder[m]; }
+    /** Whether master {@code m} stands in the water alone: it has a molecule there and no Henry constant. */
+    public boolean stays(int m) { return !strong[m] && henry[m] < 0; }
     /** The total of master {@code m}, mol/kg, to which its pair terms were fitted; infinite for none. */
     public double pairCap(int m) { return masters.get(m).pairCap(); }
     /** The temperatures, K, that the model of master {@code m} states. */
     public double minimumKelvin(int m) { return active(1 << m).minimumKelvin; }
     public double maximumKelvin(int m) { return active(1 << m).maximumKelvin; }
+    /** The temperatures, K, that the models of all its masters state. */
+    public double minimumKelvin() { return active((1 << size()) - 1).minimumKelvin; }
+    public double maximumKelvin() { return active((1 << size()) - 1).maximumKelvin; }
     /** The place on the tag axis of a cation that does not react, or -1. */
     public int causticTag() {
         for (int i = 0; i < strongTag.length; i++) if (strongCharge[i] > 0) return strongTag[i];

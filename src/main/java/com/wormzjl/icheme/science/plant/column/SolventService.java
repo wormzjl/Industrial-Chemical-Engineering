@@ -168,7 +168,7 @@ public non-sealed class SolventService extends AqueousService {
             ids.add(list.get(i));
             flows.add(apparent[i]);
         }
-        return new Request(new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(ids), flows.stream().mapToDouble(Double::doubleValue).toArray(), new V3Chemistry(id, 0));
+        return new Request(new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(ids), flows.stream().mapToDouble(Double::doubleValue).toArray(), V3Chemistry.WATER);
     }
 
     /** Mol of carbon dioxide and hydrogen sulfide, free and bound, per mole of this service's amine in {@code moles}; 0 without the amine. */
@@ -213,7 +213,7 @@ public non-sealed class SolventService extends AqueousService {
 
     @Override
     V3Chemistry chemistry(double anion, double cation) {
-        return new V3Chemistry(amineId, anion);
+        return new V3Chemistry(anion, 0, true);
     }
 
     /** The moles of the amine, free or bound. */

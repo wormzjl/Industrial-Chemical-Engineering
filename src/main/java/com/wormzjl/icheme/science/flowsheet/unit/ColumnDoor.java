@@ -181,7 +181,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         boolean[] others = new boolean[axis.size()];
         if (service == ColumnService.AMINE) {
             var held = new SolventService(SolventService.amineOf(axis, solvent, "solvent"), axis);
-            chemistry = new V3Chemistry(held.amineId(), 0);
+            chemistry = V3Chemistry.WATER;
             up = held.apparent(gas);
             down = held.apparent(solvent);
             others = held.others(axis);

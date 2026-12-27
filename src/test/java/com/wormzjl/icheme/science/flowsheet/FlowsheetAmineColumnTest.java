@@ -58,7 +58,7 @@ final class FlowsheetAmineColumnTest {
 
     /** The same with the door's settings changed by {@code change} and {@code more} mol/s of other compounds in the feed. */
     private static Flowsheet sheet(V3ColumnInput design, Flowsheet.Crude crude, java.util.function.Consumer<JsonObject> change, Map<String, Double> more) {
-        var solvent = new SolventService(design.chemistry().amineId(), AXIS);
+        var solvent = new SolventService(com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(design), AXIS);
         double[] apparent = new double[AXIS.size()], flows = design.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) apparent[AXIS.indexOf(design.componentBasis().componentId(c))] = flows[c];
         double[] moles = solvent.network(apparent, design.feedTemperatureKelvin(), 0);

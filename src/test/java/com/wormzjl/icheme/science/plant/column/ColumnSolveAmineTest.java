@@ -160,7 +160,7 @@ class ColumnSolveAmineTest {
         var design = design(313.15, 6e6, 323.15);
         double[] feed = feed(design);
         var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, Double.NaN, 0, ColumnComponents.Condenser.EXCHANGER));
-        assertTrue(failed.reason().contains("cannot boil the solvent"), failed::reason);
+        assertTrue(failed.reason().contains("cannot boil the sump's liquid"), failed::reason);
         var table = failed.unboiled();
         assertTrue(table.unboiled());
         double rate = Arrays.stream(feed).sum(), needed = (table.solvent().boiling() - table.reference().feedEnthalpy()) * rate;
@@ -200,7 +200,7 @@ class ColumnSolveAmineTest {
         var strong = new V3AmineTestInputs.Solvent("Monoethanolamine", .60, 61.083);
         var d = V3AmineTestInputs.regenerator(strong, 30, .45, 0, 373.15, 16, 3, 2e5, 12e6);
         var advisories = solved(d, feed(d), Double.NaN).advisories();
-        assertTrue(advisories.stream().anyMatch(a -> a.contains("outside the data of the amine's chemistry")), advisories::toString);
+        assertTrue(advisories.stream().anyMatch(a -> a.contains("outside the data of its water's chemistry")), advisories::toString);
         assertEquals(ColumnSolve.Solved.MAX_ADVISORIES, advisories.size());
     }
 

@@ -73,7 +73,7 @@ class SourWaterServiceTest {
         var held = tags("acid_chloride", .035453 * .02, "caustic", .039997 * .01);
         assertEquals(.02, SERVICE.strongAnion(plan, feed, held), 1e-6);
         assertEquals(.01, SERVICE.strongCation(plan, feed, held), 1e-6);
-        assertEquals(V3Chemistry.sourWater(.02, .01), SERVICE.chemistry(.02, .01));
+        assertEquals(new V3Chemistry(.02, .01, false), SERVICE.chemistry(.02, .01));
     }
 
     /** What the bottoms hold is ionised by the network's law: with chloride in it at least as much ammonia as chloride, with as much caustic hardly any. */
@@ -106,10 +106,10 @@ class SourWaterServiceTest {
         assertEquals(SourWaterService.NO_WATER, refusal(moles(0, 5, 5)));
         assertEquals(SourWaterService.NO_GAS, refusal(moles(1000, 0, 0)));
         assertEquals(SourWaterService.NO_GAS, refusal(moles(1000, 9e-4, 9e-4)), "neither stands on the column's axis: 0.9 mg/kg of ammonia");
-        assertEquals(V3Chemistry.sourWater(0, 0), ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 2e-3, 0)));
+        assertEquals(V3Chemistry.WATER, ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 2e-3, 0)));
         assertEquals(SourWaterService.AMINE, refusal(amine));
-        assertEquals(V3Chemistry.sourWater(0, 0), ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 5, 0)));
-        assertEquals(V3Chemistry.sourWater(0, 0), ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 0, 5)));
+        assertEquals(V3Chemistry.WATER, ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 5, 0)));
+        assertEquals(V3Chemistry.WATER, ColumnService.SOUR_WATER.chemistry(AXIS, moles(1000, 0, 5)));
         // A trace of an amine is no compound of its column's axis.
         amine[AXIS.indexOf("Monoethanolamine")] = .1;
         assertEquals(java.util.Set.of("Water", "Ammonia", "HydrogenSulfide"), java.util.Set.copyOf(SourWaterService.request(AXIS, amine).basis().componentIds()));

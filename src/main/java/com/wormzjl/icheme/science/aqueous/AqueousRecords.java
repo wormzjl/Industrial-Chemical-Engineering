@@ -200,6 +200,16 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         return null;
     }
 
+    /** The amines: the compounds that some gas has a bound compound with, in the order of their ids. */
+    public List<String> amines() {
+        return masters.values().stream().flatMap(m -> m.bound().keySet().stream()).distinct().sorted().toList();
+    }
+
+    /** The compounds that hold a gas with {@code amine}, in the order of the gases' records. */
+    public List<String> bound(String amine) {
+        return masters.values().stream().map(m -> m.bound().get(amine)).filter(Objects::nonNull).toList();
+    }
+
     /** Whether a master is a base: alone it takes up a proton. Any other is an acid. */
     public boolean base(Master master) {
         return species.values().stream().anyMatch(s -> s.protons() < 0 && s.masters().keySet().equals(Set.of(master.id())));

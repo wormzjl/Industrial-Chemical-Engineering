@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
@@ -77,16 +77,16 @@ final class V3AbsorberEfficiencies {
     }
 
     /** An accepted state of an amine column with a diameter, at the pressures its own traffic marches: all its readings take these. */
-    record Profile(V3ColumnProblem problem, V3DryMeshState state, V3AmineProperties thermo, V3TrayHydraulics hydraulics,
+    record Profile(V3ColumnProblem problem, V3DryMeshState state, V3AqueousProperties thermo, V3TrayHydraulics hydraulics,
             V3TrayHydraulics.Tray[] traffic, double[] pressures) {
         /** @throws IllegalArgumentException when the profile is of no amine column with a diameter */
         static Profile of(V3NeuralSeed seed) {
             if (refusal(seed.input()) != null) throw new IllegalArgumentException(refusal(seed.input()));
             V3ColumnProblem problem = V3ColumnProblemResolver.resolve(seed.input(), seed.branch());
-            return of(problem, seed.stateFor(problem), (V3AmineProperties) V3ColumnProperties.of(seed.input()));
+            return of(problem, seed.stateFor(problem), (V3AqueousProperties) V3ColumnProperties.of(seed.input()));
         }
 
-        private static Profile of(V3ColumnProblem problem, V3DryMeshState state, V3AmineProperties thermo) {
+        private static Profile of(V3ColumnProblem problem, V3DryMeshState state, V3AqueousProperties thermo) {
             V3TrayHydraulics hydraulics = V3TrayHydraulics.ofDiameter(problem.input().columnDiameterMetres());
             V3TrayHydraulics.Tray[] traffic = V3TrayHydraulics.traffic(problem, state, thermo);
             return new Profile(problem, state, thermo, hydraulics, traffic, hydraulics.march(problem, traffic));
@@ -105,7 +105,7 @@ final class V3AbsorberEfficiencies {
      * solved by the calculator, once), one the admission refuses, a seed that gives no efficiencies, and a first pass that fails.</p>
      */
     static V3ColumnOutcome solve(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved) {
-        return solve(input, control, solved, V3AbsorberEfficiencies::of, V3AmineProperties::oilFromGas);
+        return solve(input, control, solved, V3AbsorberEfficiencies::of, V3AqueousProperties::oilFromGas);
     }
 
     /** {@link #solve(V3ColumnInput, V3SolveControl, AtomicReference)} on the caller's readings of an accepted profile. */
@@ -128,7 +128,7 @@ final class V3AbsorberEfficiencies {
     /** {@link #solveOn(V3ColumnInput, V3NeuralSeed, V3TrayEfficiencies, V3SolveControl, AtomicReference)} on the caller's reading of the accepted profile. */
     static V3ColumnOutcome solveOn(V3ColumnInput input, V3NeuralSeed last, V3TrayEfficiencies efficiencies, V3SolveControl control, AtomicReference<Solved> solved,
             Function<Profile, V3TrayEfficiencies> implied) {
-        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied, V3AmineProperties::oilFromGas,
+        return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied, V3AqueousProperties::oilFromGas,
                 last, efficiencies, 1));
     }
 
@@ -211,7 +211,7 @@ final class V3AbsorberEfficiencies {
     private static double derated(V3ColumnInput input, V3Foaming before, V3Foaming after) {
         double moved = 0.0;
         for (int tray = 1; tray <= input.stageCount(); tray++) {
-            moved = Math.max(moved, Math.abs(after.systemFactor(input.chemistry(), tray) - before.systemFactor(input.chemistry(), tray)));
+            moved = Math.max(moved, Math.abs(after.systemFactor(tray) - before.systemFactor(tray)));
         }
         return moved;
     }
@@ -228,7 +228,7 @@ final class V3AbsorberEfficiencies {
     private static V3TrayEfficiencies ofTheSeed(V3ColumnInput input) {
         V3ColumnProperties thermo = V3ColumnProperties.of(input);
         V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
-        return of(Profile.of(problem, V3AbsorberRoute.seed(problem, thermo), (V3AmineProperties) thermo));
+        return of(Profile.of(problem, V3AbsorberRoute.seed(problem, thermo), (V3AqueousProperties) thermo));
     }
 
     /** The largest relative change of an acid gas in the treated gas between two profiles; one that appears or goes has moved by all of it. */
@@ -255,20 +255,20 @@ final class V3AbsorberEfficiencies {
     static V3TrayEfficiencies of(Profile profile) {
         V3ColumnProblem problem = profile.problem();
         V3DryMeshState state = profile.state();
-        V3AmineProperties model = profile.thermo();
+        V3AqueousProperties model = profile.thermo();
         V3TrayHydraulics hydraulics = profile.hydraulics();
         V3TrayHydraulics.Tray[] traffic = profile.traffic();
         double[] pressures = profile.pressures();
         List<String> axis = problem.input().componentBasis().componentIds(), gases = new ArrayList<>(GASES);
         gases.retainAll(axis);
-        int water = axis.indexOf("Water"), amine = axis.indexOf(problem.input().chemistry().amineId());
+        int water = axis.indexOf("Water"), amine = axis.indexOf(V3Chemistry.amineOf(axis));
         int carbon = axis.indexOf(GASES.get(0)), sulfur = axis.indexOf(GASES.get(1));
         double amineMass = model.componentMolecularWeightKgPerMol(amine), waterMass = model.componentMolecularWeightKgPerMol(water);
         Gas gas = new Gas(problem.input(), model);
         V3ThermoWorkspace workspace = model.newWorkspace();
         TrayRateLaw.Tray tray = new TrayRateLaw.Tray();
         TrayRateLaw.State law = new TrayRateLaw.State();
-        tray.amine = model.amine();
+        tray.amine = com.wormzjl.icheme.science.solute.BoundGas.amine(V3Chemistry.amineOf(axis));
         tray.bubblingArea = hydraulics.bubblingArea();
         tray.weirLength = hydraulics.weirLengthMetres();
         tray.weirHeight = V3TrayHydraulics.WEIR_HEIGHT_METRES;
@@ -296,7 +296,7 @@ final class V3AbsorberEfficiencies {
             tray.amineMassFraction = liquid[amine] * amineMass / (liquid[amine] * amineMass + liquid[water] * waterMass);
             tray.carbonDioxideLoading = carbon < 0 ? 0.0 : liquid[carbon] / liquid[amine];
             tray.hydrogenSulfideLoading = sulfur < 0 ? 0.0 : liquid[sulfur] / liquid[amine];
-            tray.freeAmine = model.molecularAmineShare(tray.temperature, liquid, workspace) * liquid[amine] / tray.liquidFlow;
+            tray.freeAmine = model.moleculeShares(tray.temperature, liquid, workspace)[amine] * liquid[amine] / tray.liquidFlow;
             tray.carbonDioxidePressure = carbon < 0 ? 0.0 : vapor[carbon] / vaporMoles * tray.pressure;
             tray.hydrogenSulfidePressure = sulfur < 0 ? 0.0 : vapor[sulfur] / vaporMoles * tray.pressure;
             TrayRateLaw.solve(tray, law);
@@ -309,7 +309,7 @@ final class V3AbsorberEfficiencies {
 
     /** Why the law has nothing to work on in this request; null where it has. */
     private static String refusal(V3ColumnInput input) {
-        return input.chemistry() == null || input.chemistry().kind() != V3Chemistry.Kind.AMINE_SOLVENT || !input.usesTrayHydraulics()
+        return input.chemistry() == null || V3Chemistry.amineOf(input.componentBasis().componentIds()) == null || !input.usesTrayHydraulics()
                 ? "V3 tray efficiencies need an amine column with a diameter" : null;
     }
 

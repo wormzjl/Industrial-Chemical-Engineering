@@ -61,7 +61,7 @@ public final class SolventColumn {
                                @Nullable V3NeuralSeed seed, double screen, Runnable checkpoint) {
         String packageId = design.packageId();
         var axis = model.components();
-        var service = AqueousService.serving(java.util.Objects.requireNonNull(design.chemistry(), "chemistry"), axis, feed);
+        var service = AqueousService.serving(design, axis, feed);
         return MaterialRuntime.with(catalog, packageId, () -> solve(model, catalog, design, service, feed, enthalpy, steam, anion, cation, dirt, pressure, kelvin, seed, screen, checkpoint));
     }
 

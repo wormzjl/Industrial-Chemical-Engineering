@@ -314,10 +314,10 @@ class ColumnWireTest {
     @Test
     void aColumnInAmineServiceCrossesWithItsChemistryItsTotalRefluxAndItsService() {
         var regenerator = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6)
-                .withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", .02));
+                .withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry(.02, 0, true));
         var idle = new V3ColumnInput(regenerator.schemaVersion(), regenerator.packageId(), regenerator.assayId(), regenerator.componentBasis(), regenerator.feedComponentMolarFlowsMolPerSecond(), 373.15, 16, 3, 2e5, 700,
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(380), new V3ColumnSpecification.OrganicRefluxRatio(0), new V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of()).withChemistry(regenerator.chemistry());
-        for (var input : List.of(regenerator, idle, com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference(3).withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.sourWater(.01, .02)))) {
+        for (var input : List.of(regenerator, idle, com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference(3).withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry(.01, .02, false)))) {
             RegistryFriendlyByteBuf buffer = buffer();
             try {
                 ColumnWire.writeInput(buffer, input);

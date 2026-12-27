@@ -89,7 +89,7 @@ public final class SourWaterService extends AqueousService {
             ids.add(axis.get(i));
             flows.add(moles[i]);
         }
-        return new SolventService.Request(new V3ComponentBasis(ids), flows.stream().mapToDouble(Double::doubleValue).toArray(), V3Chemistry.sourWater(0, 0));
+        return new SolventService.Request(new V3ComponentBasis(ids), flows.stream().mapToDouble(Double::doubleValue).toArray(), V3Chemistry.WATER);
     }
 
     /**
@@ -196,7 +196,7 @@ public final class SourWaterService extends AqueousService {
 
     @Override
     V3Chemistry chemistry(double anion, double cation) {
-        return V3Chemistry.sourWater(anion, cation);
+        return new V3Chemistry(anion, cation, false);
     }
 
     @Override

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "id": "bisulfide",
-  "revision": "bisulfide-r1",
+  "revision": "bisulfide-r2",
   "type": "species",
-  "source": "Hydrogen sulfide less a proton. Size: Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table II.",
+  "source": "Hydrogen sulfide less a proton. Size: Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430, Table II. Range: the solutions of Edwards, Maurer, Newman and Prausnitz (AIChE J. 24 (1978) 966-976) that the law was checked on end at 9 mol of ammonia per kg.",
   "masters": {
     "hydrogen_sulfide": 1
   },
@@ -11,6 +11,7 @@
   "water": 0,
   "charge": -1,
   "ion_size_angstrom": 3,
+  "pair_range_mol_per_kg": 10,
   "constants": {
     "sulfide_acid": 1
   }

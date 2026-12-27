@@ -23,7 +23,7 @@ import java.util.Objects;
  * A positive value needs steam and a drum that decants (the {@code FREE_WATER} regime). It is an input of the solve
  * only: no wire or saved format carries it.</p>
  *
- * <p>{@code chemistry} asks for the liquid chemistry of an amine ({@link V3Chemistry}); null, the default of every shorter
+ * <p>{@code chemistry} asks for water trays, with these strong ions ({@link V3Chemistry}); null, the default of every shorter
  * constructor, is a column on its package's own model. No wire or saved format carries it.</p>
  *
  * <p>{@code furtherFeeds} are the process feeds beside the first, which the feed fields state ({@link V3FeedSpec}); none is
@@ -369,11 +369,11 @@ public record V3ColumnInput(
     }
 
     /**
-     * The request a sour water column solves: its steam rows as process feeds of water, since its water stands on the axis. Every other
-     * request as it is; an amine's steam, which would thin a circulating solvent, stays the resolver's refusal.
+     * The request a column on water trays solves: its steam rows as process feeds of water, since its water stands on the axis. A
+     * request for oil trays as it is.
      */
     public V3ColumnInput withSteamOnAxis() {
-        if (steamFeeds.isEmpty() || chemistry == null || chemistry.kind() != V3Chemistry.Kind.SOUR_WATER) return this;
+        if (steamFeeds.isEmpty() || chemistry == null) return this;
         int water = componentBasis.componentIds().indexOf(V3ColumnProblemResolver.WATER);
         if (water < 0) throw new IllegalArgumentException("V3 steam on the axis needs " + V3ColumnProblemResolver.WATER + " among the components");
         List<V3FeedSpec> feeds = new ArrayList<>(furtherFeeds);

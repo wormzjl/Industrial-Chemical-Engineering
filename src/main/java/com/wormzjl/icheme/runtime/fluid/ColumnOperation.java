@@ -1627,7 +1627,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double[] feed=new double[weights.length];
         double[] flows=design.feedComponentMolarFlowsMolPerSecond();double total=0;for(double f:flows)total+=f;
         // The design's solvent as the network carries it, its gas bound: the unit's set points are per mole of that.
-        var service=design.chemistry()==null?null:AqueousService.of(design.chemistry(),axis);
+        var service=design.chemistry()==null?null:AqueousService.of(design,axis);
         if(service!=null) {
             for(int c=0;c<flows.length;c++){int i=axis.indexOf(design.componentBasis().componentId(c));if(i>=0)feed[i]+=flows[c];}
             feed=service.network(feed,design.feedTemperatureKelvin(),0);total=Arrays.stream(feed).sum();
@@ -1752,7 +1752,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var liquid = new double[axis.size()];
         for (int c = 0; c < basis.componentCount(); c++) liquid[axis.indexOf(basis.componentId(c))] = at.liquidFractions().get(c);
         var none = new double[liquid.length];
-        var bound = AqueousService.of(inspection.input().chemistry(), axis).network(liquid, at.temperatureKelvin(), 0);
+        var bound = AqueousService.of(inspection.input(), axis).network(liquid, at.temperatureKelvin(), 0);
         return thermo.liquidPhaseDensity(thermo.state(at.temperatureKelvin(), at.pressurePascal(), none, none, bound), FluidThermodynamics.State.AQUEOUS);
     }
     /** The density of the liquid product {@code port} number {@code index} as {@code inspection} solved it, kg/m³; NaN for water, a gas, or with no inspection: the design liquid stands for it. */
@@ -2292,7 +2292,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var design=solves.design(u);
         if(design==null){r.missing=new Condition.Active(Condition.SOLVE_REFUSED,solves.undesigned(u));return false;}
         r.missing=null;
-        var gas=design.furtherFeeds().getFirst();var service=design.chemistry()==null?null:new SolventService(design.chemistry().amineId(),axis);
+        var gas=design.furtherFeeds().getFirst();var service=design.chemistry()==null?null:(SolventService)AqueousService.of(design,axis);
         double[] up=onList(design,gas.componentMolarFlowsMolPerSecond().stream().mapToDouble(Double::doubleValue).toArray()),down=onList(design,design.feedComponentMolarFlowsMolPerSecond());
         if(service!=null)down=service.network(down,design.feedTemperatureKelvin(),0);
         double g=Arrays.stream(up).sum(),s=Arrays.stream(down).sum();

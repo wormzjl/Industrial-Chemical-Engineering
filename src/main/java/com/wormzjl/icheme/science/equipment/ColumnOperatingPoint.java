@@ -66,7 +66,7 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
         /** The accepted summary when it matches the entire design input at the diameter the constructor will build. */
         public static @Nullable DesignHydraulics matching(V3ColumnInput design, V3ColumnInput accepted, @Nullable V3TrayHydraulicsSummary summary) {
             // A strong acid in the run's solvent is the feed's, not the design's.
-            if (ColumnService.of(design) == ColumnService.AMINE && ColumnService.of(accepted) == ColumnService.AMINE && design.chemistry().amineId().equals(accepted.chemistry().amineId()))
+            if (ColumnService.of(design) == ColumnService.AMINE && ColumnService.of(accepted) == ColumnService.AMINE && java.util.Objects.equals(com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(design), com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(accepted)))
                 accepted = accepted.withChemistry(design.chemistry());
             if (ColumnService.of(design) == ColumnService.SOUR_WATER && ColumnService.of(accepted) == ColumnService.SOUR_WATER) accepted = accepted.withChemistry(design.chemistry());
             // The run works out what foams the solvent, and an absorber's its efficiencies; a design states neither.

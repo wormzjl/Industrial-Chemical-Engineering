@@ -505,7 +505,7 @@ public final class V3ColumnCalculator {
             V3OperatingDomainValidator.Assessment admission = V3OperatingDomainValidator.assess(problem, thermo);
             if (admission instanceof V3OperatingDomainValidator.Assessment.Rejected rejected) {
                 return terminalFailure(V3SolverFailureCode.PROPERTY_OUT_OF_RANGE,
-                        input.chemistry() == null ? rejected.detail() : rejected.detail(input.chemistry()), "admission", advisoryEvidence);
+                        input.chemistry() == null ? rejected.detail() : rejected.waterDetail(), "admission", advisoryEvidence);
             }
             admitted = true;
             V3SolvePass pass;
@@ -760,15 +760,14 @@ public final class V3ColumnCalculator {
         return relativeDrift(reboilerDuty(target), reboilerDuty(source)) <= limit;
     }
 
-    /** Strong ions under this, mol per mol of amine or per kg of sour water, are as good as none. */
+    /** Strong ions under this, mol per mol of amine or per kg of water, are as good as none. */
     private static final double LEAST_SALT = 1.0e-6;
 
     /** One solvent whose strong ions have drifted: a running unit counts them again each cycle. */
     private static boolean sameChemistry(V3Chemistry a, V3Chemistry b, double limit) {
         if (a == null || b == null) return a == b;
-        if (!java.util.Objects.equals(a.amineId(), b.amineId()) || !sameSalts(a.strongAnionPerAmine(), b.strongAnionPerAmine(), limit)) return false;
-        return a.sourWater() == null || sameSalts(a.sourWater().strongAnion(), b.sourWater().strongAnion(), limit)
-                && sameSalts(a.sourWater().strongCation(), b.sourWater().strongCation(), limit);
+        boolean salted = Math.max(a.strongAnion(), a.strongCation()) > LEAST_SALT && Math.max(b.strongAnion(), b.strongCation()) > LEAST_SALT;
+        return (a.perAmine() == b.perAmine() || !salted) && sameSalts(a.strongAnion(), b.strongAnion(), limit) && sameSalts(a.strongCation(), b.strongCation(), limit);
     }
 
     /** Strong ions are tenths of a mole and less, so their drift is of their own size, down to amounts that move nothing. */
