@@ -144,6 +144,23 @@ final class PhaseActiveSet {
         }
         return null;
     }
+    /** The phases ({@link FluidThermodynamics#phaseBits}) a fitting is losing at {@code state}: under the vanishing share, and under the share they had at {@code from}, the
+     * step's start, or, where that holds none, at {@code seed}, the pass's. */
+    static int leaving(FluidThermodynamics.State from,FluidThermodynamics.State seed,FluidThermodynamics.State state) {
+        int started=from==null?0:FluidThermodynamics.phaseBits(from);
+        return ((from==null?0:FluidThermodynamics.vanishing(from,state))|FluidThermodynamics.vanishing(seed,state)&~started)&FluidThermodynamics.phaseBits(state);
+    }
+    /** {@code states} without the {@code phases} that leave, by node ({@link StepEquations.PhaseLeaves}): what they still hold joins the phases that stay. */
+    List<FluidThermodynamics.State> without(List<FluidThermodynamics.State> states,int[] phases) {
+        var result=new ArrayList<>(states);
+        for(int i=0;i<phases.length;i++)if(phases[i]!=0)result.set(i,model.folded(states.get(i),false,phases[i]));
+        return result;
+    }
+    /** Whether {@code states} hold a phase the solve has struck ({@code struck}, by node). */
+    static boolean givenBack(List<FluidThermodynamics.State> states,int[] struck) {
+        for(int i=0;i<struck.length;i++)if((FluidThermodynamics.phaseBits(states.get(i))&struck[i])!=0)return true;
+        return false;
+    }
     /**
      * The seeds with every node of {@code nodes} that this solve has not laid out so before ({@code relaid}) at the flash of what
      * it holds, at its temperature and pressure; null where none is left (fault 43 of batch 2026-12-23-test-world-hydroprocessing).

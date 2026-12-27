@@ -710,6 +710,9 @@ public final class PassiveStepSolver {
         // phase back, else a condensate just below the trace share is folded, the gas left behind is cooler, its flash
         // condenses more than the share again, and the pass sequence repeats (1.0e-9 folded, 2.4e-9 given back).
         int[] foldedPhases=new int[seeds.size()];
+        // The phases a pass emptied at a fitting and the passes after it do without ({@link StepEquations.PhaseLeaves}). Not of the record above: the check of a
+        // converged point may give such a phase back, and then this step has no point with it and none without: the attempt is refused ({@link #refuseGivenBack}).
+        int[] struck=new int[seeds.size()];
         // Owner decision D39 B: the phase the last converged point's check added to one node, until a pass converges again.
         Proposal proposal=null;
         int maximumPasses=Math.min(512,16+2*graph.reservoirs().size()+2*graph.pipes().size());
@@ -779,6 +782,14 @@ public final class PassiveStepSolver {
                 var laid=phaseSet.rootless(graph,seeds,equations.rootless(),relaid,checkpoint);
                 if(laid==null)throw absent;
                 seeds=laid;continue;
+            }
+            catch(StepEquations.PhaseLeaves leaves) {
+                SolverDiagnostics.count(SolverDiagnostics.phasesLeft);
+                // A phase the last converged point's check proposed is refuted, as from a failed pass's iterate below (D39 B).
+                int refuted=proposal==null?0:proposal.phases()&leaves.phases[proposal.node()];
+                if(refuted!=0){foldedPhases[proposal.node()]|=refuted;phasesRefused.add(graph.reservoirs().get(proposal.node()).id());SolverDiagnostics.count(SolverDiagnostics.phaseRefusals);seeds=proposal.point();proposal=null;continue;}
+                for(int i=0;i<struck.length;i++)struck[i]|=leaves.phases[i];
+                seeds=phaseSet.without(leaves.states,leaves.phases);continue;
             }
             catch(SparseNewton.Nonconvergence failure) {
                 if(failure.lastVariables()==null)throw failure;
@@ -955,7 +966,7 @@ public final class PassiveStepSolver {
                 // pass then had no root, was folded off the failed iterate back to the active set of the converged pass, and
                 // the check added the gas again: a cycle at every step size (cold seed 431, batch 2026-11-11-aqueous-solvents,
                 // FINAL_LANE_2_REVIEW.md).
-                if(corrected!=null){proposal=Proposal.of(states,corrected);seeds=corrected;continue;}
+                if(corrected!=null){refuseGivenBack(corrected,struck);proposal=Proposal.of(states,corrected);seeds=corrected;continue;}
                 // Owner decision of 2026-11-10 (option A): a converged point can flow the way a void or generator end forbids
                 // where the network has a second root. A rigid kettle shell boiling at 101.6 kPa into a void at 1 atm converged
                 // from rest on 29 kg/s drawn from the void at 101.320 kPa; the closure held its vapour line shut for the step,
@@ -1100,7 +1111,7 @@ public final class PassiveStepSolver {
             // is booked into it is judged by `filled` alone.
             if(PhaseActiveSet.recordFolds(graph,states,projection.states(),foldedPhases,equations.dry)){SolverDiagnostics.count(SolverDiagnostics.traceFoldPasses);seeds=projection.states();continue;}
             var changedSeeds=phaseSet.phaseCorrection(graph,projection.states(),checkpoint,equations.cachedPrepared,foldedPhases);
-            if(changedSeeds!=null){var flashed=seeding.flashSeeds(graph,modes,boundaryClosed,projection.states(),changedSeeds,checkpoint);changedSeeds=flashed.states();passStart=new PassStart(null,false,flashed.flashRestated());proposal=Proposal.of(projection.states(),changedSeeds);seeds=changedSeeds;continue;}
+            if(changedSeeds!=null){refuseGivenBack(changedSeeds,struck);var flashed=seeding.flashSeeds(graph,modes,boundaryClosed,projection.states(),changedSeeds,checkpoint);changedSeeds=flashed.states();passStart=new PassStart(null,false,flashed.flashRestated());proposal=Proposal.of(projection.states(),changedSeeds);seeds=changedSeeds;continue;}
             // Two things the converged point can ask to be solved again for, from its own point. A fitting in which a lighter fluid replaces another
             // ends the step with its volume of it ({@link PhaseActiveSet#full}). And a heat side's curve belongs to the stream that leaves in this step:
             // where a donor's composition moved, the curve is taken of the composition it ended with. The restart is counted in the pass's key.
@@ -1200,7 +1211,7 @@ public final class PassiveStepSolver {
         SolverDiagnostics.count(SolverDiagnostics.equationGatePolishes);
         SparseNewton.Result numerical;
         try{numerical=SparseNewton.solve(equations,x,new SparseNewton.Settings(SparseNewton.ITERATIONS,tolerance*1e-2,1e-6,24),checkpoint,new SparseNewton.Workspace(ownership));}
-        catch(SparseNewton.Nonconvergence failure){return null;}
+        catch(SparseNewton.Nonconvergence|StepEquations.PhaseLeaves failure){return null;}
         double[] variables=numerical.variables();var states=equations.states(variables);
         // A trace the polished point would reactivate is an active-set change the pass loop would take (reactivate), not an
         // accepted point: asked on copies, so nothing of the pass's own state moves.
@@ -1340,6 +1351,10 @@ public final class PassiveStepSolver {
             }
             return null;
         }
+    }
+    /** Refuses the attempt where the check of a converged point gives a fitting back a phase this solve struck: a smaller step decides which it is. */
+    private static void refuseGivenBack(List<FluidThermodynamics.State> corrected,int[] struck) {
+        if(PhaseActiveSet.givenBack(corrected,struck))throw new SparseNewton.Nonconvergence("A phase that left a fitting came back");
     }
     /** Every node's frozen per-component phase support for one pass, from that pass's seeds and never from a Newton iterate,
      * with the components this solve has already reactivated kept in both phases. A fixed node owns no unknowns. */

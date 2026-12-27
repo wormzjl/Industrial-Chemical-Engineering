@@ -44,6 +44,9 @@ public final class SparseNewton {
          * perturbation. The default leaves every trial as it is.
          */
         default void project(double[] variables,double[] candidate){}
+        /** Called with every point the line search accepts that is no root yet, evaluated last. Equations that see there that they have no root
+         * as they are laid out end the solve by throwing; the default sees nothing. */
+        default void accepted(double[] variables){}
         /**
          * Whether a Jacobian built at {@code built} still describes the equations at {@code now}, so that a chord step may
          * reuse it. Asked before every chord step; {@code built} is null where the point is unknown. Only the equations know
@@ -325,7 +328,7 @@ public final class SparseNewton {
                         // stalled searches still force a fresh Jacobian immediately.
                         refresh=reduction>.8||++iterationsSinceRefresh>=8;
                         if(refresh)SolverDiagnostics.count(reduction>.8?SolverDiagnostics.newtonRefreshesStalled:SolverDiagnostics.newtonRefreshesAged);
-                        x=candidate;f=next;norm=nextNorm;accepted=true;break;
+                        x=candidate;f=next;norm=nextNorm;accepted=true;if(!(norm<=settings.tolerance()))equations.accepted(x);break;
                     }
                 }catch(IllegalArgumentException outsideDomain){
                     // A smaller Newton step may stay in the valid domain.
