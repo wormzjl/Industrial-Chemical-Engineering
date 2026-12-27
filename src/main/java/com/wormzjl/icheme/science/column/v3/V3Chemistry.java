@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.aqueous.AqueousPlan;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.util.List;
 
@@ -13,31 +14,36 @@ import java.util.List;
  * bound compounds of an amine, which the network's streams carry, never stand on it, nor do ions, which the network carries as
  * tags.</p>
  *
- * <p>A salt goes with what does not boil. Where the amines outweigh the strong acid the salt is theirs: a tray holds it in
- * proportion to its amines, so none above the feed. Else it is counted per kg of water, at one strength on every stage, though it
- * enters with the feed: above it, and where steam condenses into the liquid, less of it is there.</p>
+ * <p>A salt goes with what does not boil, so its ions are counted per kg of a tray's water and of its amines, a mole of amine as
+ * {@link #KILOGRAMS_PER_AMINE} kg of water. In an amine solution they stand by that where its amines do, none above the feed. In a
+ * water without amine they stand at one strength on every stage, though they enter with the feed: above it, and where steam
+ * condenses into the liquid, less of them is there. One measure, so no trace of an amine changes a result by a jump.</p>
  *
- * @param strongAnion mol of charge of a strong acid's anion, which holds a base as its cation, per mol of the tray's amines or per kg of its water
+ * @param strongAnion mol of charge of a strong acid's anion, which holds a base as its cation, per kg of {@link #holds}
  * @param strongCation the same of caustic's cation, which sets the base free
- * @param perAmine which of the two they are counted per; false without either ion
  */
-public record V3Chemistry(double strongAnion, double strongCation, boolean perAmine) {
+public record V3Chemistry(double strongAnion, double strongCation) {
     /** Water without strong ions. */
-    public static final V3Chemistry WATER = new V3Chemistry(0.0, 0.0, false);
+    public static final V3Chemistry WATER = new V3Chemistry(0.0, 0.0);
+    /** The water, kg, that a mole of amine weighs as where the strong ions stand: at the least amine of a solvent ({@link FoamingLaw#SOLVENT}) as much as all of its water. */
+    public static final double KILOGRAMS_PER_AMINE = 0.0180153 / FoamingLaw.SOLVENT;
 
-    static final String REVISION = "v3-chemistry-r2";
+    static final String REVISION = "v3-chemistry-r3";
 
     public V3Chemistry {
         strongAnion = charge(strongAnion);
         strongCation = charge(strongCation);
-        perAmine &= strongAnion > 0.0 || strongCation > 0.0;
     }
 
-    /** Strong ions of {@code anion} and {@code cation} mol of charge in a liquid of {@code amines} mol and {@code kilograms} of water, by the rule of the class note. */
+    /** What holds the strong ions of a liquid of {@code amines} mol and {@code kilograms} of water, kg: the measure of the class note. */
+    public static double holds(double amines, double kilograms) {
+        return kilograms + KILOGRAMS_PER_AMINE * amines;
+    }
+
+    /** Strong ions of {@code anion} and {@code cation} mol of charge in a liquid of {@code amines} mol and {@code kilograms} of water. */
     public static V3Chemistry of(double anion, double cation, double amines, double kilograms) {
-        boolean perAmine = amines > anion;
-        double per = perAmine ? amines : kilograms;
-        return per > 0.0 ? new V3Chemistry(anion / per, cation / per, perAmine) : WATER;
+        double holds = holds(amines, kilograms);
+        return holds > 0.0 ? new V3Chemistry(anion / holds, cation / holds) : WATER;
     }
 
     private static double charge(double strongIon) {

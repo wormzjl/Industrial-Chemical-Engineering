@@ -99,7 +99,6 @@ public record V3InputDigest(String hexadecimalSha256) {
         // Only a column with chemistry adds it, so every other digest keeps its bytes.
         if (input.chemistry() != null) {
             put(digest, "chemistry-revision", V3Chemistry.REVISION);
-            put(digest, "chemistry-strong-ions-per", input.chemistry().perAmine() ? "amine" : "water");
             put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().strongAnion()));
             put(digest, "chemistry-strong-cation-bits", canonicalBits(input.chemistry().strongCation()));
         }

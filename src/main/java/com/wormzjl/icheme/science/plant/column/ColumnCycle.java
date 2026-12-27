@@ -292,15 +292,21 @@ public final class ColumnCycle {
      * draws its steam whatever the column feeds, and short of steam it holds that share of its vacuum, so the column takes that
      * share of its feed ({@link Condition#MOTIVE_SHORT}). The steam meets no tray: it joins the overhead before the condenser,
      * which takes its heat, and leaves with the products by the table's rows, its water where the column's water leaves (the
-     * sour water; the distillate of a column without water).
+     * sour water; the distillate of a column without water, or with water on its trays: {@link SplitTable#motive}).
      *
      * @param steam what the motive port's account gives, at most what the ejector draws; null without an ejector
      * @param share the share of the steam it draws that this is, 0 to 1
      * @param need  what it needs, for the status line
+     * @param condensed J/mol of its water where it joins a distillate that is water already, whose own price is not water's; NaN for the table's price
      */
-    public record Motive(@org.jetbrains.annotations.Nullable Account steam, double share, String need) {
+    public record Motive(@org.jetbrains.annotations.Nullable Account steam, double share, String need, double condensed) {
         /** No ejector. */
         public static final Motive NONE = new Motive(null, 1, "");
+
+        /** The same at the table's price. */
+        public Motive(@org.jetbrains.annotations.Nullable Account steam, double share, String need) {
+            this(steam, share, need, Double.NaN);
+        }
 
         public Motive {
             if (!(share >= 0 && share <= 1)) throw new IllegalArgumentException("Invalid motive share " + share);
@@ -316,13 +322,13 @@ public final class ColumnCycle {
                             Rooms rooms, Motive motive, ProductEnergy energy, boolean ruleA) {
         if (motive.steam() == null) return step(table, setpoints, seconds, feed, steam, room, rooms, energy, ruleA);
         var taken = motive.steam();
-        double[][] made = table.split(taken.moles());
-        double[] each = new double[made.length];
+        double[][] made = table.motive(taken.moles());
+        double[] each = new double[made.length], joules = new double[made.length];
         double duty = -taken.energy(), fit = 1;
         for (int k = 0; k < made.length; k++) {
             each[k] = Arrays.stream(made[k]).sum();
             if (!(each[k] > 0)) continue;
-            duty += energy.energy(k, made[k]);
+            duty += joules[k] = Double.isNaN(motive.condensed()) ? energy.energy(k, made[k]) : motive.condensed() * each[k];
             fit = Math.min(fit, Math.max(0, room[k]) / each[k]);
         }
         double water = Math.max(0, -duty * table.waterShare());
@@ -338,7 +344,7 @@ public final class ColumnCycle {
         var products = new java.util.ArrayList<Account>();
         for (int k = 0; k < made.length; k++) {
             double[] n = made[k];
-            double joule = each[k] > 0 ? fit * energy.energy(k, n) : 0;
+            double joule = fit * joules[k];
             for (int i = 0; i < n.length; i++) n[i] *= fit;
             products.add(each[k] > 0 ? step.products().get(k).plus(new Account(n, joule)) : step.products().get(k));
         }

@@ -30,13 +30,13 @@ public final class SolventColumn {
     }
 
     /**
-     * @param outcome  the column's own, a success or a failure, which leaves no products
+     * @param outcome  the column's own, a success or a failure, which leaves no products; null for water without a gas, which no tray splits
      * @param kelvin   the feed's temperature as the column's flash reads it
      * @param notice   what the solve says of bound gas its law did not settle, or null
-     * @param table    how the column split its feed, with what each liquid product holds as ions; null for a failure. The products hold an ion as its gas
+     * @param table    how the column split its feed, with what each liquid product holds as ions; null for a failure and where none did. The products hold an ion as its gas
      * @param salting  an off gas that is so cold that its salt falls out, or null
      */
-    public record Answer(V3ColumnOutcome outcome, List<Product> products, double kelvin, @Nullable String notice, @Nullable SplitTable table, @Nullable Salting salting) {
+    public record Answer(@Nullable V3ColumnOutcome outcome, List<Product> products, double kelvin, @Nullable String notice, @Nullable SplitTable table, @Nullable Salting salting) {
     }
 
     /** An off gas of {@code kelvin} K, colder than the {@code point} at which its salt falls out of it. */
@@ -69,12 +69,21 @@ public final class SolventColumn {
         var axis = model.components();
         double rate = Arrays.stream(feed).sum(), h = enthalpy / rate;
         var solvent = new SolventFeed(model, packageId, design, WaterTrays.on(axis), feed, anion, cation, pressure, kelvin, checkpoint);
-        if (solvent.basis().componentIds().stream().allMatch(id -> WaterTrays.on(axis).solvent(axis.indexOf(id)))) throw new IllegalArgumentException(WaterTrays.NO_GAS);
         double live = 0;
         for (var s : design.steamFeeds()) live += s.molarFlowMolPerSecond();
         for (var s : design.steamFeeds()) solvent.steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), steam * (s.molarFlowMolPerSecond() / live));
         double t = ColumnSolve.temperature(solvent::specific, h, kelvin);
         if (Double.isNaN(t)) throw new IllegalArgumentException("the feed's enthalpy has no temperature: bring it nearer its design temperature");
+        if (solvent.gasless()) {
+            // Clean water, as a stripper gets before its sour water comes (S52): all that rises condenses and comes back, so the feed is what leaves, with the
+            // heat it takes up to its boiling point. The condenser takes the rest, which goes round in the steam.
+            double[] all = feed.clone();
+            all[axis.indexOf(SplitTable.WATER)] += live;
+            double given = enthalpy + (live > 0 ? steam : 0) + design.pumparounds().stream().mapToDouble(p -> p.dutyWatts()).sum(), boiling = solvent.boiling(packageId, t, h) * (rate + live);
+            for (var s : design.specifications()) if (s instanceof V3ColumnSpecification.ReboilerDuty d) given += d.watts();
+            double out = given > boiling ? boiling : given, slope = solvent.specific(t + .5) - solvent.specific(t - .5);
+            return new Answer(null, List.of(new Product(Port.BOTTOMS, all, t + Math.max(0, out / (rate + live) - h) / slope, ColumnSolve.Job.stagePressure(design, design.stageCount()), out, null)), t, WaterTrays.NO_GAS, null, null);
+        }
         var input = new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), solvent.basis(), solvent.flows(), t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(), design.specifications(), List.of(), design.steamFeeds(), design.pumparounds(), design.columnDiameterMetres()).withChemistry(solvent.chemistry()).withSteamOnAxis()
                 .withFoaming(design.columnDiameterMetres() > 0 ? solvent.foaming(packageId, dirt).request() : null);

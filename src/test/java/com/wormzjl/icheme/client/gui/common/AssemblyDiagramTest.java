@@ -66,7 +66,7 @@ class AssemblyDiagramTest {
         return out;
     }
 
-    /** Columns in amine service (batch 2026-12-25-amine-absorption), which return all of their condensate: every condenser, pump and vacuum. */
+    /** Columns (batch 2026-12-25-amine-absorption) that return all of their condensate: every condenser, pump and vacuum. */
     private static List<ColumnTrays> amines() {
         var out = new ArrayList<ColumnTrays>();
         for (var condenser : List.of(Condenser.AIR_COOLER, Condenser.EXCHANGER, Condenser.AIR_THEN_WATER))

@@ -177,7 +177,7 @@ public final class AssemblyGameTests {
         var input = new com.wormzjl.icheme.science.column.v3.V3ColumnInput(com.wormzjl.icheme.science.column.v3.V3ColumnInput.SCHEMA_VERSION, "icheme:refinery", "icheme:absorber",
                 new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(List.of("Hydrogen", "HydrogenSulfide", "Methyldiethanolamine", "Water")), new double[] {0, .005 * amine, amine, water}, 323.15, 15, 1, 47e5, 700,
                 List.of(new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.Absorber()), List.of(), List.of(), List.of(), 1, 0,
-                new com.wormzjl.icheme.science.column.v3.V3Chemistry("Methyldiethanolamine", 0),
+                com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER,
                 List.of(new com.wormzjl.icheme.science.column.v3.V3FeedSpec(16, 318.15, new double[] {262.8, 1.528, 0, .65})));
         var column = plant.column = plant.place(EquipmentShape.column(1, com.wormzjl.icheme.science.equipment.ColumnDesign.of(input, ColumnComponents.Choices.DEFAULT).trays(),
                 EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(1)), 0, 0, 0);
@@ -244,7 +244,7 @@ public final class AssemblyGameTests {
                 new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(List.of("Water", "Monoethanolamine", "CarbonDioxide")), new double[] {water, amine, .45 * amine}, 373.15, 16, 3, 2e5, 700,
                 List.of(new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.CondenserOutletTemperature(323.15), new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.TotalReflux(),
                         new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of(), List.of(), List.of(),
-                3).withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", 0));
+                3).withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
         var trays = com.wormzjl.icheme.science.equipment.ColumnDesign.of(input,
                 ColumnComponents.Choices.DEFAULT.withCondenser(ColumnComponents.Condenser.AIR_COOLER).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)).trays();
         var column = plant.column = plant.place(EquipmentShape.column(3, trays, EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(3)), 0, 0, 0);

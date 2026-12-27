@@ -63,7 +63,7 @@ public final class DriftBands {
     /** The strong acid's anion per mole of a solvent's amine off the solved one that asks a new solve: 0.005 leans a regenerator's bottoms by 0.0025 in loading. */
     public static final double STRONG_ANION = 0.005;
 
-    /** The same where a salt goes with the water, mol per kg of it, and of caustic's cation: as much ammonia stays with an anion, 34 mg/kg. */
+    /** The same per kg of the water beside it, and of caustic's cation ({@link WaterTrays#strongBand}): as much ammonia stays with an anion, 34 mg/kg. */
     public static final double STRONG_IONS = .002;
     /** What a feed's water holds of the gases it ionises, off the solved, as a share of them and of the amine that binds them: in a sour water it is 1 % of the feed's moles, so the band of the composition alone would let it double unseen. */
     public static final double SOUR_GAS = .1;

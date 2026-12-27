@@ -43,7 +43,7 @@ final class AbsorberBlockSolve implements Calculation.Law {
     private final WiredUnit u;
     private final ColumnDoor door;
     private V3AbsorberRun.@Nullable Lagged lagged;
-    /** Whether the trays of the solve this one starts from held water; null for none. */
+    /** Whether the trays held water on this run's last pass; null before one, so that a sheet's answer does not hang on the runs before it. */
     private @Nullable Boolean standing;
 
     AbsorberBlockSolve(WiredUnit u, ColumnDoor door) {
@@ -52,7 +52,6 @@ final class AbsorberBlockSolve implements Calculation.Law {
         var left = u.last() == null ? null : u.last().warm();
         if (left != null && left.absorber() != null && left.current(ColumnUnit.catalogFor(u.thermo(), left.seed().input().componentBasis()))) {
             lagged = left.absorber();
-            standing = left.seed().input().chemistry() != null;
         }
     }
 
@@ -85,7 +84,7 @@ final class AbsorberBlockSolve implements Calculation.Law {
         // The solvent's ions are its gases on water trays, at a molecule's enthalpy in it: the running column's reading.
         boolean water = WaterTrays.hold(thermo.model(), thermo.packageId(), solvent.amounts(), java.util.Objects.requireNonNull(solvent.state()), Double.NaN, standing, thermo.checkpoint());
         // Profiles of the other liquid are state on another basis.
-        if (standing != null && standing != water) lagged = null;
+        if (lagged != null && lagged.profile().input().chemistry() != null != water) lagged = null;
         standing = water;
         if (!water && WaterTrays.holdsAmine(thermo.axis(), solvent.amounts())) throw new FlowsheetFailure("column.unserved");
         double[] lean = solvent.amounts();
@@ -106,7 +105,7 @@ final class AbsorberBlockSolve implements Calculation.Law {
         var answer = answer(gas, solvent, lean, brought, water, above, below, inert.held().massKg());
         var accepted = (V3ColumnOutcome.Success) answer.outcome();
         if (!answer.settled()) report.note(Note.warning(u.id(), "column.trays_unsettled"));
-        var notice = ColumnBlockSolve.notice(u.id(), answer.notice());
+        var notice = answer.salting() != null ? Note.warning(u.id(), "column.salt_treated", String.valueOf(answer.salting().kelvin()), String.valueOf(answer.salting().point())) : ColumnBlockSolve.notice(u.id(), answer.notice());
         if (notice != null) report.note(notice);
 
         var table = answer.table();

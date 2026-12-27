@@ -494,7 +494,7 @@ class V3AminePropertiesTest {
                 V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
         assertEquals(V3SolverFailureCode.INVALID_INPUT, cut.code());
         assertTrue(cut.summary().contains("cutoff"), cut::summary);
-        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(-0.1, 0, true));
+        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(-0.1, 0));
     }
 
     private static V3ColumnInput on(V3ColumnInput input, String component, String instead) {
@@ -517,7 +517,7 @@ class V3AminePropertiesTest {
     void theChemistryIsPartOfTheRequest() {
         var input = input(V3AmineTestInputs.MEA);
         var plain = input.withChemistry(null);
-        var salted = input.withChemistry(new V3Chemistry(0.02, 0, true));
+        var salted = input.withChemistry(V3AmineTestInputs.perAmine(0.02, input));
         assertNotEquals(input, plain);
         assertNotEquals(input, salted);
         assertEquals(input, salted.withChemistry(input.chemistry()));
@@ -532,7 +532,7 @@ class V3AminePropertiesTest {
     @Test
     void theStoreOfFeedFlashesKnowsTheSalt() {
         var input = input(V3AmineTestInputs.MEA);
-        var salted = input.withChemistry(new V3Chemistry(0.05, 0, true));
+        var salted = input.withChemistry(V3AmineTestInputs.perAmine(0.05, input));
         V3SolveScratch.within(() -> {
             var clean = V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE), V3AqueousProperties.of(input), input.feeds().getFirst());
             var other = V3ProcessFeeds.flash(V3ColumnProblemResolver.resolve(salted, V3CondenserPhaseBranch.TWO_PHASE), V3AqueousProperties.of(salted), salted.feeds().getFirst());
@@ -585,7 +585,7 @@ class V3AminePropertiesTest {
         var solvent = V3AmineTestInputs.MEA;
         double[] x = normalized(solvent.moles(0.3, 0, 0));
         var clean = model(solvent);
-        var salted = V3AqueousProperties.of(input(solvent).withChemistry(new V3Chemistry(0.05, 0, true)));
+        var salted = V3AqueousProperties.of(input(solvent).withChemistry(V3AmineTestInputs.perAmine(0.05, input(solvent))));
         assertTrue(salted.fugacity(393.15, PASCAL, x, Root.LIQUID, salted.newWorkspace()).logFugacityCoefficient(CARBON_DIOXIDE)
                 > clean.fugacity(393.15, PASCAL, x, Root.LIQUID, clean.newWorkspace()).logFugacityCoefficient(CARBON_DIOXIDE) + 0.1);
         assertArrayEquals(clean.componentBasis().componentIds().toArray(), salted.componentBasis().componentIds().toArray());

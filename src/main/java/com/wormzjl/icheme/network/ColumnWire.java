@@ -156,13 +156,13 @@ public final class ColumnWire {
             buffer.writeVarInt(pumparound.split().ordinal());
         }
         // What few columns have, named by one byte of flags (batch 2026-12-25-amine-absorption), so that a column without them ends in a 0:
-        // water trays, with their two strong ions and what those are counted per; an absorber's gas beside its solvent; what foams a solvent as its run worked it out.
+        // water trays, with their two strong ions (and a slot that is always false); an absorber's gas beside its solvent; what foams a solvent as its run worked it out.
         var foaming = input.foaming();
         buffer.writeByte((water != null ? HAS_WATER_TRAYS : 0) | (input.furtherFeeds().isEmpty() ? 0 : HAS_FURTHER_FEEDS) | (foaming != null ? HAS_FOAMING : 0));
         if (water != null) {
             buffer.writeDouble(water.strongAnion());
             buffer.writeDouble(water.strongCation());
-            buffer.writeBoolean(water.perAmine());
+            buffer.writeBoolean(false);
         }
         if (!input.furtherFeeds().isEmpty()) buffer.writeVarInt(input.furtherFeeds().size());
         for (V3FeedSpec feed : input.furtherFeeds()) {
@@ -237,7 +237,11 @@ public final class ColumnWire {
             }
             int flags = buffer.readUnsignedByte();
             if ((flags & ~(HAS_WATER_TRAYS | HAS_FURTHER_FEEDS | HAS_FOAMING)) != 0) throw new DecoderException("Unknown V3 input flags " + flags);
-            var chemistry = (flags & HAS_WATER_TRAYS) != 0 ? new V3Chemistry(finite(buffer.readDouble(), "strong anion"), finite(buffer.readDouble(), "strong cation"), buffer.readBoolean()) : null;
+            V3Chemistry chemistry = null;
+            if ((flags & HAS_WATER_TRAYS) != 0) {
+                chemistry = new V3Chemistry(finite(buffer.readDouble(), "strong anion"), finite(buffer.readDouble(), "strong cation"));
+                buffer.readBoolean();
+            }
             int feedCount = (flags & HAS_FURTHER_FEEDS) == 0 ? 0 : readCount(buffer, V3ColumnInput.MAX_FURTHER_FEEDS, "further feed", 9 + 8 * componentCount);
             List<V3FeedSpec> feeds = new ArrayList<>(feedCount);
             for (int index = 0; index < feedCount; index++) {

@@ -662,7 +662,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         boolean absorber=absorber(u);
         double[][] referenceProducts=t==null||absorber?null:referenceProducts(t);
         // The ejector's motive steam leaves with the products too, the sour water above all: in their buffers and what they are expected to give.
-        double[] buffers=t==null?null:buffers(u,t);double motiveRate=motiveRate(u);double[][] ejected=t!=null&&motiveRate>0?t.split(water(motiveRate)):null;
+        double[] buffers=t==null?null:buffers(u,t);double motiveRate=motiveRate(u);double[][] ejected=t!=null&&motiveRate>0?t.motive(water(motiveRate)):null;
         int water=axis.indexOf(SplitTable.WATER);
         double[] steamTargets=set.steamPerFeed(),drawTargets=set.drawsPerFeed(),steamDemand=demanded.steamPerFeed();
         OperationView.Ejector ejector=null;
@@ -1506,7 +1506,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double feedPressure=ColumnSolve.Job.stagePressure(design,design.feedStageNumber());double[] steamPressures=ColumnSolve.Job.steamPressures(design);
         if(!start){feedPressure=registered(u,Port.FEED,0,feedPressure);for(int j=0;j<steamPressures.length;j++)steamPressures[j]=registered(u,Port.STEAM,j,steamPressures[j]);}
         var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties,feedPressure,steamPressures,fallbacks,r.table==null?1:drawShare(r.table))
-                .standing(start||r.table==null?design.chemistry()!=null:r.table.solvent()!=null);
+                .standing(start||r.table==null?null:r.table.solvent()!=null);
         submit(r,pending,job,tick);
     }
     /** Puts {@code pending} in flight as of the cycle at {@code tick} and submits its {@code job}. */
@@ -1857,7 +1857,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int j=0;j<setpoints(u).steamPerFeed().length;j++){var s=station(stations,Port.STEAM,j);steam.add(s==null?Account.empty(weights.length):available.get(s.device()));}
         // The ejector's motive steam: what its account gives of the steam the ejector draws over the cycle.
         var motiveStation=station(stations,Port.MOTIVE,0);double drawn=motiveRate(u)*cycleSeconds();
-        var motive=drawn>0?motive(u,available.get(motiveStation.device()),drawn):ColumnCycle.Motive.NONE;
+        var motive=drawn>0?motive(u,available.get(motiveStation.device()),drawn,condensed(t)):ColumnCycle.Motive.NONE;
         double[] room=new double[t.products().size()],buffer=buffers(u,t);
         for(int k=0;k<room.length;k++) {
             var p=t.products().get(k);var s=station(stations,p.port(),p.index());
@@ -1933,8 +1933,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         TagSplit.Result tagShares=null;
         var products=new ArrayList<>(step.products());r.sourPh=Double.NaN;r.residence=0;r.conversions=null;double deposit=0;
         // The compounds the tower took apart and bound again, moles made and used at no energy of their own: the heat of absorption stands
-        // in the bound compounds' enthalpy, which the products' prices hold.
-        var bound=solvent==null||step.passing()||!(trays.amines(brought.moles())>0)?null:rebound(trays,step);
+        // in the bound compounds' enthalpy, which the products' prices hold. Any amine counts here, whichever stream brought it: it is what closes the books.
+        var bound=solvent==null||step.passing()?null:rebound(trays,step);
         int waterRow=axis.size()-1;
         if(bound!=null)topology.converted(bound,0,Map.of());
         double passed=brought.total()>0?(t.absorber()?step.solvent().total():step.feedMoles())/brought.total():0;
@@ -1949,6 +1949,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         if(tagged()) {
             var pooled=new double[tags.tagCount()][axis.size()];var pooledMoles=new double[axis.size()];
+            // On water trays the ejector's steam meets none of what they hold: what it carries goes with it ({@link SplitTable#motive}).
+            int beside=solvent==null?-1:t.product(Port.DISTILLATE,0);TagSet besideTags=null;
             for(int j=-1;j<=steam.size()+1;j++) {
                 // The ejector's motive steam after the steams: it joins the overhead, and its tags leave as its moles do. An absorber's solvent last.
                 boolean ejected=j==steam.size();
@@ -1956,8 +1958,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 var have=available.get(s.device());var took=taken(step,s);
                 double share=have.total()>0?took.total()/have.total():0;if(!(share>0))continue;
                 var taken=times(availableTags.get(s.device()),share);var kg=taken.kg();
-                for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)pooled[q][c]+=kg[q][c];
-                var n=took.moles();for(int c=0;c<n.length;c++)pooledMoles[c]+=n[c];
+                if(ejected&&beside>=0)besideTags=taken;
+                else {
+                    for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)pooled[q][c]+=kg[q][c];
+                    var n=took.moles();for(int c=0;c<n.length;c++)pooledMoles[c]+=n[c];
+                }
                 int i=stations.indexOf(s);stations.set(i,s.withTags(AccountTags.of(less(tagsOf(s),taken),s.tags(),tags)));
             }
             if(bound!=null)for(int c=0;c<bound.length;c++)pooledMoles[c]=Math.max(0,pooledMoles[c]+bound[c]);
@@ -2041,7 +2046,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 for(int m:plan.tagged())consumed.merge(tags.tags().get(plan.tag(m)).id(),top.consumed()[m],Double::sum);
                 topology.converted(made,joule,consumed);
             }
+            if(besideTags!=null){var n=step.motive().moles();for(int c=0;c<n.length;c++)productMoles[beside][c]=Math.max(0,productMoles[beside][c]-n[c]);}
             tagShares=TagSplit.split(tags,pooled,pooledMoles,productMoles,t.product(Port.BOTTOMS,0));
+            if(besideTags!=null){var kg=besideTags.kg();for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)tagShares.products()[beside][q][c]+=kg[q][c];}
             if(top!=null) {
                 var shares=tagShares.products();var rows=top.tags();
                 for(int k=0;k<shares.length;k++)for(int q=0;q<shares[k].length;q++)for(int c=0;c<shares[k][q].length;c++)shares[k][q][c]+=rows[k][q][c];
@@ -2149,11 +2156,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return volume;
     }
     /** What {@code step}'s products hold of the amines, the gases they bind and what these make less what it took, mol per compound of the axis. */
-    private double[] rebound(WaterTrays trays,ColumnCycle.Step step) {
+    private double @Nullable [] rebound(WaterTrays trays,ColumnCycle.Step step) {
+        var took=new ArrayList<>(List.of(step.feed(),step.motive(),step.solvent()));took.addAll(step.steam());
+        if(took.stream().noneMatch(a->trays.amines(a.moles())>0))return null;
         var made=new double[axis.size()];
         for(int c:trays.reacting()) {
-            double n=-step.feed().moles()[c]-step.motive().moles()[c]-step.solvent().moles()[c];
-            for(var a:step.steam())n-=a.moles()[c];
+            double n=0;
+            for(var a:took)n-=a.moles()[c];
             for(var a:step.products())n+=a.moles()[c];
             made[c]=n;
         }
@@ -2192,7 +2201,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(last!=null&&last.last!=null)rate=Math.max(rate,last.last.feedMoles()/cycleSeconds());
         }
         double[] out=new double[t.products().size()];
-        double motive=motiveRate(u);double[][] with=motive>0?t.split(water(motive*bufferSeconds(u,Port.OFF_GAS))):null;
+        double motive=motiveRate(u);double[][] with=motive>0?t.motive(water(motive*bufferSeconds(u,Port.OFF_GAS))):null;
         for(int k=0;k<out.length;k++)out[k]=rate*bufferSeconds(u,t.products().get(k).port())*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
         return out;
     }
@@ -2208,10 +2217,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return out;
     }
     /** What a motive account holding {@code held} gives of the {@code drawn} mol the ejector of {@code u} draws over a cycle, and what the ejector needs, for the status line. */
-    private ColumnCycle.Motive motive(ColumnUnit u,Account held,double drawn) {
+    private ColumnCycle.Motive motive(ColumnUnit u,Account held,double drawn,double condensed) {
         double share=Math.min(1,held.total()/drawn);
         return new ColumnCycle.Motive(held.part(share<1?1:drawn/held.total()),share,String.format(Locale.ROOT,"the ejector needs %.2f kg/s of steam at %.0f kPa or more",
-                drawn*weights[axis.indexOf(SplitTable.WATER)]/cycleSeconds(),com.wormzjl.icheme.science.machine.SteamEjector.LEAST_MOTIVE/1000));
+                drawn*weights[axis.indexOf(SplitTable.WATER)]/cycleSeconds(),com.wormzjl.icheme.science.machine.SteamEjector.LEAST_MOTIVE/1000),condensed);
+    }
+    /** J/mol of water where an ejector's steam condenses into the distillate of water trays ({@link SplitTable#motive}); NaN where {@code t}'s prices are water's own. */
+    private double condensed(SplitTable t) {
+        int k=t.solvent()==null||thermo==null?-1:t.product(Port.DISTILLATE,0);if(k<0)return Double.NaN;
+        var p=t.products().get(k);double[] none=new double[weights.length];
+        return thermo.state(p.temperature(),p.pressure(),none,none,water(1)).enthalpy();
     }
     /** The state a tripped cycle was given: the feed it holds at the set rate, the steam at its ratios (both of {@code set}). */
     private ColumnCycle.Step attempted(Setpoints set,Account feed,List<Account> steam) {
@@ -2337,7 +2352,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var taken=new ColumnSolve.Taken(gas,state.feed().energy()/state.feedMoles(),List.of(),r.anion*entered,r.cation*entered,r.dirt.times(mass(lean)),
                 new ColumnSolve.Taken.Solvent(lean,state.solvent().energy()/state.solvent().total()),scaled(r.ions,entered));
         var job=ColumnSolve.Job.absorber(trigger,design,set,taken,registered(u,Port.FEED,0,ColumnSolve.Job.stagePressure(design,PortConditions.feedStage(design))),
-                registered(u,Port.SOLVENT,0,design.topPressurePascal()),r.lagged).standing(like.solvent().trays()!=null);
+                registered(u,Port.SOLVENT,0,design.topPressurePascal()),r.lagged).standing(r.table.untreated()?null:like.solvent().trays()!=null);
         submit(r,new Pending(trigger,tick,set,new Asked(DriftBands.reference(state,designDemand,set,like),held,Beside.of(r))),job,tick);
     }
     /**
@@ -2359,14 +2374,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private static DriftBands.@Nullable Trigger drifted(SplitTable t,Asked asked,Beside now,ColumnCycle.Step step) {
         if(t.solvent()==null)return null;
         var then=asked.beside();var trays=t.solvent().trays();
-        if(strong(then.strong(),now.strong())||gases(t,trays,asked.state(),step))return DriftBands.Trigger.COMPOSITION;
+        if(strong(then.strong(),now.strong(),trays.strongBand((t.absorber()?step.solvent():step.feed()).moles()))||gases(t,trays,asked.state(),step))return DriftBands.Trigger.COMPOSITION;
         return Math.abs(now.factor()-then.factor())>DriftBands.SYSTEM_FACTOR?DriftBands.Trigger.FOAMING:null;
     }
-    /** Whether the strong ions {@code now} stand off {@code then}'s by their band: one salt goes with the amines, or with the water. */
-    private static boolean strong(V3Chemistry then,V3Chemistry now) {
-        boolean ions=then.strongAnion()+then.strongCation()>0,more=now.strongAnion()+now.strongCation()>0;
-        if(ions&&more&&then.perAmine()!=now.perAmine())return true;
-        double band=(ions?then:now).perAmine()?DriftBands.STRONG_ANION:DriftBands.STRONG_IONS;
+    /** Whether the strong ions {@code now} stand off {@code then}'s by their {@code band} ({@link WaterTrays#strongBand}). */
+    private static boolean strong(V3Chemistry then,V3Chemistry now,double band) {
         return Math.abs(now.strongAnion()-then.strongAnion())>band||Math.abs(now.strongCation()-then.strongCation())>band;
     }
     /** Whether the gases the feed's water holds stand off those of {@code asked} ({@link DriftBands#SOUR_GAS}); an amine absorber's load has bands of its own ({@link DriftBands#LOADING}). */

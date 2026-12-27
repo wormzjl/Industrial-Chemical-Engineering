@@ -59,7 +59,16 @@ public final class V3AmineTestInputs {
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, PACKAGE_ID, "icheme:amine_solution",
                 new V3ComponentBasis(List.of("Water", MDEA.amine(), "HydrogenSulfide", "Ammonia", "Hydrogen")), new double[] {675.5, 83.31, 25.26, ammonia, 0.0587},
                 378.15, 16, 3, 1.8e5, 700.0, List.of(new V3ColumnSpecification.CondenserOutletTemperature(333.15), new V3ColumnSpecification.TotalReflux(),
-                new V3ColumnSpecification.ReboilerDuty(6.667e6)), List.of(), List.of(), List.of(), 2.5, 0.0, new V3Chemistry(anion, 0, true));
+                new V3ColumnSpecification.ReboilerDuty(6.667e6)), List.of(), List.of(), List.of(), 2.5, 0.0, V3Chemistry.of(83.31 * anion, 0, 83.31, 675.5 * V3SourWaterTestInputs.WATER_KG_PER_MOL));
+    }
+
+    /** The strong ions of {@code input}'s feed at {@code anion} mol per mol of its amine. */
+    static V3Chemistry perAmine(double anion, V3ColumnInput input) {
+        double[] flows = input.feedComponentMolarFlowsMolPerSecond();
+        boolean[] amine = V3Chemistry.amines(input.componentBasis().componentIds());
+        double amines = 0;
+        for (int c = 0; c < flows.length; c++) if (amine[c]) amines += flows[c];
+        return V3Chemistry.of(anion * amines, 0, amines, flows[input.componentBasis().componentIds().indexOf("Water")] * V3SourWaterTestInputs.WATER_KG_PER_MOL);
     }
 
     static V3ColumnInput withDuty(V3ColumnInput input, double watts) {

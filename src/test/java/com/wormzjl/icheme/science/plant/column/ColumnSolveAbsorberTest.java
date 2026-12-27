@@ -399,4 +399,45 @@ class ColumnSolveAbsorberTest {
         sour[AXIS.indexOf(MDEA)] = 1;
         assertEquals(AbsorberColumn.WET_OIL, assertInstanceOf(ColumnSolve.Failed.class, c.with(sour, c.solvent()).solve(SolventFoaming.Dirt.NONE, null)).reason());
     }
+
+    /** The gas of an amine absorber brings a little of its amine: the wash behind it has no amine's limit, so all of its gas meets the trays, and what the gas's amine binds is in the sump's balance. */
+    @Test
+    void aWashTakesTheAmineTheGasBrings() {
+        var c = treater();
+        double[] water = new double[AXIS.size()], gas = c.gas().clone();
+        water[AXIS.size() - 1] = 70;
+        for (double share : new double[] {0, 1e-5, 1e-4}) {
+            gas[AXIS.indexOf(MDEA)] = share * Arrays.stream(c.gas()).sum();
+            var solved = solved(c.with(gas, water), SolventFoaming.Dirt.NONE);
+            var met = solved.table().meet(gas, water);
+            double[] bottom = WaterTrays.on(AXIS).apparent(met.bottom());
+            System.out.printf("ABSORBER water wash with %.0e of amine in its gas: limit %.3f, %.3f of the gas in contact, takes %.4f of the hydrogen sulfide and %.4f of the amine%n", share, solved.table().reference().solvent().limit(), met.phi(),
+                    bottom[AXIS.indexOf(H2S)] / gas[AXIS.indexOf(H2S)], share > 0 ? bottom[AXIS.indexOf(MDEA)] / gas[AXIS.indexOf(MDEA)] : 1);
+            assertEquals(0, solved.table().reference().solvent().limit(), 0);
+            assertEquals(1, met.phi(), 0);
+            if (share > 0) assertTrue(bottom[AXIS.indexOf(MDEA)] > .99 * gas[AXIS.indexOf(MDEA)], "washed out");
+            double[] out = WaterTrays.on(AXIS).apparent(met.top());
+            for (int i = 0; i < out.length; i++) assertEquals(gas[i] + water[i], out[i] + bottom[i], 1e-12 * Math.max(1, gas[i] + water[i]), AXIS.get(i));
+        }
+    }
+
+    /** On either side of the least amine of a solvent the solved column is the same, and so is its split but for the margin off the solved ratio. */
+    @Test
+    void theLeastAmineOfASolventMakesNoJump() {
+        var c = treater();
+        double[][] top = new double[2][], short_ = new double[2][];
+        for (int k = 0; k < 2; k++) {
+            double[] lean = new double[AXIS.size()];
+            lean[AXIS.size() - 1] = 70;
+            lean[AXIS.indexOf(MDEA)] = 70 * com.wormzjl.icheme.science.masstransfer.FoamingLaw.SOLVENT * (k == 0 ? .999 : 1.003);
+            var table = solved(c.with(c.gas(), lean), SolventFoaming.Dirt.NONE).table();
+            assertEquals(k == 1, table.reference().solvent().limit() > 0);
+            top[k] = table.meet(c.gas(), lean).top();
+            short_[k] = table.meet(c.gas(), times(lean, .95)).top();
+        }
+        int sulfide = AXIS.indexOf(H2S);
+        System.out.printf("ABSORBER at the least amine: treated gas %.5f and %.5f mol/s of hydrogen sulfide, on 5 %% less solvent %.5f and %.5f%n", top[0][sulfide], top[1][sulfide], short_[0][sulfide], short_[1][sulfide]);
+        assertEquals(top[0][sulfide], top[1][sulfide], 5e-3 * top[0][sulfide]);
+        assertEquals(short_[0][sulfide], short_[1][sulfide], SplitTable.CONTACT_MARGIN * c.gas()[sulfide]);
+    }
 }

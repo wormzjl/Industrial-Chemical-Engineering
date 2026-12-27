@@ -43,7 +43,7 @@ final class V3EditorDraft {
         }
         if(weights!=null)composition=new V3CompositionDraft(base,weights);
     }
-    /** What the column runs on: the base's, until a template that names its own is loaded. */
+    /** Where the column's condensate goes: the base's, until a template that names its own is loaded. */
     private com.wormzjl.icheme.science.equipment.Condensate condensate;
     V3ColumnInput base(){return base;}
     V3CompositionDraft composition(){return composition;}

@@ -293,7 +293,7 @@ public final class AssemblyNetwork {
             b.writeUtf(e.getKey(), MAX_TEXT);
             b.writeDouble(e.getValue());
         }
-        // What the column runs on (batch 2026-12-25-amine-absorption, icheme-51).
+        // Where the column's condensate goes, and whether its trays hold water now (batch 2026-12-25-amine-absorption, icheme-51).
         b.writeEnum(o.condensate());
         b.writeBoolean(o.water());
     }

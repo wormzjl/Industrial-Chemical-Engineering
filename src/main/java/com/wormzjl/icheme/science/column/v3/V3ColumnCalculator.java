@@ -760,14 +760,13 @@ public final class V3ColumnCalculator {
         return relativeDrift(reboilerDuty(target), reboilerDuty(source)) <= limit;
     }
 
-    /** Strong ions under this, mol per mol of amine or per kg of water, are as good as none. */
+    /** Strong ions under this ({@link V3Chemistry#strongAnion}) are as good as none. */
     private static final double LEAST_SALT = 1.0e-6;
 
     /** One solvent whose strong ions have drifted: a running unit counts them again each cycle. */
     private static boolean sameChemistry(V3Chemistry a, V3Chemistry b, double limit) {
         if (a == null || b == null) return a == b;
-        boolean salted = Math.max(a.strongAnion(), a.strongCation()) > LEAST_SALT && Math.max(b.strongAnion(), b.strongCation()) > LEAST_SALT;
-        return (a.perAmine() == b.perAmine() || !salted) && sameSalts(a.strongAnion(), b.strongAnion(), limit) && sameSalts(a.strongCation(), b.strongCation(), limit);
+        return sameSalts(a.strongAnion(), b.strongAnion(), limit) && sameSalts(a.strongCation(), b.strongCation(), limit);
     }
 
     /** Strong ions are tenths of a mole and less, so their drift is of their own size, down to amounts that move nothing. */

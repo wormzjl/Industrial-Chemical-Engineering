@@ -79,8 +79,8 @@ public final class FoamingLaw {
         return Math.max(LEAST * (1 - own) + SOUR_WATER_STRIPPER * own, clean - FOAM_SPAN * foam);
     }
 
-    /** The amines' share of a solvent's moles from which its stripper is an amine's regenerator (S50). */
-    private static final double SOLVENT = 1e-3;
+    /** The amines' share of a liquid's moles from which it is an amine solvent (S50): the one floor of the columns, half of which is a water's. */
+    public static final double SOLVENT = 1e-3;
 
     /**
      * The clean system factor of a column that strips a water of which {@code amines}, by moles, is amine: from a sour water stripper's

@@ -83,6 +83,8 @@ Above the feed there is no amine and so no salt. With S41 the wash trays would h
 **[D]** In its place, one rule for both kinds: **a salt goes with what does not boil.** Where the feed's amines outweigh the strong anion, the strong ions of a tray are in proportion to its amines; else to its water, as S36.
 `V3Chemistry` is then `(strongAnion, strongCation, perAmine)`, not null where the trays hold water. Both of today's columns keep their exact form, and T-701's trace of amine (3e-6 mol/s) changes nothing. Caustic counts in an amine solvent too, by the same measure.
 
+**Changed 2026-12-28** (`UNIFIED_AQUEOUS_A3_CURES_REVIEW.md`): `perAmine` made a step at a trace of amine, 9 % of a caustic water's sulfide. The two measures are now one: a mole of amine counts as 18 kg of water, so the record holds two numbers.
+
 ## 4. What each column reads
 
 ### 4.1 Water or oil trays (S43) **[D]**

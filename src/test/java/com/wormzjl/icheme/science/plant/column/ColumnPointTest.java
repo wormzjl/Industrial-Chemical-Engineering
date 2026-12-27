@@ -16,7 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** A column's service from its request to its operating point, its set points and back (step b1 of the amine column's plant plan). */
+/** A column's condensate and the liquid of its trays from its request to its operating point, its set points and back (step b1 of the amine column's plant plan). */
 class ColumnPointTest {
     private static final double DUTY = 7.5e6;
     private static final V3ColumnInput REGENERATOR = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, DUTY).withColumnDiameter(3);

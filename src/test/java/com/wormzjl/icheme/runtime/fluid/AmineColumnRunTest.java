@@ -684,7 +684,8 @@ class AmineColumnRunTest {
         assertTrue(fed > 0);
         assertEquals(fed, lean, 1e-9 * fed);
         assertEquals(0, gas, 0);
-        assertEquals(.02, r.ops.run(r.unit).lastTable.solvent().strong().strongAnion(), 1e-4, "the column was solved with it");
+        var taken = r.ops.run(r.unit).lastTable.solvent();
+        assertEquals(.02 / com.wormzjl.icheme.science.column.v3.V3Chemistry.KILOGRAMS_PER_AMINE, taken.strong().strongAnion(), 1e-5, "the column was solved with 0.02 mol per mol of amine");
         assertEquals(0, u.totals().produced().moles()[r.axis().indexOf("HydrogenChloride")], 0);
         closes(r);
     }

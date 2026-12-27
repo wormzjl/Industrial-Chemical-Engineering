@@ -134,20 +134,20 @@ public final class ColumnSolve {
      * the set points' side draws the table in force was solved at ({@link #lowered}), 1 without one. {@code solventPressure}, Pa, is where
      * an absorber's solvent enters and {@code lagged} what its last accepted solve left the next, in place of the seed; both unread by
      * a column with a condenser. {@code water} is the liquid the trays hold as the solve is asked, water or oil: what it brings may turn it
-     * ({@link WaterTrays#heavier}).
+     * ({@link WaterTrays#heavier}). Null where none stands on them, as at a start: then the heavier liquid of what comes is theirs.
      */
     public record Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
                       double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks, double draws,
-                      double solventPressure, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged, boolean water) {
-        /** A solve on the liquid the design's trays hold. */
+                      double solventPressure, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged, @org.jetbrains.annotations.Nullable Boolean water) {
+        /** A solve on the liquid the design's trays hold; a start's stand empty. */
         public Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
                    double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks, double draws,
                    double solventPressure, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged) {
-            this(trigger, design, setpoints, taken, seed, condenser, pumparounds, feedPressure, steamPressures, fallbacks, draws, solventPressure, lagged, design.chemistry() != null);
+            this(trigger, design, setpoints, taken, seed, condenser, pumparounds, feedPressure, steamPressures, fallbacks, draws, solventPressure, lagged, trigger == DriftBands.Trigger.START ? null : design.chemistry() != null);
         }
 
-        /** This solve for a column whose trays hold water ({@code value}) or oil now. */
-        public Job standing(boolean value) {
+        /** This solve for a column whose trays hold water ({@code value}) or oil now; null: neither yet. */
+        public Job standing(@org.jetbrains.annotations.Nullable Boolean value) {
             return new Job(trigger, design, setpoints, taken, seed, condenser, pumparounds, feedPressure, steamPressures, fallbacks, draws, solventPressure, lagged, value);
         }
 
@@ -449,7 +449,7 @@ public final class ColumnSolve {
     /**
      * What the trays of {@code job}'s column hold (UNIFIED_AQUEOUS_A3_DESIGN.md section 4.1): the heavier liquid of what it takes, an absorber's of its
      * solvent, by one flash as it enters. A feed that names no water, or an alcohol's that nothing ionises, is on oil trays without one. A start whose feed is
-     * a gas whole asks it at the condenser's temperature; any other keeps the liquid it stood on.
+     * a gas whole asks it at the condenser's temperature; any other keeps the liquid it stood on. What the design was solved on says nothing here.
      */
     private static Trays trays(Job job, FluidThermodynamics model, String packageId, Runnable checkpoint) {
         var taken = job.taken();
@@ -462,9 +462,10 @@ public final class ColumnSolve {
         double[] moles = new double[list.size()];
         for (int i = 0; i < moles.length; i++) moles[i] = world[whole.components().indexOf(list.get(i))];
         double h = solvent == null ? taken.feedEnthalpy() : solvent.enthalpy(), p = solvent == null ? job.feedPressure() : job.solventPressure(), design = job.design().feedTemperatureKelvin();
-        if (!(Arrays.stream(moles).sum() > 0)) return new Trays(job.water(), Double.NaN);
+        boolean asked = job.water() == null ? job.design().chemistry() != null : job.water();
+        if (!(Arrays.stream(moles).sum() > 0)) return new Trays(asked, Double.NaN);
         double t = Double.isNaN(h) ? design : temperature(kelvin -> specific(wet, kelvin, p, moles, checkpoint), h, design);
-        if (Double.isNaN(t)) return new Trays(job.water(), Double.NaN);
+        if (Double.isNaN(t)) return new Trays(asked, Double.NaN);
         double[] liquids = WaterTrays.liquids(wet, wet.flashTP(t, p, moles.clone(), checkpoint));
         if (!(liquids[0] + liquids[1] > 0) && solvent == null && job.trigger() == DriftBands.Trigger.START)
             liquids = WaterTrays.liquids(wet, wet.flashTP(Math.min(t, job.setpoints().condenserTemperature()), p, moles.clone(), checkpoint));
@@ -830,7 +831,7 @@ public final class ColumnSolve {
             if (Double.isNaN(network)) return new Failed("the feed's enthalpy has no temperature");
             var on = WaterTrays.on(axis);
             solvent = new SolventFeed(model, packageId, design, on, feed, taken.strongAnion(), taken.strongCation(), feedPressure, network, checkpoint);
-            gasless = solvent.basis().componentIds().stream().allMatch(id -> on.solvent(axis.indexOf(id)));
+            gasless = solvent.gasless();
             specific = solvent::specific;
         }
         double h = Double.isNaN(taken.feedEnthalpy()) ? specific.applyAsDouble(design.feedTemperatureKelvin()) : taken.feedEnthalpy();

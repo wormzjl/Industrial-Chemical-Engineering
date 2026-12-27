@@ -56,7 +56,7 @@ class V3AmineRegeneratorTest {
         assertEquals(0.021, solved.loading(CARBON_DIOXIDE), 0.003);
     }
 
-    /** MDEA of 45 wt% with hydrogen sulfide alone, the tail gas service, at 4 and 5 MW. */
+    /** MDEA of 45 wt% with hydrogen sulfide alone, a tail gas unit's, at 4 and 5 MW. */
     @Test
     void hydrogenSulfideIsStrippedFromMdea() {
         double[] megawatts = {4, 5}, calculated = {0.0476, 0.0062};
@@ -157,17 +157,22 @@ class V3AmineRegeneratorTest {
         assertEquals(refluxed.result().dutyLedger().orElseThrow().condenserWatts(), back.result().dutyLedger().orElseThrow().condenserWatts(), 100.0);
     }
 
+    /** The reference's strong ions at {@code anion} mol per mol of its amine. */
+    private static V3Chemistry perAmine(double anion) {
+        return V3AmineTestInputs.perAmine(anion, reference());
+    }
+
     /** A solvent's salts drift with every cycle's count: a rounding and 1 % start warm. Half or twice as much, none and another amine do not. */
     @Test
     void aSaltedSolventStartsWarm() {
         String amine = V3AmineTestInputs.MEA.amine();
-        var salted = reference().withChemistry(new V3Chemistry(0.03, 0, true));
+        var salted = reference().withChemistry(perAmine(0.03));
         var seed = solve(salted).result().warmSeed().orElseThrow();
         for (double anion : new double[] {Math.nextUp(0.03), 0.0303, 0.0297}) {
-            var drifted = salted.withChemistry(new V3Chemistry(anion, 0, true));
+            var drifted = salted.withChemistry(perAmine(anion));
             var warm = warm(drifted, seed);
             assertTrue(warm.diagnostics().solvePath().startsWith("warm/"), warm.diagnostics().solvePath());
-            assertEquals(anion, warm.result().problem().input().chemistry().strongAnion());
+            assertEquals(perAmine(anion), warm.result().problem().input().chemistry());
             // The warm solve is the drifted request's, not the seed's.
             double cold = solve(drifted).loading(CARBON_DIOXIDE);
             double[] bottoms = warm.result().warmSeed().orElseThrow().liquid()[17];
@@ -175,9 +180,9 @@ class V3AmineRegeneratorTest {
         }
         // The aggressive strategy takes a drift of a half.
         for (double anion : new double[] {0.0149, 0.0601, 0}) {
-            assertTrue(warm(salted.withChemistry(new V3Chemistry(anion, 0, true)), seed).diagnostics().solvePath().startsWith("cold/"), "anion " + anion);
+            assertTrue(warm(salted.withChemistry(perAmine(anion)), seed).diagnostics().solvePath().startsWith("cold/"), "anion " + anion);
         }
-        assertTrue(warm(reference().withChemistry(new V3Chemistry(1e-7, 0, true)), solve(reference()).result().warmSeed().orElseThrow())
+        assertTrue(warm(reference().withChemistry(perAmine(1e-7)), solve(reference()).result().warmSeed().orElseThrow())
                 .diagnostics().solvePath().startsWith("warm/"), "a trace is none");
         var other = V3AmineTestInputs.regenerator(V3AmineTestInputs.DEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6);
         assertTrue(warm(other, solve(reference()).result().warmSeed().orElseThrow()).diagnostics().solvePath().startsWith("cold/"));
@@ -192,7 +197,7 @@ class V3AmineRegeneratorTest {
         for (double[][] values : new double[][][] {profile.liquid(), profile.vapor(), {profile.temperatures(), result.problem().nodePressuresPascal()}}) {
             for (double[] row : values) for (double value : row) bits = 31 * bits + Double.doubleToLongBits(value);
         }
-        assertEquals("9a045e4ca9b51912436511f3cc72808e53455e066b41ab13ce76ed973922bb62", V3InputDigest.of(result.problem(), "f", "p", "a").hexadecimalSha256());
+        assertEquals("a2c2fe4921e914724e68f495d0f660d641fec93d6d4186a3ba0a4077826cce11", V3InputDigest.of(result.problem(), "f", "p", "a").hexadecimalSha256());
         assertEquals(-7990088731013851431L, bits);
         assertEquals(0.5037057391016078, result.trayHydraulics().orElseThrow().maximumFloodFraction());
     }

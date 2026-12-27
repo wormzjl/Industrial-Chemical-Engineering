@@ -856,7 +856,7 @@ final class FluidFacts {
                 .record(q->q.f64(t.sump().volume()).f64(t.sump().molarVolume()))
                 // Batch 2026-12-25-amine-absorption (state format 59): what water trays' solve says beside the rows, its shares by the compounds they are of; none on oil trays.
                 .list(t.solvent()==null?List.of():List.of(t.solvent()),(q,v)->{q.list(v.trays().names(),(p,id)->p.text(id)).list(Arrays.asList(v.bound()),(p,row)->p.doubles(row)).list(Arrays.asList(v.ionised()),(p,row)->p.doubles(row)).doubles(v.arriving()).list(Arrays.asList(v.leaving()),(p,row)->p.doubles(row))
-                        .f64(v.strong().strongAnion()).f64(v.strong().strongCation()).bool(v.strong().perAmine()).f64(v.oil()).bool(v.idle()).bool(v.unboiled()).f64(Double.isNaN(v.boiling())?0:v.boiling());var foam=v.foaming(); // boiling 0: none, as an absorber's
+                        .f64(v.strong().strongAnion()).f64(v.strong().strongCation()).bool(false).f64(v.oil()).bool(v.idle()).bool(v.unboiled()).f64(Double.isNaN(v.boiling())?0:v.boiling());var foam=v.foaming(); // boiling 0: none, as an absorber's
                     // F1b: what foamed the solvent the solve read, where its trays were rated.
                     if(foam!=null)q.f64(foam.oil()).f64(foam.salts()).f64(foam.degraded()).f64(foam.solids()).f64(foam.clean()).f64(foam.gasOil()).f64(foam.condensing());})
                 // A2.5 (state format 59): an absorber's solvent as it entered, and whether its table is still the one before its first solve; none for every other column.
@@ -901,10 +901,10 @@ final class FluidFacts {
         // Water trays (state format 59): a part this build cannot read, or of other compounds than its records bind and ionise, drops the state, and that unit solves again.
         var solvent=f.list(List.<Optional<com.wormzjl.icheme.science.plant.column.SplitTable.Solvent>>of(),q->{
             var names=q.list(List.<String>of(),p->p.text(""));var bound=rows(q);var ionised=rows(q);var arriving=q.doubles(new double[0]);var leaving=rows(q);
-            double anion=q.f64(0),cation=q.f64(0);boolean perAmine=q.bool(false);double oil=q.f64(0);boolean idle=q.bool(false),unboiled=q.bool(false);double boiling=q.f64(0);if(boiling==0)boiling=Double.NaN;
+            double anion=q.f64(0),cation=q.f64(0);boolean perAmine=q.bool(false);/* ions once counted per mole of amine: such a table is solved again */double oil=q.f64(0);boolean idle=q.bool(false),unboiled=q.bool(false);double boiling=q.f64(0);if(boiling==0)boiling=Double.NaN;
             double wet=q.f64(-1),salts=q.f64(0),degraded=q.f64(0),solids=q.f64(0),clean=q.f64(1),gasOil=q.f64(0),condensing=q.f64(0);
-            try{var trays=com.wormzjl.icheme.science.plant.column.WaterTrays.on(axis);if(!trays.names().equals(names))return Optional.empty();
-                return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent(trays,bound,ionised,arriving,leaving,new com.wormzjl.icheme.science.column.v3.V3Chemistry(anion,cation,perAmine),oil,idle,boiling,unboiled,
+            try{var trays=com.wormzjl.icheme.science.plant.column.WaterTrays.on(axis);if(perAmine||!trays.names().equals(names))return Optional.empty();
+                return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent(trays,bound,ionised,arriving,leaving,new com.wormzjl.icheme.science.column.v3.V3Chemistry(anion,cation),oil,idle,boiling,unboiled,
                         wet<0?null:new com.wormzjl.icheme.science.plant.column.SolventFoaming(wet,salts,degraded,solids,clean,gasOil,condensing)));}catch(RuntimeException invalid){return Optional.empty();}});
         // An absorber's solvent (state format 59): one this build cannot read drops the state, and the column passes both streams until it has solved.
         var untreated=new boolean[1];

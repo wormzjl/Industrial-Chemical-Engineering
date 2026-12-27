@@ -168,7 +168,7 @@ public final class V3AqueousProperties implements V3ColumnProperties {
         double amines = 0.0;
         for (int m = 0; m < totals.length; m++) if (amine[component[m]]) amines += totals[m] = Math.max(x[component[m]] / kilograms, TRACE);
         for (int m = 0; m < totals.length; m++) if (gas[component[m]]) totals[m] = Math.max(x[component[m]] / kilograms, TRACE * Math.max(amines, 1.0));
-        double per = strong.perAmine() ? amines : 1.0;
+        double per = V3Chemistry.holds(amines, 1.0);
         AqueousState law = scratch.law;
         AqueousLaw.solve(plan, temperature, totals, null, strong.strongAnion() * per, strong.strongCation() * per, law);
         if (!law.converged) throw new V3ThermoException(V3ThermoException.Code.DOMAIN, Root.LIQUID, "V3 water chemistry does not settle for this liquid");

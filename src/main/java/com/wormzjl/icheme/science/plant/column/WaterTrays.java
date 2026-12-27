@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
 import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.masstransfer.TrayRateLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
@@ -52,8 +53,6 @@ public class WaterTrays {
     /** What a sump says that does not boil, and the heat a condenser's departure is a share of. */
     static final String CLEAN = "the water holds no gas to strip", UNBOILED = "the heat in the sump does not boil the water", HEAT = "the sump's heat";
 
-    /** The least share of a stream's moles that is a solvent's amine. */
-    public static final double LEAST_AMINE = 1e-3;
     /** How many times as heavy the other liquid has to be before the trays' liquid in force gives way to it. */
     static final double TURNS = 2;
 
@@ -128,9 +127,8 @@ public class WaterTrays {
     public static boolean hold(FluidThermodynamics model, String packageId, double[] moles, FluidThermodynamics.State state, double condenser, @Nullable Boolean standing, Runnable checkpoint) {
         if (!may(model.whole().catalog(), packageId, model.components(), moles)) return false;
         double[] liquids = liquids(model, state);
-        if (standing != null) return heavier(liquids[0], liquids[1], standing);
-        if (!(liquids[0] + liquids[1] > 0) && condenser < state.temperature()) liquids = liquids(model, model.flashTP(condenser, state.pressure(), moles.clone(), checkpoint));
-        return liquids[0] > liquids[1];
+        if (standing == null && !(liquids[0] + liquids[1] > 0) && condenser < state.temperature()) liquids = liquids(model, model.flashTP(condenser, state.pressure(), moles.clone(), checkpoint));
+        return heavier(liquids[0], liquids[1], standing);
     }
 
     /** Whether {@code moles}, as the network carries them, hold water and no gas over a trace that a column could strip out of it. */
@@ -153,10 +151,10 @@ public class WaterTrays {
 
     /**
      * Whether trays hold water where their feeds bring {@code aqueous} and {@code oil} kg of the two liquids: the heavier one's. The lighter goes round the
-     * trays into the bottoms. The choice {@code standing} holds until the other is {@link #TURNS} times as heavy, and where there is no liquid at all.
+     * trays into the bottoms. The choice {@code standing} holds until the other is {@link #TURNS} times as heavy, and where there is no liquid at all; null: none stands.
      */
-    public static boolean heavier(double aqueous, double oil, boolean standing) {
-        return standing ? !(oil > TURNS * aqueous) : aqueous > TURNS * oil;
+    public static boolean heavier(double aqueous, double oil, @Nullable Boolean standing) {
+        return standing == null ? aqueous > oil : standing ? !(oil > TURNS * aqueous) : aqueous > TURNS * oil;
     }
 
     /**
@@ -285,7 +283,7 @@ public class WaterTrays {
     /** The shares of a liquid's gases its amines bind, one per bond, as the trays read them: all of each gas in the liquid. Null where the law does not settle. */
     double @Nullable [] shares(double[] apparent, double kelvin, V3Chemistry strong) {
         if (!(amines(apparent) > 0) || !reads(apparent)) return new double[bonds.length];
-        double per = strong.perAmine() ? amines(apparent) : kilograms(apparent);
+        double per = per(apparent);
         double[] kg = new double[1];
         var law = solve(apparent, kelvin, strong.strongAnion() * per, strong.strongCation() * per, null, kg);
         return law == null ? null : bound(law, apparent, kg[0]);
@@ -419,9 +417,14 @@ public class WaterTrays {
         return holdsAmine(compounds, moles) ? on(compounds).loading(moles) : Double.NaN;
     }
 
-    /** Whether {@code moles} on {@code list} hold a solvent's worth of amine, free or bound, in water. */
+    /** Whether {@code moles} are an amine solvent: a water with a solvent's worth of amine in it, free or bound ({@link FoamingLaw#SOLVENT}). */
+    public boolean holdsAmine(double[] moles) {
+        return moles[water] > 0 && amines(moles) > FoamingLaw.SOLVENT * Arrays.stream(apparent(moles)).sum();
+    }
+
+    /** {@link #holdsAmine(double[])} of {@code moles} on {@code list}. */
     public static boolean holdsAmine(List<String> list, double[] moles) {
-        return list.contains(SplitTable.WATER) && on(list).amines(moles) > LEAST_AMINE * Arrays.stream(moles).sum();
+        return list.contains(SplitTable.WATER) && on(list).holdsAmine(moles);
     }
 
     /** Mol of each gas that ionises in the water of {@code moles} on {@code list}, in all its forms but what an amine binds; none that is not there. */
@@ -455,12 +458,18 @@ public class WaterTrays {
         return V3Chemistry.of(anion, cation, amines(moles), kilograms(moles));
     }
 
-    /** What {@code strong}'s ions are counted per in {@code moles}. */
-    private double per(V3Chemistry strong, double[] moles) {
-        return strong.perAmine() ? amines(moles) : kilograms(moles);
+    /** What the strong ions of {@code moles} are counted per. */
+    private double per(double[] moles) {
+        return V3Chemistry.holds(amines(moles), kilograms(moles));
     }
 
-    /** The share by which the gases of {@code feed}, moles, stand off those of the solved {@code fractions}, of these and of the amine that holds them. */
+    /** How far the strong ions of {@code moles} may stand off the solved ones before a new solve is asked: what its amines may ({@link DriftBands#STRONG_ANION}) and what its water may ({@link DriftBands#STRONG_IONS}), in their own measure. */
+    public double strongBand(double[] moles) {
+        double per = per(moles);
+        return per > 0 ? (DriftBands.STRONG_ANION * amines(moles) + DriftBands.STRONG_IONS * kilograms(moles)) / per : DriftBands.STRONG_IONS;
+    }
+
+    /** The share by which the gases of {@code feed}, moles, stand off those of the solved {@code fractions}, of these and of the amine that holds them; 1 where that held neither and this holds a gas. */
     public double drift(double[] feed, double[] fractions) {
         double total = Arrays.stream(feed).sum(), off = 0;
         if (!(total > 0)) return 0;
@@ -470,7 +479,7 @@ public class WaterTrays {
             off += Math.abs(now[i] / total - was[i]);
             solved += was[i];
         }
-        return solved > 0 ? off / solved : 0;
+        return solved > 0 ? off / solved : off > DriftBands.NEW_COMPONENT ? 1 : 0;
     }
 
     /** The most acid gas per amine {@link #limit} looks for. */
@@ -488,7 +497,7 @@ public class WaterTrays {
         for (int i = 0; i < size; i++) if (acid[i]) over += brings[i] = gas[i];
         double own = loading(lean);
         if (!(over > 0)) return own;
-        double most = over / total * pascal, per = per(strong, held), low = 0, high = LIMIT_LOADING;
+        double most = over / total * pascal, per = per(held), low = 0, high = LIMIT_LOADING;
         for (int k = 0; k < 40; k++) {
             double added = .5 * (low + high) * a / over, stands = 0;
             double[] rich = held.clone();

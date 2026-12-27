@@ -153,22 +153,33 @@ class WaterTraysTest {
         assertEquals(1.216, ammonium, .001, "an ion's tag weighs its atom");
     }
 
-    /** A salt goes with what does not boil: counted per mole of the amines where they outweigh the acid, else per kg of water, caustic with it. */
+    /** A salt goes with what does not boil: counted per kg of water, a mole of amine as 18 kg of it, so that no trace of an amine makes a jump. */
     @Test
-    void theStrongIonsGoWithTheAmineOrTheWater() {
+    void theStrongIonsGoWithTheAmineAndTheWater() {
         var plan = WORLD.tagModel().aqueous();
         double[] charge = WaterTrays.charges(plan, tags("acid_chloride", .035453 * .02, "caustic", .039997 * .01));
         assertEquals(.02, charge[0], 1e-6);
         assertEquals(.01, charge[1], 1e-6);
         double[] water = moles(1000 / 18.0153, "Ammonia", 1.);
-        assertEquals(new V3Chemistry(.02, .01, false), rounded(TRAYS.strong(.02, .01, water)));
-        assertEquals(new V3Chemistry(.02, .01, false), rounded(TRAYS.strong(.02, .01, moles(1000 / 18.0153, MDEA, .019))), "less amine than acid");
-        assertEquals(new V3Chemistry(.01, .005, true), rounded(TRAYS.strong(.02, .01, moles(1000 / 18.0153, MDEA, 1.5, MDEA + "HydrogenSulfide", .5))));
+        assertEquals(new V3Chemistry(.02, .01), rounded(TRAYS.strong(.02, .01, water)));
+        assertEquals(new V3Chemistry(Math.rint(2000 / (1 + 18.0153 * 2)) / 1e5, Math.rint(1000 / (1 + 18.0153 * 2)) / 1e5), rounded(TRAYS.strong(.02, .01, moles(1000 / 18.0153, MDEA, 1.5, MDEA + "HydrogenSulfide", .5))));
+        double last = .02;
+        for (double amine = 1e-7; amine < 1; amine *= 1.1) {
+            double now = TRAYS.strong(.02, 0, moles(1000 / 18.0153, MDEA, amine)).strongAnion();
+            assertTrue(now < last && now > last / 1.1, "from the water to the amine without a jump: " + amine);
+            last = now;
+        }
+        // The band of a water at one end, an amine's at the other.
+        assertEquals(DriftBands.STRONG_IONS, TRAYS.strongBand(water), 1e-15);
+        double[] solvent = moles(1000 / 18.0153, MDEA, 4.);
+        assertEquals(DriftBands.STRONG_ANION, TRAYS.strongBand(solvent) * V3Chemistry.holds(4, 1) / 4, .0006);
+        assertFalse(TRAYS.holdsAmine(moles(1000 / 18.0153, MDEA, .055)));
+        assertTrue(TRAYS.holdsAmine(moles(1000 / 18.0153, MDEA, .03, MDEA + "HydrogenSulfide", .03)));
         assertArrayEquals(new double[2], WaterTrays.charges(null, tags()));
     }
 
     private static V3Chemistry rounded(V3Chemistry c) {
-        return new V3Chemistry(Math.rint(c.strongAnion() * 1e5) / 1e5, Math.rint(c.strongCation() * 1e5) / 1e5, c.perAmine());
+        return new V3Chemistry(Math.rint(c.strongAnion() * 1e5) / 1e5, Math.rint(c.strongCation() * 1e5) / 1e5);
     }
 
     /** With chloride in it a water keeps at least as much ammonia as chloride, with as much caustic hardly any. */
@@ -244,5 +255,7 @@ class WaterTraysTest {
         double[] solved = Arrays.stream(moles(1000, "Ammonia", 5., "HydrogenSulfide", 5.)).map(n -> n / 1010).toArray();
         assertEquals(0, TRAYS.drift(moles(2000, "Ammonia", 10., "HydrogenSulfide", 10.), solved), 1e-12);
         assertEquals(.5, TRAYS.drift(moles(1000, "Ammonia", 10., "HydrogenSulfide", 5.), solved), .01);
+        assertEquals(1, TRAYS.drift(moles(1000, "Ammonia", .01), moles(1000)), 0, "a gas where the solved water held none");
+        assertEquals(0, TRAYS.drift(moles(1000, "Ammonia", 1e-4), moles(1000)), 0, "a trace is none");
     }
 }

@@ -77,7 +77,7 @@ The column block, the one unit with more than one calculation:
    (or where the warm pass does not answer) the learned start with the bundled model at the strict closure.
 4. The products come back through the world's flash at V3's temperature and pressure. The condenser's duty is
    `ColumnSolve.closure` on the block's own streams (the flashed feed, the steam supplies, the ejector's motive steam
-   and its free water, the reboiler and the stage heats), so the block's heat balance closes; V3's own duty stays on the
+   and its free water, on water trays its distillate, the reboiler and the stage heats), so the block's heat balance closes; V3's own duty stays on the
    display. The duty reaches its side by a link. The held particles leave with the bottoms at its state; the heat that
    takes them there from their inlets' is the reboiler's (its duty, or the kettle's link `reboiler heat`). A kettle on a
    water-only feed has its steam's flow set by `ColumnSides.steam`: the steam condenses for the kettle only above the link

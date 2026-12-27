@@ -39,8 +39,8 @@ class ColumnTrayLiquidTest {
         return ColumnSolveSourWaterTest.feed(design);
     }
 
-    /** {@code design} on {@code feed} at the design's feed temperature, its set points per mole of its own feed, its trays holding water ({@code standing}) or oil now. */
-    private static ColumnSolve.Outcome solve(V3ColumnInput design, double[] feed, boolean standing) {
+    /** {@code design} on {@code feed} at the design's feed temperature, its set points per mole of its own feed, its trays holding water ({@code standing}) or oil now, null for neither. */
+    private static ColumnSolve.Outcome solve(V3ColumnInput design, double[] feed, @org.jetbrains.annotations.Nullable Boolean standing) {
         double rate = Arrays.stream(feed).sum(), watts = 0, receiver = 0, reflux = 0;
         for (var s : design.specifications()) {
             if (s instanceof V3ColumnSpecification.ReboilerDuty d) watts = d.watts();
@@ -124,5 +124,20 @@ class ColumnTrayLiquidTest {
         for (boolean standing : new boolean[] {false, true}) assertEquals(standing, water(solved(oil(333.15, standing ? 7e6 : 3.5e6), mixed, standing)), "1.3 times the oil's weight");
         mixed[WATER] = 2.3 * kilograms / .0180153;
         assertTrue(water(solved(oil(333.15, 7e6), mixed, false)), "2.3 times");
+    }
+
+    /** A start stands on nothing, so the heavier liquid of what comes is the trays', whichever its design was solved on; a column that runs keeps its own up to twice the weight. */
+    @Test
+    void anEmptyColumnTakesTheHeavierLiquid() {
+        double[] mixed = feed(oil());
+        double kilograms = SolventFoaming.mass(mixed, WORLD.molecularWeights());
+        mixed[AMMONIA] = 1;
+        for (double weight : new double[] {.7, 1.3}) for (boolean designed : new boolean[] {false, true}) {
+            mixed[WATER] = weight * kilograms / .0180153;
+            var design = oil(333.15, weight > 1 ? 7e6 : 3.5e6);
+            if (designed) design = design.withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
+            assertEquals(weight > 1, water(assertInstanceOf(ColumnSolve.Solved.class, solve(design, mixed, null))), weight + " times the oil's weight on a design of " + (designed ? "water" : "oil"));
+        }
+        assertTrue(water(solved(oil(333.15, 7e6).withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER), mixed, true)));
     }
 }

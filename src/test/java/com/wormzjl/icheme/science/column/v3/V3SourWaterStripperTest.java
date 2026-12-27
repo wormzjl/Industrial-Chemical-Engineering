@@ -70,14 +70,14 @@ class V3SourWaterStripperTest {
     @Test
     void chlorideFixesAmmoniaAndSodiumFreesIt() {
         double fixed = 0.01 * 17030.5;
-        var little = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0, false)));
-        var much = solve(reference(4.5).withChemistry(new V3Chemistry(0.01, 0, false)));
+        var little = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0)));
+        var much = solve(reference(4.5).withChemistry(new V3Chemistry(0.01, 0)));
         assertCloses(little);
         assertCloses(much);
         assertEquals(285, little.milligrams(AMMONIA), 10);
         assertTrue(much.milligrams(AMMONIA) > fixed && much.milligrams(AMMONIA) < 1.2 * fixed, () -> "at 4.5 MW " + much.milligrams(AMMONIA));
         assertTrue(little.milligrams(HYDROGEN_SULFIDE) < 0.05);
-        var freed = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0.01, false)));
+        var freed = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0.01)));
         assertCloses(freed);
         assertEquals(solve(reference(3)).milligrams(AMMONIA), freed.milligrams(AMMONIA), 10);
     }
@@ -254,11 +254,11 @@ class V3SourWaterStripperTest {
     /** The chloride and the sodium of a sour water drift apart from one another: 1 % of either starts warm, a change of its size does not. */
     @Test
     void sourWaterWhoseSaltsDriftStartsWarm() {
-        var seed = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0.02, false))).result().warmSeed().orElseThrow();
+        var seed = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0.02))).result().warmSeed().orElseThrow();
         double[][] salts = {{0.0101, 0.02}, {0.01, 0.0198}, {0.02, 0.02}, {0.01, 0}, {0, 0.02}};
         for (int k = 0; k < salts.length; k++) {
             var outcome = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(
-                    reference(3).withChemistry(new V3Chemistry(salts[k][0], salts[k][1], false)), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC, seed,
+                    reference(3).withChemistry(new V3Chemistry(salts[k][0], salts[k][1])), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC, seed,
                     V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
             assertEquals(k < 2, outcome.diagnostics().solvePath().startsWith("warm/"), salts[k][0] + ", " + salts[k][1] + ": " + outcome.diagnostics().solvePath());
         }

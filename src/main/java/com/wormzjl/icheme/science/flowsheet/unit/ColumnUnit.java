@@ -95,7 +95,7 @@ public final class ColumnUnit implements UnitModel {
         return PUMPAROUND + pumparound.id() + "/out";
     }
 
-    /** The outlets of {@code door}'s products but its draws: a service that returns all of its condensate gives no distillate and no sour water. */
+    /** The outlets of {@code door}'s products but its draws: one that returns all of its condensate gives no distillate and no sour water. */
     static List<String> products(ColumnDoor door) {
         return door.overhead().parts() ? List.of(OVERHEAD, DISTILLATE, WATER, BOTTOMS) : List.of(OVERHEAD, BOTTOMS);
     }

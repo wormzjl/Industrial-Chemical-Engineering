@@ -658,6 +658,18 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         return out;
     }
 
+    /**
+     * The product moles of an ejector's motive steam {@code taken}, which meets no tray. The rows of oil trays send its water where all water leaves, at the
+     * receiver; those of water trays are the trays' own liquid's, so there it joins the distillate whole.
+     */
+    public double[][] motive(double[] taken) {
+        int distillate = solvent == null ? -1 : product(Port.DISTILLATE, 0);
+        if (distillate < 0) return split(taken);
+        double[][] out = new double[products.size()][axis.size()];
+        out[distillate] = taken.clone();
+        return out;
+    }
+
     private double[][] rows(double[] taken) {
         double[][] out = new double[products.size()][axis.size()];
         for (int i = 0; i < taken.length; i++) {

@@ -4389,6 +4389,8 @@
   "gui.icheme.flowsheet.column.steam_on_axis": "Steam feed %s cannot enter: the feed carries a solvent that mixes with water, so the column solves its water with the rest, and the reboiler heats it.",
   "gui.icheme.flowsheet.column.unserved": "The feed holds amine, but its oil outweighs its water, so the trays hold oil and release no bound gas. Settle the oil out ahead of the column.",
   "gui.icheme.flowsheet.column.salt": "The off gas leaves at %1$s; under about %2$s its ammonia and hydrogen sulfide fall out of it as solid ammonium bisulfide. Set a warmer condenser.",
+  "gui.icheme.flowsheet.column.salt_treated": "The treated gas leaves at %1$s; under about %2$s its ammonia and hydrogen sulfide fall out of it as solid ammonium bisulfide. Bring more solvent, or a warmer one.",
+  "gui.icheme.flowsheet.column.clean_water": "The feed is water that holds no gas to strip, so it goes through to the bottoms.",
   "gui.icheme.flowsheet.column.unsettled": "The bound gas of a product did not settle; it keeps the share the feed arrived with.",
   "gui.icheme.flowsheet.column.trays_unsettled": "The profile of the absorber's trays did not settle; the last one stands.",
   "gui.icheme.flowsheet.column.no_solvent": "No solvent comes in: the gas passes untreated. Give the solvent's stream a flow.",

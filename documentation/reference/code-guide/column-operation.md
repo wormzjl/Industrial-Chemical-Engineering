@@ -172,8 +172,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   duties is not asked again until the state taken leaves its bands (`Run.settled`). So a
   short cooler settles its table in a few solves, its draw trays hotter and the condenser larger.
 - **Water trays.** The trays hold the heavier liquid of what the column takes, an absorber's of its solvent, read by one flash at each
-  request (`ColumnSolve.trays`); no setting names it. The liquid in force stays until the other is twice as heavy (`WaterTrays.TURNS`), and
-  where there is none a start asks at the condenser's temperature. A feed without water is on oil without a flash. One with an alcohol and
+  request (`ColumnSolve.trays`); no setting names it. The liquid in force stays until the other is twice as heavy (`WaterTrays.TURNS`); a start,
+  and a sheet's first pass, stand on none (`Job.water` null) and take the heavier. Where the feed is a gas whole, they ask at the condenser's temperature. A feed without water is on oil without a flash. One with an alcohol and
   nothing that ionises keeps the cubic with water on its axis (`ColumnWater`). The table says which it was (`SplitTable.solvent`), a
   design its own list (`ColumnOperatingPoint.water`).
   The axis counts all of a gas at once: its molecule, what an amine binds (a compound in the network) and its ions (tags without moles).
@@ -183,7 +183,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   the bottoms. An amine of a trace is off the axis and leaves with the bottoms.
   Water trays take no side draw and no steam onto a tray, and need heat in the sump (`WaterTrays.refuses`). Water
   without a gas is no failure (S52): `ColumnSolve.through` gives the table that passes it to the bottoms, up to its boiling point, in force until
-  a gas comes (`Failed.gasless`); a sheet, whose feed the player states, refuses it (`NO_GAS`). Live
+  a gas comes (`Failed.gasless`); a sheet passes it too, with a warning (`ColumnBlockSolve.clean`). Live
   steam into the sump is a process feed of water (`V3ColumnInput.withSteamOnAxis`); `Solvent.boiling` is then per mole of feed and steam, and
   `ColumnCycle.boils` counts the steam's heat over it. A reflux ratio parts the condensate as on oil: the distillate is water with its ions.
   Four rules differ in the cycle:
@@ -197,9 +197,12 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
     set point solve that gives no such table refuses the set points asked.
 
   The table is saved with its solvent part (state format 59); a part that does not read drops the state, and the column solves again.
-  The strong ions, a strong acid's anion and caustic's cation, do not distil. They are counted per mole of amine where the amines outweigh the
-  anion, else per kg of water (`V3Chemistry.of`). An off gas colder than its salt's point is an advisory (`SourGasSalt`).
+  The strong ions, a strong acid's anion and caustic's cation, do not distil. They stand with what does not boil: per kg of a tray's water, a mole of
+  amine counting as 18 kg of it (`V3Chemistry.holds`), so no trace of amine makes a jump. An ejector's motive steam meets no tray: it leaves
+  whole with the distillate, at water's own enthalpy (`SplitTable.motive`). An off gas colder than its salt's point is an advisory (`SourGasSalt`).
   The system factor goes from 0.60 for a sour water to 0.95 for a clean amine as the amines go from none to 0.1 % of the liquid (S50).
+  One floor says what an amine solvent is, that 0.1 % (`FoamingLaw.SOLVENT`): `WaterTrays.holdsAmine` gives an absorber its amine's limit, a reading its
+  loading, and the strong ions weigh amine and water alike there. The books of what amines bind ask for any amine at all (`rebound`).
 - **The condensate** (`Condensate`, a fact of the player's). Where all of it goes back there is no distillate, tee or water outlet
   (`Overhead.RETURNS_ALL`). So a steam ejector under vacuum is refused, on oil as on water, and so is water that comes to an oil column's
   condenser (`WaterTrays.NO_OUTLET`).
@@ -260,9 +263,9 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
 The second form, `check(reference, held, step, demand)`, checks the first six against any reference without the
 closure. A refused state is the same state (`ColumnOperation.same`) while its set points hold, no band of these is left, and nothing below them has
 drifted either (`drifted`, one test for the table in force and for a refused state: the strong ions, the dissolved gases, the foam). `SETPOINT` comes first in the engine's
-cycle; `START` is the first solve. Last, on water trays, a strong ion per mole of amine over `STRONG_ANION` from the
-table's asks COMPOSITION, and a passing cycle that left no band asks CLOSURE. Counted per kg of water a strong ion asks over `STRONG_IONS`,
-and a gas the water dissolves asks where it is off the solved by `SOUR_GAS` of what they were, asks COMPOSITION: they are 1 % of the feed's moles.
+cycle; `START` is the first solve. Last, on water trays, a strong ion off the table's by `STRONG_ANION` per mole of the
+amines and `STRONG_IONS` per kg of the water (`WaterTrays.strongBand`) asks COMPOSITION, and a passing cycle that left no band asks CLOSURE.
+A gas the water dissolves asks where it is off the solved by `SOUR_GAS` of what they were, asks COMPOSITION: they are 1 % of the feed's moles.
 
 - A port's pressure (`PortConditions.estimate`): V3's stage pressure (`PortConditions.stage`), top pressure plus
   (j − 1) stage drops for tray j (j held to 1 to the tray count), the sump at the bottom tray's, the condenser's ports

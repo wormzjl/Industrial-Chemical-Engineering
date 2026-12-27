@@ -167,11 +167,9 @@ public final class ColumnDoors {
             if (held == null) return java.util.Optional.empty();
             var model = x.fluids().model();
             if (!com.wormzjl.icheme.science.plant.column.WaterTrays.may(model.whole().catalog(), x.fluids().pack().id(), x.fluids().axis(), held.moles())) return java.util.Optional.of(false);
-            var display = display(x, id);
-            var standing = display == null ? null : display.inspection().map(v -> v.input().chemistry() != null).orElse(null);
             try {
                 return java.util.Optional.of(com.wormzjl.icheme.science.plant.column.WaterTrays.hold(model, x.fluids().pack().id(), held.moles(), model.flashTP(held.temperature(), held.pressure(), held.moles().clone(), () -> {
-                }), door.absorber() ? Double.NaN : door.condenserTemperature(), standing, () -> {
+                }), door.absorber() ? Double.NaN : door.condenserTemperature(), null, () -> {
                 }));
             } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException unread) {
                 return java.util.Optional.empty();

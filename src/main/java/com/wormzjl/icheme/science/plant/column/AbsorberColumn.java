@@ -54,8 +54,9 @@ public final class AbsorberColumn {
      * @param table    the table on the world list, null for a failure
      * @param enthalpy each product's prices on the world list, J/mol
      * @param notice   what the solve says beside the column's own advisories, or null
+     * @param salting  a treated gas that is so cold that its salt falls out, or null
      */
-    public record Answer(V3ColumnOutcome outcome, V3AbsorberRun.@Nullable Lagged next, boolean settled, @Nullable SplitTable table, double @Nullable [][] enthalpy, @Nullable String notice) {
+    public record Answer(V3ColumnOutcome outcome, V3AbsorberRun.@Nullable Lagged next, boolean settled, @Nullable SplitTable table, double @Nullable [][] enthalpy, @Nullable String notice, SolventColumn.@Nullable Salting salting) {
     }
 
     /**
@@ -107,7 +108,7 @@ public final class AbsorberColumn {
                 List.of(new V3FeedSpec(design.stageCount() + 1, tg, Arrays.stream(gasFlows).boxed().toList())));
         var input = foaming == null || !(design.columnDiameterMetres() > 0) ? asked : asked.withFoaming(foaming.request());
         var answer = MaterialRuntime.with(catalog, packageId, () -> V3AbsorberRun.solve(input, last, checkpoint::run));
-        if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) return new Answer(answer.outcome(), null, false, null, null, null);
+        if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) return new Answer(answer.outcome(), null, false, null, null, null, null);
 
         int n = world.size(), w = axis.indexOf(SplitTable.WATER);
         double[] z = new double[n], lean = new double[n];
@@ -143,16 +144,17 @@ public final class AbsorberColumn {
                     : FluidThermodynamics.liquidStreamVolume(model.flashTP(rich.temperature(), rich.pressure(), down.clone(), checkpoint));
             if (volume > 0) table = table.withSump(new SplitTable.Sump(ColumnTrays.sumpVolume(design.columnDiameterMetres()), volume / Arrays.stream(down).sum()));
         }
-        if (water) {
-            var trays = table.reference().solvent().trays();
+        // An amine takes acid gas up to a limit. Any other water takes its share of the gas it meets, as an oil does, whatever amine the gas brings.
+        if (water && entering.trays().holdsAmine(solventWorld)) {
+            var trays = entering.trays();
             double most = trays.limit(solventWorld, gasWorld, table.products().get(bottoms).temperature(), table.products().get(bottoms).pressure(), feed.strong());
             // The trays come near that equilibrium, not to it: fresh solves on more and more gas level off 3 % under it.
-            table = table.withLimit(Math.max((1 - SplitTable.CONTACT_MARGIN) * most, trays.loading(met.bottom())));
+            table = table.withLimit(Math.max((1 - SplitTable.CONTACT_MARGIN) * most, trays.acidGas(met.bottom()) / trays.amines(solventWorld)));
         }
         var hydraulics = success.result().trayHydraulics().orElse(null);
         if (hydraulics != null) table = table.withFlood(new SplitTable.Flood(hydraulics.maximumFloodFraction() / gasRate, hydraulics.maximumFloodTray(), hydraulics.vaporLimited(),
                 hydraulics.totalDryPascal(), hydraulics.totalLiquidPascal()));
-        return new Answer(success, answer.next(), answer.settled(), table, enthalpy, feed != null ? feed.notice() : null);
+        return new Answer(success, answer.next(), answer.settled(), table, enthalpy, feed != null ? feed.notice() : null, feed != null ? feed.salting() : null);
     }
 
     /** The most weighted oil a tray's gas drops at the solved state behind {@code next}, mg per kg of solvent; 0 where none was read. */

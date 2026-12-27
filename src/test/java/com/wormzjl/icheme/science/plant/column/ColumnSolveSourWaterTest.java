@@ -241,4 +241,23 @@ class ColumnSolveSourWaterTest {
         for (int i = 0; i < a.length; i++) t += a[i] * b[i];
         return t;
     }
+
+    /** Caustic alone beside a trace of amine: it stands in the water, whether the trace is on the column's list or under it, and through the least amine of a solvent the bottoms move without a jump. */
+    @Test
+    void causticBesideATraceOfAmineIsTheWaters() {
+        var design = V3SourWaterTestInputs.reference(3);
+        double[] clean = feed(design);
+        double alone = milligrams(solved(design, 0, .5), clean, SULFIDE), none = milligrams(solved(design, 0, 0), clean, SULFIDE);
+        assertTrue(alone > 20 * none, "caustic holds hydrogen sulfide: " + alone + " beside " + none);
+        double last = alone;
+        for (double share : new double[] {1e-7, 9e-7, 1.1e-6, 1e-5, 1e-4, 5e-4, 9.9e-4, 1.01e-3}) {
+            double[] feed = clean.clone();
+            feed[AXIS.indexOf("Methyldiethanolamine")] = share * clean[WATER];
+            var outcome = assertInstanceOf(ColumnSolve.Solved.class, solve(design, feed, 0, .5));
+            double held = milligrams(outcome, feed, SULFIDE);
+            System.out.printf(Locale.ROOT, "SOUR_WATER_CAUSTIC %.1e of amine: hydrogen sulfide %.1f mg/kg%n", share, held);
+            assertEquals(last, held, (share < 2e-5 ? .003 : .06) * last, "amine " + share);
+            last = held;
+        }
+    }
 }

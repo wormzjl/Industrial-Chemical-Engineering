@@ -680,4 +680,69 @@ final class AqueousLawTest {
         assertTrue(solve(PLAN, 313.15, totals(9.1, 0, 0, 0, 1, 0), null, 0, 0).outsideRange, "above the pair terms' cap");
         assertFalse(solve(PLAN, 313.15, totals(8.9, 0, 0, 0, 1, 0), null, 0, 0).outsideRange);
     }
+
+    // ---- 5. What the tests of the two laws before it held by name.
+
+    /**
+     * Every species of three of {@link #POINTS}' states, mol/kg, as the script prints them: a sour water at 95 °C with carbon dioxide (0.3 of ammonia, 0.2 of hydrogen
+     * sulfide, 0.05), a methyldiethanolamine with ammonia and a strong acid's anion at 115 °C, and two amines with ammonia at 100 °C.
+     */
+    @Test void everySpeciesIsTheScripts() {
+        Object[][] states = {
+                {new double[] {95, 0, 0, 0, .3, .05, .2, 0, 0}, "ammonium", 0.2209611152490818, "ammonia_carbamate", 0.0016406085449529228, "bicarbonate", 0.04403926629862741, "carbonate", 0.00017248628075612642,
+                        "bisulfide", 0.17492349166947363, "hydrogen_ion", 7.193938891591763e-8, "hydroxide", 0.000012848113904336031},
+                {new double[] {115, 0, 0, 6.86601, .5, 2, 1, .1, 0}, "methyldiethanolamine_protonated", 2.6221910855063753, "ammonium", 0.3261165186794037, "ammonia_carbamate", 0.04918313273051024, "bicarbonate", 1.848307183530888,
+                        "carbonate", 0.0012605494071089426, "bisulfide", 0.9482697408666558, "hydrogen_ion", 1.0621358161809158e-7, "hydroxide", 0.000026554457090340103},
+                {new double[] {100, 2, 2, 0, .5, 2, 1, 0, 0}, "monoethanolamine_protonated", 1.2690103826111714, "monoethanolamine_carbamate", 0.579239922209138, "diethanolamine_protonated", 1.0788520223306133,
+                        "diethanolamine_carbamate", 0.5470990682571222, "ammonium", 0.4082448286580841, "ammonia_carbamate", 0.024048627231046248, "bicarbonate", 0.7447774006115467, "carbonate", 0.003512874168775607,
+                        "bisulfide", 0.8539035155202399, "hydrogen_ion", 1.3095731048807863e-7, "hydroxide", 0.000013082390534609696}};
+        for (var at : states) {
+            var state = point((double[]) at[0]);
+            assertTrue(state.converged && !state.outsideRange);
+            for (int i = 1; i < at.length; i += 2) near((double) at[i + 1], held(state, (String) at[i]), 1e-8, at[i] + " at " + Arrays.toString((double[]) at[0]));
+        }
+    }
+
+    /** Outside 0 to 150 °C the law goes on and says so: no step at the edge. */
+    @Test void outsideItsTemperaturesTheLawGoesOnAndSaysSo() {
+        double[] totals = totals(0, 0, 4, .3, .5, 1);
+        for (double edge : new double[] {273.15, 423.15}) {
+            double out = edge > 300 ? 1 : -1;
+            var inside = solve(PLAN, edge - .001 * out, totals, null, 0, 0);
+            var outside = solve(PLAN, edge + .001 * out, totals, null, 0, 0);
+            var far = solve(PLAN, edge + 20 * out, totals, null, 0, 0);
+            assertFalse(inside.outsideRange);
+            assertTrue(outside.outsideRange && far.outsideRange && outside.converged && far.converged);
+            for (int m : new int[] {NH3, CO2, H2S}) {
+                near(inside.pressure(m), outside.pressure(m), 3e-4, PLAN.master(m) + " at " + edge);
+                assertTrue(out * (far.pressure(m) - outside.pressure(m)) > 0, PLAN.master(m) + " beyond " + edge);
+            }
+        }
+    }
+
+    /** A strong acid's anion alone drives the hydrogen sulfide out of a sour water and holds its ammonia; caustic's cation alone does the reverse. */
+    @Test void aStrongAnionDrivesTheSulfideOutAndACationTheAmmonia() {
+        double[] totals = totals(0, 0, 0, .3, 0, .2);
+        for (double kelvin : new double[] {313.15, 388.15}) {
+            var none = solve(PLAN, kelvin, totals, null, 0, 0);
+            double sulfide = none.pressure(H2S), ammonia = none.pressure(NH3), pH = none.pH;
+            for (double ion : new double[] {.05, .1, .25}) {
+                var anion = solve(PLAN, kelvin, totals, null, ion, 0);
+                assertTrue(anion.pressure(H2S) > sulfide && anion.pressure(NH3) < ammonia && anion.pH < pH, "anion " + ion);
+                sulfide = anion.pressure(H2S);
+                ammonia = anion.pressure(NH3);
+                pH = anion.pH;
+            }
+            sulfide = none.pressure(H2S);
+            ammonia = none.pressure(NH3);
+            pH = none.pH;
+            for (double ion : new double[] {.05, .1, .25}) {
+                var cation = solve(PLAN, kelvin, totals, null, 0, ion);
+                assertTrue(cation.pressure(H2S) < sulfide && cation.pressure(NH3) > ammonia && cation.pH > pH, "cation " + ion);
+                sulfide = cation.pressure(H2S);
+                ammonia = cation.pressure(NH3);
+                pH = cation.pH;
+            }
+        }
+    }
 }

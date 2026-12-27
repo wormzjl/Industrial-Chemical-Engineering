@@ -148,13 +148,50 @@ public final class FlowsheetSourWaterTest {
         assertEquals(run.heatIn(), run.heatOut(), 1e-6 * run.duties(), "energy");
     }
 
-    /** Water without a gas has nothing to strip, and the sheet says so. */
+    /** Water without a gas has nothing to strip: it goes through to the bottoms as in the running column (S52), at its boiling point, and the sheet says so. */
     @Test
-    void aStripperOnWaterAloneSaysWhatIsMissing() {
+    void cleanWaterGoesThroughAStripper() {
         var sheet = sheet(V3SourWaterTestInputs.stripper(V3SourWaterTestInputs.moles(0, 0, 0, 0), 95, 10, 1.6, 3, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER), 0, 0);
         var run = FlowsheetRuns.run(sheet, CATALOG, () -> {
         }, null);
-        assertNotEquals(FlowsheetRun.Status.STEADY, run.status());
-        assertTrue(run.log().toString().contains(com.wormzjl.icheme.science.plant.column.WaterTrays.NO_GAS), () -> "log " + run.log());
+        assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
+        var fed = run.streams().get("feed");
+        var bottoms = run.streams().get("bottoms");
+        assertArrayEquals(fed.amounts(), bottoms.amounts(), 1e-12);
+        assertTrue(run.streams().get("overhead").empty());
+        assertEquals(115.0, bottoms.temperature() - 273.15, 1, "at its boiling point under ten trays");
+        assertEquals(run.heatIn(), run.heatOut(), 1e-6 * run.duties(), "the condenser takes what goes round in the steam");
+        var report = run.reports().values().stream().filter(r -> r.readings().containsKey("condenser")).findFirst().orElseThrow();
+        assertEquals(3e6, report.readings().get("reboiler"), 1);
+        System.out.printf(java.util.Locale.ROOT, "SOUR_SHEET clean water leaves at %.2f °C, the condenser takes %.3f MW%n", bottoms.temperature() - 273.15, report.readings().get("condenser") / 1e6);
+        assertTrue(report.readings().get("condenser") > 1.5e6);
+        assertTrue(run.log().toString().contains("clean_water") || report.notes().toString().contains("clean_water"), () -> report.notes().toString());
+    }
+
+    /** Under a vacuum the ejector's steam condenses in the receiver of a water column, so on the sheet too it leaves with the distillate. */
+    @Test
+    void anEjectorsSteamLeavesWithTheDistillate() {
+        var reference = V3SourWaterTestInputs.reference(3);
+        var sheet = sheet(new V3ColumnInput(reference.schemaVersion(), reference.packageId(), reference.assayId(), reference.componentBasis(), reference.feedComponentMolarFlowsMolPerSecond(), 353.15, 10, 2, 5e4, 700,
+                reference.specifications(), List.of(), List.of(), List.of(), reference.columnDiameterMetres()).withChemistry(reference.chemistry()), 0, 0);
+        var json = sheet.units().getFirst().params().json().deepCopy();
+        json.remove(ColumnDoor.CONDENSATE);
+        json.addProperty("reflux", 3);
+        json.addProperty("condenser_temperature", 323.15);
+        var streams = new java.util.ArrayList<>(sheet.streams());
+        streams.add(new Flowsheet.Stream("distillate", "distillate", new Flowsheet.End("T", "distillate"), null, null));
+        streams.add(new Flowsheet.Stream("water", "water", new Flowsheet.End("T", "water"), null, null));
+        var run = run(new Flowsheet(sheet.basis(), List.of(new Flowsheet.Unit("T", "column", "T", 0, 0, new com.wormzjl.icheme.science.flowsheet.Params(json))), streams, sheet.settings()));
+        double motive = run.reports().get("T").readings().get("ejector_motive"), heat = run.reports().get("T").readings().get("ejector_heat");
+        int water = AXIS.indexOf("Water");
+        assertTrue(motive > 0);
+        assertTrue(run.streams().get("water").empty(), "the receiver of water trays holds one liquid");
+        double in = run.streams().get("feed").amounts()[water] + motive / THERMO.model().molecularWeight(water), out = 0;
+        for (String id : List.of("overhead", "distillate", "bottoms")) out += run.streams().get(id).amounts()[water];
+        System.out.printf(java.util.Locale.ROOT, "SHEET ejector %.3f kg/s, %.2f MJ/kg to the condenser%n", motive, heat / motive / 1e6);
+        assertEquals(in, out, 1e-9 * in);
+        assertTrue(heat / motive > 2.4e6 && heat / motive < 2.9e6);
+        assertEquals(run.massIn(), run.massOut(), 1e-9 * run.massIn(), "mass");
+        assertEquals(run.heatIn(), run.heatOut(), 1, "energy, of 3 MW");
     }
 }

@@ -375,7 +375,7 @@ public final class HydroUnit {
     }
 
     /**
-     * A column of these units, steam stripped or in amine service with a kettle, as its rig is laid.
+     * A column of these units, steam stripped or an amine's with a kettle, as its rig is laid.
      *
      * @param tag      its tag, which its members' names start with
      * @param feed     the stream that feeds it

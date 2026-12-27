@@ -41,7 +41,7 @@ class V3SourWaterPropertiesTest {
     private static final double[][] STRONG = {{0, 0}, {0.01, 0}, {0, 0.01}, {0.02, 0.05}};
 
     private static V3AqueousProperties model(double... strong) {
-        return V3AqueousProperties.of(V3SourWaterTestInputs.reference(3).withChemistry(new V3Chemistry(strong[0], strong[1], false)));
+        return V3AqueousProperties.of(V3SourWaterTestInputs.reference(3).withChemistry(new V3Chemistry(strong[0], strong[1])));
     }
 
     private static double[] normalized(double[] amounts) {
@@ -247,8 +247,8 @@ class V3SourWaterPropertiesTest {
         assertTrue(amine.datasetRevision().contains("diethanolamine_pairs@"), amine::datasetRevision);
         assertRefused(withComponent(input, "Methane", "MonoethanolamineCarbonDioxide"), "total gases");
         assertRefused(withComponent(input, "Water", "Nitrogen"), "need Water");
-        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(-0.1, 0, false));
-        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(0, Double.NaN, false));
+        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(-0.1, 0));
+        assertThrows(IllegalArgumentException.class, () -> new V3Chemistry(0, Double.NaN));
     }
 
     private static V3ColumnInput withComponent(V3ColumnInput input, String component, String instead) {
@@ -269,10 +269,10 @@ class V3SourWaterPropertiesTest {
     @Test
     void theStrongIonsArePartOfTheRequest() {
         var input = V3SourWaterTestInputs.reference(3);
-        var salted = input.withChemistry(new V3Chemistry(0.01, 0, false));
+        var salted = input.withChemistry(new V3Chemistry(0.01, 0));
         assertNotEquals(input, salted);
-        assertEquals(input, salted.withChemistry(new V3Chemistry(-0.0, 0, false)));
-        var digests = List.of(input, salted, input.withChemistry(new V3Chemistry(0, 0.01, false)), input.withChemistry(null)).stream().map(request ->
+        assertEquals(input, salted.withChemistry(new V3Chemistry(-0.0, 0)));
+        var digests = List.of(input, salted, input.withChemistry(new V3Chemistry(0, 0.01)), input.withChemistry(null)).stream().map(request ->
                 V3InputDigest.of(V3ColumnProblemResolver.resolve(request, V3CondenserPhaseBranch.TWO_PHASE), "f", "p", "a").hexadecimalSha256()).distinct().toList();
         assertEquals(4, digests.size());
     }
