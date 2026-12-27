@@ -334,7 +334,7 @@ final class HydroControlsTest {
         assertEquals(27, box.with(HOT_WELL, 700).scan(kind).value(), 1e-12);
     }
 
-    /** Each quench valve passes its share of the loop's gas, compressor and make-up together, whichever way a meter was laid, and no more than its limit; with no reading, none. */
+    /** Each quench valve passes its share of the loop's gas, compressor and make-up together, whichever way a meter was laid, and no more than its limit; where a meter reads nothing it stands as it stood. */
     @Test
     void theQuenchIsAShareOfTheLoopsGas() {
         var box = new Box(HydroControls.quench(VALVE, List.of(tag(8), tag(9)), new double[]{.05, .3}, new double[]{.2, 1.7})).with(tag(8), -2).with(tag(9), .6);
@@ -342,7 +342,8 @@ final class HydroControlsTest {
         assertEquals(.78, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value(), 1e-12);
         assertEquals(.2, box.with(tag(9), 4).scan(ControlOutput.Kind.REACTOR_QUENCH, 1).value(), 1e-12);
         assertEquals(1.7, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value(), 1e-12);
-        assertEquals(0, box.with(tag(8), Double.NaN).scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value());
+        assertFalse(box.with(tag(9), Double.NaN).scan(ControlOutput.Kind.REACTOR_QUENCH, 2).good(), "the make-up line has no reading");
+        for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
     }
 
     /** Every program as a box takes it: it compiles, within a box's blocks, its handles each once, its texts in what an alarm holds. */

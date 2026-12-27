@@ -218,6 +218,7 @@ public final class HydroControls {
     /**
      * The quench valves of reactor {@code reactor}, from the top: each the share {@code shares} of the loop's gas, the sum of the flows {@code meters}, kg/s, at most {@code most}.
      * A valve's own set is in kg/s, but what cools a bed is the moles: of a gas that has grown heavier the same share is the same moles, at every weight. No gas, no quench.
+     * Where a meter reads nothing the valves stand as they last stood: shut, they would take the cooling off a hot bed (U-400 with its make-up's supply off: 477 °C).
      */
     static ProgramDraft quench(long reactor, List<UUID> meters, double[] shares, double[] most) {
         if (shares.length != most.length) throw new IllegalArgumentException(shares.length + " shares, " + most.length + " flows");
@@ -226,7 +227,8 @@ public final class HydroControls {
         for (int i = 0; i < shares.length; i++) {
             String valve = "quench_" + (i + 1);
             s.add(new Block.Entry(valve + "_share", Dimension.NUMBER, shares[i]), 440, 100 * i + 45).add(new Block.Ratio(valve + "_ratio"), 560, 100 * i, gas, valve + "_share")
-                    .add(new Block.Limit(valve + "_range", 0, most[i]), 680, 100 * i, valve + "_ratio").handle(valve, ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1), 800, 100 * i + 10, valve + "_range");
+                    .add(new Block.Limit(valve + "_range", 0, most[i]), 680, 100 * i, valve + "_ratio").add(new ProgramDraft.Node(new Block.Handle(valve, ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1).id(), Block.Handle.Fail.HOLD, 0), 800, 100 * i + 10,
+                            ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1)), valve + "_range");
         }
         return s.draft();
     }
