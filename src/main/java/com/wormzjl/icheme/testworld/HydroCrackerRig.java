@@ -464,7 +464,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * stood short of gas for 1,700 ticks with D-501 at its pressure). It takes up some 3.3 kg a bar (estimated).
      */
     ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, LoopAbsorber.takesFrom(ABSORBER.pressure()), 3.3e-5, TREATER_VOLUME, 9.2, 150, 60);
+        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, LoopAbsorber.takesFrom(ABSORBER.pressure()), TREATER_SEPARATOR_PRESSURE, 3.3e-5, TREATER_VOLUME, 9.2, 150, 60);
     }
 
     private static final double MAKEUP_MOST = 4.5;

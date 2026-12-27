@@ -334,6 +334,15 @@ final class HydroControlsTest {
         assertEquals(27, box.with(HOT_WELL, 700).scan(kind).value(), 1e-12);
     }
 
+    /** The drum's part of a make-up works in the loop's own time, or in less where a twentieth of the usual flow would else open the relief; in three controller cycles at least. */
+    @Test
+    void aMakeupsTimeKeepsTheReliefShut() {
+        assertEquals(127, HydroDieselRig.makeup().settling(), 1e-9, "U-300: 0.5 bar at 1.4 kg a bar is 267 s of a twentieth of its use");
+        assertEquals(60, new ControlExamples.Makeup(.663, 5, 130.5e5, 131e5, 3.3e-5, .22, 9.2, 150, 60).settling(), 1e-9, "a loop like U-500's: 50 s, under three cycles");
+        assertEquals(100, new ControlExamples.Makeup(.5, 5, 130e5, 131e5, 2.5e-5, .22, 9.2, 150, 60).settling(), 1e-9);
+        assertThrows(IllegalArgumentException.class, () -> new ControlExamples.Makeup(.5, 5, 131e5, 131e5, 2.5e-5, .22, 9.2, 150, 60), "a relief at the set never shuts");
+    }
+
     /** Each quench valve passes its share of the loop's gas, compressor and make-up together, whichever way a meter was laid, and no more than its limit; where a meter reads nothing it stands as it stood. */
     @Test
     void theQuenchIsAShareOfTheLoopsGas() {

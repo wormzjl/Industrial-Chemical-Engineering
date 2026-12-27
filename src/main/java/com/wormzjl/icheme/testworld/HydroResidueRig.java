@@ -331,7 +331,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double MAKEUP_MOST = 4;
 
     private ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, COLD_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
+        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, COLD_PRESSURE, RELIEF_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
     }
 
     /** What the wash water and the steam stand at behind their valves, Pa. */

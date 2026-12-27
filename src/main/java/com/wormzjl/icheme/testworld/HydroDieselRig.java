@@ -258,7 +258,7 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), MAKEUP_MOST = .6;
 
     static ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(MAKEUP_KILOGRAMS, MAKEUP_MOST, MAKEUP_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
+        return new ControlExamples.Makeup(MAKEUP_KILOGRAMS, MAKEUP_MOST, MAKEUP_PRESSURE, HydroUnit.SEPARATOR_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
     }
 
     /** What the unit's edge takes its products at, Pa: the relief and the flash gas a fuel gas main, the water and the oil their tanks. */

@@ -934,25 +934,31 @@ public final class ControlExamples {
      * @param usual             what the loop uses at rest, kg/s
      * @param most              the most the valve may pass, kg/s
      * @param pressure          the drum's set, Pa
+     * @param relief            where the loop's relief opens, Pa
      * @param kilogramsPerPascal the gas the loop takes up for a pascal more in its drum
      * @param suctionFlow       what the compressor is asked for at suction, m³/s
      * @param suctionDensity    the gas's density there, kg/m³
      * @param holdUpSeconds     the gas the loop holds outside its drum, in seconds of the compressor's flow
      * @param seconds           the process time a lack is made good in: some three of the controllers' cycles, or more
      */
-    record Makeup(double usual, double most, double pressure, double kilogramsPerPascal, double suctionFlow, double suctionDensity, double holdUpSeconds, double seconds) {
+    record Makeup(double usual, double most, double pressure, double relief, double kilogramsPerPascal, double suctionFlow, double suctionDensity, double holdUpSeconds, double seconds) {
         public Makeup {
-            for (double v : new double[]{usual, most, pressure, kilogramsPerPascal, suctionFlow, suctionDensity, holdUpSeconds, seconds})
+            for (double v : new double[]{usual, most, pressure, relief - pressure, kilogramsPerPascal, suctionFlow, suctionDensity, holdUpSeconds, seconds})
                 if (!(v > 0) || !Double.isFinite(v)) throw new IllegalArgumentException("Invalid make-up: " + v);
         }
 
         /**
          * The process time the drum's pressure is made good in. The drum feels a change of the make-up only once the gas has been round the loop, so
          * its part takes that much longer: at {@code seconds} alone U-300's loop swung for good by 0.09 bar, a round in 300 s, some four times its delay.
+         * It is no longer than keeps the relief shut: with no memory the pressure stands off its set by what the loop uses less than {@code usual}, times this time, over the
+         * kilograms a pascal, and {@link #MISMATCH} of the usual flow stays under the relief. At 210 s U-500's stood 0.75 bar off for 0.012 kg/s, over a relief 0.5 bar away.
          */
         double settling() {
-            return seconds + holdUpSeconds;
+            return Math.min(seconds + holdUpSeconds, Math.max(LEAST, kilogramsPerPascal * (relief - pressure) / (MISMATCH * usual)));
         }
+
+        /** The share of the usual flow a loop may use less than its sheet with its relief shut; three of the controllers' cycles, s. */
+        private static final double MISMATCH = .05, LEAST = 60;
     }
 
     /** The least speed at which a compressor counts as running, rpm. */
