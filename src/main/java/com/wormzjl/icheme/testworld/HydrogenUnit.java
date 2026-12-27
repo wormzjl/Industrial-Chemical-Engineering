@@ -82,8 +82,8 @@ public final class HydrogenUnit {
     /** The three loops, as their sheets have them; {@code HydrogenUnitTest} reads each again. */
     public static final List<Loop> LOOPS = List.of(
             new Loop("U-300", HydroUnit.MAKEUP_FLOW, ordered(Map.entry("Hydrogen", 2.578), Map.entry("CarbonMonoxide", .0033), Map.entry("Water", .0086))),
-            new Loop("U-400", HydroResidueUnit.MAKEUP_FLOW, ordered(Map.entry("Hydrogen", 8.236), Map.entry("Methane", .6786), Map.entry("Ethane", .1739), Map.entry("Propane", .0627),
-                    Map.entry("N-butane", .0176), Map.entry("N-pentane", .0132), Map.entry("CarbonMonoxide", .0450), Map.entry("Water", .0145))),
+            new Loop("U-400", HydroResidueUnit.MAKEUP_FLOW, ordered(Map.entry("Hydrogen", 8.662), Map.entry("Methane", .5436), Map.entry("Ethane", .1414), Map.entry("Propane", .0519),
+                    Map.entry("N-butane", .0147), Map.entry("N-pentane", .0110), Map.entry("CarbonMonoxide", .0504), Map.entry("Water", .0145))),
             new Loop("U-500", HydroCrackerUnit.MAKEUP_FLOW, ordered(Map.entry("Hydrogen", 9.721), Map.entry("Methane", .1744), Map.entry("Ethane", .0221), Map.entry("Propane", .0101),
                     Map.entry("CarbonMonoxide", .0548), Map.entry("Water", .0162))));
 
@@ -151,10 +151,10 @@ public final class HydrogenUnit {
 
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(TAIL, new HydroUnit.Product(11.198, 294.07, 1.5e5, 0));
+        out.put(TAIL, new HydroUnit.Product(11.194, 294.07, 1.5e5, 0));
         out.put(makeup("U-300"), new HydroUnit.Product(.05295, COOLED, 160.5e5, 0));
-        out.put(makeup("U-400"), new HydroUnit.Product(.6339, COOLED, 160.5e5, 0));
-        out.put(makeup("U-500"), new HydroUnit.Product(.6786, COOLED, 160.5e5, 0));
+        out.put(makeup("U-400"), new HydroUnit.Product(.6343, COOLED, 160.5e5, 0));
+        out.put(makeup("U-500"), new HydroUnit.Product(.6788, COOLED, 160.5e5, 0));
         return out;
     }
 

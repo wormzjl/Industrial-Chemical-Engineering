@@ -55,8 +55,8 @@ final class SourWaterUnitTest {
         assertEquals(0, run.heatGap(), 1e-4 * run.duties(), "heat");
         var out = List.of(SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.STRIPPED);
         double ammonia = ammonia(at, SourWaterUnit.FEED), sulfide = sulfide(at, SourWaterUnit.FEED);
-        assertEquals(6.567, ammonia, .01);
-        assertEquals(6.276, sulfide, .01);
+        assertEquals(6.321, ammonia, .01);
+        assertEquals(6.056, sulfide, .01);
         assertEquals(ammonia, out.stream().mapToDouble(s -> ammonia(at, s)).sum(), 1e-6 * ammonia, "ammonia");
         assertEquals(sulfide, out.stream().mapToDouble(s -> sulfide(at, s)).sum(), 1e-6 * sulfide, "hydrogen sulfide");
         assertEquals(Set.of(), HydroChecks.warnings(run));

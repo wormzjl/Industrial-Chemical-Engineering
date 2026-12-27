@@ -527,7 +527,10 @@ final class HydroReactorWorldTest {
         long supply = w.place(4, Y, -5, Kind.GENERATOR, west, new FluidDeviceSpec(1, 313.15, 52e5, water), .05);
         w.runTo(w.ledger.onlineTick() + 2_000);
         double held = line(rig)[1];
-        assertEquals(set, line(rig)[0], .02 * set, "the water passes");
+        // The effluent has a little water of its own: the loop's gas comes from the absorber's solvent.
+        int wet = w.model.components().indexOf("Water");
+        double passes = set + (bench.hydrogen().stream().amounts()[wet] + bench.quench().stream().amounts()[wet]) * w.model.molecularWeights()[wet];
+        assertEquals(passes, line(rig)[0], .02 * set, "the water passes");
         supplied(w, supply, false);
         w.runTo(w.ledger.onlineTick() + 600);
         supplied(w, supply, true);
@@ -538,14 +541,14 @@ final class HydroReactorWorldTest {
             var now = line(rig);
             if (now[2] == read) continue;
             read = (long) now[2];
-            extra += (now[0] - set) * now[3];
+            extra += (now[0] - passes) * now[3];
             junctions = Math.max(junctions, now[1]);
         }
         assertTrue(w.held.isEmpty(), "no held island: " + w.held);
         System.out.printf(java.util.Locale.ROOT, "HYDRO_REACTOR side supply back: %.2f kg of water over its own flow, junctions at most %.1f kg for %.1f%n", extra, junctions, held);
         assertTrue(extra <= 5, "the void gets " + extra + " kg of water over the supply's flow");
         assertTrue(junctions <= 1.25 * held, "the junctions hold at most " + junctions + " kg, " + held + " before");
-        assertEquals(set, line(rig)[0], .02 * set, "the water passes again");
+        assertEquals(passes, line(rig)[0], .02 * set, "the water passes again");
     }
 
     private static void supplied(EventPathWorld w, long supply, boolean on) {

@@ -414,7 +414,32 @@ Open: three lines are yellow at their built sizes: separator gas (3 %), sour gas
 - **New, U-500 alone: P-502 may never lift** (*measured*, two runs of one build). Its suction line is empty of oil when D-502 first fills. In one run the pump turns at 2,950 rpm on 0.8 kW and gives nothing to the end, D-502 rising to 62 %, so R-502 gets no oil. In the other it stands the same way ("cannot drive forward flow", its most rise 539 Pa, then 2.1 bar) for 600 ticks and lifts at 4,101. A pump that passes nothing does not renew the gas at its suction, and nothing lets that gas rise to the drum (*candidate*). An engine fault, not worked round.
 - U-400's hydrogen outage as before: D-401 at 341.4 °C.
 
-**Moved references.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
+**On the shared hydrogen** (2026-12-27, package T, in work: [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). The loops have no purifier and purge 1 %, so their gas is heavier. The units alone, no joined run yet:
+
+| Unit | Result, ticks from the settings |
+|---|---|
+| U-300 | passes; its last mark, the distillate, at 4,931 |
+| U-400 | heats up and stands, feed 2 on its set at 4,201; not up: no distillate by 6,000 (5,701 before) |
+| U-500 | not up: P-502 runs at 2,950 rpm on a full D-502 and gives nothing, the fault above |
+
+- **U-400's distillate** (*measured*): three of its networks were held once while the loop filled, and D-401 came to 138 bar 800 ticks later than in a run that was not held. The fault behind it, in a run of the same day: a trace of oil refuses a junction its gas, which stays "water" at 166 K. Written up with a three-line rule, not in the code.
+- **Open, D-401 in U-400's hydrogen outage** (341.4 °C on 340 on the old loops): to be judged again on these.
+- **U-800** (*measured* before its last sizes): first product at 1,601, full product at 2,702; held from 2,800, when the import shuts, by a fault of the header's spillback. Written up with a rule and a test, not in the code.
+
+| Reference that moved | Old | New |
+|---|---|---|
+| U-400 hydrogen reacted, make-up, mol/s | 289, 335 | 277, 312 |
+| U-400 sulfur, vanadium, nickel removed, fresh, % | 99, 89, 81.5 | 98.8, 85.9, 75.9 |
+| U-400 light gas made, % of the feed | 0.71 | 0.51 |
+| U-400 distillate, fuel oil, kg/s | 5.04, 26.2 | 4.36, 27.1 |
+| U-400 aged: oil's inlet, °C | 328 | 331 |
+| U-500 hydrogen sulfide in the cracking loop | 2.5e-4 | 2.1e-4 |
+| K-401's and K-501's torque, N m | 5,496, 7,900 | 5,290 (bound 60), 7,350 |
+| U-700's ammonia and sulfide in, mol/s | 6.567, 6.276 | 6.321, 6.056 |
+
+The metals fall because the hydrogen's pressure in the beds falls with the light gas, and because the quench holds the last two beds some 5 K cooler.
+
+**Moved references of the earlier steps.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
 
 | Reference | Old | New |
 |---|---|---|

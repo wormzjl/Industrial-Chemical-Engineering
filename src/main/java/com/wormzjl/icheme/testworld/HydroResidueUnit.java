@@ -119,18 +119,18 @@ public final class HydroResidueUnit {
         out.put(HYDROGEN_EXCHANGER, new ExchangerSizing.Size(false, 1, 1.0, 5));
         out.put(HOT_SEPARATOR, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 8, false));
         out.put(FEED_EXCHANGER, new ExchangerSizing.Size(false, 1, 0.75, 4));
-        out.put(GAS_COOLER, new AirCoolerSizing.Size(4.5, 9, new ProcessUnit.Bank(1, 3), 1));
+        out.put(GAS_COOLER, new AirCoolerSizing.Size(2.5, 5, new ProcessUnit.Bank(3, 4), 1));
         out.put(COLD_SEPARATOR, new DrumSizing.Size(UnitType.LYING_DRUM, 3.0, 8, true));
         out.put(COMPRESSOR, new CompressorSizing.Size(UnitType.PISTON, 0.2, 2));
         out.put(HOT_LETDOWN, new ValveSizing.Size(0.15));
         out.put(HOT_FLASH, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 7, false));
         out.put(HOT_OIL_VALVE, new ValveSizing.Size(0.15));
         out.put(COLD_LETDOWN, new ValveSizing.Size(0.075));
-        out.put(COLD_FLASH, new DrumSizing.Size(UnitType.STANDING_DRUM, 1.0, 2, false));
+        out.put(COLD_FLASH, new DrumSizing.Size(UnitType.STANDING_DRUM, 1.0, 3, false));
         out.put(COLD_OIL_VALVE, new ValveSizing.Size(0.075));
         out.put(STEAM_FLASH, new DrumSizing.Size(UnitType.STANDING_DRUM, 2.0, 7, false));
         out.put(FLASH_GAS_VALVE, new ValveSizing.Size(0.15));
-        out.put(OVERHEAD_COOLER, new AirCoolerSizing.Size(2.0, 4, new ProcessUnit.Bank(5, 2), 1));
+        out.put(OVERHEAD_COOLER, new AirCoolerSizing.Size(2.5, 5, new ProcessUnit.Bank(2, 3), 1));
         out.put(OVERHEAD_DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true));
         out.put(DISTILLATE_PUMP, new PumpSizing.Size(0.05));
         return out;
@@ -139,13 +139,13 @@ public final class HydroResidueUnit {
     private static Map<String, HydroUnit.Pump> pumps() {
         var out = new LinkedHashMap<String, HydroUnit.Pump>();
         out.put(CHARGE_PUMP, new HydroUnit.Pump(144.765, 1871.73));
-        out.put(DISTILLATE_PUMP, new HydroUnit.Pump(20.5868, 42.9058));
+        out.put(DISTILLATE_PUMP, new HydroUnit.Pump(21.6297, 43.0385));
         return out;
     }
 
     private static Map<String, HydroUnit.Fire> fires() {
         var out = new LinkedHashMap<String, HydroUnit.Fire>();
-        out.put(HEATER, new HydroUnit.Fire(4772910.0, 0.075));
+        out.put(HEATER, new HydroUnit.Fire(5046540.0, 0.075));
         return out;
     }
 
@@ -218,19 +218,19 @@ public final class HydroResidueUnit {
     private static Map<String, HydroUnit.Product> coked() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
         out.put(SOUR_WATER, new HydroUnit.Product(1.82297, 318.152, 1.38105E7, 6.8565E-10));
-        out.put(LoopAbsorber.PURGE, new HydroUnit.Product(0.0395797, 323.328, 1.38E7, 1.30656E-5));
-        out.put(LoopAbsorber.RICH, new HydroUnit.Product(14.6721, 329.483, 1.38098E7, 2.21387E-8));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.0385224, 322.892, 600000.0, 3.2789E-5));
-        out.put(FUEL_OIL, new HydroUnit.Product(26.9687, 583.019, 160000.0, 0.00106486));
-        out.put(OFF_GAS, new HydroUnit.Product(0.315994, 327.185, 140000.0, 9.84447E-5));
-        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.01483, 327.185, 140000.0, 4.43309E-10));
-        out.put(DISTILLATE, new HydroUnit.Product(4.46214, 327.431, 500000.0, 1.76755E-4));
+        out.put(LoopAbsorber.PURGE, new HydroUnit.Product(0.0341119, 323.382, 1.38E7, 1.15892E-5));
+        out.put(LoopAbsorber.RICH, new HydroUnit.Product(14.6744, 329.287, 1.38098E7, 2.20456E-8));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.0605702, 321.828, 600000.0, 2.79087E-5));
+        out.put(FUEL_OIL, new HydroUnit.Product(26.6564, 580.363, 160000.0, 7.68133E-4));
+        out.put(OFF_GAS, new HydroUnit.Product(0.405984, 327.679, 140000.0, 9.08057E-5));
+        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.01015, 327.679, 140000.0, 4.92239E-10));
+        out.put(DISTILLATE, new HydroUnit.Product(4.65887, 327.922, 500000.0, 1.62298E-4));
         return out;
     }
 
     private static Map<String, HydroUnit.Bypass> bypasses() {
         var out = new LinkedHashMap<String, HydroUnit.Bypass>();
-        out.put(FEED_EXCHANGER, new HydroUnit.Bypass(FEED_PREHEAT, 0.757, 0.712, 0.762, 0.721));
+        out.put(FEED_EXCHANGER, new HydroUnit.Bypass(FEED_PREHEAT, 0.758, 0.715, 0.765, 0.726));
         return out;
     }
 
