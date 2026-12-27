@@ -1,7 +1,7 @@
 # Network faults found by the shared hydrogen unit
 
 Two faults of the fluid network, found 2026-12-27 while the reaction test world's plants ran on U-800. Both rules name no unit and no
-device. Header rule: ed1859978. Oil film rule: b1b2e032b.
+device. Header rule: ed1859978 and the commit after this text's. Oil film rule: b1b2e032b.
 
 ## 1. A header whose spillback stays shut
 
@@ -15,23 +15,35 @@ compressors, 0.266 round the spillback.
 and the spillback shut, the pass has no root. `DeviceModes.openForLevel` saw 0.070 kg/s too much but could open only an inlet valve, and the
 header's one inlet is a compressor. It did not know a shut pressure valve.
 
-**The rule** (`openForLevel`).
-1. A pressure that rises opens the shut pressure valve with the lowest set that draws from the pocket, where that set is under the pressure
-   of the inlet that would open. It regulates. (A start at its set for the pocket's nodes proved unnecessary: the pass finds it.)
-2. The same balance is asked of each group of junctions joined through movers and pressure valves (`groups`). A spillback that returns to the
-   group's own suction leaves its balance as it was, so the group's inlet valve opens too.
+**The rule** (`openForLevel`). A failed pass whose set flows do not balance moves one valve, the one the pressure reaches first. The balance is asked
+of the group first: the junctions joined through movers and pressure valves (`groups`). What goes round a spillback changes no balance of its
+group. Where every group balances, the same is asked of each pocket. A regulating valve counts with its set, for a failed iterate may stand where it started.
 
-**The mirror.** A pocket whose pressure falls while a shut pressure valve feeds it does not exist (*read*): every pressure valve
-(`PressureValve`, a `ControlValve` on `PRESSURE`) holds the pressure **upstream** of it and opens on that pressure alone. A reducing valve
-from a higher header is a flow valve whose set a control loop moves; it is one of the pocket's set flows. Where a pocket falls, an outlet
-valve opens, as before. Nothing built, nothing open.
+| The set's pressure | What moves, in the order the pressure reaches it |
+|---|---|
+| rises: more comes than is taken | the shut pressure valve with the lowest set out of it opens and regulates, where that set is under the inlet's pressure; else the inlet from the lowest pressure stands open |
+| falls: less comes | the regulating spillback with the highest set, back into the same group, shuts; then a one-way line in opens that the solve shut on the pressures it started from, the one from the highest pressure; then the outlet into the highest pressure stands open |
+
+**The mirror was needed** (*measured*). The rising half alone, as first committed (ed1859978), let the save's network commit two cycles and hold again from
+tick 3,000. There the unit gives 0.362 kg/s for the user's 1.344. The header must fall from 160 bar: its spillback shuts, and at 156 the
+import opens and gives 0.982. The code opened the user's valve instead, with the import shut and the spillback asking for 160 bar.
+Two forms of the falling half that did not do:
+- *Reading the iterate's flows.* A pass that fails at its first point leaves the valve's old 1.344 in the iterate, and the balance looked closed.
+- *Leaving the import to the next step.* The step solved without it; the interval solver then saw the import stand over the header and made the step again with
+  it open from the old valve modes, which has no root.
+
+**The case as ordered** (a falling pocket fed by a shut pressure valve) does not exist (*read*): every pressure valve (`PressureValve`, a `ControlValve` on
+`PRESSURE`) holds the pressure **upstream** of it and opens on that alone. A reducing valve is a flow valve whose set a control loop moves.
+Not built: the rising half's one-way line, a line out that the solve shut because its receiver stood higher. An inlet then stands open for one step, and the
+next step's start opens the line.
 
 **Proof.** `UnbalancedValveSetTest`, no test-world class:
 - a header with a shut back-pressure valve at 155 bar and 0.2 kg/s too much: it opens, holds 155 bar and takes the 0.2;
-- a header behind a compressor with the spillback into its own suction: the steady state above;
+- a header behind a compressor with the spillback into its own suction: the import shuts, the spillback opens, the steady state above; then the unit gives 0.36, the
+  spillback shuts and the import gives the rest at 156 bar;
 - the four older cases stand.
 
-The replay of island 647 commits.
+The saved world runs 3,000 ticks on from the hold: no hold, 174 steps of 174 accepted.
 
 ## 2. A trace of oil that refuses a junction its gas
 
@@ -61,7 +73,8 @@ Counters, no times. The held cycles are one island's; U-300's are its whole save
 
 | Run | Active-set passes | Step attempts (accepted) | Residual evaluations | Holds |
 |---|---|---|---|---|
-| U-800, the held cycle | 174 to 7 | 20 (0) to 3 (3) | 2,764 to 81 | 1 to 0 |
+| U-800, the first held cycle | 174 to 7 | 20 (0) to 3 (3) | 2,764 to 81 | 1 to 0 |
+| U-800, 3,000 ticks on | to 186 | to 174 (174) | to 902 | to 0 |
 | U-400, the held cycle | 234 to 52 | 49 to 18 (16) | | 1 to 0 |
 | U-300 from tick 11,001, 1,000 ticks | 1,221 to 885 | 259 (154) to 198 (152) | 104,921 to 64,347 | 3 to 0 |
 | U-300 from tick 19,201, 600 ticks | 495 to 499 | 117 (105) to 118 (107) | 51,766 to 42,032 | 0 to 0 |

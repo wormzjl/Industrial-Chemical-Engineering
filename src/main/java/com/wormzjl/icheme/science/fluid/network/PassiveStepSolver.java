@@ -783,7 +783,7 @@ public final class PassiveStepSolver {
                 if(goesOn&&++failures>failuresAllowed)throw failure;
                 double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
                 // Junctions between regulating flow valves alone, whose set flows do not balance, have no root: one valve stands open.
-                if(DeviceModes.openForLevel(graph,modes,boundaryClosed,trialFlows)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
+                if(devices.openForLevel(equations,failure.lastVariables(),modes,boundaryClosed,startClosed)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // Owner decisions D59 (4) and D14: a pump whose law pulled its suction below the vapour pressure of the liquid
                 // it draws cavitates; the pass is solved again with it on its suction limit.
                 if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance))continue;

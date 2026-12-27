@@ -593,10 +593,12 @@ public abstract class HydroUnitRig {
         return rise == null ? Double.NaN : rise;
     }
 
-    /** The same, its tee no later than the pipe {@code last} of the inlet's line. */
+    /** The same, its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
     public BlockPos link(String name, String inlet, String outlet, double bore, int last) {
         var from = lines.get(inlet);
-        for (int i = Math.min(last, from.size() - 1 - RUN); i >= RUN; i--) {
+        int end = from.size() - 1 - RUN, near = Math.min(last, end);
+        for (int tried = 0; tried <= end - RUN; tried++) {
+            int i = tried <= near - RUN ? near - tried : RUN + tried;
             if (!clear(from, i)) continue;
             var at = from.get(i);
             var along = PlantBuilder.toward(at, from.get(i + 1)).getAxis();
@@ -609,7 +611,7 @@ public abstract class HydroUnitRig {
                     free = plant.free(cell, PlantBuilder.around(at.relative(side, k - 1), at.relative(side, k + 1))) && !plant.kept.contains(cell);
                     cells.add(cell);
                 }
-                if (!free) continue;
+                if (!free || !open(cells, 1)) continue;
                 try {
                     tee(name, new Lead(at, cells), outlet, true, bore);
                 } catch (IllegalStateException none) {
