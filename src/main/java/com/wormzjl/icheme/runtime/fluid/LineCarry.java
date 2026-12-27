@@ -53,6 +53,48 @@ final class LineCarry {
         }
     }
 
+    /**
+     * {@code built} with the names its nodes had in the one of {@code originals} it is over again; {@code built} itself where it is none of them. A compile counts the nodes it adds of its own (an
+     * in-line device's far side, an open safety valve's outlet) from minus one up through all it compiles, so a network compiled with others takes other names than one compiled alone.
+     * By those names it was another line ({@link PassiveNetwork#sameLines(PassiveNetwork, PassiveNetwork, Set)}): the running point was dropped, and the network started cold.
+     */
+    static PassiveNetwork named(PassiveNetwork built, Collection<PassiveNetwork> originals) {
+        for (var original : originals) {
+            if (!over(original, built)) continue;
+            var nodes = new ArrayList<PassiveNetwork.Reservoir>(built.reservoirs().size());
+            boolean moved = false;
+            for (int i = 0; i < built.reservoirs().size(); i++) {
+                var node = built.reservoirs().get(i);
+                long name = original.reservoirs().get(i).id();
+                moved |= name != node.id();
+                nodes.add(name == node.id() ? node : new PassiveNetwork.Reservoir(name, node.elevation(), node.state(), node.kind(), node.inventory()));
+            }
+            return moved ? new PassiveNetwork(nodes, built.pipes(), built.scheduledTransfers()) : built;
+        }
+        return built;
+    }
+
+    /** Whether {@code built} is {@code original} over again: the same runs between the same nodes, the compile's own nodes aside by their names. */
+    private static boolean over(PassiveNetwork original, PassiveNetwork built) {
+        if (original.reservoirs().size() != built.reservoirs().size() || original.pipes().size() != built.pipes().size()) return false;
+        for (int i = 0; i < built.reservoirs().size(); i++) {
+            var a = original.reservoirs().get(i);
+            var b = built.reservoirs().get(i);
+            if (a.id() != b.id() && !(own(a.id()) && own(b.id())) || a.kind() != b.kind() || a.elevation() != b.elevation()) return false;
+        }
+        for (int e = 0; e < built.pipes().size(); e++) {
+            var a = original.pipes().get(e);
+            var b = built.pipes().get(e);
+            if (a.id() != b.id() || a.first() != b.first() || a.second() != b.second()) return false;
+        }
+        return true;
+    }
+
+    /** Whether {@code id} is a node a compile adds of its own: no device's, and no unit's port. */
+    private static boolean own(long id) {
+        return id < 0 && UnitPorts.owner(id) == 0;
+    }
+
     /** Every fitting of island {@code island}'s {@code graph}, held on {@code model}, that joins a run. */
     static List<Held> fittings(long island, PassiveNetwork graph, FluidThermodynamics model) {
         var ends = ends(graph);

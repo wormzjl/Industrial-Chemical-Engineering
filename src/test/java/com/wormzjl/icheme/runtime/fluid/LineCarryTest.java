@@ -59,9 +59,15 @@ class LineCarryTest {
     }
 
     private void build() {
+        build(Kind.PIPE);
+    }
+
+    /** {@code beside}: what stands on the line behind the valve, a pipe or a filter. */
+    private void build(Kind beside) {
         w.coordinator.controls(LineCarryTest::boxes);
         supply = w.place(0, Y, 0, Kind.GENERATOR, EAST, oil(0), .05);
-        for (int x : new int[]{1, 2, 4, 5}) w.place(x, Y, 0, Kind.PIPE, EAST, .05);
+        for (int x : new int[]{1, 2, 4}) w.place(x, Y, 0, Kind.PIPE, EAST, .05);
+        w.place(5, Y, 0, beside, EAST, .05);
         w.place(3, Y, 0, Kind.VALVE, EAST, page(1), null, .05);
         end = w.place(6, Y, 0, Kind.PIPE, EAST, .05);
         w.place(7, Y, 0, Kind.VOID, EAST, new FluidDeviceSpec(1, 350, 2e5, oil(0).composition()), .05);
@@ -164,6 +170,25 @@ class LineCarryTest {
         closes(c);
         w.runTo(w.ledger.onlineTick() + 400);
         w.assertKeptUp("the line with ethane");
+    }
+
+    /** Laid in one compile with another line before it, and then compiled alone: the compile numbers its own nodes otherwise, and the line is the line it was. */
+    @Test
+    void aLineCompiledAloneAfterOneWithOthersIsTheSameLine() {
+        w.place(0, Y, 40, Kind.GENERATOR, EAST, oil(0), .05);
+        for (int x : new int[]{1, 3, 5, 7}) w.place(x, Y, 40, Kind.PIPE, EAST, .05);
+        for (int x : new int[]{4, 6}) w.place(x, Y, 40, Kind.FILTER, EAST, .05);
+        w.place(2, Y, 40, Kind.VALVE, EAST, page(1), null, .05);
+        w.place(8, Y, 40, Kind.VOID, EAST, new FluidDeviceSpec(1, 350, 2e5, oil(0).composition()), .05);
+        build(Kind.FILTER);
+        w.runTo(150);
+        assertTrue(w.held.isEmpty(), "held: " + w.held);
+        var c = ethane();
+        var own = fittings(c.before()).keySet().stream().filter(id -> id < 0).toList();
+        assertFalse(own.isEmpty(), "the compile adds nodes of its own");
+        assertTrue(own.stream().anyMatch(id -> id < -own.size()), "it counted the other line's too: " + own);
+        untouched(c);
+        closes(c);
     }
 
     @Test

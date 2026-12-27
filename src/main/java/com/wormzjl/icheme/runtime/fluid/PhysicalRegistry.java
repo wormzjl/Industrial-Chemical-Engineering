@@ -750,9 +750,10 @@ public final class PhysicalRegistry {
         var lines=new ArrayList<LineCarry.Held>();for(var original:originalGraphs.entrySet())lines.addAll(LineCarry.fittings(original.getKey(),original.getValue(),coordinator.model(original.getKey())));
         var carries=new IdentityHashMap<PhysicalFluidTopology.Island,Map<Integer,LineCarry.Held>>();Set<LineCarry.Held> gone=Collections.newSetFromMap(new IdentityHashMap<>());gone.addAll(lines);
         // Each device on the law it last ran: a compile states a valve on its own page and the network runs it on its control box, which is no other line.
-        var lastLaws=new IdentityHashMap<PhysicalFluidTopology.Island,PassiveNetwork>();
+        var lastLaws=new IdentityHashMap<PhysicalFluidTopology.Island,PassiveNetwork>();var graphs=new IdentityHashMap<PhysicalFluidTopology.Island,PassiveNetwork>();
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
-            var asRan=RanPlans.lawsAsRan(island.graph(),ran,changed.keySet());var carry=LineCarry.kept(asRan,lines,restated);
+            var graph=LineCarry.named(island.graph(),originalGraphs.values());graphs.put(island,graph);
+            var asRan=RanPlans.lawsAsRan(graph,ran,changed.keySet());var carry=LineCarry.kept(asRan,lines,restated);
             lastLaws.put(island,asRan);carries.put(island,carry);carry.values().forEach(gone::remove);
         }
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
@@ -777,7 +778,7 @@ public final class PhysicalRegistry {
             String held=carried>compoundCap?"an island carries at most "+compoundCap+" compounds and water; joined, this one would carry "+carried
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
-            var filled=RanPlans.mint(LineCarry.onto(IslandSets.onto(island.graph(),model,own,origins),own,carry),own,ran,changed.keySet());
+            var filled=RanPlans.mint(LineCarry.onto(IslandSets.onto(graphs.get(island),model,own,origins),own,carry),own,ran,changed.keySet());
             long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,filled,own,held,restatedHere,kept,LineCarry.booked(filled,own,carry,lost)));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
             for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
