@@ -26,7 +26,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * The sheet's column in amine service (batch 2026-12-25-amine-absorption, C6b b3): the plan's check M5 (30 kg/s of 30 wt% MEA at a
+ * The sheet's column on an amine (batch 2026-12-25-amine-absorption, C6b b3): the plan's check M5 (30 kg/s of 30 wt% MEA at a
  * loading of 0.45, 16 trays, 2 bar) with its feed's gas bound, as a stream carries it. Its lean loadings are the running
  * column's ({@code ColumnSolveAmineTest}).
  */

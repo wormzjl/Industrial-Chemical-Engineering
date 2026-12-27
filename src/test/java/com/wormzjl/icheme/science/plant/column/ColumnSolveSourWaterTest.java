@@ -17,7 +17,7 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
- * The running column's solve in sour water service: the reference stripper of the column model ({@code V3SourWaterStripperTest}: 10 kg/s with
+ * The running column's solve on a sour water: the reference stripper of the column model ({@code V3SourWaterStripperTest}: 10 kg/s with
  * 0.30 mol/kg of ammonia and 0.20 of hydrogen sulfide at 95 °C, ten trays, 1.6 bar) as the network feeds it and takes its products.
  */
 class ColumnSolveSourWaterTest {
@@ -219,14 +219,21 @@ class ColumnSolveSourWaterTest {
         assertTrue(failed.unboiled().unboiled() && failed.unboiled().solvent() != null);
     }
 
-    /** Water without a gas has nothing to strip, and the column says so. */
+    /** Water without a gas has nothing to strip: all of it is the bottoms', brought to its boiling point there and no further, whatever the reboiler could give. */
     @Test
-    void waterWithoutAGasIsRefused() {
+    void waterWithoutAGasGoesThrough() {
         var design = V3SourWaterTestInputs.reference(3);
         double[] feed = feed(design);
         feed[AMMONIA] = 0;
         feed[SULFIDE] = 0;
-        assertEquals(WaterTrays.NO_GAS, assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, 0, 0)).reason());
+        var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, 0, 0));
+        assertEquals(WaterTrays.NO_GAS, failed.reason());
+        assertTrue(failed.gasless());
+        var table = failed.unboiled();
+        double kelvin = table.products().get(table.product(Port.BOTTOMS, 0)).temperature();
+        System.out.printf(java.util.Locale.ROOT, "CLEAN_WATER bottoms at %.2f °C, boiling at %.1f J/mol%n", kelvin - 273.15, table.solvent().boiling());
+        // The sump stands at 1.68 bar, where water boils at 115 °C.
+        assertEquals(115, kelvin - 273.15, 1);
     }
 
     private static double dot(double[] a, double[] b) {

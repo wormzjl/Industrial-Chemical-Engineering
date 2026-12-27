@@ -17,7 +17,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The running column's solve in amine service (package C6 of batch 2026-12-25-amine-absorption): the regenerator of the plan's
+ * The running column's solve on an amine (package C6 of batch 2026-12-25-amine-absorption): the regenerator of the plan's
  * check M5 (30 kg/s of 30 wt% MEA at a loading of 0.45, 16 trays, 2 bar) as the network feeds it and takes its products.
  */
 class ColumnSolveAmineTest {
@@ -324,11 +324,12 @@ class ColumnSolveAmineTest {
     }
 
     @Test
-    void waterWithoutAGasIsRefused() {
+    void waterWithoutAGasGoesThrough() {
         var design = design(373.15, 7.5e6, 323.15);
         double[] feed = new double[AXIS.size()];
         feed[AXIS.indexOf("Water")] = 1000;
         var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, Double.NaN, 0, ColumnComponents.Condenser.EXCHANGER));
         assertEquals(WaterTrays.NO_GAS, failed.reason());
+        assertTrue(failed.gasless() && failed.unboiled().unboiled());
     }
 }

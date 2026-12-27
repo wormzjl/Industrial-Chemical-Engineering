@@ -380,12 +380,12 @@ public final class ColumnSolve {
      * A refused or failed solve, and why; {@code transientFailure} where the worker did not finish it (a deadline, a full
      * queue, a worker failure, a shutdown): it says nothing of the state, which is asked once more (W2). {@code unboiled}: where the
      * trays hold water, the column whose reboiler heats a liquid it cannot boil ({@link SplitTable#unboiled}, with the enthalpy per mole
-     * of feed that would boil it), else null.
+     * of feed that would boil it), else null. {@code gasless}: it holds nothing to strip, so that table is the column's answer and no failure.
      */
-    public record Failed(String reason, boolean transientFailure, @org.jetbrains.annotations.Nullable SplitTable unboiled) implements Outcome {
+    public record Failed(String reason, boolean transientFailure, @org.jetbrains.annotations.Nullable SplitTable unboiled, boolean gasless) implements Outcome {
         /** A refusal with no column to stand in for it. */
         public Failed(String reason, boolean transientFailure) {
-            this(reason, transientFailure, null);
+            this(reason, transientFailure, null, false);
         }
 
         /** The solve refused the state. */
@@ -424,6 +424,22 @@ public final class ColumnSolve {
         } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
             return new Failed(refused.getMessage());
         }
+    }
+
+    /**
+     * Water that no tray splits, for {@code reason}: the feed at {@code h} J/mol and {@code t} K leaves at the bottoms with the sump's heat, up to its
+     * boiling point. A sump that does not boil it gives that column until it does; one of water without a gas (S52) until a gas comes.
+     */
+    private static Failed through(String reason, boolean gasless, Job job, SolventFeed solvent, FluidThermodynamics model, List<String> world, int[] at, double[] worldFeed, double h, double t, double slope,
+                                  double[] steamRatios, double[] steamT) {
+        var design = job.design();
+        var set = job.setpoints();
+        double boiling = solvent.boiling(design.packageId(), t, h), rate = Arrays.stream(worldFeed).sum();
+        var trays = WaterTrays.on(model.whole().catalog(), world);
+        double[] z = Arrays.stream(worldFeed).map(n -> n / rate).toArray(), duties = job.pumparounds();
+        var reference = new SplitTable.Reference(z, h, slope, steamRatios, rate / set.designFeedRate(), set, t, steamT, duties);
+        double heated = Double.isNaN(boiling) ? t : steamRatios.length > 0 ? solvent.warmed(boiling, h, set.reboilerPerFeed(), t, slope) : t + Math.min(set.reboilerPerFeed(), Math.max(0, boiling - h)) / slope;
+        return new Failed(reason, false, SplitTable.unboiled(world, reference, set.reboilerPerFeed(), trays, solvent.strong(), solvent.arriving(t, trays, at), boiling, heated, Job.stagePressure(design, design.stageCount())), gasless);
     }
 
     /** Which liquid the trays hold, and the temperature, K, of the feed whose flash said so: NaN where none was asked. */
@@ -807,13 +823,14 @@ public final class ColumnSolve {
         double feedPressure = job.feedPressure();
         // The feed's temperature: its taken enthalpy where it enters (the job's pressure).
         SolventFeed solvent = null;
+        boolean gasless = false;
         java.util.function.DoubleUnaryOperator specific = kelvin -> specific(model, kelvin, feedPressure, feed, checkpoint);
         if (wet) {
             double network = Double.isNaN(taken.feedEnthalpy()) ? design.feedTemperatureKelvin() : temperature(specific, taken.feedEnthalpy(), design.feedTemperatureKelvin());
             if (Double.isNaN(network)) return new Failed("the feed's enthalpy has no temperature");
             var on = WaterTrays.on(axis);
             solvent = new SolventFeed(model, packageId, design, on, feed, taken.strongAnion(), taken.strongCation(), feedPressure, network, checkpoint);
-            if (solvent.basis().componentIds().stream().allMatch(id -> on.solvent(axis.indexOf(id)))) return new Failed(WaterTrays.NO_GAS);
+            gasless = solvent.basis().componentIds().stream().allMatch(id -> on.solvent(axis.indexOf(id)));
             specific = solvent::specific;
         }
         double h = Double.isNaN(taken.feedEnthalpy()) ? specific.applyAsDouble(design.feedTemperatureKelvin()) : taken.feedEnthalpy();
@@ -848,6 +865,8 @@ public final class ColumnSolve {
             steamFeeds.add(new V3SteamFeedSpec(designSteam.get(j).stageNumber(), s.rate(), steamT[j]));
             if (wet) solvent.steam(s.rate(), steamT[j], Double.isNaN(s.enthalpy()) ? model.flashTP(steamT[j], p, steam, checkpoint).enthalpy() : s.enthalpy() * s.rate());
         }
+        // Clean water, as a stripper gets before its sour water comes: all that rises condenses and comes back, so the feed is what leaves.
+        if (gasless) return through(WaterTrays.NO_GAS, true, job, solvent, model, world, at, worldFeed, h, t, feedSlope, steamRatios, steamT);
         // Feed water enters as a steam feed at the feed tray (Q9) where it is superheated there; else it borrows its row.
         String note = "";
         if (!onAxis && water >= 0 && feed[water] > 0) {
@@ -921,11 +940,7 @@ public final class ColumnSolve {
         if (outcome instanceof V3ColumnOutcome.Failure failure) {
             String reason = failure.code().name() + ": " + failure.summary();
             if (!failure.diagnostics().solvePath().equals(V3ColumnOutcome.SUMP_BOILING_PATH) || Double.isNaN(boiling)) return new Failed(reason);
-            // The reboiler heats what it cannot boil: the bottoms leave at the feed's enthalpy and its duty.
-            var trays = WaterTrays.on(model.whole().catalog(), world);
-            double heated = t + Math.min(setpoints.reboilerPerFeed(), Math.max(0, boiling - h)) / feedSlope;
-            if (wet && steamRatios.length > 0) heated = solvent.warmed(boiling, h, setpoints.reboilerPerFeed(), t, feedSlope);
-            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), trays, solvent.strong(), solvent.arriving(t, trays, at), boiling, heated, Job.stagePressure(design, design.stageCount())));
+            return through(reason, false, job, solvent, model, world, at, worldFeed, h, t, feedSlope, steamRatios, steamT);
         }
         var success = (V3ColumnOutcome.Success) outcome;
         // A liquid that would settle into two is a notice, never a failure (W5 D5).

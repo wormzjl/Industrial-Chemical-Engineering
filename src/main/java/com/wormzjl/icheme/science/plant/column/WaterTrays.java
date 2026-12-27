@@ -48,7 +48,7 @@ public class WaterTrays {
     /** What a column on oil trays says of a solvent's worth of amine in its feed. */
     public static final String CARRIED = "Warning: the feed holds amine, but its oil outweighs its water, so the trays hold oil and release no bound gas: settle the oil out ahead of the column";
     /** What a sump says that does not boil, and the heat a condenser's departure is a share of. */
-    static final String UNBOILED = "the heat in the sump does not boil the water", HEAT = "the sump's heat";
+    static final String CLEAN = "the water holds no gas to strip", UNBOILED = "the heat in the sump does not boil the water", HEAT = "the sump's heat";
 
     /** The least share of a stream's moles that is a solvent's amine. */
     public static final double LEAST_AMINE = 1e-3;
@@ -124,6 +124,14 @@ public class WaterTrays {
         if (standing != null) return heavier(liquids[0], liquids[1], standing);
         if (!(liquids[0] + liquids[1] > 0) && condenser < state.temperature()) liquids = liquids(model, model.flashTP(condenser, state.pressure(), moles.clone(), checkpoint));
         return liquids[0] > liquids[1];
+    }
+
+    /** Whether {@code moles}, as the network carries them, hold water and no gas over a trace that a column could strip out of it. */
+    boolean gasless(double[] moles) {
+        double least = DriftBands.NEW_COMPONENT * Arrays.stream(moles).sum();
+        double[] whole = apparent(moles);
+        for (int i = 0; i < whole.length; i++) if (!solvent(i) && whole[i] > least) return false;
+        return moles[water] > 0;
     }
 
     /** The amines, then the gases, that the water chemistry reads of {@code moles} on {@code list}, which names water: what a player is told the water holds. */

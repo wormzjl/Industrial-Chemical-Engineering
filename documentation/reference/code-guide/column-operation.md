@@ -181,7 +181,9 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   behind the column changes nothing at the same temperature. `SolventFeed` reads the feed: its temperature is where the network's enthalpy of
   the column's own flashed phases is the enthalpy taken, so a flashing feed pays for the gas it releases; its liquid oil goes round the trays to
   the bottoms. An amine of a trace is off the axis and leaves with the bottoms.
-  Water trays take no side draw and no steam onto a tray, need heat in the sump and a gas to strip (`WaterTrays.refuses`, `NO_GAS`). Live
+  Water trays take no side draw and no steam onto a tray, and need heat in the sump (`WaterTrays.refuses`). Water
+  without a gas is no failure (S52): `ColumnSolve.through` gives the table that passes it to the bottoms, up to its boiling point, in force until
+  a gas comes (`Failed.gasless`); a sheet, whose feed the player states, refuses it (`NO_GAS`). Live
   steam into the sump is a process feed of water (`V3ColumnInput.withSteamOnAxis`); `Solvent.boiling` is then per mole of feed and steam, and
   `ColumnCycle.boils` counts the steam's heat over it. A reflux ratio parts the condensate as on oil: the distillate is water with its ions.
   Four rules differ in the cycle:

@@ -39,8 +39,9 @@ import java.util.List;
  * leaves as free water at the water product's temperature, and the heat it gives up joins the condenser's duty. V3 solves the column
  * at its own pressures, so the products stay at them: the ejector moves no product's pressure.
  *
- * <p>In amine service ({@link ColumnDoor#service}; batch 2026-12-25-amine-absorption) the feed's reading, the solve and its products
- * are the running column's ({@code SolventColumn}): off gas and bottoms alone, each in the phase the column gave it.
+ * <p>Where the feed's flash gives the trays water (batch 2026-12-25-amine-absorption, {@code WaterTrays}) the feed's reading, the solve and its products
+ * are the running column's ({@code SolventColumn}), each product in the phase the column gave it. A condensate that all goes back
+ * ({@link ColumnDoor#condensate}) leaves the off gas and the bottoms alone.
  *
  * <p>Without a condenser the column is an absorber ({@link AbsorberBlockSolve}): a second inlet, {@code solvent}, and no side.
  */

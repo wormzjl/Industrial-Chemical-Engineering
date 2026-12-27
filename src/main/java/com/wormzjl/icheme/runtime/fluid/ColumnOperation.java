@@ -144,9 +144,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * A state whose solve was refused (W2): no solve is asked again while the state taken is {@link #same the same}. {@code unboiled}:
-     * refused because the reboiler does not boil the solvent, which is behind once the feed taken boils, inside the bands or not.
+     * refused because the reboiler does not boil the solvent, which is behind once the feed taken boils, inside the bands or not. {@code notice}: null for a water
+     * without a gas, which is no failure.
      */
-    record Refused(DriftBands.Trigger trigger,Asked asked,Condition.Active notice,boolean unboiled) {}
+    record Refused(DriftBands.Trigger trigger,Asked asked,Condition.@Nullable Active notice,boolean unboiled) {}
 
     /** Heat put in transit to each condenser shell's water at {@code tick}, J (one shell's share): by a cycle, or {@code booked} by an outlet's island, whose job decides when it lands. */
     record Owed(long tick,double joule,boolean booked) {}
@@ -235,7 +236,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
          * bands (batch 2026-12-22-test-world-vacuum-unit). Memory only: a reload asks once more.
          */
         Asked settled;
-        /** The design had no operating point its service runs on at the last request, and why; NOT READY while no table stands. Null where it had one. */
+        /** The design had no operating point the column runs on at the last request, and why; NOT READY while no table stands. Null where it had one. */
         Condition.Active missing;
         /**
          * The compounds of the design's feed on the world list (those with a flow), as the last start's request read the
@@ -1185,7 +1186,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(r.pending!=null)list.add(new Condition.Active(Condition.OFF_TABLE,r.pending.trigger.name().toLowerCase(Locale.ROOT)));
         if(r.missing!=null)list.add(r.missing);
         // The refusal is remembered, so that its state is not asked again; it is said while the table kept does not serve what the column takes.
-        if(r.refused!=null&&!r.served)list.add(r.refused.notice());
+        if(r.refused!=null&&r.refused.notice()!=null&&!r.served)list.add(r.refused.notice());
         if(r.frozen!=null&&(r.refused==null||r.refused.notice()!=r.frozen))list.add(r.frozen);
         if(r.setpointRefusal!=null)list.add(r.setpointRefusal);
         var planRefusal=planRefusal(topology.column(r.unit));if(planRefusal!=null)list.add(planRefusal);
@@ -1425,16 +1426,17 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The worker did not finish it (a deadline, a worker failure, a shutdown): once more after a wait, not a refusal.
         if(failed.transientFailure()&&!r.retried){r.retried=true;r.waitUntil=tick+TRANSIENT_WAIT;return true;}
         r.retried=false;
-        // Amine service with no solved column in force: the reboiler heats the solvent it cannot boil, which goes through to the
+        // Water trays with no solved column in force: the reboiler heats a water it cannot boil, which goes through to the
         // bottoms (ColumnCycle.pass), at the set points the solve was asked with.
-        boolean solved=solved(r),unboiled=!solved&&failed.unboiled()!=null&&missingStation(u,failed.unboiled())==null;
+        // Water without a gas is no failure: that column is its answer, over a solved one too, until a gas comes.
+        boolean solved=solved(r),unboiled=(failed.gasless()||!solved)&&failed.unboiled()!=null&&missingStation(u,failed.unboiled())==null;
         if(unboiled)unboiled(r,p,failed.unboiled(),tick);
         String text=!solved?Refusal.FIRST_SOLVE.text(failed.reason())
                 :String.format(Locale.ROOT,"the %s solve failed (%s), the table of %d s of play ago kept",p.trigger.name().toLowerCase(Locale.ROOT),failed.reason(),(tick-r.tableTick)/20);
         // An absorber's solvent runs at its new flow whatever the solve says: its refusal is of that state, as any other.
         if(p.trigger==DriftBands.Trigger.SETPOINT&&!unboiled&&!absorber(u)){r.refusedSetpoints=p.setpoints;r.setpointRefusal=new Condition.Active(Condition.SETPOINT_REFUSED,text);return true;}
         // A start's state knows no slope, so no enthalpy band; the unboiled column's reference is the same state with it.
-        r.refused=new Refused(p.trigger,unboiled?new Asked(r.table.reference(),p.asked.held(),p.asked.beside()):p.asked,new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled);r.served=false;
+        r.refused=new Refused(p.trigger,unboiled?new Asked(r.table.reference(),p.asked.held(),p.asked.beside()):p.asked,failed.gasless()?null:new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled&&!failed.gasless());r.served=false;
         // A solve of a changed steam ratio was refused (zero steam without a reboiler, the draw wall): rule A, the inputs cut together.
         if(p.trigger==DriftBands.Trigger.STEAM_RATIO)r.ruleA=true;
         return true;

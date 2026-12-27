@@ -699,7 +699,7 @@ class ColumnCycleTest {
         assertEquals(200, rows.size());
     }
 
-    // ---------------- amine service (package C6 of batch 2026-12-25-amine-absorption) ----------------
+    // ---------------- an amine on the trays (package C6 of batch 2026-12-25-amine-absorption) ----------------
 
     private static final List<String> SOLVENT_AXIS = List.of("CarbonDioxide", "HydrogenSulfide", "Monoethanolamine", "MonoethanolamineCarbonDioxide",
             "MonoethanolamineHydrogenSulfide", SplitTable.WATER);

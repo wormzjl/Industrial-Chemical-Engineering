@@ -156,7 +156,7 @@ public final class ColumnSizing {
     }
 
     /**
-     * {@code flow} mol/s of {@code node}'s liquid. In amine service its gas is bound to the amine as the network carries it, and it
+     * {@code flow} mol/s of {@code node}'s liquid. On water trays its gas is bound to the amine as the network carries it, and it
      * is the liquid the column solved, which a flash at its boiling point need not find.
      */
     static FlowStream liquid(FlowThermo thermo, V3ColumnInput solved, V3ColumnInspection.Node node, double flow) {

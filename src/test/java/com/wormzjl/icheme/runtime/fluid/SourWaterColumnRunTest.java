@@ -118,6 +118,11 @@ class SourWaterColumnRunTest {
 
     /** The same with {@code bisulfide} mol/kg of the hydrogen sulfide as ions, and {@code steam} mol/s of live steam into the sump, from a header at 3 bar and 420 K. */
     private static Rig rig(double megawatts, double chloride, double ammonium, double bisulfide, double steam) {
+        return rig(megawatts, chloride, ammonium, bisulfide, steam, false);
+    }
+
+    /** The same, on {@code clean} water without a gas or an ion in its line and its source. */
+    private static Rig rig(double megawatts, double chloride, double ammonium, double bisulfide, double steam, boolean clean) {
         var world = new EventPathWorld();
         var model = world.model;
         int m = model.componentCount();
@@ -130,6 +135,7 @@ class SourWaterColumnRunTest {
         double rate = Arrays.stream(water).sum();
         water[axis.indexOf("Ammonia")] -= 10 * ammonium;
         water[axis.indexOf("HydrogenSulfide")] -= 10 * bisulfide;
+        if (clean) water[axis.indexOf("Ammonia")] = water[axis.indexOf("HydrogenSulfide")] = 0;
         var contents = new HashMap<String, Map<String, Double>>();
         if (ammonium > 0) contents.put("ammonium", Map.of("Water", ammonium * NITROGEN));
         if (bisulfide > 0) contents.put("bisulfide", Map.of("Water", bisulfide * SULFUR));
@@ -302,6 +308,43 @@ class SourWaterColumnRunTest {
         run(r, 15_000, "SOUR_WATER_LESS");
         assertTrue(r.ammonia() > 2 * before, () -> "573 mg/kg at 2.5 MW: " + r.ammonia());
         closes(r);
+    }
+
+    /**
+     * A plant's start: clean water comes first. The column passes it, warmed, with no failure said and one solve of it; the sour water that follows is
+     * stripped as if it had been there from the start; and clean water again goes through again.
+     */
+    @Test
+    void cleanWaterGoesThroughUntilTheSourWaterComes() {
+        var r = rig(3, 0, 0, 0, 0, true);
+        double[] sour = rig(3, 0, 0).world.registry.registrations().values().stream().filter(x -> x.device().kind() == Kind.GENERATOR && x.device().position().x() == 0 && x.device().position().z() == 0).findFirst().orElseThrow().spec().composition();
+        run(r, 3_000, "CLEAN_WATER");
+        var state = r.ops.run(r.unit);
+        assertTrue(state.last.passing() && state.last.feedMoles() > 0, () -> r.ops.status(r.unit));
+        assertEquals(2, r.solves.asked, () -> "the design's feed at the start, then the clean water once: " + r.solves.log);
+        assertTrue(r.ops.status(r.unit).contains("no gas to strip"), () -> r.ops.status(r.unit));
+        assertFalse(r.ops.status(r.unit).contains("failed") || r.ops.status(r.unit).contains("SOLVE_REFUSED"), () -> r.ops.status(r.unit));
+        closes(r);
+        double[] clean = composition(r, sour);
+        run(r, 12_000, "SOUR_AFTER_CLEAN");
+        assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
+        assertEquals(135, r.ammonia(), 5);
+        assertFalse(r.ops.status(r.unit).contains("no gas to strip"), () -> r.ops.status(r.unit));
+        closes(r);
+        composition(r, clean);
+        run(r, 24_000, "CLEAN_AGAIN");
+        assertTrue(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
+        assertEquals(0, r.ammonia(), .1);
+        closes(r);
+    }
+
+    /** Gives the feed's source {@code moles}; what it held before. */
+    private static double[] composition(Rig r, double[] moles) {
+        var at = r.world.registry.registrations().values().stream().filter(x -> x.device().kind() == Kind.GENERATOR && x.device().position().x() == 0 && x.device().position().z() == 0).findFirst().orElseThrow();
+        double[] before = at.spec().composition();
+        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(at.device().id(), new WorldTopologyLedger.Registration(at.device(), new FluidDeviceSpec(1, at.spec().temperature(), at.spec().pressure(), moles), at.revision() + 1))),
+                r.world.ledger.nextIdentity(), null);
+        return before;
     }
 
     /** A third of the ammonia arrives as ammonium beside chloride: the column strips it as if all came as molecules, and the chloride leaves with its ammonium. */

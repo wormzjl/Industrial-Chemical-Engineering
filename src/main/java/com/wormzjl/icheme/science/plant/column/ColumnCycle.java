@@ -368,7 +368,7 @@ public final class ColumnCycle {
         if (room.length != table.products().size()) throw new IllegalArgumentException("One room per product");
         double demand = setpoints.feedRate() * seconds;
         if (!(demand > 0)) return idle(table, steam.size(), List.of());
-        if (table.unboiled()) return pass(table, steam, steamPerFeed, feed, room, rooms, demand, WaterTrays.UNBOILED);
+        if (table.unboiled()) return pass(table, steam, steamPerFeed, feed, room, rooms, demand, table.solvent().trays().gasless(feed.moles()) ? WaterTrays.CLEAN : WaterTrays.UNBOILED);
         // The throughput the outlets allow, from the products of a full take at the set demand: the feed at its composition and
         // each steam at its ratio, whatever the accounts hold, so every share is a share of the set feed (a short feed with a
         // tight outlet weighs the outlet against the whole demand, and the cut never overfills its buffer).

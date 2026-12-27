@@ -135,7 +135,7 @@ public final class AssemblyGameTests {
     }
 
     /**
-     * A regenerator in amine service (batch 2026-12-25-amine-absorption, C6b): 30 kg/s of 30 wt% amine at a loading of 0.45 over
+     * A regenerator (batch 2026-12-25-amine-absorption, C6b): 30 kg/s of 30 wt% amine at a loading of 0.45 over
      * 16 trays at 2 bar, its saved design on the shell. Built without a tee, a distillate valve or a water valve, on a drum
      * without a boot, it validates complete and starts with two products.
      */
