@@ -1,6 +1,6 @@
 # Network faults found by the shared hydrogen unit
 
-Faults of the fluid network, found 2026-12-27 while the reaction test world's plants ran on U-800. Both rules name no unit and no
+Faults of the fluid network, found 2026-12-27 and 28 while the reaction test world's plants ran on U-800. No rule names a unit or a
 device. Header rule: ed1859978 (rising half) and f735b0d36 (falling half). Oil film rule: b1b2e032b.
 
 ## 1. A header whose spillback stays shut
@@ -149,3 +149,47 @@ It names no unit. No saved format moves: a save made between a compile and its f
 **Proof.** `LineCarryTest`, a network alone: two valves on control boxes, one of them shut on a still branch, oil with its own sulfur.
 - a new compound: every fitting as it was to the bit, the last interval carried, nothing booked, on a running line and on one resting on its certificate;
 - a pipe laid in a wider bore: its fittings are filled with their `MINT`, the others are as they were, and what the network holds changes by what its records say, to 1e-9.
+
+## 7. A network compiled anew under other names
+
+**Expected.** A compile that changes no line of a network leaves its running point: the next step goes on from it.
+
+**What the code did** (*measured*, joined world, tick 13,546). The hydrogen network, 112 nodes and 115 pipes, was compiled anew on the same lines. It had no last interval after it, and was
+held in its first one-tick step.
+
+**Cause** (*read*, and *measured* on the saves before and after). A compile numbers the nodes it adds itself, an in-line device's far side or an open safety valve's outlet, from minus one up through
+all it compiles. This time it compiled other networks beside it than the time before: 25 nodes went from -4475..-4499 to -3487..-3511. `PassiveNetwork.sameLines` asks for the same node ids, so the network
+counted as another line. Its fittings kept what they held (section 6), its last interval was dropped.
+
+**The cure** (`LineCarry.named`, ebf3c531f). A network that is an original's over again, the same runs between the same nodes with only the compile's own nodes named otherwise, takes the
+original's names. No saved format moves.
+
+**Proof.** `LineCarryTest.aLineCompiledAloneAfterOneWithOthersIsTheSameLine`: two lines with filters laid in one compile, then one compiled alone: every fitting and the last interval as they were.
+
+**Open.** The hold itself is not reproduced: replayed on the valves' and machines' own sets, the cold one-tick step solves in one attempt and 154 Newton iterations, with every reactor inlet open. The reviews' pacing
+(1a5b8df80) is a *candidate*: while one solve ran on, results already finished were not drained and counted as past their limit.
+
+## 8. An opened valve that gave back a check valve elsewhere
+
+**Expected.** T-502's gas valve opens into K-501's suction. The hydrogen header, two valves away, stands at 160 bar, and its import from 156 bar stays shut behind its check valve.
+
+**What the code did** (*measured*: save `joined-6`, tick 4,100). The solve gave the import back in the pass the gas valve opened in. Gas ran out of the header at 20 to 300 kg/s in the iterates, the pass failed
+at each step size, and the network was held for over 45 s of work, try after try.
+
+**Cause** (*read*). A valve that opens takes back the closures its line got from the pressures the solve started from (`OneWayClosures.reopenLine`). The line was walked over everything open, a regulating
+valve too: through the loop's back-pressure valve and its make-up valve into the header.
+
+**The cure** (7f776e113). The walk ends at a valve that regulates: past it the flow it sets, or the pressure it holds, stands whatever the line does. It still goes through a machine and a valve that stands open.
+
+**Proof.** `UnbalancedValveSetTest.anOpenedValveTakesBackItsOwnLineAlone`; the replay:
+
+| Tick 4,100 of the hydrogen network | Before | After |
+|---|---|---|
+| Step attempts (accepted) | 16 (4), held | 4 (4) |
+| Active-set passes | 191 | 29 |
+| Residual evaluations | 16,421 | 3,225 |
+
+**After both**, the joined world passes its review: two holds, at 707 and 1,000 while the networks fill, and none after.
+
+**Open.** Two holds of earlier joined runs are not explained. At 3,307 there is no save. At 3,607 the replay is over 45 s still, with both cures: all four reactor inlets stand shut one tick after a
+compile, and how that point came about is not traced. A step of this network is dear besides: at 3,400, with no valve changing, 48 of its 301 Newton solves stall on fittings with a trace of liquid (14,016 residual evaluations).
