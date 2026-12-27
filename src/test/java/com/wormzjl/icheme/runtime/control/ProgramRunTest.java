@@ -85,6 +85,11 @@ class ProgramRunTest {
         public boolean coupled(long source, long host) { return coupled; }
         public ControlSettings.Action action(long sensorHost, long host) { return null; }
 
+        /** The side the gas joined to a pressure's sensor gives, where the lines tell none. */
+        ControlSettings.Action gas;
+
+        public ControlSettings.Action gasAction(long sensorSource, long host) { return gas; }
+
         public Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading,
                                         ControlOutput output, long unit) {
             assertEquals(ProgramRun.key(BOX, "hold"), key);
@@ -172,6 +177,29 @@ class ProgramRunTest {
         result = box.scan();
         assertEquals("NOT SAME PROCESS · LAST SETPOINT", result.status());
         assertEquals(Map.of(MASS, held), result.writes());
+    }
+
+    /** S49: a pressure held by a valve that feeds it is the engine's law on any of the valve's handles, its answer the mass flow it is; on any other side a flow is the search's. */
+    @Test
+    void aPressureOnTheValveThatFeedsItIsANativePair() {
+        for (var kind : List.of(ControlOutput.Kind.VALVE_MASS_FLOW, ControlOutput.Kind.VALVE_VOLUME_FLOW, ControlOutput.Kind.VALVE_PRESSURE)) {
+            var out = ControlOutput.of(VALVE, kind);
+            var blocks = List.<Block>of(new Block.Tag("t", INLET.instance(), Dimension.PRESSURE), new Block.Constant("sp", Dimension.PRESSURE, 138e5),
+                    new Block.Hold("hold", 0, 2, Block.Hold.Action.AUTO, out.dimension()), new Block.Handle("out", out.id(), Block.Handle.Fail.HOLD, 0));
+            var wires = List.of(new Wire("t", 0, "hold", 0), new Wire("sp", 0, "hold", 1), new Wire("hold", 0, "out", 0));
+            var box = new Box(facts(blocks, wires, Map.of("out", out)), INLET);
+            box.plant.gas = ControlSettings.Action.INLET;
+            box.plant.law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(.35, Dimension.MASS_FLOW));
+            box.read(INLET, 130e5, 0);
+            var result = box.scan();
+            assertEquals(ProgramRun.CONTROLLING, result.status(), kind.name());
+            assertEquals(ControlSettings.Action.INLET, box.plant.natives.getFirst().action());
+            assertEquals(ControlLaw.write(out, .35, Dimension.MASS_FLOW, box.plant.device(VALVE), INLET.instance(), 7, 0).write(), result.writes().get(out), kind.name());
+            var other = new Box(facts(blocks, wires, Map.of("out", out)), INLET);
+            other.read(INLET, 130e5, 0);
+            other.scan();
+            assertEquals(kind == ControlOutput.Kind.VALVE_PRESSURE ? 1 : 0, other.plant.natives.size(), "no side known: as an outlet valve, " + kind);
+        }
     }
 
     @Test

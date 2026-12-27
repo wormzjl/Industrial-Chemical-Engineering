@@ -2938,6 +2938,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         return null;
     }
+    /** {@link PhysicalRegistry#gasPocket}. */
+    public com.wormzjl.icheme.science.fluid.network.GasPocket gasPocket(long sensor,long valve,double measured,double set){owned();return registry.gasPocket(sensor,valve,measured,set);}
     /** The volume actuator {@code id}'s controlled pipes carried, as its island booked it, through the tick a view shows; null
      * where none is booked (IslandCoordinator.transported). A read of cached state: it never wakes or advances an island. */
     public IslandCoordinator.Transported transported(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;return runtime.coordinator().transported(owner,id).orElse(null);}

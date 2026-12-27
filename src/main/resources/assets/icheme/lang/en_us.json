@@ -4603,6 +4603,7 @@
   "gui.icheme.control.valve_location_hint": "Choose where the selected valve sits relative to the measured vessel. Then press Apply.",
   "gui.icheme.control.level_inlet": "Adds liquid when level is below the set point.",
   "gui.icheme.control.level_outlet": "Drains liquid when level is above the set point.",
+  "gui.icheme.control.pressure_inlet": "Adds gas when the pressure is below the set point. The valve holds the pressure of the vessel it feeds.",
   "gui.icheme.control.pressure_outlet": "Use an outlet valve to hold upstream pressure.",
   "gui.icheme.control.level_target_hint": "For a 25% liquid level, select %, enter 25, then choose the inlet or outlet valve. Percent is the share of the instrument's level span. Then press Apply.",
   "gui.icheme.control.disconnected": "Selected device is not connected",

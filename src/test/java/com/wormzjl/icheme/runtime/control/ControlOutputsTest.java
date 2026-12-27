@@ -305,6 +305,8 @@ class ControlOutputsTest {
         assertEquals(ControlOutput.Kind.VALVE_VOLUME_FLOW, resolve(settings(Sensor.Unit.CUBIC_METRE_PER_SECOND, ControlSettings.Action.OUTLET), flow, CONTROL_VALVE, 0));
         assertEquals(ControlOutput.Kind.VALVE_PRESSURE, resolve(settings(Sensor.Unit.ABSOLUTE_PASCAL, ControlSettings.Action.OUTLET),
                 input(Sensor.Kind.PRESSURE, 40, "MOVER:INLET"), CONTROL_VALVE, 0));
+        assertEquals(ControlOutput.Kind.VALVE_MASS_FLOW, resolve(settings(Sensor.Unit.ABSOLUTE_PASCAL, ControlSettings.Action.INLET),
+                input(Sensor.Kind.PRESSURE, 40, "MOVER:INLET"), CONTROL_VALVE, 0), "a valve that lets gas in passes a flow");
         assertEquals(ControlOutput.Kind.VALVE_VOLUME_FLOW, resolve(settings(Sensor.Unit.METRE, ControlSettings.Action.INLET),
                 input(Sensor.Kind.LEVEL, 40, "LEVEL"), CONTROL_VALVE, 0), "a level loop plans a volume flow");
         assertNull(resolve(settings(Sensor.Unit.REVOLUTIONS_PER_MINUTE, ControlSettings.Action.OUTLET),
