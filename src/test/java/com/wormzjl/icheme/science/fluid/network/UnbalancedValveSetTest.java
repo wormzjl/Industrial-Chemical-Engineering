@@ -164,4 +164,27 @@ class UnbalancedValveSetTest extends PortFixture {
             } else {assertEquals(.94,flows[1],1e-6,said);assertTrue(flows[2]>.5,said);}
         }
     }
+
+    /** A drum of 50 m3 of gas at {@code pressure}. */
+    private PassiveNetwork.Reservoir drum(double pressure){return new PassiveNetwork.Reservoir(1,0,model.initialNitrogenCharge(50,298.15,pressure,NOOP),PassiveNetwork.NodeKind.RESERVOIR);}
+
+    /**
+     * A back-pressure valve that holds the gas ahead of it at 142 bar feeds a compressor from a drum at 142.5. Then the drum stands at 141.9: the set asks for gas back out of
+     * the compressor. The valve shuts, and the compressor stands on its own suction.
+     */
+    @Test void aValveWhoseSetAsksForGasShutsBeforeItsCompressor() {
+        var nodes=List.of(drum(142.5e5),PassiveNetwork.placeholderJunction(2,0,nitrogenAt(100e5)),PassiveNetwork.placeholderJunction(3,0,nitrogenAt(135e5)),new PassiveNetwork.Reservoir(4,0,nitrogenAt(135e5),PassiveNetwork.NodeKind.VOID),
+                PassiveNetwork.placeholderJunction(5,0,nitrogenAt(142e5)));
+        var graph=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,List.of(new PassiveNetwork.Pipe(41,1,2,LINE,new FlowControl.Compressor(2/nitrogenAt(100e5).mass(),3)),
+                new PassiveNetwork.Pipe(42,4,1,LINE,new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE,142e5,SENSOR,0)),new PassiveNetwork.Pipe(43,2,3,LINE),new PassiveNetwork.Pipe(44,0,4,LINE))),model);
+        var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;
+        for(int slice=0;slice<4;slice++) {
+            if(slice==2){var changed=new ArrayList<>(graph.reservoirs());changed.set(0,drum(141.9e5));graph=new PassiveNetwork(changed,graph.pipes(),graph.scheduledTransfers());}
+            solver.replayStart(graph,committed);committed=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();
+            String said="slice "+slice+" "+Arrays.toString(committed.endpointFlows())+" "+committed.endpointModes();
+            assertEquals(1,committed.advancedSeconds(),0,said);
+            if(slice<2)assertTrue(committed.endpointFlows()[0]>1,said);
+            else{assertEquals(FlowControl.Mode.CLOSED,committed.endpointModes().get(1),said);assertEquals(0,committed.endpointFlows()[0],1e-6,said);}
+        }
+    }
 }

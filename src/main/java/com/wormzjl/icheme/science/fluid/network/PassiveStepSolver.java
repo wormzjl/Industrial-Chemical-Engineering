@@ -883,7 +883,7 @@ public final class PassiveStepSolver {
                 // the closure taken stands for the step (batch 2026-12-23-test-world-hydroprocessing, fault 42).
                 if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0||Math.abs(flows[i])>Math.abs(flows[illegalDirection]))illegalDirection=i;continue;}
                 if(boundaryClosed[i])continue;
-                next=devices.nextMode(equations,x,i,mode,flows[i],heads[i],states,up,suction,tolerance);
+                next=devices.nextMode(equations,x,modes,i,mode,flows[i],heads[i],states,up,suction,tolerance);
                 // Owner decision of 2026-11-02 ("Lower target wins") in a series of a pressure valve and a flow regulator (batch
                 // 2026-11-11-valve-followups, item 3): a flow regulator that would regulate goes before the pressure valve of its
                 // series, and one that would regulate while the other regulates opens the other in its place, the change of this
@@ -1219,7 +1219,7 @@ public final class PassiveStepSolver {
             if(!boundaryAllowed(graph,pipe,flows[edge])&&Math.abs(flows[edge])>1e-10)return Polished.closing(edge);
             if(boundaryClosed[edge])continue;
             var suction=equations.drawn(edge,0,equations.cachedTransport[pipe.first()],flows[edge]);
-            if(devices.nextMode(equations,variables,edge,modes.get(edge),flows[edge],heads[edge],states,states.get(pipe.first()),suction,tolerance)!=modes.get(edge))return null;
+            if(devices.nextMode(equations,variables,modes,edge,modes.get(edge),flows[edge],heads[edge],states,states.get(pipe.first()),suction,tolerance)!=modes.get(edge))return null;
         }
         if(equations.segmentsMoved(flows,Arrays.copyOfRange(variables,equations.edgeOffset,equations.edgeOffset+flows.length)))return null;
         var draws=equations.draws(flows,states);

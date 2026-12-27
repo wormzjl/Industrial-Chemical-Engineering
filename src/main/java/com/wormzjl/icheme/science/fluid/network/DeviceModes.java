@@ -51,6 +51,17 @@ final class DeviceModes {
         return -1;
     }
     /**
+     * Whether a mover {@code mover} that a converged point runs backwards keeps its law, for the pressure valve that feeds it ({@link ControlConstraints#opposes}) shuts
+     * (batch 2026-12-25-amine-absorption): the valve regulates and the same flow runs back through it. Its set asks for the gas, and the mover only passes it on; shut, the
+     * mover would leave the valve holding its first node with no flow to do it by, a pass with no root, and open, the valve would take turns with its own set.
+     */
+    private static boolean askedBack(StepEquations equations,double[] x,List<FlowControl.Mode> modes,int mover) {
+        for(int e=0;e<modes.size();e++)
+            if(modes.get(e)==FlowControl.Mode.VALVE_REGULATING&&ControlConstraints.pressureRegulator(equations.graph,e)&&equations.flow(e,x[equations.edgeOffset+e],equations.cachedTransport)<-1e-10
+                    &&ControlConstraints.opposes(equations.graph,e,mover))return true;
+        return false;
+    }
+    /**
      * Option E1 of START_HOLD_REVIEW.md (batch 2026-11-16-review-plant-sizing), beside {@link #regulatesInSeries}: the pump
      * that returns to its law in the same change as flow valve {@code edge} goes to {@code next}, or -1. A pump's suction
      * limit, {@code max(E, pv + bd(Q))} ({@link MoverSuction#suctionLimit}), does not fall as its flow falls, and its suction
@@ -73,7 +84,7 @@ final class DeviceModes {
     static boolean regulating(PassiveNetwork graph,int e,FlowControl.Mode mode) {
         return graph.pipes().get(e).control() instanceof FlowControl.Valve?mode==FlowControl.Mode.VALVE_REGULATING:mode==FlowControl.Mode.CLOSED||mode==FlowControl.Mode.INLET_WRONG_PHASE;
     }
-    FlowControl.Mode nextMode(StepEquations equations,double[] x,int i,FlowControl.Mode mode,double flow,double head,List<FluidThermodynamics.State> states,
+    FlowControl.Mode nextMode(StepEquations equations,double[] x,List<FlowControl.Mode> modes,int i,FlowControl.Mode mode,double flow,double head,List<FluidThermodynamics.State> states,
                                       FluidThermodynamics.State up,StepEquations.Transport suction,double tolerance) {
         var graph=equations.graph;var pipe=graph.pipes().get(i);double rho=suction.density();var next=mode;
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): a closed device never reopens toward
@@ -97,7 +108,7 @@ final class DeviceModes {
             // (+117 kPa and +400 Pa of suction head) and closed it again on the failed iterate its own law drained (the
             // supplier pulled to 7 to 73 kPa and 14 to 28 kPa), an active-set cycle (D15_HOLDS_REVIEW.md).
             if(pump.targetVolumeFlow()==0||solver.suctions.vapourLocked(i))next=FlowControl.Mode.CLOSED;
-            else if(mode==FlowControl.Mode.MOVER_LAW&&flow<-1e-10)next=FlowControl.Mode.CLOSED;
+            else if(mode==FlowControl.Mode.MOVER_LAW&&flow<-1e-10)next=askedBack(equations,x,modes,i)?mode:FlowControl.Mode.CLOSED;
             else if(mode==FlowControl.Mode.CLOSED&&solver.riseLimit(graph,i,solver.suctions.riseDensity(i,rho),states.get(pipe.first()).pressure())-demand(graph,pipe,states,rho)>band)next=FlowControl.Mode.MOVER_LAW;
             else if(mode==FlowControl.Mode.MOVER_LAW&&pump.liquid()&&solver.suctions.starved(equations,i,states,flow/rho,band))next=FlowControl.Mode.PUMP_SUCTION_LIMIT;
             else if(mode==FlowControl.Mode.PUMP_SUCTION_LIMIT&&flow<-1e-10)next=FlowControl.Mode.CLOSED;
