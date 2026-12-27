@@ -203,6 +203,24 @@ Five of six joined runs were held between ticks 3,300 and 3,610; only joined-7 w
 | joined-6, 3,400 | `joined-6-3501` | solved, dear: 14,016 residual evaluations, 48 solves without a root, no valve change |
 | joined-4, 3,307 | none | |
 
-In joined-8 the rows that fail are the phase balances of the lines U-500's first cracked oil comes into: ahead of and behind D-503 (nodes 106 and 62, D-503 itself 38), at D-504 (35, 104), and of fittings of
-hot hydrogen with oil's vapour (24, 47). They fail in turn, not one of them alone. A replay of `j8-3607` needs the control boxes' sets from the later save (`hold.laws`): on the compiled graph's own, every valve at
-0, the step solves in 5 s. Later in that run, from 3,875, the Jacobian is singular; whether that is a cause or follows from the network standing still while its neighbours ran on is not shown.
+**The trace of `j8-4208`** (*measured*; 18.2 s asked of 112 nodes; with the trace on it ends in 29 attempts, 19 accepted, just inside the 45 s). Work is counted in calls of the thermodynamic state, 3.95 million.
+
+| Passes | Number | State calls | Share |
+|---|---|---|---|
+| converged, or left for a change before that | 97 | 588,000 | 15 % |
+| no root: a phase emptied | 27 | 1,571,000 | 40 % |
+| no root: other | 29 | 1,791,000 | 45 % |
+
+- **No split fails.** The suspect was the open item of section 2, a failed split that refuses every phase after it. Of 244 splits none fails. The 240 refusals are each a film of oil on eleven fittings of hot hydrogen, median share
+  1.6e-7, judged under the vanishing share of 1e-6 on its own. They are right, and cheap.
+- **A phase that leaves is not struck.** A fitting starts the pass with a trace of water or gas (D-503's inlet, node 106, 0.7 % water; node 24, 0.03 %) that the step takes away. The Newton drives its share to 1e-15, 1e-40, 1e-283 and
+  stalls: the phase balance stays off by one same amount in every compound (0.170), the sign of a phase that cannot stand there. Then the phase is folded and the next pass converges. Nearly every step begins with one, at 55,000 to 90,000 calls.
+- **T-501's feed valve opens on a line that stands still.** The line runs from D-504 (1.83 bar) over its heaters' crown, 14 m up, to T-501 (1.72 bar). As D-504 fills, the valve (pipe 41) opens on next to no head. In seven attempts, at steps of
+  0.37 s and more, no pass after that has a root: the first fittings behind D-504, on both sides of an exchanger (35 and 104), go to 270, 384, 98 and 2,090 K in the iterates where all they could take is oil at 326 K, and the pressures to 90 bar. 1.93
+  million calls, 49 %. At 0.19 s it opens, once. The temperature of a heated fitting at a flow of 1e-9 kg/s is the *candidate*.
+- Of the 153 passes' last stalls the fitting held in 23 cases the phases its own equilibrium has, in 20 one too many, in 8 one too few, in 4 both, in one its equilibrium was not found.
+- **U-500 alone** does not meet it in the saves there are (`u5-3250` to `u5-3350`): 3 attempts of 3, 22 to 34 residual evaluations. None of them holds the feed valve's opening.
+- Tried in the replay and refuted: a fitting stated full in one step begins the next so. It saves nothing.
+
+A replay of `j8-3607` needs the control boxes' sets from the later save (`hold.laws`): on the compiled graph's own, every valve at 0, the step solves in 5 s. Later in that run, from 3,875, the Jacobian is singular;
+whether that is a cause or follows from the network standing still while its neighbours ran on is not shown.
