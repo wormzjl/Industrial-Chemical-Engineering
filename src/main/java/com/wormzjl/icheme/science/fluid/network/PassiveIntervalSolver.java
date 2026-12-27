@@ -182,6 +182,10 @@ public final class PassiveIntervalSolver {
         // exchanged graph is what the inlet decision, the conversions, the rest test and the steps see, its boundaries first.
         var exchange=SoluteExchange.exchange(initial,model,checkpoint);
         if(exchange.converted()){initial=exchange.graph();implicit.particles(NetworkReduction.particles(model,initial));}
+        // S48: liquid runs down into the still lines under its vessels, after the vessels' own exchanges, for its contents move with
+        // the interval's flows; an island where it did is solved from there.
+        var fallen=StillLines.exchange(initial,committed,model,implicit.devices.shut(initial),carriedFlows(committed),checkpoint);
+        if(fallen.moved()){initial=fallen.graph();implicit.particles(NetworkReduction.particles(model,initial));}
         // Owner decisions D19, D42 and D58: an island nothing can drive by more than the gauge reads is at rest and is not
         // solved (NetworkReduction step 6); a mover refused for the slice moves nothing.
         boolean[] refused=decideInlets(initial,duration);
@@ -191,7 +195,7 @@ public final class PassiveIntervalSolver {
         // are refreshed here: an island where none may (no solids, no crystal able to form) reaches its rest test with no
         // closure and no checkpoint, as on a package without crystals before the ice.
         var conversions=InventoryEquilibrium.conversions(initial,model,checkpoint);
-        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&!exchange.converted()&&NetworkReduction.atRest(initial,model,null,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
+        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&!exchange.converted()&&!fallen.moved()&&NetworkReduction.atRest(initial,model,null,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
         // Owner decision D37 (S3): the interval's one refresh completes the rest test's (InventoryEquilibrium.completed), and
         // the steps or the solid events start from it, its boundaries first. Whether the solid events run is read where the
         // rest test's refresh left the island when a stock converted, and on the island as it came otherwise.
@@ -204,7 +208,7 @@ public final class PassiveIntervalSolver {
         // Slow-drift plan T1: the states the interval started from after its refresh, on both paths, so a certificate reads the
         // interval's own state drift (a replayed graph's states are its base's, stale by the replayed span).
         if(result.graph().reservoirs().size()==start.graph().reservoirs().size())result=result.withStartStates(start.graph());
-        return committedInlets(result);
+        return committedInlets(fallen.on(result));
     }
     /**
      * The endpoint modes of the island's committed interval and the pipe ids they belong to: the hysteresis input of the

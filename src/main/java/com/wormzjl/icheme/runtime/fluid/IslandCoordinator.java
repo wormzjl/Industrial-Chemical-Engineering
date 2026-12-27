@@ -659,20 +659,19 @@ public final class IslandCoordinator {
         }
     }
     /**
-     * A restored island's observation points (its pipes' flowmeter taps), by pipe identity. A checkpoint does not carry
-     * them: the registry's load compiles them from the installed flowmeters and attaches them here, before the island's
-     * first slice. They are no part of a pipe's identity or a certificate's signature, so the island's state, certificate
+     * How a restored island's pipes are laid, by pipe identity: their flowmeter taps and their highest points ({@link PassiveNetwork.Pipe#laidAs}).
+     * A checkpoint does not carry them: the registry's load compiles them from the installed blocks ({@code compiled}) and attaches
+     * them here, before the island's first slice. They are no part of a pipe's identity or a certificate's signature, so the island's state, certificate
      * and schedule stay as restored.
      */
-    public void attachObservationPoints(long id,Map<Long,List<PassiveNetwork.Pipe.ObservationPoint>> byPipe) {
+    public void attachLines(long id,PassiveNetwork compiled) {
         owned();var island=require(id);if(island.pendingEntries!=0)throw new IllegalStateException("Island "+id+" has a slice in flight");
-        island.graph=observedAs(island.graph,byPipe);
+        if(compiled.pipes().stream().anyMatch(PassiveNetwork.Pipe::laid))island.graph=laidAs(island.graph,compiled);
     }
-    static PassiveNetwork observedAs(PassiveNetwork graph,Map<Long,List<PassiveNetwork.Pipe.ObservationPoint>> byPipe) {
-        return new PassiveNetwork(graph.reservoirs(),graph.pipes().stream().map(p->p.withObservationPoints(byPipe.getOrDefault(p.id(),List.of()))).toList(),graph.scheduledTransfers());
-    }
-    static Map<Long,List<PassiveNetwork.Pipe.ObservationPoint>> observationPoints(PassiveNetwork graph) {
-        var points=new HashMap<Long,List<PassiveNetwork.Pipe.ObservationPoint>>();for(var p:graph.pipes())if(!p.observationPoints().isEmpty())points.put(p.id(),p.observationPoints());return points;
+    /** {@code graph} with its pipes laid as those of the same identity in {@code from}; one that is not there keeps its own. */
+    static PassiveNetwork laidAs(PassiveNetwork graph,PassiveNetwork from) {
+        var lines=new HashMap<Long,PassiveNetwork.Pipe>();for(var p:from.pipes())lines.put(p.id(),p);
+        return new PassiveNetwork(graph.reservoirs(),graph.pipes().stream().map(p->lines.containsKey(p.id())?p.laidAs(lines.get(p.id())):p).toList(),graph.scheduledTransfers());
     }
     /** The model island {@code id} runs on: the network package on its own compound list (batch 2026-11-04-refinery-compounds, V2). */
     public FluidThermodynamics model(long id){owned();return require(id).model;}
@@ -706,7 +705,7 @@ public final class IslandCoordinator {
         owned();var island=require(id);long committed=island.clock.committedTick(),target=previewTarget(island);
         if(target<=committed)return island.snapshot();
         var stored=island.snapshot();var clock=stored.clock();
-        var graph=observedAs(island.certificate.graphAt(target),observationPoints(island.graph));
+        var graph=laidAs(island.certificate.graphAt(target),island.graph);
         // The status a materialisation to the target would leave: the certified line, or event alignment at the fence.
         String status=suspension!=null?island.status:Certificates.certifiedStatus(island);
         if(!island.suspended&&!island.clock.busy()&&island.fence()==target)status="WAITING: event alignment";

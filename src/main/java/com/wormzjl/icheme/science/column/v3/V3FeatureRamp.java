@@ -12,7 +12,6 @@ import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.MAXIMUM_NE
 import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.publishesSuccess;
 import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.withPriorSupportNotes;
 import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.continuationSeed;
-import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.dryStartKelvin;
 import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.reboilerDutyWatts;
 import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.surrogateSteamDutyWatts;
 import static com.wormzjl.icheme.science.column.v3.V3ContinuationLadder.withReboilerDuty;
@@ -173,7 +172,8 @@ final class V3FeatureRamp {
         // authored water source and only needs the side cuts and cooling ramped in.
         double seedHeatFraction = 0.0;
         double seedSteamFraction = steamAnchored ? 1.0 : 0.0;
-        double ownKelvin = input.feedTemperatureKelvin(), dryKelvin = steamAnchored ? ownKelvin : dryStartKelvin(input, thermo);
+        // The feed of a dry start that did not boil at its own temperature is hotter (V3ContinuationLadder.dryStartKelvin).
+        double ownKelvin = input.feedTemperatureKelvin(), dryKelvin = seedBase.prepared().problem().input().feedTemperatureKelvin();
         boolean seedAccepted = true;
         double[] rungFeedEnthalpy = {Double.NaN, Double.NaN};
         double acceptedHeatFraction = 0.0;

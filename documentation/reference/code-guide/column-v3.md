@@ -208,8 +208,8 @@ book's transcribed tables.
 
 - **Continuations** (`V3ContinuationLadder`): stage grid 4, 8, 15, then 30 doubling, then the request
   (`continuationStageCounts`; 40 trays: 4-8-15-30-40). A request with features first solves a surrogate without draws
-  and stage heat, steam replaced by surrogate reboiler duty. A feed with under 4 % of vapour without its steam starts as hot as makes it
-  45 % (`dryStartKelvin`), and the steam's ramp brings it back to its own temperature. Every grid rung takes stage-local block steps from its seed
+  and stage heat, steam replaced by surrogate reboiler duty. Where that column does not stand on its first grid and its feed
+  gives under 4 % of vapour without the steam, it starts again from a feed as hot as makes that 45 % (`dryStartKelvin`), and the steam's ramp brings it back to its own temperature. Every grid rung takes stage-local block steps from its seed
   (`STAGE_LOCAL_BLOCKS`). Pressure: a top pressure at most 100 kPa starts from a 150 kPa anchor, 10 kPa steps above
   110 kPa, 5 kPa below (feature cases 5 kPa throughout).
 - **Pressure rise** (`V3ContinuationLadder.solvePressureRise`, path `cold/pressure-rise/from-200kpa`): from the 200 kPa

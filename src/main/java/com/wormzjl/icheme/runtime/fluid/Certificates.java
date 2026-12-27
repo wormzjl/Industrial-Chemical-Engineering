@@ -55,7 +55,7 @@ final class Certificates {
             // rates replay repeats); the replayed span with its scaled accounting goes to the replay listener only.
             var replay=certificate.replay(committed,target);
             // The replayed graph is the certificate's; the taps are the island's (a restored certificate's graph has none).
-            island.clock.rest(target,island.fence());island.graph=IslandCoordinator.observedAs(replay.graph(),IslandCoordinator.observationPoints(island.graph));
+            island.clock.rest(target,island.fence());island.graph=IslandCoordinator.laidAs(replay.graph(),island.graph);
             island.pipeSpeed.accepted(committed,target,replay.pipeTransfers());
             coordinator.coupling.booked(island,committed,target,replay,null);
             island.metrics=new Metrics(island.metrics==null?1:Math.addExact(island.metrics.sequence(),1),committed,target,online,online,-1,-1,0,true,Advance.REPLAYED);
