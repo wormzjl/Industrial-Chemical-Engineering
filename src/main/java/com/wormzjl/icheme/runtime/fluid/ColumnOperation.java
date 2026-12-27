@@ -2223,7 +2223,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 int product=r.table==null?-1:r.table.product(s.port(),s.index());
                 // Round-off, or what the take margin left, is no stream (outletPlan).
                 double least=product<0?0:least(u,r.table,product);boolean stream=held*molarMass>TRACE_KG&&!(held<least);
-                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(u,s.port()),least)/molarMass:0,molarMass);log.addLast(level);
+                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(u,s.port()),product<0?0:buffers(u,r.table)[product]*molarMass)/molarMass:0,molarMass);log.addLast(level);
                 long start=tick+fence();var owner=registry.owner(s.device());
                 coordinator.portPlanned(owner,s.device(),anew,start,n->outletPlan(owner,left,r,s,n,new IslandClock.Slice(start,start+CYCLE_TICKS,1)));
                 continue;
@@ -2499,7 +2499,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var model=coordinator.model(island);
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
-        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(u,s.port()),least));
+        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(u,s.port()),product<0?0:buffers(u,table)[product]*mass/total));
         double target=Math.min(cap,rate);
         var plan=new PortPlan(node.id(),s.valve(),target,temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,Math.min(1,target/cap));
         // A solvent's column gives what it makes, as the cut units' outlets do: the account's own makeup, set at each wake, swung by
@@ -2531,12 +2531,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private double least(ColumnUnit u,SplitTable t,int product){return LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*t.perFeed(product);}
     /**
      * What an outlet gives from the cycle that left {@code held} kg in its account, kg/s: what the last credit {@code made} over
-     * a cycle, by the account's fill against half its buffer of {@code seconds} ({@link PortAccounts#outletRate}); an account nothing is made into,
-     * under {@code least} mol, leaves over a cycle. A shut outlet's room comes down to round-off, and the column makes just that: a rate of
-     * twice it would hold the account full for good once the line is open.
+     * a cycle, by the account's fill against half its buffer of {@code seconds} ({@link PortAccounts#outletRate}). An account that holds more than
+     * the whole buffer of that make was filled by a larger one: a line that took less closed the column down to what it took, or the feed fell.
+     * It gives by the make its {@code buffer}, kg, is of. By the last make alone a full account and a choked column held each other
+     * down: the column makes what left, and the outlet gives twice what was made (U-500's T-502, 2026-12-27).
      */
-    private double giveRate(@Nullable Credit made,double held,double seconds,double least) {
-        double produced=made==null||made.product().total()<least?0:mass(made.product().moles())/cycleSeconds();
+    private double giveRate(@Nullable Credit made,double held,double seconds,double buffer) {
+        double produced=made==null?0:mass(made.product().moles())/cycleSeconds();
+        if(held>produced*seconds)produced=Math.max(produced,buffer/seconds);
         return produced>0?PortAccounts.outletRate(produced,held,produced*seconds/2,Double.POSITIVE_INFINITY):held/cycleSeconds();
     }
     /**
