@@ -16,6 +16,10 @@ public final class V3AmineTestInputs {
                     molesOfAmine * hydrogenSulfide, molesOfAmine * methane};
         }
 
+        /** The network's compounds of a gas bound to the amine. */
+        public String boundCarbonDioxide() { return amine + "CarbonDioxide"; }
+        public String boundHydrogenSulfide() { return amine + "HydrogenSulfide"; }
+
         public V3ComponentBasis basis() {
             return new V3ComponentBasis(java.util.stream.Stream.concat(java.util.stream.Stream.of("Water", amine), GASES.stream()).toList());
         }
@@ -26,6 +30,11 @@ public final class V3AmineTestInputs {
     public static final Solvent MDEA = new Solvent("Methyldiethanolamine", 0.45, 119.163);
 
     private V3AmineTestInputs() {}
+
+    /** The first amine of {@code axis}. */
+    static String amineOf(List<String> axis) {
+        return axis.stream().filter(List.of(MEA.amine(), DEA.amine(), MDEA.amine())::contains).findFirst().orElseThrow();
+    }
 
     /**
      * The regenerator of the plan's check M5 at total reflux: {@code kilograms} per second of loaded solvent with these

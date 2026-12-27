@@ -435,7 +435,7 @@ class V3AmineRegeneratorTest {
                 V3ColumnCalculator.calculateWithAcceptedProfile(input, V3SolveControl.UNBOUNDED, profile::set));
         var solved = new Solved(input, success.result(), profile.get(), success.diagnostics().solvePath(), success.diagnostics().newtonIterations());
         System.out.printf(Locale.ROOT, "C4: %s, %.1f MW: lean %.4f CO2 %.4f H2S, sump %.2f °C, condenser %.3f MW, %d Newton iterations, %s%n",
-                V3Chemistry.amineOf(input.componentBasis().componentIds()), V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / 1e6,
+                V3AmineTestInputs.amineOf(input.componentBasis().componentIds()), V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / 1e6,
                 solved.loading(CARBON_DIOXIDE), solved.loading(HYDROGEN_SULFIDE), solved.stream("bottoms_liquid").temperatureKelvin() - 273.15,
                 solved.result().dutyLedger().orElseThrow().condenserWatts() / 1e6, solved.iterations(), solved.path());
         return solved;

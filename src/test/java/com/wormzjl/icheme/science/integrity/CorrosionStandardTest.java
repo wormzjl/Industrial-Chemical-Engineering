@@ -297,19 +297,19 @@ class CorrosionStandardTest {
         var model = com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, catalog.presets().network().packageId());
         var axis = model.components();
         var s = CorrosionStandards.of(catalog, catalog.presets().network().packageId(), axis, model.molecularWeights()).apply(axis);
-        var law = com.wormzjl.icheme.science.solute.BoundGas.amine("Monoethanolamine");
+        var law = new com.wormzjl.icheme.science.aqueous.OneAmine("Monoethanolamine");
         int water = axis.indexOf("Water"), co2 = axis.indexOf("CarbonDioxide"), mea = axis.indexOf("Monoethanolamine"), bound = axis.indexOf("MonoethanolamineCarbonDioxide");
         double kelvin = 333.15, moles = 1 / model.molecularWeight(water), last = Double.NaN, first = 0;
         for (int k = 0; k <= 400; k++) {
             double strength = 2. * k / 400, amine = Math.max(1e-7, strength / (100 - strength) / model.molecularWeight(mea)), low = 0, high = 2 * amine + .1;
             for (int i = 0; i < 60; i++) {
                 double mid = (low + high) / 2;
-                if (com.wormzjl.icheme.science.solute.BoundGas.split(law, kelvin, moles, amine, mid, 0, 0).carbonDioxidePascal() < 1e5) low = mid;
+                if (law.solve(kelvin, amine, mid, 0).carbonDioxidePascal() < 1e5) low = mid;
                 else high = mid;
             }
-            var at = com.wormzjl.icheme.science.solute.BoundGas.split(law, kelvin, moles, amine, low, 0, 0);
+            var at = law.solve(kelvin, amine, low, 0);
             var n = new double[axis.size()];
-            n[water] = moles; n[mea] = amine - at.boundCarbonDioxide(); n[bound] = at.boundCarbonDioxide(); n[co2] = at.molecularCarbonDioxide();
+            n[water] = moles; n[mea] = amine - at.boundCarbonDioxide(); n[bound] = at.boundCarbonDioxide(); n[co2] = (low - at.boundCarbonDioxide());
             double total = 0;
             for (double x : n) total += x;
             // One bar of the gas on the digest's partial pressure.

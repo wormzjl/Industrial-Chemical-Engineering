@@ -116,10 +116,11 @@ public final class SelectionColumn {
                     rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
                 rows.add(Door.meter(x.text("door.reboiler"), read.of("reboiler", 1e6, 2), "MW"));
                 }
-                for (String key : List.of("loading", "stripped_ammonia", "stripped_sulfide")) {
-                    boolean loading = key.equals("loading");
-                    String said = read.of(key, loading ? 1 : 1e-6, loading ? 3 : 1);
-                    if (!said.isEmpty()) rows.add(Door.meter(x.text("door." + key), said, loading ? "mol/mol" : "mg/kg"));
+                String loading = read.of("loading", 1, 3);
+                if (!loading.isEmpty()) rows.add(Door.meter(x.text("door.loading"), loading, "mol/mol"));
+                for (String gas : x.fluids().axis()) {
+                    String said = read.of(com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit.STRIPPED + gas, 1e-6, 1);
+                    if (!said.isEmpty()) rows.add(Door.meter(x.text("door.stripped", x.fluids().names().apply(gas)), said, "mg/kg"));
                 }
             }
             default -> {

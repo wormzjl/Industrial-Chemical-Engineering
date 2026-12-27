@@ -59,7 +59,6 @@ public final class TopSplit {
 
     /**
      * @param plan         the world model's water chemistry
-     * @param strong       whether strong acids take part: not in an amine solvent, whose salts they are, which never leave as their gas
      * @param pooled       what the cycle took, kg {@code [tag][carrier]}; not changed
      * @param pooledMoles  the moles the cycle took, per carrier
      * @param productMoles the cycle's products' moles, {@code [product][carrier]}
@@ -71,17 +70,17 @@ public final class TopSplit {
      * @param fugacity     the fugacity per mole of each compound, asked only where a law is solved
      * @param waterMolarMass water's molar mass, kg/mol
      */
-    public static Result split(AqueousPlan plan, boolean strong, double[][] pooled, double[] pooledMoles, double[][] productMoles, SplitTable table,
+    public static Result split(AqueousPlan plan, double[][] pooled, double[] pooledMoles, double[][] productMoles, SplitTable table,
                                int offGas, int distillate, int sourWater, double kelvin, Fugacity fugacity, double waterMolarMass) {
-        return splitWith(plan, strong, pooled, pooledMoles, productMoles, alone -> table.split(alone), offGas, distillate, sourWater, kelvin, fugacity, waterMolarMass);
+        return splitWith(plan, pooled, pooledMoles, productMoles, alone -> table.split(alone), offGas, distillate, sourWater, kelvin, fugacity, waterMolarMass);
     }
 
     /** {@link #split} with {@code lone} for a compound with no overhead product. */
-    public static Result splitWith(AqueousPlan plan, boolean strong, double[][] pooled, double[] pooledMoles, double[][] productMoles, Lone lone,
+    public static Result splitWith(AqueousPlan plan, double[][] pooled, double[] pooledMoles, double[][] productMoles, Lone lone,
                                int offGas, int distillate, int sourWater, double kelvin, Fugacity fugacity, double waterMolarMass) {
         int n = plan.size(), products = productMoles.length, carriers = pooledMoles.length, tagCount = pooled.length;
         int water = plan.water();
-        int[] split = Arrays.stream(plan.tagged()).filter(m -> strong || !plan.strong(m)).toArray();
+        int[] split = plan.tagged();
         var rest = new double[tagCount][];
         for (int t = 0; t < tagCount; t++) rest[t] = pooled[t].clone();
         var after = new double[products][];

@@ -144,7 +144,16 @@ final class AqueousPlanTest {
             if (master.ionTag() != null && !master.ionTag().equals("bicarbonate")) assertTrue(catalog.tag(master.ionTag()).isPresent(), master.ionTag());
         assertThrows(IllegalArgumentException.class, () -> RECORDS.checkComponents(java.util.Set.of("Ammonia")));
         assertEquals(TagKind.Ion.CATION, catalog.tag(RECORDS.strongIons().get("caustic").tag()).orElseThrow().ion());
-        assertEquals(42, FILES.size());
+        assertEquals(43, FILES.size());
+    }
+
+    /** Solid ammonium bisulfide: 0.331 atm of each gas at 25 °C (Lewis 1969); a gas without one of the two drops none, and more pressure drops it warmer. */
+    @Test void aSolidFallsOutOfItsGases() {
+        var solid = RECORDS.solids().get("ammonium_bisulfide");
+        java.util.function.DoubleUnaryOperator both = pascal -> solid.point(m -> pascal);
+        assertEquals(298.15, both.applyAsDouble(.331 * 101325), .05);
+        assertTrue(both.applyAsDouble(1e5) > both.applyAsDouble(5e4));
+        assertEquals(0, solid.point(m -> m.equals("ammonia") ? 1e5 : 0));
     }
 
     @Test void aRecordThatSaysNoChemistryIsRefusedByFileAndField() {

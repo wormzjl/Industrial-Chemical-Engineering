@@ -97,7 +97,7 @@ The column block, the one unit with more than one calculation:
   the rich solvent's `loading`. It fails without a gas or a solvent, and under ambient pressure (`column.absorber_vacuum`).
 - **Water trays** (`ColumnBlockSolve.wet`): the feed's flash says what the trays hold (`ColumnSolve.trays`), and no setting does. The feed's ions enter the block as gases and what the bottoms ionise
   leaves as tags (`SheetTags.sourWater`), both booked on the report. The readings are the lean `loading` where
-  the bottoms carry an amine, else `stripped_ammonia` and `stripped_sulfide`, what they hold in all forms, kg per kg of water.
+  the bottoms carry an amine, else `stripped/<compound>` for each gas that ionises in them, what they hold in all forms, kg per kg of water.
   The setting `condensate` parts the condensate by the reflux ratio, with a distillate of water, or returns all of it, with none. Its live steam comes down its row's port as any steam does; `column.salt` warns of a cold off gas, with its temperature and the salt's point. An ion leaves at the running column's price (`Ions.leaving`).
 - **What the trays hold** is a reading of the door before a run too (`ColumnDoors.water`, kept in `SheetState.trays`), and what such trays do not take
   (a side draw, steam onto a tray, a sump without heat) is said there and by the run. So is an amine

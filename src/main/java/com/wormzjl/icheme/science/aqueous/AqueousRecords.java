@@ -21,13 +21,14 @@ import java.util.function.BiFunction;
  * them what a system's compounds need and {@link AqueousLaw} solves it; neither knows a compound's name, so a new chemistry is
  * new records.
  *
- * <p>Five types. A {@link Master} is a neutral compound with a total in the water. A {@link Species} is an ion written in masters:
+ * <p>Six types. A {@link Master} is a neutral compound with a total in the water. A {@link Species} is an ion written in masters:
  * {@code sum nu M + w H2O = ion + p H+}. A {@link Constant} is a constant over temperature. A {@link PairTerm} is one interaction
- * of the activity coefficients. A {@link StrongIon} is a charge that does not react. {@link #parse} refuses an unknown field, an
+ * of the activity coefficients. A {@link StrongIon} is a charge that does not react. A
+ * {@link Solid} is what a cold gas of its masters drops; no solve reads it. {@link #parse} refuses an unknown field, an
  * id that names nothing, a charge that is not {@code -p}, and a constant that is not finite at 25 °C, by file and field.</p>
  */
 public record AqueousRecords(Map<String, Master> masters, Map<String, Species> species, Map<String, Constant> constants,
-                             Map<String, PairSet> pairs, Map<String, StrongIon> strongIons) {
+                             Map<String, PairSet> pairs, Map<String, StrongIon> strongIons, Map<String, Solid> solids) {
     /** The records' folder: their kind in the catalog. */
     public static final String FOLDER = "aqueous";
 
@@ -169,12 +170,33 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         }
     }
 
+    /** A solid over the gases it falls apart into: {@code log10 prod(p^count) = intercept - slope / T}, each partial pressure in atm. */
+    public record Solid(String id, String revision, String source, Map<String, Integer> masters, double intercept, double slope) {
+        private static final double ATMOSPHERE = 101_325;
+
+        public Solid {
+            named(id, revision, source);
+            masters = java.util.Collections.unmodifiableMap(new TreeMap<>(masters));
+            if (masters.isEmpty()) throw new IllegalArgumentException("masters: a solid needs the gases it is made of");
+            masters.forEach((m, count) -> { if (count < 1) throw new IllegalArgumentException("masters: " + m + " needs a count of 1 or more"); });
+            if (!Double.isFinite(intercept)) throw new IllegalArgumentException("log10_intercept: must be finite");
+            if (!(slope > 0)) throw new IllegalArgumentException("slope_kelvin: must be above 0");
+        }
+
+        /** The temperature, K, under which a gas at {@code pascal}, a master's partial pressure, drops it; 0 where one of its gases is not there. */
+        public double point(java.util.function.ToDoubleFunction<String> pascal) {
+            double product = 1;
+            for (var part : masters.entrySet()) for (int k = 0; k < part.getValue(); k++) product *= pascal.applyAsDouble(part.getKey()) / ATMOSPHERE;
+            return product > 0 ? slope / (intercept - DeterministicMath.log10(product)) : 0;
+        }
+    }
+
     /** The species every water holds: {@link AqueousLaw} balances the charge over the hydrogen ion's molality. */
     static final String HYDROGEN_ION = "hydrogen_ion";
 
     public AqueousRecords {
         masters = sorted(masters); species = sorted(species); constants = sorted(constants); strongIons = sorted(strongIons);
-        pairs = sorted(pairs);
+        pairs = sorted(pairs); solids = sorted(solids);
         if (!masters.isEmpty()) {
             var proton = species.get(HYDROGEN_ION);
             if (proton == null || !proton.masters().isEmpty() || !proton.constants().isEmpty() || proton.protons() != -1 || proton.water() != 0)
@@ -193,6 +215,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
             for (String k : s.constants().keySet()) known(constants, k, s.id() + ": constants");
         }
         for (var set : pairs.values()) for (String m : set.masters()) known(masters, m, set.id() + ": masters");
+        for (var s : solids.values()) for (String m : s.masters().keySet()) known(masters, m, s.id() + ": masters");
         Set<List<String>> stated = new HashSet<>();
         for (var set : pairs.values()) for (var p : set.terms()) {
             for (String id : List.of(p.first(), p.second()))
@@ -204,7 +227,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     /** No chemistry: no list of compounds has a plan. */
-    public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+    public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
     /** The records among {@code resources} (path to JSON text) under {@code /aqueous/}; a refusal names the file and the field. */
     public static AqueousRecords parse(Map<String, String> resources) {
@@ -213,6 +236,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         var constants = new TreeMap<String, Constant>();
         var strongIons = new TreeMap<String, StrongIon>();
         var pairs = new TreeMap<String, PairSet>();
+        var solids = new TreeMap<String, Solid>();
         var ids = new HashSet<String>();
         for (var entry : new TreeMap<>(resources).entrySet()) {
             if (!entry.getKey().contains("/" + FOLDER + "/")) continue;
@@ -231,11 +255,16 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
                         only(o, "charge", "tag");
                         strongIons.put(id, new StrongIon(id, revision(o), source(o), JsonFields.integer(o, "charge"), optional(o, "tag")));
                     }
-                    default -> throw new IllegalArgumentException("type: expected constant, master, species, pair_terms or strong_ion");
+                    case "solid" -> {
+                        only(o, "masters", "log10_intercept", "slope_kelvin");
+                        solids.put(id, new Solid(id, revision(o), source(o), each(JsonFields.object(o, "masters"), JsonFields::integer),
+                                JsonFields.number(o, "log10_intercept"), JsonFields.number(o, "slope_kelvin")));
+                    }
+                    default -> throw new IllegalArgumentException("type: expected constant, master, species, pair_terms, strong_ion or solid");
                 }
             } catch (RuntimeException invalid) { throw new IllegalArgumentException(entry.getKey() + ": " + invalid.getMessage(), invalid); }
         }
-        try { return new AqueousRecords(masters, species, constants, pairs, strongIons); }
+        try { return new AqueousRecords(masters, species, constants, pairs, strongIons, solids); }
         catch (RuntimeException invalid) { throw new IllegalArgumentException(FOLDER + ": " + invalid.getMessage(), invalid); }
     }
 

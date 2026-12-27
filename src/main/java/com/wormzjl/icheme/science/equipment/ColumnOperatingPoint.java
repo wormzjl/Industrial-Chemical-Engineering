@@ -191,7 +191,7 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
 
     /** Whether the network carries this point's feed in fewer moles than its axis counts: an amine in water binds its gas. */
     public boolean bindsGas() {
-        return solvent == null && components.contains("Water") && com.wormzjl.icheme.science.column.v3.V3Chemistry.amineOf(components) != null;
+        return solvent == null && components.contains("Water") && com.wormzjl.icheme.science.column.v3.V3Chemistry.holdsAmine(components);
     }
 
     /** The calculator input of this point on {@code trays} at {@code diameter}, m. */

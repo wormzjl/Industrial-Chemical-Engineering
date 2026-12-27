@@ -2,7 +2,6 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
-import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
@@ -51,7 +50,7 @@ final class HydroChecks {
 
         /** The hydrogen sulfide that leaves, free and bound to the absorber's amine, less what the lean solvent brings, mol/s. */
         double sulfide(HydroSizing.Case at) {
-            String free = "HydrogenSulfide", bound = V3Chemistry.boundHydrogenSulfide(TreatingUnit.AMINE);
+            String free = "HydrogenSulfide", bound = TreatingUnit.AMINE + "HydrogenSulfide";
             return moles(at, free) + moles(at, bound) - at.moles(LoopAbsorber.LEAN, free) - at.moles(LoopAbsorber.LEAN, bound);
         }
 

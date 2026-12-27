@@ -9,13 +9,12 @@ import com.wormzjl.icheme.science.flowsheet.Report;
 import com.wormzjl.icheme.science.flowsheet.SheetTags;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
-import com.wormzjl.icheme.science.solute.SourWaterLaw;
 import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * A sour water in a vessel through {@link SoluteExchange} and in a sheet's drum through {@link SheetTags#speciate}, against {@link SourWaterLaw} at the
+ * A sour water in a vessel through {@link SoluteExchange} and in a sheet's drum through {@link SheetTags#speciate}, against the method of Edwards 1978 at the
  * same totals (batch 2026-12-25-amine-absorption, W1 and stage A2). The law itself is held to Edwards' data by {@code AqueousLawTest}; what
  * is left here is the vessel's own: each molecule at the cubic's fugacity, 1.03 of the law's for ammonia and 0.94 for hydrogen sulfide.
  */
@@ -41,7 +40,7 @@ class SourWaterSpeciationTest {
 
     /**
      * (d) and (e) A vessel of 100 kg of water with 1 mol/kg of each at 40 °C: 95 % of both on the water as tags, nitrogen and
-     * sulfur the same to rounding. {@code SourWaterLaw}'s pressures at 1 mol/kg are 1.04 of the law's. A second start moves nothing.
+     * sulfur the same to rounding. Edwards' pressures ({@code tools/amine-absorption/sour-water-law.mjs}) at 1 mol/kg are 1.04 of the law's. A second start moves nothing.
      */
     @Test void aVesselHoldsItsSourWaterAsIons() {
         double t = 313.15;
@@ -58,11 +57,10 @@ class SourWaterSpeciationTest {
         assertEquals(100, held.moles()[SULFIDE] + bisulfide, 1e-12 * 100, "sulfur");
         assertEquals(100, held.moles()[AMMONIA] + ammonium, 1e-12 * 100, "nitrogen");
         assertEquals(held.tags().total(tag("bisulfide")), held.tags().get(tag("bisulfide"), WATER), 0, "on the water alone");
-        var edwards = new SourWaterLaw.State();
-        SourWaterLaw.solve(t, 1, 1, 0, edwards);
+        double edwardsSulfide = 73666.6684395989, edwardsAmmonia = 176.13234831613985;
         double sulfide = held.moles()[SULFIDE] * SoluteExchange.fugacityPerMole(MODEL, after.state(), SULFIDE), ammonia = held.moles()[AMMONIA] * SoluteExchange.fugacityPerMole(MODEL, after.state(), AMMONIA);
-        assertEquals(.913, sulfide / edwards.hydrogenSulfidePascal, .01, "hydrogen sulfide over the water");
-        assertEquals(1.004, ammonia / edwards.ammoniaPascal, .01, "ammonia over the water");
+        assertEquals(.913, sulfide / edwardsSulfide, .01, "hydrogen sulfide over the water");
+        assertEquals(1.004, ammonia / edwardsAmmonia, .01, "ammonia over the water");
         var again = SoluteExchange.exchange(graph, MODEL, NOOP).graph().reservoirs().getFirst().inventory();
         assertEquals(held.moles()[SULFIDE], again.moles()[SULFIDE], 1e-3 * held.moles()[SULFIDE], "steady");
     }

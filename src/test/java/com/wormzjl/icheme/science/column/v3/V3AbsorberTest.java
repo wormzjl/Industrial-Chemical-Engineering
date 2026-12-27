@@ -38,7 +38,7 @@ class V3AbsorberTest {
         double dissolved(String component) { return stream("bottoms_liquid").moleFractions().get(index(component)).moleFraction(); }
 
         /** Moles of a gas per mole of amine in the rich solvent. */
-        double loading(String gas) { return dissolved(gas) / dissolved(V3Chemistry.amineOf(input.componentBasis().componentIds())); }
+        double loading(String gas) { return dissolved(gas) / dissolved(V3AmineTestInputs.amineOf(input.componentBasis().componentIds())); }
 
         double celsius(int node) { return profile.temperatures()[node] - 273.15; }
 

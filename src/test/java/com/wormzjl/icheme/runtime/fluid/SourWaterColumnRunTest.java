@@ -508,7 +508,7 @@ class SourWaterColumnRunTest {
         var standard = com.wormzjl.icheme.science.integrity.CorrosionStandards.of(catalog, network, r.axis(), r.world.model.molecularWeights()).apply(r.axis());
         var bottoms = sheet.streams().get("bottoms");
         var last = r.ops.run(r.unit).last;
-        double sheets = 1e6 * sheet.reports().get("T").readings().get("stripped_ammonia");
+        double sheets = 1e6 * sheet.reports().get("T").readings().get("stripped/Ammonia");
         double[] made = r.column().station(Port.BOTTOMS, 0).account().moles();
         double kelvin = thermo.atEnthalpy(1.677e5, r.column().station(Port.BOTTOMS, 0).account().energy(), made, 380, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY).temperature();
         double ionised = r.tags(Port.BOTTOMS).total(r.tag("ammonium")) / made[r.axis().size() - 1], drawnIons = bottoms.tags().total(r.tag("ammonium")) / bottoms.amounts()[r.axis().size() - 1];

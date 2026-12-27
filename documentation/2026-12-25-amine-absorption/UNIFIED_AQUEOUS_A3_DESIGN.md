@@ -26,7 +26,7 @@ laws are answered by `AqueousLaw`; the overlay is a measuring tool and is not ke
 | `SheetCompounds` 102 to 109 | 102 to 107: `AqueousRecords.close`, which already runs last; 109 repeats line 110 **[R]** |
 | Refusals: no amine, no water, no gas, amine in sour water, two amines, `UNSERVED` | none: every such feed has an answer |
 
-Two more name a compound by id and move to records: the salt of an off gas (`SourWaterService.salt`, ammonium bisulfide: its two gases and its line, a record of kind `solid`), and Fuller's diffusion volumes (`V3AbsorberEfficiencies` 40, into the compounds' records).
+Two more name a compound by id and move to records: the salt of an off gas (`SourWaterService.salt`, ammonium bisulfide: its two gases and its line, a record of kind `solid`), and Fuller's diffusion volumes (`V3AbsorberEfficiencies` 40; as built one record of the printed table under `transport/`).
 
 With these the five groups of [COLUMN_SERVICE_READERS.md](COLUMN_SERVICE_READERS.md) are empty but for the corrosion laws (`CorrosionStandard`, `CorrosionDigest.Amine`), which are A4's.
 
@@ -274,3 +274,7 @@ Made on this branch so that it compiles (ruling of 2026-12-27, question 5). The 
 | 4 | `data/icheme/test_world/u300.case`, `u400`, `u500` | the absorber's line `"service": "AMINE",` | gone |
 | 4 | `u600.case`, `u700.case` | `"service": "AMINE"`, `"service": "SOUR_WATER"` | `"condensate": "RETURNED"` |
 | 4 | test `testworld/TreatingUnitTest`, `testworld/SourWaterUnitTest` | `Setpoints.of(point, ColumnService.of(design))` | `Setpoints.of(point)` |
+| 6 | `testworld/TreatingUnit`, `testworld/TreatingRig` (four places), tests `testworld/HydroChecks`, `testworld/TreatingUnitTest` | `V3Chemistry.boundHydrogenSulfide(AMINE)`, `V3Chemistry.boundCarbonDioxide(AMINE)`, and the import | `AMINE + "HydrogenSulfide"`, `AMINE + "CarbonDioxide"` |
+| 6 | test `testworld/SourWaterUnitTest` | readings `stripped_ammonia`, `stripped_sulfide` | `stripped/Ammonia`, `stripped/HydrogenSulfide` |
+
+The five `.case` files are gzip of a byte 1, the sheet's length in four bytes, the sheet and its results: an edit of the sheet's text corrects the length.

@@ -64,7 +64,7 @@ final class SourWaterUnitTest {
     /** The water leaves with 37 mg/kg of ammonia in all its forms and 2 of hydrogen sulfide, and the off gas over the 40 °C its salt falls out at. */
     @Test
     void theWaterIsStripped() {
-        double ammonia = at.reading(SourWaterUnit.STRIPPER, "stripped_ammonia"), sulfide = at.reading(SourWaterUnit.STRIPPER, "stripped_sulfide");
+        double ammonia = at.reading(SourWaterUnit.STRIPPER, "stripped/Ammonia"), sulfide = at.reading(SourWaterUnit.STRIPPER, "stripped/HydrogenSulfide");
         assertEquals(37e-6, ammonia, 4e-6);
         assertEquals(2e-6, sulfide, .5e-6);
         assertTrue(ammonia < .5 * SourWaterUnit.STRIPPED_AMMONIA);

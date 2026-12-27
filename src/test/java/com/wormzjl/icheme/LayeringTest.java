@@ -242,4 +242,24 @@ class LayeringTest {
         }
         return out.toString();
     }
+
+    /**
+     * The water's chemistry is its records' (batch 2026-12-25-amine-absorption, the owner's rule of 2026-12-26: one model for any mixture): no
+     * class of the solvers, the plant's columns or the sheet names an amine, ammonia or an acid gas by id. What it reads of one it asks the records.
+     * The two that may: the air's own composition, and a bed whose solid takes up hydrogen sulfide.
+     */
+    @Test
+    void theSolversNameNoGasOfTheWater() throws IOException {
+        var named = Pattern.compile("\"(\\w*(Ethanolamine|ethanolamine)\\w*|Ammonia|CarbonDioxide|HydrogenSulfide|HydrogenChloride|ammonium|bicarbonate|bisulfide)\"");
+        var allowed = java.util.Set.of("science/fluid/network/Air.java", "science/flowsheet/unit/PurifierUnit.java");
+        var found = new ArrayList<String>();
+        for (String folder : List.of("science/column", "science/plant/column", "science/flowsheet", "science/fluid")) try (Stream<Path> files = Files.walk(ROOT.resolve(folder))) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList()) {
+                String at = ROOT.relativize(file).toString().replace('\\', '/');
+                Matcher match = named.matcher(Files.readString(file, StandardCharsets.UTF_8));
+                while (match.find()) if (!allowed.contains(at)) found.add(at + ": " + match.group(1));
+            }
+        }
+        assertTrue(found.isEmpty(), () -> "compounds of the water's chemistry named in code: " + found);
+    }
 }

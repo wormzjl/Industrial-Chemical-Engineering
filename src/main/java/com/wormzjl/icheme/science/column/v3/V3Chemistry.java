@@ -67,15 +67,9 @@ public record V3Chemistry(double strongAnion, double strongCation, boolean perAm
         return out;
     }
 
-    /** The amine of {@code axis}, or null: the columns' services know one. */
-    public static String amineOf(List<String> axis) {
-        boolean[] amines = amines(axis);
-        for (int c = 0; c < amines.length; c++) if (amines[c]) return axis.get(c);
-        return null;
+    /** Whether {@code axis} names an amine of the records. */
+    public static boolean holdsAmine(List<String> axis) {
+        for (boolean amine : amines(axis)) if (amine) return true;
+        return false;
     }
-
-    /** The amines the columns' services know, and the compounds of one. */
-    public static final List<String> AMINES = List.of("Monoethanolamine", "Diethanolamine", "Methyldiethanolamine");
-    public static String boundCarbonDioxide(String amineId) { return amineId + "CarbonDioxide"; }
-    public static String boundHydrogenSulfide(String amineId) { return amineId + "HydrogenSulfide"; }
 }

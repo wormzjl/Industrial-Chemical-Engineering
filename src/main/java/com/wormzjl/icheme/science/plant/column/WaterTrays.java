@@ -2,11 +2,13 @@ package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.aqueous.AqueousLaw;
 import com.wormzjl.icheme.science.aqueous.AqueousPlan;
+import com.wormzjl.icheme.science.aqueous.AqueousRecords;
 import com.wormzjl.icheme.science.aqueous.AqueousState;
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
 import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.masstransfer.TrayRateLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.math.DeterministicMath;
@@ -63,6 +65,9 @@ public class WaterTrays {
     final int size, water;
     /** Null for a list that names nothing the water chemistry reads. */
     private final @Nullable AqueousPlan plan;
+    private final AqueousRecords records;
+    /** What its gases can fall out as; none without a chemistry. */
+    private final List<AqueousRecords.Solid> solids;
     private final Bond[] bonds;
     /** By place: an amine; a gas the law reads; a gas an amine binds. */
     private final boolean[] amine, gas, acid;
@@ -75,6 +80,8 @@ public class WaterTrays {
         water = list.indexOf(SplitTable.WATER);
         if (water < 0) throw new IllegalArgumentException("Water trays need " + SplitTable.WATER + " among the compounds");
         plan = catalog.aqueousPlan(list);
+        records = catalog.aqueous();
+        solids = plan == null ? List.of() : List.copyOf(records.solids().values());
         amine = new boolean[size];
         gas = new boolean[size];
         acid = new boolean[size];
@@ -375,7 +382,7 @@ public class WaterTrays {
     public List<Amine> held(double[] moles) {
         double[] whole = apparent(moles);
         double all = amines(moles);
-        int carbon = list.indexOf("CarbonDioxide");
+        int carbon = list.indexOf(TrayRateLaw.CARBON_DIOXIDE);
         return IntStream.range(0, size).filter(i -> amine[i] && whole[i] > 0).mapToObj(i -> new Amine(i, list.get(i), whole[i], carbon < 0 ? 0 : whole[carbon] / all)).toList();
     }
 
@@ -415,6 +422,13 @@ public class WaterTrays {
     /** Whether {@code moles} on {@code list} hold a solvent's worth of amine, free or bound, in water. */
     public static boolean holdsAmine(List<String> list, double[] moles) {
         return list.contains(SplitTable.WATER) && on(list).amines(moles) > LEAST_AMINE * Arrays.stream(moles).sum();
+    }
+
+    /** Mol of each gas that ionises in the water of {@code moles} on {@code list}, in all its forms but what an amine binds; none that is not there. */
+    public static java.util.SequencedMap<String, Double> ionising(List<String> list, double[] moles) {
+        var out = new java.util.LinkedHashMap<String, Double>();
+        for (int i : on(list).ions) if (moles[i] > 0) out.put(list.get(i), moles[i]);
+        return out;
     }
 
     /** Kg of water. */
@@ -509,22 +523,14 @@ public class WaterTrays {
         return false;
     }
 
-    /**
-     * Solid ammonium bisulfide, or hydrosulfide, over its gases, NH4HS(s) = NH3 + H2S: log10 of the product of the two partial pressures, atm², is
-     * {@code 14.82 - 4705 K / T}. J. S. Lewis, The clouds of Jupiter and the NH3-H2O and NH3-H2S systems, Icarus 10 (1969), as printed in
-     * equation 30 of Li, Ingersoll and Oyafuso (arXiv:1801.05529). It is stated for 180 to 300 K; the reference stripper's off gas meets it at
-     * 312 K, 12 K past that.
-     */
-    static final double SALT_INTERCEPT = 14.82, SALT_SLOPE = 4705;
-    private static final double ATMOSPHERE = 101_325;
-
-    /** The temperature, K, under which an off gas of {@code moles} at {@code pascal} drops a salt ({@link #SALT_SLOPE}); 0 for one that lacks one of its two gases. */
+    /** The temperature, K, under which an off gas of {@code moles} at {@code pascal} drops a solid of its gases ({@link AqueousRecords.Solid}); 0 for one that lacks one of them. */
     double salt(double[] moles, double pascal) {
-        int first = list.indexOf("Ammonia"), second = list.indexOf("HydrogenSulfide");
-        double total = Arrays.stream(moles).sum();
-        if (first < 0 || second < 0 || !(moles[first] > 0) || !(moles[second] > 0)) return 0;
-        double each = pascal / ATMOSPHERE / total;
-        return SALT_SLOPE / (SALT_INTERCEPT - DeterministicMath.log10(moles[first] * each * (moles[second] * each)));
+        double total = Arrays.stream(moles).sum(), point = 0;
+        for (var solid : solids) point = Math.max(point, solid.point(master -> {
+            int at = plan.masterOf(records.masters().get(master).compound());
+            return at < 0 ? 0 : moles[plan.compound(at)] / total * pascal;
+        }));
+        return point;
     }
 
     // ---------------- a request ----------------

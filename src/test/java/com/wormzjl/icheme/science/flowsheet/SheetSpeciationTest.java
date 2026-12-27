@@ -400,7 +400,7 @@ final class SheetSpeciationTest {
         var phases = new double[][]{gas < 0 ? null : moles[0], moles[1], sour < 0 ? null : moles[2]};
         var vapour = new boolean[]{true, false, false};
         var receiver = products.get(sour < 0 ? 1 : 2);
-        var r = TopSplit.splitWith(PLAN, true, kg, pooled, moles, alone -> {
+        var r = TopSplit.splitWith(PLAN, kg, pooled, moles, alone -> {
                     throw new AssertionError("an overhead product has flow");
                 }, gas, 1, sour, receiver.temperature(),
                 k -> SoluteExchange.fugacityPerMole(MODEL, receiver.temperature(), receiver.pressure(), k, phases, vapour), TAGS.molarMassAt(WATER));

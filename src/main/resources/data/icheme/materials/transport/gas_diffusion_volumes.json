@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "gas_diffusion_volumes",
+  "revision": "fuller-diffusion-volumes-r1",
+  "type": "gas_diffusion_volumes",
+  "source": "Diffusion volumes, cm3/mol, of the correlation of Fuller, Schettler and Giddings (Ind. Eng. Chem. 58(5), 1966, 18), as printed in Kooijman and Taylor, ChemSep Technical Documentation (1998), Table 2.6: simple molecules, and atoms for the rest.",
+  "molecules": {
+    "Hydrogen": 6.12,
+    "Nitrogen": 18.5,
+    "Oxygen": 16.3,
+    "CarbonMonoxide": 18,
+    "CarbonDioxide": 26.9,
+    "Ammonia": 20.7,
+    "Water": 13.1
+  },
+  "atoms": {
+    "C": 15.9,
+    "H": 2.31,
+    "O": 6.11,
+    "N": 4.54,
+    "S": 22.9
+  }
+}

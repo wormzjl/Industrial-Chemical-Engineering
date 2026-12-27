@@ -78,8 +78,8 @@ public final class FlowsheetSourWaterTest {
         var run = run(sheet(design, 0, 0));
         closes(run);
         var readings = run.reports().get("T").readings();
-        assertEquals(135, 1e6 * readings.get("stripped_ammonia"), 5);
-        assertEquals(7.9, 1e6 * readings.get("stripped_sulfide"), 1);
+        assertEquals(135, 1e6 * readings.get("stripped/Ammonia"), 5);
+        assertEquals(7.9, 1e6 * readings.get("stripped/HydrogenSulfide"), 1);
         assertTrue(run.streams().get("bottoms").tags().total(THERMO.tagModel().indexOf("ammonium")) > 0, "some of the ammonia ionises");
     }
 
@@ -91,9 +91,9 @@ public final class FlowsheetSourWaterTest {
         var molecules = run(sheet(design, .1, 0));
         closes(ions);
         closes(molecules);
-        double expected = molecules.reports().get("T").readings().get("stripped_ammonia");
+        double expected = molecules.reports().get("T").readings().get("stripped/Ammonia");
         assertTrue(expected > .0017, "the chloride keeps 0.1 mol/kg: " + expected);
-        assertEquals(expected, ions.reports().get("T").readings().get("stripped_ammonia"), .01 * expected);
+        assertEquals(expected, ions.reports().get("T").readings().get("stripped/Ammonia"), .01 * expected);
         assertEquals(molecules.reports().get("T").readings().get("feed_temperature"), ions.reports().get("T").readings().get("feed_temperature"), .1);
     }
 
@@ -105,7 +105,7 @@ public final class FlowsheetSourWaterTest {
                 d.topPressurePascal(), d.stagePressureDropPascal(), d.specifications(), List.of(), List.of(new com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec(d.stageCount() + 1, 77, 406.7)), List.of(), d.columnDiameterMetres()).withChemistry(d.chemistry());
         var run = run(sheet(design, 0, 0));
         closes(run);
-        assertEquals(84.8, 1e6 * run.reports().get("T").readings().get("stripped_ammonia"), 5);
+        assertEquals(84.8, 1e6 * run.reports().get("T").readings().get("stripped/Ammonia"), 5);
         int water = AXIS.indexOf("Water");
         assertTrue(run.streams().get("bottoms").amounts()[water] > run.streams().get("feed").amounts()[water] + 60);
     }
@@ -135,7 +135,7 @@ public final class FlowsheetSourWaterTest {
         var run = run(new Flowsheet(sheet.basis(), List.of(new Flowsheet.Unit("T", "column", "T", 0, 0, new com.wormzjl.icheme.science.flowsheet.Params(json))), streams, sheet.settings()));
         var distillate = run.streams().get("distillate");
         double water = distillate.amounts()[AXIS.indexOf("Water")], ammonia = all(distillate, "Ammonia", "ammonium", NITROGEN);
-        System.out.printf(java.util.Locale.ROOT, "SHEET water distillate %.2f mol/s of water, %.3f of ammonia, bottoms %.1f mg/kg%n", water, ammonia, 1e6 * run.reports().get("T").readings().get("stripped_ammonia"));
+        System.out.printf(java.util.Locale.ROOT, "SHEET water distillate %.2f mol/s of water, %.3f of ammonia, bottoms %.1f mg/kg%n", water, ammonia, 1e6 * run.reports().get("T").readings().get("stripped/Ammonia"));
         assertTrue(water > 1 && ammonia > .1);
         double[] out = new double[2];
         for (String id : List.of("overhead", "distillate", "bottoms")) {

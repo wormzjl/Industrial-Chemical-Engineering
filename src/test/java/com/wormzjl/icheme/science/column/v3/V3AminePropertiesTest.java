@@ -20,9 +20,9 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoDerivatives;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
+import com.wormzjl.icheme.science.aqueous.OneAmine;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
-import com.wormzjl.icheme.science.solute.AmineLaw;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import com.wormzjl.icheme.science.thermo.TraceTruncationPolicy;
 import java.util.ArrayList;
@@ -47,10 +47,6 @@ class V3AminePropertiesTest {
 
     private static V3AqueousProperties model(Solvent solvent) { return V3AqueousProperties.of(input(solvent)); }
 
-    private static AmineLaw.Amine law(Solvent solvent) {
-        return solvent == V3AmineTestInputs.MEA ? AmineLaw.MEA : solvent == V3AmineTestInputs.DEA ? AmineLaw.DEA : AmineLaw.MDEA;
-    }
-
     private static double[] normalized(double[] amounts) {
         double total = Arrays.stream(amounts).sum();
         return Arrays.stream(amounts).map(amount -> amount / total).toArray();
@@ -59,18 +55,17 @@ class V3AminePropertiesTest {
     @Test
     void theGasFugacitiesAreTheLaws() {
         for (Solvent solvent : SOLVENTS) {
-            var law = law(solvent);
             var model = model(solvent);
             var workspace = model.newWorkspace();
-            var state = new AmineLaw.State();
+            var state = new OneAmine(solvent.amine());
             for (double celsius : new double[] {40, 80, 120}) for (double carbon : new double[] {0.1, 0.3, 0.5}) for (double sulfur : new double[] {0, 0.1, 0.3}) {
                 double[] x = normalized(solvent.moles(carbon, sulfur, 0));
                 double kelvin = 273.15 + celsius, kilograms = x[WATER] * WATER_KG_PER_MOL;
                 var liquid = model.fugacity(kelvin, PASCAL, x, Root.LIQUID, workspace);
-                AmineLaw.solve(law, kelvin, x[AMINE] / kilograms, x[CARBON_DIOXIDE] / kilograms, x[HYDROGEN_SULFIDE] / kilograms, state);
+                state.solve(kelvin, x[AMINE] / kilograms, x[CARBON_DIOXIDE] / kilograms, x[HYDROGEN_SULFIDE] / kilograms);
                 String at = solvent.amine() + " " + celsius + " °C, " + carbon + ", " + sulfur;
-                assertEquals(state.carbonDioxidePascal, fugacity(liquid, x, CARBON_DIOXIDE), 1e-12 * state.carbonDioxidePascal, at);
-                if (sulfur > 0) assertEquals(state.hydrogenSulfidePascal, fugacity(liquid, x, HYDROGEN_SULFIDE), 1e-12 * state.hydrogenSulfidePascal, at);
+                assertEquals(state.carbonDioxidePascal(), fugacity(liquid, x, CARBON_DIOXIDE), 1e-12 * state.carbonDioxidePascal(), at);
+                if (sulfur > 0) assertEquals(state.hydrogenSulfidePascal(), fugacity(liquid, x, HYDROGEN_SULFIDE), 1e-12 * state.hydrogenSulfidePascal(), at);
             }
         }
     }
@@ -115,29 +110,28 @@ class V3AminePropertiesTest {
         for (Solvent solvent : SOLVENTS) {
             var model = model(solvent);
             var ids = new ArrayList<>(solvent.basis().componentIds());
-            ids.add(V3Chemistry.boundCarbonDioxide(solvent.amine()));
-            ids.add(V3Chemistry.boundHydrogenSulfide(solvent.amine()));
+            ids.add(solvent.boundCarbonDioxide());
+            ids.add(solvent.boundHydrogenSulfide());
             ids.remove("Water");
             var view = MaterialCatalog.bundled().restrict(V3AmineTestInputs.PACKAGE_ID, ids).withWater(V3AmineTestInputs.PACKAGE_ID);
             MaterialRuntime.with(view, V3AmineTestInputs.PACKAGE_ID, () -> {
                 var cubic = V3PengRobinsonThermo.fromRegisteredPackage(V3AmineTestInputs.PACKAGE_ID);
                 var held = cubic.componentBasis().componentIds();
-                var state = new AmineLaw.State();
-                var law = law(solvent);
+                var state = new OneAmine(solvent.amine());
                 for (double celsius : new double[] {40, 120}) for (double carbon : new double[] {0.1, 0.45}) {
                     double kelvin = 273.15 + celsius;
                     double[] x = normalized(solvent.moles(carbon, 0.1, 1e-2));
                     double kilograms = x[WATER] * WATER_KG_PER_MOL;
-                    AmineLaw.solve(law, kelvin, x[AMINE] / kilograms, x[CARBON_DIOXIDE] / kilograms, x[HYDROGEN_SULFIDE] / kilograms, state);
-                    double freeCarbon = state.molality(AmineLaw.Species.CARBON_DIOXIDE) * kilograms;
-                    double freeSulfur = state.molality(AmineLaw.Species.HYDROGEN_SULFIDE) * kilograms;
+                    state.solve(kelvin, x[AMINE] / kilograms, x[CARBON_DIOXIDE] / kilograms, x[HYDROGEN_SULFIDE] / kilograms);
+                    double freeCarbon = state.carbonDioxide() * kilograms;
+                    double freeSulfur = state.hydrogenSulfide() * kilograms;
                     double[] moles = new double[held.size()];
                     moles[held.indexOf("Water")] = x[WATER];
                     moles[held.indexOf("Methane")] = x[METHANE];
                     moles[held.indexOf("CarbonDioxide")] = freeCarbon;
                     moles[held.indexOf("HydrogenSulfide")] = freeSulfur;
-                    moles[held.indexOf(V3Chemistry.boundCarbonDioxide(solvent.amine()))] = x[CARBON_DIOXIDE] - freeCarbon;
-                    moles[held.indexOf(V3Chemistry.boundHydrogenSulfide(solvent.amine()))] = x[HYDROGEN_SULFIDE] - freeSulfur;
+                    moles[held.indexOf(solvent.boundCarbonDioxide())] = x[CARBON_DIOXIDE] - freeCarbon;
+                    moles[held.indexOf(solvent.boundHydrogenSulfide())] = x[HYDROGEN_SULFIDE] - freeSulfur;
                     moles[held.indexOf(solvent.amine())] = x[AMINE] - (x[CARBON_DIOXIDE] - freeCarbon) - (x[HYDROGEN_SULFIDE] - freeSulfur);
                     double[] truth = normalized(moles);
                     var expected = cubic.fugacity(kelvin, PASCAL, truth, Root.LIQUID, cubic.newWorkspace());
@@ -439,18 +433,18 @@ class V3AminePropertiesTest {
     void aLiquidTheLawDoesNotSettleIsRefused() {
         var model = model(V3AmineTestInputs.MDEA);
         var workspace = model.newWorkspace();
-        var state = new AmineLaw.State();
+        var state = new OneAmine(V3AmineTestInputs.MDEA.amine());
         int refused = 0;
         for (int molality = 20; molality <= 100; molality++) {
             double[] liquid = {1 / WATER_KG_PER_MOL, molality, 97, 0, 0};
-            AmineLaw.solve(AmineLaw.MDEA, 423, molality, 97, 1e-14 * molality, state);
+            state.solve(423, molality, 97, 1e-14 * molality);
             try {
                 assertTrue(Double.isFinite(model.fugacity(423, PASCAL, liquid, Root.LIQUID, workspace).logFugacityCoefficient(CARBON_DIOXIDE)));
-                assertTrue(state.converged, "molality " + molality);
+                assertTrue(state.converged(), "molality " + molality);
             } catch (V3ThermoException unsettled) {
                 refused++;
                 assertEquals(V3ThermoException.Code.DOMAIN, unsettled.code());
-                assertFalse(state.converged, "molality " + molality);
+                assertFalse(state.converged(), "molality " + molality);
                 assertThrows(V3ThermoException.class, () -> model.molarEnthalpy(423, PASCAL, liquid, Root.LIQUID, workspace));
                 assertThrows(V3ThermoException.class, () -> model.liquidDensityKgPerCubicMetre(423, liquid, workspace));
             }

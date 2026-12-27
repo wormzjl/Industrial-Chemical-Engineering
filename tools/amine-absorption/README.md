@@ -1,6 +1,6 @@
 # Amine absorption tools
 
-Batch `documentation/2026-12-25-amine-absorption/`. The scripts are the references of the batch's laws (`AmineLaw`, `SourWaterLaw`,
+Batch `documentation/2026-12-25-amine-absorption/`. The scripts are the references of the batch's laws (`AqueousLaw`, and before it one amine's and sour water's,
 `TrayRateLaw`), run against measured points; the record scripts write the amines' and the bound compounds' bundled records, and
 the probe measures those records on the thermodynamic kernel.
 
@@ -49,7 +49,7 @@ law that joins `dm-law.mjs` and `sour-water-law.mjs`. Three layers:
 | `plan <master> ...` | A system's plan and its matrix. |
 | `point <C> --MDEA= --NH3= --CO2= --H2S= --anion= --cation=` | One state in full digits (also `--MEA=`, `--DEA=`). |
 
-Options of the checks and of `point`: `--nocap` (no cap on the amine's molality in the interactions; `AmineLaw` has the cap,
+Options of the checks and of `point`: `--nocap` (no cap on the amine's molality in the interactions; `AqueousLaw` has the cap,
 `dm-law.mjs` does not), `--general`, `--hardwired` (the reference), `--dmroot` (the reference with `dm-law.mjs`'s form of the
 quadratic's root, which does not converge in some states where a strong anion exceeds the base), `--oldcarbamate` (water's activity
 left in the ammonia carbamate, the form before its correction), `--density=<g/cm3>` (water's, in place of `dm-law.mjs`'s stand-in; the

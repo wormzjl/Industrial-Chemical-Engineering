@@ -2578,12 +2578,29 @@ public final class MaterialCatalog {
         private final Map<String,ViscosityCorrelation> conditional;
         /** Each record's {@code type@revision} and the compounds it holds an entry for. */
         private final Map<String,Set<String>> revisions;
-        private FluidData(Map<String,VolumeReference> volumes,Map<String,ViscosityCorrelation> conditional,Map<String,Set<String>> revisions) {
+        private final DiffusionVolumes diffusion;
+        private FluidData(Map<String,VolumeReference> volumes,Map<String,ViscosityCorrelation> conditional,Map<String,Set<String>> revisions,DiffusionVolumes diffusion) {
+            this.diffusion=diffusion;
             this.volumes=Map.copyOf(volumes);this.conditional=Map.copyOf(conditional);
             var held=new TreeMap<String,Set<String>>();revisions.forEach((token,ids)->held.put(token,Set.copyOf(ids)));this.revisions=Collections.unmodifiableMap(held);
         }
         public Map<String,VolumeReference> volumeReferences(){return volumes;}
         public Map<String,ViscosityCorrelation> conditionalLiquidViscosities(){return conditional;}
+        /** Diffusion volumes in a gas, cm3/mol: of whole molecules by compound, and of atoms for the rest. A tray's gas film reads them; no fluid's identity does. */
+        public record DiffusionVolumes(Map<String,Double> molecules,Map<String,Double> atoms) {
+            private static final double METHYLENE_KG_PER_MOL=0.014027;
+            public DiffusionVolumes{molecules=Map.copyOf(molecules);atoms=Map.copyOf(atoms);}
+            /** Of {@code component}: its molecule's, else its {@code elements}' (null for one without a formula), else that of as many CH2 groups as its molar mass holds. */
+            public double of(String component,Map<String,Double> elements,double kilogramsPerMole) {
+                Double molecule=molecules.get(component);
+                if(molecule!=null)return molecule;
+                if(elements==null||!atoms.keySet().containsAll(elements.keySet()))return kilogramsPerMole/METHYLENE_KG_PER_MOL*(atoms.get("C")+2*atoms.get("H"));
+                double volume=0;
+                for(String element:elements.keySet().stream().sorted().toList())volume+=elements.get(element)*atoms.get(element);
+                return volume;
+            }
+        }
+        public DiffusionVolumes diffusionVolumes(){if(diffusion==null)throw new IllegalStateException("The catalog has no gas diffusion volumes");return diffusion;}
         /**
          * The declared revisions of the fluid reference records that hold an entry for one of {@code compounds},
          * {@code type@revision} in sorted order: a record for other compounds moves nothing on them.
@@ -2592,9 +2609,16 @@ public final class MaterialCatalog {
             return String.join(",",revisions.entrySet().stream().filter(e->e.getValue().stream().anyMatch(compounds::contains)).map(Map.Entry::getKey).toList());
         }
         static FluidData read(Map<String,JsonObject> records,Map<JsonObject,String> origins,Set<String> components) {
-            var volumes=new HashMap<String,VolumeReference>();var curves=new HashMap<String,ViscosityCorrelation>();var revisions=new HashMap<String,Set<String>>();
+            var volumes=new HashMap<String,VolumeReference>();var curves=new HashMap<String,ViscosityCorrelation>();var revisions=new HashMap<String,Set<String>>();DiffusionVolumes diffusion=null;
             for(var row:records.values())try {
                 String type=text(row,"type"),revision=text(row,"revision"),source=text(row,"source");
+                if(type.equals("gas_diffusion_volumes")) {
+                    if(diffusion!=null)throw new IllegalArgumentException("type: a second record of gas diffusion volumes");
+                    diffusion=new DiffusionVolumes(volumes(row,"molecules"),volumes(row,"atoms"));
+                    for(String id:diffusion.molecules().keySet())if(!components.contains(id))throw new IllegalArgumentException("molecules: unknown "+id);
+                    for(String atom:List.of("C","H"))if(!diffusion.atoms().containsKey(atom))throw new IllegalArgumentException("atoms: "+atom+" is missing");
+                    continue;
+                }
                 var held=revisions.computeIfAbsent(type+"@"+token(revision,"revision"),unused->new HashSet<>());
                 if(type.equals("liquid_volume_reference_points")) {
                     for(var entry:array(row,"points")) {
@@ -2618,8 +2642,9 @@ public final class MaterialCatalog {
                     }
                 } else throw new IllegalArgumentException("type: unsupported fluid reference record "+type);
             } catch(RuntimeException invalid) {throw new IllegalArgumentException(origins.get(row)+": "+invalid.getMessage(),invalid);}
-            return new FluidData(volumes,curves,revisions);
+            return new FluidData(volumes,curves,revisions,diffusion);
         }
+        private static Map<String,Double> volumes(JsonObject row,String key){var out=new HashMap<String,Double>();var held=object(row,key);for(String id:held.keySet())out.put(id,positive(held,id));return out;}
         private static String component(JsonObject row,Set<String> components){String id=text(row,"component");if(!components.contains(id))throw new IllegalArgumentException("component: unknown "+id);return id;}
     }
     /** Liquid render tint, independent of thermodynamic and optical properties. */

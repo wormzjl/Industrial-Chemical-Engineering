@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -34,16 +33,11 @@ import java.util.stream.IntStream;
  * <p>What the law asks and where it is from: areas, weir and clear liquid from the column's {@link V3TrayHydraulics} at its
  * diameter; flows, loadings and partial pressures from the profile; the liquid's density and its molecular amine from the
  * column's property model; the gas's density from the model's own vapour. The column has no gas viscosity: it is the network's
- * ({@link DiluteVaporViscosity}) on the same package. The diffusion volume of the gas is Fuller's, by moles, from the
- * molecule or its atoms, and for a compound without a formula (a crude cut) from as many CH2 groups as its molar mass holds.</p>
+ * ({@link DiluteVaporViscosity}) on the same package. The diffusion volume of the gas is Fuller's, by moles
+ * ({@link MaterialCatalog.FluidData.DiffusionVolumes}).</p>
  */
 final class V3AbsorberEfficiencies {
     private static final List<String> GASES = TrayRateLaw.GASES;
-    /** Fuller's diffusion volumes, cm3/mol: simple molecules, and atoms for the rest. */
-    private static final Map<String, Double> MOLECULES = Map.of("Hydrogen", 6.12, "Nitrogen", 18.5, "Oxygen", 16.3, "CarbonMonoxide", 18.0,
-            "CarbonDioxide", 26.9, "Ammonia", 20.7, "Water", 13.1);
-    private static final Map<String, Double> ATOMS = Map.of("C", 15.9, "H", 2.31, "O", 6.11, "N", 4.54, "S", 22.9);
-    private static final double METHYLENE_KG_PER_MOL = 0.014027, METHYLENE_VOLUME = 15.9 + 2 * 2.31;
     private static final double GAS_CONSTANT = 8.314462618;
     /** A first solve ends when neither acid gas in the treated gas moves by this share between two passes, or after so many. */
     static final double SETTLED = 0.05;
@@ -358,17 +352,8 @@ final class V3AbsorberEfficiencies {
             amounts = new double[axis.size()];
             place = held.stream().mapToInt(axis::indexOf).toArray();
             volumes = new double[held.size()];
-            for (int c = 0; c < volumes.length; c++) volumes[c] = volume(catalog, held.get(c), model.componentMolecularWeightKgPerMol(c));
-        }
-
-        private static double volume(MaterialCatalog catalog, String component, double kilogramsPerMole) {
-            Double molecule = MOLECULES.get(component);
-            if (molecule != null) return molecule;
-            var elements = catalog.idealGasElements(component);
-            if (elements.isEmpty() || !ATOMS.keySet().containsAll(elements.get().keySet())) return kilogramsPerMole / METHYLENE_KG_PER_MOL * METHYLENE_VOLUME;
-            double volume = 0.0;
-            for (String element : elements.get().keySet().stream().sorted().toList()) volume += elements.get().get(element) * ATOMS.get(element);
-            return volume;
+            var diffusion = catalog.fluidData().diffusionVolumes();
+            for (int c = 0; c < volumes.length; c++) volumes[c] = diffusion.of(held.get(c), catalog.idealGasElements(held.get(c)).orElse(null), model.componentMolecularWeightKgPerMol(c));
         }
 
         double viscosity(double kelvin, double[] vapor) {

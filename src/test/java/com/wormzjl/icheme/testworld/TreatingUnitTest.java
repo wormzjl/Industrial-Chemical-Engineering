@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.testworld;
 
-import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
@@ -132,7 +131,7 @@ final class TreatingUnitTest {
         assertEquals(TreatingUnit.REBOILER_DUTY, set.reboilerPerFeed() * feed.total(), .005 * TreatingUnit.REBOILER_DUTY);
         var job = new ColumnSolve.Job(DriftBands.Trigger.COMPOSITION, design, set.withFeedRate(feed.total()), new ColumnSolve.Taken(feed.amounts(), feed.enthalpy() / feed.total(), List.of(), 0), null,
                 ColumnComponents.Condenser.EXCHANGER);
-        var outcome = HydroSizing.on(() -> ColumnSolve.run(job, HydroSizing.MODEL.on(List.of(TreatingUnit.AMINE, V3Chemistry.boundHydrogenSulfide(TreatingUnit.AMINE))), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {
+        var outcome = HydroSizing.on(() -> ColumnSolve.run(job, HydroSizing.MODEL.on(List.of(TreatingUnit.AMINE, TreatingUnit.AMINE + "HydrogenSulfide")), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {
         }));
         var table = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString).table();
         double[] lean = table.split(feed.amounts())[table.product(Port.BOTTOMS, 0)];

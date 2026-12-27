@@ -48,6 +48,8 @@ import java.util.List;
 public final class ColumnUnit implements UnitModel {
     /** The column's ports; a draw's, a steam row's and a pumparound's carry their row's id after their prefix. */
     public static final String FEED = "feed", SOLVENT = "solvent", OVERHEAD = "overhead", DISTILLATE = "distillate", WATER = "water", BOTTOMS = "bottoms", DRAW = "draw/", STEAM = "steam/", PUMPAROUND = "pa/";
+    /** A gas that ionises in the bottoms, by its compound: kg of it per kg of their water, in all its forms. */
+    public static final String STRIPPED = "stripped/";
     public static final String CONDENSER_IN = "condenser_in", CONDENSER_OUT = "condenser_out", REBOILER_IN = "reboiler_in", REBOILER_OUT = "reboiler_out";
     static final String MOTIVE = "motive";
     /** The passages of the condenser's and the kettle's sheet sides, by the door's drops. */

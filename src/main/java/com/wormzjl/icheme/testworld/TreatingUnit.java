@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.testworld;
 
-import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.flowsheet.sizing.AirCoolerSizing;
@@ -174,7 +173,7 @@ public final class TreatingUnit {
         out.put("Hydrogen", .0587);
         out.put("HydrogenSulfide", .1697);
         out.put(AMINE, 58.22);
-        out.put(V3Chemistry.boundHydrogenSulfide(AMINE), 25.09);
+        out.put(AMINE + "HydrogenSulfide", 25.09);
         out.put("Water", 675.5);
         return out;
     }

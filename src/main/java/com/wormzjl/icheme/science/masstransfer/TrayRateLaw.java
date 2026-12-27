@@ -28,6 +28,8 @@ public final class TrayRateLaw {
     private static final double WATER_KG_PER_MOL = .0180153, TRIPLE_POINT = 273.16, CRITICAL_KELVIN = 647.096;
     /** The gases the law has a reaction for, by compound. */
     public static final java.util.List<String> GASES = java.util.List.of("CarbonDioxide", "HydrogenSulfide");
+    /** The one an amine reacts with. */
+    public static final String CARBON_DIOXIDE = GASES.get(0);
     private static final double WELLEK = 1.35;
     /** Zuiderweg's factors of the interface area, with the exponents .37 and .53. */
     private static final double SPRAY = 40, FROTH = 43;

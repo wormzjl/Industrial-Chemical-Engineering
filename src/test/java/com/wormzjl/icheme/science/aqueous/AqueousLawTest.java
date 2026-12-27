@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.wormzjl.icheme.science.solute.AmineLaw;
-import com.wormzjl.icheme.science.solute.SourWaterLaw;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -15,8 +13,8 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
- * The one water chemistry (batch 2026-12-25-amine-absorption, A1) against the laws it takes the place of and its reference
- * script {@code tools/amine-absorption/aqueous-law.mjs}.
+ * The one water chemistry (batch 2026-12-25-amine-absorption, A1) against its reference script
+ * {@code tools/amine-absorption/aqueous-law.mjs} and the states of the two laws it took the place of, one amine's and sour water's.
  */
 final class AqueousLawTest {
     /** Every master, in the order of the totals below; the bound compounds are listed too, as an island's list has them. */
@@ -45,75 +43,185 @@ final class AqueousLawTest {
         assertTrue(apart(expected, actual) <= relative, () -> what + ": expected " + expected + ", got " + actual);
     }
 
-    // ---- 1. One amine alone is the amine law.
+    // ---- 1. One amine alone.
 
-    /** The 72 states of {@code AmineLawTest}, from a list that names every other base too: each species and both pressures. */
-    @Test void oneAmineAloneIsTheAmineLaw() {
-        double[][] loadings = {{.01, 0}, {.1, 0}, {.3, 0}, {.5, 0}, {.8, 0}, {0, .01}, {0, .3}, {0, .8}, {.25, .25}};
-        double worst = 0; int states = 0, evaluations = 0, amineEvaluations = 0, most = 0;
-        for (double[] solution : new double[][] {{MEA, .3, 40}, {MEA, .3, 120}, {DEA, .3, 40}, {DEA, .3, 100}, {MDEA, .5, 40}, {MDEA, .5, 100}, {MDEA, .234, 40}, {MDEA, .234, 100}}) {
-            int amine = (int) solution[0];
-            var law = List.of(AmineLaw.MEA, AmineLaw.DEA, AmineLaw.MDEA).get(amine);
-            String id = List.of("monoethanolamine", "diethanolamine", "methyldiethanolamine").get(amine);
-            double kelvin = solution[2] + 273.15, total = solution[1] / (1 - solution[1]) / new double[] {.06108, .10514, .11916}[amine];
-            for (double[] loading : loadings) {
+    /**
+     * °C, the amine (0 MEA, 1 DEA, 2 MDEA), mol/kg of it, of carbon dioxide, of hydrogen sulfide and of a strong anion; then the two pressures (Pa), the pH and the ionic strength
+     * of the law of one amine that this one took the place of (Deshmukh and Mather's, {@code tools/amine-absorption/dm-law.mjs}), printed before it left:
+     * 30 % MEA and DEA, 50 and 23.4 % MDEA at nine loadings; six solutions above the cap of their pair terms; and an anion up to twice the amine,
+     * where the free charge is a small difference of the two.
+     */
+    private static final double[][] ONE_AMINE = {
+            {40.0, 0, 7.016559079427449, 0.0701655907942745, 0.0, 0.0, 0.01330154226605111, 0.0, 11.192579966908704, 0.08575199442523436},
+            {40.0, 0, 7.016559079427449, 0.7016559079427449, 0.0, 0.0, 1.3154415886212165, 0.0, 10.23390611843426, 0.728752509955229},
+            {40.0, 0, 7.016559079427449, 2.1049677238282345, 0.0, 0.0, 43.45833124620402, 0.0, 9.479390289567057, 2.143581645314369},
+            {40.0, 0, 7.016559079427449, 3.5082795397137243, 0.0, 0.0, 8442.532843332263, 0.0, 8.317767135494579, 3.5470889392042935},
+            {40.0, 0, 7.016559079427449, 5.613247263541959, 0.0, 0.0, 2254772.926671437, 0.0, 6.897598094025008, 5.104842472017673},
+            {40.0, 0, 7.016559079427449, 0.0, 0.0701655907942745, 0.0, 0.0, 2.335516119167906, 11.217652471722591, 0.07565264274863226},
+            {40.0, 0, 7.016559079427449, 0.0, 2.1049677238282345, 0.0, 0.0, 1930.7085898405055, 9.657991474344984, 2.1037629642547735},
+            {40.0, 0, 7.016559079427449, 0.0, 5.613247263541959, 0.0, 0.0, 75256.92413139665, 8.565840725867943, 5.55728518839909},
+            {40.0, 0, 7.016559079427449, 1.7541397698568622, 1.7541397698568622, 0.0, 179.05980595408195, 8226.299213284388, 8.998606618341878, 3.5215709132573343},
+            {120.0, 0, 7.016559079427449, 0.0701655907942745, 0.0, 0.0, 24.878141617466948, 0.0, 9.52893220302074, 0.07722394408957392},
+            {120.0, 0, 7.016559079427449, 0.7016559079427449, 0.0, 0.0, 2225.321157592271, 0.0, 8.570405614009202, 0.7091239604381219},
+            {120.0, 0, 7.016559079427449, 2.1049677238282345, 0.0, 0.0, 60483.52880429647, 0.0, 7.845409689991314, 2.1097419713514114},
+            {120.0, 0, 7.016559079427449, 3.5082795397137243, 0.0, 0.0, 1195293.3098276057, 0.0, 7.158576307735693, 3.4090113099108708},
+            {120.0, 0, 7.016559079427449, 5.613247263541959, 0.0, 0.0, 1.3324712491141902E7, 0.0, 6.544661867478788, 4.403867783970087},
+            {120.0, 0, 7.016559079427449, 0.0, 0.0701655907942745, 0.0, 0.0, 147.85543513179107, 9.537026673787553, 0.07462560690639872},
+            {120.0, 0, 7.016559079427449, 0.0, 2.1049677238282345, 0.0, 0.0, 104604.2466607369, 8.004619191276747, 2.0697602116618654},
+            {120.0, 0, 7.016559079427449, 0.0, 5.613247263541959, 0.0, 0.0, 2037346.8710743608, 7.1431734676607705, 4.923304655412289},
+            {120.0, 0, 7.016559079427449, 1.7541397698568622, 1.7541397698568622, 0.0, 181305.57920220285, 340047.3472250637, 7.431820940571102, 3.3817586789799057},
+            {40.0, 1, 4.076197722764206, 0.04076197722764206, 0.0, 0.0, 0.4669937659619412, 0.0, 10.525247074202838, 0.05746312594349775},
+            {40.0, 1, 4.076197722764206, 0.40761977227642066, 0.0, 0.0, 51.53758049578316, 0.0, 9.566718473066151, 0.44987331707836486},
+            {40.0, 1, 4.076197722764206, 1.2228593168292619, 0.0, 0.0, 1297.3494972897897, 0.0, 8.863191384375769, 1.2823748985234054},
+            {40.0, 1, 4.076197722764206, 2.038098861382103, 0.0, 0.0, 20898.714589118037, 0.0, 8.2135828674278, 2.0892202128876574},
+            {40.0, 1, 4.076197722764206, 3.2609581782113652, 0.0, 0.0, 636981.3158093528, 0.0, 7.273588026450513, 3.1372833192120804},
+            {40.0, 1, 4.076197722764206, 0.0, 0.04076197722764206, 0.0, 0.0, 6.580237953475033, 10.591681294978738, 0.042047327801279975},
+            {40.0, 1, 4.076197722764206, 0.0, 1.2228593168292619, 0.0, 0.0, 5220.345729962094, 9.030585340985581, 1.2190294477671426},
+            {40.0, 1, 4.076197722764206, 0.0, 3.2609581782113652, 0.0, 0.0, 133536.4994299011, 8.057369305542286, 3.161628906356843},
+            {40.0, 1, 4.076197722764206, 1.0190494306910516, 1.0190494306910516, 0.0, 3847.0226011867844, 16720.28163235047, 8.457130631601336, 2.0559678500722276},
+            {100.0, 1, 4.076197722764206, 0.04076197722764206, 0.0, 0.0, 34.621866286312546, 0.0, 9.38561649370708, 0.04501538155860662},
+            {100.0, 1, 4.076197722764206, 0.40761977227642066, 0.0, 0.0, 3369.0748556272843, 0.0, 8.404479864299718, 0.41395878811276166},
+            {100.0, 1, 4.076197722764206, 1.2228593168292619, 0.0, 0.0, 73196.51266831, 0.0, 7.717003558205628, 1.2243741965532573},
+            {100.0, 1, 4.076197722764206, 2.038098861382103, 0.0, 0.0, 710595.5528668691, 0.0, 7.174787827719847, 1.973436828618703},
+            {100.0, 1, 4.076197722764206, 3.2609581782113652, 0.0, 0.0, 5667806.16458813, 0.0, 6.622490738299149, 2.683643024505461},
+            {100.0, 1, 4.076197722764206, 0.0, 0.04076197722764206, 0.0, 0.0, 119.3720903088768, 9.399655300168053, 0.042373385920631584},
+            {100.0, 1, 4.076197722764206, 0.0, 1.2228593168292619, 0.0, 0.0, 82610.9396764517, 7.867123592003857, 1.1928731923052418},
+            {100.0, 1, 4.076197722764206, 0.0, 3.2609581782113652, 0.0, 0.0, 1210586.4710789586, 7.082294461257803, 2.8204281577387396},
+            {100.0, 1, 4.076197722764206, 1.0190494306910516, 1.0190494306910516, 0.0, 175518.9586354983, 215813.67409564715, 7.356701301075329, 1.9462750737649557},
+            {40.0, 2, 8.392077878482713, 0.08392077878482714, 0.0, 0.0, 109.12472413030576, 0.0, 9.738438856120078, 0.08882313419751815},
+            {40.0, 2, 8.392077878482713, 0.8392077878482713, 0.0, 0.0, 5280.13672850207, 0.0, 8.897645904448705, 0.8520862991529407},
+            {40.0, 2, 8.392077878482713, 2.5176233635448138, 0.0, 0.0, 20519.262954037233, 0.0, 8.603988475046371, 2.5506372673162248},
+            {40.0, 2, 8.392077878482713, 4.196038939241356, 0.0, 0.0, 29922.985850630645, 0.0, 8.508859325282979, 4.264229539387357},
+            {40.0, 2, 8.392077878482713, 6.713662302786171, 0.0, 0.0, 47155.13105808529, 0.0, 8.300417533170119, 6.829878337795022},
+            {40.0, 2, 8.392077878482713, 0.0, 0.08392077878482714, 0.0, 0.0, 29.56911516017758, 9.740240762923076, 0.08407954548348719},
+            {40.0, 2, 8.392077878482713, 0.0, 2.5176233635448138, 0.0, 0.0, 14525.469888762826, 8.357044159191377, 2.505318375781604},
+            {40.0, 2, 8.392077878482713, 0.0, 6.713662302786171, 0.0, 0.0, 177513.37479797623, 7.69259603730541, 6.527937677228076},
+            {40.0, 2, 8.392077878482713, 2.098019469620678, 2.098019469620678, 0.0, 24292.937315921492, 13529.184955268043, 8.303178860128076, 4.202630199899097},
+            {100.0, 2, 8.392077878482713, 0.08392077878482714, 0.0, 0.0, 3911.800302624382, 0.0, 8.65745228080215, 0.08437534897396051},
+            {100.0, 2, 8.392077878482713, 0.8392077878482713, 0.0, 0.0, 176681.35315364526, 0.0, 7.821598639299108, 0.8247066329961078},
+            {100.0, 2, 8.392077878482713, 2.5176233635448138, 0.0, 0.0, 685646.3093693617, 0.0, 7.525967185304687, 2.4716738983202067},
+            {100.0, 2, 8.392077878482713, 4.196038939241356, 0.0, 0.0, 1007286.5171300541, 0.0, 7.430333664441391, 4.145941074083445},
+            {100.0, 2, 8.392077878482713, 6.713662302786171, 0.0, 0.0, 1540991.1472222754, 0.0, 7.23708496822227, 6.665053164553471},
+            {100.0, 2, 8.392077878482713, 0.0, 0.08392077878482714, 0.0, 0.0, 421.46782848520485, 8.649200787249157, 0.08406176529350479},
+            {100.0, 2, 8.392077878482713, 0.0, 2.5176233635448138, 0.0, 0.0, 181699.52438230265, 7.289567933063328, 2.4425207723953335},
+            {100.0, 2, 8.392077878482713, 0.0, 6.713662302786171, 0.0, 0.0, 1527072.2553640169, 6.7491663145939915, 5.955102754988125},
+            {100.0, 2, 8.392077878482713, 2.098019469620678, 2.098019469620678, 0.0, 796045.6833459997, 167460.4808477836, 7.234301613440578, 4.076340154826573},
+            {40.0, 2, 2.56363736757827, 0.0256363736757827, 0.0, 0.0, 12.553543868149042, 0.0, 10.022442629102223, 0.04103560948356665},
+            {40.0, 2, 2.56363736757827, 0.25636373675782703, 0.0, 0.0, 937.4534476562857, 0.0, 9.158877387028317, 0.30047832395911156},
+            {40.0, 2, 2.56363736757827, 0.7690912102734809, 0.0, 0.0, 6853.13792467458, 0.0, 8.700561873275044, 0.8359583311727221},
+            {40.0, 2, 2.56363736757827, 1.281818683789135, 0.0, 0.0, 18719.754340413896, 0.0, 8.429565183994171, 1.353856737078541},
+            {40.0, 2, 2.56363736757827, 2.0509098940626163, 0.0, 0.0, 74186.56514321762, 0.0, 7.964273209513228, 2.090472203555917},
+            {40.0, 2, 2.56363736757827, 0.0, 0.0256363736757827, 0.0, 0.0, 10.244859822938945, 10.1176767701739, 0.0260568470392166},
+            {40.0, 2, 2.56363736757827, 0.0, 0.7690912102734809, 0.0, 0.0, 6243.064861460959, 8.646255937228231, 0.7642791183845911},
+            {40.0, 2, 2.56363736757827, 0.0, 2.0509098940626163, 0.0, 0.0, 92265.64168800361, 7.845533987463641, 1.9748180332611867},
+            {40.0, 2, 2.56363736757827, 0.6409093418945675, 0.6409093418945675, 0.0, 10626.391040159611, 8983.289245933396, 8.37976456761855, 1.3060222011544926},
+            {100.0, 2, 2.56363736757827, 0.0256363736757827, 0.0, 0.0, 529.4186072030185, 0.0, 9.004824529794954, 0.028690766865014948},
+            {100.0, 2, 2.56363736757827, 0.25636373675782703, 0.0, 0.0, 33197.13121167303, 0.0, 8.103921244631737, 0.25890324955343386},
+            {100.0, 2, 2.56363736757827, 0.7690912102734809, 0.0, 0.0, 227329.3353518108, 0.0, 7.645096024099065, 0.7567092133285459},
+            {100.0, 2, 2.56363736757827, 1.281818683789135, 0.0, 0.0, 590005.8654336851, 0.0, 7.384581158791778, 1.2402351809258971},
+            {100.0, 2, 2.56363736757827, 2.0509098940626163, 0.0, 0.0, 1864462.5599179273, 0.0, 7.002106845398044, 1.9106467391486213},
+            {100.0, 2, 2.56363736757827, 0.0, 0.0256363736757827, 0.0, 0.0, 150.42507013001372, 9.019368744128238, 0.026259329922822157},
+            {100.0, 2, 2.56363736757827, 0.0, 0.7690912102734809, 0.0, 0.0, 78737.16687176733, 7.581276620551697, 0.7393472834757712},
+            {100.0, 2, 2.56363736757827, 0.0, 2.0509098940626163, 0.0, 0.0, 734157.0290024134, 6.9407090305414, 1.7580474790345788},
+            {100.0, 2, 2.56363736757827, 0.6409093418945675, 0.6409093418945675, 0.0, 329482.2279893302, 104858.10456469722, 7.337337583225794, 1.2167414107309273},
+            {40.0, 0, 12.0, 4.0, 0.0, 0.0, 68.31885609921692, 0.0, 9.383588381123845, 4.0431527446103015},
+            {120.0, 0, 12.0, 4.0, 0.0, 0.0, 97586.1930939978, 0.0, 7.7491146647661076, 4.003132744066097},
+            {40.0, 0, 20.0, 6.0, 3.0, 0.0, 162.1011571728446, 10198.606668869204, 9.091804414566457, 9.0200107176779},
+            {120.0, 0, 20.0, 6.0, 3.0, 0.0, 215329.81786262785, 467987.1141699233, 7.480160915230883, 8.829972628938167},
+            {40.0, 1, 9.0, 3.0, 0.0, 0.0, 2353.836136598177, 0.0, 8.753854227069406, 3.0784980860882687},
+            {120.0, 1, 9.0, 3.0, 0.0, 0.0, 371166.47693963896, 0.0, 7.281400335809487, 2.9711801593495215},
+            {40.0, 1, 15.0, 4.0, 3.0, 0.0, 4773.3471656268675, 41062.90758338792, 8.47547381267984, 7.016285065470593},
+            {120.0, 1, 15.0, 4.0, 3.0, 0.0, 612034.3704232932, 1120261.6679457128, 7.058908822255405, 6.568039122206599},
+            {40.0, 2, 12.0, 4.0, 0.0, 0.0, 32723.620498462482, 0.0, 8.590873838765422, 4.058742767928774},
+            {120.0, 2, 12.0, 4.0, 0.0, 0.0, 3511318.7207185915, 0.0, 7.1572005426523, 3.77931452545502},
+            {40.0, 2, 25.0, 5.0, 6.0, 0.0, 70432.84965940446, 30043.729889254424, 8.354282310277439, 11.025586991912377},
+            {120.0, 2, 25.0, 5.0, 6.0, 0.0, 7085555.232699319, 879637.6613621444, 6.938096024193306, 10.2411626326594},
+            {40.0, 0, 5.0, 1.5, 0.5, 4.9999999999999996E-6, 114.96443627316756, 1497.8509220343287, 9.197652372751415, 2.0269608500467866},
+            {40.0, 0, 5.0, 1.5, 0.5, 4.5, 4597823.625170974, 597794.6946337874, 5.6799838766861495, 4.985341855210535},
+            {40.0, 0, 5.0, 1.5, 0.5, 5.0, 6439587.034618503, 671969.0245432582, 3.011409429450207, 5.001383524083271},
+            {40.0, 0, 5.0, 1.5, 0.5, 10.0, 6444957.284667348, 672148.1739595896, -0.5397324803236535, 10.00000038464432},
+            {120.0, 0, 5.0, 1.5, 0.5, 4.9999999999999996E-6, 124335.13528328938, 67921.4594428587, 7.606738091964248, 1.9726938262032885},
+            {120.0, 0, 5.0, 1.5, 0.5, 4.5, 1.2908879114340028E7, 1213436.7770000985, 5.658252417639377, 4.911030912036977},
+            {120.0, 0, 5.0, 1.5, 0.5, 5.0, 1.6425541281812094E7, 1475580.7488762855, 3.0637820147653123, 5.001180121968548},
+            {120.0, 0, 5.0, 1.5, 0.5, 10.0, 1.6435461917844273E7, 1476390.9489193053, -0.5142352813485356, 10.000000315411667},
+            {40.0, 1, 5.0, 1.5, 0.5, 4.9999999999999996E-6, 2849.5863190464975, 5448.969794560372, 8.627430410071915, 2.045485800250267},
+            {40.0, 1, 5.0, 1.5, 0.5, 4.5, 4583849.855758555, 596866.8479785294, 5.688487949130273, 4.989288773408595},
+            {40.0, 1, 5.0, 1.5, 0.5, 5.0, 6439573.258014824, 671971.1426929159, 3.008712437386005, 5.0013851547814445},
+            {40.0, 1, 5.0, 1.5, 0.5, 10.0, 6444957.271588287, 672148.1742701698, -0.5397324807355386, 10.000000387457305},
+            {120.0, 1, 5.0, 1.5, 0.5, 4.9999999999999996E-6, 385631.9311780426, 163183.33527998545, 7.190879117142407, 1.9127151049664706},
+            {120.0, 1, 5.0, 1.5, 0.5, 4.5, 1.3398564908931937E7, 1265097.8568002272, 5.5458310061886005, 4.848797369163431},
+            {120.0, 1, 5.0, 1.5, 0.5, 5.0, 1.6426212971868915E7, 1475646.7007975853, 3.029360490941001, 5.001096483577029},
+            {120.0, 1, 5.0, 1.5, 0.5, 10.0, 1.6435461894990118E7, 1476390.9502545139, -0.5142352863506063, 10.00000031704529},
+            {40.0, 2, 5.0, 1.5, 0.5, 4.9999999999999996E-6, 15820.220941731563, 3391.265530169033, 8.517434093503175, 2.0490204165324277},
+            {40.0, 2, 5.0, 1.5, 0.5, 4.5, 8673645.66965762, 494362.8482328148, 5.001692866044225, 4.9982539698279576},
+            {40.0, 2, 5.0, 1.5, 0.5, 5.0, 1.2679302882946758E7, 517497.9495581972, 2.648361822344076, 5.003188263326752},
+            {40.0, 2, 5.0, 1.5, 0.5, 10.0, 1.2705423262844909E7, 517605.6959870251, -0.5397326226902484, 10.00000203306491},
+            {120.0, 2, 5.0, 1.5, 0.5, 4.9999999999999996E-6, 1603399.9360447365, 99969.50767654333, 7.109412101732128, 1.8516103993619721},
+            {120.0, 2, 5.0, 1.5, 0.5, 4.5, 2.3729088060312107E7, 1032429.896766505, 5.085604583803619, 4.939836293926064},
+            {120.0, 2, 5.0, 1.5, 0.5, 5.0, 3.2348608692025464E7, 1136439.7167866393, 2.7212749842524744, 5.002567155752197},
+            {120.0, 2, 5.0, 1.5, 0.5, 10.0, 3.2400457786064133E7, 1136934.3138751402, -0.5142353939142934, 10.000001486734694},
+    };
+
+    /** From a list that names every other base too. */
+    @Test void oneAmineAloneIsTheLawOfOneAmine() {
+        double worst = 0;
+        int evaluations = 0, above = 0;
+        for (double[] p : ONE_AMINE) {
+            int amine = (int) p[1];
+            double[] totals = new double[MASTERS];
+            totals[amine] = p[2]; totals[CO2] = p[3]; totals[H2S] = p[4];
+            var state = solve(PLAN, p[0] + 273.15, totals, null, p[5], 0);
+            String at = Arrays.toString(p);
+            assertTrue(state.converged, at);
+            var record = AqueousPlanTest.RECORDS.masters().values().stream().filter(m -> m.compound().equals(COMPOUNDS.get(amine))).findFirst().orElseThrow();
+            assertEquals(p[2] > record.pairCap(), state.outsideRange, at);
+            if (state.outsideRange) above++;
+            for (double[] pair : new double[][] {{p[6], state.pressure(CO2)}, {p[7], state.pressure(H2S)}, {p[8], state.pH}, {p[9], state.ionicStrength}}) worst = Math.max(worst, apart(pair[0], pair[1]));
+            evaluations = Math.max(evaluations, state.evaluations);
+        }
+        System.out.printf(Locale.ROOT, "AQUEOUS one amine: %d states, worst difference from its law %.1e; at most %d evaluations%n", ONE_AMINE.length, worst, evaluations);
+        assertEquals(108, ONE_AMINE.length);
+        assertEquals(12, above, "above the caps");
+        assertTrue(worst < 1e-11, "worst " + worst);
+    }
+
+    /** A gas's pressure rises with its loading, above the cap of the pair terms too, with the temperature and with the other gas. */
+    @Test void aPressureRisesWithItsLoadingTheTemperatureAndTheOtherGas() {
+        double[][] solutions = {{MEA, 7}, {MEA, 16}, {DEA, 4}, {DEA, 14}, {MDEA, 8.4}, {MDEA, 19}};
+        for (double[] solution : solutions) for (double kelvin : new double[] {298.15, 313.15, 353.15, 393.15}) for (int gas : new int[] {CO2, H2S}) {
+            double last = 0;
+            for (int i = 0; i <= 24; i++) {
+                double loading = i == 24 ? 1.2 : .01 + .05 * i;
                 double[] totals = new double[MASTERS];
-                totals[amine] = total; totals[CO2] = loading[0] * total; totals[H2S] = loading[1] * total;
-                var old = new AmineLaw.State();
-                AmineLaw.solve(law, kelvin, total, totals[CO2], totals[H2S], old);
-                var state = solve(PLAN, kelvin, totals, null, 0, 0);
-                String at = id + " " + Arrays.toString(solution) + " " + Arrays.toString(loading);
-                assertTrue(state.converged && !state.outsideRange, at);
-                double[][] pairs = {{old.molality(AmineLaw.Species.AMINE), state.molecule(amine)}, {old.molality(AmineLaw.Species.PROTONATED_AMINE), held(state, id + "_protonated")},
-                        {old.molality(AmineLaw.Species.CARBAMATE), amine == MDEA ? 0 : held(state, id + "_carbamate")},
-                        {old.molality(AmineLaw.Species.CARBON_DIOXIDE), state.molecule(CO2)}, {old.molality(AmineLaw.Species.BICARBONATE), held(state, "bicarbonate")},
-                        {old.molality(AmineLaw.Species.CARBONATE), held(state, "carbonate")}, {old.molality(AmineLaw.Species.HYDROGEN_SULFIDE), state.molecule(H2S)},
-                        {old.molality(AmineLaw.Species.BISULFIDE), held(state, "bisulfide")}, {old.molality(AmineLaw.Species.HYDROGEN_ION), held(state, "hydrogen_ion")},
-                        {old.molality(AmineLaw.Species.HYDROXIDE), held(state, "hydroxide")}, {old.carbonDioxidePascal, state.pressure(CO2)}, {old.hydrogenSulfidePascal, state.pressure(H2S)},
-                        {old.waterActivity, state.waterActivity}, {old.ionicStrength, state.ionicStrength}, {old.pH, state.pH}};
-                for (double[] pair : pairs) worst = Math.max(worst, apart(pair[0], pair[1]));
-                states++; evaluations += state.evaluations; amineEvaluations += old.evaluations; most = Math.max(most, state.evaluations);
+                totals[(int) solution[0]] = solution[1]; totals[gas] = loading * solution[1];
+                String at = Arrays.toString(solution) + " " + kelvin + " K, gas " + gas + ", loading " + loading;
+                double here = solve(PLAN, kelvin, totals, null, 0, 0).pressure(gas);
+                assertTrue(here > last, at);
+                assertTrue(solve(PLAN, kelvin + 10, totals, null, 0, 0).pressure(gas) > here, "warmer, " + at);
+                totals[gas == CO2 ? H2S : CO2] = .1 * solution[1];
+                assertTrue(solve(PLAN, kelvin, totals, null, 0, 0).pressure(gas) > here, "with the other gas, " + at);
+                last = here;
             }
         }
-        System.out.printf(Locale.ROOT, "AQUEOUS one amine: %d states, worst difference from AmineLaw %.1e; %.1f evaluations a solve (AmineLaw %.1f), at most %d%n",
-                states, worst, (double) evaluations / states, (double) amineEvaluations / states, most);
-        assertEquals(72, states);
-        assertTrue(worst < 1e-11, "worst " + worst);
     }
 
-    /** Above the total its pair terms were fitted to, each amine reads them at the cap: without that the first state gives 63.5 Pa. */
-    @Test void aboveItsCapAnAmineIsTheAmineLaws() {
-        double worst = 0;
-        for (double[] p : new double[][] {{MEA, 12, 4, 0}, {MEA, 20, 6, 3}, {DEA, 9, 3, 0}, {DEA, 15, 4, 3}, {MDEA, 12, 4, 0}, {MDEA, 25, 5, 6}}) for (double kelvin : new double[] {313.15, 393.15}) {
-            int amine = (int) p[0];
-            double[] totals = new double[MASTERS];
-            totals[amine] = p[1]; totals[CO2] = p[2]; totals[H2S] = p[3];
-            var old = new AmineLaw.State();
-            AmineLaw.solve(List.of(AmineLaw.MEA, AmineLaw.DEA, AmineLaw.MDEA).get(amine), kelvin, p[1], p[2], p[3], old);
-            var state = solve(PLAN, kelvin, totals, null, 0, 0);
-            assertTrue(state.converged && state.outsideRange, Arrays.toString(p));
-            for (double[] pair : new double[][] {{old.carbonDioxidePascal, state.pressure(CO2)}, {old.hydrogenSulfidePascal, state.pressure(H2S)}, {old.pH, state.pH}, {old.ionicStrength, state.ionicStrength}})
-                worst = Math.max(worst, apart(pair[0], pair[1]));
-        }
-        System.out.printf(Locale.ROOT, "AQUEOUS above the caps: worst difference from AmineLaw %.1e%n", worst);
-        assertTrue(worst < 1e-11, "worst " + worst);
-        near(68.3, solve(PLAN, 313.15, totals(12, 0, 0, 0, 4, 0), null, 0, 0).pressure(CO2), 1e-3, "the script's");
+    /** The column takes its derivatives by differences at relative steps of 1e-6. */
+    @Test void thePressuresAreSmoothAtTheColumnsSteps() {
+        double[][] waters = {totals(7, 0, 0, 0, 1.75, 1.75), totals(0, 4, 0, 0, .04, .04), totals(0, 0, 8.4, 0, 6.7, .8), totals(0, 0, 0, .3, .05, .2), totals(0, 0, 7, .1, .7, .7)};
+        for (double[] water : waters) for (int input = -1; input < HCL; input++) if (input < 0 || water[input] > 0) for (int gas : new int[] {NH3, CO2, H2S}) if (water[gas] > 0)
+            assertEquals(slope(water, input, gas, 1e-5), slope(water, input, gas, 1e-6), 1e-5 * Math.max(1, Math.abs(slope(water, input, gas, 1e-5))), Arrays.toString(water) + ", input " + input + ", gas " + gas);
     }
 
-    /** The anion of a strong acid up to twice the amine: at an anion equal to the amine the free charge is a small difference of the two. */
-    @Test void aStrongAnionOnOneAmineIsTheAmineLaws() {
-        double worst = 0;
-        for (int amine : new int[] {MEA, DEA, MDEA}) for (double kelvin : new double[] {313.15, 393.15}) for (double share : new double[] {1e-6, .1, .9, 1, 1.1, 2}) {
-            double[] totals = new double[MASTERS];
-            totals[amine] = 5; totals[CO2] = 1.5; totals[H2S] = .5;
-            var old = new AmineLaw.State();
-            AmineLaw.solve(List.of(AmineLaw.MEA, AmineLaw.DEA, AmineLaw.MDEA).get(amine), kelvin, 5, 1.5, .5, 5 * share, old);
-            var state = solve(PLAN, kelvin, totals, null, 5 * share, 0);
-            assertTrue(state.converged);
-            for (double[] pair : new double[][] {{old.carbonDioxidePascal, state.pressure(CO2)}, {old.hydrogenSulfidePascal, state.pressure(H2S)}, {old.pH, state.pH}}) worst = Math.max(worst, apart(pair[0], pair[1]));
+    /** d ln p over d ln of the total {@code input}, or of the temperature below 0, at 373.15 K. */
+    private static double slope(double[] water, int input, int gas, double step) {
+        double[] log = new double[2];
+        for (int side = 0; side < 2; side++) {
+            double by = side == 0 ? 1 + step : 1 - step;
+            double[] totals = water.clone();
+            if (input >= 0) totals[input] *= by;
+            log[side] = Math.log(solve(PLAN, 373.15 * (input < 0 ? by : 1), totals, null, 0, 0).pressure(gas));
         }
-        System.out.printf(Locale.ROOT, "AQUEOUS strong anion on one amine: worst difference from AmineLaw %.1e%n", worst);
-        assertTrue(worst < 1e-11, "worst " + worst);
+        return (log[0] - log[1]) / Math.log((1 + step) / (1 - step));
     }
 
     /** A total of zero, of either sign, leaves no trace of its master: the bits are those of a list that does not name it. */
@@ -206,17 +314,31 @@ final class AqueousLawTest {
         for (double[] p : POINTS) assertTrue(Arrays.stream(DENSITIES).anyMatch(row -> row[0] == p[0]));
     }
 
+    /** °C and mol/kg of a strong anion in a water of 0.3 mol/kg of ammonia and 0.2 of hydrogen sulfide; the two pressures (Pa) of the method of Edwards 1978 ({@code tools/amine-absorption/sour-water-law.mjs}). */
+    private static final double[][] EDWARDS = {
+            {95.0, 0.0, 2509.373795658784, 37908.228253152236},
+            {95.0, 0.05, 1626.5127571765502, 64325.46728807879},
+            {95.0, 0.1, 922.4844251006615, 112571.36951668435},
+            {105.0, 0.0, 3449.205050297739, 56156.740430089136},
+            {105.0, 0.05, 2342.001635157698, 89686.57581273458},
+            {105.0, 0.1, 1439.111936508741, 143610.59608199925},
+            {115.0, 0.0, 4690.666584933666, 80533.3807111494},
+            {115.0, 0.05, 3329.3727732795246, 121354.01493316585},
+            {115.0, 0.1, 2187.640737744369, 180273.04546677886},
+            {125.0, 0.0, 6311.388961542472, 111741.95551980754},
+            {125.0, 0.05, 4664.730379889555, 159634.5681747352},
+            {125.0, 0.1, 3239.088154923848, 222730.22631632586},
+    };
+
     /** Weiland's constants and one activity form in place of Edwards' and Bromley's: no pin, a band (plan section 4). */
-    @Test void sourWaterStaysNearItsOldLaw() {
+    @Test void sourWaterStaysNearEdwards() {
         double[] low = {9, 9}, high = {-9, -9};
-        for (double celsius : new double[] {95, 105, 115, 125}) for (double anion : new double[] {0, .05, .1}) {
-            var old = new SourWaterLaw.State();
-            SourWaterLaw.solve(celsius + 273.15, .3, .2, 0, anion, 0, old);
-            var state = solve(PLAN, celsius + 273.15, totals(0, 0, 0, .3, 0, .2), null, anion, 0);
-            double[] moved = {state.pressure(NH3) / old.ammoniaPascal - 1, state.pressure(H2S) / old.hydrogenSulfidePascal - 1};
+        for (double[] p : EDWARDS) {
+            var state = solve(PLAN, p[0] + 273.15, totals(0, 0, 0, .3, 0, .2), null, p[1], 0);
+            double[] moved = {state.pressure(NH3) / p[2] - 1, state.pressure(H2S) / p[3] - 1};
             for (int g = 0; g < 2; g++) { low[g] = Math.min(low[g], moved[g]); high[g] = Math.max(high[g], moved[g]); }
         }
-        System.out.printf(Locale.ROOT, "AQUEOUS sour water over SourWaterLaw: ammonia %+.1f to %+.1f %%, hydrogen sulfide %+.1f to %+.1f %%%n", 100 * low[0], 100 * high[0], 100 * low[1], 100 * high[1]);
+        System.out.printf(Locale.ROOT, "AQUEOUS sour water over Edwards: ammonia %+.1f to %+.1f %%, hydrogen sulfide %+.1f to %+.1f %%%n", 100 * low[0], 100 * high[0], 100 * low[1], 100 * high[1]);
         assertTrue(low[0] > 0 && high[0] < .08 && low[1] > -.03 && high[1] < .11);
     }
 
@@ -381,7 +503,7 @@ final class AqueousLawTest {
         var species = new java.util.HashMap<>(records.species());
         species.put("ring", new AqueousRecords.Species("ring", "r1", "A test's.", java.util.Map.of("monoethanolamine", 1, "diethanolamine", 1, "ammonia", 1), 1, 0, -1, 4, java.util.Map.of("none", 1), Double.POSITIVE_INFINITY));
         species.put("pair", new AqueousRecords.Species("pair", "r1", "A test's.", java.util.Map.of("monoethanolamine", 1, "ammonia", 1), 1, 0, -1, 4, java.util.Map.of("none", 1), Double.POSITIVE_INFINITY));
-        var general = AqueousPlan.of(new AqueousRecords(records.masters(), species, constants, records.pairs(), records.strongIons()), COMPOUNDS, AqueousPlanTest.TAGS);
+        var general = AqueousPlan.of(new AqueousRecords(records.masters(), species, constants, records.pairs(), records.strongIons(), records.solids()), COMPOUNDS, AqueousPlanTest.TAGS);
         assertEquals(AqueousPlan.Algebra.GENERAL, general.parts(0b011011).getFirst().algebra());
         double worst = 0;
         for (double[] p : POINTS) if (p[1] > 0 && p[2] > 0) {

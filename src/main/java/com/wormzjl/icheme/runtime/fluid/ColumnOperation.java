@@ -1438,7 +1438,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // A start's state knows no slope, so no enthalpy band; the unboiled column's reference is the same state with it.
         r.refused=new Refused(p.trigger,unboiled?new Asked(r.table.reference(),p.asked.held(),p.asked.beside()):p.asked,failed.gasless()?null:new Condition.Active(Condition.SOLVE_REFUSED,text),unboiled&&!failed.gasless());r.served=false;
         // A solve of a changed steam ratio was refused (zero steam without a reboiler, the draw wall): rule A, the inputs cut together.
-        if(p.trigger==DriftBands.Trigger.STEAM_RATIO)r.ruleA=true;
+        if(p.trigger==DriftBands.Trigger.STEAM_RATIO&&!failed.gasless())r.ruleA=true;
         return true;
     }
     /** Whether {@code r} has a solved table in force: not where it waits for its first, an absorber's two streams passing each other, nor where its solvent does not boil. */
@@ -2026,7 +2026,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 int gas=t.product(Port.OFF_GAS,0),liquid=t.product(Port.DISTILLATE,0),sour=t.product(Port.SOUR_WATER,0);
                 double kelvin=sour<0?Double.NaN:t.products().get(sour).temperature(),pascal=sour<0?Double.NaN:t.products().get(sour).pressure();
                 var phases=new double[][]{gas<0?null:productMoles[gas],liquid<0?null:productMoles[liquid],sour<0?null:productMoles[sour]};var vapour=new boolean[]{true,false,false};
-                top=TopSplit.split(plan,true,pooled,pooledMoles,productMoles,t,gas,liquid,sour,kelvin,
+                top=TopSplit.split(plan,pooled,pooledMoles,productMoles,t,gas,liquid,sour,kelvin,
                         compound->com.wormzjl.icheme.science.fluid.network.SoluteExchange.fugacityPerMole(thermo,kelvin,pascal,compound,phases,vapour),weights[plan.water()]);
                 pooled=top.rest();r.sourPh=top.pH();
                 var made=new double[axis.size()];double joule=0;var consumed=new TreeMap<String,Double>();

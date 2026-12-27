@@ -54,7 +54,7 @@ class TopSplitTest {
         products[distillate][PC02] = 10;
         double nGas = offGas >= 0 ? gas : 0, nWater = sourWater >= 0 ? NW : 0;
         TopSplit.Fugacity f = c -> P / (nGas + nWater * ATM / (c == HCL ? H_HCL : H_NH3));
-        return TopSplit.split(PLAN, true, pooled, pooledMoles, products, null, offGas, distillate, sourWater, T, f, MW);
+        return TopSplit.split(PLAN, pooled, pooledMoles, products, null, offGas, distillate, sourWater, T, f, MW);
     }
 
     /** The script's pH, chloride as ions and ammonia as ions (of their totals), by hydrolysed share, ammonia per acid and gas. */
@@ -134,7 +134,7 @@ class TopSplitTest {
         for (double bisulfide : new double[]{0, 5}) {
             var pooled = new double[axis.tagCount()][m];
             pooled[tag][water] = bisulfide * .032065;
-            var r = TopSplit.split(plan, true, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> c == sulfide ? 2e3 : 50, MW);
+            var r = TopSplit.split(plan, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> c == sulfide ? 2e3 : 50, MW);
             double grown = 1 + bisulfide / 10, left = 9 * grown - r.ions()[s];
             assertTrue(r.ions()[s] > .4 && r.ions()[s] < 2, "the ammonia's bisulfide: " + r.ions()[s]);
             assertEquals(grown, r.after()[draw][sulfide], 1e-15, "below the top nothing meets the water");
@@ -145,7 +145,7 @@ class TopSplitTest {
             for (var product : r.after()) sum += product[sulfide];
             assertEquals(10 + bisulfide, sum, 1e-14 * 15, "sulfur");
         }
-        var dry = TopSplit.split(plan, true, new double[axis.tagCount()][m], moles, products, null, OFF_GAS, DISTILLATE, -1, T, c -> 1, MW);
+        var dry = TopSplit.split(plan, new double[axis.tagCount()][m], moles, products, null, OFF_GAS, DISTILLATE, -1, T, c -> 1, MW);
         for (int k = 0; k < 4; k++) assertEquals(0, dry.change()[k][sulfide], 0, "without a sour water the column's products to the bit");
     }
 
@@ -158,7 +158,7 @@ class TopSplitTest {
         pooledMoles[WATER] = NW; pooledMoles[HCL] = 1; pooledMoles[PC02] = 10;
         var products = new double[3][m];
         products[SOUR_WATER][WATER] = NW; products[OFF_GAS][HCL] = .7; products[DISTILLATE][HCL] = .3; products[DISTILLATE][PC02] = 10;
-        var r = TopSplit.split(PLAN, true, pooled, pooledMoles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> 1, MW);
+        var r = TopSplit.split(PLAN, pooled, pooledMoles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> 1, MW);
         for (int k = 0; k < 3; k++) assertEquals(0, r.after()[k][HCL], 0, "no compound in product " + k);
         assertEquals(-1, r.made()[a], 0, "the compound is taken");
         // N = 1 - 3 = -2 mol, kept on the row as pooled: 2/3 on pc02, 1/3 on the water.
@@ -185,7 +185,7 @@ class TopSplitTest {
         for (double debt : new double[] {-.5, -3, -8}) {
             var pooled = new double[axis.tagCount()][m];
             pooled[tag][water] = debt * .032065;
-            var r = TopSplit.split(plan, true, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> 2e3, MW);
+            var r = TopSplit.split(plan, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> 2e3, MW);
             double kept = r.kept()[tag][water] / .032065, sum = r.ions()[s] + kept, solvent = 0;
             for (var product : r.after()) { sum += product[sulfide] + product[bound]; solvent += product[free] + product[bound]; for (double v : product) assertTrue(v >= 0); }
             assertEquals(6 + debt, sum, 1e-12, "sulfur at a debt of " + debt);
@@ -206,7 +206,7 @@ class TopSplitTest {
             pooled[tag("acid_chloride")][WATER] = 1000 * .035453; pooled[tag("ammonium")][WATER] = 1000 * .014007;
             var moles = new double[m]; moles[WATER] = NW;
             var products = new double[3][m]; products[SOUR_WATER][WATER] = NW;
-            var r = TopSplit.split(PLAN, true, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> 1, MW);
+            var r = TopSplit.split(PLAN, pooled, moles, products, null, OFF_GAS, DISTILLATE, SOUR_WATER, T, c -> 1, MW);
             assertTrue(Double.isNaN(r.pH()));
             assertEquals(1000, r.after()[OFF_GAS][HCL], 1e-9);
             assertEquals(1, com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.aqueousSkips.sum());

@@ -305,7 +305,7 @@ public final class SheetTags {
         double kelvin = receiver == null ? Double.NaN : receiver.temperature(), pascal = receiver == null ? Double.NaN : receiver.pressure();
         var phases = new double[][]{gas < 0 ? null : moles[gas], liquid < 0 ? null : moles[liquid], sour < 0 ? null : moles[sour]};
         var vapour = new boolean[]{true, false, false};
-        var result = TopSplit.splitWith(plan, true, pooled.kg(), pooledMoles, moles, alone -> lone(moles, alone), gas, liquid, sour, kelvin,
+        var result = TopSplit.splitWith(plan, pooled.kg(), pooledMoles, moles, alone -> lone(moles, alone), gas, liquid, sour, kelvin,
                 compound -> SoluteExchange.fugacityPerMole(thermo.model(), kelvin, pascal, compound, phases, vapour), thermo.molarMass(plan.water()));
         var moved = new ArrayList<FlowStream>(n);
         double mass = 0, enthalpy = 0;

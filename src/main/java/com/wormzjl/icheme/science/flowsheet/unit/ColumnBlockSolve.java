@@ -363,9 +363,8 @@ final class ColumnBlockSolve implements Calculation.Law {
             }
             // What the water keeps, in all its forms, per kg of it.
             double water = product.moles()[thermo.water()] * thermo.molarMass(thermo.water());
-            int ammonia = thermo.axis().indexOf("Ammonia"), sulfide = thermo.axis().indexOf("HydrogenSulfide");
-            if (ammonia >= 0) report.reading("stripped_ammonia", product.moles()[ammonia] * thermo.molarMass(ammonia) / water);
-            if (sulfide >= 0) report.reading("stripped_sulfide", product.moles()[sulfide] * thermo.molarMass(sulfide) / water);
+            com.wormzjl.icheme.science.plant.column.WaterTrays.ionising(thermo.axis(), product.moles()).forEach((gas, moles) ->
+                    report.reading(ColumnUnit.STRIPPED + gas, moles * thermo.molarMass(thermo.axis().indexOf(gas)) / water));
         }
         var notice = answer.salting() != null ? Note.warning(u.id(), "column.salt", String.valueOf(answer.salting().kelvin()), String.valueOf(answer.salting().point())) : notice(u.id(), answer.notice());
         if (notice != null) report.note(notice);

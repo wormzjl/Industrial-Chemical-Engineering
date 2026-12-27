@@ -236,7 +236,6 @@ class WaterTraysTest {
         assertTrue(TRAYS.salt(moles(water, "Ammonia", 3., "HydrogenSulfide", 2.), 3e5) > salt + 8);
         assertTrue(TRAYS.salt(moles(2.8, "Ammonia", 3., "HydrogenSulfide", 2.), 1.6e5) < 273.15 + 40, "at the default 85 °C a third of it is water: far from its salt");
         assertEquals(0, TRAYS.salt(moles(1, "Ammonia", 3.), 1.6e5));
-        assertEquals(.331, Math.sqrt(Math.pow(10, WaterTrays.SALT_INTERCEPT - WaterTrays.SALT_SLOPE / 298.15)), .001);
     }
 
     /** Twice the ammonia of a sour water is 0.5 % of its moles: the band of what it holds sees it. */
