@@ -170,14 +170,14 @@ public final class ProcessSolveJobs {
     public record ReactorSolveResult(com.wormzjl.icheme.runtime.fluid.ReactorOperation.Answer outcome) implements ProcessSolveResult {
         public ReactorSolveResult {Objects.requireNonNull(outcome);}
     }
-    /** A gas purifier's table (batch 2026-12-23-test-world-hydroprocessing, PG): the job and its feed's own model, read on the server at admission. */
-    public record PurifierCommand(com.wormzjl.icheme.science.purifier.PurifierTable.Job job,FluidThermodynamics model) implements ProcessSolveCommand {
+    /** A bed cycle of an adsorber set (batch 2026-12-25-pressure-swing-adsorption, W2): the job and the model of its feed and its held gases, read on the server at admission. */
+    public record PurifierCommand(com.wormzjl.icheme.science.adsorption.SwingJob.Job job,FluidThermodynamics model) implements ProcessSolveCommand {
         public PurifierCommand {Objects.requireNonNull(job);Objects.requireNonNull(model);}
         @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
-            return new PurifierSolveResult(com.wormzjl.icheme.science.purifier.PurifierTable.solve(model,job,cancellationToken::throwIfCancellationRequested));
+            return new PurifierSolveResult(com.wormzjl.icheme.science.adsorption.SwingJob.solve(model,job,cancellationToken::throwIfCancellationRequested));
         }
     }
-    public record PurifierSolveResult(com.wormzjl.icheme.science.purifier.PurifierTable.Outcome outcome) implements ProcessSolveResult {
+    public record PurifierSolveResult(com.wormzjl.icheme.science.adsorption.SwingJob.Outcome outcome) implements ProcessSolveResult {
         public PurifierSolveResult {Objects.requireNonNull(outcome);}
     }
     /**

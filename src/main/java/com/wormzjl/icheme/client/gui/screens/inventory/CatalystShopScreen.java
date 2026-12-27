@@ -1,10 +1,13 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.ClientConfig;
+import com.wormzjl.icheme.client.gui.common.AdsorbentShopColumn;
+import com.wormzjl.icheme.client.gui.common.AdsorbentTestRunner;
 import com.wormzjl.icheme.client.gui.common.CatalystShopColumn;
 import com.wormzjl.icheme.client.gui.common.CatalystShopDraft;
 import com.wormzjl.icheme.client.gui.common.CatalystTestRunner;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.IsothermGlass;
 import com.wormzjl.icheme.client.gui.common.PelletGlass;
 import com.wormzjl.icheme.client.gui.common.ProcessUi;
 import com.wormzjl.icheme.client.gui.common.ScreenTours;
@@ -24,6 +27,9 @@ import com.wormzjl.icheme.client.gui.common.kit.SkinField;
 import com.wormzjl.icheme.client.gui.tutorial.TourHost;
 import com.wormzjl.icheme.network.CatalystShopNetwork;
 import com.wormzjl.icheme.registry.ModItems;
+import com.wormzjl.icheme.science.adsorption.Adsorbent;
+import com.wormzjl.icheme.science.adsorption.AdsorbentTrial;
+import com.wormzjl.icheme.science.adsorption.AdsorptionProcess;
 import com.wormzjl.icheme.science.catalyst.CatalystCatalog;
 import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.science.catalyst.Pellet;
@@ -50,13 +56,22 @@ import org.jetbrains.annotations.Nullable;
  * draft ({@link CatalystShopDraft}) beside the pellet's glass ({@link PelletGlass}); Test runs the draft on the three standard
  * feeds on its own thread ({@link CatalystTestRunner}), any edit stopping the run; Make and Regenerate show the shop's two
  * slots and the player's inventory, and send C1.5's packets. A press waits, shown on the message display (on the column's
- * last row where the page has none), until the shop's answer reaches the menu. The draft outlives the screen: a shop opened
- * again in the same game shows it as it was left.
+ * last row where the page has none), until the shop's answer reaches the menu. Two keys in the title strip choose the product:
+ * for an adsorbent (batch 2026-12-25-pressure-swing-adsorption, C) the pages Design, Test and Make are
+ * {@link AdsorbentShopColumn}'s, their glass {@link IsothermGlass} and their run {@link AdsorbentTestRunner}'s. The draft, the
+ * product and the process outlive the screen: a shop opened again in the same game shows them as they were left.
  */
 public final class CatalystShopScreen extends AbstractContainerScreen<CatalystShopMenu> {
     /** The draft of the last shop screen closed, what the next one opens with; null before the first. */
     private static @Nullable CatalystShopDraft left;
 
+    /** The product and the adsorption process (empty: the catalog's first) of the last shop screen closed. */
+    private static CatalystShopColumn.Product leftProduct = CatalystShopColumn.Product.CATALYST;
+    private static String leftProcess = "";
+
+    private CatalystShopColumn.Product product = leftProduct;
+    private String processId = leftProcess;
+    private final AdsorbentTestRunner trials = new AdsorbentTestRunner(MaterialRuntime::active);
     private CatalystShopColumn.Page page = CatalystShopColumn.Page.DESIGN;
     private final KitDoor door = new KitDoor();
     private final ScrollView glassScroll = new ScrollView();
@@ -69,7 +84,7 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     /** Whether the next layout scrolls the door to its end: a press or an answer on a page whose last row says it. */
     private boolean toEnd;
     /** Each page's help tour, opened by the ? key left of the theme key. */
-    private final TourHost tour = new TourHost(() -> ScreenTours.catalystShop(page), this::anchor);
+    private final TourHost tour = new TourHost(() -> ScreenTours.catalystShop(product, page), this::anchor);
     private String count = "1";
     /** The draft read and checked, or its refusal; the last valid design's pellet for the glass. */
     private @Nullable CatalystDesign valid;
@@ -80,6 +95,9 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     private @Nullable CatalystShopNetwork.Answer seen;
     private String answer = "";
     private boolean refused;
+    /** The adsorbent's Design glass and the process it is of, computed once a process. */
+    private @Nullable IsothermGlass.Design isotherms;
+    private @Nullable AdsorptionProcess isothermsOf;
     private @Nullable String hovered;
     private String signature = "";
 
@@ -94,6 +112,25 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
 
     private static CatalystCatalog catalog() {
         return MaterialRuntime.active().catalysts();
+    }
+
+    private boolean adsorbent() {
+        return product == CatalystShopColumn.Product.ADSORBENT;
+    }
+
+    /** The chosen process, or the catalog's first where it has none of that id. */
+    private AdsorptionProcess process() {
+        var all = MaterialRuntime.active().adsorbents().processes();
+        var chosen = all.get(processId);
+        return chosen != null ? chosen : all.values().iterator().next();
+    }
+
+    private static Adsorbent adsorbent(AdsorptionProcess process) {
+        return MaterialRuntime.active().adsorbents().adsorbents().get(process.adsorbent());
+    }
+
+    private static String gas(String id) {
+        return ProcessUi.materialName(MaterialRuntime.active().name(id));
     }
 
     private static Skin skin() {
@@ -131,6 +168,15 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
 
     private CatalystShopColumn.Shown shown() {
         var t = (com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts) CatalystShopScreen::tr;
+        if (adsorbent()) {
+            var process = process();
+            return switch (page) {
+                case DESIGN -> AdsorbentShopColumn.design(List.copyOf(MaterialRuntime.active().adsorbents().processes().keySet()), process, adsorbent(process), CatalystShopScreen::gas, t);
+                case TEST -> AdsorbentShopColumn.test(process, !trials.running(), t);
+                case MAKE, REGENERATE -> AdsorbentShopColumn.make(new AdsorbentShopColumn.Make(process.id(), process.adsorbent(), count, canEdit(),
+                        waiting ? tr(CatalystShopColumn.KEY + "waiting") : answer, waiting, refused), t);
+            };
+        }
         var c = catalog();
         return switch (page) {
             case DESIGN -> {
@@ -170,6 +216,7 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     /** What the display says: a press that waits, why the draft is refused, the last answer, else how far the test is or that the design is ready. */
     private Message message() {
         if (waiting) return new Message(tr(CatalystShopColumn.KEY + "waiting"), true);
+        if (adsorbent()) return trialMessage();
         if (valid == null) return new Message(refusal, true);
         if (!answer.isEmpty()) return new Message(answer, refused);
         if (page == CatalystShopColumn.Page.DESIGN) return new Message(tr(CatalystShopColumn.KEY + "ready", valid.name()), false);
@@ -178,6 +225,20 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
         if (r.running()) {
             int done = (int) r.outcomes().stream().filter(o -> o != null).count();
             return new Message(tr(CatalystShopColumn.KEY + "test.running", done + 1, CatalystTrial.Feed.values().length), true);
+        }
+        return r.broken().isEmpty() ? new Message(tr(CatalystShopColumn.KEY + "test.done"), false) : new Message(tr(CatalystShopColumn.KEY + "test.broken", r.broken()), true);
+    }
+
+    /** The adsorbent's {@link #message}: the last answer, else that it is ready, or how far its trial is. */
+    private Message trialMessage() {
+        if (!answer.isEmpty()) return new Message(answer, refused);
+        var process = process();
+        if (page == CatalystShopColumn.Page.DESIGN) return new Message(tr(CatalystShopColumn.KEY + "ready", tr(AdsorbentShopColumn.ADSORBENT + process.adsorbent())), false);
+        var r = trials.results();
+        if (r == null || !r.process().equals(process)) return new Message(tr(CatalystShopColumn.KEY + "test.none"), false);
+        if (r.running()) {
+            int done = (int) r.outcomes().stream().filter(o -> o != null).count();
+            return new Message(tr(AdsorbentShopColumn.KEY + "test.running", done + 1, AdsorbentTrial.STEP_SCALES.size()), true);
         }
         return r.broken().isEmpty() ? new Message(tr(CatalystShopColumn.KEY + "test.done"), false) : new Message(tr(CatalystShopColumn.KEY + "test.broken", r.broken()), true);
     }
@@ -205,7 +266,7 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
         var m = GuiCanvas.measure(font);
         var shown = shown();
         boolean paned = !page.slots() && CatalystShopColumn.compact(imageWidth);
-        var at = ScreenTours.catalystShop(page, imageWidth, imageHeight, strip().plate(), shown, m).get(key);
+        var at = ScreenTours.catalystShop(product, page, imageWidth, imageHeight, strip().plate(), CatalystShopColumn.productKeys(imageWidth, strip().plate(), CatalystShopScreen::tr, m), shown, m).get(key);
         if (at == null && paned && showGlass) {
             var area = CatalystShopColumn.area(page, imageWidth, imageHeight);
             var r = TourAnchors.find(key, Column.place(shown.rows(), area.x(), area.y(), CatalystShopColumn.width(area), m, Column.Metrics.COMPACT), k -> tr(k));
@@ -241,25 +302,31 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
         door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, CatalystShopScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, CatalystShopScreen::skin, () -> false, this::act)));
         signature = signature(shown);
-        var pages = CatalystShopColumn.Page.values();
-        var tabs = FluidGuiLayout.tabs(imageWidth, pages.length);
-        for (int i = 0; i < pages.length; i++) {
-            var p = pages[i];
+        var products = CatalystShopColumn.productKeys(imageWidth, strip().plate(), CatalystShopScreen::tr, m);
+        for (var p : CatalystShopColumn.Product.values()) {
+            var key = push(tr(CatalystShopColumn.KEY + "product." + p.key()), products.get(p.ordinal()), () -> {
+                product = p;
+                if (!p.pages().contains(page)) page = CatalystShopColumn.Page.DESIGN;
+                fresh();
+            }).latched(p == product);
+            key.active = p != product;
+            key.setTooltip(Tooltip.create(Component.translatable("gui.icheme." + CatalystShopColumn.KEY + "product." + p.key() + ".hint")));
+        }
+        var pages = product.pages();
+        var tabs = FluidGuiLayout.tabs(imageWidth, pages.size());
+        for (int i = 0; i < pages.size(); i++) {
+            var p = pages.get(i);
             var slot = tabs.get(i);
             var tab = push(tr(CatalystShopColumn.KEY + "page." + p.key()), new Rect(slot.x(), 29, slot.width(), 18), () -> {
                 page = p;
-                answer = "";
-                refused = false;
-                pickingSupport = pickingMetal = pickingAdditive = false;
-                glassScroll.reset();
-                rebuildWidgets();
+                fresh();
             }).latched(p == page);
             tab.active = p != page;
-            tab.setTooltip(Tooltip.create(Component.translatable("gui.icheme." + CatalystShopColumn.KEY + "page." + p.key() + ".hint")));
+            tab.setTooltip(Tooltip.create(Component.translatable("gui.icheme." + (adsorbent() ? AdsorbentShopColumn.KEY : CatalystShopColumn.KEY) + "page." + p.key() + ".hint")));
         }
         if (!page.slots() && CatalystShopColumn.compact(imageWidth)) {
             var keys = CatalystShopColumn.showKeys(imageWidth);
-            String glassKey = page == CatalystShopColumn.Page.DESIGN ? "show.pellet" : "show.results";
+            String glassKey = page != CatalystShopColumn.Page.DESIGN ? "show.results" : adsorbent() ? "show.isotherms" : "show.pellet";
             for (int i = 0; i < 2; i++) {
                 boolean glass = i == 1;
                 String k = glass ? glassKey : "show.entries";
@@ -288,6 +355,15 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
             if (spec.hint() != null) b.setTooltip(Tooltip.create(Component.literal(spec.hint())));
         }
         door.place(leftPos, topPos);
+    }
+
+    /** Another page or product is shown: the last answer and the open lists go, and the page is laid out from its top. */
+    private void fresh() {
+        answer = "";
+        refused = false;
+        pickingSupport = pickingMetal = pickingAdditive = false;
+        glassScroll.reset();
+        rebuildWidgets();
     }
 
     private SkinButton push(String text, Rect at, Runnable run) {
@@ -329,7 +405,39 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
         if (!signature(shown()).equals(signature)) door.rebuildKeepingEntry(this, this::rebuildWidgets);
     }
 
+    /** The adsorbent pages' keys: Close, a process, Run test and Make. A reader may pick a process and run its trial (it touches nothing). */
+    private void actAdsorbent(String key) {
+        if (key.equals("close")) {
+            onClose();
+            return;
+        }
+        if (key.startsWith("process:")) {
+            if (!key.substring(8).equals(process().id())) {
+                processId = key.substring(8);
+                trials.cancel();
+                glassScroll.reset();
+            }
+            answer = "";
+            refused = false;
+        } else if (key.equals("run")) trials.run(process());
+        else if (key.equals("make") && canEdit()) {
+            int items = items();
+            if (items < 1) refuseCount();
+            else press(() -> CatalystShopNetwork.sendMakeAdsorbent(menu.containerId, process().adsorbent(), items));
+        }
+        rebuildWidgets();
+    }
+
+    private void refuseCount() {
+        answer = Component.translatable("message.icheme.catalyst_shop.count", count.trim()).getString();
+        refused = true;
+    }
+
     private void act(String key) {
+        if (adsorbent()) {
+            actAdsorbent(key);
+            return;
+        }
         // A reader may look and run the test (it touches nothing); every other key edits or asks the shop.
         if (!canEdit() && !key.equals("close") && !key.startsWith("feed:") && !key.equals("run")) return;
         boolean edit = true;
@@ -382,10 +490,8 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
                 }
                 case "make" -> {
                     int items = items();
-                    if (items < 1) {
-                        answer = Component.translatable("message.icheme.catalyst_shop.count", count.trim()).getString();
-                        refused = true;
-                    } else if (valid != null) press(() -> CatalystShopNetwork.sendMake(menu.containerId, valid, items));
+                    if (items < 1) refuseCount();
+                    else if (valid != null) press(() -> CatalystShopNetwork.sendMake(menu.containerId, valid, items));
                 }
                 case "regenerate" -> press(() -> CatalystShopNetwork.sendRegenerate(menu.containerId));
                 case "delete" -> {
@@ -436,7 +542,7 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     }
 
     private String signature(CatalystShopColumn.Shown shown) {
-        var out = new StringBuilder().append(page).append(canEdit()).append(showGlass).append(menu.designsReceived()).append(imageWidth).append('x').append(imageHeight);
+        var out = new StringBuilder().append(product).append(page).append(canEdit()).append(showGlass).append(menu.designsReceived()).append(imageWidth).append('x').append(imageHeight);
         var area = CatalystShopColumn.area(page, imageWidth, imageHeight);
         for (var p : Column.place(doorRows(shown), area.x(), area.y(), CatalystShopColumn.width(area), GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
             if (p.row() instanceof Column.Buttons b)
@@ -467,8 +573,13 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     @Override
     public void removed() {
         left = draft;
+        leftProduct = product;
+        leftProcess = processId;
         // A tour's Show me opens the guide over this screen and comes back: the tester lives on.
-        if (!tour.presenting()) runner.close();
+        if (!tour.presenting()) {
+            runner.close();
+            trials.close();
+        }
         super.removed();
     }
 
@@ -531,7 +642,8 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
         var t = (com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts) CatalystShopScreen::tr;
         var inside = new Rect(glass.x() + 1, glass.y() + 1, glass.w() - 2 - ScrollView.BAR, glass.h() - 2);
         canvas.batch(() -> {
-            if (page == CatalystShopColumn.Page.DESIGN) {
+            if (adsorbent()) drawIsotherms(canvas, inside, glass.right() - ScrollView.BAR - 1, t);
+            else if (page == CatalystShopColumn.Page.DESIGN) {
                 if (pellet == null) return;
                 var reference = catalog().designs().get(CatalystItem.REFERENCE);
                 var results = runner.results();
@@ -559,6 +671,29 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
             }
             glassScroll.drawBar(canvas, skin());
         });
+    }
+
+    /** The adsorbent's glass: its isotherms and gases on Design, its trial's entries on Test; the whole glass scrolls. */
+    private void drawIsotherms(GuiCanvas canvas, Rect inside, int bar, com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts t) {
+        var process = process();
+        java.util.function.IntUnaryOperator draw;
+        if (page == CatalystShopColumn.Page.DESIGN) {
+            if (isotherms == null || !isothermsOf.equals(process)) {
+                isotherms = IsothermGlass.of(process, adsorbent(process), CatalystShopScreen::gas, t);
+                isothermsOf = process;
+            }
+            var in = isotherms;
+            draw = dy -> IsothermGlass.design(canvas, inside, in, Math.max(0, dy), dy >= 0);
+        } else {
+            var results = trials.results();
+            var own = results != null && results.process().equals(process) ? results : null;
+            var entries = IsothermGlass.test(process, own == null ? null : own.outcomes(), own != null && own.running(), own == null ? "" : own.broken(), CatalystShopScreen::gas, t);
+            draw = dy -> PelletGlass.test(canvas, inside, entries, Math.max(0, dy), dy >= 0);
+        }
+        glassScroll.layout(inside, bar, draw.applyAsInt(-1));
+        canvas.clip(inside);
+        draw.applyAsInt(glassScroll.offset());
+        canvas.unclip();
     }
 
     @Override

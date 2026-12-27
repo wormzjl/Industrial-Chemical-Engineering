@@ -27,9 +27,10 @@ public final class HydroControls {
 
     /**
      * The process time the hydrogen stands before the oil may come, the time it is short before the oil goes, three cycles of a reactor and its
-     * controller, and the time it is gone, one cycle, s: when the oil comes back a reactor's inlet gives under half of its hydrogen for one cycle.
+     * controller, and the time it is gone, two cycles, s: when the oil or a compressor starts a reactor's inlet gives under half of its hydrogen for one cycle, whose one
+     * reading a program can scan at both its ends, 20 s apart.
      */
-    static final double STANDS = 60, SHORT = 60, GONE = 20;
+    static final double STANDS = 60, SHORT = 60, GONE = 40;
     /**
      * The share of the high mark under which the hydrogen is short, 0.75 of the sheet's flow where the mark is 0.9. A compressor takes a volume: on gas at 80 °C, as it
      * comes back after an outage, the same flow weighs a tenth less, and with one mark for both the pump stopped and started for good (measured, U-300: 0.44 to 0.46 kg/s of 0.506).

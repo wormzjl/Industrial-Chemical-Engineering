@@ -423,24 +423,44 @@ public class ScreenToursTest {
         stands(ScreenTours.REACTOR_CATALYST, List.of(reactorCatalyst(M)));
     }
 
+    /** The adsorber set's adsorbent screen, uncharged and charged: the title and the door's frame. */
+    public static List<Variant> adsorberCharge(Measure m) {
+        var out = new ArrayList<Variant>();
+        for (var in : List.of(new AdsorberChargeLayout.Input(null, List.of(), 0, 0, AdsorberChargeLayout.Message.READY),
+                new AdsorberChargeLayout.Input("Carbon molecular sieve", List.of("Nitrogen from air"), 310, 1190, AdsorberChargeLayout.Message.RUNNING))) {
+            var frame = new LinkedHashMap<>(AdsorberChargeLayout.tourFrame());
+            frame.put("title", TitleStrip.placeKeys(ReactorCatalystLayout.WIDTH, 2, "Adsorbent", m).plate());
+            out.add(new Variant(in.items() + " items", ReactorCatalystLayout.WIDTH, ReactorCatalystLayout.HEIGHT, frame,
+                    List.of(AdsorberChargeLayout.place(in, T, 0, 0, m), AdsorberChargeLayout.placeProcesses(in, T, 0, 0, m)), ReactorCatalystLayout.INVENTORY));
+        }
+        return out;
+    }
+
+    @Test
+    void theAdsorberChargeTourStands() {
+        stands(ScreenTours.ADSORBER_CHARGE, List.of(adsorberCharge(M)));
+    }
+
     /** The catalyst shop's page: its door's rows, whichever side a compact screen shows, in each state of {@link CatalystShopColumnTest#states}. */
-    public static List<Variant> catalystShop(CatalystShopColumn.Page page, int width, int height, Measure m) {
+    public static List<Variant> catalystShop(CatalystShopColumn.Product product, CatalystShopColumn.Page page, int width, int height, Measure m) {
         var out = new ArrayList<Variant>();
         var area = CatalystShopColumn.area(page, width, height);
-        for (var shown : CatalystShopColumnTest.states(page, T))
+        for (var shown : CatalystShopColumnTest.states(product, page, T)) {
+            var plate = TitleStrip.placeKeys(width, 2, "Catalyst Shop", m).plate();
             out.add(new Variant(page + " " + shown.rows().size() + " rows", width, height,
-                    ScreenTours.catalystShop(page, width, height, TitleStrip.placeKeys(width, 2, "Catalyst Shop", m).plate(), shown, m),
+                    ScreenTours.catalystShop(product, page, width, height, plate, CatalystShopColumn.productKeys(width, plate, T, m), shown, m),
                     List.of(Column.place(shown.rows(), area.x(), area.y(), CatalystShopColumn.width(area), m, Column.Metrics.COMPACT)), area.bottom()));
+        }
         return out;
     }
 
     @Test
     void everyCatalystShopPageHasItsTourAndItStands() {
-        for (var page : CatalystShopColumn.Page.values()) {
+        for (var product : CatalystShopColumn.Product.values()) for (var page : product.pages()) {
             var sizes = new ArrayList<List<Variant>>();
-            for (int[] size : CatalystShopColumnTest.sizes()) if (size[0] % 7 == 3 || size[0] == CatalystShopColumn.WIDTH) sizes.add(catalystShop(page, size[0], size[1], M));
-            stands(ScreenTours.catalystShop(page), sizes);
-            assertEquals("hydrotreating/" + (page == CatalystShopColumn.Page.DESIGN ? "shop" : page.key()), TourFile.load().get(ScreenTours.catalystShop(page)).show());
+            for (int[] size : CatalystShopColumnTest.sizes()) if (size[0] % 7 == 3 || size[0] == CatalystShopColumn.WIDTH) sizes.add(catalystShop(product, page, size[0], size[1], M));
+            stands(ScreenTours.catalystShop(product, page), sizes);
+            if (product == CatalystShopColumn.Product.CATALYST) assertEquals("hydrotreating/" + (page == CatalystShopColumn.Page.DESIGN ? "shop" : page.key()), TourFile.load().get(ScreenTours.catalystShop(page)).show());
         }
     }
 

@@ -260,7 +260,7 @@ public final class HydroUnitSheets {
         s.stream(HydroResidueUnit.HOT_WATER, HydroResidueUnit.HOT_SEPARATOR, "water", null, null);
         s.feed(HydroResidueUnit.WASH_WATER, HydroResidueUnit.WASH_MIXER, "in/2", pure(HydroResidueUnit.HOT_PRESSURE, "Water", HydroResidueUnit.WASH_FLOW));
         s.guess("hot gas 2", HydroResidueUnit.WASH_MIXER, "out", HydroResidueUnit.GAS_COOLER, "a", new Flowsheet.Feed(480, HydroResidueUnit.HOT_PRESSURE, washed, List.of()));
-        s.guess("hot gas 3", HydroResidueUnit.GAS_COOLER, "b", HydroResidueUnit.COLD_SEPARATOR, "in", new Flowsheet.Feed(HydroResidueUnit.COLD_TEMPERATURE, 147e5, washed, List.of()));
+        s.guess("hot gas 3", HydroResidueUnit.GAS_COOLER, "b", HydroResidueUnit.COLD_SEPARATOR, "in", new Flowsheet.Feed(HydroResidueUnit.COLD_TEMPERATURE, HydroResidueUnit.HOT_PRESSURE - .5e5, washed, List.of()));
         s.stream(HydroResidueUnit.SOUR_WATER, HydroResidueUnit.COLD_SEPARATOR, "water", null, null);
 
         // The gas loop. The splitters are the sheet's: in the plant what the compressor leaves goes out through the purge valve.
@@ -322,7 +322,7 @@ public final class HydroUnitSheets {
         s.stream(HydroResidueUnit.OVERHEAD_WATER, HydroResidueUnit.OVERHEAD_DRUM, "water", null, null);
         s.stream("distillate 1", HydroResidueUnit.OVERHEAD_DRUM, "oil", HydroResidueUnit.DISTILLATE_PUMP, "in");
         s.stream(HydroResidueUnit.DISTILLATE, HydroResidueUnit.DISTILLATE_PUMP, "out", null, null);
-        return s.build(catalog, library(catalog, HydroResidueUnit.BEDS), FlowsheetSolver.Settings.DEFAULT, LoopAbsorber.kept(HydroResidueUnit.SIZED, HydroResidueUnit.PURIFIER_OFF_GAS));
+        return s.build(catalog, library(catalog, HydroResidueUnit.BEDS), FlowsheetSolver.Settings.DEFAULT, HydroResidueUnit.kept());
     }
 
     /** U-400's charge pump and heater alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */

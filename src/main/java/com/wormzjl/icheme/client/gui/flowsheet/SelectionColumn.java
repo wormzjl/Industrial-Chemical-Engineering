@@ -93,7 +93,9 @@ public final class SelectionColumn {
                 rows.add(Door.meter(x.text("door.power"), read.of("power", 1e3, 1), "kW"));
                 rows.add(Door.meter(x.text("door.temperature"), read.temperature(u), u.temperature().symbol()));
             }
-            // The gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG): the hydrogen sulfide it takes out.
+            // The adsorber set (batch 2026-12-25-pressure-swing-adsorption, S1).
+            case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> rows.addAll(AdsorberDoor.panel(x, read));
+            // The placeholder gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG): the hydrogen sulfide it takes out.
             case "adsorber" -> {
                 rows.add(Door.meter(x.text("door.sulfide_in"), read.of(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_IN, 1e-6, 0), "ppm"));
                 rows.add(Door.meter(x.text("door.sulfide_out"), read.of(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_OUT, 1e-6, 0), "ppm"));

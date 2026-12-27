@@ -37,7 +37,7 @@ class ReactorMemoryTest {
         return false;
     }
 
-    private static long walk(Object o, Set<Object> seen) {
+    static long walk(Object o, Set<Object> seen) {
         if (o == null || shared(o) || !seen.add(o)) return 0;
         var t = o.getClass();
         if (t.isArray()) {

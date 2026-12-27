@@ -205,7 +205,7 @@ class SimulatorColumnsTest {
     }
 
     /**
-     * The gas purifier's door and panel, its product's pressure from the feed and set (batch 2026-12-23-test-world-hydroprocessing, PG), in
+     * The placeholder gas purifier's door and panel, its product's pressure from the feed and set (batch 2026-12-23-test-world-hydroprocessing, PG), in
      * English: its lines have no Chinese before the batch's translation commit, which moves its type into {@link #sheet}'s list.
      */
     @Test
@@ -221,6 +221,57 @@ class SimulatorColumnsTest {
             assertFixedFits(texts.measure, SelectionColumn.of(x, new SheetGestures.Selection(true, "X")).rows(), SimulatorFrame.PANEL - 18, mode);
         }
         assertEveryLineThere(texts);
+    }
+
+    /**
+     * The adsorber set's door and panel (batch 2026-12-25-pressure-swing-adsorption, S1): its product's pressure from the feed and set, its
+     * steps ended by time and by feed, before a run and after one, in English: its lines have no Chinese before the batch's
+     * translation commit, which moves its type into {@link #sheet}'s list.
+     */
+    @Test
+    void theAdsorbersDoorFits() {
+        var texts = new SheetFixture.Texts();
+        for (String mode : List.of("inlet", "set")) for (String step : List.of("time", "feed")) {
+            var params = SheetEditor.defaults(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE, SheetFixture::column).json().deepCopy();
+            params.addProperty("pressure_mode", mode);
+            params.addProperty("step_mode", step);
+            params.addProperty("adsorbent", "carbon_molecular_sieve");
+            var x = adsorber(params, texts);
+            assertDoorFits(texts.measure, UnitDoors.door(x, "X", new Door.View()), mode + " " + step);
+            assertFixedFits(texts.measure, SelectionColumn.of(x, new SheetGestures.Selection(true, "X")).rows(), SimulatorFrame.PANEL - 18, mode);
+        }
+        assertEveryLineThere(texts);
+    }
+
+    private static SheetContext adsorber(com.google.gson.JsonObject params, SheetFixture.Texts texts) {
+        var sheet = new Flowsheet(SheetFixture.basis(), List.of(new Flowsheet.Unit("X", com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE, "X-101", 40, 60, new com.wormzjl.icheme.science.flowsheet.Params(params))), List.of(), FlowsheetSolver.Settings.DEFAULT);
+        var editor = SheetFixture.editor(sheet);
+        return new SheetContext(editor, new SheetState(editor.sheet(), null, null, 1.2, null), SheetUnits.DEFAULT, texts, texts.measure, SheetFixture.FLUIDS, SimulatorHost.NONE, java.util.List.of());
+    }
+
+    /** The door's keys write the set's settings: an adsorbent, beds with no more equalizations than they have, a diameter the constructor builds. */
+    @Test
+    void theAdsorbersDoorWritesItsSet() {
+        var x = adsorber(SheetEditor.defaults(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE, SheetFixture::column).json().deepCopy(), new SheetFixture.Texts());
+        java.util.function.Supplier<com.wormzjl.icheme.science.flowsheet.Params> params = () -> x.editor().unit("X").params();
+        java.util.function.Consumer<String> press = key -> UnitDoors.door(x, "X", new Door.View()).actions().button(key);
+        assertEquals("", params.get().text("adsorbent", ""), "a new set has no adsorbent: the player picks one");
+        press.accept("set/adsorbent/zeolite_13x");
+        assertEquals("zeolite_13x", params.get().text("adsorbent", ""));
+        press.accept("beds/4");
+        assertEquals(4, params.get().integer("beds", 0));
+        press.accept("equalizations+");
+        assertEquals(2, params.get().integer("equalizations", 0), "four beds have two at most");
+        press.accept("beds/3");
+        assertEquals(1, params.get().integer("equalizations", 1), "three beds have one at most");
+        press.accept("equalizations-");
+        assertEquals(0, params.get().integer("equalizations", 1));
+        UnitDoors.door(x, "X", new Door.View()).actions().entry("diameter", "2.63");
+        assertEquals(2.6, params.get().number("diameter"));
+        UnitDoors.door(x, "X", new Door.View()).actions().entry("charge", "80");
+        assertEquals(.8, params.get().number("charge"), 1e-12);
+        UnitDoors.door(x, "X", new Door.View()).actions().entry("adsorption_time", "120");
+        assertEquals(120, params.get().number("adsorption_time"));
     }
 
     @Test

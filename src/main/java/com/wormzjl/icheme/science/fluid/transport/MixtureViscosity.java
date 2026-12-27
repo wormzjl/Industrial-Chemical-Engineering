@@ -5,7 +5,7 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.fluid.thermo.WaterRegion1;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.ViscosityCorrelation;
-import com.wormzjl.icheme.science.thermo.DiluteVaporViscosity;
+import com.wormzjl.icheme.science.material.DiluteVaporViscosity;
 import java.util.Arrays;
 import java.util.Map;
 

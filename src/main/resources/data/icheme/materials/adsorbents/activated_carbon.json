@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "activated_carbon",
+  "revision": "activated_carbon-r1",
+  "source": "Batch 2026-12-25-pressure-swing-adsorption (A2; values as tools/psa-law/adsorbents.json). READ: seen on the paper's page by the batch's main thread; READ-A: read by a search agent on the page image; TEXT: from a PDF's text layer; DERIVED: arithmetic on read values. The activated carbon Yang et al. 2008 measured, 6 to 16 mesh (one commercial grade; the batch's plan, section 13a, names it). Hydrogen, carbon monoxide, methane and carbon dioxide: READ, Yang et al. 2008, Korean Chem. Eng. Res. 46(2), Table 5, two Langmuir sites fitted to the paper's own isotherms (293.15 K, to 20 atm, Fig. 4). Not yet confirmed: the table's temperature constants (k4), since the isotherms were measured at 293.15 K only. The solid: READ, the same paper's Tables 1 and 2; the pellet diameter takes the printed average pellet size as a radius (6 to 16 mesh is 1.2 to 3.4 mm across); the pellet void: READ-A, Jeong et al. 2005, Korean Chem. Eng. Res. 43(3). Heats and rate constants: READ, Ko and Lee 2023, Trans. Korean Hydrogen New Energy Soc. 34(1), Table 1 (the same group's values for this grade). Nitrogen: READ-A, Jee, Kim and Lee 2001, Ind. Eng. Chem. Res. 40, 868 (the same group, the same grade), one site with its exponent, as reprinted in Franco 2014 (MSc thesis, Univ. Porto, Tables 5.4 to 5.6), its heat printed in cal/mol. Ethylene, one site only: DERIVED from READ-A, Jeong et al. 2005, Table 2 (Langmuir at 293.15, 303.15 and 313.15 K), its heat from the slope of B, its rate constant taken as methane's.",
+  "bulk_density_kg_per_m3": 482,
+  "pellet_density_kg_per_m3": 850,
+  "bed_void": 0.433,
+  "pellet_void": 0.61,
+  "pellet_diameter_m": 0.0023,
+  "heat_capacity_j_per_kg_k": 1046,
+  "gases": {
+    "Hydrogen": { "sites": [[19.1, 0, 1.9e-05, 1170.0, 1, 0], [0.873, 0, 4.98e-06, 1901.46, 1, 0]], "heat_j_per_mol": 12049.9, "rate_per_s": 0.7 },
+    "CarbonMonoxide": { "sites": [[4.23, 0, 1.43e-05, 2407.68, 1, 0], [0.74, 0, 0.00229, 1760.96, 1, 0]], "heat_j_per_mol": 17991.2, "rate_per_s": 0.15 },
+    "Methane": { "sites": [[5.76, 0, 7.44e-05, 2157.02, 1, 0], [0.709, 0, 0.0273, 1467.7, 1, 0]], "heat_j_per_mol": 17949.4, "rate_per_s": 0.195 },
+    "CarbonDioxide": { "sites": [[7.64, 0, 0.000128, 2228.63, 1, 0], [1.62, 0, 0.0253, 1724.6, 1, 0]], "heat_j_per_mol": 21924.2, "rate_per_s": 0.0355 },
+    "Nitrogen": { "sites": [[1.644, -0.00073, 0.0545, 326, 0.908, 0.991]], "heat_j_per_mol": 6945.4400000000005, "rate_per_s": 0.261 },
+    "Ethylene": { "sites": [[13.0096435, -0.02249, 0.0009273482116896967, 2137, 1, 0]], "heat_j_per_mol": 17768, "rate_per_s": 0.195 }
+  }
+}

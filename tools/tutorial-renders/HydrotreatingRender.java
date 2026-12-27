@@ -10,8 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The hydrotreating chapter (batch 2026-12-11-catalyst-trickle-bed) and the guide's door with eleven chapter keys:
- * {@code -PtutorialGuideOnly=hydrotreating}. Both themes at 464 by 254 and in the 320 by 240 window: the chapter open,
+ * The hydrotreating chapter (batch 2026-12-11-catalyst-trickle-bed) and the guide's door with its chapter keys:
+ * {@code -PtutorialGuideOnly=hydrotreating}; {@link #chapter} draws another chapter the same way ({@code adsorption}). Both themes at 464 by 254 and in the 320 by 240 window: the chapter open,
  * new and scrolled to its end; the door paged to its top with Welcome open, and to its end.
  */
 final class HydrotreatingRender {
@@ -48,6 +48,18 @@ final class HydrotreatingRender {
         pore(out);
         for (var step : List.of("start", "control", "alarm", "wear", "burn")) SoluteRender.step(out, "hydrotreating/" + step, "hydrotreating-step-");
         SoluteRender.terms(out, TERMS, "hydrotreating-terms.png");
+        chapter(out, "hydrotreating", "Hydrotreating");
+    }
+
+    /** The adsorption chapter (batch 2026-12-25-pressure-swing-adsorption): its marked steps, its terms, then the chapter in the guide. */
+    static void adsorption(Path out) throws Exception {
+        for (var step : List.of("idea", "simulate", "build", "cycle")) SoluteRender.step(out, "adsorption/" + step, "adsorption-step-");
+        SoluteRender.terms(out, List.of("adsorbent", "recovery", "tail_gas", "bed_cycle", "equalization", "purge"), "adsorption-terms.png");
+        chapter(out, "adsorption", "Adsorption");
+    }
+
+    /** Chapter {@code id} open in both themes and sizes, new and scrolled to its end, and the door at its top. */
+    static void chapter(Path out, String id, String name) throws Exception {
         for (var skin : List.of(PanelSkin.LIGHT, PanelSkin.DARK)) {
             String theme = skin == PanelSkin.LIGHT ? "Light" : "Dark";
             var pages = new ArrayList<BufferedImage>();
@@ -55,12 +67,12 @@ final class HydrotreatingRender {
             for (int[] size : new int[][]{{GuidePage.DESIGN_WIDTH, GuidePage.DESIGN_HEIGHT}, {312, 232}}) {
                 String at = size[0] == 312 ? "320 by 240 window" : "464 by 254";
                 pages.add(GuideRender.image(size[0], size[1], c -> {
-                    var p = page(c, Progress.NONE, size[0], size[1], "hydrotreating", -1);
+                    var p = page(c, Progress.NONE, size[0], size[1], id, -1);
                     p.draw(c, skin, 0, null, Card.State.of(0, 0));
                 }));
-                titles.add(theme + ", " + at + ": Hydrotreating open, new");
+                titles.add(theme + ", " + at + ": " + name + " open, new");
                 pages.add(GuideRender.image(size[0], size[1], c -> {
-                    var p = page(c, Progress.NONE, size[0], size[1], "hydrotreating", -1);
+                    var p = page(c, Progress.NONE, size[0], size[1], id, -1);
                     p.draw(c, skin, p.maxOffset(), null, Card.State.of(0, 0));
                 }));
                 titles.add(theme + ", " + at + ": its steps to the end");
@@ -72,7 +84,7 @@ final class HydrotreatingRender {
                 }));
                 titles.add(theme + ", " + at + ": Welcome open, the door at its top");
             }
-            HeatDiagramRender.grid(out.resolve("hydrotreating-" + theme.toLowerCase() + ".png"), titles, pages);
+            HeatDiagramRender.grid(out.resolve(id + "-" + theme.toLowerCase() + ".png"), titles, pages);
         }
     }
 }

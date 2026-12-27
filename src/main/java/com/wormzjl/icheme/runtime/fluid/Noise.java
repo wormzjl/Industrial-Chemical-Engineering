@@ -23,12 +23,14 @@ import net.minecraft.core.BlockPos;
  * <li>{@link #knock}: a liquid line stopped between two publications, a one-shot by its Joukowsky surge.</li>
  * <li>{@link #ejector}: a steam ejector's motive jet, a supersonic free jet behind its casing (batch 2026-11-10-steam-ejector-flow).</li>
  * <li>{@link #transformer}: a desalter's transformer, by the power its field draws (batch 2026-11-16-solute-reaction-system, WP6 P2).</li>
+ * <li>{@link #blowdown}: an adsorber set's next bed opening to its tail gas header, a one-shot at each {@link #step} of the
+ * bed cycle (batch 2026-12-25-pressure-swing-adsorption).</li>
  * </ul>
  */
 public final class Noise {
-    /** What makes the noise; the client picks its loop by this, a one-shot for the knock. */
-    public enum Kind { VALVE_GAS, VALVE_LIQUID, VENT, FAN, WATER_FALL, BURNER, GEAR, KETTLE, PIPE_KNOCK, VALVE_CAVITATING, VALVE_FLASHING, EJECTOR, TRANSFORMER, FIRE;
-        public boolean oneShot(){return this==PIPE_KNOCK;}
+    /** What makes the noise; the client picks its loop by this, a one-shot for the knock and the adsorber set's switch. */
+    public enum Kind { VALVE_GAS, VALVE_LIQUID, VENT, FAN, WATER_FALL, BURNER, GEAR, KETTLE, PIPE_KNOCK, VALVE_CAVITATING, VALVE_FLASHING, EJECTOR, TRANSFORMER, FIRE, ADSORBER_SWITCH;
+        public boolean oneShot(){return this==PIPE_KNOCK||this==ADSORBER_SWITCH;}
     }
     /** One source: where, what, its sound power level, dB, and its loop's pitch. */
     public record Source(BlockPos position,Kind kind,float level,float pitch) {
@@ -101,6 +103,19 @@ public final class Noise {
         double surge=density*LIQUID_WAVE_SPEED*Math.abs(speed);
         return surge>=KNOCK_FLOOR?valve(surge):Double.NaN;
     }
+    /**
+     * The step a set of {@code beds} beds is in at {@code phase} of its bed cycle, 0 to 1: its beds go through one cycle, 1/beds
+     * of it apart, so at each new step one bed leaves the feed and one opens to the tail gas header.
+     */
+    public static int step(double phase,int beds){return Math.min(beds-1,(int)Math.floor(phase*beds));}
+    /**
+     * A bed's blowdown valve opening to the tail gas header at {@code low} Pa: {@link #valve} of the drop from the pressure the
+     * blowdown starts at, the last of the {@code equalizations}' end pressures {@code eq}, Pa, or {@code high} Pa where the cycle
+     * has none (15.4 and 10.8 bar down to 1.5 bar: 103.3 dB). NaN (silent) below {@link #REFERENCE_DROP}.
+     */
+    public static double blowdown(int equalizations,double[] eq,double high,double low) {
+        return valve((equalizations>0&&eq!=null&&eq.length>=equalizations?eq[equalizations-1]:high)-low);
+    }
     /** The share of a supersonic jet's power its sound takes at most (Lighthill's 1e-4 M⁵ passes it from M = 2.3). */
     public static final double JET_EFFICIENCY=5e-3;
     /** What an ejector's casing and diffuser wall take from its jet's sound, dB (30 to 40). */
@@ -138,6 +153,8 @@ public final class Noise {
         private final Map<ChunkKey,Map<Long,List<Source>>> chunks=new HashMap<>();
         /** Each island's liquid lines at its last publication, pipe to its speed, m/s: what a stop is judged against. */
         private final Map<Long,Map<Long,Double>> speeds=new HashMap<>();
+        /** The adsorber sets heard at the last publication, set to its {@link #step}: what a switch is judged against. */
+        private Map<Long,Integer> steps=Map.of();
         /** The keys the machines' sources (gearboxes) take, one per dimension, apart from the islands' (from Long.MIN_VALUE up). */
         private final Map<String,Long> machineKeys=new HashMap<>();
         private final Map<UUID,Long> asked=new HashMap<>(),answered=new HashMap<>();
@@ -149,7 +166,7 @@ public final class Noise {
             remove(island);var placed=new Placed(dimension,tick,List.copyOf(sources),sources.stream().anyMatch(s->s.kind().oneShot()));islands.put(island,placed);
             for(var s:placed.sources)chunks.computeIfAbsent(new ChunkKey(dimension,chunk(s.position())),k->new HashMap<>()).computeIfAbsent(island,k->new ArrayList<>()).add(s);
         }
-        /** The machines' sources (gearboxes) by dimension, replacing all they had. */
+        /** The machines' sources (gearboxes, shell boilers, adsorber sets) by dimension, replacing all they had. */
         public void machines(Map<String,List<Source>> byDimension) {
             for(long key:machineKeys.values())remove(key);
             byDimension.forEach((dimension,sources)->put(machineKeys.computeIfAbsent(dimension,d->Long.MIN_VALUE+machineKeys.size()),dimension,0,sources));
@@ -178,6 +195,15 @@ public final class Noise {
             return out;
         }
         /**
+         * The adsorber sets of {@code now} (every set heard, to its {@link #step}) whose step is another than at the last
+         * publication; one not heard then is none. Keeps {@code now} for the next, so a set no longer heard is forgotten.
+         */
+        public Set<Long> switches(Map<Long,Integer> now) {
+            var before=steps;steps=Map.copyOf(now);var out=new TreeSet<Long>();
+            now.forEach((set,step)->{Integer was=before.get(set);if(was!=null&&!was.equals(step))out.add(set);});
+            return out;
+        }
+        /**
          * The sources within {@link #RANGE} blocks of ({@code x}, {@code y}, {@code z}) in {@code dimension}, the
          * {@link #MAXIMUM_SOURCES} loudest at that point ({@link Noise#at}) first; a read of the published levels.
          */
@@ -203,9 +229,9 @@ public final class Noise {
         /** The players that asked within {@link #WATCH_TICKS} of {@code tick}; the others are forgotten. */
         public Set<UUID> watchers(long tick){asked.values().removeIf(t->tick-t>WATCH_TICKS);answered.keySet().retainAll(asked.keySet());return Set.copyOf(asked.keySet());}
         public void forget(UUID player){asked.remove(player);answered.remove(player);}
-        /** Nobody asks: every level and line speed goes (they are rebuilt at the next publication someone asks for). */
-        public void clear(){islands.clear();chunks.clear();speeds.clear();machineKeys.clear();}
-        public boolean empty(){return islands.isEmpty();}
+        /** Nobody asks: every level, line speed and step goes (they are rebuilt at the next publication someone asks for). */
+        public void clear(){islands.clear();chunks.clear();speeds.clear();steps=Map.of();machineKeys.clear();}
+        public boolean empty(){return islands.isEmpty()&&steps.isEmpty();}
         private static long chunk(BlockPos p){return net.minecraft.world.level.ChunkPos.asLong(p.getX()>>4,p.getZ()>>4);}
     }
 }

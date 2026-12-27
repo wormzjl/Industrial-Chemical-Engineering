@@ -276,6 +276,8 @@ public final class EquipmentServices {
                     NATURAL_DRAFT_COOLING_TOWER, STEAM_TURBINE, FLUID_CONVERTER, GAS_CONVERTER, SHELL_BOILER -> true;
             // Its thermowells, alarms and quench handles (batch 2026-12-23-test-world-hydroprocessing, fault 76).
             case TRICKLE_BED_REACTOR -> true;
+            // Its purity, its bed temperature, its alarms and its sequencer's handles (batch 2026-12-25-pressure-swing-adsorption, W3).
+            case ADSORBER -> true;
             // The vacuum and plunger pumps' channels (BuiltInInputs, as every mover's) take a data case at their shaft end.
             case LIQUID_RING_PUMP, DRY_SCREW_PUMP, PLUNGER_PUMP -> true;
             case MOTOR, GENERATOR -> unit != null && unit.terminalBox != null;
@@ -357,6 +359,18 @@ public final class EquipmentServices {
                     int along = f < 4 ? 2 : 0;
                     double[] wanted = {axis[0], y, axis[2]};
                     wanted[2 - along] += off;
+                    var at = attempt(() -> mountingPoint(surface, along, wanted, (f & 1) == 1 ? 1 : -1, skirt, axis[2 - along]));
+                    var on = at == null ? null : fit.onSupport(at, f, skirt);
+                    if (on != null) return on;
+                }
+            }
+            // An adsorber set on the skirt of its first bed: at its sides over the lower lines, else at its front, where the first top line's tee stands.
+            case ADSORBER -> {
+                var axis = north.transform().point(unit.fluidPoint);
+                var skirt = Set.of(Material.SUPPORT);
+                for (int f : new int[] {5, 4, 2}) {
+                    int along = f < 4 ? 2 : 0;
+                    double[] wanted = {axis[0], y, axis[2]};
                     var at = attempt(() -> mountingPoint(surface, along, wanted, (f & 1) == 1 ? 1 : -1, skirt, axis[2 - along]));
                     var on = at == null ? null : fit.onSupport(at, f, skirt);
                     if (on != null) return on;

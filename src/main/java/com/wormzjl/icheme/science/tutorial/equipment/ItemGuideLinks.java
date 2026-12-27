@@ -32,6 +32,8 @@ public final class ItemGuideLinks {
             case "catalyst_shop" -> "hydrotreating/shop";
             case "catalyst" -> "hydrotreating/wear";
             case "equipment_trickle_bed_reactor" -> "hydrotreating/build";
+            case "adsorbent" -> "adsorption/adsorbent";
+            case "equipment_adsorber" -> "adsorption/build";
             default -> null;
         };
     }

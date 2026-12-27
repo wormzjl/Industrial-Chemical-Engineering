@@ -10,6 +10,7 @@ import com.wormzjl.icheme.science.catalyst.Pellet;
 import com.wormzjl.icheme.science.catalyst.Regeneration;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.inventory.CatalystShopMenu;
+import com.wormzjl.icheme.world.item.AdsorbentItem;
 import com.wormzjl.icheme.world.item.CatalystItem;
 import com.wormzjl.icheme.world.level.block.entity.CatalystShopBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.CatalystShopTags;
@@ -28,7 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /**
  * The catalyst shop on a world (batch 2026-12-12-catalyst-item-shop, C1; the form of
  * {@code ProcessSimulatorGameTests.aSheetSurvivesAReloadAndRidesInNoUpdateTag}): a real block entity, its menu and a player
- * run the shop's handlers for Save design, Make and Regenerate. The made stack carries the design and a fresh state; items of
+ * run the shop's handlers for Save design, Make, Make adsorbent and Regenerate. The made stack carries the design and a fresh state; items of
  * equal design and wear stack, and still do after a save, and one bit apart do not; the burn's output is what {@link Regeneration#burn} gives; the shop
  * keeps its designs and slots through a save and rides in no update tag. Registers nothing; it empties the slots it filled, so
  * the structure's clearing drops no item.
@@ -200,5 +201,54 @@ public final class CatalystShopGameTests {
             player.containerMenu = player.inventoryMenu;
         }
         helper.succeed();
+    }
+
+    /** Make adsorbent (batch 2026-12-25-pressure-swing-adsorption, C): each record's item in the count asked for; a refused one, or one from a player without the shop open, changes nothing. */
+    @GameTest(template = "empty", timeoutTicks = 20, batch = "catalyst")
+    public static void theShopMakesEachAdsorbent(GameTestHelper helper) {
+        var shop = place(helper, AT);
+        var player = opened(helper, shop, "adsorbent-maker");
+        var sent = new java.util.ArrayList<net.minecraft.network.protocol.common.custom.CustomPacketPayload>();
+        var before = CatalystShopNetwork.sendThrough((to, payload) -> { if (to == player) sent.add(payload); });
+        try {
+            var ids = MaterialRuntime.active().adsorbents().adsorbents().keySet();
+            helper.assertTrue(ids.size() == 3, "The adsorbents: " + ids);
+            for (var id : ids) {
+                int count = id.equals("zeolite_13x") ? 1 : CatalystShopNetwork.MOST_MADE;
+                CatalystShopNetwork.receive(player, new CatalystShopNetwork.MakeAdsorbent(CONTAINER, id, count));
+                var made = shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT);
+                helper.assertTrue(made.getCount() == count && id.equals(AdsorbentItem.id(made)) && ItemStack.isSameItemSameComponents(made, AdsorbentItem.stack(id, 1)), "Made " + made + " of " + id);
+                helper.assertTrue(sent.equals(List.of(new CatalystShopNetwork.Answer(CONTAINER, true, CatalystShopNetwork.ADSORBENT_MADE, ""))), "The answer to " + id + ": " + sent);
+                sent.clear();
+                // The output is taken: a second Make is refused and leaves the items.
+                CatalystShopNetwork.receive(player, new CatalystShopNetwork.MakeAdsorbent(CONTAINER, id, 2));
+                helper.assertTrue(shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT).getCount() == count, "A Make overwrote the output");
+                refused(helper, sent, CatalystShopNetwork.OUTPUT_TAKEN);
+                empty(shop);
+            }
+            CatalystShopNetwork.receive(player, new CatalystShopNetwork.MakeAdsorbent(CONTAINER, "no_such_adsorbent", 1));
+            refused(helper, sent, CatalystShopNetwork.NO_ADSORBENT);
+            for (int count : new int[]{0, CatalystShopNetwork.MOST_MADE + 1}) {
+                CatalystShopNetwork.receive(player, new CatalystShopNetwork.MakeAdsorbent(CONTAINER, "activated_carbon", count));
+                refused(helper, sent, CatalystShopNetwork.COUNT);
+            }
+            CatalystShopNetwork.receive(player, new CatalystShopNetwork.MakeAdsorbent(CONTAINER + 1, "activated_carbon", 1));
+            refused(helper, sent, CatalystShopNetwork.NOT_OPEN);
+            player.containerMenu = player.inventoryMenu;
+            CatalystShopNetwork.receive(player, new CatalystShopNetwork.MakeAdsorbent(CONTAINER, "activated_carbon", 1));
+            refused(helper, sent, CatalystShopNetwork.NOT_OPEN);
+            helper.assertTrue(shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT).isEmpty(), "A refused Make filled the output");
+            helper.succeed();
+        } finally {
+            CatalystShopNetwork.sendThrough(before);
+            player.containerMenu = player.inventoryMenu;
+            empty(shop);
+        }
+    }
+
+    /** One refusal of {@code key} was sent; the record is cleared. */
+    private static void refused(GameTestHelper helper, List<net.minecraft.network.protocol.common.custom.CustomPacketPayload> sent, String key) {
+        helper.assertTrue(sent.size() == 1 && sent.getFirst() instanceof CatalystShopNetwork.Answer a && !a.ok() && a.key().equals(key), "Not refused as " + key + ": " + sent);
+        sent.clear();
     }
 }

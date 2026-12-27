@@ -70,6 +70,10 @@ public final class GuideRender {
             HydrotreatingRender.render(out);
             return;
         }
+        if (args.length > 1 && args[1].equals("adsorption")) {
+            HydrotreatingRender.adsorption(out);
+            return;
+        }
         if (args.length > 1 && args[1].equals("steam")) {
             SteamRender.render(out);
             return;
