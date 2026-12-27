@@ -103,7 +103,7 @@ public final class FluidNetwork {
      * from the server's own presets; null keeps the spec's contents, the empty string clears them. The client never sends the
      * numbers; no other kind reads it.
      */
-    public record Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf,DesalterSets desalter,BoilerSets boiler,Double towerTds,ReactorSets reactor,Double purifier) {
+    public record Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf,DesalterSets desalter,BoilerSets boiler,Double towerTds,ReactorSets reactor,PurifierSets purifier) {
         /**
          * Whether Apply on a device of {@code kind} sends these controls: every kind's but a filter's, and a vessel's where it carries a set of its
          * own (its other fields are read only). A natural-draft tower's draft is no set.
@@ -113,11 +113,11 @@ public final class FluidNetwork {
             return kind!=TopologyCompiler.Kind.RESERVOIR||tower!=null&&tower.draft()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED||towerTds!=null||blanket>0||relief>0||heat!=null
                     ||still!=null||desalter!=null||boiler!=null||reactor!=null||purifier!=null;
         }
-        /** Controls of a device with no gas purifier's product set ({@code purifier} null; batch 2026-12-23-test-world-hydroprocessing, PG). */
+        /** Controls of a device with no gas purifier's settings ({@code purifier} null; batch 2026-12-23-test-world-hydroprocessing, PG). */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf,DesalterSets desalter,BoilerSets boiler,Double towerTds,ReactorSets reactor){
             this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,contentsOf,desalter,boiler,towerTds,reactor,null);}
-        /** These controls with a gas purifier's product pressure set {@code value}, Pa absolute, null for none. */
-        public Controls withPurifier(Double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,contentsOf,desalter,boiler,towerTds,reactor,value);}
+        /** These controls with a gas purifier's settings {@code value}, null for none. */
+        public Controls withPurifier(PurifierSets value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,contentsOf,desalter,boiler,towerTds,reactor,value);}
         /** Controls of a device with no trickle-bed reactor's sets ({@code reactor} null; batch 2026-12-11-catalyst-trickle-bed, W4.4). */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf,DesalterSets desalter,BoilerSets boiler,Double towerTds){
             this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,contentsOf,desalter,boiler,towerTds,null);}
@@ -203,7 +203,7 @@ public final class FluidNetwork {
                     heat!=null&&heat.controllable()?heat.control():null,record.spec().tower(),fixedMover).withBlanket(record.spec().blanket()).withRelief(record.spec().relief()).withSensor(valve==null||com.wormzjl.icheme.runtime.control.ValveSignal.exempt(valve)?null:valve.sensor())
                     .withDesalter(DesalterSets.of(record.spec())).withBoiler(BoilerSets.of(record.spec()))
                     .withTowerTds(record.spec().tower()==null?null:record.spec().towerTarget()).withReactor(ReactorSets.of(record.spec()))
-                    .withPurifier(record.spec().purifier()==null?null:record.spec().purifier().productSet());
+                    .withPurifier(PurifierSets.of(record.spec()));
         }
     }
     /**
@@ -248,6 +248,15 @@ public final class FluidNetwork {
         @Override public boolean equals(Object o){return o instanceof ReactorSets r&&outlet==r.outlet&&Arrays.equals(quench,r.quench);}
         @Override public int hashCode(){return 31*Double.hashCode(outlet)+Arrays.hashCode(quench);}
         @Override public String toString(){return "ReactorSets[outlet="+outlet+", quench="+Arrays.toString(quench)+"]";}
+    }
+    /**
+     * What a player sets on an adsorber set's page (batch 2026-12-25-pressure-swing-adsorption, W3): the whole of
+     * {@link FluidDeviceSpec.Purifier}, in its units. The ranges are checked where the engine applies the edit ({@link #purifierSet}).
+     */
+    public record PurifierSets(double productSet,double tailSet,FluidDeviceSpec.Purifier.StepMode stepMode,double adsorptionSeconds,double feedVolumes,double purge,int equalizations,boolean run) {
+        public static PurifierSets of(FluidDeviceSpec.Purifier p){return new PurifierSets(p.productSet(),p.tailSet(),p.stepMode(),p.adsorptionSeconds(),p.feedVolumes(),p.purge(),p.equalizations(),p.run());}
+        /** The settings {@code spec}'s set holds stored, or null for a device that is no gas purifier. */
+        public static PurifierSets of(FluidDeviceSpec spec){return spec.purifier()==null?null:of(spec.purifier());}
     }
     /**
      * What a menu shows: a static part and a live part as one validated record. The server builds it at a bucket
@@ -530,12 +539,39 @@ public final class FluidNetwork {
      */
     public static boolean openReactorCatalyst(ServerPlayer player, net.minecraft.core.BlockPos origin, double reach, long unit) {
         var world = FluidWorldAuthority.find(player.server).orElse(null);
-        if (world == null || world.reactorZones(unit) <= 0 || player instanceof net.neoforged.neoforge.common.util.FakePlayer) return false;
-        if (!player.mayBuild() || player.isSpectator() || !player.level().mayInteract(player, origin)) return false;
-        if (!com.wormzjl.icheme.world.inventory.FluidDeviceMenu.atEquipment(reach, Math.sqrt(player.distanceToSqr(origin.getCenter())))) return false;
+        if (world == null || world.reactorZones(unit) <= 0 || !mayFill(player, origin, reach)) return false;
         player.openMenu(new net.minecraft.world.SimpleMenuProvider((container, inventory, p) -> com.wormzjl.icheme.world.inventory.ReactorCatalystMenu.of(container, inventory, origin, reach, unit, world),
                 net.minecraft.network.chat.Component.translatable("gui.icheme.reactor_catalyst.title")), buffer -> com.wormzjl.icheme.world.inventory.ReactorCatalystMenu.write(buffer, origin, reach, unit));
         return true;
+    }
+
+    /** Whether {@code player} may move items in and out of the vessel at {@code origin}: they may build there and stand within {@code reach}. */
+    private static boolean mayFill(ServerPlayer player, net.minecraft.core.BlockPos origin, double reach) {
+        return !(player instanceof net.neoforged.neoforge.common.util.FakePlayer) && player.mayBuild() && !player.isSpectator() && player.level().mayInteract(player, origin)
+                && FluidDeviceMenu.atEquipment(reach, Math.sqrt(player.distanceToSqr(origin.getCenter())));
+    }
+
+    /**
+     * Opens adsorber set {@code unit}'s adsorbent menu (batch 2026-12-25-pressure-swing-adsorption, W1), its structure at
+     * {@code origin}, for a player who may build there and stands within {@code reach}; false where the unit is no adsorber set.
+     */
+    public static boolean openAdsorberCharge(ServerPlayer player, net.minecraft.core.BlockPos origin, double reach, long unit) {
+        var world = FluidWorldAuthority.find(player.server).orElse(null);
+        if (world == null || world.adsorberCharge(unit) == null || !mayFill(player, origin, reach)) return false;
+        player.openMenu(new net.minecraft.world.SimpleMenuProvider((container, inventory, p) -> com.wormzjl.icheme.world.inventory.AdsorberChargeMenu.of(container, inventory, origin, reach, unit, world),
+                net.minecraft.network.chat.Component.translatable("gui.icheme.adsorber_charge.title")), buffer -> com.wormzjl.icheme.world.inventory.AdsorberChargeMenu.write(buffer, origin, reach, unit));
+        return true;
+    }
+
+    /** An adsorber set's page asks for its adsorbent menu (batch 2026-12-25-pressure-swing-adsorption, W1): the open device page's container. */
+    public record AdsorberChargeOpen(int container) implements CustomPacketPayload {
+        public static final Type<AdsorberChargeOpen> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "adsorber_charge_open"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, AdsorberChargeOpen> STREAM_CODEC = StreamCodec.of((b, p) -> b.writeVarInt(p.container),
+                b -> new AdsorberChargeOpen(b.readVarInt()));
+
+        @Override public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
     }
 
     /** A trickle-bed reactor's page asks for its catalyst menu (W3.2's screen): the open device page's container. */
@@ -549,26 +585,39 @@ public final class FluidNetwork {
         }
     }
 
+    /** Opens the item menu of a structure's unit: the player, the structure's origin and reach, and the unit. */
+    private interface BedMenu {
+        boolean open(ServerPlayer player, net.minecraft.core.BlockPos origin, double reach, long unit);
+    }
+
     /**
-     * The open device page's reactor opens its catalyst menu in place of the page: the page's own menu, still valid, on a
-     * trickle-bed reactor's structure; the unit is the structure's, never the client's word. A player away from the reactor
-     * is told to stand at it.
+     * The vessel of the open device page {@code container}, of kind {@code kind}, opens its item menu in place of the page: the
+     * page's own menu, still valid, on such a structure; the unit is the structure's, never the client's word. A player away
+     * from the vessel is told {@code away}, to stand at it.
      */
-    private static void openReactorCatalyst(ReactorCatalystOpen payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player) || !(player.containerMenu instanceof FluidDeviceMenu menu) || menu.containerId != payload.container()
+    private static void openBed(int container, IPayloadContext context, com.wormzjl.icheme.science.equipment.EquipmentShape.Kind kind, String away, BedMenu opened) {
+        if (!(context.player() instanceof ServerPlayer player) || !(player.containerMenu instanceof FluidDeviceMenu menu) || menu.containerId != container
                 || !menu.stillValid(player)) return;
         var vessel = com.wormzjl.icheme.world.level.block.EquipmentStructure.find(player.serverLevel(), menu.position());
-        if (vessel == null || vessel.shape().kind() != com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR) return;
+        if (vessel == null || vessel.shape().kind() != kind) return;
         var cell = com.wormzjl.icheme.science.equipment.ShapeRasterizer.fluidCell(vessel.shape());
         if (cell == null) return;
         var node = vessel.origin().offset(cell.x(), cell.y(), cell.z());
         if (!(player.serverLevel().getBlockEntity(node) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity entity) || entity.fluidIdentity() == 0) return;
         double reach = FeederNetwork.reach(vessel);
         if (!FluidDeviceMenu.atEquipment(reach, Math.sqrt(player.distanceToSqr(vessel.origin().getCenter())))) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.icheme.reactor_catalyst.at_equipment"), true);
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(away), true);
             return;
         }
-        openReactorCatalyst(player, vessel.origin(), reach, entity.fluidIdentity());
+        opened.open(player, vessel.origin(), reach, entity.fluidIdentity());
+    }
+
+    private static void openReactorCatalyst(ReactorCatalystOpen payload, IPayloadContext context) {
+        openBed(payload.container(), context, com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR, "gui.icheme.reactor_catalyst.at_equipment", FluidNetwork::openReactorCatalyst);
+    }
+
+    private static void openAdsorberCharge(AdsorberChargeOpen payload, IPayloadContext context) {
+        openBed(payload.container(), context, com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.ADSORBER, "gui.icheme.adsorber_charge.at_equipment", FluidNetwork::openAdsorberCharge);
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
@@ -582,6 +631,7 @@ public final class FluidNetwork {
         registrar.playToServer(PartnerPayload.TYPE,PartnerPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)openPartner(payload,player);});
         registrar.playToServer(LinesPayload.TYPE,LinesPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)checkLines(payload,player);});
         registrar.playToServer(ReactorCatalystOpen.TYPE,ReactorCatalystOpen.STREAM_CODEC,FluidNetwork::openReactorCatalyst);
+        registrar.playToServer(AdsorberChargeOpen.TYPE,AdsorberChargeOpen.STREAM_CODEC,FluidNetwork::openAdsorberCharge);
         registrar.playToServer(SensorChannels.TYPE,SensorChannels.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)sensorChannels(payload,player);});
         registerDisplays(event,registrar);
         registrar.playToClient(StaticPayload.TYPE,StaticPayload.STREAM_CODEC,(payload,context)->{
@@ -1021,7 +1071,7 @@ public final class FluidNetwork {
                 edited(current.relief, baseline.relief, asked.relief), edited(current.sensor, baseline.sensor, asked.sensor),
                 edited(current.contentsOf, baseline.contentsOf, asked.contentsOf), mergeDesalter(current.desalter, baseline.desalter, asked.desalter),
                 mergeBoiler(current.boiler, baseline.boiler, asked.boiler), edited(current.towerTds, baseline.towerTds, asked.towerTds),
-                mergeReactor(current.reactor, baseline.reactor, asked.reactor), edited(current.purifier, baseline.purifier, asked.purifier));
+                mergeReactor(current.reactor, baseline.reactor, asked.reactor), mergePurifier(current.purifier, baseline.purifier, asked.purifier));
     }
 
     /** A reactor's sets (W4.4): the outlet set and each valve's flow set, each left alone where the form did not change it. */
@@ -1033,6 +1083,15 @@ public final class FluidNetwork {
         double[] merged = new double[now.length];
         for (int k = 0; k < merged.length; k++) merged[k] = edited(now[k], was[k], want[k]);
         return new ReactorSets(edited(current.outlet(), baseline.outlet(), asked.outlet()), merged);
+    }
+
+    /** An adsorber set's settings, each left alone where the form did not change it. */
+    private static PurifierSets mergePurifier(PurifierSets current, PurifierSets baseline, PurifierSets asked) {
+        if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
+        return new PurifierSets(edited(current.productSet(), baseline.productSet(), asked.productSet()), edited(current.tailSet(), baseline.tailSet(), asked.tailSet()),
+                edited(current.stepMode(), baseline.stepMode(), asked.stepMode()), edited(current.adsorptionSeconds(), baseline.adsorptionSeconds(), asked.adsorptionSeconds()),
+                edited(current.feedVolumes(), baseline.feedVolumes(), asked.feedVolumes()), edited(current.purge(), baseline.purge(), asked.purge()),
+                asked.equalizations() == baseline.equalizations() ? current.equalizations() : asked.equalizations(), asked.run() == baseline.run() ? current.run() : asked.run());
     }
 
     /** A desalter's set points, each left alone where the form did not change it (D3). */
@@ -1099,12 +1158,32 @@ public final class FluidNetwork {
         return new FluidDeviceSpec.Boiler(current.area(),current.rating(),current.heater(),Math.max(asked.set(),least),tds,on);
     }
 
-    /** Vessel {@code spec} with a gas purifier's product pressure set {@code asked}, Pa absolute: above 0, at most {@code EquipmentShape.MAX_OPERATING_PRESSURE}; the set it holds stays as stored. */
-    static FluidDeviceSpec purifierSet(FluidDeviceSpec spec,double asked) {
+    /** The most a tail pressure set may be, as a share of the product's: a smaller swing hardly regenerates the beds. */
+    private static final double MOST_TAIL=.5;
+    /**
+     * Vessel {@code spec}, a gas purifier with {@code beds} beds (0: not known), with the settings {@code asked}: the product's pressure
+     * above 0 and at most {@code EquipmentShape.MAX_OPERATING_PRESSURE}, the tail's at most half of it, the equalizations at most what the
+     * beds can run, every other one in its own range ({@link FluidDeviceSpec.Purifier}). A setting it already holds stays as stored.
+     */
+    static FluidDeviceSpec purifierSet(FluidDeviceSpec spec,PurifierSets asked,int beds) {
+        var held=spec.purifier();
         double top=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE;
-        if(asked!=spec.purifier().productSet()&&!(asked>0&&asked<=top))
+        if(asked.productSet()!=held.productSet()&&!(asked.productSet()>0&&asked.productSet()<=top))
             throw new IllegalArgumentException("The product pressure set must lie above 0 bar and at most "+(int)(top/1e5)+" bar");
-        return spec.withPurifier(new FluidDeviceSpec.Purifier(asked));
+        if(asked.tailSet()!=held.tailSet()&&!(asked.tailSet()>=FluidDeviceSpec.Purifier.LEAST_TAIL))
+            throw new IllegalArgumentException("The tail gas pressure set must be at least "+FluidDeviceSpec.Purifier.LEAST_TAIL/1e5+" bar");
+        if((asked.tailSet()!=held.tailSet()||asked.productSet()!=held.productSet())&&asked.productSet()>0&&!(asked.tailSet()<=MOST_TAIL*asked.productSet()))
+            throw new IllegalArgumentException("The tail gas pressure set must be at most half the product's");
+        if(asked.stepMode()==null)throw new IllegalArgumentException("Missing what ends a step");
+        double least=com.wormzjl.icheme.science.adsorption.SwingSequencer.SHORTEST_STEP,longest=com.wormzjl.icheme.science.adsorption.SwingSequencer.LONGEST_STEP;
+        if(!(asked.adsorptionSeconds()>=least&&asked.adsorptionSeconds()<=longest))throw new IllegalArgumentException("The adsorption time must lie from "+(int)least+" to "+(int)longest+" s");
+        if(!(asked.feedVolumes()>=FluidDeviceSpec.Purifier.LEAST_FEED_VOLUMES&&asked.feedVolumes()<=FluidDeviceSpec.Purifier.MOST_FEED_VOLUMES))
+            throw new IllegalArgumentException("The feed per step must lie from "+FluidDeviceSpec.Purifier.LEAST_FEED_VOLUMES+" to "+(int)FluidDeviceSpec.Purifier.MOST_FEED_VOLUMES+" bed volumes");
+        if(!(asked.purge()>=0&&asked.purge()<=FluidDeviceSpec.Purifier.MOST_PURGE))throw new IllegalArgumentException("The purge ratio must lie from 0 to "+(int)FluidDeviceSpec.Purifier.MOST_PURGE);
+        int most=beds>1?com.wormzjl.icheme.science.adsorption.CycleChart.mostEqualizations(beds):4;
+        if(asked.equalizations()!=held.equalizations()&&!(asked.equalizations()>=FluidDeviceSpec.Purifier.MOST_EQUALIZATIONS&&asked.equalizations()<=most))
+            throw new IllegalArgumentException(beds>1?beds+" beds run at most "+most+" equalization"+(most==1?"":"s"):"The equalizations must lie from 0 to "+most);
+        return spec.withPurifier(new FluidDeviceSpec.Purifier(asked.productSet(),asked.tailSet(),asked.stepMode(),asked.adsorptionSeconds(),asked.feedVolumes(),asked.purge(),asked.equalizations(),asked.run()));
     }
     /**
      * Vessel {@code spec} with a trickle-bed reactor's sets {@code asked} (W4.4); {@code spec} as it is where it is no reactor or
@@ -1246,10 +1325,11 @@ public final class FluidNetwork {
                     spec=reactorSets(spec,controls.reactor);
                     if(!(spec.blanket()>0||spec.relief()>0))break;
                 }
-                // A gas purifier's product pressure set (batch 2026-12-23-test-world-hydroprocessing, PG). A change is a registration
-                // revision, which recompiles the unit's three ports at their pressures.
+                // A gas purifier's settings (batch 2026-12-23-test-world-hydroprocessing, PG; the sequencer's with batch
+                // 2026-12-25-pressure-swing-adsorption, W3). A change is a registration revision, which recompiles the unit's three
+                // ports at their pressures; the unit reads the rest at its next cycle and runs on it from its next bed cycle.
                 if(spec.purifier()!=null&&controls.purifier!=null){
-                    spec=purifierSet(spec,controls.purifier);
+                    spec=purifierSet(spec,controls.purifier,world.adsorberBeds(d.id()));
                     if(!(spec.blanket()>0||spec.relief()>0))break;
                 }
                 // A cooling tower's blowdown target (steam generation batch, WP8 after WP7; plan 3.8): 250 to 5000 mg/kg, a fact its

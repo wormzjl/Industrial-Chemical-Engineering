@@ -379,7 +379,7 @@ final class VesselOverviewRender {
             else if (placed.row() instanceof Column.Buttons buttons)
                 for (var spec : buttons.buttons()) {
                     var slot = placed.slots().get(spec.key());
-                    if (scroll.visible(slot)) d.skin.button(d.c, scroll.onScreen(slot), spec.text(), !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);
+                    if (scroll.visible(slot)) d.skin.button(d.c, scroll.onScreen(slot), spec.text(), spec.latched() ? Skin.Press.CURRENT : !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);
                 }
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);

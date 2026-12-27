@@ -227,10 +227,8 @@ public final class PhysicalRegistry {
             if(!island.pipeDiverters().isEmpty())pipeDiverters.put(saved,island.pipeDiverters());
             var membersOfIsland=island.physicalIds().stream().sorted().toList();members.put(saved,membersOfIsland);for(long id:membersOfIsland)bind(id,saved);
             for(var node:graph.reservoirs())if(UnitPorts.owner(node.id())!=0)portOwners.put(node.id(),saved);
-            // A checkpoint does not carry the flowmeter taps: the restored island takes the ones compiled here.
-            var taps=new HashMap<Long,List<PassiveNetwork.Pipe.ObservationPoint>>();
-            for(var pipe:graph.pipes())if(!pipe.observationPoints().isEmpty())taps.put(pipe.id(),pipe.observationPoints());
-            if(!taps.isEmpty())host.coordinator().attachObservationPoints(saved,taps);
+            // A checkpoint carries neither the flowmeter taps nor the lines' highest points: the restored island takes the ones compiled here.
+            host.coordinator().attachLines(saved,graph);
         }
         // Every island the checkpoint restored holds a device: one that compiles to none would be saved again with nothing
         // to name it by (D32, the island of one a join left behind).
@@ -476,6 +474,15 @@ public final class PhysicalRegistry {
             }
         }
         return null;
+    }
+    /**
+     * The gas valve {@code valve} fills as device {@code sensor} reads its pressure, {@code measured} Pa now and {@code set} Pa wanted ({@link com.wormzjl.icheme.science.fluid.network.GasPocket#read}),
+     * on the network a reading shows; null where there is none. A read of cached state: it wakes and advances nothing.
+     */
+    com.wormzjl.icheme.science.fluid.network.GasPocket gasPocket(long sensor,long valve,double measured,double set) {
+        Long owner=owner(valve);if(owner==null)return null;
+        long line=0;for(var view:pipeViews(sensor))if(Double.isFinite(view.tap()))line=view.pipeId();
+        return com.wormzjl.icheme.science.fluid.network.GasPocket.read(host.coordinator().presentation(owner).graph(),host.coordinator().model(owner),sensor,line,valve,measured,set);
     }
     /** The exact reservoir contact of each pipe, from the same compile as the island. */
     Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){return tankContacts.getOrDefault(tank,Map.of());}

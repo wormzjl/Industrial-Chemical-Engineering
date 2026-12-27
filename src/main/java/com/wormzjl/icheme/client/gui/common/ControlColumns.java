@@ -138,7 +138,7 @@ public final class ControlColumns {
         return switch (kind) {
             case "VALVE_SWITCH" -> List.of(text.apply("control.position.closed"), text.apply("control.position.open"));
             case "DIVERTER_OUTLET" -> List.of(text.apply("control.position.straight"), text.apply("control.position.side"));
-            case "DRIVE_RUN", "GENERATOR_RUN", "MOVER_RUN" -> List.of(text.apply("control.position.stop"), text.apply("control.position.run"));
+            case "DRIVE_RUN", "GENERATOR_RUN", "MOVER_RUN", "ADSORBER_RUN" -> List.of(text.apply("control.position.stop"), text.apply("control.position.run"));
             default -> null;
         };
     }
@@ -327,7 +327,7 @@ public final class ControlColumns {
                                                             ? (v.outlet()
                                                                     ? "level_outlet"
                                                                     : "level_inlet")
-                                                            : "pressure_outlet"),
+                                                            : v.outlet() ? "pressure_outlet" : "pressure_inlet"),
                                             Palette.TEXT))));
         rows.add(
                 new Column.Group(

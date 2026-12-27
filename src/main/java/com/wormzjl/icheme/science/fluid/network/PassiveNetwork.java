@@ -398,8 +398,16 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * clears only {@code blockedDirections}. Both masks participate in the physical direction rule and solver identity.
      */
     public record Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,
-                       PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> observationPoints,double actuatorArea,HeatLaw heat,double reactionHeat) {
+                       PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> observationPoints,double actuatorArea,HeatLaw heat,double reactionHeat,double crest) {
         public record ObservationPoint(long host,double fraction,double elevation,boolean reversed){public ObservationPoint{if(host<=0||!Double.isFinite(fraction)||fraction<0||fraction>1||!Double.isFinite(elevation))throw new IllegalArgumentException("Invalid observation point");}}
+        /** Whether fluid passes both ways at once: an open pipe or a valve that stands open, no mover, no regulating or shut valve, no check valve, no settled bed. */
+        public boolean bothWays() {
+            return effectiveBlockedDirections()==0&&(control instanceof FlowControl.Passive||control instanceof FlowControl.ControlValve valve&&valve.bare()&&!valve.pressureControl());
+        }
+        /** A connection that climbs no higher than its ends. */
+        public static final double NO_CREST=Double.NEGATIVE_INFINITY;
+        /** No higher than its ends. */
+        public Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> points,double actuatorArea,HeatLaw heat,double reactionHeat){this(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,actuatorArea,heat,reactionHeat,NO_CREST);}
         /** Without a reaction heat (before WPK-3 of batch 2026-11-16-solute-reaction-system): 0. */
         public Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> points,double actuatorArea,HeatLaw heat){this(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,actuatorArea,heat,0);}
         public Pipe(long id,int first,int second,List<PipeResistance.Geometry> sections,FlowControl control,int blockedDirections,InlineFilter filter,PhasePort firstPort,PhasePort secondPort,int forbiddenDirections,List<ObservationPoint> points){this(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,0,null);}
@@ -462,11 +470,11 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
                     filter==null?null:new FilterSettings(filter.capacity(),filter.cleanResistance()),firstPort,secondPort,forbiddenDirections,actuatorArea,
                     heat==null?null:heat.shape());
         }
-        public Pipe withBlockedDirections(int directions){return new Pipe(id,first,second,sections,control,directions,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat);}
-        public Pipe withForbiddenDirections(int directions){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,directions,observationPoints,actuatorArea,heat,reactionHeat);}
-        public Pipe withFilter(InlineFilter value){return new Pipe(id,first,second,sections,control,blockedDirections,value,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat);}
+        public Pipe withBlockedDirections(int directions){return new Pipe(id,first,second,sections,control,directions,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat,crest);}
+        public Pipe withForbiddenDirections(int directions){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,directions,observationPoints,actuatorArea,heat,reactionHeat,crest);}
+        public Pipe withFilter(InlineFilter value){return new Pipe(id,first,second,sections,control,blockedDirections,value,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat,crest);}
         /** This connection with the given ports at its first and second end. */
-        public Pipe withPorts(PhasePort atFirst,PhasePort atSecond){return new Pipe(id,first,second,sections,control,blockedDirections,filter,atFirst,atSecond,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat);}
+        public Pipe withPorts(PhasePort atFirst,PhasePort atSecond){return new Pipe(id,first,second,sections,control,blockedDirections,filter,atFirst,atSecond,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat,crest);}
         /** The port of the end at {@code node}, which must be one of this connection's two nodes. */
         public PhasePort portAt(int node) {
             if(node==first)return firstPort;
@@ -482,13 +490,23 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         public boolean blocked(double flow){return (effectiveBlockedDirections()&(flow>=0?1:2))!=0;}
         public Pipe(long id,int first,int second,PipeResistance.Geometry geometry){this(id,first,second,List.of(geometry),new FlowControl.Passive());}
         public Pipe(long id,int first,int second,PipeResistance.Geometry geometry,FlowControl control){this(id,first,second,List.of(geometry),control);}
-        public Pipe withObservationPoints(List<ObservationPoint> points){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,actuatorArea,heat,reactionHeat);}
+        public Pipe withObservationPoints(List<ObservationPoint> points){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,points,actuatorArea,heat,reactionHeat,crest);}
+        /**
+         * This connection with {@code height}, m, as the highest point of the blocks it runs through, where that is over both its ends
+         * ({@link #NO_CREST} otherwise). Its loss and its column read its ends alone; {@link StillLines} reads whether gas can rise out of it. Like
+         * the taps it is no part of its identity and no checkpoint holds it: the registry's load compiles it again.
+         */
+        public Pipe withCrest(double height){return height==crest?this:new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat,height);}
+        /** This connection laid as {@code other} is: its taps and its highest point. */
+        public Pipe laidAs(Pipe other){return withObservationPoints(other.observationPoints).withCrest(other.crest);}
+        /** Whether it holds anything {@link #laidAs} takes. */
+        public boolean laid(){return crest!=NO_CREST||!observationPoints.isEmpty();}
         /** Registered actuator bore area, independent of narrower sections elsewhere in this hydraulic run. */
-        public Pipe withActuatorArea(double area){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,area,heat,reactionHeat);}
+        public Pipe withActuatorArea(double area){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,area,heat,reactionHeat,crest);}
         /** This connection with heat law {@code side} (a wall side or a fired coil, {@link HeatLaw}), or as a plain run with null. */
         /** The same connection driven by {@code value}: an exchanger's real valve as its control plans it for a slice (W8). */
-        public Pipe withControl(FlowControl value){return new Pipe(id,first,second,sections,value,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat);}
-        public Pipe withHeat(HeatLaw side){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,side,reactionHeat);}
+        public Pipe withControl(FlowControl value){return new Pipe(id,first,second,sections,value,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,heat,reactionHeat,crest);}
+        public Pipe withHeat(HeatLaw side){return new Pipe(id,first,second,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,observationPoints,actuatorArea,side,reactionHeat,crest);}
         /**
          * This connection with reaction heat {@code value}, J per kg of what passes it, either sign (WPK-3 of batch
          * 2026-11-16-solute-reaction-system): a slice input, never a fact, set by a {@link ShaftPlan.Kind#REACTION} plan.
@@ -502,7 +520,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
          */
         public double reactionPower(double flow){return reactionHeat==0?0:reactionHeat*Math.abs(flow);}
         public double controlArea(){return actuatorArea>0?actuatorArea:minimumArea();}
-        public Pipe {if(!Double.isFinite(actuatorArea)||actuatorArea<0)throw new IllegalArgumentException("Invalid actuator area");if(!Double.isFinite(reactionHeat))throw new IllegalArgumentException("Invalid reaction heat");observationPoints=List.copyOf(observationPoints);Objects.requireNonNull(firstPort);Objects.requireNonNull(secondPort);if(filter!=null&&!(control instanceof FlowControl.Passive))throw new IllegalArgumentException("Filter must be passive");if(heat!=null&&(filter!=null||!(control instanceof FlowControl.Passive)))throw new IllegalArgumentException("A heat-exchanging side is a passive run without a filter");if(blockedDirections<0||blockedDirections>3)throw new IllegalArgumentException("Invalid pipe closure");if(forbiddenDirections<0||forbiddenDirections>3)throw new IllegalArgumentException("Invalid permanent pipe direction restriction");sections=coalesce(sections);Objects.requireNonNull(control);if(sections.isEmpty())throw new IllegalArgumentException("Empty hydraulic run");}
+        public Pipe {if(!Double.isFinite(actuatorArea)||actuatorArea<0)throw new IllegalArgumentException("Invalid actuator area");if(!Double.isFinite(reactionHeat))throw new IllegalArgumentException("Invalid reaction heat");if(Double.isNaN(crest))throw new IllegalArgumentException("Invalid highest point");observationPoints=List.copyOf(observationPoints);Objects.requireNonNull(firstPort);Objects.requireNonNull(secondPort);if(filter!=null&&!(control instanceof FlowControl.Passive))throw new IllegalArgumentException("Filter must be passive");if(heat!=null&&(filter!=null||!(control instanceof FlowControl.Passive)))throw new IllegalArgumentException("A heat-exchanging side is a passive run without a filter");if(blockedDirections<0||blockedDirections>3)throw new IllegalArgumentException("Invalid pipe closure");if(forbiddenDirections<0||forbiddenDirections>3)throw new IllegalArgumentException("Invalid permanent pipe direction restriction");sections=coalesce(sections);Objects.requireNonNull(control);if(sections.isEmpty())throw new IllegalArgumentException("Empty hydraulic run");}
         private record SectionShape(double diameter,double roughness,int channels) {}
         private static List<PipeResistance.Geometry> coalesce(List<PipeResistance.Geometry> sections) {
             sections=List.copyOf(sections);if(sections.size()<2)return sections;

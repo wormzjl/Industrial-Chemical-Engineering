@@ -123,13 +123,13 @@ final class HydroControlsTest {
         var box = new Box(pump(null)).with(FLOW, -1).with(DRUM, 25).with(COOL_WELL, 600).with(HOT_WELL, 650);
         assertEquals("0001", box.runs(ControlOutput.Kind.DRIVE_RUN, 4));
         box.with(FLOW, -.1);
-        assertEquals("10", box.runs(ControlOutput.Kind.DRIVE_RUN, 2));
+        assertEquals("110", box.runs(ControlOutput.Kind.DRIVE_RUN, 3));
     }
 
     @Test
     void aSurgeLetsThePumpRunAndHydrogenThatIsGoneStopsIt() {
         var box = running().with(FLOW, .1);
-        assertEquals("1", box.runs(ControlOutput.Kind.DRIVE_RUN, 1), "gone for one cycle");
+        assertEquals("11", box.runs(ControlOutput.Kind.DRIVE_RUN, 2), "gone for one cycle, read at both its ends");
         box.with(FLOW, 1);
         assertEquals("11", box.runs(ControlOutput.Kind.DRIVE_RUN, 2));
         box.with(FLOW, .76);
@@ -147,7 +147,7 @@ final class HydroControlsTest {
         assertEquals("11", box.runs(ControlOutput.Kind.DRIVE_RUN, 2), "between the marks it runs on");
         assertEquals(List.of(), box.alarms());
         box.with(FLOW, 0);
-        assertEquals("10", box.runs(ControlOutput.Kind.DRIVE_RUN, 2), "gone for 20 s");
+        assertEquals("110", box.runs(ControlOutput.Kind.DRIVE_RUN, 3), "gone for 40 s");
     }
 
     @Test

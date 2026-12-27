@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.testworld;
 
+import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.equipment.ExchangerType;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing;
@@ -11,6 +12,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.LineSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.PumpSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing;
+import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import com.wormzjl.icheme.science.flowsheet.sizing.ValveSizing;
@@ -72,16 +74,16 @@ public final class HydroResidueUnit {
     public static final double QUENCH_CAPACITY = 5, QUENCH_SHARE = .65;
     /** The hydrogen out of its exchanger. */
     public static final double HYDROGEN_PREHEAT = 573.15;
-    /** The hot high-pressure separator, and the cold one, which the purge valve holds. */
-    public static final double HOT_PRESSURE = 147.5e5, COLD_TEMPERATURE = 318.15, COLD_PRESSURE = 145e5;
     /** The wash water ahead of the air cooler, which dissolves the ammonium salts; the water's and the make-up hydrogen's temperature. */
     public static final double WASH_FLOW = 100, SUPPLY_TEMPERATURE = 313.15;
-    /** The absorber ahead of the purifier. */
-    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-401", "U-400", 2, 144.6e5);
-    /** The purifier: its product's set pressure, over its drop and its feed line's under the absorber; the gas that gives the compressor its set flow. */
-    public static final double PURIFIER_PRESSURE = 144e5, PURIFIER_FLOW = 973.4;
-    /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on 500 h old catalyst, which takes less. */
-    public static final double LOOP_PRESSURE = 160e5, RECYCLE_FLOW = 938, MAKEUP_FLOW = 335.1, COKED_MAKEUP_FLOW = 313.8;
+    /** The purifier: its product's set pressure; the gas that gives the compressor its set flow. */
+    public static final double PURIFIER_PRESSURE = 137e5, PURIFIER_FLOW = 973.4;
+    /** The absorber ahead of the purifier: half a bar over the least pressure that one takes gas at. A column takes no gas from a line that stands under its own pressure, so the drums ahead of it can give their gas down to there. */
+    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-401", "U-400", 2, 138e5);
+    /** The cold high-pressure separator, which the absorber holds at the pressure it takes gas at; and the hot one before it. */
+    public static final double COLD_TEMPERATURE = 318.15, COLD_PRESSURE = LoopAbsorber.takesFrom(ABSORBER.pressure()), HOT_PRESSURE = 140.6e5;
+    /** The gas loop: the compressor's discharge, what the plant's own takes its gas to, and its set flow; the make-up: what reacts, dissolves and leaves with the off gas, and 3 % of itself for the purge; and on 500 h old catalyst, which takes less. */
+    public static final double LOOP_PRESSURE = 152e5, RECYCLE_FLOW = 938, MAKEUP_FLOW = 335.1, COKED_MAKEUP_FLOW = 313.8;
     /**
      * The two low-pressure drums, the steam flash, the overhead drum, the distillate at the unit's edge. The overhead is cooled to 55 °C: colder, Size all
      * gives A-402 one path through its bays, which loses more than the 0.2 bar between the flash and the drum.
@@ -94,13 +96,22 @@ public final class HydroResidueUnit {
 
     // -- sizes, as Size all gives them --
     /**
-     * U-400's sizes: what the simulator's Size all gave on 2026-12-26 (with hydrogen sulfide's ionisation), each item the larger of the fresh and the 500 h case.
+     * U-400's sizes: what the simulator's Size all gave on 2026-12-26 (with hydrogen sulfide's ionisation; {@link #kept} names what it gives otherwise now), each item the larger of the fresh and the 500 h case.
      * H-401 fires most at 500 h, not on the cold start. The reactor's catalysts are the bundled catalog's.
      */
     public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), pumps(), lines(), fires(), null, fresh(), coked());
 
     /** What E-401's bypass valve passes to hold {@link #FEED_PREHEAT}. */
     public static final Map<String, HydroUnit.Bypass> BYPASSES = Collections.unmodifiableMap(bypasses());
+
+    /**
+     * The sheet's facts: K-401 and five lines stay as the plant has them. Size all gives them another size since the separator stands at the absorber's pressure (2026-12-27); at these
+     * the separator's gas, the sour gas and the washed hot gas are up to 4 % past their lamps' green.
+     */
+    static SizingFacts kept() {
+        var facts = SizingFacts.NONE.with(COMPRESSOR, new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, UnitType.PISTON, SIZED.size(COMPRESSOR), null, new JsonObject(), new JsonObject()));
+        return LoopAbsorber.kept(facts, SIZED, List.of(PURIFIER_OFF_GAS, LoopAbsorber.RICH, "hot gas 2", "separator gas", LoopAbsorber.GAS, "hot oil 2", "distillate 1"));
+    }
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
@@ -131,7 +142,7 @@ public final class HydroResidueUnit {
     private static Map<String, HydroUnit.Pump> pumps() {
         var out = new LinkedHashMap<String, HydroUnit.Pump>();
         out.put(CHARGE_PUMP, new HydroUnit.Pump(144.765, 1871.73));
-        out.put(DISTILLATE_PUMP, new HydroUnit.Pump(24.9864, 42.9428));
+        out.put(DISTILLATE_PUMP, new HydroUnit.Pump(24.6613, 42.9510));
         return out;
     }
 
@@ -198,29 +209,29 @@ public final class HydroResidueUnit {
 
     private static Map<String, HydroUnit.Product> fresh() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(SOUR_WATER, new HydroUnit.Product(1.80266, 318.190, 14500000.0, 1.60994e-10));
-        out.put(PURGE, new HydroUnit.Product(0.0252644, 318.190, 14500000.0, 3.45166e-6));
-        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.359326, 323.729, 500000.0, 2.66088e-5));
-        out.put(LoopAbsorber.RICH, new HydroUnit.Product(14.6511, 329.418, 14469800.0, 5.44835e-9));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.0252268, 324.551, 600000.0, 1.14853e-5));
-        out.put(FUEL_OIL, new HydroUnit.Product(26.2100, 584.329, 160000.0, 0.000147808));
-        out.put(OFF_GAS, new HydroUnit.Product(0.263919, 327.732, 140000.0, 2.89717e-5));
-        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.01028, 327.732, 140000.0, 1.07094e-10));
-        out.put(DISTILLATE, new HydroUnit.Product(5.04089, 327.966, 500000.0, 3.56370e-5));
+        out.put(SOUR_WATER, new HydroUnit.Product(1.80221, 318.187, 13810500.0, 1.63047e-10));
+        out.put(PURGE, new HydroUnit.Product(0.0298609, 318.187, 13810500.0, 3.49580e-6));
+        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.358348, 323.972, 500000.0, 2.70333e-5));
+        out.put(LoopAbsorber.RICH, new HydroUnit.Product(14.6531, 329.538, 13809800.0, 5.47257e-9));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.0240048, 324.250, 600000.0, 1.15301e-5));
+        out.put(FUEL_OIL, new HydroUnit.Product(26.2790, 584.002, 160000.0, 1.50465e-4));
+        out.put(OFF_GAS, new HydroUnit.Product(0.252230, 327.725, 140000.0, 2.97067e-5));
+        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.01351, 327.725, 140000.0, 1.10743e-10));
+        out.put(DISTILLATE, new HydroUnit.Product(4.97714, 327.960, 500000.0, 3.62377e-5));
         return out;
     }
 
     private static Map<String, HydroUnit.Product> coked() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(SOUR_WATER, new HydroUnit.Product(1.80175, 318.191, 14500000.0, 5.18650e-10));
-        out.put(PURGE, new HydroUnit.Product(0.0221266, 318.191, 14500000.0, 1.11151e-5));
-        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.367401, 323.700, 500000.0, 8.40693e-5));
-        out.put(LoopAbsorber.RICH, new HydroUnit.Product(14.6525, 329.438, 14469800.0, 1.75525e-8));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.0280828, 324.539, 600000.0, 3.68829e-5));
-        out.put(FUEL_OIL, new HydroUnit.Product(25.8169, 587.230, 160000.0, 0.000468685));
-        out.put(OFF_GAS, new HydroUnit.Product(0.269323, 327.779, 140000.0, 9.53962e-5));
-        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.00936, 327.779, 140000.0, 3.57305e-10));
-        out.put(DISTILLATE, new HydroUnit.Product(5.39633, 328.006, 500000.0, 0.000113758));
+        out.put(SOUR_WATER, new HydroUnit.Product(1.80126, 318.188, 13810500.0, 5.21050e-10));
+        out.put(PURGE, new HydroUnit.Product(0.0269310, 318.188, 13810500.0, 1.11666e-5));
+        out.put(PURIFIER_OFF_GAS, new HydroUnit.Product(0.366764, 323.942, 500000.0, 8.46451e-5));
+        out.put(LoopAbsorber.RICH, new HydroUnit.Product(14.6543, 329.556, 13809800.0, 1.74931e-8));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.0267347, 324.238, 600000.0, 3.67254e-5));
+        out.put(FUEL_OIL, new HydroUnit.Product(25.8932, 586.853, 160000.0, 4.72934e-4));
+        out.put(OFF_GAS, new HydroUnit.Product(0.257618, 327.769, 140000.0, 9.69929e-5));
+        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.01264, 327.769, 140000.0, 3.66775e-10));
+        out.put(DISTILLATE, new HydroUnit.Product(5.32488, 327.998, 500000.0, 1.14751e-4));
         return out;
     }
 

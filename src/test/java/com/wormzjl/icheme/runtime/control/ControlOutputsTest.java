@@ -127,7 +127,8 @@ class ControlOutputsTest {
                 ControlOutput.Kind.COLUMN_STEAM, ControlOutput.Kind.COLUMN_DRAW, ControlOutput.Kind.COLUMN_PUMPAROUND);
         var others = List.of(ControlOutput.Kind.CONVERTER_RUN, ControlOutput.Kind.CONVERTER_RATE, ControlOutput.Kind.DESALTER_PRESSURE,
                 ControlOutput.Kind.DESALTER_INTERFACE, ControlOutput.Kind.DESALTER_FEED, ControlOutput.Kind.DESALTER_RATIO,
-                ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.TOWER_TDS, ControlOutput.Kind.REACTOR_QUENCH);
+                ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.TOWER_TDS, ControlOutput.Kind.REACTOR_QUENCH,
+                ControlOutput.Kind.ADSORBER_STEP_TIME, ControlOutput.Kind.ADSORBER_STEP_FEED, ControlOutput.Kind.ADSORBER_PURGE, ControlOutput.Kind.ADSORBER_RUN);
         for (var kind : ControlOutput.Kind.values()) {
             assertEquals(column.contains(kind), kind.column(), kind.name());
             assertEquals(column.contains(kind) || others.contains(kind), kind.setpoint(), kind.name());
@@ -138,7 +139,8 @@ class ControlOutputsTest {
         assertEquals(List.of(Dimension.TEMPERATURE, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER),
                 column.stream().map(ControlOutput.Kind::dimension).toList());
         assertEquals(List.of(Dimension.STATE, Dimension.VOLUME_FLOW, Dimension.PRESSURE, Dimension.LEVEL, Dimension.MASS_FLOW, Dimension.FRACTION,
-                        Dimension.PRESSURE, Dimension.FRACTION, Dimension.FRACTION, Dimension.MASS_FLOW),
+                        Dimension.PRESSURE, Dimension.FRACTION, Dimension.FRACTION, Dimension.MASS_FLOW,
+                        Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.STATE),
                 others.stream().map(ControlOutput.Kind::dimension).toList());
     }
 
@@ -303,6 +305,8 @@ class ControlOutputsTest {
         assertEquals(ControlOutput.Kind.VALVE_VOLUME_FLOW, resolve(settings(Sensor.Unit.CUBIC_METRE_PER_SECOND, ControlSettings.Action.OUTLET), flow, CONTROL_VALVE, 0));
         assertEquals(ControlOutput.Kind.VALVE_PRESSURE, resolve(settings(Sensor.Unit.ABSOLUTE_PASCAL, ControlSettings.Action.OUTLET),
                 input(Sensor.Kind.PRESSURE, 40, "MOVER:INLET"), CONTROL_VALVE, 0));
+        assertEquals(ControlOutput.Kind.VALVE_MASS_FLOW, resolve(settings(Sensor.Unit.ABSOLUTE_PASCAL, ControlSettings.Action.INLET),
+                input(Sensor.Kind.PRESSURE, 40, "MOVER:INLET"), CONTROL_VALVE, 0), "a valve that lets gas in passes a flow");
         assertEquals(ControlOutput.Kind.VALVE_VOLUME_FLOW, resolve(settings(Sensor.Unit.METRE, ControlSettings.Action.INLET),
                 input(Sensor.Kind.LEVEL, 40, "LEVEL"), CONTROL_VALVE, 0), "a level loop plans a volume flow");
         assertNull(resolve(settings(Sensor.Unit.REVOLUTIONS_PER_MINUTE, ControlSettings.Action.OUTLET),
@@ -330,6 +334,14 @@ class ControlOutputsTest {
                 kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, true))));
         for (var kind : List.of(ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.TOWER_TDS))
             assertTrue(kind.setpoint() && !kind.column(), kind + ": a plan over its saved fact, no band");
+    }
+
+    /** Batch 2026-12-25-pressure-swing-adsorption, W3: an adsorber set offers its step's two figures, its purge and its sequencer's run; its pressures have no handle. */
+    @Test
+    void anAdsorberSetOffersItsSequencersSettings() {
+        assertEquals(List.of(ControlOutput.Kind.ADSORBER_STEP_TIME, ControlOutput.Kind.ADSORBER_STEP_FEED, ControlOutput.Kind.ADSORBER_PURGE, ControlOutput.Kind.ADSORBER_RUN),
+                kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, false, null, true))));
+        assertEquals(List.of("control.position.stop", "control.position.run"), com.wormzjl.icheme.client.gui.common.ControlColumns.positions("ADSORBER_RUN", key -> key), "its console key has two positions");
     }
 
     /**

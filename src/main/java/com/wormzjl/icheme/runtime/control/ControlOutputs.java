@@ -65,16 +65,17 @@ final class ControlOutputs {
         long host = record == null ? 0 : record.device().id();
         return new Sets(column != null && column.running() ? column.setpoints() : null,
                 host != 0 && world.converters().unit(host) != null && !world.converters().unit(host).hopper(), record != null && record.spec().desalterControls(),
-                // A boiler's, a tower's and a reactor's on their equipment's host, whichever node holds the unit (ControlHosts.unitRecord).
-                boiler(cut), com.wormzjl.icheme.runtime.fluid.TowerCut.tower(cut), com.wormzjl.icheme.runtime.fluid.ReactorCut.facts(cut));
+                // A boiler's, a tower's, a reactor's and an adsorber set's on their equipment's host, whichever node holds the unit (ControlHosts.unitRecord).
+                boiler(cut), com.wormzjl.icheme.runtime.fluid.TowerCut.tower(cut), com.wormzjl.icheme.runtime.fluid.ReactorCut.facts(cut), com.wormzjl.icheme.runtime.fluid.PurifierCut.cut(cut));
     }
 
     /**
      * What set points a host offers beside its devices' handles (brief 17): a running column's {@code column} set points (null
      * for none), a converter's run and rate, a desalter's four, a boiler's two, a tower's one; and a trickle-bed reactor's
-     * quench flow sets, one for each distributor that injects ({@code reactor}, its facts; null for none).
+     * quench flow sets, one for each distributor that injects ({@code reactor}, its facts; null for none); an adsorber set's four
+     * ({@code adsorber}).
      */
-    record Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor) {
+    record Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor, boolean adsorber) {
         static final Sets NONE = new Sets(null, false, false);
         /** No boiler's, tower's or reactor's set points. */
         Sets(Setpoints column, boolean converter, boolean desalter) {
@@ -84,6 +85,11 @@ final class ControlOutputs {
         /** No reactor's set points. */
         Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower) {
             this(column, converter, desalter, boiler, tower, null);
+        }
+
+        /** No adsorber set's settings. */
+        Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor) {
+            this(column, converter, desalter, boiler, tower, reactor, false);
         }
     }
 
@@ -211,6 +217,11 @@ final class ControlOutputs {
         if (reactor != null)
             for (int k = 0; k < reactor.zones() - 1; k++)
                 if (reactor.injects(k)) out.add(ControlOutput.of(host, ControlOutput.Kind.REACTOR_QUENCH, k + 1));
+        // An adsorber set's sequencer (batch 2026-12-25-pressure-swing-adsorption, W3). Its two pressures are its ports' and have no plan.
+        if (sets.adsorber())
+            for (var kind : List.of(ControlOutput.Kind.ADSORBER_STEP_TIME, ControlOutput.Kind.ADSORBER_STEP_FEED,
+                    ControlOutput.Kind.ADSORBER_PURGE, ControlOutput.Kind.ADSORBER_RUN))
+                out.add(ControlOutput.of(host, kind));
         return List.copyOf(out);
     }
 
@@ -218,8 +229,8 @@ final class ControlOutputs {
      * The handle settings {@code s} mean, by the branches {@code ControlLaw} takes and in its order: a column loop's feed
      * ({@code unit} its column unit, 0 for none); then on the output's {@code device} an automated shutoff valve's switch; a
      * still's firing (action INLET) or reflux (OUTLET); a diverter's outlet; on a temperature sensor, the heat side's outlet it
-     * reads; a control valve by the sensor's kind and the settings' unit (FLOW: volume in m3/s, else mass; PRESSURE; LEVEL:
-     * volume). Null where the law answers with a status instead (no heat outlet for that sensor, no control valve, a sensor
+     * reads; a control valve by the sensor's kind and the settings' unit (FLOW: volume in m3/s, else mass; PRESSURE: the inlet pressure, or
+     * with action INLET mass; LEVEL: volume). Null where the law answers with a status instead (no heat outlet for that sensor, no control valve, a sensor
      * a valve does not regulate on).
      */
     static ControlOutput resolve(ControlSettings s, ControlInput sensor, PhysicalFluidTopology.Device device, long unit) {
@@ -245,7 +256,8 @@ final class ControlOutputs {
         return switch (sensor.kind()) {
             case FLOW -> ControlOutput.of(host, s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND
                     ? ControlOutput.Kind.VALVE_VOLUME_FLOW : ControlOutput.Kind.VALVE_MASS_FLOW);
-            case PRESSURE -> ControlOutput.of(host, ControlOutput.Kind.VALVE_PRESSURE);
+            // A valve that lets gas out holds the pressure before it; one that lets gas in passes the flow that holds the sensor's (HoldLaws).
+            case PRESSURE -> ControlOutput.of(host, s.action() == ControlSettings.Action.INLET ? ControlOutput.Kind.VALVE_MASS_FLOW : ControlOutput.Kind.VALVE_PRESSURE);
             case LEVEL -> ControlOutput.of(host, ControlOutput.Kind.VALVE_VOLUME_FLOW);
             default -> null;
         };

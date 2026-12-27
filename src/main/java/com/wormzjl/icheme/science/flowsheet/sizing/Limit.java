@@ -227,6 +227,8 @@ public enum Limit {
     // ---- Adsorber sets (batch 2026-12-23-test-world-hydroprocessing, PG) ----
     /** The gas at design flow over one open bed: a figure for the placeholder purifier, not a law. */
     ADSORBER_SPEED(SHOULD, most(.1), "m/s", "This plan: placeholder"),
+    /** A pressure swing set's gas speed over a bed on feed as a share of the speed that lifts the pellets (batch 2026-12-25-pressure-swing-adsorption, S1). */
+    ADSORBER_LIFT(SHOULD, most(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.LIFTING_SHARE), "", "Pressure swing adsorption plan, section 9: 60 % of the bed's lifting speed"),
 
     // ---- Electric desalters (batch 2026-11-16-solute-reaction-system, WP6 P5a: the WP6 survey's rows) ----
     /** The oil layer's settling number with the field's drops at design flow: 15 settles 94 % of the water (the field's 2.2 mm drop, medium crude at 120 °C; 9 and 1.3 mm before 2026-11-22). A Should: the world settles at any number (D14). */

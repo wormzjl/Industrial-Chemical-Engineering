@@ -57,8 +57,8 @@ public final class SourWaterUnit {
     /**
      * The waters U-700 takes. U-300's stripper water and U-500's column water hold under 0.001 mol/s of either gas on their sheets, and their rigs' columns end them: they stay where they are.
      */
-    public static final List<Water> WATERS = List.of(new Water("U-300", HydroUnit.SOUR_WATER, 39.143, .0027835, .011541, .051967), new Water("U-400", HydroResidueUnit.SOUR_WATER, 99.315, .38273, .20170, 4.5147),
-            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 55.994, .082929, .0042490, .14108), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 99.244, .10976, .085219, 1.2806),
+    public static final List<Water> WATERS = List.of(new Water("U-300", HydroUnit.SOUR_WATER, 39.143, .0027835, .011541, .051967), new Water("U-400", HydroResidueUnit.SOUR_WATER, 99.286, .39765, .19623, 4.5054),
+            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 56.176, .078895, .0043236, .13850), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 99.244, .10976, .085219, 1.2806),
             new Water("U-500", HydroCrackerUnit.SOUR_WATER_2, 59.440, 3.5e-6, .0016676, 6.3e-4));
 
     /** What {@code part} of the waters adds up to, mol/s; their water. */
@@ -90,8 +90,8 @@ public final class SourWaterUnit {
     static final DrumSizing.Size RECEIVER_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false);
 
     /** U-700's sizes: what Size all gives of the sheet, but for the receiver; {@code SourWaterUnitTest} makes them again. */
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.578, 28.878), REFLUX_PUMP, new HydroUnit.Pump(3.0141, 22.381)), lines(), Map.of(),
-            new HydroUnit.Column(1.5, 367.81, columnFeed(), .15), products(), products());
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.589, 28.879), REFLUX_PUMP, new HydroUnit.Pump(3.0146, 22.384)), lines(), Map.of(),
+            new HydroUnit.Column(1.5, 367.82, columnFeed(), .15), products(), products());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
@@ -131,19 +131,19 @@ public final class SourWaterUnit {
     /** Its feed, mol/s, each ion counted as the gas it comes from: ammonium as ammonia, bisulfide as hydrogen sulfide. */
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Hydrogen", 7.44e-5);
-        out.put(SULFIDE, 6.2186);
-        out.put(AMMONIA, 6.5669);
-        out.put("Water", 353.13);
+        out.put("Hydrogen", 7.74e-5);
+        out.put(SULFIDE, 6.2051);
+        out.put(AMMONIA, 6.5659);
+        out.put("Water", 353.28);
         return out;
     }
 
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(DRUM_GAS, new HydroUnit.Product(.0027759, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
-        out.put(SOUR_GAS, new HydroUnit.Product(.44383, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(DRUM_GAS, new HydroUnit.Product(.0026416, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
+        out.put(SOUR_GAS, new HydroUnit.Product(.44320, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
         out.put(CONDENSATE, new HydroUnit.Product(1.1253, 424.52, 4.9344e5, 0));
-        out.put(STRIPPED, new HydroUnit.Product(6.2416, 338.16, 1.655e5, 0));
+        out.put(STRIPPED, new HydroUnit.Product(6.2445, 338.16, 1.655e5, 0));
         return out;
     }
 

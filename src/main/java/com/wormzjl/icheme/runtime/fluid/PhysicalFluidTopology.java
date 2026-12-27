@@ -1015,6 +1015,8 @@ public final class PhysicalFluidTopology {
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
                     }
                 }
+                // Where the run climbs over both its ends; both halves of one a valve splits take the whole run's highest point.
+                if(run.crest()>Math.max(reservoirs.get(a).elevation(),reservoirs.get(b).elevation()))for(int p=firstPipe;p<pipes.size();p++)pipes.set(p,pipes.get(p).withCrest(run.crest()));
                 if(hasDiverters)mapDiverters(pipeDiverters,run,byLink,linkDirections,physical,pipes,firstPipe,a,b);
                 // Each end of the run on a device's own junction moves there, whatever law the run carries: the run's pipe at that end.
                 ownJunction(start,startLink,run.first(),endPipe(pipes,firstPipe,a),points,outletLinks,motiveLinks,positiveFilterEdges,motiveEdges);
@@ -1153,7 +1155,7 @@ public final class PhysicalFluidTopology {
     }
     private static long other(TopologyCompiler.Link link,long id){return link.first()==id?link.second():link.first();}
     /** Pipe {@code p} between nodes {@code first} and {@code second}, everything else kept: a run end moved onto a device's own junction. */
-    private static PassiveNetwork.Pipe moved(PassiveNetwork.Pipe p,int first,int second){return new PassiveNetwork.Pipe(p.id(),first,second,p.sections(),p.control(),p.blockedDirections(),p.filter(),p.firstPort(),p.secondPort(),p.forbiddenDirections(),p.observationPoints(),p.actuatorArea(),p.heat(),p.reactionHeat());}
+    private static PassiveNetwork.Pipe moved(PassiveNetwork.Pipe p,int first,int second){return new PassiveNetwork.Pipe(p.id(),first,second,p.sections(),p.control(),p.blockedDirections(),p.filter(),p.firstPort(),p.secondPort(),p.forbiddenDirections(),p.observationPoints(),p.actuatorArea(),p.heat(),p.reactionHeat(),p.crest());}
     /** The id of the first of the run's pipes, from {@code firstPipe} on, with an end at node {@code node}: the pipe at that end of a run a valve split. */
     private static long endPipe(List<PassiveNetwork.Pipe> pipes,int firstPipe,int node) {
         for(int i=firstPipe;i<pipes.size();i++)if(pipes.get(i).first()==node||pipes.get(i).second()==node)return pipes.get(i).id();

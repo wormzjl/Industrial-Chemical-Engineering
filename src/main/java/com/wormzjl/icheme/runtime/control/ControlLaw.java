@@ -283,6 +283,12 @@ final class ControlLaw implements ProgramRun.Plant {
     }
 
     @Override
+    public ControlSettings.Action gasAction(long sensorSource, long host) {
+        var pocket = world.gasPocket(sensorSource, host, 0, 0);
+        return pocket == null || !pocket.feeds() && !pocket.behind() ? null : pocket.behind() ? ControlSettings.Action.OUTLET : ControlSettings.Action.INLET;
+    }
+
+    @Override
     public Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading,
                                     ControlOutput output, long unit) {
         return new HoldLaws(world, samples, key, settings, sensor, reading, output, unit);
@@ -340,6 +346,11 @@ final class ControlLaw implements ProgramRun.Plant {
                 var sets = reactor == null ? new double[0] : reactor.quenchSets();
                 yield output.index() >= 1 && output.index() <= sets.length ? sets[output.index() - 1] : Double.NaN;
             }
+            case ADSORBER_STEP_TIME, ADSORBER_STEP_FEED, ADSORBER_PURGE -> {
+                var set = record == null ? null : record.spec().purifier();
+                yield set == null ? Double.NaN : output.kind() == ControlOutput.Kind.ADSORBER_STEP_TIME ? set.adsorptionSeconds()
+                        : output.kind() == ControlOutput.Kind.ADSORBER_STEP_FEED ? set.feedVolumes() : set.purge();
+            }
             case MOVER_FLOW -> device != null && device.control() instanceof FlowControl.Mover mover ? mover.targetVolumeFlow() : Double.NaN;
             case COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND -> {
                 long unit = columnLoop(output.host());
@@ -380,10 +391,11 @@ final class ControlLaw implements ProgramRun.Plant {
                 var value = unit == 0 ? null : plans.setPlan(ControlPlans.columnKey(unit, output));
                 yield value == null ? null : new ProgramRun.Put(output, new HandleWrite.Setpoint(unit, value));
             }
-            // A converter's, a desalter's, a boiler's, a tower's or a reactor's set point (brief 17; W4.1): its plan in force,
+            // A converter's, a desalter's, a boiler's, a tower's, a reactor's or an adsorber set's set point (brief 17; W4.1): its plan in force,
             // a reactor's quench under its own index.
             case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH ->
+                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH,
+                 ADSORBER_STEP_TIME, ADSORBER_STEP_FEED, ADSORBER_PURGE, ADSORBER_RUN ->
                     value(output, plans.setPlan(output));
             // An in-line mover's handles (brief 9): the write its order came from.
             case MOVER_RUN, MOVER_FLOW -> {
@@ -592,12 +604,14 @@ final class ControlLaw implements ProgramRun.Plant {
             // A converter's run (its saved mode, or off) and rate 0 or more; a desalter's feed 0 or more and wash ratio 0 to 1,
             // its pressure and interface above 0. Their bounds on the equipment (a safety valve's set, the vessel's height,
             // the page's most rate) are checked at their read (brief 17, 4.2).
-            case CONVERTER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
+            case CONVERTER_RUN, ADSORBER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
             // A boiler's drum set and a boiler's or a tower's blowdown target above 0 (steam generation,
             // plan 3.9); their bounds on the unit (the least set, the stored set, the target's range) at their read. A
-            // reactor's quench flow set 0 or more (W4.1: 0 closes the valve); its valve's capacity bounds it at the read.
+            // reactor's quench flow set 0 or more (W4.1: 0 closes the valve); its valve's capacity bounds it at the read. An adsorber
+            // set's step and purge 0 or more; each setting's range bounds it at the read.
             case CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH -> {
+                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH,
+                 ADSORBER_STEP_TIME, ADSORBER_STEP_FEED, ADSORBER_PURGE -> {
                 if (!Double.isFinite(value)) throw new IllegalArgumentException("Invalid set point");
                 double held = switch (output.kind()) {
                     case DESALTER_RATIO -> Math.clamp(value, 0, 1);

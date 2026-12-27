@@ -372,6 +372,7 @@ final class BuiltInInputs {
                 && !input.role().startsWith(BOILER)
                 && !input.role().startsWith(TOWER)
                 && !input.role().startsWith(REACTOR)
+                && !input.role().startsWith(ADSORBER)
                 && !input.role().equals(BUFFER_CHARGE);
     }
 
@@ -522,6 +523,41 @@ final class BuiltInInputs {
                 known ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
     }
 
+    /** The roles of an adsorber set's channels start with this. */
+    static final String ADSORBER = "ADSORBER:";
+
+    /**
+     * Group {@code ADSORBER}: the channels of adsorber set {@code unit}, hosted by {@code host} (batch 2026-12-25-pressure-swing-adsorption, W3): its
+     * product's purity (the share, by mole, of the gas its beds let through), its hottest bed's temperature, and one
+     * {@code alarm_<name>} per {@link EquipmentAlarm#ADSORBER} (role {@code ALARM:<name>}, as every unit's).
+     */
+    static List<ControlInput> adsorber(long host, long unit) {
+        var out = new ArrayList<ControlInput>();
+        out.add(ControlInput.builtIn(host, unit, "product_purity", Sensor.Kind.COMPOSITION, ADSORBER + "PURITY"));
+        out.add(ControlInput.builtIn(host, unit, "bed_temperature", Sensor.Kind.TEMPERATURE, ADSORBER + "BED_TEMPERATURE"));
+        for (var alarm : EquipmentAlarm.ADSORBER)
+            out.add(ControlInput.builtIn(host, unit, "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, "ALARM:" + alarm.name()));
+        return List.copyOf(out);
+    }
+
+    /**
+     * An adsorber set channel's reading from its published page {@code page} (null before its view exists), at online tick
+     * {@code tick}: the bed cycle in force. No page, or no bed cycle yet, reads 0 and unavailable. An alarm reads 1 while the
+     * page's list names it, else 0.
+     */
+    static Sensor.Reading adsorberReading(ControlInput input, FluidView.Purifier page, long tick) {
+        Double value = null;
+        if (page != null)
+            value = input.role().startsWith("ALARM:") ? (Double) (page.alarms().contains(input.role().substring(6)) ? 1.0 : 0.0) : page.bed() == null ? null : switch (input.role()) {
+                case ADSORBER + "PURITY" -> page.bed().purity();
+                case ADSORBER + "BED_TEMPERATURE" -> page.bed().hottest();
+                default -> null;
+            };
+        boolean known = value != null && Double.isFinite(value);
+        return new Sensor.Reading(input.instance(), input.kind(), input.channel(), known ? value : 0, 0, 0, Math.max(0, tick),
+                known ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
+    }
+
     /** A tower channel's reading: {@code tds} the basin's dissolved solids, kg/kg (NaN: not known, unavailable). */
     static Sensor.Reading towerReading(ControlInput input, double tds, long tick) {
         boolean known = Double.isFinite(tds) && tds >= 0;
@@ -567,9 +603,10 @@ final class BuiltInInputs {
         double value = 0, secondary = 0, span = 0;
         var quality = Instrument.Availability.UNAVAILABLE;
         if (input.role().startsWith("ALARM:")) {
-            // A boiler's alarms (WP8): its drum's last publication; a reactor's: its vessel's.
+            // A boiler's alarms (WP8): its drum's last publication; a reactor's: its vessel's; an adsorber set's: its own.
             if (view != null && view.boiler() != null) return boilerReading(input, view.boiler(), world.onlineTick());
             if (view != null && view.reactor() != null) return reactorReading(input, view.reactor(), reactorFacts(world, input.source()), world.onlineTick());
+            if (view != null && view.purifier() != null) return adsorberReading(input, view.purifier(), world.onlineTick());
             value = raised(input, world, binding) ? 1 : 0;
             tick = world.onlineTick();
             quality = Instrument.Availability.AVAILABLE;
@@ -689,6 +726,8 @@ final class BuiltInInputs {
             return boilerReading(input, view == null ? null : view.boiler(), world.onlineTick());
         } else if (input.role().startsWith(REACTOR)) {
             return reactorReading(input, view == null ? null : view.reactor(), reactorFacts(world, input.source()), world.onlineTick());
+        } else if (input.role().startsWith(ADSORBER)) {
+            return adsorberReading(input, view == null ? null : view.purifier(), world.onlineTick());
         } else if (input.role().startsWith(TOWER)) {
             var water = view == null || view.tower() == null ? null : view.tower().water();
             return towerReading(input, water == null || water.tds() == null ? Double.NaN : water.tds(), world.onlineTick());

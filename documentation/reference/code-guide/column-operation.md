@@ -66,8 +66,12 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    of these tries rises in pressure ([column-v3.md](column-v3.md)). Where none solves, or the first failure is of another
    kind, one rise runs, at the first duties tried whose failure allows it (`V3ColumnCalculator.mayRiseInPressure`); where
    that fails too, the first failure stands. Where a failure left the side draws standing
-   (`V3ColumnOutcome.Failure.drawBound`), the draws are lowered last (`lowered`, `DRAW_SHARES` 75, 50, 25, 10 %), at the
-   last duties that failed so, with the note "side draws at N % of their set points: their trays' liquid". With a table in
+   (`V3ColumnOutcome.Failure.drawBound`), the draws are lowered last (`lowered`), at the last duties
+   that failed so. The column is solved without draws; what its draw trays hold (`supply`) bounds the shares worth a solve
+   (`DRAW_SHARES` 75, 50, 25, 10 %, up to `DRAW_SUPPLY` 2/3 of it), and the first that solves stands, with the note "side
+   draws at N % of their set points: their trays' liquid". Where none does the column runs without draws ("no side draws:
+   their trays are dry"): the table has no row for them, and the next solve begins with the set draws. A running column without pumparounds that
+   solves from nothing takes the column without draws first, and skips the set draws where `supply` is under them. With a table in
    force at lowered draws (`Job.draws`, from `ColumnOperation.drawShare`; within `DRAW_BAND` 0.01 of the set points it
    counts as 1) the next solve asks the set draws once at the asked duties, then the standing share over the `fallbacks`,
    then the shares under it.

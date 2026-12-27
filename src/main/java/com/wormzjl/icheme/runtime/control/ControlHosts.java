@@ -741,28 +741,29 @@ final class ControlHosts {
     /**
      * The units among an equipment's nodes that offer channels on its host (WP8), each the first node that is one
      * ({@link #unitNode}; 0 for none), with what of its registration its channels depend on: a boiler's {@code drum} and its
-     * {@code heater}, a cooling tower's {@code basin}, a trickle-bed reactor's vessel {@code reactor} and its {@code facts} (W4.2).
+     * {@code heater}, a cooling tower's {@code basin}, a trickle-bed reactor's vessel {@code reactor} and its {@code facts} (W4.2), an {@code adsorber} set.
      */
-    record Units(long drum, FluidDeviceSpec.Heater heater, long basin, long reactor, FluidDeviceSpec.Reactor facts) {
-        static final Units NONE = new Units(0, null, 0, 0, null);
+    record Units(long drum, FluidDeviceSpec.Heater heater, long basin, long reactor, FluidDeviceSpec.Reactor facts, long adsorber) {
+        static final Units NONE = new Units(0, null, 0, 0, null, 0);
 
         static Units of(List<Long> nodes, LongFunction<com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration> registrations) {
             long drum = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.BoilerCut::cut);
             long basin = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.TowerCut::tower);
             long reactor = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.ReactorCut::cut);
             return new Units(drum, drum > 0 ? registrations.apply(drum).spec().boiler().heater() : null, basin,
-                    reactor, reactor > 0 ? registrations.apply(reactor).spec().reactor() : null);
+                    reactor, reactor > 0 ? registrations.apply(reactor).spec().reactor() : null, unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.PurifierCut::cut));
         }
 
         /**
          * Their channels on host {@code host}: the BOILER group read at the drum, the tower's dissolved solids at its basin, the
-         * REACTOR group at its vessel, its thermowells and zones counted from its facts (W4.2, W4.3).
+         * REACTOR group at its vessel, its thermowells and zones counted from its facts (W4.2, W4.3), the ADSORBER group at its set.
          */
         List<ControlInput> channels(long host) {
             var out = new ArrayList<ControlInput>();
             if (drum > 0) out.addAll(BuiltInInputs.boiler(host, drum, heater));
             if (basin > 0) out.add(BuiltInInputs.towerTds(host, basin));
             if (reactor > 0) out.addAll(BuiltInInputs.reactor(host, reactor, facts));
+            if (adsorber > 0) out.addAll(BuiltInInputs.adsorber(host, adsorber));
             return List.copyOf(out);
         }
     }

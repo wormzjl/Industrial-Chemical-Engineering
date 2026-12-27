@@ -61,14 +61,19 @@ public final class SavedEquipment {
     }
 
     private static boolean recordedFluidNode(FluidWorldAuthority world, Position at) {
+        return atFluidNode(world, at) != null;
+    }
+
+    /** The recorded shape of the structure a fluid device at {@code at} stands for, or null where none is recorded. */
+    static @Nullable EquipmentShape atFluidNode(FluidWorldAuthority world, Position at) {
         int cx = at.x() >> 4, cz = at.z() >> 4;
         for (var origin : world.structuresInChunks(at.dimension(), cx, cx, cz, cz)) {
             var saved = world.structure(origin);
             if (saved == null || !saved.shape().fluidDevice()) continue;
             var node = new ShapeRasterizer.Cell(at.x() - origin.x(), at.y() - origin.y(), at.z() - origin.z());
-            if (ShapeRasterizer.fluidCells(saved.shape()).contains(node)) return true;
+            if (ShapeRasterizer.fluidCells(saved.shape()).contains(node)) return saved.shape();
         }
-        return false;
+        return null;
     }
 
     /** Recheck legacy shapes and misses whose fallback search read this newly loaded chunk. */

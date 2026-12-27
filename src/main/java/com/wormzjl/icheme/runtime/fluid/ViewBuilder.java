@@ -716,13 +716,22 @@ final class ViewBuilder {
             var outlet=unitNozzle(device,port,nozzle==null?0:PurifierCut.identity(id,nozzle,true),islands,weights,nozzles);
             if(outlet!=null)outlets.add(outlet);
         }
-        boolean fed=shown!=null&&shown.feed()>0;
+        boolean fed=shown!=null&&shown.feed()>0;var bed=shown==null?null:shown.bed();var charge=authority.purifiers.unit(id).charge();
         var page=new FluidView.Purifier(spec.purifier().productSet(),shown==null?null:shown.feed(),shown==null?null:shown.product(),shown==null?null:shown.offGas(),shown==null?null:shown.hydrogen(),shown==null?null:shown.hydrogenLost(),
-                fed?finite(shown.temperature()):null,fed?shown.sulfideIn():null,fed?shown.sulfideOut():null);
+                fed?finite(shown.temperature()):null,fed?shown.sulfideIn():null,fed?shown.sulfideOut():null,authority.adsorberBeds(id),bed==null?null:program(bed.program()),bed==null||bed.pending()==null?null:program(bed.pending()),
+                charge.holds()?new FluidView.PurifierCharge(charge.adsorbent(),authority.adsorberChargeItems(id),authority.adsorberChargeCapacity(id)):null,
+                bed==null?null:new FluidView.PurifierBed(bed.phase(),bed.seconds(),finite(bed.purity()),finite(bed.recovery()),finite(bed.speed()),finite(bed.lift()),finite(bed.drop()),finite(bed.hottest()),finite(bed.tailTemperature()),finite(bed.holdup())),
+                shown==null?List.of():shown.said().stream().map(s->s.notice().name()).toList(),authority.purifiers.held(id));
         String status=shown==null?"WAITING: the unit's first cycle":"RUNNING";
         if(shown!=null)for(var notice:shown.notices())status=notice+" / "+status;
         var view=new FluidView(id,registration.revision(),authority.topology.onlineTick(),authority.topology.onlineTick(),clauses(id,registration,status,""),null,shown==null?0:shown.feed(),List.of(),null,authority.model.time().seconds(PurifierOperation.CYCLE_TICKS),List.of(),null);
         return view.withOutlets(List.copyOf(outlets)).withTank(new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),null,null,geometry,null,List.copyOf(nozzles),null)).withPurifier(page);
+    }
+
+    /** The settings of {@code p} as the page reads them: the product's pressure is the beds' less a bed's drop. */
+    private static FluidView.PurifierProgram program(com.wormzjl.icheme.science.adsorption.SwingSequencer.Program p) {
+        var mode=switch(p.mode()){case TIME->FluidDeviceSpec.Purifier.StepMode.TIME;case FEED_VOLUME->FluidDeviceSpec.Purifier.StepMode.FEED_VOLUME;};
+        return new FluidView.PurifierProgram(p.high()-com.wormzjl.icheme.science.adsorption.AdsorbentBed.PRESSURE_DROP,p.low(),mode,p.adsorptionSeconds(),p.volumes(),p.purge(),p.equalizations());
     }
 
     private static Double finite(Double value){return value==null||!Double.isFinite(value)?null:value;}

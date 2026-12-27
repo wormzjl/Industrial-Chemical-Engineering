@@ -392,6 +392,9 @@ public final class MaterialCatalog {
     /** Catalyst supports, phases and designs, read apart by their own catalog. */
     private final com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts;
     public com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts(){return catalysts;}
+    /** Adsorbents and adsorption processes, read apart by their own catalog. */
+    private final com.wormzjl.icheme.science.adsorption.AdsorbentCatalog adsorbents;
+    public com.wormzjl.icheme.science.adsorption.AdsorbentCatalog adsorbents(){return adsorbents;}
     private final FluidData fluidData;
     private final Map<String, MaterialName> names;
     private final Map<String, Package> packages;
@@ -459,9 +462,9 @@ public final class MaterialCatalog {
             Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
             List<TagKind> tags, List<Reaction> reactions, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs,
             Map<String, IdealGasThermo> idealGas, Map<String, Map<String, Double>> idealGasElements, com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts,
-            Map<String, Double> formations, AqueousRecords aqueous) {
+            com.wormzjl.icheme.science.adsorption.AdsorbentCatalog adsorbents, Map<String, Double> formations, AqueousRecords aqueous) {
         this.aqueous = Objects.requireNonNull(aqueous);
-        this.catalysts = Objects.requireNonNull(catalysts);
+        this.catalysts = Objects.requireNonNull(catalysts); this.adsorbents = Objects.requireNonNull(adsorbents);
         this.formations = Map.copyOf(formations);
         this.idealGas = Map.copyOf(idealGas); this.idealGasElements = Map.copyOf(idealGasElements);
         this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion); this.contents = Map.copyOf(contents);
@@ -489,7 +492,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements,catalysts,formations,aqueous);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements,catalysts,adsorbents,formations,aqueous);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -752,7 +755,7 @@ public final class MaterialCatalog {
                 String path = entry.getKey(); int start = path.indexOf("materials/");
                 if (start < 0) throw new IllegalArgumentException("Expected materials resource path");
                 String kind = path.substring(start + 10).split("/")[0];
-                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes","reactions","aqueous","catalyst_supports","catalyst_phases","catalyst_designs").contains(kind))
+                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes","reactions","aqueous","catalyst_supports","catalyst_phases","catalyst_designs","adsorbents","adsorption_processes").contains(kind))
                     throw new IllegalArgumentException("Unknown record kind: " + kind + (kind.equals("bases") ? " (a package names its compounds and may extend another package)" : ""));
                 String id = text(o, "id");
                 if (!kind.equals("components") && !id.matches("[a-z][a-z0-9_.:-]{0,127}"))
@@ -862,6 +865,9 @@ public final class MaterialCatalog {
         // The catalyst records, read by their own catalog; then the catalytic laws' compounds and reference catalysts.
         var catalysts=com.wormzjl.icheme.science.catalyst.CatalystCatalog.parse(resources);
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCatalytic(reactionsById.get(text(o,"id")),names.keySet(),tagsById,catalysts.designs().keySet()));
+        // The adsorbents and their processes, read by their own catalog; then their gases against the components.
+        var adsorbents=com.wormzjl.icheme.science.adsorption.AdsorbentCatalog.parse(resources);
+        adsorbents.checkComponents(names.keySet());
         for (var o : group(groups,"spine").values()) checked(origins,o,() -> {
             var spine=ReferenceSpine.read(o); require(names,spine.component(),"component"); spines.put(spine.id(),spine);
         });
@@ -1033,7 +1039,7 @@ public final class MaterialCatalog {
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
                 propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,SolidFuelCatalog.parse(resources),records,definitions,
-                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements,catalysts,formations,aqueous);
+                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements,catalysts,adsorbents,formations,aqueous);
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
         for(var row:group(groups,"networks").values())checked(origins,row,()->{

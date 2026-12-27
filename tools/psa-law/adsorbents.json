@@ -1,0 +1,1413 @@
+{
+ "note": "Constants of the law check. mark READ: seen on the paper's own page by the main thread; READ-A: read by the search agent on the page image; TEXT: from a PDF's text layer, not checked on the page; DERIVED: arithmetic on read values; RECALLED: from memory, to be read before the build. k = [k1, k2, k3, k4, k5, k6]: q = qm B p^n / (1 + sum B p^n), qm = k1 + k2 T mol/kg, B = k3 exp(k4/T) per atm^n, n = k5 + k6/T; heat J/mol; ldf 1/s.",
+ "compounds": {
+  "Hydrogen": {
+   "cp": 28.8,
+   "mw": 0.002016,
+   "mu": 8.9e-06
+  },
+  "Methane": {
+   "cp": 35.7,
+   "mw": 0.016043,
+   "mu": 1.11e-05
+  },
+  "CarbonMonoxide": {
+   "cp": 29.1,
+   "mw": 0.02801,
+   "mu": 1.78e-05
+  },
+  "Nitrogen": {
+   "cp": 29.1,
+   "mw": 0.028014,
+   "mu": 1.79e-05
+  },
+  "CarbonDioxide": {
+   "cp": 37.1,
+   "mw": 0.04401,
+   "mu": 1.5e-05
+  },
+  "Oxygen": {
+   "cp": 29.4,
+   "mw": 0.031998,
+   "mu": 2.07e-05
+  },
+  "Argon": {
+   "cp": 20.8,
+   "mw": 0.039948,
+   "mu": 2.27e-05
+  },
+  "Ethane": {
+   "cp": 52.5,
+   "mw": 0.030069,
+   "mu": 9.4e-06
+  },
+  "Propane": {
+   "cp": 73.6,
+   "mw": 0.044096,
+   "mu": 8.2e-06
+  },
+  "Ethylene": {
+   "cp": 42.9,
+   "mw": 0.028053,
+   "mu": 1.03e-05
+  }
+ },
+ "adsorbents": {
+  "activated_carbon": {
+   "mark": "READ: Yang et al. 2008, Korean Chem. Eng. Res. 46(2), Table 5 (dual-site Langmuir fitted to its own isotherms on Calgon PCB carbon, 6 to 16 mesh, measured at 293.15 K to 20 atm, Fig. 4): site 1 in k, site 2 in k2, qm mol/kg (the table prints mol/g), B = k exp(K/T) per atm. Solid from its Tables 1 and 2. Heats and rate constants READ: Ko and Lee 2023, Table 1 (the same group's values for this grade)",
+   "bulkDensity": 482,
+   "pelletDensity": 850,
+   "bedVoid": 0.433,
+   "pelletVoid": 0.61,
+   "pelletDiameter": 0.0023,
+   "heatCapacity": 1046,
+   "notes": {
+    "Hydrogen": "the reprinted Langmuir set's k1 misprint no longer matters: these are the measured unit's own constants",
+    "pelletVoid": "READ-A: Jeong et al. 2005, Korean Chem. Eng. Res. 43(3)",
+    "Nitrogen": "READ-A: Jee, Kim and Lee 2001 (Ind. Eng. Chem. Res. 40, 868), the same group's six constants for the same grade, as reprinted in Franco 2014 (MSc thesis, Univ. Porto, Tables 5.4 to 5.6): one site with its exponent; pressure in atm; heat printed in cal/mol. Before: Ramani et al. 2023, another carbon (0.40 mol/kg at 1 atm and 293 K against this grade's 0.20)",
+    "Ethylene": "ANOTHER SOURCE, one site only: DERIVED from READ-A: Jeong et al. 2005, Table 2, Langmuir at 293.15, 303.15 and 313.15 K (qm 6.4167, 6.1738, 5.9669 mmol/g; B 1.3588, 1.1225, 0.8530 1/atm); heat from B's slope; ldf taken as methane's"
+   },
+   "gases": {
+    "Hydrogen": {
+     "k": [
+      19.1,
+      0,
+      1.9e-05,
+      1170.0,
+      1,
+      0
+     ],
+     "heat": 12049.9,
+     "ldf": 0.7,
+     "k2": [
+      0.873,
+      0,
+      4.98e-06,
+      1901.46,
+      1,
+      0
+     ]
+    },
+    "CarbonMonoxide": {
+     "k": [
+      4.23,
+      0,
+      1.43e-05,
+      2407.68,
+      1,
+      0
+     ],
+     "heat": 17991.2,
+     "ldf": 0.15,
+     "k2": [
+      0.74,
+      0,
+      0.00229,
+      1760.96,
+      1,
+      0
+     ]
+    },
+    "Methane": {
+     "k": [
+      5.76,
+      0,
+      7.44e-05,
+      2157.02,
+      1,
+      0
+     ],
+     "heat": 17949.4,
+     "ldf": 0.195,
+     "k2": [
+      0.709,
+      0,
+      0.0273,
+      1467.7,
+      1,
+      0
+     ]
+    },
+    "CarbonDioxide": {
+     "k": [
+      7.64,
+      0,
+      0.000128,
+      2228.63,
+      1,
+      0
+     ],
+     "heat": 21924.2,
+     "ldf": 0.0355,
+     "k2": [
+      1.62,
+      0,
+      0.0253,
+      1724.6,
+      1,
+      0
+     ]
+    },
+    "Nitrogen": {
+     "k": [
+      1.644,
+      -0.00073,
+      0.0545,
+      326,
+      0.908,
+      0.991
+     ],
+     "heat": 6945.4400000000005,
+     "ldf": 0.261
+    },
+    "Ethylene": {
+     "k": [
+      13.0096435,
+      -0.02249,
+      0.0009273482116896967,
+      2137,
+      1,
+      0
+     ],
+     "heat": 17768,
+     "ldf": 0.195
+    }
+   }
+  },
+  "zeolite_5a": {
+   "mark": "READ: Yang et al. 2008, Table 5 (dual-site Langmuir on W R Grace MS 521 zeolite 5A, measured at 293.15 K to 20 atm, Fig. 5). Solid from its Tables 1 and 2. Heats and rate constants READ: Ko and Lee 2023, Table 1",
+   "bulkDensity": 744,
+   "pelletDensity": 1160,
+   "bedVoid": 0.357,
+   "pelletVoid": 0.65,
+   "pelletDiameter": 0.00314,
+   "heatCapacity": 879,
+   "notes": {
+    "pelletVoid": "TEXT: Arora and Hasan 2021, Sci. Rep., Table 2",
+    "Nitrogen": "READ-A: Jee, Kim and Lee 2001 (Ind. Eng. Chem. Res. 40, 868), the same group's six constants for the same grade, as reprinted in Franco 2014 (MSc thesis, Univ. Porto, Tables 5.4 to 5.6): one site with its exponent; pressure in atm; heat printed in cal/mol. Before: derived from Arora and Hasan 2021, another zeolite 5A",
+    "Oxygen": "DERIVED the same way (22312.1 J/mol on both sites, heat 13221 J/mol); ldf as nitrogen's",
+    "Hydrogen": "DERIVED: the table's second site for hydrogen (3.61e-6 mol/g, 1.96e-16 per atm, 20848.3 K) is left out: it holds 0.004 mol/kg and its constant would shut every other gas out of that site"
+   },
+   "gases": {
+    "Hydrogen": {
+     "k": [
+      0.64,
+      0,
+      0.000114,
+      1665.08,
+      1,
+      0
+     ],
+     "heat": 11715.2,
+     "ldf": 0.7
+    },
+    "CarbonMonoxide": {
+     "k": [
+      2.31,
+      0,
+      0.000117,
+      2652.03,
+      1,
+      0
+     ],
+     "heat": 20920.0,
+     "ldf": 0.063,
+     "k2": [
+      2.54,
+      0,
+      4.29e-08,
+      3755.31,
+      1,
+      0
+     ]
+    },
+    "Methane": {
+     "k": [
+      2.2,
+      0,
+      0.000208,
+      2298.51,
+      1,
+      0
+     ],
+     "heat": 22175.2,
+     "ldf": 0.147,
+     "k2": [
+      0.731,
+      0,
+      1.98e-12,
+      7282.8,
+      1,
+      0
+     ]
+    },
+    "CarbonDioxide": {
+     "k": [
+      3.56,
+      0,
+      0.00301,
+      2923.79,
+      1,
+      0
+     ],
+     "heat": 39036.7,
+     "ldf": 0.0135,
+     "k2": [
+      0.823,
+      0,
+      5.78e-09,
+      5478.58,
+      1,
+      0
+     ]
+    },
+    "Nitrogen": {
+     "k": [
+      4.813,
+      -0.00668,
+      0.0005695,
+      1531,
+      0.842,
+      -7.467
+     ],
+     "heat": 22886.48,
+     "ldf": 0.099
+    },
+    "Oxygen": {
+     "k": [
+      3.0,
+      0,
+      0.00039658048559972065,
+      1590.1737258854075,
+      1,
+      0
+     ],
+     "heat": 13221.44,
+     "ldf": 0.17
+    }
+   }
+  },
+  "zeolite_13x": {
+   "mark": "TEXT: Dhamanekar et al. 2025, arXiv:2502.02268, Table IV (3.252 mol/kg; b0 1/Pa and heats J/mol: Ar 1.58767e-9, 13161.89; O2 2.02236e-9, 12685.50; N2 5.04224e-10, 19085.62)",
+   "bulkDensity": 722,
+   "pelletDensity": 1133.43,
+   "bedVoid": 0.363,
+   "pelletVoid": 0.34,
+   "pelletDiameter": 0.0015,
+   "heatCapacity": 1138,
+   "notes": {
+    "ldf": "DERIVED: the paper's macropore law, 60 x 0.34 x (Dm / 2.5) / dp^2 x C / q*, gives 2 to 8 1/s for nitrogen and 7 to 24 for oxygen between 5 and 1 bar; one value each is taken"
+   },
+   "gases": {
+    "Nitrogen": {
+     "k": [
+      3.252,
+      0,
+      5.10904968e-05,
+      2295.4724648928595,
+      1,
+      0
+     ],
+     "heat": 19085.62,
+     "ldf": 3
+    },
+    "Oxygen": {
+     "k": [
+      3.252,
+      0,
+      0.000204915627,
+      1525.714959922621,
+      1,
+      0
+     ],
+     "heat": 12685.5,
+     "ldf": 10
+    },
+    "Argon": {
+     "k": [
+      3.252,
+      0,
+      0.00016087066275,
+      1583.0115071424812,
+      1,
+      0
+     ],
+     "heat": 13161.89,
+     "ldf": 10
+    }
+   }
+  },
+  "carbon_molecular_sieve": {
+   "mark": "DERIVED from READ-A: Marcinek 2021 (thesis, Univ. Duisburg-Essen), Shirasagi MSC CT-350: its Sips isotherms (ws0 3.384e-3 and 2.707e-3 kmol/kg, chi 1.104 and 1.146, b0 9.436e-2 and 1.205e-1 1/bar, Q 1.222e4 and 1.187e4 kJ/kmol, n0 1.120 and 1.185, alpha 0.3341 and 0.2263, oxygen then nitrogen) written in this form about 293.15 K (its reference temperature was not seen); the bed's solid from its Tab. 3.1-1",
+   "bulkDensity": 711,
+   "pelletDensity": 1193,
+   "bedVoid": 0.404,
+   "pelletVoid": 0.233,
+   "pelletDiameter": 0.00166,
+   "heatCapacity": 880,
+   "notes": {
+    "ldf": "DERIVED: the thesis's rate constants at 20 C and no loading, 0.90 and 0.0040 1/s; its own law is a quadratic driving force with Darken's factor, faster than this one far from equilibrium",
+    "Argon": "no record: it passes as a gas the sieve does not hold",
+    "earlier": "Hassan, Ruthven and Raghavan 1986 (as reprinted in Liow 1992, READ-A): 2.673 mol/kg, 0.1433 and 0.1379 1/atm at 298 K, D/r2 3.7279e-3 and 1.1715e-4 1/s; with their fitted Omega (13.5, 71) this pilot gives 92 % nitrogen, see the plan"
+   },
+   "gases": {
+    "Oxygen": {
+     "k": [
+      7.119936,
+      -0.012744110523622721,
+      0.0013984902088397747,
+      1312.257302365357,
+      1.2269571428571429,
+      -97.94141499999999
+     ],
+     "heat": 12220,
+     "ldf": 0.9
+    },
+    "Nitrogen": {
+     "k": [
+      5.809221999999999,
+      -0.010582370799931774,
+      0.0027827442814252414,
+      1204.7534636147427,
+      1.0701818565400842,
+      -66.339845
+     ],
+     "heat": 11870,
+     "ldf": 0.004
+    }
+   }
+  },
+  "activated_carbon_langmuir": {
+   "mark": "KEPT FOR COMPARISON, not the adsorbent's own data. READ: Ko and Lee 2023, Trans. Korean Hydrogen New Energy Soc. 34(1), Table 1 (credited to Xiao et al. 2016); the solid from Yang et al. 2008, Korean Chem. Eng. Res. 46(2), Tables 1 and 2 (Calgon PCB, 6 to 16 mesh). These four-constant Langmuir values differ from the isotherms Yang et al. 2008 measured on the same grade (at 293.15 K and 10 atm on the carbon: hydrogen 0.43 against 0.22 mol/kg, carbon monoxide 3.45 against 2.13, methane 4.76 against 3.79, carbon dioxide 6.38 against 7.10)",
+   "bulkDensity": 482,
+   "pelletDensity": 850,
+   "bedVoid": 0.433,
+   "pelletVoid": 0.61,
+   "pelletDiameter": 0.0023,
+   "heatCapacity": 1046,
+   "notes": {
+    "Hydrogen": "k1 is printed 163943 in the reprint, a misprint; 16.943 is RECALLED from the original table",
+    "pelletVoid": "READ-A: Jeong et al. 2005, Korean Chem. Eng. Res. 43(3)",
+    "Nitrogen": "TEXT: Ramani et al. 2023, Materiaux et Techniques 111, 205, Table 1 (another carbon): 3.44 mol/kg, 0.00070 1/bar, 12.73 kJ/mol; ldf TEXT: Yang et al. 2025, Applied Sciences 15, 5505, Table 1",
+    "Ethylene": "DERIVED from READ-A: Jeong et al. 2005, Table 2, Langmuir at 293.15, 303.15 and 313.15 K (qm 6.4167, 6.1738, 5.9669 mmol/g; B 1.3588, 1.1225, 0.8530 1/atm); heat from B's slope; ldf taken as methane's"
+   },
+   "gases": {
+    "Hydrogen": {
+     "k": [
+      16.943,
+      -0.021,
+      6.248000000000001e-05,
+      1229,
+      1,
+      0
+     ],
+     "heat": 12049.9,
+     "ldf": 0.7
+    },
+    "CarbonMonoxide": {
+     "k": [
+      33.85,
+      -0.09072,
+      0.0002311,
+      1751,
+      1,
+      0
+     ],
+     "heat": 17991.2,
+     "ldf": 0.15
+    },
+    "Methane": {
+     "k": [
+      23.86,
+      -0.05621,
+      0.003478,
+      1159,
+      1,
+      0
+     ],
+     "heat": 17949.4,
+     "ldf": 0.195
+    },
+    "CarbonDioxide": {
+     "k": [
+      28.7973,
+      -0.07,
+      0.01,
+      1030,
+      1,
+      0
+     ],
+     "heat": 21924.2,
+     "ldf": 0.0355
+    },
+    "Nitrogen": {
+     "k": [
+      3.44,
+      0,
+      0.000709275,
+      1531.0670797221208,
+      1,
+      0
+     ],
+     "heat": 12730,
+     "ldf": 0.22
+    },
+    "Ethylene": {
+     "k": [
+      13.0096435,
+      -0.02249,
+      0.0009273482116896967,
+      2137,
+      1,
+      0
+     ],
+     "heat": 17768,
+     "ldf": 0.195
+    }
+   }
+  },
+  "zeolite_5a_langmuir": {
+   "mark": "KEPT FOR COMPARISON, not the adsorbent's own data. READ: Ko and Lee 2023, Table 1; the solid from Yang et al. 2008, Tables 1 and 2 (W R Grace MS 521 spheres, 4 to 8 mesh). These four-constant Langmuir values differ from the isotherms Yang et al. 2008 measured on the same grade (at 293.15 K and 10 atm on the carbon: hydrogen 0.43 against 0.22 mol/kg, carbon monoxide 3.45 against 2.13, methane 4.76 against 3.79, carbon dioxide 6.38 against 7.10)",
+   "bulkDensity": 744,
+   "pelletDensity": 1160,
+   "bedVoid": 0.357,
+   "pelletVoid": 0.65,
+   "pelletDiameter": 0.00314,
+   "heatCapacity": 879,
+   "notes": {
+    "pelletVoid": "TEXT: Arora and Hasan 2021, Sci. Rep., Table 2",
+    "Nitrogen": "DERIVED from TEXT: Arora and Hasan 2021, Table 2 (two sites of 1.5 mol/kg, 26140.8 and 23284.3 J/mol on 1e-10 1/Pa) as one site of 3 mol/kg with the same Henry constant at 298.15 K and their 22886 J/mol; ldf TEXT: Luberti et al. 2014, Adsorption 20, 511, Table 2",
+    "Oxygen": "DERIVED the same way (22312.1 J/mol on both sites, heat 13221 J/mol); ldf as nitrogen's"
+   },
+   "gases": {
+    "Hydrogen": {
+     "k": [
+      4.314,
+      -0.0106,
+      0.002515,
+      458,
+      1,
+      0
+     ],
+     "heat": 11715.2,
+     "ldf": 0.7
+    },
+    "CarbonMonoxide": {
+     "k": [
+      11.8454,
+      -0.0313,
+      0.020200000000000003,
+      763,
+      1,
+      0
+     ],
+     "heat": 20920.0,
+     "ldf": 0.063
+    },
+    "Methane": {
+     "k": [
+      5.833,
+      -0.01192,
+      0.00060504,
+      1731,
+      1,
+      0
+     ],
+     "heat": 22175.2,
+     "ldf": 0.147
+    },
+    "CarbonDioxide": {
+     "k": [
+      10.03,
+      -0.018580000000000003,
+      1.5781,
+      207,
+      1,
+      0
+     ],
+     "heat": 39036.7,
+     "ldf": 0.0135
+    },
+    "Nitrogen": {
+     "k": [
+      3.0,
+      0,
+      2.4776780647996103e-05,
+      2752.610848288981,
+      1,
+      0
+     ],
+     "heat": 22886.48,
+     "ldf": 0.17
+    },
+    "Oxygen": {
+     "k": [
+      3.0,
+      0,
+      0.00039658048559972065,
+      1590.1737258854075,
+      1,
+      0
+     ],
+     "heat": 13221.44,
+     "ldf": 0.17
+    }
+   }
+  }
+ },
+ "cases": {
+  "yang1": {
+   "light": "Hydrogen",
+   "diameter": 0.027,
+   "cells": 20,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 0.55,
+     "bulkDensity": 532
+    },
+    {
+     "adsorbent": "zeolite_5a",
+     "height": 0.25
+    }
+   ],
+   "wall": {
+    "inner": 0.027,
+    "outer": 0.035,
+    "density": 7830,
+    "heatCapacity": 502,
+    "inside": 38.5,
+    "outside": 14.2,
+    "ambient": 293.15
+   },
+   "feed": {
+    "flow": 0.0057124338007750455,
+    "kelvin": 293.15,
+    "shares": {
+     "Hydrogen": 0.722,
+     "Methane": 0.0406,
+     "CarbonMonoxide": 0.0203,
+     "CarbonDioxide": 0.216
+    }
+   },
+   "dt": 0.25,
+   "most": 300,
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 40.0,
+    "purge": 0,
+    "purgeDrop": 202650,
+    "high": 810600,
+    "low": 101325
+   },
+   "title": "Yang et al. 2008, run 1: 8 atm, cycle 160 s, purge gas over a fall of 2 atm (measured, four beds, 80 cm by 2.7 cm)",
+   "measured": "60 % recovered, purity 99.97 to 99.99 % (read off Figs. 7, 9 and 11, about 1 point)"
+  },
+  "yang2": {
+   "light": "Hydrogen",
+   "diameter": 0.027,
+   "cells": 20,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 0.55,
+     "bulkDensity": 532
+    },
+    {
+     "adsorbent": "zeolite_5a",
+     "height": 0.25
+    }
+   ],
+   "wall": {
+    "inner": 0.027,
+    "outer": 0.035,
+    "density": 7830,
+    "heatCapacity": 502,
+    "inside": 38.5,
+    "outside": 14.2,
+    "ambient": 293.15
+   },
+   "feed": {
+    "flow": 0.0057124338007750455,
+    "kelvin": 293.15,
+    "shares": {
+     "Hydrogen": 0.722,
+     "Methane": 0.0406,
+     "CarbonMonoxide": 0.0203,
+     "CarbonDioxide": 0.216
+    }
+   },
+   "dt": 0.25,
+   "most": 300,
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 50.0,
+    "purge": 0,
+    "purgeDrop": 202650,
+    "high": 810600,
+    "low": 101325
+   },
+   "title": "Yang et al. 2008, run 2: 8 atm, cycle 200 s, purge gas over a fall of 2 atm (measured, four beds, 80 cm by 2.7 cm)",
+   "measured": "64.5 %, purity 99.97 to 99.99 % (read off Figs. 7, 9 and 11, about 1 point)",
+   "sweeps": {
+    "cells": [
+     10,
+     40
+    ]
+   }
+  },
+  "yang3": {
+   "light": "Hydrogen",
+   "diameter": 0.027,
+   "cells": 20,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 0.55,
+     "bulkDensity": 532
+    },
+    {
+     "adsorbent": "zeolite_5a",
+     "height": 0.25
+    }
+   ],
+   "wall": {
+    "inner": 0.027,
+    "outer": 0.035,
+    "density": 7830,
+    "heatCapacity": 502,
+    "inside": 38.5,
+    "outside": 14.2,
+    "ambient": 293.15
+   },
+   "feed": {
+    "flow": 0.0057124338007750455,
+    "kelvin": 293.15,
+    "shares": {
+     "Hydrogen": 0.722,
+     "Methane": 0.0406,
+     "CarbonMonoxide": 0.0203,
+     "CarbonDioxide": 0.216
+    }
+   },
+   "dt": 0.25,
+   "most": 300,
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 60.0,
+    "purge": 0,
+    "purgeDrop": 202650,
+    "high": 810600,
+    "low": 101325
+   },
+   "title": "Yang et al. 2008, run 3: 8 atm, cycle 240 s, purge gas over a fall of 2 atm (measured, four beds, 80 cm by 2.7 cm)",
+   "measured": "73 %, purity 99.97 to 99.99 % (read off Figs. 7, 9 and 11, about 1 point)"
+  },
+  "yang4": {
+   "light": "Hydrogen",
+   "diameter": 0.027,
+   "cells": 20,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 0.55,
+     "bulkDensity": 532
+    },
+    {
+     "adsorbent": "zeolite_5a",
+     "height": 0.25
+    }
+   ],
+   "wall": {
+    "inner": 0.027,
+    "outer": 0.035,
+    "density": 7830,
+    "heatCapacity": 502,
+    "inside": 38.5,
+    "outside": 14.2,
+    "ambient": 293.15
+   },
+   "feed": {
+    "flow": 0.0057124338007750455,
+    "kelvin": 293.15,
+    "shares": {
+     "Hydrogen": 0.722,
+     "Methane": 0.0406,
+     "CarbonMonoxide": 0.0203,
+     "CarbonDioxide": 0.216
+    }
+   },
+   "dt": 0.25,
+   "most": 300,
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 50.0,
+    "purge": 0,
+    "purgeDrop": 121590.0,
+    "high": 810600,
+    "low": 101325
+   },
+   "title": "Yang et al. 2008, run 4: 8 atm, cycle 200 s, purge gas over a fall of 1.2 atm (measured, four beds, 80 cm by 2.7 cm)",
+   "measured": "67.5 %, purity 99.97 to 99.99 % (read off Figs. 7, 9 and 11, about 1 point)"
+  },
+  "yang5": {
+   "light": "Hydrogen",
+   "diameter": 0.027,
+   "cells": 20,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 0.55,
+     "bulkDensity": 532
+    },
+    {
+     "adsorbent": "zeolite_5a",
+     "height": 0.25
+    }
+   ],
+   "wall": {
+    "inner": 0.027,
+    "outer": 0.035,
+    "density": 7830,
+    "heatCapacity": 502,
+    "inside": 38.5,
+    "outside": 14.2,
+    "ambient": 293.15
+   },
+   "feed": {
+    "flow": 0.0057124338007750455,
+    "kelvin": 293.15,
+    "shares": {
+     "Hydrogen": 0.722,
+     "Methane": 0.0406,
+     "CarbonMonoxide": 0.0203,
+     "CarbonDioxide": 0.216
+    }
+   },
+   "dt": 0.25,
+   "most": 300,
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 50.0,
+    "purge": 0,
+    "purgeDrop": 283710.0,
+    "high": 810600,
+    "low": 101325
+   },
+   "title": "Yang et al. 2008, run 5: 8 atm, cycle 200 s, purge gas over a fall of 2.8 atm (measured, four beds, 80 cm by 2.7 cm)",
+   "measured": "61.5 %, purity 99.97 to 99.99 % (read off Figs. 7, 9 and 11, about 1 point)"
+  },
+  "yang6": {
+   "light": "Hydrogen",
+   "diameter": 0.027,
+   "cells": 20,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 0.55,
+     "bulkDensity": 532
+    },
+    {
+     "adsorbent": "zeolite_5a",
+     "height": 0.25
+    }
+   ],
+   "wall": {
+    "inner": 0.027,
+    "outer": 0.035,
+    "density": 7830,
+    "heatCapacity": 502,
+    "inside": 38.5,
+    "outside": 14.2,
+    "ambient": 293.15
+   },
+   "feed": {
+    "flow": 0.004998379575678165,
+    "kelvin": 293.15,
+    "shares": {
+     "Hydrogen": 0.722,
+     "Methane": 0.0406,
+     "CarbonMonoxide": 0.0203,
+     "CarbonDioxide": 0.216
+    }
+   },
+   "dt": 0.25,
+   "most": 300,
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 50.0,
+    "purge": 0,
+    "purgeDrop": 202650,
+    "high": 709275,
+    "low": 101325
+   },
+   "title": "Yang et al. 2008, run 6: 7 atm, cycle 200 s, purge gas over a fall of 2 atm (measured, four beds, 80 cm by 2.7 cm)",
+   "measured": "68.5 %, purity 99.97 to 99.99 % (read off Figs. 7, 9 and 11, about 1 point)"
+  },
+  "yang7": {
+   "light": "Hydrogen",
+   "diameter": 0.027,
+   "cells": 20,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 0.55,
+     "bulkDensity": 532
+    },
+    {
+     "adsorbent": "zeolite_5a",
+     "height": 0.25
+    }
+   ],
+   "wall": {
+    "inner": 0.027,
+    "outer": 0.035,
+    "density": 7830,
+    "heatCapacity": 502,
+    "inside": 38.5,
+    "outside": 14.2,
+    "ambient": 293.15
+   },
+   "feed": {
+    "flow": 0.006426488025871926,
+    "kelvin": 293.15,
+    "shares": {
+     "Hydrogen": 0.722,
+     "Methane": 0.0406,
+     "CarbonMonoxide": 0.0203,
+     "CarbonDioxide": 0.216
+    }
+   },
+   "dt": 0.25,
+   "most": 300,
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 50.0,
+    "purge": 0,
+    "purgeDrop": 202650,
+    "high": 911925,
+    "low": 101325
+   },
+   "title": "Yang et al. 2008, run 7: 9 atm, cycle 200 s, purge gas over a fall of 2 atm (measured, four beds, 80 cm by 2.7 cm)",
+   "measured": "60 %, purity 99.97 to 99.99 % (read off Figs. 7, 9 and 11, about 1 point)"
+  },
+  "h2_reformer": {
+   "title": "hydrogen from reformer gas, four beds of activated carbon under zeolite 5A, at plant size",
+   "measured": "none at this size. Plants: ten beds 99.999 % at 86 %, nine beds 99.99 % at 87 % (reformer gas, 18 to 21 bar); four beds on refinery gas 99.6 % at 86.3 % (Energies 18, 1887, Table 11). Simulated four beds, two equalizations: 99.995 % at 72.7 % (Luberti et al. 2014)",
+   "light": "Hydrogen",
+   "diameter": 2.6,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 3.6
+    },
+    {
+     "adsorbent": "zeolite_5a",
+     "height": 1.6
+    }
+   ],
+   "feed": {
+    "flow": 226,
+    "kelvin": 310,
+    "shares": {
+     "Hydrogen": 0.755,
+     "CarbonDioxide": 0.175,
+     "Methane": 0.04,
+     "CarbonMonoxide": 0.025,
+     "Nitrogen": 0.005
+    }
+   },
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 150,
+    "purge": 1.2,
+    "high": 2200000.0,
+    "low": 150000.0
+   },
+   "start": 30,
+   "sweeps": {
+    "adsorption": [
+     90,
+     120,
+     180,
+     210
+    ],
+    "purge": [
+     0.6,
+     0.9,
+     1.6
+    ],
+    "low": [
+     120000.0,
+     300000.0,
+     500000.0
+    ],
+    "beds": [
+     [
+      4,
+      0
+     ],
+     [
+      4,
+      1
+     ],
+     [
+      2,
+      1
+     ],
+     [
+      3,
+      1
+     ]
+    ],
+    "cells": [
+     10,
+     40
+    ]
+   }
+  },
+  "h2_recycle": {
+   "title": "the whole recycle gas at loop pressure (not a real arrangement): the same real gas at 144 bar on U-400's beds (1.8 m by 3.6 m of activated carbon)",
+   "measured": "none: US 6,740,226's prior art lets the gas down from 2450 to 350 psig before a swing unit",
+   "light": "Hydrogen",
+   "diameter": 1.8,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 3.6
+    }
+   ],
+   "feed": {
+    "flow": 982,
+    "kelvin": 318.2,
+    "shares": {
+     "Hydrogen": 0.85,
+     "Methane": 0.13,
+     "Nitrogen": 0.02
+    }
+   },
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 60,
+    "purge": 1.2,
+    "high": 14400000.0,
+    "low": 300000.0
+   },
+   "sweeps": {
+    "adsorption": [
+     30,
+     120
+    ],
+    "low": [
+     2000000.0
+    ]
+   }
+  },
+  "h2_purge": {
+   "title": "a purge of a real recycle gas after the amine wash, let down to 25 bar: hydrogen 85 %, C1 to C4 counted as methane 13 %, nitrogen 2 %; four beds of 1.6 m of activated carbon",
+   "measured": "US 6,740,226 (READ by an agent): flash gas 78 to 82 % hydrogen, 80 to 84 % after the amine wash; US 11,091,704: units at 300 to 400 psig recover 85 to 90 % at 99.9 %",
+   "light": "Hydrogen",
+   "diameter": 1.6,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 3.2
+    }
+   ],
+   "feed": {
+    "flow": 40,
+    "kelvin": 313.15,
+    "shares": {
+     "Hydrogen": 0.85,
+     "Methane": 0.13,
+     "Nitrogen": 0.02
+    }
+   },
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 240,
+    "purge": 1.2,
+    "high": 2500000.0,
+    "low": 150000.0
+   },
+   "sweeps": {
+    "adsorption": [
+     360,
+     480
+    ],
+    "beds": [
+     [
+      6,
+      3
+     ],
+     [
+      10,
+      4
+     ]
+    ]
+   }
+  },
+  "o2_13x": {
+   "title": "oxygen from air on zeolite 13X, two beds of 0.93 m by 0.163 m with one equalization, 6 bar to the air",
+   "measured": "Dhamanekar et al. 2025 (another cycle on the same beds): about 93 % oxygen; recovery not stated, about 31 to 34 % from its flows. Small units elsewhere: 93.4 % at 20.1 %, 94.5 % at 34.1 % (review table in Arora and Hasan 2021)",
+   "light": "Oxygen",
+   "diameter": 0.1628,
+   "layers": [
+    {
+     "adsorbent": "zeolite_13x",
+     "height": 0.93
+    }
+   ],
+   "feed": {
+    "flow": 0.22,
+    "kelvin": 298.15,
+    "shares": {
+     "Nitrogen": 0.7811,
+     "Oxygen": 0.2096,
+     "Argon": 0.0093
+    }
+   },
+   "set": {
+    "beds": 2,
+    "equalizations": 1,
+    "adsorption": 30,
+    "purge": 1.0,
+    "high": 600000.0,
+    "low": 101325.0
+   },
+   "dt": 0.25,
+   "sweeps": {
+    "flow": [
+     0.25,
+     0.3
+    ],
+    "purge": [
+     0.5,
+     2.0
+    ],
+    "high": [
+     400000.0
+    ],
+    "equalizations": [
+     0
+    ]
+   }
+  },
+  "o2_vacuum": {
+   "title": "the same beds as a vacuum swing: 1.5 bar to 0.3 bar",
+   "measured": "none on these beds. A two-bed vacuum unit on LiLSX at 1.95 and 0.43 bar: 92 to 93 % at 41 to 45 % (same review table); 13X holds less nitrogen",
+   "light": "Oxygen",
+   "diameter": 0.1628,
+   "layers": [
+    {
+     "adsorbent": "zeolite_13x",
+     "height": 0.93
+    }
+   ],
+   "feed": {
+    "flow": 0.1,
+    "kelvin": 298.15,
+    "shares": {
+     "Nitrogen": 0.7811,
+     "Oxygen": 0.2096,
+     "Argon": 0.0093
+    }
+   },
+   "set": {
+    "beds": 2,
+    "equalizations": 1,
+    "adsorption": 30,
+    "purge": 1.0,
+    "high": 150000.0,
+    "low": 30000.0
+   },
+   "dt": 0.25,
+   "sweeps": {
+    "flow": [
+     0.08,
+     0.12
+    ],
+    "low": [
+     40000.0
+    ],
+    "purge": [
+     2.0
+    ]
+   }
+  },
+  "n2_cms": {
+   "light": "Nitrogen",
+   "diameter": 0.066,
+   "layers": [
+    {
+     "adsorbent": "carbon_molecular_sieve",
+     "height": 0.581
+    }
+   ],
+   "feed": {
+    "flow": 0.015251939994983085,
+    "kelvin": 293.15,
+    "shares": {
+     "Nitrogen": 0.7811,
+     "Oxygen": 0.2096,
+     "Argon": 0.0093
+    }
+   },
+   "dt": 0.25,
+   "set": {
+    "beds": 2,
+    "equalizations": 1,
+    "adsorption": 59,
+    "purge": 0.31,
+    "high": 800000.0,
+    "low": 101325.0,
+    "times": {
+     "equalization": 1,
+     "blowdown": 5,
+     "purge": 54
+    }
+   },
+   "title": "nitrogen from air on carbon molecular sieve, Marcinek 2021's pilot at the feed of its 1000 ppm point: two beds of 0.581 m by 66 mm, 8 bar, 60 s half cycle",
+   "measured": "Marcinek 2021 on the same sieve (Shirasagi MSC CT-350): 1000 ppm oxygen at a product of 0.314 of the feed (air demand 3.18), 10 ppm at 0.129 (7.78). Nitrogen purity is read as the oxygen left: argon stays with the nitrogen",
+   "sweeps": {
+    "purge": [
+     1.0
+    ],
+    "flow": [
+     0.01136108498251173
+    ]
+   }
+  },
+  "h2_shared": {
+   "title": "the test world's shared hydrogen unit: raw make-up hydrogen with the three loops' purges, four beds of activated carbon of 4.6 m by 9 m",
+   "measured": "none: the sizing case of the plan's section 11. Wanted: 677 mol/s of hydrogen for the three units' make-up (26.75, 317 and 333 mol/s)",
+   "light": "Hydrogen",
+   "diameter": 4.6,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 9.0
+    }
+   ],
+   "feed": {
+    "flow": 1240,
+    "kelvin": 310,
+    "shares": {
+     "Hydrogen": 0.759,
+     "CarbonDioxide": 0.172,
+     "Methane": 0.0395,
+     "CarbonMonoxide": 0.0245,
+     "Nitrogen": 0.005
+    }
+   },
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 150,
+    "purge": 1.2,
+    "high": 2200000.0,
+    "low": 150000.0
+   },
+   "sweeps": {
+    "adsorption": [
+     120
+    ]
+   }
+  },
+  "h2_shared_short": {
+   "title": "the same duty on four beds of activated carbon of 3.4 m by 6.8 m: a short cycle, so that product comes sooner after a start",
+   "measured": "none: the second sizing case of the plan's section 11",
+   "light": "Hydrogen",
+   "diameter": 3.4,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 6.8
+    }
+   ],
+   "feed": {
+    "flow": 1240,
+    "kelvin": 310,
+    "shares": {
+     "Hydrogen": 0.759,
+     "CarbonDioxide": 0.172,
+     "Methane": 0.0395,
+     "CarbonMonoxide": 0.0245,
+     "Nitrogen": 0.005
+    }
+   },
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 60,
+    "purge": 1.2,
+    "high": 2200000.0,
+    "low": 150000.0
+   },
+   "sweeps": {
+    "adsorption": [
+     50,
+     70
+    ],
+    "flow": [
+     930
+    ]
+   }
+  },
+  "h2_carbon": {
+   "title": "hydrogen from reformer gas on activated carbon alone (a unit holds one adsorbent): the hydrogen process's pilot trial",
+   "measured": "none at this size. Plants: ten beds 99.999 % at 86 %, nine beds 99.99 % at 87 % (reformer gas, 18 to 21 bar); four beds on refinery gas 99.6 % at 86.3 % (Energies 18, 1887, Table 11). Simulated four beds, two equalizations: 99.995 % at 72.7 % (Luberti et al. 2014)",
+   "light": "Hydrogen",
+   "diameter": 2.6,
+   "layers": [
+    {
+     "adsorbent": "activated_carbon",
+     "height": 5.2
+    }
+   ],
+   "feed": {
+    "flow": 226,
+    "kelvin": 310,
+    "shares": {
+     "Hydrogen": 0.755,
+     "CarbonDioxide": 0.175,
+     "Methane": 0.04,
+     "CarbonMonoxide": 0.025,
+     "Nitrogen": 0.005
+    }
+   },
+   "set": {
+    "beds": 4,
+    "equalizations": 2,
+    "adsorption": 150,
+    "purge": 1.2,
+    "high": 2200000.0,
+    "low": 150000.0
+   },
+   "sweeps": {
+    "adsorption": [
+     120,
+     180
+    ],
+    "beds": [
+     [
+      6,
+      3
+     ],
+     [
+      10,
+      4
+     ],
+     [
+      10,
+      4,
+      4
+     ]
+    ]
+   }
+  }
+ },
+ "units": {
+  "unit_timer": {
+   "title": "the four beds as a unit on 20 s engine cycles, timer mode: built empty, feed on, feed leaner in hydrogen, feed off, feed on at half",
+   "case": "h2_reformer",
+   "set": {
+    "mode": "time",
+    "adsorption": 150
+   },
+   "every": 10,
+   "scenario": [
+    {
+     "cycles": 900,
+     "flow": 226
+    },
+    {
+     "cycles": 540,
+     "flow": 226,
+     "shares": {
+      "Hydrogen": 0.7,
+      "CarbonDioxide": 0.22,
+      "Methane": 0.05,
+      "CarbonMonoxide": 0.025,
+      "Nitrogen": 0.005
+     }
+    },
+    {
+     "cycles": 90,
+     "flow": 0
+    },
+    {
+     "cycles": 540,
+     "flow": 113
+    }
+   ]
+  },
+  "unit_feed": {
+   "title": "the same on feed-volume mode (1.4 bed volumes a step): the step stretches when the feed halves",
+   "case": "h2_reformer",
+   "set": {
+    "mode": "feed",
+    "volumes": 1.4
+   },
+   "every": 10,
+   "scenario": [
+    {
+     "cycles": 900,
+     "flow": 226
+    },
+    {
+     "cycles": 90,
+     "flow": 0
+    },
+    {
+     "cycles": 900,
+     "flow": 113
+    }
+   ]
+  },
+  "unit_shared": {
+   "title": "the shared unit on 20 s engine cycles, feed-volume mode (1.4 bed volumes a step): built empty, feed on, feed at three quarters",
+   "case": "h2_shared",
+   "set": {
+    "mode": "feed",
+    "volumes": 1.4
+   },
+   "every": 10,
+   "scenario": [
+    {
+     "cycles": 300,
+     "flow": 1240
+    },
+    {
+     "cycles": 300,
+     "flow": 930
+    }
+   ]
+  },
+  "unit_shared_short": {
+   "title": "the short-cycle shared unit on 20 s engine cycles, feed-volume mode (1.35 bed volumes a step), built empty",
+   "case": "h2_shared_short",
+   "set": {
+    "mode": "feed",
+    "volumes": 1.35
+   },
+   "every": 5,
+   "scenario": [
+    {
+     "cycles": 120,
+     "flow": 1240
+    }
+   ]
+  }
+ }
+}

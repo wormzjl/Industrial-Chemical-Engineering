@@ -62,9 +62,35 @@ final class V3ContinuationLadder {
      * <p>Every lower-stage solve must pass the same simultaneous-MESH and fresh-audit gates before its profile may
      * seed the next grid. The intermediate states are local variables only: neither they nor their thermodynamic
      * workspaces are retained after this calculation returns.</p>
+     *
+     * <p>A column with steam is first solved without it. Where that does not stand on the first grid because its feed gives no vapour, it
+     * starts from a hotter feed ({@link #dryStartKelvin}).</p>
      */
     static V3SolvePass solveStageContinuation(
             V3ColumnInput input, V3ColumnProperties thermo, V3SolveControl control,
+            V3CondenserPhaseBranch condenserBranch, V3SolvePolicy policy, CondenserAttempts condenserAttempts,
+            V3SolveStrategy strategy) {
+        double own = input.feedTemperatureKelvin();
+        V3SolvePass pass = stages(input, own, thermo, control, condenserBranch, policy, condenserAttempts, strategy);
+        if (publishesSuccess(pass.attempt(), pass.audit())
+                || pass.terminalStageCount() != continuationStageCounts(input.stageCount(), strategy).getFirst()
+                || !condenserAttempts.allowsHotterStart()) return pass;
+        double hotter = dryStartKelvin(input, thermo);
+        if (hotter == own) return pass;
+        try {
+            // Its own attempts: what the first start left open for another condenser branch stays open, for a start at the feed's own temperature.
+            CondenserAttempts attempts = new CondenserAttempts();
+            V3SolvePass boiling = stages(input, hotter, thermo, control, condenserBranch, policy, attempts, strategy);
+            condenserAttempts.recordHotterStart(attempts, !input.sideDraws().isEmpty());
+            return boiling.terminalStageCount() > pass.terminalStageCount() ? boiling : pass;
+        } catch (V3ThermoException | InitializationFailure unavailable) {
+            return pass;
+        }
+    }
+
+    /** {@link #solveStageContinuation} with the feed of the column without steam at {@code dryKelvin}. */
+    private static V3SolvePass stages(
+            V3ColumnInput input, double dryKelvin, V3ColumnProperties thermo, V3SolveControl control,
             V3CondenserPhaseBranch condenserBranch, V3SolvePolicy policy, CondenserAttempts condenserAttempts,
             V3SolveStrategy strategy) {
         List<Integer> stageCounts = continuationStageCounts(input.stageCount(), strategy);
@@ -73,7 +99,10 @@ final class V3ContinuationLadder {
         V3SolvePass lastPass = null;
         boolean featureRampRequired = featureRampRequired(input);
         V3ColumnInput continuationInput = withoutPumparounds(
-                input.steamFeeds().isEmpty() ? input : withoutSteamWithSurrogateDuty(input, thermo));
+                input.steamFeeds().isEmpty() ? input : withoutSteamWithSurrogateDuty(input));
+        if (dryKelvin != input.feedTemperatureKelvin()) {
+            continuationInput = continuationInput.copy().feed(input.feedComponentMolarFlowsMolPerSecond(), dryKelvin).build();
+        }
         V3ColumnTopology previousTopology = null;
         for (int stageCount : stageCounts) {
             control.checkpoint();
@@ -147,7 +176,7 @@ final class V3ContinuationLadder {
         if (publishesSuccess(direct.attempt(), direct.audit())) return direct;
         boolean steamRampRequired = !input.steamFeeds().isEmpty() || !input.pumparounds().isEmpty();
         V3ColumnInput continuationInput = steamRampRequired
-                ? withoutPumparounds(withoutSideDraws(withoutSteamWithSurrogateDuty(input, thermo))) : input;
+                ? withoutPumparounds(withoutSideDraws(withoutSteamWithSurrogateDuty(input))) : input;
         boolean finePressureSteps = !input.sideDraws().isEmpty() || steamRampRequired;
         V3ColumnInput anchorInput = withTopPressure(continuationInput, PRESSURE_CONTINUATION_ANCHOR_PASCAL);
         V3SolvePass pass = solveStageContinuation(anchorInput, thermo, control, condenserBranch, policy,
@@ -455,19 +484,19 @@ final class V3ContinuationLadder {
         return input.copy().pumparounds(List.of()).build();
     }
 
-    /** Supplies a dry boilup surrogate only for continuation seeds; publication always returns to authored duty and feed. */
-    static V3ColumnInput withoutSteamWithSurrogateDuty(V3ColumnInput input, V3ColumnProperties thermo) {
+    /** Supplies a dry boilup surrogate only for continuation seeds; publication always returns to authored duty. */
+    static V3ColumnInput withoutSteamWithSurrogateDuty(V3ColumnInput input) {
         if (input.steamFeeds().isEmpty()) return input;
-        return input.copy().feed(input.feedComponentMolarFlowsMolPerSecond(), dryStartKelvin(input, thermo)).specifications(withReboilerDuty(input, reboilerDutyWatts(input) + surrogateSteamDutyWatts(input)))
+        return input.copy().specifications(withReboilerDuty(input, reboilerDutyWatts(input) + surrogateSteamDutyWatts(input)))
                 .steamFeeds(List.of()).refluxFreeWater(0.0).build();
     }
 
     /**
-     * The feed's temperature, K, in the column without its steam. Steam gives heat, which the surrogate duty stands for, and it lowers the
+     * The feed's temperature, K, in the column without its steam where that does not stand at the feed's own. Steam gives heat, which the surrogate duty stands for, and it lowers the
      * oil's partial pressure: a feed that boils over it can be all liquid without it, and a column with no vapour separates nothing. Such a
      * feed starts as hot as gives it the vapour of a column's feed, and the steam's ramp brings it back to its own temperature as the steam
-     * comes in. Measured on U-500's T-501 at 300 °C: 1.7 % of its first oil is vapour dry, 19 % over its steam. The columns of
-     * the game's units start from their own temperature: the least has 5 %.
+     * comes in. Measured on U-500's T-501 at 300 °C: 1.7 % of its first oil is vapour dry, 19 % over its steam. A
+     * feed with vapour enough keeps its own temperature: its column failed for another reason.
      */
     static double dryStartKelvin(V3ColumnInput input, V3ColumnProperties thermo) {
         double own = input.feedTemperatureKelvin();
