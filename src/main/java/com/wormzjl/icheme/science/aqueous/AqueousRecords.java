@@ -63,15 +63,60 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
      * @param bound the compound that holds one of it with one of an amine, by the amine's compound; empty for none
      * @param pairCap the total, mol/kg, up to which its pair terms are used as printed; above it they read the molalities of a
      *        water at the cap with the same ratios. Infinite for none
+     * @param rate how fast it reacts with a gas on a tray, for a base that has one; else null
      */
     public record Master(String id, String revision, String source, String compound, String henry, boolean dissolves, String ionTag,
-                         Map<String, String> bound, double pairCap) {
+                         Map<String, String> bound, double pairCap, Rate rate) {
         public Master {
             named(id, revision, source);
             Objects.requireNonNull(compound);
             bound = Map.copyOf(bound);
             if (!(pairCap > 0)) throw new IllegalArgumentException("pair_cap_mol_per_kg: must be above 0");
             if (!dissolves && henry != null) throw new IllegalArgumentException("henry: a master without a molecule in the water has none");
+        }
+    }
+
+    /**
+     * A base's reaction with dissolved carbon dioxide and its solution's transport, read by the rate law of a tray. The rate constant,
+     * m3/(mol s), is {@code constant exp(-activation / T)} on the free base or, where {@code zwitterion} is above 0, the
+     * zwitterion form {@code 1 / (1/zwitterion + 1/(byBase [base] + byWater [water]))} at 298.15 K times
+     * {@code exp(-activation (1/T - 1/298.15))}.
+     *
+     * @param kilogramsPerMole the base's molar mass in its source's fits
+     * @param perMole the moles of the base one mole of carbon dioxide takes
+     * @param diffusivity {@code d0, d1, d2} of {@code ln D = d0 + d1/T + d2 C}, m2/s, {@code C} in mol/m3
+     * @param viscosity {@code a} to {@code g} of the solution's viscosity over water's (Weiland 1998, equation 5)
+     */
+    public record Rate(String source, double kilogramsPerMole, double constant, double activation, double zwitterion, double byBase, double byWater,
+                       double perMole, List<Double> diffusivity, List<Double> viscosity) {
+        public Rate {
+            Objects.requireNonNull(source);
+            diffusivity = List.copyOf(diffusivity); viscosity = List.copyOf(viscosity);
+            if (!(kilogramsPerMole > 0)) throw new IllegalArgumentException("rate: kilograms_per_mole: must be above 0");
+            if (!(perMole > 0)) throw new IllegalArgumentException("rate: per_mole_of_gas: must be above 0");
+            if (constant > 0 == zwitterion > 0) throw new IllegalArgumentException("rate: expected constant or zwitterion, one of the two");
+            if (diffusivity.size() != 3) throw new IllegalArgumentException("rate: diffusivity: expected 3 numbers");
+            if (viscosity.size() != 7) throw new IllegalArgumentException("rate: viscosity: expected 7 numbers");
+        }
+
+        private static final double ZWITTERION_KELVIN = 298.15;
+
+        /** Its rate constant at {@code kelvin}, with {@code free} mol of the base and {@code water} mol of water per m3. */
+        public double at(double kelvin, double free, double water) {
+            return zwitterion > 0
+                    ? DeterministicMath.exp(-activation * (1 / kelvin - 1 / ZWITTERION_KELVIN)) / (1 / zwitterion + 1 / (byBase * free + byWater * water))
+                    : constant * DeterministicMath.exp(-activation / kelvin);
+        }
+
+        /** Its diffusivity, m2/s, in a solution of {@code total} mol of bases per m3. */
+        public double diffusivity(double kelvin, double total) {
+            return DeterministicMath.exp(diffusivity.get(0) + diffusivity.get(1) / kelvin + diffusivity.get(2) * total);
+        }
+
+        /** The logarithm of a solution's viscosity over water's; {@code percent} the bases' mass percent without gas, {@code loading} mol/mol. */
+        public double viscosity(double kelvin, double percent, double loading) {
+            double a = viscosity.get(0), b = viscosity.get(1), c = viscosity.get(2), d = viscosity.get(3), e = viscosity.get(4), f = viscosity.get(5), g = viscosity.get(6);
+            return ((a * percent + b) * kelvin + c * percent + d) * (loading * (e * percent + f * kelvin + g) + 1) * percent / (kelvin * kelvin);
         }
     }
 
@@ -267,12 +312,31 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     private static Master master(JsonObject o, String id) {
-        only(o, "compound", "henry", "molecule", "ion_tag", "bound", "pair_cap_mol_per_kg");
+        only(o, "compound", "henry", "molecule", "ion_tag", "bound", "pair_cap_mol_per_kg", "rate");
         String molecule = optional(o, "molecule");
         if (molecule != null && !molecule.equals("none")) throw new IllegalArgumentException("molecule: expected none, or no field");
         return new Master(id, revision(o), source(o), JsonFields.text(o, "compound"), optional(o, "henry"), molecule == null, optional(o, "ion_tag"),
                 o.has("bound") ? each(JsonFields.object(o, "bound"), JsonFields::text) : Map.of(),
-                limit(o, "pair_cap_mol_per_kg", Double.POSITIVE_INFINITY));
+                limit(o, "pair_cap_mol_per_kg", Double.POSITIVE_INFINITY), o.has("rate") ? rate(JsonFields.object(o, "rate")) : null);
+    }
+
+    private static Rate rate(JsonObject o) {
+        var known = List.of("source", "kilograms_per_mole", "constant_m3_per_mol_s", "zwitterion_m3_per_mol_s", "activation_kelvin", "per_mole_of_gas", "diffusivity", "viscosity");
+        for (String key : o.keySet()) if (!known.contains(key)) throw new IllegalArgumentException("rate: " + key + ": unknown field");
+        var zwitterion = o.has("zwitterion_m3_per_mol_s") ? numbers(o, "zwitterion_m3_per_mol_s") : List.of(0.0, 0.0, 0.0);
+        if (zwitterion.size() != 3) throw new IllegalArgumentException("rate: zwitterion_m3_per_mol_s: expected 3 numbers");
+        return new Rate(source(o), JsonFields.positive(o, "kilograms_per_mole"), o.has("constant_m3_per_mol_s") ? JsonFields.positive(o, "constant_m3_per_mol_s") : 0,
+                JsonFields.positive(o, "activation_kelvin"), zwitterion.get(0), zwitterion.get(1), zwitterion.get(2), JsonFields.positive(o, "per_mole_of_gas"),
+                numbers(o, "diffusivity"), numbers(o, "viscosity"));
+    }
+
+    private static List<Double> numbers(JsonObject o, String key) {
+        var out = new ArrayList<Double>();
+        for (var e : JsonFields.array(o, key)) {
+            if (!Double.isFinite(e.getAsDouble())) throw new IllegalArgumentException(key + ": must be finite");
+            out.add(e.getAsDouble());
+        }
+        return out;
     }
 
     private static Species species(JsonObject o, String id) {

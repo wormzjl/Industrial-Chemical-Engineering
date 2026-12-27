@@ -235,16 +235,6 @@ public final class SourWaterService extends AqueousService {
     }
 
     @Override
-    double cleanFactor() {
-        return FoamingLaw.SOUR_WATER_STRIPPER;
-    }
-
-    @Override
-    boolean foamsByDirt() {
-        return false;
-    }
-
-    @Override
     public double[] apparent(double[] moles) {
         return moles.clone();
     }

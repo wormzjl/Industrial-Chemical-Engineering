@@ -243,16 +243,6 @@ public non-sealed class SolventService extends AqueousService {
     }
 
     @Override
-    double cleanFactor() {
-        return FoamingLaw.REGENERATOR;
-    }
-
-    @Override
-    boolean foamsByDirt() {
-        return true;
-    }
-
-    @Override
     int follows() {
         return amine;
     }

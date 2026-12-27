@@ -11,7 +11,7 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 public final class FoamingLaw {
     /** Declared: a change of any number here bumps it. The digest of a column with foaming holds it. */
     public static final String REVISION = "foaming-r1";
-    /** The system factor of a clean solvent's trays. A sour water stripper's is fixed: its own table value, no law. */
+    /** The system factor of a clean solvent's trays. A sour water stripper's is its table value, which holds its dirt already. */
     public static final double ABSORBER = 0.90, REGENERATOR = 0.95, SOUR_WATER_STRIPPER = 0.60;
     /** The factors a column is sized on. */
     public static final double ABSORBER_DESIGN = 0.80, REGENERATOR_DESIGN = 0.85, SOUR_WATER_STRIPPER_DESIGN = 0.60;
@@ -74,7 +74,27 @@ public final class FoamingLaw {
      * over it. Not for a sour water stripper, whose factor is {@link #SOUR_WATER_STRIPPER} whatever its water holds.
      */
     public static double systemFactor(double clean, double foam) {
-        return Math.max(LEAST, clean - FOAM_SPAN * foam);
+        // Foam that is the water's own is not foamed twice: the least factor goes from an amine's to a sour water's own.
+        double own = Math.clamp((ABSORBER_DESIGN - clean) / (ABSORBER_DESIGN - SOUR_WATER_STRIPPER), 0, 1);
+        return Math.max(LEAST * (1 - own) + SOUR_WATER_STRIPPER * own, clean - FOAM_SPAN * foam);
+    }
+
+    /** The amines' share of a solvent's moles from which its stripper is an amine's regenerator (S50). */
+    private static final double SOLVENT = 1e-3;
+
+    /**
+     * The clean system factor of a column that strips a water of which {@code amines}, by moles, is amine: from a sour water stripper's
+     * without any to a regenerator's at a thousandth, so that a trace changes nothing by a jump (S50).
+     */
+    public static double stripper(double amines) {
+        double share = Math.clamp(amines / SOLVENT, 0, 1);
+        return SOUR_WATER_STRIPPER * (1 - share) + REGENERATOR * share;
+    }
+
+    /** The factor a stripper of the clean factor {@code clean} is sized on. */
+    public static double stripperDesign(double clean) {
+        double share = Math.clamp((clean - SOUR_WATER_STRIPPER) / (REGENERATOR - SOUR_WATER_STRIPPER), 0, 1);
+        return SOUR_WATER_STRIPPER_DESIGN * (1 - share) + REGENERATOR_DESIGN * share;
     }
 
     /**

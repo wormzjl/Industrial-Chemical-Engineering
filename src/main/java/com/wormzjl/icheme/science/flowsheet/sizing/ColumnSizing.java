@@ -275,9 +275,8 @@ public final class ColumnSizing {
      */
     static double dirtyLater(V3ColumnInput solved) {
         var foam = solved.foaming();
-        // A sour water foams by what it is: its factor holds that already.
-        if (foam == null || com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(solved) == null) return 1;
-        double design = solved.absorber() ? FoamingLaw.ABSORBER_DESIGN : FoamingLaw.REGENERATOR_DESIGN;
+        if (foam == null) return 1;
+        double design = solved.absorber() ? FoamingLaw.ABSORBER_DESIGN : FoamingLaw.stripperDesign(foam.cleanFactor());
         return Math.max(1, FoamingLaw.systemFactor(foam.cleanFactor(), FoamingLaw.foam(foam.oil(), foam.salts(), foam.degradedAmine(), foam.solids())) / design);
     }
 

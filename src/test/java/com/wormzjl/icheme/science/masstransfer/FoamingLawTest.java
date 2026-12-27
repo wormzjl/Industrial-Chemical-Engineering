@@ -29,6 +29,20 @@ class FoamingLawTest {
         assertEquals(0.55, FoamingLaw.systemFactor(FoamingLaw.REGENERATOR, 1), 1e-12);
     }
 
+    /** From a sour water stripper's clean factor to a regenerator's over the first thousandth of amine (S50); no dirt takes a sour water's further down. */
+    @Test
+    void aStrippersFactorFollowsItsAmine() {
+        double[] amines = {0, 2.5e-4, 5e-4, 1e-3, 0.1}, clean = {0.60, 0.6875, 0.775, 0.95, 0.95}, design = {0.60, 0.6625, 0.725, 0.85, 0.85};
+        for (int i = 0; i < amines.length; i++) {
+            double factor = FoamingLaw.stripper(amines[i]);
+            assertEquals(clean[i], factor, 1e-12);
+            assertEquals(design[i], FoamingLaw.stripperDesign(factor), 1e-12);
+        }
+        assertEquals(FoamingLaw.REGENERATOR, FoamingLaw.stripper(1e-3));
+        assertEquals(FoamingLaw.SOUR_WATER_STRIPPER, FoamingLaw.systemFactor(FoamingLaw.stripper(0), 0.8));
+        assertEquals(0.55, FoamingLaw.systemFactor(0.70, 0.8), 1e-12);
+    }
+
     @Test
     void theOilsWeight() {
         assertEquals(0, FoamingLaw.oilWeight(272.66, false), "butane");

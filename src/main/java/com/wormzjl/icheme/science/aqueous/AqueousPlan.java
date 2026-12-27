@@ -257,6 +257,8 @@ public final class AqueousPlan {
     public boolean strong(int m) { return strong[m]; }
     /** Whether master {@code m} is an amine that a gas binds to. */
     public boolean binder(int m) { return binder[m]; }
+    /** How fast master {@code m} reacts with a gas on a tray, or null. */
+    public AqueousRecords.Rate rate(int m) { return masters.get(m).rate(); }
     /** Whether master {@code m} stands in the water alone: it has a molecule there and no Henry constant. */
     public boolean stays(int m) { return !strong[m] && henry[m] < 0; }
     /** The total of master {@code m}, mol/kg, to which its pair terms were fitted; infinite for none. */

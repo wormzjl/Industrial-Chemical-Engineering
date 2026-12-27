@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
+import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
@@ -146,8 +147,10 @@ final class SolventFeed {
 
     /** What the feed of a column with a condenser foams by, with {@code dirt}, kg/s. */
     SolventFoaming foaming(String packageId, SolventFoaming.Dirt dirt) {
-        if (!service.foamsByDirt()) return SolventFoaming.of(1, 0, 0, SolventFoaming.Dirt.NONE, service.cleanFactor());
-        return foaming(packageId, dirt, service.cleanFactor());
+        boolean[] amine = V3Chemistry.amines(model.components());
+        double amines = 0;
+        for (int i = 0; i < apparent.length; i++) if (amine[i]) amines += apparent[i];
+        return foaming(packageId, dirt, FoamingLaw.stripper(amines / Arrays.stream(apparent).sum()));
     }
 
     /** What the solvent foams by, with {@code dirt}, kg/s, in a column of clean factor {@code clean}. */

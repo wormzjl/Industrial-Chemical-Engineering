@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import com.wormzjl.icheme.science.aqueous.AqueousPlan;
+import com.wormzjl.icheme.science.aqueous.AqueousRecords;
 import com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
@@ -10,14 +12,16 @@ import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 
 /**
- * The tray efficiencies of carbon dioxide and hydrogen sulfide in an amine absorber (plan D6 of batch
+ * The tray efficiencies of the gases an amine absorber takes up (plan D6 of batch
  * 2026-12-25-amine-absorption): {@link TrayRateLaw} on every tray of a profile. They are inputs of a solve, never its unknowns:
  * {@link #solve} takes them from the seed, solves, takes them from that profile and solves again until the treated gas stands. A
  * running column brings those of its last profile ({@link Solved#implied}) and solves once ({@link #solveOn}); both run
@@ -34,7 +38,7 @@ import java.util.function.Function;
  * molecule or its atoms, and for a compound without a formula (a crude cut) from as many CH2 groups as its molar mass holds.</p>
  */
 final class V3AbsorberEfficiencies {
-    static final List<String> GASES = List.of("CarbonDioxide", "HydrogenSulfide");
+    private static final List<String> GASES = TrayRateLaw.GASES;
     /** Fuller's diffusion volumes, cm3/mol: simple molecules, and atoms for the rest. */
     private static final Map<String, Double> MOLECULES = Map.of("Hydrogen", 6.12, "Nitrogen", 18.5, "Oxygen", 16.3, "CarbonMonoxide", 18.0,
             "CarbonDioxide", 26.9, "Ammonia", 20.7, "Water", 13.1);
@@ -261,14 +265,22 @@ final class V3AbsorberEfficiencies {
         double[] pressures = profile.pressures();
         List<String> axis = problem.input().componentBasis().componentIds(), gases = new ArrayList<>(GASES);
         gases.retainAll(axis);
-        int water = axis.indexOf("Water"), amine = axis.indexOf(V3Chemistry.amineOf(axis));
+        int reacting = gases.size(), water = axis.indexOf("Water");
+        int[] amines = rated(axis);
+        AqueousPlan plan = MaterialRuntime.current().aqueousPlan(axis);
+        // Every other gas the water takes up as an ion: the gas film alone holds it back.
+        for (String id : axis) if (plan.masterOf(id) >= 0 && !plan.stays(plan.masterOf(id)) && !gases.contains(id)) gases.add(id);
+        int[] places = gases.stream().mapToInt(axis::indexOf).toArray();
         int carbon = axis.indexOf(GASES.get(0)), sulfur = axis.indexOf(GASES.get(1));
-        double amineMass = model.componentMolecularWeightKgPerMol(amine), waterMass = model.componentMolecularWeightKgPerMol(water);
+        double[] amineMasses = Arrays.stream(amines).mapToDouble(model::componentMolecularWeightKgPerMol).toArray();
+        double waterMass = model.componentMolecularWeightKgPerMol(water);
         Gas gas = new Gas(problem.input(), model);
         V3ThermoWorkspace workspace = model.newWorkspace();
         TrayRateLaw.Tray tray = new TrayRateLaw.Tray();
         TrayRateLaw.State law = new TrayRateLaw.State();
-        tray.amine = com.wormzjl.icheme.science.solute.BoundGas.amine(V3Chemistry.amineOf(axis));
+        tray.amines = Arrays.stream(amines).mapToObj(c -> plan.rate(plan.masterOf(axis.get(c)))).toArray(AqueousRecords.Rate[]::new);
+        tray.massFraction = new double[amines.length];
+        tray.free = new double[amines.length];
         tray.bubblingArea = hydraulics.bubblingArea();
         tray.weirLength = hydraulics.weirLengthMetres();
         tray.weirHeight = V3TrayHydraulics.WEIR_HEIGHT_METRES;
@@ -293,15 +305,25 @@ final class V3AbsorberEfficiencies {
             tray.gasViscosity = gas.viscosity(tray.temperature, vapor);
             tray.gasMolarMass = flows.vaporMassFlowKgPerSecond() / vaporMoles;
             tray.gasDiffusionVolume = gas.diffusionVolume(vapor);
-            tray.amineMassFraction = liquid[amine] * amineMass / (liquid[amine] * amineMass + liquid[water] * waterMass);
-            tray.carbonDioxideLoading = carbon < 0 ? 0.0 : liquid[carbon] / liquid[amine];
-            tray.hydrogenSulfideLoading = sulfur < 0 ? 0.0 : liquid[sulfur] / liquid[amine];
-            tray.freeAmine = model.moleculeShares(tray.temperature, liquid, workspace)[amine] * liquid[amine] / tray.liquidFlow;
+            double kilograms = 0.0, moles = 0.0;
+            for (int a = 0; a < amines.length; a++) {
+                kilograms += liquid[amines[a]] * amineMasses[a];
+                moles += liquid[amines[a]];
+            }
+            kilograms += liquid[water] * waterMass;
+            double[] molecules = model.moleculeShares(tray.temperature, liquid, workspace);
+            for (int a = 0; a < amines.length; a++) {
+                tray.massFraction[a] = liquid[amines[a]] * amineMasses[a] / kilograms;
+                tray.free[a] = molecules[amines[a]] * liquid[amines[a]] / tray.liquidFlow;
+            }
+            tray.carbonDioxideLoading = carbon < 0 ? 0.0 : liquid[carbon] / moles;
+            tray.hydrogenSulfideLoading = sulfur < 0 ? 0.0 : liquid[sulfur] / moles;
             tray.carbonDioxidePressure = carbon < 0 ? 0.0 : vapor[carbon] / vaporMoles * tray.pressure;
             tray.hydrogenSulfidePressure = sulfur < 0 ? 0.0 : vapor[sulfur] / vaporMoles * tray.pressure;
             TrayRateLaw.solve(tray, law);
             for (int g = 0; g < gases.size(); g++) {
-                values[node - 1][g] = (gases.get(g).equals(GASES.get(0)) ? law.carbonDioxide : law.hydrogenSulfide).efficiency;
+                values[node - 1][g] = g < reacting ? (gases.get(g).equals(GASES.get(0)) ? law.carbonDioxide : law.hydrogenSulfide).efficiency
+                        : TrayRateLaw.gasFilm(tray, model.componentMolecularWeightKgPerMol(places[g]), gas.volumes[places[g]]);
             }
         }
         return V3TrayEfficiencies.of(gases, values);
@@ -309,8 +331,18 @@ final class V3AbsorberEfficiencies {
 
     /** Why the law has nothing to work on in this request; null where it has. */
     private static String refusal(V3ColumnInput input) {
-        return input.chemistry() == null || V3Chemistry.amineOf(input.componentBasis().componentIds()) == null || !input.usesTrayHydraulics()
-                ? "V3 tray efficiencies need an amine column with a diameter" : null;
+        return !served(input) || !input.usesTrayHydraulics() ? "V3 tray efficiencies need an amine column with a diameter" : null;
+    }
+
+    /** Whether the law reads the trays of {@code input}: water with an amine whose rates the records state. The trays of any other column are equilibrium trays. */
+    static boolean served(V3ColumnInput input) {
+        return input.chemistry() != null && rated(input.componentBasis().componentIds()).length > 0;
+    }
+
+    /** The places on {@code axis} of the amines with rates. */
+    private static int[] rated(List<String> axis) {
+        AqueousPlan plan = MaterialRuntime.current().aqueousPlan(axis);
+        return plan == null ? new int[0] : IntStream.range(0, axis.size()).filter(c -> plan.masterOf(axis.get(c)) >= 0 && plan.rate(plan.masterOf(axis.get(c))) != null).toArray();
     }
 
     /** The gas's viscosity and diffusion volume from its flows on the column's axis. */

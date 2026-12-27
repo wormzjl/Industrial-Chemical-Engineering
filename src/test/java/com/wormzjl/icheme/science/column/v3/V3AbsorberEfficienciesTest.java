@@ -58,6 +58,34 @@ class V3AbsorberEfficienciesTest {
     }
 
     /**
+     * What else the gas brings: ammonia meets the gas film alone (S51), so every tray takes more of it than of the hydrogen sulfide, and the
+     * treated gas holds none. A second amine reacts beside the first: a tenth of the MDEA as MEA takes twice the carbon dioxide a tray.
+     */
+    @Test
+    void ammoniaAndASecondAmine() {
+        var plain = V3AbsorberTestInputs.recycleGas(30);
+        var ids = new java.util.ArrayList<>(plain.componentBasis().componentIds());
+        ids.addAll(List.of("Ammonia", V3AbsorberTestInputs.MEA));
+        int amine = ids.indexOf(V3AbsorberTestInputs.MDEA), carbon = 0, sulfide = 1, ammonia = 2;
+        double[] alone = new double[2];
+        for (int second = 0; second < 2; second++) {
+            double[] solvent = java.util.Arrays.copyOf(plain.feedComponentMolarFlowsMolPerSecond(), ids.size() - 1 + second), gas = java.util.Arrays.copyOf(plain.furtherFeeds().getFirst().flows(), solvent.length);
+            gas[ids.size() - 2] = 0.1;
+            if (second == 1) {
+                solvent[ids.size() - 1] = 0.1 * solvent[amine];
+                solvent[amine] *= 0.9;
+            }
+            var solved = solve(V3AbsorberTestInputs.absorber(new V3ComponentBasis(ids.subList(0, solvent.length)), solvent, 50, gas, 45, 10, 50, V3AbsorberTestInputs.DROP, V3Chemistry.WATER));
+            assertEquals(List.of(CO2, H2S, "Ammonia"), solved.implied().componentIds());
+            for (int tray = 1; tray <= 10; tray++) assertTrue(solved.implied().at(tray, ammonia) > solved.implied().at(tray, sulfide) && solved.implied().at(tray, ammonia) < 1, "tray " + tray);
+            assertTrue(solved.profile().vapor()[1][ids.size() - 2] < 1e-4 * 0.1, "ammonia in the treated gas");
+            alone[second] = solved.implied().at(5, carbon);
+            if (second == 0) assertEquals(solve(plain).implied().at(5, carbon), alone[0], 0.002);
+        }
+        assertTrue(alone[1] > 1.5 * alone[0] && alone[1] < 6 * alone[0], alone[0] + ", with the second amine " + alone[1]);
+    }
+
+    /**
      * Half the DEA a sour gas needs, on six trays at 70 bar: the second solve moves the hydrogen sulfide by tens of percent and the
      * first solve goes on until a pass moves it by less than 5 %.
      */

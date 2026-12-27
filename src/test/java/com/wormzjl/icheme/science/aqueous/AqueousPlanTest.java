@@ -125,7 +125,7 @@ final class AqueousPlanTest {
     @Test void aPlanStatesWhatItRestsOn() {
         String revision = plan("Monoethanolamine", "CarbonDioxide", "Water").revision();
         var stated = List.of(revision.split(","));
-        assertTrue(stated.containsAll(List.of("carbonic@carbonic-r1", "monoethanolamine@monoethanolamine-r1", "monoethanolamine_pairs@monoethanolamine_pairs-r1", "bicarbonate@bicarbonate-r1", "caustic@caustic-r1")), revision);
+        assertTrue(stated.containsAll(List.of("carbonic@carbonic-r1", "monoethanolamine@monoethanolamine-r2", "monoethanolamine_pairs@monoethanolamine_pairs-r1", "bicarbonate@bicarbonate-r1", "caustic@caustic-r1")), revision);
         assertTrue(stated.stream().noneMatch(s -> s.startsWith("diethanolamine") || s.startsWith("ammoni") || s.startsWith("hydrochloric")), revision);
         assertEquals(stated.stream().sorted().distinct().toList(), stated);
         assertEquals(revision, plan("CarbonDioxide", "Water", "Methane", "Monoethanolamine").revision());

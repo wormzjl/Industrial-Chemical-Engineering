@@ -94,12 +94,6 @@ public abstract sealed class AqueousService permits SolventService, SourWaterSer
     /** What strong ions are counted per, in {@code moles}: the moles of an amine, free or bound, or a sour water's kg of water. */
     public abstract double basis(double[] moles);
 
-    /** The share of its capacity a clean column keeps, whose water foams by what it is. */
-    abstract double cleanFactor();
-
-    /** Whether what its water holds beside its gases foams it further. */
-    abstract boolean foamsByDirt();
-
     /** {@code moles} as a column's axis counts them: each gas whole. */
     public abstract double[] apparent(double[] moles);
 
