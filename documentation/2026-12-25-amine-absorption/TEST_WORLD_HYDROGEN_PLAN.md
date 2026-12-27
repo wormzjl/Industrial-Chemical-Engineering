@@ -42,9 +42,8 @@ The recycles are no longer pure: the light gas the reactors make leaves only by 
 - **Frames:** each drive holds its volume at suction, as K-301 to K-502 do. The pressures between the stages follow.
 - **The spill-back** from the header to K-801's suction holds the header at 160 bar.
 - **Each make-up valve** keeps its program and its set, at its absorber's own pressure.
-- **Tried and taken back: the engine's pressure law on the make-up** (S49; commit 1d05e4a1e, *measured* alone). U-300's hydrogen reached its reactor at 2,801 ticks for 402; U-400's D-402 stood at 6.5 bar after 5,501; in U-500 K-501 passed nothing to the end. Two causes. The absorber stands between the separator and the make-up and is a boundary of the network, so the law does not find its valve on the separator's gas. And each absorber lets through what comes over its pressure and so holds the separator itself: held at that pressure by the make-up, D-501 gave nothing on.
+- **Tried and taken back: the engine's pressure law on the make-up** (S49), both *measured* alone. On the separator (commit 1d05e4a1e) no unit filled in time: the absorber is a boundary between it and the make-up, and holds it itself. On the compressor's suction (its second part) U-300 came up sooner, off gas at 2,357 ticks for 4,159, but its make-up stood at 0.461 kg/s where 0.053 is used, the rest vented by D-301's relief: T-302 gives at its own pressure however much there is, so the suction never stands over its set and a surplus is not seen.
 - **Each loop's purge** is a flow valve on the treated gas, at the sheet's kg/s. The pressure valve on the separator gas stays as the loop's relief, shut at rest.
-
 - **U-400's quench is a share of its loop's gas** (the thread's choice, open to the main thread). With the 1 % purge and the old sets in kg/s the gas is 6.0 kg/kmol at rest against 2.0 before, so they carried 40 % of the moles and bed 4 left at 432 °C, over the batch's 420 (computed). The three valves now pass 58 % of what K-401 and the make-up give: the hottest bed leaves the sheet at 407 °C, the gas is 3.9 kg/kmol. Valves on the beds' temperatures were run first and came too late: bed 4 reached 493 °C (measured).
 - **E-401's bypass follows the effluent's temperature, and the loop on feed 2 trims it by up to 4 kg/s.** Alone, that loop moved from 10 to 13 kg/s where 26 were needed, waiting four cycles for the answer to each move, while feed 2 and the reactor heated each other to 500 °C (measured, two runs). With the effluent ahead, feed 2 stood on its set at 4,200 ticks.
 
@@ -57,13 +56,10 @@ The recycles are no longer pure: the light gas the reactors make leaves only by 
 
 ## Lines between the units
 
-`HydrogenLines`, as `TreatingLines`: from each unit's south edge onto lanes north of U-800, on two racks over the solvent's (8 blocks for the header, 10 for the purges). The largest unit's line goes through and the others branch off or end on it. U-800 stands west of U-600 in the row behind; no other unit moves. Alone, each unit takes its make-up from a source at the header's state and gives its purge to a void. Services: header, product, raw gas and purges HYDROGEN; tail FUEL_GAS.
+`HydrogenLines`, as `TreatingLines`: from each unit's south edge onto lanes north of U-800, on two racks over the solvent's (8 blocks for the header, 10 for the purges). The largest unit's line goes through and the others branch off or end on it. U-800 stands west of U-600 in the row behind; no other unit moves. Alone, each unit takes its make-up from a source at the header's state and gives its purge to a void.
 
-## Sheets
-
-- `diesel`, `residue`, `cracker`: no purifier; a splitter behind the absorber sends the set recycle on and the rest to the purge; the make-up is a feed at the header's state. A loop's light gas builds up over many passes, so the recycles start from estimates near their answer.
+- **Sheets.** `diesel`, `residue`, `cracker`: no purifier; a splitter behind the absorber sends the set recycle on and the rest to the purge; the make-up is a feed at the header's state. A loop's light gas builds up over many passes, so the recycles start from estimates near their answer.
 - U-800's own sheet with the tile `swing_adsorber`; case `u800.case`.
-- The placeholder purifier (tile `adsorber`, `PurifierUnit`, `GasPurifier`) has left the simulator.
 
 ## U-800 alone, measured (2026-12-27, game test `hydrogen-unit`)
 
@@ -74,13 +70,11 @@ The recycles are no longer pure: the light gas the reactors make leaves only by 
 | Hydrogen, % | 99.89 | 99.99 |
 | Recovery, % | 75.5 | 77.5 |
 
-- **Both come 20 s later for one cause:** the set draws the feed that replaces what leaves it. Until its first product that is the tail gas alone, 9.7 of the 15.1 kg/s, so its first
-  steps, which end at a gas volume, last 1.6 times as long.
-- **The import** gives 611 kg in all, 1.37 kg/s at first and 0.76 once a part of the product comes, and shuts 2,801 ticks after the settings. Nothing is held.
-- **At rest:** header 160.0 bar, 1.365 kg/s to the user, 0.268 round the spillback, 6.28 MW on the three frames.
+- **Both come 20 s later for one cause:** the set draws the feed that replaces what leaves it. Until its first product that is the tail gas alone, 9.7 of the 15.1 kg/s, so its first steps, which end at a gas volume, last 1.6 times as long.
+- **The import** gives 611 kg in all, 1.37 kg/s at first and 0.76 once a part of the product comes, and shuts 2,801 ticks after the settings. Nothing is held. **At rest:** header 160.0 bar, 1.365 kg/s to the user, 0.268 round the spillback, 6.28 MW on the three frames.
 
 ## Tests
 
-- `HydrogenUnitTest`: balances, purity and recovery, discharge temperatures, motors, sizes made again, stored case. `HydrogenLinesTest`: the routes. The three units' tests on their new sheets.
+- `HydrogenUnitTest`: balances, purity and recovery, discharge temperatures, motors, sizes made again, stored case. `HydrogenLinesTest`: the routes.
 - GameTest `hydrogen-unit`: U-800 alone against a sink at the loops' demand: every joint made, first and full product, purity, recovery, the header at 160 bar, the import shut, no hold.
-- Then the units' reviews and the joined world. The 6,000-tick rule holds for all, U-800 too.
+- Then the units' reviews and the joined world, all on the 6,000-tick rule.

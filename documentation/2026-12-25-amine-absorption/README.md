@@ -451,6 +451,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: two network rules in the code, each with its test: a header's shut spillback opens where more comes than its users take, and a trace of oil no longer refuses a junction its gas ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md)).
 - 2026-12-27: a control valve that feeds a gas space holds that space's pressure (S49; `HoldLaws.fill`, `GasPocket`); PRESSURE: OUTLET ACTION is gone. Direct calls only ([MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md)). The rigs' make-up programs are the plant thread's to convert.
 - 2026-12-27: the same law on a compressor's suction line, without a vessel (S49, second part; `GasPocket.drawn`). Direct calls only.
+- 2026-12-27: U-800 passes alone; the three units run alone on the shared unit's sheets (plan 6.1): U-300 and U-400 are up in time, U-500 not, for T-502's full gas outlet gives too little. Both forms of S49 were tried on the rigs and taken back: the absorber hides the loop's surplus from them.
 
 ## Open items
 

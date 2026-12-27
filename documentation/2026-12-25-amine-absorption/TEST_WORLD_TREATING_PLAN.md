@@ -418,13 +418,14 @@ Open: three lines are yellow at their built sizes: separator gas (3 %), sour gas
 
 | Unit | Result, ticks from the settings |
 |---|---|
-| U-300 | passes; its last mark, the distillate, at 4,931 |
-| U-400 | heats up and stands, feed 2 on its set at 4,201; not up: no distillate by 6,000 (5,701 before) |
-| U-500 | not up: P-502 runs at 2,950 rpm on a full D-502 and gives nothing, the fault above |
+| U-300 | passes, outages included; hydrogen at R-301 at 102, its last products at 4,159 |
+| U-400 | every product; the last, the distillate, at 5,805; levels at 7,301. The hottest bed reaches 437 °C at 3,701, stands over 420 °C until about 9,900 and is at 403 °C at 34,200: the heater keeps its set while the loop's gas grows heavier. The review stopped behind the first outage on its limit for the loop's hydrogen, 95 %, which a purified loop has: 92.2 %, on the sheet 91.2 %. The limit is 90 % now |
+| U-500 | not up: oil on R-502 at 5,401, unconverted oil at 5,803, the five other products not by 6,000 |
 
-- **U-400's distillate** (*measured*): three of its networks were held once while the loop filled, and D-401 came to 138 bar 800 ticks later than in a run that was not held. The fault behind it, in a run of the same day: a trace of oil refuses a junction its gas, which stays "water" at 166 K. Its rule is in the code since ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md)); U-400 has not run on it yet.
+- **U-500's cause** (*measured*, saves every 25 ticks). As the first oil's effluent comes, at 2,100, the treating loop is short of gas for a moment and K-501's suction falls from 130.4 to 118.5 bar. T-502's gas outlet then stands full, 155,000 mol, some 8 cycles of the design's flow, and gives 2 to 5 % of what K-501 takes, while D-501 vents. K-501 comes back by about 1.5 times a cycle, from 0.0005 to 0.222 m³/s in 1,300 ticks; the hydrogen's permissive has stopped the oil meanwhile. In the code: `ColumnOperation.giveRate` gives at most twice what the last cycle made, and a full outlet lets the column make only what has left it. The column thread's.
+- **P-502 gives now**: a pump behind a drum that fills finds its suction filled.
 - **Open, D-401 in U-400's hydrogen outage** (341.4 °C on 340 on the old loops): to be judged again on these.
-- **U-800** (*measured* before its last sizes): first product at 1,601, full product at 2,702; held from 2,800, when the import shuts, by a fault of the header's spillback. Its rule is in the code since (the same review).
+- **U-800 alone** passes: first product at 1,601, full product at 2,701, the import shut at 2,801 ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). The faults of the network behind its hold and U-400's: [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md).
 
 | Reference that moved | Old | New |
 |---|---|---|
