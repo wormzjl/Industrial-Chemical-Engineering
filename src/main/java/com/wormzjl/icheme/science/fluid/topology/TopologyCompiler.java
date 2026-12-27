@@ -24,7 +24,8 @@ public final class TopologyCompiler {
         long other(long id){if(first==id)return second;if(second==id)return first;throw new IllegalArgumentException("Not an endpoint");}
     }
     public record Segment(long linkId,boolean forward,PipeResistance.Geometry geometry) {}
-    public record Run(long first,long second,List<Segment> segments) {
+    /** {@code crest}: the height, m, of its highest node between its ends; negative infinity where it has none. */
+    public record Run(long first,long second,List<Segment> segments,double crest) {
         public Run{segments=List.copyOf(segments);if(segments.isEmpty())throw new IllegalArgumentException("Empty pipe run");}
     }
     public record Compiled(List<Node> retainedNodes,List<Run> runs,Set<Long> deadEndLinks,
@@ -57,15 +58,15 @@ public final class TopologyCompiler {
         var visited=new HashSet<Long>();var runs=new ArrayList<Run>();
         for(var start:retained.values())for(long firstLink:adjacent.get(start.id)) {
             if(!active.contains(firstLink)||visited.contains(firstLink))continue;
-            long current=start.id,edgeId=firstLink;var segments=new ArrayList<Segment>();
+            long current=start.id,edgeId=firstLink;var segments=new ArrayList<Segment>();double crest=Double.NEGATIVE_INFINITY;
             while(true) {
                 var edge=links.get(edgeId);long next=edge.other(current);visited.add(edgeId);
                 segments.add(new Segment(edge.id,edge.first==current,edge.geometry));
                 if(retained.containsKey(next)) {
-                    runs.add(new Run(start.id,next,segments));
+                    runs.add(new Run(start.id,next,segments,crest));
                     break;
                 }
-                long previous=edgeId;current=next;
+                long previous=edgeId;current=next;crest=Math.max(crest,nodes.get(current).elevation);
                 edgeId=adjacent.get(current).stream().filter(active::contains).filter(id->id!=previous).findFirst().orElseThrow();
             }
         }

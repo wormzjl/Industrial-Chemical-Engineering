@@ -1,6 +1,6 @@
 # P-502 may never lift: a still line keeps the gas it was built with
 
-2026-12-27, U-500 alone. Diagnosis and options; nothing is built. *Measured*: by direct call or in the plant's trace. *Read*: in the code. *Candidate*: not shown.
+2026-12-27, U-500 alone. Diagnosis, the options and the rule as built (S48, section 4). Checked by direct call; the plant's run is not made yet. *Measured*: by direct call or in the plant's trace. *Read*: in the code. *Candidate*: not shown.
 
 ## 1. What a real plant does
 
@@ -39,4 +39,32 @@ The rule exists once: when an island is minted, a line at rest is filled with wh
 | Changes besides | Every still line under a vessel: other pumps' suctions, drains, bypasses at rest. Water sinks under oil by the same rule. A line that flows is untouched, so steady states stand; starts come earlier | Pumps alone. A drain or a gravity line keeps its gas | Every line of the island loses what it held, also those that were right |
 | Weak point | The trade takes one cycle, not 40 s. A fitting's mass is kept, so its volume of liquid is small until it flows | Pumps gas through itself against 142 bar for a moment, which no centrifugal pump does | Makes matter where volume is only exchanged |
 
-**Proposed: 1.** It is the mint's own rule, stated where time passes, and it books as an exchange. It belongs to the start of an interval, beside the settling of the vessels (`PassiveIntervalSolver`), with the solver's own bound for a still line.
+**Chosen: 1**, with lines that stay at or under the outlet's height in place of lines that only fall: a line with ups and downs under the nozzle floods, one that climbs over it does not.
+
+## 4. The rule as built
+
+`StillLines.exchange`, called by `PassiveIntervalSolver.solveKept` at an interval's start, after the vessels' own settling (`SoluteExchange`) and before the inlet check, the rest test and the refresh.
+
+- **Which fittings.** None of its connections moves more than a flow gauge reads (`NetworkReduction.resolutionFlow`), on the last interval's flows. A start that knows no flows trades nothing; a new island was just minted.
+- **Which lines.** Both ways open, for the gas comes up as the liquid goes down: no mover, no check valve, no shut or regulating valve, no settled bed. Neither the fitting nor the line's highest point stands over the vessel's outlet.
+  A network's line knew the heights of its ends alone. It now holds its highest point where that is over both (`Pipe.crest`, from the blocks at the compile). No save holds it: a load compiles it, as it does a flow meter's place. No format moves.
+- **What is lighter.** At least 5 % less dense than what the outlet gives (*choice*): gas under oil or water, oil over water, hot oil under cold. A smaller difference is the same liquid at another temperature, and would trade in every cycle.
+- **How much.** The fitting's mass, both ways. Not where its gas needs more than half the space over the vessel's liquid, nor where the vessel holds less than twice the liquid (*choice*). The mass is equal and the volume is not, so the gas is pressed into the vessel, and a full one's pressure would jump. *Computed* at the worlds' time factor of 4: D-502 takes 1 m³ of gas in 21, 2.0 to 2.1 bar once; a 1 m³ tank half full with a 0.1 m line takes 0.16 m³ in 0.5, a third more pressure.
+- **Booking.** The vessel's amounts and energy change by what the fitting's do, the energy as a stream's enthalpy. No mint, no boundary record. The two streams stand in the interval's transfers, equal and opposite, so a flow meter reads none and the sulfur, salts and ions go with their liquid. A page that lists what passed a pipe shows both for that cycle.
+- **What ends the walk.** From each vessel's liquid outlets hop by hop, each fitting once, up to the first that still holds something lighter. *Measured* on U-300's saved layout with every vessel half full and every fitting on water, the most there can be: 1 fitting walked of 46, in 15 islands with 4 vessels. A vessel's outlet mostly meets its pump or valve at the first hop. A trade costs three flashes, once.
+
+**One rule with the mint?** Not one function. Both take the outlet's stream (`PortStreams.endStream`) and the same shut lines (`DeviceModes.shut`). The mint fills a whole island by a balance's flows, gas lines too, makes the matter, and does not ask the height: a line over the nozzle that is minted under a full drum is filled still.
+
+**Tests**, by direct call.
+
+| Case | Result |
+|---|---|
+| Drum of 20 m³ at 4 %, pump 6 m under it on nitrogen, against 142 bar | Closed in the first interval, 81 kg/s in the next, 3 steps, none refused. The trade closes on moles and energy to the last bits |
+| The line over the nozzle, by a fitting or by its highest point | No trade, the pump `CLOSED`, in the status words it had |
+| The drum's first oil before the pump's start, and after | The line full and the pump lifting in both |
+| A drain at rest, two fittings deep; water under oil; oil over water | Fills to its shut end; trades; does not |
+| A line that flows; a check valve; a settled bed; a drum 99 % full | Untouched |
+| Sulfur in the drum's oil | Reaches the line at the drum's content; the interval closes to 1e-12 |
+| Placed blocks: a pump built under an empty tank that is fed later; the same over the outlet, and after a save and load | Lifts, 4.2 kg/s; stays closed |
+
+`StillLinesTest`, `TagTransportTest.aStillLineTakesItsVesselsContentsWithItsLiquid`, `StillLineWorldTest`. No stored reference of the network's and the runtime's test classes moved.
