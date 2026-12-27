@@ -1861,6 +1861,11 @@ public final class PassiveStepSolver {
         kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),drawn,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp(),interval);
         return curve;
     }
+    /** The mass shares of the stream the curve kept for {@code node}'s end of {@code pipe} was sampled on ({@link #sideCurve}, asked first), null where that end draws nothing. */
+    double @Nullable [] curveShares(PassiveNetwork.Pipe pipe,int node) {
+        var kept=sideCurves.get(pipe.id());var side=kept==null?null:kept[node==pipe.first()?0:1];
+        return side==null||side.curve()==null?null:HeatCurve.shares(model,PortStreams.endMoles(model,side.start(),side.drawn()));
+    }
     /** The state {@code node}'s end of {@code pipe} is sampled at: the donor's as the step starts, or the one this solve moved it to. */
     private FluidThermodynamics.State curveState(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
         var moved=movedDonors.get(pipe.id());var state=moved==null?null:moved[node==pipe.first()?0:1];

@@ -295,7 +295,7 @@ final class StepEquations implements SparseNewton.Equations {
         this.seeds=List.copyOf(seeds);this.supports=supports;
         this.boundaryClosed=boundaryClosed.clone();
         this.graph=graph;this.dt=dt;solidSupport=hasSolids(graph);int count=graph.reservoirs().size();layout=new PhaseLayout[count];offsets=new int[count];oldAmounts=new double[count][];
-        this.checkpoint=checkpoint;passCurves=new HeatCurve[graph.pipes().size()][];passKnown=new boolean[graph.pipes().size()][];
+        this.checkpoint=checkpoint;passCurves=new HeatCurve[graph.pipes().size()][];passKnown=new boolean[graph.pipes().size()][];passShares=new double[graph.pipes().size()][][];
         passLines=new double[graph.pipes().size()][][];passRamps=new SetPointRamp[graph.pipes().size()][];passFits=new double[graph.pipes().size()][][];fitReceivers=new boolean[count];
         booked=new double[graph.pipes().size()][];heldCurves();
         cachedVariables=new double[count][];cachedStates=new FluidThermodynamics.State[count];cachedTransport=new Transport[count];
@@ -1541,7 +1541,7 @@ final class StepEquations implements SparseNewton.Equations {
             }
             // A heat-exchanging side delivers its donor's stream with the heat it took up crossing the wall, booked like
             // a mover's work into the receiver's energy and its inflow (batch 2026-10-27-heat-exchanger-design).
-            if(receiver&&pipe.heat()!=null){double taken=sideHeat(edge,transport.specificEnthalpy,flow,st[node].pressure(),fitted);stored+=dt*taken;heat+=taken;}
+            if(receiver&&pipe.heat()!=null){double taken=sideHeat(edge,sideInlet(edge,transport.specificEnthalpy,transport,upstream,flow),flow,st[node].pressure(),fitted);stored+=dt*taken;heat+=taken;}
             // A connection's reaction heat (WPK-3): q |flow| into the receiver, beside the side's own heat law, read from the
             // one product the transport books as its REACTION boundary (PassiveNetwork.Pipe#reactionPower).
             if(receiver){double reacted=pipe.reactionPower(flow);if(reacted!=0){stored+=dt*reacted;heat+=reacted;}}
@@ -1597,12 +1597,24 @@ final class StepEquations implements SparseNewton.Equations {
         boolean fits=fit!=null&&receiverIncoming>0&&!ConservativeTransport.Emptying.empties(solver.emptyings,receiver);
         return pipe.heat().heat(curve,specificEnthalpy,flow,line[1],line[2],receiverPressure-line[0],fits?fit[0]*Math.abs(flow)/receiverIncoming:0,fits?fit[1]:0,solver.headroom(pipe.id()),passRamps[edge][end]);
     }
+    /**
+     * The specific enthalpy (J/kg) heat-exchanging connection {@code edge}'s law reads the {@code stream} at that it draws from {@code donor}: its own, or, for a fitting that
+     * holds another make than the one its end's curve was sampled on, the curve's at the donor's temperature ({@link HeatCurve#inlet}). Read as it is: a vessel's stream, and
+     * one of gas beside liquid, whose temperature does not say how much of it is gas.
+     */
+    private double sideInlet(int edge,double specificEnthalpy,Transport stream,FluidThermodynamics.State donor,double flow) {
+        int end=flow>0?0:1;var own=flow==0||passShares[edge]==null?null:passShares[edge][end];if(own==null)return specificEnthalpy;
+        int bits=FluidThermodynamics.phaseBits(donor);if((bits&2)!=0&&bits!=2)return specificEnthalpy;
+        return passCurves[edge][end].inlet(specificEnthalpy,donor.temperature(),bits==2,own,HeatCurve.shares(model,stream.moles));
+    }
     /** {@link #sideHeat} for the reconstruction, outside every evaluation, at the solved {@code receiverPressure} and the
      * receiver's incoming mass flow as booked: an end not held yet is sampled first. An air cooler's set point keeps what it
      * booked for its read-back ({@link #booking}). */
     double bookedHeat(int edge,double specificEnthalpy,double flow,double receiverPressure,double receiverIncoming) {
         var pipe=graph.pipes().get(edge);
         if(pipe.heat()!=null&&flow!=0&&!passKnown[edge][flow>0?0:1])sample(edge,flow>0?0:1);
+        // At the solved point, decoded last: what the rows read, and what an air cooler's read-back reads its curve at.
+        int donor=flow>=0?pipe.first():pipe.second();if(pipe.heat()!=null&&flow!=0)specificEnthalpy=sideInlet(edge,specificEnthalpy,drawn(edge,flow>0?0:1,cachedTransport[donor],flow),cachedStates[donor],flow);
         double heat=sideHeat(edge,specificEnthalpy,flow,receiverPressure,receiverIncoming);
         if(pipe.heat() instanceof AirCooled cooled&&cooled.setPoint())booked[edge]=new double[]{specificEnthalpy,flow,heat};
         return heat;
@@ -1639,6 +1651,8 @@ final class StepEquations implements SparseNewton.Equations {
      * property model refuses is kept as that end's refusal and thrown where an evaluation draws from the end, as the
      * sample threw before; the checkpoint's own cancellation ends the pass.
      */
+    /** The mass shares of the streams of {@link #passCurves} where the donor is a fitting ({@link #sideInlet}), null for any other. */
+    private final double[][][] passShares;
     private final HeatCurve[][] passCurves;private final boolean[][] passKnown;private RuntimeException[][] passRefusals;
     /**
      * P2 (batch 2026-11-23-drum-island-hold): per law with a set point, each end's curve's pressure and set-enthalpy parabola,
@@ -1748,8 +1762,8 @@ final class StepEquations implements SparseNewton.Equations {
         var tr=cachedTransport;var st=cachedStates;
         double side=flow(mix.side(),x[edgeOffset+mix.side()],tr),bypass=flow(mix.bypass(),x[edgeOffset+mix.bypass()],tr);
         if(side!=0&&!passKnown[mix.side()][side>0?0:1])sample(mix.side(),side>0?0:1);
-        double own=drawn(mix.side(),side>=0?0:1,tr[side>=0?sidePipe.first():sidePipe.second()],side).specificEnthalpy;
-        double heat=sideHeat(mix.side(),own,side,st[side>=0?sidePipe.second():sidePipe.first()].pressure(),0);
+        int from=side>=0?sidePipe.first():sidePipe.second();var carried=drawn(mix.side(),side>=0?0:1,tr[from],side);double own=carried.specificEnthalpy;
+        double heat=sideHeat(mix.side(),sideInlet(mix.side(),own,carried,st[from],side),side,st[side>=0?sidePipe.second():sidePipe.first()].pressure(),0);
         double around=drawn(mix.bypass(),bypass>=0?0:1,tr[bypass>=0?bypassPipe.first():bypassPipe.second()],bypass).specificEnthalpy;
         double target=row.target(st[mix.mixer()].pressure()),valve=flow(edge,x[edgeOffset+edge],tr);
         double stream=(row.passage()?(side>0?own+heat/side:own):around)-target;
@@ -1763,7 +1777,7 @@ final class StepEquations implements SparseNewton.Equations {
         for(int edge=0;edge<passCurves.length;edge++) {
             var pipe=graph.pipes().get(edge);
             if(pipe.heat()==null)continue;
-            passCurves[edge]=new HeatCurve[2];passKnown[edge]=new boolean[2];
+            passCurves[edge]=new HeatCurve[2];passShares[edge]=new double[2][];passKnown[edge]=new boolean[2];
             if(pipe.heat().setPoint()) {
                 passLines[edge]=new double[2][];passRamps[edge]=new SetPointRamp[2];passFits[edge]=new double[2][];
                 if(!solver.rateOnly)for(int end=0;end<2;end++){int receiver=end==0?pipe.second():pipe.first();
@@ -1777,8 +1791,9 @@ final class StepEquations implements SparseNewton.Equations {
     }
     /** The set-enthalpy parabola of end {@code end} of set-point law {@code edge} (P2), and its plateau's ramp (section 9), with its curve. */
     private void held(int edge,int end) {
-        if(passLines[edge]==null)return;
         var pipe=graph.pipes().get(edge);int node=end==0?pipe.first():pipe.second();
+        if(passCurves[edge][end]!=null&&graph.reservoirs().get(node).junction())passShares[edge][end]=solver.curveShares(pipe,node);
+        if(passLines[edge]==null)return;
         passLines[edge][end]=passCurves[edge][end]==null?null:solver.setLine(pipe,node);
         passRamps[edge][end]=passCurves[edge][end]==null?null:solver.setRamp(pipe,node);
     }
