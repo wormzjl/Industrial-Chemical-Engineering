@@ -14,7 +14,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnTemplate;
 import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnService;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.Overhead;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
@@ -163,9 +163,9 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         if (service == ColumnService.HYDROCARBON) throw new IllegalStateException("A column in " + service + " service");
         String refused = service.refuses(!draws.isEmpty(), this.steam.stream().anyMatch(s -> s.stage() <= stages), this.steam.stream().anyMatch(s -> s.stage() > stages), true, topPressure, ejector.vacuum());
         if (refused != null) throw new IllegalArgumentException(refused);
-        var request = service == ColumnService.AMINE ? SolventService.request(axis, flows) : com.wormzjl.icheme.science.plant.column.SourWaterService.request(axis, flows);
+        var request = WaterTrays.request(axis, flows);
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId.isEmpty() ? packageId : assayId, request.basis(), request.flows(), temperature, stages, feedStage, topPressure, stageDrop,
-                specifications(), List.of(), steam, coolers(), diameter).withChemistry(request.chemistry());
+                specifications(), List.of(), steam, coolers(), diameter).withChemistry(V3Chemistry.WATER);
     }
 
     /**
@@ -178,20 +178,18 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         if (!absorber()) throw new IllegalStateException("A column with a condenser");
         V3Chemistry chemistry = null;
         double[] up = gas, down = solvent;
-        boolean[] others = new boolean[axis.size()];
         if (service == ColumnService.AMINE) {
-            var held = new SolventService(SolventService.amineOf(axis, solvent, "solvent"), axis);
+            var held = WaterTrays.on(axis);
             chemistry = V3Chemistry.WATER;
             up = held.apparent(gas);
             down = held.apparent(solvent);
-            others = held.others(axis);
         }
         double least = com.wormzjl.icheme.science.plant.column.DriftBands.NEW_COMPONENT, rate = java.util.Arrays.stream(gas).sum() * least, lean = java.util.Arrays.stream(solvent).sum() * least;
         var ids = new ArrayList<String>();
         var rising = new ArrayList<Double>();
         var falling = new ArrayList<Double>();
         for (int i = 0; i < axis.size(); i++) {
-            if (others[i] || !(up[i] > rate || down[i] > lean) || chemistry == null && axis.get(i).equals(com.wormzjl.icheme.science.plant.column.ColumnWater.WATER)) continue;
+            if (!(up[i] > rate || down[i] > lean) || chemistry == null && axis.get(i).equals(com.wormzjl.icheme.science.plant.column.ColumnWater.WATER)) continue;
             ids.add(axis.get(i));
             rising.add(up[i]);
             falling.add(down[i]);

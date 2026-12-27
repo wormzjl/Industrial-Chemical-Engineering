@@ -6,7 +6,7 @@ import com.wormzjl.icheme.runtime.fluid.SlurryFeed;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.ControlledQuantity;
 import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.fluid.state.ParticleSize;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -166,7 +166,7 @@ final class V3ClientPresets {
     private static V3ColumnTemplate template(V3ColumnInput input){
         if(input.absorber())throw new IllegalArgumentException("A template holds a column with a condenser");
         var service=ColumnService.of(input);double[] flows=input.feedComponentMolarFlowsMolPerSecond();
-        double feed=service==ColumnService.AMINE?SolventService.networkMoles(input.componentBasis().componentIds(),flows,input.feedTemperatureKelvin()):Arrays.stream(flows).sum();
+        double feed=service==ColumnService.AMINE?WaterTrays.networkMoles(input.componentBasis().componentIds(),flows,input.feedTemperatureKelvin()):Arrays.stream(flows).sum();
         return new V3ColumnTemplate(feed*3.6,input.stageCount()+2,input.feedStageNumber()+1,
             V3EditorDraft.value(input,ControlledQuantity.CONDENSER_OUTLET_TEMPERATURE),V3EditorDraft.value(input,ControlledQuantity.REBOILER_DUTY)/1e6,
             V3EditorDraft.value(input,ControlledQuantity.ORGANIC_REFLUX_RATIO),input.topPressurePascal()/1e5,input.columnDiameterMetres(),

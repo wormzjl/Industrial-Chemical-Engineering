@@ -166,8 +166,7 @@ public final class ColumnSizing {
         var ids = solved.componentBasis().componentIds();
         double[] apparent = new double[axis.size()], none = new double[axis.size()];
         for (int i = 0; i < ids.size(); i++) ColumnUnit.add(apparent, axis, ids.get(i), node.liquidFractions().get(i), flow);
-        var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(solved, axis);
-        return thermo.at(thermo.model().state(node.temperatureKelvin(), node.pressurePascal(), none, none, service.network(apparent, node.temperatureKelvin(), chemistry.strongAnion())));
+        return thermo.at(thermo.model().state(node.temperatureKelvin(), node.pressurePascal(), none, none, com.wormzjl.icheme.science.plant.column.WaterTrays.on(axis).network(apparent, node.temperatureKelvin(), chemistry)));
     }
 
     /** {@code flow} mol/s of {@code fractions} on the column's basis, plus {@code water} mol/s, on the sheet's axis. */

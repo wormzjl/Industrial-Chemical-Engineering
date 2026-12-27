@@ -12,7 +12,7 @@ import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 final class TreatingUnitTest {
     private static final List<String> AXIS = HydroSizing.MODEL.components();
-    private static final SolventService SOLVENT = new SolventService(TreatingUnit.AMINE, AXIS);
+    private static final WaterTrays SOLVENT = WaterTrays.on(HydroSizing.CATALOG, AXIS);
 
     private static HydroSizing.Case at;
 
@@ -53,7 +53,7 @@ final class TreatingUnitTest {
         var run = at.run();
         assertEquals(0, run.massGap(), 1e-9 * run.massIn(), "mass");
         assertEquals(0, run.heatGap(), 1e-4 * run.duties(), "heat");
-        for (String component : List.of(TreatingUnit.AMINE, SolventService.HYDROGEN_SULFIDE, "Hydrogen")) {
+        for (String component : List.of(TreatingUnit.AMINE, "HydrogenSulfide", "Hydrogen")) {
             double in = apparent(at.stream(TreatingUnit.RICH), component), out = apparent(at.stream(TreatingUnit.FLASH_GAS), component) + apparent(at.stream(TreatingUnit.ACID_GAS), component);
             for (var pump : TreatingUnit.LEAN_PUMPS) out += apparent(at.stream(pump.lean()), component);
             assertEquals(in, out, 1e-9 * in, component);
@@ -90,7 +90,7 @@ final class TreatingUnitTest {
     @Test
     void theAcidGasTakesMoreWaterThanTheAbsorbersBring() {
         var gas = at.stream(TreatingUnit.ACID_GAS);
-        assertEquals(TreatingUnit.SULFIDE_TAKEN, gas.amounts()[AXIS.indexOf(SolventService.HYDROGEN_SULFIDE)], .02 * TreatingUnit.SULFIDE_TAKEN);
+        assertEquals(TreatingUnit.SULFIDE_TAKEN, gas.amounts()[AXIS.indexOf("HydrogenSulfide")], .02 * TreatingUnit.SULFIDE_TAKEN);
         assertEquals(.11, gas.amounts()[AXIS.indexOf("Water")] / gas.total(), .01);
         assertTrue(gas.amounts()[AXIS.indexOf("Water")] > TreatingUnit.WATER_TAKEN, "the loop loses water");
     }
@@ -137,7 +137,7 @@ final class TreatingUnitTest {
         }));
         var table = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString).table();
         double[] lean = table.split(feed.amounts())[table.product(Port.BOTTOMS, 0)];
-        assertEquals(SOLVENT.loading(at.stream("lean 1").amounts()), new SolventService(TreatingUnit.AMINE, table.axis()).loading(lean), 1e-4);
+        assertEquals(SOLVENT.loading(at.stream("lean 1").amounts()), WaterTrays.on(HydroSizing.CATALOG, table.axis()).loading(lean), 1e-4);
     }
 
     /** What the simulator at spawn opens: this sheet at these sizes, with results that still stand on the catalog's data. */

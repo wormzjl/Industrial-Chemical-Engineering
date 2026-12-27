@@ -32,7 +32,6 @@ import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.plant.column.Condition;
-import com.wormzjl.icheme.science.plant.column.SolventService;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.world.item.CatalystItem;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
@@ -925,7 +924,7 @@ public abstract class HydroUnitRig {
             }
             gauges.forEach((line, at) -> metered(at, line));
             if (sampled != null) {
-                var tag = YardKit.analysed(plant, sampled, new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.GAS, Sensor.Basis.MOLE, SolventService.HYDROGEN_SULFIDE), treatedReading());
+                var tag = YardKit.analysed(plant, sampled, new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.GAS, Sensor.Basis.MOLE, "HydrogenSulfide"), treatedReading());
                 if (tag == null) throw new IllegalStateException("No composition sensor for " + treatedReading());
                 readings.put(treatedReading(), tag);
             }
@@ -1662,7 +1661,7 @@ public abstract class HydroUnitRig {
         if (unit != null) for (var s : unit.stations()) if (s.port().name().equals("OFF_GAS")) {
             var n = s.account().moles();
             double total = java.util.Arrays.stream(n).sum();
-            if (total > 0) return n[model().components().indexOf(SolventService.HYDROGEN_SULFIDE)] / total;
+            if (total > 0) return n[model().components().indexOf("HydrogenSulfide")] / total;
         }
         return Double.NaN;
     }

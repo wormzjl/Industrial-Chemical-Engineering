@@ -30,7 +30,7 @@ class ColumnSolveAbsorberTest {
         });
         double[] in = gas.plus(solvent).moles(), out = step.products().get(0).plus(step.products().get(1)).moles();
         if (c.amine() != null) {
-            var service = new SolventService(c.amine(), AXIS);
+            var service = WaterTrays.on(AXIS);
             in = service.apparent(in);
             out = service.apparent(out);
         }
@@ -59,7 +59,7 @@ class ColumnSolveAbsorberTest {
         var step = cycle(c, solved);
         var treated = step.products().get(table.product(Port.OFF_GAS, 0));
         var rich = step.products().get(table.product(Port.BOTTOMS, 0));
-        double loading = new SolventService(MDEA, AXIS).loading(rich.moles());
+        double loading = WaterTrays.on(AXIS).loading(rich.moles());
         System.out.printf("ABSORBER treated gas %.2f ppm at %.1f °C, rich loading %.4f at %.1f °C, flood %.3f on tray %d%n", 1e6 * share(treated, H2S), table.products().get(table.product(Port.OFF_GAS, 0)).temperature() - 273.15,
                 loading, table.bottomsTemperature() - 273.15, table.flood().fraction(265), table.trayNumber(table.flood().tray()));
         assertEquals(3.7, 1e6 * share(treated, H2S), 1.5, "the plan's section 9");
@@ -105,7 +105,7 @@ class ColumnSolveAbsorberTest {
     void anAmineTakesItsGasUpToItsLimit() {
         var c = treater();
         var table = solved(c, SolventFoaming.Dirt.NONE).table();
-        var service = table.reference().solvent().service();
+        var service = table.reference().solvent().trays();
         double limit = table.reference().solvent().limit(), demand = Arrays.stream(c.gas()).sum();
         System.out.printf("ABSORBER limit loading %.4f%n", limit);
         assertEquals(.376, limit, .015, "by the 0.376 where fresh solves on more and more gas level off");
@@ -337,7 +337,7 @@ class ColumnSolveAbsorberTest {
         ColumnSolve.Solved before = null;
         for (double[] g : gases) {
             double[] gas = moles("Hydrogen", g[0] * g[2], H2S, g[0] * g[3], "Methane", g[0] * g[4], "Water", g[0] * g[5]);
-            var c = new AbsorberTestCase(design(46.4e5, 15, 1, 700, MDEA, gas, 318.15, new SolventService(MDEA, AXIS).apparent(solvent), 323.15), gas, 318.15 + (g[1] - 597.8) / 32, solvent, 323.15, MDEA);
+            var c = new AbsorberTestCase(design(46.4e5, 15, 1, 700, MDEA, gas, 318.15, WaterTrays.on(AXIS).apparent(solvent), 323.15), gas, 318.15 + (g[1] - 597.8) / 32, solvent, 323.15, MDEA);
             var cold = solved(c, SolventFoaming.Dirt.NONE);
             double ppm = 1e6 * share(cycle(c, cold).products().get(0), H2S);
             System.out.printf(java.util.Locale.ROOT, "ABSORBER outage: %.0f mol/s with %.0f ppm leaves %.3f ppm%n", g[0], 1e6 * g[3], ppm);
@@ -353,20 +353,28 @@ class ColumnSolveAbsorberTest {
         }
     }
 
+    /** Water alone takes what dissolves in it: a wash is an absorber as an amine's is, without a limit of its own. */
     @Test
-    void aSolventWithoutAmineSaysSo() {
+    void aWaterWashIsAnAbsorber() {
         var c = treater();
         double[] water = new double[AXIS.size()];
         water[AXIS.size() - 1] = 70;
-        var refused = assertInstanceOf(ColumnSolve.Failed.class, c.with(c.gas(), water).solve(SolventFoaming.Dirt.NONE, null));
-        assertEquals("The column is set to amine solvent; its solvent holds no amine: add one, or set another service", refused.reason());
+        var washed = c.with(c.gas(), water);
+        var solved = solved(washed, SolventFoaming.Dirt.NONE);
+        assertEquals(0, solved.table().reference().solvent().limit(), 0);
+        var step = cycle(washed, solved);
+        double taken = step.products().get(solved.table().product(Port.BOTTOMS, 0)).moles()[AXIS.indexOf(H2S)];
+        System.out.printf("ABSORBER water wash takes %.4f of the hydrogen sulfide%n", taken / (c.gas()[AXIS.indexOf(H2S)] * SECONDS));
+        assertTrue(taken > 0 && taken < .3 * c.gas()[AXIS.indexOf(H2S)] * SECONDS);
     }
 
-    /** F8: an amine on an absorber in hydrocarbon service names the service, not the water it mixes with. */
+    /** The trays hold what the solvent is: a design made for an oil runs on an amine that comes to it. */
     @Test
-    void anAmineInHydrocarbonServiceNamesTheService() {
+    void anOilsAbsorberRunsOnTheAmineItIsGiven() {
         var c = oil();
-        assertEquals(AbsorberColumn.UNSERVED, assertInstanceOf(ColumnSolve.Failed.class, c.with(c.gas(), lean(1.35)).solve(SolventFoaming.Dirt.NONE, null)).reason());
+        var solved = solved(c.with(c.gas(), lean(1.35)), SolventFoaming.Dirt.NONE);
+        assertNotNull(solved.table().solvent());
+        assertNotNull(solved.table().reference().solvent().trays());
     }
 
     /** Q6: an oil in the solvent's place, on the package's own model. */

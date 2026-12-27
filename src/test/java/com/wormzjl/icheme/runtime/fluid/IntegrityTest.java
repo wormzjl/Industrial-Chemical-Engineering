@@ -1252,10 +1252,10 @@ class IntegrityTest {
     void aRichSolventThinsCarbonSteelAtTheLawsRateAndStainlessBarely() {
         var solvent = FluidTestSupport.networkModel().on(List.of("Monoethanolamine", "CarbonDioxide", "HydrogenSulfide", "MonoethanolamineCarbonDioxide", "MonoethanolamineHydrogenSulfide", "Nitrogen"));
         var axis = solvent.components();
-        var service = new com.wormzjl.icheme.science.plant.column.SolventService("Monoethanolamine", axis);
+        var service = com.wormzjl.icheme.science.plant.column.WaterTrays.on(axis);
         var n = new double[solvent.componentCount()];
         n[axis.indexOf("Monoethanolamine")] = 30 / .061083; n[axis.indexOf("CarbonDioxide")] = .45 * 30 / .061083; n[n.length - 1] = 70 / .0180153;
-        java.util.function.DoubleFunction<FluidThermodynamics.State> at = kelvin -> solvent.flashTP(kelvin, 8e5, service.network(n, kelvin, 0), () -> {
+        java.util.function.DoubleFunction<FluidThermodynamics.State> at = kelvin -> solvent.flashTP(kelvin, 8e5, service.network(n, kelvin, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER), () -> {
         });
         var hot = at.apply(383.15);
         double expected = .225 * .45 / .4 * Math.exp(-3190 * (1 / 383.15 - 1 / 333.15));

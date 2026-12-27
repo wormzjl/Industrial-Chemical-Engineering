@@ -43,9 +43,8 @@ import java.util.Objects;
  * percent of the throughput's enthalpy (C1 review, limits), which is several percent of a small condenser. The closure
  * band then measures drift, not the basis. V3's duty is kept beside it for the status line.
  *
- * <p>A design that names a chemistry is a column in amine service (package C6 of batch 2026-12-25-amine-absorption): the solve runs at
- * total reflux on the feed's apparent components ({@link SolventFeed}, {@link SolventService}), with water on the axis, and the
- * amine is the feed's own.
+ * <p>Where the heavier liquid of the feed is water, the trays hold water (stage A3 of batch 2026-12-25-amine-absorption): the solve runs
+ * on the feed's apparent components ({@link SolventFeed}, {@link WaterTrays}), with water on the axis, whatever the design was made for.
  */
 public final class ColumnSolve {
     /** V3's superheat rule for a steam feed, K above saturation at its stage. */
@@ -68,12 +67,13 @@ public final class ColumnSolve {
      * @param feed         mol/s on the world list (the network package's compounds, water last); the steam ports' hydrocarbons are feed (plan 11)
      * @param feedEnthalpy J/mol on the network's basis; NaN at a start, which solves at the design's feed temperature
      * @param steam        one per steam inlet of the design
-     * @param strongAnion  mol/s of a strong acid's anion in the feed, which holds as much of a solvent's amine, or of a sour water's ammonia
-     * @param strongCation mol/s of caustic's cation in the feed, which sets as much ammonia free; read in sour water service alone
-     * @param dirt         kg/s of what foams the solvent beside its oil; read in amine service alone
+     * @param strongAnion  mol/s of a strong acid's anion in the feed, which holds as much of a solvent's amine, or of a water's ammonia
+     * @param strongCation mol/s of caustic's cation in the feed, which sets as much amine and ammonia free
+     * @param dirt         kg/s of what foams the solvent beside its oil; read where the trays hold water
      * @param solvent      an absorber's solvent, which holds the anion and the dirt, its feed the gas; null for a column with one feed
      */
-    public record Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion, double strongCation, SolventFoaming.Dirt dirt, @org.jetbrains.annotations.Nullable Solvent solvent) {
+    public record Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion, double strongCation, SolventFoaming.Dirt dirt, @org.jetbrains.annotations.Nullable Solvent solvent,
+                        double @org.jetbrains.annotations.Nullable [] ions) {
         /** An absorber's solvent as rates: mol/s on the world list and J/mol on the network's basis. */
         public record Solvent(double[] moles, double enthalpy) {
             public Solvent {
@@ -86,8 +86,14 @@ public final class ColumnSolve {
             Objects.requireNonNull(dirt, "dirt");
             feed = feed.clone();
             steam = List.copyOf(steam);
+            ions = ions == null ? null : ions.clone();
             if (!(strongAnion >= 0) || !Double.isFinite(strongAnion)) throw new IllegalArgumentException("Invalid strong anion " + strongAnion);
             if (!(strongCation >= 0) || !Double.isFinite(strongCation)) throw new IllegalArgumentException("Invalid strong cation " + strongCation);
+        }
+
+        /** What was taken where it holds no ions, or they are counted as gases already. */
+        public Taken(double[] feed, double feedEnthalpy, List<Steam> steam, double strongAnion, double strongCation, SolventFoaming.Dirt dirt, @org.jetbrains.annotations.Nullable Solvent solvent) {
+            this(feed, feedEnthalpy, steam, strongAnion, strongCation, dirt, solvent, null);
         }
 
         /** A feed without caustic. */
@@ -127,11 +133,28 @@ public final class ColumnSolve {
      * of the table in force (batch 2026-12-22-test-world-vacuum-unit); none at a start or an edit. {@code draws} is the share of
      * the set points' side draws the table in force was solved at ({@link #lowered}), 1 without one. {@code solventPressure}, Pa, is where
      * an absorber's solvent enters and {@code lagged} what its last accepted solve left the next, in place of the seed; both unread by
-     * a column with a condenser.
+     * a column with a condenser. {@code water} is the liquid the trays hold as the solve is asked, water or oil: what it brings may turn it
+     * ({@link WaterTrays#heavier}).
      */
     public record Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
                       double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks, double draws,
-                      double solventPressure, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged) {
+                      double solventPressure, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged, boolean water) {
+        /** A solve on the liquid the design's trays hold. */
+        public Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
+                   double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks, double draws,
+                   double solventPressure, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@org.jetbrains.annotations.Nullable Lagged lagged) {
+            this(trigger, design, setpoints, taken, seed, condenser, pumparounds, feedPressure, steamPressures, fallbacks, draws, solventPressure, lagged, design.chemistry() != null);
+        }
+
+        /** This solve for a column whose trays hold water ({@code value}) or oil now. */
+        public Job standing(boolean value) {
+            return new Job(trigger, design, setpoints, taken, seed, condenser, pumparounds, feedPressure, steamPressures, fallbacks, draws, solventPressure, lagged, value);
+        }
+
+        private Job with(Taken value) {
+            return new Job(trigger, design, setpoints, value, seed, condenser, pumparounds, feedPressure, steamPressures, fallbacks, draws, solventPressure, lagged, water);
+        }
+
         /** A column with a condenser. */
         public Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
                    double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks, double draws) {
@@ -355,8 +378,8 @@ public final class ColumnSolve {
 
     /**
      * A refused or failed solve, and why; {@code transientFailure} where the worker did not finish it (a deadline, a full
-     * queue, a worker failure, a shutdown): it says nothing of the state, which is asked once more (W2). {@code unboiled}: in amine
-     * service, the column whose reboiler heats a solvent it cannot boil ({@link SplitTable#unboiled}, with the enthalpy per mole
+     * queue, a worker failure, a shutdown): it says nothing of the state, which is asked once more (W2). {@code unboiled}: where the
+     * trays hold water, the column whose reboiler heats a liquid it cannot boil ({@link SplitTable#unboiled}, with the enthalpy per mole
      * of feed that would boil it), else null.
      */
     public record Failed(String reason, boolean transientFailure, @org.jetbrains.annotations.Nullable SplitTable unboiled) implements Outcome {
@@ -382,24 +405,86 @@ public final class ColumnSolve {
         String packageId = model.domain().packageId();
         try {
             var world = model.whole().components();
-            if (job.taken().solvent() != null) return absorber(job, model, packageId, world, checkpoint);
-            if (job.design().chemistry() != null) {
-                // The list carries an amine's five compounds, and a sour water's freed gases, whether or not the feed island does.
-                var service = AqueousService.serving(job.design(), world, job.taken().feed());
+            var found = trays(job, model, packageId, checkpoint);
+            if (job.taken().solvent() != null) return absorber(job, model, packageId, world, found.water, found.kelvin, checkpoint);
+            if (found.water) {
                 // A draw's rate is per mole of the network's feed, the column's of apparent moles, so none is taken.
-                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed(service.noDraws());
-                var compounds = new java.util.TreeSet<>(model.compounds());
-                compounds.addAll(service.carried(world, job.taken().feed()));
-                var own = model.whole().on(compounds, true);
-                return MaterialRuntime.with(own.catalog(), packageId, () -> solve(job, own, packageId, screen, checkpoint, true, own.catalog(), service));
+                if (Arrays.stream(job.setpoints().drawsPerFeed()).anyMatch(draw -> draw > 0)) return new Failed(WaterTrays.NO_DRAWS);
+                for (int j = 0; j < job.taken().steam().size(); j++)
+                    if (job.taken().steam().get(j).rate() > 0 && job.design().steamFeeds().get(j).stageNumber() <= job.design().stageCount()) return new Failed(WaterTrays.NO_STEAM);
+                // The list carries all that an amine binds, and the gases of the ions, whether or not the feed island does.
+                var own = own(model, world, job.taken().feed(), job.taken().ions());
+                var asked = joined(job, own, world, found.kelvin);
+                return MaterialRuntime.with(own.catalog(), packageId, () -> solve(asked, own, packageId, screen, checkpoint, true, own.catalog(), true, Double.NaN));
             }
             var wet = model.on(model.compounds(), true);
             boolean onAxis = ColumnWater.onAxis(model.whole().catalog(), packageId, world, job.taken().feed());
             var catalog = onAxis ? wet.catalog() : model.on(model.compounds(), false).catalog();
-            return MaterialRuntime.with(catalog, packageId, () -> solve(job, wet, packageId, screen, checkpoint, onAxis, catalog, null));
+            return MaterialRuntime.with(catalog, packageId, () -> solve(job, wet, packageId, screen, checkpoint, onAxis, catalog, false, found.kelvin));
         } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
             return new Failed(refused.getMessage());
         }
+    }
+
+    /** Which liquid the trays hold, and the temperature, K, of the feed whose flash said so: NaN where none was asked. */
+    private record Trays(boolean water, double kelvin) {
+    }
+
+    /**
+     * What the trays of {@code job}'s column hold (UNIFIED_AQUEOUS_A3_DESIGN.md section 4.1): the heavier liquid of what it takes, an absorber's of its
+     * solvent, by one flash as it enters. A feed that names no water, or an alcohol's that nothing ionises, is on oil trays without one. A start whose feed is
+     * a gas whole asks it at the condenser's temperature; any other keeps the liquid it stood on.
+     */
+    private static Trays trays(Job job, FluidThermodynamics model, String packageId, Runnable checkpoint) {
+        var taken = job.taken();
+        var solvent = taken.solvent();
+        var whole = model.whole();
+        double[] world = solvent == null ? taken.feed() : solvent.moles();
+        if (!WaterTrays.may(whole.catalog(), packageId, whole.components(), world)) return new Trays(false, Double.NaN);
+        var wet = solvent == null ? model.on(model.compounds(), true) : own(model, whole.components(), world, null);
+        var list = wet.components();
+        double[] moles = new double[list.size()];
+        for (int i = 0; i < moles.length; i++) moles[i] = world[whole.components().indexOf(list.get(i))];
+        double h = solvent == null ? taken.feedEnthalpy() : solvent.enthalpy(), p = solvent == null ? job.feedPressure() : job.solventPressure(), design = job.design().feedTemperatureKelvin();
+        if (!(Arrays.stream(moles).sum() > 0)) return new Trays(job.water(), Double.NaN);
+        double t = Double.isNaN(h) ? design : temperature(kelvin -> specific(wet, kelvin, p, moles, checkpoint), h, design);
+        if (Double.isNaN(t)) return new Trays(job.water(), Double.NaN);
+        double[] liquids = WaterTrays.liquids(wet, wet.flashTP(t, p, moles.clone(), checkpoint));
+        if (!(liquids[0] + liquids[1] > 0) && solvent == null && job.trigger() == DriftBands.Trigger.START)
+            liquids = WaterTrays.liquids(wet, wet.flashTP(Math.min(t, job.setpoints().condenserTemperature()), p, moles.clone(), checkpoint));
+        return new Trays(WaterTrays.heavier(liquids[0], liquids[1], job.water()), t);
+    }
+
+    /** The network's model on what {@code model}'s island and {@code moles} of {@code world} hold, all that their amines bind and the gases of {@code ions}. */
+    private static FluidThermodynamics own(FluidThermodynamics model, List<String> world, double[] moles, double @org.jetbrains.annotations.Nullable [] ions) {
+        double[] held = moles.clone();
+        if (ions != null) for (int i = 0; i < held.length; i++) held[i] += ions[i];
+        var compounds = new java.util.TreeSet<>(model.compounds());
+        compounds.addAll(WaterTrays.carried(model.whole().catalog(), world, held));
+        return model.whole().on(compounds, true);
+    }
+
+    /** {@code job} with the ions of the liquid it takes as their gases in it, dissolved in {@code own}'s water at {@code kelvin}: a table on oil trays leaves them beside the feed. */
+    private static Job joined(Job job, FluidThermodynamics own, List<String> world, double kelvin) {
+        var taken = job.taken();
+        double[] ions = taken.ions();
+        if (ions == null || Arrays.stream(ions).noneMatch(n -> n > 0)) return job;
+        var solvent = taken.solvent();
+        double[] moles = solvent == null ? taken.feed() : solvent.moles();
+        double enthalpy = solvent == null ? taken.feedEnthalpy() : solvent.enthalpy(), rate = Arrays.stream(moles).sum(), more = 0;
+        var list = own.components();
+        double[] in = new double[list.size()];
+        for (int i = 0; i < in.length; i++) in[i] = moles[world.indexOf(list.get(i))];
+        double[] at = new double[list.size()];
+        for (int i = 0; i < at.length; i++) at[i] = ions[world.indexOf(list.get(i))];
+        double watts = WaterTrays.on(own.catalog(), list).dissolved(own, new WaterTrays.Freed(at, new double[0][]), in, kelvin, solvent == null ? job.feedPressure() : job.solventPressure());
+        for (int i = 0; i < moles.length; i++) {
+            moles[i] += ions[i];
+            more += ions[i];
+        }
+        double h = (enthalpy * rate + watts) / (rate + more);
+        return job.with(solvent == null ? new Taken(moles, h, taken.steam(), taken.strongAnion(), taken.strongCation(), taken.dirt(), null)
+                : new Taken(taken.feed(), taken.feedEnthalpy(), taken.steam(), taken.strongAnion(), taken.strongCation(), taken.dirt(), new Taken.Solvent(moles, h)));
     }
 
     /**
@@ -650,16 +735,16 @@ public final class ColumnSolve {
         return String.format(java.util.Locale.ROOT, "the feed line does not carry %d of the design's compounds yet (%s%s)", lacking.size(), named, lacking.size() > 3 ? ", ..." : "");
     }
 
-    /** An absorber's solve ({@link AbsorberColumn}): in amine service the solvent names the amine, else both streams stand on the package's own model. */
-    private static Outcome absorber(Job job, FluidThermodynamics model, String packageId, List<String> world, Runnable checkpoint) {
+    /** An absorber's solve ({@link AbsorberColumn}) on trays of {@code water}, else with both streams on the package's own model. */
+    private static Outcome absorber(Job asked, FluidThermodynamics model, String packageId, List<String> world, boolean water, double kelvin, Runnable checkpoint) {
+        var job = water ? joined(asked, own(model, world, asked.taken().solvent().moles(), asked.taken().ions()), world, kelvin) : asked;
         var taken = job.taken();
         double[] gas = taken.feed(), solvent = taken.solvent().moles();
-        String amine = job.design().chemistry() == null ? null : SolventService.amineOf(world, solvent, "solvent");
         var compounds = new java.util.TreeSet<>(model.compounds());
         for (int i = 0; i < world.size(); i++) if (gas[i] + solvent[i] > 0 && !world.get(i).equals(SplitTable.WATER)) compounds.add(world.get(i));
-        if (amine != null) compounds.addAll(SolventService.compounds(amine));
+        if (water) for (double[] stream : List.of(gas, solvent)) compounds.addAll(WaterTrays.carried(model.whole().catalog(), world, stream));
         var wet = model.whole().on(compounds, true);
-        var catalog = amine != null ? wet.catalog() : model.whole().on(compounds, false).catalog();
+        var catalog = water ? wet.catalog() : model.whole().on(compounds, false).catalog();
         return MaterialRuntime.with(wet.catalog(), packageId, () -> {
             var axis = wet.components();
             int[] at = axis.stream().mapToInt(world::indexOf).toArray();
@@ -669,7 +754,7 @@ public final class ColumnSolve {
             var answer = AbsorberColumn.solve(wet, catalog, world, at, design, job.setpoints(),
                     new AbsorberColumn.Inlet(own, taken.feedEnthalpy() * rate, job.feedPressure(), design.furtherFeeds().getFirst().temperatureKelvin()),
                     new AbsorberColumn.Inlet(lean, taken.solvent().enthalpy() * solventRate, job.solventPressure(), design.feedTemperatureKelvin()),
-                    amine, taken.strongAnion(), taken.dirt(), job.lagged(), checkpoint);
+                    water, taken.strongAnion(), taken.strongCation(), taken.dirt(), job.lagged(), checkpoint);
             if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) {
                 var failure = (V3ColumnOutcome.Failure) answer.outcome();
                 return new Failed(failure.code().name() + ": " + failure.summary());
@@ -696,7 +781,7 @@ public final class ColumnSolve {
     }
 
     private static Outcome solve(Job job, FluidThermodynamics model, String packageId, double screen, Runnable checkpoint, boolean onAxis,
-                                 MaterialCatalog catalog, @org.jetbrains.annotations.Nullable AqueousService service) {
+                                 MaterialCatalog catalog, boolean wet, double known) {
         var design = job.design();
         // The model's list (the feed island's compounds, water last) and the world list the accounts are on.
         var axis = model.components();
@@ -723,14 +808,17 @@ public final class ColumnSolve {
         // The feed's temperature: its taken enthalpy where it enters (the job's pressure).
         SolventFeed solvent = null;
         java.util.function.DoubleUnaryOperator specific = kelvin -> specific(model, kelvin, feedPressure, feed, checkpoint);
-        if (service != null) {
+        if (wet) {
             double network = Double.isNaN(taken.feedEnthalpy()) ? design.feedTemperatureKelvin() : temperature(specific, taken.feedEnthalpy(), design.feedTemperatureKelvin());
             if (Double.isNaN(network)) return new Failed("the feed's enthalpy has no temperature");
-            solvent = new SolventFeed(model, packageId, design, service.on(axis), feed, taken.strongAnion(), taken.strongCation(), feedPressure, network, checkpoint);
+            var on = WaterTrays.on(axis);
+            solvent = new SolventFeed(model, packageId, design, on, feed, taken.strongAnion(), taken.strongCation(), feedPressure, network, checkpoint);
+            if (solvent.basis().componentIds().stream().allMatch(id -> on.solvent(axis.indexOf(id)))) return new Failed(WaterTrays.NO_GAS);
             specific = solvent::specific;
         }
         double h = Double.isNaN(taken.feedEnthalpy()) ? specific.applyAsDouble(design.feedTemperatureKelvin()) : taken.feedEnthalpy();
-        double t = temperature(specific, h, design.feedTemperatureKelvin());
+        // The flash that found the trays' liquid stands at the same temperature.
+        double t = Double.isNaN(known) || Double.isNaN(taken.feedEnthalpy()) ? temperature(specific, h, design.feedTemperatureKelvin()) : known;
         if (Double.isNaN(t)) return new Failed("the feed's enthalpy has no temperature");
         double feedSlope = specific.applyAsDouble(t + .5) - specific.applyAsDouble(t - .5);
         // The V3 input: the network's package on the model's list, the feed by component id, the design's trays and ratios at the taken rate.
@@ -740,10 +828,9 @@ public final class ColumnSolve {
             int i = axis.indexOf(basis.componentId(c));
             if (i >= 0 && (i != water || onAxis)) flows[c] = feed[i];
         }
-        // On the axis a steam row with a flow is refused (W5 D2, owner choice 2 a): steam would model that water a second time. A sour
-        // water's is a feed of the axis itself (V3ColumnInput.withSteamOnAxis).
-        boolean live = service != null && service.takesSteam();
-        if (onAxis && !live) for (var s : job.taken().steam()) if (s.rate() > 0) return new Failed(V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS);
+        // On the axis a steam row with a flow is refused (W5 D2, owner choice 2 a): steam would model that water a second time. Water
+        // trays take it as a feed of the axis itself (V3ColumnInput.withSteamOnAxis).
+        if (onAxis && !wet) for (var s : job.taken().steam()) if (s.rate() > 0) return new Failed(V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS);
         var steamFeeds = new ArrayList<V3SteamFeedSpec>();
         double[] steamRatios = new double[taken.steam().size()];
         var designSteam = design.steamFeeds();
@@ -759,7 +846,7 @@ public final class ColumnSolve {
             steamT[j] = Double.isNaN(s.enthalpy()) ? s.temperature() : temperature(model, steam, p, s.enthalpy(), s.temperature(), checkpoint);
             if (Double.isNaN(steamT[j])) return new Failed("the steam's enthalpy has no temperature");
             steamFeeds.add(new V3SteamFeedSpec(designSteam.get(j).stageNumber(), s.rate(), steamT[j]));
-            if (live) solvent.steam(s.rate(), steamT[j], Double.isNaN(s.enthalpy()) ? model.flashTP(steamT[j], p, steam, checkpoint).enthalpy() : s.enthalpy() * s.rate());
+            if (wet) solvent.steam(s.rate(), steamT[j], Double.isNaN(s.enthalpy()) ? model.flashTP(steamT[j], p, steam, checkpoint).enthalpy() : s.enthalpy() * s.rate());
         }
         // Feed water enters as a steam feed at the feed tray (Q9) where it is superheated there; else it borrows its row.
         String note = "";
@@ -776,7 +863,10 @@ public final class ColumnSolve {
         var chemistry = solvent == null ? null : solvent.chemistry();
         // F1b: what foams the solvent stands in the solved flood, where the trays are rated.
         var foaming = solvent == null || !(design.columnDiameterMetres() > 0) ? null : solvent.foaming(packageId, taken.dirt());
-        V3ColumnSpecification reflux = solvent == null ? new V3ColumnSpecification.OrganicRefluxRatio(setpoints.refluxRatio()) : new V3ColumnSpecification.TotalReflux();
+        // All of the condensate goes back where the column is built so. Oil trays keep no water that condenses with it.
+        boolean returned = design.specifications().stream().anyMatch(V3ColumnSpecification.TotalReflux.class::isInstance);
+        if (returned && !onAxis && water >= 0 && (feed[water] > DriftBands.NEW_COMPONENT * rate || Arrays.stream(steamRatios).anyMatch(ratio -> ratio > 0))) return new Failed(WaterTrays.NO_OUTLET);
+        V3ColumnSpecification reflux = returned ? new V3ColumnSpecification.TotalReflux() : new V3ColumnSpecification.OrganicRefluxRatio(setpoints.refluxRatio());
         java.util.function.BiFunction<double[], Double, V3ColumnInput> inputAt = (duties, share) -> new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), basis, flows, t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(),
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(setpoints.condenserTemperature()),
@@ -832,9 +922,10 @@ public final class ColumnSolve {
             String reason = failure.code().name() + ": " + failure.summary();
             if (!failure.diagnostics().solvePath().equals(V3ColumnOutcome.SUMP_BOILING_PATH) || Double.isNaN(boiling)) return new Failed(reason);
             // The reboiler heats what it cannot boil: the bottoms leave at the feed's enthalpy and its duty.
+            var trays = WaterTrays.on(model.whole().catalog(), world);
             double heated = t + Math.min(setpoints.reboilerPerFeed(), Math.max(0, boiling - h)) / feedSlope;
-            if (live && steamRatios.length > 0) heated = solvent.warmed(boiling, h, setpoints.reboilerPerFeed(), t, feedSlope);
-            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), service, solvent.strongAnion(), solvent.ions(t, at), boiling, heated, Job.stagePressure(design, design.stageCount())));
+            if (wet && steamRatios.length > 0) heated = solvent.warmed(boiling, h, setpoints.reboilerPerFeed(), t, feedSlope);
+            return new Failed(reason, false, SplitTable.unboiled(world, reference, setpoints.reboilerPerFeed(), trays, solvent.strong(), solvent.arriving(t, trays, at), boiling, heated, Job.stagePressure(design, design.stageCount())));
         }
         var success = (V3ColumnOutcome.Success) outcome;
         // A liquid that would settle into two is a notice, never a failure (W5 D5).
@@ -845,7 +936,7 @@ public final class ColumnSolve {
             if (!two.isEmpty()) note = with(note, two);
         }
         var solved = SplitTable.of(world, boilingPoints(model.whole().catalog(), packageId, world), input, success.result(), reference);
-        // In amine service the solve's streams are apparent moles: the table takes the network's apart and binds them again.
+        // On water trays the solve's streams are apparent moles: the table takes the network's apart and binds them again.
         if (solvent != null) solved = solvent.table(solved, at, boiling, t);
         if (foaming != null) solved = solved.withSolvent(solved.solvent().withFoaming(foaming));
         // Each product's partial molar enthalpies and the closure on the network's basis.
@@ -939,7 +1030,7 @@ public final class ColumnSolve {
         var curves = new ArrayList<HeatCurve>();
         for (int j = 0; j < drawTemperatures.length; j++) curves.add(drawCurve(model, inspection.nodes().get(input.pumparounds().get(j).drawTray()), basis, axis, solvent != null, checkpoint));
         var advisories = success.result().acceptanceAudit().advisoryEvidence();
-        String said = solvent != null ? solvent.notice() : SolventService.holdsAmine(world, worldFeed) ? SolventService.UNSERVED : null;
+        String said = solvent != null ? solvent.notice() : WaterTrays.holdsAmine(world, worldFeed) ? WaterTrays.CARRIED : null;
         if (said != null) {
             advisories = new ArrayList<>(advisories);
             advisories.addFirst(said);
@@ -969,7 +1060,7 @@ public final class ColumnSolve {
      * A pumparound's draw liquid as its cooler meets it (L5 of batch 2026-11-17-column-cold-feed): the draw tray's oil liquid
      * (V3's inspection node, as {@link #airArea} reads the overhead) at the tray's pressure, from {@link #DRAW_CURVE_LOW} (or
      * 10 K under the tray where it stands colder) to the tray's temperature, on default films. Null where the tray holds no
-     * oil liquid or the curve does not sample; in amine service ({@code solvent}) all of its liquid. On the worker, with the solve.
+     * oil liquid or the curve does not sample; where the trays hold water ({@code solvent}) all of its liquid. On the worker, with the solve.
      */
     static HeatCurve drawCurve(FluidThermodynamics model, com.wormzjl.icheme.science.column.v3.V3ColumnInspection.Node tray, com.wormzjl.icheme.science.column.v3.V3ComponentBasis basis,
                                List<String> axis, boolean solvent, Runnable checkpoint) {
@@ -994,8 +1085,8 @@ public final class ColumnSolve {
     }
 
     /**
-     * The overhead, mol/s on the axis: the top tray's vapour (V3's inspection node 1) with its water vapour. In amine service the
-     * water is on the column's axis, so it is in the tray's own vapour.
+     * The overhead, mol/s on the axis: the top tray's vapour (V3's inspection node 1) with its water vapour. Where the trays hold water it
+     * is on the column's axis, so it is in the tray's own vapour.
      */
     static double[] overhead(com.wormzjl.icheme.science.column.v3.V3ColumnInspection inspection, com.wormzjl.icheme.science.column.v3.V3ComponentBasis basis, List<String> axis) {
         var top = inspection.nodes().get(1);

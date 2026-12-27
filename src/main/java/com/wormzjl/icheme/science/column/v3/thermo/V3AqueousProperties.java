@@ -127,11 +127,14 @@ public final class V3AqueousProperties implements V3ColumnProperties {
         return new V3AqueousProperties(inner, input.componentBasis(), catalog.aqueousPlan(inner.componentBasis().componentIds()), chemistry);
     }
 
-    /** What the model of {@code input} takes from its package on {@code catalog}: the axis, without water the package does not name, and what its amines bind. */
+    /** What the model of {@code input} takes from its package on {@code catalog}: the axis, without water the package does not name, and what its amines bind of its gases. */
     private static List<String> held(MaterialCatalog catalog, V3ColumnInput input) {
         List<String> axis = input.componentBasis().componentIds(), held = new ArrayList<>(axis);
         if (!catalog.requirePackage(input.packageId()).components().contains(AqueousPlan.WATER)) held.remove(AqueousPlan.WATER);
-        for (String id : axis) held.addAll(catalog.aqueous().bound(id));
+        var records = catalog.aqueous();
+        var all = new java.util.LinkedHashSet<>(axis);
+        records.close(all, records.amines().stream().flatMap(amine -> records.bound(amine).stream()).toList());
+        for (String id : all) if (!axis.contains(id)) held.add(id);
         return held;
     }
 

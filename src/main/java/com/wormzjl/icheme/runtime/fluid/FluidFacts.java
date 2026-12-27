@@ -854,16 +854,15 @@ final class FluidFacts {
                 .doubles(t.pumparoundDraw())
                 // WP7d (state format 54): the sump, its volume and the bottoms' molar volume (both 0: no site).
                 .record(q->q.f64(t.sump().volume()).f64(t.sump().molarVolume()))
-                // Package C6 of batch 2026-12-25-amine-absorption (state format 59): amine or sour water service's part of the table; none for every other column.
-                .list(t.solvent()==null?List.of():List.of(t.solvent()),(q,v)->{q.text(v.amine()==null?"":v.amine()).doubles(v.boundCarbon()).doubles(v.boundSulfur()).f64(v.oil()).f64(v.anion()).bool(v.idle()).bool(v.unboiled());var foam=v.foaming();
-                    if(foam!=null||v.ions()!=null||!Double.isNaN(v.boiling()))q.f64(Double.isNaN(v.boiling())?0:v.boiling()); // 0: none, as an absorber's
-                    // F1b (state format 59): what foamed the solvent the solve read, where its trays were rated.
-                    if(foam!=null)q.f64(foam.oil()).f64(foam.salts()).f64(foam.degraded()).f64(foam.solids()).f64(foam.clean()).f64(foam.gasOil()).f64(foam.condensing());
-                    // A sour water's ions (state format 59), none for an amine: they stand after the foam, whose first value below 0 says none.
-                    if(v.ions()!=null){if(foam==null)q.f64(-1).f64(0).f64(0).f64(0).f64(1).f64(0).f64(0);q.f64(v.ions().cation()).list(v.ions().each(),(p,i)->p.count(i.gas()).f64(i.share()).f64(i.arriving()).f64(i.leaving()));}})
+                // Batch 2026-12-25-amine-absorption (state format 59): what water trays' solve says beside the rows, its shares by the compounds they are of; none on oil trays.
+                .list(t.solvent()==null?List.of():List.of(t.solvent()),(q,v)->{q.list(v.trays().names(),(p,id)->p.text(id)).list(Arrays.asList(v.bound()),(p,row)->p.doubles(row)).list(Arrays.asList(v.ionised()),(p,row)->p.doubles(row)).doubles(v.arriving()).list(Arrays.asList(v.leaving()),(p,row)->p.doubles(row))
+                        .f64(v.strong().strongAnion()).f64(v.strong().strongCation()).bool(v.strong().perAmine()).f64(v.oil()).bool(v.idle()).bool(v.unboiled()).f64(Double.isNaN(v.boiling())?0:v.boiling());var foam=v.foaming(); // boiling 0: none, as an absorber's
+                    // F1b: what foamed the solvent the solve read, where its trays were rated.
+                    if(foam!=null)q.f64(foam.oil()).f64(foam.salts()).f64(foam.degraded()).f64(foam.solids()).f64(foam.clean()).f64(foam.gasOil()).f64(foam.condensing());})
                 // A2.5 (state format 59): an absorber's solvent as it entered, and whether its table is still the one before its first solve; none for every other column.
-                .list(ref.solvent()==null?List.of():List.of(ref.solvent()),(q,v)->q.bool(t.untreated()).f64(v.ratio()).doubles(v.fractions()).f64(v.enthalpy()).f64(v.slope()).f64(v.temperature()).text(v.service()==null?"":v.service().amineId()).f64(v.limit()));
+                .list(ref.solvent()==null?List.of():List.of(ref.solvent()),(q,v)->q.bool(t.untreated()).f64(v.ratio()).doubles(v.fractions()).f64(v.enthalpy()).f64(v.slope()).f64(v.temperature()).bool(v.trays()!=null).f64(v.limit()));
     }
+    private static double[][] rows(Record f){return f.list(List.<double[]>of(),q->q.doubles(new double[0])).toArray(new double[0][]);}
     /** A column unit's engine state as saved, or null where it does not validate. */
     private static ColumnUnit.State columnState(Record f) {
         var axis=f.list(List.<String>of(),q->q.text(""));
@@ -899,20 +898,19 @@ final class FluidFacts {
         var draws=f.doubles(new double[0]);
         // The sump (WP7d): a state written before it is dropped, and that unit solves again (rules/saves.md: state).
         var sump=f.record(null,q->{try{return new com.wormzjl.icheme.science.plant.column.SplitTable.Sump(q.f64(-1),q.f64(-1));}catch(RuntimeException invalid){return null;}});
-        // Amine service (state format 59): a part this build cannot read drops the state, and that unit solves again.
+        // Water trays (state format 59): a part this build cannot read, or of other compounds than its records bind and ionise, drops the state, and that unit solves again.
         var solvent=f.list(List.<Optional<com.wormzjl.icheme.science.plant.column.SplitTable.Solvent>>of(),q->{
-            var amine=q.text("");var carbon=q.doubles(new double[0]);var sulfur=q.doubles(new double[0]);double oil=q.f64(0),anion=q.f64(0);boolean idle=q.bool(false),unboiled=q.bool(false);double boiling=q.f64(0);if(boiling==0)boiling=Double.NaN;
-            double wet=q.f64(-1),salts=q.f64(0),degraded=q.f64(0),solids=q.f64(0),clean=q.f64(1),gasOil=q.f64(0),condensing=q.f64(0),cation=q.f64(-1);
-            var ions=q.list(List.<com.wormzjl.icheme.science.plant.column.SplitTable.Solvent.Ions.Ion>of(),p->{long gas=p.count(-1);double share=p.f64(-1),arriving=p.f64(Double.NaN),leaving=p.f64(Double.NaN);
-                try{return new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent.Ions.Ion(Math.toIntExact(gas),share,arriving,leaving);}catch(RuntimeException invalid){return null;}});
-            try{var foam=wet<0?null:new com.wormzjl.icheme.science.plant.column.SolventFoaming(wet,salts,degraded,solids,clean,gasOil,condensing);
-                return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent(com.wormzjl.icheme.science.plant.column.AqueousService.named(amine,axis),carbon,sulfur,oil,anion,idle,boiling,unboiled,foam,
-                        cation<0?null:new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent.Ions(cation,ions)));}catch(RuntimeException invalid){return Optional.empty();}});
+            var names=q.list(List.<String>of(),p->p.text(""));var bound=rows(q);var ionised=rows(q);var arriving=q.doubles(new double[0]);var leaving=rows(q);
+            double anion=q.f64(0),cation=q.f64(0);boolean perAmine=q.bool(false);double oil=q.f64(0);boolean idle=q.bool(false),unboiled=q.bool(false);double boiling=q.f64(0);if(boiling==0)boiling=Double.NaN;
+            double wet=q.f64(-1),salts=q.f64(0),degraded=q.f64(0),solids=q.f64(0),clean=q.f64(1),gasOil=q.f64(0),condensing=q.f64(0);
+            try{var trays=com.wormzjl.icheme.science.plant.column.WaterTrays.on(axis);if(!trays.names().equals(names))return Optional.empty();
+                return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Solvent(trays,bound,ionised,arriving,leaving,new com.wormzjl.icheme.science.column.v3.V3Chemistry(anion,cation,perAmine),oil,idle,boiling,unboiled,
+                        wet<0?null:new com.wormzjl.icheme.science.plant.column.SolventFoaming(wet,salts,degraded,solids,clean,gasOil,condensing)));}catch(RuntimeException invalid){return Optional.empty();}});
         // An absorber's solvent (state format 59): one this build cannot read drops the state, and the column passes both streams until it has solved.
         var untreated=new boolean[1];
         var entered=f.list(List.<Optional<com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering>>of(),q->{
-            untreated[0]=q.bool(false);double ratio=q.f64(-1);var x=q.doubles(new double[0]);double h=q.f64(0),slope=q.f64(0),kelvin=q.f64(Double.NaN);var amine=q.text("");double limit=q.f64(0);
-            try{return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering(ratio,x,h,slope,kelvin,amine.isEmpty()?null:new com.wormzjl.icheme.science.plant.column.SolventService(amine,axis),limit));}catch(RuntimeException invalid){return Optional.empty();}});
+            untreated[0]=q.bool(false);double ratio=q.f64(-1);var x=q.doubles(new double[0]);double h=q.f64(0),slope=q.f64(0),kelvin=q.f64(Double.NaN);boolean wet=q.bool(false);double limit=q.f64(0);
+            try{return Optional.of(new com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering(ratio,x,h,slope,kelvin,wet?com.wormzjl.icheme.science.plant.column.WaterTrays.on(axis):null,limit));}catch(RuntimeException invalid){return Optional.empty();}});
         if(entered.size()>1||entered.contains(Optional.<com.wormzjl.icheme.science.plant.column.SplitTable.Reference.Entering>empty()))return null;
         if(flood==null||sump==null||solvent.size()>1||solvent.contains(Optional.<com.wormzjl.icheme.science.plant.column.SplitTable.Solvent>empty()))return null;
         try {

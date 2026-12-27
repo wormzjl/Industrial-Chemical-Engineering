@@ -253,3 +253,17 @@ Counters to compare: V3 iterations, law solves and flashes per request. An oil c
 | 4 | Format numbers (section 6) | A: 22, 61 and `icheme-53` stay. B: the state takes 62 | **A**, if no test world of the batch has to be kept |
 | 5 | Who edits `testworld/*` (section 10) | A: I, after package T is merged, name changes only. B: the plant thread, on my branch's classes | **A** |
 | 6 | S50 (clean foaming factor by the amine's share) and S51 (ammonia by the gas film) | open to the owner's veto | as written |
+
+## Annex: edits in the plant thread's files, names only
+
+Made on this branch so that it compiles (ruling of 2026-12-27, question 5). The plant thread's side of these files wins the merge; the list is then applied again. `WaterTrays` is `science.plant.column.WaterTrays`; each import of `SolventService` goes.
+
+| Step | File | Old | New |
+|---|---|---|---|
+| 3 | `testworld/HydroUnitRig` (two places) | `SolventService.HYDROGEN_SULFIDE` | `"HydrogenSulfide"` |
+| 3 | `testworld/TreatingRig` | `SolventService.HYDROGEN_SULFIDE` | `"HydrogenSulfide"` |
+| 3 | `testworld/TreatingRig` | `new SolventService(TreatingUnit.AMINE, axis).loading(moles)` | `WaterTrays.on(axis).loading(moles)` |
+| 3 | `testworld/TreatingUnitSheets` | `SolventService.HYDROGEN_SULFIDE` | `"HydrogenSulfide"` |
+| 3 | `testworld/TreatingUnitSheets` | `new SolventService(TreatingUnit.AMINE, axis).network(apparent, temperature, 0)` | `WaterTrays.on(catalog, axis).network(apparent, temperature, V3Chemistry.WATER)` |
+| 3 | test `testworld/HydroSizing` | `SolventService.holdsAmine(` | `WaterTrays.holdsAmine(` |
+| 3 | test `testworld/TreatingUnitTest` (five places) | `new SolventService(TreatingUnit.AMINE, …)`, `SolventService.HYDROGEN_SULFIDE` | `WaterTrays.on(HydroSizing.CATALOG, …)`, `"HydrogenSulfide"` |

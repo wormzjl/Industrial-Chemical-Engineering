@@ -70,10 +70,9 @@ class ColumnSolveSourWaterTest {
             assertEquals(List.of(Port.OFF_GAS, Port.BOTTOMS), table.products().stream().map(SplitTable.Product::port).sorted().toList());
             System.out.printf(Locale.ROOT, "SOUR_WATER_SOLVE %.1f MW: ammonia %.1f mg/kg, hydrogen sulfide %.2f, bottoms %.1f °C, condenser %.0f kW, ionised %.4f of the ammonia and %.4f of the sulfide%n", megawatts[n],
                     milligrams(solved, feed, AMMONIA), milligrams(solved, feed, SULFIDE), table.bottomsTemperature() - 273.15, table.condenserPerFeed() * Arrays.stream(feed).sum() / 1e3,
-                    table.solvent().ions().share(AMMONIA), table.solvent().ions().share(SULFIDE));
+                    table.solvent().ionised(table.product(Port.BOTTOMS, 0), AMMONIA), table.solvent().ionised(table.product(Port.BOTTOMS, 0), SULFIDE));
             assertEquals(ammonia[n], milligrams(solved, feed, AMMONIA), .03 * ammonia[n]);
             assertEquals(sulfide[n], milligrams(solved, feed, SULFIDE), .05 * sulfide[n]);
-            assertNull(table.solvent().amine());
             double[] taken = Arrays.stream(feed).map(v -> v * SECONDS).toArray(), room = {Double.MAX_VALUE, Double.MAX_VALUE};
             double[][] h = solved.enthalpy();
             var step = ColumnCycle.step(table, table.reference().setpoints(), SECONDS, new Account(taken, table.reference().feedEnthalpy() * Arrays.stream(taken).sum()), List.of(), room, (k, v) -> dot(h[k], v), false);
@@ -164,7 +163,7 @@ class ColumnSolveSourWaterTest {
         double molality = milligrams(solved, pooled, AMMONIA) / 17_030.5, chloride = 1 / (pooled[WATER] * WORLD.molecularWeight(WATER));
         System.out.printf(Locale.ROOT, "SOUR_WATER_SOLVE steam alone with chloride: ammonia %.4f mol/kg over %.4f of chloride%n", molality, chloride);
         assertTrue(molality > chloride && molality < chloride + .008, molality + " over " + chloride);
-        assertEquals(.1, solved.table().solvent().anion(), 1e-9);
+        assertEquals(.1, solved.table().solvent().strong().strongAnion(), 1e-9);
     }
 
     /** 5 mol/s of steam does not boil the water: it condenses in the sump whole and leaves with the water it warmed. At 77 mol/s the same table takes no more than brings the sump to its boiling point. */
@@ -202,11 +201,12 @@ class ColumnSolveSourWaterTest {
         var freed = solved(design, .1, .1);
         assertTrue(milligrams(fixed, feed, AMMONIA) > 170 && milligrams(fixed, feed, AMMONIA) < milligrams(clean, feed, AMMONIA) + 170, () -> "ammonia " + milligrams(fixed, feed, AMMONIA));
         assertEquals(milligrams(clean, feed, AMMONIA), milligrams(freed, feed, AMMONIA), 10);
-        var ions = fixed.table().solvent().ions();
+        var ions = fixed.table().solvent();
+        int sump = fixed.table().product(Port.BOTTOMS, 0);
         double[] bottoms = fixed.table().split(feed)[fixed.table().product(Port.BOTTOMS, 0)];
-        assertTrue(ions.share(AMMONIA) * bottoms[AMMONIA] >= .099, "the chloride's ammonium, 0.1 mol/s: " + ions.share(AMMONIA) * bottoms[AMMONIA]);
-        assertEquals(.01, fixed.table().solvent().anion(), 1e-9);
-        assertEquals(.01, freed.table().solvent().ions().cation(), 1e-9);
+        assertTrue(ions.ionised(sump, AMMONIA) * bottoms[AMMONIA] >= .099, "the chloride's ammonium, 0.1 mol/s: " + ions.ionised(sump, AMMONIA) * bottoms[AMMONIA]);
+        assertEquals(.01, fixed.table().solvent().strong().strongAnion(), 1e-9);
+        assertEquals(.01, freed.table().solvent().strong().strongCation(), 1e-9);
         assertNotEquals(0, ions.arriving(AMMONIA));
     }
 
@@ -216,17 +216,17 @@ class ColumnSolveSourWaterTest {
         var design = V3SourWaterTestInputs.reference(.2);
         var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed(design), 0, 0));
         assertNotNull(failed.unboiled(), failed.reason());
-        assertTrue(failed.unboiled().unboiled() && failed.unboiled().solvent().ions() != null);
+        assertTrue(failed.unboiled().unboiled() && failed.unboiled().solvent() != null);
     }
 
-    /** What it does not take is said, never solved. */
+    /** Water without a gas has nothing to strip, and the column says so. */
     @Test
-    void aFeedWithoutAmmoniaOrSulfideIsRefused() {
+    void waterWithoutAGasIsRefused() {
         var design = V3SourWaterTestInputs.reference(3);
         double[] feed = feed(design);
         feed[AMMONIA] = 0;
         feed[SULFIDE] = 0;
-        assertEquals(SourWaterService.NO_GAS, assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, 0, 0)).reason());
+        assertEquals(WaterTrays.NO_GAS, assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, 0, 0)).reason());
     }
 
     private static double dot(double[] a, double[] b) {

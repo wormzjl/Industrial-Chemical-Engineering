@@ -98,15 +98,8 @@ public final class SheetCompounds {
             held.add(pack.canonicalId(FluidMaterialCatalog.NITROGEN));
             held.add(pack.canonicalId("Oxygen"));
         }
-        // A column in amine service takes its solvent's gas from the amine and gives it back: the amine, its gases and what it binds.
-        if (sheet.units().stream().anyMatch(unit -> unit.type().equals("column") && com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.serviceOf(unit.params()) == com.wormzjl.icheme.science.equipment.ColumnService.AMINE))
-            for (var amine : com.wormzjl.icheme.science.column.v3.V3Chemistry.AMINES) {
-                var family = com.wormzjl.icheme.science.plant.column.SolventService.compounds(amine);
-                if (List.of(family.get(0), family.get(3), family.get(4)).stream().anyMatch(held::contains)) held.addAll(family);
-            }
         // A sour water stripper turns ions into their gas and back.
         if (sheet.units().stream().anyMatch(unit -> unit.type().equals("column") && com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.serviceOf(unit.params()) == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER)) {
-            for (var id : List.of(com.wormzjl.icheme.science.plant.column.SourWaterService.AMMONIA, com.wormzjl.icheme.science.plant.column.SourWaterService.HYDROGEN_SULFIDE)) held.add(pack.canonicalId(id));
             ionising(catalog, pack, held);
         }
         // A trickle bed makes hydrogen sulfide and ammonia, takes hydrogen, and cracks

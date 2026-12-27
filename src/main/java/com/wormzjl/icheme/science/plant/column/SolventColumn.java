@@ -13,7 +13,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A steady column in amine or sour water service on a network's stream, for the process simulator (step b3 of batch
+ * A steady column whose trays hold water on a network's stream, for the process simulator (step b3 of batch
  * 2026-12-25-amine-absorption): the feed's reading, the request, the products on the network's basis and their prices are the
  * running column's ({@link SolventFeed}), so a sheet's regenerator is the one a plant runs. It solves from the simulator's start
  * and closes at the rates of its feed.
@@ -33,10 +33,10 @@ public final class SolventColumn {
      * @param outcome  the column's own, a success or a failure, which leaves no products
      * @param kelvin   the feed's temperature as the column's flash reads it
      * @param notice   what the solve says of bound gas its law did not settle, or null
-     * @param ions     of a sour water, what its bottoms hold as ions; null for an amine. The products hold every gas whole
-     * @param salting  a sour water's off gas that is so cold that its salt falls out, or null
+     * @param table    how the column split its feed, with what each liquid product holds as ions; null for a failure. The products hold an ion as its gas
+     * @param salting  an off gas that is so cold that its salt falls out, or null
      */
-    public record Answer(V3ColumnOutcome outcome, List<Product> products, double kelvin, @Nullable String notice, SplitTable.Solvent.@Nullable Ions ions, @Nullable Salting salting) {
+    public record Answer(V3ColumnOutcome outcome, List<Product> products, double kelvin, @Nullable String notice, @Nullable SplitTable table, @Nullable Salting salting) {
     }
 
     /** An off gas of {@code kelvin} K, colder than the {@code point} at which its salt falls out of it. */
@@ -44,14 +44,14 @@ public final class SolventColumn {
     }
 
     /**
-     * @param model    the network's model, water last on its list, with the service's compounds on it
+     * @param model    the network's model, water last on its list, with all that its amines bind on it
      * @param catalog  the column's package on the same list, water on it
-     * @param design   the column: its trays, pressures, specifications, pumparounds and a sour water's live steam; its feed is not read
+     * @param design   the column: its trays, pressures, specifications, pumparounds and the live steam into its sump; its feed is not read
      * @param steam    the enthalpy of that steam, W
-     * @param feed     mol/s on {@code model}'s list, a sour water's ions as their gases
+     * @param feed     mol/s on {@code model}'s list, its ions as their gases
      * @param enthalpy the feed's, W
      * @param anion    mol/s of a strong acid's anion in the feed
-     * @param cation   mol/s of caustic's, which a sour water reads
+     * @param cation   mol/s of caustic's
      * @param dirt     what else foams it, kg/s
      * @param pressure the feed tray's, Pa
      * @param kelvin   the network's temperature of the feed there
@@ -60,22 +60,19 @@ public final class SolventColumn {
     public static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, double[] feed, double enthalpy, double steam, double anion, double cation, SolventFoaming.Dirt dirt, double pressure, double kelvin,
                                @Nullable V3NeuralSeed seed, double screen, Runnable checkpoint) {
         String packageId = design.packageId();
-        var axis = model.components();
-        var service = AqueousService.serving(design, axis, feed);
-        return MaterialRuntime.with(catalog, packageId, () -> solve(model, catalog, design, service, feed, enthalpy, steam, anion, cation, dirt, pressure, kelvin, seed, screen, checkpoint));
+        return MaterialRuntime.with(catalog, packageId, () -> run(model, catalog, design, feed, enthalpy, steam, anion, cation, dirt, pressure, kelvin, seed, screen, checkpoint));
     }
 
-    private static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, AqueousService service, double[] feed, double enthalpy, double steam, double anion, double cation, SolventFoaming.Dirt dirt, double pressure,
+    private static Answer run(FluidThermodynamics model, MaterialCatalog catalog, V3ColumnInput design, double[] feed, double enthalpy, double steam, double anion, double cation, SolventFoaming.Dirt dirt, double pressure,
                                 double kelvin, @Nullable V3NeuralSeed seed, double screen, Runnable checkpoint) {
         String packageId = design.packageId();
         var axis = model.components();
         double rate = Arrays.stream(feed).sum(), h = enthalpy / rate;
-        var solvent = new SolventFeed(model, packageId, design, service, feed, anion, cation, pressure, kelvin, checkpoint);
+        var solvent = new SolventFeed(model, packageId, design, WaterTrays.on(axis), feed, anion, cation, pressure, kelvin, checkpoint);
+        if (solvent.basis().componentIds().stream().allMatch(id -> WaterTrays.on(axis).solvent(axis.indexOf(id)))) throw new IllegalArgumentException(WaterTrays.NO_GAS);
         double live = 0;
-        for (var s : design.steamFeeds()) {
-            solvent.steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), steam);
-            live = s.molarFlowMolPerSecond();
-        }
+        for (var s : design.steamFeeds()) live += s.molarFlowMolPerSecond();
+        for (var s : design.steamFeeds()) solvent.steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), steam * (s.molarFlowMolPerSecond() / live));
         double t = ColumnSolve.temperature(solvent::specific, h, kelvin);
         if (Double.isNaN(t)) throw new IllegalArgumentException("the feed's enthalpy has no temperature: bring it nearer its design temperature");
         var input = new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), solvent.basis(), solvent.flows(), t, design.stageCount(), design.feedStageNumber(),
@@ -95,7 +92,7 @@ public final class SolventColumn {
         for (int i = 0; i < at.length; i++) at[i] = i;
         var table = solvent.table(SplitTable.of(axis, ColumnSolve.boilingPoints(catalog, packageId, axis), input, success.result(), reference), at, Double.NaN, t);
         double[] pooled = feed.clone();
-        pooled[service.follows()] += live;
+        pooled[axis.indexOf(SplitTable.WATER)] += live;
         double[][] split = table.split(pooled);
         var products = new ArrayList<Product>();
         double out = 0;
@@ -110,6 +107,6 @@ public final class SolventColumn {
         // A condenser that condenses nothing takes no duty: what the two property packages differ by goes to the bottoms, as in the running column.
         if (table.condenserPerFeed() == 0 || condenser >= 0) products.replaceAll(p -> p.port() != Port.BOTTOMS ? p
                 : new Product(p.port(), p.moles(), p.temperature(), p.pressure(), p.enthalpy() - condenser, null));
-        return new Answer(outcome, products, t, solvent.notice(), java.util.Objects.requireNonNull(table.solvent()).ions(), solvent.salting());
+        return new Answer(outcome, products, t, solvent.notice(), table, solvent.salting());
     }
 }

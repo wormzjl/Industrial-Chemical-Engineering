@@ -55,8 +55,8 @@ final class ColumnBlockSolve implements Calculation.Law {
     private List<FlowStream> inlets = List.of();
     /** The basis of the last input solved, on which its profile's fractions stand. */
     private @Nullable V3ComponentBasis basis;
-    /** The ions of a sour water's feed as their gases, null for none; {@code joined} is the enthalpy they brought into the last solve (W): what a molecule has dissolved in that feed, for an ion carries none. */
-    private com.wormzjl.icheme.science.plant.column.SourWaterService.@Nullable Freed ions;
+    /** The ions of the feed of water trays as their gases, null for none; {@code joined} is the enthalpy they brought into the last solve (W): what a molecule has dissolved in that feed, for an ion carries none. */
+    private com.wormzjl.icheme.science.plant.column.WaterTrays.@Nullable Freed ions;
     private double joined;
     /** In amine or sour water service, the last solve's answer: its products on the network's basis. */
     private com.wormzjl.icheme.science.plant.column.SolventColumn.@Nullable Answer answer;
@@ -153,9 +153,9 @@ final class ColumnBlockSolve implements Calculation.Law {
         ions = null;
         joined = 0;
         var took = new ArrayList<FlowStream>();
-        if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER && feed.tags() != null) {
+        if (door.service() != com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON && feed.tags() != null) {
             var model = thermo.tagModel();
-            var freed = com.wormzjl.icheme.science.plant.column.SourWaterService.freed(model.aqueous(), feed.tags(), components);
+            var freed = com.wormzjl.icheme.science.plant.column.WaterTrays.freed(model.aqueous(), feed.tags(), components);
             // From here on they are gas: the feed's tags no longer count them.
             if (!freed.none()) {
                 ions = freed;
@@ -297,7 +297,7 @@ final class ColumnBlockSolve implements Calculation.Law {
     private V3ColumnOutcome.Success run(FlowStream flashed, List<V3SteamFeedSpec> rows, Report report) {
         var thermo = u.thermo();
         double[] amounts = flashed.amounts();
-        unserved = com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(thermo.axis(), amounts);
+        unserved = com.wormzjl.icheme.science.plant.column.WaterTrays.holdsAmine(thermo.axis(), amounts);
         if (unserved) report.note(Note.warning(u.id(), "column.unserved"));
         if (ColumnWater.onAxis(thermo.catalog(), thermo.packageId(), thermo.axis(), amounts)) {
             for (int i = 0; i < rows.size(); i++)
@@ -328,25 +328,22 @@ final class ColumnBlockSolve implements Calculation.Law {
         double[] amounts = flashed.amounts();
         try {
             if (ions != null) {
-                double[] each = com.wormzjl.icheme.science.plant.column.SourWaterService.dissolved(thermo.model(), amounts, flashed.temperature(), flashed.pressure());
-                joined = ions.energy(i -> each[i]);
+                joined = com.wormzjl.icheme.science.plant.column.WaterTrays.on(thermo.axis()).dissolved(thermo.model(), ions, amounts, flashed.temperature(), flashed.pressure());
                 for (int i = 0; i < components; i++) amounts[i] += ions.moles()[i];
             }
             var asked = door.solvent(thermo.packageId(), thermo.axis(), amounts, flashed.temperature(), rows);
-            var service = com.wormzjl.icheme.science.plant.column.AqueousService.of(asked, thermo.axis());
-            var plan = thermo.tagModel().aqueous();
-            double per = service.basis(amounts), anion = service.strongAnion(plan, amounts, flashed.tags()) * per, cation = service.strongCation(plan, amounts, flashed.tags()) * per;
-            answer = com.wormzjl.icheme.science.plant.column.SolventColumn.solve(thermo.model(), ColumnUnit.catalogFor(thermo, true), asked, amounts, flashed.enthalpy() + joined, valved.stream().mapToDouble(FlowStream::enthalpy).sum(), anion, cation,
+            double[] charge = com.wormzjl.icheme.science.plant.column.WaterTrays.charges(thermo.tagModel().aqueous(), flashed.tags());
+            answer = com.wormzjl.icheme.science.plant.column.SolventColumn.solve(thermo.model(), ColumnUnit.catalogFor(thermo, true), asked, amounts, flashed.enthalpy() + joined, valved.stream().mapToDouble(FlowStream::enthalpy).sum(), charge[0], charge[1],
                     com.wormzjl.icheme.science.plant.column.SolventFoaming.Dirt.of(thermo.tagModel(), flashed.tags(), 1, particles), flashed.pressure(), flashed.temperature(), warm, ColumnUnit.SCREEN, thermo.checkpoint());
         } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
             throw new FlowsheetFailure("column.failed", String.valueOf(refused.getMessage()));
         }
         if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) answer.outcome()).summary());
         basis = success.result().inspection().orElseThrow().input().componentBasis();
-        if (answer.ions() != null) for (var product : answer.products()) if (product.port() == com.wormzjl.icheme.science.plant.column.Port.BOTTOMS) {
+        if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER) for (var product : answer.products()) if (product.port() == com.wormzjl.icheme.science.plant.column.Port.BOTTOMS) {
             // What the water keeps, in all its forms, per kg of it.
             double water = product.moles()[thermo.water()] * thermo.molarMass(thermo.water());
-            int ammonia = thermo.axis().indexOf(com.wormzjl.icheme.science.plant.column.SourWaterService.AMMONIA), sulfide = thermo.axis().indexOf(com.wormzjl.icheme.science.plant.column.SourWaterService.HYDROGEN_SULFIDE);
+            int ammonia = thermo.axis().indexOf("Ammonia"), sulfide = thermo.axis().indexOf("HydrogenSulfide");
             if (ammonia >= 0) report.reading("stripped_ammonia", product.moles()[ammonia] * thermo.molarMass(ammonia) / water);
             if (sulfide >= 0) report.reading("stripped_sulfide", product.moles()[sulfide] * thermo.molarMass(sulfide) / water);
         }
@@ -459,7 +456,7 @@ final class ColumnBlockSolve implements Calculation.Law {
 
     /** What a solve's own {@code said} is on the sheet of column {@code unit}, or null for nothing said. */
     static @Nullable Note notice(String unit, @Nullable String said) {
-        return said == null ? null : Note.warning(unit, said.equals(com.wormzjl.icheme.science.plant.column.SolventService.UNSERVED) ? "column.unserved" : "column.unsettled");
+        return said == null ? null : Note.warning(unit, "column.unsettled");
     }
 
     /**
@@ -488,9 +485,10 @@ final class ColumnBlockSolve implements Calculation.Law {
             report.leaves(0, streams.get(3).enthalpy() - bottom.bottoms().enthalpy());
             streams.set(3, bottom.bottoms());
         }
-        var tagged = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER ? com.wormzjl.icheme.science.flowsheet.SheetTags.sourWater(u.thermo(), bottom.pooled(), streams, report,
-                result == null || answer == null ? null : answer.ions())
-                : com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report, door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var table = result == null || answer == null ? null : answer.table();
+        var tagged = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON ? com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report)
+                : com.wormzjl.icheme.science.flowsheet.SheetTags.water(u.thermo(), bottom.pooled(), streams, report, table,
+                table == null ? new int[0] : new int[] {-1, table.product(com.wormzjl.icheme.science.plant.column.Port.DISTILLATE, 0), -1, table.product(com.wormzjl.icheme.science.plant.column.Port.BOTTOMS, 0)}, 3);
         var written = ColumnUnit.products(door);
         for (int k = 0; k < 4; k++) if (written.contains(ports.get(k))) u.write(board, report, ports.get(k), tagged.get(k));
         var bottoms = tagged.get(3);

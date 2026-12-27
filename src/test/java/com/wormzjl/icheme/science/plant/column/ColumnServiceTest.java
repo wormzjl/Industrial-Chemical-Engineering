@@ -65,14 +65,11 @@ class ColumnServiceTest {
 
     @Test
     void whatAnAmineColumnDoesNotTakeIsRefusedWithItsReason() {
-        refused(SolventService.NO_DRAWS, with(REGENERATOR.specifications(), List.of(new V3SideDrawSpec(8, 5)), List.of()));
-        refused(SolventService.NO_STEAM, with(REGENERATOR.specifications(), List.of(), List.of(new V3SteamFeedSpec(17, 5, 450))));
-        refused(SolventService.NO_DUTY, with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(0)), List.of(), List.of()));
+        refused(WaterTrays.NO_DRAWS, with(REGENERATOR.specifications(), List.of(new V3SideDrawSpec(8, 5)), List.of()));
+        refused(WaterTrays.NO_STEAM, with(REGENERATOR.specifications(), List.of(), List.of(new V3SteamFeedSpec(12, 5, 450))));
+        refused(WaterTrays.NO_HEAT, with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(0)), List.of(), List.of()));
         refused("A column with reflux ratio in amine service cannot be held as an operating point yet",
                 with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.OrganicRefluxRatio(2), new V3ColumnSpecification.ReboilerDuty(DUTY)), List.of(), List.of()));
-        double[] flows = REGENERATOR.feedComponentMolarFlowsMolPerSecond();
-        flows[1] = 0;
-        refused("The column is set to amine solvent; its feed holds no amine: add one, or set another service", fed(flows));
     }
 
     private static V3ColumnInput at(double top) {
@@ -88,7 +85,7 @@ class ColumnServiceTest {
     /** Under vacuum a column in amine service takes a vacuum pump; a steam ejector's condensed steam has no outlet there (S33). */
     @Test
     void underVacuumItTakesAVacuumPump() {
-        refused(SolventService.NO_EJECTOR, at(.5e5));
+        refused(WaterTrays.NO_EJECTOR, at(.5e5));
         for (var vacuum : ColumnComponents.Vacuum.values()) {
             assertEquals(!vacuum.pump(), ColumnService.AMINE.refusesEjector(.5e5, vacuum));
             assertFalse(ColumnService.AMINE.refusesEjector(2e5, vacuum), "no vacuum to hold");
@@ -108,14 +105,13 @@ class ColumnServiceTest {
 
         // A steam ejector saved before it was refused.
         var ejector = ColumnDesign.of(at(.5e5), ColumnComponents.Choices.DEFAULT.withVacuum(ColumnComponents.Vacuum.LIQUID_RING)).trays();
-        said(SolventService.NO_EJECTOR, ejector.withComponents(ejector.components().withVacuum(ColumnComponents.Vacuum.EJECTOR)).withOperating(ejector.operating()));
+        said(WaterTrays.NO_EJECTOR, ejector.withComponents(ejector.components().withVacuum(ColumnComponents.Vacuum.EJECTOR)).withOperating(ejector.operating()));
 
         // A feed without amine, as an absorber's gas is.
         double[] flows = REGENERATOR.feedComponentMolarFlowsMolPerSecond();
         flows[1] = 0;
         var gas = design(fed(flows, null)).trays();
         assertNull(ColumnPoint.of(built(gas)).refusal(), "a hydrocarbon column runs on it");
-        said("The column is set to amine solvent; its feed holds no amine: add one, or set another service", gas.withComponents(gas.components().withService(ColumnService.AMINE)).withOperating(gas.operating()));
 
         assertEquals(new ColumnPoint(null, null, Refusal.NO_OPERATING_POINT.text()), ColumnPoint.of(built(trays.withOperating(null))));
         assertEquals(Refusal.NO_OPERATING_POINT.text(), ColumnPoint.of(null).refusal());
@@ -143,19 +139,6 @@ class ColumnServiceTest {
         }
     }
 
-    /** The amine comes in with the solvent: a gas alone, or a solvent without amine, is told so. */
-    @Test
-    void anAbsorberWithoutAnAmineSaysSo() {
-        var c = AbsorberTestCase.treater();
-        var trays = design(c.design()).trays();
-        var o = trays.operating();
-        var flows = new java.util.ArrayList<>(o.solvent().flows());
-        flows.set(o.components().indexOf(AbsorberTestCase.MDEA), 0.0);
-        var water = new com.wormzjl.icheme.science.equipment.ColumnOperatingPoint(o.packageId(), o.assayId(), o.components(), o.feed(), o.feedTemperature(), o.topPressure(), o.stageDrop(), 0, 0, 0,
-                List.of(), List.of(), List.of(), null, new com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.Solvent(flows, o.solvent().temperature()));
-        said("The column is set to amine solvent; its solvent holds no amine: add one, or set another service", trays.withOperating(water));
-    }
-
     /** What an absorber has none of. */
     @Test
     void anAbsorberTakesNoExchangerAndNoVacuum() {
@@ -166,7 +149,7 @@ class ColumnServiceTest {
                 () -> new ColumnComponents(none, ColumnComponents.Pump.STANDARD, List.of(ColumnComponents.Pump.STANDARD), false, false)))
             assertEquals(ColumnComponents.ABSORBER_ALONE, assertThrows(IllegalArgumentException.class, refused).getMessage());
         var c = AbsorberTestCase.treater();
-        refused(ColumnComponents.ABSORBER_ALONE, AbsorberTestCase.design(.5e5, 15, 1, 100, AbsorberTestCase.MDEA, c.gas(), 318.15, new SolventService(AbsorberTestCase.MDEA, AbsorberTestCase.AXIS).apparent(c.solvent()), 323.15));
+        refused(ColumnComponents.ABSORBER_ALONE, AbsorberTestCase.design(.5e5, 15, 1, 100, AbsorberTestCase.MDEA, c.gas(), 318.15, WaterTrays.on(AbsorberTestCase.AXIS).apparent(c.solvent()), 323.15));
         // The kind without a condenser follows the request alone.
         assertThrows(IllegalArgumentException.class, () -> ColumnDesign.of(REGENERATOR, ColumnComponents.Choices.DEFAULT.withCondenser(none)));
     }

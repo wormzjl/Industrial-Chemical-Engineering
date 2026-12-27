@@ -3,10 +3,7 @@ package com.wormzjl.icheme.science.equipment;
 import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
-import com.wormzjl.icheme.science.plant.column.AqueousService;
-import com.wormzjl.icheme.science.plant.column.SolventService;
-import com.wormzjl.icheme.science.plant.column.SourWaterService;
-import java.util.List;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -27,7 +24,7 @@ public enum ColumnService {
 
     /** The service of a column's request. */
     public static ColumnService of(V3ColumnInput input) {
-        return input.chemistry() == null ? HYDROCARBON : AqueousService.amineOf(input) != null ? AMINE : SOUR_WATER;
+        return input.chemistry() == null ? HYDROCARBON : WaterTrays.holdsAmine(input.componentBasis().componentIds(), input.feedComponentMolarFlowsMolPerSecond()) ? AMINE : SOUR_WATER;
     }
 
     /** Whether a condenser in this service returns all of its condensate ({@link Overhead#RETURNS_ALL}). */
@@ -55,36 +52,15 @@ public enum ColumnService {
      */
     public @Nullable String refuses(boolean draws, boolean trays, boolean sump, boolean duty, double topPressure, ColumnComponents.Vacuum vacuum) {
         if (this == HYDROCARBON) return null;
-        boolean amine = this == AMINE;
-        if (draws) return amine ? SolventService.NO_DRAWS : SourWaterService.NO_DRAWS;
-        if (trays || amine && sump) return amine ? SolventService.NO_STEAM : SourWaterService.NO_STEAM;
-        if (!duty && !sump) return amine ? SolventService.NO_DUTY : SourWaterService.NO_DUTY;
-        return refusesEjector(topPressure, vacuum) ? amine ? SolventService.NO_EJECTOR : SourWaterService.NO_EJECTOR : null;
+        if (draws) return WaterTrays.NO_DRAWS;
+        if (trays) return WaterTrays.NO_STEAM;
+        if (!duty && !sump) return WaterTrays.NO_HEAT;
+        return refusesEjector(topPressure, vacuum) ? WaterTrays.NO_EJECTOR : null;
     }
 
-    /**
-     * The chemistry a column in this service solves a solvent of {@code flows} on {@code components} with, its feed or an absorber's
-     * solvent; null for the package's own model. A strong acid in the feed is the solve's to add.
-     *
-     * @throws IllegalArgumentException the refusal a player reads: a feed that does not fit the service
-     */
-    public @Nullable V3Chemistry chemistry(List<String> components, double[] flows) {
-        return chemistry(components, flows, "feed");
-    }
-
-    /** The same of the stream a player knows as {@code stream}: an absorber reads the amine of its solvent, for its gas holds none. */
-    public @Nullable V3Chemistry chemistry(List<String> components, double[] flows, String stream) {
-        return switch (this) {
-            case HYDROCARBON -> null;
-            case AMINE -> {
-                SolventService.amineOf(components, flows, stream);
-                yield V3Chemistry.WATER;
-            }
-            case SOUR_WATER -> {
-                SourWaterService.require(components, flows);
-                yield V3Chemistry.WATER;
-            }
-        };
+    /** The chemistry a column in this service solves with; null for the package's own model. A strong acid in the feed is the solve's to add. */
+    public @Nullable V3Chemistry chemistry() {
+        return this == HYDROCARBON ? null : V3Chemistry.WATER;
     }
 
     /** The specification of a column's reflux at {@code ratio}. */

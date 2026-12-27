@@ -19,7 +19,7 @@ import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.column.SolventFoaming;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.jetbrains.annotations.Nullable;
@@ -78,18 +78,36 @@ final class AbsorberBlockSolve implements Calculation.Law {
         if (gas.pressure() < below) report.note(Note.warning(u.id(), "column.inlet_pressure", FEED));
         if (solvent.pressure() < above) report.note(Note.warning(u.id(), "column.inlet_pressure", SOLVENT));
         report.start(lagged == null ? Report.Start.LEARNED : Report.Start.LAST);
-        var answer = answer(gas, solvent, above, below, inert.held().massKg());
+        // The solvent's ions are its gases on water trays, at a molecule's enthalpy in it: the running column's reading.
+        boolean water = door.service() != com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON;
+        if (!water && WaterTrays.holdsAmine(thermo.axis(), solvent.amounts())) throw new FlowsheetFailure("column.unserved");
+        double[] lean = solvent.amounts();
+        double brought = solvent.enthalpy();
+        var took = solvent;
+        var model = thermo.tagModel();
+        var freed = water ? WaterTrays.freed(model.aqueous(), solvent.tags(), lean.length) : null;
+        if (freed != null && !freed.none()) {
+            double joined = WaterTrays.on(thermo.axis()).dissolved(thermo.model(), freed, solvent.amounts(), solvent.temperature(), solvent.pressure()), mass = 0;
+            for (int i = 0; i < lean.length; i++) {
+                lean[i] += freed.moles()[i];
+                mass += freed.moles()[i] * thermo.molarMass(i);
+            }
+            brought += joined;
+            report.enters(mass, joined);
+            took = solvent.withTags(model.adopt(model.less(solvent.tags().kg(), freed.kg())));
+        }
+        var answer = answer(gas, solvent, lean, brought, water, above, below, inert.held().massKg());
         var accepted = (V3ColumnOutcome.Success) answer.outcome();
         if (!answer.settled()) report.note(Note.warning(u.id(), "column.trays_unsettled"));
         var notice = ColumnBlockSolve.notice(u.id(), answer.notice());
         if (notice != null) report.note(notice);
 
         var table = answer.table();
-        var met = table.meet(gas.amounts(), solvent.amounts());
+        var met = table.meet(gas.amounts(), lean);
         var treated = table.products().get(table.product(Port.OFF_GAS, 0));
         var rich = table.products().get(table.product(Port.BOTTOMS, 0));
         var up = thermo.at(AbsorberColumn.treated(thermo.model(), treated, met.top(), thermo.checkpoint()));
-        double entered = gas.enthalpy() + solvent.enthalpy();
+        double entered = gas.enthalpy() + brought;
         var down = thermo.atEnthalpy(rich.pressure(), entered - up.enthalpy() + inert.enthalpy(), met.bottom(), rich.temperature(), inert.held());
         for (var out : List.of(up, down)) {
             var solid = ColumnSolve.frozen(thermo.model(), out.temperature(), out.pressure(), out.amountsView(), out.enthalpy(), thermo.checkpoint());
@@ -99,42 +117,39 @@ final class AbsorberBlockSolve implements Calculation.Law {
         if (cold != null) throw ColumnBlockSolve.failure(cold.compound(), cold.node(), cold.temperature(), cold.solid().crystal());
 
         // The tags: the sump's records, then what is dissolved goes down with the solvent and the rest where its compound goes.
-        var bottom = SheetReactions.bottom(thermo, SheetTags.mix(thermo, List.of(gas, solvent)), List.of(up, down), 1, door.diameter(), report);
+        var bottom = SheetReactions.bottom(thermo, SheetTags.mix(thermo, List.of(gas, took)), List.of(up, down), 1, door.diameter(), report);
         if (bottom.bottoms() != down) report.leaves(0, down.enthalpy() - bottom.bottoms().enthalpy());
-        var tagged = SheetTags.contact(thermo, bottom.pooled(), up, bottom.bottoms());
+        var tagged = water ? SheetTags.water(thermo, bottom.pooled(), List.of(up, bottom.bottoms()), report, table, new int[] {table.product(Port.OFF_GAS, 0), table.product(Port.BOTTOMS, 0)}, 1)
+                : SheetTags.contact(thermo, bottom.pooled(), up, bottom.bottoms());
         u.write(board, report, OVERHEAD, tagged.get(0));
         u.write(board, report, BOTTOMS, tagged.get(1));
         report.display(V3ColumnDisplayResult.fromAccepted(accepted));
         leave(report);
         report.reading("feed_temperature", table.reference().feedTemperature());
         report.reading("solvent_temperature", table.reference().solvent().temperature());
-        if (table.reference().solvent().service() != null) report.reading("loading", table.reference().solvent().service().loading(met.bottom()));
+        double loading = WaterTrays.loading(thermo.axis(), met.bottom());
+        if (water && !Double.isNaN(loading)) report.reading("loading", loading);
     }
 
-    private AbsorberColumn.Answer answer(FlowStream gas, FlowStream solvent, double above, double below, double particles) {
+    /** The solve on {@code gas} and {@code solvent}, whose moles are {@code lean} and bring {@code watts} with its ions as gases. */
+    private AbsorberColumn.Answer answer(FlowStream gas, FlowStream solvent, double[] lean, double watts, boolean water, double above, double below, double particles) {
         var thermo = u.thermo();
         try {
-            var design = door.absorber(thermo.packageId(), thermo.axis(), gas.amounts(), gas.temperature(), solvent.amounts(), solvent.temperature());
-            String amine = design.chemistry() == null ? null : com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(design);
-            double anion = 0;
-            if (amine != null) {
-                var service = new SolventService(amine, thermo.axis());
-                anion = service.strongAnion(thermo.tagModel().aqueous(), solvent.amounts(), solvent.tags()) * service.basis(solvent.amounts());
-            }
+            var design = door.absorber(thermo.packageId(), thermo.axis(), gas.amounts(), gas.temperature(), lean, solvent.temperature());
+            double[] charge = water ? WaterTrays.charges(thermo.tagModel().aqueous(), solvent.tags()) : new double[2];
             var dirt = SolventFoaming.Dirt.of(thermo.tagModel(), solvent.tags(), 1, particles);
-            var catalog = ColumnUnit.catalogFor(thermo, amine != null);
+            var catalog = ColumnUnit.catalogFor(thermo, water);
             int[] at = IntStream.range(0, thermo.axis().size()).toArray();
             var set = Setpoints.absorber(gas.total(), solvent.mass());
             AbsorberColumn.Answer answer = null;
             for (int k = 0; k < SETTLING && (answer == null || !answer.settled()); k++) {
                 answer = AbsorberColumn.solve(thermo.model(), catalog, thermo.axis(), at, design, set, new AbsorberColumn.Inlet(gas.amounts(), gas.enthalpy(), below, gas.temperature()),
-                        new AbsorberColumn.Inlet(solvent.amounts(), solvent.enthalpy(), above, solvent.temperature()), amine, anion, dirt, lagged, thermo.checkpoint());
+                        new AbsorberColumn.Inlet(lean, watts, above, solvent.temperature()), water, charge[0], charge[1], dirt, lagged, thermo.checkpoint());
                 if (!(answer.outcome() instanceof V3ColumnOutcome.Success)) throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) answer.outcome()).summary());
                 lagged = answer.next();
             }
             return answer;
         } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException refused) {
-            if (AbsorberColumn.UNSERVED.equals(refused.getMessage())) throw new FlowsheetFailure("column.unserved");
             throw new FlowsheetFailure("column.failed", String.valueOf(refused.getMessage()));
         }
     }

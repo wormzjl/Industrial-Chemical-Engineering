@@ -65,10 +65,8 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
 
         /** The accepted summary when it matches the entire design input at the diameter the constructor will build. */
         public static @Nullable DesignHydraulics matching(V3ColumnInput design, V3ColumnInput accepted, @Nullable V3TrayHydraulicsSummary summary) {
-            // A strong acid in the run's solvent is the feed's, not the design's.
-            if (ColumnService.of(design) == ColumnService.AMINE && ColumnService.of(accepted) == ColumnService.AMINE && java.util.Objects.equals(com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(design), com.wormzjl.icheme.science.plant.column.AqueousService.amineOf(accepted)))
-                accepted = accepted.withChemistry(design.chemistry());
-            if (ColumnService.of(design) == ColumnService.SOUR_WATER && ColumnService.of(accepted) == ColumnService.SOUR_WATER) accepted = accepted.withChemistry(design.chemistry());
+            // The strong ions in the run's water are the feed's, not the design's.
+            if (design.chemistry() != null && accepted.chemistry() != null) accepted = accepted.withChemistry(design.chemistry());
             // The run works out what foams the solvent, and an absorber's its efficiencies; a design states neither.
             if (design.foaming() == null && accepted.chemistry() != null) accepted = accepted.withFoaming(null);
             if (design.absorber() && accepted.absorber()) accepted = accepted.withTrayEfficiencies(null).withFoaming(null);
@@ -141,7 +139,6 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
     public static ColumnOperatingPoint of(V3ColumnInput input) {
         if (ColumnService.beyond(input) != null) throw new IllegalArgumentException("A column with " + ColumnService.beyond(input) + " cannot be held as an operating point yet");
         var service = ColumnService.of(input);
-        service.chemistry(input.componentBasis().componentIds(), input.feedComponentMolarFlowsMolPerSecond());
         var feed = new ArrayList<Double>();
         for (double f : input.feedComponentMolarFlowsMolPerSecond()) feed.add(f);
         if (input.absorber()) {
@@ -193,11 +190,11 @@ public record ColumnOperatingPoint(String packageId, String assayId, List<String
         double[] flows = feed.stream().mapToDouble(Double::doubleValue).toArray();
         if (solvent != null) return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId, new V3ComponentBasis(components), solvent.rates(), solvent.temperature(),
                 trays.trays(), 1, topPressure, stageDrop, List.of(new V3ColumnSpecification.Absorber()), List.of(), List.of(), List.of(), diameter, 0,
-                service.chemistry(components, solvent.rates(), "solvent"), List.of(new V3FeedSpec(trays.trays() + 1, feedTemperature, flows)));
+                service.chemistry(), List.of(new V3FeedSpec(trays.trays() + 1, feedTemperature, flows)));
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, packageId, assayId, new V3ComponentBasis(components), flows, feedTemperature, trays.trays(), trays.feed(),
                 topPressure, stageDrop, List.of(new V3ColumnSpecification.CondenserOutletTemperature(condenserTemperature),
                 service.reflux(refluxRatio), new V3ColumnSpecification.ReboilerDuty(reboilerDuty)),
-                sideDraws, steamFeeds, pas, diameter).withChemistry(service.chemistry(components, flows));
+                sideDraws, steamFeeds, pas, diameter).withChemistry(service.chemistry());
     }
 
     /** The mass, kg/s, of {@code flows}, mol/s on the point's components, by the package's molar masses. */

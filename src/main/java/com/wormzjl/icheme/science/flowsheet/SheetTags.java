@@ -221,80 +221,76 @@ public final class SheetTags {
      * {@code report} as leaving there ({@link Report#leaves}), so the unit's balances close. The entries' ion rows go on the
      * sour water's water; a kept debt (D15) leaves on the sour water's water where it has flow, else on the bottoms on its
      * carriers as pooled, so each entry closes over the unit. The sour water's pH is the reading {@link #PH}. With
-     * {@code pooled} null, or no speciation in the model, this is {@link #split}. In amine service ({@code solvent}) what
-     * stays dissolved in the solvent stands in the bottoms' water ({@link com.wormzjl.icheme.science.plant.column.AqueousService#salts}).
+     * {@code pooled} null, or no speciation in the model, this is {@link #split}.
      */
-    public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, boolean solvent) {
+    public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report) {
         var plan = pooled == null ? null : thermo.tagModel().aqueous();
-        if (!solvent || pooled == null || products.get(BOTTOMS).empty()) return top(thermo, pooled, products, report, plan, true);
-        var model = thermo.tagModel();
-        double[][] kg = pooled.kg(), rows = new double[kg.length][pooled.carriers()];
-        double[] salts = com.wormzjl.icheme.science.plant.column.AqueousService.salts(model, kg);
-        for (int t = 0; t < rows.length; t++) rows[t][pooled.carriers() - 1] = salts[t];
-        var out = new ArrayList<>(top(thermo, model.set(kg), products, report, plan, false));
-        out.set(BOTTOMS, out.get(BOTTOMS).withTags(out.get(BOTTOMS).tags().plus(model.set(rows))));
-        return out;
+        return top(thermo, pooled, products, report, plan);
     }
 
     /**
-     * A sour water stripper's products in {@link #top}'s order, each gas whole in them: the share {@code ions} give of what the bottoms hold of each
-     * compound becomes its ion, a tag on their water, and the fluid's mass and enthalpy it takes, at the running column's own price, are booked as
-     * leaving, as a receiver's are; null without a flow. The strong ions and what else is dissolved go down with the water, the rest by {@link #split}.
+     * The products of a column whose trays held water, each gas whole in them: the share {@code table}'s solve gives of what each liquid one holds of a compound
+     * becomes its ion, a tag on that product's water, and the fluid's mass and enthalpy it takes, at the running column's own price, are booked as
+     * leaving, as a receiver's are; {@code table} is null without a flow. The strong ions and what else is dissolved go down with the water of the bottoms, the
+     * rest by {@link #split}.
+     *
+     * @param rows    each product's row in {@code table}, -1 for one it does not have
+     * @param bottoms the place of the bottoms among {@code products}
      */
-    public static List<FlowStream> sourWater(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, com.wormzjl.icheme.science.plant.column.SplitTable.Solvent.@Nullable Ions ions) {
+    public static List<FlowStream> water(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, com.wormzjl.icheme.science.plant.column.@Nullable SplitTable table, int[] rows, int bottoms) {
         var model = thermo.tagModel();
-        var held = products.get(BOTTOMS);
-        if (held.empty() || model.tagCount() == 0) return split(thermo, pooled, products, BOTTOMS);
-        double[][] kg = pooled == null ? new double[model.tagCount()][held.amountsView().length] : pooled.kg(), rows = new double[kg.length][held.amountsView().length];
-        double[] salts = com.wormzjl.icheme.science.plant.column.AqueousService.dissolved(model, kg);
-        int water = thermo.water();
-        for (int t = 0; t < rows.length; t++) rows[t][water] = salts[t];
-        double[] left = held.amounts();
-        double less = 0;
-        boolean ionised = false;
+        if (products.get(bottoms).empty() || model.tagCount() == 0) return split(thermo, pooled, products, bottoms);
+        int water = thermo.water(), carriers = thermo.axis().size();
+        double[][] kg = pooled == null ? new double[model.tagCount()][carriers] : pooled.kg();
+        double[][][] ions = new double[products.size()][kg.length][carriers];
+        double[] salts = com.wormzjl.icheme.science.plant.column.WaterTrays.stays(model, kg);
+        for (int t = 0; t < kg.length; t++) ions[bottoms][t][water] = salts[t];
         var plan = model.aqueous();
-        if (ions != null && plan != null) for (int m : plan.tagged()) {
-            int c = plan.compound(m);
-            double x = plan.strong(m) ? 0 : left[c] * ions.share(c);
-            if (!(x > 0)) continue;
-            left[c] -= x;
-            less += x * ions.leaving(c);
-            rows[plan.tag(m)][water] += x * plan.molarMass(m);
-            ionised = true;
-        }
         var moved = new ArrayList<>(products);
-        if (ionised) {
-            var restated = thermo.atEnthalpy(held.pressure(), held.enthalpy() - less, left, held.temperature(), held.solids());
-            report.leaves(held.mass() - restated.mass(), held.enthalpy() - restated.enthalpy());
-            moved.set(BOTTOMS, restated);
+        for (int k = 0; k < rows.length && table != null && plan != null; k++) {
+            var held = products.get(k);
+            if (rows[k] < 0 || held.empty() || table.products().get(rows[k]).port() == com.wormzjl.icheme.science.plant.column.Port.OFF_GAS) continue;
+            double[] left = held.amounts(), ionised = table.solvent().ions(rows[k], left);
+            double less = 0;
+            for (int m : plan.tagged()) {
+                int c = plan.compound(m);
+                double x = plan.strong(m) ? 0 : ionised[c];
+                if (!(x > 0)) continue;
+                left[c] -= x;
+                less += x * table.solvent().leaving(rows[k], c);
+                ions[k][plan.tag(m)][water] += x * plan.molarMass(m);
+            }
+            if (!Arrays.equals(left, held.amounts())) {
+                var restated = thermo.atEnthalpy(held.pressure(), held.enthalpy() - less, left, held.temperature(), held.solids());
+                report.leaves(held.mass() - restated.mass(), held.enthalpy() - restated.enthalpy());
+                moved.set(k, restated);
+            }
         }
-        var out = new ArrayList<>(split(thermo, model.set(kg), moved, BOTTOMS));
-        var tags = out.get(BOTTOMS).tags();
-        out.set(BOTTOMS, out.get(BOTTOMS).withTags(tags == null ? model.set(rows) : tags.plus(model.set(rows))));
+        var out = new ArrayList<>(split(thermo, model.set(kg), moved, bottoms));
+        for (int k = 0; k < ions.length; k++) {
+            if (k != bottoms && Arrays.stream(ions[k]).allMatch(row -> row[water] == 0)) continue;
+            var tags = out.get(k).tags();
+            out.set(k, out.get(k).withTags(tags == null ? model.set(ions[k]) : tags.plus(model.set(ions[k]))));
+        }
         return out;
     }
 
     /**
      * An absorber's two products, its treated gas and its bottoms, after its trays: what is dissolved goes down with the solvent
-     * where that holds water ({@link com.wormzjl.icheme.science.plant.column.AqueousService#dissolved}), the rest by {@link #split}.
+     * where that holds water ({@link com.wormzjl.icheme.science.plant.column.WaterTrays#stays}), the rest by {@link #split}.
      */
     public static List<FlowStream> contact(FlowThermo thermo, @Nullable TagSet pooled, FlowStream gas, FlowStream bottoms) {
         var outlets = List.of(gas, bottoms);
         if (pooled == null || !(bottoms.amountsView()[thermo.water()] > 0)) return split(thermo, pooled, outlets, 1);
         var model = thermo.tagModel();
         double[][] kg = pooled.kg(), rows = new double[kg.length][pooled.carriers()];
-        double[] salts = com.wormzjl.icheme.science.plant.column.AqueousService.dissolved(model, kg);
+        double[] salts = com.wormzjl.icheme.science.plant.column.WaterTrays.stays(model, kg);
         for (int t = 0; t < rows.length; t++) rows[t][pooled.carriers() - 1] = salts[t];
         var out = split(thermo, model.set(kg), outlets, 1);
         return List.of(out.get(0), out.get(1).withTags(out.get(1).tags().plus(model.set(rows))));
     }
 
-    /** {@link #top(FlowThermo, TagSet, List, Report, boolean)} in hydrocarbon service. */
-    public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report) {
-        return top(thermo, pooled, products, report, false);
-    }
-
-    private static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, com.wormzjl.icheme.science.aqueous.@Nullable AqueousPlan plan, boolean acids) {
+    private static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, com.wormzjl.icheme.science.aqueous.@Nullable AqueousPlan plan) {
         if (plan == null) return split(thermo, pooled, products, BOTTOMS);
         var model = thermo.tagModel();
         int n = products.size(), carriers = pooled.carriers();
@@ -309,7 +305,7 @@ public final class SheetTags {
         double kelvin = receiver == null ? Double.NaN : receiver.temperature(), pascal = receiver == null ? Double.NaN : receiver.pressure();
         var phases = new double[][]{gas < 0 ? null : moles[gas], liquid < 0 ? null : moles[liquid], sour < 0 ? null : moles[sour]};
         var vapour = new boolean[]{true, false, false};
-        var result = TopSplit.splitWith(plan, acids, pooled.kg(), pooledMoles, moles, alone -> lone(moles, alone), gas, liquid, sour, kelvin,
+        var result = TopSplit.splitWith(plan, true, pooled.kg(), pooledMoles, moles, alone -> lone(moles, alone), gas, liquid, sour, kelvin,
                 compound -> SoluteExchange.fugacityPerMole(thermo.model(), kelvin, pascal, compound, phases, vapour), thermo.molarMass(plan.water()));
         var moved = new ArrayList<FlowStream>(n);
         double mass = 0, enthalpy = 0;

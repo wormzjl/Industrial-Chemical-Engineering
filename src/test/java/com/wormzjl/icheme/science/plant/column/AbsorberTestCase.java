@@ -30,13 +30,13 @@ public record AbsorberTestCase(V3ColumnInput design, double[] gas, double gasKel
     /** {@code kilograms} per second of 45 wt% solvent at a loading of 0.005, as the network carries it at 50 °C. */
     static double[] lean(double kilograms) {
         double amine = .45 * kilograms / WORLD.molecularWeight(AXIS.indexOf(MDEA)), water = .55 * kilograms / WORLD.molecularWeight(AXIS.size() - 1);
-        return new SolventService(MDEA, AXIS).network(moles("Water", water, MDEA, amine, H2S, .005 * amine), 323.15, 0);
+        return WaterTrays.on(AXIS).network(moles("Water", water, MDEA, amine, H2S, .005 * amine), 323.15, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
     }
 
     /** The diesel unit's treating. */
     public static AbsorberTestCase treater() {
         double[] gas = moles("Hydrogen", 262.0, "Methane", 0.8, H2S, 1.528, "Water", 0.65), lean = lean(1.35);
-        return new AbsorberTestCase(design(47e5, 15, 1, 700, MDEA, gas, 318.15, new SolventService(MDEA, AXIS).apparent(lean), 323.15), gas, 318.15, lean, 323.15, MDEA);
+        return new AbsorberTestCase(design(47e5, 15, 1, 700, MDEA, gas, 318.15, WaterTrays.on(AXIS).apparent(lean), 323.15), gas, 318.15, lean, 323.15, MDEA);
     }
 
     /** Methane 90 and propane 10 mol/s against 50 mol/s of an oil cut at 30 °C and 19 bar on 8 trays. */

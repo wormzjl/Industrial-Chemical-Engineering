@@ -30,9 +30,6 @@ public final class AbsorberColumn {
     /** Why an absorber on oil is refused with water among what its trays would have to dissolve. */
     public static final String WET_OIL = "an absorber on an oil takes no stream whose compounds mix with water, for its trays hold one liquid: take them out of the gas and the solvent";
 
-    /** Why an absorber in hydrocarbon service is refused with amine in its solvent, asked before what mixes with water. */
-    public static final String UNSERVED = "the solvent holds amine, and a column in hydrocarbon service takes up no acid gas with it: set the column to amine service";
-
     private AbsorberColumn() {
     }
 
@@ -62,23 +59,22 @@ public final class AbsorberColumn {
     }
 
     /**
-     * @param model   the network's model, water last on its list; for an amine with its service's compounds on it
+     * @param model   the network's model, water last on its list; for water trays with all that their amines bind on it
      * @param catalog the column's package on the same list; without water for an oil
      * @param world   the list the table is on, and {@code at} each model compound's place there
      * @param design  the column: its trays, pressures and diameter; its feeds are not read
-     * @param amine   the solvent's amine, null for an oil
-     * @param anion   mol/s of a strong acid's anion in the solvent
+     * @param water   whether the trays hold water, the solvent's; else an oil
+     * @param anion   mol/s of a strong acid's anion in the solvent, and {@code cation} of caustic's; a solvent's ions are its gases
      * @param dirt    what else foams it, kg/s
      * @param last    what the solve before left, or null
      * @throws IllegalArgumentException the refusal a player reads
      */
     public static Answer solve(FluidThermodynamics model, MaterialCatalog catalog, List<String> world, int[] at, V3ColumnInput design, Setpoints set, Inlet gas, Inlet solvent,
-                               @Nullable String amine, double anion, SolventFoaming.Dirt dirt, V3AbsorberRun.@Nullable Lagged last, Runnable checkpoint) {
+                               boolean water, double anion, double cation, SolventFoaming.Dirt dirt, V3AbsorberRun.@Nullable Lagged last, Runnable checkpoint) {
         String packageId = design.packageId();
         double gasRate = gas.rate(), rate = solvent.rate();
         if (!(gasRate > 0)) throw new IllegalArgumentException("no gas");
         if (!(rate > 0)) throw new IllegalArgumentException("no solvent");
-        if (amine == null && SolventService.holdsAmine(model.components(), solvent.moles)) throw new IllegalArgumentException(UNSERVED);
         double tg = kelvin(model, gas, checkpoint), ts = kelvin(model, solvent, checkpoint);
         var axis = model.components();
         SolventFeed feed = null;
@@ -87,8 +83,8 @@ public final class AbsorberColumn {
         V3Chemistry chemistry = null;
         SolventFoaming foaming = null;
         double slope;
-        if (amine != null) {
-            feed = new SolventFeed(model, packageId, design, new SolventService(amine, axis), solvent.moles, gas.moles, gas.pressure, tg, anion, 0, solvent.pressure, ts, checkpoint);
+        if (water) {
+            feed = new SolventFeed(model, packageId, design, WaterTrays.on(axis), solvent.moles, gas.moles, gas.pressure, tg, anion, cation, solvent.pressure, ts, checkpoint);
             ts = ColumnSolve.temperature(feed::specific, solvent.enthalpy / rate, ts);
             if (Double.isNaN(ts)) throw new IllegalArgumentException("the solvent's enthalpy has no temperature: bring it nearer its design temperature");
             slope = feed.specific(ts + .5) - feed.specific(ts - .5);
@@ -113,19 +109,19 @@ public final class AbsorberColumn {
         var answer = MaterialRuntime.with(catalog, packageId, () -> V3AbsorberRun.solve(input, last, checkpoint::run));
         if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) return new Answer(answer.outcome(), null, false, null, null, null);
 
-        int n = world.size(), water = axis.indexOf(SplitTable.WATER);
+        int n = world.size(), w = axis.indexOf(SplitTable.WATER);
         double[] z = new double[n], lean = new double[n];
         for (int i = 0; i < at.length; i++) {
             z[at[i]] = gas.moles[i] / gasRate;
             lean[at[i]] = solvent.moles[i] / rate;
         }
-        var entering = new SplitTable.Reference.Entering(rate / gasRate, lean, solvent.enthalpy / rate, slope, ts, amine == null ? null : new SolventService(amine, world));
+        var entering = new SplitTable.Reference.Entering(rate / gasRate, lean, solvent.enthalpy / rate, slope, ts, water ? WaterTrays.on(model.whole().catalog(), world) : null);
         var reference = new SplitTable.Reference(z, gas.enthalpy / gasRate, slope(model, gas, tg, checkpoint), new double[0], gasRate / set.designFeedRate(), set, tg, new double[0], new double[0], entering);
         var table = SplitTable.of(world, ColumnSolve.boilingPoints(model.whole().catalog(), packageId, world), input, success.result(), reference);
         if (feed != null) {
             table = feed.table(table, at, Double.NaN, ts);
             if (input.foaming() != null) table = table.withSolvent(table.solvent().withFoaming(foaming.withCondensing(condensing(answer.next()))));
-        } else if (water >= 0 && gas.moles[water] + solvent.moles[water] > 0) table = table.bypassed(at[water], gas.moles[water] / (gas.moles[water] + solvent.moles[water]));
+        } else if (w >= 0 && gas.moles[w] + solvent.moles[w] > 0) table = table.bypassed(at[w], gas.moles[w] / (gas.moles[w] + solvent.moles[w]));
 
         double[] gasWorld = new double[n], solventWorld = new double[n];
         for (int i = 0; i < at.length; i++) {
@@ -147,11 +143,11 @@ public final class AbsorberColumn {
                     : FluidThermodynamics.liquidStreamVolume(model.flashTP(rich.temperature(), rich.pressure(), down.clone(), checkpoint));
             if (volume > 0) table = table.withSump(new SplitTable.Sump(ColumnTrays.sumpVolume(design.columnDiameterMetres()), volume / Arrays.stream(down).sum()));
         }
-        if (amine != null) {
-            var service = table.reference().solvent().service();
-            double most = service.limit(solventWorld, gasWorld, table.products().get(bottoms).temperature(), table.products().get(bottoms).pressure(), anion > 0 ? anion / service.apparent(solventWorld)[service.amine()] : 0);
+        if (water) {
+            var trays = table.reference().solvent().trays();
+            double most = trays.limit(solventWorld, gasWorld, table.products().get(bottoms).temperature(), table.products().get(bottoms).pressure(), feed.strong());
             // The trays come near that equilibrium, not to it: fresh solves on more and more gas level off 3 % under it.
-            table = table.withLimit(Math.max((1 - SplitTable.CONTACT_MARGIN) * most, service.loading(met.bottom())));
+            table = table.withLimit(Math.max((1 - SplitTable.CONTACT_MARGIN) * most, trays.loading(met.bottom())));
         }
         var hydraulics = success.result().trayHydraulics().orElse(null);
         if (hydraulics != null) table = table.withFlood(new SplitTable.Flood(hydraulics.maximumFloodFraction() / gasRate, hydraulics.maximumFloodTray(), hydraulics.vaporLimited(),

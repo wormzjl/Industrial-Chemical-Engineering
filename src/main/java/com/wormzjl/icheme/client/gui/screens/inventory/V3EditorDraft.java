@@ -143,7 +143,7 @@ final class V3EditorDraft {
                 service.reflux(unchanged("s6")?value(base,ControlledQuantity.ORGANIC_REFLUX_RATIO):value(parsed,ControlledQuantity.ORGANIC_REFLUX_RATIO)),
                 new V3ColumnSpecification.ReboilerDuty(unchanged("s5")?value(base,ControlledQuantity.REBOILER_DUTY):value(parsed,ControlledQuantity.REBOILER_DUTY))),
             parsed.sideDraws(),steam,parsed.pumparounds(),unchanged("s9")?base.columnDiameterMetres():parsed.columnDiameterMetres())
-            .withChemistry(service.chemistry(source.componentBasis().componentIds(),flows));
+            .withChemistry(service.chemistry());
         V3ColumnProblemResolver.validateInput(precise);
         return precise;
     }

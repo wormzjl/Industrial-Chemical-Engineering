@@ -467,7 +467,7 @@ public final class OperationColumn {
         if (v.service() != com.wormzjl.icheme.science.equipment.ColumnService.AMINE) return List.of();
         double loading = Double.NaN;
         for (var c : v.compositions()) if (c.kind() == OperationView.CompositionKind.BOTTOMS)
-            loading = com.wormzjl.icheme.science.plant.column.SolventService.loading(c.fractions().stream().map(OperationView.Fraction::component).toList(),
+            loading = com.wormzjl.icheme.science.plant.column.WaterTrays.loading(c.fractions().stream().map(OperationView.Fraction::component).toList(),
                     c.fractions().stream().mapToDouble(OperationView.Fraction::moleFraction).toArray());
         return List.<String[]>of(new String[]{t.get(KEY + "label.solvent"), ""}, new String[]{t.get("flowsheet.results.loading"), fixed(loading, 3)});
     }

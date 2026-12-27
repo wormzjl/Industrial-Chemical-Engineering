@@ -17,7 +17,7 @@ import java.util.Objects;
  * steam is a new intensive state, which the drift bands send to a solve); rule A, where a solve on the new ratios failed,
  * takes every input at one throughput {@code alpha}. A full product buffer cuts the throughput under both rules.
  *
- * <p>Amine service ({@link SplitTable.Solvent}) differs in three places. A condenser that condenses nothing closes nothing: its duty
+ * <p>A column whose trays hold water ({@link SplitTable.Solvent}) differs in three places. A condenser that condenses nothing closes nothing: its duty
  * is 0 and the bottoms' energy is what the balance leaves. A passing cycle heats the solvent it passes ({@link #pass}). And
  * the trip weighs the condenser's departure on the reboiler's duty, the column's heat: a regenerator's condenser takes only the
  * small remainder its feed and reboiler leave, so a share of that one says nothing about the split.
@@ -368,7 +368,7 @@ public final class ColumnCycle {
         if (room.length != table.products().size()) throw new IllegalArgumentException("One room per product");
         double demand = setpoints.feedRate() * seconds;
         if (!(demand > 0)) return idle(table, steam.size(), List.of());
-        if (table.unboiled()) return pass(table, steam, steamPerFeed, feed, room, rooms, demand, table.solvent().service().unboiled());
+        if (table.unboiled()) return pass(table, steam, steamPerFeed, feed, room, rooms, demand, WaterTrays.UNBOILED);
         // The throughput the outlets allow, from the products of a full take at the set demand: the feed at its composition and
         // each steam at its ratio, whatever the accounts hold, so every share is a share of the set feed (a short feed with a
         // tight outlet weighs the outlet against the whole demand, and the cut never overfills its buffer).
@@ -508,11 +508,11 @@ public final class ColumnCycle {
         boolean heats = fed > 0 && condenser > 0;
         // An idle condenser closes nothing, so the heat says it: under the boiling point no vapour rises to strip the solvent.
         if (fed > 0 && solvent != null && solvent.idle() && !boils(table, takenFeed, takenSteam, fed))
-            trip = new Condition.Active(Condition.CLOSURE, 0, -1, solvent.service().unboiled());
+            trip = new Condition.Active(Condition.CLOSURE, 0, -1, WaterTrays.UNBOILED);
         else if (heats) trip = new Condition.Active(Condition.CLOSURE, departure, -1, "the condenser would heat the overhead");
         else if (fed > 0 && solved != 0 && Math.abs(condenser - solved) > TRIP_DEPARTURE * scale)
             trip = new Condition.Active(Condition.CLOSURE, departure, -1,
-                    String.format(java.util.Locale.ROOT, solvent == null ? "the condenser duty departs %.0f %% from the solved one" : "the condenser duty departs from the solved one by %.0f %% of " + solvent.service().heat(),
+                    String.format(java.util.Locale.ROOT, solvent == null ? "the condenser duty departs %.0f %% from the solved one" : "the condenser duty departs from the solved one by %.0f %% of " + WaterTrays.HEAT,
                             100 * Math.abs(condenser - solved) / scale));
         if (trip != null) {
             var passed = pass(table, steam, steamPerFeed, feed, room, rooms, demand, trip.text());
@@ -633,7 +633,7 @@ public final class ColumnCycle {
      * PRODUCT_FULL where they bound, and STEAM_SHORT, by rule B, of each set steam that did not come. Mass, components and energy close by construction. Null where the table has no
      * bottoms: the cycle holds.
      *
-     * <p>In amine service the reboiler goes on heating: the solvent that passes takes the reboiler's duty, as far as its utility
+     * <p>Where the trays hold water the reboiler goes on heating: the solvent that passes takes the reboiler's duty, as far as its utility
      * has room, up to its boiling point in the sump ({@link SplitTable.Solvent#boiling}). A sump that does not boil is a liquid
      * in a heater; its hot bottoms warm the feed through the plant's exchanger until the reboiler boils it. At that limit the
      * bottoms leave at their boiling point, where the first solved column boils a little. Without it a loop that starts cold

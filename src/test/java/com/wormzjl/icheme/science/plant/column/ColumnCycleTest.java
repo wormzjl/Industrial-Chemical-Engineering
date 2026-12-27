@@ -713,7 +713,15 @@ class ColumnCycleTest {
                 new SplitTable.Product(Port.BOTTOMS, 0, new double[] {.4, .3, 1, 1, 1, .98}, 395, 2.1e5));
         boolean[] held = {true, false, true, true, false, true};
         return new SplitTable(SOLVENT_AXIS, products, reboiler, new double[0], 0, reference, held)
-                .withSolvent(new SplitTable.Solvent(new SolventService("Monoethanolamine", SOLVENT_AXIS), new double[] {0, .99}, new double[] {0, .9}, 0, 0, true, BOILING, false));
+                .withSolvent(regenerated());
+    }
+
+    /** What the solve says of {@link #regenerator}'s water: 0.99 of the bottoms' carbon dioxide and 0.9 of its hydrogen sulfide bound, none of it an ion. */
+    private static SplitTable.Solvent regenerated() {
+        var trays = WaterTrays.on(SOLVENT_AXIS);
+        double[] bound = trays.bonds().stream().mapToDouble(b -> SOLVENT_AXIS.get(b.gas()).equals("CarbonDioxide") ? .99 : .9).toArray();
+        int ions = trays.ions().length;
+        return new SplitTable.Solvent(trays, new double[][] {new double[2], bound}, new double[2][ions], new double[ions], new double[2][ions], com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER, 0, true, BOILING, false, null);
     }
 
     /** A product's moles per mole of feed are its make: a sour water's live steam is part of its bottoms, and an amine, which takes none, has the split of its feed to the bit. */
@@ -726,7 +734,7 @@ class ColumnCycleTest {
         var reference = new SplitTable.Reference(new double[] {.005, .004, .991}, -280_000, 76, new double[] {.1375}, 1, set, 368, new double[] {407});
         var sour = new SplitTable(axis, List.of(new SplitTable.Product(Port.OFF_GAS, 0, new double[] {.98, .99, .004}, 358, 1.6e5), new SplitTable.Product(Port.BOTTOMS, 0, new double[] {.02, .01, .996}, 387, 1.7e5)),
                 0, new double[0], -5000, reference, new boolean[] {true, true, true})
-                .withSolvent(new SplitTable.Solvent(new SourWaterService(axis), new double[2], new double[2], 0, 0, false, -277_000, false, null, new SplitTable.Solvent.Ions(0, List.of())));
+                .withSolvent(new SplitTable.Solvent(WaterTrays.on(axis), new double[2][0], new double[2][2], new double[2], new double[2][2], com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER, 0, false, -277_000, false, null));
         assertEquals(.02 * .005 + .01 * .004 + .996 * (.991 + .1375), sour.perFeed(1), 1e-12);
         assertEquals(1.1375, sour.perFeed(0) + sour.perFeed(1), 1e-12);
     }
@@ -773,7 +781,7 @@ class ColumnCycleTest {
         assertEquals(BOILING * FED, under.products().get(1).energy(), 1e-2);
         assertFalse(regenerate(table, -46_000 + 1e-6, ColumnCycle.Rooms.NONE).passing());
         // A column that has no solved table passes every cycle, never past the boiling point.
-        var none = SplitTable.unboiled(SOLVENT_AXIS, table.reference(), 6000, new SolventService("Monoethanolamine", SOLVENT_AXIS), 0, null, BOILING, 390, 2.1e5);
+        var none = SplitTable.unboiled(SOLVENT_AXIS, table.reference(), 6000, WaterTrays.on(SOLVENT_AXIS), com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER, new double[WaterTrays.on(SOLVENT_AXIS).ions().length], BOILING, 390, 2.1e5);
         assertEquals(-41_000 * FED, regenerate(none, -47_000, ColumnCycle.Rooms.NONE).products().getFirst().energy(), 1e-6);
         var hot = regenerate(none, -42_000, ColumnCycle.Rooms.NONE);
         assertEquals(2000 * FED, hot.reboiler(), 1e-6);
@@ -803,7 +811,7 @@ class ColumnCycleTest {
             var solvent = run.apply(amine, c[0]);
             assertEquals(c[1] > 0, solvent.passing(), "the solvent's column at " + c[0]);
             if (!solvent.passing()) assertEquals((solved + c[0]) * FED, solvent.condenser(), 1e-6 * FED);
-            else assertTrue(solvent.conditions().getFirst().text().contains("52 % of the reboiler's"), solvent.conditions()::toString);
+            else assertTrue(solvent.conditions().getFirst().text().contains("52 % of the sump's heat"), solvent.conditions()::toString);
             var other = run.apply(on.apply(null), c[0]);
             assertEquals(c[2] > 0, other.passing(), "the hydrocarbon's at " + c[0]);
             if (other.passing()) assertTrue(other.conditions().getFirst().text().contains(String.format(java.util.Locale.ROOT, "departs %.0f %% from the solved one", 100 * -c[0] / 1500)),

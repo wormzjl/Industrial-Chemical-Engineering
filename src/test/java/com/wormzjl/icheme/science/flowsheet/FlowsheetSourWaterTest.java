@@ -125,13 +125,13 @@ public final class FlowsheetSourWaterTest {
         assertTrue(run(sheet(V3SourWaterTestInputs.reference(3), 0, 0)).reports().get("T").notes().stream().noneMatch(n -> n.key().equals("column.salt")), "none at the reference's own condenser");
     }
 
-    /** What the door refuses is said before a solve. */
+    /** Water without a gas has nothing to strip, and the sheet says so. */
     @Test
     void aStripperOnWaterAloneSaysWhatIsMissing() {
-        var sheet = sheet(V3SourWaterTestInputs.stripper(V3SourWaterTestInputs.moles(0, 0, 0, 1e-3), 95, 10, 1.6, 3, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER), 0, 0);
+        var sheet = sheet(V3SourWaterTestInputs.stripper(V3SourWaterTestInputs.moles(0, 0, 0, 0), 95, 10, 1.6, 3, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER), 0, 0);
         var run = FlowsheetRuns.run(sheet, CATALOG, () -> {
         }, null);
         assertNotEquals(FlowsheetRun.Status.STEADY, run.status());
-        assertTrue(run.log().toString().contains("no ammonia and no hydrogen sulfide"), () -> "log " + run.log());
+        assertTrue(run.log().toString().contains(com.wormzjl.icheme.science.plant.column.WaterTrays.NO_GAS), () -> "log " + run.log());
     }
 }

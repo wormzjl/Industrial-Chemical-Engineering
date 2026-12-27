@@ -61,7 +61,7 @@ public record Setpoints(double designFeedRate, double feedRate, double condenser
      */
     public static Setpoints of(ColumnOperatingPoint point, ColumnService service) {
         if (point.solvent() != null) return absorber(point.feedRate(), point.massFlow(point.solvent().flows()));
-        double f = service == ColumnService.AMINE ? SolventService.networkMoles(point.components(), point.feed().stream().mapToDouble(Double::doubleValue).toArray(), point.feedTemperature()) : point.feedRate();
+        double f = service == ColumnService.AMINE ? WaterTrays.networkMoles(point.components(), point.feed().stream().mapToDouble(Double::doubleValue).toArray(), point.feedTemperature()) : point.feedRate();
         return new Setpoints(f, f, point.condenserTemperature(), point.refluxRatio(), point.reboilerDuty() / f,
                 point.steam().stream().mapToDouble(s -> s.flow() / f).toArray(), point.draws().stream().mapToDouble(d -> d / f).toArray(),
                 point.pumparounds().stream().mapToDouble(p -> p.duty() / f).toArray());

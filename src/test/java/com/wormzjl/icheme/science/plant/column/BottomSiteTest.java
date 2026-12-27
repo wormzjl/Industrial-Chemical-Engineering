@@ -246,7 +246,7 @@ class BottomSiteTest {
         var solvent = new BottomSite.Solvent("Monoethanolamine", amine, 5, .2, 4.95);
         var law = (Reaction.Degradation) RECORDS.get(r).law();
         var hold = new Reaction.Hold(600, 1200, 17.52);
-        var out = BottomSite.apply(AXIS, RECORDS, pooled, moles, moles, 393.15, hold, solvent);
+        var out = BottomSite.apply(AXIS, RECORDS, pooled, moles, moles, 393.15, hold, List.of(solvent));
         double share = law.lost(393.15, .2, 4.95, 1800 * 17.52);
         assertEquals(share, out.share()[r], 1e-15);
         for (int k = 0; k < RECORDS.size(); k++) if (k != r) assertEquals(0, out.share()[k], 0, RECORDS.get(k).id());
@@ -255,7 +255,7 @@ class BottomSiteTest {
         assertEquals(-5 * share * MODEL.molecularWeight(amine), out.consumed()[tag], 1e-15);
         assertEquals(0, out.heat(), 0);
         // Never more than the free amine; none in a bottom that is no solvent.
-        var all = BottomSite.apply(AXIS, RECORDS, pooled, moles, moles, 420, new Reaction.Hold(1e9, 0, 17.52), solvent);
+        var all = BottomSite.apply(AXIS, RECORDS, pooled, moles, moles, 420, new Reaction.Hold(1e9, 0, 17.52), List.of(solvent));
         assertEquals(-4, all.moles()[amine], 0);
         assertEquals(.8, all.share()[r], 0, "the share is of what went");
         assertEquals(0, BottomSite.apply(AXIS, RECORDS, pooled, moles, moles, 393.15, 1800).moles()[amine], 0);

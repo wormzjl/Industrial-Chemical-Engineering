@@ -340,7 +340,7 @@ class SourWaterColumnRunTest {
         closes(ions);
         int sulfide = ions.axis().indexOf("HydrogenSulfide"), w = ions.axis().size() - 1;
         double[] n = ions.ops.run(ions.unit).last.products().get(ions.ops.run(ions.unit).lastTable.product(Port.BOTTOMS, 0)).moles(), plain = molecules.ops.run(molecules.unit).last.products().get(molecules.ops.run(molecules.unit).lastTable.product(Port.BOTTOMS, 0)).moles();
-        double left = 1e6 * n[sulfide] * .0340809 / (n[w] * .0180153), whole = 1e6 * plain[sulfide] * .0340809 / (plain[w] * .0180153), share = ions.ops.run(ions.unit).lastTable.solvent().ions().share(sulfide);
+        double left = 1e6 * n[sulfide] * .0340809 / (n[w] * .0180153), whole = 1e6 * plain[sulfide] * .0340809 / (plain[w] * .0180153), share = ions.ops.run(ions.unit).lastTable.solvent().ionised(ions.ops.run(ions.unit).lastTable.product(Port.BOTTOMS, 0), sulfide);
         System.out.printf(Locale.ROOT, "SOUR_WATER_BISULFIDE hydrogen sulfide %.2f mg/kg against %.2f of the molecules, %.4f of it bisulfide; ammonia %.1f against %.1f%n", left, whole, share, ions.ammonia(), molecules.ammonia());
         assertEquals(whole, left, .02 * whole);
         assertEquals(molecules.ammonia(), ions.ammonia(), .02 * molecules.ammonia());
@@ -413,8 +413,8 @@ class SourWaterColumnRunTest {
         r.solves.refuse = true;
         source(r, 0, 6e5, Map.of("acid_chloride", .2));
         run(r, 12_000, "SOUR_WATER_REFUSED");
-        assertEquals(.2, r.ops.run(r.unit).anion, .002);
-        assertEquals(0, r.ops.run(r.unit).table.solvent().anion(), 0);
+        assertEquals(.2, r.ops.run(r.unit).strong.strongAnion(), .002);
+        assertEquals(0, r.ops.run(r.unit).table.solvent().strong().strongAnion(), 0);
         int refused = r.solves.asked;
         run(r, 15_000, "SOUR_WATER_REFUSED");
         assertEquals(refused, r.solves.asked, () -> "a state that stands still is refused once: " + r.solves.log);
@@ -422,7 +422,7 @@ class SourWaterColumnRunTest {
         source(r, 0, 6e5, Map.of("acid_chloride", .1));
         run(r, 21_000, "SOUR_WATER_SETTLED");
         assertTrue(r.solves.asked > refused);
-        assertEquals(.1, r.ops.run(r.unit).table.solvent().anion(), .002);
+        assertEquals(.1, r.ops.run(r.unit).table.solvent().strong().strongAnion(), .002);
         assertTrue(r.ammonia() > 1700, () -> "the chloride holds its ammonium: " + r.ammonia());
         closes(r);
     }
@@ -439,9 +439,9 @@ class SourWaterColumnRunTest {
         source(r, 0, 6e5, Map.of("acid_chloride", .1, "caustic", .1));
         run(r, 12_000, "SOUR_WATER_CAUSTIC");
         var solvent = r.ops.run(r.unit).table.solvent();
-        assertEquals(.1, solvent.ions().cation(), .003);
+        assertEquals(.1, solvent.strong().strongCation(), .003);
         // The last solve still had a little more chloride than caustic, within the band of the two: 193 mg/kg.
-        assertEquals(0, solvent.anion() - solvent.ions().cation(), .002);
+        assertEquals(0, solvent.strong().strongAnion() - solvent.strong().strongCation(), .002);
         assertEquals(176, r.ammonia(), 8);
         closes(r);
     }
@@ -524,10 +524,12 @@ class SourWaterColumnRunTest {
         var again = new EventPathWorld(1, saved, r.world.entries());
         var a = r.ops.run(r.unit).table.solvent();
         var b = again.ledger.column(r.unit).state().table().solvent();
-        assertNotNull(a.ions());
-        assertNull(b.amine());
-        assertFalse(a.ions().each().isEmpty());
-        assertEquals(a.ions(), b.ions());
-        assertEquals(a.anion(), b.anion(), 0);
+        assertFalse(a.trays().names().isEmpty());
+        assertEquals(a.trays().names(), b.trays().names());
+        assertTrue(java.util.Arrays.stream(a.ionised()).flatMapToDouble(java.util.Arrays::stream).anyMatch(share -> share > 0));
+        assertArrayEquals(a.ionised(), b.ionised());
+        assertArrayEquals(a.arriving(), b.arriving());
+        assertArrayEquals(a.leaving(), b.leaving());
+        assertEquals(a.strong(), b.strong());
     }
 }

@@ -98,7 +98,7 @@ public final class ColumnDoors {
     }
 
     /**
-     * The column in amine or sour water service on its feed, water among its compounds, a sour water's ions among its gases. Its feed's temperature is the one the column's flash
+     * The column in amine or sour water service on its feed, water among its compounds, its ions among its gases. Its feed's temperature is the one the column's flash
      * reads, which a feed that flashes there gives its gas' heat: the last run's where it ran this very column, else the line's.
      */
     private static V3ColumnInput solvent(SheetContext x, String id, ColumnDoor door, com.wormzjl.icheme.science.flowsheet.Flowsheet.Stream stream, double temperature) {
@@ -107,8 +107,8 @@ public final class ColumnDoors {
         double[] flows = new double[axis.size()];
         if (stream.from() == null && stream.feed() != null) for (int i = 0; i < flows.length; i++) flows[i] = stream.feed().amounts().getOrDefault(axis.get(i), 0.0);
         else System.arraycopy(java.util.Objects.requireNonNull(last).amountsView(), 0, flows, 0, flows.length);
-        if (door.service() == ColumnService.SOUR_WATER && last != null) {
-            double[] ions = com.wormzjl.icheme.science.plant.column.SourWaterService.freed(x.fluids().model().tagModel().aqueous(), last.tags(), flows.length).moles();
+        if (last != null) {
+            double[] ions = com.wormzjl.icheme.science.plant.column.WaterTrays.freed(x.fluids().model().tagModel().aqueous(), last.tags(), flows.length).moles();
             for (int i = 0; i < flows.length; i++) flows[i] += ions[i];
         }
         var asked = door.solvent(x.fluids().pack().id(), axis, flows, temperature);
@@ -410,7 +410,7 @@ public final class ColumnDoors {
     /** Whether {@code stream} holds an amine: what the sheet feeds it, else what a run left on it. */
     private static boolean holdsAmine(SheetContext x, Flowsheet.@Nullable Stream stream) {
         var held = state(x, stream);
-        return held != null && com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(x.fluids().axis(), held.moles());
+        return held != null && com.wormzjl.icheme.science.plant.column.WaterTrays.holdsAmine(x.fluids().axis(), held.moles());
     }
 
     /** A solved product's name: the calculator's streams, a side draw by its tray as the player counts it. */
