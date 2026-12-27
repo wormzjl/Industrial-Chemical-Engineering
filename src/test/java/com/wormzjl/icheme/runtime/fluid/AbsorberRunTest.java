@@ -132,8 +132,12 @@ class AbsorberRunTest {
     }
 
     /** What a rig is built with: each line's flow, a share of the design's, and the gas source's pressure over the column's top, Pa. */
-    private record Built(double gas, double solvent, double over, Map<String, Map<String, Double>> contents) {
+    private record Built(double gas, double solvent, double over, Map<String, Map<String, Double>> contents, FlowControl.@org.jetbrains.annotations.Nullable Compressor behind) {
         static final Built FULL = new Built(1, 1, 5e5, Map.of());
+
+        Built(double gas, double solvent, double over, Map<String, Map<String, Double>> contents) {
+            this(gas, solvent, over, contents, null);
+        }
     }
 
     /** Two sources with their flow valves, the column's four valves and ports, the treated gas's and the rich solvent's lines to voids. */
@@ -169,7 +173,8 @@ class AbsorberRunTest {
             var spec = line == 2 ? treated : rich;
             own[line] = world.place(12, 64, z, Kind.VALVE, Direction.EAST, spec, BORE);
             world.place(13, 64, z, Kind.PIPE, Direction.EAST, spec, BORE);
-            valves[line] = world.place(14, 64, z, Kind.VALVE, Direction.EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 1000, sensors[line], 1), spec, BORE);
+            valves[line] = line == 2 && built.behind != null ? world.place(14, 64, z, Kind.COMPRESSOR, Direction.EAST, built.behind, spec, BORE)
+                    : world.place(14, 64, z, Kind.VALVE, Direction.EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 1000, sensors[line], 1), spec, BORE);
             world.place(15, 64, z, Kind.PIPE, Direction.EAST, spec, BORE);
             world.place(16, 64, z, Kind.VOID, Direction.EAST, spec, BORE);
         }
@@ -607,6 +612,73 @@ class AbsorberRunTest {
             assertEquals(steady, r.run().last.feedMoles(), 1e-6 * steady, "the flow of before");
             closes(r, "ABSORBER_LESS");
         }
+    }
+
+    /**
+     * A line that took next to nothing asks for all of the gas again (T-502 behind K-501, 2026-12-27): the full account gives it at once, by the make it holds and
+     * not by the last one, which it closed down itself; the gas behind it is back before the account has run out.
+     */
+    @Test
+    void aFullAccountGivesWhatItsLineAsksAgain() {
+        for (double share : new double[] {.02, 0}) for (int stands : new int[] {20, 40, 60, 80, 100}) {
+            var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
+            r.cycles(60);
+            double least = share * mass(r.run().last.products().get(0).moles()) / r.seconds() / mass(r.plant.solvent());
+            asksAgain(r, () -> r.hold(2, least), () -> r.hold(2, 1000), String.format(Locale.ROOT, "valve at %.0f %%, line at %d", 100 * share, stands));
+        }
+    }
+
+    /** The same behind a compressor, which takes its own volume of what stands at its suction. */
+    @Test
+    void aFullAccountGivesWhatItsCompressorAsksAgain() {
+        var plant = AbsorberTestCase.treater();
+        double volume = 265 * 8.314 * 323 / (plant.design().topPressurePascal() - 2e5) * 1.05;
+        for (int stands : new int[] {20, 60, 100}) {
+            var r = rig(plant, new Built(1, 1, 5e5, Map.of(), new FlowControl.Compressor(volume, 1.2)), stands);
+            r.cycles(60);
+            asksAgain(r, () -> displace(r, .02 * volume), () -> displace(r, volume), "compressor, line at " + stands);
+        }
+    }
+
+    private static void displace(Rig r, double volume) {
+        var at = r.world.ledger.latest().get(r.valves[2]);
+        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(r.valves[2], new WorldTopologyLedger.Registration(at.device().withControl(((FlowControl.Compressor) at.device().control()).withDisplacement(volume)), at.spec(),
+                at.revision() + 1))), r.world.ledger.nextIdentity(), null);
+    }
+
+    /** kg/s in the treated gas's line over its last slice. */
+    private static double flow(Rig r) {
+        double[] flows = r.world.coordinator.lastResult(r.world.registry.owner(r.ports[2])).orElseThrow().averageMassFlows();
+        return Math.abs(flows[flows.length - 1]);
+    }
+
+    private static void asksAgain(Rig r, Runnable less, Runnable all, String label) {
+        double steady = r.run().last.feedMoles(), before = r.top(H2S), line = flow(r);
+        less.run();
+        int full = 0;
+        for (int after = 0; after < 10; full++) {
+            r.cycles(1);
+            if (after > 0 || r.says(Condition.PRODUCT_FULL)) after++;
+            assertTrue(full < 60, label + ": the account fills");
+        }
+        double held = held(r, Port.OFF_GAS) / steady, peak = 0, through = 0, worst = 0;
+        all.run();
+        var flow = new StringBuilder();
+        double[] each = new double[20];
+        for (int cycle = 0; cycle < each.length; cycle++) {
+            r.cycles(1);
+            each[cycle] = flow(r) / line;
+            peak = Math.max(peak, each[cycle]);
+            through = Math.max(through, r.run().last.feedMoles() / steady);
+            if (r.run().last.feedMoles() > 0) worst = Math.max(worst, r.top(H2S));
+            if (cycle < 10) flow.append(String.format(Locale.ROOT, " %.2f", each[cycle]));
+        }
+        System.out.printf(Locale.ROOT, "ABSORBER_AGAIN %s: %.2f cycles held; gives%s; at most %.2f, through the trays %.2f, treated gas %.1f ppm for %.1f%n", label, held, flow, peak, through, worst, before);
+        for (int cycle = 2; cycle < each.length; cycle++) assertTrue(each[cycle] > .9, label + ": cycle " + cycle + " gives " + each[cycle]);
+        assertTrue(each[1] >= .95, label + ": all it is asked in the second cycle: " + each[1]);
+        r.cycles(40);
+        assertEquals(steady, r.run().last.feedMoles(), 1e-3 * steady, "the flow of before");
+        closes(r, "ABSORBER_AGAIN");
     }
 
     /** The parent's notice: a gas line under the column's own pressure says so, with both. */

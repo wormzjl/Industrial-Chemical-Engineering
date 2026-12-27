@@ -141,3 +141,35 @@ The draws were never reached, so the shares of them that a poor oil gets were no
 ## 6. The layering of the absorber's efficiencies
 
 `V3AbsorberEfficiencies` imported the network's `MixtureViscosity` (since fa24e7f52); the column may read the kernel and the materials, not the network. The dilute vapour's law is now `science/material/DiluteVaporViscosity`, and both read it. No result moves.
+
+## 7. T-502: a full gas outlet that starts again from nothing (2026-12-27, U-500 alone)
+
+**Expected.** The gas side of an absorber is a pipe with a tower's volume. When the line behind asks for gas it gets it at once, as much as it takes at the tower's pressure and no more than the tower holds.
+
+**What the code did.** T-502 stood full and gave K-501 2 to 5 % of what it asked; the flow came back by 1.5 a cycle over 1,300 ticks (*measured* by the plant thread). An outlet's rate is its account over two cycles, but at most twice the column's last make
+(*read*: `giveRate`). A full account cuts the make down to what left. So the outlet gives twice the make, and the column makes what the outlet gave: after a moment of almost no flow both start from there.
+
+- Why 1.5 and not 2 (*reasoned*): the line's slices lie across the column's cycles. With a share p of a cycle's gas on the new rate, the growth x solves x² = 2px + 2(1-p): 2 for p = 1, 1.62 for a half, 1.5 for a quarter.
+- Why 8 cycles were held and not 4 (*read*, not traced): the buffer is of the larger make, the design's or the last cycle's, and an outlet that still holds more keeps the buffer it had. One cycle at twice the design's gas makes it 8.
+
+**The cure** (`ColumnOperation.giveRate`). An account that holds more than the whole buffer of its last make was filled by a larger make. It gives by the make its buffer is of. One line in the law of every outlet; nothing is saved, no mode, no word.
+
+- Gone: the rule for an outlet into which next to nothing was made (section 3), which let the account leave in one cycle. The new line covers a shut outlet. `LEAST_CYCLES` stays as the measure of a stream.
+- S45's aim of one cycle at the gas inlet stays: it is what keeps the surge through the trays small.
+- The reactor's law (`UnitCut.outflow`) does not fit in its place: it holds 1.25 to 2 cycles and gives the credit flat; a treated gas's account covers the phase of its line with 4 cycles and floats. The two agree where it matters: a full account gives by its stock.
+- An outlet with a receiver (a distillate, a sump) has the same law and so had the same circle (*read*): at 2 % it gave 4 %. It now gives at most twice its buffer's make, from a shut line too, where it gave its whole receiver, 24 cycles, in one. No run test of a
+  column with a condenser moves: the printed runs of `ColumnRunTest` and `ColumnTagsTest` are the same line by line (*measured*).
+
+**Measured**, rig of `AbsorberRunTest`, 10 cycles full, then all of it asked; flows over the steady one, five phases of the line:
+
+| Behind the outlet | Flow in cycles 1 and 2 | Later least | Most in the line | Most through the trays | Treated gas, ppm of H2S (3.6 at rest) |
+|---|---|---|---|---|---|
+| Valve, from 2 % | 2.00, 1.75 to 2.00 | 0.92 (cycle 6 or 7) | 2.00 | 1.28 | 3.6 at four phases, 329 at one |
+| Valve, from shut | 2.00, 1.80 to 2.00 | 0.91 | 2.00 | 1.40 | 3.6 at four phases, 781 at one |
+| Compressor of 1.07 times the volume, from 2 % | 1.07, 1.07 | 1.07 | 1.07 | 1.00 | 3.6 |
+
+Before S45 a reopened line drew 4.3 times the gas through the trays at 4,150 ppm, after it 1.6 times at 1,360. A line 20 % short for a long time, opened again, still draws 1.32 to 1.60 through them. The line itself can now see twice its flow for two cycles where it stands open:
+the tower's stock, at the tower's pressure.
+
+**Tests.** `AbsorberRunTest.aFullAccountGivesWhatItsLineAsksAgain` and `aFullAccountGivesWhatItsCompressorAsksAgain` are new; the class's 21 others stand with no stored number moved, `aLineThatTakesLessReachesTheGasLine` and the shut outlet's among them. `ColumnRunTest` and `ColumnTagsTest` 108,
+`AmineColumnRunTest`, `SourWaterColumnRunTest`, `ColumnFeedLevelLoopTest`, `ColumnProbeTest`, `SimulationTimeTest` and `VacuumUnitPlantTest` pass. All by direct call. The plant thread's saves were not loaded: they need a server's level. **Waits for Gradle:** U-500 alone, which is the proof.

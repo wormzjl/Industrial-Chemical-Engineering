@@ -453,6 +453,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: a control valve that feeds a gas space holds that space's pressure (S49; `HoldLaws.fill`, `GasPocket`); PRESSURE: OUTLET ACTION is gone. Direct calls only ([MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md)). The rigs' make-up programs are the plant thread's to convert.
 - 2026-12-27: stage A3 designed, no code (`UNIFIED_AQUEOUS_A3_DESIGN.md`): measured on a scratch overlay, a column of one amine does not move, a sour water stripper leaves 135 mg/kg of ammonia for 155, and a salt on every tray (S41) would keep ammonia out of an acid gas. Six questions are open.
 - 2026-12-27: stage A3, steps 1 to 3 (`7390debdd`, `995ad894a` and the commit of this line): one property model, one set of tray rates and one class (`WaterTrays`) for every column whose trays hold water. A column runs on the heavier liquid of what comes to it, whatever it was designed for; an amine column takes live steam; the two service classes are gone. Direct calls only; oil columns to the bit. The sheets of U-600 and U-700 wait for their new stored numbers.
+- 2026-12-27: the same law on a compressor's suction line, without a vessel (S49, second part; `GasPocket.drawn`). Direct calls only.
+- 2026-12-27: a full outlet gives by the make its buffer is of, not by a last make it closed down itself (T-502 behind K-501; `COLUMN_FAULTS_REVIEW.md`, section 7). Direct calls only; U-500 alone is the proof.
 
 ## Open items
 

@@ -55,10 +55,59 @@ Hydrogen from 160 bar into 10 m³, a decision each 20 s of process time (5 s of 
 
 `PressureFillLawTest` (on `PressureFillRig`), `GasPocketTest`, `ProgramRunTest.aPressureOnTheValveThatFeedsItIsANativePair`, `ControlOutputsTest`. The existing control, screen and rig classes pass as they were; three tests that start the game's language class need Gradle, and `LanguageFilesTest` waits for the translation commit (one new English line).
 
-## 5. For the plant thread: what a rig's `refill` becomes
+## 5. Second part: a machine's suction
 
-1. Sensor: the pressure at the top of the drum the refill names today (`Refill.drum`). Valve: `Refill.valve`, its mass flow handle.
-2. Program: that tag and the set into one `Hold` with limits 0 and `most`, out to the valve. Or the simple loop on the valve: pressure, Inlet valve, the set.
-3. `pressure` and `most` stay. `usual`, `kilogramsPerPascal`, `suctionFlow`, `suctionDensity`, `holdUpSeconds` and `seconds` fall away, with U-800's `refillAlso` numbers and the flowmeters and speed tags read for them alone.
-4. A compressor that stands no longer matters: the loop is filled to its set before it runs, as a real one is.
-5. A check valve inside a loop ends the pocket there: read the pressure on the side the make-up joins.
+### What the mod's loop does, against a real one
+
+A real loop is one gas space, and its separator or its suction drum tells the hydrogen it lacks. In the mod an absorber or a purifier in the loop takes only the gas over its own pressure, so it holds the separator there. What the loop lacks shows behind it, at the compressor's suction, and that is lines without a vessel: the law of section 3 found nothing to balance (*measured* by the plant thread on the three loops, commit 1d05e4a1e).
+
+### The term
+
+A machine draws a volume, so at a higher suction pressure it draws more mass. `GasPocket` now gives `drawn`: for each gas machine that open lines join to the place the pressure is read, with no other machine between, its suction volume flow times the moles of gas a cubic metre lacks at the set, in the make-up gas's mass. The volume flow is the one it passed in the last solved interval; a machine that runs and passes nothing yet (an empty loop) counts at its set or rated flow; one that stands draws nothing. `HoldLaws.fill`:
+
+  flow = what the balance finds + a quarter of the gas lacked ÷ 20 s + a quarter of what the machines will lack in draw at the next reading
+
+- With vessels alone nothing changes; with both, both terms. Two loops on one pocket share this term too.
+- A line without a vessel is refused no more where a machine stands on it. While the machine stands nothing is asked, for nothing takes the gas.
+- The law still reads its own sensor and crosses no unit's port.
+
+**One thing differs from the order: the draw is taken a reading ahead** (its lack now, less what it changed by since the last reading). The order's form, p(next) = p + share × (set − p), holds where the other inlet does not follow the compressor. In a loop it does: what the compressor draws more comes round again, so the make-up adds up, as it does in a vessel nobody counted. *Measured* on the rig, the compressor's draw less 0.1 kg/s given back a cadence later, mixed over one cadence of the loop's vessels:
+
+| Law | Within 1 % after | One cadence of dead time |
+|---|---|---|
+| A quarter of the lack now | 77 decisions | swings by 30 % for good |
+| Half of it | 37 | the same |
+| All of it | 16 | the same |
+| **A quarter of the lack a reading ahead** | **29** | **80, and it stands** |
+
+*Computed* over 30 loops (gas back after 1 to 15 cadences, mixed over 1 to 15) and the open case, each with and without the dead time: the quarter a reading ahead is stable in all, and near the best of 42 pairs of share and lead. A loop whose gas came round with no mixing at all would swing under any law of this kind; the mod's loops have drums, heaters and beds.
+
+### The marks
+
+0.05 m³/s drawn at 120 bar, 0.45 kg/s; hydrogen from 160 bar; a decision each 20 s of process time.
+
+| Case | Most over | Within 0.5 % after (h: 1 %) | At the end |
+|---|---|---|---|
+| a. Lines alone, from empty, 0.3 kg/s from the second inlet | none | 19 (1 %: 16) | 0.004 % off, 0.1535 kg/s |
+| b. The second inlet halved | none, dip 34 % | 18 | 0.003 % off, 0.3035 kg/s |
+| c. The same two, a cadence of dead time | none | 32, 32 | 0.1 % off |
+| d. With a 2 m³ drum on the suction | none, dip 17 % | 16, 13 | 0.001 % off |
+| d. The same, a cadence of dead time | none, dip 26 % | 19, 19 | 0.003 % off |
+| e. The machine stopped: nothing asked. Started again, no second inlet | none | 29 | 0.02 % off, 0.453 kg/s |
+| f. Read on the discharge | no draw counted | | |
+| h. A loop, its gas mixed over 1, 3, 15 cadences, from empty | 33, 23, 10 % | 29, 33, 51 | 0.002 % off |
+| h. Its use doubled | 8, 2, 0 %; dip 24, 13, 4 % | 22, 23, 29 | 0.001 % off |
+| h. The two, a cadence of dead time | 33 to 17 %; 25, 9, 0.3 % | 80, 73, 61; 70, 58, 38 | under 0.5 % off |
+
+- **From empty a loop goes over its set**: while its vessels fill, the suction needs more make-up than the loop uses, and that gas comes round. 33 % is the source's own pressure. The slower the loop, the less.
+- **Section 4's cases**: the drum's and the two valves' are the same to the digit. The loop's moved, for its compressor draws from the drum: 0.18 to 0.19 % over and 11 to 10 cadences at 138 bar, 10 to 9 with the outlet doubled.
+- **Counts**: U-300's saved layout, 13 nodes walked at most as before; 8 from its compressor's suction.
+
+## 6. For the plant thread: what a rig's `refill` becomes
+
+1. Sensor: a pressure transmitter on the compressor's suction line, where the make-up enters, behind the absorber or the purifier. Valve: `Refill.valve`, its mass flow handle.
+2. Set: the sheet's pressure at that suction.
+3. Program: that tag and the set into one `Hold` with limits 0 and `most`, out to the valve. Or the simple loop on the valve: pressure, Inlet valve, the set.
+4. Of `Makeup` only `pressure` and `most` stay. `most` also bounds what a start sends over the set.
+5. The compressor has to run for the loop to fill: with it standing nothing is asked.
+6. A check valve between the transmitter and the make-up's tee, or between it and the compressor, ends the space there: put the transmitter on the compressor's side with the tee.

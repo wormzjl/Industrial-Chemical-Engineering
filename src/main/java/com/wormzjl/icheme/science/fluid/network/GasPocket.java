@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.function.ToDoubleFunction;
 
 import static com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.GAS;
 
@@ -21,20 +22,31 @@ import static com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.GAS;
  * <p>Only vessels count: a fitting's buffer keeps its mass whatever its pressure. A closed vessel that holds nothing yet has all its room to fill;
  * one full of liquid has none.
  *
+ * <p>What a gas machine draws holds a pressure too, with a vessel or without (a recycle compressor's suction line): it takes a volume, so at a higher
+ * pressure more mass. A machine counts where open lines join its suction to the place the pressure is read, with no other machine between.
+ *
  * @param held    the gas its vessels hold
  * @param lack    the make-up gas they lack with the pressure at its start moved to the set, each at its own pressure moved by as much; below 0 what they hold too much
  * @param below   the make-up gas they lack with every one of them at the set pressure itself: from one reading to the next it changes by what came in less what the pocket took, a change of temperature counted as gas
- * @param members which vessels it counts, as one number: two readings of one pocket have the same, and it changes when a valve in it shuts
+ * @param drawn   the make-up gas those machines would draw more with the pressure moved to the set, kg/s; below 0 less
+ * @param draws   whether one of them runs
+ * @param members which vessels and machines it counts, as one number: two readings of one pocket have the same, and it changes when a valve in it shuts
  * @param feeds   whether the valve's outlet is in it
  * @param behind  whether the valve's inlet is in it and its outlet is not: the valve draws from this gas
- * @param room    whether the vessel it was read at has gas or none of anything; at a pipe, whether any vessel in it has
+ * @param room    whether there is something to balance: the vessel it was read at has gas or none of anything; at a pipe, any vessel in it has; or a machine draws from it, though it stands
  */
-public record GasPocket(double held,double lack,double below,long members,boolean feeds,boolean behind,boolean room) {
+public record GasPocket(double held,double lack,double below,double drawn,boolean draws,long members,boolean feeds,boolean behind,boolean room) {
+    /** A pocket no machine draws from. */
+    public GasPocket(double held,double lack,double below,long members,boolean feeds,boolean behind,boolean room){this(held,lack,below,0,false,members,feeds,behind,room);}
     /**
      * The pocket at device {@code sensor} of {@code graph}, a node or a place on connection {@code line} (0: on none), filled by control valve {@code valve}, where {@code measured} Pa is read
      * and {@code set} Pa wanted. Null where the network knows no such place or valve, or the place is a boundary, an open vessel, or on another valve's or a machine's line.
      */
     public static GasPocket read(PassiveNetwork graph,FluidThermodynamics model,long sensor,long line,long valve,double measured,double set) {
+        return read(graph,model,sensor,line,valve,measured,set,pipe->0);
+    }
+    /** The same with the suction volume flow, m³/s, each machine's connection is seen to pass, 0 for none: one that runs and passes none draws at its set or rated flow. */
+    public static GasPocket read(PassiveNetwork graph,FluidThermodynamics model,long sensor,long line,long valve,double measured,double set,ToDoubleFunction<PassiveNetwork.Pipe> passes) {
         int actuated=-1,start=-1;
         for(int e=0;e<graph.pipes().size();e++){var pipe=graph.pipes().get(e);if(pipe.control() instanceof FlowControl.ControlValve&&graph.reservoirs().get(pipe.first()).id()==valve)actuated=e;}
         if(actuated<0)return null;
@@ -47,8 +59,11 @@ public record GasPocket(double held,double lack,double below,long members,boolea
         if(start<0||ends(graph.reservoirs().get(start)))return null;
         var edges=PassiveStepSolver.incidence(graph);var in=new BitSet();var next=new ArrayDeque<Integer>();next.add(start);in.set(start);
         var donor=graph.reservoirs().get(graph.pipes().get(actuated).first());
-        double held=0,moles=0,lack=0,below=0;long members=0,walked=0;boolean any=false;
-        while(!next.isEmpty()) {
+        double held=0,moles=0,lack=0,below=0,drawn=0,lightest=Double.POSITIVE_INFINITY;long members=0,walked=0;boolean any=false,machines=false,draws=false;
+        // Open lines first: what they reach is the space the pressure is read in, and the machines' far sides after it.
+        var beyond=new ArrayDeque<Integer>();boolean near=true;
+        while(!next.isEmpty()||!beyond.isEmpty()) {
+            if(next.isEmpty()){near=false;next.addAll(beyond);beyond.clear();}
             int at=next.remove();var node=graph.reservoirs().get(at);walked++;
             if(node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&GasBlanket.roomy(node)) {
                 any=true;members+=mixed(node.id());
@@ -57,18 +72,33 @@ public record GasPocket(double held,double lack,double below,long members,boolea
             }
             for(int e:edges[at]) {
                 var pipe=graph.pipes().get(e);int to=pipe.first()==at?pipe.second():pipe.first();
+                boolean machine=pipe.control() instanceof FlowControl.Mover;
+                if(near&&pipe.first()==at&&pipe.control() instanceof FlowControl.Mover mover&&!mover.liquid()&&!liquid(node,pipe.portAt(at))) {
+                    machines=true;members+=mixed(pipe.id());double volume=mover.targetVolumeFlow(),passed=volume>0?passes.applyAsDouble(pipe):0;
+                    if(volume>0){draws=true;drawn+=(passed>0?passed:volume)*thinner(node,set-measured);if(gas(node.state()))lightest=Math.min(lightest,GasBlanket.molarMass(model,node));}
+                }
                 if(e==actuated||in.get(to)||!joins(pipe)||liquid(node,pipe.portAt(at)))continue;
                 var other=graph.reservoirs().get(to);
                 if(ends(other)||liquid(other,pipe.portAt(to)))continue;
+                if(near&&machine){beyond.add(to);continue;}
                 in.set(to);next.add(to);
             }
         }
         SolverDiagnostics.count(SolverDiagnostics.gasPockets);SolverDiagnostics.count(SolverDiagnostics.gasPocketNodes,walked);
         // What comes in is the make-up gas: the valve's, or the pocket's own where that is lighter, so that a change of gas brings too little and never too much.
         // Before a fitting that nothing has reached yet stands no gas of the plant's: the lightest the network knows, for the same reason.
-        double each=donor.inventory().placeholder()?Arrays.stream(model.molecularWeights()).min().orElseThrow():GasBlanket.molarMass(model,donor);if(moles>0)each=Math.min(each,held/moles);
+        double each=donor.inventory().placeholder()?Arrays.stream(model.molecularWeights()).min().orElseThrow():GasBlanket.molarMass(model,donor);if(moles>0)each=Math.min(each,held/moles);each=Math.min(each,lightest);
         var valveLine=graph.pipes().get(actuated);boolean feeds=in.get(valveLine.second()),first=graph.reservoirs().get(start).kind()==PassiveNetwork.NodeKind.RESERVOIR;
-        return new GasPocket(held,lack*each,below*each,members,feeds,in.get(valveLine.first())&&!feeds,first?GasBlanket.roomy(graph.reservoirs().get(start)):any);
+        return new GasPocket(held,lack*each,below*each,drawn*each,draws,members,feeds,in.get(valveLine.first())&&!feeds,machines||(first?GasBlanket.roomy(graph.reservoirs().get(start)):any));
+    }
+    private static boolean gas(FluidThermodynamics.State state){return FluidThermodynamics.holdsPhase(state,GAS)&&state.vaporVolume()>0;}
+    /** The moles of gas a m³ of suction {@code node} lacks at {@code more} Pa over its pressure: the gas at hand at its temperature, as an ideal one; all of them where nothing has reached it yet. */
+    private static double thinner(PassiveNetwork.Reservoir node,double more) {
+        var state=node.state();double pressure=state.pressure(),to=Math.max(1,pressure+more);
+        if(node.empty()||node.inventory().placeholder())return to/(FluidThermodynamics.R*state.temperature());
+        if(!gas(state))return 0;
+        double moles=0;for(double n:FluidThermodynamics.phaseMoles(state,GAS))moles+=n;
+        return moles/state.vaporVolume()*(to/pressure-1);
     }
     /** Whether the gas on the two sides of {@code pipe} is one pocket. */
     private static boolean joins(PassiveNetwork.Pipe pipe) {
