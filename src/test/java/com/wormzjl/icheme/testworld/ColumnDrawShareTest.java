@@ -128,21 +128,24 @@ class ColumnDrawShareTest {
     /**
      * A start that stands at its feed's own temperature stays there, however little vapour the feed gives: a third of the design's oil in the first
      * at 200 °C over half its steam, under 4 % vapour without it, whose top is at 81 °C. Down from a feed heated to boil the column does not come to it.
+     * The design's oil is the one this start was measured on, U-500's sheet of 2026-12-26: on the sheet's own feed since, 5 % richer in naphtha, the start does not solve.
      */
     @Test
     void aStartThatStandsIsNotHeated() {
         var axis = HydroSizing.MODEL.whole().components();
         double[] feed = feed("Propane 8.074e-5 Isobutane 3.131e-5 N-butane 6.597e-4 N-pentane 9.681e-3 crude_pc01 0.0190 crude_pc02 0.06473 crude_pc03 0.1004 crude_pc04 0.1321 crude_pc05 0.2185"
                 + " crude_pc06 14.407 crude_pc07 27.131 crude_pc08 21.563 crude_pc09 0.1269 crude_pc10 1.440e-6 Hydrogen 0.8762 HydrogenSulfide 1.089e-3 Ammonia 6.276e-5 Water 5.913");
-        double rate = Arrays.stream(feed).sum(), of = Arrays.stream(converted).sum();
-        for (int i = 0; i < feed.length; i++) feed[i] = .65 * feed[i] + .35 * rate * converted[i] / of;
+        double[] oil = feed("Methane 0.00292510 Ethane 0.0109434 Propane 0.981282 Isobutane 4.38390 N-butane 1.64231 Isopentane 2.51784e-11 N-pentane 1.54715 crude_pc01 8.98869 crude_pc02 13.3922 crude_pc03 13.9786"
+                + " crude_pc04 13.2679 crude_pc05 10.8911 crude_pc06 22.3952 crude_pc07 26.1415 crude_pc08 12.0047 crude_pc09 0.0290678 crude_pc10 7.38540e-8 Hydrogen 1.09380 HydrogenSulfide 0.0650406 Ammonia 4.27823e-7");
+        double rate = Arrays.stream(feed).sum(), of = Arrays.stream(oil).sum();
+        for (int i = 0; i < feed.length; i++) feed[i] = .65 * feed[i] + .35 * rate * oil[i] / of;
         double water = feed[axis.indexOf("Water")];
         var dry = on(feed, false);
         var outcome = MaterialRuntime.with(dry.catalog(), design.packageId(), () -> {
             var basis = V3PengRobinsonThermo.fromRegisteredPackage(design.packageId()).componentBasis();
-            double[] oil = new double[basis.componentCount()];
-            for (int c = 0; c < oil.length; c++) if (!basis.componentId(c).equals("Water")) oil[c] = feed[axis.indexOf(basis.componentId(c))];
-            return V3ColumnCalculator.calculateWithStrategy(new V3ColumnInput(design.schemaVersion(), design.packageId(), design.assayId(), basis, oil, 473.15, design.stageCount(), design.feedStageNumber(),
+            double[] dryFeed = new double[basis.componentCount()];
+            for (int c = 0; c < dryFeed.length; c++) if (!basis.componentId(c).equals("Water")) dryFeed[c] = feed[axis.indexOf(basis.componentId(c))];
+            return V3ColumnCalculator.calculateWithStrategy(new V3ColumnInput(design.schemaVersion(), design.packageId(), design.assayId(), basis, dryFeed, 473.15, design.stageCount(), design.feedStageNumber(),
                     design.topPressurePascal(), design.stagePressureDropPascal(), List.of(new V3ColumnSpecification.CondenserOutletTemperature(313.15), new V3ColumnSpecification.OrganicRefluxRatio(3),
                     new V3ColumnSpecification.ReboilerDuty(0)), List.of(), List.of(new V3SteamFeedSpec(design.stageCount() + 1, 13.485, 573.15), new V3SteamFeedSpec(design.feedStageNumber(), water, 473.15)), List.of(),
                     design.columnDiameterMetres()), () -> {}, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);

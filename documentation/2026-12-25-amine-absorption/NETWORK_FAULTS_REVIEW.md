@@ -1,7 +1,7 @@
 # Network faults found by the shared hydrogen unit
 
 Two faults of the fluid network, found 2026-12-27 while the reaction test world's plants ran on U-800. Both rules name no unit and no
-device. Header rule: ed1859978 and the commit after this text's. Oil film rule: b1b2e032b.
+device. Header rule: ed1859978 (rising half) and f735b0d36 (falling half). Oil film rule: b1b2e032b.
 
 ## 1. A header whose spillback stays shut
 
