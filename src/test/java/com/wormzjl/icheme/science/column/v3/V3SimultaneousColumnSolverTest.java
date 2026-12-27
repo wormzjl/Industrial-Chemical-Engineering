@@ -384,15 +384,6 @@ class V3SimultaneousColumnSolverTest {
         }
     }
 
-    /** The bounded material/bubble-point projection, or null when it fails on a property or state error. */
-    static V3DryMeshState projectedOrNull(V3ColumnProblem problem, V3PengRobinsonThermo thermo, V3DryMeshState state) {
-        try {
-            return V3ColumnInitializer.projectMaterialBalancesAtFixedTemperature(problem, thermo, thermo.newWorkspace(), state);
-        } catch (com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException | IllegalArgumentException failure) {
-            return null;
-        }
-    }
-
     // Merged from V3VerificationAcceptanceTest.
     private static final V3ConvergenceEvidence SMALL_STEP = new V3ConvergenceEvidence(true, 1e-14, 1e-12, 1e-12, 1e-6, V3ConvergenceEvidence.MAXIMUM_LOG_FLOW_CHANGE);
 
