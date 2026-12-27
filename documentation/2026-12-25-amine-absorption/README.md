@@ -450,6 +450,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: a still line under a vessel's liquid outlet trades its gas for that liquid (S48, P-502; `StillLines`), and a network line knows its highest point. Direct calls only ([SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md), section 4).
 - 2026-12-27: two network rules in the code, each with its test: a header's shut spillback opens where more comes than its users take, and a trace of oil no longer refuses a junction its gas ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md)).
 - 2026-12-27: a control valve that feeds a gas space holds that space's pressure (S49; `HoldLaws.fill`, `GasPocket`); PRESSURE: OUTLET ACTION is gone. Direct calls only ([MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md)). The rigs' make-up programs are the plant thread's to convert.
+- 2026-12-27: the same law on a compressor's suction line, without a vessel (S49, second part; `GasPocket.drawn`). Direct calls only.
 
 ## Open items
 
