@@ -47,6 +47,7 @@ and corrosion, the units in the reaction test world.
 | [UNIFIED_AQUEOUS_A2_REVIEW.md](UNIFIED_AQUEOUS_A2_REVIEW.md) | Review by reading, 2026-12-27, of stage A2 (the network on the one law, 48b693483): 13 findings with their rulings, 11 to fix before its Gradle run; the booking in a live interval found exact |
 | [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md) | Faults of the columns on the merged engine, 2026-12-26 and 27 (T-502's table of a surge and T-501's start in sections 4 and 5): T-302's refused solve (the cold seed) and its notice, T-401's flooding notice; what a full treated gas outlet does, with options |
 | [SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md) | P-502 may never lift in U-500 alone, 2026-12-27: a still line keeps the gas it was built with; cause, two runs of one build, options, and the rule as built (S48) |
+| [MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md) | Make-up hydrogen on pressure control, 2026-12-27 (S49): a valve that feeds a gas space holds its pressure; the real practice, the law, its tests, and what a rig's `refill` becomes |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -444,6 +445,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: those fixes run on the three units (plan 6.1): T-502's surge is gone, the joined world passes; alone, T-501 still refuses and P-502 may stand on a gas-filled suction. The shared hydrogen unit designed ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 - 2026-12-27: a column whose draw trays are dry runs without its draws, and what the trays hold says which shares of them are tried; a hotter start's failed draws are not computed twice (T-501, `COLUMN_FAULTS_REVIEW.md` section 5). P-502's still suction line: diagnosis and options (`SUCTION_LINE_REVIEW.md`). Direct calls only.
 - 2026-12-27: a still line under a vessel's liquid outlet trades its gas for that liquid (S48, P-502; `StillLines`), and a network line knows its highest point. Direct calls only ([SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md), section 4).
+- 2026-12-27: a control valve that feeds a gas space holds that space's pressure (S49; `HoldLaws.fill`, `GasPocket`); PRESSURE: OUTLET ACTION is gone. Direct calls only ([MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md)). The rigs' make-up programs are the plant thread's to convert.
 
 ## Open items
 

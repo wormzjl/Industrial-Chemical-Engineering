@@ -283,6 +283,12 @@ final class ControlLaw implements ProgramRun.Plant {
     }
 
     @Override
+    public ControlSettings.Action gasAction(long sensorSource, long host) {
+        var pocket = world.gasPocket(sensorSource, host, 0, 0);
+        return pocket == null || !pocket.feeds() && !pocket.behind() ? null : pocket.behind() ? ControlSettings.Action.OUTLET : ControlSettings.Action.INLET;
+    }
+
+    @Override
     public Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading,
                                     ControlOutput output, long unit) {
         return new HoldLaws(world, samples, key, settings, sensor, reading, output, unit);

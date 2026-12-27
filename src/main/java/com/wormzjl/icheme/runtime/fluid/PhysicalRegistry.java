@@ -475,6 +475,15 @@ public final class PhysicalRegistry {
         }
         return null;
     }
+    /**
+     * The gas valve {@code valve} fills as device {@code sensor} reads its pressure, {@code measured} Pa now and {@code set} Pa wanted ({@link com.wormzjl.icheme.science.fluid.network.GasPocket#read}),
+     * on the network a reading shows; null where there is none. A read of cached state: it wakes and advances nothing.
+     */
+    com.wormzjl.icheme.science.fluid.network.GasPocket gasPocket(long sensor,long valve,double measured,double set) {
+        Long owner=owner(valve);if(owner==null)return null;
+        long line=0;for(var view:pipeViews(sensor))if(Double.isFinite(view.tap()))line=view.pipeId();
+        return com.wormzjl.icheme.science.fluid.network.GasPocket.read(host.coordinator().presentation(owner).graph(),host.coordinator().model(owner),sensor,line,valve,measured,set);
+    }
     /** The exact reservoir contact of each pipe, from the same compile as the island. */
     Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){return tankContacts.getOrDefault(tank,Map.of());}
     public Map<Long,PhysicalFluidTopology.Direction> tankFaces(long tank){return PhysicalFluidTopology.faces(tankContacts(tank));}

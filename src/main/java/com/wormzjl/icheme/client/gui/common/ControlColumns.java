@@ -327,7 +327,7 @@ public final class ControlColumns {
                                                             ? (v.outlet()
                                                                     ? "level_outlet"
                                                                     : "level_inlet")
-                                                            : "pressure_outlet"),
+                                                            : v.outlet() ? "pressure_outlet" : "pressure_inlet"),
                                             Palette.TEXT))));
         rows.add(
                 new Column.Group(

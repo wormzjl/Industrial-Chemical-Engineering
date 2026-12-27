@@ -97,6 +97,11 @@ final class ProgramRun {
         /** The action the topology gives a valve {@code host} on a sensor at {@code sensorHost}, or null. */
         ControlSettings.Action action(long sensorHost, long host);
 
+        /** The same for a pressure read at {@code sensorSource}, by the gas joined to it ({@code GasPocket}): asked where the lines alone do not tell, as in a loop or at a pipe. Null where that does not either. */
+        default ControlSettings.Action gasAction(long sensorSource, long host) {
+            return null;
+        }
+
         /** The engine's law of a native pair keyed {@code key}, on {@code settings}. */
         Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading, ControlOutput output,
                                  long unit);
@@ -484,6 +489,7 @@ final class ProgramRun {
             case STILL_FIRING -> ControlSettings.Action.INLET;
             case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> {
                 var topology = plant.action(sensor.key().host(), host);
+                if (topology == null && sensor.kind() == Sensor.Kind.PRESSURE) topology = plant.gasAction(sensor.source(), host);
                 yield topology != null ? topology : ControlSettings.Action.OUTLET;
             }
             default -> ControlSettings.Action.OUTLET;
@@ -493,7 +499,10 @@ final class ProgramRun {
         // A level's law answers its valve's volume flow; the same valve's mass-flow handle takes it in kg/s (nativeHold).
         boolean levelOnMass = sensor.kind() == Sensor.Kind.LEVEL && output.kind() == ControlOutput.Kind.VALVE_MASS_FLOW
                 && ControlOutput.of(host, ControlOutput.Kind.VALVE_VOLUME_FLOW).equals(resolved);
-        return output.equals(resolved) || levelOnMass
+        // A pressure's law on a valve that lets gas in answers a mass flow, which the valve takes on any of its handles; a select compares it only as that.
+        boolean filling = sensor.kind() == Sensor.Kind.PRESSURE && action == ControlSettings.Action.INLET && straight && valveSetPoint(output.kind())
+                && ControlOutput.of(host, ControlOutput.Kind.VALVE_MASS_FLOW).equals(resolved);
+        return output.equals(resolved) || levelOnMass || filling
                 ? new Pair(tag, sensor, reading, unit, output, device, column, action, straight, !straight || levelOnMass) : null;
     }
 
