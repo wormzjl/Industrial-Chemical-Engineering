@@ -221,7 +221,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         treated(HydroUnit.RECYCLE);
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
         boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, BOOT_LEVEL);
-        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, MAKEUP_PRESSURE, MAKEUP_MOST, -58, 26);
+        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, makeup(), -58, 26);
         permissive(HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HydroUnit.LP_SEPARATOR, HydroUnit.REACTOR, -114, 14);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
@@ -250,10 +250,16 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** The make-up valve's own set, kg/s: the sheet's 26.0 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
     /**
-     * What the make-up holds D-301 at, Pa, and the most it lets in, kg/s. T-302 takes all gas over 46.5 bar and so holds D-301 there; the relief opens at 47. The make-up's set is T-302's
-     * pressure, so at rest D-301 lacks nothing and the relief is shut. The most fills the empty loop, 80 kg of hydrogen at 47 bar: 75 m/s in its 0.05 m line at 54 bar.
+     * What works the make-up. T-302 takes all gas over 46.5 bar and so holds D-301 there; the relief opens at 47. The make-up's set is T-302's pressure, so at rest
+     * D-301 lacks nothing and the relief is shut. The unit uses the sheet's make-up: what reacts, what leaves in the oil, and the purge, which its valve holds. The loop takes up
+     * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
+     * The most, kg/s, fills the empty loop, 80 kg of hydrogen at 47 bar: 75 m/s in its 0.05 m line at 54 bar.
      */
     static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), MAKEUP_MOST = .6;
+
+    static ControlExamples.Makeup makeup() {
+        return new ControlExamples.Makeup(MAKEUP_KILOGRAMS, MAKEUP_MOST, MAKEUP_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
+    }
 
     /** What the unit's edge takes its products at, Pa: the relief and the flash gas a fuel gas main, the water and the oil their tanks. */
     static final double MAIN = 3e5, TANK = 2e5;

@@ -224,16 +224,25 @@ public final class HydroControls {
         return s.draft();
     }
 
-    /**
-     * What a gas loop takes up, let in by valve {@code valve} that feeds it: the pressure {@code pressure} of its separator at {@code pascal}, with at most {@code most}, kg/s. A
-     * hold on the valve that feeds a gas space is the engine's own law, the balance of that gas ({@code HoldLaws}): the flow comes out as what the loop uses, and no number of the loop is asked.
-     */
-    static ProgramDraft feed(UUID pressure, long valve, double pascal, double most) {
-        var s = new Sheet();
-        s.add(new Block.Tag("drum_pressure", pressure, Dimension.PRESSURE), 0, 0).add(new Block.Entry("pressure_set", Dimension.PRESSURE, pascal), 0, 60)
-                .add(new Block.Hold("hold_pressure", 0, most, Block.Hold.Action.AUTO, Dimension.MASS_FLOW), 200, 20, "drum_pressure", "pressure_set");
-        var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW);
-        return s.add(new ProgramDraft.Node(new Block.Handle("feed_valve", out.id(), Block.Handle.Fail.HOLD, 0), 400, 30, out), "hold_pressure").draft();
+    /** A second compressor on the loops a make-up feeds: its suction meter, its speed, the flow it is to take, m³/s, that gas's density, kg/m³, and the process time of its flow the loop holds, s. */
+    record Second(UUID suction, UUID speed, double flow, double density, double holdUpSeconds) {
+    }
+
+    /** {@link ControlExamples#makeup}, counting what a second compressor lacks as it counts the first's. */
+    static ProgramDraft makeup(UUID pressure, UUID suction, UUID speed, UUID meter, long valve, ControlExamples.Makeup m, @Nullable Second second) {
+        var draft = ControlExamples.makeup(pressure, suction, speed, meter, valve, m);
+        if (second == null) return draft;
+        var s = new Sheet(draft);
+        s.wires.remove(new Wire("wanted", 0, "valve_range", 0));
+        s.add(new Block.Entry("second_set", Dimension.VOLUME_FLOW, second.flow()), 0, 290).size("flow_2", second.suction(), Dimension.VOLUME_FLOW, 0, 450)
+                .add(new Block.Subtract("second_lack"), 120, 305, "second_set", "flow_2")
+                .add(new Block.Linear("refill_second", second.density() * second.holdUpSeconds() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 305, "second_lack")
+                .add(new Block.Tag("second_speed", second.speed(), Dimension.SPEED), 0, 390).add(new Compare("second_runs", Compare.Mode.ABOVE, 0, false), 120, 405, "second_speed", "least_speed")
+                .add(new Block.Select("if_second"), 350, 320, "second_runs", "refill_second", "no_flow")
+                // Its meter reads what leaves the same line for the other loop too: more than its set is no surplus.
+                .add(new Block.Max("second_needs"), 460, 320, "if_second", "no_flow").add(new Block.Add("wanted_both"), 460, 160, "wanted", "second_needs");
+        s.wires.add(new Wire("wanted_both", 0, "valve_range", 0));
+        return s.draft();
     }
 
     /**

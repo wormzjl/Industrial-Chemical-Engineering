@@ -59,7 +59,7 @@ import static net.minecraft.core.Direction.*;
  * The effluents run in the exchangers' shells on their north side, part of each round E-501, E-505 and E-503 through an open bypass; what they
  * heat enters the tubes from the south, where the bundles are drawn. D-501's oil is let down at E-505 and boils in D-502 beside it, which
  * stands on 8 m saddles for P-502's suction: the oil boils at 2 bar and 250 °C. P-502 lifts it to the cracking stage. All make-up hydrogen enters behind K-502. What that loop leaves over goes
- * through V-503 to D-501's gas, ahead of the absorber T-502, behind which the purge goes to U-800: the treating loop lives on it. The make-up holds D-503's pressure and V-503 D-501's.
+ * through V-503 to D-501's gas, ahead of the absorber T-502, behind which the purge goes to U-800: the treating loop lives on it. The make-up holds D-501's pressure, two volumes away.
  *
  * <p>The offsets below are from T-501. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder, or not at all: both loops then
  * run alone, the cracked oil ending in a void behind H-503, which is not fired.
@@ -368,11 +368,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
         // Shut until their boxes write: 20 s of water before the first scan filled every empty line it reached.
         valve(WASH_WATER, WASH_WATER, true, Duty.FLOW, 0);
         valve(WASH_WATER_2, WASH_WATER_2, true, Duty.FLOW, 0);
-        // Wide until their drums read: a box waits for its pressure, and an empty drum has none.
+        // Wide until D-501 reads: nothing is in it before the cracking loop is full, and its box waits for its pressure.
         valve(MAKEUP, MAKEUP, true, Duty.FLOW, MAKEUP_MOST);
         valve(RELIEF, RELIEF, true, Duty.PRESSURE, TREATER_SEPARATOR_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
-        valve(BLEED_VALVE, BLEED, true, Duty.FLOW, BLEED_MOST);
+        valve(BLEED_VALVE, BLEED, true, Duty.PRESSURE, CRACKER_SEPARATOR_PRESSURE);
         valve(DRUM_GAS, DRUM_GAS, true, Duty.PRESSURE, GAS_DRUM_PRESSURE);
         valve(FLASH_GAS, FLASH_GAS, true, Duty.PRESSURE, FLASH_PRESSURE);
         // The let-downs beside what they fill: what flashes over the valve has a short way.
@@ -395,8 +395,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
         cascade(FEED_HEAT, "feed 2", FEED_PREHEAT, 0, FEED_HEAT_MOST, true, -89, TREATING + 14);
         cascade(LETDOWN_HEAT, DRUM_FEED, GAS_DRUM_TEMPERATURE, 0, LETDOWN_HEAT_MOST, true, -62, TREATING + 14);
         cascade(OIL_HEAT, CLEAN_CHARGE, OIL_INLET, OIL_HEAT_LEAST, OIL_HEAT_MOST, true, -116, 14);
-        refill(MAKEUP, CRACKER_SEPARATOR, CRACKER_SEPARATOR_PRESSURE, MAKEUP_MOST, -104, 30);
-        refill(BLEED_VALVE, TREATER_SEPARATOR, LoopAbsorber.takesFrom(ABSORBER.pressure()), BLEED_MOST, -108, 30);
+        refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, makeup(), -104, 30);
+        refillAlso(MAKEUP, CRACKER_COMPRESSOR, RECYCLE_2, CRACKER_VOLUME, CRACKER_DENSITY, CRACKER_HOLD_UP);
         // Oil on a bed without hydrogen turns to coke.
         permissive(CHARGE_PUMP, TREATER_HYDROGEN, TREATER_STANDS, TREATER_GONE, GAS_DRUM, TREATER, -124, TREATING + 14);
         permissive(OIL_PUMP, CRACKER_HYDROGEN, CRACKER_STANDS, CRACKER_GONE, FLASH_DRUM, CRACKER, GAS_DRUM, level(GAS_DRUM), SPARE * OIL_VOLUME, -86, TREATING + 28);
@@ -437,6 +437,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
      */
     static final double TREATER_STANDS = .664, TREATER_GONE = .443, CRACKER_STANDS = 3.006, CRACKER_GONE = 1.670;
     /** The gas K-502 takes, kg/m³, hydrogen at 142 bar and 45 °C, and the time of its flow the cracking loop holds outside D-503, s: estimated as the treating loop's. */
+    private static final double CRACKER_DENSITY = 10, CRACKER_HOLD_UP = 60;
 
     /** What the wash waters stand at behind their valves, Pa: over their lines, where the sheet has them under. */
     static final double WASH_SUPPLY = 140e5, WASH_SUPPLY_2 = 150e5;
@@ -455,11 +456,18 @@ public final class HydroCrackerRig extends HydroUnitRig {
     }
 
     /**
-     * The most the make-up and V-503 let in, kg/s. Each loop is held by the valve that feeds it: the make-up enters the cracking loop and holds D-503 at its 142 bar, V-503 lets the
-     * treating loop's gas out of it and holds D-501 at the 130.5 bar T-502 takes all gas from; its relief opens at 131. V-503's most is a little over half the
-     * make-up's, so both loops fill together: 27 m/s in its 0.1 m line. The make-up's most fills them, some 1,700 kg of hydrogen, 590 of it in D-501 and 240 in D-503: 52 m/s in its 0.1 m line at 152 bar.
+     * What works the make-up. All of it enters the cracking loop, and the treating loop lives on that loop's surplus through V-503. So the
+     * make-up does not hold D-503, whose bleed it would shut, but D-501, at the 130.5 bar T-502 takes all gas from; the relief opens at 131. A treating loop
+     * short of gas asks for more, D-503 rises to its 142 bar, and V-503 passes the rest on. The unit uses the sheet's make-up: what reacts, what leaves in the oils, and the purge, which its valve holds.
+     * The most, kg/s, fills the two empty loops, some 1,700 kg of hydrogen, 590 of it in D-501 and 240 in D-503: 52 m/s in its 0.1 m line at 152 bar.
+     * The treating loop holds 150 s of K-501's flow outside D-501, some 300 kg in R-501 and the lines (measured; at the 60 s first estimated the loop
+     * stood short of gas for 1,700 ticks with D-501 at its pressure). It takes up some 3.3 kg a bar (estimated).
      */
-    private static final double MAKEUP_MOST = 4.5, BLEED_MOST = 2.5;
+    ControlExamples.Makeup makeup() {
+        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, LoopAbsorber.takesFrom(ABSORBER.pressure()), 3.3e-5, TREATER_VOLUME, 9.2, 150, 60);
+    }
+
+    private static final double MAKEUP_MOST = 4.5;
 
     double makeupKilograms() {
         return (aged ? COKED_MAKEUP_FLOW : MAKEUP_FLOW) * .00201588;
