@@ -102,16 +102,18 @@ final class RigWatch {
         return driver == null ? null : rig.plant.world.shafts().view(driver.id());
     }
 
-    /** The most holds a run keeps, and the ones it met. */
-    private static final int KEPT = 6;
+    /** The most holds a run keeps, and the networks held at the last look. */
+    private static final int KEPT = 12;
     private final java.util.Set<String> met = new java.util.HashSet<>();
     private int kept;
 
     /** The world's save as a network of {@code stuck} goes held, for a replay of its solve: the folder {@code holds/} of the run's own. */
     void keep(String run, long now, List<String> stuck) {
-        boolean fresh = !met.containsAll(stuck);
+        // By the network alone: a hold's words change with every try.
+        var networks = stuck.stream().map(s -> s.replaceAll(" HELD.*", "")).toList();
+        boolean fresh = !met.containsAll(networks);
         met.clear();
-        met.addAll(stuck);
+        met.addAll(networks);
         if (!fresh || kept == KEPT) return;
         kept++;
         save(run, now, stuck.toString());
