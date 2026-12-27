@@ -186,7 +186,7 @@ public final class ColumnSizing {
     private static V3ColumnInput at(V3ColumnInput input, List<V3SteamFeedSpec> steam, double diameter) {
         if (input.foaming() != null) input = input.withFoaming(null);
         if (input.absorber()) return input.withColumnDiameter(diameter);
-        String beyond = com.wormzjl.icheme.science.equipment.ColumnService.beyond(input);
+        String beyond = com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.beyond(input);
         if (beyond != null) throw new IllegalArgumentException("A column with " + beyond + " cannot be sized yet");
         return new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(), input.feedTemperatureKelvin(),
                 input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(), input.specifications(), input.sideDraws(), steam, input.pumparounds(), diameter).withChemistry(input.chemistry());

@@ -267,3 +267,10 @@ Made on this branch so that it compiles (ruling of 2026-12-27, question 5). The 
 | 3 | `testworld/TreatingUnitSheets` | `new SolventService(TreatingUnit.AMINE, axis).network(apparent, temperature, 0)` | `WaterTrays.on(catalog, axis).network(apparent, temperature, V3Chemistry.WATER)` |
 | 3 | test `testworld/HydroSizing` | `SolventService.holdsAmine(` | `WaterTrays.holdsAmine(` |
 | 3 | test `testworld/TreatingUnitTest` (five places) | `new SolventService(TreatingUnit.AMINE, …)`, `SolventService.HYDROGEN_SULFIDE` | `WaterTrays.on(HydroSizing.CATALOG, …)`, `"HydrogenSulfide"` |
+| 4 | `testworld/CrudeUnitPlant` | `choices.withService(ColumnService.of(input))` | `choices.withCondensate(Condensate.of(input))` |
+| 4 | `testworld/HydroUnit` | the same, and the import `equipment.ColumnService` | the same, and `equipment.Condensate` |
+| 4 | `testworld/LoopAbsorber` | `"service":"AMINE",` in the door's text; `absorber(…, lean.temperature())` | gone; `absorber(…, lean.temperature(), true)` |
+| 4 | `testworld/TreatingUnitSheets`, `testworld/SourWaterUnitSheets` | `"service":"AMINE"`, `"service":"SOUR_WATER"` | `"condensate":"RETURNED"` |
+| 4 | `data/icheme/test_world/u300.case`, `u400`, `u500` | the absorber's line `"service": "AMINE",` | gone |
+| 4 | `u600.case`, `u700.case` | `"service": "AMINE"`, `"service": "SOUR_WATER"` | `"condensate": "RETURNED"` |
+| 4 | test `testworld/TreatingUnitTest`, `testworld/SourWaterUnitTest` | `Setpoints.of(point, ColumnService.of(design))` | `Setpoints.of(point)` |

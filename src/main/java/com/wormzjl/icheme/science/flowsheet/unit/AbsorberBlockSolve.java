@@ -3,7 +3,6 @@ package com.wormzjl.icheme.science.flowsheet.unit;
 import com.wormzjl.icheme.science.column.v3.V3AbsorberRun;
 import com.wormzjl.icheme.science.column.v3.V3ColumnDisplayResult;
 import com.wormzjl.icheme.science.column.v3.V3ColumnOutcome;
-import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.flowsheet.Board;
 import com.wormzjl.icheme.science.flowsheet.Calculation;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
@@ -44,12 +43,17 @@ final class AbsorberBlockSolve implements Calculation.Law {
     private final WiredUnit u;
     private final ColumnDoor door;
     private V3AbsorberRun.@Nullable Lagged lagged;
+    /** Whether the trays of the solve this one starts from held water; null for none. */
+    private @Nullable Boolean standing;
 
     AbsorberBlockSolve(WiredUnit u, ColumnDoor door) {
         this.u = u;
         this.door = door;
         var left = u.last() == null ? null : u.last().warm();
-        if (left != null && left.absorber() != null && left.current(ColumnUnit.catalogFor(u.thermo(), left.seed().input().componentBasis()))) lagged = left.absorber();
+        if (left != null && left.absorber() != null && left.current(ColumnUnit.catalogFor(u.thermo(), left.seed().input().componentBasis()))) {
+            lagged = left.absorber();
+            standing = left.seed().input().chemistry() != null;
+        }
     }
 
     Calculation calculation() {
@@ -79,7 +83,10 @@ final class AbsorberBlockSolve implements Calculation.Law {
         if (solvent.pressure() < above) report.note(Note.warning(u.id(), "column.inlet_pressure", SOLVENT));
         report.start(lagged == null ? Report.Start.LEARNED : Report.Start.LAST);
         // The solvent's ions are its gases on water trays, at a molecule's enthalpy in it: the running column's reading.
-        boolean water = door.service() != com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON;
+        boolean water = WaterTrays.hold(thermo.model(), thermo.packageId(), solvent.amounts(), java.util.Objects.requireNonNull(solvent.state()), Double.NaN, standing, thermo.checkpoint());
+        // Profiles of the other liquid are state on another basis.
+        if (standing != null && standing != water) lagged = null;
+        standing = water;
         if (!water && WaterTrays.holdsAmine(thermo.axis(), solvent.amounts())) throw new FlowsheetFailure("column.unserved");
         double[] lean = solvent.amounts();
         double brought = solvent.enthalpy();
@@ -135,7 +142,7 @@ final class AbsorberBlockSolve implements Calculation.Law {
     private AbsorberColumn.Answer answer(FlowStream gas, FlowStream solvent, double[] lean, double watts, boolean water, double above, double below, double particles) {
         var thermo = u.thermo();
         try {
-            var design = door.absorber(thermo.packageId(), thermo.axis(), gas.amounts(), gas.temperature(), lean, solvent.temperature());
+            var design = door.absorber(thermo.packageId(), thermo.axis(), gas.amounts(), gas.temperature(), lean, solvent.temperature(), water);
             double[] charge = water ? WaterTrays.charges(thermo.tagModel().aqueous(), solvent.tags()) : new double[2];
             var dirt = SolventFoaming.Dirt.of(thermo.tagModel(), solvent.tags(), 1, particles);
             var catalog = ColumnUnit.catalogFor(thermo, water);

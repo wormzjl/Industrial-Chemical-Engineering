@@ -98,10 +98,6 @@ public final class SheetCompounds {
             held.add(pack.canonicalId(FluidMaterialCatalog.NITROGEN));
             held.add(pack.canonicalId("Oxygen"));
         }
-        // A sour water stripper turns ions into their gas and back.
-        if (sheet.units().stream().anyMatch(unit -> unit.type().equals("column") && com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.serviceOf(unit.params()) == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER)) {
-            ionising(catalog, pack, held);
-        }
         // A trickle bed makes hydrogen sulfide and ammonia, takes hydrogen, and cracks
         // a cut to every lighter cut and to the butanes and pentanes: the package's cuts and those compounds, where it has them.
         if (sheet.units().stream().anyMatch(unit -> unit.type().equals(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE))) {

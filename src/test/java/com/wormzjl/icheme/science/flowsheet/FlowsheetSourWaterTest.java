@@ -6,7 +6,6 @@ import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
-import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
@@ -15,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** The sheet's column in sour water service: the column model's reference stripper on a stream's water, with part of its ammonia as ions. */
+/** The sheet's column on a sour water: the column model's reference stripper on a stream's water, with part of its ammonia as ions. */
 public final class FlowsheetSourWaterTest {
     private static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
     private static final String NETWORK = CATALOG.presets().network().packageId();
@@ -76,7 +75,6 @@ public final class FlowsheetSourWaterTest {
     @Test
     void theSheetsStripperIsTheModels() {
         var design = V3SourWaterTestInputs.reference(3);
-        assertEquals(ColumnService.SOUR_WATER, ColumnDoor.of(ColumnDoor.from(design, ColumnComponents.Condenser.EXCHANGER)).service());
         var run = run(sheet(design, 0, 0));
         closes(run);
         var readings = run.reports().get("T").readings();
@@ -123,6 +121,31 @@ public final class FlowsheetSourWaterTest {
         assertEquals(303.15, Double.parseDouble(note.arguments().get(0)), .01);
         assertEquals(313, Double.parseDouble(note.arguments().get(1)), 1);
         assertTrue(run(sheet(V3SourWaterTestInputs.reference(3), 0, 0)).reports().get("T").notes().stream().noneMatch(n -> n.key().equals("column.salt")), "none at the reference's own condenser");
+    }
+
+    /** A reflux ratio on water trays: the distillate is the condensate that does not go back, water with its ammonia, and every balance closes over it too. */
+    @Test
+    void aRefluxRatioGivesADistillateOfWater() {
+        var sheet = sheet(V3SourWaterTestInputs.reference(3), 0, 0);
+        var json = sheet.units().getFirst().params().json().deepCopy();
+        json.remove(ColumnDoor.CONDENSATE);
+        json.addProperty("reflux", 3);
+        var streams = new java.util.ArrayList<>(sheet.streams());
+        streams.add(new Flowsheet.Stream("distillate", "distillate", new Flowsheet.End("T", "distillate"), null, null));
+        var run = run(new Flowsheet(sheet.basis(), List.of(new Flowsheet.Unit("T", "column", "T", 0, 0, new com.wormzjl.icheme.science.flowsheet.Params(json))), streams, sheet.settings()));
+        var distillate = run.streams().get("distillate");
+        double water = distillate.amounts()[AXIS.indexOf("Water")], ammonia = all(distillate, "Ammonia", "ammonium", NITROGEN);
+        System.out.printf(java.util.Locale.ROOT, "SHEET water distillate %.2f mol/s of water, %.3f of ammonia, bottoms %.1f mg/kg%n", water, ammonia, 1e6 * run.reports().get("T").readings().get("stripped_ammonia"));
+        assertTrue(water > 1 && ammonia > .1);
+        double[] out = new double[2];
+        for (String id : List.of("overhead", "distillate", "bottoms")) {
+            out[0] += all(run.streams().get(id), "Ammonia", "ammonium", NITROGEN);
+            out[1] += all(run.streams().get(id), "HydrogenSulfide", "bisulfide", .032065);
+        }
+        assertEquals(all(run.streams().get("feed"), "Ammonia", "ammonium", NITROGEN), out[0], 1e-9);
+        assertEquals(all(run.streams().get("feed"), "HydrogenSulfide", "bisulfide", .032065), out[1], 1e-9);
+        assertEquals(run.massIn(), run.massOut(), 1e-9 * run.massIn(), "mass");
+        assertEquals(run.heatIn(), run.heatOut(), 1e-6 * run.duties(), "energy");
     }
 
     /** Water without a gas has nothing to strip, and the sheet says so. */

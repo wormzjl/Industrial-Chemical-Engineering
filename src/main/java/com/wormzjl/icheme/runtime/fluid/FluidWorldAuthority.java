@@ -1989,9 +1989,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var shape=SavedEquipment.at(this,master);
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
-        var service=trays==null||trays.components()==null?com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON:trays.components().service();
-        var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter(),service);
-        if(view!=null)view=view.withService(service);
+        var condensate=trays==null||trays.components()==null?com.wormzjl.icheme.science.equipment.Condensate.PARTED:trays.components().condensate();
+        var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        if(view!=null)view=view.withCondensate(condensate);
         if(view!=null&&controls!=null)view=view.withHeld(controls.columnHeld(u.id(),u.setpoints()));
         return view==null||contentsAxis==null?view:view.withContents(columns.contents(u.id(),contentsAxis));
     }

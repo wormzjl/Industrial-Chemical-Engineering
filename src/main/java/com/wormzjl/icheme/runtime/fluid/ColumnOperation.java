@@ -639,11 +639,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * batch 2026-11-17-column-cold-feed: the duty the cycle asks of its cooler). Null where the ledger has no such unit.
      */
     OperationView view(long unit,long now) {
-        return view(unit,now,null,0,com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON);
+        return view(unit,now,null,0);
     }
 
-    /** As above, beside the column's own design {@code design} at {@code diameter} m in {@code service}. */
-    OperationView view(long unit,long now,@Nullable ColumnOperatingPoint design,double diameter,com.wormzjl.icheme.science.equipment.ColumnService service) {
+    /** As above, beside the column's own design {@code design} at {@code diameter} m. */
+    OperationView view(long unit,long now,@Nullable ColumnOperatingPoint design,double diameter) {
         var u=topology.column(unit);if(u==null)return null;
         var r=u.running()?runs.get(unit):null;var saved=u.setpoints();var set=setpoints(u);
         var trays=OperationView.Trays.design(design==null?null:design.hydraulicsAt(diameter));
@@ -692,7 +692,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 if(aim>0)held=s.account().total()/aim;
                 if(feed) {
                     target=set.feedRate();
-                    targetMass=target==0?0:target*designFeedMolarMass(design,saved,service);
+                    targetMass=target==0?0:target*designFeedMolarMass(design,saved);
                 } else if(s.index()<steamTargets.length) {
                     target=set.feedRate()*steamTargets[s.index()];
                     targetMass=target==0?0:water<0?Double.NaN:target*weights[water];
@@ -766,7 +766,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 bookedTable==null?Double.NaN:step.condenser()*(1-bookedTable.waterShare())/seconds):null;
         return new OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
                 r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,saved,accepted,streams,duties,solve,trays,wear(u,r),
-                compositions,air,ejector).withReactions(r.sourPh,bottom(r));
+                compositions,air,ejector).withReactions(r.sourPh,bottom(r)).withWater(t!=null&&t.solvent()!=null);
     }
 
     /**
@@ -1030,7 +1030,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * network's, whose gas is bound and which are fewer ({@link com.wormzjl.icheme.science.plant.column.Setpoints#of}). An absorber's
      * is its gas, which binds nothing. NaN when unavailable.
      */
-    private double designFeedMolarMass(@Nullable ColumnOperatingPoint design,com.wormzjl.icheme.science.plant.column.Setpoints set,com.wormzjl.icheme.science.equipment.ColumnService service) {
+    private double designFeedMolarMass(@Nullable ColumnOperatingPoint design,com.wormzjl.icheme.science.plant.column.Setpoints set) {
         if(design==null)return Double.NaN;
         double mass=0;
         for(int c=0;c<design.components().size();c++) {
@@ -1040,7 +1040,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(k<0)return Double.NaN;
             mass+=rate*weights[k];
         }
-        return mass/(service==com.wormzjl.icheme.science.equipment.ColumnService.AMINE?set.designFeedRate():design.feedRate());
+        return mass/(design.bindsGas()?set.designFeedRate():design.feedRate());
     }
     /**
      * The bottom's reaction site of {@code r}'s last cycle as the Operation page's Reactions table shows it (WP9 P3): its

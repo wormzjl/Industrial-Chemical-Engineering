@@ -6,7 +6,7 @@ import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
-import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
@@ -394,7 +394,7 @@ public final class HydroUnit {
     static CrudeUnitPlant.Options options(Tower tower, Sized s) {
         var input = tower.input();
         String condenserTag = SheetSizing.member(tower.tag(), "condenser"), receiverTag = SheetSizing.member(tower.tag(), "receiver"), refluxTag = SheetSizing.member(tower.tag(), "reflux pump");
-        var design = ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()).withService(ColumnService.of(input)));
+        var design = ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()).withCondensate(Condensate.of(input)));
         var column = EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(design.diameter()));
         int gap = 7;
         var boxes = new LinkedHashMap<String, int[]>();

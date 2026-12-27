@@ -80,13 +80,14 @@ public final class SolventColumn {
                 .withFoaming(design.columnDiameterMetres() > 0 ? solvent.foaming(packageId, dirt).request() : null);
         var outcome = ColumnSolve.calculate(input, seed, catalog, screen, ColumnSolve.ColdStart.LEARNED, checkpoint);
         if (!(outcome instanceof V3ColumnOutcome.Success success)) return new Answer(outcome, List.of(), t, null, null, null);
-        double watts = 0, receiver = 0;
+        double watts = 0, receiver = 0, reflux = 0;
         for (var s : design.specifications()) {
             if (s instanceof V3ColumnSpecification.ReboilerDuty d) watts = d.watts();
             if (s instanceof V3ColumnSpecification.CondenserOutletTemperature c) receiver = c.kelvin();
+            if (s instanceof V3ColumnSpecification.OrganicRefluxRatio r) reflux = r.ratio();
         }
         double[] z = Arrays.stream(feed).map(n -> n / rate).toArray(), cooling = design.pumparounds().stream().mapToDouble(p -> p.dutyWatts() / rate).toArray();
-        var set = new Setpoints(rate, rate, receiver, 0, watts / rate, new double[0], new double[0], cooling);
+        var set = new Setpoints(rate, rate, receiver, reflux, watts / rate, new double[0], new double[0], cooling);
         var reference = new SplitTable.Reference(z, h, solvent.specific(t + .5) - solvent.specific(t - .5), new double[0], 1, set, t, new double[0], cooling);
         int[] at = new int[axis.size()];
         for (int i = 0; i < at.length; i++) at[i] = i;

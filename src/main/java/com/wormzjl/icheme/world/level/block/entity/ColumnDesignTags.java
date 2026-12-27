@@ -6,7 +6,7 @@ import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
-import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerType;
@@ -227,8 +227,8 @@ public final class ColumnDesignTags {
             for (var kind : components.coolerKinds()) kinds.add(StringTag.valueOf(kind.name()));
             tag.put("CoolerKinds", kinds);
         }
-        // The property model the column runs on, by name (shape fields 22); written only where it is not hydrocarbon, the design before it.
-        if (components.service() != ColumnService.HYDROCARBON) tag.putString("Service", components.service().name());
+        // Where the condensate goes, by name (shape fields 22); written only where all of it is returned, not for the design before it.
+        if (components.condensate() != Condensate.PARTED) tag.putString("Condensate", components.condensate().name());
         return tag;
     }
 
@@ -286,8 +286,8 @@ public final class ColumnDesignTags {
                 tag.contains("Vacuum") ? tag.getString("Vacuum") : ColumnComponents.Vacuum.EJECTOR.name(),
                 // What cools each pumparound, by name: every one an exchanger where none is written (the writer leaves it out).
                 strings(tag, "CoolerKinds", ColumnTrays.MAX_PUMPAROUNDS + 1),
-                // The property model, by name: hydrocarbon where none is written (the writer leaves it out).
-                tag.contains("Service") ? tag.getString("Service") : ColumnService.HYDROCARBON.name());
+                // Where the condensate goes, by name: parted where none is written (the writer leaves it out).
+                tag.contains("Condensate") ? tag.getString("Condensate") : Condensate.PARTED.name());
     }
 
     public static CompoundTag writeExchangers(ColumnComponents.Exchangers types) {

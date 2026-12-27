@@ -231,7 +231,7 @@ public final class AssemblyGameTests {
         else {
             var ports = unit.stations().stream().map(s -> s.port().name()).sorted().toList();
             if (!ports.equals(List.of("BOTTOMS", "FEED", "OFF_GAS"))) failure[0] = "ports: " + ports;
-            else if (view.service() != com.wormzjl.icheme.science.equipment.ColumnService.AMINE) failure[0] = "service: " + view.service();
+            else if (view.condensate() != com.wormzjl.icheme.science.equipment.Condensate.RETURNED || !view.water()) failure[0] = "condensate: " + view.condensate() + ", water trays: " + view.water();
         }
         AssemblyService.stop(p.level, p.column.origin());
     }
@@ -246,7 +246,7 @@ public final class AssemblyGameTests {
                         new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of(), List.of(), List.of(),
                 3).withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", 0));
         var trays = com.wormzjl.icheme.science.equipment.ColumnDesign.of(input,
-                ColumnComponents.Choices.DEFAULT.withCondenser(ColumnComponents.Condenser.AIR_COOLER).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE)).trays();
+                ColumnComponents.Choices.DEFAULT.withCondenser(ColumnComponents.Condenser.AIR_COOLER).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)).trays();
         var column = plant.column = plant.place(EquipmentShape.column(3, trays, EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(3)), 0, 0, 0);
         var cooler = plant.place(PlantBuilder.unit(EquipmentShape.Kind.AIR_COOLER), -15, 0, -13);
         var drum = plant.drum = plant.place(EquipmentShape.drum(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 5,

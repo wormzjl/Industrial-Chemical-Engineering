@@ -191,7 +191,7 @@ final class FlowsheetAmineColumnTest {
         }
     }
 
-    /** A sheet's run refuses what the service does not take, as the design does. */
+    /** A sheet's run refuses what water trays do not take, as the design does. */
     @Test
     void aDrawAndStrippingSteamAreRefused() {
         var draw = sheet(design(7.5e6, 323.15), null, door -> door.add("draws", com.google.gson.JsonParser.parseString("[{\"id\":\"1\",\"tray\":8,\"flow\":20}]")), Map.of());
@@ -225,14 +225,12 @@ final class FlowsheetAmineColumnTest {
         org.junit.jupiter.api.Assertions.assertNull(com.wormzjl.icheme.network.SimulatorResults.read(stored, sheet, MODEL));
     }
 
-    /** The sheet holds what its amine binds of the gases it holds, whatever its column is set to. */
+    /** The sheet holds what its amine binds of the gases it holds. */
     @Test
     void theSheetHoldsWhatItsAmineBinds() {
-        for (String name : List.of("AMINE", "HYDROCARBON")) {
-            var held = SheetCompounds.of(sheet(design(7.5e6, 323.15), null, door -> door.addProperty(ColumnDoor.SERVICE, name), Map.of()), CATALOG);
-            assertTrue(held.contains("MonoethanolamineCarbonDioxide"));
-            org.junit.jupiter.api.Assertions.assertFalse(held.contains("MonoethanolamineHydrogenSulfide"), "no hydrogen sulfide on it");
-        }
+        var held = SheetCompounds.of(sheet(design(7.5e6, 323.15), null), CATALOG);
+        assertTrue(held.contains("MonoethanolamineCarbonDioxide"));
+        org.junit.jupiter.api.Assertions.assertFalse(held.contains("MonoethanolamineHydrogenSulfide"), "no hydrogen sulfide on it");
     }
 
     /** What a regenerator's flood moved by with F1b (review N1): a clean solvent keeps 95 % of a non-foaming one's capacity, so the trays read 1/0.95 of the flood they read before. */

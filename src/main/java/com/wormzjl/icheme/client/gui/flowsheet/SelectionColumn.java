@@ -110,17 +110,16 @@ public final class SelectionColumn {
                 rows.add(Door.meter(x.text("door.pressure"), read.pressure(u), u.pressure().symbol()));
             }
             case "column" -> {
-                // An absorber has neither: what its solvent carries off, in amine service.
+                // An absorber has neither. What a solvent leaves with, or what a stripped water still holds, stands where a run read it.
                 var door = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.of(unit.params());
-                if (door.absorber()) {
-                    if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE) rows.add(Door.meter(x.text("door.loading"), read.of("loading", 1, 3), "mol/mol"));
-                    break;
-                }
-                rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
+                if (!door.absorber()) {
+                    rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
                 rows.add(Door.meter(x.text("door.reboiler"), read.of("reboiler", 1e6, 2), "MW"));
-                if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER) {
-                    rows.add(Door.meter(x.text("door.stripped_ammonia"), read.of("stripped_ammonia", 1e-6, 1), "mg/kg"));
-                    rows.add(Door.meter(x.text("door.stripped_sulfide"), read.of("stripped_sulfide", 1e-6, 1), "mg/kg"));
+                }
+                for (String key : List.of("loading", "stripped_ammonia", "stripped_sulfide")) {
+                    boolean loading = key.equals("loading");
+                    String said = read.of(key, loading ? 1 : 1e-6, loading ? 3 : 1);
+                    if (!said.isEmpty()) rows.add(Door.meter(x.text("door." + key), said, loading ? "mol/mol" : "mg/kg"));
                 }
             }
             default -> {

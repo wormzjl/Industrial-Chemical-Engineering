@@ -398,11 +398,11 @@ public class OperationColumnTest {
         assertFalse(OperationColumn.applies(vacuum, Map.of()));
     }
 
-    /** A column in amine service returns all of its condensate: its door has no reflux ratio, and Apply sends the one it holds. */
+    /** A column that returns all of its condensate: its door has no reflux ratio, and Apply sends the one it holds. */
     @Test
-    void anAmineColumnShowsNoRefluxRatio() {
+    void aReturnedCondensateShowsNoRefluxRatio() {
         var s = setpoints(0, 0, 0, true);
-        var amine = running(s, Phase.RUNNING).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var amine = running(s, Phase.RUNNING).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED);
         assertTrue(OperationColumn.shown("reflux", running(s, Phase.RUNNING)));
         assertFalse(OperationColumn.shown("reflux", amine));
         for (var key : List.of("feed", "condenser", "reboiler")) assertTrue(OperationColumn.shown(key, amine), key);
@@ -412,7 +412,7 @@ public class OperationColumnTest {
         assertEquals(s.refluxRatio(), OperationColumn.payload(s, java.util.Map.of()).get(2), 0);
     }
 
-    /** Amine service shows what its solvent leaves with, free and bound gas per mole of amine, absorber and regenerator alike; no other column does. */
+    /** Water trays show what an amine leaves them with, free and bound gas per mole of amine, absorber and regenerator alike; no other column does. */
     @Test
     void anAmineColumnShowsTheLoadingOfItsBottoms() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
@@ -422,14 +422,15 @@ public class OperationColumnTest {
         String said = "Acid gas in the solvent that leaves, mol per mol of amine";
         for (var s : List.of(Setpoints.absorber(265, 1.35), setpoints(0, 0, 0, true))) {
             var plain = running(s, Phase.RUNNING);
-            var amine = composed(plain, List.of(new OperationView.Composition(OperationView.CompositionKind.BOTTOMS, 0, bottoms))).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+            var amine = composed(plain, List.of(new OperationView.Composition(OperationView.CompositionKind.BOTTOMS, 0, bottoms))).withWater(true);
             var rows = OperationColumn.solvent(amine, t);
             assertEquals(2, rows.size());
             assertArrayEquals(new String[]{"Solvent", ""}, rows.getFirst());
             assertArrayEquals(new String[]{said, "0.409"}, rows.getLast());
-            assertArrayEquals(new String[]{said, "—"}, OperationColumn.solvent(plain.withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE), t).getLast(), "no bottoms yet");
-            for (var other : List.of(com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON, com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER))
-                assertTrue(OperationColumn.solvent(amine.withService(other), t).isEmpty());
+            assertTrue(OperationColumn.solvent(plain.withWater(true), t).isEmpty(), "no bottoms yet");
+            assertTrue(OperationColumn.solvent(amine.withWater(false), t).isEmpty(), "on oil");
+            assertTrue(OperationColumn.solvent(composed(plain, List.of(new OperationView.Composition(OperationView.CompositionKind.BOTTOMS, 0, List.of(new OperationView.Fraction("Water", .99, .98),
+                    new OperationView.Fraction("Ammonia", .01, .02))))).withWater(true), t).isEmpty(), "a water without an amine");
             assertTrue(draw(Page.BASIC_INFO, amine, UNITS.getFirst(), t).has("0.409"));
         }
         assertTrue(t.missing.isEmpty(), t.missing::toString);
@@ -437,7 +438,7 @@ public class OperationColumnTest {
 
     private static OperationView composed(OperationView v, List<OperationView.Composition> compositions) {
         return new OperationView(v.phase(), v.conditions(), v.alpha(), v.resolving(), v.engine(), v.running(), v.editable(), v.setpoints(), v.accepted(), v.streams(), v.duties(),
-                v.solve(), v.trays(), v.wear(), compositions, v.airCondenser(), v.ejector(), v.sourPh(), v.bottom(), v.contents(), v.held(), v.service());
+                v.solve(), v.trays(), v.wear(), compositions, v.airCondenser(), v.ejector(), v.sourPh(), v.bottom(), v.contents(), v.held(), v.condensate(), v.water());
     }
 
     @Test

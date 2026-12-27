@@ -329,8 +329,8 @@ class ColumnWireTest {
         }
         RegistryFriendlyByteBuf buffer = buffer();
         try {
-            for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values()) {
-                var choices = com.wormzjl.icheme.science.equipment.ColumnComponents.Choices.DEFAULT.withService(service);
+            for (var condensate : com.wormzjl.icheme.science.equipment.Condensate.values()) {
+                var choices = com.wormzjl.icheme.science.equipment.ColumnComponents.Choices.DEFAULT.withCondensate(condensate);
                 ColumnWire.writeChoices(buffer, choices);
                 assertEquals(choices, ColumnWire.readChoices(buffer));
                 assertEquals(0, buffer.readableBytes());

@@ -260,12 +260,12 @@ class AssemblyMatcherTest {
      * the reflux nozzle and two product valves, off gas and bottoms; a reflux line without its valve leaves that slot missing alone.
      */
     @Test
-    void aColumnInAmineServiceReturnsAllOfItsCondensate() {
+    void aColumnThatReturnsAllOfItsCondensateIsComplete() {
         for (var condenser : java.util.EnumSet.range(Condenser.AIR_COOLER, Condenser.AIR_THEN_WATER))
             for (var vacuum : new ColumnComponents.Vacuum[] {null, ColumnComponents.Vacuum.LIQUID_RING, ColumnComponents.Vacuum.EJECTOR})
                 for (var reflux : Pump.values()) {
                     var design = trays(condenser, vacuum != null, true, List.of(), reflux, 0, List.of());
-                    var components = design.components().withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+                    var components = design.components().withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED);
                     var trays = design.withComponents(vacuum == null ? components : components.withVacuum(vacuum));
                     var plant = ideal(trays);
                     var report = plant.match();
@@ -275,7 +275,7 @@ class AssemblyMatcherTest {
                     assertEquals(List.of(), report.slots().stream().filter(s -> List.of(WATER_VALVE, WATER_PUMP, REFLUX_TEE, DISTILLATE_VALVE).contains(s.slot())).toList());
                 }
         var design = trays(Condenser.EXCHANGER, false, true, List.of(), Pump.STANDARD, 0, List.of());
-        var bare = ideal(design.withComponents(design.components().withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE)));
+        var bare = ideal(design.withComponents(design.components().withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)));
         bare.graph().cut(port(bare.unit("reflux_pump"), DISCHARGE));
         assertSlot(bare.match(), REFLUX_VALVE, State.MISSING);
         assertSlot(bare.match(), OFFGAS_VALVE, State.OK);

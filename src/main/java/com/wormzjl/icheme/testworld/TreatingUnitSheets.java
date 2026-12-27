@@ -82,7 +82,7 @@ public final class TreatingUnitSheets {
 
     /** T-601's settings at {@code share} of the sheet's reboiler duty, which a running column holds per mole of its feed; its diameter still to size. */
     static String column(double share) {
-        return "{\"assay\":\"\",\"service\":\"AMINE\",\"stages\":" + TreatingUnit.TRAYS + ",\"feed_stage\":" + TreatingUnit.FEED_TRAY + ",\"top_pressure\":" + TreatingUnit.COLUMN_PRESSURE + ",\"stage_drop\":" + HydroUnit.TRAY_DROP
+        return "{\"assay\":\"\",\"condensate\":\"RETURNED\",\"stages\":" + TreatingUnit.TRAYS + ",\"feed_stage\":" + TreatingUnit.FEED_TRAY + ",\"top_pressure\":" + TreatingUnit.COLUMN_PRESSURE + ",\"stage_drop\":" + HydroUnit.TRAY_DROP
                 + ",\"diameter\":2.5,\"condenser\":\"EXCHANGER\",\"condenser_temperature\":" + TreatingUnit.CONDENSER_TEMPERATURE + ",\"reboiler_duty\":" + share * TreatingUnit.REBOILER_DUTY
                 + ",\"reboiler_drop\":0.1e5,\"draws\":[],\"steam\":[],\"pumparounds\":[]}";
     }

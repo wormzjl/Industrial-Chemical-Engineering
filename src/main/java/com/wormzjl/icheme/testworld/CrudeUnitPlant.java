@@ -1450,7 +1450,7 @@ public final class CrudeUnitPlant {
                     new ColumnComponents.Units(layout.condenser().size(), 1, java.util.Collections.nCopies(pumparounds, 1), Math.max(1, layout.trim().size())),
                     new ColumnComponents.Exchangers(type(options.condenserUnit()), options.trimUnit() == null ? com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD : type(options.trimUnit()), coolerTypes));
             var vacuum = options.vacuum();
-            choices = choices.withService(com.wormzjl.icheme.science.equipment.ColumnService.of(input));
+            choices = choices.withCondensate(com.wormzjl.icheme.science.equipment.Condensate.of(input));
             if (vacuum != null) choices = choices.withVacuum(vacuum.kind());
             var placedDesign = ColumnDesign.of(input, choices);
             design = new ColumnDesign(placedDesign.trays().withDesignSpecs(options.designSpecs()), placedDesign.diameter());

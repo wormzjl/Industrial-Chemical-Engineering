@@ -60,8 +60,8 @@ public final class ColumnWire {
         // Each pumparound's cooler kind (steam generation WP6), by its enum.
         buffer.writeVarInt(choices.coolerKinds().size());
         for(var kind:choices.coolerKinds())buffer.writeEnum(kind);
-        // What the column runs on (batch 2026-12-25-amine-absorption), by its enum.
-        buffer.writeEnum(choices.service());
+        // Where the condensate goes (batch 2026-12-25-amine-absorption), by its enum.
+        buffer.writeEnum(choices.condensate());
     }
 
     static ColumnComponents.Choices readChoices(RegistryFriendlyByteBuf buffer) {
@@ -82,10 +82,10 @@ public final class ColumnWire {
         int kindCount=readCount(buffer,ColumnTrays.MAX_PUMPAROUNDS,"pumparound cooler kind",1);
         var kinds=new ArrayList<ColumnComponents.CoolerKind>(kindCount);
         for(int i=0;i<kindCount;i++)kinds.add(readKind(buffer,ColumnComponents.CoolerKind.class));
-        var service=readKind(buffer,com.wormzjl.icheme.science.equipment.ColumnService.class);
+        var condensate=readKind(buffer,com.wormzjl.icheme.science.equipment.Condensate.class);
         try {
             return new ColumnComponents.Choices(condenser, reflux, pumps, new ColumnComponents.Units(condenserUnits, kettleUnits, counts, trimUnits),
-                    new ColumnComponents.Exchangers(condenserType,trimType,types),vacuum,kinds,service);
+                    new ColumnComponents.Exchangers(condenserType,trimType,types),vacuum,kinds,condensate);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }

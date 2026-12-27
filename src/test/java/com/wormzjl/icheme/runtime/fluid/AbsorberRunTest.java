@@ -301,7 +301,7 @@ class AbsorberRunTest {
         assertEquals(before, r.top(H2S), .02 * before);
         for (int k = 0; k < 4; k++) assertTrue(rested[k] > 100, "the lines rest: " + Arrays.toString(rested));
         closes(r, "ABSORBER_REST");
-        var view = r.ops.view(r.unit, r.world.ledger.onlineTick(), com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(r.solves.design), 1, com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var view = r.ops.view(r.unit, r.world.ledger.onlineTick(), com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(r.solves.design), 1);
         var gas = view.streams().stream().filter(s -> s.port() == Port.FEED).findFirst().orElseThrow();
         var solvent = view.streams().stream().filter(s -> s.port() == Port.SOLVENT).findFirst().orElseThrow();
         assertTrue(Double.isNaN(gas.targetMassRate()), "the gas has no set");

@@ -37,7 +37,7 @@ public class WaterTrays {
     /** Kg per mole of water. */
     static final double WATER_KILOGRAMS = .0180153;
 
-    /** What water trays do not take, and what an amine's or a sour water's column needs, as a player reads it. */
+    /** What water trays do not take, and what they need, as a player reads it. */
     public static final String NO_DRAWS = "a column whose trays hold water takes no side draws, for its liquid leaves at the bottoms: remove them",
             NO_STEAM = "a column whose trays hold water takes no steam onto a tray, for the trays below would stay unstripped: set the steam to the sump, below its last tray",
             NO_HEAT = "without heat in its sump a column whose trays hold water strips nothing: set a reboiler duty, or add live steam into the sump",
@@ -102,7 +102,39 @@ public class WaterTrays {
         return new WaterTrays(catalog, list);
     }
 
+    /**
+     * Why a column with a condenser whose trays hold water does not take what a player gave it, in words; null where it takes all of it.
+     *
+     * @param draws whether it has side draws, {@code trays} stripping steam on a tray, {@code heated} a reboiler's duty or live steam in its sump
+     */
+    public static @Nullable String refuses(boolean draws, boolean trays, boolean heated) {
+        return draws ? NO_DRAWS : trays ? NO_STEAM : heated ? null : NO_HEAT;
+    }
+
     // ---------------- which liquid the trays hold ----------------
+
+    /**
+     * Whether the trays of a sheet's column hold water where {@code moles} on {@code model}'s list come to it at {@code state}, an absorber's solvent or any other
+     * column's feed: the running column's question ({@link ColumnSolve}). With no choice {@code standing} the heavier liquid says it; a feed that is a gas whole is
+     * asked again at {@code condenser}, K, NaN for a column without one.
+     */
+    public static boolean hold(FluidThermodynamics model, String packageId, double[] moles, FluidThermodynamics.State state, double condenser, @Nullable Boolean standing, Runnable checkpoint) {
+        if (!may(model.whole().catalog(), packageId, model.components(), moles)) return false;
+        double[] liquids = liquids(model, state);
+        if (standing != null) return heavier(liquids[0], liquids[1], standing);
+        if (!(liquids[0] + liquids[1] > 0) && condenser < state.temperature()) liquids = liquids(model, model.flashTP(condenser, state.pressure(), moles.clone(), checkpoint));
+        return liquids[0] > liquids[1];
+    }
+
+    /** The amines, then the gases, that the water chemistry reads of {@code moles} on {@code list}, which names water: what a player is told the water holds. */
+    public static List<String> solutes(List<String> list, double[] moles) {
+        var trays = on(list);
+        double least = DriftBands.NEW_COMPONENT * Arrays.stream(moles).sum();
+        double[] whole = trays.apparent(moles);
+        var out = new ArrayList<String>();
+        for (var kind : new boolean[][] {trays.amine, trays.gas}) for (int i = 0; i < whole.length; i++) if (kind[i] && whole[i] > least) out.add(list.get(i));
+        return List.copyOf(out);
+    }
 
     /**
      * Whether trays hold water where their feeds bring {@code aqueous} and {@code oil} kg of the two liquids: the heavier one's. The lighter goes round the

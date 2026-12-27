@@ -49,6 +49,7 @@ public final class SheetState {
     private final SimulatorHost.@Nullable Alone alone;
     private final Set<String> stale;
     private final Map<String, StreamProps> props;
+    private final Map<String, java.util.Optional<Boolean>> trays;
 
     /**
      * @param ran     the sheet the run was made from, or null with no run
@@ -68,6 +69,7 @@ public final class SheetState {
         this.alone = alone;
         stale = results == null ? new HashSet<>() : greyed(sheet, ran);
         props = new HashMap<>();
+        trays = new HashMap<>();
         if (alone != null && results != null && alone.status() != FlowsheetRun.Status.FAILED && alone.status() != FlowsheetRun.Status.STOPPED) settle(alone);
     }
 
@@ -78,6 +80,7 @@ public final class SheetState {
         alone = base.alone;
         stale = base.stale;
         props = base.props;
+        trays = base.trays;
         this.running = running;
     }
 
@@ -98,6 +101,11 @@ public final class SheetState {
     /** What a shown stream reads as, worked out once for this state: a frame asks for it again and again. */
     StreamProps props(String stream, Supplier<StreamProps> worked) {
         return props.computeIfAbsent(stream, id -> worked.get());
+    }
+
+    /** Whether the trays of column {@code unit} hold water, worked out once for this state; null while nothing comes to it. */
+    @Nullable Boolean trays(String unit, Supplier<java.util.Optional<Boolean>> worked) {
+        return trays.computeIfAbsent(unit, id -> worked.get()).orElse(null);
     }
 
     private static String unit(Flowsheet.Unit unit) {

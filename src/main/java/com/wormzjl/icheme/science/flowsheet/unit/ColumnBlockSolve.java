@@ -49,8 +49,10 @@ final class ColumnBlockSolve implements Calculation.Law {
     private final ColumnDoor door;
     private final int components;
     private @Nullable V3NeuralSeed warm;
-    /** Whether the last feed holds an amine this column, in hydrocarbon service, does not serve. */
+    /** Whether the last feed brought a solvent's worth of amine to trays that hold oil, which release none of its gas. */
     private boolean unserved;
+    /** Whether the trays of the last solve held water, by its feed's flash. */
+    private boolean wet;
     /** What the last solve took in, fluid alone: the feed, then the steam rows (WP8a: their tags pool into the products). */
     private List<FlowStream> inlets = List.of();
     /** The basis of the last input solved, on which its profile's fractions stand. */
@@ -58,7 +60,7 @@ final class ColumnBlockSolve implements Calculation.Law {
     /** The ions of the feed of water trays as their gases, null for none; {@code joined} is the enthalpy they brought into the last solve (W): what a molecule has dissolved in that feed, for an ion carries none. */
     private com.wormzjl.icheme.science.plant.column.WaterTrays.@Nullable Freed ions;
     private double joined;
-    /** In amine or sour water service, the last solve's answer: its products on the network's basis. */
+    /** With water on the trays, the last solve's answer: its products on the network's basis; null on oil. */
     private com.wormzjl.icheme.science.plant.column.SolventColumn.@Nullable Answer answer;
     /** The feed tray's pressure the last solve left (Pa): tray hydraulics march it from the column's own traffic. */
     private double feedTray = Double.NaN;
@@ -153,7 +155,9 @@ final class ColumnBlockSolve implements Calculation.Law {
         ions = null;
         joined = 0;
         var took = new ArrayList<FlowStream>();
-        if (door.service() != com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON && feed.tags() != null) {
+        if (Double.isNaN(feedTray)) feedTray = feed.pressure();
+        wet = holdsWater(thermo.heated(feed, 0, feedTray));
+        if (wet && feed.tags() != null) {
             var model = thermo.tagModel();
             var freed = com.wormzjl.icheme.science.plant.column.WaterTrays.freed(model.aqueous(), feed.tags(), components);
             // From here on they are gas: the feed's tags no longer count them.
@@ -165,7 +169,6 @@ final class ColumnBlockSolve implements Calculation.Law {
         if (took.isEmpty()) took.add(feed);
         took.addAll(supplies);
         inlets = List.copyOf(took);
-        if (Double.isNaN(feedTray)) feedTray = feed.pressure();
         report.start(warm == null ? Report.Start.LEARNED : Report.Start.LAST);
         FlowStream flashed;
         V3ColumnOutcome.Success accepted;
@@ -178,7 +181,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             valved = valves(supplies);
             var steam = new ArrayList<V3SteamFeedSpec>();
             for (int i = 0; i < valved.size(); i++) steam.add(new V3SteamFeedSpec(door.steam().get(i).stage(), valved.get(i).total(), valved.get(i).temperature()));
-            accepted = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON ? run(flashed, steam, report) : solvent(flashed, steam, valved, inert.held().massKg(), report);
+            accepted = !wet ? run(flashed, steam, report) : solvent(flashed, steam, valved, inert.held().massKg(), report);
             result = accepted.result();
             warm = result.warmSeed().orElse(warm);
             var solved = result.inspection().orElseThrow().nodes();
@@ -297,6 +300,9 @@ final class ColumnBlockSolve implements Calculation.Law {
     private V3ColumnOutcome.Success run(FlowStream flashed, List<V3SteamFeedSpec> rows, Report report) {
         var thermo = u.thermo();
         double[] amounts = flashed.amounts();
+        answer = null;
+        String refused = door.refused(false);
+        if (refused != null) throw new FlowsheetFailure("column.failed", refused);
         unserved = com.wormzjl.icheme.science.plant.column.WaterTrays.holdsAmine(thermo.axis(), amounts);
         if (unserved) report.note(Note.warning(u.id(), "column.unserved"));
         if (ColumnWater.onAxis(thermo.catalog(), thermo.packageId(), thermo.axis(), amounts)) {
@@ -312,6 +318,8 @@ final class ColumnBlockSolve implements Calculation.Law {
         var state = flashed.state();
         if (state.labelAmountsView(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS)[components - 1] > TRACE * flashed.total()) throw new FlowsheetFailure("column.liquid_water");
         double water = amounts[components - 1];
+        // What condenses of it has no outlet where all of the condensate goes back.
+        if (!door.overhead().parts() && (water > TRACE * flashed.total() || rows.stream().anyMatch(s -> s.molarFlowMolPerSecond() > 0))) throw new FlowsheetFailure("column.failed", com.wormzjl.icheme.science.plant.column.WaterTrays.NO_OUTLET);
         amounts[components - 1] = 0;
         var steam = new ArrayList<>(rows);
         if (water > 0) join(steam, new V3SteamFeedSpec(door.feedStage(), water, flashed.temperature()));
@@ -319,9 +327,15 @@ final class ColumnBlockSolve implements Calculation.Law {
         return run(input(catalog, amounts, flashed.temperature(), steam), catalog);
     }
 
+    /** Whether the trays hold water on {@code feed}, flashed at its tray's pressure: the choice of the solve this one starts from holds as a running column's does. */
+    private boolean holdsWater(FlowStream feed) {
+        var thermo = u.thermo();
+        return com.wormzjl.icheme.science.plant.column.WaterTrays.hold(thermo.model(), thermo.packageId(), feed.amounts(), java.util.Objects.requireNonNull(feed.state()), door.condenserTemperature(), warm == null ? null : warm.input().chemistry() != null, thermo.checkpoint());
+    }
+
     /**
-     * The column in amine or sour water service on the feed as flashed ({@link com.wormzjl.icheme.science.plant.column.SolventColumn}), with
-     * the ions of a sour water as gases in it, the strong ions and the degraded amine read from the feed's tags, the {@code rows} of its live steam past their {@code valved} inlets, and {@code particles} kg/s of solids.
+     * The column with water on its trays on the feed as flashed ({@link com.wormzjl.icheme.science.plant.column.SolventColumn}), with
+     * its ions as gases in it, the strong ions and the degraded amine read from the feed's tags, the {@code rows} of its live steam past their {@code valved} inlets, and {@code particles} kg/s of solids.
      */
     private V3ColumnOutcome.Success solvent(FlowStream flashed, List<V3SteamFeedSpec> rows, List<FlowStream> valved, double particles, Report report) {
         var thermo = u.thermo();
@@ -340,7 +354,13 @@ final class ColumnBlockSolve implements Calculation.Law {
         }
         if (!(answer.outcome() instanceof V3ColumnOutcome.Success success)) throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) answer.outcome()).summary());
         basis = success.result().inspection().orElseThrow().input().componentBasis();
-        if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER) for (var product : answer.products()) if (product.port() == com.wormzjl.icheme.science.plant.column.Port.BOTTOMS) {
+        for (var product : answer.products()) if (product.port() == com.wormzjl.icheme.science.plant.column.Port.BOTTOMS) {
+            // A solvent is read by what its amine still holds, any other water by its ppm.
+            double loading = com.wormzjl.icheme.science.plant.column.WaterTrays.loading(thermo.axis(), product.moles());
+            if (!Double.isNaN(loading)) {
+                report.reading("loading", loading);
+                break;
+            }
             // What the water keeps, in all its forms, per kg of it.
             double water = product.moles()[thermo.water()] * thermo.molarMass(thermo.water());
             int ammonia = thermo.axis().indexOf("Ammonia"), sulfide = thermo.axis().indexOf("HydrogenSulfide");
@@ -449,7 +469,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         basis = input.componentBasis();
         var outcome = ColumnSolve.calculate(input, warm, catalog, ColumnUnit.SCREEN, ColumnSolve.ColdStart.LEARNED, u.thermo().checkpoint());
         if (outcome instanceof V3ColumnOutcome.Success success) return success;
-        // An amine in a hydrocarbon column is the player's to mend before what the solve says of it.
+        // An amine on oil trays is the player's to mend before what the solve says of it.
         if (unserved) throw new FlowsheetFailure("column.unserved");
         throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) outcome).summary());
     }
@@ -486,7 +506,7 @@ final class ColumnBlockSolve implements Calculation.Law {
             streams.set(3, bottom.bottoms());
         }
         var table = result == null || answer == null ? null : answer.table();
-        var tagged = door.service() == com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON ? com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report)
+        var tagged = !wet ? com.wormzjl.icheme.science.flowsheet.SheetTags.top(u.thermo(), bottom.pooled(), streams, report)
                 : com.wormzjl.icheme.science.flowsheet.SheetTags.water(u.thermo(), bottom.pooled(), streams, report, table,
                 table == null ? new int[0] : new int[] {-1, table.product(com.wormzjl.icheme.science.plant.column.Port.DISTILLATE, 0), -1, table.product(com.wormzjl.icheme.science.plant.column.Port.BOTTOMS, 0)}, 3);
         var written = ColumnUnit.products(door);
@@ -532,7 +552,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         /** {@link #get(String)} carrying {@code solids} at its state. */
         FlowStream get(String id, SolidInventory solids) {
             if (solids.empty()) return get(id);
-            // In amine or sour water service the product stands in the phase the column gave it, and the particles beside it.
+            // On water trays the product stands in the phase the column gave it, and the particles beside it.
             var held = result != null && answer != null ? get(id) : null;
             return held == null ? flash(id, solids) : held.empty() ? held : u.thermo().at(java.util.Objects.requireNonNull(held.state()).withSolids(solids));
         }
@@ -540,7 +560,11 @@ final class ColumnBlockSolve implements Calculation.Law {
         private FlowStream flash(String id, SolidInventory solids) {
             if (result != null && answer != null) {
                 for (var product : answer.products())
-                    if (ColumnBlockSolve.this.port(id).equals(product.port() == com.wormzjl.icheme.science.plant.column.Port.OFF_GAS ? OVERHEAD : BOTTOMS))
+                    if (ColumnBlockSolve.this.port(id).equals(switch (product.port()) {
+                        case OFF_GAS -> OVERHEAD;
+                        case DISTILLATE -> DISTILLATE;
+                        default -> BOTTOMS;
+                    }))
                         return product.state() != null ? u.thermo().at(product.state()) : u.thermo().atEnthalpy(product.pressure(), product.enthalpy(), product.moles(), product.temperature(), solids);
                 return FlowStream.empty(components);
             }

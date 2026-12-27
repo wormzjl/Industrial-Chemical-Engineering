@@ -103,11 +103,11 @@ class ColumnBlockTest {
                                         // What draws a vacuum top: the ejector, or a pump of either kind on the receiver.
                                         json.addProperty(ColumnDoor.VACUUM, ColumnComponents.Vacuum.values()[r.nextInt(ColumnComponents.Vacuum.values().length)].name());
                                         check.accept(new Params(json));
-                                        // In amine service (batch 2026-12-25-amine-absorption): no draw and no steam, all of the condensate back.
+                                        // All of the condensate back (batch 2026-12-25-amine-absorption), beside no draw and no steam.
                                         if (draw > 0 || steam > 0) continue;
-                                        var amine = json.deepCopy();
-                                        amine.addProperty(ColumnDoor.SERVICE, com.wormzjl.icheme.science.equipment.ColumnService.AMINE.name());
-                                        check.accept(new Params(amine));
+                                        var returned = json.deepCopy();
+                                        returned.addProperty(ColumnDoor.CONDENSATE, com.wormzjl.icheme.science.equipment.Condensate.RETURNED.name());
+                                        check.accept(new Params(returned));
                                     }
         assertTrue(count > 5000, "the sweep ran: " + count);
         // An absorber (batch 2026-12-25-amine-absorption): its trays alone.
@@ -216,13 +216,13 @@ class ColumnBlockTest {
         assertEquals(List.of("port.solvent", "port.gas"), block.marks().stream().map(SheetLayout.Mark::key).toList());
     }
 
-    /** A column in amine service returns all of its condensate: no tee, distillate or water, a receiver without a boot, and a stand for each of its ports. */
+    /** A column that returns all of its condensate: no tee, distillate or water, a receiver without a boot, and a stand for each of its ports. */
     @Test
-    void anAmineColumnDrawsNoDistillateAndNoWater() {
+    void aReturnedCondensateDrawsNoDistillateAndNoWater() {
         for (var condenser : java.util.EnumSet.range(ColumnComponents.Condenser.AIR_COOLER, ColumnComponents.Condenser.AIR_THEN_WATER))
             for (double top : new double[]{1.8e5, .3e5}) {
                 var json = door(condenser, 8e6, top).json();
-                json.addProperty(ColumnDoor.SERVICE, com.wormzjl.icheme.science.equipment.ColumnService.AMINE.name());
+                json.addProperty(ColumnDoor.CONDENSATE, com.wormzjl.icheme.science.equipment.Condensate.RETURNED.name());
                 for (var rows : List.of("draws", "steam", "pumparounds")) json.add(rows, new JsonArray());
                 json.addProperty(ColumnDoor.VACUUM, ColumnComponents.Vacuum.LIQUID_RING.name());
                 var block = block(new Params(json));

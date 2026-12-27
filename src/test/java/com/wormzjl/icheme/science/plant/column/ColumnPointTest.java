@@ -9,7 +9,7 @@ import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
-import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import java.util.Arrays;
@@ -17,7 +17,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** A column's service from its request to its operating point, its set points and back (step b1 of the amine column's plant plan). */
-class ColumnServiceTest {
+class ColumnPointTest {
     private static final double DUTY = 7.5e6;
     private static final V3ColumnInput REGENERATOR = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, DUTY).withColumnDiameter(3);
 
@@ -46,7 +46,7 @@ class ColumnServiceTest {
     @Test
     void anAmineDesignGivesBackItsRequest() {
         var trays = design(REGENERATOR).trays();
-        assertEquals(ColumnService.AMINE, trays.components().service(), "the request's service, whatever the choices say");
+        assertEquals(Condensate.RETURNED, trays.components().condensate(), "as the request has it, whatever the choices say");
         assertEquals(REGENERATOR, trays.operating().input(trays, 3));
     }
 
@@ -54,13 +54,12 @@ class ColumnServiceTest {
     @Test
     void setPointsArePerMoleOfTheNetworksFeed() {
         var point = design(REGENERATOR).trays().operating();
-        var set = Setpoints.of(point, ColumnService.AMINE);
+        var set = Setpoints.of(point);
         double apparent = Arrays.stream(REGENERATOR.feedComponentMolarFlowsMolPerSecond()).sum();
         System.out.printf(java.util.Locale.ROOT, "AMINE_SETPOINTS apparent %.1f mol/s, network %.1f mol/s, reboiler %.1f J/mol%n", apparent, set.feedRate(), set.reboilerPerFeed());
         // 147.3 mol/s of amine at a loading of 0.45: nearly all of the 66.3 mol/s of gas is bound.
         assertTrue(apparent - set.feedRate() > 60 && apparent - set.feedRate() < 66.4, () -> "bound " + (apparent - set.feedRate()));
         assertEquals(DUTY, set.reboilerPerFeed() * set.feedRate(), 1e-6);
-        assertEquals(point.feedRate(), Setpoints.of(point).feedRate(), 0);
     }
 
     @Test
@@ -68,8 +67,17 @@ class ColumnServiceTest {
         refused(WaterTrays.NO_DRAWS, with(REGENERATOR.specifications(), List.of(new V3SideDrawSpec(8, 5)), List.of()));
         refused(WaterTrays.NO_STEAM, with(REGENERATOR.specifications(), List.of(), List.of(new V3SteamFeedSpec(12, 5, 450))));
         refused(WaterTrays.NO_HEAT, with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(0)), List.of(), List.of()));
-        refused("A column with reflux ratio in amine service cannot be held as an operating point yet",
-                with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.OrganicRefluxRatio(2), new V3ColumnSpecification.ReboilerDuty(DUTY)), List.of(), List.of()));
+        // A reflux ratio it takes: its distillate is water.
+        var parted = with(List.of(new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.OrganicRefluxRatio(2), new V3ColumnSpecification.ReboilerDuty(DUTY)), List.of(), List.of());
+        assertEquals(Condensate.PARTED, design(parted).trays().components().condensate());
+        assertEquals(parted, design(parted).trays().operating().input(design(parted).trays(), 3));
+        // On oil trays all of the condensate can go back too, but no steam then: its water has no outlet.
+        var oil = AbsorberTestCase.oil().design();
+        var column = new V3ColumnInput(oil.schemaVersion(), oil.packageId(), oil.assayId(), oil.componentBasis(), oil.feedComponentMolarFlowsMolPerSecond(), 330, 10, 5, 5e5, 700,
+                REGENERATOR.specifications(), List.of(), List.of(), List.of(), 1);
+        assertEquals(column, design(column).trays().operating().input(design(column).trays(), 1));
+        refused(WaterTrays.NO_OUTLET, new V3ColumnInput(oil.schemaVersion(), oil.packageId(), oil.assayId(), oil.componentBasis(), oil.feedComponentMolarFlowsMolPerSecond(), 330, 10, 5, 5e5, 700,
+                REGENERATOR.specifications(), List.of(), List.of(new V3SteamFeedSpec(11, 5, 450)), List.of(), 1));
     }
 
     private static V3ColumnInput at(double top) {
@@ -82,26 +90,26 @@ class ColumnServiceTest {
         return EquipmentShape.column(3, trays, EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(3));
     }
 
-    /** Under vacuum a column in amine service takes a vacuum pump; a steam ejector's condensed steam has no outlet there (S33). */
+    /** Under vacuum a column that returns all of its condensate takes a vacuum pump; a steam ejector's condensed steam has no outlet there (S33). */
     @Test
     void underVacuumItTakesAVacuumPump() {
         refused(WaterTrays.NO_EJECTOR, at(.5e5));
         for (var vacuum : ColumnComponents.Vacuum.values()) {
-            assertEquals(!vacuum.pump(), ColumnService.AMINE.refusesEjector(.5e5, vacuum));
-            assertFalse(ColumnService.AMINE.refusesEjector(2e5, vacuum), "no vacuum to hold");
-            assertFalse(ColumnService.HYDROCARBON.refusesEjector(.5e5, vacuum));
+            assertEquals(!vacuum.pump(), Condensate.RETURNED.refusesEjector(.5e5, vacuum));
+            assertFalse(Condensate.RETURNED.refusesEjector(2e5, vacuum), "no vacuum to hold");
+            assertFalse(Condensate.PARTED.refusesEjector(.5e5, vacuum));
             if (vacuum.pump()) assertEquals(vacuum, ColumnDesign.of(at(.5e5), ColumnComponents.Choices.DEFAULT.withVacuum(vacuum)).components().vacuum());
         }
     }
 
-    /** What a built column asks of its saved point is one reading: the request and the set points Start takes, or why its service runs on neither. */
+    /** What a built column asks of its saved point is one reading: the request and the set points Start takes, or why the column runs on neither. */
     @Test
     void aSavedPointAsksOrSaysWhyNot() {
         var trays = design(REGENERATOR).trays();
         var good = ColumnPoint.of(built(trays));
         assertNull(good.refusal());
         assertEquals(REGENERATOR, good.input());
-        assertEquals(Setpoints.of(trays.operating(), ColumnService.AMINE), good.setpoints(), "per mole of the network's feed");
+        assertEquals(Setpoints.of(trays.operating()), good.setpoints(), "per mole of the network's feed");
 
         // A steam ejector saved before it was refused.
         var ejector = ColumnDesign.of(at(.5e5), ColumnComponents.Choices.DEFAULT.withVacuum(ColumnComponents.Vacuum.LIQUID_RING)).trays();
@@ -111,7 +119,7 @@ class ColumnServiceTest {
         double[] flows = REGENERATOR.feedComponentMolarFlowsMolPerSecond();
         flows[1] = 0;
         var gas = design(fed(flows, null)).trays();
-        assertNull(ColumnPoint.of(built(gas)).refusal(), "a hydrocarbon column runs on it");
+        assertNull(ColumnPoint.of(built(gas)).refusal(), "its water is stripped without one");
 
         assertEquals(new ColumnPoint(null, null, Refusal.NO_OPERATING_POINT.text()), ColumnPoint.of(built(trays.withOperating(null))));
         assertEquals(Refusal.NO_OPERATING_POINT.text(), ColumnPoint.of(null).refusal());
@@ -123,7 +131,7 @@ class ColumnServiceTest {
         for (var c : List.of(AbsorberTestCase.treater(), AbsorberTestCase.oil())) {
             var trays = design(c.design()).trays();
             assertTrue(trays.components().absorber(), "whatever condenser the choices name");
-            assertEquals(c.amine() == null ? ColumnService.HYDROCARBON : ColumnService.AMINE, trays.components().service());
+            assertEquals(c.amine() != null, trays.operating().water());
             assertEquals(c.design(), trays.operating().input(trays, c.design().columnDiameterMetres()));
             var point = ColumnPoint.of(built(trays));
             assertNull(point.refusal());

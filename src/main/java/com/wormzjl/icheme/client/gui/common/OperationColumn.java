@@ -102,9 +102,9 @@ public final class OperationColumn {
         return !key.equals("reboiler") || s.reboilerPerFeed() != 0;
     }
 
-    /** The same for {@code v}'s column: a service that returns all of its condensate has no reflux ratio. */
+    /** The same for {@code v}'s column: one that returns all of its condensate has no reflux ratio. */
     static boolean shown(String key, OperationView v) {
-        return shown(key, v.setpoints()) && !(key.equals("reflux") && !com.wormzjl.icheme.science.equipment.Overhead.of(com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser.EXCHANGER, v.service()).parts());
+        return shown(key, v.setpoints()) && !(key.equals("reflux") && v.condensate() == com.wormzjl.icheme.science.equipment.Condensate.RETURNED);
     }
 
     /** The set points as the entries show them, by key, in the client's units. */
@@ -460,15 +460,16 @@ public final class OperationColumn {
     }
 
     /**
-     * What the solvent of a column in amine service leaves with, an absorber's loaded and a regenerator's stripped, by the sheet's own words, from
+     * What an amine leaves water trays with, an absorber's loaded and a regenerator's stripped, by the sheet's own words, from
      * the composition its bottoms carry; empty for every other column.
      */
     public static List<String[]> solvent(OperationView v, HeatControlColumn.Texts t) {
-        if (v.service() != com.wormzjl.icheme.science.equipment.ColumnService.AMINE) return List.of();
+        if (!v.water()) return List.of();
         double loading = Double.NaN;
         for (var c : v.compositions()) if (c.kind() == OperationView.CompositionKind.BOTTOMS)
             loading = com.wormzjl.icheme.science.plant.column.WaterTrays.loading(c.fractions().stream().map(OperationView.Fraction::component).toList(),
                     c.fractions().stream().mapToDouble(OperationView.Fraction::moleFraction).toArray());
+        if (Double.isNaN(loading)) return List.of();
         return List.<String[]>of(new String[]{t.get(KEY + "label.solvent"), ""}, new String[]{t.get("flowsheet.results.loading"), fixed(loading, 3)});
     }
 

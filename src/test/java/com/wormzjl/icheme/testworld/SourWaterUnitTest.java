@@ -3,7 +3,6 @@ package com.wormzjl.icheme.testworld;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
-import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
@@ -116,7 +115,7 @@ final class SourWaterUnitTest {
         assertNotNull(options.layout().kettle());
         assertEquals(Set.of("offgas", CrudeUnitPlant.BOTTOMS), options.productBores().keySet());
         var design = options.design().apply(HydroSizing.CATALOG);
-        var set = Setpoints.of(ColumnOperatingPoint.of(design), ColumnService.of(design));
+        var set = Setpoints.of(ColumnOperatingPoint.of(design));
         double feed = SourWaterUnit.SIZED.column().feed().values().stream().mapToDouble(n -> n).sum();
         assertEquals(HydroUnit.DESIGN_MARGIN * feed, set.designFeedRate(), .005 * set.designFeedRate());
         assertEquals(SourWaterUnit.REBOILER_DUTY, set.reboilerPerFeed() * feed, .005 * SourWaterUnit.REBOILER_DUTY);

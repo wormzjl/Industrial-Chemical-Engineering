@@ -80,7 +80,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 ## Contracts
 
-**Amine service** ([column-operation.md](column-operation.md)). `ColumnOperation` puts the refusal's unboiled table in force
+**Water trays** ([column-operation.md](column-operation.md)). `ColumnOperation` puts the refusal's unboiled table in force
 while the run has no solved one (`solved`, `unboiled`); the first solved table then moves the ports as a first table does. A
 cycle books the bound compounds it took apart and bound again through `WorldTopologyLedger.converted`, at no energy of
 their own (`rebound`). Set points are per mole of the network's feed, its gas bound.
@@ -89,14 +89,13 @@ their own (`rebound`). Set points are per mole of the network's feed, its gas bo
   steady loop's lines rest; a crude column's outlets ask as before.
 - An absorber has two inlets: `cycle` takes both accounts to `ColumnCycle.contact`, `levels` opens the gas valve while the account
   empties and asks the solvent's set flow always. A gas line under the column's own pressure is a notice that names both, bar.
-- `Run.anion` is the feed's strong acid per mole of amine, read from the feed account's tags each cycle; the job carries it
-  (`ColumnSolve.Taken.strongAnion`).
-- In the split of the tags, strong acids whole and every other dissolved tag on the water, but a weak ion, go to the
-  bottoms' water; `TopSplit` gets the weak entries alone (`AqueousService.weak`), none in a passing cycle.
-- **Sour water service.** Before the step, the ions the feed station held by the tick join its available account as their gases, at their
+- The feed's strong ions are read from its account's tags each cycle; the job carries them (`ColumnSolve.Taken`).
+- In the split of the tags, every dissolved tag that is no gas's ion goes to the bottoms' water: chloride, caustic, salts. `TopSplit` is an
+  oil column's and gets nothing here.
+- **Ions.** Before the step, the ions the feed station held by the tick join its available account as their gases, at their
   dissolved enthalpy in the solved feed. After it, those of the share taken move from the station's tags to its moles, and the bottoms give
-  back the table's ionised share, at the molecule's dissolved enthalpy in them (`Ions.leaving`), as tags on their water; both are booked (`converted`). A passing cycle gives back the
-  ions it took at the price they came at. `TopSplit` gets nothing; chloride, caustic and what else is dissolved go to the bottoms (`dissolved`).
+  back the table's ionised share, at the molecule's dissolved enthalpy in them (`Solvent.leaving`), as tags on their water; both are booked (`converted`). A passing cycle gives back the
+  ions it took at the price they came at.
 - The bottom's site gets the solvent (`BottomSite.Solvent`) and the reboiler's kettles' hold-up (`kettlePools`: each kettle
   partnered with a side of the reboiler), for the amine's thermal loss ([solutes-reactions.md](solutes-reactions.md)).
 
@@ -303,7 +302,7 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
   for the outcome (`applied`). This is why results do not depend on the worker.
 - A failed solve keeps the old table with the text `the <trigger> solve failed (<reason>), the table of N s ago kept`
   (before any table: `Refusal.FIRST_SOLVE`, NOT READY). A refused SETPOINT solve gives SETPOINT_REFUSED and keeps the
-  accepted set points until Apply (`edited`) or a move away; in amine service, one that puts an unboiled table in force stands as a
+  accepted set points until Apply (`edited`) or a move away; on water trays, one that puts an unboiled table in force stands as a
   refused state. Any other refused solve stores the state it was asked of (`Asked`: the reference, the compounds held, and beside them the strong ions and the foam's
   factor) as `Refused`, which ends as the state taken is no longer `same` or, where the reboiler
   did not boil the solvent (`Refused.unboiled`), as the feed boils; a
@@ -469,7 +468,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
   Facts schema 37: each station's tags after its solids, absent = null (`schema-37/`).
 - Each port's levels and credits are kept back to its island's committed tick less the fence (`readFrom`), not only to
   the cycle's: a held island's late job reads its port's log as a prompt one would have.
-- **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` (none in amine service) after
+- **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` after
   the queued events (table, enthalpies, `tableTick`, `applied`, `solvedCondenser`, levels and credits, the water and air
   fields, the probes, the `Flood` record, `pumparoundDraw`, the reference's pumparound duties; from format 54 each
   credit's solids and tags after its product, and the table's sump after its pumparounds' draw temperatures). A state that does not validate is dropped and that unit
@@ -503,7 +502,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
 | Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
 | The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the cracking, the sump's residence | `BottomSite`, `SiteReaction.crack`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`, `withoutAnOffGasTheCrackedGasStaysInTheBottoms`) |
 | The acid and base gases at the top: the sour water's ions and pH, the off gas, a total condenser, the ledger's conversion | `ColumnOperation`, `TopSplit`, `WorldTopologyLedger.converted` | `TopSplitTest`, `ColumnTagsTest` (`aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons`, `withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas`, `withoutASourWaterAllTheAcidIsItsGasInTheDistillate`) |
-| Amine service in the plant: a cold loop, the boiling limit, refusals, reloads, the three amines, salts, ammonia, the hot hold-up's loss | `ColumnOperation`, `SolventService` | `AmineColumnRunTest` |
+| An amine in the plant: a cold loop, the boiling limit, refusals, reloads, the three amines, salts, ammonia, the hot hold-up's loss | `ColumnOperation`, `WaterTrays` | `AmineColumnRunTest` |
 | Fresh solves with unloaded equipment | `SavedEquipment`, `ColumnOperation` | `ColumnRunTest` (`aColdReloadAsksForAFreshSolveFromTheRegistryOrAnOlderSavedShell`, `aLegacyShapeMissIsReadAgainWhenItsChunkLoads`) |
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |

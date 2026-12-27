@@ -15,10 +15,10 @@ final class V3EditorDraft {
 
     V3EditorDraft(V3ColumnInput base){this(base,null);}
     V3EditorDraft(V3ColumnInput base,List<Double> weights){
-        String beyond=com.wormzjl.icheme.science.equipment.ColumnService.beyond(base);
+        String beyond=com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.beyond(base);
         if(beyond!=null)throw new IllegalArgumentException("A column with "+beyond+" cannot be edited yet");
         this.base=base;
-        service=com.wormzjl.icheme.science.equipment.ColumnService.of(base);
+        condensate=com.wormzjl.icheme.science.equipment.Condensate.of(base);
         double[] scalars={Arrays.stream(base.feedComponentMolarFlowsMolPerSecond()).sum()*3.6,
             base.feedTemperatureKelvin()-273.15,base.stageCount()+2,base.feedStageNumber()+1,
             value(base,ControlledQuantity.CONDENSER_OUTLET_TEMPERATURE)-273.15,
@@ -44,7 +44,7 @@ final class V3EditorDraft {
         if(weights!=null)composition=new V3CompositionDraft(base,weights);
     }
     /** What the column runs on: the base's, until a template that names its own is loaded. */
-    private com.wormzjl.icheme.science.equipment.ColumnService service;
+    private com.wormzjl.icheme.science.equipment.Condensate condensate;
     V3ColumnInput base(){return base;}
     V3CompositionDraft composition(){return composition;}
     void composition(V3ColumnInput preset,List<Double> weights){composition=new V3CompositionDraft(preset,weights);}
@@ -73,7 +73,7 @@ final class V3EditorDraft {
     void loadColumn(V3ColumnTemplate template){
         double feed;
         try{feed=Double.parseDouble(precise("s0"));}catch(NumberFormatException blank){feed=0;}
-        service=V3ClientPresets.service(template);
+        condensate=V3ClientPresets.condensate(template);
         fields(template.scaledTo(feed)).forEach(this::load);
         for(int i=0;i<2;i++)steamAtBottom[i]=fields.get("t"+i+"stage").equals(fields.get("s2"));columnChanged=true;
     }
@@ -134,16 +134,16 @@ final class V3EditorDraft {
             flows=composition.moleFractions();double total=Double.parseDouble(precise("s0"))/3.6;
             for(int i=0;i<flows.length;i++)flows[i]*=total;
         }else if(!columnChanged&&fields.get("s0").equals(original.get("s0")))flows=base.feedComponentMolarFlowsMolPerSecond();
-        // In amine service all of the condensate goes back, whatever the ratio's field says.
+        // Where all of the condensate goes back, the ratio's field says nothing.
         var precise=new V3ColumnInput(base.schemaVersion(),source.packageId(),source.assayId(),source.componentBasis(),flows,
             !columnChanged&&fields.get("s1").equals(original.get("s1"))?base.feedTemperatureKelvin():parsed.feedTemperatureKelvin(),
             parsed.stageCount(),parsed.feedStageNumber(),unchanged("s7")?base.topPressurePascal():parsed.topPressurePascal(),
             base.stagePressureDropPascal(),
             List.of(new V3ColumnSpecification.CondenserOutletTemperature(unchanged("s4")?value(base,ControlledQuantity.CONDENSER_OUTLET_TEMPERATURE):value(parsed,ControlledQuantity.CONDENSER_OUTLET_TEMPERATURE)),
-                service.reflux(unchanged("s6")?value(base,ControlledQuantity.ORGANIC_REFLUX_RATIO):value(parsed,ControlledQuantity.ORGANIC_REFLUX_RATIO)),
+                condensate.reflux(unchanged("s6")?value(base,ControlledQuantity.ORGANIC_REFLUX_RATIO):value(parsed,ControlledQuantity.ORGANIC_REFLUX_RATIO)),
                 new V3ColumnSpecification.ReboilerDuty(unchanged("s5")?value(base,ControlledQuantity.REBOILER_DUTY):value(parsed,ControlledQuantity.REBOILER_DUTY))),
             parsed.sideDraws(),steam,parsed.pumparounds(),unchanged("s9")?base.columnDiameterMetres():parsed.columnDiameterMetres())
-            .withChemistry(service.chemistry());
+            .withChemistry(base.chemistry());
         V3ColumnProblemResolver.validateInput(precise);
         return precise;
     }

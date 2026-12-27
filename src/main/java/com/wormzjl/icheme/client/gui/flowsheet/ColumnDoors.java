@@ -19,7 +19,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInspection;
 import com.wormzjl.icheme.science.column.v3.V3ColumnTemplate;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
-import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
@@ -90,7 +90,7 @@ public final class ColumnDoors {
             temperature = last.temperature();
         } else return null;
         try {
-            if (door.service() != ColumnService.HYDROCARBON) return solvent(x, id, door, stream, temperature);
+            if (Boolean.TRUE.equals(water(x, id, door))) return solvent(x, id, door, stream, temperature);
             return door.input(x.fluids().pack(), flows, temperature);
         } catch (IllegalArgumentException refused) {
             return null;
@@ -98,7 +98,7 @@ public final class ColumnDoors {
     }
 
     /**
-     * The column in amine or sour water service on its feed, water among its compounds, its ions among its gases. Its feed's temperature is the one the column's flash
+     * The column with water on its trays on its feed, water among its compounds, its ions among its gases. Its feed's temperature is the one the column's flash
      * reads, which a feed that flashes there gives its gas' heat: the last run's where it ran this very column, else the line's.
      */
     private static V3ColumnInput solvent(SheetContext x, String id, ColumnDoor door, com.wormzjl.icheme.science.flowsheet.Flowsheet.Stream stream, double temperature) {
@@ -128,21 +128,22 @@ public final class ColumnDoors {
         String pack = x.fluids().pack().id();
         var axis = x.fluids().axis();
         try {
-            var asked = door.absorber(pack, axis, gas.moles(), gas.temperature(), lean.moles(), lean.temperature());
+            boolean water = Boolean.TRUE.equals(water(x, id, door));
+            var asked = door.absorber(pack, axis, gas.moles(), gas.temperature(), lean.moles(), lean.temperature(), water);
             var display = display(x, id);
             var ran = display == null ? null : display.inspection().map(com.wormzjl.icheme.science.column.v3.V3ColumnInspection::input).filter(V3ColumnInput::absorber).orElse(null);
             if (ran == null) return asked;
             double up = ran.furtherFeeds().getFirst().temperatureKelvin(), down = ran.feedTemperatureKelvin();
             if (Math.abs(up - gas.temperature()) > 25 || Math.abs(down - lean.temperature()) > 25) return asked;
-            var read = door.absorber(pack, axis, gas.moles(), up, lean.moles(), down);
+            var read = door.absorber(pack, axis, gas.moles(), up, lean.moles(), down, water);
             return read.equals(ran.withChemistry(read.chemistry()).withFoaming(null)) ? read : asked;
         } catch (IllegalArgumentException refused) {
             return null;
         }
     }
 
-    /** What a line holds: mol/s on the sheet's axis, and its temperature. */
-    private record Held(double[] moles, double temperature) {
+    /** What a line holds: mol/s on the sheet's axis, its temperature and its pressure. */
+    private record Held(double[] moles, double temperature, double pressure) {
     }
 
     /** What the sheet feeds {@code stream}, else what a run left on it; null for neither, or for nothing. */
@@ -152,11 +153,40 @@ public final class ColumnDoors {
         double[] moles = new double[axis.size()];
         if (stream.from() == null && stream.feed() != null) {
             for (int i = 0; i < moles.length; i++) moles[i] = stream.feed().amounts().getOrDefault(axis.get(i), 0.0);
-            return new Held(moles, stream.feed().temperature());
+            return new Held(moles, stream.feed().temperature(), stream.feed().pressure());
         }
         var last = java.util.Objects.requireNonNull(x.last(stream));
         System.arraycopy(last.amountsView(), 0, moles, 0, moles.length);
-        return new Held(moles, last.temperature());
+        return new Held(moles, last.temperature(), last.pressure());
+    }
+
+    /** Whether the trays hold water on what comes to them, an absorber's solvent or any other column's feed, as a run would find it ({@link com.wormzjl.icheme.science.plant.column.WaterTrays#hold}); null while nothing does. */
+    static @Nullable Boolean water(SheetContext x, String id, ColumnDoor door) {
+        return x.state().trays(id, () -> {
+            var held = state(x, x.into(id, door.absorber() ? "solvent" : "feed"));
+            if (held == null) return java.util.Optional.empty();
+            var model = x.fluids().model();
+            if (!com.wormzjl.icheme.science.plant.column.WaterTrays.may(model.whole().catalog(), x.fluids().pack().id(), x.fluids().axis(), held.moles())) return java.util.Optional.of(false);
+            var display = display(x, id);
+            var standing = display == null ? null : display.inspection().map(v -> v.input().chemistry() != null).orElse(null);
+            try {
+                return java.util.Optional.of(com.wormzjl.icheme.science.plant.column.WaterTrays.hold(model, x.fluids().pack().id(), held.moles(), model.flashTP(held.temperature(), held.pressure(), held.moles().clone(), () -> {
+                }), door.absorber() ? Double.NaN : door.condenserTemperature(), standing, () -> {
+                }));
+            } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException unread) {
+                return java.util.Optional.empty();
+            }
+        });
+    }
+
+    /** What the trays hold, in words: an oil, or water with the amines and gases its chemistry reads. */
+    private static String trays(SheetContext x, String id, ColumnDoor door) {
+        var water = water(x, id, door);
+        var held = state(x, x.into(id, door.absorber() ? "solvent" : "feed"));
+        if (water == null || held == null) return "—";
+        if (!water) return c(x, "trays_hold.oil");
+        var solutes = com.wormzjl.icheme.science.plant.column.WaterTrays.solutes(x.fluids().axis(), held.moles()).stream().map(x.fluids().names()).toList();
+        return solutes.isEmpty() ? c(x, "trays_hold.water") : c(x, "trays_hold.water_with", String.join(", ", solutes));
     }
 
     /** What the Equipment page has chosen. The design names no pump kind (batch 2026-11-03-rotating-machinery, D42): its pumps are standard. */
@@ -258,7 +288,7 @@ public final class ColumnDoors {
                     var keys = new ArrayList<Column.Button>();
                     for (var vacuum : ColumnComponents.Vacuum.values()) {
                         String key = "vacuum:" + vacuum.name().toLowerCase(java.util.Locale.ROOT), name = x.text("door.option.vacuum_" + vacuum.name().toLowerCase(java.util.Locale.ROOT));
-                        keys.add(door.service().refusesEjector(door.topPressure(), vacuum) ? new Column.Button(key, name, false, x.text("door.status." + named(door.service()) + "_ejector"), vacuum == held) : Door.position(key, name, vacuum == held));
+                        keys.add(door.condensate().refusesEjector(door.topPressure(), vacuum) ? new Column.Button(key, name, false, x.text("door.status.returned_ejector"), vacuum == held) : Door.position(key, name, vacuum == held));
                     }
                     var group = new ArrayList<Column.Row>(List.of(new Column.Buttons(keys)));
                     if (!held.pump()) {
@@ -271,15 +301,17 @@ public final class ColumnDoors {
                 glass = ColumnGlass.connections(x, unit, door, duties(x, id, door), view);
             }
             default -> {
-                var in = new CalculatorColumn.ColumnInput(false, true, symbol, x.units().pressure().symbol(), x.units().molesUnit(), view.connection, view.index, view.spread(door), door.draws().size() < V3ColumnInput.MAX_SIDE_DRAWS, door.pumparounds().size() < MAX_PA, door.steam().size() < (door.service() == ColumnService.SOUR_WATER ? 1 : MAX_STEAM), door.service(), door.absorber());
+                var in = new CalculatorColumn.ColumnInput(false, true, symbol, x.units().pressure().symbol(), x.units().molesUnit(), view.connection, view.index, view.spread(door), door.draws().size() < V3ColumnInput.MAX_SIDE_DRAWS, door.pumparounds().size() < MAX_PA, door.steam().size() < (Boolean.TRUE.equals(water(x, id, door)) ? 1 : MAX_STEAM), door.condensate(), water(x, id, door), trays(x, id, door), door.absorber());
                 var rows = CalculatorColumn.column(in, x.t());
                 var left = new ArrayList<Column.Row>();
                 left.add(Door.name(x.text("door.name")));
                 // All but the calculator's Feed group: this feed comes down its stream, and an absorber's gas and solvent theirs.
-                left.addAll(door.absorber() ? rows.left() : rows.left().subList(0, rows.left().size() - 1));
+                var trays = rows.left().getLast();
+                left.addAll(rows.left().subList(0, rows.left().size() - (door.absorber() ? 1 : 2)));
                 var feed = x.props(x.into(id, "feed"));
                 if (!door.absorber()) left.add(Door.group(x.text("door.group.feed"), Door.meter(c(x, "field.flow"), feed == null ? "" : x.units().moles(feed.moles()), x.units().molesUnit()),
                         Door.meter(c(x, "field.temperature"), feed == null ? "" : x.units().t(feed.temperature()), symbol), new Column.Field("s3", c(x, "field.tray"), "", null)));
+                left.add(trays);
                 // What the sump's records did on the last run (WP8e, 4A).
                 var reactions = ReactionRows.group(x, id, true);
                 if (reactions != null) left.add(reactions);
@@ -373,18 +405,21 @@ public final class ColumnDoors {
     }
 
     private static SheetState.Status status(SheetContext x, String id, ColumnDoor door, @Nullable V3ColumnDisplayResult display, Page page) {
-        // What a column in amine or sour water service does not carry, before a run refuses it.
+        // What a column does not carry on the liquid its trays hold, before a run refuses it.
         if (door.absorber() && page != Page.RESULTS && ColumnComponents.ejectorRequired(door.topPressure()))
             return new SheetState.Status(x.text("column.absorber_vacuum"), Palette.WARN);
-        if (!door.absorber() && door.service() != ColumnService.HYDROCARBON && page != Page.RESULTS) {
-            boolean live = door.service() == ColumnService.SOUR_WATER && door.steam().stream().allMatch(s -> s.stage() > door.stages());
-            String refused = !door.draws().isEmpty() ? "draws" : !door.steam().isEmpty() && !live ? "steam" : !ColumnComponents.kettleRequired(door.reboilerDuty()) && door.steam().isEmpty() ? "duty"
-                    : door.service().refusesEjector(door.topPressure(), door.ejector().vacuum()) ? "ejector" : null;
-            if (refused != null) return new SheetState.Status(x.text("door.status." + named(door.service()) + "_" + refused), Palette.WARN);
+        if (page != Page.RESULTS) {
+            var water = water(x, id, door);
+            String refused = null;
+            if (!door.absorber() && Boolean.TRUE.equals(water)) refused = !door.draws().isEmpty() ? "water_draws" : door.steam().stream().anyMatch(s -> s.stage() <= door.stages()) ? "water_steam"
+                    : !ColumnComponents.kettleRequired(door.reboilerDuty()) && door.steam().isEmpty() ? "water_duty" : null;
+            else if (!door.absorber() && !door.overhead().parts() && !door.steam().isEmpty()) refused = "returned_steam";
+            if (refused == null && door.condensate().refusesEjector(door.topPressure(), door.ejector().vacuum())) refused = "returned_ejector";
+            if (refused != null) return new SheetState.Status(x.text("door.status." + refused), Palette.WARN);
+            // An amine that comes to oil trays, from the streams' compounds, before any run.
+            if (Boolean.FALSE.equals(water) && holdsAmine(x, x.into(id, door.absorber() ? "solvent" : "feed")))
+                return new SheetState.Status(x.text("column.unserved"), Palette.WARN);
         }
-        // An amine that comes to a hydrocarbon column, from the streams' compounds, before any run.
-        if (door.service() == ColumnService.HYDROCARBON && page != Page.RESULTS && (holdsAmine(x, x.into(id, "feed")) || door.absorber() && holdsAmine(x, x.into(id, "solvent"))))
-            return new SheetState.Status(x.text("column.unserved"), Palette.WARN);
         if (display == null) return new SheetState.Status(x.text("door.status.not_solved"), Palette.MUTED);
         return new SheetState.Status(switch (page) {
             case RESULTS -> display.inspection().map(v -> {
@@ -400,11 +435,6 @@ public final class ColumnDoors {
             }
             default -> door.absorber() ? x.text("door.status.solved") : x.text("door.status.column", count(x, "draw", door.draws().size()), count(x, "pumparound", door.pumparounds().size()), count(x, "steam", door.steam().size()));
         }, Palette.ACCENT);
-    }
-
-    /** A service's name in a text's key. */
-    private static String named(ColumnService service) {
-        return service.name().toLowerCase(java.util.Locale.ROOT);
     }
 
     /** Whether {@code stream} holds an amine: what the sheet feeds it, else what a run left on it. */
@@ -542,7 +572,7 @@ public final class ColumnDoors {
             case "steam" -> select(view, Connection.STEAM, Integer.parseInt(tail));
             case "add" -> add(x, id, tail, view);
             case "remove" -> remove(x, id, view);
-            case "service" -> service(x, id, ColumnService.valueOf(tail.toUpperCase(java.util.Locale.ROOT)));
+            case "condensate" -> condensate(x, id, Condensate.valueOf(tail.toUpperCase(java.util.Locale.ROOT)));
             case "split" -> row(x, id, view, "split", tail.equals("uniform") ? "UNIFORM" : "RETURN_TRAY");
             case "vacuum" -> editor.set(id, ColumnDoor.VACUUM, ColumnComponents.Vacuum.valueOf(tail.toUpperCase(java.util.Locale.ROOT)).name(), null);
             case "condenser" -> condenser(x, id, ColumnComponents.Condenser.valueOf(tail.toUpperCase(java.util.Locale.ROOT)), view);
@@ -581,7 +611,6 @@ public final class ColumnDoors {
         json.addProperty("condenser", condenser.name());
         if (condenser == ColumnComponents.Condenser.NONE) {
             for (String rows : List.of("draws", "pumparounds", "steam")) json.remove(rows);
-            if (!ColumnDoor.of(x.editor().unit(id).params()).service().absorbs()) json.remove(ColumnDoor.SERVICE);
             select(view, Connection.NONE, 0);
         } else {
             if (!json.has("feed_stage")) json.addProperty("feed_stage", Math.max(1, ColumnDoor.of(x.editor().unit(id).params()).stages() / 2));
@@ -592,13 +621,13 @@ public final class ColumnDoors {
         x.editor().setParams(id, new Params(json), null);
     }
 
-    /** Sets what the column runs on, one undo step. The reflux ratio stays for the way back; a column that never had one takes 2. */
-    private static void service(SheetContext x, String id, ColumnService service) {
+    /** Sets where the condensate goes, one undo step. The reflux ratio stays for the way back; a column that never had one takes 2. */
+    private static void condensate(SheetContext x, String id, Condensate condensate) {
         var json = copy(x, id);
-        if (service == ColumnService.HYDROCARBON) {
-            json.remove(ColumnDoor.SERVICE);
+        if (condensate == Condensate.PARTED) {
+            json.remove(ColumnDoor.CONDENSATE);
             if (!json.has("reflux")) json.addProperty("reflux", 2);
-        } else json.addProperty(ColumnDoor.SERVICE, service.name());
+        } else json.addProperty(ColumnDoor.CONDENSATE, condensate.name());
         x.editor().setParams(id, new Params(json), null);
     }
 

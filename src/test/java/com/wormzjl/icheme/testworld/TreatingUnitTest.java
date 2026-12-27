@@ -4,7 +4,6 @@ import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
-import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
@@ -127,7 +126,7 @@ final class TreatingUnitTest {
         assertNotNull(options.kettleUnit());
         assertEquals(Set.of("offgas", CrudeUnitPlant.BOTTOMS), options.productBores().keySet());
         var design = options.design().apply(HydroSizing.CATALOG);
-        var set = Setpoints.of(ColumnOperatingPoint.of(design), ColumnService.of(design));
+        var set = Setpoints.of(ColumnOperatingPoint.of(design));
         var feed = at.stream(TreatingUnit.COLUMN_FEED);
         assertEquals(HydroUnit.DESIGN_MARGIN * feed.total(), set.designFeedRate(), .005 * set.designFeedRate());
         assertEquals(TreatingUnit.REBOILER_DUTY, set.reboilerPerFeed() * feed.total(), .005 * TreatingUnit.REBOILER_DUTY);

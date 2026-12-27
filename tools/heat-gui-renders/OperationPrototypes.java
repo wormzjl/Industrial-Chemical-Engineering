@@ -263,7 +263,7 @@ final class OperationPrototypes {
         return new OperationView(OperationView.Phase.RUNNING, conditions, 1, null, "RUNNING", true, true, Setpoints.absorber(265, 1.35), null, streams, List.of(),
                 new OperationView.Solve(DriftBands.Trigger.SOLVENT_RATIO, OperationView.Solve.Route.WARM, 45), new OperationView.Trays(7_070, .87, 7_070, .167, 15, 15),
                 new OperationView.Wear(0, .97, .04, Metallurgy.CARBON_STEEL), List.of(new OperationView.Composition(OperationView.CompositionKind.BOTTOMS, 0, bottoms)), null, null)
-                .withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+                .withWater(true);
     }
 
     private static OperationView outletLimited() {

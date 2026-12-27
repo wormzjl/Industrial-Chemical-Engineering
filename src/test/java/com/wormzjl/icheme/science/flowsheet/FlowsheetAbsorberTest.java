@@ -167,14 +167,13 @@ final class FlowsheetAbsorberTest {
             var door = ColumnDoor.of(ColumnDoor.from(c.design(), ColumnComponents.Condenser.AIR_COOLER));
             assertTrue(door.absorber());
             assertEquals(c.design().stageCount(), door.stages());
-            V3ColumnInput input = door.absorber(NETWORK, AXIS, c.gas(), c.gasKelvin(), c.solvent(), c.solventKelvin());
+            V3ColumnInput input = door.absorber(NETWORK, AXIS, c.gas(), c.gasKelvin(), c.solvent(), c.solventKelvin(), c.amine() != null);
             var trays = ColumnDesign.layout(input, door.choices());
             assertEquals(input, ColumnOperatingPoint.of(input).input(trays, input.columnDiameterMetres()));
             assertEquals(ColumnComponents.Condenser.NONE, trays.components().condenser());
             var drawn = ColumnDoor.of(ColumnDoor.drawn(trays));
             assertTrue(drawn.absorber());
             assertEquals(door.stages(), drawn.stages());
-            assertEquals(door.service(), drawn.service());
         }
     }
 

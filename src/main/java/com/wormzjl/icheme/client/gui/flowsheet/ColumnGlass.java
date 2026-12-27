@@ -209,13 +209,9 @@ final class ColumnGlass {
         return nodePairs(x, node, dropPascals, null);
     }
 
-    /** The name of the one liquid on the trays of {@code door}'s column, an amine's solvent or a sour water; null for oil beside water. */
-    private static @Nullable String liquid(ColumnDoor door) {
-        return switch (door.service()) {
-            case HYDROCARBON -> null;
-            case AMINE -> "solvent_phase";
-            case SOUR_WATER -> "traffic.aqueous";
-        };
+    /** The name of the one liquid on the trays {@code input} was solved with, an amine's solvent or another water; null for oil beside water. */
+    private static @Nullable String liquid(com.wormzjl.icheme.science.column.v3.V3ColumnInput input) {
+        return input.chemistry() == null ? null : com.wormzjl.icheme.science.column.v3.V3Chemistry.amineOf(input.componentBasis().componentIds()) != null ? "solvent_phase" : "traffic.aqueous";
     }
 
     /** {@code liquid}: a tray that holds one solution of this name and one vapour, water among both, and no other phase; null for an oil's. */
@@ -292,8 +288,8 @@ final class ColumnGlass {
                 CalculatorColumn.drops(c, CalculatorColumn.plot(box, head), values, pascals -> dropText(x, pascals), absorber ? 0 : 1);
                 return;
             }
-            boolean traffic = view.metric == Metric.TRAFFIC, aqueous = door.service() != com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON;
-            var legend = !traffic ? List.<CalculatorColumn.Legend>of() : aqueous ? List.of(new CalculatorColumn.Legend(c(x, liquid(door)), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "vapor_phase"), CalculatorColumn.TRAFFIC[1])) : List.of(new CalculatorColumn.Legend(c(x, "traffic.organic"), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "traffic.vapor"), CalculatorColumn.TRAFFIC[1]),
+            boolean traffic = view.metric == Metric.TRAFFIC, aqueous = inspection.input().chemistry() != null;
+            var legend = !traffic ? List.<CalculatorColumn.Legend>of() : aqueous ? List.of(new CalculatorColumn.Legend(c(x, liquid(inspection.input())), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "vapor_phase"), CalculatorColumn.TRAFFIC[1])) : List.of(new CalculatorColumn.Legend(c(x, "traffic.organic"), CalculatorColumn.TRAFFIC[0]), new CalculatorColumn.Legend(c(x, "traffic.vapor"), CalculatorColumn.TRAFFIC[1]),
                     new CalculatorColumn.Legend(c(x, "traffic.water"), CalculatorColumn.TRAFFIC[2]), new CalculatorColumn.Legend(c(x, "traffic.aqueous"), CalculatorColumn.TRAFFIC[3]));
             String title = switch (view.metric) {
                 case TEMPERATURE -> c(x, "temperature", x.units().temperature().symbol());
@@ -348,7 +344,7 @@ final class ColumnGlass {
             out.note(c(x, selected == 0 ? "top_tray" : selected == n + 1 ? "bottom_tray" : "tray", door.number(selected)), Palette.TEXT);
             if (inspection == null || selected >= inspection.nodes().size()) return out.note(c(x, "solve_to_inspect"), Palette.MUTED);
             var node = inspection.nodes().get(selected);
-            for (var pair : nodePairs(x, node, selected > (door.absorber() ? 1 : 0) && selected <= n ? drop(inspection, selected) : Double.NaN, liquid(door))) out.pair(pair.get(0), pair.get(1));
+            for (var pair : nodePairs(x, node, selected > (door.absorber() ? 1 : 0) && selected <= n ? drop(inspection, selected) : Double.NaN, liquid(inspection.input()))) out.pair(pair.get(0), pair.get(1));
             out.blank();
             var rows = new ArrayList<List<String>>();
             var basis = inspection.input().componentBasis();
