@@ -73,12 +73,15 @@ final class V3ContinuationLadder {
         double own = input.feedTemperatureKelvin();
         V3SolvePass pass = stages(input, own, thermo, control, condenserBranch, policy, condenserAttempts, strategy);
         if (publishesSuccess(pass.attempt(), pass.audit())
-                || pass.terminalStageCount() != continuationStageCounts(input.stageCount(), strategy).getFirst()) return pass;
+                || pass.terminalStageCount() != continuationStageCounts(input.stageCount(), strategy).getFirst()
+                || !condenserAttempts.allowsHotterStart()) return pass;
         double hotter = dryStartKelvin(input, thermo);
         if (hotter == own) return pass;
         try {
-            // Its own attempts: what the first start left open for another condenser branch stays open.
-            V3SolvePass boiling = stages(input, hotter, thermo, control, condenserBranch, policy, new CondenserAttempts(), strategy);
+            // Its own attempts: what the first start left open for another condenser branch stays open, for a start at the feed's own temperature.
+            CondenserAttempts attempts = new CondenserAttempts();
+            V3SolvePass boiling = stages(input, hotter, thermo, control, condenserBranch, policy, attempts, strategy);
+            condenserAttempts.recordHotterStart(attempts, !input.sideDraws().isEmpty());
             return boiling.terminalStageCount() > pass.terminalStageCount() ? boiling : pass;
         } catch (V3ThermoException | InitializationFailure unavailable) {
             return pass;

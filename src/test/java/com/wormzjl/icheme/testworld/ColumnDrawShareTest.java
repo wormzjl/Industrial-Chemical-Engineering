@@ -95,6 +95,37 @@ class ColumnDrawShareTest {
     }
 
     /**
+     * What T-501 took 5,200 ticks after U-500's settings: oil at 227 °C that boils next to nothing. The trays over the feed hold 1.6 mol/s of
+     * liquid under draws set for 20, so the column runs without them: the gas and a little naphtha go over its top. It is
+     * asked without draws first, and no share of them is tried.
+     */
+    @Test
+    void aColumnWhoseDrawTraysAreDryRunsWithoutItsDraws() {
+        var axis = HydroSizing.MODEL.whole().components();
+        double[] feed = feed("Ethane 0.000003277 Propane 0.000080715 Isobutane 0.0000072418 N-butane 0.00075594 N-pentane 0.01105 crude_pc01 0.02128 crude_pc02 0.070522"
+                + " crude_pc03 0.10561 crude_pc04 0.13442 crude_pc05 0.22335 crude_pc06 13.193 crude_pc07 23.807 crude_pc08 18.776 crude_pc09 0.11039"
+                + " crude_pc10 0.0000012511 Hydrogen 0.38447 HydrogenSulfide 0.0015258 Ammonia 0.000057989 Water 3.6463");
+        long[] checkpoints = {0};
+        var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.COMPOSITION, design, sets, new ColumnSolve.Taken(feed, 41715.23, List.of(new ColumnSolve.Steam(23.1189, 573.15, Double.NaN))), null,
+                ColumnComponents.Condenser.EXCHANGER, new double[0], 173726.65, new double[] {175922.92}, List.of(), 1), on(feed, true), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> checkpoints[0]++);
+        var solved = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
+        var table = solved.table();
+        assertTrue(solved.note().contains("no side draws"), solved.note());
+        for (int j = 0; j < sets.drawsPerFeed().length; j++) assertEquals(-1, table.product(Port.DRAW, j));
+        assertArrayEquals(sets.drawsPerFeed(), table.reference().setpoints().drawsPerFeed(), "the set points stand");
+        double[][] split = table.split(feed);
+        int hydrogen = axis.indexOf("Hydrogen");
+        assertEquals(feed[hydrogen], split[table.product(Port.OFF_GAS, 0)][hydrogen], .01 * feed[hydrogen]);
+        for (int i = 0; i < feed.length; i++) {
+            double out = 0;
+            for (double[] product : split) out += product[i];
+            assertEquals(feed[i], out, 1e-9 * feed[i], axis.get(i));
+        }
+        System.out.println("DRY_DRAWS checkpoints=" + checkpoints[0]);
+        assertTrue(checkpoints[0] < 1_000_000, "0.2 million for the column without draws; the set draws and their shares take many times that: " + checkpoints[0]);
+    }
+
+    /**
      * A start that stands at its feed's own temperature stays there, however little vapour the feed gives: a third of the design's oil in the first
      * at 200 °C over half its steam, under 4 % vapour without it, whose top is at 81 °C. Down from a feed heated to boil the column does not come to it.
      */

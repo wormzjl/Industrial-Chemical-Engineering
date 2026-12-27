@@ -110,15 +110,33 @@ The draws were never reached, so the shares of them that a poor oil gets were no
 **The fix.** `V3ContinuationLadder.solveStageContinuation`: where the column without steam does not stand on its first grid of four trays and its feed gives under 4 % of vapour (`dryStartKelvin`), its feed starts at the temperature that gives 45 %, and the steam's ramp takes it back to its own as the steam comes in. A column whose first grid stands is untouched to the bit, whatever its feed.
 
 - The ask at 6,300 solves, its draws at 25 % of their sets: 11 % of the feed leaves above the feed tray. The bottoms are at 285 °C.
-- The asks at 5,100 and 5,700 are refused still. The first is no column. The second solves without draws alone, and the shares of the draws end at a tenth.
+- The asks at 5,100 and 5,700 are refused still. The first is no column. The second solves without draws alone (below).
 - 420 cold starts (gas oil 2 to 35 % converted, 170 to 340 °C, half to one and a half of the steam, no draws and a quarter): 139 solved before, 232 now, and all of the 139 on the path they had.
   As first built, every feed under 4 % was heated: 227, and two were lost. Both have naphtha enough for a cool top: 35 % of the design's oil at 200 °C with half the steam (3.8 % vapour dry, top tray 81 °C) and 10 % at 230 °C (2.1 %, 116 °C).
   They stood from their own temperature, and from the heated feed, some 200 K hotter at the top, the steam's ramp did not come down to them, in steps of 10 K neither. The first is a column that solves round 200 °C; the second solves at that one point alone, not 1 K beside it nor on its feed rounded to four digits.
 - The least dry vapour of a column that solves in the test classes is 5.0 % (T-301).
 
-**Open.** In U-500 alone the third ask is applied 6,000 ticks after the settings, the plant's last mark. Two things would bring it earlier, neither built: a last share of no draws at all, which solves at 5,700; and an ask sooner than 600 ticks after a refusal, for the oil warms by 120 K between two asks.
+**The draws end at none.** On the plant's next run T-501 was refused at each of its three asks. *Measured* by direct call on those asks at full precision. The work is counted in the solver's checkpoints.
 
-**Test.** `ColumnDrawShareTest.theFirstOilStartsAColumnThatBoilsOnlyOverItsSteam` and `aStartThatStandsIsNotHeated` (the first of the two).
+| Asked at | Oil in | What the draw trays hold without draws | Before | Now |
+|---|---|---|---|---|
+| 5,000 | 35 mol/s, 106 °C | no column (below) | refused, 5.3 million | refused, 2.9 million |
+| 5,600 | 60 mol/s, 227 °C | 1.6 mol/s under draws set for 20 | refused, 14.7 million | no draws, 0.4 million |
+| 6,200 | 86 mol/s, 313 °C | 23.8 mol/s under draws set for 29 | out of time in the game; half the draws, 19.7 million | half the draws, 0.9 million |
+
+- A draw gives at most what its tray has. The column without draws solves cheaply, and its trays say which shares can: `ColumnSolve.lowered` solves it as soon as the set draws fail for a dry tray, tries the shares within two thirds of what it holds, and takes it as the answer where none of them solves.
+- A running column without pumparounds that solves from nothing takes the column without draws first, and leaves the set draws out where they are over what its trays hold: their failure costs ten to thirty times as much, and it was the time of the third ask. The next solve starts from that answer and begins with the set draws again.
+- Two thirds is *measured*: on 100 feeds (first oil to half converted, 230 to 350 °C, half the steam and all of it) the largest share that solved is .63 of the supply.
+- Where the column does not solve without draws the least share is solved for the same reading. Where that fails too nothing else is tried: in none of the hundred feeds did a larger share solve then.
+- Of the hundred, 92 run and 8 are refused, 5 of them without draws and 2 at a share where the shares alone gave nothing. The work is half of the old ladder's: 243 million for all of them against 489, the dearest 7 against 20.
+- A cold start near its limit is a matter of chance, before and now: the first oil at 350 °C over half the steam solves 1e-5 K lower and is refused at 350 °C itself. The next ask has another feed.
+- One failure was computed twice. After the hotter start of this section failed on its draws, the calculator began again on the other condenser branch, whose own start failed as the first had; its hotter start came back to the first branch and repeated every step. A hotter start that fails on its side draws is now made once (`CondenserAttempts.allowsHotterStart`). The other branch is still tried at the feed's own temperature, and a column without draws gets its hotter start on both: one in the 420 below stands there alone.
+
+**The ask at 5,000 is no column.** Mixed with its steam the oil comes to 115 °C, the steam's dew point at 1.74 bar, and 2.9 of the 13.6 mol/s of steam condense. That water leaves with the bottoms. The column's model sends all steam over the top: under a feed at 106.6 °C it has no solution, with draws or without (followed down from 107 °C in steps of 0.02 K; the traces of amine in the feed change nothing). It is refused, and the next ask answers.
+
+**Open.** An ask sooner than 600 ticks after a refusal, for the oil warms by 120 K between two asks. Water in the bottoms of a column whose steam condenses: steam that condenses on the feed taken as bottoms, its heat given to the feed.
+
+**Tests.** `ColumnDrawShareTest.theFirstOilStartsAColumnThatBoilsOnlyOverItsSteam`, `aStartThatStandsIsNotHeated` (the first of the two) and `aColumnWhoseDrawTraysAreDryRunsWithoutItsDraws` (the ask at 5,600, with a bound on its checkpoints); `ColumnSolveTest.theDrawLadderEndsAtNoDraws`.
 
 ## 6. The layering of the absorber's efficiencies
 

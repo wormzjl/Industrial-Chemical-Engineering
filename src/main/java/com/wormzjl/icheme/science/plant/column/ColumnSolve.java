@@ -459,11 +459,20 @@ public final class ColumnSolve {
 
     /**
      * The shares of the set points' side draws a solve tries, in order, after its duties and the rise in pressure all failed with
-     * its draws standing ({@link #lowered}): a tray gives no more liquid than arrives on it. U-500's T-501 (batch
+     * its draws standing ({@link #lowered}): a tray gives no more liquid than arrives on it, and a dry one gives nothing. U-500's T-501 (batch
      * 2026-12-23-test-world-hydroprocessing) on oil three tenths converted, half of what its draws are set for, solves from four
      * fifths of them down, on oil a tenth converted from three fifths. The default crude at 480 K solves at half of them.
      */
     static final double[] DRAW_SHARES = {.75, .5, .25, .1};
+    private static final double LEAST_DRAWS = DRAW_SHARES[DRAW_SHARES.length - 1];
+
+    /**
+     * The part of the liquid its draw trays hold without draws ({@link #supply}) that a share of the draws is tried up to. What a
+     * draw takes boils no more under its tray and does not come back as reflux, so a column gives less than it holds: on a hundred
+     * feeds of T-501, raw to half converted, 230 to 350 °C over half its steam and all of it, no share over .63 of it solved, and
+     * one that does not solve costs up to thirty times what the column without draws does.
+     */
+    static final double DRAW_SUPPLY = 2. / 3;
 
     /** A solve, the pumparound duties, J/mol, it was asked at, and the last duties that failed with the side draws standing ({@link V3ColumnOutcome.Failure#drawBound}), or null. */
     record AtDuties(V3ColumnOutcome outcome, double[] duties, double[] drawn) {}
@@ -471,23 +480,55 @@ public final class ColumnSolve {
     /** A solve, its pumparound duties, J/mol, and its share of the set points' side draws. */
     record AtDraws(V3ColumnOutcome outcome, double[] duties, double draws) {}
 
-    /** V3 at pumparound duties, J/mol, and a share of the set points' side draws. */
+    /** V3 at pumparound duties, J/mol, and a share of the set points' side draws, 0 for none. */
     interface DrawSolve {
         V3ColumnOutcome at(double[] duties, double draws);
     }
 
     /**
-     * The solve at the set points' side draws, {@code whole} as it always ran; where that fails with its draws standing, at each of
-     * {@link #DRAW_SHARES} in order, at the last duties that failed so, the first that solves: at most four solves more, and
-     * a solve that succeeds without them is untouched. With a table in force at lowered draws, {@code standing} under 1, the set
-     * points' draws are asked once at the {@code asked} duties, so a feed that brings the liquid again gets them back at the next solve;
-     * then the standing share at {@code fallbacks}, whose last solved there; then the shares under it. Where none does, the
-     * first failure stands.
+     * The share of side draws {@code draws} the trays of a column solved at {@code solvedShare} of them hold the liquid for: from the top down, each
+     * draw tray's liquid over what is drawn from it and from the trays above, the least of them, with what it gives already.
      */
-    static AtDraws lowered(double[] asked, List<double[]> fallbacks, double standing, java.util.function.Supplier<AtDuties> whole, DrawSolve solve) {
+    static double supply(V3ColumnOutcome.Success solved, double solvedShare, List<V3SideDrawSpec> draws) {
+        var nodes = solved.result().inspection().orElseThrow().nodes();
+        double share = Double.POSITIVE_INFINITY, drawn = 0;
+        for (var draw : draws.stream().sorted(java.util.Comparator.comparingInt(V3SideDrawSpec::trayNumber)).toList()) {
+            drawn += draw.molarFlowMolPerSecond();
+            share = Math.min(share, nodes.get(draw.trayNumber()).liquidMolPerSecond() / drawn);
+        }
+        return solvedShare + share;
+    }
+
+    /** {@link #supply} of a solve at a share of the draws. */
+    interface DrawSupply {
+        double of(V3ColumnOutcome.Success solved, double share);
+    }
+
+    /**
+     * The solve at the set points' side draws, {@code whole} as it always ran; where that fails with its draws standing, the column without
+     * them, at the last duties that failed so, or at the least share where that does not solve; where neither does, no share is tried and the
+     * first failure stands. It says what the draw trays hold: of {@link #DRAW_SHARES}, those within {@link #DRAW_SUPPLY} of its {@code supply}
+     * are tried in order, the first that solves; where none does, the column runs as it was solved, its trays dry for the draws or all but
+     * (batch 2026-12-25-amine-absorption). A solve that succeeds without all this is untouched.
+     *
+     * <p>{@code cold}: a running column's solve from nothing, which fails on its draws at ten to thirty times the work of the column without
+     * them, more than the solve's time allows. There the column without draws goes first, and the set draws are not tried where they are over
+     * what its trays hold; the next solve starts from this one's answer and begins with them.
+     *
+     * <p>With a table in force at lowered draws, {@code standing} under 1, the set
+     * points' draws are asked once at the {@code asked} duties, so a feed that brings the liquid again gets them back at the next solve;
+     * then the standing share at {@code fallbacks}, whose last solved there; then the shares under it. A table without draws asks as one
+     * with all of them.
+     */
+    static AtDraws lowered(double[] asked, List<double[]> fallbacks, double standing, boolean cold, java.util.function.Supplier<AtDuties> whole,
+                           DrawSolve solve, DrawSupply supply) {
         AtDuties full;
         double[] duties;
-        if (standing < 1) {
+        V3ColumnOutcome undrawn = cold && standing == 1 ? solve.at(asked, 0) : null;
+        if (undrawn instanceof V3ColumnOutcome.Success solved && DRAW_SUPPLY * supply.of(solved, 0) < 1) {
+            full = null;
+            duties = asked;
+        } else if (standing < 1) {
             full = descend(asked, List.of(), q -> solve.at(q, 1), (q, failure) -> false, q -> null);
             if (full.outcome() instanceof V3ColumnOutcome.Success) return new AtDraws(full.outcome(), full.duties(), 1);
             var kept = descend(asked, fallbacks, q -> solve.at(q, standing), (q, failure) -> false, q -> null);
@@ -497,10 +538,19 @@ public final class ColumnSolve {
             full = whole.get();
             duties = full.drawn();
         }
-        if (duties != null && !(full.outcome() instanceof V3ColumnOutcome.Success)) for (double share : DRAW_SHARES) {
-            if (share >= standing) continue;
-            var tried = solve.at(duties, share);
-            if (tried instanceof V3ColumnOutcome.Success) return new AtDraws(tried, duties, share);
+        if (duties != null && (full == null || !(full.outcome() instanceof V3ColumnOutcome.Success))) {
+            double least = 0;
+            var base = undrawn != null && Arrays.equals(duties, asked) ? undrawn : solve.at(duties, least);
+            if (!(base instanceof V3ColumnOutcome.Success) && LEAST_DRAWS < standing) base = solve.at(duties, least = LEAST_DRAWS);
+            if (base instanceof V3ColumnOutcome.Success solved) {
+                double most = DRAW_SUPPLY * supply.of(solved, least);
+                for (double share : DRAW_SHARES) {
+                    if (share >= standing || share > most || share <= least) continue;
+                    var tried = solve.at(duties, share);
+                    if (tried instanceof V3ColumnOutcome.Success) return new AtDraws(tried, duties, share);
+                }
+                return new AtDraws(base, duties, least);
+            }
         }
         return new AtDraws(full.outcome(), full.duties(), 1);
     }
@@ -536,10 +586,10 @@ public final class ColumnSolve {
         return note.isEmpty() ? more : note + "; " + more;
     }
 
-    /** {@code design}'s side draws at {@code ratios} times {@code rate}, mol/s. */
+    /** {@code design}'s side draws at {@code ratios} times {@code rate}, mol/s; none at a rate of 0. */
     private static List<V3SideDrawSpec> draws(V3ColumnInput design, double[] ratios, double rate) {
         var out = new ArrayList<V3SideDrawSpec>();
-        for (int j = 0; j < design.sideDraws().size(); j++) out.add(new V3SideDrawSpec(design.sideDraws().get(j).trayNumber(), ratios[j] * rate));
+        if (rate > 0) for (int j = 0; j < design.sideDraws().size(); j++) out.add(new V3SideDrawSpec(design.sideDraws().get(j).trayNumber(), ratios[j] * rate));
         return out;
     }
 
@@ -759,7 +809,8 @@ public final class ColumnSolve {
                     (duties, failure) -> V3ColumnCalculator.mayRiseInPressure(inputAt.apply(duties, 1.0), failure),
                     duties -> MaterialRuntime.with(catalog, packageId, () -> V3ColumnCalculator.calculatePressureRise(inputAt.apply(duties, 1.0), checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen)));
         }
-        var answered = lowered(askedDuties, job.fallbacks(), job.draws(), atSetDraws, solve);
+        boolean fromNothing = warm == null && job.trigger() != DriftBands.Trigger.START && !design.sideDraws().isEmpty() && design.pumparounds().isEmpty();
+        var answered = lowered(askedDuties, job.fallbacks(), job.draws(), fromNothing, atSetDraws, solve, (solved, share) -> supply(solved, share, draws(design, drawRatios, rate)));
         var outcome = answered.outcome();
         if (!Arrays.equals(askedDuties, answered.duties())) {
             paRatios = answered.duties();
@@ -768,7 +819,8 @@ public final class ColumnSolve {
             for (int j = 0; j < set.length; j++) if (set[j] != 0) share = Math.min(share, paRatios[j] / set[j]);
             if (share < 1) note = with(note, String.format(java.util.Locale.ROOT, "pumparounds at %.0f %% of their duty: the column's heat", 100 * share));
         }
-        if (answered.draws() < 1) note = with(note, String.format(java.util.Locale.ROOT, "side draws at %.0f %% of their set points: their trays' liquid", 100 * answered.draws()));
+        if (answered.draws() == 0) note = with(note, "no side draws: their trays are dry");
+        else if (answered.draws() < 1) note = with(note, String.format(java.util.Locale.ROOT, "side draws at %.0f %% of their set points: their trays' liquid", 100 * answered.draws()));
         var input = inputAt.apply(paRatios, answered.draws());
         double boiling = solvent == null ? Double.NaN : solvent.boiling(packageId, t, h);
         // The table on the world list, its reference the state taken.
