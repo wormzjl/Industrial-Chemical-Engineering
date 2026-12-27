@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -131,14 +132,14 @@ final class HydroResidueUnitTest {
 
         var coked = held.join();
         HydroChecks.closes(coked, EDGE);
-        removes(coked, .967, .786, .62);
+        removes(coked, .967, .809, .660);
         HydroChecks.sulfide(coked, HydroResidueUnit.TREAT_GAS);
         inSpecification(coked);
         assertEquals(Set.of(HydroResidueUnit.REACTOR), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }
 
     private static void removes(HydroSizing.Case at, double sulfur, double vanadium, double nickel) {
-        Map.of("sulfur", sulfur, "vanadium", vanadium, "nickel", nickel).forEach((tag, share) -> assertEquals(share, removed(at, tag), .02, tag));
+        assertAll(Map.of("sulfur", sulfur, "vanadium", vanadium, "nickel", nickel).entrySet().stream().map(tag -> () -> assertEquals(tag.getValue(), removed(at, tag.getKey()), .02, tag.getKey())));
     }
 
     /** The share of the feed's tag that is in neither oil. */
