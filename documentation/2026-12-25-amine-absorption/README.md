@@ -49,6 +49,7 @@ and corrosion, the units in the reaction test world.
 | [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md) | Faults of the columns on the merged engine, 2026-12-26 and 27 (T-502's table of a surge and T-501's start in sections 4 and 5): T-302's refused solve (the cold seed) and its notice, T-401's flooding notice; what a full treated gas outlet does, with options |
 | [SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md) | P-502 may never lift in U-500 alone, 2026-12-27: a still line keeps the gas it was built with; cause, two runs of one build, options, and the rule as built (S48) |
 | [MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md) | Make-up hydrogen on pressure control, 2026-12-27 (S49): a valve that feeds a gas space holds its pressure; the real practice, the law, its tests, and what a rig's `refill` becomes |
+| [ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md) | Plan, 2026-12-27, not built: an absorber's gas side as a vessel of the network, so a recycle loop is one gas space; the five faults of the buffered gas ports, the facts, three options, the steps. Starts when the test world passes (owner) |
 | [ABSORBER_RUN_REVIEW.md](ABSORBER_RUN_REVIEW.md) | Review of the running absorber's entry, the 200 bar limit, the start from another duty and the high-pressure flash: F1 to F17 |
 | [COLUMN_PLAYER_SIDE_REVIEW.md](COLUMN_PLAYER_SIDE_REVIEW.md) | Review of a column's saved amine state (a4) and the player's side (C6b): F1 to F11, and the 26 places where it assumes a condenser, a reboiler or one feed |
 | [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md) | T1: three absorbers, the regeneration unit U-600 and the stripper's place in the reaction test world; controls, water balance, the build's steps |
@@ -452,6 +453,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: a control valve that feeds a gas space holds that space's pressure (S49; `HoldLaws.fill`, `GasPocket`); PRESSURE: OUTLET ACTION is gone. Direct calls only ([MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md)). The rigs' make-up programs are the plant thread's to convert.
 - 2026-12-27: the same law on a compressor's suction line, without a vessel (S49, second part; `GasPocket.drawn`). Direct calls only.
 - 2026-12-27: U-800 passes alone; the three units run alone on the shared unit's sheets (plan 6.1): U-300 and U-400 are up in time, U-500 not, for T-502's full gas outlet gives too little. Both forms of S49 were tried on the rigs and taken back: the absorber hides the loop's surplus from them.
+- 2026-12-27: the pressure law on a compressor's suction failed its proof on U-300 (0.461 kg/s of make-up against 0.053 used, the rest through the separator's relief): an absorber shows a shortage only behind it and a surplus only ahead of it. The three units keep their make-up programs. Owner: the absorber's gas side is changed after the test world passes ([ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md), from a read-only design study).
+- 2026-12-27: a full outlet gives by the make its buffer is of, not by a last make it closed down itself (T-502 behind K-501; `COLUMN_FAULTS_REVIEW.md`, section 7). Direct calls only; U-500 alone is the proof.
 
 ## Open items
 
