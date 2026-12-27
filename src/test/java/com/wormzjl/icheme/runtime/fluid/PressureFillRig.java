@@ -28,9 +28,8 @@ public final class PressureFillRig {
     private final int z;
 
     public PressureFillRig(boolean loop, boolean two, boolean source, double volume) {
-        w = new EventPathWorld(1, WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG), List.of(), EventPathWorld.CATALOG,
-                FluidTestSupport.networkModel().withTime(new SimulationTime(4)), List.of());
-        w.coordinator.controls(this::planned);
+        w = world();
+        compressor = inlet = 0;
         z = loop ? 3 : 0;
         drum = tank(4, 0, volume);
         if (source) w.place(0, 66, z, Kind.GENERATOR, EAST, hydrogen(160e5), BORE);
@@ -57,12 +56,50 @@ public final class PressureFillRig {
         w.place(4, 66, -4, Kind.VOID, NORTH, hydrogen(1e5), BORE);
     }
 
+    /** The compressor and the second inlet's valve of {@link #suction}; 0 without. */
+    public final long compressor, inlet;
+
+    /**
+     * A recycle compressor's suction: the make-up valve and a second inlet, which gives a set flow as an absorber's treated gas does, on open lines that a
+     * compressor draws {@code displacement} m³/s from, to a user at 150 bar; with a drum of {@code volume} m³ on the lines, or none for 0.
+     */
+    public static PressureFillRig suction(double displacement, double volume) { return new PressureFillRig(displacement, volume); }
+
+    private PressureFillRig(double displacement, double volume) {
+        w = world();
+        z = 0;
+        w.place(0, 66, 0, Kind.GENERATOR, EAST, hydrogen(160e5), BORE);
+        pipe(1, 0);
+        valve = valve(2, 0, EAST, 0);
+        pipe = pipe(3, 0);
+        drum = volume > 0 ? tank(4, 0, volume) : pipe(4, 0);
+        w.place(4, 66, 4, Kind.GENERATOR, NORTH, hydrogen(160e5), BORE);
+        pipe(4, 3);
+        inlet = valve(4, 2, NORTH, 0);
+        pipe(4, 1);
+        pipe(5, 0);
+        compressor = w.place(6, 66, 0, Kind.COMPRESSOR, EAST, new FlowControl.Compressor(displacement, 3), null, BORE);
+        outlet = pipe(7, 0);
+        w.place(8, 66, 0, Kind.VOID, EAST, hydrogen(150e5), BORE);
+        second = vessel = 0;
+    }
+
+    /** Runs or stands the compressor from the island's next slice on. */
+    public void run(boolean on) { running = on; w.coordinator.controlsMoved(List.of(w.registry.owner(compressor))); }
+    private boolean running = true;
+
     /** Feeds the empty vessel that stands in the source's place where it was left out. */
     public void source() {
         pipe(0, z - 1);
         w.place(0, 66, z - 2, Kind.GENERATOR, SOUTH, hydrogen(160e5), BORE);
     }
 
+    private EventPathWorld world() {
+        var made = new EventPathWorld(1, WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG), List.of(), EventPathWorld.CATALOG,
+                FluidTestSupport.networkModel().withTime(new SimulationTime(4)), List.of());
+        made.coordinator.controls(this::planned);
+        return made;
+    }
     private FluidDeviceSpec hydrogen(double pressure) { return pure("Hydrogen", 1, pressure); }
     private FluidDeviceSpec pure(String compound, double volume, double pressure) {
         double[] n = new double[w.model.components().size()];
@@ -79,6 +116,7 @@ public final class PressureFillRig {
         for (int e = 0; e < pipes.size(); e++) {
             var plan = plans.get(graph.reservoirs().get(pipes.get(e).first()).id());
             if (plan != null && pipes.get(e).control() instanceof FlowControl.ControlValve) pipes.set(e, pipes.get(e).withControl(plan));
+            if (compressor != 0 && pipes.get(e).control() instanceof FlowControl.Compressor c) pipes.set(e, pipes.get(e).withControl(c.withEnabled(running)));
         }
         return new PassiveNetwork(graph.reservoirs(), pipes, graph.scheduledTransfers());
     }

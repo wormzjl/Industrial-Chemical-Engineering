@@ -446,6 +446,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: a column whose draw trays are dry runs without its draws, and what the trays hold says which shares of them are tried; a hotter start's failed draws are not computed twice (T-501, `COLUMN_FAULTS_REVIEW.md` section 5). P-502's still suction line: diagnosis and options (`SUCTION_LINE_REVIEW.md`). Direct calls only.
 - 2026-12-27: a still line under a vessel's liquid outlet trades its gas for that liquid (S48, P-502; `StillLines`), and a network line knows its highest point. Direct calls only ([SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md), section 4).
 - 2026-12-27: a control valve that feeds a gas space holds that space's pressure (S49; `HoldLaws.fill`, `GasPocket`); PRESSURE: OUTLET ACTION is gone. Direct calls only ([MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md)). The rigs' make-up programs are the plant thread's to convert.
+- 2026-12-27: the same law on a compressor's suction line, without a vessel (S49, second part; `GasPocket.drawn`). Direct calls only.
 
 ## Open items
 

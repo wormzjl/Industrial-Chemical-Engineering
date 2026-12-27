@@ -482,7 +482,12 @@ public final class PhysicalRegistry {
     com.wormzjl.icheme.science.fluid.network.GasPocket gasPocket(long sensor,long valve,double measured,double set) {
         Long owner=owner(valve);if(owner==null)return null;
         long line=0;for(var view:pipeViews(sensor))if(Double.isFinite(view.tap()))line=view.pipeId();
-        return com.wormzjl.icheme.science.fluid.network.GasPocket.read(host.coordinator().presentation(owner).graph(),host.coordinator().model(owner),sensor,line,valve,measured,set);
+        // What each machine passed in the last solved interval, at its suction.
+        var last=host.coordinator().lastResult(owner).orElse(null);
+        return com.wormzjl.icheme.science.fluid.network.GasPocket.read(host.coordinator().presentation(owner).graph(),host.coordinator().model(owner),sensor,line,valve,measured,set,pipe->{
+            if(last!=null)for(var seen:last.observations())if(seen.pipe()==pipe.id())return seen.density()>0?Math.max(0,seen.massFlow())/seen.density():0;
+            return 0;
+        });
     }
     /** The exact reservoir contact of each pipe, from the same compile as the island. */
     Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){return tankContacts.getOrDefault(tank,Map.of());}

@@ -27,10 +27,17 @@ class PressureFillLawTest {
 
         Loop(PressureFillRig rig, HoldLaws.State state, long sensor, long valve) { this.rig = rig; this.state = state; this.sensor = sensor; this.valve = valve; }
 
+        /** The pressure at its sensor: a vessel's, or a line's as an instrument on it reads. */
+        double reads() {
+            if (sensor == rig.drum && rig.compressor == 0) return rig.pressure(sensor);
+            var line = rig.reading(sensor);
+            return line == null ? 1e5 : line.pressure();
+        }
+
         Scan.Regulated decide() {
             var input = ControlInput.builtIn(sensor, sensor, "pressure", Sensor.Kind.PRESSURE, "OUTLET");
             var settings = new ControlSettings("", true, input.instance(), valve, Sensor.Unit.ABSOLUTE_PASCAL, set, ControlSettings.Action.INLET);
-            double now = rig.pressure(sensor);
+            double now = reads();
             var reading = new Sensor.Reading(input.instance(), input.kind(), input.channel(), now, 0, 0, rig.shown(sensor), Instrument.Availability.AVAILABLE);
             return new HoldLaws(null, new HoldLaws.Process() {
                 public ControlSettings.Action action(long host, long valve) { return ControlSettings.Action.INLET; }
@@ -77,7 +84,7 @@ class PressureFillLawTest {
                 for (int i = 0; i < act.length; i++) rig.set(loops[i].valve, act[i]);
             }
             rig.cadence();
-            off[k] = rig.pressure(rig.drum) / loops[0].set - 1;
+            off[k] = loops[0].reads() / loops[0].set - 1;
             flow[k] = rig.reading(loops[0].valve).massFlow();
         }
         rig.sound("pressure fill");
@@ -168,6 +175,105 @@ class PressureFillLawTest {
         assertTrue(run.within(.005) <= 12, "within 0.5 % again after " + run.within(.005));
         assertTrue(run.off(40) < .0005);
         assertEquals(1, rig.reading(rig.valve).massFlow() + rig.reading(rig.second).massFlow(), .01);
+    }
+
+    private static final double SUCTION = 120e5, DRAW = .05;
+
+    /** The loop of a transmitter on {@link PressureFillRig#suction}'s lines, two cadences after its build, nothing in the lines yet. */
+    private static Loop suction(double volume) {
+        var rig = PressureFillRig.suction(DRAW, volume);
+        rig.cadence();
+        rig.cadence();
+        var loop = new Loop(rig, state(), rig.pipe, rig.valve);
+        loop.set = SUCTION;
+        return loop;
+    }
+
+    /** Lines alone, from empty: the machine's draw brings the suction to its set, and the make-up is what the machine draws less what else comes in; {@code late} cadences of dead time. */
+    private static void draws(String what, double volume, int late, int decisions, double over) {
+        var loop = suction(volume);
+        var rig = loop.rig;
+        rig.set(rig.inlet, .3);
+        var up = run(rig, 45, late, loop);
+        up.print(what + ", from empty with 0.3 kg/s beside it");
+        double draw = rig.reading(rig.compressor).massFlow();
+        assertTrue(up.over(0) < over, "over by " + up.over(0));
+        assertTrue(up.within(.01) <= decisions, "within 1 % after " + up.within(.01));
+        assertTrue(up.off(40) < .002, "it stands: " + up.off(40));
+        assertEquals(draw - .3, up.last(), .01 * draw);
+        rig.set(rig.inlet, .15);
+        var dip = run(rig, 45, late, loop);
+        dip.print(what + ", half of it lost");
+        assertTrue(dip.within(.01) <= decisions, "within 1 % again after " + dip.within(.01));
+        assertEquals(draw - .15, dip.last(), .01 * draw);
+    }
+
+    @Test void aCompressorsSuctionIsHeldWithoutAVessel() { draws("suction", 0, 0, 20, .01); }
+
+    @Test void aCadenceOfDeadTimeLeavesASuctionStable() { draws("suction, a cadence late", 0, 1, 30, .02); }
+
+    @Test void aSuctionDrumIsHeldByBoth() { draws("suction with 2 m3", 2, 0, 25, .02); }
+
+    @Test void aCadenceOfDeadTimeLeavesASuctionDrumStable() { draws("suction with 2 m3, a cadence late", 2, 1, 25, .02); }
+
+    /**
+     * A recycle loop: what the compressor draws comes back at the suction less the 0.1 kg/s the loop uses, a cadence later and mixed over {@code mixed} cadences of the
+     * loop's vessels. What the machine draws more then adds up in the loop: a correction by the draw's lack alone swings for good. From empty, then with the use
+     * doubled, each within 1 % in {@code decisions}.
+     */
+    private static void loops(int late, double mixed, int decisions) {
+        var loop = suction(0);
+        var rig = loop.rig;
+        double back = 0, use = .1, most = 0, least = 0;
+        int cadences = 100, settled = 0;
+        var asked = new ArrayDeque<Double>();
+        for (int k = 0; k < 2 * cadences; k++) {
+            if (k == cadences) use = .2;
+            var line = rig.reading(rig.compressor);
+            double draw = line == null ? 0 : line.massFlow();
+            back += (1 - Math.exp(-1 / mixed)) * (Math.max(0, draw - use) - back);
+            asked.add(loop.decide().out().value());
+            if (asked.size() > late) rig.set(rig.valve, asked.remove());
+            rig.set(rig.inlet, back);
+            rig.cadence();
+            double off = loop.reads() / SUCTION - 1;
+            most = Math.max(most, off);
+            least = Math.min(least, off);
+            if (Math.abs(off) > .01) settled = k % cadences + 1;
+            if (k == cadences - 1 || k == 2 * cadences - 1) {
+                System.out.printf("PRESSURE_FILL loop, late %d, mixed over %.0f, use %.1f: most over %.1f %%, most under %.1f %%, within 1 %% after %d cadences, at the end %.3f %% off at %.4f kg/s%n", late, mixed, use, 100 * most, -100 * least, settled, 100 * off, rig.reading(rig.valve).massFlow());
+                assertTrue(settled <= decisions, "within 1 % after " + settled);
+                assertEquals(use, rig.reading(rig.valve).massFlow(), .002);
+                most = least = settled = 0;
+            }
+        }
+        rig.sound("loop");
+    }
+
+    @Test void aLoopsOwnGasComingRoundIsNoSwing() {
+        for (double mixed : new double[] {1, 3, 15}) {
+            loops(0, mixed, 55);
+            loops(1, mixed, 85);
+        }
+    }
+
+    @Test void aMachineThatStandsAsksForNothing() {
+        var loop = suction(0);
+        var rig = loop.rig;
+        run(rig, 20, 0, loop);
+        rig.run(false);
+        var still = run(rig, 6, 0, loop);
+        assertEquals(0, loop.decide().out().value());
+        assertEquals(0, still.last(), 1e-6);
+        rig.run(true);
+        var again = run(rig, 45, 0, loop);
+        again.print("suction, the machine started again");
+        assertTrue(again.within(.01) <= 35, "within 1 % after " + again.within(.01));
+        assertEquals(rig.reading(rig.compressor).massFlow(), again.last(), 1e-3);
+        assertTrue(again.last() > .4, "it draws again: " + again.last());
+        // Read behind the machine: what it draws from is another space.
+        var behind = rig.pocket(rig.outlet, rig.valve, SUCTION, SUCTION + 1e5);
+        assertTrue(behind == null || !behind.draws(), "a machine draws nothing from its discharge");
     }
 
     /** At a pipe the walk starts where the pipe stands; a sensor on the valve's inlet side is told so; a vessel without gas has no balance. */
