@@ -1477,7 +1477,7 @@ public abstract class HydroUnitRig {
 
     /**
      * The junction term of the network's ledger (owner decision D46): a buffer is no inventory, but what passes it over an interval changes what it is made of, and vessels and boundaries close
-     * only with that change. An edit sizes the buffers anew between two intervals and books nothing; that is no term. A buffer's first fill is booked at its fitting, and is taken off here.
+     * only with that change. A buffer's fill, by a compile or by what first reaches it, is booked at its fitting, and is taken off here: a compile's with the first interval after it, until when the buffer is as it was.
      */
     private void relaxed(com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot snapshot, long to) {
         var compounds = plant.world.diagnosticModel(snapshot.id()).components();
@@ -1494,7 +1494,7 @@ public abstract class HydroUnitRig {
                 if (last != null && to > last.at()) relaxed(compounds, b.moles(), -1);
             }
         }
-        for (var node : snapshot.graph().reservoirs()) if (node.junction()) buffers.put(node.id(), new Buffer(compounds, node.inventory().moles(), to));
+        if (result != null) for (var node : snapshot.graph().reservoirs()) if (node.junction()) buffers.put(node.id(), new Buffer(compounds, node.inventory().moles(), to));
     }
 
     private void relaxed(List<String> compounds, double[] moles, int sign) {

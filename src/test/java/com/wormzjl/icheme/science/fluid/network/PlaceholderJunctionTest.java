@@ -144,10 +144,4 @@ class PlaceholderJunctionTest extends PortFixture {
                 List.of(new PassiveNetwork.Pipe(10,0,1,PIPE),new PassiveNetwork.Pipe(11,1,2,List.of(PIPE),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,SENSOR,1)))),model);
         assertTrue(graph.reservoirs().get(1).inventory().placeholder(),"a fitting no source drives, built on a fluid, is a placeholder");
     }
-
-    @Test void aCarriedJunctionKeepsItsMark() {
-        var graph=line();
-        var carried=PassiveNetwork.withJunctionStates(graph,graph,model);
-        for(int node=1;node<=2;node++)assertTrue(carried.reservoirs().get(node).inventory().placeholder(),"fitting "+node+" keeps its mark across a replacement of the same lines");
-    }
 }

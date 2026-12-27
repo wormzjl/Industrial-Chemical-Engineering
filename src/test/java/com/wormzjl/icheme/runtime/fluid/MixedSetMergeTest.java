@@ -96,7 +96,7 @@ class MixedSetMergeTest {
 
     /**
      * A flowing island's list grows when its generator's spec names a new compound: the replacement has the same lines, so it
-     * carries its junctions' solved states onto the longer list (PassiveNetwork.withJunctionStates), padded by id.
+     * carries its junctions onto the longer list (LineCarry), padded by id.
      */
     @Test void aGrowingListCarriesTheJunctionStatesById() {
         var w=new EventPathWorld();var model=w.model;

@@ -94,8 +94,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * {@code m_J = PassiveStepSolver.holdupTau(time) * max over its connections of rho_seed * minimumArea * velocityLimit(seed)},
      * the velocity cap's mass flow on the junction's seed state, a heat side's passage not counted (its ends are sized on
      * their lines, as headers are); a junction with no such connection is given 1 kg so its stock is
-     * positive. A junction is sized wherever it is given a state: when its island is minted ({@link #mintJunctions}), when a
-     * replacement of one structure carries it ({@link #withJunctionStates}), and at a solve's entry for a graph built
+     * positive. A junction is sized wherever it is given a state: when its island is minted ({@link #mintJunctions}), and at a solve's entry for a graph built
      * directly. Between those its buffer's mass stays exactly m_J (the mass pin of {@code ConservativeTransport.reconstruct};
      * a later density only changes the mixing lag, but for a lighter fluid that replaces what it holds, {@link PhaseActiveSet#full}), and nothing is booked at a sizing (owner decision D46). A placeholder's
      * take is sized here too: a take is a mint (owner, 2026-11-29), booked at the fitting and charged to no source
@@ -157,6 +156,11 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         }
         return true;
     }
+    /** Whether {@code a} and {@code b}, of two graphs, are one line as {@link #sameLines(PassiveNetwork,PassiveNetwork,Set)} compares it, wherever its nodes stand in their graphs. */
+    public static boolean sameLine(Pipe a,Pipe b,boolean restated) {
+        var x=a.identity().between();var y=b.identity().between();
+        return x.sameLine(y)||restated&&x.sameFitting(y);
+    }
     /**
      * {@code graph} with each pipe whose id {@code ids} holds replaced by {@code from}'s pipe at the same index (their ids
      * equal); its nodes and scheduled transfers kept. {@code graph} itself when {@code ids} is empty. A replacement that
@@ -174,38 +178,6 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
             pipes.set(i,other);
         }
         return pipes==null?graph:new PassiveNetwork(graph.reservoirs,pipes,graph.scheduledTransfers);
-    }
-    /**
-     * {@code graph} with every junction's state taken from the node of the same id in {@code from}, one structure with it,
-     * and its buffer sized on that state ({@link #sizeJunctionHoldups}): an island replaced by one of the same graph carries
-     * its junctions (owner decision of 2026-10-19, t46's trace of bundled fuzz seed 483, where a filter placed beyond a tank
-     * re-minted an unchanged header and the mint's balance re-mixed it as water), nothing balanced anew. The buffer follows
-     * what the junction holds, by the mint's own rule: a junction is a fitting of fixed volume, whose mixing lag does not
-     * depend on what fills it (t48's trace of bundled fuzz seed 145: a buffer sized on the minted nitrogen placeholder,
-     * 0.011 kg, was carried while 21.5 kg/s of water passed, a 0.5 ms lag, and the island held).
-     */
-    public static PassiveNetwork withJunctionStates(PassiveNetwork graph,PassiveNetwork from,FluidThermodynamics model) {
-        if(!sameLines(graph,from))throw new IllegalArgumentException("Not one structure");
-        List<Reservoir> nodes=null;
-        for(int i=0;i<graph.reservoirs.size();i++) {
-            var node=graph.reservoirs.get(i);if(!node.junction())continue;var old=from.reservoirs.get(i);
-            if(nodes==null)nodes=new ArrayList<>(graph.reservoirs);
-            nodes.set(i,new Reservoir(node.id(),node.elevation(),old.state(),node.kind()));
-        }
-        if(nodes==null)return graph;
-        var sized=sizeJunctionHoldups(new PassiveNetwork(nodes,graph.pipes,graph.scheduledTransfers),model);
-        // A carried junction keeps its contents per kg of each carrier (WP2 decision D-d): its tags rescaled from the old
-        // buffer's moles to the new one's. A junction without tags stays without; nothing is booked at a sizing. A carried
-        // placeholder keeps its mark ((z4)).
-        List<Reservoir> tagged=null;
-        for(int i=0;i<sized.reservoirs.size();i++) {
-            var node=sized.reservoirs.get(i);if(!node.junction())continue;var old=from.reservoirs.get(i).inventory();
-            if(old.tags()==null&&!old.placeholder())continue;
-            if(tagged==null)tagged=new ArrayList<>(sized.reservoirs);
-            var inventory=node.inventory();
-            tagged.set(i,new Reservoir(node.id(),node.elevation(),node.state(),node.kind(),inventory.withTags(old.tags()==null?null:old.tags().rescaled(old.moles(),inventory.moles())).withPlaceholder(old.placeholder())));
-        }
-        return tagged==null?sized:new PassiveNetwork(tagged,sized.pipes,sized.scheduledTransfers);
     }
     /** Per node, the area, m2, of its largest connection, a heat side's apart: the one a fitting's buffer is sized on; 0 where it has none. */
     static double[] fittingAreas(PassiveNetwork graph) {
@@ -453,6 +425,8 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
                 }
                 return heat==null?other.heat==null:other.heat!=null&&heat.getClass()==other.heat.getClass();
             }
+            /** This connection whatever the places of its nodes in their graph. */
+            private Identity between(){return new Identity(id,0,1,sections,control,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,actuatorArea,heat);}
             private static boolean worked(FlowControl.Valve valve){return valve instanceof FlowControl.ControlValve c&&PortPlan.COLUMN_SENSOR.equals(c.sensor());}
             private Identity controlled(FlowControl value){return new Identity(id,first,second,sections,value,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,actuatorArea,heat);}
             /** This connection without a flow valve's set point: a new target on a running valve is the same line, and its point carries. */

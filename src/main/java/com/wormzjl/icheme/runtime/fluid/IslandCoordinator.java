@@ -193,6 +193,8 @@ public final class IslandCoordinator {
         // Ephemeral cost hint, not material state. A restart
         // may rediscover the hint; saved inventory, cadence, debt and fences stay authoritative.
         int maximumSliceTicks=Integer.MAX_VALUE;
+        // What the compile that made this island filled in its lines, until its first interval books it ({@link LineCarry}). Ephemeral: a save before that interval loses the records, not the fluid.
+        LineCarry.Fill fill;
         // Holds in a row at the one-tick slice, for the retry wait; see {@link #hold}. Ephemeral like the slice hint.
         int holdStreak;
         // The phase hold (a phase set the network cannot carry; leaving a data range is never one, owner rule of
@@ -1091,6 +1093,7 @@ public final class IslandCoordinator {
                 else {
                     // A slice input's transfers (a desalter's field heat, WP6 P2) are resolved into the committed state.
                     candidate=candidate.resolved();
+                    if(island.fill!=null){candidate=candidate.withRecords(island.fill.records(),island.fill.tags());island.fill=null;}
                     island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.before=List.of();island.plan=entry.plan;island.particles=entry.particles;island.decokeTerms=island.retained.decokeTerms();
                     island.pipeSpeed.accepted(attempt.slice.startTick(),attempt.slice.endTick(),candidate.pipeTransfers());
                     island.notice=releaseLine(island.lastResult,island.model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.line(outcome.notices(),nodeNames);
@@ -1250,13 +1253,14 @@ public final class IslandCoordinator {
      * holds with that status and solves nothing until a topology change replaces it; null for none. {@code restated}: the
      * pipe ids of the heat sides in its graph whose registrations the batch queued again unchanged (a restate at a deposit
      * step, batch 2026-12-01-fouling-step-cold-restart), which keep their line ({@code TopologyChange}); empty for none.
-     * Neither saved nor sent.
+     * {@code kept}: the original islands whose lines its graph has as its devices last ran, whatever law the compile states them on. {@code fill}: what the compile
+     * filled in its lines ({@link LineCarry}), null for nothing. Neither saved nor sent.
      */
-    public record Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held,Set<Long> restated) {
+    public record Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held,Set<Long> restated,Set<Long> kept,LineCarry.Fill fill) {
         public Replacement(long id,PassiveNetwork graph){this(id,graph,null,null);}
         public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model){this(id,graph,model,null);}
-        public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held){this(id,graph,model,held,Set.of());}
-        public Replacement {if(id<=0)throw new IllegalArgumentException("Invalid replacement identity");Objects.requireNonNull(graph);restated=Set.copyOf(restated);}
+        public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held){this(id,graph,model,held,Set.of(),Set.of(),null);}
+        public Replacement {if(id<=0)throw new IllegalArgumentException("Invalid replacement identity");Objects.requireNonNull(graph);restated=Set.copyOf(restated);kept=Set.copyOf(kept);}
     }
     /**
      * A batch of events of one tick applied as one change: every affected island holds a fence of at least one of them,

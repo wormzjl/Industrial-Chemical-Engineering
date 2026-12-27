@@ -89,6 +89,11 @@ public final class PassiveIntervalSolver {
         public Result withStartStates(double[] values){return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,values);}
         @Override public double[] averageMassFlows(){return averageMassFlows.clone();}
         @Override public double[] endpointHeads(){return endpointHeads.clone();}
+        /** This interval with {@code records} and {@code tags}, booked at the instant it started from, ahead of its own. */
+        public Result withRecords(List<ConservativeTransport.BoundaryTransfer> records,List<TagTransport.Boundary> tags) {
+            var all=new ArrayList<>(records);all.addAll(boundaries);var allTags=new ArrayList<>(tags);allTags.addAll(tagBoundaries);
+            return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,all,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,allTags,startStates);
+        }
         /** This interval with its request-scoped transfers resolved: its graph without them, what they moved kept in its boundaries. */
         public Result resolved() {
             if(graph.scheduledTransfers().isEmpty())return this;

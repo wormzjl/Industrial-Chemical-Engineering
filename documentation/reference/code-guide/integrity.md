@@ -117,7 +117,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    `restate` for each side whose level moved; the registry's next compile of that island reads the level from the ledger
    (`PhysicalRegistry.fouling`). Between steps nothing the solver reads changes; a clean side compiles as before. A
    restate is the same line: the registry gives each replacement the passages of the sides it restated
-   (`Replacement.restated`), and `TopologyChange` carries the island's junction states and committed interval across the
+   (`Replacement.restated`), and the island's fittings (`LineCarry`) and committed interval (`TopologyChange`) carry across the
    step, the passage's narrowed bore and fouled law swapped in (runtime-registry.md, step 4). The next job starts warm.
 6. The wall's salt: `Record.salt`, kg of salt per m² of the side's
    wetted wall, a fact (`IntegrityFacts.saltLoad`). `booked` moves it by each `DEPOSIT` boundary at the side's passage

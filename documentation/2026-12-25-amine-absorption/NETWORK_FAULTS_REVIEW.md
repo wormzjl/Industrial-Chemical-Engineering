@@ -79,27 +79,73 @@ Counters, no times. The held cycles are one island's; U-300's are its whole save
 | U-300 from tick 11,001, 1,000 ticks | 1,221 to 885 | 259 (154) to 198 (152) | 104,921 to 64,347 | 3 to 0 |
 | U-300 from tick 19,201, 600 ticks | 495 to 499 | 117 (105) to 118 (107) | 51,766 to 42,032 | 0 to 0 |
 
-## 4. Open: a reactor's hydrogen port shut for the whole solve (the joined world, 2026-12-27)
+## 4. A valve that gets less than its set, and the end behind it that lent the rest
 
 **Seen** (*measured*, joined world with V-503 on K-501's suction). The hydrogen network, one island of 112 nodes over U-800 and the three
-loops, is held from tick 3,504 to the end: "no result within the solve limit" of 45 s. X-801 stands with it and the loops run dry. The
-replay of the save (`tmp/u800-hold/joined-1`, island 9668) takes 47 steps in 45 s, 11 of them good, down to 2e-7 s.
+loops, is held from tick 3,504 to the end: "no result within the solve limit" of 45 s. X-801 stands with it and the loops run dry.
 
-**Expected.** V-503 brings K-501 some 2.2 kg/s. R-501's quench takes its 0.94, the rest goes through the port to R-501's top.
+**Expected.** V-503 brings K-501 some 2.2 kg/s. R-501's quench takes its 0.94, the rest goes through the port to R-501's top. While K-501 gives
+less than 0.94, the quench valve stands wide open and passes what there is; nothing comes back out of the reactor.
 
-**What it does** (*read* from the replay's passes; pipes 44 K-501, 10 quench, 8 port of R-501):
+**What it did** (*read* from the replay's passes; save `tmp/u800-hold/joined-1`, island 9668):
 
-1. The step's first point has K-501 at its largest pressure ratio, 3, its suction at 45 bar and its flow at 0.004 kg/s. The quench, held at
-   its set, takes 0.94 all the same, so 0.94 kg/s runs backwards out of the port.
-2. A port is a one-way end: it is shut for the rest of the solve. The quench then opens and the point stands.
-3. The next pass finds K-501 at 2.16 kg/s. The quench goes back to its set, and with the port shut nothing takes the rest or states the
-   discharge's pressure: the matrix is singular.
-4. The header rule finds the discharge's flows in balance, for it counts a mover with the failed iterate's flow, which Newton has set to 0.94.
-   Every flow valve of the network is opened instead, and no such point has a root.
+1. The first point has K-501 at its largest pressure ratio and 0.004 kg/s. The quench held its set all the same, so 0.94 kg/s ran backwards
+   out of the reactor's port.
+2. A port is a one-way end: it was shut for the rest of the solve.
+3. K-501 then came to 2.16 kg/s. The quench went back to its set, and with the port shut nothing took the rest: the matrix is singular.
+4. The header rule of section 1 did not see it: it counts a mover with the failed iterate's flow, which Newton had set to 0.94, and found the
+   discharge in balance.
 
-**Not settled:** why the same modes have two points, 0.004 and 2.16 kg/s. The iterate's flows of the plain lines in the second do not balance
-at the port of R-502, so they may be the lines' own laws and not what is carried.
+**The two points of K-501 are no fault of its law** (*measured*). The machine's curve has one flow for each pressure ratio. 0.004 and 2.155 kg/s answer two
+statements of the step: between them the solve gives fittings new phases or new contents and starts again.
 
-**Candidates**, none built: (a) a flow valve whose junction brings less than its set opens before a one-way end behind it is shut; (b) a rising
-pressure gives back, once a solve, a one-way outlet that this solve shut, and a mover counts there with its displacement. (a) is the plant's
-own order: the valve goes wide open before the reactor blows back.
+**The rule** (`DeviceModes.starvedBehind`; `shutHere` in the step solver). Two halves:
+- A flow valve that asks its pocket for more than the others bring stands wide open *before* the one-way end that lent the rest is shut, and the end is shut with it.
+- A one-way end that a converged point shut is given back when the same solve states its step anew.
+
+## 5. A back-pressure valve that drew gas back through its compressor
+
+**Expected.** A back-pressure valve holds the pressure ahead of it by what it lets out. Where that pressure falls under its set, it shuts. It never draws
+gas back to raise it.
+
+**What the code did** (*measured*: the same replay with section 4's rule, held at tick 3,600). V-503 regulates into K-501's suction. D-503 fell under V-503's set, so the
+valve's row asked for gas out of K-501. At that point both flows are negative, and the pass shut the machine first: it is asked before the valve. V-503 then held D-503's
+pressure with no flow to do it by: no root.
+
+**The rule** (`DeviceModes.askedBack`). A mover that runs backwards keeps its law while the pressure valve that feeds it regulates on a reversed flow. The valve shuts, and the
+mover is judged again on the point without it.
+
+**Proof of both.** `UnbalancedValveSetTest`, networks of a few nodes: `aStarvedValveOpensBeforeAOneWayEndShuts` and `aValveWhoseSetAsksForGasShutsBeforeItsCompressor`.
+
+**The replay** commits from 3,504 to 4,000 and is held there again. It is no longer the plant: it runs without columns and control boxes, so nothing makes up what the loops
+use, D-503 stands at 97 bar, and X-801's movers, its spillback and its import go through their modes without end. The joined world is the proof.
+
+| Run, 1,700 ticks | Active-set passes | Step attempts (accepted) | Holds |
+|---|---|---|---|
+| section 4 alone, held from 3,600 | 1,727 | 949 (905) | 4 |
+| both, held at 4,000 | 3,262 | 996 (939) | 4 |
+
+## 6. Every line filled anew at a reactor's first new compound
+
+**Expected.** R-501 starts to make a compound its network does not list. The network is compiled again with a longer list. Nothing in a pipe moves for that.
+
+**What the code did** (*measured*, U-500, ticks 3,100 to 3,164). The water in the effluent's network of 37 nodes went from 847 to 8,594 kg. 11 kg of wash water were booked
+in that time and 521 left. The slug drove D-502 to 4.24 bar and stopped P-501.
+
+**Cause** (*read*). A compile states each device as its page has it: a valve a control box works has no source there. The network it is compared with ran that valve on the
+box's flow. Seven such valves made it "another line", so every fitting was filled from the balance's guess. Two faults stand in this:
+1. a line nobody edited lost what it held;
+2. the fill was booked **not at all**: since D46 a compile's sizing booked nothing. Only what first reaches an empty fitting had a record.
+
+**The cure** (`LineCarry`, called by `PhysicalRegistry`):
+- A device is compared on the law it last ran (`RanPlans.lawsAsRan`), a valve on its box's source among them. A device the player edits is taken as edited.
+- Fitting by fitting: one that joins the same runs as before keeps its inventory itself, on the new list, to the bit: moles, energy, tags, solids, and the mark of a line
+  nothing has reached. Before, a carried fitting was sized anew on its old state.
+- Any other fitting is filled as before, and the fill is one `MINT` record at the fitting: what it holds after less what it held before. A fitting the edit takes away has a
+  record of minus what it held. The records go out with the first interval of the new island.
+
+It names no unit. No saved format moves: a save made between a compile and its first interval, at most one interval, keeps the fluid and loses those records.
+
+**Proof.** `LineCarryTest`, a network alone: two valves on control boxes, one of them shut on a still branch, oil with its own sulfur.
+- a new compound: every fitting as it was to the bit, the last interval carried, nothing booked, on a running line and on one resting on its certificate;
+- a pipe laid in a wider bore: its fittings are filled with their `MINT`, the others are as they were, and what the network holds changes by what its records say, to 1e-9.
