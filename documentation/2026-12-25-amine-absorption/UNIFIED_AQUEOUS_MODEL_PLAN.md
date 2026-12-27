@@ -351,6 +351,8 @@ Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound ga
 
 ### A4. One pH for the readers
 
+**Written 2026-12-28** (`UNIFIED_AQUEOUS_A4_REVIEW.md`), not yet run with Gradle.
+
 `StockContents` (239-250) and `CorrosionStandard` (240-245) read the law's pH where a vessel was solved, and count the ionised
 sulfide. `SoilWater` keeps `acidSidePh`. The units on accounts (desalter, boiler drum, tower basin, reactor, purifier) are
 unchanged: noted, not built.

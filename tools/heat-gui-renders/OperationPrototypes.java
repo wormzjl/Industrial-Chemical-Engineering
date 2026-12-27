@@ -124,16 +124,14 @@ final class OperationPrototypes {
         var tags = axis.tags();
         var names = model.components();
         var moles = new double[names.size()];
-        double oil = 0;
         for (var f : fractions) {
             int c = names.indexOf(f.component());
             moles[c] = 1000 * f.moleFraction();
-            if (c != tags.water()) oil += moles[c];
         }
         var crude = new com.wormzjl.icheme.science.flowsheet.Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(),
                 salted ? Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667) : Map.of());
         var set = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(tags, names, crude, moles);
-        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, oil, 0, 0, Double.NaN);
+        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, moles, null, Double.NaN, Double.NaN);
         var reading = com.wormzjl.icheme.science.solute.StockContents.of(axis, stock);
         var carriers = new ArrayList<OperationView.Carrier>();
         for (var c : com.wormzjl.icheme.science.solute.StockContents.carriers(axis, stock)) {

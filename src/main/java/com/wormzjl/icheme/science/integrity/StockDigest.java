@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.science.integrity;
 
-import com.wormzjl.icheme.science.aqueous.AqueousRecords;
-import com.wormzjl.icheme.science.solute.Speciation;
+import com.wormzjl.icheme.science.aqueous.WaterReader;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import org.jetbrains.annotations.Nullable;
@@ -13,49 +12,17 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>The state's phases ({@link Phases}, read from a fluid state by the caller: this layer is below the fluid's) give the
  * moles, the oil and the aqueous liquid. Without tags, the standard's static contents
- * ({@link CorrosionStandard#digest}, {@code kw} as given). With tags: the sulfur and acid tags per kg of each compound
- * ({@link TagModel#perKg} on the holdup's moles), the strong acid's and the base's ion tags and the caustic in mol
- * ({@link TagModel#mol}), scaled by the state's moles over the holdup's, with water's product {@code kw} for the pH; the
- * water's hardness likewise, its bicarbonate alkalinity in the pH (batch 2026-12-04-steam-generation, plan 3.1a).</p>
+ * ({@link CorrosionStandard#digest}). With tags: the sulfur and acid tags per kg of each compound
+ * ({@link TagModel#perKg} on the holdup's moles), and the ions and the water's hardness in mol, scaled by the state's moles over the
+ * holdup's, for the water's reading ({@link WaterReader}).</p>
  */
 public final class StockDigest {
     private StockDigest() {}
 
-    /** The tag axis' indices the digest reads, -1 where the axis lacks one; {@code hardness} the water's (batch 2026-12-04-steam-generation, plan 3.1a). */
-    public record Indices(int sulfur, int acid, int acidIon, int baseIon, int caustic, int hardness) {
-        /** Indices without the hardness. */
-        public Indices(int sulfur, int acid, int acidIon, int baseIon, int caustic) { this(sulfur, acid, acidIon, baseIon, caustic, -1); }
-        /** {@code tags}' indices of {@code sulfur}, {@code acid}, {@code caustic}, {@code hardness} and the ions {@code acidIon} and {@code baseIon} (null: none). */
-        public static Indices of(TagModel tags, @Nullable String acidIon, @Nullable String baseIon) {
-            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1, hardness = -1;
-            for (int t = 0; t < tags.tagCount(); t++) {
-                var id = tags.tags().get(t).id();
-                if (id.equals("sulfur")) sulfur = t;
-                else if (id.equals("acid")) acid = t;
-                else if (id.equals("caustic")) caustic = t;
-                else if (id.equals("hardness")) hardness = t;
-                if (id.equals(acidIon)) ai = t;
-                if (id.equals(baseIon)) bi = t;
-            }
-            return new Indices(sulfur, acid, ai, bi, caustic, hardness);
-        }
-    }
-
-    /** The ion tags a wet stock's pH reads (WP5): the first strong acid's and the first base's of the water chemistry; nulls for none. */
-    public record Ions(@Nullable String acidIon, @Nullable String baseIon) {
-        public static Ions of(AqueousRecords records) {
-            String acidIon = null, baseIon = null;
-            for (var m : records.masters().values()) {
-                if (m.ionTag() == null) continue;
-                if (records.base(m)) { if (baseIon == null) baseIon = m.ionTag(); }
-                else if (!m.dissolves() && acidIon == null) acidIon = m.ionTag();
-            }
-            return new Ions(acidIon, baseIon);
-        }
-
-        /** Water's own product at {@code kelvin}, NaN without an ion to read. */
-        public double kw(double kelvin) {
-            return acidIon == null && baseIon == null ? Double.NaN : Speciation.waterProduct(kelvin);
+    /** Where the digest reads a tag axis: the sulfur and the acid number, -1 where it lacks one, and the water's ions. */
+    public record Indices(int sulfur, int acid, WaterReader.Tags water) {
+        public static Indices of(TagModel tags, WaterReader chemistry) {
+            return new Indices(tags.indexOf("sulfur"), tags.indexOf("acid"), chemistry.tags(tags));
         }
     }
 
@@ -64,11 +31,10 @@ public final class StockDigest {
 
     /**
      * {@code state}'s digest on {@code standard}: with {@code held} null, the static contents; else its tags on the holdup's
-     * {@code heldMoles} (the moles they are per), read at {@code indices} of {@code tags}. {@code kw}: water's product at the
-     * state's temperature, NaN for no pH.
+     * {@code heldMoles} (the moles they are per), read at {@code indices} of {@code tags}.
      */
     public static CorrosionDigest of(CorrosionStandard standard, Phases state, @Nullable TagModel tags, @Nullable TagSet held,
-                                     @Nullable double[] heldMoles, @Nullable Indices indices, double kw) {
+                                     @Nullable double[] heldMoles, @Nullable Indices indices) {
         var v = state.vapour();
         var l = state.liquid();
         var a = state.aqueous();
@@ -76,14 +42,13 @@ public final class StockDigest {
         double sum = 0;
         for (int c = 0; c < total.length; c++) { total[c] = v[c] + l[c] + a[c]; sum += total[c]; }
         if (held == null || tags == null || indices == null || heldMoles == null)
-            return standard.digest(total, state.kelvin(), state.pascal(), l, a, null, null, kw, 0, 0, 0);
+            return standard.digest(total, state.kelvin(), state.pascal(), l, a);
         double held0 = 0;
         for (double m : heldMoles) held0 += m;
         double basis = held0 > 0 && sum > 0 ? sum / held0 : 0;
         if (!Double.isFinite(basis)) basis = 0;
         return standard.digest(total, state.kelvin(), state.pascal(), l, a, tags.perKg(held, indices.sulfur(), heldMoles), tags.perKg(held, indices.acid(), heldMoles),
-                kw, basis * tags.mol(held, indices.acidIon()), basis * tags.mol(held, indices.baseIon()), basis * tags.mol(held, indices.caustic()),
-                basis * tags.mol(held, indices.hardness()));
+                indices.water().ions(held, basis));
     }
 
     /**

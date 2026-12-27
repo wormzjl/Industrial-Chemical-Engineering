@@ -164,13 +164,13 @@ class ColumnSolveTest {
         var products = new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Product>();
         for (int k = 0; k < table.products().size(); k++) {
             var p = table.products().get(k);
-            products.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()), p.index(), split[k], p.temperature(), p.pressure(), null, null, k == sour ? acid : 0, 0, 0));
+            products.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()), p.index(), split[k], p.temperature(), p.pressure(), null, null, com.wormzjl.icheme.science.aqueous.Waters.ions(k == sour ? acid : 0, 0, 0, 0)));
         }
         var inspection = solved.inspection();
         var topNode = inspection.nodes().get(1);
         double reflux = inspection.nodes().getFirst().liquidMolPerSecond();
         var parts = com.wormzjl.icheme.science.integrity.ColumnParts.read(standard, products, mw, new com.wormzjl.icheme.science.integrity.ColumnParts.Top(topNode.temperatureKelvin(), topNode.pressurePascal(), reflux),
-                Double.NaN, com.wormzjl.icheme.science.solute.Speciation::waterProduct, com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties::saturationTemperatureKelvin);
+                Double.NaN, com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties::saturationTemperatureKelvin);
         double overhead = 0, overheadWater = 0, distillateOil = 0;
         for (var p : products) if (p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.OFF_GAS || p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.DISTILLATE || p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.SOUR_WATER) for (int c = 0; c < p.moles().length; c++) { overhead += p.moles()[c]; if (c == water) overheadWater += p.moles()[c]; }
         double yw = overheadWater / (overhead + reflux), dew = com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties.saturationTemperatureKelvin(yw * topNode.pressurePascal());

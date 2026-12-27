@@ -57,12 +57,6 @@ public final class StreamContents {
         var axis = axis(model);
         if (axis == null || axis.tags().carrierCount() != s.amountsView().length) return null;
         var state = s.state();
-        double oil = 0, aqueous = 0;
-        for (double n : state.liquidAmountsView()) oil += n;
-        var a = state.aqueousAmountsView();
-        for (double n : a) aqueous += n;
-        int water = axis.tags().water();
-        return new StockContents.Stock(s.tags(), s.amounts(), oil, aqueous,
-                water < 0 ? 0 : Math.max(0, a[water]) * axis.tags().molarMassAt(water), axis.kw(state.temperature()), state.temperature());
+        return new StockContents.Stock(s.tags(), s.amounts(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure());
     }
 }

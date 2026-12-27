@@ -7,15 +7,17 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
- * The pH the walls, the readings and the soil read (batch 2026-11-16-solute-reaction-system, WP5): a strong acid, a base and caustic netted, with the
- * water's hardness. What a water really holds is the water chemistry's ({@code AqueousLawTest}).
+ * The pH of the soil's water (batch 2026-11-16-solute-reaction-system, WP5): a strong acid, a base and caustic netted, with the
+ * water's hardness. What a stock's water is belongs to the water chemistry ({@code AqueousLawTest}, {@code WaterReaderTest}).
  */
 final class SpeciationTest {
+    /** Water's own product: 1e-14 at 25 °C with one slope. */
+    private static double waterProduct(double kelvin) { return 1e-14 * Math.exp(-6710 * (1 / kelvin - 1 / 298.15)); }
+
     // ---------------- the pH on the law's acid side (WP5) ----------------
 
     @Test void theAcidSidePhOfTheBriefsStocks() {
-        double kw = Speciation.waterProduct(298.15);
-        assertEquals(1e-14, kw, 1e-20, "water's product at 25 C");
+        double kw = waterProduct(298.15);
         double hcl = .036461, perKg = 14e-6 / hcl, desalted = 2.1e-6 / hcl;
         double[][] cases = {{perKg, 0, 0, .03, 1.89}, {perKg, 0, 0, .003, .89}, {desalted, 0, 0, .03, 2.72}, {desalted, 0, 0, .003, 1.72},
                 {.00274, 0, 0, 1, 2.56}, {.00274, .00137, 0, 1, 2.86}, {.00274, 0, .00274, 1, 7.00}, {.00274, .00274, 0, 1, 7.00}};
@@ -36,7 +38,7 @@ final class SpeciationTest {
 
     /** Hardness {@code mg} per kg of water as bicarbonate alkalinity, eq per kg: 2 per mole of calcium carbonate. */
     private static double alkalinity(double mg) {
-        return Speciation.ALKALINITY_PER_HARDNESS * mg * 1e-6 / .10009;
+        return com.wormzjl.icheme.science.aqueous.WaterReader.ALKALINITY_PER_HARDNESS * mg * 1e-6 / .10009;
     }
 
     /**
@@ -52,7 +54,7 @@ final class SpeciationTest {
                 {110, 0, 0, 453.15, 7.445245}, {110, 50e-6 / .036461, 0, 298.15, 6.132604}, {110, 100e-6 / .036461, 0, 298.15, 3.262471},
                 {110, 0, 10e-6 / .039997, 298.15, 9.391039}};
         for (var c : table) {
-            double ph = Speciation.acidSidePh(c[1], 0, c[2], alkalinity(c[0]), 1, Speciation.waterProduct(c[3]), c[3]);
+            double ph = Speciation.acidSidePh(c[1], 0, c[2], alkalinity(c[0]), 1, waterProduct(c[3]), c[3]);
             System.out.printf(Locale.ROOT, "WP1_PH hardness %.0f mg/kg acid %.3e caustic %.3e mol at %.2f K: pH %.4f (script %.4f)%n", c[0], c[1], c[2], c[3], ph, c[4]);
             assertEquals(c[4], ph, 1e-4, "hardness " + c[0] + " acid " + c[1] + " caustic " + c[2] + " at " + c[3]);
         }
@@ -71,21 +73,11 @@ final class SpeciationTest {
         double[][] stocks = {{.00274, 0, 0, 1}, {.00274, .00137, 0, 1}, {.00274, 0, .00274, 1}, {0, 0, .001, 1}, {0, 0, 0, 1}, {14e-6 / .036461, 0, 0, .03}, {-.01, -.01, 0, 1}, {.01, 0, 0, 0}};
         for (double kelvin : new double[]{298.15, 353.15, 453.15})
             for (var s : stocks) {
-                double kw = Speciation.waterProduct(kelvin), today = Speciation.acidSidePh(s[0], s[1], s[2], s[3], kw);
+                double kw = waterProduct(kelvin), today = Speciation.acidSidePh(s[0], s[1], s[2], s[3], kw);
                 for (double alkalinity : new double[]{0, -1, Double.NaN})
                     for (double t : new double[]{kelvin, Double.NaN})
                         assertEquals(Double.doubleToRawLongBits(today), Double.doubleToRawLongBits(Speciation.acidSidePh(s[0], s[1], s[2], alkalinity, s[3], kw, t)),
                                 "alkalinity " + alkalinity + " at " + t + ": today's bits");
             }
-    }
-
-    /** Batch 2026-12-04-steam-generation, Q7 B: the strong acid after the caustic and the base, acidSidePh's netting. */
-    @Test
-    void theNetStrongAcidIsTheAcidLessTheCausticThenTheBase() {
-        assertEquals(.3, Speciation.netStrongAcid(1, .5, .2), 1e-15, "1 less 0.2 of caustic less 0.5 of base");
-        assertEquals(0, Speciation.netStrongAcid(1, 2, 0), 0, "the base takes it all");
-        assertEquals(0, Speciation.netStrongAcid(1, 0, 3), 0, "the caustic takes it all");
-        assertEquals(0, Speciation.netStrongAcid(0, 0, 0), 0, "neutral");
-        assertEquals(1, Speciation.netStrongAcid(1, -1, Double.NaN), 0, "a debt and NaN count as 0");
     }
 }

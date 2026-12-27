@@ -1,5 +1,6 @@
 package com.wormzjl.icheme;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -245,15 +246,15 @@ class LayeringTest {
 
     /**
      * The water's chemistry is its records' (batch 2026-12-25-amine-absorption, the owner's rule of 2026-12-26: one model for any mixture): no
-     * class of the solvers, the plant's columns or the sheet names an amine, ammonia or an acid gas by id. What it reads of one it asks the records.
+     * class of the solvers, the plant's columns, the sheet or the walls names an amine, ammonia or an acid gas by id. What it reads of one it asks the records.
      * The two that may: the air's own composition, and a bed whose solid takes up hydrogen sulfide.
      */
     @Test
     void theSolversNameNoGasOfTheWater() throws IOException {
-        var named = Pattern.compile("\"(\\w*(Ethanolamine|ethanolamine)\\w*|Ammonia|CarbonDioxide|HydrogenSulfide|HydrogenChloride|ammonium|bicarbonate|bisulfide)\"");
+        var named = Pattern.compile("\"(\\w*(Ethanolamine|ethanolamine)\\w*|Ammonia|CarbonDioxide|HydrogenSulfide|HydrogenChloride|ammonium|bicarbonate|bisulfide|acid_chloride)\"");
         var allowed = java.util.Set.of("science/fluid/network/Air.java", "science/flowsheet/unit/PurifierUnit.java");
         var found = new ArrayList<String>();
-        for (String folder : List.of("science/column", "science/plant/column", "science/flowsheet", "science/fluid")) try (Stream<Path> files = Files.walk(ROOT.resolve(folder))) {
+        for (String folder : List.of("science/column", "science/plant/column", "science/flowsheet", "science/fluid", "science/integrity", "science/aqueous")) try (Stream<Path> files = Files.walk(ROOT.resolve(folder))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList()) {
                 String at = ROOT.relativize(file).toString().replace('\\', '/');
                 Matcher match = named.matcher(Files.readString(file, StandardCharsets.UTF_8));
@@ -261,5 +262,16 @@ class LayeringTest {
             }
         }
         assertTrue(found.isEmpty(), () -> "compounds of the water's chemistry named in code: " + found);
+    }
+
+    /** One pH (stage A4): what a stock's water is comes from the water chemistry; the netted closed form is the soil's alone. */
+    @Test
+    void onlyTheSoilReadsTheNettedPh() throws IOException {
+        try (Stream<Path> files = Files.walk(ROOT)) {
+            var users = files.filter(f -> f.toString().endsWith(".java")).filter(f -> {
+                try { return Files.readString(f, StandardCharsets.UTF_8).contains("acidSidePh("); } catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+            }).map(f -> ROOT.relativize(f).toString().replace('\\', '/')).sorted().toList();
+            assertEquals(List.of("science/pollution/SoilWater.java", "science/solute/Speciation.java"), users);
+        }
     }
 }

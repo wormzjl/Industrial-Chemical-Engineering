@@ -2488,7 +2488,7 @@
   "gui.icheme.fluid.contents_salt": "Salt",
   "gui.icheme.fluid.contents_salt.hint": "Chloride salts as sodium chloride, mg per kg of oil; the hydrolysable chloride counts too. A desalter takes it out.",
   "gui.icheme.fluid.contents_ph": "pH",
-  "gui.icheme.fluid.contents_ph.hint": "The free water's pH, from the hydrogen chloride, ammonia and caustic it has dissolved.",
+  "gui.icheme.fluid.contents_ph.hint": "The free water's pH, from the acids, ammonia, amines, caustic and hardness it holds.",
   "gui.icheme.fluid.contents_group.oil": "Oil",
   "gui.icheme.fluid.contents_group.oil.hint": "What the oil carries, per kg of oil.",
   "gui.icheme.fluid.contents_group.water": "Free water",

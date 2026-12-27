@@ -210,7 +210,7 @@ public final class SheetMetallurgy {
         // A passage's ends read as the roles they play, as the run and the sizing read them: a valve's in and out.
         var sheet = Wiring.roles(drawn);
         var standard = standard(thermo);
-        var contents = Contents.of(thermo);
+        var contents = Contents.of(thermo, standard);
         var rows = new LinkedHashMap<String, Row>();
         for (var unit : sheet.units()) {
             thermo.checkpoint().run();
@@ -261,7 +261,7 @@ public final class SheetMetallurgy {
         if (standard == null) return List.of();
         int n = standard.size(), water = standard.water();
         var tags = thermo.tagModel();
-        var at = ColumnPartsInput.Tags.of(tags);
+        var at = ColumnPartsInput.Tags.of(tags, standard);
         var list = new ArrayList<ColumnParts.Product>();
         double[] distillate = null;
         var ports = new ArrayList<>(List.of(new Outlet(ColumnUnit.FEED, ColumnParts.Stream.FEED, 0), new Outlet(ColumnUnit.OVERHEAD, ColumnParts.Stream.OFF_GAS, 0), new Outlet(ColumnUnit.DISTILLATE, ColumnParts.Stream.DISTILLATE, 0),
@@ -289,27 +289,24 @@ public final class SheetMetallurgy {
         var weights = thermo.model().molecularWeights();
         var read = inspection == null ? null : ColumnPartsInput.inspected(inspection, thermo.axis(), weights, water >= 0 ? thermo.axis().get(water) : "");
         var top = read == null || ColumnDoor.of(unit.params()).absorber() ? null : ColumnPartsInput.top(read.topTemperature(), read.topPressure(), read.refluxMass(), distillate, water, weights);
-        return ColumnParts.read(standard, list, weights, top, read == null ? Double.NaN : read.bottomPressure(), ColumnPartsInput.kw(tags), ColumnPartsInput.dew());
+        return ColumnParts.read(standard, list, weights, top, read == null ? Double.NaN : read.bottomPressure(), ColumnPartsInput.dew());
     }
 
     /** A column's port and the stream and index its spot reads it as. */
     private record Outlet(String port, ColumnParts.Stream stream, int index) {}
 
     /**
-     * What a sheet's streams are read on (WP8d): {@code thermo}'s tag axis, the indices {@link StockDigest} reads there and the
-     * ions of the catalog's water chemistry.
+     * What a sheet's streams are read on (WP8d): {@code thermo}'s tag axis and the indices {@link StockDigest} reads there.
      */
-    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, StockDigest.Indices indices, StockDigest.Ions ions) {
-        static Contents of(FlowThermo thermo) {
-            var catalog = thermo.catalog();
-            var ions = StockDigest.Ions.of(catalog == null ? com.wormzjl.icheme.science.aqueous.AqueousRecords.NONE : catalog.aqueous());
-            return new Contents(thermo.tagModel(), StockDigest.Indices.of(thermo.tagModel(), ions.acidIon(), ions.baseIon()), ions);
+    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, StockDigest.Indices indices) {
+        static Contents of(FlowThermo thermo, @Nullable CorrosionStandard standard) {
+            return new Contents(thermo.tagModel(), standard == null ? null : StockDigest.Indices.of(thermo.tagModel(), standard.chemistry()));
         }
 
         CorrosionDigest digest(CorrosionStandard standard, FlowStream stream) {
             var state = java.util.Objects.requireNonNull(stream.state());
             if (stream.tags() == null) return SheetMetallurgy.digest(standard, state);
-            return StockDigest.of(standard, new StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure()), tags, stream.tags(), stream.amountsView(), indices, ions.kw(state.temperature()));
+            return StockDigest.of(standard, new StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure()), tags, stream.tags(), stream.amountsView(), indices);
         }
     }
 
@@ -318,7 +315,7 @@ public final class SheetMetallurgy {
      * {@code thermo}'s water record); with none, {@link #digest(CorrosionStandard, FluidThermodynamics.State)} of its state.
      */
     public static CorrosionDigest digest(CorrosionStandard standard, FlowStream stream, FlowThermo thermo) {
-        return Contents.of(thermo).digest(standard, stream);
+        return Contents.of(thermo, standard).digest(standard, stream);
     }
 
     /** The corrosion standard of {@code thermo}'s compound list, or null where it cannot be built. */

@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.fluid.thermo;
 
+import com.wormzjl.icheme.science.aqueous.WaterReader;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.StockContents;
 
@@ -31,6 +32,6 @@ public final class StockAxes {
      * component name. Throws where the catalog cannot give them.
      */
     public static StockContents.Axis contents(MaterialCatalog catalog, FluidThermodynamics model) {
-        return StockContents.Axis.of(model.tagModel(), formulas(catalog, model));
+        return StockContents.Axis.of(model.tagModel(), formulas(catalog, model), WaterReader.of(catalog.aqueous(), model.components()));
     }
 }

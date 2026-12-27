@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.plant.column;
 
+import com.wormzjl.icheme.science.aqueous.WaterReader;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInspection;
 import com.wormzjl.icheme.science.integrity.ColumnParts;
 import com.wormzjl.icheme.science.solute.TagModel;
@@ -44,28 +45,17 @@ public final class ColumnPartsInput {
                 reflux.temperatureKelvin(), refluxMass, vapourMass);
     }
 
-    /**
-     * The tag axis' indices the parts read: the sulfur and acid tags, the strong acid's and the base's ions, the
-     * caustic and the water's hardness (batch 2026-12-04-steam-generation, plan 3.1a); -1 for none.
-     */
-    public record Tags(int sulfur, int acid, int acidIon, int baseIon, int caustic, int hardness) {
-        public static Tags of(TagModel tags) {
-            var plan = tags.aqueous();
-            int acidIon = -1, baseIon = -1, caustic = -1;
-            if (plan != null && plan.tagged().length > 0) {
-                int a = plan.firstOf(false), b = plan.firstOf(true);
-                if (a >= 0) acidIon = plan.tag(a);
-                if (b >= 0) baseIon = plan.tag(b);
-                caustic = plan.causticTag();
-            }
-            return new Tags(index(tags, "sulfur"), index(tags, "acid"), acidIon, baseIon, caustic, index(tags, "hardness"));
+    /** Where the parts read the tag axis: the sulfur and acid tags, -1 for none, and the water's ions. */
+    public record Tags(int sulfur, int acid, WaterReader.Tags water) {
+        /** The places on {@code tags}, by the reader of the standard the parts are read on. */
+        public static Tags of(TagModel tags, com.wormzjl.icheme.science.integrity.CorrosionStandard standard) {
+            return new Tags(tags.indexOf("sulfur"), tags.indexOf("acid"), standard.chemistry().tags(tags));
         }
     }
 
     /** A product as the parts read it: its moles {@code n}, temperature and pressure, its tags {@code kg} ({@code [tag][carrier]}; null: static, no accounts). */
     public static ColumnParts.Product product(TagModel tags, Tags at, ColumnParts.Stream port, int index, double[] n, double kelvin, double pascal, double @Nullable [][] kg) {
-        return new ColumnParts.Product(port, index, n, kelvin, pascal, tags.perKg(kg, at.sulfur(), n), tags.perKg(kg, at.acid(), n), tags.mol(kg, at.acidIon()),
-                tags.mol(kg, at.baseIon()), tags.mol(kg, at.caustic()), null, null, tags.mol(kg, at.hardness()));
+        return new ColumnParts.Product(port, index, n, kelvin, pascal, tags.perKg(kg, at.sulfur(), n), tags.perKg(kg, at.acid(), n), at.water().ions(kg));
     }
 
     /**
@@ -86,7 +76,7 @@ public final class ColumnPartsInput {
             }
         }
         return new ColumnParts.Product(ColumnParts.Stream.FEED, index, n, kelvin, pascal, tags.perKg(wetted, at.sulfur(), liquid), tags.perKg(wetted, at.acid(), liquid),
-                tags.mol(wetted, at.acidIon()), tags.mol(wetted, at.baseIon()), tags.mol(wetted, at.caustic()), oil, aqueous, tags.mol(wetted, at.hardness()));
+                at.water().ions(wetted), oil, aqueous);
     }
 
     /**
@@ -100,12 +90,6 @@ public final class ColumnPartsInput {
         return new ColumnParts.Top(kelvin, pascal, reflux);
     }
 
-    /** Water's own product by temperature, null where {@code tags} counts no ions of the list. */
-    public static @Nullable DoubleUnaryOperator kw(TagModel tags) {
-        var plan = tags.aqueous();
-        return plan == null || plan.tagged().length == 0 ? null : com.wormzjl.icheme.science.solute.Speciation::waterProduct;
-    }
-
     /** Water's saturation temperature at a pressure (Pa to K), NaN outside the table. */
     public static DoubleUnaryOperator dew() {
         return pa -> {
@@ -115,10 +99,5 @@ public final class ColumnPartsInput {
                 return Double.NaN;
             }
         };
-    }
-
-    private static int index(TagModel tags, String id) {
-        for (int q = 0; q < tags.tagCount(); q++) if (tags.tags().get(q).id().equals(id)) return q;
-        return -1;
     }
 }

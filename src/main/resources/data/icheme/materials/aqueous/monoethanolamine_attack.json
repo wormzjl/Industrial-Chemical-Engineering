@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "monoethanolamine_attack",
+  "revision": "monoethanolamine_attack-r1",
+  "type": "attack",
+  "source": "The primary amine's measured rates (batch 2026-12-25-amine-absorption, LOSS_CORROSION_SOURCES.md, law 4). Limit: the rich loading operating guides give for carbon steel, 0.30 to 0.35.",
+  "master": "monoethanolamine",
+  "primary": 1,
+  "loading_limit": 0.35
+}

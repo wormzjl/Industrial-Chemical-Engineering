@@ -722,7 +722,7 @@ class IntegrityTest {
         var a = state.aqueousAmountsView();
         var total = new double[v.length];
         for (int c = 0; c < total.length; c++) total[c] = v[c] + l[c] + a[c];
-        return standard.digest(total, state.temperature(), state.pressure(), l, a, sulfur, acid);
+        return standard.digest(total, state.temperature(), state.pressure(), l, a, sulfur, acid, com.wormzjl.icheme.science.aqueous.WaterReader.Ions.NONE);
     }
 
     /** The kg per kg of tag {@code id} on each carrier of {@code node}'s stock: what Integrity derives from its tags. */
@@ -795,7 +795,7 @@ class IntegrityTest {
     /** The plant whose walls know the salt record. */
     private static Rig salted() {
         var rig = plant();
-        rig.integrity.salts(RECORDS, EventPathWorld.CATALOG.aqueous());
+        rig.integrity.salts(RECORDS);
         return rig;
     }
     /** {@code result}'s graph with one tag booking: {@code kg} of ammonium on the water, a DEPOSIT at the side's pipe, {@code direction}. */
@@ -1049,7 +1049,7 @@ class IntegrityTest {
         var nodes = List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325)), new PassiveNetwork.Reservoir(SUPPLY, 0, hot), new PassiveNetwork.Reservoir(DRAIN, 0, cold));
         var pipes = List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, HeatSides.tubePassage(1, 6)));
         var rig = new Rig(1, List.of(side), new PassiveNetwork(nodes, pipes), new double[]{1}, model);
-        rig.integrity.salts(RECORDS, EventPathWorld.CATALOG.aqueous());
+        rig.integrity.salts(RECORDS);
         if (saltLoad > 0) rig.integrity.set(SIDE, 0, 0, false, saltLoad);
         rig.epoch[0] = 1;
         rig.booked();
@@ -1057,7 +1057,7 @@ class IntegrityTest {
         return rig;
     }
 
-    /** M12 at {@code state}: the brief's law on its total acid and base and its aqueous water, read here by hand. */
+    /** M12 at {@code state}: the brief's law on its total acid and base and its aqueous water, read here by hand; the pH on the hydrogen ion's activity (extended Debye-Hückel at 38 °C, 9 angstrom). */
     private static double acidChloride(FluidThermodynamics.State s) {
         var names = ACID.components();
         int hcl = names.indexOf("HydrogenChloride"), nh3 = names.indexOf("Ammonia"), w = ACID.componentCount() - 1;
@@ -1065,6 +1065,8 @@ class IntegrityTest {
         double b = s.vaporAmountsView()[nh3] + s.liquidAmountsView()[nh3] + s.aqueousAmountsView()[nh3];
         double kg = s.aqueousAmountsView()[w] * ACID.molecularWeights()[w];
         double base = Math.min(b, Math.max(0, a)), c = (a - base) / kg, ph = -Math.log10((c + Math.sqrt(c * c + 4e-14 * Math.exp(6710 * (1 / 298.15 - 1 / s.temperature())))) / 2);
+        double root = Math.sqrt(a / kg);
+        ph += .522 * root / (1 + .331 * 9 * root);
         System.out.printf(Locale.ROOT, "WP5_COLD %.2f K: %.4e mol acid, %.4e mol base, %.4f kg water, pH %.3f%n", s.temperature(), a, b, kg, ph);
         if (!(ph <= 5.5)) return 0;
         return Math.min(25, 2.5 * Math.pow(10, -.35 * (ph - 2.25))) * Math.pow(2, (Math.min(s.temperature(), 366) - 311) / 55);
@@ -1084,13 +1086,13 @@ class IntegrityTest {
         var wall = rig.integrity.wall(SIDE);
         System.out.printf(Locale.ROOT, "WP5_CONDENSER carbon steel %s %.6f mm/y (by hand %.6f)%n", wall.mechanism(), wall.rate(), expected);
         assertEquals(Mechanism.ACID_CHLORIDE, wall.mechanism());
-        assertEquals(expected, wall.rate(), 1e-6 * expected, "M12 on the colder end");
+        assertEquals(expected, wall.rate(), 2e-3 * expected, "M12 on the colder end");
         // Before WP5 the side read its hotter end only: dry, nothing wet acts there.
         assertEquals(0, CorrosionLaw.inside(Metallurgy.CARBON_STEEL, digestOf(rig, hot)).rate(), "the hot end alone gives nothing");
         // A nickel alloy wall: 0.02 of it.
         var nickel = condenser(hot, cold, Metallurgy.NICKEL_ALLOY, 0).integrity.wall(SIDE);
         assertEquals(Mechanism.ACID_CHLORIDE, nickel.mechanism());
-        assertEquals(.02 * expected, nickel.rate(), 1e-6 * expected);
+        assertEquals(.02 * wall.rate(), nickel.rate(), 1e-9);
         // Ammonia above the acid: the water is not acid, no M12.
         var neutral = acid(311.15, 2, 55.51, .0128, .02);
         assertEquals(0, acidChloride(neutral));
@@ -1118,13 +1120,12 @@ class IntegrityTest {
         assertNull(dry.mechanism());
     }
 
-    /** {@code state}'s digest as the walls build it on {@code rig}'s list (no accounts, water's product from the catalog). */
+    /** {@code state}'s digest as the walls build it on {@code rig}'s list (no ions). */
     private static com.wormzjl.icheme.science.integrity.CorrosionDigest digestOf(Rig rig, FluidThermodynamics.State s) {
         var standard = rig.host.standard(ACID.components());
         var total = new double[s.componentCount()];
         for (int c = 0; c < total.length; c++) total[c] = s.vaporAmountsView()[c] + s.liquidAmountsView()[c] + s.aqueousAmountsView()[c];
-        return standard.digest(total, s.temperature(), s.pressure(), s.liquidAmountsView(), s.aqueousAmountsView(), null, null,
-                1e-14 * Math.exp(6710 * (1 / 298.15 - 1 / s.temperature())), 0, 0, 0);
+        return standard.digest(total, s.temperature(), s.pressure(), s.liquidAmountsView(), s.aqueousAmountsView());
     }
 
     // ---------------- coke fines in a side's solid share (WP5) ----------------

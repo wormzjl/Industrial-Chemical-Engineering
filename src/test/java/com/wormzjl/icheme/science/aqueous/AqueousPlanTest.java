@@ -144,7 +144,7 @@ final class AqueousPlanTest {
             if (master.ionTag() != null && !master.ionTag().equals("bicarbonate")) assertTrue(catalog.tag(master.ionTag()).isPresent(), master.ionTag());
         assertThrows(IllegalArgumentException.class, () -> RECORDS.checkComponents(java.util.Set.of("Ammonia")));
         assertEquals(TagKind.Ion.CATION, catalog.tag(RECORDS.strongIons().get("caustic").tag()).orElseThrow().ion());
-        assertEquals(43, FILES.size());
+        assertEquals(46, FILES.size());
     }
 
     /** Solid ammonium bisulfide: 0.331 atm of each gas at 25 °C (Lewis 1969); a gas without one of the two drops none, and more pressure drops it warmer. */

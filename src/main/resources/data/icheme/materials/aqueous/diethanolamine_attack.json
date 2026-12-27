@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "diethanolamine_attack",
+  "revision": "diethanolamine_attack-r1",
+  "type": "attack",
+  "source": "Between the primary and the tertiary amine's measured rates, their geometric mean (batch 2026-12-25-amine-absorption, LOSS_CORROSION_SOURCES.md, law 4). Limit: as monoethanolamine's.",
+  "master": "diethanolamine",
+  "primary": 0.5,
+  "loading_limit": 0.35
+}

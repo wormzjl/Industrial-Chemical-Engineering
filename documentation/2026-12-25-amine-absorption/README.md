@@ -48,6 +48,7 @@ and corrosion, the units in the reaction test world.
 | [UNIFIED_AQUEOUS_A2_REVIEW.md](UNIFIED_AQUEOUS_A2_REVIEW.md) | Review by reading, 2026-12-27, of stage A2 (the network on the one law, 48b693483): 13 findings with their rulings, 11 to fix before its Gradle run; the booking in a live interval found exact |
 | [UNIFIED_AQUEOUS_A3_DESIGN.md](UNIFIED_AQUEOUS_A3_DESIGN.md) | Design, 2026-12-27, before code, of stage A3 (the columns on the one law, no service): what goes, water or oil trays by the feeds, the condensate as the player's choice, S41 refuted, the references that move with old and new values, tests, order, six questions |
 | [UNIFIED_AQUEOUS_A3_REVIEW.md](UNIFIED_AQUEOUS_A3_REVIEW.md) | Stage A3 as built, 2026-12-27: what changed, what moved with its bound, the strippers' 13 % against the measured points, columns that do not solve, what waits for Gradle |
+| [UNIFIED_AQUEOUS_A4_REVIEW.md](UNIFIED_AQUEOUS_A4_REVIEW.md) | Stage A4 as built, 2026-12-28: one pH for walls, contents and column products, the amines' attack as records, what moved, what keeps a pH of its own |
 | [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md) | Faults of the columns on the merged engine, 2026-12-26 and 27 (T-502's table of a surge and T-501's start in sections 4 and 5): T-302's refused solve (the cold seed) and its notice, T-401's flooding notice; what a full treated gas outlet does, with options |
 | [SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md) | P-502 may never lift in U-500 alone, 2026-12-27: a still line keeps the gas it was built with; cause, two runs of one build, options, and the rule as built (S48) |
 | [MAKEUP_PRESSURE_REVIEW.md](MAKEUP_PRESSURE_REVIEW.md) | Make-up hydrogen on pressure control, 2026-12-27 (S49): a valve that feeds a gas space holds its pressure; the real practice, the law, its tests, and what a rig's `refill` becomes |
@@ -458,6 +459,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: a full outlet gives by the make its buffer is of, not by a last make it closed down itself (T-502 behind K-501; `COLUMN_FAULTS_REVIEW.md`, section 7). Direct calls only; U-500 alone is the proof.
 - 2026-12-27: stage A3, steps 4 and 5 (`452eed4df`, `f69c8fbe3` and the commit of this line): a column has no service. The player says where the condensate goes (parted by a reflux ratio, or all returned); what the trays hold follows from the feed and is a reading. Clean water goes through a stripper until its gas comes (S52). Formats keep their numbers. Direct calls and software renders only.
 - 2026-12-27: stage A3, step 6 (the commit of this line): the old laws are gone, their states pinned in `AqueousLawTest`; an off gas's salt and the gas diffusion volumes are records; `LayeringTest` keeps the water's compounds out of the solvers' code; reviewed in `UNIFIED_AQUEOUS_A3_REVIEW.md`. Direct calls only.
+- 2026-12-28: stage A4 (the commit of this line): `WaterReader`, the one law for every reader of a water's pH; ionised gases count in the corrosion law; the amines' attack is a record. Direct calls only.
 
 ## Open items
 

@@ -49,9 +49,10 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | [`StockContents`](../../../src/main/java/com/wormzjl/icheme/science/solute/StockContents.java) | A stock's readings: `Axis` (which carriers are oil, the tags' indices), `Stock`, `of` (a `Reading`: the oil's rows, the free water's rows and its pH; `water`, `withPh`, `asDefault`), `Ions` (the free water's acid, base, caustic and bicarbonate alkalinity, one count for its rows and its pH), `oilKg`, `carriers` (each carrier's own tags, `Carried`; account tags left out); `TRACE`; `Stock.kelvin` for a hard water's pH | 324 |
 | [`TagUnits`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagUnits.java) | Each tag's shown unit and its scale from kg per kg: `Unit`, the rows (`ROWS`), the free water's (`WATER_SALT`, `WATER_ACID`, `WATER_BASE`, `WATER_CAUSTIC`, `WATER_HARDNESS`, `WATER_DISSOLVED_SALTS`, `WATER_TDS`, mg/kg; `WATER_CONDUCTIVITY`, µS/cm), `of`, `other`, `salt`; `SODIUM_CHLORIDE_PER_CHLORINE`, `ACID_UNIT`, `CONDUCTIVITY_PER_TDS` | 95 |
 | [`PhaseSplit`](../../../src/main/java/com/wormzjl/icheme/science/solute/PhaseSplit.java) | A vessel's tags into its phase outlets by the tag's class (a sheet's drum and kettle) | 98 |
-| [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java) | The pH the walls, the readings and the soil take: `acidSidePh` in its closed form and, with a bicarbonate alkalinity, its seven-argument form; `waterProduct`, `netStrongAcid`, `baseIons`, `carbonicK1`, `carbonicK2`, `ALKALINITY_PER_HARDNESS` | 127 |
+| [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java) | The soil water's pH (`SoilWater`, its one caller): `acidSidePh` in its closed form and, with a bicarbonate alkalinity, its seven-argument form; `baseIons`, `carbonicK1`, `carbonicK2` | 103 |
+| [`WaterReader`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/WaterReader.java) | What the free water of a stock is, for what reads one it does not solve (walls, contents, a column's products): `read` (pH, the acid its bases leave), `whole` (a gas with its ions), `bound`, `amines`, `part` and `waters` (the aqueous part of a liquid no flash parted), `Tags` and `Ions` | 246 |
 | [`AqueousLaw`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousLaw.java), [`AqueousState`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousState.java) | The equilibrium of a water with any set of acids and bases: `solve` into a caller-owned state (molalities, activity coefficients, pH, the fugacities, and each master's homes: `molecular`, `tagged`, `bound`). Called by `AqueousExchange`, an oil column's receiver (`TopSplit`), and for a column on water trays by its property model (`V3AqueousProperties`) and its products (`WaterTrays.homes`) | 505, 90 |
-| [`AqueousRecords`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousRecords.java), [`AqueousPlan`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousPlan.java) | Its records (masters, species, constants, pair terms, strong ions, an amine's `Rate` on a tray, and a `Solid` of two gases; `materials/aqueous/`, `MaterialCatalog.aqueous`; `ofTag`, and `close`, the rule that completes an island's or a sheet's list) and what one list of compounds takes from them: the matrix, the homes' places (`tagged`, `tag`, `bound`), the strong ions, and by the masters present the parts with their `Algebra` | 415, 399 |
+| [`AqueousRecords`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousRecords.java), [`AqueousPlan`](../../../src/main/java/com/wormzjl/icheme/science/aqueous/AqueousPlan.java) | Its records (masters, species, constants, pair terms, strong ions, an amine's `Rate` on a tray, a `Solid` of two gases, and an amine's `Attack` on steel; `materials/aqueous/`, `MaterialCatalog.aqueous`; `ofTag`, and `close`, the rule that completes an island's or a sheet's list) and what one list of compounds takes from them: the matrix, the homes' places (`tagged`, `tag`, `bound`), the strong ions, and by the masters present the parts with their `Algebra` | 415, 399 |
 | [`SolidPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SolidPlan.java), [`SaltPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SaltPlan.java), [`AccountPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/AccountPlan.java) | A model's tags that become solids, its salt records with their two gases, its `account` records with their compounds | 47, 73, 47 |
 | [`CrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/CrackingPlan.java), [`LightCrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/LightCrackingPlan.java) | The cracking table mapped on a model's list (`ready`, `apply`, `spent`, `due`); the light compounds' kinetic steps (`light`) | 239, 138 |
 | [`Desalting`](../../../src/main/java/com/wormzjl/icheme/science/solute/Desalting.java) | The salt law at entry: `removal`, `meeting`, `land` (a removal's landing on a table's oil carriers: the sheet's desalter and the desalter unit's cycle call it); `WASH_SCALE`, `HYDROLYSABLE` | 107 |
@@ -148,11 +149,10 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   vanadium, hydrolysable chloride and coke fines in mg/kg; the acid number in mg KOH/g (shown "mg/g"); salt in mg of sodium
   chloride per kg of oil: the chlorine of `salt` and `hydrolysable_chloride` on the oil carriers over the oil's kg, times
   58.443 / 35.453. The H/C ratio counts the formulas' atoms from five carbons up, with `hydrogen_taken` added and
-  `hydrogen_given` taken off (`hydrogenCarbon`). No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`aqueousWaterKg`):
+  `hydrogen_given` taken off (`hydrogenCarbon`). No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`Stock.aqueous`):
   its salt, the water carrier's `salt` and `hydrolysable_chloride` as sodium chloride (the oil's basis); hydrogen chloride
   and ammonia, each the compound's moles plus its ion account's (a debt taken off, never below 0) times the
-  compound's molar mass; the caustic tag's kg. The free water's pH is `Speciation.acidSidePh` on the same amounts
-  (`StockContents.Ions`), so it follows from the rows. The free water's hardness (as calcium carbonate) and dissolved salts
+  compound's molar mass; the caustic tag's kg. The free water's pH is the water chemistry's on all it holds (`WaterReader`), sulfide, bicarbonate and amines too. The free water's hardness (as calcium carbonate) and dissolved salts
   (as sodium chloride) read mg per kg of it; its total dissolved solids are the two plus the salt row; its conductivity is
   the total over 0.7 (`CONDUCTIVITY_PER_TDS`), µS/cm, display only. A row is NaN without its tag or compound on the axis, or with the oil
   (the free water, for the water's rows) below `TRACE` (1e-9) of the stock's moles or no free water's kg; a stock without
@@ -222,8 +222,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
     meet, and the parts wherever the compound can arrive (`AqueousRecords.close` on the finished list, `IslandSets.boundGas`); an island
     loaded on an older list asks once to grow (`Reactions.boundGases`, `Reactions.ions`).
   - `FluidThermodynamics.dataRanges` gives an amine's notices: its temperature and strength ranges, past which the law extrapolates, and too little water.
-  - Ammonia and hydrogen sulfide at 1 mol/kg each and 40 °C are 95 % ions. The pH of a solve is on activity; `acidSidePh` below counts strong acid
-    and the first base only, so its reading of a sour water without strong acid is 7.0.
+  - Ammonia and hydrogen sulfide at 1 mol/kg each and 40 °C are 95 % ions. The pH is on activity.
 - **The one water chemistry** (`AqueousLaw`; mol per kg of water, Pa, K), for every vessel, sheet and column. A solve takes any set of records: an ion is
   masters (neutral compounds with a total), protons given off and waters taken up, with a constant that is a product of records.
   - Constants: Weiland, Chakravarty and Mather 1993 for the amines and the two acid gases, Edwards 1978 for ammonia and water's product, chloride against hydrogen
@@ -257,14 +256,15 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   dioxide, with the water chemistry's Henry constant; the amines by Snijder 1993; the gas by Fuller (`transport/gas_diffusion_volumes.json`, `FluidData.diffusionVolumes`); water's surface tension (IAPWS).
   No clear liquid, or a gas load far above flooding (NG at 0), gives an efficiency of 0; no gas flow the gas film alone.
   `tools/amine-absorption/tray-rate-law.mjs` is its reference.
-- **The acid side's pH** (`Speciation.acidSidePh`, the readings' and the walls' one pH). The netting: the caustic takes
-  the acid first, then the base up to the rest (`baseIons`: `b = min(B, max(0, A − C))`); `netStrongAcid` is
-  `max(0, A − C − b)`. Without alkalinity the closed form `h = (c + sqrt(c² + 4 Kw))/2`, `c = (A − C − b)/W`. With
-  hardness the water is a closed carbonate system: alkalinity `A` = 2 eq per mol of hardness per kg of water, its
-  dissolved inorganic carbon equal to `A`, `s` the net strong base per kg, and
-  `h + A + s − Kw/h − A (K1 h + 2 K1 K2)/(h² + K1 h + K1 K2) = 0` by bisection on pH from −2 to 15, 80 halvings; K1 and
-  K2 from PHREEQC's analytic expressions at the stock's temperature (pK1 6.35, pK2 10.33 at 25 °C). 110 mg/kg of hardness
-  reads 8.32 at 25 °C, 7.99 at 80 °C, 7.45 at 180 °C. A hard water without a temperature reads no pH (NaN).
+- **The pH that is read** (`WaterReader`; walls, contents, a column's parts). The one law on all the masters of the records, whatever the list
+  names, so every water has a pH. The water holds each ion and what each molecule has in the water by the stock's flash; a gas over it counts
+  at its Henry constant and partial pressure, `c = 1 + H V/(P W)` with `V` mol of vapour; a strong acid goes whole to the water; what an oil dissolved stays
+  there. A vessel's own answer takes fugacities from the equation of state: the two agree within 0.02 (`WaterReaderTest`). Hardness is
+  closed calcium bicarbonate, 2 mol a mole: 110 mg/kg reads 8.28 at 25 °C and 7.80 at 180 °C. Above 12 mol of strong ions per kg the water
+  is read as one at 12. No water, records or temperature: NaN. It moves nothing and is not counted among the vessels' solves.
+- **The soil's pH** (`Speciation.acidSidePh`). A column of soil holds tags and no compound. The caustic takes the acid first, then the
+  base up to the rest; with hardness the water is a closed carbonate system, solved by bisection, K1 and K2 from PHREEQC's analytic
+  expressions (pK1 6.35, pK2 10.33 at 25 °C). `SoilWater`'s anchors were set by it.
 - **Acid meets hard water** (`hardness_in_water`, revision `hardness_in_water-r1`): a `transfer` at once with free water
   required, at vessels, heat sides and column bottoms: uses `acid_chloride` 1 and `hardness` 1.41159 kg per kg (one
   calcium carbonate per two hydrogen chloride), makes `salt` 1 (placement `same`), no carbon dioxide, no heat. It sorts
@@ -377,8 +377,8 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 |---|---|
 | Records, profiles, units | `ReactionTest`, `ContentProfileTest`, `TagSetTest`, `StockContentsTest`, `PresetContentsTest`, `MaterialCatalogTest` |
 | The tag pass and stranding; a mint's contents | `TagTransportTest`, runtime `MintedContentsTest`, `TagLedgerTest`, `StagnantJunctionTest`, `VesselStateFollowsContentsTest`, `ColumnTagsTest` |
-| The water's tags, the conversion rule's contents, the hard-water pH | `StockContentsTest`, `ConversionRuleTest`, `ConvertersTest`, `WaterIntakeOutfallTest`, `SpeciationTest`, `CorrosionStandardTest`, `MaterialReactionTest`, `ReactionsTest` (`hardness_in_water`), `TagTransportTest` |
-| Speciation, accounts, salts | `SpeciationTest`, `SourWaterSpeciationTest` (hydrogen sulfide and ammonia against Edwards' method, a vessel, a drum), `SoluteExchangeTest`, `AccountExchangeTest`, `SaltEquilibriumTest`, `SaltExchangeTest` |
+| The water's tags, the conversion rule's contents, the hard-water pH | `StockContentsTest`, `ConversionRuleTest`, `ConvertersTest`, `WaterIntakeOutfallTest`, `WaterReaderTest`, `CorrosionStandardTest`, `MaterialReactionTest`, `ReactionsTest` (`hardness_in_water`), `TagTransportTest` |
+| Speciation, accounts, salts, the pH that is read, the soil's | `WaterReaderTest`, `SpeciationTest`, `SourWaterSpeciationTest` (hydrogen sulfide and ammonia against Edwards' method, a vessel, a drum), `SoluteExchangeTest`, `AccountExchangeTest`, `SaltEquilibriumTest`, `SaltExchangeTest` |
 | The water chemistry | `AqueousLawTest` (108 states of one amine, 40 mixtures of the reference script, a band to Edwards, order, smoothness, the vessel's link, homes, 5000 random waters, bits), `AqueousPlanTest` (records, algebras) |
 | Bound gas in a vessel | `BoundGasExchangeTest` (uptake, release, displacement, two amines, DEA, excess gas, liquid-full, oil and slack vessels, rest, `pending`, law solves, ranges, notices, skips, chloride, tags, island list), `BoundGasIslandTest` (the list in a world, on an older save and from the facts) |
 | An absorber tray's efficiencies | `TrayRateLawTest` (twelve trays of the reference script, order, limits, smoothness, the passage from spray to froth, bits) |

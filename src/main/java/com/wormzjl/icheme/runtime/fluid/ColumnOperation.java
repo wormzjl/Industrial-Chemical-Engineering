@@ -803,10 +803,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * Every other product (the off gas's water vapour and its molecular acid among them) and the feed pass none.
      */
     private OperationView.@Nullable Tagged tagged(com.wormzjl.icheme.science.solute.StockContents.Axis axis,OperationView.CompositionKind kind,int index,TagSet held,double[] moles,boolean free,double ph) {
-        int water=axis.tags().water();double oil=0;
-        for(int c=0;c<moles.length;c++)if(axis.oil()[c])oil+=Math.max(0,moles[c]);
-        double aqueous=free?Math.max(0,moles[water]):0;
-        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,aqueous,aqueous*axis.tags().molarMassAt(water),Double.NaN);
+        int water=axis.tags().water();var oil=new double[moles.length];double[] aqueous=null;
+        for(int c=0;c<moles.length;c++)if(axis.oil()[c])oil[c]=Math.max(0,moles[c]);
+        if(free){aqueous=new double[moles.length];aqueous[water]=Math.max(0,moles[water]);}
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,aqueous,Double.NaN,Double.NaN);
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;
         if(!Double.isNaN(ph))reading=reading.withPh(ph);
@@ -1237,7 +1237,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var standard=standards.apply(axis);
         if(standard==null||standard.size()!=axis.size())return null;
         // The builder a sheet's column calls too (WP8d, science/plant/column).
-        var at=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.Tags.of(tags);
+        var at=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.Tags.of(tags,standard);
         var list=new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Product>();
         // The feed as it entered (WP7g, B): the table's feed temperature at the taken feed's enthalpy and the feed device's
         // pressure, as the page's feed row shows them (the table's products are its outlets alone), flashed there once: its
@@ -1266,8 +1266,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             int d=t.product(Port.DISTILLATE,0);
             top=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.top(r.probes.topTemperature(),r.probes.topPressure(),r.probes.refluxPerFeed()*feedMoles,d>=0?products.get(d).moles():null,axis.indexOf(SplitTable.WATER),weights);
         }
-        var kw=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.kw(tags);var dew=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.dew();
-        var read=com.wormzjl.icheme.science.integrity.ColumnParts.read(standard,list,weights,top,r.probes!=null?r.probes.bottomPressure():Double.NaN,kw,dew);
+        var dew=com.wormzjl.icheme.science.plant.column.ColumnPartsInput.dew();
+        var read=com.wormzjl.icheme.science.integrity.ColumnParts.read(standard,list,weights,top,r.probes!=null?r.probes.bottomPressure():Double.NaN,dew);
         if(flashed){r.feedSpot=read.getFirst();return read;}
         if(r.feedSpot==null)return read;
         var kept=new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Read>();kept.add(r.feedSpot);kept.addAll(read);

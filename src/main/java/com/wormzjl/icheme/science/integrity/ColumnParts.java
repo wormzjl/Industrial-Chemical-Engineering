@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.integrity;
 
+import com.wormzjl.icheme.science.aqueous.WaterReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -65,25 +66,20 @@ public final class ColumnParts {
 
     /**
      * A cycle's product as the parts read it: its stream (its port) and index, moles per compound, temperature (K) and pressure (Pa);
-     * {@code sulfur} and {@code acid} kg per kg of each compound from its tags (null: the standard's static values), and its
-     * ion accounts and caustic, mol, signed (a debt below 0). A feed ({@link Stream#FEED}, WP7g) also carries its flash at
+     * {@code sulfur} and {@code acid} kg per kg of each compound from its tags (null: the standard's static values), and its water's
+     * {@code ions}, signed (a debt below 0). A feed ({@link Stream#FEED}, WP7g) also carries its flash at
      * its temperature and pressure: {@code oil} its liquid oil's moles and {@code aqueous} its free water's (null: none, a
-     * feed all vapour); every other product leaves both null. {@code hardness}: its water's hardness, mol (batch
-     * 2026-12-04-steam-generation, plan 3.1a: bicarbonate alkalinity in the pH; 0 where the product carries none).
+     * feed all vapour); every other product leaves both null.
      */
     public record Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid,
-                          double acidIon, double baseIon, double caustic, double[] oil, double[] aqueous, double hardness) {
-        public Product { Objects.requireNonNull(port); Objects.requireNonNull(moles); }
-        /** A product without hardness. */
-        public Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid,
-                       double acidIon, double baseIon, double caustic, double[] oil, double[] aqueous) {
-            this(port, index, moles, kelvin, pascal, sulfur, acid, acidIon, baseIon, caustic, oil, aqueous, 0);
-        }
+                          WaterReader.Ions ions, double[] oil, double[] aqueous) {
+        public Product { Objects.requireNonNull(port); Objects.requireNonNull(moles); Objects.requireNonNull(ions); }
         /** A product with its tags and no flash. */
-        public Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid,
-                       double acidIon, double baseIon, double caustic) { this(port, index, moles, kelvin, pascal, sulfur, acid, acidIon, baseIon, caustic, null, null); }
+        public Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid, WaterReader.Ions ions) {
+            this(port, index, moles, kelvin, pascal, sulfur, acid, ions, null, null);
+        }
         /** A product without tags: the standard's static contents, no accounts. */
-        public Product(Stream port, int index, double[] moles, double kelvin, double pascal) { this(port, index, moles, kelvin, pascal, null, null, 0, 0, 0); }
+        public Product(Stream port, int index, double[] moles, double kelvin, double pascal) { this(port, index, moles, kelvin, pascal, null, null, WaterReader.Ions.NONE); }
     }
 
     /** The top's readings: its temperature (K), pressure (Pa) and the reflux's moles over the cycle. */
@@ -100,11 +96,9 @@ public final class ColumnParts {
      * @param weights     the molar masses of the list, kg/mol
      * @param top         the top's readings, or null: no {@link Kind#TOP} part
      * @param bottomPascal the bottom's pressure, Pa; NaN: the bottoms product's
-     * @param kw          water's product as a function of temperature, or null: no pH
      * @param dew         the saturation temperature of water at a pressure, Pa to K
      */
-    public static List<Read> read(CorrosionStandard standard, List<Product> products, double[] weights, Top top, double bottomPascal,
-                                  DoubleUnaryOperator kw, DoubleUnaryOperator dew) {
+    public static List<Read> read(CorrosionStandard standard, List<Product> products, double[] weights, Top top, double bottomPascal, DoubleUnaryOperator dew) {
         int n = standard.size(), water = standard.water();
         var out = new ArrayList<Read>();
         Product gas = null, distillate = null, sour = null;
@@ -118,19 +112,21 @@ public final class ColumnParts {
             }
         }
         products.stream().filter(p -> p.port() == Stream.FEED).sorted((a, b) -> Integer.compare(a.index(), b.index()))
-                .forEach(p -> out.add(new Read(new Part(Kind.FEED, p.index()), feed(standard, p, kw))));
+                .forEach(p -> out.add(new Read(new Part(Kind.FEED, p.index()), feed(standard, p))));
         for (var p : products) if (p.port() == Stream.BOTTOMS && p.index() == 0)
-            out.add(new Read(Part.BOTTOM, liquid(standard, p, Double.isNaN(bottomPascal) ? p.pascal() : bottomPascal, kw)));
+            out.add(new Read(Part.BOTTOM, liquid(standard, p, Double.isNaN(bottomPascal) ? p.pascal() : bottomPascal)));
         products.stream().filter(p -> p.port() == Stream.DRAW).sorted((a, b) -> Integer.compare(a.index(), b.index()))
-                .forEach(p -> out.add(new Read(new Part(Kind.DRAW, p.index()), liquid(standard, p, p.pascal(), kw))));
+                .forEach(p -> out.add(new Read(new Part(Kind.DRAW, p.index()), liquid(standard, p, p.pascal()))));
         if (gas == null && distillate == null && sour == null) return out;
         var overhead = new Product[]{gas, distillate, sour};
-        // The distillate's oil: its compounds less water, the reflux's composition.
+        // The distillate's oil: what its water does not hold, the reflux's composition. A distillate that is a water refluxes none.
         var oil = new double[n];
         double oilMoles = 0;
-        if (distillate != null) for (int c = 0; c < n; c++) if (c != water && distillate.moles()[c] > 0) { oil[c] = distillate.moles()[c]; oilMoles += oil[c]; }
+        boolean wetReflux = distillate != null && standard.chemistry().waters(distillate.moles());
+        var drum = distillate == null ? null : aqueous(standard, distillate.moles());
+        if (distillate != null) for (int c = 0; c < n; c++) { double x = distillate.moles()[c] - drum[c]; if (x > 0) { oil[c] = x; oilMoles += x; } }
         if (top != null && Double.isFinite(top.kelvin()) && top.kelvin() > 0 && Double.isFinite(top.pascal()) && top.pascal() > 0) {
-            double reflux = top.refluxMoles() > 0 && Double.isFinite(top.refluxMoles()) && oilMoles > 0 ? top.refluxMoles() / oilMoles : 0;
+            double reflux = !wetReflux && top.refluxMoles() > 0 && Double.isFinite(top.refluxMoles()) && oilMoles > 0 ? top.refluxMoles() / oilMoles : 0;
             var moles = sum(overhead, n);
             var liquidOil = oil.clone();
             for (int c = 0; c < n; c++) { double r = oil[c] * reflux; moles[c] += r; liquidOil[c] += r; }
@@ -141,13 +137,13 @@ public final class ColumnParts {
             boolean wet = waterMoles > 0 && top.kelvin() < dewPoint + DEW_MARGIN;
             double[] aqueous = null;
             if (wet) { aqueous = new double[n]; aqueous[water] = FIRST_CONDENSATE * waterMoles; }
-            out.add(new Read(new Part(Kind.TOP, 0), digest(standard, overhead, weights, moles, top.kelvin(), top.pascal(), liquidOil, aqueous, kw, reflux, distillate)));
+            out.add(new Read(new Part(Kind.TOP, 0), digest(standard, overhead, weights, moles, top.kelvin(), top.pascal(), liquidOil, aqueous, reflux, distillate)));
         }
         var at = sour != null ? sour : distillate;
         if (at != null) {
             var moles = sum(overhead, n);
-            var aqueous = sour == null ? null : sour.moles().clone();
-            out.add(new Read(new Part(Kind.CONDENSER, 0), digest(standard, overhead, weights, moles, at.kelvin(), at.pascal(), oil, aqueous, kw, 0, distillate)));
+            var aqueous = sour != null ? sour.moles().clone() : wetReflux ? drum : null;
+            out.add(new Read(new Part(Kind.CONDENSER, 0), digest(standard, overhead, weights, moles, at.kelvin(), at.pascal(), oil, aqueous, 0, distillate)));
         }
         return out;
     }
@@ -156,12 +152,11 @@ public final class ColumnParts {
      * A feed's digest as it enters (WP7g, B: the wall is wetted by its liquid): its flash's liquid oil the oil, its free water
      * the aqueous liquid; a feed all vapour is dry with no oil (rate 0). Its tags are the caller's, on its liquid's carriers.
      */
-    private static CorrosionDigest feed(CorrosionStandard standard, Product p, DoubleUnaryOperator kw) {
+    private static CorrosionDigest feed(CorrosionStandard standard, Product p) {
         int n = p.moles().length;
         var oil = p.oil() == null ? new double[n] : p.oil();
         var aqueous = p.aqueous() == null ? new double[n] : p.aqueous();
-        return standard.digest(p.moles(), p.kelvin(), p.pascal(), oil, aqueous, p.sulfur(), p.acid(), constant(kw, p.kelvin()),
-                p.acidIon(), p.baseIon(), p.caustic(), p.hardness());
+        return standard.digest(p.moles(), p.kelvin(), p.pascal(), oil, aqueous, p.sulfur(), p.acid(), p.ions());
     }
 
     /**
@@ -197,16 +192,20 @@ public final class ColumnParts {
         return best;
     }
 
-    /** A liquid product's digest: its water, or its amine solvent, the aqueous part, the rest its oil. */
-    private static CorrosionDigest liquid(CorrosionStandard standard, Product p, double pascal, DoubleUnaryOperator kw) {
-        int water = standard.water();
+    /** A liquid product's digest: its water with what it holds the aqueous part, the rest its oil. */
+    private static CorrosionDigest liquid(CorrosionStandard standard, Product p, double pascal) {
         var oil = p.moles().clone();
-        var aqueous = standard.solventPart(oil);
-        if (aqueous != null) for (int c = 0; c < oil.length; c++) oil[c] -= aqueous[c];
-        else aqueous = new double[oil.length];
-        if (water >= 0 && oil[water] != 0) { aqueous[water] = oil[water]; oil[water] = 0; }
-        return standard.digest(p.moles(), p.kelvin(), pascal, oil, aqueous, p.sulfur(), p.acid(), constant(kw, p.kelvin()),
-                p.acidIon(), p.baseIon(), p.caustic(), p.hardness());
+        var aqueous = aqueous(standard, oil);
+        for (int c = 0; c < oil.length; c++) oil[c] -= aqueous[c];
+        return standard.digest(p.moles(), p.kelvin(), pascal, oil, aqueous, p.sulfur(), p.acid(), p.ions());
+    }
+
+    /** The aqueous part of a liquid of {@code moles} no flash has parted ({@link WaterReader#part}); its water alone without the chemistry. */
+    private static double[] aqueous(CorrosionStandard standard, double[] moles) {
+        var part = standard.chemistry().part(moles);
+        int water = standard.water();
+        if (water >= 0) part[water] = moles[water];
+        return part;
     }
 
     /**
@@ -214,11 +213,11 @@ public final class ColumnParts {
      * per compound (the reflux, {@code reflux} times the distillate's oil, carries the distillate's), their accounts summed.
      */
     private static CorrosionDigest digest(CorrosionStandard standard, Product[] products, double[] weights, double[] moles, double kelvin, double pascal,
-                                          double[] oil, double[] aqueous, DoubleUnaryOperator kw, double reflux, Product distillate) {
+                                          double[] oil, double[] aqueous, double reflux, Product distillate) {
         int n = moles.length;
-        double acidIon = 0, baseIon = 0, caustic = 0, hardness = 0;
+        var ions = WaterReader.Ions.NONE;
         boolean contents = false;
-        for (var p : products) if (p != null) { acidIon += p.acidIon(); baseIon += p.baseIon(); caustic += p.caustic(); hardness += p.hardness(); contents |= p.sulfur() != null || p.acid() != null; }
+        for (var p : products) if (p != null) { ions = ions.plus(p.ions()); contents |= p.sulfur() != null || p.acid() != null; }
         double[] sulfur = null, acid = null;
         if (contents) {
             sulfur = new double[n]; acid = new double[n];
@@ -236,12 +235,9 @@ public final class ColumnParts {
             }
             for (int c = 0; c < n; c++) if (mass[c] > 0) { sulfur[c] /= mass[c]; acid[c] /= mass[c]; }
         }
-        return standard.digest(moles, kelvin, pascal, oil, aqueous, sulfur, acid, constant(kw, kelvin), acidIon, baseIon, caustic, hardness);
+        return standard.digest(moles, kelvin, pascal, oil, aqueous, sulfur, acid, ions);
     }
 
-    private static double constant(DoubleUnaryOperator kw, double kelvin) {
-        return kw == null ? Double.NaN : kw.applyAsDouble(kelvin);
-    }
 
     private static double[] sum(Product[] products, int n) {
         var out = new double[n];
