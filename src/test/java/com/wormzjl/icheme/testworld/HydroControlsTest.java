@@ -210,6 +210,17 @@ final class HydroControlsTest {
         }
     }
 
+    /** P-502 turned on its empty drum from the first hydrogen, drew gas into its suction and passed nothing for good. */
+    @Test
+    void anOilPumpThatHoldsALevelWaitsForTheOil() {
+        var box = new Box(pump(new HydroControls.Holds(AHEAD, 15, .04))).with(FLOW, 1).with(DRUM, 25).with(COOL_WELL, 600).with(HOT_WELL, 650).with(AHEAD, 0);
+        assertEquals("000000", box.runs(ControlOutput.Kind.DRIVE_RUN, 6));
+        assertEquals(List.of(), box.alarms());
+        for (double level : new double[]{6.1, 3.1}) assertEquals("1", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals("0", box.with(AHEAD, 2.9).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of("P-1 OFF: LOW LEVEL"), box.alarms());
+    }
+
     @Test
     void theDistillatePumpRunsWhileItsDrumHoldsLiquid() {
         var box = new Box(HydroControls.lowLevel("P-2", DRIVE, new HydroControls.Drum("D-2", AHEAD), new HydroControls.Holds(AHEAD, 10, .04))).with(AHEAD, 0);

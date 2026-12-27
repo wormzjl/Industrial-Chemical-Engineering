@@ -86,7 +86,8 @@ public final class HydroControls {
 
     /**
      * The permissive of oil pump {@code pump} on drive {@code driver}. It runs while the hydrogen {@code hydrogen} stands, the drum {@code drum} has
-     * room and the reactor {@code bed} is not near its limit (null: one whose oil cannot bring it there); {@code holds}: its flow holds the level of the drum ahead of it (null: the flow is its page's).
+     * room and the reactor {@code bed} is not near its limit (null: one whose oil cannot bring it there); {@code holds}: its flow holds the level of the drum ahead of it, and it runs from {@link #HOLDS_OIL} percent of
+     * it down to {@link #RUNS_DRY} (null: the flow is its page's).
      * A thermowell reads nothing while nothing flows: it counts as cool until the hydrogen stands.
      */
     static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds) {
@@ -111,11 +112,17 @@ public final class HydroControls {
                     .add(new Block.And("run"), 1040, 90, "oil_may", "bed_fit").add(new Block.Alarm("hot_alarm", STOPPED, "OIL OFF: BED HOT (" + bed.tag() + ")"), 920, 390, "hot");
             run = "run";
         }
+        if (holds != null) {
+            // A centrifugal pump that turns on an empty drum draws gas into its suction, and does not prime itself again.
+            s.holds(driver, holds, 620);
+            s.add(new Block.Constant("low_level", Dimension.LEVEL_SHARE, (HOLDS_OIL + RUNS_DRY) / 2), 0, 710).add(new Compare("holds_oil", Compare.Mode.ABOVE, (HOLDS_OIL - RUNS_DRY) / 2, false), 200, 700, "held_level", "low_level")
+                    .add(new Block.And("fed"), 1100, 160, run, "holds_oil").lost("dry", "holds_oil", pump + " OFF: LOW LEVEL", 440, 720);
+            run = "fed";
+        }
         s.handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 1160, 100, run);
         // The start is no fault: the hydrogen's alarm waits until it has stood once.
         s.lost("no_hydrogen", "hydrogen", "OIL OFF: NO HYDROGEN (" + pump + ")", 920, 150)
                 .add(new Block.Alarm("full_alarm", STOPPED, "OIL OFF: DRUM HIGH (" + drum.tag() + ")"), 440, 255, "drum_full");
-        if (holds != null) s.holds(driver, holds, 480);
         return s.draft();
     }
 
