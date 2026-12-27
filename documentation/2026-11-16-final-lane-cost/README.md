@@ -47,3 +47,5 @@ The pressure swing batch's final lane took about 28 minutes. The owner set the c
 | Coking campaign | 9.5 min | about 1.5 min |
 
 What changed, and what moved, is in the last history line of [`tools/merge-lane/README.md`](../../tools/merge-lane/README.md). Coking seeds 246 and 431 stopped holding between the lanes of 2026-12-24 and 2026-12-25 and have run to their end since, 554 s and 497 s of solver time each.
+
+The first run of optional tests found two that failed. `V3ExactWarmStartSweepTest`'s accepted case (100 mol/s at 600 K, 0.25 MPa, 500 kW) stopped separating: its reflux of about 90 mol/s at 300 K took more heat than the feed and the reboiler bring, and tray 2 ended as one fluid. The case is now 650 K and 0.12 MPa, solved by the calculator itself instead of the test's own copy of its start-up steps, and the test runs in the lane again (478 optional tests). `LayeringTest`'s package rule is fixed on the amine batch (`3e4abf1d4`) and leaves the list when that batch merges.

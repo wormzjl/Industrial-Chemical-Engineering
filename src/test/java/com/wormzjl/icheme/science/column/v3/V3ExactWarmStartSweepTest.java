@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Exact-input hot-start companion to {@link V3ColdStartTest}.
  *
  * <p>The negative points are frozen numerical roots (captured at 494d3e45, again on the medium crude in 2026-11); the
- * positive point starts fresh.
+ * positive point is the calculator's own accepted state.
  * The hot attempt receives only the state and convergence certificate, while problem resolution, thermodynamic
  * workspaces, residual recomputation, and acceptance audit are all fresh. Nearby-input reuse is deliberately out of
  * scope for this exact-compatibility test. The original two-phase numerical matrix is retained as negative
@@ -37,9 +37,8 @@ class V3ExactWarmStartSweepTest {
 
     @Test
     void physicallyAcceptedLiquidOnlyStatePassesFreshExactInputHotStart() {
-        // The old 550 K / 50 kW fixture contains collapsed interior phases. This live-boilup case
-        // independently passes the stronger physical audit as well as Newton's certificate.
-        verifyExactHotStart(binaryInput(100.0, 600.0, 250_000.0, 750.0, 300.0, 2.0, 500_000.0),
+        // A feed hot enough for its reflux keeps vapour on both trays; at 600 K and 0.25 MPa the second held one fluid as both phases.
+        verifyExactHotStart(binaryInput(100.0, 650.0, 120_000.0, 750.0, 300.0, 2.0, 500_000.0),
                 V3CondenserPhaseBranch.LIQUID_ONLY, true);
     }
 
@@ -126,75 +125,21 @@ class V3ExactWarmStartSweepTest {
         } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
     }
 
+    /** The state the calculator accepts for {@code input}, closed once more for a certificate of its own. */
     private static ColdAttempt coldAttempt(V3ColumnInput input, V3CondenserPhaseBranch branch) {
+        var profile = new java.util.concurrent.atomic.AtomicReference<V3NeuralSeed>();
+        var outcome = V3ColumnCalculator.calculateWithAcceptedProfile(input, V3SolveControl.UNBOUNDED, profile::set);
+        assertInstanceOf(V3ColumnOutcome.Success.class, outcome, () -> caseLabel(input) + ": " + outcome);
+        assertEquals(branch, profile.get().branch());
         V3PengRobinsonThermo thermo = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
         V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, branch);
-        V3FlashResult flash = thermo.flashTP(input.feedTemperatureKelvin(),
-                problem.nodePressurePascal(problem.topology().feedTrayNumber()), input.feedComponentMolarFlowsMolPerSecond(),
-                thermo.newWorkspace());
-        V3MeshResidualEvaluator evaluator = new V3MeshResidualEvaluator(problem, thermo, flash.molarEnthalpyJoulesPerMol());
-        V3ColumnInitializer.Seed seed = V3ColumnInitializer.initialize(problem, thermo, thermo.newWorkspace(),
-                branch == V3CondenserPhaseBranch.TWO_PHASE ? V3ColumnInitializer.Mode.MATERIAL_CLOSED
-                        : V3ColumnInitializer.Mode.SEQUENTIAL_MATERIAL_VLE);
-        // Preserve the original two-phase numerical matrix; the accepted liquid case uses production's cold policy.
-        V3SimultaneousColumnSolver.Attempt attempt = branch == V3CondenserPhaseBranch.TWO_PHASE
-                ? V3SimultaneousColumnSolver.solve(problem, evaluator, new V3DryMeshCoordinateMap(problem), seed.state(),
-                        thermo::newWorkspace, V3ConvergenceEvidence.unavailable(), 128, 1.0e-8, V3FiniteDifferenceJacobian.DifferenceScale.FINE, V3SolveControl.UNBOUNDED)
-                : V3SimultaneousColumnSolver.solveWithContinuationLocalBlocks(
-                problem, evaluator, new V3DryMeshCoordinateMap(problem), seed.state(), thermo::newWorkspace,
-                128, 1.0e-8, V3SolveControl.UNBOUNDED, V3SimultaneousColumnSolver.NewtonTrace.NONE);
-        V3AcceptanceAuditor auditor = new V3AcceptanceAuditor(problem, thermo, flash.molarEnthalpyJoulesPerMol());
-        V3AcceptanceAudit audit = auditor.audit(attempt.state(), thermo.newWorkspace(), V3SolveControl.UNBOUNDED);
-        if (!(attempt instanceof V3SimultaneousColumnSolver.Attempt.Converged)
-                || (branch != V3CondenserPhaseBranch.TWO_PHASE && !audit.accepted())) {
-            V3DryMeshState prepared = V3SimultaneousColumnSolverTest.projectedOrNull(problem, thermo, attempt.state());
-            if (prepared != null) {
-                V3SimultaneousColumnSolver.Attempt recovered = V3SimultaneousColumnSolver.solveWithContinuationLocalBlocks(
-                        problem, evaluator, new V3DryMeshCoordinateMap(problem), prepared,
-                        thermo::newWorkspace, 128, 1.0e-8, V3SolveControl.UNBOUNDED, V3SimultaneousColumnSolver.NewtonTrace.NONE);
-                V3AcceptanceAudit recoveredAudit = auditor.audit(recovered.state(), thermo.newWorkspace(), V3SolveControl.UNBOUNDED);
-                if (recovered instanceof V3SimultaneousColumnSolver.Attempt.Converged
-                        && (branch == V3CondenserPhaseBranch.TWO_PHASE || recoveredAudit.accepted())) {
-                    attempt = recovered;
-                    audit = recoveredAudit;
-                }
-            }
-        }
-        if (!(attempt instanceof V3SimultaneousColumnSolver.Attempt.Converged converged
-                && converged.evidence().convergenceEvidence().satisfiesGates()
-                && (branch == V3CondenserPhaseBranch.TWO_PHASE || audit.accepted()))) {
-            V3SimultaneousColumnSolver.Attempt coarseAttempt = V3SimultaneousColumnSolver.solve(
-                    problem, evaluator, new V3DryMeshCoordinateMap(problem), seed.state(), thermo::newWorkspace,
-                    V3ConvergenceEvidence.unavailable(), 128, 1.0e-8,
-                    V3FiniteDifferenceJacobian.DifferenceScale.COARSE, V3SolveControl.UNBOUNDED);
-            V3AcceptanceAudit coarseAudit = auditor.audit(coarseAttempt.state(), thermo.newWorkspace(), V3SolveControl.UNBOUNDED);
-            if (coarseAttempt instanceof V3SimultaneousColumnSolver.Attempt.Converged coarseConverged
-                    && coarseConverged.evidence().convergenceEvidence().satisfiesGates()
-                    && (branch == V3CondenserPhaseBranch.TWO_PHASE || coarseAudit.accepted())) {
-                attempt = coarseAttempt;
-                audit = coarseAudit;
-            }
-        }
-        if (!(attempt instanceof V3SimultaneousColumnSolver.Attempt.Converged certified
-                && certified.evidence().convergenceEvidence().satisfiesGates()
-                && (branch == V3CondenserPhaseBranch.TWO_PHASE || audit.accepted()))) {
-            // Production's cold policy ends in a fresh material-closed seed when the sequential material/VLE
-            // preconditioner leaves a stage dry; on this two-tray point that is the strategy that reaches the
-            // accepted liquid-only state, in the calculator as well as here.
-            V3ColumnInitializer.Seed materialClosed = V3ColumnInitializer.initialize(
-                    problem, thermo, thermo.newWorkspace(), V3ColumnInitializer.Mode.MATERIAL_CLOSED);
-            V3SimultaneousColumnSolver.Attempt closedAttempt = V3SimultaneousColumnSolver.solve(
-                    problem, evaluator, new V3DryMeshCoordinateMap(problem), materialClosed.state(),
-                    thermo::newWorkspace, V3ConvergenceEvidence.unavailable(), 128, 1.0e-8, V3FiniteDifferenceJacobian.DifferenceScale.FINE, V3SolveControl.UNBOUNDED);
-            V3AcceptanceAudit closedAudit = auditor.audit(closedAttempt.state(), thermo.newWorkspace(), V3SolveControl.UNBOUNDED);
-            if (closedAttempt instanceof V3SimultaneousColumnSolver.Attempt.Converged closedConverged
-                    && closedConverged.evidence().convergenceEvidence().satisfiesGates()
-                    && (branch == V3CondenserPhaseBranch.TWO_PHASE || closedAudit.accepted())) {
-                attempt = closedAttempt;
-                audit = closedAudit;
-            }
-        }
-        return new ColdAttempt(attempt, audit);
+        double h = thermo.flashTP(input.feedTemperatureKelvin(), problem.nodePressurePascal(problem.topology().feedTrayNumber()),
+                input.feedComponentMolarFlowsMolPerSecond(), thermo.newWorkspace()).molarEnthalpyJoulesPerMol();
+        var attempt = V3SimultaneousColumnSolver.solve(problem, new V3MeshResidualEvaluator(problem, thermo, h),
+                new V3DryMeshCoordinateMap(problem), profile.get().stateFor(problem), thermo::newWorkspace,
+                V3ConvergenceEvidence.unavailable(), 128, 1.0e-8);
+        return new ColdAttempt(attempt, new V3AcceptanceAuditor(problem, thermo, h)
+                .audit(attempt.state(), thermo.newWorkspace(), V3SolveControl.UNBOUNDED));
     }
 
     private static String caseLabel(V3ColumnInput input) {

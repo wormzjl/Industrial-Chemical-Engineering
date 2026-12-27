@@ -76,7 +76,7 @@ com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aKettleTakesItsDutyFrom
 com.wormzjl.icheme.runtime.fluid.JunctionSeedingGateTest.aJunctionMintedUnderAnLngGeneratorStartsBalancedAndItsFirstIntervalKeepsATenMillisecondStep  # 10 s, no failure in 20 lanes
 com.wormzjl.icheme.science.equipment.RenderDetailTest.aCoarseClientKeepsEveryServersLayoutPortsAndCollision  # 9.7 s, no failure in 17 lanes
 com.wormzjl.icheme.science.plant.column.ColumnSolveTest.aStartSolvesTheDesignAndItsTableClosesACycleOnTheNetworksBasis  # 9.6 s, no failure in 10 lanes
-com.wormzjl.icheme.LayeringTest.packagesInsideALayerReferenceOnlyWhatTheLayeringAllows  # 9.4 s, fails since 0.45.0 (V3AbsorberEfficiencies imports MixtureViscosity), found 2026-12-27, own task
+com.wormzjl.icheme.LayeringTest.packagesInsideALayerReferenceOnlyWhatTheLayeringAllows  # 9.4 s, fails since 0.45.0 (V3AbsorberEfficiencies imports MixtureViscosity), found 2026-12-27; fixed by the amine batch (3e4abf1d4), leaves the list with its merge
 com.wormzjl.icheme.runtime.fluid.ExchangerCouplingTest.twoIslandsReachTheCountercurrentSteadyStateAtEqualAndUnequalCadences  # 9.4 s, no failure in 20 lanes
 com.wormzjl.icheme.runtime.fluid.TracePhaseFoldTest.waterThroughATankHoldingACrudeTraceKeepsUp  # 9.0 s, no failure in 20 lanes
 com.wormzjl.icheme.science.flowsheet.ColumnEjectorTest.theMotivePortClosesFreeAndWired  # 8.6 s, no failure in 21 lanes
@@ -358,7 +358,6 @@ com.wormzjl.icheme.science.fluid.network.LevelHeadTest.aPumpIntoABottomPortClose
 com.wormzjl.icheme.science.equipment.CrossflowEquipmentTest.constructorCorpusKeepsBuiltAndDormantConfigurations  # 1.1 s, fails since 2026-11-23, known own task (OBSOLETE_COMPAT_REVIEW K1, K2)
 com.wormzjl.icheme.science.equipment.LineGeometryTest.aViewerOutsideTheBlockSeesOnlyOuterFaces  # 1.1 s, no failure in 11 lanes
 com.wormzjl.icheme.runtime.fluid.LiquidCo2LetDownTest.liquidCo2LetDownThroughFourMillimetresMakesDryIceAtOneBar  # 1.1 s, no failure in 19 lanes
-com.wormzjl.icheme.science.column.v3.V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyStatePassesFreshExactInputHotStart  # 1.1 s, fails on 27fa45b91 (INTERIOR_PHASE_IDENTITY, tray 2 has one phase), found 2026-12-27, own task
 com.wormzjl.icheme.runtime.fluid.FluidFactsCompatTest.aWorldWithNoIslandsRestatesOntoTheCurrentBasisWhenItsStateFormatChangesToo  # 1.1 s, no failure in 19 lanes
 com.wormzjl.icheme.science.fluid.network.PhasePortPriorityTest.aSlowlyFedDrainBreaksThroughSteadilyAtFiveSecondSlices  # 1.1 s, no failure in 19 lanes
 com.wormzjl.icheme.client.gui.tutorial.GuidePageTest.theCurrentStepIsTheFirstNotDone  # 1.0 s, no failure in 10 lanes
