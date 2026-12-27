@@ -102,6 +102,36 @@ final class RigWatch {
         return driver == null ? null : rig.plant.world.shafts().view(driver.id());
     }
 
+    /** The most holds a run keeps, and the ones it met. */
+    private static final int KEPT = 6;
+    private final java.util.Set<String> met = new java.util.HashSet<>();
+    private int kept;
+
+    /** The world's save as a network of {@code stuck} goes held, for a replay of its solve: the folder {@code holds/} of the run's own. */
+    void keep(String run, long now, List<String> stuck) {
+        boolean fresh = !met.containsAll(stuck);
+        met.clear();
+        met.addAll(stuck);
+        if (!fresh || kept == KEPT) return;
+        kept++;
+        save(run, now, stuck.toString());
+    }
+
+    /** The world's save now, into the folder {@code holds/} of the run's own, and {@code why}. */
+    void save(String run, long now, String why) {
+        var folder = java.nio.file.Path.of("holds", run + "-" + now).toAbsolutePath();
+        try {
+            java.nio.file.Files.createDirectories(folder);
+            var world = rig.plant.world;
+            var capture = world.capture();
+            var store = com.wormzjl.icheme.runtime.fluid.FluidCheckpointStore.directory(folder.resolve("data"), Runnable::run, true);
+            store.commit(store.prepare(capture.checkpoint(), java.util.Optional.of(capture.world()), capture.world().onlineTick(), key -> key.on(world.model())));
+            com.wormzjl.icheme.IChemE.LOGGER.info("unit_run {} t={} save kept in {} of {}", run, now, folder, why);
+        } catch (RuntimeException | java.io.IOException e) {
+            com.wormzjl.icheme.IChemE.LOGGER.warn("unit_run {} t={} no save of the hold", run, now, e);
+        }
+    }
+
     /** The supply {@code stream} of {@code rig} opened or shut. */
     static void supply(HydroUnitRig rig, String stream, boolean on) {
         rig.tools.supply(rig.ends.get(stream), on);

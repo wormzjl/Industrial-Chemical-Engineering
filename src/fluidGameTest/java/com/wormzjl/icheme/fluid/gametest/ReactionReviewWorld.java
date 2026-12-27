@@ -134,10 +134,12 @@ public final class ReactionReviewWorld {
         long[] next = {0}, up = {-1};
         int[] good = {0};
         if (failure[0] == null) ReactionTestWorld.set(units, true, ended::put);
+        var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
         helper.startSequence().thenWaitUntil(() -> {
             if (failure[0] == null) {
                 long now = units.getFirst().rig.plant.world.onlineTick();
                 units.getFirst().rig.tools.paced();
+                watch.keep("joined", now, units.getFirst().rig.tools.heldIslands());
                 for (var unit : units) if (unit.rig.setAt() >= 0) {
                     left.computeIfAbsent(unit, u -> new LinkedHashMap<>(u.rig.marks())).entrySet().removeIf(mark -> {
                         if (!mark.getValue().getAsBoolean()) return false;
