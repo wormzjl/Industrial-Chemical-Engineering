@@ -265,7 +265,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   is read as one at 12. No water, records or temperature, or a solve that does not settle: NaN. It moves nothing; `waterReadings` counts its solves.
 - **Where a water is read.** Once, where its state is made; everything after reads the number. A node's stands in `PassiveNetwork.Reservoir.pH`: the
   interval's solver takes the closure's own answer (`AqueousExchange.vessel`) and reads every other wet node, and a vessel of hard water, on the waters
-  the interval starts from (`WaterReadings`). It is state and not saved: the first commit after a load makes it again. A unit's comes with its table or cycle, a sheet
+  the interval starts from (`WaterReadings`). It is state and not saved: the first commit after a load makes it again. A compile keeps
+  the readings of the vessels and fittings it keeps. A unit's comes with its table or cycle, a sheet
   stream's with its run (`FlowStream.pH`). No draw, view, wall or control read solves a water (`WaterReadingsTest`).
 - **The soil's pH** (`Speciation.acidSidePh`). A column of soil holds tags and no compound. The caustic takes the acid first, then the
   base up to the rest; with hardness the water is a closed carbonate system, solved by bisection, K1 and K2 from PHREEQC's analytic

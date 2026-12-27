@@ -120,9 +120,20 @@ public abstract class HydroUnitRig {
     }
 
     /** A cascade: the temperature read on the pipe {@code probe} sets the flow of valve {@code valve}, {@code least} to {@code most} kg/s; {@code warms}: more flow raises it; from a controller box. */
-    private record Cascade(String valve, BlockPos probe, double kelvin, double least, double most, boolean warms, BlockPos box) {
+    private record Cascade(String valve, BlockPos probe, @Nullable BlockPos hotProbe, HydroControls.@Nullable Ahead ahead, double kelvin, double least, double most, boolean warms, BlockPos box) {
         String reading() {
             return valve + " temperature";
+        }
+
+        String hot() {
+            return valve + " hot side";
+        }
+    }
+
+    /** Reactor {@code reactor}'s quench valves, each the share {@code shares} of the gas of the loop make-up valve {@code makeup} refills, at most {@code most}, kg/s: {@link HydroControls#quench}. */
+    private record Quench(String reactor, String makeup, List<Double> shares, List<Double> most, BlockPos box) {
+        String title() {
+            return reactor + " quench";
         }
     }
 
@@ -210,6 +221,7 @@ public abstract class HydroUnitRig {
     private final List<FeedLevel> feeds = new ArrayList<>();
     private final List<Cascade> cascades = new ArrayList<>();
     private final List<Permit> permits = new ArrayList<>();
+    private final List<Quench> quenches = new ArrayList<>();
     private final List<Skim> skims = new ArrayList<>();
     private final List<Strength> strengths = new ArrayList<>();
     private final List<Fuel> fuels = new ArrayList<>();
@@ -344,7 +356,7 @@ public abstract class HydroUnitRig {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
     }
 
-    /** A gas purifier: an adsorber set, its feed and product headers' ends to {@code front}, its off gas behind. */
+    /** An adsorber set, its feed and product headers' ends to {@code front}, its off gas behind. */
     public Vessel purifier(String tag, Heading front, int x, int z) {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
     }
@@ -580,10 +592,12 @@ public abstract class HydroUnitRig {
         return rise == null ? Double.NaN : rise;
     }
 
-    /** The same, its tee no later than the pipe {@code last} of the inlet's line. */
+    /** The same, its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
     public BlockPos link(String name, String inlet, String outlet, double bore, int last) {
         var from = lines.get(inlet);
-        for (int i = Math.min(last, from.size() - 1 - RUN); i >= RUN; i--) {
+        int end = from.size() - 1 - RUN, near = Math.min(last, end);
+        for (int tried = 0; tried <= end - RUN; tried++) {
+            int i = tried <= near - RUN ? near - tried : RUN + tried;
             if (!clear(from, i)) continue;
             var at = from.get(i);
             var along = PlantBuilder.toward(at, from.get(i + 1)).getAxis();
@@ -596,7 +610,7 @@ public abstract class HydroUnitRig {
                     free = plant.free(cell, PlantBuilder.around(at.relative(side, k - 1), at.relative(side, k + 1))) && !plant.kept.contains(cell);
                     cells.add(cell);
                 }
-                if (!free) continue;
+                if (!free || !open(cells, 1)) continue;
                 try {
                     tee(name, new Lead(at, cells), outlet, true, bore);
                 } catch (IllegalStateException none) {
@@ -618,6 +632,20 @@ public abstract class HydroUnitRig {
             int i = first ? k : path.size() - 1 - k;
             if (!clear(path, i) || !open(path, i)) continue;
             valve(name, line, path.get(i), duty, set);
+            return;
+        }
+        throw new IllegalStateException("No straight pipe for " + name + " on " + line);
+    }
+
+    /** The check valves by their names: where each stands, and the way it lets the stream through. */
+    private final Map<String, End> checks = new LinkedHashMap<>();
+
+    /** Check valve {@code name} on the line {@code line}, on the clear pipe nearest the line's start: the stream goes along the line and never back. */
+    void check(String name, String line) {
+        var path = lines.get(line);
+        for (int i = 1; i < path.size() - 1; i++) {
+            if (!clear(path, i) || !open(path, i)) continue;
+            checks.put(name, new End(path.get(i), PlantBuilder.toward(path.get(i), path.get(i + 1))));
             return;
         }
         throw new IllegalStateException("No straight pipe for " + name + " on " + line);
@@ -674,6 +702,18 @@ public abstract class HydroUnitRig {
         return at;
     }
 
+    /**
+     * The quench valves of {@code reactor} pass the shares {@code shares} of its loop's gas, from the top, each at most {@code most} kg/s ({@link HydroControls#quench}): what the
+     * loop's compressor takes and what its make-up valve {@code makeup} gives, by the meters {@link #refill} has on both. A controller box at the offset ({@code x}, 0, {@code z}).
+     */
+    public void quenches(String reactor, String makeup, List<Double> shares, List<Double> most, int x, int z) {
+        quenches.add(new Quench(reactor, makeup, List.copyOf(shares), List.copyOf(most), box(x, z)));
+    }
+
+    private Refill refill(Quench q) {
+        return refills.stream().filter(r -> r.valve().equals(q.makeup())).findFirst().orElseThrow();
+    }
+
     /** The clear pipe of line {@code line} nearest its start ({@code first}) or its end, taken for the sensor {@code what}. */
     private BlockPos sensed(String line, boolean first, String what) {
         var path = lines.get(line);
@@ -693,7 +733,13 @@ public abstract class HydroUnitRig {
      */
     public void cascade(String valve, String line, double kelvin, double least, double most, boolean warms, int x, int z) {
         if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
-        cascades.add(new Cascade(valve, sensed(line, true, "a probe"), kelvin, least, most, warms, box(x, z)));
+        cascades.add(new Cascade(valve, sensed(line, true, "a probe"), null, null, kelvin, least, most, warms, box(x, z)));
+    }
+
+    /** The same for a valve whose more flow cools, that follows the temperature on the line {@code hot}, by a probe near its start: {@link HydroControls.Ahead}. */
+    public void cascade(String valve, String line, double kelvin, String hot, HydroControls.Ahead ahead, double least, double most, int x, int z) {
+        if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
+        cascades.add(new Cascade(valve, sensed(line, true, "a probe"), sensed(hot, true, "a probe"), ahead, kelvin, least, most, false, box(x, z)));
     }
 
     /**
@@ -755,6 +801,18 @@ public abstract class HydroUnitRig {
         sampled = sensed(line, true, "a composition sensor");
     }
 
+    /** What leaves a loop over its valve's pressure, to the fuel gas main; nothing at rest. */
+    static final String RELIEF = "LOOP RELIEF";
+
+    /**
+     * The loop's gas behind its absorber: the line {@code recycle} from {@code treated} to the compressor's suction, and off its start {@link LoopAbsorber#PURGE} to {@code purge}, behind a flow valve set
+     * to the sheet's, 1 % of the recycle. What the loop's hydrogen brings and no reaction takes leaves there: nitrogen, carbon monoxide, the light gas the beds make.
+     */
+    void treatedGas(String recycle, Lead treated, Lead suction, Lead purge, Map<String, FlowStream> streams) {
+        line(recycle, treated, suction, sized.bore(recycle));
+        tee(LoopAbsorber.PURGE, purge, recycle, true, sized.bore(LoopAbsorber.PURGE));
+    }
+
     private String treatedReading() {
         return Objects.requireNonNull(absorber).tag() + " treated gas";
     }
@@ -765,7 +823,11 @@ public abstract class HydroUnitRig {
             var column = Objects.requireNonNull(socket(plant.column.origin()));
             YardKit.loop(plant.world, panel(l.box()), new ControlSettings(l.drum() + " level", true, readings.get(l.drum() + " level"), column.host(), Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
         }
-        for (var c : cascades) program(c.box(), HydroControls.cascade(readings.get(c.reading()), readings.get(c.valve()), device(c.valve()), c.kelvin(), c.least(), c.most(), c.warms()), c.valve());
+        for (var c : cascades) program(c.box(), c.ahead() != null ? HydroControls.cascade(readings.get(c.reading()), readings.get(c.hot()), device(c.valve()), c.kelvin(), c.ahead(), c.least(), c.most())
+                : HydroControls.cascade(readings.get(c.reading()), readings.get(c.valve()), device(c.valve()), c.kelvin(), c.least(), c.most(), c.warms()), c.valve());
+        for (var q : quenches)
+            program(q.box(), HydroControls.quench(vessel(q.reactor()), List.of(readings.get(refill(q).takers().getFirst().flow()), readings.get(q.makeup())),
+                    q.shares().stream().mapToDouble(v -> v).toArray(), q.most().stream().mapToDouble(v -> v).toArray()), q.title());
         for (var k : permits) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
             var holds = !k.regulates() ? null : new HydroControls.Holds(readings.get(k.holds() + " level"), k.percent(), k.most());
@@ -866,6 +928,7 @@ public abstract class HydroUnitRig {
         // The absorber's go with the column rig's, which has installed its own by now.
         plant.valves.putAll(assembly);
         assembly.forEach(plant::install);
+        checks.forEach((name, end) -> plant.installCheck(end.at(), end.out()));
         valves.forEach((name, v) -> {
             if (v.duty() == Duty.SHUTOFF) plant.installShutoff(v.at(), v.outlet());
             else plant.install(v.at(), v.outlet());
@@ -897,6 +960,7 @@ public abstract class HydroUnitRig {
             }
             for (var c : cascades) {
                 probed(c.probe(), c.reading());
+                if (c.hotProbe() != null) probed(c.hotProbe(), c.hot());
                 YardKit.panel(plant, c.box(), Direction.NORTH, false);
             }
             for (var r : refills) {
@@ -933,12 +997,17 @@ public abstract class HydroUnitRig {
                 YardKit.panel(plant, f.box(), Direction.NORTH, false);
             }
             for (var r : ratios) YardKit.panel(plant, r.box(), Direction.NORTH, false);
+            for (var q : quenches) YardKit.panel(plant, q.box(), Direction.NORTH, false);
             fitted = true;
         }
         for (var l : levels) if (!wired(l.reading(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
         // Its own name: the drum may have a level valve too, whose cable has the reading's.
         for (var l : feeds) if (!wired(l.drum() + " level to the feed", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
-        for (var c : cascades) if (!wired(c.reading(), c.probe(), valves.get(c.valve()).at(), c.box())) return false;
+        for (var c : cascades) {
+            var hosts = new ArrayList<>(List.of(c.probe(), valves.get(c.valve()).at(), c.box()));
+            if (c.hotProbe() != null) hosts.add(c.hotProbe());
+            if (!wired(c.reading(), hosts.toArray(BlockPos[]::new))) return false;
+        }
         for (var r : refills) {
             var hosts = new ArrayList<>(List.of(unit(r.drum()).controller(), valves.get(r.valve()).at(), r.box()));
             for (var t : r.takers()) hosts.addAll(List.of(t.meter(), unit(t.compressor()).controller()));
@@ -951,6 +1020,7 @@ public abstract class HydroUnitRig {
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
+        for (var q : quenches) if (!wired(q.title(), unit(q.reactor()).controller(), refill(q).takers().getFirst().meter(), valves.get(q.makeup()).at(), q.box())) return false;
         for (var k : skims) if (!wired(k.title(), unit(k.drum()).controller(), valves.get(k.valve()).at(), k.box())) return false;
         for (var k : strengths) if (!wired(k.reading(), k.sample(), valves.get(k.valve()).at(), k.box())) return false;
         for (var f : fuels) if (!wired(f.reading(), f.meter(), valves.get(f.shutoff()).at(), f.box())) return false;
@@ -1213,8 +1283,11 @@ public abstract class HydroUnitRig {
     }
 
     /** The absorber's solvent as its lean pump sends it on the sheet, and the rich flash drum's pressure where the rich solvent ends; nothing where the unit is {@link #joined}. */
-    void solventEnds(Map<String, FlowStream> streams) {
+    void loopEnds(Map<String, FlowStream> streams) {
         if (joined) return;
+        // As U-800's header gives the make-up, and at the pressure its feed takes the purge in at.
+        supply(HydroUnit.MAKEUP, source(streams.get(HydroUnit.MAKEUP)), bores.get(HydroUnit.MAKEUP), true);
+        sink(LoopAbsorber.PURGE, bores.get(LoopAbsorber.PURGE), HydrogenUnit.RAW_PRESSURE, shares(streams.get(LoopAbsorber.PURGE)));
         supply(LoopAbsorber.LEAN, source(streams.get(LoopAbsorber.LEAN)), bores.get(LoopAbsorber.LEAN), true);
         sink(LoopAbsorber.RICH, bores.get(LoopAbsorber.RICH), TreatingUnit.FLASH_PRESSURE, shares(streams.get(LoopAbsorber.RICH)));
     }
@@ -1403,7 +1476,7 @@ public abstract class HydroUnitRig {
 
     /**
      * The junction term of the network's ledger (owner decision D46): a buffer is no inventory, but what passes it over an interval changes what it is made of, and vessels and boundaries close
-     * only with that change. An edit sizes the buffers anew between two intervals and books nothing; that is no term. A buffer's first fill is booked at its fitting, and is taken off here.
+     * only with that change. A buffer's fill, by a compile or by what first reaches it, is booked at its fitting, and is taken off here: a compile's with the first interval after it, until when the buffer is as it was.
      */
     private void relaxed(com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot snapshot, long to) {
         var compounds = plant.world.diagnosticModel(snapshot.id()).components();
@@ -1420,7 +1493,7 @@ public abstract class HydroUnitRig {
                 if (last != null && to > last.at()) relaxed(compounds, b.moles(), -1);
             }
         }
-        for (var node : snapshot.graph().reservoirs()) if (node.junction()) buffers.put(node.id(), new Buffer(compounds, node.inventory().moles(), to));
+        if (result != null) for (var node : snapshot.graph().reservoirs()) if (node.junction()) buffers.put(node.id(), new Buffer(compounds, node.inventory().moles(), to));
     }
 
     private void relaxed(List<String> compounds, double[] moles, int sign) {
@@ -1674,6 +1747,19 @@ public abstract class HydroUnitRig {
                 1e6 * treatedSulfide());
     }
 
+    /** The most a shut relief valve may show, kg/s: a hundredth of the smallest make-up of the three loops is half of it. */
+    static final double VENTED_MOST = 1e-3;
+
+    /** What the unit's relief passes at rest: gas a loop is given and does not use. */
+    public List<String> ventMisses() {
+        return valves.containsKey(RELIEF) ? vented(Objects.requireNonNull(absorber).unit(), passing(valves.get(RELIEF).at())) : List.of();
+    }
+
+    /** A miss where the relief of {@code unit} passes {@code flow} kg/s at rest, or has no reading. */
+    static List<String> vented(String unit, double flow) {
+        return flow <= VENTED_MOST ? List.of() : List.of(unit + "'s " + RELIEF + " vents " + flow + " kg/s");
+    }
+
     /** The most hydrogen sulfide a treated gas may hold at rest, by moles, and how far its solvent may lie from its set. */
     static final double TREATED_MOST = 10e-6, SOLVENT_BAND = .02;
     /** What an absorber at rest does not show. */
@@ -1716,6 +1802,12 @@ public abstract class HydroUnitRig {
         return null;
     }
 
+    /** The pressure at the end of line {@code name}, Pa; 0 before its first reading. */
+    double linePressure(String name) {
+        var reading = reading(name);
+        return reading == null ? 0 : reading.pressure();
+    }
+
     /** The temperature of what passes the end of line {@code name}, K; NaN where nothing does. */
     public double temperature(String name) {
         var reading = reading(name);
@@ -1729,26 +1821,6 @@ public abstract class HydroUnitRig {
             if (r == null || r.device().heat() == null) throw new IllegalStateException(tag + " is not registered");
             plant.world.edit(id, r.revision(), r.device().withHeat(r.device().heat().withControl(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, outlet, 0, 1))), r.spec());
         }
-    }
-
-    /** Purifier {@code tag}'s product pressure, Pa, as its page sets it: it takes gas from half a bar over it. */
-    public void purifies(String tag, double pressure) {
-        long id = tools.fluidId(unit(tag));
-        var r = plant.world.registrations().get(id);
-        if (r == null || r.spec().purifier() == null) throw new IllegalStateException(tag + " is not registered");
-        plant.world.edit(id, r.revision(), r.device(), r.spec().withPurifier(new FluidDeviceSpec.Purifier(pressure)));
-    }
-
-    /** What purifier {@code tag} gives, kg/s; 0 before its first cycle. */
-    public double product(String tag) {
-        var view = plant.world.view(tools.fluidId(unit(tag)));
-        return view == null || view.purifier() == null || view.purifier().product() == null ? 0 : view.purifier().product();
-    }
-
-    /** The hydrogen sulfide in purifier {@code tag}'s product, by moles; NaN while its last cycle took no gas. */
-    public double sulfideOut(String tag) {
-        var view = plant.world.view(tools.fluidId(unit(tag)));
-        return view == null || view.purifier() == null || view.purifier().sulfideOut() == null ? Double.NaN : view.purifier().sulfideOut();
     }
 
     /** What {@code tag}'s drive makes its machine carry, m³/s at suction; 0 while it has none. */

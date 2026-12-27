@@ -337,12 +337,13 @@ class TagLedgerTest {
         var tee=new Tee();var w=tee.world;
         long junctionId=w.coordinator.observe(tee.island).graph().reservoirs().stream().filter(n->n.junction()&&tee.junction.equals(n.inventory().tags())).findFirst().orElseThrow().id();
         // The island as the event leaves it, before any solve moves a tag.
-        PassiveNetwork[] replaced=new PassiveNetwork[1];
-        w.beforeSolves=()->{if(replaced[0]==null&&w.registry.owner(tee.first)!=tee.island)replaced[0]=w.coordinator.observe(w.registry.owner(tee.first)).graph();};
+        // Both on the world list: the new island lists the gases that the ions among the tee's tags come back to.
+        PassiveNetwork[] replaced=new PassiveNetwork[1];var islandModel=w.coordinator.model(tee.island);
+        w.beforeSolves=()->{if(replaced[0]==null&&w.registry.owner(tee.first)!=tee.island)replaced[0]=w.onWorld(w.coordinator.observe(w.registry.owner(tee.first))).graph();};
         var old=w.ledger.active().get(tee.first);var spec=old.spec();
         var larger=new FluidDeviceSpec(2*spec.volume(),spec.temperature(),spec.pressure(),spec.composition());
         w.registry.submit(List.of(new WorldTopologyLedger.Edit(tee.first,new WorldTopologyLedger.Registration(old.device(),larger,old.revision()+1))),w.ledger.nextIdentity(),null);
-        var read=tee.runUntil(()->replaced[0]!=null);
+        var read=IslandSets.graph(tee.runUntil(()->replaced[0]!=null),islandModel,w.model);
         var held=node(read,tee.first).inventory().tags();
         assertNotNull(held);
         var vessel=node(replaced[0],tee.first);

@@ -150,6 +150,9 @@ public final class IslandSets {
         for(int p=0;p<phases.length;p++)moved[p]=map==null?phases[p].clone():amounts(phases[p],map,width,"amounts");
         return new PipeTransfer.Stream(s.massKg(),moved,s.phaseVolumes(),s.solids());
     }
+    static List<TagTransport.Boundary> tagBoundaries(List<TagTransport.Boundary> tags,FluidThermodynamics from,FluidThermodynamics to) {
+        return same(from,to)?tags:tagBoundaries(tags,map(from,to),to.componentCount());
+    }
     /** Tag bookings on the axis {@code map} of {@code width} carriers ({@link com.wormzjl.icheme.science.solute.TagSet#mapped}). */
     private static List<TagTransport.Boundary> tagBoundaries(List<TagTransport.Boundary> tags,int[] map,int width) {
         if(tags.isEmpty())return tags;
@@ -220,7 +223,7 @@ public final class IslandSets {
             if(o==null){nodes.add(node(n,world,own));continue;}
             var moved=node(o.node(),o.model(),own);var held=moved.inventory();
             // The compiled node's tags are on the world list: the origin's, on this list, replace them (WP2b).
-            nodes.add(new PassiveNetwork.Reservoir(n.id(),n.elevation(),moved.state(),n.kind(),n.inventory().withTags(null).with(held.moles(),held.internalEnergy(),held.solids()).withTags(held.tags())));
+            nodes.add(new PassiveNetwork.Reservoir(n.id(),n.elevation(),moved.state(),n.kind(),n.inventory().withTags(null).with(held.moles(),held.internalEnergy(),held.solids()).withTags(held.tags()),moved.pH()));
         }
         return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
     }
@@ -232,10 +235,14 @@ public final class IslandSets {
         for(var n:graph.reservoirs())held(n,model,into);
         for(var p:graph.pipes())if(p.filter()!=null)crystals(p.filter().captured(),into);
     }
-    static void held(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
+    /** The compounds node {@code n}'s amounts and state are of; {@code Water} where it holds some. */
+    static void amounts(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
         var names=model.compounds();var moles=n.inventory().moles();var totals=n.state().totals();
         for(int i=0;i<names.size();i++)if(moles[i]!=0||totals[i]!=0)into.add(names.get(i));
         if(moles[names.size()]!=0||totals[names.size()]!=0)into.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
+    }
+    static void held(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
+        amounts(n,model,into);
         crystals(n.inventory().solids(),into);crystals(n.state().solids(),into);
         ions(n,model,into);
         salts(n,model,into);

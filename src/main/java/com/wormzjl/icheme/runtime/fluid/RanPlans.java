@@ -54,22 +54,31 @@ final class RanPlans {
     /** {@code built} as {@code originals} last ran it; {@code built} itself where nothing of it ran on another law. */
     static PassiveNetwork asRan(PassiveNetwork built, FluidThermodynamics own, List<Ran> originals, Set<Long> edited) {
         var ports = new HashMap<Long, PassiveNetwork.Reservoir>();
-        var laws = new HashMap<Long, FlowControl>();
-        var heats = new HashMap<Long, HeatLaw>();
         for (var original : originals) {
             for (var node : original.graph.reservoirs())
                 if (UnitPorts.owner(node.id()) != 0 && (node.kind() == PassiveNetwork.NodeKind.GENERATOR || node.kind() == PassiveNetwork.NodeKind.VOID && !edited.contains(UnitPorts.owner(node.id())))
                         && listed(node, original.model, own)) ports.put(node.id(), IslandSets.node(node, original.model, own));
-            for (var pipe : original.graph.pipes()) if (!(pipe.control() instanceof FlowControl.Passive)) laws.putIfAbsent(place(original.graph, pipe), pipe.control());
-            for (var pipe : original.graph.pipes()) if (pipe.heat() != null) heats.put(pipe.id(), pipe.heat());
         }
         boolean changed = false;
         var nodes = new ArrayList<PassiveNetwork.Reservoir>(built.reservoirs().size());
         for (var node : built.reservoirs()) {
             var ran = ports.get(node.id());
             changed |= ran != null;
-            nodes.add(ran == null ? node : new PassiveNetwork.Reservoir(node.id(), node.elevation(), ran.state(), node.kind(), ran.inventory()));
+            nodes.add(ran == null ? node : new PassiveNetwork.Reservoir(node.id(), node.elevation(), ran.state(), node.kind(), ran.inventory(), ran.pH()));
         }
+        var seen = lawsAsRan(built, originals, edited);
+        return changed ? new PassiveNetwork(nodes, seen.pipes(), built.scheduledTransfers()) : seen;
+    }
+
+    /** {@code built} with each device's law, and each passage's heat law, as {@code originals} last ran it; {@code built} itself where none ran on another. */
+    static PassiveNetwork lawsAsRan(PassiveNetwork built, List<Ran> originals, Set<Long> edited) {
+        var laws = new HashMap<Long, FlowControl>();
+        var heats = new HashMap<Long, HeatLaw>();
+        for (var original : originals) {
+            for (var pipe : original.graph.pipes()) if (!(pipe.control() instanceof FlowControl.Passive)) laws.putIfAbsent(place(original.graph, pipe), pipe.control());
+            for (var pipe : original.graph.pipes()) if (pipe.heat() != null) heats.put(pipe.id(), pipe.heat());
+        }
+        boolean changed = false;
         var pipes = new ArrayList<PassiveNetwork.Pipe>(built.pipes().size());
         for (var pipe : built.pipes()) {
             long place = place(built, pipe);
@@ -79,7 +88,7 @@ final class RanPlans {
             var ran = law == pipe.control() ? pipe : pipe.withControl(law);
             pipes.add(heat == pipe.heat() ? ran : ran.withHeat(heat));
         }
-        return changed ? new PassiveNetwork(nodes, pipes, built.scheduledTransfers()) : built;
+        return changed ? new PassiveNetwork(built.reservoirs(), pipes, built.scheduledTransfers()) : built;
     }
 
     /** Whether {@code own} lists every compound {@code node} holds: a split's part may have dropped one. */
@@ -96,8 +105,9 @@ final class RanPlans {
         // A port's valve is set and measured by its unit, whatever a player set on it.
         if (built instanceof FlowControl.Valve && ran instanceof FlowControl.ControlValve port && PortPlan.COLUMN_SENSOR.equals(port.sensor())) return port;
         return switch (built) {
-            case FlowControl.ControlValve valve when ran instanceof FlowControl.ControlValve before && valve.source() == before.source() ->
-                    !edited ? before : valve.source().planned() ? valve.withMassTarget(before.massTarget()) : valve;
+            // A control box gives a valve its own source: the facts name none.
+            case FlowControl.ControlValve valve when ran instanceof FlowControl.ControlValve before ->
+                    !edited ? before : valve.source() == before.source() && valve.source().planned() ? valve.withMassTarget(before.massTarget()) : valve;
             case FlowControl.Turbine turbine when ran instanceof FlowControl.Turbine before -> turbine.withMassTarget(before.massTarget());
             // Its shaft sets a frame's or a casing's flow where the facts give it none of its own.
             case FlowControl.Compressor frame when ran instanceof FlowControl.Compressor before -> !edited ? before : frame.requestedVolumeFlow() == 0 ? frame.withDisplacement(before.requestedVolumeFlow(), before.power()) : frame;

@@ -60,7 +60,7 @@ the snapshot. "pp" = package-private.
 | [`PrimeMoverSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PrimeMoverSizing.java), [`StillSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/StillSizing.java) | The smallest engine or turbine model whose rated fuel holds the fuel heat; a batch still's pot from the constructor's list, with its heater, worm and column | 78, 138 |
 | [`CoolingTowerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/CoolingTowerSizing.java) | A cooling tower at its tile's own geometry (`Size.of` the tile's `CoolingTowerUnit.geometry`): an induced bank's cell width, fill depth, columns and rows, or a natural shell's diameter and height | 53 |
 | [`SteamGeneratorSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SteamGeneratorSizing.java) | A steam generator's drum rows: a shell boiler's `Size` (its rating, W; `shape` the least of `drums`, the kind's diameters at their default length; `area` the rating over `ShellBoilerDesign.RATED_FLUX`), `Load` (design steam, blowdown, h_g − h_f(105 °C) with a fired drum's h_g at its outlet pressure (D9), scale), `rows`, `kettleRows`, `scaleHours`, `rate`, `auto`; `EXCESS` 1.2, `KETTLE_SCALE`, `KETTLE_FILM` | 157 |
-| [`AdsorberSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/AdsorberSizing.java) | An adsorber set: `Size` (a bed's diameter, the beds; `fact` false for a swing set's door), `rateSet` (a swing set on its run's speeds); the placeholder purifier's `Load` (the feed at design flow, m³/s), `rate`, `auto` | 69 |
+| [`AdsorberSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/AdsorberSizing.java) | An adsorber set: `Size` (a bed's diameter, the beds: its door's, no sizing fact), `rateSet` (the set on its run's speeds) | 69 |
 | [`ReactorSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ReactorSizing.java) | A trickle bed as its door sets it up, rated and never sized: `Size` (the `ReactorDesign` with each zone's catalyst at 0 kg; `shape` through `ReactorLayout` on its least skirt; `fact` false), `Load` (the zones filled, each one's `Pellet` and whether its support is acid, the run's readings), `rate`; `RISE` 30 K, `RISE_ACID` 20 K; no `auto` | 165 |
 
 **`science/flowsheet/metallurgy/`**: [`SheetMetallurgy`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/metallurgy/SheetMetallurgy.java)
@@ -219,12 +219,6 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   size would meet it. A door the run refused sizes nothing. On a pressure path the feed ends one at the product's set plus
   `AdsorberUnit.PRESSURE_DROP` (no bound where none is set), and both outlets start one. Send to block carries the shape
   alone.
-- **The placeholder gas purifier** (`PurifierUnit`, type `adsorber`, off the palette): one bed works while the others regenerate, so
-  `ADSORBER_SPEED` (SHOULD, at most 0.1 m/s) reads the whole feed at design flow over one open bed. The figure is a choice
-  for the placeholder unit, and the size changes nothing in the run. Auto takes two beds (`BEDS`) of the least diameter on
-  the constructor's grid that meets it. On a pressure path the feed ends one at the product's set plus
-  `GasPurifier.PRESSURE_DROP` (no bound where none is set), and both outlets start one. Send to block carries the shape
-  alone: the player types the built unit's product pressure.
 - **Steam generators** (`SteamGeneratorSizing`, `SheetSizing.drum`). The drum's load is the run's readings at design flow
   (`SteamDrum.read`) and h_g − h_f(105 °C) with h_g at the world's release floor, a fired drum's outlet pressure
   (`SteamDrum.ratedEnthalpy` of its `outlet_pressure`, its set less 0.2 bar; D9 of batch 2026-12-10-test-world-utilities,
@@ -298,7 +292,7 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 | Steam generators, the water hardness | `SteamGeneratorSizing`, `SheetSizing`, `DesignBasis`, `SheetMetallurgy.hardness` | `SteamGeneratorUnitTest` (`aShellBoilerIsSizedOnItsCapacityAndRatedLoad`, `theScaleLifeIsFouledOverTheGrowth`, `aKettleInSteamServiceRaisesSteamFromItsTubesHeat`), `SheetSizingTest` (`aSheetsWaterSideDesignsOnTheStreamsOwnHardness`) |
 | Pumparound kettles | `BlockSizing.kettle`, `kettleRows`, `SheetSizing.pumparoundKettle` | `SheetSizingTest` (`aPumparoundKettleIsSizedOnItsCurveAgainstItsDrumsSaturation`, `sendToBlockSendsAPumparoundKettleInSteamService`) |
 | A trickle bed's rows, its size and what is sent | `ReactorSizing`, `SheetSizing` `reactor`, `designs` | `ReactorSizingTest` (a calm run meets every row; each row on its bound and past it, alone; the size is the door's, at 0 kg, and builds its reactor), `TrickleBedUnitTest` (`theBedIsRatedAsItsDoorSetsItAndSentWithItsSetup`, `aHeaterBedAndDrumSheetSolvesSizesAndLandsItsReactor`), `TrickleBedDoorTest` (`theLimitsHoldForTheRunShown`) |
-| An adsorber set's rating | `AdsorberSizing` | `AdsorberUnitTest.theSetIsRatedAsItsDoorHasIt`, `PurifierUnitTest.sizeAllTakesTwoBedsForTheGas` |
+| An adsorber set's rating | `AdsorberSizing` | `AdsorberUnitTest.theSetIsRatedAsItsDoorHasIt` |
 | Lines and paths | `LineSizing`, `Service`, `PressurePath`, `PathWalk` | `LineSizingTest`, `ServiceTest` |
 | The release pressures | `FlowThermo` | `ReleasePressureTest` (the sheet's p_v and E within 1 % of the world's PH readings) |
 | The sample sheet | the whole stage | `CrudeUnitSampleTest` (`holdGates`: nested `SimulatorRunTest`, `LineSizingSampleTest`, `UnitSizingSampleTest`, `ColumnSizingSampleTest`, `SizeAllSampleTest`; filter `CrudeUnitSampleTest$*`), `SmallCrudeUnitTest` (`holdGates`) |

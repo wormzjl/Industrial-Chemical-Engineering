@@ -746,6 +746,16 @@ public final class PhysicalRegistry {
         var replacementDiverters=new HashMap<Long,Map<Long,List<PhysicalFluidTopology.DiverterWaypoint>>>();
         var replacementPorts=new HashMap<Long,Long>();
         var ran=new ArrayList<RanPlans.Ran>();for(var original:originalGraphs.entrySet())ran.add(new RanPlans.Ran(original.getValue(),coordinator.model(original.getKey())));
+        // What the lines held, and by new island the fittings it has of them ({@link LineCarry}); a fitting no new island has is booked by the first that holds a device of its island.
+        var lines=new ArrayList<LineCarry.Held>();for(var original:originalGraphs.entrySet())lines.addAll(LineCarry.fittings(original.getKey(),original.getValue(),coordinator.model(original.getKey())));
+        var carries=new IdentityHashMap<PhysicalFluidTopology.Island,Map<Integer,LineCarry.Held>>();Set<LineCarry.Held> gone=Collections.newSetFromMap(new IdentityHashMap<>());gone.addAll(lines);
+        // Each device on the law it last ran: a compile states a valve on its own page and the network runs it on its control box, which is no other line.
+        var lastLaws=new IdentityHashMap<PhysicalFluidTopology.Island,PassiveNetwork>();var graphs=new IdentityHashMap<PhysicalFluidTopology.Island,PassiveNetwork>();
+        for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
+            var graph=LineCarry.named(island.graph(),originalGraphs.values());graphs.put(island,graph);
+            var asRan=RanPlans.lawsAsRan(graph,ran,changed.keySet());var carry=LineCarry.kept(asRan,lines,restated);
+            lastLaws.put(island,asRan);carries.put(island,carry);carry.values().forEach(gone::remove);
+        }
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
             // A fixed boundary the compile left alone (no connection in the part it compiled) keeps any island of it the
             // batch does not replace, and gets no island of its own; one with no such island is an island of one, as ever.
@@ -756,16 +766,20 @@ public final class PhysicalRegistry {
             for(long device:island.physicalIds()){Long holder=owners.get(device);if(holder!=null&&!affected.contains(holder)&&!fixedDevice(device))
                 throw new IllegalStateException("Topology event reached device "+device+" outside the islands it fenced");}
             var restatedHere=new HashSet<Long>();if(!restated.isEmpty())for(var pipe:island.graph().pipes())if(restated.contains(pipe.id()))restatedHere.add(pipe.id());
-            // The originals whose lines it keeps: TopologyChange carries their states onto it.
-            var kept=new HashSet<Long>();for(var original:originalGraphs.entrySet())if(PassiveNetwork.sameLines(original.getValue(),island.graph(),restatedHere))kept.add(original.getKey());
+            // The originals whose lines it has: TopologyChange carries their last interval onto it.
+            var asRan=lastLaws.get(island);
+            var kept=new HashSet<Long>();for(var original:originalGraphs.entrySet())if(PassiveNetwork.sameLines(original.getValue(),asRan,restatedHere))kept.add(original.getKey());
+            var carry=carries.get(island);var lost=new ArrayList<LineCarry.Held>();
+            for(long device:island.physicalIds()){Long holder=owners.get(device);if(holder!=null)for(var line:lines)if(line.island()==holder&&gone.remove(line))lost.add(line);}
             // The island's own compound list (V2) and its graph on it; the recompile's junctions are minted there (start state,
-            // decision D37, and buffer size, D25); nothing is booked (D46).
-            var compounds=compounds(island,affected,split,kept,origins,id->current(changed,active,id));
+            // decision D37, and buffer size, D25), and each fill is booked at its fitting (LineCarry).
+            var compounds=compounds(island,affected,split,kept,origins,id->current(changed,active,id),carry.values(),lost);
             int carried=(int)compounds.stream().filter(c->!c.equals(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER)).count();
             String held=carried>compoundCap?"an island carries at most "+compoundCap+" compounds and water; joined, this one would carry "+carried
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
-            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,RanPlans.mint(IslandSets.onto(island.graph(),model,own,origins),own,ran,changed.keySet()),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
+            var filled=RanPlans.mint(LineCarry.onto(IslandSets.onto(graphs.get(island),model,own,origins),own,carry),own,ran,changed.keySet());
+            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,filled,own,held,restatedHere,kept,LineCarry.booked(filled,own,carry,lost)));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
             for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
             if(!island.pipeDiverters().isEmpty())replacementDiverters.put(id,island.pipeDiverters());
@@ -815,11 +829,15 @@ public final class PhysicalRegistry {
      * An island on the same lines as an original ({@code kept}) carries that original's states and result
      * (TopologyChange), so it takes that original's whole list, water included, whatever owns its devices: an island of a
      * lone generator or void owns none, and its edited spec would otherwise leave the old state on a list without it.
+     * {@code carried} and {@code lost}: the fittings it has of the originals', and those whose contents its fills book ({@link LineCarry}): what they hold is on the list.
      * Water is on every list. In any order; the model puts it in the package's.
      */
     private List<String> compounds(PhysicalFluidTopology.Island island,Set<Long> affected,Set<Long> split,Set<Long> kept,Map<Long,IslandSets.Origin> origins,
-                                   java.util.function.LongFunction<WorldTopologyLedger.Registration> registration) {
+                                   java.util.function.LongFunction<WorldTopologyLedger.Registration> registration,Collection<LineCarry.Held> carried,Collection<LineCarry.Held> lost) {
         var set=IslandSets.held(island.graph(),model,origins);
+        // What its lines keep, and what the records of its fills state.
+        // A water that holds a gas as ions alone brings the gas they come back to.
+        for(var lines:List.of(carried,lost))for(var held:lines){IslandSets.amounts(held.node(),held.model(),set);IslandSets.ions(held.node(),held.model(),set);}
         for(long original:kept)keep(host.coordinator().model(original),set);
         // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
         // Its unit's kind is the registration this compile holds (batch review F1): the unit's own batch included.

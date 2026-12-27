@@ -150,6 +150,8 @@ final class HydroSizing {
                 HydroCrackerUnit.COLUMN_FEED);
         /** U-600 fires nothing and has no catalyst that ages. */
         static final Plant TREATING = new Plant(null, null, TreatingUnit.REGENERATOR, TreatingUnit.COLUMN_FEED);
+        /** U-800 has no heater and no column. */
+        static final Plant HYDROGEN = new Plant(null, null, null, null);
         /** Nor has U-700. */
         static final Plant SOUR_WATER = new Plant(null, null, SourWaterUnit.STRIPPER, SourWaterUnit.COLUMN_FEED);
     }

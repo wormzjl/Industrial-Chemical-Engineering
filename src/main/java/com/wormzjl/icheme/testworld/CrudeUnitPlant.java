@@ -2902,11 +2902,13 @@ public final class CrudeUnitPlant {
         /**
          * Holds the tick until no solve runs on a worker: a GameTest server ticks flat out and would run far ahead of the solves
          * a cycle waits for. A ready job waits for this thread to dispatch it, and a finished one to drain it, so neither counts.
+         * A finished one is drained here while another runs: left till that one ends, it would count as answered past its limit, and its network be held for another's solve.
          * Always true.
          */
         public boolean paced() {
             var server = plant.level.getServer();
             while (running(ProcessSolveServices.diagnostics(server)) > 0) try {
+                if (ProcessSolveServices.diagnostics(server).pendingCompletions() > 0) com.wormzjl.icheme.runtime.ProcessSolveCoordinator.drainCompletedCalculations(server);
                 Thread.sleep(1);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

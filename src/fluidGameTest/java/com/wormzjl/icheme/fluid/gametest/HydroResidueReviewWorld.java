@@ -68,8 +68,8 @@ public final class HydroResidueReviewWorld {
     private static final double FEED_BAND = .05;
     /** The most D-401 may reach, K: its design's 340 C. The most a low-pressure separator may, Pa. */
     private static final double HOT_LIMIT = 613.15, DRUM_LIMIT = 8e5;
-    /** The feed's sulfur and vanadium that must go; the feed's share its two oils make; hydrogen in D-402's gas; H2S in the fuel oil, kg/kg, and in the gas to the reactor, by moles; the closure of the mass. */
-    private static final double REMOVED = .75, YIELD = .97, HYDROGEN = .95, OIL_SULFIDE = 50e-6, GAS_SULFIDE = 5e-4, CLOSURE = .01;
+    /** The feed's sulfur and vanadium that must go; the feed's share its two oils make; hydrogen in D-402's gas (91 % on the sheet: the loop is purged of its light gas, not purified); H2S in the fuel oil, kg/kg, and in the gas to the reactor, by moles; the closure of the mass. */
+    private static final double REMOVED = .75, YIELD = .97, HYDROGEN = .90, OIL_SULFIDE = 50e-6, GAS_SULFIDE = 5e-4, CLOSURE = .01;
     /** Hydrogen sulfide's mass over its sulfur's. */
     private static final double SULFIDE_PER_SULFUR = 34.081 / 32.06;
 
@@ -128,6 +128,7 @@ public final class HydroResidueReviewWorld {
             if (!(Math.abs(p - 1) <= .02)) out.add("D-402 at " + p + " of its pressure");
             out.addAll(rig.offLevels());
             out.addAll(rig.absorberMisses());
+            out.addAll(rig.ventMisses());
             double feed = crossed(null, HydroResidueUnit.FEED), laid = rig.coke(HydroResidueUnit.REACTOR) - coke;
             double rate = feed / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), asked = rig.feed();
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);

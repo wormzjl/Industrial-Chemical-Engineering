@@ -96,6 +96,30 @@ final class StillLinesTest extends PortFixture {
         assertTrue(run(before.graph(),before).endpointFlows()[1]>10);
     }
 
+    /** A nozzle in the drum's side, a block over the drum's own height: the line starts there. Level with it the line floods, over it it keeps its gas, and a drum without liquid gives none. */
+    @Test
+    void aLineStartsAtItsNozzlesHeight() {
+        for(double top:new double[]{DRUM+1,DRUM+2}) {
+            var plain=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(drum(.5),fitting(2,top,nitrogenAt(2e5)),fitting(3,PUMP,nitrogenAt(2e5))),
+                    List.of(outlet(LINE).withCrest(top).withNozzle(DRUM+1),new PassiveNetwork.Pipe(11,LINE,2,SUCTION))),model);
+            var swap=StillLines.exchange(plain,plain,model,new boolean[2],new double[2],NOOP);
+            for(int j:new int[]{1,2})assertEquals(top==DRUM+1,density(swap.graph(),j)>900,top+" at "+j);
+        }
+        var dry=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(vessel(model.initialNitrogenCharge(SIZE,298.15,2e5,NOOP)),fitting(2,PUMP,model.initialNitrogenCharge(1,350,2e5,NOOP))),
+                List.of(outlet(LINE).withCrest(DRUM+1).withNozzle(DRUM+1))),model);
+        assertFalse(StillLines.exchange(dry,dry,model,new boolean[1],new double[1],NOOP).moved());
+    }
+
+    /** The pressure a fitting starts on is the one the step's balance gives it at rest: the drum's, the head of the liquid in it, and the column of the line. */
+    @Test
+    void aFloodedFittingStartsAtItsPressureAtRest() {
+        var graph=PassiveNetwork.sizeJunctionHoldups(plant(drum(.5),nitrogenAt(2e5),0),model);
+        var swap=StillLines.exchange(graph,graph,model,new boolean[3],new double[3],NOOP);var rest=run(swap.graph(),null);
+        assertEquals(0,rest.endpointFlows()[0],1e-9);
+        assertEquals(rest.graph().reservoirs().get(LINE).state().pressure()-rest.graph().reservoirs().getFirst().state().pressure(),
+                swap.graph().reservoirs().get(LINE).state().pressure()-swap.graph().reservoirs().getFirst().state().pressure(),200);
+    }
+
     /** The drum's first liquid before the pump starts, or after: the same plant at the end. */
     @Test
     void theOrderOfTheFirstLiquidAndTheStartIsNoMatter() {

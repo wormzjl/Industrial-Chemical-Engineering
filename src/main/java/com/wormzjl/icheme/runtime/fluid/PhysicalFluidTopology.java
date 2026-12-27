@@ -1017,6 +1017,8 @@ public final class PhysicalFluidTopology {
                 }
                 // Where the run climbs over both its ends; both halves of one a valve splits take the whole run's highest point.
                 if(run.crest()>Math.max(reservoirs.get(a).elevation(),reservoirs.get(b).elevation()))for(int p=firstPipe;p<pipes.size();p++)pipes.set(p,pipes.get(p).withCrest(run.crest()));
+                // A vessel stands at its own block's height for every pressure; what runs down out of it on its own starts at its nozzle's.
+                nozzled(pipes,firstPipe,a,reservoirs.get(a),start,startLink,tankContacts);nozzled(pipes,firstPipe,b,reservoirs.get(b),end,endLink,tankContacts);
                 if(hasDiverters)mapDiverters(pipeDiverters,run,byLink,linkDirections,physical,pipes,firstPipe,a,b);
                 // Each end of the run on a device's own junction moves there, whatever law the run carries: the run's pipe at that end.
                 ownJunction(start,startLink,run.first(),endPipe(pipes,firstPipe,a),points,outletLinks,motiveLinks,positiveFilterEdges,motiveEdges);
@@ -1155,7 +1157,13 @@ public final class PhysicalFluidTopology {
     }
     private static long other(TopologyCompiler.Link link,long id){return link.first()==id?link.second():link.first();}
     /** Pipe {@code p} between nodes {@code first} and {@code second}, everything else kept: a run end moved onto a device's own junction. */
-    private static PassiveNetwork.Pipe moved(PassiveNetwork.Pipe p,int first,int second){return new PassiveNetwork.Pipe(p.id(),first,second,p.sections(),p.control(),p.blockedDirections(),p.filter(),p.firstPort(),p.secondPort(),p.forbiddenDirections(),p.observationPoints(),p.actuatorArea(),p.heat(),p.reactionHeat(),p.crest());}
+    /** States on the pipe of {@code pipes} from {@code from} on that joins vessel {@code device} at node {@code node} the height of the nozzle {@code link} meets, where that is not the vessel's own; any other device has none. */
+    private static void nozzled(List<PassiveNetwork.Pipe> pipes,int from,int node,PassiveNetwork.Reservoir vessel,Device device,TopologyCompiler.Link link,Map<Long,Contact> nozzles) {
+        if(device==null||device.kind!=TopologyCompiler.Kind.RESERVOIR||!nozzles.containsKey(link.id()))return;
+        double height=nozzles.get(link.id()).cell().y();if(height==vessel.elevation())return;
+        for(int p=from;p<pipes.size();p++){var pipe=pipes.get(p);if(pipe.first()==node||pipe.second()==node)pipes.set(p,pipe.withNozzle(height));}
+    }
+    private static PassiveNetwork.Pipe moved(PassiveNetwork.Pipe p,int first,int second){return new PassiveNetwork.Pipe(p.id(),first,second,p.sections(),p.control(),p.blockedDirections(),p.filter(),p.firstPort(),p.secondPort(),p.forbiddenDirections(),p.observationPoints(),p.actuatorArea(),p.heat(),p.reactionHeat(),p.crest(),p.nozzle());}
     /** The id of the first of the run's pipes, from {@code firstPipe} on, with an end at node {@code node}: the pipe at that end of a run a valve split. */
     private static long endPipe(List<PassiveNetwork.Pipe> pipes,int firstPipe,int node) {
         for(int i=firstPipe;i<pipes.size();i++)if(pipes.get(i).first()==node||pipes.get(i).second()==node)return pipes.get(i).id();

@@ -720,6 +720,8 @@ public final class PassiveStepSolver {
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): the connections at a void or generator
         // end this solve has restarted in their allowed direction ({@link OneWayClosures#allowedRestart}), and how many restarts it took.
         boolean[] restarted=new boolean[graph.pipes().size()];int restarts=0;
+        // The one-way ends a converged point of this solve shut, each with the mode it had: a new statement of the step takes them back.
+        var shutHere=new FlowControl.Mode[graph.pipes().size()];
         // The flow valves a failed pass has opened in this solve ({@link DeviceModes#openFailedRegulators}).
         boolean[] openedOnFailure=new boolean[graph.pipes().size()],unstalled=new boolean[graph.reservoirs().size()];
         // What the next pass's start point is handed (S-03): the first pass the junctions the seeds restated; each pass consumes it.
@@ -783,7 +785,7 @@ public final class PassiveStepSolver {
                 if(goesOn&&++failures>failuresAllowed)throw failure;
                 double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
                 // Junctions between regulating flow valves alone, whose set flows do not balance, have no root: one valve stands open.
-                if(DeviceModes.openForLevel(graph,modes,boundaryClosed,trialFlows)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
+                if(devices.openForLevel(equations,failure.lastVariables(),modes,boundaryClosed,startClosed)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // Owner decisions D59 (4) and D14: a pump whose law pulled its suction below the vapour pressure of the liquid
                 // it draws cavitates; the pass is solved again with it on its suction limit.
                 if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance))continue;
@@ -881,7 +883,7 @@ public final class PassiveStepSolver {
                 // the closure taken stands for the step (batch 2026-12-23-test-world-hydroprocessing, fault 42).
                 if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0||Math.abs(flows[i])>Math.abs(flows[illegalDirection]))illegalDirection=i;continue;}
                 if(boundaryClosed[i])continue;
-                next=devices.nextMode(equations,x,i,mode,flows[i],heads[i],states,up,suction,tolerance);
+                next=devices.nextMode(equations,x,modes,i,mode,flows[i],heads[i],states,up,suction,tolerance);
                 // Owner decision of 2026-11-02 ("Lower target wins") in a series of a pressure valve and a flow regulator (batch
                 // 2026-11-11-valve-followups, item 3): a flow regulator that would regulate goes before the pressure valve of its
                 // series, and one that would regulate while the other regulates opens the other in its place, the change of this
@@ -912,6 +914,13 @@ public final class PassiveStepSolver {
             // Decision A272: one active-set change per pass, a device's mode first, then a boundary closure. A boundary
             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
             // mode, so the reversible correction comes first.
+            // A flow valve that gets less than its set draws the rest out of a one-way end: it opens, and the end is shut with it ({@link
+            // DeviceModes#starvedBehind}). It goes before any other change, for the flows that end lends say nothing of the devices behind it.
+            int starved=illegalDirection<0?-1:DeviceModes.starvedBehind(graph,modes,boundaryClosed,illegalDirection,flows);
+            if(starved>=0) {
+                deviceChange=-1;deviceNext=null;modes.set(starved,FlowControl.Mode.VALVE_OPEN);
+                shutHere[illegalDirection]=modes.get(illegalDirection);OneWayClosures.closeBoundary(graph,illegalDirection,boundaryClosed,modes);changed=true;
+            }
             if(deviceChange>=0) {
                 var deviceBefore=modes.get(deviceChange);changedFrom=deviceBefore;
                 if(SolverDiagnostics.ENABLED&&flowValve(graph.pipes().get(deviceChange))
@@ -955,7 +964,7 @@ public final class PassiveStepSolver {
                 // own law's flow on the step-start states, where that flow goes the allowed way.
                 var restart=restarted[illegalDirection]?null:closures.allowedRestart(graph,illegalDirection);
                 if(restart!=null){restarted[illegalDirection]=true;restarts++;passStart=new PassStart(restart,false,null);continue;}
-                OneWayClosures.closeBoundary(graph,illegalDirection,boundaryClosed,modes);changed=true;
+                shutHere[illegalDirection]=modes.get(illegalDirection);OneWayClosures.closeBoundary(graph,illegalDirection,boundaryClosed,modes);changed=true;
             }
             // A confirmed emptying (keptEmptying) was decided on the network this active set states, so a mode or closure
             // change decides it again.
@@ -1102,6 +1111,8 @@ public final class PassiveStepSolver {
                 else if(moved&&++donorRounds>DONOR_SAMPLES){stepTooLong=true;throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");}
                 if(fuller!=null||moved) {
                     restarts++;seeds=projection.states();
+                    // The step is stated anew: what a converged point of the old statement shut may carry flow in this one.
+                    for(int e=0;e<shutHere.length;e++)if(shutHere[e]!=null){boundaryClosed[e]=false;modes.set(e,shutHere[e]);shutHere[e]=null;}
                     carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
                 }
             }
@@ -1208,7 +1219,7 @@ public final class PassiveStepSolver {
             if(!boundaryAllowed(graph,pipe,flows[edge])&&Math.abs(flows[edge])>1e-10)return Polished.closing(edge);
             if(boundaryClosed[edge])continue;
             var suction=equations.drawn(edge,0,equations.cachedTransport[pipe.first()],flows[edge]);
-            if(devices.nextMode(equations,variables,edge,modes.get(edge),flows[edge],heads[edge],states,states.get(pipe.first()),suction,tolerance)!=modes.get(edge))return null;
+            if(devices.nextMode(equations,variables,modes,edge,modes.get(edge),flows[edge],heads[edge],states,states.get(pipe.first()),suction,tolerance)!=modes.get(edge))return null;
         }
         if(equations.segmentsMoved(flows,Arrays.copyOfRange(variables,equations.edgeOffset,equations.edgeOffset+flows.length)))return null;
         var draws=equations.draws(flows,states);

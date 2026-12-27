@@ -110,6 +110,33 @@ class WaterReadingsTest {
         }
     }
 
+    /** A compile that leaves the lines as they were ({@link LineCarry}) leaves the readings too: what is drawn and attacked between it and its first interval is the same water. */
+    @Test void aCompileKeepsTheReadings() {
+        var w = world();
+        w.runTo(600);
+        long island = island(w);
+        var supply = w.registry.registrations().values().stream().filter(r -> r.device().kind() == Kind.GENERATOR).findFirst().orElseThrow();
+        var fed = sour(w);
+        fed[w.model.components().indexOf("Methane")] = 1e-6;
+        w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(supply.device().id(), new WorldTopologyLedger.Registration(supply.device(), new FluidDeviceSpec(1, 313.15, 4e5, fed), supply.revision() + 1))), w.ledger.nextIdentity(), null);
+        var before = new PassiveNetwork[1];
+        var after = new PassiveNetwork[1];
+        w.beforeSolves = () -> {
+            if (after[0] == null && island(w) != island) after[0] = w.coordinator.observe(island(w)).graph();
+        };
+        for (int t = 0; t < 400 && after[0] == null; t++) {
+            before[0] = w.coordinator.snapshot(island).graph();
+            w.tick();
+        }
+        assertNotNull(after[0], "the edit replaced the island");
+        int kept = 0;
+        for (var was : before[0].reservoirs()) for (var is : after[0].reservoirs()) if (was.id() == is.id() && !was.fixed()) {
+            assertEquals(was.pH(), is.pH(), "node " + was.id() + " " + was.kind());
+            if (!Double.isNaN(is.pH())) kept++;
+        }
+        assertTrue(kept >= 2, "the tank and the tee: " + kept);
+    }
+
     /** No save holds a reading. A running island makes it with its first commit, a certified one as its certificate is restored. */
     @Test void aLoadMakesTheReadingsAgain() {
         var w = world();

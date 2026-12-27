@@ -99,6 +99,7 @@ public final class HydroReviewWorld {
             if (!(Math.abs(p - 1) <= .02)) out.add("D-301 at " + p + " of its pressure");
             out.addAll(rig.offLevels());
             out.addAll(rig.absorberMisses());
+            out.addAll(rig.ventMisses());
             double rate = (rig.booked(HydroUnit.FEED) - taken) / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), asked = rig.feed();
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);
             if (!(rig.recycled() >= .95)) out.add("K-301 at " + rig.recycled() + " of its flow");

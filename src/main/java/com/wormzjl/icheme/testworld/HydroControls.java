@@ -86,7 +86,8 @@ public final class HydroControls {
 
     /**
      * The permissive of oil pump {@code pump} on drive {@code driver}. It runs while the hydrogen {@code hydrogen} stands, the drum {@code drum} has
-     * room and the reactor {@code bed} is not near its limit (null: one whose oil cannot bring it there); {@code holds}: its flow holds the level of the drum ahead of it (null: the flow is its page's).
+     * room and the reactor {@code bed} is not near its limit (null: one whose oil cannot bring it there); {@code holds}: its flow holds the level of the drum ahead of it, and it runs from {@link #HOLDS_OIL} percent of
+     * it down to {@link #RUNS_DRY} (null: the flow is its page's).
      * A thermowell reads nothing while nothing flows: it counts as cool until the hydrogen stands.
      */
     static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds) {
@@ -111,11 +112,17 @@ public final class HydroControls {
                     .add(new Block.And("run"), 1040, 90, "oil_may", "bed_fit").add(new Block.Alarm("hot_alarm", STOPPED, "OIL OFF: BED HOT (" + bed.tag() + ")"), 920, 390, "hot");
             run = "run";
         }
+        if (holds != null) {
+            // A centrifugal pump that turns on an empty drum draws gas into its suction, and does not prime itself again.
+            s.holds(driver, holds, 620);
+            s.add(new Block.Constant("low_level", Dimension.LEVEL_SHARE, (HOLDS_OIL + RUNS_DRY) / 2), 0, 710).add(new Compare("holds_oil", Compare.Mode.ABOVE, (HOLDS_OIL - RUNS_DRY) / 2, false), 200, 700, "held_level", "low_level")
+                    .add(new Block.And("fed"), 1100, 160, run, "holds_oil").lost("dry", "holds_oil", pump + " OFF: LOW LEVEL", 440, 720);
+            run = "fed";
+        }
         s.handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 1160, 100, run);
         // The start is no fault: the hydrogen's alarm waits until it has stood once.
         s.lost("no_hydrogen", "hydrogen", "OIL OFF: NO HYDROGEN (" + pump + ")", 920, 150)
                 .add(new Block.Alarm("full_alarm", STOPPED, "OIL OFF: DRUM HIGH (" + drum.tag() + ")"), 440, 255, "drum_full");
-        if (holds != null) s.holds(driver, holds, 480);
         return s.draft();
     }
 
@@ -170,13 +177,7 @@ public final class HydroControls {
     /** Valve {@code valve}'s flow in the ratio {@code share}, kg/kg, to the sum of the flows {@code meters}, kg/s, at most {@code most}. No oil, no steam. */
     static ProgramDraft ratio(List<UUID> meters, long valve, double share, double most) {
         var s = new Sheet();
-        String sum = null;
-        for (int i = 0; i < meters.size(); i++) {
-            String flow = "flow_" + (i + 1);
-            s.size(flow, meters.get(i), 0, 90 * i);
-            if (sum != null) s.add(new Block.Add("sum_" + i), 320, 90 * i - 45, sum, flow);
-            sum = sum == null ? flow : "sum_" + i;
-        }
+        String sum = s.sum(meters);
         s.add(new Block.Entry("share", Dimension.NUMBER, share), 320, 90 * meters.size()).add(new Block.Ratio("ratio"), 440, 20, sum, "share")
                 .add(new Block.Limit("range", 0, most), 560, 20, "ratio").handle("valve", ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW), 680, 30, "range");
         return s.draft();
@@ -190,6 +191,46 @@ public final class HydroControls {
         var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", temperature, "flow", meter), Map.of("out", ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW)));
         draft = ControlExamples.hold(draft, "outer", least, most, warms ? Block.Hold.Action.DIRECT : Block.Hold.Action.REVERSE);
         return ControlExamples.set(ControlExamples.hold(draft, "inner", 0, most, Block.Hold.Action.DIRECT), "sp", kelvin);
+    }
+
+    /**
+     * What a bypass valve passes by the temperature of the stream it takes round the exchanger: {@code flow} kg/s at {@code kelvin}, {@code perKelvin} more for each K, and the
+     * {@code trim}, kg/s, the loop on the other side's outlet may add to that or take off it.
+     */
+    record Ahead(double kelvin, double flow, double perKelvin, double trim) {
+    }
+
+    /**
+     * {@link #cascade} for an exchanger whose hot side the reactor behind it heats: the valve follows the hot stream's temperature {@code hot} ({@code ahead}), and the loop on
+     * {@code temperature} only trims it. The loop alone comes too late: more heat makes the feed hotter, the feed the reactor, and the reactor more heat, while the loop waits for the
+     * answer to its last move. Until both temperatures read, the valve keeps its page's own set.
+     */
+    static ProgramDraft cascade(UUID temperature, UUID hot, long valve, double kelvin, Ahead ahead, double least, double most) {
+        var s = new Sheet();
+        s.add(new Block.Tag("hot", hot, Dimension.TEMPERATURE), 0, 0).add(new Block.Linear("ahead", ahead.perKelvin(), ahead.flow() - ahead.perKelvin() * ahead.kelvin(), Dimension.MASS_FLOW), 200, 0, "hot")
+                .add(new Block.Tag("temperature", temperature, Dimension.TEMPERATURE), 0, 90).add(new Block.Entry("temperature_set", Dimension.TEMPERATURE, kelvin), 0, 135)
+                .add(new Block.Hold("trim", -ahead.trim(), ahead.trim(), Block.Hold.Action.REVERSE, Dimension.MASS_FLOW), 200, 100, "temperature", "temperature_set")
+                .add(new Block.Add("asked"), 440, 40, "ahead", "trim").add(new Block.Limit("range", least, most), 560, 40, "asked");
+        var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW);
+        return s.add(new ProgramDraft.Node(new Block.Handle("bypass", out.id(), Block.Handle.Fail.HOLD, 0), 680, 50, out), "range").draft();
+    }
+
+    /**
+     * The quench valves of reactor {@code reactor}, from the top: each the share {@code shares} of the loop's gas, the sum of the flows {@code meters}, kg/s, at most {@code most}.
+     * A valve's own set is in kg/s, but what cools a bed is the moles: of a gas that has grown heavier the same share is the same moles, at every weight. No gas, no quench.
+     * Where a meter reads nothing the valves stand as they last stood: shut, they would take the cooling off a hot bed (U-400 with its make-up's supply off: 477 °C).
+     */
+    static ProgramDraft quench(long reactor, List<UUID> meters, double[] shares, double[] most) {
+        if (shares.length != most.length) throw new IllegalArgumentException(shares.length + " shares, " + most.length + " flows");
+        var s = new Sheet();
+        String gas = s.sum(meters);
+        for (int i = 0; i < shares.length; i++) {
+            String valve = "quench_" + (i + 1);
+            s.add(new Block.Entry(valve + "_share", Dimension.NUMBER, shares[i]), 440, 100 * i + 45).add(new Block.Ratio(valve + "_ratio"), 560, 100 * i, gas, valve + "_share")
+                    .add(new Block.Limit(valve + "_range", 0, most[i]), 680, 100 * i, valve + "_ratio").add(new ProgramDraft.Node(new Block.Handle(valve, ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1).id(), Block.Handle.Fail.HOLD, 0), 800, 100 * i + 10,
+                            ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1)), valve + "_range");
+        }
+        return s.draft();
     }
 
     /** A second compressor on the loops a make-up feeds: its suction meter, its speed, the flow it is to take, m³/s, that gas's density, kg/m³, and the process time of its flow the loop holds, s. */
@@ -283,6 +324,18 @@ public final class HydroControls {
         /** The same of the unit {@code unit}. */
         Sheet size(String id, UUID meter, Dimension unit, int x, int y) {
             return add(new Block.Tag(id + "_meter", meter, unit), x, y).add(new Block.Linear(id + "_back", -1, 0, unit), x + 100, y + 30, id + "_meter").add(new Block.Max(id), x + 200, y, id + "_meter", id + "_back");
+        }
+
+        /** The sizes of the flows {@code meters}, kg/s, together; the block that gives it. */
+        String sum(List<UUID> meters) {
+            String sum = null;
+            for (int i = 0; i < meters.size(); i++) {
+                String flow = "flow_" + (i + 1);
+                size(flow, meters.get(i), 0, 90 * i);
+                if (sum != null) add(new Block.Add("sum_" + i), 320, 90 * i - 45, sum, flow);
+                sum = sum == null ? flow : "sum_" + i;
+            }
+            return sum;
         }
 
         /** The hottest of {@code wells}; the block that gives it. */
