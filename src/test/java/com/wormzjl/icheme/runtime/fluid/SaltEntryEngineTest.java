@@ -129,12 +129,12 @@ class SaltEntryEngineTest {
         PipeTransfer.Stream stream = null;
         for (var t : r.pipeTransfers()) if (t.pipeId() == pipe) stream = t.forward();
         var rows = stream.phaseMoles();
-        return StockContents.of(AXIS, new StockContents.Stock(kg, stream.componentMoles(), rows[0], rows[1], 298.15, 1e5));
+        return StockContents.of(AXIS, new StockContents.Stock(kg, stream.componentMoles(), rows[0], rows[1], Double.NaN));
     }
     /** The feed's contents, as the page reads a stock: its tags over its moles, its oil liquid and its free water. */
     private static StockContents.Reading feed(PassiveNetwork graph) {
         var node = graph.reservoirs().get(index(graph, FEED)); var state = node.state();
-        return StockContents.of(AXIS, new StockContents.Stock(node.inventory().tags(), node.inventory().moles(), state.liquidAmountsView(), state.aqueousAmountsView(), 298.15, 1e5));
+        return StockContents.of(AXIS, new StockContents.Stock(node.inventory().tags(), node.inventory().moles(), state.liquidAmountsView(), state.aqueousAmountsView(), Double.NaN));
     }
     /** A tag's kg on the oil carriers booked at {@code id} in {@code direction}. */
     private static double oilTag(PassiveIntervalSolver.Result r, long id, int direction, int t) {

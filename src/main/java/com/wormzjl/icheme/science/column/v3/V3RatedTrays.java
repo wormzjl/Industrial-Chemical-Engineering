@@ -27,9 +27,11 @@ public final class V3RatedTrays {
         for (int pass = 1; pass <= 1 + V3AbsorberEfficiencies.MAXIMUM_PASSES; pass++) {
             V3ColumnOutcome outcome = solve.apply(taken == null ? input : input.withTrayEfficiencies(taken), seed);
             if (!(outcome instanceof V3ColumnOutcome.Success success)) {
+                // Null of a solve that gives no answer to report ({@link V3ColumnCalculator#calculatePressureRise}).
+                var failure = (V3ColumnOutcome.Failure) outcome;
                 if (last != null) return last.withNotice(String.format(Locale.ROOT, "Warning: the trays' efficiencies have not settled: solve %d, on those of solve %d, failed (%s)",
-                        pass, pass - 1, ((V3ColumnOutcome.Failure) outcome).code()));
-                if (taken == null || V3ColumnCalculator.endsTheRequest((V3ColumnOutcome.Failure) outcome)) return outcome;
+                        pass, pass - 1, failure == null ? "no answer" : failure.code()));
+                if (taken == null || failure != null && V3ColumnCalculator.endsTheRequest(failure)) return outcome;
                 taken = null;
                 continue;
             }

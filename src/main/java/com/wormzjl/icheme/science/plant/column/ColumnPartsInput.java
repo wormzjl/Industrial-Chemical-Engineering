@@ -99,23 +99,29 @@ public final class ColumnPartsInput {
     /**
      * The top of water trays, from what a column keeps of its solve. A condensate that goes back is in no product; but the receiver is an
      * equilibrium stage, so its water is the one under the off gas ({@link WaterReader#under}), as much as the reflux. That and the products are
-     * the vapour of the top tray, and the tray's water the one under that vapour. Where the condensate is parted, the receiver's is the distillate. Null
-     * without a reflux or an off gas.
+     * the vapour of the top tray, and the tray's water the one under that vapour. Where the condensate is parted, the receiver's is the distillate, whose
+     * ionised gases count, as every gas here is whole. Null without a reflux or an off gas.
      *
      * @param topKelvin the top tray's, with its pressure; {@code kelvin} and {@code pascal} the receiver's
      * @param reflux    kg over the products' span
      */
     public static @Nullable Overhead overhead(WaterReader reader, List<ColumnParts.Product> products, double topKelvin, double topPascal, double kelvin, double pascal, double reflux, double[] weights) {
-        double[] gas = moles(products, ColumnParts.Stream.OFF_GAS), distillate = moles(products, ColumnParts.Stream.DISTILLATE);
+        double[] gas = whole(reader, products, ColumnParts.Stream.OFF_GAS), distillate = whole(reader, products, ColumnParts.Stream.DISTILLATE);
         if (!(reflux > 0) || gas == null && distillate == null) return null;
         double[] back = holding(distillate != null ? distillate : reader.under(gas, kelvin, pascal), reflux, weights), vapour = back.clone();
         for (int c = 0; c < vapour.length; c++) vapour[c] += (gas == null ? 0 : gas[c]) + (distillate == null ? 0 : distillate[c]);
         return new Overhead(new ColumnParts.Product(ColumnParts.Stream.DISTILLATE, 0, back, kelvin, pascal), vapour, holding(reader.under(vapour, topKelvin, topPascal), reflux, weights));
     }
 
-    private static double @Nullable [] moles(List<ColumnParts.Product> products, ColumnParts.Stream port) {
-        for (var p : products) if (p.port() == port && p.index() == 0 && java.util.Arrays.stream(p.moles()).sum() > 0) return p.moles();
+    private static ColumnParts.@Nullable Product first(List<ColumnParts.Product> products, ColumnParts.Stream port) {
+        for (var p : products) if (p.port() == port && p.index() == 0 && java.util.Arrays.stream(p.moles()).sum() > 0) return p;
         return null;
+    }
+
+    /** The moles of a product with what its water holds as ions, which its tags count. */
+    private static double @Nullable [] whole(WaterReader reader, List<ColumnParts.Product> products, ColumnParts.Stream port) {
+        var p = first(products, port);
+        return p == null ? null : java.util.stream.IntStream.range(0, p.moles().length).mapToDouble(c -> reader.whole(p.moles(), p.ions(), c)).toArray();
     }
 
     /** {@code kilograms} of a liquid of {@code moles}. */
@@ -129,7 +135,7 @@ public final class ColumnPartsInput {
     /** {@code top} with {@code overhead}'s water on its tray; and into {@code products}, for a column without a distillate, what its receiver holds. */
     public static ColumnParts.Top wet(ColumnParts.Top top, @Nullable Overhead overhead, List<ColumnParts.Product> products) {
         if (overhead == null) return top;
-        if (moles(products, ColumnParts.Stream.DISTILLATE) == null) products.add(overhead.receiver());
+        if (first(products, ColumnParts.Stream.DISTILLATE) == null) products.add(overhead.receiver());
         return new ColumnParts.Top(top.kelvin(), top.pascal(), top.refluxMoles(), overhead.vapour(), overhead.tray());
     }
 

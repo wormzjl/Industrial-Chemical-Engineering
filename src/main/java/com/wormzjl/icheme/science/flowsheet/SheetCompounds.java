@@ -122,15 +122,15 @@ public final class SheetCompounds {
         return thermo;
     }
 
-    /** {@code run} on the network's axis. */
+    /** {@code run} on the network's axis, each stream's water read. */
     public FlowsheetRun up(FlowsheetRun run) {
-        if (network == null) return run;
         var streams = new HashMap<String, FlowStream>();
-        run.streams().forEach((id, stream) -> streams.put(id, up(stream)));
+        run.streams().forEach((id, stream) -> streams.put(id, up(stream.read(thermo.model()))));
         return run.on(streams);
     }
 
     private FlowStream up(FlowStream stream) {
+        if (network == null) return stream;
         var amounts = stream.amountsView();
         var state = stream.state();
         int n = network.componentCount();
@@ -145,7 +145,7 @@ public final class SheetCompounds {
             for (int i = 0; i < held.length; i++) slots[slot][up[i]] = held[i];
         }
         var on = network.adoptingState(state.temperature(), state.pressure(), slots[0], slots[1], slots[2], null).withSolids(state.solids());
-        return new FlowStream(stream.temperature(), stream.pressure(), placed, stream.enthalpy(), stream.mass(), on, tags);
+        return new FlowStream(stream.temperature(), stream.pressure(), placed, stream.enthalpy(), stream.mass(), on, tags, stream.pH());
     }
 
     /** {@code run}'s streams on the view's axis, without those that hold a compound it lacks; null stays null. */

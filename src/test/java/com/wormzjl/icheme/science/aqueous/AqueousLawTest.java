@@ -503,7 +503,7 @@ final class AqueousLawTest {
         var species = new java.util.HashMap<>(records.species());
         species.put("ring", new AqueousRecords.Species("ring", "r1", "A test's.", java.util.Map.of("monoethanolamine", 1, "diethanolamine", 1, "ammonia", 1), 1, 0, -1, 4, java.util.Map.of("none", 1), Double.POSITIVE_INFINITY));
         species.put("pair", new AqueousRecords.Species("pair", "r1", "A test's.", java.util.Map.of("monoethanolamine", 1, "ammonia", 1), 1, 0, -1, 4, java.util.Map.of("none", 1), Double.POSITIVE_INFINITY));
-        var general = AqueousPlan.of(new AqueousRecords(records.masters(), species, constants, records.pairs(), records.strongIons(), records.solids(), records.attacks()), COMPOUNDS, AqueousPlanTest.TAGS);
+        var general = AqueousPlan.of(new AqueousRecords(records.masters(), species, constants, records.pairs(), records.strongIons(), records.solids(), records.attacks(), records.hardness()), COMPOUNDS, AqueousPlanTest.TAGS);
         assertEquals(AqueousPlan.Algebra.GENERAL, general.parts(0b011011).getFirst().algebra());
         double worst = 0;
         for (double[] p : POINTS) if (p[1] > 0 && p[2] > 0) {

@@ -1046,14 +1046,20 @@ class IntegrityTest {
     private static Rig condenser(FluidThermodynamics.State hot, FluidThermodynamics.State cold, Metallurgy metal, double saltLoad, FluidThermodynamics model) {
         var side = side();
         side = new WorldTopologyLedger.Registration(side.device(), side.spec().withMetallurgy(metal), side.revision());
-        var nodes = List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325)), new PassiveNetwork.Reservoir(SUPPLY, 0, hot), new PassiveNetwork.Reservoir(DRAIN, 0, cold));
+        // The waters as the engine reads them with an interval; the walls read those numbers.
+        java.util.function.UnaryOperator<PassiveNetwork.Reservoir> read = n -> n.withPH(com.wormzjl.icheme.science.fluid.network.WaterReadings.of(n, model));
+        var nodes = List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325)), read.apply(new PassiveNetwork.Reservoir(SUPPLY, 0, hot)), read.apply(new PassiveNetwork.Reservoir(DRAIN, 0, cold)));
         var pipes = List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, HeatSides.tubePassage(1, 6)));
         var rig = new Rig(1, List.of(side), new PassiveNetwork(nodes, pipes), new double[]{1}, model);
         rig.integrity.salts(RECORDS);
         if (saltLoad > 0) rig.integrity.set(SIDE, 0, 0, false, saltLoad);
         rig.epoch[0] = 1;
         rig.booked();
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reset();
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = true;
         rig.cadence(MachineHealth.CADENCE);
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = false;
+        assertEquals(0, com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.waterReadings.sum(), "a wall reads its nodes' numbers");
         return rig;
     }
 
@@ -1086,13 +1092,14 @@ class IntegrityTest {
         var wall = rig.integrity.wall(SIDE);
         System.out.printf(Locale.ROOT, "WP5_CONDENSER carbon steel %s %.6f mm/y (by hand %.6f)%n", wall.mechanism(), wall.rate(), expected);
         assertEquals(Mechanism.ACID_CHLORIDE, wall.mechanism());
-        assertEquals(expected, wall.rate(), 2e-3 * expected, "M12 on the colder end");
+        assertEquals(3.228458, wall.rate(), 1e-6 * expected, "M12 on the colder end");
+        assertEquals(expected, wall.rate(), 2e-3 * expected, "by hand, without the activity of the ions beyond Debye and Hückel's");
         // Before WP5 the side read its hotter end only: dry, nothing wet acts there.
         assertEquals(0, CorrosionLaw.inside(Metallurgy.CARBON_STEEL, digestOf(rig, hot)).rate(), "the hot end alone gives nothing");
         // A nickel alloy wall: 0.02 of it.
         var nickel = condenser(hot, cold, Metallurgy.NICKEL_ALLOY, 0).integrity.wall(SIDE);
         assertEquals(Mechanism.ACID_CHLORIDE, nickel.mechanism());
-        assertEquals(.02 * wall.rate(), nickel.rate(), 1e-9);
+        assertEquals(.02 * 3.228458, nickel.rate(), 1e-6 * .02 * expected);
         // Ammonia above the acid: the water is not acid, no M12.
         var neutral = acid(311.15, 2, 55.51, .0128, .02);
         assertEquals(0, acidChloride(neutral));

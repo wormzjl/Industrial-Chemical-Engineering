@@ -67,11 +67,25 @@ final class V3RatedTraysTest {
         assertEquals(2.3, left[1][1] / left[1][0], .15);
     }
 
-    /** Without a diameter there is no tray to read, and an oil's trays are equilibrium trays: one pass, as asked. */
+    /** Without a diameter there is no tray to read, and an oil's trays are equilibrium trays: one pass, as asked, to the bit. */
     @Test
     void whatTheLawDoesNotReadIsOnePass() {
-        var reference = V3SourWaterTestInputs.reference(3);
-        assertNull(profile(solve(reference, null, V3RatedTraysTest::pass)).input().trayEfficiencies());
+        for (var request : List.of(V3SourWaterTestInputs.reference(3), V3TestInputs.mediumCrudeDry().copy().diameter(7).build())) {
+            var asked = new ArrayList<V3ColumnInput>();
+            var rated = profile(solve(request, null, (input, from) -> {
+                asked.add(input);
+                return pass(input, from);
+            }));
+            assertEquals(1, asked.size(), request.packageId());
+            assertSame(request, asked.getFirst());
+            var alone = profile(MaterialRuntime.pinned(request.packageId(), () -> pass(request, null)));
+            assertNull(rated.input().trayEfficiencies());
+            assertArrayEquals(alone.temperatures(), rated.temperatures(), 0);
+            for (int node = 0; node < alone.liquid().length; node++) {
+                assertArrayEquals(alone.liquid()[node], rated.liquid()[node], 0, "node " + node);
+                assertArrayEquals(alone.vapor()[node], rated.vapor()[node], 0, "node " + node);
+            }
+        }
     }
 
     /** A pass that fails leaves the one before, with a word; a warm start that fails gives way to equilibrium trays; a failure there is the request's. */
@@ -87,5 +101,9 @@ final class V3RatedTraysTest {
         profile(solve(request, rated, (input, from) -> asked[0]++ == 0 ? failure : pass(input, from)));
         assertTrue(asked[0] > 2);
         assertSame(failure, solve(request, null, (input, from) -> failure));
+        // The rise in pressure answers null where it does not reach its request.
+        assertNull(solve(request, null, (input, from) -> null));
+        assertNull(solve(request, rated, (input, from) -> null));
+        assertInstanceOf(V3ColumnOutcome.Success.class, solve(request, null, (input, from) -> input.trayEfficiencies() == null ? pass(input, from) : null));
     }
 }

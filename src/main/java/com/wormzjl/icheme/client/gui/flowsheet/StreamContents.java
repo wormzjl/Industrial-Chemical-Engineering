@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
  * A stream's Contents (batch 2026-11-16-solute-reaction-system, WP8e, the owner's pick 2A): the rows a vessel's page shows
  * ({@link com.wormzjl.icheme.client.gui.common.ContentsTable}, the same builder, WP9 P2) on {@link StockContents} of the solved stream's tags and state.
  * A stream with no tags has none: a sheet's null means "not stated", never the default contents. The client reads them from
- * the run it already holds; nothing crosses the wire. Minecraft-free.
+ * the run it already holds, its water's pH too; nothing crosses the wire and nothing is solved. Minecraft-free.
  */
 public final class StreamContents {
     private static final Map<FluidThermodynamics, StockContents.Axis> AXES = new WeakHashMap<>();
@@ -57,6 +57,6 @@ public final class StreamContents {
         var axis = axis(model);
         if (axis == null || axis.tags().carrierCount() != s.amountsView().length) return null;
         var state = s.state();
-        return new StockContents.Stock(s.tags(), s.amounts(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure());
+        return new StockContents.Stock(s.tags(), s.amounts(), state.liquidAmountsView(), state.aqueousAmountsView(), s.pH());
     }
 }

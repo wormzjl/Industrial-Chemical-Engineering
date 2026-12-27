@@ -70,7 +70,7 @@ public final class CrudeEntries {
         if (java.util.Arrays.stream(oil).noneMatch(n -> n > 0)) return null;
         try {
             var tags = SheetTags.crude(model, components, crude, moles);
-            return StockContents.of(axis, new StockContents.Stock(tags, moles, oil, null, Double.NaN, Double.NaN));
+            return StockContents.of(axis, new StockContents.Stock(tags, moles, oil, null, Double.NaN));
         } catch (RuntimeException refused) {
             return null;
         }

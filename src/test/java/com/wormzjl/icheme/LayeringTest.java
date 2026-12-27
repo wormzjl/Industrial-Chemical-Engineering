@@ -251,7 +251,18 @@ class LayeringTest {
      */
     @Test
     void theSolversNameNoGasOfTheWater() throws IOException {
-        var named = Pattern.compile("\"(\\w*(Ethanolamine|ethanolamine)\\w*|Ammonia|CarbonDioxide|HydrogenSulfide|HydrogenChloride|ammonium|bicarbonate|bisulfide|acid_chloride)\"");
+        // Every id the records state: the masters, their compounds, bound compounds and ion tags, and the species but the hydrogen ion, which the law itself balances.
+        var records = com.wormzjl.icheme.science.material.MaterialCatalog.bundled().aqueous();
+        var ids = new java.util.TreeSet<String>(records.species().keySet());
+        ids.remove("hydrogen_ion");
+        for (var m : records.masters().values()) {
+            ids.add(m.id());
+            ids.add(m.compound());
+            ids.addAll(m.bound().values());
+            if (m.ionTag() != null) ids.add(m.ionTag());
+        }
+        assertTrue(ids.containsAll(List.of("carbon_dioxide", "CarbonDioxide", "MonoethanolamineCarbonDioxide", "acid_chloride", "bisulfide")), ids::toString);
+        var named = Pattern.compile("\"(" + String.join("|", ids) + ")\"");
         var allowed = java.util.Set.of("science/fluid/network/Air.java", "science/flowsheet/unit/PurifierUnit.java");
         var found = new ArrayList<String>();
         for (String folder : List.of("science/column", "science/plant/column", "science/flowsheet", "science/fluid", "science/integrity", "science/aqueous")) try (Stream<Path> files = Files.walk(ROOT.resolve(folder))) {

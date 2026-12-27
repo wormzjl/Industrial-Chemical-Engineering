@@ -535,8 +535,12 @@ public final class IslandCertificate {
     static IslandCertificate rebuild(Saved saved,double[] molecularWeights){return rebuild(saved,molecularWeights,SimulationTime.ONLINE);}
     /** {@code time} is the factor the island runs under: a saved interval's seconds must be its ticks under it. */
     static IslandCertificate rebuild(Saved saved,double[] molecularWeights,SimulationTime time){return rebuild(saved,interval->new Summary(interval,molecularWeights,time),time);}
-    /** {@link #rebuild(Saved,double[],SimulationTime)} on the island's {@code model}, on whose tag axis a replay moves tags. */
-    static IslandCertificate rebuild(Saved saved,FluidThermodynamics model){return rebuild(saved,interval->new Summary(interval,model,saved.plan()),model.time());}
+    /** {@link #rebuild(Saved,double[],SimulationTime)} on the island's {@code model}, on whose tag axis a replay moves tags. Its base's waters are read again:
+     * a replay solves none, and no save holds them. */
+    static IslandCertificate rebuild(Saved saved,FluidThermodynamics model) {
+        return rebuild(saved,interval->new Summary(new Interval(interval.startTick(),interval.endTick(),interval.before(),
+                interval.result().on(com.wormzjl.icheme.science.fluid.network.WaterReadings.read(interval.result().graph(),model))),model,saved.plan()),model.time());
+    }
     private static IslandCertificate rebuild(Saved saved,java.util.function.Function<Interval,Summary> summarise,SimulationTime time) {
         var interval=saved.interval();
         if(interval.result().advancedSeconds()!=time.seconds(interval.endTick()-interval.startTick()))
@@ -622,7 +626,7 @@ public final class IslandCertificate {
             var inventory=node.inventory();var moles=inventory.moles();
             for(int c=0;c<moles.length;c++)moles[c]+=f*summary.moles[n][c];
             nodes.add(new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),
-                    inventory.with(moles,inventory.internalEnergy()+f*summary.energy[n],inventory.solids())));
+                    inventory.with(moles,inventory.internalEnergy()+f*summary.energy[n],inventory.solids()),node.pH()));
         }
         return new PassiveNetwork(nodes,base.pipes(),base.scheduledTransfers());
     }

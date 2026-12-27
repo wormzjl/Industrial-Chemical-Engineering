@@ -115,7 +115,7 @@ final class SampleMaterialsTest {
             int read = 0;
             for (var s : plain.streams().values()) {
                 if (s.empty() || s.state() == null || s.tags() != null) continue;
-                assertEquals(SheetMetallurgy.digest(standard, s.state()), SheetMetallurgy.digest(standard, s, THERMO));
+                assertEquals(SheetMetallurgy.digest(standard, s.state(), s.pH()), SheetMetallurgy.digest(standard, s, THERMO));
                 read++;
             }
             assertTrue(read > 0, "the plain sample's streams carry no tags");

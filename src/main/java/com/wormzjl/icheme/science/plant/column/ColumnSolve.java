@@ -895,8 +895,9 @@ public final class ColumnSolve {
                         new V3ColumnSpecification.ReboilerDuty(setpoints.reboilerPerFeed() * rate)),
                 draws(design, drawRatios, share * rate), steamFeeds, pumparounds(design, duties, rate), design.columnDiameterMetres()).withChemistry(chemistry).withSteamOnAxis().withFoaming(foaming == null ? null : foaming.request());
         var warm = warm(job.seed(), basis);
-        DrawSolve solve = (duties, share) -> MaterialRuntime.with(catalog, packageId,
-                () -> V3ColumnCalculator.calculateWithoutPressureRise(inputAt.apply(duties, share), checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen));
+        // Every solve of the ladder is on the rate law's trays, as a column's without pumparounds and as its sheet's.
+        DrawSolve solve = (duties, share) -> MaterialRuntime.with(catalog, packageId, () -> V3RatedTrays.solve(inputAt.apply(duties, share), warm,
+                (asked, from) -> V3ColumnCalculator.calculateWithoutPressureRise(asked, checkpoint::run, V3SolveStrategy.AGGRESSIVE, from, screen)));
         double[] askedDuties = paRatios;
         java.util.function.Supplier<AtDuties> atSetDraws;
         if (design.pumparounds().isEmpty()) atSetDraws = () -> {
@@ -918,7 +919,8 @@ public final class ColumnSolve {
             for (double share : PUMPAROUND_SHARES) ladder.add(Arrays.stream(set).map(q -> q * share).toArray());
             atSetDraws = () -> descend(askedDuties, ladder, duties -> solve.at(duties, 1),
                     (duties, failure) -> V3ColumnCalculator.mayRiseInPressure(inputAt.apply(duties, 1.0), failure),
-                    duties -> MaterialRuntime.with(catalog, packageId, () -> V3ColumnCalculator.calculatePressureRise(inputAt.apply(duties, 1.0), checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen)));
+                    duties -> MaterialRuntime.with(catalog, packageId, () -> V3RatedTrays.solve(inputAt.apply(duties, 1.0), warm,
+                            (asked, from) -> V3ColumnCalculator.calculatePressureRise(asked, checkpoint::run, V3SolveStrategy.AGGRESSIVE, from, screen))));
         }
         boolean fromNothing = warm == null && job.trigger() != DriftBands.Trigger.START && !design.sideDraws().isEmpty() && design.pumparounds().isEmpty();
         var answered = lowered(askedDuties, job.fallbacks(), job.draws(), fromNothing, atSetDraws, solve, (solved, share) -> supply(solved, share, draws(design, drawRatios, rate)));

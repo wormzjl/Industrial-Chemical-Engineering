@@ -1004,7 +1004,7 @@ public final class Integrity {
      * (WP3a) reads the oil's sulfur and acid number from them; one without, the static path. The water's pH takes the stock's
      * ions, mol from its tags, onto the state's basis: a junction's state is a relaxation state whose
      * amounts are not the inventory's moles, so each ion is scaled by the state's total over the inventory's (1 at a
-     * vessel); a stock without tags has none.
+     * vessel); a stock without tags has none. The pH is the one its node keeps; none is solved, and without one no acid chloride attacks.
      */
     private CorrosionDigest digest(PassiveNetwork.Reservoir node, View view) {
         if (node == null) return CorrosionDigest.EMPTY;
@@ -1014,9 +1014,9 @@ public final class Integrity {
         // The one function a sheet's Materials tab calls too (WP8d, StockDigest).
         var tags = node.inventory().tags();
         var phases = new com.wormzjl.icheme.science.integrity.StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure());
-        if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, null, null, null, null);
+        if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, null, null, null, null, node.pH());
         var held = contents(view);
-        return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, held.tags(), tags, node.inventory().moles(), held.indices());
+        return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, held.tags(), tags, node.inventory().moles(), held.indices(), node.pH());
     }
 
     /** The colder of {@code pipe}'s two end nodes (WP5), null when both are empty; the other where one is empty. */

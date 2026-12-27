@@ -142,7 +142,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    left, summed and divided by the clean wall's area, comes off the wall's coke. A burn that would take the coke below 0
    sets it to 0; the kilograms beyond are counted (`cokeOverBurn`, `Integrity.cokeOverBurnKg`) and logged once.
 7. The acid side and the salt's attack: the digest carries the aqueous
-   liquid's `ph` by the one water chemistry (`WaterReader`: every acid, base and strong ion the stock holds, and its hardness;
+   liquid's `ph` by the one water chemistry (every acid, base and strong ion the stock holds, and its hardness), which the engine read with the node's state
+   (`Reservoir.pH`, NaN for none: no wall solves a water, and without a reading M12 alone does not act;
    `Integrity.digest` scales the ions by the state's total over the inventory's moles, the junction's relaxation basis), `strongAcid` and `steam`. M12
    `ACID_CHLORIDE` reads `ph` where `strongAcid` holds (hot neutral water draws none); M13 `SALT_DEPOSIT` is
    `CorrosionLaw.underSalt` on the colder end with `Record.salt`. A side's solid share adds the `coke_fines` its liquid

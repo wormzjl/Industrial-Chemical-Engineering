@@ -170,6 +170,7 @@ public final class AqueousExchange {
             water = SoluteExchange.freeWater(model, state);
             binding = water > 0 && (plan.binding(stock.total) || stock.binds());
             refused = false;
+            pH = Double.NaN;
         }
 
         /**
@@ -347,6 +348,7 @@ public final class AqueousExchange {
     private static Answer none() {
         SolverDiagnostics.count(SolverDiagnostics.aqueousSkips);
         WORK.get().refused = true;
+        WORK.get().pH = Double.NaN;
         return null;
     }
 
@@ -492,8 +494,15 @@ public final class AqueousExchange {
      * Vessel {@code node}'s water chemistry at an interval's start, or null where it keeps every bit: two {@code AQUEOUS} transfers of the one answer,
      * molecules to tags with their energy and molecules with free amine to bound compounds at 0 J, each only where it moves something. A
      * rigid vessel closes at its volume; one that is not and binds gas keeps its internal energy, so the ambient's work on its changed
-     * volume, 3 to 4 % of the heat of absorption, is not applied.
+     * volume, 3 to 4 % of the heat of absorption, is not applied. {@code pH[i]} is its water's by the last solve, whether that moved
+     * anything or not; NaN where nothing was asked or there was no answer.
      */
+    static SoluteExchange.Exchanged vessel(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, Runnable checkpoint, double[] pH, int i) {
+        var exchanged = vessel(node, model, tags, checkpoint);
+        pH[i] = WORK.get().pH;
+        return exchanged;
+    }
+
     static SoluteExchange.Exchanged vessel(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, Runnable checkpoint) {
         var inventory = node.inventory();
         var moles = inventory.molesView();

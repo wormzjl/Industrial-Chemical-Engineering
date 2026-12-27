@@ -33,6 +33,33 @@ class ColumnSolveSourWaterTest {
         return out;
     }
 
+    /**
+     * A stripper with a pumparound on its upper trays: the world's ladder of duties solves on the rate law's trays, as its sheet does. The two agree
+     * within what separates the strict closure from the running column's, where equilibrium trays leave a fifth less ammonia. The sheet's block states the
+     * same foaming, which sets the drop a tray stands at.
+     */
+    @Test
+    void aPumparoundsColumnIsOnTheSheetsTrays() {
+        var d = V3SourWaterTestInputs.reference(3);
+        double[] left = new double[3];
+        for (double diameter : new double[] {V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 1.2}) {
+            var design = new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(), d.stageCount(), d.feedStageNumber(),
+                    d.topPressurePascal(), d.stagePressureDropPascal(), d.specifications(), List.of(), List.of(), List.of(new com.wormzjl.icheme.science.column.v3.V3PumparoundSpec(3, 5, -2e5,
+                    com.wormzjl.icheme.science.column.v3.V3PumparoundSpec.Split.RETURN_TRAY)), diameter).withChemistry(d.chemistry());
+            boolean rated = diameter == 1.2;
+            var world = solved(design, 0, 0);
+            left[rated ? 1 : 0] = milligrams(world, feed(design), AMMONIA);
+            if (!rated) continue;
+            var sheet = assertInstanceOf(com.wormzjl.icheme.science.column.v3.V3ColumnOutcome.Success.class, ColumnSolve.calculate(design.withFoaming(world.seed().input().foaming()), null, MaterialCatalog.bundled(),
+                    V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, ColumnSolve.ColdStart.LEARNED, () -> {})).result().warmSeed().orElseThrow();
+            double[] sump = sheet.liquid()[sheet.liquid().length - 1];
+            left[2] = 1e6 * sump[design.componentBasis().componentIds().indexOf("Ammonia")] * WORLD.molecularWeight(AMMONIA) / (sump[design.componentBasis().componentIds().indexOf("Water")] * WORLD.molecularWeight(WATER));
+        }
+        System.out.printf(Locale.ROOT, "SOUR_WATER_PUMPAROUND ammonia %.2f mg/kg on equilibrium trays, %.2f in the world, %.2f on the sheet%n", left[0], left[1], left[2]);
+        assertEquals(left[2], left[1], .002 * left[2]);
+        assertTrue(left[1] > 1.1 * left[0], "the rate law's trays");
+    }
+
     private static ColumnSolve.Outcome solve(V3ColumnInput design, double[] feed, double anion, double cation) {
         final double rate = Arrays.stream(feed).sum();
         double watts = 0, receiver = 0;
@@ -42,7 +69,7 @@ class ColumnSolveSourWaterTest {
         }
         var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
         double[] perFeed = steam.stream().mapToDouble(s -> s.rate() / rate).toArray();
-        var set = new Setpoints(rate, rate, receiver, 0, watts / rate, perFeed, new double[0], new double[0]);
+        var set = new Setpoints(rate, rate, receiver, 0, watts / rate, perFeed, new double[0], design.pumparounds().stream().mapToDouble(p -> p.dutyWatts() / rate).toArray());
         return ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.COMPOSITION, design, set, new ColumnSolve.Taken(feed, Double.NaN, steam, anion, cation, SolventFoaming.Dirt.NONE, null), null,
                 ColumnComponents.Condenser.EXCHANGER), WORLD.on(List.of("Ammonia", "HydrogenSulfide")), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
     }

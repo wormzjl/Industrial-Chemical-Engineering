@@ -144,7 +144,22 @@ final class AqueousPlanTest {
             if (master.ionTag() != null && !master.ionTag().equals("bicarbonate")) assertTrue(catalog.tag(master.ionTag()).isPresent(), master.ionTag());
         assertThrows(IllegalArgumentException.class, () -> RECORDS.checkComponents(java.util.Set.of("Ammonia")));
         assertEquals(TagKind.Ion.CATION, catalog.tag(RECORDS.strongIons().get("caustic").tag()).orElseThrow().ion());
-        assertEquals(46, FILES.size());
+        assertEquals(47, FILES.size());
+    }
+
+    /** A list of tags with a hardness needs the record that says whose alkalinity it is; without one the waters would lose it with no word. */
+    @Test void aHardnessNeedsItsRecord() {
+        var catalog = MaterialCatalog.bundled();
+        var tags = new HashMap<String, TagKind>();
+        for (var tag : MaterialCatalog.bundled().tags()) tags.put(tag.id(), tag);
+        var compounds = java.util.Set.copyOf(catalog.requirePackage("icheme:refinery").components());
+        RECORDS.check(compounds, tags);
+        var files = new HashMap<>(FILES);
+        files.remove(FOLDER + "hardness.json");
+        var refusal = assertThrows(IllegalArgumentException.class, () -> AqueousRecords.parse(files).check(compounds, tags));
+        assertTrue(refusal.getMessage().contains("the tag hardness needs a record of type hardness"), refusal.getMessage());
+        tags.remove("hardness");
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> RECORDS.check(compounds, tags)).getMessage().contains("hardness: tag: unknown tag hardness"));
     }
 
     /** Solid ammonium bisulfide: 0.331 atm of each gas at 25 °C (Lewis 1969); a gas without one of the two drops none, and more pressure drops it warmer. */
@@ -169,6 +184,8 @@ final class AqueousPlanTest {
         refused("ammonia_set", "\"minimum_kelvin\": 273.15", "\"minimum_kelvin\": 473.15", "minimum_kelvin: must be below maximum_kelvin");
         refused("ammonia_set", "[\"ammonia\"]", "[\"amonia\"]", "ammonia_set: masters: unknown amonia");
         refused("chloride", "\"pair_range_mol_per_kg\": 3", "\"pair_range_mol_per_kg\": 0", "pair_range_mol_per_kg: must be positive");
+        refused("diethanolamine_attack", "\"master\": \"diethanolamine\"", "\"master\": \"ammonia\"", "ammonia is no amine");
+        refused("hardness", "\"carbon_dioxide\"", "\"carbonic_acid\"", "hardness: master: unknown carbonic_acid");
         refused("hydrogen_ion", "\"constants\": {}", "\"constants\": {\"carbonic\": 1}", "a chemistry needs the species hydrogen_ion");
     }
 

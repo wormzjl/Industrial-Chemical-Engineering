@@ -31,10 +31,11 @@ public final class StockDigest {
 
     /**
      * {@code state}'s digest on {@code standard}: with {@code held} null, the static contents; else its tags on the holdup's
-     * {@code heldMoles} (the moles they are per), read at {@code indices} of {@code tags}.
+     * {@code heldMoles} (the moles they are per), read at {@code indices} of {@code tags}. {@code ph}: its water's, read where the
+     * state was made (NaN for none); nothing is solved here.
      */
     public static CorrosionDigest of(CorrosionStandard standard, Phases state, @Nullable TagModel tags, @Nullable TagSet held,
-                                     @Nullable double[] heldMoles, @Nullable Indices indices) {
+                                     @Nullable double[] heldMoles, @Nullable Indices indices, double ph) {
         var v = state.vapour();
         var l = state.liquid();
         var a = state.aqueous();
@@ -42,13 +43,13 @@ public final class StockDigest {
         double sum = 0;
         for (int c = 0; c < total.length; c++) { total[c] = v[c] + l[c] + a[c]; sum += total[c]; }
         if (held == null || tags == null || indices == null || heldMoles == null)
-            return standard.digest(total, state.kelvin(), state.pascal(), l, a);
+            return standard.digest(total, state.kelvin(), state.pascal(), l, a, null, null, WaterReader.Ions.NONE, ph);
         double held0 = 0;
         for (double m : heldMoles) held0 += m;
         double basis = held0 > 0 && sum > 0 ? sum / held0 : 0;
         if (!Double.isFinite(basis)) basis = 0;
         return standard.digest(total, state.kelvin(), state.pascal(), l, a, tags.perKg(held, indices.sulfur(), heldMoles), tags.perKg(held, indices.acid(), heldMoles),
-                indices.water().ions(held, basis));
+                indices.water().ions(held, basis), ph);
     }
 
     /**

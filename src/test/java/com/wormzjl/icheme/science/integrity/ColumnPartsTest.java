@@ -88,7 +88,7 @@ class ColumnPartsTest {
             var d = part(parts, ColumnParts.Kind.TOP);
             if (side < 0) {
                 assertTrue(d.wet(), "1 K below dew + 15: wet");
-                assertEquals(1.03, d.ph(), .01, "a tenth of the water holds the acid");
+                assertEquals(1.0325, d.ph(), 5e-5, "a tenth of the water holds the acid");
                 assertTrue(CorrosionLaw.inside(Metallurgy.CARBON_STEEL, d).rate() > 0);
             } else {
                 assertFalse(d.wet(), "1 K above dew + 15: dry");

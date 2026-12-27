@@ -102,8 +102,8 @@ public final class CorrosionStandard {
     /** The reader of the list's water. */
     public WaterReader chemistry() { return chemistry; }
 
-    /** The amines of an aqueous liquid of {@code moles} whose water reads {@code read}; null without one. */
-    private CorrosionDigest.Solvent solvent(double[] moles, WaterReader.Water read) {
+    /** The amines of an aqueous liquid of {@code moles} with the strong acid {@code read}; null without one. */
+    private CorrosionDigest.Solvent solvent(double[] moles, WaterReader.Balance read) {
         var amines = water < 0 ? null : chemistry.amines(moles, molarMass);
         if (amines == null) return null;
         double mass = 0;
@@ -128,7 +128,8 @@ public final class CorrosionStandard {
      * The digest of a state (plan section 6.1): {@code p_i = y_i P} in bar on the overall {@code moles}; {@code oil} and
      * {@code wet} when {@code oilMoles} and {@code aqueousMoles} (either may be null: none) sum above {@link #TRACE} of
      * the total; the sulfur, acid and fouling numbers mass-weighted over the oil liquid. Negative, NaN and infinite
-     * amounts count as 0; a non-finite temperature or pressure reads 0; an empty state is {@link CorrosionDigest#EMPTY}.
+     * amounts count as 0; a non-finite temperature or pressure reads 0; an empty state is {@link CorrosionDigest#EMPTY}. It
+     * solves the water, as the next one does: for who makes the state.
      */
     public CorrosionDigest digest(double[] moles, double temperature, double pressurePa, double[] oilMoles, double[] aqueousMoles) {
         return digest(moles, temperature, pressurePa, oilMoles, aqueousMoles, null, null, WaterReader.Ions.NONE);
@@ -148,10 +149,23 @@ public final class CorrosionStandard {
      */
     public CorrosionDigest digest(double[] moles, double temperature, double pressurePa, double[] oilMoles, double[] aqueousMoles,
                                   double[] sulfurContent, double[] acidContent, WaterReader.Ions ions) {
+        if (moles.length != size() || oilMoles != null && oilMoles.length != size() || aqueousMoles != null && aqueousMoles.length != size()) throw lists();
+        double all = 0, wet = 0;
+        if (aqueousMoles != null) for (int i = 0; i < size(); i++) { all += amount(moles[i]); wet += amount(aqueousMoles[i]); }
+        double ph = !(wet > TRACE * (all + chemistry.ions(ions))) || water < 0 ? Double.NaN
+                : chemistry.pH(moles, oilMoles, aqueousMoles, ions, amount(aqueousMoles[water]) * molarMass[water], temperature, pressurePa);
+        return digest(moles, temperature, pressurePa, oilMoles, aqueousMoles, sulfurContent, acidContent, ions, ph);
+    }
+
+    private IllegalArgumentException lists() { return new IllegalArgumentException("corrosion standard: amounts on another list than its " + size() + " compounds"); }
+
+    /** The same with the pH {@code ph} that the state's maker read (NaN for none: no acid chloride attacks): sums alone, no solve. */
+    public CorrosionDigest digest(double[] moles, double temperature, double pressurePa, double[] oilMoles, double[] aqueousMoles,
+                                  double[] sulfurContent, double[] acidContent, WaterReader.Ions ions, double ph) {
         int n = size();
         if (moles.length != n || oilMoles != null && oilMoles.length != n || aqueousMoles != null && aqueousMoles.length != n
                 || sulfurContent != null && sulfurContent.length != n || acidContent != null && acidContent.length != n)
-            throw new IllegalArgumentException("corrosion standard: amounts on another list than its " + n + " compounds");
+            throw lists();
         double total = 0, oil = 0, wet = 0, mass = 0, sulfurMass = 0, acidMass = 0;
         for (int i = 0; i < n; i++) {
             total += amount(moles[i]);
@@ -171,12 +185,10 @@ public final class CorrosionStandard {
         double p = Double.isFinite(pressurePa) && pressurePa > 0 ? pressurePa / BAR : 0;
         boolean hasOil = oil > TRACE * total && mass > 0 && Double.isFinite(mass);
         boolean isWet = wet > TRACE * total;
-        double ph = Double.NaN;
         boolean strongAcid = false;
         CorrosionDigest.Solvent solvent = null;
         if (isWet) {
-            var read = chemistry.read(moles, oilMoles, aqueousMoles, ions, water < 0 ? 0 : amount(aqueousMoles[water]) * molarMass[water], t, pressurePa);
-            ph = read.pH();
+            var read = chemistry.balance(moles, oilMoles, aqueousMoles, ions, pressurePa);
             strongAcid = read.strongAcid() > 0;
             solvent = solvent(aqueousMoles, read);
         }
@@ -188,7 +200,7 @@ public final class CorrosionStandard {
         return new CorrosionDigest(t, isWet, hasOil,
                 hasOil ? sulfurMass / mass : 0, hasOil ? acidMass / mass : 0,
                 partial(moles, ions, h2s, total, p), partial(moles, ions, co2, total, p), partial(moles, ions, so2, total, p),
-                partial(moles, ions, nh3, total, p), partial(moles, ions, o2, total, p), partial(moles, ions, h2, total, p), ph, steam, strongAcid, solvent);
+                partial(moles, ions, nh3, total, p), partial(moles, ions, o2, total, p), partial(moles, ions, h2, total, p), isWet ? ph : Double.NaN, steam, strongAcid, solvent);
     }
 
     private static double amount(double x) {

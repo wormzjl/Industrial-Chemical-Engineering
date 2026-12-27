@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.aqueous;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.ArrayList;
@@ -17,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
  * oil dissolved stays there. A vessel's own closure takes each fugacity from the equation of state; this one takes the vapour as
  * ideal.</p>
  *
- * <p>Hardness is calcium bicarbonate, {@link #ALKALINITY_PER_HARDNESS} a mole, and a closed water keeps its carbonate (batch
+ * <p>Hardness is calcium bicarbonate ({@link AqueousRecords.Hardness}), {@link #ALKALINITY_PER_HARDNESS} a mole, and a closed water keeps its carbonate (batch
  * 2026-12-04-steam-generation, plan 3.1a).</p>
  *
  * <p>Immutable, of one compound list; {@link #on} gives the reader of another.</p>
@@ -25,8 +26,6 @@ import org.jetbrains.annotations.Nullable;
 public final class WaterReader {
     /** Mol of bicarbonate per mole of hardness, as calcium carbonate. */
     public static final double ALKALINITY_PER_HARDNESS = 2;
-    /** The solute tag of the hardness, and the master its bicarbonate is of. */
-    private static final String HARDNESS = "hardness", CARBONATE = "carbon_dioxide";
     /** The share of a stock's moles above which it has a vapour. */
     private static final double TRACE = 1e-9;
     /** Mol of strong acid, or of what does not react, per kg of water, above which a water is read as one at it: concentrated acid. */
@@ -65,7 +64,7 @@ public final class WaterReader {
             }
         }
         int carbon = -1;
-        for (int m = 0; m < n; m++) if (plan.master(m).equals(CARBONATE)) carbon = m;
+        if (records.hardness() != null) for (int m = 0; m < n; m++) if (plan.master(m).equals(records.hardness().master())) carbon = m;
         carbonate = carbon;
     }
 
@@ -107,7 +106,7 @@ public final class WaterReader {
         }
         var ions = records.strongIons().values().stream().filter(s -> s.tag() != null && model.indexOf(s.tag()) >= 0).toList();
         return new Tags(model, ion, ions.stream().mapToInt(s -> model.indexOf(s.tag())).toArray(), ions.stream().mapToInt(AqueousRecords.StrongIon::charge).toArray(),
-                model.indexOf(HARDNESS));
+                records.hardness() == null ? -1 : model.indexOf(records.hardness().tag()));
     }
 
     /**
@@ -128,10 +127,13 @@ public final class WaterReader {
     }
 
     /**
-     * A free water's reading. {@code strongAcid}: the acid left after all its bases, mol, below 0 where a base is; {@code anions}:
-     * the strong acids' whole, mol, and {@code left}: what the bases that are no amine leave of it, at least 0.
+     * What a free water has of strong acid, from its amounts alone. {@code strongAcid}: the acid left after all its bases, mol, below 0 where
+     * a base is; {@code anions}: the strong acids' whole, mol, and {@code left}: what the bases that are no amine leave of it, at least 0.
      */
-    public record Water(double pH, double strongAcid, double anions, double left) {}
+    public record Balance(double strongAcid, double anions, double left) {}
+
+    /** What the water of a stock holds of each master, mol, and what is above it: {@code others} the bases that are no amine. */
+    private record Held(double[] totals, boolean gas, double vapour, double anions, double others, double amines) {}
 
     /** The amines of a liquid: mol and kg, free and bound; how a wall meets them ({@link AqueousRecords.Attack}), the mean over their moles. */
     public record Amines(double moles, double kilograms, double primary, double limit) {}
@@ -201,15 +203,10 @@ public final class WaterReader {
         return out;
     }
 
-    /**
-     * The water of a stock of {@code moles}, of which {@code oil} (null: none) and {@code aqueous} are its liquids, with {@code ions}, at
-     * {@code kelvin} and {@code pascal}; {@code kilograms} the water of {@code aqueous}. Its pH is not a number without water, records or a
-     * temperature.
-     */
-    public Water read(double[] moles, double @Nullable [] oil, double[] aqueous, Ions ions, double kilograms, double kelvin, double pascal) {
+    private Held held(double[] moles, double @Nullable [] oil, double[] aqueous, Ions ions, double pascal) {
         double anions = ions.anions(), others = ions.cations(), amines = 0;
         int n = own.length;
-        double[] totals = new double[n], capacities = new double[n];
+        double[] totals = new double[n];
         double vapour = 0, all = 0;
         for (int c = 0; c < moles.length; c++) {
             all += amount(moles[c]);
@@ -226,14 +223,33 @@ public final class WaterReader {
             else if (plan.binder(m)) amines += held;
             else if (plan.base(m)) others += held;
         }
-        double left = amount(anions - others), acid = anions - others - amines;
-        if (plan == null || !(kilograms > 0) || Double.isInfinite(kilograms) || !(kelvin > 0) || Double.isInfinite(kelvin)) return new Water(Double.NaN, acid, anions, left);
+        return new Held(totals, gas, vapour, anions, others, amines);
+    }
+
+    /** The strong acid of the water of a stock of {@code moles} at {@code pascal}, of which {@code oil} (null: none) and {@code aqueous} are its liquids, with {@code ions}: a sum, no solve. */
+    public Balance balance(double[] moles, double @Nullable [] oil, double[] aqueous, Ions ions, double pascal) {
+        var held = held(moles, oil, aqueous, ions, pascal);
+        return new Balance(held.anions() - held.others() - held.amines(), held.anions(), amount(held.anions() - held.others()));
+    }
+
+    /**
+     * The pH of that water at {@code kelvin}, {@code kilograms} the water of {@code aqueous}: one solve of the law, for the maker of the state, who
+     * keeps it. Not a number without water, records or a temperature, and where the solve did not settle.
+     */
+    public double pH(double[] moles, double @Nullable [] oil, double[] aqueous, Ions ions, double kilograms, double kelvin, double pascal) {
+        if (plan == null || !(kilograms > 0) || Double.isInfinite(kilograms) || !(kelvin > 0) || Double.isInfinite(kelvin)) return Double.NaN;
+        var held = held(moles, oil, aqueous, ions, pascal);
+        int n = own.length;
+        double[] totals = held.totals(), capacities = new double[n];
+        boolean gas = held.gas();
+        double vapour = held.vapour();
         double alkalinity = carbonate < 0 ? 0 : ALKALINITY_PER_HARDNESS * ions.hardness(), free = carbonate < 0 ? 0 : totals[carbonate];
         for (int m = 0; m < n; m++) {
             capacities[m] = AqueousLaw.IN_WATER;
             if (!gas || !(totals[m] > 0) || plan.strong(m) || plan.stays(m)) continue;
             // The molecule's place in the water, and in the vapour at pascal / vapour of its partial pressure per mole.
             capacities[m] = 1 + plan.capacity(m, pascal / vapour, kilograms, kelvin) * (m == carbonate && alkalinity > 0 ? free / (free + alkalinity) : 1);
+            if (!(capacities[m] < Double.POSITIVE_INFINITY)) return Double.NaN;
         }
         if (alkalinity > 0) totals[carbonate] += alkalinity;
         double strong = ions.anions(), base = ions.cations() + alkalinity, most = Math.max(strong, base);
@@ -241,8 +257,9 @@ public final class WaterReader {
         double kg = Math.max(kilograms, most / MOST_STRONG);
         for (int m = 0; m < n; m++) totals[m] /= kg;
         var law = LAW.get();
+        SolverDiagnostics.count(SolverDiagnostics.waterReadings);
         AqueousLaw.solve(plan, kelvin, totals, capacities, strong / kg, base / kg, law);
-        return new Water(Double.isFinite(law.pH) ? law.pH : Double.NaN, acid, anions, left);
+        return law.converged && Double.isFinite(law.pH) ? law.pH : Double.NaN;
     }
 
     /**
@@ -265,6 +282,7 @@ public final class WaterReader {
             capacities[m] = 1 + plan.capacity(m, pascal / PLENTY, 1, kelvin);
         }
         var law = LAW.get();
+        SolverDiagnostics.count(SolverDiagnostics.waterReadings);
         AqueousLaw.solve(plan, kelvin, totals, capacities, 0, 0, law);
         for (int m = 0; m < own.length; m++) {
             if (!(totals[m] > 0)) continue;

@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.science.solute;
 
-import com.wormzjl.icheme.science.aqueous.WaterReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -23,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
  * plus its ion tag's, times the compound's molar mass) and the caustic; its hardness (as calcium carbonate), its neutral
  * dissolved salts (as sodium chloride), their total dissolved solids (the hardness, the dissolved salts and the salt row) and
  * its conductivity, µS/cm (batch 2026-12-04-steam-generation, WP1, plan 3.1: {@link TagUnits#CONDUCTIVITY_PER_TDS}). Its pH is the one water
- * chemistry's on what it holds ({@link WaterReader}, which the wall's digest reads too), the sulfide and bicarbonate among it.
+ * chemistry's on what it holds ({@code WaterReader}'s, which the wall's digest reads too), the sulfide and bicarbonate among it.
  * A row is NaN where its tag is not on the axis, the oil (or the free water, for the water's rows) is below {@link #TRACE} of
  * the stock's moles, or its basis is 0.</p>
  */
@@ -36,14 +35,14 @@ public final class StockContents {
 
     /**
      * A tag axis with what the readings need, built once per model: the oil carriers, the rows' tag indices (-1 where the axis
-     * lacks one), and the water chemistry's strong acid, its base and the caustic (-1 for none), with the reader of the water and where its ions stand. {@code carbon} and
+     * lacks one), and the water chemistry's strong acid, its base and the caustic (-1 for none), {@code carbon} and
      * {@code hydrogen}: the atoms per molecule the H/C ratio counts, 0 for every carrier it leaves out ({@link #RATIO_CARBON}).
      */
     public record Axis(TagModel tags, boolean[] oil, int sulfur, int nickel, int vanadium, int asphaltenes, int resins,
                        int cracked, int salt, int hydrolysable, int fines, int acid, int acidCompound, int acidIon, int baseCompound, int baseIon, int caustic,
-                       int hardness, int dissolvedSalts, int nitrogen, double[] carbon, double[] hydrogen, int taken, int given, WaterReader chemistry, WaterReader.Tags ions) {
+                       int hardness, int dissolvedSalts, int nitrogen, double[] carbon, double[] hydrogen, int taken, int given) {
         public Axis {
-            Objects.requireNonNull(tags); Objects.requireNonNull(chemistry); Objects.requireNonNull(ions);
+            Objects.requireNonNull(tags);
             if (oil.length != tags.carrierCount() || carbon.length != oil.length || hydrogen.length != oil.length) throw new IllegalArgumentException("stock contents: arrays on another axis than the tags'");
             oil = oil.clone();
             carbon = carbon.clone();
@@ -52,9 +51,9 @@ public final class StockContents {
 
         /**
          * The axis of {@code tags} with {@code formulas} (atoms of C, H, N, O, S and optionally Cl per molecule, on its conserved
-         * order), its water read by {@code chemistry}, of the same order.
+         * order).
          */
-        public static Axis of(TagModel tags, double[][] formulas, WaterReader chemistry) {
+        public static Axis of(TagModel tags, double[][] formulas) {
             int n = tags.carrierCount();
             if (formulas.length != n) throw new IllegalArgumentException("stock contents: " + n + " carriers, " + formulas.length + " formulas");
             var oil = new boolean[n];
@@ -75,16 +74,16 @@ public final class StockContents {
             return new Axis(tags, oil, tags.indexOf("sulfur"), tags.indexOf("nickel"), tags.indexOf("vanadium"), tags.indexOf("asphaltenes"),
                     tags.indexOf("resins"), tags.indexOf("cracked"), tags.indexOf("salt"), tags.indexOf("hydrolysable_chloride"), tags.indexOf("coke_fines"),
                     tags.indexOf("acid"), acidCompound, acidIon, baseCompound, baseIon, caustic, tags.indexOf("hardness"), tags.indexOf("dissolved_salts"), tags.indexOf("nitrogen"),
-                    carbon, hydrogen, tags.indexOf("hydrogen_taken"), tags.indexOf("hydrogen_given"), chemistry, chemistry.tags(tags));
+                    carbon, hydrogen, tags.indexOf("hydrogen_taken"), tags.indexOf("hydrogen_given"));
         }
 
     }
 
     /**
      * One stock: its tags (null: its default contents, {@code tags.defaults(moles)}), its moles on the conserved axis (the water
-     * last), its oil and its aqueous liquid's (null: none), its temperature, K (NaN: its water reads no pH), and pressure, Pa.
+     * last), its oil and its aqueous liquid's (null: none), and its water's pH, read where its state was made (NaN: none).
      */
-    public record Stock(@Nullable TagSet tags, double[] moles, double @Nullable [] oil, double @Nullable [] aqueous, double kelvin, double pascal) {
+    public record Stock(@Nullable TagSet tags, double[] moles, double @Nullable [] oil, double @Nullable [] aqueous, double pH) {
         public Stock { Objects.requireNonNull(moles); }
     }
 
@@ -119,11 +118,6 @@ public final class StockContents {
             return !Double.isNaN(ph) || !Double.isNaN(waterSalt) || !Double.isNaN(waterAcid) || !Double.isNaN(waterBase) || !Double.isNaN(waterCaustic)
                     || !Double.isNaN(waterHardness) || !Double.isNaN(waterDissolvedSalts) || !Double.isNaN(waterTds);
         }
-        /** These readings with {@code value} as the free water's pH (a column's sour water reads the column's own). */
-        public Reading withPh(double value) {
-            return new Reading(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, value,
-                    waterSalt, waterAcid, waterBase, waterCaustic, stated, waterHardness, waterDissolvedSalts, waterTds, waterConductivity, nitrogen, hydrogenCarbon);
-        }
         /** These readings as a stock's default contents ({@code stated} false). */
         public Reading asDefault() {
             return new Reading(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, ph,
@@ -140,17 +134,25 @@ public final class StockContents {
     }
 
 
-    /** The readings of {@code stock} on {@code axis}; null where it holds no moles, or neither an oil liquid nor free water above {@link #TRACE}. */
-    public static @Nullable Reading of(Axis axis, Stock stock) {
-        var model = axis.tags();
+    /** The moles of {@code stock}; NaN where it holds none, or neither an oil liquid nor free water above {@link #TRACE}. */
+    private static double read(TagModel model, Stock stock) {
         var moles = stock.moles();
         if (moles.length != model.carrierCount()) throw new IllegalArgumentException("stock contents: " + moles.length + " moles on " + model.carrierCount() + " carriers");
         double total = 0;
         for (double m : moles) total += amount(m);
-        if (!(total > 0) || !Double.isFinite(total)) return null;
+        return total > 0 && Double.isFinite(total) && (total(stock.oil()) > TRACE * total || total(stock.aqueous()) > TRACE * total) ? total : Double.NaN;
+    }
+
+    private static boolean reads(TagModel model, Stock stock) { return !Double.isNaN(read(model, stock)); }
+
+    /** The readings of {@code stock} on {@code axis}, sums alone; null where it holds no moles, or neither an oil liquid nor free water above {@link #TRACE}. */
+    public static @Nullable Reading of(Axis axis, Stock stock) {
+        var model = axis.tags();
+        var moles = stock.moles();
+        double total = read(model, stock);
+        if (Double.isNaN(total)) return null;
         boolean oil = total(stock.oil()) > TRACE * total;
         boolean wet = total(stock.aqueous()) > TRACE * total;
-        if (!oil && !wet) return null;
         boolean stated = stock.tags() != null;
         var held = stated ? stock.tags() : model.defaults(moles);
         double oilKg = oilKg(axis, moles);
@@ -161,7 +163,7 @@ public final class StockContents {
         double waterKg = stock.aqueous() == null ? 0 : amount(stock.aqueous()[w]) * model.molarMassAt(w);
         boolean water = wet && waterKg > 0 && Double.isFinite(waterKg);
         var ions = water ? ions(axis, held, moles) : null;
-        double ph = !water ? Double.NaN : axis.chemistry().read(moles, stock.oil(), stock.aqueous(), axis.ions().ions(held, 1), waterKg, stock.kelvin(), stock.pascal()).pH();
+        double ph = water ? stock.pH() : Double.NaN;
         double waterChlorine = (axis.salt() < 0 ? 0 : amount(held.get(axis.salt(), w))) + (axis.hydrolysable() < 0 ? 0 : amount(held.get(axis.hydrolysable(), w)));
         double waterSalt = !water || axis.salt() < 0 && axis.hydrolysable() < 0 ? Double.NaN : TagUnits.WATER_SALT.scale() * TagUnits.SODIUM_CHLORIDE_PER_CHLORINE * waterChlorine / waterKg;
         double waterAcid = ions == null || axis.acidCompound() < 0 ? Double.NaN : TagUnits.WATER_ACID.scale() * model.molarMassAt(axis.acidCompound()) * ions.acid() / waterKg;
@@ -255,9 +257,9 @@ public final class StockContents {
      * out (0). Empty where {@link #of} would read nothing.
      */
     public static List<Carried> carriers(Axis axis, Stock stock) {
-        if (of(axis, stock) == null) return List.of();
         var model = axis.tags();
         var moles = stock.moles();
+        if (!reads(model, stock)) return List.of();
         var held = stock.tags() != null ? stock.tags() : model.defaults(moles);
         double mass = 0;
         for (int c = 0; c < moles.length; c++) mass += amount(moles[c]) * model.molarMassAt(c);

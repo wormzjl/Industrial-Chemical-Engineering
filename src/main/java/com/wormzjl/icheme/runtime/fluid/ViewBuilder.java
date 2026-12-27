@@ -603,7 +603,7 @@ final class ViewBuilder {
         Double top=state==null?null:state.pressure();
         var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,capacity,top,top==null?null:top+head,geometry,shown==null?null:shown.carried(),List.copyOf(nozzles),desalter).withHeld(authority.desalters.held(id,spec));
         view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withStatus(withVesselReleases(status,tank));
-        if(state!=null)view=view.withContents(TankOutlets.contents(authority.contentsAxis,state,shown.tags(),authority.componentNames));
+        if(state!=null)view=view.withContents(TankOutlets.contents(authority.contentsAxis,state,shown.tags(),shown.pH(),authority.componentNames));
         var power=authority.electric.power(id);
         if(power!=null){view=view.withPower(power);if(!power.status().isEmpty()&&!(desalter!=null&&power.status().equals("NO POWER")))view=view.withStatus(view.status()+" / "+power.status());}
         var integrity=wall(id,registration);

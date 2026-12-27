@@ -188,6 +188,16 @@ final class CrudePagesTest {
         assertEquals(rows.hints().get(1).isEmpty() ? null : rows.hints().get(1), rows.hintAt(y), "the first component row's hover at its height");
         var water = StreamContents.contents(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get("WATER"));
         assertTrue(com.wormzjl.icheme.client.gui.common.ContentsTable.rows(water).stream().anyMatch(r -> r.key().equals("ph")), "the sour water's pH");
+        // A draw reads the number the run left with the stream; it solves no water.
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reset();
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = true;
+        try {
+            for (int phase = 0; phase < 4; phase++) StreamDoors.rows(x, x.editor().stream("WATER"), phase);
+            ResultsPage.contentsRows(x, List.of(Samples.CRUDE.run().streams().get("WATER"), Samples.CRUDE.run().streams().get("RESIDUE")));
+            assertEquals(0, com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.waterReadings.sum() + com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.speciations.sum(), "a draw solves nothing");
+        } finally {
+            com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = false;
+        }
         assertEquals(Set.of(), texts.missing);
     }
 

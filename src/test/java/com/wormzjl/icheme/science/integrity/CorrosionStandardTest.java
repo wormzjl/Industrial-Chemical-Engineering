@@ -172,7 +172,7 @@ class CorrosionStandardTest {
         double[] half = {.0064, 0, 1, water + .1}, aqHalf = {.0064, 0, 0, water};
         assertEquals(d.ph(), s.digest(half, 298.15, 2e5, null, aqHalf, null, null, Waters.ions(.0064, 0, 0, 0)).ph(), 1e-12, "half and half");
         assertEquals(2.236, s.digest(half, 298.15, 2e5, null, aqHalf, null, null, Waters.ions(.0064, .0064, 0, 0)).ph(), .005, "the base takes half");
-        assertEquals(7, s.digest(none, 298.15, 2e5, null, aqNone, null, null, WaterReader.Ions.NONE).ph(), .001, "neither: neutral");
+        assertEquals(6.999168, s.digest(none, 298.15, 2e5, null, aqNone, null, null, WaterReader.Ions.NONE).ph(), 1e-6, "neither: neutral, half of the record's pKw at 25 °C");
         assertTrue(Double.isNaN(new CorrosionStandard(WET_MOLAR, WET_FORMULAS, new double[4], new double[4], new double[4]).digest(compounds, 298.15, 2e5, null, aqueous).ph()), "without the chemistry: no pH");
         // Dry: no aqueous liquid, no pH; all the water in the liquid: no steam.
         double[] dry = {.0128, 0, 1, .1};
@@ -236,6 +236,23 @@ class CorrosionStandardTest {
             assertTrue(hot.strongAcid());
             assertTrue(CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, hot) > 0, "net acid: the attack at its pH");
         }
+    }
+
+    /** A weak acid's water is under the onset with no strong acid in it: the gate alone keeps the acid chloride off. A trace of the strong acid opens it at the same pH. */
+    @Test
+    void aCarbonicWaterUnderTheOnsetDrawsNoAcidChlorideAttack() {
+        double[] none = new double[4];
+        var s = new CorrosionStandard(new double[]{36.461e-3, 44.01e-3, 28.014e-3, 18.015e-3}, new double[][]{{0, 1, 0, 0, 0, 1}, {1, 0, 0, 2, 0}, {0, 0, 2, 0, 0}, {0, 2, 0, 1, 0}},
+                none, none, none, Waters.reader("HydrogenChloride", "CarbonDioxide", "Nitrogen", "Water"));
+        double[] stock = {0, 5, 5, 55.5}, water = {0, .1, 0, 55.5};
+        var d = s.digest(stock, 323.15, 1e6, null, water);
+        assertTrue(d.ph() < 4.5, "carbon dioxide at 5 bar: pH " + d.ph());
+        assertFalse(d.strongAcid());
+        assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, d), 0, "no strong acid: no acid chloride under the onset");
+        stock[0] = 1e-9;
+        var traced = s.digest(stock, 323.15, 1e6, null, water);
+        assertEquals(d.ph(), traced.ph(), 1e-3);
+        assertTrue(traced.strongAcid() && CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, traced) > 0, "the pH alone would attack");
     }
 
     /** What the water holds as ions attacks as it did as a gas: sour water's own rates do not fall as its sulfide ionises (stage A4). */

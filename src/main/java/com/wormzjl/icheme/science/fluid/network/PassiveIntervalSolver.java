@@ -98,6 +98,10 @@ public final class PassiveIntervalSolver {
          * else as it is: a restated heat side's committed interval carried onto its new pipe (batch 2026-12-01-fouling-step-cold-restart). */
         public Result onPipes(PassiveNetwork from,Set<Long> ids) {
             var swapped=PassiveNetwork.onPipes(graph,from,ids);
+            return on(swapped);
+        }
+        /** This interval on {@code swapped}, the same graph with another part restated; itself on its own. */
+        public Result on(PassiveNetwork swapped) {
             if(swapped==graph)return this;
             return new Result(swapped,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates);
         }
@@ -143,8 +147,10 @@ public final class PassiveIntervalSolver {
     public Result solve(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports,
                         com.wormzjl.icheme.science.reaction.TagPlan plan) {
         Objects.requireNonNull(plan);
-        var result=kept.around(()->solveKept(initial,duration,settings,checkpoint,startingStep,reads,ports));
-        return TagTransport.apply(model.tagModel(),planned(initial,result.graph(),ports),result,plan);
+        var pH=new double[1][];
+        var result=kept.around(()->solveKept(initial,duration,settings,checkpoint,startingStep,reads,ports,pH));
+        var tagged=TagTransport.apply(model.tagModel(),planned(initial,result.graph(),ports),result,plan);
+        return tagged.on(WaterReadings.on(tagged.graph(),pH[0]));
     }
     /**
      * {@code initial} with each planned outlet's generator holding the tags its plan gave it ({@link PassiveStepSolver#ports},
@@ -165,7 +171,8 @@ public final class PassiveIntervalSolver {
         }
         return nodes==null?initial:new PassiveNetwork(nodes,initial.pipes(),initial.scheduledTransfers());
     }
-    private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
+    /** {@code pH[0]} is set to the readings of the waters the interval starts from ({@link WaterReadings}). */
+    private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports,double[][] pH) {
         implicit.startInterval();
         // WP5v: each node's particle vector from its own contents at the interval's start; every stream leaving it reads it.
         implicit.particles(NetworkReduction.particles(model,initial));
@@ -180,7 +187,9 @@ public final class PassiveIntervalSolver {
         initial=NetworkReduction.reopened(committed);
         // Plan 7.4 (WP4b-2): each vessel's acids and bases split between the compound and its ion tag, once, at the start; the
         // exchanged graph is what the inlet decision, the conversions, the rest test and the steps see, its boundaries first.
-        var exchange=SoluteExchange.exchange(initial,model,checkpoint);
+        pH[0]=WaterReadings.none(initial);
+        var exchange=SoluteExchange.exchange(initial,model,checkpoint,pH[0]);
+        WaterReadings.complete(exchange.graph(),model,pH[0]);
         if(exchange.converted()){initial=exchange.graph();implicit.particles(NetworkReduction.particles(model,initial));}
         // S48: liquid runs down into the still lines under its vessels, after the vessels' own exchanges, for its contents move with
         // the interval's flows; an island where it did is solved from there.

@@ -50,6 +50,7 @@ and corrosion, the units in the reaction test world.
 | [UNIFIED_AQUEOUS_A3_REVIEW.md](UNIFIED_AQUEOUS_A3_REVIEW.md) | Stage A3 as built, 2026-12-27: what changed, what moved with its bound, the strippers' 13 % against the measured points, columns that do not solve, what waits for Gradle |
 | [UNIFIED_AQUEOUS_A4_REVIEW.md](UNIFIED_AQUEOUS_A4_REVIEW.md) | Stage A4 as built, 2026-12-28: one pH for walls, contents and column products, the amines' attack as records, what moved, what keeps a pH of its own |
 | [UNIFIED_AQUEOUS_A3_CURES_REVIEW.md](UNIFIED_AQUEOUS_A3_CURES_REVIEW.md) | The ten findings of the reading of A3 cured, 2026-12-28: the one floor of an amine solvent, the author's two answers, what moved |
+| [UNIFIED_AQUEOUS_A4_CURES_REVIEW.md](UNIFIED_AQUEOUS_A4_CURES_REVIEW.md) | The ten findings of the second reading of A4, S54 and S55 cured, 2026-12-28: a water is read once, where its state is made; the four doubts answered |
 | [RATED_TRAYS_REVIEW.md](RATED_TRAYS_REVIEW.md) | Rated trays for any water in every kind of column (S54), the wall under a returned condensate (S55), carbon dioxide's ions in numbers (S53), 2026-12-28 |
 | [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md) | Faults of the columns on the merged engine, 2026-12-26 and 27 (T-502's table of a surge and T-501's start in sections 4 and 5): T-302's refused solve (the cold seed) and its notice, T-401's flooding notice; what a full treated gas outlet does, with options |
 | [SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md) | P-502 may never lift in U-500 alone, 2026-12-27: a still line keeps the gas it was built with; cause, two runs of one build, options, and the rule as built (S48) |
@@ -464,6 +465,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-28: stage A4 (the commit of this line): `WaterReader`, the one law for every reader of a water's pH; ionised gases count in the corrosion law; the amines' attack is a record. Direct calls only.
 - 2026-12-28: the ten findings of the reading of A3 (the commit of this line): one floor and one measure for amine and strong ions, the ejector's steam leaves with a water column's distillate, a sheet passes clean water, a start takes the heavier liquid. Direct calls only.
 - 2026-12-28: every water tray on the rate law, strippers and regenerators too; the wall meets the receiver's and the top tray's water; carbon dioxide's ions as S53 (the commit of this line, `RATED_TRAYS_REVIEW.md`). Direct calls only.
+- 2026-12-28: the ten findings of the second reading (the commit of this line, `UNIFIED_AQUEOUS_A4_CURES_REVIEW.md`): one pH a node, made with its state; a column's pumparounds on the rate law's trays; the hardness is a record. Direct calls only.
 
 ## Open items
 

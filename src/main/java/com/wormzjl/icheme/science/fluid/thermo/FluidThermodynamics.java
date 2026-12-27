@@ -169,6 +169,8 @@ public final class FluidThermodynamics {
         else pumpReferenceDensity=water.molarMass()/(reference.specificVolume()*water.molarMass());
         this.catalog=catalog;
         tagModel=tagModel(whole==null?catalog:whole.catalog,packageId,components(),molecularWeights());
+        waterReader=com.wormzjl.icheme.science.aqueous.WaterReader.of((whole==null?catalog:whole.catalog).aqueous(),components());
+        waterTags=waterReader.tags(tagModel);
         // WP5v: the particle factor of the package's method, the default vector from the cuts' contents, its carriers.
         var particleLaw=(whole==null?catalog:whole.catalog).liquidParticles(packageId);
         particleFactor=particleLaw==null?null:new com.wormzjl.icheme.science.fluid.transport.ParticleViscosity(particleLaw);
@@ -472,6 +474,27 @@ public final class FluidThermodynamics {
      */
     public TagModel tagModel(){return tagModel;}
     private final TagModel tagModel;
+    /** The reader of this list's waters on all the catalog's records, and where the ions stand on the tag axis. */
+    private final com.wormzjl.icheme.science.aqueous.WaterReader waterReader;
+    private final com.wormzjl.icheme.science.aqueous.WaterReader.Tags waterTags;
+    /** The share of a state's moles below which its free water is none (the wall's and the contents' own). */
+    private static final double WATER_TRACE=com.wormzjl.icheme.science.solute.StockContents.TRACE;
+    /**
+     * The pH of {@code s}'s free water with the ions {@code held} counts on the holdup's {@code moles} (null: no ions), which a junction's state
+     * stands on another amount than; NaN for none ({@link com.wormzjl.icheme.science.aqueous.WaterReader#pH}). One solve of the water chemistry: for who
+     * makes the state, who keeps it; no view, wall or draw asks.
+     */
+    public double pH(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held) {
+        var a=s.aqueousAmountsView();int n=a.length;double kg=a[n-1]*molecularWeight(n-1);
+        if(!waterReader.reads()||!(kg>0))return Double.NaN;
+        var v=s.vaporAmountsView();var l=s.liquidAmountsView();var all=new double[n];double sum=0,wet=0,stock=0;
+        for(int c=0;c<n;c++){all[c]=v[c]+l[c]+a[c];sum+=all[c];wet+=a[c];stock+=moles[c];}
+        double basis=sum/stock;
+        if(!(wet>WATER_TRACE*sum)||!(basis>0)||Double.isInfinite(basis))return Double.NaN;
+        return waterReader.pH(all,l,a,waterTags.ions(held,basis),kg,s.temperature(),s.pressure());
+    }
+    /** Whether {@code held} (null: none) counts hardness, an alkalinity that no balance of the network's own knows. */
+    public boolean hardWater(com.wormzjl.icheme.science.solute.TagSet held){return waterTags.hardness()>=0&&tagModel.mol(held,waterTags.hardness())>0;}
     /** The particle factor on an oil liquid's viscosity (WP5v, the method's {@code liquid_particles}), or null for none. */
     final com.wormzjl.icheme.science.fluid.transport.ParticleViscosity particleFactor;
     /** The factor's tags on the tag axis, the conserved components that hold or may carry them, the molar masses, kg/mol. */

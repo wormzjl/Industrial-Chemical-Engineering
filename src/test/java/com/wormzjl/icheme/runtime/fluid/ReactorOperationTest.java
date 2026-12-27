@@ -54,7 +54,7 @@ class ReactorOperationTest {
                 var broken = new com.wormzjl.icheme.science.reactor.BedTable(t.axis(), t.records(), t.reference(), zones, t.notices(), t.laws());
                 outcome = new com.wormzjl.icheme.science.reactor.BedSolve.Solved(broken, s.passes(), s.conditions(), s.classes(), s.readings());
             }
-            done.accept(new ReactorOperation.Answer(outcome, answer.wall()));
+            done.accept(new ReactorOperation.Answer(outcome, answer.wall(), answer.pH()));
         }));
         rig.w().runTo(3000);
         assertNotNull(op.table(rig.id()), "the first table is in force");
@@ -480,7 +480,7 @@ class ReactorOperationTest {
         int[] asked = {0};
         op.solves((unit, model, inputs, done) -> {
             asked[0]++;
-            done.accept(new ReactorOperation.Answer(new com.wormzjl.icheme.science.reactor.BedSolve.Refused("the test's refusal"), null));
+            done.accept(new ReactorOperation.Answer(new com.wormzjl.icheme.science.reactor.BedSolve.Refused("the test's refusal")));
             return true;
         });
         var x = w.registry.registrations().get(rig.id()).spec().reactor();

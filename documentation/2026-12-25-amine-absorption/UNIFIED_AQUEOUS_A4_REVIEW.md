@@ -42,6 +42,8 @@
   `ColumnPartsTest`'s condenser 1.9446 → 1.9874 and 4.174 → 4.033 mm/y, its wet top at 370 K 0.9446 → 1.0305 and 14.32 → 13.36 mm/y; neutral water at 180 °C 5.33 → 5.69.
 - No saved format, wire format or format number moves. A wall's saved loss is a fact and stays.
 
+**Later (2026-12-28):** a water is now read where its state is made, not by each reader: `UNIFIED_AQUEOUS_A4_CURES_REVIEW.md`.
+
 ## What still has a pH of its own
 | Where | Why |
 |---|---|

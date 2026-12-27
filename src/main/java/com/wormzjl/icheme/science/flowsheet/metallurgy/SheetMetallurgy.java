@@ -307,14 +307,14 @@ public final class SheetMetallurgy {
 
         CorrosionDigest digest(CorrosionStandard standard, FlowStream stream) {
             var state = java.util.Objects.requireNonNull(stream.state());
-            if (stream.tags() == null) return SheetMetallurgy.digest(standard, state);
-            return StockDigest.of(standard, new StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure()), tags, stream.tags(), stream.amountsView(), indices);
+            if (stream.tags() == null) return SheetMetallurgy.digest(standard, state, stream.pH());
+            return StockDigest.of(standard, new StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure()), tags, stream.tags(), stream.amountsView(), indices, stream.pH());
         }
     }
 
     /**
-     * {@code stream}'s digest (WP8d): with tags, as the world reads a stock of them ({@link StockDigest}, its pH by
-     * {@code thermo}'s water record); with none, {@link #digest(CorrosionStandard, FluidThermodynamics.State)} of its state.
+     * {@code stream}'s digest (WP8d): with tags, as the world reads a stock of them ({@link StockDigest}); with none,
+     * {@link #digest(CorrosionStandard, FluidThermodynamics.State, double)} of its state. Its pH is the stream's own.
      */
     public static CorrosionDigest digest(CorrosionStandard standard, FlowStream stream, FlowThermo thermo) {
         return Contents.of(thermo, standard).digest(standard, stream);
@@ -349,7 +349,7 @@ public final class SheetMetallurgy {
                                        java.util.List<com.wormzjl.icheme.science.reaction.Reaction> records, double waterHardness) {
         var end = out == null || out.empty() || out.state() == null || in.state() != null && !in.empty() && in.temperature() >= out.temperature() ? in : out;
         if (standard == null || end.empty() || end.state() == null || standard.size() != end.state().componentCount()) return 0;
-        var digest = digest(standard, end.state());
+        var digest = digest(standard, end.state(), end.pH());
         var arriving = end == in ? out == null || out.empty() || out.state() == null ? in : out : in;
         double asymptote = FoulingLaw.asymptote(digest, solidShare(end.state()), hardness(arriving, model, waterHardness), false, digest.temperature());
         return cokes(end.state(), model, records) ? Math.min(FoulingLaw.CAP, FoulingLaw.FOULED + asymptote) : asymptote;
@@ -399,14 +399,14 @@ public final class SheetMetallurgy {
         return law.factor(p[0], p[1], p[2]) > 0;
     }
 
-    /** {@code state}'s digest: its oil liquid and aqueous liquid as the walls read them (WP2). */
-    public static CorrosionDigest digest(CorrosionStandard standard, FluidThermodynamics.State state) {
+    /** {@code state}'s digest: its oil liquid and aqueous liquid as the walls read them (WP2), its water's {@code pH} as read (NaN: none). */
+    public static CorrosionDigest digest(CorrosionStandard standard, FluidThermodynamics.State state, double pH) {
         var v = state.vaporAmountsView();
         var l = state.liquidAmountsView();
         var a = state.aqueousAmountsView();
         var total = new double[v.length];
         for (int c = 0; c < total.length; c++) total[c] = v[c] + l[c] + a[c];
-        return standard.digest(total, state.temperature(), state.pressure(), l, a);
+        return standard.digest(total, state.temperature(), state.pressure(), l, a, null, null, com.wormzjl.icheme.science.aqueous.WaterReader.Ions.NONE, pH);
     }
 
     /** The inert solids' share of {@code state}'s mass, 0 to 1. */

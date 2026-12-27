@@ -937,7 +937,7 @@ class DesalterOperationTest {
         double hw = geometry.heightAt(v[1]), top = geometry.heightAt(v[0] + v[1]);
         double law = 9.80665 * (mass[1] / v[1] * hw + mass[0] / v[0] * (top - hw)), head = TankOutlets.head(state, geometry, spec.levelHeight(), weights);
         assertEquals(law, head, 1e-12 * law, "the two layers' weight");
-        var contents = TankOutlets.contents(FluidWorldAuthority.contentsAxis(w.catalog, w.model), state, shown.tags(), list);
+        var contents = TankOutlets.contents(FluidWorldAuthority.contentsAxis(w.catalog, w.model), state, shown.tags(), shown.pH(), list);
         System.out.println("UNIT_VIEW tick=" + shown.tick() + " P=" + state.pressure() + " T=" + state.temperature() + " rows=" + java.util.Arrays.toString(v)
                 + " moles=" + worst + " interface=" + height + " set=" + spec.interfaceSet() + " head=" + head + " carried=" + shown.carried()
                 + " salt=" + (contents == null ? null : contents.salt()));

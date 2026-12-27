@@ -209,9 +209,9 @@ final class ColumnGlass {
         return nodePairs(x, node, dropPascals, null);
     }
 
-    /** The name of the one liquid on the trays {@code input} was solved with, an amine's solvent or another water; null for oil beside water. */
+    /** The name of the one liquid on the trays {@code input} was solved with, an amine's solvent or another water, by what it is fed; null for oil beside water. */
     private static @Nullable String liquid(com.wormzjl.icheme.science.column.v3.V3ColumnInput input) {
-        return input.chemistry() == null ? null : com.wormzjl.icheme.science.column.v3.V3Chemistry.holdsAmine(input.componentBasis().componentIds()) ? "solvent_phase" : "traffic.aqueous";
+        return input.chemistry() == null ? null : com.wormzjl.icheme.science.plant.column.WaterTrays.holdsAmine(input.componentBasis().componentIds(), input.feedComponentMolarFlowsMolPerSecond()) ? "solvent_phase" : "traffic.aqueous";
     }
 
     /** {@code liquid}: a tray that holds one solution of this name and one vapour, water among both, and no other phase; null for an oil's. */

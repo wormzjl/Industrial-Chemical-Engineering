@@ -806,10 +806,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         int water=axis.tags().water();var oil=new double[moles.length];double[] aqueous=null;
         for(int c=0;c<moles.length;c++)if(axis.oil()[c])oil[c]=Math.max(0,moles[c]);
         if(free){aqueous=new double[moles.length];aqueous[water]=Math.max(0,moles[water]);}
-        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,aqueous,Double.NaN,Double.NaN);
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,aqueous,ph);
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;
-        if(!Double.isNaN(ph))reading=reading.withPh(ph);
         var carriers=new ArrayList<OperationView.Carrier>();
         for(var c:com.wormzjl.icheme.science.solute.StockContents.carriers(axis,stock)) {
             var shares=new ArrayList<OperationView.Share>();
@@ -2387,7 +2386,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** Whether the gases the feed's water holds stand off those of {@code asked} ({@link DriftBands#SOUR_GAS}); an amine absorber's load has bands of its own ({@link DriftBands#LOADING}). */
     private static boolean gases(SplitTable t,WaterTrays trays,SplitTable.Reference asked,ColumnCycle.Step step) {
         var then=t.absorber()?asked.solvent().fractions():asked.feedFractions();
-        return !(t.absorber()&&trays.amines(then)>0)&&trays.drift((t.absorber()?step.solvent():step.feed()).moles(),then)>DriftBands.SOUR_GAS;
+        return !(t.absorber()&&trays.holdsAmine(then))&&trays.drift((t.absorber()?step.solvent():step.feed()).moles(),then)>DriftBands.SOUR_GAS;
     }
     /** Each package's compounds' weights as foaming oils ({@link com.wormzjl.icheme.science.column.v3.V3Foaming#oilWeights}) on this world's list: one array for all its units. */
     private final Map<String,double[]> oilWeights=new HashMap<>();

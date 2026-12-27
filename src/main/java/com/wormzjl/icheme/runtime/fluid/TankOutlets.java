@@ -126,7 +126,7 @@ public final class TankOutlets {
      * liquids where the vessel holds liquid of the carrier, else the gas; on the water, a dissolved tag and an acid gas ride
      * its aqueous row alone where the vessel holds free water (scope FREE: they are the free water's ions). Every tag of the
      * stock goes by this rule, an account's too, its debt included, so the stream reads the ions the vessel's water holds
-     * and its pH follows from them. The stock's tags or, stating none, its default contents. The committed stock and the
+     * and its pH is the stock's own, which the node keeps. The stock's tags or, stating none, its default contents. The committed stock and the
      * accepted stream only: no flash, no solve. Null where it reads nothing.
      */
     public static FluidView.@org.jetbrains.annotations.Nullable Contents leaving(com.wormzjl.icheme.science.solute.StockContents.Axis axis,PassiveNetwork.Reservoir node,FluidView.Port leaving,List<String> components) {
@@ -156,7 +156,7 @@ public final class TankOutlets {
         }
         var moles=new double[n];
         for(int c=0;c<n;c++)moles[c]=rows[0][c]+rows[1][c]+rows[2][c];
-        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(model.adopt(kg),moles,rows[0],rows[1],state.temperature(),state.pressure());
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(model.adopt(kg),moles,rows[0],rows[1],node.pH());
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;
         // A stock of no stated tags passes its default contents: the stream reads them, as the stock does, not as stated.
@@ -209,7 +209,7 @@ public final class TankOutlets {
     }
     /**
      * What vessel {@code node} holds ({@link FluidView.Contents}, WP9 P1), from its committed stock: its tags (null: its default
-     * contents), its moles, its state's oil liquid and aqueous liquid, water's product at its temperature. Read at the island's
+     * contents), its moles, its state's oil liquid and aqueous liquid, and the pH the node keeps. Read at the island's
      * bucket, as {@code carried} is: no flash, no solve. Null for an empty vessel, one with neither an oil liquid nor free water,
      * and where {@code axis} is null. No carriers ({@link FluidView.Contents#carriers}).
      */
@@ -226,21 +226,21 @@ public final class TankOutlets {
         var moles=inventory.moles();var total=state.totals();var l=state.liquidAmountsView();var a=state.aqueousAmountsView();
         double[] oil=new double[moles.length],aqueous=new double[moles.length];
         for(int c=0;c<moles.length;c++)if(total[c]>0){oil[c]=moles[c]*(l[c]/total[c]);aqueous[c]=moles[c]*(a[c]/total[c]);}
-        return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),moles,oil,aqueous,state.temperature(),state.pressure()),components);
+        return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),moles,oil,aqueous,node.pH()),components);
     }
     /**
      * What a desalter unit's contents hold, as {@link #contents(com.wormzjl.icheme.science.solute.StockContents.Axis,PassiveNetwork.Reservoir,List)}
      * reads a vessel's stock: its view state {@code s}'s rows (oil, aqueous, gas) on the world list and its tags {@code tags}
-     * (null: its default contents). Null without an axis, a state, or for a state on another list.
+     * (null: its default contents), with its water's {@code pH}. Null without an axis, a state, or for a state on another list.
      */
     static FluidView.@org.jetbrains.annotations.Nullable Contents contents(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Axis axis,
-            @org.jetbrains.annotations.Nullable FluidView.State s,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags,@org.jetbrains.annotations.Nullable List<String> components) {
+            @org.jetbrains.annotations.Nullable FluidView.State s,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags,double pH,@org.jetbrains.annotations.Nullable List<String> components) {
         if(axis==null||s==null)return null;
         var rows=s.phaseMoles();int count=axis.tags().carrierCount();
         if(rows[0].length!=count)return null;
         double[] moles=new double[count];
         for(int w=0;w<count;w++)moles[w]=rows[0][w]+rows[1][w]+rows[2][w];
-        return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(tags,moles,rows[0],rows[1],s.temperature(),s.pressure()),components);
+        return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(tags,moles,rows[0],rows[1],pH),components);
     }
     private static FluidView.@org.jetbrains.annotations.Nullable Contents contents(com.wormzjl.icheme.science.solute.StockContents.Axis axis,
             com.wormzjl.icheme.science.solute.StockContents.Stock stock,@org.jetbrains.annotations.Nullable List<String> components) {

@@ -131,7 +131,7 @@ final class OperationPrototypes {
         var crude = new com.wormzjl.icheme.science.flowsheet.Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(),
                 salted ? Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667) : Map.of());
         var set = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(tags, names, crude, moles);
-        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, moles, null, Double.NaN, Double.NaN);
+        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, moles, null, Double.NaN);
         var reading = com.wormzjl.icheme.science.solute.StockContents.of(axis, stock);
         var carriers = new ArrayList<OperationView.Carrier>();
         for (var c : com.wormzjl.icheme.science.solute.StockContents.carriers(axis, stock)) {

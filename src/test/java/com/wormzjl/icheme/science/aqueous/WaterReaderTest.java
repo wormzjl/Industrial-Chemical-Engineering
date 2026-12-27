@@ -25,7 +25,7 @@ final class WaterReaderTest {
         return n;
     }
 
-    private static double ph(double[] n, WaterReader.Ions ions, double kelvin) { return READER.read(n, null, n, ions, n[WATER] * WATER_KG, kelvin, 1e5).pH(); }
+    private static double ph(double[] n, WaterReader.Ions ions, double kelvin) { return READER.pH(n, null, n, ions, n[WATER] * WATER_KG, kelvin, 1e5); }
 
     /** A vessel's own closure and the reader give its water one pH, whatever it holds: within what the two pressures of a gas differ by. */
     @Test void aVesselsWaterReadsThePhItWasSolvedAt() {
@@ -54,7 +54,7 @@ final class WaterReaderTest {
                 }
                 var state = MODEL.flashTP(kelvin, 3e5, n, () -> {});
                 var aqueous = state.aqueousAmountsView();
-                double read = READER.read(n, state.liquidAmountsView(), aqueous, places.ions(kg, 1), aqueous[WATER] * WATER_KG, kelvin, 3e5).pH();
+                double read = READER.pH(n, state.liquidAmountsView(), aqueous, places.ions(kg, 1), aqueous[WATER] * WATER_KG, kelvin, 3e5);
                 System.out.printf(Locale.ROOT, "A4_VESSEL %.0f K: solved %.4f, read %.4f%n", kelvin, solved, read);
                 assertEquals(solved, read, .03);
                 most = Math.max(most, Math.abs(solved - read));
@@ -66,15 +66,16 @@ final class WaterReaderTest {
     @Test void theGasOverAWaterCounts() {
         var n = moles("Water", 60, "Ammonia", .02, "HydrogenChloride", .01, "Nitrogen", 40);
         var aqueous = moles("Water", 10);
-        var over = READER.read(n, null, aqueous, WaterReader.Ions.NONE, 10 * WATER_KG, 333.15, 2e5);
-        assertTrue(over.strongAcid() < 0 && over.pH() > 5.5, "the ammonia is over the acid: " + over);
-        var alone = READER.read(moles("Water", 60, "HydrogenChloride", .01, "Nitrogen", 40), null, aqueous, WaterReader.Ions.NONE, 10 * WATER_KG, 333.15, 2e5);
-        assertTrue(alone.pH() < 1.5 && alone.strongAcid() == .01, "a strong acid goes whole to the water: " + alone);
+        double over = READER.pH(n, null, aqueous, WaterReader.Ions.NONE, 10 * WATER_KG, 333.15, 2e5);
+        assertTrue(READER.balance(n, null, aqueous, WaterReader.Ions.NONE, 2e5).strongAcid() < 0 && over > 5.5, "the ammonia is over the acid: " + over);
+        var acid = moles("Water", 60, "HydrogenChloride", .01, "Nitrogen", 40);
+        double alone = READER.pH(acid, null, aqueous, WaterReader.Ions.NONE, 10 * WATER_KG, 333.15, 2e5);
+        assertTrue(alone < 1.5 && READER.balance(acid, null, aqueous, WaterReader.Ions.NONE, 2e5).strongAcid() == .01, "a strong acid goes whole to the water: " + alone);
         // No step where the last of the vapour goes.
         var liquid = moles("Water", 55.5, "Ammonia", .5, "HydrogenSulfide", .3);
         double still = ph(liquid, WaterReader.Ions.NONE, 333.15);
         var bubble = liquid.clone(); bubble[AXIS.indexOf("Nitrogen")] = 1e-6;
-        assertEquals(still, READER.read(bubble, null, liquid, WaterReader.Ions.NONE, 55.5 * WATER_KG, 333.15, 2e5).pH(), .02);
+        assertEquals(still, READER.pH(bubble, null, liquid, WaterReader.Ions.NONE, 55.5 * WATER_KG, 333.15, 2e5), .02);
     }
 
     @Test void hardnessIsAClosedBicarbonate() {
@@ -83,7 +84,7 @@ final class WaterReaderTest {
         assertEquals(8.28, ph(n, Waters.ions(0, 0, 0, hardness), 298.15), .01);
         // A vapour over it draws none of its carbonate off.
         var under = n.clone(); under[AXIS.indexOf("Nitrogen")] = 100;
-        assertEquals(ph(n, Waters.ions(0, 0, 0, hardness), 298.15), READER.read(under, null, n, Waters.ions(0, 0, 0, hardness), 1, 298.15, 1e5).pH(), 1e-3);
+        assertEquals(ph(n, Waters.ions(0, 0, 0, hardness), 298.15), READER.pH(under, null, n, Waters.ions(0, 0, 0, hardness), 1, 298.15, 1e5), 1e-3);
         // The ions of a tag and the molecule they come from read alike.
         assertEquals(ph(moles("Water", 1 / WATER_KG, "Ammonia", .02, "HydrogenSulfide", .01), WaterReader.Ions.NONE, 313.15),
                 ph(n, Waters.ions(Map.of("ammonia", .02, "hydrogen_sulfide", .01), 0, 0), 313.15), 1e-9);
@@ -107,7 +108,7 @@ final class WaterReaderTest {
                     "hydrogen_sulfide", amounts[random.nextInt(4)] * random.nextDouble()), amounts[random.nextInt(5)] * random.nextDouble(), 1e-3 * random.nextDouble());
             var before = n.clone();
             double kelvin = 273.15 + 250 * random.nextDouble();
-            double ph = READER.read(n, null, aqueous, ions, aqueous[WATER] * WATER_KG, kelvin, 1e5 * (1 + 30 * random.nextDouble())).pH();
+            double ph = READER.pH(n, null, aqueous, ions, aqueous[WATER] * WATER_KG, kelvin, 1e5 * (1 + 30 * random.nextDouble()));
             assertTrue(Double.isFinite(ph) && ph > -12 && ph < 20, "a water " + k + " reads pH " + ph);
             assertArrayEquals(before, n, 0);
             low = Math.min(low, ph); high = Math.max(high, ph);
@@ -119,9 +120,9 @@ final class WaterReaderTest {
     @Test void aListWithoutTheChemistryReadsItsWater() {
         var plain = READER.on(List.of("Nitrogen", "Water"));
         double[] n = {1, 55.5};
-        assertEquals(7, plain.read(n, null, new double[] {0, 55.5}, WaterReader.Ions.NONE, 1, 298.15, 1e5).pH(), .01);
-        assertEquals(8.28, plain.read(n, null, new double[] {0, 55.5}, Waters.ions(0, 0, 0, 110e-6 / .10009), 1, 298.15, 1e5).pH(), .01);
-        assertTrue(Double.isNaN(WaterReader.of(AqueousRecords.NONE, List.of("Nitrogen", "Water")).read(n, null, new double[] {0, 55.5}, WaterReader.Ions.NONE, 1, 298.15, 1e5).pH()));
+        assertEquals(7, plain.pH(n, null, new double[] {0, 55.5}, WaterReader.Ions.NONE, 1, 298.15, 1e5), .01);
+        assertEquals(8.28, plain.pH(n, null, new double[] {0, 55.5}, Waters.ions(0, 0, 0, 110e-6 / .10009), 1, 298.15, 1e5), .01);
+        assertTrue(Double.isNaN(WaterReader.of(AqueousRecords.NONE, List.of("Nitrogen", "Water")).pH(n, null, new double[] {0, 55.5}, WaterReader.Ions.NONE, 1, 298.15, 1e5)));
         assertFalse(plain.waters(new double[] {60, 55.5}));
         assertTrue(plain.waters(n));
     }

@@ -260,8 +260,13 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         return open?com.wormzjl.icheme.science.fluid.solver.PhaseLayout.atmosphere(elevation+levelHeight):com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE;
     }
     /** A vessel stores its inventory; a junction carries a small buffer, its relaxation row's state (see
-     * {@link #sizeJunctionHoldups}; owner decision D46); a generator, a void and a port hold a prescribed state. */
-    public record Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind,Inventory inventory) {
+     * {@link #sizeJunctionHoldups}; owner decision D46); a generator, a void and a port hold a prescribed state. {@code pH}: its
+     * free water's, as the engine read it with the last interval ({@link WaterReadings}); NaN for none, which every node made anew
+     * has. State, never saved. */
+    public record Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind,Inventory inventory,double pH) {
+        public Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind,Inventory inventory){this(id,elevation,state,kind,inventory,Double.NaN);}
+        /** This node with the reading {@code value}; itself where it holds it. */
+        public Reservoir withPH(double value){return Double.compare(value,pH)==0?this:new Reservoir(id,elevation,state,kind,inventory,value);}
         public Reservoir(long id,double elevation,FluidThermodynamics.State state){this(id,elevation,state,NodeKind.RESERVOIR);}
         public Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind){this(id,elevation,state,kind,kind==NodeKind.JUNCTION?unsizedJunction(state):new Inventory(state.volume(),com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(state),state.internalEnergy(),state.solids()));}
         /**

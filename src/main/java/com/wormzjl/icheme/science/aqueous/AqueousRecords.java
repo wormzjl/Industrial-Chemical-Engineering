@@ -28,7 +28,7 @@ import java.util.function.BiFunction;
  * id that names nothing, a charge that is not {@code -p}, and a constant that is not finite at 25 °C, by file and field.</p>
  */
 public record AqueousRecords(Map<String, Master> masters, Map<String, Species> species, Map<String, Constant> constants,
-                             Map<String, PairSet> pairs, Map<String, StrongIon> strongIons, Map<String, Solid> solids, Map<String, Attack> attacks) {
+                             Map<String, PairSet> pairs, Map<String, StrongIon> strongIons, Map<String, Solid> solids, Map<String, Attack> attacks, Hardness hardness) {
     /** The records' folder: their kind in the catalog. */
     public static final String FOLDER = "aqueous";
 
@@ -208,6 +208,20 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         }
     }
 
+    /**
+     * What a hard water's hardness is to its pH ({@link WaterReader}): {@link WaterReader#ALKALINITY_PER_HARDNESS} of the ion of {@code master} a mole, as calcium
+     * carbonate; {@code tag} the solute tag that counts it.
+     */
+    public record Hardness(String id, String revision, String source, String tag, String master) {
+        public Hardness {
+            named(id, revision, source);
+            Objects.requireNonNull(tag);
+            Objects.requireNonNull(master);
+        }
+    }
+    /** The solute tag a hard water's rows and its pH read, which needs a record of its master. */
+    private static final String HARDNESS = "hardness";
+
     /** The species every water holds: {@link AqueousLaw} balances the charge over the hydrogen ion's molality. */
     static final String HYDROGEN_ION = "hydrogen_ion";
 
@@ -233,7 +247,13 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         }
         for (var set : pairs.values()) for (String m : set.masters()) known(masters, m, set.id() + ": masters");
         for (var s : solids.values()) for (String m : s.masters().keySet()) known(masters, m, s.id() + ": masters");
-        for (var a : attacks.entrySet()) known(masters, a.getKey(), a.getValue().id() + ": master");
+        for (var a : attacks.entrySet()) {
+            known(masters, a.getKey(), a.getValue().id() + ": master");
+            String amine = masters.get(a.getKey()).compound();
+            if (masters.values().stream().noneMatch(m -> m.bound().containsKey(amine)))
+                throw new IllegalArgumentException(a.getValue().id() + ": master: " + a.getKey() + " is no amine: no gas has a compound with it");
+        }
+        if (hardness != null) known(masters, hardness.master(), hardness.id() + ": master");
         Set<List<String>> stated = new HashSet<>();
         for (var set : pairs.values()) for (var p : set.terms()) {
             for (String id : List.of(p.first(), p.second()))
@@ -245,7 +265,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     /** No chemistry: no list of compounds has a plan. */
-    public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+    public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), null);
 
     /** The records among {@code resources} (path to JSON text) under {@code /aqueous/}; a refusal names the file and the field. */
     public static AqueousRecords parse(Map<String, String> resources) {
@@ -256,6 +276,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         var pairs = new TreeMap<String, PairSet>();
         var solids = new TreeMap<String, Solid>();
         var attacks = new TreeMap<String, Attack>();
+        Hardness hardness = null;
         var ids = new HashSet<String>();
         for (var entry : new TreeMap<>(resources).entrySet()) {
             if (!entry.getKey().contains("/" + FOLDER + "/")) continue;
@@ -284,11 +305,16 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
                         var attack = new Attack(id, revision(o), source(o), JsonFields.text(o, "master"), JsonFields.number(o, "primary"), JsonFields.number(o, "loading_limit"));
                         if (attacks.put(attack.master(), attack) != null) throw new IllegalArgumentException("master: " + attack.master() + " has two records");
                     }
-                    default -> throw new IllegalArgumentException("type: expected constant, master, species, pair_terms, strong_ion, solid or attack");
+                    case "hardness" -> {
+                        only(o, "tag", "master");
+                        if (hardness != null) throw new IllegalArgumentException("type: " + hardness.id() + " is the hardness already");
+                        hardness = new Hardness(id, revision(o), source(o), JsonFields.text(o, "tag"), JsonFields.text(o, "master"));
+                    }
+                    default -> throw new IllegalArgumentException("type: expected constant, master, species, pair_terms, strong_ion, solid, attack or hardness");
                 }
             } catch (RuntimeException invalid) { throw new IllegalArgumentException(entry.getKey() + ": " + invalid.getMessage(), invalid); }
         }
-        try { return new AqueousRecords(masters, species, constants, pairs, strongIons, solids, attacks); }
+        try { return new AqueousRecords(masters, species, constants, pairs, strongIons, solids, attacks, hardness); }
         catch (RuntimeException invalid) { throw new IllegalArgumentException(FOLDER + ": " + invalid.getMessage(), invalid); }
     }
 
@@ -340,6 +366,8 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         for (String amine : amines()) for (var m : masters.values()) if (m.compound().equals(amine) && !attacks.containsKey(m.id()))
             throw new IllegalArgumentException(FOLDER + ": " + m.id() + ": an amine needs a record of type attack");
         for (var s : strongIons.values()) if (s.tag() != null && !tags.containsKey(s.tag())) throw new IllegalArgumentException(FOLDER + ": " + s.id() + ": tag: unknown tag " + s.tag());
+        if (hardness == null ? !masters.isEmpty() && tags.containsKey(HARDNESS) : !tags.containsKey(hardness.tag()))
+            throw new IllegalArgumentException(FOLDER + ": " + (hardness == null ? "the tag " + HARDNESS + " needs a record of type hardness" : hardness.id() + ": tag: unknown tag " + hardness.tag()));
     }
 
     /** Refuses a compound the records name that is none of {@code compounds}. */
