@@ -227,10 +227,8 @@ public final class PhysicalRegistry {
             if(!island.pipeDiverters().isEmpty())pipeDiverters.put(saved,island.pipeDiverters());
             var membersOfIsland=island.physicalIds().stream().sorted().toList();members.put(saved,membersOfIsland);for(long id:membersOfIsland)bind(id,saved);
             for(var node:graph.reservoirs())if(UnitPorts.owner(node.id())!=0)portOwners.put(node.id(),saved);
-            // A checkpoint does not carry the flowmeter taps: the restored island takes the ones compiled here.
-            var taps=new HashMap<Long,List<PassiveNetwork.Pipe.ObservationPoint>>();
-            for(var pipe:graph.pipes())if(!pipe.observationPoints().isEmpty())taps.put(pipe.id(),pipe.observationPoints());
-            if(!taps.isEmpty())host.coordinator().attachObservationPoints(saved,taps);
+            // A checkpoint carries neither the flowmeter taps nor the lines' highest points: the restored island takes the ones compiled here.
+            host.coordinator().attachLines(saved,graph);
         }
         // Every island the checkpoint restored holds a device: one that compiles to none would be saved again with nothing
         // to name it by (D32, the island of one a join left behind).
