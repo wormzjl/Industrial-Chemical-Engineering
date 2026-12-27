@@ -128,6 +128,7 @@ public final class HydroResidueReviewWorld {
             if (!(Math.abs(p - 1) <= .02)) out.add("D-402 at " + p + " of its pressure");
             out.addAll(rig.offLevels());
             out.addAll(rig.absorberMisses());
+            out.addAll(rig.ventMisses());
             double feed = crossed(null, HydroResidueUnit.FEED), laid = rig.coke(HydroResidueUnit.REACTOR) - coke;
             double rate = feed / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), asked = rig.feed();
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);

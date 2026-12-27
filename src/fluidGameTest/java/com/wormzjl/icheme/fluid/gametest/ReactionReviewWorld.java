@@ -177,11 +177,12 @@ public final class ReactionReviewWorld {
         }).thenSucceed();
     }
 
-    /** What is away from the solvent's duty: each absorber's, and all of U-600's. */
+    /** What is away from the solvent's duty, each absorber's and all of U-600's, and what a relief vents. */
     private static List<String> misses(List<Built<?>> units) {
         var out = new ArrayList<String>();
         for (var unit : units) {
             if (unit.rig.absorber != null) out.addAll(unit.rig.absorberMisses());
+            out.addAll(unit.rig.ventMisses());
             if (unit.rig instanceof TreatingRig treating) out.addAll(treating.misses());
         }
         return out;

@@ -278,7 +278,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         line(FUEL, fuel, charging.fuel, fuelBore(HEATER));
         tee(WASH_WATER, wash, "treated 8", false, sized.bore(WASH_WATER));
 
-        // Its gas: the relief and the cracking loop's surplus ahead of the absorber, the purge behind it.
+        // Its gas: the relief ahead of the absorber, the purge and the cracking loop's surplus behind it.
         line(LoopAbsorber.GAS, separatorGas, sourIn, sized.bore(LoopAbsorber.GAS));
         line(LoopAbsorber.LEAN, lean, leanIn, sized.bore(LoopAbsorber.LEAN));
         line(LoopAbsorber.RICH, richOut, rich, sized.bore(LoopAbsorber.RICH));
@@ -317,7 +317,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         tee(CRACKER_QUENCH, quench2, TREAT_GAS_2, false, sized.bore(CRACKER_QUENCH));
         line(SOUR_WATER_2, boot2, sour2, sized.bore(SOUR_WATER_2));
         // Off the first half of its line: K-502's flowmeter stands at the end, and what the bleed takes is not K-502's.
-        link(BLEED, RECYCLE_2, LoopAbsorber.GAS, sized.bore(BLEED), lines.get(RECYCLE_2).size() / 2);
+        link(BLEED, RECYCLE_2, RECYCLE, sized.bore(BLEED), lines.get(RECYCLE_2).size() / 2);
 
         // The cracked oil: let down into D-504, warmed at E-506 and fired in H-503 for the column.
         line("flashing oil 3", separatorOil2, flashIn, sized.bore("flashing oil 3"));

@@ -100,6 +100,7 @@ public final class HydroCrackerReviewWorld {
             near(out, HydroCrackerUnit.CRACKER_SEPARATOR, HydroCrackerUnit.CRACKER_SEPARATOR_PRESSURE);
             out.addAll(rig.offLevels());
             out.addAll(rig.absorberMisses());
+            out.addAll(rig.ventMisses());
             double n = rig.bound(HydroCrackerUnit.GAS_DRUM, "nitrogen"), kept = rig.held() - held, closure = (rig.imbalance() - in - kept) / (rig.booked(HydroCrackerUnit.FEED) - fed);
             double[] sulfide = rig.sulfideToReactors(), recycled = rig.recycled();
             if (!(n <= NITROGEN)) out.add("nitrogen " + 1e6 * n + " ppm");

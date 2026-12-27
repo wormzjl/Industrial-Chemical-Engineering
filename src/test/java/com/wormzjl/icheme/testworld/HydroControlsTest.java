@@ -360,4 +360,14 @@ final class HydroControlsTest {
             for (var node : draft.nodes()) assertTrue(cells.add(List.of(node.x(), node.y())), name + ": " + node.id() + " lies on another block");
         });
     }
+
+    /** A loop that is given more than it uses vents the rest: the reviews' mark is met by a shut relief alone. */
+    @Test
+    void aReliefThatPassesGasAtRestIsAMiss() {
+        assertEquals(List.of(), HydroUnitRig.vented("U-300", 0));
+        assertEquals(List.of(), HydroUnitRig.vented("U-300", HydroUnitRig.VENTED_MOST));
+        // U-300 on the pressure law of its compressor's suction, 2026-12-27.
+        assertEquals(List.of("U-300's LOOP RELIEF vents 0.457 kg/s"), HydroUnitRig.vented("U-300", .457));
+        assertEquals(1, HydroUnitRig.vented("U-300", Double.NaN).size());
+    }
 }

@@ -1748,6 +1748,19 @@ public abstract class HydroUnitRig {
                 1e6 * treatedSulfide());
     }
 
+    /** The most a shut relief valve may show, kg/s: a hundredth of the smallest make-up of the three loops is half of it. */
+    static final double VENTED_MOST = 1e-3;
+
+    /** What the unit's relief passes at rest: gas a loop is given and does not use. */
+    public List<String> ventMisses() {
+        return valves.containsKey(RELIEF) ? vented(Objects.requireNonNull(absorber).unit(), passing(valves.get(RELIEF).at())) : List.of();
+    }
+
+    /** A miss where the relief of {@code unit} passes {@code flow} kg/s at rest, or has no reading. */
+    static List<String> vented(String unit, double flow) {
+        return flow <= VENTED_MOST ? List.of() : List.of(unit + "'s " + RELIEF + " vents " + flow + " kg/s");
+    }
+
     /** The most hydrogen sulfide a treated gas may hold at rest, by moles, and how far its solvent may lie from its set. */
     static final double TREATED_MOST = 10e-6, SOLVENT_BAND = .02;
     /** What an absorber at rest does not show. */
