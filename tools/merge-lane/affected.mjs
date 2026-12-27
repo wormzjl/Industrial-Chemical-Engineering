@@ -4,6 +4,7 @@
 //   node tools/merge-lane/affected.mjs save [--new] <load-log folder> <results folder>...
 //   node tools/merge-lane/affected.mjs stamp <gametest|campaign> [<output folder>]
 //   node tools/merge-lane/affected.mjs digest [--out <file>]
+//   node tools/merge-lane/affected.mjs optional
 // select prints: FULL <reason> | TASK <task> NONE|<n>/<total> | PICK <task> [!]<test filter>
 // | STEP <regression|gametest|campaign> due|skip <why> | NOTE <text> | CAUSE <n> <changed thing> | WHY <class> <reason>.
 //   PICK lines are the filters of each test task: one per class to run, and !<class>.<method> for each of its tests
@@ -11,6 +12,7 @@
 // save adds the load sets of the passed test classes, recorded at HEAD, to the load map; with --new (a thread's run) only
 // those of classes that have no record of their methods on this line of commits, so that no lane's record is pushed out.
 // stamp records that a step ran at HEAD: the next select asks what changed since then, not since main.
+// optional prints the tests of left-out.txt as "<task> <filter>" lines, for lane.sh's optional step.
 // --since replays a past batch on today's load sets: every load set counts as recorded at <commit>, the batch's
 // base; <A>..<B> takes the changes between two commits instead of those up to the working tree.
 // The load map is $LANE_MAP, or tools/merge-lane/logs/load-map.json.gz in the main checkout (git-ignored, shared);
@@ -19,7 +21,8 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import crypto from 'crypto';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
+import { fileURLToPath } from 'url';
 import { scan, folder, table, short } from './methods.mjs';
 import { LANGUAGE, changedKeys, namer } from './texts.mjs';
 
@@ -254,6 +257,14 @@ if (mode === 'save') {
   console.log(`NOTE saved ${saved} load sets at ${head.slice(0, 10)} (${sets.size - saved} ${fresh ? 'recorded before or not passed' : 'not passed'}; ${withMethods} with their methods) to ${mapFile}`);
   process.exit(0);
 }
+if (mode === 'optional') {
+  for (const line of fs.readFileSync(new URL('./left-out.txt', import.meta.url), 'utf8').split(/\r?\n/)) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    const filter = line.split(/\s+/)[0], t = tests.get(filter.slice(0, filter.lastIndexOf('.')).split('$')[0]);
+    if (t) console.log(`${t.task} ${filter}`); else console.error(`left-out.txt: no test class for ${filter}`);
+  }
+  process.exit(0);
+}
 if (mode === 'digest') {
   // The digest table of HEAD's compiled classes, for a replay of a past batch (README.md, "Method-level selection").
   const outFile = rest[rest.indexOf('--out') + 1] && rest.includes('--out') ? path.resolve(rest[rest.indexOf('--out') + 1]) : tableFile(git('rev-parse', 'HEAD').trim());
@@ -414,6 +425,17 @@ function readersAt(commit, file) {
   return found;
 }
 
+// The sources whose code (not its comments) holds a word, in the order of nodes: what \bword\b finds in each of them.
+let wordIndex = null;
+function holding(word) {
+  if (!/^\w+$/.test(word)) { const re = new RegExp(`\\b${word}\\b`); return nodes.filter(c => re.test(codeText(c))); }
+  if (!wordIndex) {
+    wordIndex = new Map();
+    for (const c of nodes) for (const w of new Set(codeText(c).match(/\w+/g))) { const at = wordIndex.get(w); if (at) at.push(c); else wordIndex.set(w, [c]); }
+  }
+  return wordIndex.get(word) ?? [];
+}
+
 const sinceCache = new Map();
 function since(commit) {
   if (sinceCache.has(commit)) return sinceCache.get(commit);
@@ -485,8 +507,8 @@ function since(commit) {
     const use = new RegExp(`\\b${t}\\s*\\.\\s*(?:${name}\\b|\\*)|\\b(?:extends|implements)\\s+[\\w.,\\s<>]*\\b${t}\\b`);
     // A user's code, not its comments: a comment makes javac copy nothing. (Until 2026-12-01 the raw text counted:
     // MachineDuty's javadoc naming NetworkProtocol.VERSION picked 111 test classes of one batch for nothing.)
-    for (const c of nodes) {
-      if (c === holder || !word.test(codeText(c)) || !use.test(codeText(c))) continue;
+    for (const c of holding(name)) {
+      if (c === holder || !use.test(codeText(c))) continue;
       const user = `uses ${holder.slice(holder.lastIndexOf('/') + 1, -5)}.${name}, a changed constant`;
       seed(c, user);
       r.users.set(c, user);
@@ -850,10 +872,11 @@ function judge(c, ids, own, verb) {
   }
   if (c.read.size) for (const k of ids) { const f = c.read.get(k); if (f) return `${at(k)}${verb} ${k}: reads ${f}`; }
   for (const { f, readers, keys } of c.files) {
-    const reader = ids.find(k => readers.has(k));
-    if (!reader) continue;
+    // Before the readers: a test that checks every language may name en_us.json only and list the folder for the others.
     const whole = ids.find(k => wholeTexts.some(w => k.startsWith(w + '(')));
     if (whole) return `${verb} ${whole}: checks every line of ${f}`;
+    const reader = ids.find(k => readers.has(k));
+    if (!reader) continue;
     const has = new Set(ids);
     const runs = set => { if (set.size < has.size) { for (const k of set) if (has.has(k)) return true; } else for (const k of has) if (set.has(k)) return true; return false; };
     for (const { key, evidence } of keys) for (const e of evidence) if (e.all.every(runs)) return `reads the text ${key} of ${f} (names it by ${e.how})`;
@@ -916,8 +939,35 @@ function catchUp(recorded, fqn, own) {
   return new Set([...all].flatMap(k => now.methods.has(k) ? fold(k) : [k]));
 }
 let byMethods = 0, byFiles = 0, byCalls = 0;
+// What changed since a commit is worked out once per commit the records were made at, and the records of a branch come
+// from tens of them. The lane's select shares those commits out: --judge <commits> makes this process judge only the
+// test classes recorded at them and print its reasons and counts, which the first process adds to its own.
+const recordOf = fqn => (map.tests[fqn] ?? []).find(e => isAncestor(e.commit));
+const judged = opt('--judge')?.split(',');
+const JUDGES = 6; // processes, this one included
+const helpers = [];
+let mine = judged && new Set(judged);
+if (!judged && !replay && methodsMode !== 'off') {
+  const load = new Map();
+  for (const fqn of tests.keys()) { const c = recordOf(fqn)?.commit; if (c) load.set(c, (load.get(c) ?? 0) + 1); }
+  // A commit costs about as much as judging 150 test classes against it.
+  const shares = Array.from({ length: Math.min(JUDGES, load.size) }, () => ({ cost: 0, commits: [] }));
+  for (const [c, n] of [...load].sort((a, b) => b[1] - a[1])) { const s = shares.reduce((x, y) => y.cost < x.cost ? y : x); s.commits.push(c); s.cost += 150 + n; }
+  if (shares.length > 1) {
+    mine = new Set(shares[0].commits);
+    for (const s of shares.slice(1)) {
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'select', '--methods', methodsMode, '--judge', s.commits.join(',')], { stdio: ['ignore', 'pipe', 'inherit'] });
+      const text = [];
+      child.stdout.on('data', d => text.push(d));
+      helpers.push(new Promise((done, fail) => { child.on('error', fail); child.on('close', code => code ? fail(new Error(`a judging process ended with ${code}`)) : done(JSON.parse(Buffer.concat(text).toString('utf8')))); }));
+    }
+  }
+}
+const verdicts = new Map(); // test class -> why it runs
 for (const [fqn, t] of tests) {
-  const found = unpack((map.tests[fqn] ?? []).find(e => isAncestor(e.commit)));
+  const record = recordOf(fqn);
+  if (mine && (record ? !mine.has(record.commit) : judged)) continue;
+  const found = unpack(record);
   const entry = found && replay ? { ...found, commit: base } : found;
   let reason = null;
   // With --since the class passed at that commit, so one with no record of its methods is judged by its code; the lane,
@@ -972,8 +1022,19 @@ for (const [fqn, t] of tests) {
       }
     }
   }
-  if (reason) { chosen.get(t.task).push(fqn); why.set(fqn, reason); }
+  if (reason) verdicts.set(fqn, reason);
 }
+const contextNotes = new Map([...contexts].filter(([, c]) => c?.note).map(([commit, c]) => [commit, c.note]));
+if (judged) {
+  fs.writeSync(1, JSON.stringify({ verdicts: [...verdicts], notes: [...contextNotes], counts: [byMethods, byFiles, byCalls, unrecorded, onlyLoaded] }));
+  process.exit(0);
+}
+for (const r of await Promise.all(helpers)) {
+  for (const [fqn, reason] of r.verdicts) verdicts.set(fqn, reason);
+  for (const [commit, note] of r.notes) contextNotes.set(commit, note);
+  byMethods += r.counts[0]; byFiles += r.counts[1]; byCalls += r.counts[2]; unrecorded += r.counts[3]; onlyLoaded += r.counts[4];
+}
+for (const [fqn, t] of tests) if (verdicts.has(fqn)) { chosen.get(t.task).push(fqn); why.set(fqn, verdicts.get(fqn)); }
 if (methodsMode !== 'off' && !range) keepTable();
 if (explainName) {
   const fqn = [...tests.keys()].find(k => k === explainName || k.endsWith('.' + explainName));
@@ -1023,7 +1084,7 @@ emit(`STEP campaign ${campaign.due ? 'due' : 'skip'} ${campaign.text}`);
 if (campaign.out) emit(`NOTE the campaign's last reports on this line of commits: ${campaign.out}`);
 if (byCalls) emit(`NOTE unrecorded: ${byCalls} classes, ${[...why.values()].filter(r => r.startsWith('can call')).length} of them picked: run with -PlaneRecord=<folder>, commit, then affected.mjs save --new <folder> build/test-results/<task>...`);
 emit(`NOTE methods (${methodsMode}): ${byMethods} test classes judged by the methods they ran, ${byCalls} with no record by the methods their code can call, ${byFiles} by the files they loaded`);
-for (const c of new Set([...contexts.values()].map(c => c.note).filter(Boolean))) emit(`NOTE ${c}`);
+for (const n of new Set([...contextNotes].sort((a, b) => a[0] < b[0] ? -1 : 1).map(e => e[1]))) emit(`NOTE ${n}`);
 // What each changed thing costs: the selected classes by the changed method, file or key that picked them.
 const causes = new Map();
 for (const reason of why.values()) { const c = reason.replace(/^before it in its JVM: /, '').replace(/^(runs|can call) (\S+): reads /, 'reads ').replace(/^(can call) /, 'runs ').replace(/ \(.*\)$/, ''); causes.set(c, (causes.get(c) ?? 0) + 1); }
