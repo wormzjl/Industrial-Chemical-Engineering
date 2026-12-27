@@ -65,16 +65,17 @@ final class ControlOutputs {
         long host = record == null ? 0 : record.device().id();
         return new Sets(column != null && column.running() ? column.setpoints() : null,
                 host != 0 && world.converters().unit(host) != null && !world.converters().unit(host).hopper(), record != null && record.spec().desalterControls(),
-                // A boiler's, a tower's and a reactor's on their equipment's host, whichever node holds the unit (ControlHosts.unitRecord).
-                boiler(cut), com.wormzjl.icheme.runtime.fluid.TowerCut.tower(cut), com.wormzjl.icheme.runtime.fluid.ReactorCut.facts(cut));
+                // A boiler's, a tower's, a reactor's and an adsorber set's on their equipment's host, whichever node holds the unit (ControlHosts.unitRecord).
+                boiler(cut), com.wormzjl.icheme.runtime.fluid.TowerCut.tower(cut), com.wormzjl.icheme.runtime.fluid.ReactorCut.facts(cut), com.wormzjl.icheme.runtime.fluid.PurifierCut.cut(cut));
     }
 
     /**
      * What set points a host offers beside its devices' handles (brief 17): a running column's {@code column} set points (null
      * for none), a converter's run and rate, a desalter's four, a boiler's two, a tower's one; and a trickle-bed reactor's
-     * quench flow sets, one for each distributor that injects ({@code reactor}, its facts; null for none).
+     * quench flow sets, one for each distributor that injects ({@code reactor}, its facts; null for none); an adsorber set's four
+     * ({@code adsorber}).
      */
-    record Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor) {
+    record Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor, boolean adsorber) {
         static final Sets NONE = new Sets(null, false, false);
         /** No boiler's, tower's or reactor's set points. */
         Sets(Setpoints column, boolean converter, boolean desalter) {
@@ -84,6 +85,11 @@ final class ControlOutputs {
         /** No reactor's set points. */
         Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower) {
             this(column, converter, desalter, boiler, tower, null);
+        }
+
+        /** No adsorber set's settings. */
+        Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor) {
+            this(column, converter, desalter, boiler, tower, reactor, false);
         }
     }
 
@@ -211,6 +217,11 @@ final class ControlOutputs {
         if (reactor != null)
             for (int k = 0; k < reactor.zones() - 1; k++)
                 if (reactor.injects(k)) out.add(ControlOutput.of(host, ControlOutput.Kind.REACTOR_QUENCH, k + 1));
+        // An adsorber set's sequencer (batch 2026-12-25-pressure-swing-adsorption, W3). Its two pressures are its ports' and have no plan.
+        if (sets.adsorber())
+            for (var kind : List.of(ControlOutput.Kind.ADSORBER_STEP_TIME, ControlOutput.Kind.ADSORBER_STEP_FEED,
+                    ControlOutput.Kind.ADSORBER_PURGE, ControlOutput.Kind.ADSORBER_RUN))
+                out.add(ControlOutput.of(host, kind));
         return List.copyOf(out);
     }
 

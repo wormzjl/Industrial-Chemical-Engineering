@@ -39,6 +39,11 @@ public final class GasPurifier {
     public record Split(double[] product, double[] offGas, double temperature, double productEnergy, double offGasEnergy) {
     }
 
+    /** The pressure the off gas leaves at beside a product at {@code pressure}, Pa: never over the feed's. */
+    public static double offGasPressure(double pressure) {
+        return Math.min(OFF_GAS_PRESSURE, pressure + PRESSURE_DROP);
+    }
+
     /** The hydrogen's share {@link #HYDROGEN_RECOVERY} and the rest's {@link #SLIP} of {@code feed}. {@code hydrogen} is its place, negative where the compounds have none. */
     public static double[] product(double[] feed, int hydrogen) {
         double[] product = new double[feed.length];

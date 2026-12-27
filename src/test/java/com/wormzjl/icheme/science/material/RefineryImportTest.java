@@ -43,6 +43,8 @@ class RefineryImportTest {
                 var law=JsonParser.parseString(e.getValue()).getAsJsonObject().getAsJsonObject("law");
                 if(java.util.Set.of("ionisation","equilibrium","account","kinetic","cracking","catalytic").contains(law.get("type").getAsString()))return true;
             }
+            // The adsorbents and their processes (batch 2026-12-25-pressure-swing-adsorption) name hydrogen and other compounds of the import: later too.
+            if(path.startsWith(ROOT+"adsorbents/")||path.startsWith(ROOT+"adsorption_processes/"))return true;
             if(path.startsWith(ROOT+"properties/chemsep_"))return true;
             if(!path.startsWith(ROOT+"components/"))return false;
             var o=JsonParser.parseString(e.getValue()).getAsJsonObject();

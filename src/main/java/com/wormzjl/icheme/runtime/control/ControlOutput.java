@@ -88,7 +88,18 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
          * flow set, kg/s, numbered by the distributor's place from the top (the distributor under zone {@code index}), one
          * handle for each that injects. A plan in force replaces the stored set; the valve's capacity bounds it at the read.
          */
-        REACTOR_QUENCH(Dimension.MASS_FLOW);
+        REACTOR_QUENCH(Dimension.MASS_FLOW),
+        /**
+         * An adsorber set's sequencer (batch 2026-12-25-pressure-swing-adsorption, W3), a plan each over its stored setting, which a
+         * bed cycle takes when it starts: a bed's time on feed, s (read where a time ends the step).
+         */
+        ADSORBER_STEP_TIME(Dimension.NUMBER),
+        /** An adsorber set's feed of a step, bed volumes (read where the feed's volume ends the step). */
+        ADSORBER_STEP_FEED(Dimension.NUMBER),
+        /** An adsorber set's purge ratio, the purge gas's volume over the step's feed volume. */
+        ADSORBER_PURGE(Dimension.NUMBER),
+        /** An adsorber set's sequencer: runs (1) or stopped (0). */
+        ADSORBER_RUN(Dimension.STATE);
 
         final Dimension dimension;
 
@@ -132,12 +143,13 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
 
         /**
          * Whether it is a set point the engine reads as a plan over its saved fact (brief 17): a column's, a converter's, a
-         * desalter's, a boiler's, a tower's, a reactor's.
+         * desalter's, a boiler's, a tower's, a reactor's, an adsorber set's.
          */
         public boolean setpoint() {
             return column() || switch (this) {
                 case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                     BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH -> true;
+                     BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH,
+                     ADSORBER_STEP_TIME, ADSORBER_STEP_FEED, ADSORBER_PURGE, ADSORBER_RUN -> true;
                 default -> false;
             };
         }

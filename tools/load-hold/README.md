@@ -119,6 +119,14 @@ captured again on new data. The tool takes these steps:
 Run it as a scratch test (above), then copy each folder over `src/test/resources/fluid/held/<name>/`. For another revision
 step, edit `CUT`, `SULFIDE` and `swap`. Results: `PRESSURE_LIMIT_RECORDS_REVIEW.md`.
 
+## A capture at a new state format (batch `2026-12-25-pressure-swing-adsorption`, W2)
+
+`HeldFormatScratchTest.java` writes the four captures again when the state format steps and the step changes nothing a
+capture holds (58 to 60: an adsorber set's cycle state; 60 to 61: a column table's amine service). It steps each unit's format number and `StateFormat`, recomputes
+the digests and the manifest, and asserts that the capture loads `EXACT`. It writes to `tmp/held-format/<name>/`. Run it as
+a scratch test (above), then copy each folder over `src/test/resources/fluid/held/<name>/`. For another step edit `FROM`;
+a step that changes a captured unit's state needs the capture made again from its save.
+
 ## Removed
 
 Removed 2026-12-06 in the merge preparation of batch `2026-12-04-test-world-pump-control` as single-use (its run done and

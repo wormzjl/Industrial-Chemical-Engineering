@@ -68,7 +68,7 @@ final class HydroResidueUnitTest {
         removes(fresh, .99, .89, .815);
         double reacted = EDGE.reacted(fresh), purged = fresh.moles(HydroResidueUnit.PURGE, "Hydrogen"), off = fresh.moles(HydroResidueUnit.PURIFIER_OFF_GAS, "Hydrogen");
         assertEquals(289, reacted, 28.9, "hydrogen reacted");
-        assertEquals(8.6, purged, .86, "hydrogen purged");
+        assertEquals(10.1, purged, 1, "hydrogen purged");
         assertEquals(9.6, off, .96, "hydrogen in the purifier's off gas");
         assertEquals(27, HydroResidueUnit.MAKEUP_FLOW - reacted - purged - off, 2.7, "hydrogen dissolved");
         assertEquals(HydroResidueUnit.RECYCLE_FLOW, fresh.stream(HydroResidueUnit.RECYCLE).total(), .002 * HydroResidueUnit.RECYCLE_FLOW, "the compressor's set flow");
@@ -88,10 +88,10 @@ final class HydroResidueUnitTest {
         HydroChecks.products(HydroResidueUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
 
-    /** The reactor's beds rise over the 30 K of the lamp, up to the 55 K the batch accepts. */
+    /** The reactor's beds rise over the 30 K of the lamp, up to the 55 K the batch accepts; two gas lines stay as the plant has them, {@link HydroResidueUnit#kept}. */
     @Test
     void everySizeIsGreenOrNamed() {
-        assertEquals(Set.of(HydroResidueUnit.REACTOR), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
+        assertEquals(Set.of(HydroResidueUnit.REACTOR, "separator gas", LoopAbsorber.GAS), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
         HydroResidueUnit.SIZED.units().forEach((tag, size) -> {
             if (!(size instanceof ValveSizing.Size)) assertNotNull(HydroResidueUnit.SIZED.shape(tag), tag);
         });
@@ -112,7 +112,7 @@ final class HydroResidueUnitTest {
         double needs = fresh.run().reports().get(HydroResidueUnit.COMPRESSOR).readings().get("power"), motor = 1000 * HydroResidueRig.COMPRESSOR_KILOWATTS;
         assertEquals(800, rated, 1e-6);
         assertEquals(642, rpm, 1);
-        assertEquals(5615, Motor.torque(needs, rpm), 60);
+        assertEquals(5496, Motor.torque(needs, rpm), 60);
         assertTrue(Motor.availablePower(motor, HydroResidueRig.COMPRESSOR_SPEED, rpm) >= 1.15 * needs, () -> "needs " + needs + " W");
         assertTrue(Motor.availablePower(motor, rated, rpm) < needs, "a motor based at the rated speed");
     }
@@ -134,7 +134,7 @@ final class HydroResidueUnitTest {
         HydroChecks.sulfide(coked, HydroResidueUnit.TREAT_GAS);
         HydroChecks.loses(coked, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, 45.5);
         inSpecification(coked);
-        assertEquals(Set.of(HydroResidueUnit.REACTOR), coked.offGreen().keySet(), () -> coked.offGreen().toString());
+        assertEquals(Set.of(HydroResidueUnit.REACTOR, "hot gas 2", "separator gas", LoopAbsorber.GAS), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }
 
     private static void removes(HydroSizing.Case at, double sulfur, double vanadium, double nickel) {

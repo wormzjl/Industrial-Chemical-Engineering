@@ -378,7 +378,8 @@ final class ControlPlans {
                         // A converter's, a desalter's, a boiler's, a tower's and a reactor's set points (brief 17; steam generation,
                         // plan 3.9; W4.1): no band; a reactor's quench keyed with its index, one plan for each distributor.
                         case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                             BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH ->
+                             BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH,
+                             ADSORBER_STEP_TIME, ADSORBER_STEP_FEED, ADSORBER_PURGE, ADSORBER_RUN ->
                                 nextSet.put(e.getKey(), value.value());
                         default -> throw new IllegalArgumentException("No value plan for " + e.getKey());
                     }

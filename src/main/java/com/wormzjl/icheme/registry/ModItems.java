@@ -62,6 +62,10 @@ public final class ModItems {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.wormzjl.icheme.science.catalyst.CatalystState>> CATALYST_STATE = COMPONENTS.register("catalyst_state",
             () -> DataComponentType.<com.wormzjl.icheme.science.catalyst.CatalystState>builder().persistent(com.wormzjl.icheme.world.item.CatalystStateCodec.CODEC)
                     .networkSynchronized(com.wormzjl.icheme.world.item.CatalystStateCodec.STREAM_CODEC).build());
+    /** The id of the adsorbent an adsorbent item is (batch 2026-12-25-pressure-swing-adsorption, W1); absent: a blank item. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> ADSORBENT_ID = COMPONENTS.register("adsorbent_id",
+            () -> DataComponentType.<String>builder().persistent(com.wormzjl.icheme.world.item.AdsorbentItem.ID_CODEC)
+                    .networkSynchronized(com.wormzjl.icheme.world.item.AdsorbentItem.ID_STREAM_CODEC).build());
     /** The respirator's wearable material: no armour, no toughness, no durability; the worn look's texture is {@code textures/models/armor/respirator_layer_1.png}. */
     private static final DeferredRegister<net.minecraft.world.item.ArmorMaterial> ARMOR_MATERIALS = DeferredRegister.create(Registries.ARMOR_MATERIAL, IChemE.MOD_ID);
     public static final DeferredHolder<net.minecraft.world.item.ArmorMaterial, net.minecraft.world.item.ArmorMaterial> RESPIRATOR_MATERIAL = ARMOR_MATERIALS.register("respirator",
@@ -136,6 +140,8 @@ public final class ModItems {
     public static final DeferredItem<net.minecraft.world.item.Item> ASH = ITEMS.registerSimpleItem("ash");
     /** A catalyst (batch 2026-12-12-catalyst-item-shop, C1.2): 100 kg an item, its design and wear on it by value. */
     public static final DeferredItem<com.wormzjl.icheme.world.item.CatalystItem> CATALYST = ITEMS.registerItem("catalyst", com.wormzjl.icheme.world.item.CatalystItem::new);
+    /** An adsorbent (batch 2026-12-25-pressure-swing-adsorption, W1): 100 kg an item, its record's id on it. */
+    public static final DeferredItem<com.wormzjl.icheme.world.item.AdsorbentItem> ADSORBENT = ITEMS.registerItem("adsorbent", com.wormzjl.icheme.world.item.AdsorbentItem::new);
     /** The catalyst shop (C1.3): designs, makes and regenerates catalysts. */
     public static final DeferredItem<BlockItem> CATALYST_SHOP = ITEMS.registerSimpleBlockItem("catalyst_shop", ModBlocks.CATALYST_SHOP);
 

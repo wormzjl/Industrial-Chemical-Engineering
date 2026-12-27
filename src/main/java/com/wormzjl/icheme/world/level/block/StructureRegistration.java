@@ -502,7 +502,9 @@ final class StructureRegistration {
             return;
         }
         // A reactor's zones drop their catalyst as items at each zone's state (W3.3).
-        if (vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) dropCatalyst(level, vessel);
+        if (vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) drop(level, vessel, FluidWorldAuthority::takeReactorCatalyst);
+        // An adsorber set drops its adsorbent (batch 2026-12-25-pressure-swing-adsorption, W1).
+        if (vessel.shape().kind() == EquipmentShape.Kind.ADSORBER) drop(level, vessel, FluidWorldAuthority::takeAdsorberCharge);
         // A solid shell boiler's slot (WP4) drops its items, as a still's.
         if (vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER) dropStillFuel(level, vessel);
         var position = Positions.of(level, node(vessel));
@@ -765,11 +767,11 @@ final class StructureRegistration {
         });
     }
 
-    /** A removed reactor's catalyst (W3.3): each zone's items, in stacks of 64 at its state, at the vessel's node. */
-    private static void dropCatalyst(ServerLevel level, Vessel vessel) {
+    /** What a removed vessel's beds held, as {@code taken} gives it for the vessel's unit: a reactor's catalyst (W3.3) or an adsorber set's adsorbent, at the vessel's node. */
+    private static void drop(ServerLevel level, Vessel vessel, java.util.function.BiFunction<FluidWorldAuthority, Long, List<net.minecraft.world.item.ItemStack>> taken) {
         var at = node(vessel);
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> EquipmentStructure.heldAt(world, Positions.of(level, at)).ifPresent(record -> {
-            for (var stack : world.takeReactorCatalyst(record.device().id()))
+            for (var stack : taken.apply(world, record.device().id()))
                 net.minecraft.world.Containers.dropItemStack(level, at.getX() + .5, at.getY() + .5, at.getZ() + .5, stack);
         }));
     }
