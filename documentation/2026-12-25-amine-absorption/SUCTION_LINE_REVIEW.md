@@ -46,7 +46,7 @@ The rule exists once: when an island is minted, a line at rest is filled with wh
 `StillLines.exchange`, called by `PassiveIntervalSolver.solveKept` at an interval's start, after the vessels' own settling (`SoluteExchange`) and before the inlet check, the rest test and the refresh.
 
 - **Which fittings.** None of its connections moves more than a flow gauge reads (`NetworkReduction.resolutionFlow`), on the last interval's flows. A start that knows no flows trades nothing; a new island was just minted.
-- **Which lines.** Both ways open, for the gas comes up as the liquid goes down: no mover, no check valve, no shut or regulating valve, no settled bed. Neither the fitting nor the line's highest point stands over the vessel's outlet.
+- **Which lines.** Both ways open, for the gas comes up as the liquid goes down: no mover, no check valve, no shut or regulating valve, no settled bed. Neither the fitting nor the line's highest point stands over the vessel's outlet: over its nozzle's block (corrected 2026-12-28, section 5), not over the vessel's own.
   A network's line knew the heights of its ends alone. It now holds its highest point where that is over both (`Pipe.crest`, from the blocks at the compile). No save holds it: a load compiles it, as it does a flow meter's place. No format moves.
 - **What is lighter.** At least 5 % less dense than what the outlet gives (*choice*): gas under oil or water, oil over water, hot oil under cold. A smaller difference is the same liquid at another temperature, and would trade in every cycle.
 - **How much.** The fitting's mass, both ways. Not where its gas needs more than half the space over the vessel's liquid, nor where the vessel holds less than twice the liquid (*choice*). The mass is equal and the volume is not, so the gas is pressed into the vessel, and a full one's pressure would jump. *Computed* at the worlds' time factor of 4: D-502 takes 1 m³ of gas in 21, 2.0 to 2.1 bar once; a 1 m³ tank half full with a 0.1 m line takes 0.16 m³ in 0.5, a third more pressure.
@@ -68,3 +68,23 @@ The rule exists once: when an island is minted, a line at rest is filled with wh
 | Placed blocks: a pump built under an empty tank that is fed later; the same over the outlet, and after a save and load | Lifts, 4.2 kg/s; stays closed |
 
 `StillLinesTest`, `TagTransportTest.aStillLineTakesItsVesselsContentsWithItsLiquid`, `StillLineWorldTest`. No stored reference of the network's and the runtime's test classes moved.
+
+## 5. The outlet's height is its nozzle's (2026-12-28)
+
+**Seen** (*measured*, U-500 alone, save `tmp/u800-hold/u500-8`). P-502 turned at 2,950 rpm from tick 1,901 to the end and passed nothing. D-502 filled to 85 %, and no product came. In U-400,
+P-402 did the same under D-406 from tick 5,001.
+
+**Expected.** D-502 has 20 m³ of oil at its outlet and 3.8 m³ free. The suction fitting holds 1.2 kg of nitrogen, 0.5 m³ at the drum's pressure, of the 1.9 it may give. The oil runs down and the pump lifts.
+
+**What the code did.** The walk reached the fitting in every interval (`stillLineFittings`) and never traded (`stillLineExchanges` 0). D-502's liquid nozzle stands at -51 and the line runs level from
+there before it goes down to P-502 at -58. The rule took the vessel's own block, -52, as the outlet's height, so the line's highest point stood "a block over" it. Most drums have their nozzle over
+their own block. Until the compile kept the lines as they were (`NETWORK_FAULTS_REVIEW.md`, section 6), a refill primed such a pump by accident; the late surge of U-400's first distillate was that.
+
+**The cure.** The compile states the height of the nozzle's block on the pipe that meets it (`PhysicalFluidTopology.nozzled`, `Pipe.nozzle`), and `StillLines` holds the fittings and the highest points
+against that. Like the highest point it is compiled at a load: no save and no packet has it.
+
+**The pressure the fitting starts on.** Its column runs from the vessel's own height, as the step's balance has it: that stands. It left out the head of the liquid in the vessel, which the balance counts
+(`PortStreams.portHead`, 0.1 bar in D-502); it is in now. The step states the pressure again in any case.
+
+**Tests.** `StillLinesTest.aLineStartsAtItsNozzlesHeight` (level with the nozzle it floods; a block over it, or under a drum with no liquid, it does not), `aFloodedFittingStartsAtItsPressureAtRest`;
+`StillLineWorldTest.aLineLevelWithASideNozzleFloodsAndOneOverItDoesNot` in placed blocks: 4.15 kg/s and 0. S48's own tests stand unchanged.

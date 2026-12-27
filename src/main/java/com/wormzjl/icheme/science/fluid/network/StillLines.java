@@ -15,7 +15,7 @@ import java.util.*;
  *
  * <p>The rule, at an interval's start: a fitting none of whose connections moves more than a flow gauge reads
  * ({@link NetworkReduction#resolutionFlow}), joined to a vessel's liquid outlet by open lines that stay at or under the outlet's
- * height, and holding something lighter than what the outlet gives, takes the same mass of that and gives its own to the vessel.
+ * height, which is its nozzle's ({@link PassiveNetwork.Pipe#nozzle}), and holding something lighter than what the outlet gives, takes the same mass of that and gives its own to the vessel.
  * The mint fills a line at rest from its supply by the same stream ({@link PortStreams#endStream}) and the same shut lines
  * ({@link DeviceModes#shut}); it fills by the flows of a balance and makes matter, this exchanges it.
  *
@@ -70,7 +70,7 @@ final class StillLines {
             if(drum.empty()||drum.state().dense())continue;
             var end=PortEnd.at(graph,line,vessel);
             if(!(outletVolume(drum.state(),port)>0))continue;
-            double height=drum.elevation(),density=PortStreams.endDensity(model,drum.state(),end);
+            double height=line.nozzle()==PassiveNetwork.Pipe.NO_CREST?drum.elevation():line.nozzle(),density=PortStreams.endDensity(model,drum.state(),end);
             if(edges==null)edges=PassiveStepSolver.incidence(graph);
             // The line each fitting was reached by, from the vessel's outlet on.
             var reached=new HashMap<Integer,Integer>();var next=new ArrayDeque<int[]>();next.add(new int[]{vessel,outlet});reached.put(vessel,-1);
@@ -134,10 +134,10 @@ final class StillLines {
         for(int c=0;c<down.length;c++){down[c]*=share;held[c]+=own[c]-down[c];if(!(held[c]>=0))return null;}
         double energy=share*stream.enthalpy();
         try {
-            // Both are restated at the start: the vessel closed to what it holds, the fitting's pressure by the step's balance. It stands under the outlet's liquid.
+            // Both are restated at the start: the vessel closed to what it holds, the fitting's pressure by the step's balance, whose terms these are: the head of the liquid in the vessel, and the line's column from the vessel's own height. It stands under the outlet's liquid.
             var solids=vessel.inventory().solids();var inventory=vessel.inventory().with(held,vessel.inventory().internalEnergy()+(node.inventory().internalEnergy()-energy),solids);
             var atPressure=model.flashTP(vessel.state().temperature(),vessel.state().pressure(),held.clone(),checkpoint);if(!solids.empty())atPressure=atPressure.withSolids(solids);
-            double under=vessel.state().pressure()+stream.mass()/stream.volume()*PassiveStepSolver.GRAVITY*(vessel.elevation()-node.elevation());
+            double under=vessel.state().pressure()+PortStreams.portHead(model,vessel,port,vessel.state())+stream.mass()/stream.volume()*PassiveStepSolver.GRAVITY*(vessel.elevation()-node.elevation());
             var state=model.flashTP(stream.temperature(),under,PhaseLayout.totalAmounts(stream),checkpoint);
             return new Taken(new PassiveNetwork.Reservoir(vessel.id(),vessel.elevation(),SoluteExchange.stated(model,vessel.state(),inventory,atPressure,checkpoint),vessel.kind(),inventory),
                     new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind(),node.inventory().with(down,energy,SolidInventory.EMPTY).withPlaceholder(false)),
