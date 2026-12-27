@@ -422,9 +422,9 @@ Open: three lines are yellow at their built sizes: separator gas (3 %), sour gas
 | U-400 | heats up and stands, feed 2 on its set at 4,201; not up: no distillate by 6,000 (5,701 before) |
 | U-500 | not up: P-502 runs at 2,950 rpm on a full D-502 and gives nothing, the fault above |
 
-- **U-400's distillate** (*measured*): three of its networks were held once while the loop filled, and D-401 came to 138 bar 800 ticks later than in a run that was not held. The fault behind it, in a run of the same day: a trace of oil refuses a junction its gas, which stays "water" at 166 K. Written up with a three-line rule, not in the code.
+- **U-400's distillate** (*measured*): three of its networks were held once while the loop filled, and D-401 came to 138 bar 800 ticks later than in a run that was not held. The fault behind it, in a run of the same day: a trace of oil refuses a junction its gas, which stays "water" at 166 K. Its rule is in the code since ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md)); U-400 has not run on it yet.
 - **Open, D-401 in U-400's hydrogen outage** (341.4 °C on 340 on the old loops): to be judged again on these.
-- **U-800** (*measured* before its last sizes): first product at 1,601, full product at 2,702; held from 2,800, when the import shuts, by a fault of the header's spillback. Written up with a rule and a test, not in the code.
+- **U-800** (*measured* before its last sizes): first product at 1,601, full product at 2,702; held from 2,800, when the import shuts, by a fault of the header's spillback. Its rule is in the code since (the same review).
 
 | Reference that moved | Old | New |
 |---|---|---|

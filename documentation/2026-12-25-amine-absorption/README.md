@@ -23,6 +23,7 @@ and corrosion, the units in the reaction test world.
 | Document | Holds |
 |---|---|
 | [AMINE_ABSORPTION_PLAN.md](AMINE_ABSORPTION_PLAN.md) | The plan: decisions D1 to D9, the checks before a build, the packages and threads, the column's changes with their code sites, the simplifications open to veto |
+| [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md) | Two faults of the fluid network that the shared hydrogen unit found: a spillback that stayed shut, a trace of oil that refused a junction its gas; rules, proof, counters |
 | [AMINE_ABSORPTION_REVIEW.md](AMINE_ABSORPTION_REVIEW.md) | Review of the first merge into `main`: what merges and what waits, the code reviews, what moves, the merge checklist, what is not verified |
 | [WEILAND_PROPERTIES_DATA.md](WEILAND_PROPERTIES_DATA.md) | Weiland 1997 and 1998 as read: density and viscosity correlations with their checks, the measured density, viscosity and heat capacity rows of the single amines |
 | [MEASURED_LOADINGS_DATA.md](MEASURED_LOADINGS_DATA.md) | Measured partial pressures of CO2 and H2S over MEA, DEA and MDEA from open sources, with each source's cautions, and measured heats of absorption |
@@ -446,6 +447,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: package T in work: U-800 makes the reaction test world's hydrogen, the three loops lose their purifiers and purge 1 %, the placeholder purifier leaves the simulator. U-300 passes alone. Two engine faults stand in the way of U-800 and U-400, each with a rule proposed (plan 6.1, "On the shared hydrogen").
 - 2026-12-27: a column whose draw trays are dry runs without its draws, and what the trays hold says which shares of them are tried; a hotter start's failed draws are not computed twice (T-501, `COLUMN_FAULTS_REVIEW.md` section 5). P-502's still suction line: diagnosis and options (`SUCTION_LINE_REVIEW.md`). Direct calls only.
 - 2026-12-27: a still line under a vessel's liquid outlet trades its gas for that liquid (S48, P-502; `StillLines`), and a network line knows its highest point. Direct calls only ([SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md), section 4).
+- 2026-12-27: two network rules in the code, each with its test: a header's shut spillback opens where more comes than its users take, and a trace of oil no longer refuses a junction its gas ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md)).
 
 ## Open items
 
