@@ -140,8 +140,8 @@ public final class SourWaterUnit {
 
     /** The stripped water out of A-701, the wash water of the three units' sheets; its density, kg/m³. */
     public static final double WASH_TEMPERATURE = 313.15, WATER_DENSITY = 992.2;
-    /** D-702 under its nitrogen, and where its vent opens: under the column by enough for the stripped water to reach it without a pump, as D-602. Its level, percent: soft water under the first, what is left over leaves above the second; close together, since the column's 0.9 kg/s too much lifts it from the one to the other. */
-    public static final double WASH_BLANKET = 1.1e5, WASH_DRUM_PRESSURE = 1.2e5, SOFT_LEVEL = 42, WASH_LEVEL = 45;
+    /** D-702 under its nitrogen, and where its vent opens: under the column by enough for the stripped water to reach it without a pump, as D-602. Its level, percent: soft water under the first, what is left over leaves above the second. Between them lie 4 minutes of stripped water for the units' wash pumps when the stripper trips; the column's 0.9 kg/s too much takes 7,200 ticks to fill them. */
+    public static final double WASH_BLANKET = 1.1e5, WASH_DRUM_PRESSURE = 1.2e5, SOFT_LEVEL = 30, WASH_LEVEL = 45;
     /** What P-702 holds the wash header at, and what the soft water stands at; the sour waters' line at the units' edges, over D-701 by its way. */
     public static final double WASH_HEADER = 5e5, SOFT_SUPPLY = 4e5, SOUR_HEADER = 1.8e5;
 

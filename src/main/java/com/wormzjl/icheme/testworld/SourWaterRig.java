@@ -233,6 +233,17 @@ public final class SourWaterRig extends HydroUnitRig {
         return List.of(SourWaterUnit.SOUR_GAS, SourWaterUnit.WASH, SourWaterUnit.STRIPPED, SourWaterUnit.CONDENSATE);
     }
 
+    /** The unit is up when its water is clean, D-702 holds its soft water's level or more and the header stands. What is left over comes 7,200 ticks later, over that drum's upper level: a mark at rest ({@link #misses}). */
+    @Override
+    public Map<String, java.util.function.BooleanSupplier> marks() {
+        var out = super.marks();
+        out.remove(SourWaterUnit.STRIPPED);
+        out.put("levels at their sets", () -> levelPercent(SourWaterUnit.WASH_DRUM, false) >= .9 * SourWaterUnit.SOFT_LEVEL && offLevels().stream().allMatch(off -> off.startsWith(SourWaterUnit.WASH_DRUM)));
+        out.put("stripped water on its limit", () -> strippedAmmonia() <= SourWaterUnit.STRIPPED_AMMONIA);
+        out.put("the wash header at its pressure", () -> header() >= (1 - HEADER_BAND) * SourWaterUnit.WASH_HEADER);
+        return out;
+    }
+
     /** {@code amounts} by component as shares on the network's axis. */
     private double[] fractions(Map<String, Double> amounts) {
         var axis = plant.world.model().components();
