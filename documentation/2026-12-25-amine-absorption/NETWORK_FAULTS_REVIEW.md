@@ -636,9 +636,9 @@ wash water's tee, which takes it in during the first 1,000 ticks, at 1 to 4 bar,
 - **Why it lets go slowly** (*read*): the excess leaves only in the share of the stock a step replaces, for passed on at once it would ask a short step for more flow the shorter it is (`full`).
 - **A form** for the second and third: count the excess at the pressure and temperature the step ends with, by what its own contents take there, and never more than that. A rising pressure then drives it out and does not feed it. The first wants its trace before a form.
 
-## 13. Open: a line's first fill can be given thousands of kilograms of sulfur
+## 13. Fixed: a line's first fill could be given thousands of kilograms of sulfur
 
-Found on U-300's review alone (4a07e7286); not built.
+Found on U-300's review alone (4a07e7286); fixed in ac138a768.
 
 **Expected.** The line behind D-302 fills with D-302's oil, some 900 ppm of sulfur: 0.3 kg in 285 kg.
 
@@ -647,9 +647,38 @@ review ended there, before its first outage. The false sulfur left in the diesel
 
 - **The same run again** has the same flows and the same fill to five digits (6,704.557 kg minted in both) and 9.3 kg of sulfur in the lines: diesel 1,766 ppm at the first, clean at 18,600. So it is the tag pass, and it comes and goes with what differs between two runs.
 - **Seen before, not noticed:** the second joined trial, 608,607 ppm in U-300's diesel at 15,558. Not in the third (1,978 ppm), nor in the runs on the old supply that were read (1,157 to 1,761).
-- **Where** (*read*): `TagTransport.Pass.fill`, of 72ebc1e3a, so older than sections 10 to 12. A fitting that fills gets the tags of what arrived times `1 + mint / arrived`, per carrier. Where next to nothing of a carrier arrived by the pipes' books, that factor has no
-  bound, and any sulfur the fitting has from elsewhere is multiplied by it. *Candidate*: which fitting and which carrier is not shown.
-- **A form:** a first fill holds no more of a tag for a kilogram of carrier than the richest of what arrived; and a check, as the pass has for amounts below 0, that a fill books no more than that. It wants the trace first: one replay with the factor printed.
+- **Traced** (*measured*, one run of U-300's review to 10,800 ticks with the factor printed): fitting 7, the last before T-301's feed port, which is shut. The step's start flows
+  reach it, so it fills, with 1,650 mol of oil; full, it passes nothing on, and the slice books it 1e-36 mol. The factor `1 + mint / arrived` was 1.65e39 for every carrier.
+  It multiplied all the fitting had, also the trace it held before, 1e-35 kg of sulfur: 43,778 kg of it in the lines in this run. What arrived had the right share all along.
+- **What differs between two runs** is that rounding. At 1e-33 to 1e-38 mol the held trace is multiplied. In the clean run the arrival was exactly 0 (*inferred*: the fill then gets the default crude's contents, *computed* +0.88 kg of
+  sulfur in the lines for *measured* +0.90; the right fill gives +0.21). So the clean run was wrong too, by a factor of 3 in that fitting.
+- **The cure** (`TagTransport`): only what a link brings together with the carrier counts with the fill; what the fitting held, what is made or booked in it and a dry residue passed on count once. Where the books bring a fill
+  nothing of a carrier, it takes the contents of the neighbours that hold it, equal shares, hop by hop, as a line built at rest does. The pass refuses a fill richer than the richest that arrived.
+- **After** (*measured*, the same fill, before the part for no arrival was built): factor 3.3e35, 1.33e-4 kg/mol for 1.33e-4 arriving; the lines go from 8.43 to 8.65 kg of sulfur.
+- Tests: `TagTransportTest.aFillThatNextToNothingReachesHoldsWhatItIsJoinedTo` (none and 1e-33 kg arriving; nothing, a trace and a hundredth of the fill held before). `aFirstFillInACycleTakesTheContentThatReachesIt` hands the solve the supply's part of the
+  fill, which the right-hand side now has: its results are the same. Picks: 1,918 cases, 0 failures; no reference moved.
 
 **The diesel's slow clearing itself is no fault, and no liquid standing in fittings.** Without the false sulfur it goes from 1,766 to 8 ppm in 7,800 ticks, by a factor e in some 1,300 (260 s of 21 kg/s, 5.5 t). That is T-301's stock, 7.9 t in its accounts at rest, behind
 D-302's 3.3. The lines' 4,068 kg and their 8.1 kg of sulfur do not move meanwhile. On the old supply, before section 10, it was 1,270 ticks.
+
+### The wash tee of section 12, replayed (2026-12-28; nothing built)
+
+The world from the save at 600 ticks, its valves as at 1,600, with the verdict, the stock and the step at each solve (`tmp/h2-low/tee/`). The columns do not run in it, so it is not the trial to the digit (1.1 bar at 1,000 ticks for 4.5).
+Every one of the tee's 134 verdicts is "swept", and at 1,000 ticks it holds 922 kg of its 973 (894 in the trial).
+
+- **Why a swept fitting keeps its water: its allowance grows step by step.** What it may stand over its volume is its own contents' swell at the pressure of the pass that found it full (`swollen`). That pass has not yet pushed anything
+  out, and its pressure is 10 to 15 % under the one the step ends with (0.984 for 1.092 bar, 1.072 for 1.279). At the higher pressure the allowed m3 hold more kilograms than there are, so nothing is passed on (`Emptying.passes`, never
+  less than 0), and the room is filled by the gas that came. The next step starts from that volume:
+
+| Step, s | Volume at its start, m3 | Pass's pressure, bar | Pressure at the step's start, bar | Stock, kg |
+|---|---|---|---|---|
+| 0.058 | 2.84 | 0.851 | 1.015 | 948.5 |
+| 0.099 | 9.60 | 0.928 | 1.033 | 928.2 |
+| 0.172 | 19.1 | 0.984 | 1.094 | 922.5 |
+| 0.342 | 48.6 | 1.072 | 1.258 | 922.4 |
+
+  A tenth more in every step, whatever its length: 0.98 to 58 m3 in some 30 ticks. Over that the gas comes at the velocity cap, 4.91 m3/s.
+- **The excess that does leave is counted by mass:** 10 to 26 kg/s against 922 kg, some 50 s; at the make-up's 2.5 kg/s 370 s. By volume the same stream turns the fitting over in seconds.
+- **One form for the three causes.** The allowance is stated where the step ends, inside the row: `ends = V + (v_own(T, P at the end) - V) x share`, with the fitting's own contents' volume there, and never more. A pass's pressure then
+  gives no room, and a rising pressure takes room away. The share left is by volume, `v_own / (v_own + arriving m3)`, not by mass. The step is never asked for more m3 out than come in, however short, which was the reason
+  for the mass share. The rows then need the slope of `v_own` with pressure and temperature: that is the cost, and the risk is in the passes. It wants the held cases of faults 9, 63 and 96 as its tests.

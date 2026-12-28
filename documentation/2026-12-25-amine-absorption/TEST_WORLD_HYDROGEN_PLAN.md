@@ -285,7 +285,7 @@ review: the last mark is at 11,931, not within 6,000. Ticks after the settings, 
 **3. T-502 `LIMITED`** is its treated gas's outlet: full (four cycles, 80,700 mol) from some 7,700 ticks and for good. K-501 should take it, and takes its set volume, 0.2224 m3/s, no more. The purge takes its own.
 While the relief is open that is right: the loop has gas to spare, and it is item 2 again. After 17,000 the column takes all that comes (809 mol/s in, 807 out; the account does not move) and still says LIMITED now and then:
 [COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md), section 3, knows it. The review counts it a miss by the word: `absorberMisses` leaves PRODUCT_FULL out of what it calls away, but asks for the phase RUNNING, and the word makes the phase
-LIMITED. **A form:** a full outlet is a limit only while it holds back a part of what arrives (option A there); or the review reads its own list alone.
+LIMITED. **Built** (f012ff1d5): the review reads its own list alone. A full outlet as a limit only while it holds back a part of what arrives is option A there, for the column's thread.
 
 ## The three units' own reviews on their trains, with their outages (2026-12-28)
 
@@ -316,6 +316,23 @@ U-300 and U-500 pass. No limit but U-400's is crossed.
   replay does not show the run's fault. **Not traced.** Saves: `tmp/h2-low/snaps/u500-*`.
 - **U-400** stood held once, for one look at 9,001: a further fluid phase at 419 K and 143.5 bar in one network. U-300: none.
 - One solve of U-500 took 24 s of process time as P-502 came back (13 steps, 5 refused).
+- **U-400's outage traced** (2026-12-28; *measured* from the stored logs and the reactor's jobs in the saves). **The quench's fall is not what takes D-401 over its limit, so the quench on the compressor alone was not built.**
+
+| | Old supply, passed | Train, stopped |
+|---|---|---|
+| The outage begins, ticks after the first oil | 15,800 | 10,200 |
+| D-401 then, and its fall | 318 C, 2 K in 1,500 ticks | 323 C, 2 K in 1,500 |
+| The quench's program | no signal, stands on its last sets | the meter reads 0, controlling |
+| Quench, kg/s, before and in the outage | 2.13, 2.15 | 2.23 (*computed*), 1.87 |
+| Gas to the top, kg/s | 1.526 to 0.898 | 1.584 to 1.320 |
+| Hottest thermowell | 408 to 438 C | 410 to 454 C |
+| D-401, 701 ticks on | 338 C, +20 | 340.7 C, +18 |
+
+  - **The first difference** is the time: the train gives the oil its hydrogen later after the settings, and the review reaches its outage 5,600 ticks earlier in the unit's cooling. At the same age the old run's D-401 stood at 324. Neither unit was at rest.
+  - **The second** is the meter. On the old supply the shut source took the make-up's network away, its meter had no reading and the quench held: that run was the quench on the compressor alone, by accident. On the train it reads 0 and the quench falls by 16 %.
+  - **So the quench's fall costs the bed some 14 of its 44 K;** the other 30 come with the 0.63 kg/s of cold gas that is gone, whatever the split. D-401 rises as much with the quench held: with it the train would come to some 343 C (*inferred*, 323 + 20).
+    The bed would stay near 440 C. It is worth building for the bed; it does not save the review.
+  - What does is in the open item: each bed's quench on its temperature, or D-401 on an interlock.
 - **Open, not this package's:** the joined review has no outages and never had any ("outages left out" in the trials above says no more than that). There the solvent and the hydrogen come over lines between the units, so
   what is shut for an outage has to be chosen and built. Until then no outage tries the shared header.
 
