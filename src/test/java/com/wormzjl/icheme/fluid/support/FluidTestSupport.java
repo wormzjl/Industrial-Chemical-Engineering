@@ -77,6 +77,13 @@ public final class FluidTestSupport {
             record.addProperty("revision", change[2]);
             resources.put(root + change[0], record.toString());
         }
+        // The records of the gases' ions stand, without the compounds an amine binds a gas in.
+        for (String gas : new String[] {"carbon_dioxide", "hydrogen_sulfide"}) {
+            String path = root + "aqueous/" + gas + ".json";
+            var record = com.google.gson.JsonParser.parseString(resources.get(path)).getAsJsonObject();
+            record.remove("bound");
+            resources.put(path, record.toString());
+        }
         return MaterialCatalog.parse(resources);
     }
 

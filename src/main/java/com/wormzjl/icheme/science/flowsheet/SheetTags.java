@@ -232,7 +232,7 @@ public final class SheetTags {
      * The products of a column whose trays held water, each gas whole in them: the share {@code table}'s solve gives of what each liquid one holds of a compound
      * becomes its ion, a tag on that product's water, and the fluid's mass and enthalpy it takes, at the running column's own price, are booked as
      * leaving, as a receiver's are; {@code table} is null without a flow. The strong ions and what else is dissolved go down with the water of the bottoms, the
-     * rest by {@link #split}.
+     * rest by {@link #split}. Where nothing came stated and no ion is made, nothing is stated: a stated zero would read as softened water ({@code SheetMetallurgy#hardness}).
      *
      * @param rows    each product's row in {@code table}, -1 for one it does not have
      * @param bottoms the place of the bottoms among {@code products}
@@ -266,9 +266,9 @@ public final class SheetTags {
                 moved.set(k, restated);
             }
         }
-        var out = new ArrayList<>(split(thermo, model.set(kg), moved, bottoms));
+        var out = new ArrayList<>(split(thermo, pooled == null ? null : model.set(kg), moved, bottoms));
         for (int k = 0; k < ions.length; k++) {
-            if (k != bottoms && Arrays.stream(ions[k]).allMatch(row -> row[water] == 0)) continue;
+            if (Arrays.stream(ions[k]).allMatch(row -> row[water] == 0)) continue;
             var tags = out.get(k).tags();
             out.set(k, out.get(k).withTags(tags == null ? model.set(ions[k]) : tags.plus(model.set(ions[k]))));
         }

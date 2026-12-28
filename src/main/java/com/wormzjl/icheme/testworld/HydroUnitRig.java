@@ -231,22 +231,24 @@ public abstract class HydroUnitRig {
     private final List<Refill> refills = new ArrayList<>();
     private final Set<BlockPos> held = new HashSet<>();
 
+    /** A unit whose every vessel is of stainless steel, its column's too: hydrogen sulfide with hydrogen, sour water or a stripper's wet overhead meets each. */
     public HydroUnitRig(PlantBuilder plant, CrudeUnitPlant.Rig tools, HydroUnit.Sized sized) {
         this.plant = plant;
         this.tools = tools;
         this.sized = sized;
         plant.bendCost = CrudeUnitPlant.BEND_COST;
+        plant.material = Metallurgy.STAINLESS_STEEL;
     }
 
     // ---- the units -------------------------------------------------------------------------------------------------------
 
-    /** {@code shape} at the offset ({@code x}, {@code y}, {@code z}) from the plant's base, of stainless steel, its box clear of the lines. */
+    /** {@code shape} at the offset ({@code x}, {@code y}, {@code z}) from the plant's base, its box clear of the lines. */
     public Vessel place(String tag, EquipmentShape shape, int x, int y, int z) {
         return place(tag, shape, null, x, y, z);
     }
 
     private Vessel place(String tag, EquipmentShape shape, @Nullable ReactorDesign design, int x, int y, int z) {
-        var vessel = plant.place(shape.withMaterial(Metallurgy.STAINLESS_STEEL), design, charges.get(tag), x, y, z);
+        var vessel = plant.place(shape, design, charges.get(tag), x, y, z);
         units.put(tag, vessel);
         int[] e = body(shape);
         plant.keep(vessel.origin().offset(e[0], -y, e[4]), vessel.origin().offset(e[1], e[3], e[5]));

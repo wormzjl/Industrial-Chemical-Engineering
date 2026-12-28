@@ -273,62 +273,62 @@ public final class HydroCrackerUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Methane", 0.00393297);
-        out.put("Ethane", 0.0166904);
-        out.put("Propane", 1.05973);
-        out.put("Isobutane", 4.6448);
-        out.put("N-butane", 1.7411);
-        out.put("Isopentane", 2.93803E-11);
-        out.put("N-pentane", 1.63914);
-        out.put("crude_pc01", 9.41422);
-        out.put("crude_pc02", 14.0058);
-        out.put("crude_pc03", 14.6176);
-        out.put("crude_pc04", 13.8678);
-        out.put("crude_pc05", 11.3637);
-        out.put("crude_pc06", 22.3557);
-        out.put("crude_pc07", 25.497);
-        out.put("crude_pc08", 11.1865);
-        out.put("crude_pc09", 0.0246619);
-        out.put("crude_pc10", 5.33063E-8);
-        out.put("Hydrogen", 1.10134);
-        out.put("HydrogenSulfide", 0.0596687);
-        out.put("Ammonia", 3.38753E-7);
-        out.put("Nitrogen", 4.99511E-5);
-        out.put("CarbonMonoxide", 0.00231278);
+        out.put("Methane", 0.00395511);
+        out.put("Ethane", 0.0167512);
+        out.put("Propane", 1.06553);
+        out.put("Isobutane", 4.67349);
+        out.put("N-butane", 1.75166);
+        out.put("Isopentane", 2.93623e-11);
+        out.put("N-pentane", 1.6481);
+        out.put("crude_pc01", 9.46545);
+        out.put("crude_pc02", 14.081);
+        out.put("crude_pc03", 14.695);
+        out.put("crude_pc04", 13.9388);
+        out.put("crude_pc05", 11.4175);
+        out.put("crude_pc06", 22.3579);
+        out.put("crude_pc07", 25.4297);
+        out.put("crude_pc08", 11.1178);
+        out.put("crude_pc09", 0.0243101);
+        out.put("crude_pc10", 5.18027e-8);
+        out.put("Hydrogen", 1.1023);
+        out.put("HydrogenSulfide", 0.0594289);
+        out.put("Ammonia", 2.23683e-7);
+        out.put("Nitrogen", 0.0000501563);
+        out.put("CarbonMonoxide", 0.00232005);
         return out;
     }
 
     private static Map<String, HydroUnit.Product> fresh() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(SOUR_WATER, new HydroUnit.Product(1.82146, 318.219, 1.31E7, 3.71836E-16));
-        out.put(LoopAbsorber.PURGE, new HydroUnit.Product(0.0263373, 325.658, 1.304E7, 9.41135E-12));
-        out.put(LoopAbsorber.RICH, new HydroUnit.Product(6.89543, 322.111, 1.3048E7, 1.42072E-14));
-        out.put(DRUM_GAS, new HydroUnit.Product(0.738673, 523.067, 200000.0, 8.6441E-10));
-        out.put(SOUR_WATER_2, new HydroUnit.Product(1.07094, 318.197, 14200000.0, 5.63934e-15));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.13313, 325.29, 800000.0, 2.12738E-10));
-        out.put(OFF_GAS, new HydroUnit.Product(0.102143, 313.15, 160000.0, 2.99431E-10));
-        out.put(NAPHTHA, new HydroUnit.Product(5.02514, 313.15, 160000.0, 1.25304E-9));
-        out.put(COLUMN_WATER, new HydroUnit.Product(0.901139, 313.150, 160000.0, 0));
-        out.put(JET, new HydroUnit.Product(3.98869, 500.138, 164164.0, 1.12188E-9));
-        out.put(DIESEL, new HydroUnit.Product(5.19634, 561.077, 167545.0, 4.10409E-10));
-        out.put(UNCONVERTED, new HydroUnit.Product(11.5342, 549.68, 172349.0, 4.67179E-10));
+        out.put(SOUR_WATER, new HydroUnit.Product(1.82067, 318.219, 1.31E7, 3.84224e-16));
+        out.put(LoopAbsorber.PURGE, new HydroUnit.Product(0.0253803, 325.622, 1.304E7, 9.24563e-12));
+        out.put(LoopAbsorber.RICH, new HydroUnit.Product(6.89333, 322.023, 1.3048E7, 1.4801e-14));
+        out.put(DRUM_GAS, new HydroUnit.Product(0.738431, 523.067, 200000.0, 8.65115e-10));
+        out.put(SOUR_WATER_2, new HydroUnit.Product(1.07117, 318.197, 14200000.0, 2.26268e-15));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.13356, 325.29, 800000.0, 2.12886e-10));
+        out.put(OFF_GAS, new HydroUnit.Product(0.1024, 313.15, 160000.0, 2.9415e-10));
+        out.put(NAPHTHA, new HydroUnit.Product(5.0404, 313.15, 160000.0, 1.25304E-9));
+        out.put(COLUMN_WATER, new HydroUnit.Product(0.901038, 313.150, 160000.0, 0));
+        out.put(JET, new HydroUnit.Product(3.98265, 499.967, 164164.0, 1.12639e-9));
+        out.put(DIESEL, new HydroUnit.Product(5.19105, 560.956, 167558, 4.12944e-10));
+        out.put(UNCONVERTED, new HydroUnit.Product(11.5302, 549.631, 172367, 4.6549e-10));
         return out;
     }
 
     private static Map<String, HydroUnit.Product> coked() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(SOUR_WATER, new HydroUnit.Product(1.82124, 318.216, 1.31E7, 5.40736E-15));
-        out.put(LoopAbsorber.PURGE, new HydroUnit.Product(0.028126, 325.627, 1.304E7, 1.21307E-10));
-        out.put(LoopAbsorber.RICH, new HydroUnit.Product(6.89551, 322.022, 1.3048E7, 2.07971E-13));
-        out.put(DRUM_GAS, new HydroUnit.Product(0.973077, 523.038, 200000.0, 8.32539E-9));
-        out.put(SOUR_WATER_2, new HydroUnit.Product(1.07147, 318.202, 14200000.0, 2.20292e-14));
-        out.put(FLASH_GAS, new HydroUnit.Product(0.0849116, 325.448, 800000.0, 1.85154E-9));
-        out.put(OFF_GAS, new HydroUnit.Product(0.061564, 313.15, 160000.0, 3.07496E-9));
-        out.put(NAPHTHA, new HydroUnit.Product(3.33543, 313.15, 160000.0, 1.29767E-8));
-        out.put(COLUMN_WATER, new HydroUnit.Product(0.901729, 313.150, 160000.0, 0));
-        out.put(JET, new HydroUnit.Product(4.76373, 532.371, 164650.0, 6.45509E-9));
-        out.put(DIESEL, new HydroUnit.Product(5.87363, 581.028, 168263.0, 2.51023E-9));
-        out.put(UNCONVERTED, new HydroUnit.Product(11.5129, 556.911, 173113.0, 1.02963E-8));
+        out.put(SOUR_WATER, new HydroUnit.Product(1.82044, 318.216, 1.31E7, 5.39028e-15));
+        out.put(LoopAbsorber.PURGE, new HydroUnit.Product(0.0277124, 325.591, 1.304E7, 1.21231e-10));
+        out.put(LoopAbsorber.RICH, new HydroUnit.Product(6.8934, 321.934, 1.3048E7, 2.09031e-13));
+        out.put(DRUM_GAS, new HydroUnit.Product(0.972879, 523.038, 200000.0, 8.32789e-9));
+        out.put(SOUR_WATER_2, new HydroUnit.Product(1.07174, 318.202, 14200000.0, 1.50726e-14));
+        out.put(FLASH_GAS, new HydroUnit.Product(0.0851377, 325.448, 800000.0, 1.84815e-9));
+        out.put(OFF_GAS, new HydroUnit.Product(0.0616664, 313.15, 160000.0, 3.09161e-9));
+        out.put(NAPHTHA, new HydroUnit.Product(3.33922, 313.15, 160000.0, 1.30483e-8));
+        out.put(COLUMN_WATER, new HydroUnit.Product(0.901675, 313.150, 160000.0, 0));
+        out.put(JET, new HydroUnit.Product(4.75992, 532.153, 164650.0, 6.46616e-9));
+        out.put(DIESEL, new HydroUnit.Product(5.86912, 580.893, 168276, 2.48863e-9));
+        out.put(UNCONVERTED, new HydroUnit.Product(11.5178, 556.911, 173123, 1.03499e-8));
         return out;
     }
 

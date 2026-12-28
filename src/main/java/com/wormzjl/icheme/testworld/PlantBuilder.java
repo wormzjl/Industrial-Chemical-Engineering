@@ -70,6 +70,7 @@ import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.CreativePowerBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -120,6 +121,8 @@ public final class PlantBuilder {
      * line with the fewest bends among the short ones, so a line runs straight where it can.
      */
     public int bendCost;
+    /** What the plant's vessels and units are made of; null, each as its shape says. */
+    public @Nullable Metallurgy material;
     public Vessel column, drum;
     public BlockPos offgasEnd;
     /** An exchanger plant's bypass valve and the bypass pipe before it (W8). */
@@ -361,6 +364,7 @@ public final class PlantBuilder {
     public Vessel place(EquipmentShape shape, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design, com.wormzjl.icheme.runtime.fluid.@Nullable StartingCharge charge, int dx, int dy, int dz) {
         if (design != null && !com.wormzjl.icheme.science.equipment.ReactorLayout.builds(design, shape)) throw new IllegalArgumentException("The shape is not the reactor design's");
         var origin = base.offset(dx, dy, dz);
+        if (material != null) shape = shape.withMaterial(material);
         EquipmentStructure.place(level, origin, shape, equipmentPaint.apply(shape.kind()), com.wormzjl.icheme.science.equipment.DeviceName.NONE, Integer.MAX_VALUE, null, design, charge);
         var vessel = new Vessel(origin, shape);
         structures.add(vessel);

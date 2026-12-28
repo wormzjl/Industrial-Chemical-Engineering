@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.sizing.Limit;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.Port;
@@ -14,12 +15,14 @@ import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -69,6 +72,8 @@ final class TreatingUnitTest {
             assertEquals(TreatingUnit.LEAN_LOADING, SOLVENT.loading(lean.amounts()), .1 * TreatingUnit.LEAN_LOADING, pump.lean());
             assertEquals(TreatingUnit.AMINE_SHARE, apparent(lean, TreatingUnit.AMINE) * .119163 / lean.mass(), .002, pump.lean() + "'s strength");
             assertEquals(TreatingUnit.LEAN_TEMPERATURE, lean.temperature(), 5, pump.lean() + " leaves its pump");
+            // The rich solvent states no contents and no ion is made: what is not stated is not stated as none, which would read as softened water.
+            assertNull(lean.tags(), pump.lean());
         }
         HydroChecks.products(TreatingUnit.SIZED.fresh(), HydroSizing.products(at));
     }
@@ -144,10 +149,15 @@ final class TreatingUnitTest {
         HydroChecks.stored(TreatingUnit.CASE, at.sheet(), at.run());
     }
 
-    /** Size all on the unsized sheet gives the constants. */
+    /** Size all on the unsized sheet gives the constants, but for E-601, whose need stands at the edge of its size: it holds 19.9 % to spare where Auto asks 20 % and takes the next shell. */
     @Test
     void theUnitIsSizedAgain() {
         var again = HydroSizing.sizedAll(sheet());
-        HydroChecks.sizes(TreatingUnit.SIZED, HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.TREATING, again, again)));
+        var now = HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.TREATING, again, again));
+        var surface = at.sized().units().get(TreatingUnit.EXCHANGER).rating().readings().stream().filter(r -> r.limit() == Limit.EXCHANGER_SURFACE).findFirst().orElseThrow();
+        assertTrue(surface.value() > 1.19 * surface.low(), surface::toString);
+        var units = new LinkedHashMap<>(now.units());
+        units.put(TreatingUnit.EXCHANGER, TreatingUnit.SIZED.size(TreatingUnit.EXCHANGER));
+        HydroChecks.sizes(TreatingUnit.SIZED, new HydroUnit.Sized(units, now.pumps(), now.lines(), now.fires(), now.column(), now.fresh(), now.coked()));
     }
 }

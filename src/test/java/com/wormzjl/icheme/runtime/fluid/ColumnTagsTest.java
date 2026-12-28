@@ -419,13 +419,13 @@ class ColumnTagsTest {
         var converted=world.ledger.snapshot().destroyed().tagMasses();
         for(int t=0;t<tags0.length;t++){double scale=Math.max(1e-300,Math.max(Math.abs(supplied[t])+Math.abs(converted.getOrDefault(axis.tags().get(t).id(),0.)),Math.max(Math.abs(tags0[t]),Math.abs(tags1[t]))));worstTag=Math.max(worstTag,Math.abs(tags1[t]-tags0[t])/scale);
             assertEquals(tags0[t],tags1[t],1e-12*scale,label+": tag "+axis.tags().get(t).id()+" closes over the world");}
-        // The scale of each compound: what the source supplied, what the ledger converted, the totals.
-        var suppliedMoles=r.tally().movedMoles.getOrDefault(r.source(),new double[names.size()]);var books=world.ledger.snapshot();var made=books.constructed().moles();var taken=books.destroyed().moles();
-        for(int c=0;c<moles0.length;c++){double scale=Math.max(1e-300,Math.max(Math.max(Math.abs(suppliedMoles[c]),Math.max(made[c],taken[c])),Math.max(Math.abs(moles0[c]),Math.abs(moles1[c]))));worstMole=Math.max(worstMole,Math.abs(moles1[c]-moles0[c])/scale);
+        // The scale of each compound: what crossed at a node (the lines hold a trace of each gas that only the voids take), what the ledger converted, the totals.
+        var crossed=new double[names.size()];for(var moved:r.tally().movedMoles.values())for(int c=0;c<crossed.length;c++)crossed[c]=Math.max(crossed[c],Math.abs(moved[c]));var books=world.ledger.snapshot();var made=books.constructed().moles();var taken=books.destroyed().moles();
+        for(int c=0;c<moles0.length;c++){double scale=Math.max(1e-300,Math.max(Math.max(crossed[c],Math.max(made[c],taken[c])),Math.max(Math.abs(moles0[c]),Math.abs(moles1[c]))));worstMole=Math.max(worstMole,Math.abs(moles1[c]-moles0[c])/scale);
             assertEquals(moles0[c],moles1[c],1e-12*scale,label+": "+names.get(c)+"'s moles close over the world");}
-        double clScale=Math.max(Math.abs(supplied[tag(axis,"acid_chloride")])+Math.abs(supplied[tag(axis,"hydrolysable_chloride")]),Math.abs(el0[0]));
+        double clScale=Math.max(Math.abs(supplied[tag(axis,"acid_chloride")])+Math.abs(supplied[tag(axis,"hydrolysable_chloride")])+crossed[hclIndex]*.035453,Math.abs(el0[0]));
         assertEquals(el0[0],el1[0],1e-12*clScale,label+": chlorine closes");
-        double nScale=Math.max(1e-300,Math.max(Math.abs(supplied[tag(axis,"ammonium")]),Math.abs(el0[1])));
+        double nScale=Math.max(1e-300,Math.max(Math.abs(supplied[tag(axis,"ammonium")])+crossed[names.indexOf("Ammonia")]*.014007,Math.abs(el0[1])));
         assertEquals(el0[1],el1[1],1e-12*nScale,label+": nitrogen closes");
         int cl=tag(axis,"acid_chloride");
         for(var p:new Port[]{Port.BOTTOMS,Port.DRAW})assertEquals(0,tags(r,p).total(cl),label+": no acid_chloride in "+p);
