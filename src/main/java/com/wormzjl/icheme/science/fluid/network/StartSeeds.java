@@ -178,6 +178,20 @@ final class StartSeeds {
         return arrivingPhases(graph,seeds,flows,null,false,balanced,modes,boundaryClosed,dt,checkpoint);
     }
     /**
+     * {@code seeds} with the placeholders that a pump which starts in this step reaches at what it lifts, for a pass that failed from the flows {@code start}; null
+     * where none is. A placeholder takes what a converged pass brings it, but the pass that held a sour water line's fittings as the gas they were built on had no
+     * unknown for the water: it had no answer at any step size, and the pump's start held a network of three hundred connections (batch
+     * 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 21).
+     */
+    @Nullable Seeded startedPumps(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double dt,Runnable checkpoint) {
+        if(graph.reservoirs().stream().noneMatch(node->node.junction()&&node.inventory().placeholder()))return null;
+        var flows=start;
+        for(int e=0;e<start.length;e++)if(flows[e]==0&&!boundaryClosed[e]&&modes.get(e)!=FlowControl.Mode.CLOSED&&graph.pipes().get(e).control() instanceof FlowControl.Mover)flows=changedFlows(graph,seeds,flows,e,modes,boundaryClosed);
+        if(flows==start)return null;
+        var filled=arrivingPhases(graph,seeds,flows,null,true,modes,boundaryClosed,dt,checkpoint);
+        return filled.graph()==null?null:filled;
+    }
+    /**
      * {@code start} with connection {@code changed}, which the change left open, at the flow its new mode states: a
      * regulating flow valve its target, and one opened from no flow its own law at its ends' pressures in {@code seeds} ({@link PassiveStepSolver#lawFlow}:
      * a flow valve carried shut whose new target opens it first stands VALVE_OPEN, and the fitting behind it was laid out as

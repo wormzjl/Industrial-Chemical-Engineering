@@ -942,3 +942,31 @@ steps hold faults of their own (below), and no retry could pass. *Built:* the re
 **Open:** started at 1.6 ms, save 4,702 still finds no step (Newton stalls at residuals of 30 to 1,200); no job starts there now. U-800's raw gas main asks four passes
 more a solve: with its outlet shut each of its four valves is tried open in turn, singular between.
 Tests: `OpeningValveTest.theOnlyWayOnFromARegulatingValveStaysOpen`, `.aSpillbackOpensWhereTheIterateStandsOverItsSet`.
+
+## 21. The joined world's second run: a pump that starts into an empty line (2026-12-29)
+
+**Expected.** U-500's boot pump starts at a tenth of its speed and pushes sour water into its header, which never held anything. The water fills the line's fittings and runs on.
+
+**What the code did** (measured, save of tick 4,476, network 14,851 at tick 3,500). The header's fittings are placeholders: they stand for an unfilled line and hold a guess, 57 kg of nitrogen each.
+A placeholder takes what a *converged* pass brings it. Laid out as nitrogen, the fittings had no unknown for the water, their energy rows ran from 12 to 5,000 K, and no pass converged at any step size
+from 4 s to 0.1 s. Thirteen jobs in a row were cut off at the 45 s limit with no step accepted, and the network stood from tick 3,500 to the end of the run.
+
+**Two rules, no special case.**
+
+1. Where a pass fails, the placeholders that a pump starting in this step reaches take what it lifts, once in a solve (`StartSeeds.startedPumps`). Lines that converge as before do not reach the rule.
+2. A step refused after such a take never filled the line, so the next, shorter try starts from the point the refused one started from (`PassiveStepSolver.beforeTake`). It started from the island's
+   balance before, which has no answer on this network; the balance's last flows shut the line behind the pump, and every shorter step failed as the first had.
+
+**Replays of the held jobs, on the working tree** (measured, the job's own sets and the 45 s limit):
+
+| Job | Before | After |
+|---|---|---|
+| 14,851 at 3,500, 20 s | 0 steps accepted, 4.1 M state calls | 40 steps accepted, cut off near its end |
+| 14,846 at 2,233, 6.4 s | 0 steps accepted, 5.2 M state calls | 6 steps accepted, 0.67 M state calls, complete |
+
+The first job's steps are short because D-504 (20.9 m3) presses up from 1 bar on its first let-down gas, 4 % in a step; a cut-off job goes on in a shorter slice. Its replay needs the columns, the heat in
+transit and each pump's live speed; without them the job converges, which cost two wrong readings.
+
+**Test:** `PlaceholderTakeClosureTest.aRefusedStepsTakeLeavesTheNextStepWhereItStarted`.
+
+**Open:** U-800's raw gas main costs 6 to 10 extra passes in each step while its outlet valve is shut (its import valve opens first, and the three purge valves are shut one by one after a singular pass each).
