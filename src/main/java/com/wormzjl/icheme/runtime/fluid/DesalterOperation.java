@@ -87,7 +87,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
      * moles it was asked on.
      */
     record Priced(Pending from,FluidThermodynamics.State state,double temperature,double pressure,double[][] share,double[][] enthalpy,double[][] volume,double[] density,
-                  double fieldPower,Separation.Carried carried,Desalting.Removal removal,double[] asked) {
+                  double fieldPower,Separation.Carried carried,Desalting.Removal removal,double[] asked,double pH) {
         /** The shares of {@code moles} in each phase by this table ({@link DesalterTable#split}). */
         double[][] split(double[] moles){return DesalterTable.split(share,asked,moles);}
         boolean holds(int phase){return density[phase]>0;}
@@ -286,7 +286,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
             if(!(t.density()[home]>0))home=t.density()[OIL]>0?OIL:t.density()[AQ]>0?AQ:GAS;
             share[home][w]=1;
         }
-        return new Priced(p,t.state(),t.temperature(),t.pressure(),share,h,v,t.density().clone(),t.fieldPower(),t.carried(),t.removal(),asked);
+        return new Priced(p,t.state(),t.temperature(),t.pressure(),share,h,v,t.density().clone(),t.fieldPower(),t.carried(),t.removal(),asked,t.pH());
     }
     /** The volume of phase {@code q} of {@code moles} by table {@code t} at the shares {@code split} ({@link Priced#split}), m³. */
     private static double phaseVolume(Priced t,double[][] split,double[] moles,int q) {
@@ -466,7 +466,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
         if(t!=null&&integrity!=null) {
             var j=t.from.job;
             var inventory=new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Inventory(capacity,j.moles(),j.energy(),j.solids(),spec.levelHeight(),false,geometry,null,null,false).withTags(j.tags());
-            integrity.unitBooked(r.unit,new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(r.unit,reg.device().position().y(),t.state,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR,inventory),t.from.model,tick,0);
+            integrity.unitBooked(r.unit,new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(r.unit,reg.device().position().y(),t.state,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR,inventory,t.pH),t.from.model,tick,0);
         }
 
         // 8. The next table, on what stood before the draws.
@@ -522,9 +522,9 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
      * What a view shows of a unit (plan section 6, "The view"): the tick of its last cycle on its grid; its contents as its
      * table in force states them, in the view's rows (oil, aqueous, gas), the volume the sum of the three phases', the mass the
      * fluid's; what its outlets carry beside their own phase by that table; the contents' tags on the world list (null
-     * untagged). The state and the carry-over are null without a table or contents.
+     * untagged) and its water's pH by the table's solve. The state and the carry-over are null without a table or contents.
      */
-    public record Shown(long tick,FluidView.State state,FluidView.CarryOver carried,TagSet tags) {}
+    public record Shown(long tick,FluidView.State state,FluidView.CarryOver carried,TagSet tags,double pH) {}
     /**
      * Unit {@code unit}'s {@link Shown} in a vessel of {@code capacity} m³, or null for a unit with no run: arithmetic on the
      * table's shares and molar volumes, as the cycle reads them, never a flash.
@@ -533,16 +533,16 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
         var r=runs.get(unit);if(r==null)return null;
         long tick=Math.max(0,r.nextCycle-CYCLE_TICKS);
         var u=topology.desalter(unit);var t=r.table;
-        if(t==null||u==null)return new Shown(tick,null,null,null);
+        if(t==null||u==null)return new Shown(tick,null,null,null,Double.NaN);
         var held=u.contents();double[] n=held.account().moles();
         double total=0;for(double x:n)total+=x;
-        if(!(total>0))return new Shown(tick,null,null,null);
+        if(!(total>0))return new Shown(tick,null,null,null,Double.NaN);
         int[] rows={OIL,AQ,GAS};
         double[][] moles=new double[3][n.length],split=t.split(n);double[] volumes=new double[3];double mass=0;
         for(int k=0;k<3;k++){for(int w=0;w<n.length;w++)if(n[w]>0)moles[k][w]=n[w]*split[rows[k]][w];volumes[k]=phaseVolume(t,split,n,rows[k]);}
         for(int w=0;w<n.length;w++)if(n[w]>0)mass+=n[w]*weights[w];
         var state=new FluidView.State(t.pressure,t.temperature,volumes[0]+volumes[1]+volumes[2],mass,volumes,moles,held.solids(),capacity);
         var carried=new FluidView.CarryOver(t.carried.waterInOil(),t.carried.oilInWater(),null);
-        return new Shown(tick,state,carried,tagged()?cut.tagsOf(held):null);
+        return new Shown(tick,state,carried,tagged()?cut.tagsOf(held):null,t.pH);
     }
 }

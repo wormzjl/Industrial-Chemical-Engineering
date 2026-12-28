@@ -79,10 +79,10 @@ public final class DesalterTable {
      * {@code share}, {@code enthalpy} (J/mol) and {@code volume} (m³/mol) are indexed by phase
      * ({@link FluidThermodynamics#GAS}, {@link FluidThermodynamics#OIL}, {@link FluidThermodynamics#AQUEOUS}) then by
      * component; a phase the state does not hold has zero rows. {@code density}: each phase's own density, kg/m³, 0 where
-     * not held. {@code fieldPower}: W.
+     * not held. {@code fieldPower}: W. {@code pH}: its free water's, NaN for none.
      */
     public record Table(FluidThermodynamics.State state, double[][] share, double[][] enthalpy, double[][] volume, double[] density,
-                        Separation.Drops drops, double fieldPower, Separation.Carried carried, Desalting.Removal removal) implements Outcome {
+                        Separation.Drops drops, double fieldPower, Separation.Carried carried, Desalting.Removal removal, double pH) implements Outcome {
         public Table {
             Objects.requireNonNull(state);
             Objects.requireNonNull(drops);
@@ -145,7 +145,7 @@ public final class DesalterTable {
             removal = Desalting.removal(Separation.numbers(job.geometry(), drops, flowing, water)[0], job.wash());
         }
         var state = job.solids().empty() ? fluid : fluid.withSolids(job.solids());
-        return new Table(state, share, enthalpy, volume, density, drops, power, carried, removal);
+        return new Table(state, share, enthalpy, volume, density, drops, power, carried, removal, WaterReadings.of(state, moles, job.tags(), model));
     }
 
     /** The bisections the gas's share of the moles takes to its last bit. */

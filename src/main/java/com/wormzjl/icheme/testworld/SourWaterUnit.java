@@ -57,9 +57,9 @@ public final class SourWaterUnit {
     /**
      * The waters U-700 takes. U-300's stripper water and U-500's column water hold under 0.001 mol/s of either gas on their sheets, and their rigs' columns end them: they stay where they are.
      */
-    public static final List<Water> WATERS = List.of(new Water("U-300", HydroUnit.SOUR_WATER, 40.004, .0027249, .011841, .051976), new Water("U-400", HydroResidueUnit.SOUR_WATER, 100.509, .37129, .19422, 4.2895),
-            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 56.205, .078465, .0040780, .13553), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 100.822, .10938, .086086, 1.2815),
-            new Water("U-500", HydroCrackerUnit.SOUR_WATER_2, 59.453, 2.76e-6, .0015000, 5.3e-4));
+    public static final List<Water> WATERS = List.of(new Water("U-300", HydroUnit.SOUR_WATER, 40.004, .0017289, .011835, .053120), new Water("U-400", HydroResidueUnit.SOUR_WATER, 100.508, .21533, .19222, 4.4587),
+            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 56.112, .058016, .0039824, .15117), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 100.819, .065054, .085676, 1.3304),
+            new Water("U-500", HydroCrackerUnit.SOUR_WATER_2, 59.453, 1.29e-6, .0014936, 4.5e-4));
 
     /** What {@code part} of the waters adds up to, mol/s; their water. */
     public static double sum(ToDoubleFunction<Water> part) {
@@ -82,7 +82,7 @@ public final class SourWaterUnit {
     public static final double COLUMN_PRESSURE = 1.6e5, CONDENSER_TEMPERATURE = 358.15;
     /** Its reboiler at the sheet's feed, W: 380 kJ per kg of water; the steam it takes, the sheet's first guess, and what the valve on its condensate passes at most: the design takes 1.35. */
     public static final double REBOILER_DUTY = 2.4e6, STEAM_FLOW = 1.1, STEAM_MOST = 1.6;
-    /** What the stripped water may hold of ammonia in all its forms, a mass share: the alarm's limit. The sheet leaves some 40 % of it. */
+    /** What the stripped water may hold of ammonia in all its forms, a mass share: the alarm's limit. The sheet leaves some 55 % of it. */
     public static final double STRIPPED_AMMONIA = 100e-6;
 
     // -- sizes --
@@ -90,8 +90,8 @@ public final class SourWaterUnit {
     static final DrumSizing.Size RECEIVER_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false);
 
     /** U-700's sizes: what Size all gives of the sheet, but for the receiver; {@code SourWaterUnitTest} makes them again. */
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.853, 28.877), REFLUX_PUMP, new HydroUnit.Pump(3.0333, 22.424)), lines(), Map.of(),
-            new HydroUnit.Column(1.5, 367.82, columnFeed(), .15), products(), products());
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.819, 28.870), REFLUX_PUMP, new HydroUnit.Pump(3.0276, 23.011)), lines(), Map.of(),
+            new HydroUnit.Column(1.5, 367.87, columnFeed(), .15), products(), products());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
@@ -131,19 +131,19 @@ public final class SourWaterUnit {
     /** Its feed, mol/s, each ion counted as the gas it comes from: ammonium as ammonia, bisulfide as hydrogen sulfide. */
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Hydrogen", 8.23e-5);
-        out.put(SULFIDE, 5.9907);
-        out.put(AMMONIA, 6.3206);
-        out.put("Water", 356.98);
+        out.put("Hydrogen", 9.395e-5);
+        out.put(SULFIDE, 6.2345);
+        out.put(AMMONIA, 6.3338);
+        out.put("Water", 356.89);
         return out;
     }
 
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(DRUM_GAS, new HydroUnit.Product(.0024649, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
-        out.put(SOUR_GAS, new HydroUnit.Product(.42738, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(DRUM_GAS, new HydroUnit.Product(.0020488, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
+        out.put(SOUR_GAS, new HydroUnit.Product(.43861, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
         out.put(CONDENSATE, new HydroUnit.Product(1.1253, 424.52, 4.9344e5, 0));
-        out.put(STRIPPED, new HydroUnit.Product(6.3156, 338.22, 1.6551e5, 0));
+        out.put(STRIPPED, new HydroUnit.Product(6.3111, 338.23, 1.6551e5, 0));
         return out;
     }
 

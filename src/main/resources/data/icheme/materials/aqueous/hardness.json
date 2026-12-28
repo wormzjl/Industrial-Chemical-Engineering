@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "hardness",
+  "revision": "hardness-r1",
+  "type": "hardness",
+  "source": "A hard water's hardness is calcium bicarbonate: two moles of carbon dioxide's ion a mole of it, as calcium carbonate (batch 2026-12-04-steam-generation, plan 3.1a).",
+  "tag": "hardness",
+  "master": "carbon_dioxide"
+}

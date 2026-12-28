@@ -40,7 +40,7 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
 
     /** Its settings on the sheet, its top at {@code top} Pa. */
     private String settings(double top) {
-        return "{\"assay\":\"\",\"service\":\"AMINE\",\"stages\":" + TRAYS + ",\"top_pressure\":" + top + ",\"stage_drop\":" + HydroUnit.TRAY_DROP + ",\"diameter\":" + diameter + ",\"condenser\":\"NONE\"}";
+        return "{\"assay\":\"\",\"stages\":" + TRAYS + ",\"top_pressure\":" + top + ",\"stage_drop\":" + HydroUnit.TRAY_DROP + ",\"diameter\":" + diameter + ",\"condenser\":\"NONE\"}";
     }
 
     /**
@@ -99,6 +99,6 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
         var axis = FluidThermodynamics.forNetwork(catalog, network).components();
         FlowStream gas = streams.get(GAS), lean = streams.get(LEAN);
         if (gas == null || lean == null) throw new IllegalStateException("The stored sheet of " + unit + " has no " + tag);
-        return door(top).absorber(network, axis, gas.amounts(), gas.temperature(), lean.amounts(), lean.temperature());
+        return door(top).absorber(network, axis, gas.amounts(), gas.temperature(), lean.amounts(), lean.temperature(), true);
     }
 }

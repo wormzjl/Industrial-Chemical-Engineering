@@ -10,8 +10,8 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>Without a profile it is a first solve, which repeats until the treated gas stands ({@link V3AbsorberEfficiencies#solve}).
  * With one it is a single solve; where the state moved much since, {@link Answer#settled} is false and the same request, asked
- * again on the answer's own values, comes to what a first solve finds. An absorber without chemistry has nothing lagged: its
- * trays are equilibrium trays.</p>
+ * again on the answer's own values, comes to what a first solve finds. An absorber on an oil has
+ * nothing lagged: its trays are equilibrium trays.</p>
  */
 public final class V3AbsorberRun {
     private V3AbsorberRun() {}
@@ -37,7 +37,7 @@ public final class V3AbsorberRun {
      * refused as such is not asked again.
      */
     public static Answer solve(V3ColumnInput input, Lagged last, V3SolveControl control) {
-        if (input.absorber() && input.chemistry() == null && input.trayEfficiencies() == null) return withoutChemistry(input, last, control);
+        if (input.absorber() && !V3AbsorberEfficiencies.served(input) && input.trayEfficiencies() == null) return onEquilibriumTrays(input, last, control);
         var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
         int passes = 0;
         if (input.absorber() && input.trayEfficiencies() == null && serves(last, input)) {
@@ -58,7 +58,7 @@ public final class V3AbsorberRun {
         return new Answer(outcome, new Lagged(solved.profile(), solved.implied(), solved.foaming()), passes, solved.settled());
     }
 
-    private static Answer withoutChemistry(V3ColumnInput input, Lagged last, V3SolveControl control) {
+    private static Answer onEquilibriumTrays(V3ColumnInput input, Lagged last, V3SolveControl control) {
         V3ColumnOutcome outcome = V3ColumnCalculator.calculateWithStrategy(input, control, V3SolveStrategy.DRIFT_SPEC, last == null ? null : last.profile(),
                 V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
         if (!(outcome instanceof V3ColumnOutcome.Success success)) return new Answer(outcome, null, 1, false);

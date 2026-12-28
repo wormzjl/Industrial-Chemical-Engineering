@@ -17,7 +17,7 @@ import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.SolventFoaming;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -112,7 +112,7 @@ class AbsorberRunTest {
         }
 
         double loading() {
-            return new SolventService(AbsorberTestCase.MDEA, AbsorberTestCase.AXIS).loading(run().last.products().get(run().lastTable.product(Port.BOTTOMS, 0)).moles());
+            return WaterTrays.on(AbsorberTestCase.AXIS).loading(run().last.products().get(run().lastTable.product(Port.BOTTOMS, 0)).moles());
         }
 
         boolean says(Condition c) {
@@ -257,7 +257,7 @@ class AbsorberRunTest {
         }
         double[] taken = totals.taken().moles(), made = totals.produced().moles(), before = taken, after = made;
         if (r.plant.amine() != null) {
-            var service = new SolventService(r.plant.amine(), AbsorberTestCase.AXIS);
+            var service = WaterTrays.on(AbsorberTestCase.AXIS);
             before = service.apparent(taken);
             after = service.apparent(made);
         }
@@ -301,12 +301,12 @@ class AbsorberRunTest {
         assertEquals(before, r.top(H2S), .02 * before);
         for (int k = 0; k < 4; k++) assertTrue(rested[k] > 100, "the lines rest: " + Arrays.toString(rested));
         closes(r, "ABSORBER_REST");
-        var view = r.ops.view(r.unit, r.world.ledger.onlineTick(), com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(r.solves.design), 1, com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var view = r.ops.view(r.unit, r.world.ledger.onlineTick(), com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(r.solves.design), 1);
         var gas = view.streams().stream().filter(s -> s.port() == Port.FEED).findFirst().orElseThrow();
         var solvent = view.streams().stream().filter(s -> s.port() == Port.SOLVENT).findFirst().orElseThrow();
         assertTrue(Double.isNaN(gas.targetMassRate()), "the gas has no set");
         var bottoms = view.compositions().stream().filter(c -> c.kind() == com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS).findFirst().orElseThrow().fractions();
-        assertEquals(r.loading(), SolventService.loading(bottoms.stream().map(f -> f.component()).toList(), bottoms.stream().mapToDouble(f -> f.moleFraction()).toArray()), .005, "the page's loading is the bottoms' own");
+        assertEquals(r.loading(), WaterTrays.loading(bottoms.stream().map(f -> f.component()).toList(), bottoms.stream().mapToDouble(f -> f.moleFraction()).toArray()), .005, "the page's loading is the bottoms' own");
         assertEquals(r.plant.setpoints().solventFlow(), solvent.targetMassRate(), 0);
         assertTrue(view.duties().isEmpty());
         assertEquals(323.15, solvent.temperature(), 1);

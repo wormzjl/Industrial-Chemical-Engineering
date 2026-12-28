@@ -205,10 +205,10 @@ against today's Bromley form, as a ratio of the pressure over the acid (the coef
 
 | # | Simplification | Effect |
 |---|---|---|
-| S38 | The molecule's own solubility is the cubic's in a vessel and the law's Henry constant on a tray | At most 8 % apart at 25 to 125 °C, on the molecular share alone: under 0.1 % of an amine's gas at a loading of 0.3. The ions' side is one law. **Ammonia** (*measured* by the column thread, 2026-12-26): the cubic's is 0.72 of Edwards' at 40 and 110 °C at infinite dilution (its pair with water is E-PPR78's constant, not a Henry record). Ruled: ammonia's compound record takes `henry_in_water` from the law's own constant, first thing in A2; target within 5 % |
+| S38 | The molecule's own solubility is the cubic's in a vessel and the law's Henry constant on a tray | At most 8 % apart at 25 to 125 °C, on the molecular share alone: under 0.1 % of an amine's gas at a loading of 0.3. The ions' side is one law. **Ammonia** (*measured* by the column thread, 2026-12-26): the cubic's is 0.72 of Edwards' at 40 and 110 °C at infinite dilution (its pair with water is E-PPR78's constant, not a Henry record). Built: ammonia's compound record holds the law's own constant (`henry_in_water`): 1.02 and 1.00 of Edwards' (S46 of `AMINE_ABSORPTION_PLAN.md`) |
 | S39 | Hydrogen chloride's activity in the one form | Its pressure within 5 % of today's up to 3 mol/kg (10 wt%), −14 % at 4, −30 % at 6. A notice above 3 mol/kg |
 | S40 | A weak acid or a base alone in water is not solved | At most 0.4 % of the dissolved gas is ionised (CO2 or H2S at 1 bar, 25 °C; ammonia at 1 mol/kg). Today's rule |
-| S41 | Strong ions stand at the sump's strength per kg of water on every water tray (S36, now for amine columns too) | *Candidate*: 1 to 2 % of the lean end's CO2 pressure at 0.05 mol of anion per mol of amine. A3 measures it on the sweep. None where a column holds no strong ion (the test world) |
+| ~~S41~~ | ~~Strong ions stand at the sump's strength per kg of water on every water tray~~ **Struck 2026-12-27, not built.** In force: a salt goes with what does not boil. Where the feed's amines outweigh its strong anion, a tray's strong ions are in proportion to its amines, else to its water | *Measured* (`UNIFIED_AQUEOUS_A3_DESIGN.md`, section 3): S41 makes the wash water over a regenerator's feed an acid of pH 1.1 that holds every mole of ammonia (0.0008 Pa for 391). What the rule leaves out: a salt is in the liquid from its feed tray down. The rule reads that from the amine or the water on the tray, not from the tray's own flow. So a wash tray's trace of amine holds its share of salt (0.0042 mol/kg of MEA on the top tray), and a feed with nearly as much anion as amine switches from one measure to the other. None where a column holds no strong ion |
 | S42 | Ions that no amine pairs are tags: no mass, no heat (S5 and S24, now for carbon too) | As S5 and S24; in an amine solution with 1 mol of ammonia to 980 of amine, 0.1 % of the heat of absorption |
 | S43 | A column's trays hold one liquid: water trays where the feeds' aqueous liquid outweighs their oil liquid, oil trays else; the other liquid joins the bottoms at its nozzle (D10). The choice in force stays until the other side is twice as heavy | A notice where the lighter side is above 5 % of the heavier: a second liquid on the trays is not modelled |
 | S44 | Ammonia's species have no pair terms | Edwards' measured points fit as before: total pressure 0.54 to 1.42 of measured at 3 to 9 mol/kg (*measured*) |
@@ -301,6 +301,8 @@ a stage names them. Rules files to read first: `rules/physics.md`, `rules/saves.
 
 ### A2. The network on it
 
+**Written 2026-12-26** (design and results: `UNIFIED_AQUEOUS_A2_DESIGN.md`), not yet run with Gradle.
+
 Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound gas, 749-822), `TagTransport.java:561-574`,
 `IslandSets.java:250-312`, `IslandCertificate.java:167-173, 397-440`, and send the main thread the closure's design in at most
 40 lines. Then:
@@ -334,7 +336,7 @@ Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound ga
 
 - `V3AqueousProperties` becomes the one concrete class on `AqueousLaw` with the tray link; `V3AmineProperties` and
   `V3SourWaterProperties` go. Enthalpy as `V3AmineProperties` has it, for every amine.
-- `V3Chemistry`: no kind, no amine id. It holds the strong ions per kg of water (S41); the bases come from the axis.
+- `V3Chemistry`: no kind, no amine id. It holds the strong ions per mole of amine or per kg of water (the rule in force beside S41); the bases come from the axis.
 - `ColumnService` goes, with its saved fact, its wire flags and its selector. `SolventService` and `SourWaterService` join
   `AqueousService`: ion tags and bound compounds to totals at the inlet, the homes of 2.5 at each liquid product.
 - Water or oil trays by S43, decided at each request from the feeds, stated on the column's screen with the bases and acids it
@@ -348,6 +350,8 @@ Step 0, before code: read `SoluteExchange` (273-360 speciation, 396-553 bound ga
 - **Done**: no code or text names a service; the reader list of the column thread (five groups) is empty.
 
 ### A4. One pH for the readers
+
+**Written 2026-12-28** (`UNIFIED_AQUEOUS_A4_REVIEW.md`), not yet run with Gradle.
 
 `StockContents` (239-250) and `CorrosionStandard` (240-245) read the law's pH where a vessel was solved, and count the ionised
 sulfide. `SoilWater` keeps `acidSidePh`. The units on accounts (desalter, boiler drum, tower basin, reactor, purifier) are

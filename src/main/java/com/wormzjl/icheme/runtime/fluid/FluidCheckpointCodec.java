@@ -159,9 +159,9 @@ import java.util.function.Function;
  * <p>60 (batch 2026-12-25-pressure-swing-adsorption, W2): each adsorber set's cycle state ({@code PurifierUnit.State}) holds
  * the bed cycle in force in place of its table's job: what it was computed for, the sequencer, the model bed's profile and the
  * readings. What the beds hold is a fact.</p>
- * <p>61 (batch 2026-12-25-amine-absorption, C6): a column unit's table ends, after its sump, with its amine service's part
- * ({@code SplitTable.Solvent}: the amine, the bound shares per product, the feed's oil and strong acid, the idle flag, the
- * boiling enthalpy and whether the solvent boils; of a sour water, with no amine, its ions), none for every other column. A state below 61 is refused whole.</p>
+ * <p>61 (batch 2026-12-25-amine-absorption, C6): a column unit's table ends, after its sump, with what the solve of water trays says
+ * beside the rows ({@code SplitTable.Solvent}: the compounds its shares are of, the bound and the ionised shares per product, the enthalpy of an ion's gas,
+ * the feed's strong ions and oil, the idle flag, the boiling enthalpy, whether the water boils, and what foams it), none for a column on oil trays. A state below 61 is refused whole.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */

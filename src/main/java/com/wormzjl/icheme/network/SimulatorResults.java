@@ -362,6 +362,6 @@ public final class SimulatorResults {
         double[] vapor = doubles(b), liquid = doubles(b), aqueous = doubles(b);
         var populations = list(b, o -> new SolidInventory.Population(material(o), new ParticleSize(text(o)), o.readDouble()));
         var state = model.adoptingState(temperature, pressure, vapor, liquid, aqueous, null);
-        return new FlowStream(temperature, pressure, amounts, enthalpy, mass, populations.isEmpty() ? state : state.withSolids(new SolidInventory(populations)));
+        return new FlowStream(temperature, pressure, amounts, enthalpy, mass, populations.isEmpty() ? state : state.withSolids(new SolidInventory(populations))).read(model);
     }
 }

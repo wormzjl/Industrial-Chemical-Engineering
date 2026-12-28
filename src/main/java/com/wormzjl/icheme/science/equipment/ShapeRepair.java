@@ -193,10 +193,10 @@ public final class ShapeRepair {
      */
     public record SavedComponents(String condenser, String refluxPump, List<String> pumparoundPumps, boolean ejector, boolean kettle,
                                   int condenserUnits, int kettleUnits, int[] coolerUnits, int trimUnits,SavedExchangers exchangers,
-                                  String vacuum, List<String> coolerKinds, String service) {
-        /** A design saved before its service (shape fields 22): hydrocarbon. */
+                                  String vacuum, List<String> coolerKinds, String condensate) {
+        /** A design saved before its condensate (shape fields 22): parted by a reflux ratio. */
         public SavedComponents(String condenser,String refluxPump,List<String> pumparoundPumps,boolean ejector,boolean kettle,int condenserUnits,int kettleUnits,int[] coolerUnits,int trimUnits,SavedExchangers exchangers,String vacuum,List<String> coolerKinds) {
-            this(condenser,refluxPump,pumparoundPumps,ejector,kettle,condenserUnits,kettleUnits,coolerUnits,trimUnits,exchangers,vacuum,coolerKinds,ColumnService.HYDROCARBON.name());
+            this(condenser,refluxPump,pumparoundPumps,ejector,kettle,condenserUnits,kettleUnits,coolerUnits,trimUnits,exchangers,vacuum,coolerKinds,Condensate.PARTED.name());
         }
         /** A design saved before its cooler kinds (shape fields 20): every pumparound an exchanger. */
         public SavedComponents(String condenser,String refluxPump,List<String> pumparoundPumps,boolean ejector,boolean kettle,int condenserUnits,int kettleUnits,int[] coolerUnits,int trimUnits,SavedExchangers exchangers,String vacuum) {
@@ -214,7 +214,7 @@ public final class ShapeRepair {
             coolerUnits = coolerUnits.clone();
             Objects.requireNonNull(vacuum, "vacuum");
             coolerKinds = List.copyOf(coolerKinds);
-            Objects.requireNonNull(service, "service");
+            Objects.requireNonNull(condensate, "condensate");
         }
 
         /** A design saved before its member counts. */
@@ -241,14 +241,14 @@ public final class ShapeRepair {
             if (coolerUnits.length > pumparoundPumps.size()) repairs.accept("cooler units (" + coolerUnits.length + " for " + pumparoundPumps.size() + " pumparounds) -> " + pumparoundPumps.size());
             int trimCount = count(trimUnits, "trim units", repairs);
             return ColumnComponents.named(condenser, refluxPump, pumparoundPumps, ejector, kettle, new ColumnComponents.Units(condenserCount, kettleCount, coolers, trimCount)).withExchangers(exchangers.resolve(repairs)).withVacuum(constant(ColumnComponents.Vacuum.class, vacuum, Map.of()).orElseThrow(() -> new IllegalArgumentException("no vacuum " + vacuum)))
-                    .withCoolerKinds(coolerKinds(repairs)).withService(service(repairs));
+                    .withCoolerKinds(coolerKinds(repairs)).withCondensate(condensate(repairs));
         }
 
-        /** The service by name (shape fields 22): a name this build does not have reads as hydrocarbon and is named to {@code repairs}. */
-        private ColumnService service(java.util.function.Consumer<String> repairs) {
-            var known = constant(ColumnService.class, service, Map.of());
-            if (known.isEmpty()) repairs.accept("column service " + service + " -> " + ColumnService.HYDROCARBON);
-            return known.orElse(ColumnService.HYDROCARBON);
+        /** Where the condensate goes, by name (shape fields 22): a name this build does not have reads as parted and is named to {@code repairs}. */
+        private Condensate condensate(java.util.function.Consumer<String> repairs) {
+            var known = constant(Condensate.class, condensate, Map.of());
+            if (known.isEmpty()) repairs.accept("condensate " + condensate + " -> " + Condensate.PARTED);
+            return known.orElse(Condensate.PARTED);
         }
 
         /**
@@ -276,11 +276,11 @@ public final class ShapeRepair {
         @Override public boolean equals(Object o) {
             return o instanceof SavedComponents s && condenser.equals(s.condenser) && refluxPump.equals(s.refluxPump) && pumparoundPumps.equals(s.pumparoundPumps)
                     && ejector == s.ejector && kettle == s.kettle && condenserUnits == s.condenserUnits && kettleUnits == s.kettleUnits && Arrays.equals(coolerUnits, s.coolerUnits)
-                    && trimUnits == s.trimUnits && vacuum.equals(s.vacuum) && coolerKinds.equals(s.coolerKinds) && service.equals(s.service);
+                    && trimUnits == s.trimUnits && vacuum.equals(s.vacuum) && coolerKinds.equals(s.coolerKinds) && condensate.equals(s.condensate);
         }
 
         @Override public int hashCode() {
-            return Objects.hash(condenser, refluxPump, pumparoundPumps, ejector, kettle, condenserUnits, kettleUnits, Arrays.hashCode(coolerUnits), trimUnits, vacuum, coolerKinds, service);
+            return Objects.hash(condenser, refluxPump, pumparoundPumps, ejector, kettle, condenserUnits, kettleUnits, Arrays.hashCode(coolerUnits), trimUnits, vacuum, coolerKinds, condensate);
         }
     }
 

@@ -19,14 +19,14 @@ import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * The sheet's column in amine service (batch 2026-12-25-amine-absorption, C6b b3): the plan's check M5 (30 kg/s of 30 wt% MEA at a
+ * The sheet's column on an amine (batch 2026-12-25-amine-absorption, C6b b3): the plan's check M5 (30 kg/s of 30 wt% MEA at a
  * loading of 0.45, 16 trays, 2 bar) with its feed's gas bound, as a stream carries it. Its lean loadings are the running
  * column's ({@code ColumnSolveAmineTest}).
  */
@@ -37,7 +37,7 @@ final class FlowsheetAmineColumnTest {
     private static final List<String> AXIS = MODEL.components();
     private static final FlowThermo THERMO = new FlowThermo(MODEL, CATALOG, NETWORK, () -> {
     });
-    private static final SolventService MEA = new SolventService("Monoethanolamine", AXIS);
+    private static final WaterTrays TRAYS = WaterTrays.on(CATALOG, AXIS);
 
     private static V3ColumnInput design(double watts, double condenser) {
         return design(V3AmineTestInputs.MEA, 0.45, 0, 2e5, watts, condenser);
@@ -58,10 +58,9 @@ final class FlowsheetAmineColumnTest {
 
     /** The same with the door's settings changed by {@code change} and {@code more} mol/s of other compounds in the feed. */
     private static Flowsheet sheet(V3ColumnInput design, Flowsheet.Crude crude, java.util.function.Consumer<JsonObject> change, Map<String, Double> more) {
-        var solvent = new SolventService(design.chemistry().amineId(), AXIS);
         double[] apparent = new double[AXIS.size()], flows = design.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) apparent[AXIS.indexOf(design.componentBasis().componentId(c))] = flows[c];
-        double[] moles = solvent.network(apparent, design.feedTemperatureKelvin(), 0);
+        double[] moles = TRAYS.network(apparent, design.feedTemperatureKelvin(), com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
         Map<String, Double> amounts = new LinkedHashMap<>(more);
         var settings = ColumnDoor.from(design, ColumnComponents.Condenser.EXCHANGER).json().deepCopy();
         change.accept(settings);
@@ -82,17 +81,13 @@ final class FlowsheetAmineColumnTest {
 
     /** Mol of carbon dioxide per mol of amine, bound or not. */
     private static double loading(FlowStream stream) {
-        double[] apparent = MEA.apparent(stream.amounts());
+        double[] apparent = TRAYS.apparent(stream.amounts());
         return apparent[AXIS.indexOf("CarbonDioxide")] / apparent[AXIS.indexOf("Monoethanolamine")];
     }
 
     /** What enters leaves, compound by compound and in energy, and nothing leaves by a third product. */
     private static void closes(FlowsheetRun run) {
-        closes(run, MEA);
-    }
-
-    private static void closes(FlowsheetRun run, SolventService solvent) {
-        double[] in = solvent.apparent(run.streams().get("feed").amounts()), gas = solvent.apparent(run.streams().get("overhead").amounts()), lean = solvent.apparent(run.streams().get("bottoms").amounts());
+        double[] in = TRAYS.apparent(run.streams().get("feed").amounts()), gas = TRAYS.apparent(run.streams().get("overhead").amounts()), lean = TRAYS.apparent(run.streams().get("bottoms").amounts());
         for (int c = 0; c < in.length; c++) assertEquals(in[c], gas[c] + lean[c], 1e-9 * Math.max(1, in[c]), AXIS.get(c));
         assertEquals(run.massIn(), run.massOut(), 1e-9 * run.massIn(), "mass");
         assertEquals(run.heatIn(), run.heatOut(), 1e-6 * run.duties(), "energy");
@@ -106,7 +101,7 @@ final class FlowsheetAmineColumnTest {
         var outcome = ColumnSolve.run(job, MODEL.on(List.of("Monoethanolamine", "MonoethanolamineCarbonDioxide")), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {
         });
         var table = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString).table();
-        var world = new SolventService("Monoethanolamine", table.axis());
+        var world = WaterTrays.on(CATALOG, table.axis());
         double[] lean = world.apparent(table.split(feed.amounts())[table.product(com.wormzjl.icheme.science.plant.column.Port.BOTTOMS, 0)]);
         return new double[]{lean[table.axis().indexOf("CarbonDioxide")] / lean[table.axis().indexOf("Monoethanolamine")], -table.condenserPerFeed() * rate};
     }
@@ -146,19 +141,19 @@ final class FlowsheetAmineColumnTest {
     /** A strong acid is the amine's salt: it leaves with the lean solvent, which binds less gas for it. */
     @Test
     void aStrongAcidStaysInTheSolventAndLeansIt() {
-        var plan = THERMO.tagModel().speciation();
+        var plan = THERMO.tagModel().aqueous();
         assertNotNull(plan);
-        var salt = java.util.Arrays.stream(plan.entries().toArray(com.wormzjl.icheme.science.solute.SpeciationPlan.Entry[]::new)).filter(e -> e.law().strong()).findFirst().orElseThrow();
-        String id = THERMO.tagModel().tags().get(salt.tag()).id();
+        int master = plan.firstOf(false), salt = plan.tag(master);
+        String id = THERMO.tagModel().tags().get(salt).id();
         var design = design(7.5e6, 323.15);
         double amine = design.feedComponentMolarFlowsMolPerSecond()[1], water = design.feedComponentMolarFlowsMolPerSecond()[0] * 18.0153e-3;
-        double kilograms = 0.03 * amine * salt.molarMass();
+        double kilograms = 0.03 * amine * plan.molarMass(master);
         var run = run(sheet(design, new Flowsheet.Crude("salted", Map.of(), new JsonObject(), Map.of(), Map.of(id, Map.of("Water", kilograms / water)))), null);
         closes(run);
-        double fed = run.streams().get("feed").tags().total(salt.tag());
+        double fed = run.streams().get("feed").tags().total(salt);
         assertTrue(fed > 0.9 * kilograms, id + " fed: " + fed);
-        assertEquals(fed, run.streams().get("bottoms").tags().total(salt.tag()), 1e-12 * fed, id + " in the bottoms");
-        assertEquals(0, run.streams().get("overhead").tags().total(salt.tag()), 0, "none in the gas");
+        assertEquals(fed, run.streams().get("bottoms").tags().total(salt), 1e-12 * fed, id + " in the bottoms");
+        assertEquals(0, run.streams().get("overhead").tags().total(salt), 0, "none in the gas");
         double lean = loading(run.streams().get("bottoms")), without = loading(run(sheet(design, null), null).streams().get("bottoms"));
         assertTrue(lean < without - 0.001, "leaner than without the acid: " + lean + " against " + without);
     }
@@ -178,7 +173,7 @@ final class FlowsheetAmineColumnTest {
         var other = design(V3AmineTestInputs.MDEA, 0.2, 0.3, 2e5, 7.5e6, 323.15);
         var second = run(sheet(other, null), first);
         assertSame(Report.Start.LEARNED, second.reports().get("T").start());
-        closes(second, new SolventService("Methyldiethanolamine", AXIS));
+        closes(second);
         // Nor does a sheet without any amine hold it.
         var warm = first.reports().get("T").warm();
         assertNotNull(warm);
@@ -192,17 +187,17 @@ final class FlowsheetAmineColumnTest {
         for (var vacuum : ColumnComponents.Vacuum.values()) {
             var sheet = sheet(design, null, door -> door.addProperty(ColumnDoor.VACUUM, vacuum.name()), Map.of());
             if (vacuum.pump()) closes(run(sheet, null));
-            else assertTrue(refused(sheet).contains(SolventService.NO_EJECTOR), () -> refused(sheet));
+            else assertTrue(refused(sheet).contains(WaterTrays.NO_EJECTOR), () -> refused(sheet));
         }
     }
 
-    /** A sheet's run refuses what the service does not take, as the design does. */
+    /** A sheet's run refuses what water trays do not take, as the design does. */
     @Test
     void aDrawAndStrippingSteamAreRefused() {
         var draw = sheet(design(7.5e6, 323.15), null, door -> door.add("draws", com.google.gson.JsonParser.parseString("[{\"id\":\"1\",\"tray\":8,\"flow\":20}]")), Map.of());
-        assertTrue(refused(draw).contains(SolventService.NO_DRAWS), () -> refused(draw));
-        var steam = sheet(design(7.5e6, 323.15), null, door -> door.add("steam", com.google.gson.JsonParser.parseString("[{\"id\":\"1\",\"stage\":17,\"flow\":20,\"temperature\":450}]")), Map.of());
-        assertTrue(refused(steam).contains(SolventService.NO_STEAM), () -> refused(steam));
+        assertTrue(refused(draw).contains(WaterTrays.NO_DRAWS), () -> refused(draw));
+        var steam = sheet(design(7.5e6, 323.15), null, door -> door.add("steam", com.google.gson.JsonParser.parseString("[{\"id\":\"1\",\"stage\":12,\"flow\":20,\"temperature\":450}]")), Map.of());
+        assertTrue(refused(steam).contains(WaterTrays.NO_STEAM), () -> refused(steam));
     }
 
     /** Oil in the solvent and a pumparound's duty leave the balances closed. */
@@ -230,14 +225,12 @@ final class FlowsheetAmineColumnTest {
         org.junit.jupiter.api.Assertions.assertNull(com.wormzjl.icheme.network.SimulatorResults.read(stored, sheet, MODEL));
     }
 
-    /** The service reads in any case, and the sheet's compounds follow it; a name that is no service adds none. */
+    /** The sheet holds what its amine binds of the gases it holds. */
     @Test
-    void theServiceReadsInAnyCase() {
-        var as = new java.util.ArrayList<List<String>>();
-        for (String name : List.of("AMINE", "amine", "BRINE")) as.add(SheetCompounds.of(sheet(design(7.5e6, 323.15), null, door -> door.addProperty(ColumnDoor.SERVICE, name), Map.of()), CATALOG));
-        assertEquals(as.get(0), as.get(1));
-        assertTrue(as.get(1).contains("MonoethanolamineHydrogenSulfide"), "what the amine binds");
-        org.junit.jupiter.api.Assertions.assertFalse(as.get(2).contains("MonoethanolamineHydrogenSulfide"));
+    void theSheetHoldsWhatItsAmineBinds() {
+        var held = SheetCompounds.of(sheet(design(7.5e6, 323.15), null), CATALOG);
+        assertTrue(held.contains("MonoethanolamineCarbonDioxide"));
+        org.junit.jupiter.api.Assertions.assertFalse(held.contains("MonoethanolamineHydrogenSulfide"), "no hydrogen sulfide on it");
     }
 
     /** What a regenerator's flood moved by with F1b (review N1): a clean solvent keeps 95 % of a non-foaming one's capacity, so the trays read 1/0.95 of the flood they read before. */

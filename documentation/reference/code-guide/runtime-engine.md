@@ -88,7 +88,7 @@ A due deadline to a published round:
 
 **Status of an accepted island**: its detail plus its notice (`outcome.detail() + island.notice`): the release line, then the data-range notice.
 
-**Signature** (`IslandCertificate.Signature`): the property revision (at most `MAXIMUM_PROPERTY_REVISION` characters; it names the package's fluid identity twice), the policy values and `REPLAY_REVISION` (bump it when what a replay holds fixed about an island, or the saved interval's decoding, changes a replayed result).
+**Signature** (`IslandCertificate.Signature`): the property revision (at most `MAXIMUM_PROPERTY_REVISION` characters; it names the package's fluid identity twice, and ends with the revisions of the water chemistry's records the list reads), the policy values and `REPLAY_REVISION` (bump it when what a replay holds fixed about an island, or the saved interval's decoding, changes a replayed result).
 
 | Constant | Meaning | File |
 |---|---|---|

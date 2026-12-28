@@ -241,15 +241,21 @@ class CorrosionLawTest {
 
     // ---------------- M14, the loaded amine (batch 2026-12-25-amine-absorption, L1) ----------------
 
-    private static CorrosionDigest amine(CorrosionDigest.Amine amine, double celsius, double strength, double carbon, double sulfur, double salts) {
-        return new CorrosionDigest(celsius + K, true, false, 0, 0, .1, .1, 0, 0, 0, 0, Double.NaN, false, true, new CorrosionDigest.Solvent(amine, strength, carbon, sulfur, salts, 0));
+    /** An amine as the wall meets it, by its record. */
+    private enum Amine {
+        MONOETHANOLAMINE, DIETHANOLAMINE, METHYLDIETHANOLAMINE;
+        final com.wormzjl.icheme.science.aqueous.AqueousRecords.Attack record = com.wormzjl.icheme.science.material.MaterialCatalog.bundled().aqueous().attacks().get(name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private static CorrosionDigest amine(Amine amine, double celsius, double strength, double carbon, double sulfur, double salts) {
+        return new CorrosionDigest(celsius + K, true, false, 0, 0, .1, .1, 0, 0, 0, 0, Double.NaN, false, true, new CorrosionDigest.Solvent(amine.record.primary(), amine.record.loadingLimit(), strength, carbon, sulfur, salts, 0));
     }
 
     /** The plan's numbers (D9) and the source note's rows (law 4). */
     @Test
     void loadedAmineAnchors() {
-        var mea = CorrosionDigest.Amine.MONOETHANOLAMINE;
-        var mdea = CorrosionDigest.Amine.METHYLDIETHANOLAMINE;
+        var mea = Amine.MONOETHANOLAMINE;
+        var mdea = Amine.METHYLDIETHANOLAMINE;
         assertEquals(.225, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 60, 30, .4, 0, 0)), 1e-9, "the measured rate");
         assertEquals(.448, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 60, 40, .4, 0, 0)), .01);
         assertEquals(.740, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 60, 50, .4, 0, 0)), .01);
@@ -258,15 +264,15 @@ class CorrosionLawTest {
         assertEquals(.14, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 120, 50, .3, 0, 0)), 1e-12);
         assertEquals(.14, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mdea, 50, 50, .05, 0, 0)), 1e-12);
         assertEquals(Math.sqrt(.14 * CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 30, .3, 0, 0))),
-                CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(CorrosionDigest.Amine.DIETHANOLAMINE, 110, 30, .3, 0, 0)), 1e-12, "the geometric mean");
-        for (var a : CorrosionDigest.Amine.values()) assertEquals(0, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(a, 120, 40, 0, 0, 3)), 0, "no gas, no attack: " + a);
+                CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(Amine.DIETHANOLAMINE, 110, 30, .3, 0, 0)), 1e-12, "the geometric mean");
+        for (var a : Amine.values()) assertEquals(0, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(a, 120, 40, 0, 0, 3)), 0, "no gas, no attack: " + a);
     }
 
     /** Hydrogen sulfide's film up to its loading limit, and the salts in either service. */
     @Test
     void theSulfideFilmHoldsUpToItsLoadingLimit() {
-        var mea = CorrosionDigest.Amine.MONOETHANOLAMINE;
-        var mdea = CorrosionDigest.Amine.METHYLDIETHANOLAMINE;
+        var mea = Amine.MONOETHANOLAMINE;
+        var mdea = Amine.METHYLDIETHANOLAMINE;
         assertEquals(.04, CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, .1, 0)), 1e-12);
         assertEquals(CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, 0, 0)), CorrosionLaw.rate(Mechanism.LOADED_AMINE, amine(mea, 110, 20, .2, .005, 0)), 1e-12,
                 "a fortieth of the carbon dioxide makes no film");
@@ -285,8 +291,8 @@ class CorrosionLawTest {
     @Test
     void theSulfideFilmHasNoStep() {
         double step = 1e-4;
-        for (var a : CorrosionDigest.Amine.values()) for (double salts : new double[] {0, 3}) {
-            double limit = a == CorrosionDigest.Amine.METHYLDIETHANOLAMINE ? .5 : .35, last = Double.NaN;
+        for (var a : Amine.values()) for (double salts : new double[] {0, 3}) {
+            double limit = a == Amine.METHYLDIETHANOLAMINE ? .5 : .35, last = Double.NaN;
             for (double s = 0; s < .1; s += step) last = near(last, amine(a, 110, 30, .3, .3 * s, salts), .02);
             last = Double.NaN;
             for (double l = limit - .05; l < limit + .15; l += step) last = near(last, amine(a, 110, 30, .5 * l, .5 * l, salts), .02);
@@ -302,8 +308,8 @@ class CorrosionLawTest {
     /** The hotter end, the alloys, and the water's own mechanisms that a solvent's amine puts out. */
     @Test
     void theLoadedAmineOnAWall() {
-        var hot = amine(CorrosionDigest.Amine.MONOETHANOLAMINE, 110, 30, .5, 0, 0);
-        var cold = amine(CorrosionDigest.Amine.MONOETHANOLAMINE, 60, 30, .5, 0, 0);
+        var hot = amine(Amine.MONOETHANOLAMINE, 110, 30, .5, 0, 0);
+        var cold = amine(Amine.MONOETHANOLAMINE, 60, 30, .5, 0, 0);
         double rate = CorrosionLaw.rate(Mechanism.LOADED_AMINE, hot);
         for (var pair : new CorrosionDigest[][] {{hot, cold}, {hot, hot}, {cold, hot}}) {
             var in = CorrosionLaw.inside(CARBON_STEEL, pair[0], pair[1]);

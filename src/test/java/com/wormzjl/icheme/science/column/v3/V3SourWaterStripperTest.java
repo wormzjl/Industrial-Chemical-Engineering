@@ -45,12 +45,12 @@ class V3SourWaterStripperTest {
 
     /**
      * Hydrogen sulfide goes first and ammonia is the hard one, and falls steeply with the duty: at 2.5, 3.0 and 3.5 MW (116, 139 and
-     * 162 kg of steam per m³ of feed) the bottoms hold 573, 155 and 47 mg/kg of ammonia and 68, 15 and 2.9 of hydrogen sulfide. By
+     * 162 kg of steam per m³ of feed) the bottoms hold 512, 135 and 41 mg/kg of ammonia and 43, 7.9 and 1.1 of hydrogen sulfide. By
      * hand the sulfide was under 1: the ammonia that is left holds it, 99 % of it as bisulfide, so it is halved a tray and no more.
      */
     @Test
     void ammoniaFallsSteeplyWithTheDuty() {
-        double[] megawatts = {2.5, 3.0, 3.5}, ammonia = {573, 155, 46.8}, sulfide = {68, 14.7, 2.9};
+        double[] megawatts = {2.5, 3.0, 3.5}, ammonia = {512, 135, 40.9}, sulfide = {43.3, 7.90, 1.13};
         for (int d = 0; d < megawatts.length; d++) {
             var solved = solve(reference(megawatts[d]));
             assertCloses(solved);
@@ -70,14 +70,14 @@ class V3SourWaterStripperTest {
     @Test
     void chlorideFixesAmmoniaAndSodiumFreesIt() {
         double fixed = 0.01 * 17030.5;
-        var little = solve(reference(3).withChemistry(V3Chemistry.sourWater(0.01, 0)));
-        var much = solve(reference(4.5).withChemistry(V3Chemistry.sourWater(0.01, 0)));
+        var little = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0)));
+        var much = solve(reference(4.5).withChemistry(new V3Chemistry(0.01, 0)));
         assertCloses(little);
         assertCloses(much);
-        assertEquals(295, little.milligrams(AMMONIA), 10);
+        assertEquals(285, little.milligrams(AMMONIA), 10);
         assertTrue(much.milligrams(AMMONIA) > fixed && much.milligrams(AMMONIA) < 1.2 * fixed, () -> "at 4.5 MW " + much.milligrams(AMMONIA));
         assertTrue(little.milligrams(HYDROGEN_SULFIDE) < 0.05);
-        var freed = solve(reference(3).withChemistry(V3Chemistry.sourWater(0.01, 0.01)));
+        var freed = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0.01)));
         assertCloses(freed);
         assertEquals(solve(reference(3)).milligrams(AMMONIA), freed.milligrams(AMMONIA), 10);
     }
@@ -88,7 +88,7 @@ class V3SourWaterStripperTest {
         double steam = 77;
         var solved = solve(reference(0).withFurtherFeeds(List.of(new V3FeedSpec(11, 406.7, new double[] {steam, 0, 0, 0, 0}))));
         assertCloses(solved);
-        assertEquals(96, solved.milligrams(AMMONIA), 5);
+        assertEquals(84.8, solved.milligrams(AMMONIA), 4);
         var reboiled = solve(reference(3));
         double lost = solved.overhead()[WATER] - reboiled.overhead()[WATER];
         assertEquals(steam - lost, solved.bottoms()[WATER] - reboiled.bottoms()[WATER], 1e-6 * steam);
@@ -96,14 +96,14 @@ class V3SourWaterStripperTest {
 
     /**
      * A condenser set over the overhead's dew point idles: all the steam leaves with the gas and nothing washes ammonia back, so the
-     * bottoms are cleaner, 65 mg/kg. A cold one returns ammonium bisulfide of tens of moles per kg, and they are worse.
+     * bottoms are cleaner, 57 mg/kg. A cold one returns ammonium bisulfide of tens of moles per kg, and they are worse.
      */
     @Test
     void theCondenserDecidesWhatComesBack() {
         var idle = solve(condensingAt(reference(3), 115));
         assertCloses(idle);
         assertTrue(idle.path().contains("/idle-condenser"), idle.path());
-        assertEquals(65, idle.milligrams(AMMONIA), 3);
+        assertEquals(56.7, idle.milligrams(AMMONIA), 3);
         assertEquals(0.915, idle.share(WATER), 0.01);
         double before = idle.milligrams(AMMONIA);
         for (double celsius : new double[] {105, 85, 60, 40}) {
@@ -112,34 +112,57 @@ class V3SourWaterStripperTest {
             assertTrue(solved.milligrams(AMMONIA) > before, celsius + " °C");
             before = solved.milligrams(AMMONIA);
             boolean strong = solved.profile().liquid()[0][AMMONIA] / solved.profile().liquid()[0][WATER] / V3SourWaterTestInputs.WATER_KG_PER_MOL > 10;
-            assertEquals(strong, solved.result().acceptanceAudit().advisoryEvidence().stream().anyMatch(line -> line.contains("sour water's chemistry")), celsius + " °C");
+            assertEquals(strong, solved.result().acceptanceAudit().advisoryEvidence().stream().anyMatch(line -> line.contains("its water's chemistry")), celsius + " °C");
         }
     }
 
     /** Carbon dioxide and a trace of methane go overhead; a tray diameter gives the pressures; a finite ratio draws ammonia water. */
     @Test
     void otherGasesTraysAndAFiniteReflux() {
-        var gases = solve(stripper(moles(0.30, 0.20, 0.05, 1e-3), 95, 10, 1.6, 3, V3Chemistry.sourWater(0, 0)));
+        var gases = solve(stripper(moles(0.30, 0.20, 0.05, 1e-3), 95, 10, 1.6, 3, V3Chemistry.WATER));
         assertCloses(gases);
         assertTrue(gases.milligrams(CARBON_DIOXIDE) < 0.01);
         assertEquals(1e-2, gases.overhead()[METHANE], 1e-8);
-        assertEquals(155, gases.milligrams(AMMONIA), 5);
+        assertEquals(135, gases.milligrams(AMMONIA), 5);
 
         var sized = solve(reference(3).copy().diameter(1.2).build());
         assertTrue(sized.path().endsWith("/hyd"), sized.path());
         assertTrue(sized.result().trayHydraulics().orElseThrow().maximumFloodFraction() < 1);
-        assertEquals(153, sized.milligrams(AMMONIA), 5);
+        assertEquals(133, sized.milligrams(AMMONIA), 5);
 
         var drawn = solve(reference(3).copy().specification(new V3ColumnSpecification.OrganicRefluxRatio(3)).build());
         assertTrue(drawn.result().streams().stream().anyMatch(stream -> stream.streamId().equals("distillate_liquid")));
-        assertTrue(drawn.milligrams(AMMONIA) < 140);
+        assertTrue(drawn.milligrams(AMMONIA) < 120);
+    }
+
+    /** The amine that a sour water carries, 1 mol in two million of its ammonia: it leaves with the bottoms and moves nothing else. */
+    @Test
+    void aTraceOfAmineMovesNothing() {
+        double[] feed = {353, 6.57, 6.29, 0, 0};
+        var clean = traced(feed);
+        feed[4] = 3e-6;
+        var traced = traced(feed);
+        assertTrue(traced.result().acceptanceAudit().accepted());
+        var a = clean.result().warmSeed().orElseThrow();
+        var b = traced.result().warmSeed().orElseThrow();
+        for (int c = 0; c < 3; c++) assertEquals(a.liquid()[11][c], b.liquid()[11][c], 3e-6, "no more than its own moles, component " + c);
+        assertEquals(3e-6, b.liquid()[11][b.input().componentBasis().componentIds().indexOf("Methyldiethanolamine")], 1e-12);
+    }
+
+    private static V3ColumnOutcome.Success traced(double[] feed) {
+        var ids = List.of("Water", "Ammonia", "HydrogenSulfide", "CarbonDioxide", "Methyldiethanolamine");
+        var held = java.util.stream.IntStream.range(0, feed.length).filter(c -> feed[c] > 0).toArray();
+        var input = reference(2.4);
+        return assertInstanceOf(V3ColumnOutcome.Success.class, game(new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(),
+                new V3ComponentBasis(Arrays.stream(held).mapToObj(ids::get).toList()), Arrays.stream(held).mapToDouble(c -> feed[c]).toArray(), 368.15, 10, 3, 1.6e5, 700,
+                input.specifications(), List.of(), List.of(), List.of(), 1.4, 0, V3Chemistry.WATER), V3SolveControl.UNBOUNDED));
     }
 
     /** At 1.2 bar water of 105 °C is a vapour: the condenser returns all of it, and the column solves. */
     @Test
     void aFeedThatFlashesSolves() {
         for (double[] feed : new double[][] {moles(0.05, 1, 0.05, 0), moles(0.3, 0.2, 0, 0)}) {
-            for (double bar : new double[] {1.2, 1.6}) assertCloses(solve(stripper(feed, 105, 10, bar, 3, V3Chemistry.sourWater(0, 0))));
+            for (double bar : new double[] {1.2, 1.6}) assertCloses(solve(stripper(feed, 105, 10, bar, 3, V3Chemistry.WATER)));
         }
     }
 
@@ -158,7 +181,7 @@ class V3SourWaterStripperTest {
                 for (double celsius : new double[] {80, 95, 105}) {
                     cases++;
                     var outcome = V3ColumnCalculator.calculateWithStrategy(stripper(moles(ammonia, sulfide, carbon, 0), celsius, trays, bar, megawatts,
-                            V3Chemistry.sourWater(0, 0)), V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+                            V3Chemistry.WATER), V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
                     if (outcome instanceof V3ColumnOutcome.Failure failure) {
                         classes.merge(failure.code().name(), 1, Integer::sum);
                         if (failure.code() == V3SolverFailureCode.INFEASIBLE_SPECIFICATION) continue;
@@ -176,20 +199,22 @@ class V3SourWaterStripperTest {
     }
 
     /**
-     * Two strippers at the edge, which no seed finds, reached from another duty. At 3 bar 2 MW bring water of 80 °C to 127 °C, 6 K under its
+     * Two strippers at the edge, which the cold start alone does not find. At 3 bar 2 MW bring water of 80 °C to 127 °C, 6 K under its
      * boiling point: gas alone bubbles in the sump, and the condenser idles. At 1.2 bar water of 105 °C is steam: the condenser returns all
-     * of it, and the sixteen trays strip the ammonia it dissolves. Each says so: its path, an event with the duty it came from, and the iterations of
-     * the way; its own duty is the one asked.
+     * of it, and the sixteen trays strip the ammonia it dissolves. The first is reached from another duty and says so: its path, an event with the
+     * duty it came from, and the iterations of the way; its own duty is the one asked. The second is reached from a column of fewer trays.
      */
     @Test
     void aStripperAtTheEdgeIsReachedFromAnotherDuty() {
-        var barely = reached(stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.sourWater(0, 0)));
+        var barely = reached(stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.WATER));
         assertEquals(127.4, barely.temperatures()[7] - 273.15, 0.1);
-        assertEquals(4.06, Arrays.stream(barely.vapor()[7]).sum(), 0.1);
+        assertEquals(4.20, Arrays.stream(barely.vapor()[7]).sum(), 0.1);
         assertEquals(V3CondenserPhaseBranch.VAPOR_ONLY, barely.branch());
-        var steam = reached(stripper(moles(1, 0.2, 0, 0), 105, 16, 1.2, 2, V3Chemistry.sourWater(0, 0)));
+        var solved = assertInstanceOf(V3ColumnOutcome.Success.class, game(stripper(moles(1, 0.2, 0, 0), 105, 16, 1.2, 2, V3Chemistry.WATER), V3SolveControl.UNBOUNDED));
+        assertTrue(solved.diagnostics().solvePath().startsWith("cold/aqueous/stage-continuation"), solved.diagnostics().solvePath());
+        var steam = solved.result().warmSeed().orElseThrow();
         assertEquals(V3CondenserPhaseBranch.TWO_PHASE, steam.branch());
-        assertEquals(0.00987, steam.liquid()[17][AMMONIA] / steam.liquid()[17][WATER] / WATER_KG_PER_MOL, 0.0001);
+        assertEquals(0.00848, steam.liquid()[17][AMMONIA] / steam.liquid()[17][WATER] / WATER_KG_PER_MOL, 0.0001);
     }
 
     private static V3NeuralSeed reached(V3ColumnInput input) {
@@ -211,7 +236,7 @@ class V3SourWaterStripperTest {
     /** A deadline in the start from another duty leaves the failure of the seeds, by type and with its text after the deadline's; one before it is the deadline. */
     @Test
     void aDeadlineInTheLastStartLeavesTheFailureThatIsKnown() {
-        var input = stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.sourWater(0, 0));
+        var input = stripper(moles(0.05, 0.05, 0.05, 0), 80, 6, 3, 2, V3Chemistry.WATER);
         var polls = new AtomicInteger();
         assertInstanceOf(V3ColumnOutcome.Success.class, game(input, polls::incrementAndGet));
         int all = polls.get();
@@ -229,11 +254,11 @@ class V3SourWaterStripperTest {
     /** The chloride and the sodium of a sour water drift apart from one another: 1 % of either starts warm, a change of its size does not. */
     @Test
     void sourWaterWhoseSaltsDriftStartsWarm() {
-        var seed = solve(reference(3).withChemistry(V3Chemistry.sourWater(0.01, 0.02))).result().warmSeed().orElseThrow();
+        var seed = solve(reference(3).withChemistry(new V3Chemistry(0.01, 0.02))).result().warmSeed().orElseThrow();
         double[][] salts = {{0.0101, 0.02}, {0.01, 0.0198}, {0.02, 0.02}, {0.01, 0}, {0, 0.02}};
         for (int k = 0; k < salts.length; k++) {
             var outcome = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(
-                    reference(3).withChemistry(V3Chemistry.sourWater(salts[k][0], salts[k][1])), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC, seed,
+                    reference(3).withChemistry(new V3Chemistry(salts[k][0], salts[k][1])), V3SolveControl.UNBOUNDED, V3SolveStrategy.DRIFT_SPEC, seed,
                     V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
             assertEquals(k < 2, outcome.diagnostics().solvePath().startsWith("warm/"), salts[k][0] + ", " + salts[k][1] + ": " + outcome.diagnostics().solvePath());
         }
@@ -248,7 +273,7 @@ class V3SourWaterStripperTest {
         var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString);
         var solved = new Solved(input, success.result(), success.result().warmSeed().orElseThrow(), success.diagnostics().solvePath());
         System.out.printf(Locale.ROOT, "C2b: %.1f MW, %s: bottoms %.4g mg/kg NH3, %.3g H2S, %.2f °C; overhead %.3f water, %.3f NH3, %.3f H2S; condenser %.3f MW; %d Newton iterations, %s%n",
-                V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / 1e6, input.chemistry().sourWater(), solved.milligrams(AMMONIA),
+                V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / 1e6, input.chemistry(), solved.milligrams(AMMONIA),
                 solved.milligrams(HYDROGEN_SULFIDE), solved.profile().temperatures()[input.stageCount() + 1] - 273.15, solved.share(WATER), solved.share(AMMONIA),
                 solved.share(HYDROGEN_SULFIDE), success.result().dutyLedger().orElseThrow().condenserWatts() / 1e6, success.diagnostics().newtonIterations(), solved.path());
         return solved;

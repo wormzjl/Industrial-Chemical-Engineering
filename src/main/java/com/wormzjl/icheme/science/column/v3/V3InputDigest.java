@@ -97,14 +97,10 @@ public record V3InputDigest(String hexadecimalSha256) {
             }
         }
         // Only a column with chemistry adds it, so every other digest keeps its bytes.
-        if (input.chemistry() != null && input.chemistry().kind() == V3Chemistry.Kind.SOUR_WATER) {
-            put(digest, "chemistry-sour-water-revision", V3Chemistry.REVISION);
-            put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().sourWater().strongAnion()));
-            put(digest, "chemistry-strong-cation-bits", canonicalBits(input.chemistry().sourWater().strongCation()));
-        } else if (input.chemistry() != null) {
+        if (input.chemistry() != null) {
             put(digest, "chemistry-revision", V3Chemistry.REVISION);
-            put(digest, "chemistry-amine", input.chemistry().amineId());
-            put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().strongAnionPerAmine()));
+            put(digest, "chemistry-strong-anion-bits", canonicalBits(input.chemistry().strongAnion()));
+            put(digest, "chemistry-strong-cation-bits", canonicalBits(input.chemistry().strongCation()));
         }
         for (V3FeedSpec feed : input.furtherFeeds()) {
             put(digest, "further-feed-stage", feed.stageNumber());

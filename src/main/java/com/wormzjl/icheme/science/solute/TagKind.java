@@ -15,7 +15,7 @@ import java.util.Set;
  * <p>{@code carriers}: who may carry it. {@code tagClass}: its phase affinity (D3). {@code stranded}: where a
  * {@link TagClass#DISSOLVED} amount goes when its carrier's liquid is gone (present exactly for that class).
  * {@code molarMass}, kg/mol of the unit the amount counts (the tag's {@code source} names it). {@code particulate}: counts
- * as solid share in the erosion and tray fouling laws. {@code ion}: one charge per mole in the speciation law's charge
+ * as solid share in the erosion and tray fouling laws. {@code ion}: one charge per mole in the water chemistry's charge
  * balance ({@link Ion#NONE} for none). {@code distribution}: how a crude's amount is spread over the cuts.
  * {@code maximumPerKgCarrier}: the largest content a carrier holds, kg per kg. {@code hazard}: its channel and reference for
  * a release to the air. {@code solid}: the solid it becomes in a vessel (5.5). {@code sumGroup}: the group whose members'
@@ -44,7 +44,7 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
     public enum TagClass { BOUND, DISSOLVED, ACID_GAS }
     /** Where a dissolved amount goes when its carrier's liquid is gone. JSON {@code "heaviest_cut"}, {@code "water"}, {@code "stay"}. */
     public enum Stranded { HEAVIEST_CUT, WATER, STAY }
-    /** A tag's charge in the speciation law. JSON {@code "cation"}, {@code "anion"}; absent: {@link #NONE}. */
+    /** A tag's charge in the water chemistry. JSON {@code "cation"}, {@code "anion"}; absent: {@link #NONE}. */
     public enum Ion { NONE, CATION, ANION }
     /**
      * How a crude's amount is spread: {@link #PROFILE}, a factor on the cuts' default profile; {@link #HOLDUP}, over every

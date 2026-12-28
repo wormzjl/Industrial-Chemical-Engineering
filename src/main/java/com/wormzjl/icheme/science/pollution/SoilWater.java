@@ -97,7 +97,7 @@ public final class SoilWater {
      * water's.
      */
     public static double ph(double acid, double ammonium, double caustic, double hardness) {
-        double alkalinity = Speciation.ALKALINITY_PER_HARDNESS * (NATURAL_HARDNESS_MOLES + Math.max(0, hardness));
+        double alkalinity = com.wormzjl.icheme.science.aqueous.WaterReader.ALKALINITY_PER_HARDNESS * (NATURAL_HARDNESS_MOLES + Math.max(0, hardness));
         return Speciation.acidSidePh(acid, ammonium, caustic, alkalinity, WATER_KG, KW, KELVIN);
     }
 

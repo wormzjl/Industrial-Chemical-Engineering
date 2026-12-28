@@ -124,16 +124,14 @@ final class OperationPrototypes {
         var tags = axis.tags();
         var names = model.components();
         var moles = new double[names.size()];
-        double oil = 0;
         for (var f : fractions) {
             int c = names.indexOf(f.component());
             moles[c] = 1000 * f.moleFraction();
-            if (c != tags.water()) oil += moles[c];
         }
         var crude = new com.wormzjl.icheme.science.flowsheet.Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(),
                 salted ? Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667) : Map.of());
         var set = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(tags, names, crude, moles);
-        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, oil, 0, 0, Double.NaN);
+        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, moles, null, Double.NaN);
         var reading = com.wormzjl.icheme.science.solute.StockContents.of(axis, stock);
         var carriers = new ArrayList<OperationView.Carrier>();
         for (var c : com.wormzjl.icheme.science.solute.StockContents.carriers(axis, stock)) {
@@ -263,7 +261,7 @@ final class OperationPrototypes {
         return new OperationView(OperationView.Phase.RUNNING, conditions, 1, null, "RUNNING", true, true, Setpoints.absorber(265, 1.35), null, streams, List.of(),
                 new OperationView.Solve(DriftBands.Trigger.SOLVENT_RATIO, OperationView.Solve.Route.WARM, 45), new OperationView.Trays(7_070, .87, 7_070, .167, 15, 15),
                 new OperationView.Wear(0, .97, .04, Metallurgy.CARBON_STEEL), List.of(new OperationView.Composition(OperationView.CompositionKind.BOTTOMS, 0, bottoms)), null, null)
-                .withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+                .withWater(true);
     }
 
     private static OperationView outletLimited() {

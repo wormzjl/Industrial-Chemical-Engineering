@@ -78,31 +78,30 @@ class ColumnTemplatesTest {
     }
 
     /**
-     * An amine column's template names its service (batch 2026-12-25-amine-absorption), and its door takes it with the reflux ratio it
-     * had. On the constructor's crude it is listed with its reason. A hydrocarbon column's file names none; an unknown name does not read.
+     * A column's template names where its condensate goes (batch 2026-12-25-amine-absorption), and its door takes it with the reflux ratio it
+     * had. It fits the constructor's crude too, for its trays' liquid follows from the feed. A file whose condensate is parted names nothing; an unknown name does not read.
      */
     @org.junit.jupiter.api.Test
-    void anAmineColumnsTemplateKeepsItsService() throws Exception {
+    void aTemplateKeepsItsCondensate() throws Exception {
         var input = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6).withColumnDiameter(3);
         String json = V3ClientPresets.columnJson("Regenerator", input);
-        assertFalse(V3ClientPresets.columnJson("Mine", base()).contains("service"));
+        assertFalse(V3ClientPresets.columnJson("Mine", base()).contains("condensate"));
         var template = ((V3ClientPresets.Column) V3ClientPresets.decode(json, V3ClientPresets.Kind.COLUMN)).template();
-        assertEquals("AMINE", template.service());
-        var set = com.wormzjl.icheme.science.plant.column.Setpoints.of(com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(input), com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        assertEquals("RETURNED", template.condensate());
+        var set = com.wormzjl.icheme.science.plant.column.Setpoints.of(com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(input));
         assertEquals(set.feedRate() * 3.6, template.designFeed(), 1e-9, "the design feed as its stream carries it");
         var door = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.from(base(), com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser.EXCHANGER);
         double ratio = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.of(door).reflux();
         var loaded = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.template(door, template);
         var column = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.of(loaded);
-        assertEquals(com.wormzjl.icheme.science.equipment.ColumnService.AMINE, column.service());
+        assertEquals(com.wormzjl.icheme.science.equipment.Condensate.RETURNED, column.condensate());
         assertEquals(7.5e6, column.reboilerDuty(), 1e-6);
         assertEquals(ratio, loaded.number("reflux"), 0, "the ratio for the way back");
         library().save(V3ClientPresets.Kind.COLUMN, "Regenerator", json);
         var listed = templates().templates().getLast();
         assertEquals("Regenerator", listed.name());
-        assertFalse(listed.usable());
-        assertEquals("The column is set to amine solvent; its feed holds no amine: add one, or set another service", listed.problem());
-        assertThrows(IllegalArgumentException.class, () -> V3ClientPresets.decode(json.replace("AMINE", "BRINE"), V3ClientPresets.Kind.COLUMN));
+        assertTrue(listed.usable(), "its hardware stands on any feed: " + listed.problem());
+        assertThrows(IllegalArgumentException.class, () -> V3ClientPresets.decode(json.replace("RETURNED", "BRINE"), V3ClientPresets.Kind.COLUMN));
     }
 
     /** A template holds a column with a condenser: an absorber has no file to be. */

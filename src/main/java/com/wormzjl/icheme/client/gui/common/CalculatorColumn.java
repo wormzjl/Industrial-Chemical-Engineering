@@ -8,7 +8,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
-import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -300,59 +300,60 @@ public final class CalculatorColumn {
      * What the Column page reads: the draft conflict; whether the draft takes edits; the temperature, pressure and molar flow
      * units (bar and kmol/h on the column block; the display keys' units on the simulator's door); the selected
      * connection and its index; a pumparound's cooling spread over its trays (else at its return tray); whether a draw,
-     * a pumparound and a steam feed can be added; what the column runs on, and whether it is an absorber, which has no condenser and no
-     * reboiler (batch 2026-12-25-amine-absorption).
+     * a pumparound and a steam feed can be added; where the condensate goes; whether the trays hold water by what comes to them,
+     * null while nothing does, and what they hold in words; and whether it is an absorber, which has no condenser and no reboiler
+     * (batch 2026-12-25-amine-absorption).
      */
     public record ColumnInput(boolean conflict, boolean editable, String unit, String pressure, String flow, Connection selected, int index, boolean spread, boolean addDraw,
-                              boolean addPa, boolean addSteam, ColumnService service, boolean absorber) {
+                              boolean addPa, boolean addSteam, Condensate condensate, @Nullable Boolean water, String trays, boolean absorber) {
         /** A column with a condenser. */
         public ColumnInput(boolean conflict, boolean editable, String unit, String pressure, String flow, Connection selected, int index, boolean spread, boolean addDraw,
-                           boolean addPa, boolean addSteam, ColumnService service) {
-            this(conflict, editable, unit, pressure, flow, selected, index, spread, addDraw, addPa, addSteam, service, false);
+                           boolean addPa, boolean addSteam, Condensate condensate, @Nullable Boolean water, String trays) {
+            this(conflict, editable, unit, pressure, flow, selected, index, spread, addDraw, addPa, addSteam, condensate, water, trays, false);
         }
 
-        /** A column in hydrocarbon service. */
+        /** A column whose condensate a reflux ratio parts, with nothing coming to it yet. */
         public ColumnInput(boolean conflict, boolean editable, String unit, String pressure, String flow, Connection selected, int index, boolean spread, boolean addDraw,
                            boolean addPa, boolean addSteam) {
-            this(conflict, editable, unit, pressure, flow, selected, index, spread, addDraw, addPa, addSteam, ColumnService.HYDROCARBON, false);
+            this(conflict, editable, unit, pressure, flow, selected, index, spread, addDraw, addPa, addSteam, Condensate.PARTED, null, "—", false);
         }
     }
 
     /**
-     * The Column page, after the prototype: at the left Service (hydrocarbon, amine or sour water), Column (trays, diameter, top pressure) and Feed (flow,
-     * temperature, tray); at the right Condenser (outlet, reflux ratio), Reboiler (duty), Add (draw, pumparound, steam at
+     * The Column page, after the prototype: at the left Column (trays, diameter, top pressure), Feed (flow,
+     * temperature, tray) and Trays (what they hold, a reading, last for its lines follow the feed); at the right Condenser (its condensate, outlet, reflux ratio), Reboiler (duty), Add (draw, pumparound, steam at
      * the selected tray) and the connection selected on the drawing (a draw's flow and tray; a pumparound's cooling, draw
      * and return trays and where its cooling goes; a steam feed's flow, tray and temperature), with Remove. Fields are
-     * keyed by the draft's keys; a service that returns all of its condensate has no reflux ratio or draw to set, and only a sour water's takes steam. Buttons
-     * {@code service:hydrocarbon}, {@code service:amine}, {@code service:sour_water}, {@code add:draw}, {@code add:pa}, {@code add:steam}, {@code split:uniform},
-     * {@code split:return}, {@code remove}. An absorber has the Service and Column groups alone: no condenser, reboiler, draw, pumparound or
+     * keyed by the draft's keys; a column that returns all of its condensate has no reflux ratio to set, and one whose trays hold water no draw. Buttons
+     * {@code condensate:parted}, {@code condensate:returned}, {@code add:draw}, {@code add:pa}, {@code add:steam}, {@code split:uniform},
+     * {@code split:return}, {@code remove}. An absorber has the Column and Trays groups alone: no condenser, reboiler, draw, pumparound or
      * steam; its gas and its solvent come down their streams.
      */
     public static Rows column(ColumnInput in, HeatControlColumn.Texts t) {
         var left = new ArrayList<Column.Row>();
         if (in.conflict()) left.add(draft(t));
-        var services = new ArrayList<Column.Button>();
-        for (var service : ColumnService.values()) {
-            if (in.absorber() && !service.absorbs()) continue;
-            String name = service.name().toLowerCase(Locale.ROOT);
-            services.add(position("service:" + name, t.get(KEY + "service." + name), in.service() == service, in.editable(), t.get(KEY + "service." + name + (in.absorber() ? ".absorber.hint" : ".hint"))));
-        }
-        left.add(group("service", t, new Column.Buttons(services)));
         left.add(group("column", t, field("s2", "trays", "", in.absorber() ? "tray_count_absorber" : "tray_count", t), field("s9", "diameter", "m", "diameter", t),
                 field("s7", "top_pressure", in.pressure(), in.absorber() ? "top_pressure_absorber" : "top_pressure", t)));
-        if (in.absorber()) return new Rows(left, List.of());
-        boolean refluxed = !com.wormzjl.icheme.science.equipment.Overhead.of(Condenser.EXCHANGER, in.service()).parts();
-        // What a service that returns its condensate says of what it lacks, in its own words. A sour water takes live steam into its sump.
-        boolean sour = in.service() == ColumnService.SOUR_WATER;
-        String own = sour ? "_sour_water" : "";
+        var trays = group("trays", t, new Column.Words(t.get(KEY + "trays_hold"), in.trays(), t.get(KEY + "trays_hold.hint")));
+        if (in.absorber()) {
+            left.add(trays);
+            return new Rows(left, List.of());
+        }
         left.add(feedGroup(in.unit(), in.flow(), t));
+        left.add(trays);
+        boolean water = Boolean.TRUE.equals(in.water());
         var right = new ArrayList<Column.Row>();
-        var outlet = field("s4", "outlet", in.unit(), "top_temperature", t);
-        right.add(refluxed ? new Column.Group(t.get(KEY + "group.condenser"), t.get(KEY + "group.condenser_all" + own + ".hint"), List.of(outlet))
-                : group("condenser", t, outlet, field("s6", "reflux", "", "reflux", t)));
+        var keys = new ArrayList<Column.Button>();
+        for (var condensate : Condensate.values()) {
+            String name = condensate.name().toLowerCase(Locale.ROOT);
+            keys.add(position("condensate:" + name, t.get(KEY + "condensate." + name), in.condensate() == condensate, in.editable(), t.get(KEY + "condensate." + name + ".hint")));
+        }
+        var condenser = new ArrayList<Column.Row>(List.of(new Column.Buttons(keys), field("s4", "outlet", in.unit(), "top_temperature", t)));
+        if (in.condensate() == Condensate.PARTED) condenser.add(field("s6", "reflux", "", "reflux", t));
+        right.add(group("condenser", t, condenser.toArray(Column.Row[]::new)));
         right.add(group("reboiler", t, field("s5", "duty", "MW", "duty", t)));
-        right.add(group("add", t, new Column.Buttons(List.of(button("add:draw", "add_draw", in.addDraw() && !refluxed, t, refluxed ? "no_draw" + own : "add_draw"), button("add:pa", "add_pa", in.addPa(), t, "add_pa"))),
-                new Column.Buttons(List.of(button("add:steam", "add_steam", in.addSteam() && (!refluxed || sour), t, refluxed && !sour ? "no_steam" : "add_steam" + own)))));
+        right.add(group("add", t, new Column.Buttons(List.of(button("add:draw", "add_draw", in.addDraw() && !water, t, water ? "no_draw" : "add_draw"), button("add:pa", "add_pa", in.addPa(), t, "add_pa"))),
+                new Column.Buttons(List.of(button("add:steam", "add_steam", in.addSteam(), t, water ? "add_steam_water" : "add_steam")))));
         int i = in.index();
         switch (in.selected()) {
             case DRAW -> right.add(new Column.Group(t.get(KEY + "group.draw", i + 1), t.get(KEY + "group.draw.hint"), List.of(

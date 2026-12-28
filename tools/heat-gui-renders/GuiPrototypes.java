@@ -897,10 +897,10 @@ public final class GuiPrototypes {
             new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(ColumnComponents.Pump.STANDARD), false, true,
                     new ColumnComponents.Units(3, 2, List.of(2))));
 
-    /** A column in amine service (batch 2026-12-25-amine-absorption): all of its condensate goes back, so no tee, distillate valve, water valve or boot. */
+    /** A column that returns all of its condensate (batch 2026-12-25-amine-absorption), so no tee, distillate valve, water valve or boot. */
     static final ColumnTrays AMINE = new ColumnTrays(16, 3, List.of(), List.of(), List.of(),
             new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(), false, true)
-                    .withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE));
+                    .withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED));
 
     /** A check of {@link #ASSEMBLY}: an in-line pump where the reflux pump goes (misplaced), no feed valve, the PA cooler's line open; the rest in place. */
     static AssemblyReport assemblyReport() {

@@ -337,12 +337,13 @@ class TagLedgerTest {
         var tee=new Tee();var w=tee.world;
         long junctionId=w.coordinator.observe(tee.island).graph().reservoirs().stream().filter(n->n.junction()&&tee.junction.equals(n.inventory().tags())).findFirst().orElseThrow().id();
         // The island as the event leaves it, before any solve moves a tag.
-        PassiveNetwork[] replaced=new PassiveNetwork[1];
-        w.beforeSolves=()->{if(replaced[0]==null&&w.registry.owner(tee.first)!=tee.island)replaced[0]=w.coordinator.observe(w.registry.owner(tee.first)).graph();};
+        // Both on the world list: the new island lists the gases that the ions among the tee's tags come back to.
+        PassiveNetwork[] replaced=new PassiveNetwork[1];var islandModel=w.coordinator.model(tee.island);
+        w.beforeSolves=()->{if(replaced[0]==null&&w.registry.owner(tee.first)!=tee.island)replaced[0]=w.onWorld(w.coordinator.observe(w.registry.owner(tee.first))).graph();};
         var old=w.ledger.active().get(tee.first);var spec=old.spec();
         var larger=new FluidDeviceSpec(2*spec.volume(),spec.temperature(),spec.pressure(),spec.composition());
         w.registry.submit(List.of(new WorldTopologyLedger.Edit(tee.first,new WorldTopologyLedger.Registration(old.device(),larger,old.revision()+1))),w.ledger.nextIdentity(),null);
-        var read=tee.runUntil(()->replaced[0]!=null);
+        var read=IslandSets.graph(tee.runUntil(()->replaced[0]!=null),islandModel,w.model);
         var held=node(read,tee.first).inventory().tags();
         assertNotNull(held);
         var vessel=node(replaced[0],tee.first);
@@ -445,8 +446,8 @@ class TagLedgerTest {
     /** Per record: the fluid's SOLUTE moles of the compound and the ion tag's SOLUTE kg over its molar mass, in that order. */
     private double[] exchanged(PassiveIntervalSolver.Result result) {
         double m=ACID.tagModel().tags().get(acidTag("acid_chloride")).molarMass(),fluid=0,tag=0;
-        for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)fluid+=b.moles()[acid];
-        for(var b:result.tagBoundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=b.direction()*b.kg().total(acidTag("acid_chloride"))/m;
+        for(var b:result.boundaries())if(b.kind().conversion())fluid+=b.moles()[acid];
+        for(var b:result.tagBoundaries())if(b.kind().conversion())tag+=b.direction()*b.kg().total(acidTag("acid_chloride"))/m;
         return new double[]{fluid,tag};
     }
     /** Per tag {@code end - start = entered - left} over one result. */
@@ -497,8 +498,8 @@ class TagLedgerTest {
         for(int k=0;k<3;k++) {
             var result=solver.solve(graph,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
             double before=chlorine(graph),after=chlorine(result.graph()),in=0,scale=Math.max(after,before);
-            for(var b:result.boundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE){in+=b.moles()[acid];scale=Math.max(scale,Math.abs(b.moles()[acid]));}
-            for(var b:result.tagBoundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)in+=b.direction()*b.kg().total(acidTag("acid_chloride"))/.035453;
+            for(var b:result.boundaries())if(!b.kind().conversion()){in+=b.moles()[acid];scale=Math.max(scale,Math.abs(b.moles()[acid]));}
+            for(var b:result.tagBoundaries())if(!b.kind().conversion())in+=b.direction()*b.kg().total(acidTag("acid_chloride"))/.035453;
             var x=exchanged(result);
             System.out.printf(java.util.Locale.ROOT,"WP4B2_LEDGER fed drum interval %d: chlorine %.9e -> %.9e, crossed %.9e, exchanged fluid %.9e tag %.9e%n",k,before,after,in,x[0],x[1]);
             if(k>0)assertTrue(x[0]<0,"interval "+k+": what arrived is split at the next start");
@@ -536,7 +537,7 @@ class TagLedgerTest {
         assertTrue(at>0,"the fed drum did not certify: "+rig.coordinator.certificationRefusal(1));
         var certificate=rig.stored(1).certificate().orElseThrow();var saved=certificate.saved().orElseThrow();
         var recorded=saved.interval().result();
-        double perInterval=0;for(var b:recorded.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)perInterval+=b.moles()[acid];
+        double perInterval=0;for(var b:recorded.boundaries())if(b.kind().conversion())perInterval+=b.moles()[acid];
         assertTrue(perInterval<0,"the certified interval ionises what arrived: "+perInterval);
         long base=certificate.baseTick(),duration=saved.interval().endTick()-saved.interval().startTick();
         int from=rig.replayed.size();
@@ -548,7 +549,7 @@ class TagLedgerTest {
         double total=0;long ticks=0;
         for(var s:spans) {
             var r=s.lastResult().orElseThrow();double moles=0;
-            for(var b:r.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)moles+=b.moles()[acid];
+            for(var b:r.boundaries())if(b.kind().conversion())moles+=b.moles()[acid];
             double seconds=r.advancedSeconds(),expected=perInterval*seconds/recorded.advancedSeconds();
             assertEquals(expected,moles,1e-12*Math.abs(expected),"a span of "+seconds+" s");
             var x=exchanged(r);assertEquals(0,x[0]+x[1],1e-12*Math.abs(x[0]),"the span's tag bookings mole for mole");
@@ -582,8 +583,8 @@ class TagLedgerTest {
         var result=new PassiveIntervalSolver(MODEL).solve(start,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
         var end=result.graph().reservoirs().getFirst();
         double fluid=0,tag=0,solid=0;
-        for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE){fluid+=b.moles()[pc11]*mw[pc11];solid+=b.solidDirection()*b.solids().massKg();}
-        for(var b:result.tagBoundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=b.direction()*b.kg().total(tag("coke_fines"));
+        for(var b:result.boundaries())if(b.kind().conversion()){fluid+=b.moles()[pc11]*mw[pc11];solid+=b.solidDirection()*b.solids().massKg();}
+        for(var b:result.tagBoundaries())if(b.kind().conversion())tag+=b.direction()*b.kg().total(tag("coke_fines"));
         System.out.printf(java.util.Locale.ROOT,"WP4C_LEDGER closed residue: cut %.12e kg, tag %.12e kg, solid %.12e kg; carbon %.15e -> %.15e%n",fluid,tag,solid,carbon(start),carbon(result.graph()));
         assertTrue(solid>0,"the fines became a solid");
         assertEquals(solid,-tag,1e-12*solid,"the tag gives what the solid gains");
@@ -627,7 +628,7 @@ class TagLedgerTest {
             for(int k=1;k<=3;k++){ledger.run(d);rig.read(1);ledger.collect();}}
         var end=rig.read(1);ledger.collect();
         double made=0,solids=0;
-        for(var r:ledger.seen)for(var b:r.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)made+=b.solidDirection()*b.solids().massKg();
+        for(var r:ledger.seen)for(var b:r.boundaries())if(b.kind().conversion())made+=b.solidDirection()*b.solids().massKg();
         for(var node:end.graph().reservoirs())if(!node.fixed())solids+=node.inventory().solids().massKg();
         String refusal=String.valueOf(rig.coordinator.certificationRefusal(1));
         System.out.printf(java.util.Locale.ROOT,"WP4C_WORLD fed coking vessel: certified at tick %d (%s); %d results, %.6e kg of coke made, %.6e kg held; fines left %.6e kg%n",
@@ -680,8 +681,8 @@ class TagLedgerTest {
     /** What crossed the island's boundary of {@code compound} and {@code tag}, mol, entered less left, the SOLUTE kind excepted (it is inside). */
     private double crossed(PassiveIntervalSolver.Result result,String compound,String tag) {
         var axis=BOTH.tagModel();int k=BOTH.components().indexOf(compound),t=bothTag(tag);double m=axis.tags().get(t).molarMass(),in=0;
-        for(var b:result.boundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)in+=b.moles()[k];
-        for(var b:result.tagBoundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)in+=b.direction()*b.kg().total(t)/m;
+        for(var b:result.boundaries())if(!b.kind().conversion())in+=b.moles()[k];
+        for(var b:result.tagBoundaries())if(!b.kind().conversion())in+=b.direction()*b.kg().total(t)/m;
         return in;
     }
 
@@ -753,8 +754,8 @@ class TagLedgerTest {
             for(int which=0;which<2;which++) {
                 int compound=which==0?hcl:nh3,t=which==0?acidTag:baseTag;double m=which==0?mCl:mN;
                 double before=element.apply(graph,which),after=element.apply(result.graph(),which),in=0,scale=Math.max(Math.abs(after),Math.abs(before)),fluid=0,tag=0;
-                for(var b:result.boundaries()){if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE){fluid+=b.moles()[compound];continue;}in+=b.moles()[compound];scale=Math.max(scale,Math.abs(b.moles()[compound]));}
-                for(var b:result.tagBoundaries()){double v=b.direction()*b.kg().total(t)/m;if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=v;else in+=v;}
+                for(var b:result.boundaries()){if(b.kind().conversion()){fluid+=b.moles()[compound];continue;}in+=b.moles()[compound];scale=Math.max(scale,Math.abs(b.moles()[compound]));}
+                for(var b:result.tagBoundaries()){double v=b.direction()*b.kg().total(t)/m;if(b.kind().conversion())tag+=v;else in+=v;}
                 assertEquals(after-before,in,1e-12*scale,"interval "+k+": "+(which==0?"chlorine":"nitrogen")+" closes over the compounds, the accounts, the deposit and the boundaries");
                 assertEquals(0,fluid+tag,1e-12*Math.max(Math.abs(fluid),1e-300),"interval "+k+": the exchange mole for mole");
             }
@@ -818,8 +819,8 @@ class TagLedgerTest {
             assertTrue(wall>=-1e-12*deposited,"interval "+k+": the wall never gives more than it holds: "+wall);
             for(int which=0;which<2;which++){
                 int compound=which==0?hcl:nh3,t=which==0?acidTag:baseTag;double m=which==0?mCl:mN;
-                for(var b:result.boundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)crossed[which]+=b.moles()[compound];
-                for(var b:result.tagBoundaries())if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.SOLUTE&&b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT)crossed[which]+=b.direction()*b.kg().total(t)/m;
+                for(var b:result.boundaries())if(!b.kind().conversion())crossed[which]+=b.moles()[compound];
+                for(var b:result.tagBoundaries())if(!b.kind().conversion()&&b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.DEPOSIT)crossed[which]+=b.direction()*b.kg().total(t)/m;
             }
             graph=result.graph();
             for(int which=0;which<2;which++){double now=element.apply(graph,which)+wall,scale=Math.max(Math.abs(now),Math.abs(start[which]+crossed[which]));
@@ -863,8 +864,8 @@ class TagLedgerTest {
         for(int k=0;k<3;k++) {
             var result=solver.solve(graph,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
             double before=oxygen.applyAsDouble(graph),after=oxygen.applyAsDouble(result.graph()),in=0,fluid=0,tag=0,scale=Math.max(Math.abs(before),Math.abs(after));
-            for(var b:result.boundaries()){if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)fluid+=b.moles()[o2];else{in+=b.moles()[o2];scale=Math.max(scale,Math.abs(b.moles()[o2]));}}
-            for(var b:result.tagBoundaries()){double x=b.direction()*b.kg().total(account)/m;if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=x;else{in+=x;scale=Math.max(scale,Math.abs(x));}}
+            for(var b:result.boundaries()){if(b.kind().conversion())fluid+=b.moles()[o2];else{in+=b.moles()[o2];scale=Math.max(scale,Math.abs(b.moles()[o2]));}}
+            for(var b:result.tagBoundaries()){double x=b.direction()*b.kg().total(account)/m;if(b.kind().conversion())tag+=x;else{in+=x;scale=Math.max(scale,Math.abs(x));}}
             System.out.printf(java.util.Locale.ROOT,"WPK2_LEDGER interval %d: oxygen %.12e -> %.12e mol, crossed %.12e, settled fluid %.12e tag %.12e%n",k,before,after,in,fluid,tag);
             assertEquals(0,fluid+tag,1e-12*Math.max(Math.abs(fluid),1e-300),"interval "+k+": the compound gains what the account gives");
             assertEquals(after-before,in,1e-12*scale,"interval "+k+": oxygen closes across the island");
@@ -898,8 +899,8 @@ class TagLedgerTest {
         for(int k=0;k<3;k++) {
             var result=solver.solve(graph,5,PassiveIntervalSolver.Settings.defaults(),NOOP);
             double before=oxygen.applyAsDouble(graph),after=oxygen.applyAsDouble(result.graph()),in=0,fluid=0,tag=0,scale=Math.max(Math.abs(before),Math.abs(after));
-            for(var b:result.boundaries()){if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)fluid+=b.moles()[o2];else{in+=b.moles()[o2];scale=Math.max(scale,Math.abs(b.moles()[o2]));}}
-            for(var b:result.tagBoundaries()){double x=b.direction()*b.kg().total(t)/m;if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE)tag+=x;else{in+=x;scale=Math.max(scale,Math.abs(x));}}
+            for(var b:result.boundaries()){if(b.kind().conversion())fluid+=b.moles()[o2];else{in+=b.moles()[o2];scale=Math.max(scale,Math.abs(b.moles()[o2]));}}
+            for(var b:result.tagBoundaries()){double x=b.direction()*b.kg().total(t)/m;if(b.kind().conversion())tag+=x;else{in+=x;scale=Math.max(scale,Math.abs(x));}}
             System.out.printf(java.util.Locale.ROOT,"WPK2B_LEDGER interval %d: oxygen %.12e -> %.12e mol, crossed %.12e, settled fluid %.12e tag %.12e%n",k,before,after,in,fluid,tag);
             assertEquals(0,fluid+tag,1e-12*Math.max(Math.abs(fluid),1e-300),"interval "+k+": the compound gives what the account owed");
             assertEquals(after-before,in,1e-12*scale,"interval "+k+": oxygen closes across the island");

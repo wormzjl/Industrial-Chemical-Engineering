@@ -845,7 +845,8 @@ public final class PhysicalRegistry {
                                    java.util.function.LongFunction<WorldTopologyLedger.Registration> registration,Collection<LineCarry.Held> carried,Collection<LineCarry.Held> lost) {
         var set=IslandSets.held(island.graph(),model,origins);
         // What its lines keep, and what the records of its fills state.
-        for(var lines:List.of(carried,lost))for(var held:lines)IslandSets.amounts(held.node(),held.model(),set);
+        // A water that holds a gas as ions alone brings the gas they come back to.
+        for(var lines:List.of(carried,lost))for(var held:lines){IslandSets.amounts(held.node(),held.model(),set);IslandSets.ions(held.node(),held.model(),set);}
         for(long original:kept)keep(host.coordinator().model(original),set);
         // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
         // Its unit's kind is the registration this compile holds (batch review F1): the unit's own batch included.

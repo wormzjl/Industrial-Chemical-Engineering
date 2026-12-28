@@ -2,7 +2,6 @@ package com.wormzjl.icheme.science.pollution;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -32,12 +31,6 @@ class SoilWaterTest {
         assertEquals(10_238, SoilWater.TDS_REFERENCE_KG, 1);
         assertEquals(SoilWater.ACID_ANCHOR_PH, SoilWater.ph(SoilWater.ACID_REFERENCE * SoilWater.ANCHOR_INDEX, 0, 0, 0), 1e-6);
         assertEquals(SoilWater.CAUSTIC_ANCHOR_PH, SoilWater.ph(0, 0, SoilWater.CAUSTIC_REFERENCE * SoilWater.ANCHOR_INDEX, 0), 1e-6);
-    }
-
-    @Test void kwIsTheWaterIonisationRecordsAt25C() {
-        var plan = FluidTestSupport.networkModel().tagModel().speciation();
-        assertNotNull(plan);
-        assertEquals(plan.water().constant(SoilWater.KELVIN), SoilWater.KW, 1e-20);
     }
 
     @Test void theListedTagsAndTheirIndex() {

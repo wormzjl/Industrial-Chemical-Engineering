@@ -27,8 +27,8 @@ class V3EditorDraftTest {
         assertEquals(3,V3EditorDraft.value(edited,ControlledQuantity.ORGANIC_REFLUX_RATIO));
         assertEquals(V3EditorDraft.value(input,ControlledQuantity.REBOILER_DUTY),V3EditorDraft.value(edited,ControlledQuantity.REBOILER_DUTY));
     }
-    /** A column in amine service stays in it as its fields change: total reflux and its chemistry, whatever the ratio's field says. */
-    @Test void aColumnInAmineServiceKeepsItsServiceAsItIsEdited() {
+    /** An amine's regenerator keeps what it is as its fields change: total reflux and its chemistry, whatever the ratio's field says. */
+    @Test void aRegeneratorKeepsItsCondensateAndItsWaterAsItIsEdited() {
         var d=V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA,30,.45,0,373.15,16,3,2e5,7.5e6);
         var input=new V3ColumnInput(d.schemaVersion(),d.packageId(),d.assayId(),d.componentBasis(),d.feedComponentMolarFlowsMolPerSecond(),d.feedTemperatureKelvin(),
                 d.stageCount(),d.feedStageNumber(),d.topPressurePascal(),d.stagePressureDropPascal(),d.specifications(),d.sideDraws(),d.steamFeeds(),d.pumparounds(),2).withChemistry(d.chemistry());

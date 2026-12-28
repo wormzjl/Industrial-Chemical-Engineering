@@ -1441,10 +1441,10 @@ public final class SimulatorRender {
         apparent[axis.indexOf("Water")] = 1000 * .7 / 18.0153 * kilograms;
         apparent[axis.indexOf("Monoethanolamine")] = amineMoles;
         apparent[axis.indexOf("CarbonDioxide")] = .45 * amineMoles;
-        double[] moles = new com.wormzjl.icheme.science.plant.column.SolventService("Monoethanolamine", axis).network(apparent, 373.15, 0);
+        double[] moles = com.wormzjl.icheme.science.plant.column.WaterTrays.on(CATALOG, axis).network(apparent, 373.15, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
         var amounts = new LinkedHashMap<String, Double>();
         for (int c = 0; c < moles.length; c++) if (moles[c] > 0) amounts.put(axis.get(c), moles[c]);
-        String settings = "{\"service\":\"AMINE\",\"stages\":16,\"feed_stage\":3,\"top_pressure\":2e5,\"stage_drop\":700,\"condenser_temperature\":323.15,\"reboiler_duty\":7.5e6,\"condenser\":\"EXCHANGER\",\"diameter\":2.2}";
+        String settings = "{\"condensate\":\"RETURNED\",\"stages\":16,\"feed_stage\":3,\"top_pressure\":2e5,\"stage_drop\":700,\"condenser_temperature\":323.15,\"reboiler_duty\":7.5e6,\"condenser\":\"EXCHANGER\",\"diameter\":2.2}";
         var sheet = new Sheet().unit("T-201", "column", 150, 50, settings).feed("RICH", "T-201", "feed", new Flowsheet.Feed(373.15, 2.5e5, amounts, List.of()), 60, 150)
                 .product("ACID GAS", "T-201", "overhead", 330, 40).product("LEAN", "T-201", "bottoms", 330, 420).build();
         long start = System.nanoTime();
@@ -1453,7 +1453,7 @@ public final class SimulatorRender {
         double seconds = (System.nanoTime() - start) / 1e9;
         System.out.printf("amine sheet: %s, mass gap %.3g, heat gap %.3g W, notes %s%n", run.status(), run.massGap(), run.heatGap(), com.wormzjl.icheme.client.gui.flowsheet.NoteText.all(run));
         var host = new Host(false, null);
-        sheet(out, "01-amine-sheet", W, H, List.of("A column in amine service: two products, no reflux ratio, distillate or water", "T-201 selected"),
+        sheet(out, "01-amine-sheet", W, H, List.of("A regenerator: two products, no reflux ratio, distillate or water", "T-201 selected"),
                 List.of(scene(sheet, run, seconds, host, nothing()), scene(sheet, run, seconds, host, s -> s.gestures.select(new SheetGestures.Selection(true, "T-201")))));
         var pages = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
         for (int tab = 0; tab < 4; tab++) {
@@ -1461,20 +1461,20 @@ public final class SimulatorRender {
             view.tab = tab;
             pages.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-201", view)));
         }
-        grid(out, "02-amine-door", DW, DH, List.of("The Column page: Service", "The Feed page", "The Results page", "The Equipment page"), pages);
+        grid(out, "02-amine-door", DW, DH, List.of("The Column page", "The Feed page", "The Results page", "The Equipment page"), pages);
         var refused = withParams(sheet, "T-201", j -> j.add("draws", JsonParser.parseString("[{\"id\":\"1\",\"tray\":8,\"flow\":20}]")));
         var oil = withParams(sheet, "T-201", j -> {
-            j.remove("service");
+            j.remove("condensate");
             j.addProperty("reflux", 2);
         });
-        grid(out, "03-amine-door-states", DW, DH, List.of("A draw the service does not take", "The same column in hydrocarbon service"),
+        grid(out, "03-amine-door-states", DW, DH, List.of("A draw that water trays do not take", "The same column on a reflux ratio"),
                 List.of((d, s) -> door(d, ColumnDoors.door(new Scene(refused, null, 0, host).context(), "T-201", new Door.View())),
                         (d, s) -> door(d, ColumnDoors.door(new Scene(oil, null, 0, host).context(), "T-201", new Door.View()))));
         var plain = sheet.units().getFirst().params();
         var low = edited(plain, j -> j.addProperty("top_pressure", .5e5));
         var ring = edited(low, j -> j.addProperty(ColumnDoor.VACUUM, ColumnComponents.Vacuum.LIQUID_RING.name()));
         for (var variant : List.of(Map.entry("04-amine-block; Exchanger condenser; Air then water condenser", List.of(plain, edited(plain, j -> j.addProperty("condenser", ColumnComponents.Condenser.AIR_THEN_WATER.name())))), Map.entry("05-amine-block-vacuum; Top 50 kPa, steam ejector; Top 50 kPa, liquid ring vacuum pump", List.of(low, ring))))
-            sheet(out, variant.getKey().split("; ")[0], W, H, List.of("The block in amine service"), List.of((d, skin) -> {
+            sheet(out, variant.getKey().split("; ")[0], W, H, List.of("The block with all of its condensate returned"), List.of((d, skin) -> {
                 int gap = 4, w = (d.w - 10 - gap) / 2, x = (w - ColumnBlock.WIDTH) / 2, y = 76;
                 for (int i = 0; i < 2; i++)
                     block(d, d.well(new Rect(5 + i * (w + gap), 5, w, d.h - 10)), variant.getKey().split("; ")[i + 1], List.of(), "T-201", "column", variant.getValue().get(i), x, y);
@@ -1499,7 +1499,7 @@ public final class SimulatorRender {
         apparent[axis.indexOf("Water")] = 1000 * .55 / 18.0153 * kilograms;
         apparent[axis.indexOf("Methyldiethanolamine")] = amineMoles;
         apparent[axis.indexOf("HydrogenSulfide")] = .005 * amineMoles;
-        double[] moles = new com.wormzjl.icheme.science.plant.column.SolventService("Methyldiethanolamine", axis).network(apparent, 323.15, 0);
+        double[] moles = com.wormzjl.icheme.science.plant.column.WaterTrays.on(CATALOG, axis).network(apparent, 323.15, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
         var lean = new LinkedHashMap<String, Double>();
         for (int c = 0; c < moles.length; c++) if (moles[c] > 0) lean.put(axis.get(c), moles[c]);
         var gas = new LinkedHashMap<String, Double>();
@@ -1507,7 +1507,7 @@ public final class SimulatorRender {
         gas.put("HydrogenSulfide", 1.528);
         gas.put("Methane", .15);
         gas.put("Water", .66);
-        String settings = "{\"service\":\"AMINE\",\"stages\":15,\"top_pressure\":47e5,\"stage_drop\":700,\"condenser\":\"NONE\",\"diameter\":1}";
+        String settings = "{\"stages\":15,\"top_pressure\":47e5,\"stage_drop\":700,\"condenser\":\"NONE\",\"diameter\":1}";
         var sheet = new Sheet().unit("T-301", "column", 170, 60, settings).feed("LOOP GAS", "T-301", "feed", new Flowsheet.Feed(318.15, 48e5, gas, List.of()), 60, 330)
                 .feed("LEAN", "T-301", "solvent", new Flowsheet.Feed(323.15, 48e5, lean, List.of()), 60, 110).product("TREATED GAS", "T-301", "overhead", 360, 40).product("RICH", "T-301", "bottoms", 360, 420).build();
         long start = System.nanoTime();
@@ -1543,12 +1543,10 @@ public final class SimulatorRender {
         }
         grid(out, "04-absorber-results", DW, DH, names, views);
         var low = withParams(sheet, "T-301", j -> j.addProperty("top_pressure", .5e5));
-        var plain = withParams(sheet, "T-301", j -> j.remove("service"));
-        grid(out, "05-absorber-door-states", DW, DH, List.of("Under ambient pressure", "The same absorber in hydrocarbon service"),
-                List.of((d, s) -> door(d, ColumnDoors.door(new Scene(low, null, 0, host).context(), "T-301", new Door.View())),
-                        (d, s) -> door(d, ColumnDoors.door(new Scene(plain, null, 0, host).context(), "T-301", new Door.View()))));
+        grid(out, "05-absorber-door-states", DW, DH, List.of("Under ambient pressure"),
+                List.of((d, s) -> door(d, ColumnDoors.door(new Scene(low, null, 0, host).context(), "T-301", new Door.View()))));
         var trays = new com.wormzjl.icheme.science.equipment.ColumnTrays(15, 16, List.of(), List.of(), List.of(),
-                new ColumnComponents(ColumnComponents.Condenser.NONE, ColumnComponents.Pump.STANDARD, List.of(), false, false).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE));
+                new ColumnComponents(ColumnComponents.Condenser.NONE, ColumnComponents.Pump.STANDARD, List.of(), false, false));
         sheet(out, "06-absorber-assembly", W, H, List.of("The assembly check of an absorber"), List.of((d, s) -> GuiPrototypes.assemblyDoor(d, trays, GuiPrototypes.assemblyReport(trays, Map.of()), com.wormzjl.icheme.science.assembly.ColumnBlueprint.SOLVENT_VALVE, false)));
         for (int[] size : new int[][]{{464, 254}, {320, 240}}) {
             var running = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();

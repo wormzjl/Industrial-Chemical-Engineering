@@ -365,13 +365,13 @@ public final class Reactions {
                     found |= holds[t];
                 }
             }
-            // WP4d-2: a gas may be on the island where the model lists its compound (the speciation plan has its account's
-            // entry) or a node holds its account other than 0 (a debt counts).
+            // WP4d-2: a gas may be on the island where the model lists its compound (the water chemistry has its account's
+            // master) or a node holds its account other than 0 (a debt counts).
             gases = new boolean[records.size()];
             boolean salts = false;
             for (var record : records) salts |= record.law() instanceof Reaction.Equilibrium;
             if (salts) {
-                var plan = tags.speciation();
+                var plan = tags.aqueous();
                 var account = new boolean[holds.length];
                 // Only the accounts an equilibrium record uses are read.
                 var read = new boolean[holds.length];
@@ -379,7 +379,7 @@ public final class Reactions {
                     for (int k = 0; k < holds.length; k++) if (tags.tags().get(k).id().equals(use.tag())) read[k] = true;
                 for (int t = 0; t < account.length; t++) {
                     if (!read[t]) continue;
-                    account[t] = plan != null && plan.ofTag(t) != null;
+                    account[t] = plan != null && plan.masterOfTag(t) >= 0;
                     for (var node : g.reservoirs()) {
                         if (account[t]) break;
                         var held = node.inventory().tags();
@@ -541,23 +541,23 @@ public final class Reactions {
     private final Set<Long> growth = new LinkedHashSet<>();
 
     /**
-     * Island {@code island}'s ions on its last booked {@code graph} (plan 7.4, WP4b-2 step 4): each ionisation record whose
-     * ion tag a vessel holds above 0 and whose volatile the package lists but the island's model does not asks once that the
+     * Island {@code island}'s ions on its last booked {@code graph} (plan 7.4, WP4b-2 step 4): each tag a vessel holds that counts the
+     * ions of a compound that the package lists but the island's model does not asks once that the
      * island grow, through that vessel ({@link #grow}); its recompiled list holds the compound ({@code IslandSets.ions}).
-     * Until then the ions stay a tag. One test per record and booking for an island whose model lists every volatile or
+     * Until then the ions stay a tag. One test per tag and booking for an island whose model lists every such compound or
      * whose vessels hold no ions.
      */
     private void ions(long island, PassiveNetwork graph) {
         var model = coordinator.model(island);
         var names = model.compounds(); var whole = model.whole().compounds(); var tags = model.tagModel();
-        for (int r = 0; r < records.size(); r++) {
-            if (!(records.get(r).law() instanceof Reaction.Ionisation law) || law.volatileId() == null) continue;
-            if (names.contains(law.volatileId()) || !whole.contains(law.volatileId())) continue;
+        var chemistry = model.whole().catalog().aqueous();
+        for (int t = 0; t < tags.tagCount(); t++) {
+            var master = chemistry.ofTag(tags.tags().get(t).id());
+            if (master == null || names.contains(master.compound()) || !whole.contains(master.compound())) continue;
             var asked = grown.computeIfAbsent(island, x -> new BitSet());
+            // After the records' own bits and the bound gas's.
+            int r = records.size() + 1 + t;
             if (asked.get(r)) continue;
-            int t = -1;
-            for (int k = 0; k < tags.tagCount(); k++) if (tags.tags().get(k).id().equals(law.ion())) { t = k; break; }
-            if (t < 0) continue;
             for (var node : graph.reservoirs()) {
                 var held = node.inventory().tags();
                 if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || held == null || held.total(t) == 0) continue;
@@ -791,10 +791,9 @@ public final class Reactions {
      */
     private boolean applies(int r, View view, Reaction.Site at) {
         var record = records.get(r);
-        // The speciation law is no transformation of a site (WP4b-1): no term, no evaluation; nor is a compound's account
-        // (WPK-2), which the exchange at an interval's start settles; nor is a step of the combustion mechanism (CK-1), which
+        // A compound's account is no transformation of a site (WPK-2): no term, no evaluation; the exchange at an interval's start settles it. Nor is a step of the combustion mechanism (CK-1), which
         // its own module runs; nor is a catalytic law (K1), which uses no tag and which the reactor's cycle runs at the catalyst bed.
-        if (record.law() instanceof Reaction.Ionisation || record.law() instanceof Reaction.Account || record.law() instanceof Reaction.Kinetic
+        if (record.law() instanceof Reaction.Account || record.law() instanceof Reaction.Kinetic
                 || record.law() instanceof Reaction.Catalytic || !record.sites().contains(at)) return false;
         // T2: the thermal cracking law uses no tag; it serves a vessel (T2) and a heat side's passage (T3) on a model with the
         // law's plan; a column's bottom takes it in its own cycle (BottomSite), not here.

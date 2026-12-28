@@ -52,7 +52,7 @@ public final class VesselUnit implements UnitModel {
             report.reading("pressure", held.pressure());
             report.reading("vapour", u.thermo().vapourShare(held));
             // The free water's speciation (WP8b) before the phases split; a stream with no tags is untouched.
-            split(u, board, report, com.wormzjl.icheme.science.flowsheet.SheetTags.speciate(u.thermo(), held, report));
+            split(u, board, report, com.wormzjl.icheme.science.flowsheet.SheetTags.speciate(u.thermo(), u.id(), held, report));
         }));
     }
 

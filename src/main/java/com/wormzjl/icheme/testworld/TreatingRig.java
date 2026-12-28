@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
-import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
@@ -9,7 +8,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -54,8 +53,8 @@ public final class TreatingRig extends HydroUnitRig {
     static final int PUMPS_APART = 11;
     private static final List<String> DRUMS = List.of(TreatingUnit.FLASH_DRUM, TreatingUnit.SURGE_DRUM);
     /** The solvent's compounds: its amine, free and with a gas bound to it; the sulfide, free and bound. */
-    private static final List<String> AMINES = List.of(TreatingUnit.AMINE, V3Chemistry.boundHydrogenSulfide(TreatingUnit.AMINE), V3Chemistry.boundCarbonDioxide(TreatingUnit.AMINE)),
-            SULFIDES = List.of(SolventService.HYDROGEN_SULFIDE, V3Chemistry.boundHydrogenSulfide(TreatingUnit.AMINE));
+    private static final List<String> AMINES = List.of(TreatingUnit.AMINE, TreatingUnit.AMINE + "HydrogenSulfide", TreatingUnit.AMINE + "CarbonDioxide"),
+            SULFIDES = List.of("HydrogenSulfide", TreatingUnit.AMINE + "HydrogenSulfide");
     private static final List<String> IN = List.of(TreatingUnit.RICH, TreatingUnit.STEAM, TreatingUnit.WATER_MAKEUP, TreatingUnit.SOLUTION_MAKEUP, TreatingUnit.NITROGEN, TreatingUnit.FLASH_NITROGEN),
             OUT = List.of(TreatingUnit.FLASH_GAS, TreatingUnit.SKIMMED_OIL, TreatingUnit.ACID_GAS, TreatingUnit.CONDENSATE, TreatingUnit.VENT);
 
@@ -275,7 +274,7 @@ public final class TreatingRig extends HydroUnitRig {
     private double loading(double[] moles) {
         var axis = plant.world.model().components();
         double amine = AMINES.stream().mapToDouble(id -> moles[axis.indexOf(id)]).sum();
-        return amine > 1e-9 ? new SolventService(TreatingUnit.AMINE, axis).loading(moles) : Double.NaN;
+        return amine > 1e-9 ? WaterTrays.on(axis).loading(moles) : Double.NaN;
     }
 
     /** The amine's share of the solution in D-602, by mass. */

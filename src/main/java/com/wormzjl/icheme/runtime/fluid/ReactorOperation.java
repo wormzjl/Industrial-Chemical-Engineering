@@ -78,12 +78,14 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     }
 
     /**
-     * A worker's answer: the table, and the bed's outlet state at the table's reference intake (the wall's contents; null where the table was refused or that flash failed).
+     * A worker's answer: the table, and the bed's outlet state at the table's reference intake (the wall's contents; null where the table was refused or that flash failed) with its water's pH.
      */
-    public record Answer(BedSolve.Outcome outcome, @org.jetbrains.annotations.Nullable FluidThermodynamics.State wall) {
+    public record Answer(BedSolve.Outcome outcome, @org.jetbrains.annotations.Nullable FluidThermodynamics.State wall, double pH) {
         public Answer {
             Objects.requireNonNull(outcome);
         }
+        /** An answer without a wall. */
+        Answer(BedSolve.Outcome outcome) { this(outcome, null, Double.NaN); }
     }
 
     /**
@@ -93,7 +95,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
      */
     public static Answer solve(FluidThermodynamics model, BedSolve.Inputs inputs, Runnable checkpoint) {
         var outcome = BedSolve.solve(inputs, new EngineBedThermo(model), checkpoint, BedSolve.BUDGET);
-        return new Answer(outcome, outcome instanceof BedSolve.Solved s ? wall(s.table(), inputs, model, checkpoint) : null);
+        var wall = outcome instanceof BedSolve.Solved s ? wall(s.table(), inputs, model, checkpoint) : null;
+        return wall == null ? new Answer(outcome) : new Answer(outcome, wall, com.wormzjl.icheme.science.fluid.network.WaterReadings.of(wall, wall.totals(), null, model));
     }
 
     private static FluidThermodynamics.State wall(BedTable table, BedSolve.Inputs in, FluidThermodynamics model, Runnable checkpoint) {
@@ -156,6 +159,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         final boolean restored;
         BedSolve.Outcome outcome;
         FluidThermodynamics.State wall;
+        double pH;
         boolean submitted, retried, answered;
         long nextTry = Long.MIN_VALUE;
 
@@ -524,7 +528,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         try {
             inputs = inputs(p.job, p.model, p.layout);
         } catch (RuntimeException refused) {
-            answer(r, p, new Answer(new BedSolve.Refused("its inputs: " + refused.getMessage()), null));
+            answer(r, p, new Answer(new BedSolve.Refused("its inputs: " + refused.getMessage())));
             return;
         }
         p.submitted = solves.submit(r.unit, p.model, inputs, answer -> done(r, p, answer));
@@ -565,7 +569,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         var inventory = new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Inventory(geometry.capacity(), moles, state.internalEnergy(), SolidInventory.EMPTY,
                 spec.levelHeight(), false, geometry, null, null, false);
         return new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(unit, reg.device().position().y(), state,
-                com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR, inventory);
+                com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR, inventory, p.pH);
     }
 
     /**
@@ -582,12 +586,13 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             unsent.add(r);
             return;
         }
-        answer(r, p, answer == null ? new Answer(new BedSolve.Refused("the worker service stopped it"), null) : answer);
+        answer(r, p, answer == null ? new Answer(new BedSolve.Refused("the worker service stopped it")) : answer);
     }
 
     private void answer(Run r, Pending p, Answer answer) {
         p.outcome = answer.outcome();
         p.wall = answer.wall();
+        p.pH = answer.pH();
         p.answered = true;
         p.submitted = true;
         if (!cycling && r.nextCycle <= coordinator.now() && r.nextCycle >= p.job.applyAt()) due();

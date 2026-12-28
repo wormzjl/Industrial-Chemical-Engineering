@@ -599,7 +599,7 @@ public final class AssemblyService {
         var hydraulics = view != null ? view.trays() : OperationView.Trays.design(point == null ? null : point.hydraulicsAt(shape.diameter()));
         var idle = new OperationView(phase, List.of(), 0, null, engine, false, editable, setpoints, null,
                 List.of(), List.of(), null, hydraulics, view == null ? null : view.wear())
-                .withService(trays == null || trays.components() == null ? com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON : trays.components().service());
+                .withCondensate(trays == null || trays.components() == null ? com.wormzjl.icheme.science.equipment.Condensate.PARTED : trays.components().condensate());
         return readouts(level, world, origin, trays, idle);
     }
 

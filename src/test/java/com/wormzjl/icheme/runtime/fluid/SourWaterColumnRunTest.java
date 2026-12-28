@@ -118,6 +118,11 @@ class SourWaterColumnRunTest {
 
     /** The same with {@code bisulfide} mol/kg of the hydrogen sulfide as ions, and {@code steam} mol/s of live steam into the sump, from a header at 3 bar and 420 K. */
     private static Rig rig(double megawatts, double chloride, double ammonium, double bisulfide, double steam) {
+        return rig(megawatts, chloride, ammonium, bisulfide, steam, false);
+    }
+
+    /** The same, on {@code clean} water without a gas or an ion in its line and its source. */
+    private static Rig rig(double megawatts, double chloride, double ammonium, double bisulfide, double steam, boolean clean) {
         var world = new EventPathWorld();
         var model = world.model;
         int m = model.componentCount();
@@ -130,6 +135,7 @@ class SourWaterColumnRunTest {
         double rate = Arrays.stream(water).sum();
         water[axis.indexOf("Ammonia")] -= 10 * ammonium;
         water[axis.indexOf("HydrogenSulfide")] -= 10 * bisulfide;
+        if (clean) water[axis.indexOf("Ammonia")] = water[axis.indexOf("HydrogenSulfide")] = 0;
         var contents = new HashMap<String, Map<String, Double>>();
         if (ammonium > 0) contents.put("ammonium", Map.of("Water", ammonium * NITROGEN));
         if (bisulfide > 0) contents.put("bisulfide", Map.of("Water", bisulfide * SULFUR));
@@ -245,7 +251,8 @@ class SourWaterColumnRunTest {
     /** Kg of the compounds {@code tags} (kg per tag, of the atom) stand for, strong ions or weak: a proton stands with the acid that gave it, so ammonium weighs as ammonia and chloride as hydrogen chloride. */
     private static double ions(Rig r, java.util.function.IntToDoubleFunction tags, boolean strong) {
         double kg = 0;
-        for (var e : r.world.model.tagModel().speciation().entries()) if (e.law().strong() == strong) kg += tags.applyAsDouble(e.tag()) / e.molarMass() * r.world.model.molecularWeight(e.compound());
+        var plan = r.world.model.tagModel().aqueous();
+        for (int m : plan.tagged()) if (plan.strong(m) == strong) kg += tags.applyAsDouble(plan.tag(m)) / plan.molarMass(m) * r.world.model.molecularWeight(plan.compound(m));
         return kg;
     }
 
@@ -289,7 +296,7 @@ class SourWaterColumnRunTest {
         run(r, 6_000, "SOUR_WATER");
         var run = r.ops.run(r.unit);
         assertFalse(run.last.passing(), () -> r.ops.status(r.unit));
-        assertEquals(155, r.ammonia(), 5);
+        assertEquals(135, r.ammonia(), 5);
         closes(r);
         int asked = r.solves.asked;
         run(r, 12_000, "SOUR_WATER");
@@ -301,6 +308,43 @@ class SourWaterColumnRunTest {
         run(r, 15_000, "SOUR_WATER_LESS");
         assertTrue(r.ammonia() > 2 * before, () -> "573 mg/kg at 2.5 MW: " + r.ammonia());
         closes(r);
+    }
+
+    /**
+     * A plant's start: clean water comes first. The column passes it, warmed, with no failure said and one solve of it; the sour water that follows is
+     * stripped as if it had been there from the start; and clean water again goes through again.
+     */
+    @Test
+    void cleanWaterGoesThroughUntilTheSourWaterComes() {
+        var r = rig(3, 0, 0, 0, 0, true);
+        double[] sour = rig(3, 0, 0).world.registry.registrations().values().stream().filter(x -> x.device().kind() == Kind.GENERATOR && x.device().position().x() == 0 && x.device().position().z() == 0).findFirst().orElseThrow().spec().composition();
+        run(r, 3_000, "CLEAN_WATER");
+        var state = r.ops.run(r.unit);
+        assertTrue(state.last.passing() && state.last.feedMoles() > 0, () -> r.ops.status(r.unit));
+        assertEquals(2, r.solves.asked, () -> "the design's feed at the start, then the clean water once: " + r.solves.log);
+        assertTrue(r.ops.status(r.unit).contains("no gas to strip"), () -> r.ops.status(r.unit));
+        assertFalse(r.ops.status(r.unit).contains("failed") || r.ops.status(r.unit).contains("SOLVE_REFUSED"), () -> r.ops.status(r.unit));
+        closes(r);
+        double[] clean = composition(r, sour);
+        run(r, 12_000, "SOUR_AFTER_CLEAN");
+        assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
+        assertEquals(135, r.ammonia(), 5);
+        assertFalse(r.ops.status(r.unit).contains("no gas to strip"), () -> r.ops.status(r.unit));
+        closes(r);
+        composition(r, clean);
+        run(r, 24_000, "CLEAN_AGAIN");
+        assertTrue(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
+        assertEquals(0, r.ammonia(), .1);
+        closes(r);
+    }
+
+    /** Gives the feed's source {@code moles}; what it held before. */
+    private static double[] composition(Rig r, double[] moles) {
+        var at = r.world.registry.registrations().values().stream().filter(x -> x.device().kind() == Kind.GENERATOR && x.device().position().x() == 0 && x.device().position().z() == 0).findFirst().orElseThrow();
+        double[] before = at.spec().composition();
+        r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(at.device().id(), new WorldTopologyLedger.Registration(at.device(), new FluidDeviceSpec(1, at.spec().temperature(), at.spec().pressure(), moles), at.revision() + 1))),
+                r.world.ledger.nextIdentity(), null);
+        return before;
     }
 
     /** A third of the ammonia arrives as ammonium beside chloride: the column strips it as if all came as molecules, and the chloride leaves with its ammonium. */
@@ -339,7 +383,7 @@ class SourWaterColumnRunTest {
         closes(ions);
         int sulfide = ions.axis().indexOf("HydrogenSulfide"), w = ions.axis().size() - 1;
         double[] n = ions.ops.run(ions.unit).last.products().get(ions.ops.run(ions.unit).lastTable.product(Port.BOTTOMS, 0)).moles(), plain = molecules.ops.run(molecules.unit).last.products().get(molecules.ops.run(molecules.unit).lastTable.product(Port.BOTTOMS, 0)).moles();
-        double left = 1e6 * n[sulfide] * .0340809 / (n[w] * .0180153), whole = 1e6 * plain[sulfide] * .0340809 / (plain[w] * .0180153), share = ions.ops.run(ions.unit).lastTable.solvent().ions().share(sulfide);
+        double left = 1e6 * n[sulfide] * .0340809 / (n[w] * .0180153), whole = 1e6 * plain[sulfide] * .0340809 / (plain[w] * .0180153), share = ions.ops.run(ions.unit).lastTable.solvent().ionised(ions.ops.run(ions.unit).lastTable.product(Port.BOTTOMS, 0), sulfide);
         System.out.printf(Locale.ROOT, "SOUR_WATER_BISULFIDE hydrogen sulfide %.2f mg/kg against %.2f of the molecules, %.4f of it bisulfide; ammonia %.1f against %.1f%n", left, whole, share, ions.ammonia(), molecules.ammonia());
         assertEquals(whole, left, .02 * whole);
         assertEquals(molecules.ammonia(), ions.ammonia(), .02 * molecules.ammonia());
@@ -372,7 +416,7 @@ class SourWaterColumnRunTest {
         var r = rig(0, 0, 0, 77);
         run(r, 8_000, "SOUR_WATER_STEAM_FREE");
         assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit));
-        assertEquals(97, r.ammonia(), 5);
+        assertEquals(84.8, r.ammonia(), 4);
         closes(r);
     }
 
@@ -395,7 +439,7 @@ class SourWaterColumnRunTest {
         source(r, 20, 3e5, Map.of());
         run(r, 13_000, "SOUR_WATER_STEAM_BACK");
         assertFalse(r.ops.run(r.unit).last.passing(), () -> r.ops.status(r.unit) + r.solves.log);
-        assertEquals(97, r.ammonia(), 5);
+        assertEquals(84.8, r.ammonia(), 4);
         closes(r);
     }
 
@@ -408,12 +452,12 @@ class SourWaterColumnRunTest {
     void aRefusedSolveIsAskedAgainWhenTheChlorideMoves() {
         var r = rig(3, 0, 0);
         run(r, 6_000, "SOUR_WATER_REFUSED");
-        assertEquals(155, r.ammonia(), 5);
+        assertEquals(135, r.ammonia(), 5);
         r.solves.refuse = true;
         source(r, 0, 6e5, Map.of("acid_chloride", .2));
         run(r, 12_000, "SOUR_WATER_REFUSED");
-        assertEquals(.2, r.ops.run(r.unit).anion, .002);
-        assertEquals(0, r.ops.run(r.unit).table.solvent().anion(), 0);
+        assertEquals(.2, r.ops.run(r.unit).strong.strongAnion(), .002);
+        assertEquals(0, r.ops.run(r.unit).table.solvent().strong().strongAnion(), 0);
         int refused = r.solves.asked;
         run(r, 15_000, "SOUR_WATER_REFUSED");
         assertEquals(refused, r.solves.asked, () -> "a state that stands still is refused once: " + r.solves.log);
@@ -421,14 +465,14 @@ class SourWaterColumnRunTest {
         source(r, 0, 6e5, Map.of("acid_chloride", .1));
         run(r, 21_000, "SOUR_WATER_SETTLED");
         assertTrue(r.solves.asked > refused);
-        assertEquals(.1, r.ops.run(r.unit).table.solvent().anion(), .002);
+        assertEquals(.1, r.ops.run(r.unit).table.solvent().strong().strongAnion(), .002);
         assertTrue(r.ammonia() > 1700, () -> "the chloride holds its ammonium: " + r.ammonia());
         closes(r);
     }
 
     /**
      * Caustic beside the chloride sets its ammonia free: a new solve is asked, and the bottoms are the column model's of water that holds as much of
-     * both, 186 mg/kg, where water without either has 155: the salt's own ions leave a little more of the ammonia as ammonium.
+     * both, 176 mg/kg, where water without either has 135: the salt's own ions leave a little more of the ammonia as ammonium.
      */
     @Test
     void causticFreesTheAmmoniaOfTheChloride() {
@@ -438,10 +482,10 @@ class SourWaterColumnRunTest {
         source(r, 0, 6e5, Map.of("acid_chloride", .1, "caustic", .1));
         run(r, 12_000, "SOUR_WATER_CAUSTIC");
         var solvent = r.ops.run(r.unit).table.solvent();
-        assertEquals(.1, solvent.ions().cation(), .003);
+        assertEquals(.1, solvent.strong().strongCation(), .003);
         // The last solve still had a little more chloride than caustic, within the band of the two: 193 mg/kg.
-        assertEquals(0, solvent.anion() - solvent.ions().cation(), .002);
-        assertEquals(190, r.ammonia(), 8);
+        assertEquals(0, solvent.strong().strongAnion() - solvent.strong().strongCation(), .002);
+        assertEquals(176, r.ammonia(), 8);
         closes(r);
     }
 
@@ -464,7 +508,7 @@ class SourWaterColumnRunTest {
         var standard = com.wormzjl.icheme.science.integrity.CorrosionStandards.of(catalog, network, r.axis(), r.world.model.molecularWeights()).apply(r.axis());
         var bottoms = sheet.streams().get("bottoms");
         var last = r.ops.run(r.unit).last;
-        double sheets = 1e6 * sheet.reports().get("T").readings().get("stripped_ammonia");
+        double sheets = 1e6 * sheet.reports().get("T").readings().get("stripped/Ammonia");
         double[] made = r.column().station(Port.BOTTOMS, 0).account().moles();
         double kelvin = thermo.atEnthalpy(1.677e5, r.column().station(Port.BOTTOMS, 0).account().energy(), made, 380, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY).temperature();
         double ionised = r.tags(Port.BOTTOMS).total(r.tag("ammonium")) / made[r.axis().size() - 1], drawnIons = bottoms.tags().total(r.tag("ammonium")) / bottoms.amounts()[r.axis().size() - 1];
@@ -484,10 +528,10 @@ class SourWaterColumnRunTest {
         return com.wormzjl.icheme.science.integrity.ColumnParts.rating(feed, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL).rate();
     }
 
-    /** A tenth of the steam does not boil the water: it condenses in the sump, warms the water and leaves with it. */
+    /** A sixteenth of the steam does not boil the water: it condenses in the sump, warms the water and leaves with it. */
     @Test
     void steamThatDoesNotBoilTheWaterLeavesWithIt() {
-        var r = rig(0, 0, 0, 7);
+        var r = rig(0, 0, 0, 5);
         run(r, 4_000, "SOUR_WATER_WARMED");
         var last = r.ops.run(r.unit).last;
         assertTrue(last.passing(), () -> r.ops.status(r.unit));
@@ -523,10 +567,12 @@ class SourWaterColumnRunTest {
         var again = new EventPathWorld(1, saved, r.world.entries());
         var a = r.ops.run(r.unit).table.solvent();
         var b = again.ledger.column(r.unit).state().table().solvent();
-        assertNotNull(a.ions());
-        assertNull(b.amine());
-        assertFalse(a.ions().each().isEmpty());
-        assertEquals(a.ions(), b.ions());
-        assertEquals(a.anion(), b.anion(), 0);
+        assertFalse(a.trays().names().isEmpty());
+        assertEquals(a.trays().names(), b.trays().names());
+        assertTrue(java.util.Arrays.stream(a.ionised()).flatMapToDouble(java.util.Arrays::stream).anyMatch(share -> share > 0));
+        assertArrayEquals(a.ionised(), b.ionised());
+        assertArrayEquals(a.arriving(), b.arriving());
+        assertArrayEquals(a.leaving(), b.leaving());
+        assertEquals(a.strong(), b.strong());
     }
 }

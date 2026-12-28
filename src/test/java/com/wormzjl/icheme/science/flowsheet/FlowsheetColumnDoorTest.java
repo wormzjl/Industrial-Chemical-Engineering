@@ -29,18 +29,13 @@ final class FlowsheetColumnDoorTest {
     /** The door carries the plant form alone: what it has no row for is refused, not dropped. */
     @Test void itRefusesWhatItDoesNotCarry() {
         var further = BASE.withFurtherFeeds(List.of(new com.wormzjl.icheme.science.column.v3.V3FeedSpec(1, 400, BASE.feedComponentMolarFlowsMolPerSecond())));
-        // An amine column with a reflux ratio: its service returns all of its condensate.
-        var amine = BASE.withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", 0));
-        for (var input : List.of(further, amine)) {
-            var refused = assertThrows(IllegalArgumentException.class, () -> ColumnDoor.from(input, ColumnComponents.Condenser.AIR_COOLER));
-            assertEquals("The column's door has no " + com.wormzjl.icheme.science.equipment.ColumnService.beyond(input), refused.getMessage());
-        }
-        assertEquals("reflux ratio in amine service", com.wormzjl.icheme.science.equipment.ColumnService.beyond(amine));
+        var refused = assertThrows(IllegalArgumentException.class, () -> ColumnDoor.from(further, ColumnComponents.Condenser.AIR_COOLER));
+        assertEquals("The column's door has no " + com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.beyond(further), refused.getMessage());
     }
 
     /**
-     * A column in amine service (batch 2026-12-25-amine-absorption): the door names its service and gives back the request, and
-     * its products are the off gas and the bottoms alone. A template puts the door back in hydrocarbon service.
+     * A column that returns all of its condensate (batch 2026-12-25-amine-absorption): the door names it and gives back the request, and
+     * its products are the off gas and the bottoms alone. A template that names nothing parts it again.
      */
     @Test void anAmineColumnHasTwoProducts() {
         var full = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6);
@@ -52,12 +47,12 @@ final class FlowsheetColumnDoorTest {
                 full.specifications(), List.of()).withChemistry(full.chemistry());
         var params = ColumnDoor.from(input, ColumnComponents.Condenser.EXCHANGER);
         var door = ColumnDoor.of(params);
-        assertEquals(com.wormzjl.icheme.science.equipment.ColumnService.AMINE, door.service());
+        assertEquals(com.wormzjl.icheme.science.equipment.Condensate.RETURNED, door.condensate());
         assertEquals(List.of("feed", "overhead", "bottoms", "condenser_in", "condenser_out", "reboiler_in", "reboiler_out"), ports(params));
         assertEquals(input, door.solvent(input.packageId(), input.componentBasis().componentIds(), input.feedComponentMolarFlowsMolPerSecond(), 373.15));
         var crude = ColumnDoor.of(ColumnDoor.template(params, new com.wormzjl.icheme.science.column.v3.V3ColumnTemplate(0, 20, 10, 320, 2, 3, 1.5, 3, List.of(), List.of(), List.of())));
-        assertEquals(com.wormzjl.icheme.science.equipment.ColumnService.HYDROCARBON, crude.service());
-        params.json().addProperty("service", "BRINE");
+        assertEquals(com.wormzjl.icheme.science.equipment.Condensate.PARTED, crude.condensate());
+        params.json().addProperty("condensate", "BRINE");
         assertEquals("unit.setting", assertThrows(FlowsheetFailure.class, () -> ColumnDoor.of(params)).key());
     }
 

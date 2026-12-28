@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.testworld;
 
-import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.flowsheet.sizing.AirCoolerSizing;
@@ -120,7 +119,7 @@ public final class TreatingUnit {
     static final DrumSizing.Size FLASH_DRUM_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true), RECEIVER_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false);
 
     /** U-600's sizes: what Size all gives of the sheet, but for the two drums above; {@code TreatingUnitTest} makes them again. */
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(REFLUX_PUMP, new HydroUnit.Pump(7.12, 24.07)), lines(), Map.of(), new HydroUnit.Column(2.5, 378.22, columnFeed(), .25), products(), products());
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(REFLUX_PUMP, new HydroUnit.Pump(7.1426, 24.089)), lines(), Map.of(), new HydroUnit.Column(2.5, 378.17, columnFeed(), .25), products(), products());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
@@ -171,18 +170,18 @@ public final class TreatingUnit {
 
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Hydrogen", .0587);
-        out.put("HydrogenSulfide", .1697);
-        out.put(AMINE, 58.22);
-        out.put(V3Chemistry.boundHydrogenSulfide(AMINE), 25.09);
+        out.put("Hydrogen", .05728);
+        out.put("HydrogenSulfide", .7119);
+        out.put(AMINE, 58.79);
+        out.put(AMINE + "HydrogenSulfide", 24.52);
         out.put("Water", 675.5);
         return out;
     }
 
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(FLASH_GAS, new HydroUnit.Product(.002737, 327.2, FLASH_PRESSURE, 0));
-        out.put(ACID_GAS, new HydroUnit.Product(.909, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(FLASH_GAS, new HydroUnit.Product(.0036340, 327.07, FLASH_PRESSURE, 0));
+        out.put(ACID_GAS, new HydroUnit.Product(.9078, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
         out.put(CONDENSATE, new HydroUnit.Product(3.124, 424.17, 4.888e5, 0));
         for (var pump : LEAN_PUMPS) out.put(pump.lean(), new HydroUnit.Product(pump.flow(), 324.1, pump.discharge(), 0));
         return out;

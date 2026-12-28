@@ -17,7 +17,7 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
- * The running column's solve in sour water service: the reference stripper of the column model ({@code V3SourWaterStripperTest}: 10 kg/s with
+ * The running column's solve on a sour water: the reference stripper of the column model ({@code V3SourWaterStripperTest}: 10 kg/s with
  * 0.30 mol/kg of ammonia and 0.20 of hydrogen sulfide at 95 °C, ten trays, 1.6 bar) as the network feeds it and takes its products.
  */
 class ColumnSolveSourWaterTest {
@@ -33,6 +33,33 @@ class ColumnSolveSourWaterTest {
         return out;
     }
 
+    /**
+     * A stripper with a pumparound on its upper trays: the world's ladder of duties solves on the rate law's trays, as its sheet does. The two agree
+     * within what separates the strict closure from the running column's, where equilibrium trays leave a fifth less ammonia. The sheet's block states the
+     * same foaming, which sets the drop a tray stands at.
+     */
+    @Test
+    void aPumparoundsColumnIsOnTheSheetsTrays() {
+        var d = V3SourWaterTestInputs.reference(3);
+        double[] left = new double[3];
+        for (double diameter : new double[] {V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 1.2}) {
+            var design = new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(), d.stageCount(), d.feedStageNumber(),
+                    d.topPressurePascal(), d.stagePressureDropPascal(), d.specifications(), List.of(), List.of(), List.of(new com.wormzjl.icheme.science.column.v3.V3PumparoundSpec(3, 5, -2e5,
+                    com.wormzjl.icheme.science.column.v3.V3PumparoundSpec.Split.RETURN_TRAY)), diameter).withChemistry(d.chemistry());
+            boolean rated = diameter == 1.2;
+            var world = solved(design, 0, 0);
+            left[rated ? 1 : 0] = milligrams(world, feed(design), AMMONIA);
+            if (!rated) continue;
+            var sheet = assertInstanceOf(com.wormzjl.icheme.science.column.v3.V3ColumnOutcome.Success.class, ColumnSolve.calculate(design.withFoaming(world.seed().input().foaming()), null, MaterialCatalog.bundled(),
+                    V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, ColumnSolve.ColdStart.LEARNED, () -> {})).result().warmSeed().orElseThrow();
+            double[] sump = sheet.liquid()[sheet.liquid().length - 1];
+            left[2] = 1e6 * sump[design.componentBasis().componentIds().indexOf("Ammonia")] * WORLD.molecularWeight(AMMONIA) / (sump[design.componentBasis().componentIds().indexOf("Water")] * WORLD.molecularWeight(WATER));
+        }
+        System.out.printf(Locale.ROOT, "SOUR_WATER_PUMPAROUND ammonia %.2f mg/kg on equilibrium trays, %.2f in the world, %.2f on the sheet%n", left[0], left[1], left[2]);
+        assertEquals(left[2], left[1], .002 * left[2]);
+        assertTrue(left[1] > 1.1 * left[0], "the rate law's trays");
+    }
+
     private static ColumnSolve.Outcome solve(V3ColumnInput design, double[] feed, double anion, double cation) {
         final double rate = Arrays.stream(feed).sum();
         double watts = 0, receiver = 0;
@@ -42,7 +69,7 @@ class ColumnSolveSourWaterTest {
         }
         var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
         double[] perFeed = steam.stream().mapToDouble(s -> s.rate() / rate).toArray();
-        var set = new Setpoints(rate, rate, receiver, 0, watts / rate, perFeed, new double[0], new double[0]);
+        var set = new Setpoints(rate, rate, receiver, 0, watts / rate, perFeed, new double[0], design.pumparounds().stream().mapToDouble(p -> p.dutyWatts() / rate).toArray());
         return ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.COMPOSITION, design, set, new ColumnSolve.Taken(feed, Double.NaN, steam, anion, cation, SolventFoaming.Dirt.NONE, null), null,
                 ColumnComponents.Condenser.EXCHANGER), WORLD.on(List.of("Ammonia", "HydrogenSulfide")), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
     }
@@ -61,7 +88,7 @@ class ColumnSolveSourWaterTest {
     /** The column model's bottoms at three duties, an off gas and bottoms alone, and a cycle whose moles and energy close. */
     @Test
     void theStripperOfTheNetworksSourWaterIsTheModels() {
-        double[] megawatts = {2.5, 3, 3.5}, ammonia = {573, 155, 47}, sulfide = {68, 15, 2.9};
+        double[] megawatts = {2.5, 3, 3.5}, ammonia = {512, 135, 40.9}, sulfide = {43.3, 7.90, 1.13};
         for (int n = 0; n < megawatts.length; n++) {
             var design = V3SourWaterTestInputs.reference(megawatts[n]);
             double[] feed = feed(design);
@@ -70,10 +97,9 @@ class ColumnSolveSourWaterTest {
             assertEquals(List.of(Port.OFF_GAS, Port.BOTTOMS), table.products().stream().map(SplitTable.Product::port).sorted().toList());
             System.out.printf(Locale.ROOT, "SOUR_WATER_SOLVE %.1f MW: ammonia %.1f mg/kg, hydrogen sulfide %.2f, bottoms %.1f °C, condenser %.0f kW, ionised %.4f of the ammonia and %.4f of the sulfide%n", megawatts[n],
                     milligrams(solved, feed, AMMONIA), milligrams(solved, feed, SULFIDE), table.bottomsTemperature() - 273.15, table.condenserPerFeed() * Arrays.stream(feed).sum() / 1e3,
-                    table.solvent().ions().share(AMMONIA), table.solvent().ions().share(SULFIDE));
+                    table.solvent().ionised(table.product(Port.BOTTOMS, 0), AMMONIA), table.solvent().ionised(table.product(Port.BOTTOMS, 0), SULFIDE));
             assertEquals(ammonia[n], milligrams(solved, feed, AMMONIA), .03 * ammonia[n]);
             assertEquals(sulfide[n], milligrams(solved, feed, SULFIDE), .05 * sulfide[n]);
-            assertNull(table.solvent().amine());
             double[] taken = Arrays.stream(feed).map(v -> v * SECONDS).toArray(), room = {Double.MAX_VALUE, Double.MAX_VALUE};
             double[][] h = solved.enthalpy();
             var step = ColumnCycle.step(table, table.reference().setpoints(), SECONDS, new Account(taken, table.reference().feedEnthalpy() * Arrays.stream(taken).sum()), List.of(), room, (k, v) -> dot(h[k], v), false);
@@ -108,7 +134,7 @@ class ColumnSolveSourWaterTest {
         return out;
     }
 
-    /** 77 mol/s of steam into the sump, 3 MW of latent heat, and no reboiler: the column model's 96 mg/kg of ammonia, and the steam's water leaves with the bottoms. */
+    /** 77 mol/s of steam into the sump, 3 MW of latent heat, and no reboiler: the column model's 85 mg/kg of ammonia, and the steam's water leaves with the bottoms. */
     @Test
     void liveSteamStripsInPlaceOfTheReboiler() {
         var design = steamed(0, 77);
@@ -120,7 +146,7 @@ class ColumnSolveSourWaterTest {
         var step = ColumnCycle.step(table, table.reference().setpoints(), SECONDS, new Account(taken, table.reference().feedEnthalpy() * Arrays.stream(taken).sum()), brought, new double[] {Double.MAX_VALUE, Double.MAX_VALUE}, (k, v) -> dot(h[k], v), false);
         assertFalse(step.passing() || step.tripped(), () -> "it strips: " + step.conditions());
         var bottoms = step.products().get(table.product(Port.BOTTOMS, 0)).moles();
-        assertEquals(96, 1e6 * bottoms[AMMONIA] * WORLD.molecularWeight(AMMONIA) / (bottoms[WATER] * WORLD.molecularWeight(WATER)), 5);
+        assertEquals(84.8, 1e6 * bottoms[AMMONIA] * WORLD.molecularWeight(AMMONIA) / (bottoms[WATER] * WORLD.molecularWeight(WATER)), 4);
         assertTrue(bottoms[WATER] > taken[WATER] + 60 * SECONDS, "the steam's water in the bottoms");
         assertEquals(0, step.reboiler(), 0);
         double given = 0;
@@ -164,7 +190,7 @@ class ColumnSolveSourWaterTest {
         double molality = milligrams(solved, pooled, AMMONIA) / 17_030.5, chloride = 1 / (pooled[WATER] * WORLD.molecularWeight(WATER));
         System.out.printf(Locale.ROOT, "SOUR_WATER_SOLVE steam alone with chloride: ammonia %.4f mol/kg over %.4f of chloride%n", molality, chloride);
         assertTrue(molality > chloride && molality < chloride + .008, molality + " over " + chloride);
-        assertEquals(.1, solved.table().solvent().anion(), 1e-9);
+        assertEquals(.1, solved.table().solvent().strong().strongAnion(), 1e-9);
     }
 
     /** 5 mol/s of steam does not boil the water: it condenses in the sump whole and leaves with the water it warmed. At 77 mol/s the same table takes no more than brings the sump to its boiling point. */
@@ -202,11 +228,12 @@ class ColumnSolveSourWaterTest {
         var freed = solved(design, .1, .1);
         assertTrue(milligrams(fixed, feed, AMMONIA) > 170 && milligrams(fixed, feed, AMMONIA) < milligrams(clean, feed, AMMONIA) + 170, () -> "ammonia " + milligrams(fixed, feed, AMMONIA));
         assertEquals(milligrams(clean, feed, AMMONIA), milligrams(freed, feed, AMMONIA), 10);
-        var ions = fixed.table().solvent().ions();
+        var ions = fixed.table().solvent();
+        int sump = fixed.table().product(Port.BOTTOMS, 0);
         double[] bottoms = fixed.table().split(feed)[fixed.table().product(Port.BOTTOMS, 0)];
-        assertTrue(ions.share(AMMONIA) * bottoms[AMMONIA] >= .099, "the chloride's ammonium, 0.1 mol/s: " + ions.share(AMMONIA) * bottoms[AMMONIA]);
-        assertEquals(.01, fixed.table().solvent().anion(), 1e-9);
-        assertEquals(.01, freed.table().solvent().ions().cation(), 1e-9);
+        assertTrue(ions.ionised(sump, AMMONIA) * bottoms[AMMONIA] >= .099, "the chloride's ammonium, 0.1 mol/s: " + ions.ionised(sump, AMMONIA) * bottoms[AMMONIA]);
+        assertEquals(.01, fixed.table().solvent().strong().strongAnion(), 1e-9);
+        assertEquals(.01, freed.table().solvent().strong().strongCation(), 1e-9);
         assertNotEquals(0, ions.arriving(AMMONIA));
     }
 
@@ -216,22 +243,48 @@ class ColumnSolveSourWaterTest {
         var design = V3SourWaterTestInputs.reference(.2);
         var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed(design), 0, 0));
         assertNotNull(failed.unboiled(), failed.reason());
-        assertTrue(failed.unboiled().unboiled() && failed.unboiled().solvent().ions() != null);
+        assertTrue(failed.unboiled().unboiled() && failed.unboiled().solvent() != null);
     }
 
-    /** What it does not take is said, never solved. */
+    /** Water without a gas has nothing to strip: all of it is the bottoms', brought to its boiling point there and no further, whatever the reboiler could give. */
     @Test
-    void aFeedWithoutAmmoniaOrSulfideIsRefused() {
+    void waterWithoutAGasGoesThrough() {
         var design = V3SourWaterTestInputs.reference(3);
         double[] feed = feed(design);
         feed[AMMONIA] = 0;
         feed[SULFIDE] = 0;
-        assertEquals(SourWaterService.NO_GAS, assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, 0, 0)).reason());
+        var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, 0, 0));
+        assertEquals(WaterTrays.NO_GAS, failed.reason());
+        assertTrue(failed.gasless());
+        var table = failed.unboiled();
+        double kelvin = table.products().get(table.product(Port.BOTTOMS, 0)).temperature();
+        System.out.printf(java.util.Locale.ROOT, "CLEAN_WATER bottoms at %.2f °C, boiling at %.1f J/mol%n", kelvin - 273.15, table.solvent().boiling());
+        // The sump stands at 1.68 bar, where water boils at 115 °C.
+        assertEquals(115, kelvin - 273.15, 1);
     }
 
     private static double dot(double[] a, double[] b) {
         double t = 0;
         for (int i = 0; i < a.length; i++) t += a[i] * b[i];
         return t;
+    }
+
+    /** Caustic alone beside a trace of amine: it stands in the water, whether the trace is on the column's list or under it, and through the least amine of a solvent the bottoms move without a jump. */
+    @Test
+    void causticBesideATraceOfAmineIsTheWaters() {
+        var design = V3SourWaterTestInputs.reference(3);
+        double[] clean = feed(design);
+        double alone = milligrams(solved(design, 0, .5), clean, SULFIDE), none = milligrams(solved(design, 0, 0), clean, SULFIDE);
+        assertTrue(alone > 20 * none, "caustic holds hydrogen sulfide: " + alone + " beside " + none);
+        double last = alone;
+        for (double share : new double[] {1e-7, 9e-7, 1.1e-6, 1e-5, 1e-4, 5e-4, 9.9e-4, 1.01e-3}) {
+            double[] feed = clean.clone();
+            feed[AXIS.indexOf("Methyldiethanolamine")] = share * clean[WATER];
+            var outcome = assertInstanceOf(ColumnSolve.Solved.class, solve(design, feed, 0, .5));
+            double held = milligrams(outcome, feed, SULFIDE);
+            System.out.printf(Locale.ROOT, "SOUR_WATER_CAUSTIC %.1e of amine: hydrogen sulfide %.1f mg/kg%n", share, held);
+            assertEquals(last, held, (share < 2e-5 ? .003 : .06) * last, "amine " + share);
+            last = held;
+        }
     }
 }

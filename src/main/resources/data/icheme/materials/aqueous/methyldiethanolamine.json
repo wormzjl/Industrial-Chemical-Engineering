@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "methyldiethanolamine",
+  "revision": "methyldiethanolamine-r2",
+  "type": "master",
+  "source": "The cap on the interactions is 50 wt% of amine, rounded up: the data they were fitted to end there (Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430).",
+  "compound": "Methyldiethanolamine",
+  "pair_cap_mol_per_kg": 8.4,
+  "rate": {
+    "source": "Rate constant: Tomcej and Otto (1989), as Versteeg, van Dijck and van Swaaij, Chem. Eng. Commun. 144 (1996) 113-158, report it; that paper's own equation 42 is 2.3 times its tables. Viscosity: Weiland, Dingman, Cronin and Browning, J. Chem. Eng. Data 43 (1998) 378-382, equation 5. Diffusivity: Snijder, te Riele, Versteeg and van Swaaij, J. Chem. Eng. Data 38 (1993) 475-480.",
+    "kilograms_per_mole": 0.11916,
+    "constant_m3_per_mol_s": 162000,
+    "activation_kelvin": 5134,
+    "per_mole_of_gas": 1,
+    "diffusivity": [-13.088, -2360.7, -0.00024727],
+    "viscosity": [-0.1944, 0.4315, 80.684, 2889.1, 0.0106, 0, -0.2141]
+  }
+}

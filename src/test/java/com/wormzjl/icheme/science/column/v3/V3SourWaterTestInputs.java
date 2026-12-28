@@ -17,7 +17,7 @@ public final class V3SourWaterTestInputs {
 
     /** The reference: 10 kg/s of water with 0.30 mol/kg of ammonia and 0.20 of hydrogen sulfide at 95 °C onto tray 2 of 10. */
     public static V3ColumnInput reference(double megawatts) {
-        return stripper(moles(0.30, 0.20, 0, 0), 95, 10, 1.6, megawatts, V3Chemistry.sourWater(0, 0));
+        return stripper(moles(0.30, 0.20, 0, 0), 95, 10, 1.6, megawatts, V3Chemistry.WATER);
     }
 
     /** 10 kg/s of water with {@code perKilogram} onto tray 2, a condenser at 85 °C that returns all it condenses. */

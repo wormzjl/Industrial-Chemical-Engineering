@@ -135,7 +135,7 @@ public final class AssemblyGameTests {
     }
 
     /**
-     * A regenerator in amine service (batch 2026-12-25-amine-absorption, C6b): 30 kg/s of 30 wt% amine at a loading of 0.45 over
+     * A regenerator (batch 2026-12-25-amine-absorption, C6b): 30 kg/s of 30 wt% amine at a loading of 0.45 over
      * 16 trays at 2 bar, its saved design on the shell. Built without a tee, a distillate valve or a water valve, on a drum
      * without a boot, it validates complete and starts with two products.
      */
@@ -177,7 +177,7 @@ public final class AssemblyGameTests {
         var input = new com.wormzjl.icheme.science.column.v3.V3ColumnInput(com.wormzjl.icheme.science.column.v3.V3ColumnInput.SCHEMA_VERSION, "icheme:refinery", "icheme:absorber",
                 new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(List.of("Hydrogen", "HydrogenSulfide", "Methyldiethanolamine", "Water")), new double[] {0, .005 * amine, amine, water}, 323.15, 15, 1, 47e5, 700,
                 List.of(new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.Absorber()), List.of(), List.of(), List.of(), 1, 0,
-                new com.wormzjl.icheme.science.column.v3.V3Chemistry("Methyldiethanolamine", 0),
+                com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER,
                 List.of(new com.wormzjl.icheme.science.column.v3.V3FeedSpec(16, 318.15, new double[] {262.8, 1.528, 0, .65})));
         var column = plant.column = plant.place(EquipmentShape.column(1, com.wormzjl.icheme.science.equipment.ColumnDesign.of(input, ColumnComponents.Choices.DEFAULT).trays(),
                 EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(1)), 0, 0, 0);
@@ -231,7 +231,8 @@ public final class AssemblyGameTests {
         else {
             var ports = unit.stations().stream().map(s -> s.port().name()).sorted().toList();
             if (!ports.equals(List.of("BOTTOMS", "FEED", "OFF_GAS"))) failure[0] = "ports: " + ports;
-            else if (view.service() != com.wormzjl.icheme.science.equipment.ColumnService.AMINE) failure[0] = "service: " + view.service();
+            // What its trays hold follows from its first solve, which waits for a feed.
+            else if (view.condensate() != com.wormzjl.icheme.science.equipment.Condensate.RETURNED || view.water()) failure[0] = "condensate: " + view.condensate() + ", water trays before a feed: " + view.water();
         }
         AssemblyService.stop(p.level, p.column.origin());
     }
@@ -244,9 +245,9 @@ public final class AssemblyGameTests {
                 new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(List.of("Water", "Monoethanolamine", "CarbonDioxide")), new double[] {water, amine, .45 * amine}, 373.15, 16, 3, 2e5, 700,
                 List.of(new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.CondenserOutletTemperature(323.15), new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.TotalReflux(),
                         new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of(), List.of(), List.of(),
-                3).withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", 0));
+                3).withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
         var trays = com.wormzjl.icheme.science.equipment.ColumnDesign.of(input,
-                ColumnComponents.Choices.DEFAULT.withCondenser(ColumnComponents.Condenser.AIR_COOLER).withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE)).trays();
+                ColumnComponents.Choices.DEFAULT.withCondenser(ColumnComponents.Condenser.AIR_COOLER).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)).trays();
         var column = plant.column = plant.place(EquipmentShape.column(3, trays, EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(3)), 0, 0, 0);
         var cooler = plant.place(PlantBuilder.unit(EquipmentShape.Kind.AIR_COOLER), -15, 0, -13);
         var drum = plant.drum = plant.place(EquipmentShape.drum(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 5,

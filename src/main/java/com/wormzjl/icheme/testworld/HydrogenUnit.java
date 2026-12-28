@@ -78,8 +78,8 @@ public final class HydrogenUnit {
             new Loop("U-300", HydroUnit.MAKEUP_FLOW, ordered(Map.entry("Hydrogen", 2.578), Map.entry("CarbonMonoxide", .0033), Map.entry("Water", .0086))),
             new Loop("U-400", HydroResidueUnit.MAKEUP_FLOW, ordered(Map.entry("Hydrogen", 8.662), Map.entry("Methane", .5436), Map.entry("Ethane", .1414), Map.entry("Propane", .0519),
                     Map.entry("N-butane", .0147), Map.entry("N-pentane", .0110), Map.entry("CarbonMonoxide", .0504), Map.entry("Water", .0145))),
-            new Loop("U-500", HydroCrackerUnit.MAKEUP_FLOW, ordered(Map.entry("Hydrogen", 9.721), Map.entry("Methane", .1744), Map.entry("Ethane", .0221), Map.entry("Propane", .0101),
-                    Map.entry("CarbonMonoxide", .0548), Map.entry("Water", .0162))));
+            new Loop("U-500", HydroCrackerUnit.MAKEUP_FLOW, ordered(Map.entry("Hydrogen", 9.431), Map.entry("Methane", .1712), Map.entry("Ethane", .0217), Map.entry("Propane", .0098),
+                    Map.entry("CarbonMonoxide", .0575), Map.entry("Water", .0157))));
 
     /** The hydrogen in the header by moles, as the sheet gives it. */
     public static final Map<String, Double> HYDROGEN = ordered(Map.entry("Hydrogen", .99932), Map.entry("CarbonMonoxide", .00066), Map.entry("Nitrogen", .00002));
@@ -129,7 +129,7 @@ public final class HydrogenUnit {
         out.put(TAIL, new HydroUnit.Product(11.194, 294.07, 1.5e5, 0));
         out.put(makeup("U-300"), new HydroUnit.Product(.05295, HEADER_TEMPERATURE, PRODUCT_PRESSURE, 0));
         out.put(makeup("U-400"), new HydroUnit.Product(.6343, HEADER_TEMPERATURE, PRODUCT_PRESSURE, 0));
-        out.put(makeup("U-500"), new HydroUnit.Product(.6788, HEADER_TEMPERATURE, PRODUCT_PRESSURE, 0));
+        out.put(makeup("U-500"), new HydroUnit.Product(.6783, HEADER_TEMPERATURE, PRODUCT_PRESSURE, 0));
         return out;
     }
 

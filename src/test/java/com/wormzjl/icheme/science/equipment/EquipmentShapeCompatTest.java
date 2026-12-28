@@ -61,7 +61,7 @@ class EquipmentShapeCompatTest {
         var oil = new ColumnOperatingPoint("icheme:refinery", "icheme:absorber", List.of("Methane", "Propane", "crude_pc03"), List.of(90.0, 10.0, 0.0), 303.15,
                 19e5, 700, 0, 0, 0, List.of(), List.of(), List.of(), null, new ColumnOperatingPoint.Solvent(List.of(0.0, 0.0, 50.0), 303.15));
         for (var point : List.of(amine, oil)) {
-            var components = new ColumnComponents(ColumnComponents.Condenser.NONE, ColumnComponents.Pump.STANDARD, List.of(), false, false).withService(point == amine ? ColumnService.AMINE : ColumnService.HYDROCARBON);
+            var components = new ColumnComponents(ColumnComponents.Condenser.NONE, ColumnComponents.Pump.STANDARD, List.of(), false, false);
             shapes.add(EquipmentShape.column(1, new ColumnTrays(15, 16, List.of(), List.of(), List.of(), components).withOperating(point), Heading.EAST, EquipmentShape.minimumSkirt(1)));
         }
         return shapes;
@@ -660,32 +660,32 @@ class EquipmentShapeCompatTest {
     }
 
     /**
-     * A column's service (shape fields 22): saved by name only where it is not hydrocarbon, so a design keeps the image it had
-     * before the field and one saved without it reads hydrocarbon with no repair; a name this build does not have reads
-     * hydrocarbon and is named. The operating point's request is solved with the service's chemistry.
+     * Where a column's condensate goes (shape fields 22): saved by name only where all of it is returned, so a design keeps the image it had
+     * before the field and one saved without it reads parted with no repair; a name this build does not have reads
+     * parted and is named. The operating point's own list says what the trays hold.
      */
     @Test
-    void aColumnsServiceReadsByNameAndAnUnknownOneIsHydrocarbon() {
+    void aColumnsCondensateReadsByNameAndAnUnknownOneIsParted() {
         var built = amineColumn();
-        assertEquals(ColumnService.AMINE, built.trays().components().service());
+        assertEquals(Condensate.RETURNED, built.trays().components().condensate());
         var tag = saved(built);
-        assertEquals("AMINE", tag.getCompound("Components").getString("Service"), "saved by name");
+        assertEquals("RETURNED", tag.getCompound("Components").getString("Condensate"), "saved by name");
         var same = EquipmentShellBlockEntity.readShape(tag);
         assertEquals(built, same.shape());
         assertEquals(List.of(), same.repairs());
-        assertEquals("Monoethanolamine", same.shape().trays().operating().input(same.shape().trays(), 3).chemistry().amineId());
-        assertFalse(saved(everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null && s.trays().components().service() == ColumnService.HYDROCARBON).findFirst().orElseThrow())
-                .getCompound("Components").contains("Service"), "a hydrocarbon design writes no field");
+        assertEquals(com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER, same.shape().trays().operating().input(same.shape().trays(), 3).chemistry());
+        assertFalse(saved(everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null && s.trays().components().condensate() == Condensate.PARTED).findFirst().orElseThrow())
+                .getCompound("Components").contains("Condensate"), "a parted one writes no field");
         var older = tag.copy();
-        older.getCompound("Components").remove("Service");
+        older.getCompound("Components").remove("Condensate");
         var read = EquipmentShellBlockEntity.readShape(older);
         assertEquals(List.of(), read.repairs());
-        assertEquals(ColumnService.HYDROCARBON, read.shape().trays().components().service(), "a design saved before it: hydrocarbon");
+        assertEquals(Condensate.PARTED, read.shape().trays().components().condensate(), "a design saved before it: parted");
         var unknown = tag.copy();
-        unknown.getCompound("Components").putString("Service", "BRINE");
+        unknown.getCompound("Components").putString("Condensate", "BRINE");
         read = EquipmentShellBlockEntity.readShape(unknown);
-        assertEquals(List.of("column service BRINE -> HYDROCARBON"), read.repairs());
-        assertEquals(ColumnService.HYDROCARBON, read.shape().trays().components().service());
+        assertEquals(List.of("condensate BRINE -> PARTED"), read.repairs());
+        assertEquals(Condensate.PARTED, read.shape().trays().components().condensate());
         assertNotNull(read.shape().trays().operating(), "the rest of the design is kept");
     }
 

@@ -38,7 +38,7 @@ class V3AbsorberTest {
         double dissolved(String component) { return stream("bottoms_liquid").moleFractions().get(index(component)).moleFraction(); }
 
         /** Moles of a gas per mole of amine in the rich solvent. */
-        double loading(String gas) { return dissolved(gas) / dissolved(input.chemistry().amineId()); }
+        double loading(String gas) { return dissolved(gas) / dissolved(V3AmineTestInputs.amineOf(input.componentBasis().componentIds())); }
 
         double celsius(int node) { return profile.temperatures()[node] - 273.15; }
 
@@ -112,6 +112,28 @@ class V3AbsorberTest {
         assertEquals(6.9e-4, stages.profile().vapor()[1][solved.index(CO2)] / 10, 0.5e-4);
         assertEquals(0.453, stages.loading(CO2), 0.003);
         assertEquals(78.7, stages.hottest(), 0.5);
+    }
+
+    /** Ammonia that the gas brings goes into the solvent whole, on the last trays, where most of it stands as ammonium; the sulfide goes as before. */
+    @Test
+    void ammoniaInTheGasGoesIntoTheAmine() {
+        var plain = V3AbsorberTestInputs.recycleGas(0);
+        var ids = new ArrayList<>(plain.componentBasis().componentIds());
+        ids.add("Ammonia");
+        double[] solvent = Arrays.copyOf(plain.feedComponentMolarFlowsMolPerSecond(), ids.size()), gas = Arrays.copyOf(plain.furtherFeeds().getFirst().flows(), ids.size());
+        gas[ids.size() - 1] = 0.1;
+        var input = V3AbsorberTestInputs.absorber(new V3ComponentBasis(ids), solvent, 50, gas, 45, 10, 50, V3AbsorberTestInputs.DROP, V3Chemistry.WATER);
+        var cold = solve(input);
+        assertCloses(cold);
+        int ammonia = ids.size() - 1;
+        assertTrue(cold.profile().vapor()[1][ammonia] < 1e-6 * 0.1, "none in the treated gas");
+        assertEquals(solve(plain).treated(H2S), cold.treated(H2S), 0.02 * cold.treated(H2S));
+        gas[ammonia] = 0.103;
+        var more = V3AbsorberTestInputs.absorber(new V3ComponentBasis(ids), solvent, 50, gas, 45, 10, 50, V3AbsorberTestInputs.DROP, V3Chemistry.WATER);
+        var warm = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(more, V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE,
+                cold.profile(), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+        assertTrue(warm.diagnostics().solvePath().startsWith("warm/"), warm.diagnostics().solvePath());
+        assertEquals(0.103, warm.result().warmSeed().orElseThrow().liquid()[11][ammonia], 1e-6);
     }
 
     /** Propane into an oil, no chemistry: Kremser's share at the solved mean absorption factor over the eight trays and the sump. */
@@ -358,7 +380,7 @@ class V3AbsorberTest {
     static void assertCloses(Solved solved) {
         assertTrue(solved.result().acceptanceAudit().accepted());
         assertEquals(V3ConvergenceEvidence.MAXIMUM_LOG_FLOW_CHANGE, solved.result().closureTolerance());
-        assertTrue(solved.result().datasetRevision().contains("weiland-1993"));
+        assertTrue(solved.result().datasetRevision().contains(";aqueous-apparent-r1:"));
         assertBalances(solved);
     }
 

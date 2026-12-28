@@ -249,8 +249,8 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   columns included) is rated on every stream on its ports, the worst governing: `CorrosionLaw.inside` per stream, plus
   `ErosionLaw.wall` on a heat side (`HEAT_SIDES`) at its line's sized speed. A stream with tags (a crude that states its
   contents) is digested as the world digests a stock (`StockDigest.of`, the function `Integrity` calls: sulfur and acid
-  per kg from the tags, the strong acid's and base's ions and the caustic, water's product for the pH); a stream without
-  tags on the standard's static contents. A column is one wall, read at its spots as the world's
+  per kg from the tags, and the water's ions); a stream without
+  tags on the standard's static contents, its water's pH from the molecules it dissolved. A column is one wall, read at its spots as the world's
   running column (`spots`: `ColumnParts.read` on the stream on its feed port as it enters, its own flash's liquid oil
   and free water, then its products by port,
   overhead the off gas, water the sour water, the draws in the door's order; the top from the V3 inspection through

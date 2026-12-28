@@ -63,9 +63,9 @@ public final class DriftBands {
     /** The strong acid's anion per mole of a solvent's amine off the solved one that asks a new solve: 0.005 leans a regenerator's bottoms by 0.0025 in loading. */
     public static final double STRONG_ANION = 0.005;
 
-    /** The same of a sour water, mol per kg of its water: as much ammonia stays with an anion, 34 mg/kg. */
+    /** The same per kg of the water beside it, and of caustic's cation ({@link WaterTrays#strongBand}): as much ammonia stays with an anion, 34 mg/kg. */
     public static final double STRONG_IONS = .002;
-    /** What a sour water holds of ammonia and hydrogen sulfide, off the solved, as a share of it: it is 1 % of the feed's moles, so the band of the composition alone would let it double unseen. */
+    /** What a feed's water holds of the gases it ionises, off the solved, as a share of them and of the amine that binds them: in a sour water it is 1 % of the feed's moles, so the band of the composition alone would let it double unseen. */
     public static final double SOUR_GAS = .1;
 
     /** A trigger, the value that crossed its band, and the cycles in a row the band has to stay crossed before it asks a solve: 0 for all but an absorber's, and for its new component. */
@@ -237,16 +237,16 @@ public final class DriftBands {
         var left = new java.util.ArrayList<Load>();
         left.add(past(Trigger.SOLVENT_RATIO, ratio, entered.ratio() - ratio, SOLVENT_RATIO * entered.ratio()));
         left.add(past(Trigger.THROUGHPUT, alpha, alpha - reference.alpha(), THROUGHPUT));
-        if (entered.service() != null) {
+        if (entered.trays() != null) {
             double[] lean = step.solvent().moles(), was = entered.fractions(), now = step.feed().moles(), then = reference.feedFractions();
             for (int i = 0; i < now.length; i++) {
                 now[i] = now[i] / gas + entered.ratio() * lean[i] / taken;
                 then[i] += entered.ratio() * was[i];
             }
-            var service = entered.service();
-            double own = service.loading(lean), solved = service.loading(was), both = service.loading(now);
+            var trays = entered.trays();
+            double own = trays.loading(lean), solved = trays.loading(was), both = trays.loading(now);
             left.add(past(Trigger.LOADING, own, own - solved, Math.max(LEAN_LOADING, LEAN_SHARE * solved)));
-            left.add(past(Trigger.LOADING, both, both - service.loading(then), LOADING));
+            left.add(past(Trigger.LOADING, both, both - trays.loading(then), LOADING));
         }
         Load lighter = null;
         for (var one : left) {
@@ -276,7 +276,7 @@ public final class DriftBands {
     }
 
     /**
-     * What an absorber's step took of its solvent as a reference beside its gas; {@code like} the table's, whose slope and service it
+     * What an absorber's step took of its solvent as a reference beside its gas; {@code like} the table's, whose slope and trays it
      * keeps, or null where none is known. Null for a step without a solvent.
      */
     private static @Nullable SplitTable.Reference.Entering entering(ColumnCycle.Step step, @Nullable SplitTable.Reference like) {
@@ -285,7 +285,7 @@ public final class DriftBands {
         double[] z = step.solvent().moles();
         for (int i = 0; i < z.length; i++) z[i] /= taken;
         var known = like == null ? null : like.solvent();
-        return new SplitTable.Reference.Entering(taken / gas, z, step.solvent().energy() / taken, known == null ? 0 : known.slope(), Double.NaN, known == null ? null : known.service(), known == null ? 0 : known.limit());
+        return new SplitTable.Reference.Entering(taken / gas, z, step.solvent().energy() / taken, known == null ? 0 : known.slope(), Double.NaN, known == null ? null : known.trays(), known == null ? 0 : known.limit());
     }
 
     /** {@link #reference(ColumnCycle.Step, double, Setpoints, double)} of an absorber's step beside the table's own reference {@code like}, whose slopes it keeps. */

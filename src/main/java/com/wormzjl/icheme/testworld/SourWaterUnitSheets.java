@@ -53,7 +53,7 @@ public final class SourWaterUnitSheets {
 
     /** T-701's settings at {@code share} of the sheet's reboiler duty, which a running column holds per mole of its feed; its diameter still to size. */
     static String column(double share) {
-        return "{\"assay\":\"\",\"service\":\"SOUR_WATER\",\"stages\":" + SourWaterUnit.TRAYS + ",\"feed_stage\":" + SourWaterUnit.FEED_TRAY + ",\"top_pressure\":" + SourWaterUnit.COLUMN_PRESSURE + ",\"stage_drop\":"
+        return "{\"assay\":\"\",\"condensate\":\"RETURNED\",\"stages\":" + SourWaterUnit.TRAYS + ",\"feed_stage\":" + SourWaterUnit.FEED_TRAY + ",\"top_pressure\":" + SourWaterUnit.COLUMN_PRESSURE + ",\"stage_drop\":"
                 + HydroUnit.TRAY_DROP + ",\"diameter\":1.5,\"condenser\":\"EXCHANGER\",\"condenser_temperature\":" + SourWaterUnit.CONDENSER_TEMPERATURE + ",\"reboiler_duty\":" + share * SourWaterUnit.REBOILER_DUTY
                 + ",\"reboiler_drop\":0.1e5,\"draws\":[],\"steam\":[],\"pumparounds\":[]}";
     }

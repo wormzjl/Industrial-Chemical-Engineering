@@ -53,7 +53,8 @@ import java.util.function.ToDoubleFunction;
  *   a {@link MaterialCatalog.Homomorph}: E-PPR78's {@code k_ij(T)} of the compound with the homomorph's default dataset,
  *   on the homomorph's own Tc, Pc and acentric factor, used as a classical pair of the real compounds, at 298.15 K and
  *   373.15 K and linear in T between;</li>
- *   <li>{@link Source#NONPOLAR}: two compounds that are neither a gas (a compound with {@code henry_in_water}) nor
+ *   <li>{@link Source#NONPOLAR}: two compounds that are neither a gas (a compound with {@code henry_in_water} in the
+ *   IAPWS form; ammonia's constant is one of the aqueous law's, and its pairs beside water stay as they were) nor
  *   polar, {@code k_ij = 0} (owner, 2026-11-11, option B of W3B_NETWORK_PLAN.md section 8);</li>
  *   <li>{@link Source#EPPR78}: a gas or a polar compound with a compound, both with E-PPR78 counts: E-PPR78's
  *   {@code k_ij} on the two compounds' own Tc, Pc, acentric factors and alphas at 298.15 K, constant in temperature (its
@@ -305,7 +306,7 @@ public final class DerivedPairs {
                             }
                         }
                     }
-                    if (a.henry == null && b.henry == null && !a.polar && !b.polar) {
+                    if (!a.gas() && !b.gas() && !a.polar && !b.polar) {
                         excess.classical(i, j, 0.0);
                         pairs.add(new Pair(a.id, b.id, Source.NONPOLAR, "k_ij 0"));
                         continue;
@@ -423,6 +424,8 @@ public final class DerivedPairs {
                             boolean polar, boolean liquidAtFirst, boolean liquidAtSecond) {
         /** Takes part in an activity pair: Dortmund counts, and a liquid at 298.15 K and the fit pressure. */
         boolean activity() { return dortmund != null && liquidAtFirst; }
+        /** Carries a gas's Henry constant, the IAPWS form ({@link Source#NONPOLAR}). */
+        boolean gas() { return henry != null && henry.form() == HenryConstant.Form.IAPWS_G7_04; }
         /** Opens an activity pair: water, or a polar compound that names a homomorph (a water-miscible solvent). */
         boolean solvent() { return id.equals(WATER) || polar && homomorph != null; }
     }

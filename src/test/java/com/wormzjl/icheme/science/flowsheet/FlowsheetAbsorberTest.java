@@ -15,7 +15,7 @@ import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.plant.column.AbsorberTestCase;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,8 +68,8 @@ final class FlowsheetAbsorberTest {
         for (String id : List.of("feed", "solvent")) for (int i = 0; i < in.length; i++) in[i] += run.streams().get(id).amounts()[i];
         for (String id : List.of("overhead", "bottoms")) for (int i = 0; i < in.length; i++) out[i] += run.streams().get(id).amounts()[i];
         if (amine != null) {
-            in = new SolventService(amine, AXIS).apparent(in);
-            out = new SolventService(amine, AXIS).apparent(out);
+            in = WaterTrays.on(AXIS).apparent(in);
+            out = WaterTrays.on(AXIS).apparent(out);
         }
         for (int i = 0; i < in.length; i++) assertEquals(in[i], out[i], 1e-9 * Math.max(1, in[i]), AXIS.get(i));
         assertEquals(run.massIn(), run.massOut(), 1e-9 * run.massIn(), "mass");
@@ -167,14 +167,13 @@ final class FlowsheetAbsorberTest {
             var door = ColumnDoor.of(ColumnDoor.from(c.design(), ColumnComponents.Condenser.AIR_COOLER));
             assertTrue(door.absorber());
             assertEquals(c.design().stageCount(), door.stages());
-            V3ColumnInput input = door.absorber(NETWORK, AXIS, c.gas(), c.gasKelvin(), c.solvent(), c.solventKelvin());
+            V3ColumnInput input = door.absorber(NETWORK, AXIS, c.gas(), c.gasKelvin(), c.solvent(), c.solventKelvin(), c.amine() != null);
             var trays = ColumnDesign.layout(input, door.choices());
             assertEquals(input, ColumnOperatingPoint.of(input).input(trays, input.columnDiameterMetres()));
             assertEquals(ColumnComponents.Condenser.NONE, trays.components().condenser());
             var drawn = ColumnDoor.of(ColumnDoor.drawn(trays));
             assertTrue(drawn.absorber());
             assertEquals(door.stages(), drawn.stages());
-            assertEquals(door.service(), drawn.service());
         }
     }
 

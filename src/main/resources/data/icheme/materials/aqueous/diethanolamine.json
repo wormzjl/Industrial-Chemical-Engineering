@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "diethanolamine",
+  "revision": "diethanolamine-r2",
+  "type": "master",
+  "source": "The cap on the interactions is 40 wt% of amine, rounded up: the data they were fitted to end there (Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430).",
+  "compound": "Diethanolamine",
+  "pair_cap_mol_per_kg": 6.35,
+  "rate": {
+    "source": "Rate constant: the zwitterion set of Versteeg and Oyevaar (1989) at 298.15 K, as Versteeg, van Dijck and van Swaaij, Chem. Eng. Commun. 144 (1996) 113-158, report it, with monoethanolamine's temperature factor: no source gives its own. Viscosity: Weiland, Dingman, Cronin and Browning, J. Chem. Eng. Data 43 (1998) 378-382, equation 5. Diffusivity: Snijder, te Riele, Versteeg and van Swaaij, J. Chem. Eng. Data 38 (1993) 475-480.",
+    "kilograms_per_mole": 0.10514,
+    "zwitterion_m3_per_mol_s": [3.24, 0.00071, 0.0000017],
+    "activation_kelvin": 5400,
+    "per_mole_of_gas": 2,
+    "diffusivity": [-13.268, -2287.7, -0.00019699],
+    "viscosity": [-0.0724, -3.4363, 54.319, 3628, -0.0015, 0, 0.2104]
+  }
+}

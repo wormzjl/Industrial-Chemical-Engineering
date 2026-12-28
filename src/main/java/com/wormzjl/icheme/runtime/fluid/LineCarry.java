@@ -67,7 +67,7 @@ final class LineCarry {
                 var node = built.reservoirs().get(i);
                 long name = original.reservoirs().get(i).id();
                 moved |= name != node.id();
-                nodes.add(name == node.id() ? node : new PassiveNetwork.Reservoir(name, node.elevation(), node.state(), node.kind(), node.inventory()));
+                nodes.add(name == node.id() ? node : new PassiveNetwork.Reservoir(name, node.elevation(), node.state(), node.kind(), node.inventory(), node.pH()));
             }
             return moved ? new PassiveNetwork(nodes, built.pipes(), built.scheduledTransfers()) : built;
         }
@@ -123,7 +123,7 @@ final class LineCarry {
         var nodes = new ArrayList<>(built.reservoirs());
         kept.forEach((i, held) -> {
             var was = IslandSets.node(held.node(), held.model(), own);
-            nodes.set(i, new PassiveNetwork.Reservoir(nodes.get(i).id(), was.elevation(), was.state(), was.kind(), was.inventory()));
+            nodes.set(i, new PassiveNetwork.Reservoir(nodes.get(i).id(), was.elevation(), was.state(), was.kind(), was.inventory(), was.pH()));
         });
         return new PassiveNetwork(nodes, built.pipes(), built.scheduledTransfers());
     }

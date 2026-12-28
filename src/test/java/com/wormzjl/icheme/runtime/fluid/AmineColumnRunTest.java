@@ -18,7 +18,7 @@ import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import com.wormzjl.icheme.science.plant.column.SplitTable;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -64,7 +64,7 @@ class AmineColumnRunTest {
         }
     }
 
-    private record Rig(EventPathWorld world, ColumnOperation ops, ColumnTagsTest.Tally tally, Solves solves, SolventService service, long unit, long feed, long gas, long bottoms, String amine) {
+    private record Rig(EventPathWorld world, ColumnOperation ops, ColumnTagsTest.Tally tally, Solves solves, WaterTrays service, long unit, long feed, long gas, long bottoms, String amine) {
         List<String> axis() {
             return world.model.components();
         }
@@ -136,11 +136,11 @@ class AmineColumnRunTest {
         var design = new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(), d.stageCount(),
                 d.feedStageNumber(), d.topPressurePascal(), d.stagePressureDropPascal(), List.of(new V3ColumnSpecification.CondenserOutletTemperature(condenserKelvin),
                 new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(watts)), List.of()).withChemistry(d.chemistry()).withColumnDiameter(plant.diameter);
-        var service = new SolventService(amine, axis);
+        var service = WaterTrays.on(axis);
         double[] rich = new double[m], flows = d.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) rich[axis.indexOf(d.componentBasis().componentId(c))] = flows[c];
         rich[axis.indexOf("Ammonia")] = plant.ammonia * rich[axis.indexOf(amine)];
-        rich = service.network(rich, feedKelvin, 0);
+        rich = service.network(rich, feedKelvin, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
         double rate = Arrays.stream(rich).sum();
         var line = new FluidDeviceSpec(1, 330, 150000, rich);
         var source = new FluidDeviceSpec(1, feedKelvin, 6e5, rich);
@@ -302,7 +302,10 @@ class AmineColumnRunTest {
         double[] arrived = r.tally.movedMoles.getOrDefault(r.feed, none), taken = totals.taken().moles(), made = totals.produced().moles();
         double[] held = u.station(Port.FEED, 0).account().moles();
         double scale = totals.taken().total(), worst = 0;
-        for (int c = 0; c < arrived.length; c++) worst = Math.max(worst, Math.abs(-arrived[c] - held[c] - taken[c]));
+        // A gas that comes and goes as ions too is made of them and becomes them: the ledger holds both.
+        var plan = r.world.model.tagModel().aqueous();
+        var ionising = java.util.Arrays.stream(plan.tagged()).filter(m -> !plan.strong(m)).map(plan::compound).boxed().collect(java.util.stream.Collectors.toSet());
+        for (int c = 0; c < arrived.length; c++) if (!ionising.contains(c)) worst = Math.max(worst, Math.abs(-arrived[c] - held[c] - taken[c]));
         double[] out = new double[none.length];
         double given = 0;
         for (var p : new Port[] {Port.OFF_GAS, Port.BOTTOMS}) {
@@ -318,7 +321,8 @@ class AmineColumnRunTest {
             products = Math.max(products, Math.abs(out[c] - made[c]));
             // What heat has taken of the amine stands in its tag, kg for kg (L1).
             double lost = c == r.axis().indexOf(r.amine) ? degraded(r) / r.world.model.molecularWeight(c) : 0;
-            parts = Math.max(parts, Math.abs(after[c] + lost - before[c]));
+            if (ionising.contains(c)) worst = Math.max(worst, Math.abs(-arrived[c] - held[c] + books.constructed().moles()[c] - books.destroyed().moles()[c] - out[c]));
+            else parts = Math.max(parts, Math.abs(after[c] + lost - before[c]));
             if (r.axis().get(c).startsWith(r.amine) && c != r.axis().indexOf(r.amine)) booked = Math.max(booked, Math.abs(books.constructed().moles()[c] - books.destroyed().moles()[c] - (made[c] - taken[c])));
         }
         double energy = totals.taken().energy() + totals.reboiler() + totals.condenser() - given + books.constructed().totalEnergy() - books.destroyed().totalEnergy();
@@ -401,9 +405,9 @@ class AmineColumnRunTest {
         closes(r);
         // The operation page's feed target beside the design, per mole of the network's feed: the design's mass, not 4.8 % less (review F3).
         // 30 kg/s of solvent and the carbon dioxide it holds: 147.3 mol/s of amine at 0.45, 2.92 kg/s.
-        var view = r.ops.view(r.unit, r.world.ledger.onlineTick(), com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(r.solves.design), 3, com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        var view = r.ops.view(r.unit, r.world.ledger.onlineTick(), com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.of(r.solves.design), 3);
         var bottoms = view.compositions().stream().filter(c -> c.kind() == com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS).findFirst().orElseThrow().fractions();
-        assertEquals(lean, SolventService.loading(bottoms.stream().map(f -> f.component()).toList(), bottoms.stream().mapToDouble(f -> f.moleFraction()).toArray()), .005, "the page's loading is the bottoms' own");
+        assertEquals(lean, WaterTrays.loading(bottoms.stream().map(f -> f.component()).toList(), bottoms.stream().mapToDouble(f -> f.moleFraction()).toArray()), .005, "the page's loading is the bottoms' own");
         var fed = view.streams().stream().filter(s -> s.port() == Port.FEED).findFirst().orElseThrow();
         assertEquals(30 + 30 * .3 / 61.083 * .45 * 44.0095, fed.targetMassRate(), 1e-2);
         assertEquals(fed.massRate(), fed.targetMassRate(), .3, "at rest it runs at its set point");
@@ -464,10 +468,13 @@ class AmineColumnRunTest {
     private static void same(SplitTable saved, SplitTable read) {
         var a = saved.solvent();
         var b = read.solvent();
-        assertEquals(a.amine(), b.amine());
-        assertArrayEquals(a.boundCarbon(), b.boundCarbon());
-        assertArrayEquals(a.boundSulfur(), b.boundSulfur());
-        assertArrayEquals(new double[] {a.oil(), a.anion(), a.boiling()}, new double[] {b.oil(), b.anion(), b.boiling()});
+        assertEquals(a.trays().names(), b.trays().names());
+        assertArrayEquals(a.bound(), b.bound());
+        assertArrayEquals(a.ionised(), b.ionised());
+        assertArrayEquals(a.arriving(), b.arriving());
+        assertArrayEquals(a.leaving(), b.leaving());
+        assertEquals(a.strong(), b.strong());
+        assertArrayEquals(new double[] {a.oil(), a.boiling()}, new double[] {b.oil(), b.boiling()});
         assertEquals(List.of(a.idle(), a.unboiled()), List.of(b.idle(), b.unboiled()));
         for (int k = 0; k < saved.products().size(); k++) assertArrayEquals(saved.products().get(k).recovery(), read.products().get(k).recovery());
         assertEquals(saved.reboilerPerFeed(), read.reboilerPerFeed());
@@ -584,10 +591,21 @@ class AmineColumnRunTest {
         }
     }
 
-    /** Ammonia in an amine's feed is stripped with the acid gas; nothing of it is lost. */
+    /**
+     * Ammonia in an amine's feed goes where the trays take it and none of it is lost: with the acid gas out of a methyldiethanolamine whose steam rises through all
+     * of them, back with the solvent in a monoethanolamine at 100 °C, whose upper trays see 0.05 mol of vapour per mol of liquid.
+     */
     @Test
-    void ammoniaLeavesWithTheGas() {
-        var r = rig(new Plant(V3AmineTestInputs.MEA, .45, 0, 373.15, 373.15, 7.5e6, 323.15, 0, 0, .005, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, false));
+    void ammoniaLeavesWithTheGasWhereSteamStripsIt() {
+        double strong = ammonia(new Plant(V3AmineTestInputs.MDEA, .05, .30, 373.15, 373.15, 6e6, 323.15, 0, 0, .005, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, false)),
+                weak = ammonia(new Plant(V3AmineTestInputs.MEA, .45, 0, 373.15, 373.15, 7.5e6, 323.15, 0, 0, .005, V3ColumnInput.PRESCRIBED_DROP_DIAMETER, false));
+        assertTrue(strong > .9, "of the methyldiethanolamine's: " + strong);
+        assertTrue(weak > .05 && weak < .3, "of the monoethanolamine's: " + weak);
+    }
+
+    /** The share of {@code plant}'s ammonia its column sends to the gas. */
+    private static double ammonia(Plant plant) {
+        var r = rig(plant);
         run(r, 5_000, 10, "AMINE_AMMONIA");
         var tags = r.world.model.tagModel();
         int ion = java.util.stream.IntStream.range(0, tags.tagCount()).filter(t -> tags.tags().get(t).id().equals("ammonium")).findFirst().orElseThrow(), ammonia = r.axis().indexOf("Ammonia");
@@ -603,9 +621,10 @@ class AmineColumnRunTest {
         double fed = -r.tally.movedMoles.getOrDefault(r.feed, none)[ammonia] - u.station(Port.FEED, 0).account().moles()[ammonia]
                 - (r.tally.at(r.feed)[ion] + AccountTags.onAxis(u.station(Port.FEED, 0).tags(), tags).total(ion)) / .014007;
         System.out.printf(Locale.ROOT, "AMINE_AMMONIA fed %.4f mol, in the gas %.4f, in the lean solvent %.4f%n", fed, held[0], held[1]);
-        assertTrue(fed > 0 && held[0] > .5 * fed, "most of it leaves with the gas");
+        assertTrue(fed > 0);
         assertEquals(fed, held[0] + held[1], 1e-9 * fed);
         closes(r);
+        return held[0] / fed;
     }
 
     /** L1: a kettle on the reboiler loses amine from its own pool too, at the same rate. */
@@ -665,8 +684,33 @@ class AmineColumnRunTest {
         assertTrue(fed > 0);
         assertEquals(fed, lean, 1e-9 * fed);
         assertEquals(0, gas, 0);
-        assertEquals(.02, r.ops.run(r.unit).lastTable.solvent().anion(), 1e-4, "the column was solved with it");
+        var taken = r.ops.run(r.unit).lastTable.solvent();
+        assertEquals(.02 / com.wormzjl.icheme.science.column.v3.V3Chemistry.KILOGRAMS_PER_AMINE, taken.strong().strongAnion(), 1e-5, "the column was solved with 0.02 mol per mol of amine");
         assertEquals(0, u.totals().produced().moles()[r.axis().indexOf("HydrogenChloride")], 0);
         closes(r);
+    }
+
+    /** A regenerator's wall meets the water it returns, at the top tray and in the receiver, before a reload and after it, which asks no solve. */
+    @Test
+    void theWallMeetsTheReturnedWaterAcrossAReload() {
+        var r = rig(373.15, 373.15, 7.5e6, 323.15, 0);
+        r.ops.wear(() -> Integrity.Settings.DEFAULT, FluidWorldAuthority.corrosionStandards(r.world.catalog, r.world.model));
+        run(r, 4_000, 10, "AMINE_WALL");
+        var again = reload(r);
+        again.ops.wear(() -> Integrity.Settings.DEFAULT, FluidWorldAuthority.corrosionStandards(again.world.catalog, again.world.model));
+        run(again, r.world.ledger.onlineTick() + 1_000, 10, "AMINE_WALL_AGAIN");
+        assertEquals(0, again.solves.asked, () -> "no solve after the reload: " + again.solves.log);
+        for (var kind : List.of(com.wormzjl.icheme.science.integrity.ColumnParts.Kind.TOP, com.wormzjl.icheme.science.integrity.ColumnParts.Kind.CONDENSER)) {
+            double[] rate = new double[2];
+            for (int k = 0; k < 2; k++) {
+                var digest = (k == 0 ? r : again).ops.run(r.unit).spots.stream().filter(s -> s.part().kind() == kind).findFirst().orElseThrow().digest();
+                assertTrue(digest.wet(), kind + " is wet");
+                rate[k] = com.wormzjl.icheme.science.integrity.CorrosionLaw.inside(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, digest).rate();
+            }
+            System.out.printf(Locale.ROOT, "AMINE_WALL %s: %.3f mm/y of carbon steel, %.3f after the reload%n", kind, rate[0], rate[1]);
+            assertTrue(rate[0] > .1);
+            assertEquals(rate[0], rate[1], 1e-3 * rate[0]);
+        }
+        assertTrue(again.column().wallLoss() > r.column().wallLoss() && r.column().wallLoss() > 0, "a wall's loss is a fact");
     }
 }

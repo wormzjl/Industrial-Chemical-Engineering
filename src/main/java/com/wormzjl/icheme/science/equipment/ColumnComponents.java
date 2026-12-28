@@ -26,9 +26,10 @@ import java.util.Objects;
  * @param coolerKinds     what cools each pumparound (steam generation batch, plan section 3.5, shape fields 20): an exchanger, or
  *                        a kettle in steam service whose tube side the column holds; one per pumparound, an exchanger where none
  *                        is given (the design before the field)
- * @param service         the property model the column runs on (shape fields 22): hydrocarbon where none is given
+ * @param condensate      where the condenser's condensate goes (shape fields 22): parted by a reflux ratio where none is given, and for a column
+ *                        without a condenser
  */
-public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> pumparoundPumps, boolean ejector, boolean kettle, Units units, Exchangers exchangers, Vacuum vacuum, List<CoolerKind> coolerKinds, ColumnService service) {
+public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> pumparoundPumps, boolean ejector, boolean kettle, Units units, Exchangers exchangers, Vacuum vacuum, List<CoolerKind> coolerKinds, Condensate condensate) {
     public ColumnComponents(Condenser condenser,Pump refluxPump,List<Pump> pumparoundPumps,boolean ejector,boolean kettle,Units units) {
         this(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,Exchangers.STANDARD);
     }
@@ -37,12 +38,12 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
     }
     /** A design with every pumparound cooled by an exchanger (the design before {@code coolerKinds}). */
     public ColumnComponents(Condenser condenser,Pump refluxPump,List<Pump> pumparoundPumps,boolean ejector,boolean kettle,Units units,Exchangers exchangers,Vacuum vacuum) {
-        this(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,exchangers,vacuum,List.of(),ColumnService.HYDROCARBON);
+        this(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,exchangers,vacuum,List.of(),Condensate.PARTED);
     }
-    public ColumnComponents withExchangers(Exchangers value){return new ColumnComponents(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,value,vacuum,coolerKinds,service);}
-    public ColumnComponents withVacuum(Vacuum value){return new ColumnComponents(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,exchangers,value,coolerKinds,service);}
-    public ColumnComponents withCoolerKinds(List<CoolerKind> value){return new ColumnComponents(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,exchangers,vacuum,value,service);}
-    public ColumnComponents withService(ColumnService value){return new ColumnComponents(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,exchangers,vacuum,coolerKinds,value);}
+    public ColumnComponents withExchangers(Exchangers value){return new ColumnComponents(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,value,vacuum,coolerKinds,condensate);}
+    public ColumnComponents withVacuum(Vacuum value){return new ColumnComponents(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,exchangers,value,coolerKinds,condensate);}
+    public ColumnComponents withCoolerKinds(List<CoolerKind> value){return new ColumnComponents(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,exchangers,vacuum,value,condensate);}
+    public ColumnComponents withCondensate(Condensate value){return new ColumnComponents(condenser,refluxPump,pumparoundPumps,ejector,kettle,units,exchangers,vacuum,coolerKinds,value);}
     /** Pumparound {@code index}'s cooler kind, an exchanger past the list. */
     public CoolerKind coolerKind(int index){return index>=0&&index<coolerKinds.size()?coolerKinds.get(index):CoolerKind.EXCHANGER;}
     /** Whether some pumparound is cooled by a kettle in steam service. */
@@ -76,11 +77,11 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
         }
     }
 
-    /** {@code vacuum} named only where it is not the ejector; {@code coolerKinds} only where a pumparound has a kettle; {@code service} only where it is not hydrocarbon. */
+    /** {@code vacuum} named only where it is not the ejector; {@code coolerKinds} only where a pumparound has a kettle; {@code condensate} only where all of it is returned. */
     @Override public String toString() {
         return "ColumnComponents[condenser=" + condenser + ", refluxPump=" + refluxPump + ", pumparoundPumps=" + pumparoundPumps + ", ejector=" + ejector
                 + ", kettle=" + kettle + ", units=" + units + ", exchangers=" + exchangers + (vacuum == Vacuum.EJECTOR ? "" : ", vacuum=" + vacuum)
-                + (anyKettleCooler() ? ", coolerKinds=" + coolerKinds : "") + (service == ColumnService.HYDROCARBON ? "" : ", service=" + service) + "]";
+                + (anyKettleCooler() ? ", coolerKinds=" + coolerKinds : "") + (condensate == Condensate.PARTED ? "" : ", condensate=" + condensate) + "]";
     }
 
     /** Whether the top's vacuum comes from a vacuum pump on the receiver's vapour outlet. */
@@ -108,7 +109,7 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
         /**
          * No condenser: the column is an absorber (batch 2026-12-25-amine-absorption, shape fields 22). Its solvent enters at the reflux
          * nozzle and its treated gas leaves at the vapour outlet; it has no receiver, reflux, kettle, side draw, steam, pumparound or
-         * vacuum. A constant that is renamed keeps its old name as an alias in {@link ShapeRepair}, as {@link ColumnService}'s do.
+         * vacuum. A constant that is renamed keeps its old name as an alias in {@link ShapeRepair}, as {@link Condensate}'s do.
          */
         NONE;
 
@@ -208,7 +209,8 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
         Objects.requireNonNull(vacuum, "vacuum");
         if (Objects.requireNonNull(coolerKinds, "coolerKinds").size() > pumparoundPumps.size()) throw new IllegalArgumentException("More cooler kinds than pumparounds");
         coolerKinds = fitKinds(coolerKinds, pumparoundPumps.size());
-        Objects.requireNonNull(service, "service");
+        Objects.requireNonNull(condensate, "condensate");
+        if (condenser == Condenser.NONE) condensate = Condensate.PARTED;
         if (condenser == Condenser.NONE && (kettle || ejector || !pumparoundPumps.isEmpty())) throw new IllegalArgumentException(ABSORBER_ALONE);
     }
 
@@ -217,7 +219,7 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
 
     /** What stands on the column's top. */
     public Overhead overhead() {
-        return Overhead.of(condenser, service);
+        return Overhead.of(condenser, condensate);
     }
 
     /** Whether the column is an absorber: no condenser, a solvent on its top tray. */
@@ -232,13 +234,13 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
 
     /**
      * The player's choices: the condenser, the reflux pump, one pump per designed pumparound, and how many units each
-     * heat-transfer step takes; the property model the column runs on.
+     * heat-transfer step takes; where the condensate goes.
      */
-    public record Choices(Condenser condenser, Pump refluxPump, List<Pump> pumparoundPumps, Units units,Exchangers exchangers,Vacuum vacuum,List<CoolerKind> coolerKinds,ColumnService service) {
+    public record Choices(Condenser condenser, Pump refluxPump, List<Pump> pumparoundPumps, Units units,Exchangers exchangers,Vacuum vacuum,List<CoolerKind> coolerKinds,Condensate condensate) {
         /** Choices with every pumparound cooled by an exchanger. */
         public Choices(Condenser condenser,Pump refluxPump,List<Pump> pumparoundPumps,Units units,Exchangers exchangers,Vacuum vacuum){this(condenser,refluxPump,pumparoundPumps,units,exchangers,vacuum,List.of());}
-        /** Choices in hydrocarbon service. */
-        public Choices(Condenser condenser,Pump refluxPump,List<Pump> pumparoundPumps,Units units,Exchangers exchangers,Vacuum vacuum,List<CoolerKind> coolerKinds){this(condenser,refluxPump,pumparoundPumps,units,exchangers,vacuum,coolerKinds,ColumnService.HYDROCARBON);}
+        /** Choices whose condensate is parted by a reflux ratio. */
+        public Choices(Condenser condenser,Pump refluxPump,List<Pump> pumparoundPumps,Units units,Exchangers exchangers,Vacuum vacuum,List<CoolerKind> coolerKinds){this(condenser,refluxPump,pumparoundPumps,units,exchangers,vacuum,coolerKinds,Condensate.PARTED);}
         public Choices(Condenser condenser,Pump refluxPump,List<Pump> pumparoundPumps,Units units){this(condenser,refluxPump,pumparoundPumps,units,Exchangers.STANDARD);}
         public Choices(Condenser condenser,Pump refluxPump,List<Pump> pumparoundPumps,Units units,Exchangers exchangers){this(condenser,refluxPump,pumparoundPumps,units,exchangers,Vacuum.EJECTOR);}
         /** What a calculator without a saved design proposes: an air cooler and standard pumps, one unit each. */
@@ -254,7 +256,7 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
             Objects.requireNonNull(units, "units");
             coolerKinds = List.copyOf(Objects.requireNonNull(coolerKinds, "coolerKinds"));
             if (coolerKinds.size() > ColumnTrays.MAX_PUMPAROUNDS) throw new IllegalArgumentException("Too many cooler kinds");
-            Objects.requireNonNull(service, "service");
+            Objects.requireNonNull(condensate, "condensate");
         }
 
         public Choices(Condenser condenser, Pump refluxPump, List<Pump> pumparoundPumps) {
@@ -265,47 +267,47 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
         public Choices fit(int pumparounds) {
             var pumps = new ArrayList<Pump>();
             for (int i = 0; i < pumparounds; i++) pumps.add(i < pumparoundPumps.size() ? pumparoundPumps.get(i) : Pump.STANDARD);
-            return new Choices(condenser, refluxPump, pumps, units.fit(pumparounds),exchangers.fit(pumparounds),vacuum,fitKinds(coolerKinds,pumparounds),service);
+            return new Choices(condenser, refluxPump, pumps, units.fit(pumparounds),exchangers.fit(pumparounds),vacuum,fitKinds(coolerKinds,pumparounds),condensate);
         }
 
         public Choices withCondenser(Condenser next) {
-            return new Choices(next, refluxPump, pumparoundPumps, units,exchangers,vacuum,coolerKinds,service);
+            return new Choices(next, refluxPump, pumparoundPumps, units,exchangers,vacuum,coolerKinds,condensate);
         }
 
         public Choices withRefluxPump(Pump next) {
-            return new Choices(condenser, next, pumparoundPumps, units,exchangers,vacuum,coolerKinds,service);
+            return new Choices(condenser, next, pumparoundPumps, units,exchangers,vacuum,coolerKinds,condensate);
         }
 
         public Choices withUnits(Units next) {
-            return new Choices(condenser, refluxPump, pumparoundPumps, next,exchangers,vacuum,coolerKinds,service);
+            return new Choices(condenser, refluxPump, pumparoundPumps, next,exchangers,vacuum,coolerKinds,condensate);
         }
         public Choices withExchangers(Exchangers next) {
-            return new Choices(condenser,refluxPump,pumparoundPumps,units,next,vacuum,coolerKinds,service);
+            return new Choices(condenser,refluxPump,pumparoundPumps,units,next,vacuum,coolerKinds,condensate);
         }
         public Choices withVacuum(Vacuum next) {
-            return new Choices(condenser,refluxPump,pumparoundPumps,units,exchangers,next,coolerKinds,service);
+            return new Choices(condenser,refluxPump,pumparoundPumps,units,exchangers,next,coolerKinds,condensate);
         }
-        public Choices withService(ColumnService next) {
+        public Choices withCondensate(Condensate next) {
             return new Choices(condenser,refluxPump,pumparoundPumps,units,exchangers,vacuum,coolerKinds,next);
         }
         /** These choices with pumparound {@code index}'s cooler kind replaced (the list fitted to reach it). */
         public Choices withCoolerKind(int index, CoolerKind next) {
             var kinds = new ArrayList<>(fitKinds(coolerKinds, Math.max(coolerKinds.size(), index + 1)));
             kinds.set(index, Objects.requireNonNull(next));
-            return new Choices(condenser,refluxPump,pumparoundPumps,units,exchangers,vacuum,kinds,service);
+            return new Choices(condenser,refluxPump,pumparoundPumps,units,exchangers,vacuum,kinds,condensate);
         }
 
         /** These choices with pumparound {@code index}'s pump replaced (the list fitted to reach it). */
         public Choices withPumparoundPump(int index, Pump next) {
             var pumps = new ArrayList<>(fit(Math.max(pumparoundPumps.size(), index + 1)).pumparoundPumps());
             pumps.set(index, next);
-            return new Choices(condenser, refluxPump, pumps, units,exchangers,vacuum,coolerKinds,service);
+            return new Choices(condenser, refluxPump, pumps, units,exchangers,vacuum,coolerKinds,condensate);
         }
     }
 
     /** The choices this design was saved with: what the Components page shows again. */
     public Choices choices() {
-        return new Choices(condenser, refluxPump, pumparoundPumps, units,exchangers,vacuum,coolerKinds,service);
+        return new Choices(condenser, refluxPump, pumparoundPumps, units,exchangers,vacuum,coolerKinds,condensate);
     }
 
     /**
@@ -325,7 +327,7 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
     public static ColumnComponents resolve(Choices choices, double topPressurePascal, double reboilerDutyWatts, int pumparounds) {
         var fitted = choices.fit(pumparounds);
         return new ColumnComponents(fitted.condenser(), fitted.refluxPump(), fitted.pumparoundPumps(),
-                ejectorRequired(topPressurePascal), kettleRequired(reboilerDutyWatts), fitted.units(),fitted.exchangers(),fitted.vacuum(),fitted.coolerKinds(),fitted.service());
+                ejectorRequired(topPressurePascal), kettleRequired(reboilerDutyWatts), fitted.units(),fitted.exchangers(),fitted.vacuum(),fitted.coolerKinds(),fitted.condensate());
     }
 
     /**

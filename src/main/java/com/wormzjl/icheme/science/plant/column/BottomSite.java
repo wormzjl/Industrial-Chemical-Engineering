@@ -58,12 +58,12 @@ public final class BottomSite {
         public double depositKg() { double s = 0; for (double d : deposit) s += d; return s; }
     }
 
-    /** The bottoms as an amine solvent: the amine, its carrier, its moles free and bound, mol of carbon dioxide per mol of it (bound and dissolved) and its mol per litre. */
+    /** An amine of the bottoms: its carrier, its moles free and bound, mol of carbon dioxide per mol of all amines there (bound and dissolved) and its mol per litre. */
     public record Solvent(String amine, int carrier, double moles, double loading, double molPerLitre) {}
 
-    /** The same for a bottom that is no amine solvent, {@code tau} s in the sump alone. */
+    /** The same for a bottom without amine, {@code tau} s in the sump alone. */
     public static Result apply(TagModel model, List<Reaction> records, double[][] pooled, double[] pooledMoles, double[] bottoms, double kelvin, double tau) {
-        return apply(model, records, pooled, pooledMoles, bottoms, kelvin, new Reaction.Hold(Math.max(0, tau), 0, 1), null);
+        return apply(model, records, pooled, pooledMoles, bottoms, kelvin, new Reaction.Hold(Math.max(0, tau), 0, 1), List.of());
     }
 
     /**
@@ -74,10 +74,10 @@ public final class BottomSite {
      * @param bottoms     the bottoms product's moles of the cycle, per carrier
      * @param kelvin      the bottoms' temperature
      * @param hold        how long the bottoms wait hot
-     * @param solvent     the bottoms as an amine solvent whose degradation record is among {@code records}, or null
+     * @param solvent     the amines of the bottoms, whose degradation records are among {@code records}
      */
     public static Result apply(TagModel model, List<Reaction> records, double[][] pooled, double[] pooledMoles, double[] bottoms, double kelvin,
-                               Reaction.Hold hold, @Nullable Solvent solvent) {
+                               Reaction.Hold hold, List<Solvent> solvent) {
         double tau = hold.sump();
         int tags = pooled.length, carriers = pooledMoles.length, n = records.size();
         var deposit = new double[tags];
@@ -95,7 +95,7 @@ public final class BottomSite {
                 sump[t][c] = dissolved ? a : pooledMoles[c] > 0 ? a * (bottoms[c] / pooledMoles[c]) : 0;
             }
         }
-        if (!(tau > 0) || !oil && solvent == null) return new Result(copy(pooled), new double[tags], deposit, 0, converted, share, new double[carriers]);
+        if (!(tau > 0) || !oil && solvent.isEmpty()) return new Result(copy(pooled), new double[tags], deposit, 0, converted, share, new double[carriers]);
         var used = new int[n][]; var made = new int[n][]; var acts = new boolean[n];
         for (int r = 0; r < n; r++) {
             var record = records.get(r);
@@ -127,13 +127,13 @@ public final class BottomSite {
             converted[r] = cracked.crackedKg(); share[r] = cracked.reactingKg() > 0 ? cracked.crackedKg() / cracked.reactingKg() : 0;
             break;
         }
-        for (int r = 0; r < n && solvent != null; r++) {
-            if (!(records.get(r).law() instanceof Reaction.Degradation law) || !law.amine().equals(solvent.amine()) || made[r] == null || !(kelvin >= records.get(r).window().minimumKelvin())) continue;
+        for (int r = 0; r < n; r++) for (var amine : solvent) {
+            if (!(records.get(r).law() instanceof Reaction.Degradation law) || !law.amine().equals(amine.amine()) || made[r] == null || !(kelvin >= records.get(r).window().minimumKelvin())) continue;
             // The amine that holds no gas goes, never more than there is of it; the share is of all the amine.
-            double lost = Math.min(bottoms[solvent.carrier()], law.lost(kelvin, solvent.loading(), solvent.molPerLitre(), law.seconds(hold)) * solvent.moles());
-            share[r] = lost / solvent.moles();
-            converted[r] = lost * model.molarMass()[solvent.carrier()];
-            moles[solvent.carrier()] -= lost;
+            double lost = Math.min(bottoms[amine.carrier()], law.lost(kelvin, amine.loading(), amine.molPerLitre(), law.seconds(hold)) * amine.moles());
+            share[r] = lost / amine.moles();
+            converted[r] = lost * model.molarMass()[amine.carrier()];
+            moles[amine.carrier()] -= lost;
             delta[made[r][0]][model.water()] += converted[r];
         }
         var out = new double[tags][];

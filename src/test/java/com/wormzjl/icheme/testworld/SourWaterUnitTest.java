@@ -3,7 +3,6 @@ package com.wormzjl.icheme.testworld;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
-import com.wormzjl.icheme.science.equipment.ColumnService;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
@@ -55,20 +54,20 @@ final class SourWaterUnitTest {
         assertEquals(0, run.heatGap(), 1e-4 * run.duties(), "heat");
         var out = List.of(SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.STRIPPED);
         double ammonia = ammonia(at, SourWaterUnit.FEED), sulfide = sulfide(at, SourWaterUnit.FEED);
-        assertEquals(6.321, ammonia, .01);
-        assertEquals(6.056, sulfide, .01);
+        assertEquals(6.334, ammonia, .01);
+        assertEquals(6.289, sulfide, .01);
         assertEquals(ammonia, out.stream().mapToDouble(s -> ammonia(at, s)).sum(), 1e-6 * ammonia, "ammonia");
         assertEquals(sulfide, out.stream().mapToDouble(s -> sulfide(at, s)).sum(), 1e-6 * sulfide, "hydrogen sulfide");
         assertEquals(Set.of(), HydroChecks.warnings(run));
     }
 
-    /** The water leaves with 37 mg/kg of ammonia in all its forms and 2 of hydrogen sulfide, and the off gas over the 40 °C its salt falls out at. */
+    /** The water leaves with 55 mg/kg of ammonia in all its forms and 2 of hydrogen sulfide, and the off gas over the 40 °C its salt falls out at. */
     @Test
     void theWaterIsStripped() {
-        double ammonia = at.reading(SourWaterUnit.STRIPPER, "stripped_ammonia"), sulfide = at.reading(SourWaterUnit.STRIPPER, "stripped_sulfide");
-        assertEquals(37e-6, ammonia, 4e-6);
+        double ammonia = at.reading(SourWaterUnit.STRIPPER, "stripped/Ammonia"), sulfide = at.reading(SourWaterUnit.STRIPPER, "stripped/HydrogenSulfide");
+        assertEquals(55e-6, ammonia, 4e-6);
         assertEquals(2e-6, sulfide, .5e-6);
-        assertTrue(ammonia < .5 * SourWaterUnit.STRIPPED_AMMONIA);
+        assertTrue(ammonia < .6 * SourWaterUnit.STRIPPED_AMMONIA);
         var gas = at.stream(SourWaterUnit.SOUR_GAS);
         assertEquals(SourWaterUnit.CONDENSER_TEMPERATURE, gas.temperature(), .1);
         assertEquals(.34, at.moles(SourWaterUnit.SOUR_GAS, "Water") / gas.total(), .02, "saturated at the condenser");
@@ -116,7 +115,7 @@ final class SourWaterUnitTest {
         assertNotNull(options.layout().kettle());
         assertEquals(Set.of("offgas", CrudeUnitPlant.BOTTOMS), options.productBores().keySet());
         var design = options.design().apply(HydroSizing.CATALOG);
-        var set = Setpoints.of(ColumnOperatingPoint.of(design), ColumnService.of(design));
+        var set = Setpoints.of(ColumnOperatingPoint.of(design));
         double feed = SourWaterUnit.SIZED.column().feed().values().stream().mapToDouble(n -> n).sum();
         assertEquals(HydroUnit.DESIGN_MARGIN * feed, set.designFeedRate(), .005 * set.designFeedRate());
         assertEquals(SourWaterUnit.REBOILER_DUTY, set.reboilerPerFeed() * feed, .005 * SourWaterUnit.REBOILER_DUTY);

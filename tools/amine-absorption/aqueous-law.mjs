@@ -491,7 +491,7 @@ export function solve(T, totals, options = {}) {
 // The same chemistry by hand: the reference. Constants from the two scripts, one star with its hub, carbon dioxide.
 
 export const BASES = ['MEA', 'DEA', 'MDEA', 'NH3'];
-// The amine molality up to which its interactions are used as published (AmineLaw.java; dm-law.mjs has no cap): above it
+// The amine molality up to which its interactions are used as published (AqueousRecords.Master.pairCap; dm-law.mjs has no cap): above it
 // the interaction sum takes the molalities times cap / total.
 export const CAP = { MEA: 9, DEA: 6.35, MDEA: 8.4 };
 const AMMONIUM_SIZE = 2.5;

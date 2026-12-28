@@ -105,17 +105,17 @@ public final class SelectionColumn {
                 rows.add(Door.meter(x.text("door.pressure"), read.pressure(u), u.pressure().symbol()));
             }
             case "column" -> {
-                // An absorber has neither: what its solvent carries off, in amine service.
+                // An absorber has neither. What a solvent leaves with, or what a stripped water still holds, stands where a run read it.
                 var door = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.of(unit.params());
-                if (door.absorber()) {
-                    if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.AMINE) rows.add(Door.meter(x.text("door.loading"), read.of("loading", 1, 3), "mol/mol"));
-                    break;
-                }
-                rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
+                if (!door.absorber()) {
+                    rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
                 rows.add(Door.meter(x.text("door.reboiler"), read.of("reboiler", 1e6, 2), "MW"));
-                if (door.service() == com.wormzjl.icheme.science.equipment.ColumnService.SOUR_WATER) {
-                    rows.add(Door.meter(x.text("door.stripped_ammonia"), read.of("stripped_ammonia", 1e-6, 1), "mg/kg"));
-                    rows.add(Door.meter(x.text("door.stripped_sulfide"), read.of("stripped_sulfide", 1e-6, 1), "mg/kg"));
+                }
+                String loading = read.of("loading", 1, 3);
+                if (!loading.isEmpty()) rows.add(Door.meter(x.text("door.loading"), loading, "mol/mol"));
+                for (String gas : x.fluids().axis()) {
+                    String said = read.of(com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit.STRIPPED + gas, 1e-6, 1);
+                    if (!said.isEmpty()) rows.add(Door.meter(x.text("door.stripped", x.fluids().names().apply(gas)), said, "mg/kg"));
                 }
             }
             default -> {

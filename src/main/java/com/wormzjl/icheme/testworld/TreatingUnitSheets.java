@@ -9,7 +9,7 @@ import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
-import com.wormzjl.icheme.science.plant.column.SolventService;
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,7 +82,7 @@ public final class TreatingUnitSheets {
 
     /** T-601's settings at {@code share} of the sheet's reboiler duty, which a running column holds per mole of its feed; its diameter still to size. */
     static String column(double share) {
-        return "{\"assay\":\"\",\"service\":\"AMINE\",\"stages\":" + TreatingUnit.TRAYS + ",\"feed_stage\":" + TreatingUnit.FEED_TRAY + ",\"top_pressure\":" + TreatingUnit.COLUMN_PRESSURE + ",\"stage_drop\":" + HydroUnit.TRAY_DROP
+        return "{\"assay\":\"\",\"condensate\":\"RETURNED\",\"stages\":" + TreatingUnit.TRAYS + ",\"feed_stage\":" + TreatingUnit.FEED_TRAY + ",\"top_pressure\":" + TreatingUnit.COLUMN_PRESSURE + ",\"stage_drop\":" + HydroUnit.TRAY_DROP
                 + ",\"diameter\":2.5,\"condenser\":\"EXCHANGER\",\"condenser_temperature\":" + TreatingUnit.CONDENSER_TEMPERATURE + ",\"reboiler_duty\":" + share * TreatingUnit.REBOILER_DUTY
                 + ",\"reboiler_drop\":0.1e5,\"draws\":[],\"steam\":[],\"pumparounds\":[]}";
     }
@@ -108,8 +108,8 @@ public final class TreatingUnitSheets {
         double amine = flow * TreatingUnit.AMINE_SHARE / AMINE_MASS;
         apparent[axis.indexOf(TreatingUnit.AMINE)] = amine;
         apparent[axis.indexOf("Water")] = flow * (1 - TreatingUnit.AMINE_SHARE) / WATER_MASS + water;
-        apparent[axis.indexOf(SolventService.HYDROGEN_SULFIDE)] = loading * amine;
-        double[] moles = new SolventService(TreatingUnit.AMINE, axis).network(apparent, temperature, 0);
+        apparent[axis.indexOf("HydrogenSulfide")] = loading * amine;
+        double[] moles = WaterTrays.on(catalog, axis).network(apparent, temperature, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
         moles[axis.indexOf("Hydrogen")] = hydrogen;
         var out = new LinkedHashMap<String, Double>();
         for (int c = 0; c < moles.length; c++) if (moles[c] > 0) out.put(axis.get(c), moles[c]);

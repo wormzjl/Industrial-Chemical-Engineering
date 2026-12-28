@@ -219,7 +219,7 @@ class V3FoamingTest {
                 Arrays.stream(V3FoamingProfile.weights(MaterialRuntime.current(), V3AmineTestInputs.PACKAGE_ID, components)).boxed().toList());
     }
 
-    /** A regenerator takes the caller's oil alone and carries nothing out: its condenser returns it. A stripper of sour water has its one factor. */
+    /** A regenerator takes the caller's oil alone and carries nothing out: its condenser returns it. A stripper of sour water is asked with its one factor. */
     @Test
     void aColumnWithACondenserKeepsItsSolvent() {
         var input = V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6).copy().diameter(2).build();
@@ -229,7 +229,7 @@ class V3FoamingTest {
         assertEquals(0.95 - 0.40 * FoamingLaw.foam(500, 0, 0, 0), foamed.foaming().orElseThrow().systemFactor(), 1e-12);
         assertNull(foamed.foaming().orElseThrow().carriedOver());
         assertTrue(foamed.trayHydraulics().orElseThrow().maximumFloodFraction() > 1.2 * bare.trayHydraulics().orElseThrow().maximumFloodFraction());
-        assertEquals(0.60, new V3Foaming(3000, 2, 1, 400, FoamingLaw.SOUR_WATER_STRIPPER, true).systemFactor(V3Chemistry.sourWater(0, 0), 1));
+        assertEquals(0.60, new V3Foaming(0, 0, 0, 0, FoamingLaw.SOUR_WATER_STRIPPER, true).systemFactor(1));
         assertThrows(IllegalArgumentException.class, () -> input.withFoaming(foaming.with(List.of(), 1)));
     }
 

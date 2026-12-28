@@ -193,11 +193,11 @@ final class HydroSizing {
     private static HydroUnit.Column column(String column, String stream, Case fresh, Case coked) {
         double water = Math.max(fresh.reading(column, "condenser_water"), coked.reading(column, "condenser_water"));
         var feed = new LinkedHashMap<String, Double>();
-        // An amine column's water is its solvent and a sour water column's is its feed, whose ions count as their gases; any other's is the trace a drum leaves in the oil, as its amine is what the
+        // An amine column's water is its solvent and a sour water column's is its feed, whose ions count as their gases; any other's is the trace a drum leaves in the oil, as its amine, free or bound, is what the
         // absorber's gas carries.
-        boolean sour = column.equals(SourWaterUnit.STRIPPER), solvent = sour || com.wormzjl.icheme.science.plant.column.SolventService.holdsAmine(MODEL.components(), fresh.stream(stream).amounts());
+        boolean sour = column.equals(SourWaterUnit.STRIPPER), solvent = sour || com.wormzjl.icheme.science.plant.column.WaterTrays.holdsAmine(MODEL.components(), fresh.stream(stream).amounts());
         for (String id : MODEL.components()) {
-            double n = (id.equals("Water") || id.equals(TreatingUnit.AMINE)) && !solvent ? 0 : fresh.moles(stream, id);
+            double n = (id.equals("Water") || id.startsWith(TreatingUnit.AMINE)) && !solvent ? 0 : fresh.moles(stream, id);
             if (sour && id.equals(SourWaterUnit.AMMONIA)) n += fresh.tag(stream, "ammonium") / SourWaterUnitSheets.NITROGEN;
             if (sour && id.equals(SourWaterUnit.SULFIDE)) n += fresh.tag(stream, "bisulfide") / SourWaterUnitSheets.SULFUR;
             if (n > 0) feed.put(id, n);

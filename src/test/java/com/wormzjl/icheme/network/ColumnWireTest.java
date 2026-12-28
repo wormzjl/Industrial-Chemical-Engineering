@@ -314,10 +314,10 @@ class ColumnWireTest {
     @Test
     void aColumnInAmineServiceCrossesWithItsChemistryItsTotalRefluxAndItsService() {
         var regenerator = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6)
-                .withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry("Monoethanolamine", .02));
+                .withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry(.02, 0));
         var idle = new V3ColumnInput(regenerator.schemaVersion(), regenerator.packageId(), regenerator.assayId(), regenerator.componentBasis(), regenerator.feedComponentMolarFlowsMolPerSecond(), 373.15, 16, 3, 2e5, 700,
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(380), new V3ColumnSpecification.OrganicRefluxRatio(0), new V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of()).withChemistry(regenerator.chemistry());
-        for (var input : List.of(regenerator, idle, com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference(3).withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.sourWater(.01, .02)))) {
+        for (var input : List.of(regenerator, idle, com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference(3).withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry(.01, .02)))) {
             RegistryFriendlyByteBuf buffer = buffer();
             try {
                 ColumnWire.writeInput(buffer, input);
@@ -329,8 +329,8 @@ class ColumnWireTest {
         }
         RegistryFriendlyByteBuf buffer = buffer();
         try {
-            for (var service : com.wormzjl.icheme.science.equipment.ColumnService.values()) {
-                var choices = com.wormzjl.icheme.science.equipment.ColumnComponents.Choices.DEFAULT.withService(service);
+            for (var condensate : com.wormzjl.icheme.science.equipment.Condensate.values()) {
+                var choices = com.wormzjl.icheme.science.equipment.ColumnComponents.Choices.DEFAULT.withCondensate(condensate);
                 ColumnWire.writeChoices(buffer, choices);
                 assertEquals(choices, ColumnWire.readChoices(buffer));
                 assertEquals(0, buffer.readableBytes());

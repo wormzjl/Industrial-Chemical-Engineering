@@ -6,7 +6,7 @@ import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
-import com.wormzjl.icheme.science.equipment.ColumnService;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
@@ -281,20 +281,20 @@ public final class HydroUnit {
         var out = new LinkedHashMap<String, Double>();
         out.put("Methane", 5.78749E-4);
         out.put("Ethane", 0.00746374);
-        out.put("Propane", 0.0402641);
-        out.put("Isobutane", 0.0313244);
+        out.put("Propane", 0.0402672);
+        out.put("Isobutane", 0.0313223);
         out.put("N-butane", 0.0800165);
         out.put("Isopentane", 0.0931679);
         out.put("N-pentane", 0.131953);
         out.put("crude_pc01", 0.612435);
         out.put("crude_pc02", 2.7381);
         out.put("crude_pc03", 8.57851);
-        out.put("crude_pc04", 68.7628);
+        out.put("crude_pc04", 68.7744);
         out.put("crude_pc05", 50.9353);
         out.put("crude_pc06", 0.00588535);
-        out.put("Hydrogen", 0.923672);
-        out.put("HydrogenSulfide", 0.87806);
-        out.put("Ammonia", 6.5443E-4);
+        out.put("Hydrogen", 0.923817);
+        out.put("HydrogenSulfide", 0.877561);
+        out.put("Ammonia", 0.000583646);
         out.put("Nitrogen", 2.98619E-5);
         out.put("CarbonMonoxide", 0.00276484);
         return out;
@@ -302,27 +302,27 @@ public final class HydroUnit {
 
     private static Map<String, Product> fresh() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.72118, 318.221, 4700000.0, 1.64675E-13));
-        out.put(LoopAbsorber.PURGE, new Product(0.00556604, 325.25, 4640000.0, 6.8138E-9));
-        out.put(LoopAbsorber.RICH, new Product(1.36769, 319.288, 4647050.0, 6.50522e-12));
-        out.put(FLASH_GAS, new Product(0.0197776, 320.513, 700000.0, 2.32101E-8));
-        out.put(OFF_GAS, new Product(0.0329687, 313.15, 200000.0, 1.27431E-7));
-        out.put(NAPHTHA, new Product(1.37399, 313.15, 200000.0, 1.3261E-7));
+        out.put(SOUR_WATER, new Product(0.72118, 318.221, 4700000.0, 1.64684e-13));
+        out.put(LoopAbsorber.PURGE, new Product(0.00556685, 325.25, 4640000.0, 6.81012e-9));
+        out.put(LoopAbsorber.RICH, new Product(1.36769, 319.215, 4647050.0, 6.36207e-12));
+        out.put(FLASH_GAS, new Product(0.0197822, 320.513, 700000.0, 2.32002e-8));
+        out.put(OFF_GAS, new Product(0.0329552, 313.15, 200000.0, 1.27499e-7));
+        out.put(NAPHTHA, new Product(1.37399, 313.15, 200000.0, 1.32658e-7));
         out.put(STRIPPER_WATER, new Product(0.362660, 313.150, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2755, 472.340, 205170.0, 2.66428e-8));
+        out.put(PRODUCT, new Product(21.2814, 472.308, 205170.0, 2.67026e-8));
         return out;
     }
 
     private static Map<String, Product> coked() {
         var out = new LinkedHashMap<String, Product>();
-        out.put(SOUR_WATER, new Product(0.721181, 318.225, 4700000.0, 1.21081E-12));
-        out.put(LoopAbsorber.PURGE, new Product(0.00553382, 325.282, 4640000.0, 5.47137E-8));
-        out.put(LoopAbsorber.RICH, new Product(1.36798, 319.288, 4647050.0, 5.08587e-11));
-        out.put(FLASH_GAS, new Product(0.0198055, 320.517, 700000.0, 1.82372E-7));
-        out.put(OFF_GAS, new Product(0.0330921, 313.15, 200000.0, 9.31792E-7));
-        out.put(NAPHTHA, new Product(1.37395, 313.15, 200000.0, 1.87337E-6));
+        out.put(SOUR_WATER, new Product(0.721181, 318.225, 4700000.0, 1.2107e-12));
+        out.put(LoopAbsorber.PURGE, new Product(0.00553554, 325.282, 4640000.0, 5.4705e-8));
+        out.put(LoopAbsorber.RICH, new Product(1.36798, 319.212, 4647050.0, 5.06464e-11));
+        out.put(FLASH_GAS, new Product(0.0197894, 320.517, 700000.0, 1.82542e-7));
+        out.put(OFF_GAS, new Product(0.0330787, 313.15, 200000.0, 9.32134e-7));
+        out.put(NAPHTHA, new Product(1.37395, 313.15, 200000.0, 1.87374e-6));
         out.put(STRIPPER_WATER, new Product(0.362657, 313.150, 200000.0, 0));
-        out.put(PRODUCT, new Product(21.2749, 472.301, 205171.0, 7.04052E-7));
+        out.put(PRODUCT, new Product(21.2749, 472.301, 205171.0, 7.04216e-7));
         return out;
     }
 
@@ -379,7 +379,7 @@ public final class HydroUnit {
     }
 
     /**
-     * A column of these units, steam stripped or in amine service with a kettle, as its rig is laid.
+     * A column of these units, steam stripped or an amine's with a kettle, as its rig is laid.
      *
      * @param tag      its tag, which its members' names start with
      * @param feed     the stream that feeds it
@@ -398,7 +398,7 @@ public final class HydroUnit {
     static CrudeUnitPlant.Options options(Tower tower, Sized s) {
         var input = tower.input();
         String condenserTag = SheetSizing.member(tower.tag(), "condenser"), receiverTag = SheetSizing.member(tower.tag(), "receiver"), refluxTag = SheetSizing.member(tower.tag(), "reflux pump");
-        var design = ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()).withService(ColumnService.of(input)));
+        var design = ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()).withCondensate(Condensate.of(input)));
         var column = EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(design.diameter()));
         int gap = 7;
         var boxes = new LinkedHashMap<String, int[]>();

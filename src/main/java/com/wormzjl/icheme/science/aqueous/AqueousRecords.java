@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.wormzjl.icheme.science.material.JsonFields;
 import com.wormzjl.icheme.science.math.DeterministicMath;
+import com.wormzjl.icheme.science.solute.TagKind;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -15,19 +16,20 @@ import java.util.TreeMap;
 import java.util.function.BiFunction;
 
 /**
- * The records of the water chemistry (the files of {@code data/icheme/aqueous/}; batch 2026-12-25-amine-absorption, UNIFIED_AQUEOUS_MODEL_PLAN.md
+ * The records of the water chemistry (the kind {@code aqueous} of the material catalog, {@code data/icheme/materials/aqueous/}; batch 2026-12-25-amine-absorption, UNIFIED_AQUEOUS_MODEL_PLAN.md
  * section 2.1): what an acid, a base and their ions are in water, for every column and vessel. {@link AqueousPlan} picks from
  * them what a system's compounds need and {@link AqueousLaw} solves it; neither knows a compound's name, so a new chemistry is
  * new records.
  *
- * <p>Five types. A {@link Master} is a neutral compound with a total in the water. A {@link Species} is an ion written in masters:
+ * <p>Seven types. A {@link Master} is a neutral compound with a total in the water. A {@link Species} is an ion written in masters:
  * {@code sum nu M + w H2O = ion + p H+}. A {@link Constant} is a constant over temperature. A {@link PairTerm} is one interaction
- * of the activity coefficients. A {@link StrongIon} is a charge that does not react. {@link #parse} refuses an unknown field, an
+ * of the activity coefficients. A {@link StrongIon} is a charge that does not react. A
+ * {@link Solid} is what a cold gas of its masters drops and an {@link Attack} how steel meets an amine; no solve reads either. {@link #parse} refuses an unknown field, an
  * id that names nothing, a charge that is not {@code -p}, and a constant that is not finite at 25 °C, by file and field.</p>
  */
 public record AqueousRecords(Map<String, Master> masters, Map<String, Species> species, Map<String, Constant> constants,
-                             Map<String, PairSet> pairs, Map<String, StrongIon> strongIons) {
-    /** The records' folder. It stands outside {@code materials/}, whose loader refuses a kind it does not know, until the catalog reads it. */
+                             Map<String, PairSet> pairs, Map<String, StrongIon> strongIons, Map<String, Solid> solids, Map<String, Attack> attacks, Hardness hardness) {
+    /** The records' folder: their kind in the catalog. */
     public static final String FOLDER = "aqueous";
 
     /**
@@ -62,15 +64,60 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
      * @param bound the compound that holds one of it with one of an amine, by the amine's compound; empty for none
      * @param pairCap the total, mol/kg, up to which its pair terms are used as printed; above it they read the molalities of a
      *        water at the cap with the same ratios. Infinite for none
+     * @param rate how fast it reacts with a gas on a tray, for a base that has one; else null
      */
     public record Master(String id, String revision, String source, String compound, String henry, boolean dissolves, String ionTag,
-                         Map<String, String> bound, double pairCap) {
+                         Map<String, String> bound, double pairCap, Rate rate) {
         public Master {
             named(id, revision, source);
             Objects.requireNonNull(compound);
             bound = Map.copyOf(bound);
             if (!(pairCap > 0)) throw new IllegalArgumentException("pair_cap_mol_per_kg: must be above 0");
             if (!dissolves && henry != null) throw new IllegalArgumentException("henry: a master without a molecule in the water has none");
+        }
+    }
+
+    /**
+     * A base's reaction with dissolved carbon dioxide and its solution's transport, read by the rate law of a tray. The rate constant,
+     * m3/(mol s), is {@code constant exp(-activation / T)} on the free base or, where {@code zwitterion} is above 0, the
+     * zwitterion form {@code 1 / (1/zwitterion + 1/(byBase [base] + byWater [water]))} at 298.15 K times
+     * {@code exp(-activation (1/T - 1/298.15))}.
+     *
+     * @param kilogramsPerMole the base's molar mass in its source's fits
+     * @param perMole the moles of the base one mole of carbon dioxide takes
+     * @param diffusivity {@code d0, d1, d2} of {@code ln D = d0 + d1/T + d2 C}, m2/s, {@code C} in mol/m3
+     * @param viscosity {@code a} to {@code g} of the solution's viscosity over water's (Weiland 1998, equation 5)
+     */
+    public record Rate(String source, double kilogramsPerMole, double constant, double activation, double zwitterion, double byBase, double byWater,
+                       double perMole, List<Double> diffusivity, List<Double> viscosity) {
+        public Rate {
+            Objects.requireNonNull(source);
+            diffusivity = List.copyOf(diffusivity); viscosity = List.copyOf(viscosity);
+            if (!(kilogramsPerMole > 0)) throw new IllegalArgumentException("rate: kilograms_per_mole: must be above 0");
+            if (!(perMole > 0)) throw new IllegalArgumentException("rate: per_mole_of_gas: must be above 0");
+            if (constant > 0 == zwitterion > 0) throw new IllegalArgumentException("rate: expected constant or zwitterion, one of the two");
+            if (diffusivity.size() != 3) throw new IllegalArgumentException("rate: diffusivity: expected 3 numbers");
+            if (viscosity.size() != 7) throw new IllegalArgumentException("rate: viscosity: expected 7 numbers");
+        }
+
+        private static final double ZWITTERION_KELVIN = 298.15;
+
+        /** Its rate constant at {@code kelvin}, with {@code free} mol of the base and {@code water} mol of water per m3. */
+        public double at(double kelvin, double free, double water) {
+            return zwitterion > 0
+                    ? DeterministicMath.exp(-activation * (1 / kelvin - 1 / ZWITTERION_KELVIN)) / (1 / zwitterion + 1 / (byBase * free + byWater * water))
+                    : constant * DeterministicMath.exp(-activation / kelvin);
+        }
+
+        /** Its diffusivity, m2/s, in a solution of {@code total} mol of bases per m3. */
+        public double diffusivity(double kelvin, double total) {
+            return DeterministicMath.exp(diffusivity.get(0) + diffusivity.get(1) / kelvin + diffusivity.get(2) * total);
+        }
+
+        /** The logarithm of a solution's viscosity over water's; {@code percent} the bases' mass percent without gas, {@code loading} mol/mol. */
+        public double viscosity(double kelvin, double percent, double loading) {
+            double a = viscosity.get(0), b = viscosity.get(1), c = viscosity.get(2), d = viscosity.get(3), e = viscosity.get(4), f = viscosity.get(5), g = viscosity.get(6);
+            return ((a * percent + b) * kelvin + c * percent + d) * (loading * (e * percent + f * kelvin + g) + 1) * percent / (kelvin * kelvin);
         }
     }
 
@@ -123,12 +170,64 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         }
     }
 
+    /** A solid over the gases it falls apart into: {@code log10 prod(p^count) = intercept - slope / T}, each partial pressure in atm. */
+    public record Solid(String id, String revision, String source, Map<String, Integer> masters, double intercept, double slope) {
+        private static final double ATMOSPHERE = 101_325;
+
+        public Solid {
+            named(id, revision, source);
+            masters = java.util.Collections.unmodifiableMap(new TreeMap<>(masters));
+            if (masters.isEmpty()) throw new IllegalArgumentException("masters: a solid needs the gases it is made of");
+            masters.forEach((m, count) -> { if (count < 1) throw new IllegalArgumentException("masters: " + m + " needs a count of 1 or more"); });
+            if (!Double.isFinite(intercept)) throw new IllegalArgumentException("log10_intercept: must be finite");
+            if (!(slope > 0)) throw new IllegalArgumentException("slope_kelvin: must be above 0");
+        }
+
+        /** The temperature, K, under which a gas at {@code pascal}, a master's partial pressure, drops it; 0 where one of its gases is not there. */
+        public double point(java.util.function.ToDoubleFunction<String> pascal) {
+            double product = 1;
+            for (var part : masters.entrySet()) for (int k = 0; k < part.getValue(); k++) product *= pascal.applyAsDouble(part.getKey()) / ATMOSPHERE;
+            return product > 0 ? slope / (intercept - DeterministicMath.log10(product)) : 0;
+        }
+    }
+
+    /**
+     * How carbon steel meets an amine that holds acid gas ({@code CorrosionLaw}, M14; {@code LOSS_CORROSION_SOURCES.md}, law 4).
+     *
+     * @param master the amine
+     * @param primary its place between the two measured laws, 1 a primary amine's and 0 a tertiary one's: the rate is the first to this
+     *        power times the second to the rest
+     * @param loadingLimit mol of gas per mol of amine up to which a sulfide film holds
+     */
+    public record Attack(String id, String revision, String source, String master, double primary, double loadingLimit) {
+        public Attack {
+            named(id, revision, source);
+            Objects.requireNonNull(master);
+            if (!(primary >= 0 && primary <= 1)) throw new IllegalArgumentException("primary: must be 0 to 1");
+            if (!(loadingLimit > 0) || Double.isInfinite(loadingLimit)) throw new IllegalArgumentException("loading_limit: must be above 0");
+        }
+    }
+
+    /**
+     * What a hard water's hardness is to its pH ({@link WaterReader}): {@link WaterReader#ALKALINITY_PER_HARDNESS} of the ion of {@code master} a mole, as calcium
+     * carbonate; {@code tag} the solute tag that counts it.
+     */
+    public record Hardness(String id, String revision, String source, String tag, String master) {
+        public Hardness {
+            named(id, revision, source);
+            Objects.requireNonNull(tag);
+            Objects.requireNonNull(master);
+        }
+    }
+    /** The solute tag a hard water's rows and its pH read, which needs a record of its master. */
+    private static final String HARDNESS = "hardness";
+
     /** The species every water holds: {@link AqueousLaw} balances the charge over the hydrogen ion's molality. */
     static final String HYDROGEN_ION = "hydrogen_ion";
 
     public AqueousRecords {
         masters = sorted(masters); species = sorted(species); constants = sorted(constants); strongIons = sorted(strongIons);
-        pairs = sorted(pairs);
+        pairs = sorted(pairs); solids = sorted(solids); attacks = sorted(attacks);
         if (!masters.isEmpty()) {
             var proton = species.get(HYDROGEN_ION);
             if (proton == null || !proton.masters().isEmpty() || !proton.constants().isEmpty() || proton.protons() != -1 || proton.water() != 0)
@@ -147,6 +246,14 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
             for (String k : s.constants().keySet()) known(constants, k, s.id() + ": constants");
         }
         for (var set : pairs.values()) for (String m : set.masters()) known(masters, m, set.id() + ": masters");
+        for (var s : solids.values()) for (String m : s.masters().keySet()) known(masters, m, s.id() + ": masters");
+        for (var a : attacks.entrySet()) {
+            known(masters, a.getKey(), a.getValue().id() + ": master");
+            String amine = masters.get(a.getKey()).compound();
+            if (masters.values().stream().noneMatch(m -> m.bound().containsKey(amine)))
+                throw new IllegalArgumentException(a.getValue().id() + ": master: " + a.getKey() + " is no amine: no gas has a compound with it");
+        }
+        if (hardness != null) known(masters, hardness.master(), hardness.id() + ": master");
         Set<List<String>> stated = new HashSet<>();
         for (var set : pairs.values()) for (var p : set.terms()) {
             for (String id : List.of(p.first(), p.second()))
@@ -158,7 +265,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     /** No chemistry: no list of compounds has a plan. */
-    public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+    public static final AqueousRecords NONE = new AqueousRecords(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), null);
 
     /** The records among {@code resources} (path to JSON text) under {@code /aqueous/}; a refusal names the file and the field. */
     public static AqueousRecords parse(Map<String, String> resources) {
@@ -167,6 +274,9 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         var constants = new TreeMap<String, Constant>();
         var strongIons = new TreeMap<String, StrongIon>();
         var pairs = new TreeMap<String, PairSet>();
+        var solids = new TreeMap<String, Solid>();
+        var attacks = new TreeMap<String, Attack>();
+        Hardness hardness = null;
         var ids = new HashSet<String>();
         for (var entry : new TreeMap<>(resources).entrySet()) {
             if (!entry.getKey().contains("/" + FOLDER + "/")) continue;
@@ -185,16 +295,83 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
                         only(o, "charge", "tag");
                         strongIons.put(id, new StrongIon(id, revision(o), source(o), JsonFields.integer(o, "charge"), optional(o, "tag")));
                     }
-                    default -> throw new IllegalArgumentException("type: expected constant, master, species, pair_terms or strong_ion");
+                    case "solid" -> {
+                        only(o, "masters", "log10_intercept", "slope_kelvin");
+                        solids.put(id, new Solid(id, revision(o), source(o), each(JsonFields.object(o, "masters"), JsonFields::integer),
+                                JsonFields.number(o, "log10_intercept"), JsonFields.number(o, "slope_kelvin")));
+                    }
+                    case "attack" -> {
+                        only(o, "master", "primary", "loading_limit");
+                        var attack = new Attack(id, revision(o), source(o), JsonFields.text(o, "master"), JsonFields.number(o, "primary"), JsonFields.number(o, "loading_limit"));
+                        if (attacks.put(attack.master(), attack) != null) throw new IllegalArgumentException("master: " + attack.master() + " has two records");
+                    }
+                    case "hardness" -> {
+                        only(o, "tag", "master");
+                        if (hardness != null) throw new IllegalArgumentException("type: " + hardness.id() + " is the hardness already");
+                        hardness = new Hardness(id, revision(o), source(o), JsonFields.text(o, "tag"), JsonFields.text(o, "master"));
+                    }
+                    default -> throw new IllegalArgumentException("type: expected constant, master, species, pair_terms, strong_ion, solid, attack or hardness");
                 }
             } catch (RuntimeException invalid) { throw new IllegalArgumentException(entry.getKey() + ": " + invalid.getMessage(), invalid); }
         }
-        try { return new AqueousRecords(masters, species, constants, pairs, strongIons); }
+        try { return new AqueousRecords(masters, species, constants, pairs, strongIons, solids, attacks, hardness); }
         catch (RuntimeException invalid) { throw new IllegalArgumentException(FOLDER + ": " + invalid.getMessage(), invalid); }
     }
 
+    /** The master whose ions the solute tag {@code tag} counts, or null. */
+    public Master ofTag(String tag) {
+        for (var m : masters.values()) if (tag.equals(m.ionTag())) return m;
+        return null;
+    }
+
+    /** The amines: the compounds that some gas has a bound compound with, in the order of their ids. */
+    public List<String> amines() {
+        return masters.values().stream().flatMap(m -> m.bound().keySet().stream()).distinct().sorted().toList();
+    }
+
+    /** The compounds that hold a gas with {@code amine}, in the order of the gases' records. */
+    public List<String> bound(String amine) {
+        return masters.values().stream().map(m -> m.bound().get(amine)).filter(Objects::nonNull).toList();
+    }
+
+    /** Whether a master is a base: alone it takes up a proton. Any other is an acid. */
+    public boolean base(Master master) {
+        return species.values().stream().anyMatch(s -> s.protons() < 0 && s.masters().keySet().equals(Set.of(master.id())));
+    }
+
+    /**
+     * Adds to {@code set}, a system's compounds, what the masters' bound compounds need: one brings the two it is made of, and
+     * the two with water bring it; each where {@code listed} lists it.
+     */
+    public void close(Set<String> set, java.util.Collection<String> listed) {
+        for (var gas : masters.values()) gas.bound().forEach((amine, held) -> {
+            if (set.contains(held)) for (String part : List.of(amine, gas.compound())) if (listed.contains(part)) set.add(part);
+        });
+        if (!set.contains(AqueousPlan.WATER)) return;
+        for (var gas : masters.values()) if (set.contains(gas.compound())) gas.bound().forEach((amine, held) -> { if (set.contains(amine) && listed.contains(held)) set.add(held); });
+    }
+
+    /**
+     * Refuses a compound the records name that is none of {@code compounds}, and a tag that is none of {@code tags}, by id, or
+     * whose ion has not the charge of its master's.
+     */
+    public void check(Set<String> compounds, Map<String, TagKind> tags) {
+        checkComponents(compounds);
+        for (var m : masters.values()) if (m.ionTag() != null) {
+            var tag = tags.get(m.ionTag());
+            if (tag == null) throw new IllegalArgumentException(FOLDER + ": " + m.id() + ": ion_tag: unknown tag " + m.ionTag());
+            var ion = base(m) ? TagKind.Ion.CATION : TagKind.Ion.ANION;
+            if (tag.ion() != ion) throw new IllegalArgumentException(FOLDER + ": " + m.id() + ": ion_tag: " + m.ionTag() + " counts no " + ion.name().toLowerCase(java.util.Locale.ROOT));
+        }
+        for (String amine : amines()) for (var m : masters.values()) if (m.compound().equals(amine) && !attacks.containsKey(m.id()))
+            throw new IllegalArgumentException(FOLDER + ": " + m.id() + ": an amine needs a record of type attack");
+        for (var s : strongIons.values()) if (s.tag() != null && !tags.containsKey(s.tag())) throw new IllegalArgumentException(FOLDER + ": " + s.id() + ": tag: unknown tag " + s.tag());
+        if (hardness == null ? !masters.isEmpty() && tags.containsKey(HARDNESS) : !tags.containsKey(hardness.tag()))
+            throw new IllegalArgumentException(FOLDER + ": " + (hardness == null ? "the tag " + HARDNESS + " needs a record of type hardness" : hardness.id() + ": tag: unknown tag " + hardness.tag()));
+    }
+
     /** Refuses a compound the records name that is none of {@code compounds}. */
-    public void checkComponents(Set<String> compounds) {
+    void checkComponents(Set<String> compounds) {
         for (var m : masters.values()) {
             var named = new ArrayList<>(m.bound().values());
             named.add(m.compound());
@@ -218,12 +395,31 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     private static Master master(JsonObject o, String id) {
-        only(o, "compound", "henry", "molecule", "ion_tag", "bound", "pair_cap_mol_per_kg");
+        only(o, "compound", "henry", "molecule", "ion_tag", "bound", "pair_cap_mol_per_kg", "rate");
         String molecule = optional(o, "molecule");
         if (molecule != null && !molecule.equals("none")) throw new IllegalArgumentException("molecule: expected none, or no field");
         return new Master(id, revision(o), source(o), JsonFields.text(o, "compound"), optional(o, "henry"), molecule == null, optional(o, "ion_tag"),
                 o.has("bound") ? each(JsonFields.object(o, "bound"), JsonFields::text) : Map.of(),
-                limit(o, "pair_cap_mol_per_kg", Double.POSITIVE_INFINITY));
+                limit(o, "pair_cap_mol_per_kg", Double.POSITIVE_INFINITY), o.has("rate") ? rate(JsonFields.object(o, "rate")) : null);
+    }
+
+    private static Rate rate(JsonObject o) {
+        var known = List.of("source", "kilograms_per_mole", "constant_m3_per_mol_s", "zwitterion_m3_per_mol_s", "activation_kelvin", "per_mole_of_gas", "diffusivity", "viscosity");
+        for (String key : o.keySet()) if (!known.contains(key)) throw new IllegalArgumentException("rate: " + key + ": unknown field");
+        var zwitterion = o.has("zwitterion_m3_per_mol_s") ? numbers(o, "zwitterion_m3_per_mol_s") : List.of(0.0, 0.0, 0.0);
+        if (zwitterion.size() != 3) throw new IllegalArgumentException("rate: zwitterion_m3_per_mol_s: expected 3 numbers");
+        return new Rate(source(o), JsonFields.positive(o, "kilograms_per_mole"), o.has("constant_m3_per_mol_s") ? JsonFields.positive(o, "constant_m3_per_mol_s") : 0,
+                JsonFields.positive(o, "activation_kelvin"), zwitterion.get(0), zwitterion.get(1), zwitterion.get(2), JsonFields.positive(o, "per_mole_of_gas"),
+                numbers(o, "diffusivity"), numbers(o, "viscosity"));
+    }
+
+    private static List<Double> numbers(JsonObject o, String key) {
+        var out = new ArrayList<Double>();
+        for (var e : JsonFields.array(o, key)) {
+            if (!Double.isFinite(e.getAsDouble())) throw new IllegalArgumentException(key + ": must be finite");
+            out.add(e.getAsDouble());
+        }
+        return out;
     }
 
     private static Species species(JsonObject o, String id) {

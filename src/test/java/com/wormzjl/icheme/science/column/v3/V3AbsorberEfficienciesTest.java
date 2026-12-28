@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.wormzjl.icheme.science.column.v3.thermo.V3AmineProperties;
+import com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CancellationException;
@@ -55,6 +55,34 @@ class V3AbsorberEfficienciesTest {
         assertEquals(0.094, solved.implied().at(20, 0), 0.01);
         assertEquals(0.112, left(solved, CO2) / 10, 0.005);
         assertAnotherPassMoves(solved, CO2, 0.05);
+    }
+
+    /**
+     * What else the gas brings: ammonia meets the gas film alone (S51), so every tray takes more of it than of the hydrogen sulfide, and the
+     * treated gas holds none. A second amine reacts beside the first: a tenth of the MDEA as MEA takes twice the carbon dioxide a tray.
+     */
+    @Test
+    void ammoniaAndASecondAmine() {
+        var plain = V3AbsorberTestInputs.recycleGas(30);
+        var ids = new java.util.ArrayList<>(plain.componentBasis().componentIds());
+        ids.addAll(List.of("Ammonia", V3AbsorberTestInputs.MEA));
+        int amine = ids.indexOf(V3AbsorberTestInputs.MDEA), carbon = 0, sulfide = 1, ammonia = 2;
+        double[] alone = new double[2];
+        for (int second = 0; second < 2; second++) {
+            double[] solvent = java.util.Arrays.copyOf(plain.feedComponentMolarFlowsMolPerSecond(), ids.size() - 1 + second), gas = java.util.Arrays.copyOf(plain.furtherFeeds().getFirst().flows(), solvent.length);
+            gas[ids.size() - 2] = 0.1;
+            if (second == 1) {
+                solvent[ids.size() - 1] = 0.1 * solvent[amine];
+                solvent[amine] *= 0.9;
+            }
+            var solved = solve(V3AbsorberTestInputs.absorber(new V3ComponentBasis(ids.subList(0, solvent.length)), solvent, 50, gas, 45, 10, 50, V3AbsorberTestInputs.DROP, V3Chemistry.WATER));
+            assertEquals(List.of(CO2, H2S, "Ammonia"), solved.implied().componentIds());
+            for (int tray = 1; tray <= 10; tray++) assertTrue(solved.implied().at(tray, ammonia) > solved.implied().at(tray, sulfide) && solved.implied().at(tray, ammonia) < 1, "tray " + tray);
+            assertTrue(solved.profile().vapor()[1][ids.size() - 2] < 1e-4 * 0.1, "ammonia in the treated gas");
+            alone[second] = solved.implied().at(5, carbon);
+            if (second == 0) assertEquals(solve(plain).implied().at(5, carbon), alone[0], 0.002);
+        }
+        assertTrue(alone[1] > 1.5 * alone[0] && alone[1] < 6 * alone[0], alone[0] + ", with the second amine " + alone[1]);
     }
 
     /**
@@ -108,7 +136,7 @@ class V3AbsorberEfficienciesTest {
             var outcome = V3AbsorberEfficiencies.solve(input, V3SolveControl.UNBOUNDED, solved, profile -> {
                 if (calls.incrementAndGet() == refusedPass) throw new IllegalArgumentException("gas density: must be finite and above 0, got NaN");
                 return V3AbsorberEfficiencies.of(profile);
-            }, V3AmineProperties::oilFromGas);
+            }, V3AqueousProperties::oilFromGas);
             var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome);
             assertEquals(refusedPass, solved.get().passes());
             assertEquals(solved.get().used(), solved.get().implied());
@@ -156,7 +184,7 @@ class V3AbsorberEfficienciesTest {
             }, solved, profile -> {
                 read.incrementAndGet();
                 return V3AbsorberEfficiencies.of(profile);
-            }, V3AmineProperties::oilFromGas);
+            }, V3AqueousProperties::oilFromGas);
             var success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString);
             assertEquals(success, solved.get().success());
             assertEquals(failing - 1, solved.get().passes());
@@ -171,7 +199,7 @@ class V3AbsorberEfficienciesTest {
             }, new AtomicReference<>(), profile -> {
                 cancelled.incrementAndGet();
                 return V3AbsorberEfficiencies.of(profile);
-            }, V3AmineProperties::oilFromGas));
+            }, V3AqueousProperties::oilFromGas));
         }
         var none = new AtomicReference<V3AbsorberEfficiencies.Solved>();
         assertInstanceOf(V3ColumnOutcome.Failure.class, V3AbsorberEfficiencies.solve(input, () -> { throw new IllegalStateException("the first fails"); }, none));
@@ -190,8 +218,8 @@ class V3AbsorberEfficienciesTest {
         var whole = V3AbsorberTestInputs.recycleGas(0).copy().diameter(2).build();
         var gas = whole.furtherFeeds().getFirst();
         double[] solvent = whole.feedComponentMolarFlowsMolPerSecond();
-        assertRefused(whole.copy().diameter(0).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need an amine column with a diameter");
-        assertRefused(V3AbsorberTestInputs.oil().copy().diameter(2).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need an amine");
+        assertRefused(whole.copy().diameter(0).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need trays that hold water and a diameter");
+        assertRefused(V3AbsorberTestInputs.oil().copy().diameter(2).build(), V3SolverFailureCode.INVALID_INPUT, "V3 tray efficiencies need trays that hold water");
         assertRefused(V3AmineTestInputs.regenerator(V3AmineTestInputs.MEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6).copy().diameter(2).build(),
                 V3SolverFailureCode.INVALID_INPUT, "V3 first solve is for an absorber");
         assertRefused(V3AbsorberTestInputs.with(whole, 0, 0.5), V3SolverFailureCode.INVALID_INPUT, "V3 first solve finds the tray efficiencies");
@@ -235,5 +263,28 @@ class V3AbsorberEfficienciesTest {
 
     private static double treated(V3AbsorberEfficiencies.Solved solved, String gas) {
         return left(solved, gas) / java.util.Arrays.stream(solved.profile().vapor()[1]).sum();
+    }
+
+    /** A water wash is on the law's trays whether or not its gas brings a trace of amine (S54). */
+    @Test
+    void aTraceOfAmineMovesNoWash() {
+        for (double bar : new double[] {5, 50}) {
+            double[] slip = new double[3];
+            for (int k = 0; k < 3; k++) {
+                double[] water = {3000, 0, 0, 0, 0}, gas = {0, 5, 5, 90, 0};
+                water[4] = 3000 * new double[] {0, 2e-6, 1e-5}[k];
+                int n = k == 0 ? 4 : 5;
+                var ids = List.of("Water", CO2, H2S, "Nitrogen", V3AbsorberTestInputs.MDEA).subList(0, n);
+                var answer = V3AbsorberRun.solve(V3AbsorberTestInputs.absorber(new V3ComponentBasis(ids), java.util.Arrays.copyOf(water, n), 40, java.util.Arrays.copyOf(gas, n), 40, 10, bar, V3AbsorberTestInputs.DROP, V3Chemistry.WATER)
+                        .copy().diameter(2.4).build(), null, V3SolveControl.UNBOUNDED);
+                assertTrue(answer.settled(), () -> answer.outcome().toString());
+                double[] treated = answer.next().profile().vapor()[1];
+                double carbon = treated[ids.indexOf(CO2)];
+                slip[k] = treated[ids.indexOf(H2S)];
+                System.out.printf(java.util.Locale.ROOT, "RATED wash at %.0f bar, %.0e of amine: %.4f mol/s of hydrogen sulfide left, %.4f of carbon dioxide%n", bar, water[4] / 3000, slip[k], carbon);
+            }
+            assertEquals(slip[0], slip[1], .005 * slip[0]);
+            assertEquals(slip[0], slip[2], .03 * slip[0]);
+        }
     }
 }

@@ -84,11 +84,11 @@ class V3AbsorberRunTest {
             var over = V3AbsorberRun.solve(residueLoop(205), last, V3SolveControl.UNBOUNDED);
             var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, over.outcome());
             assertEquals(V3SolverFailureCode.PROPERTY_OUT_OF_RANGE, failure.code());
-            assertEquals("The column's 205.1 bar is over the amine model's 200 bar", failure.summary());
+            assertEquals("The column's 205.1 bar is over its water model's 200 bar", failure.summary());
             assertEquals(1, over.passes());
         }
         var sump = assertInstanceOf(V3ColumnOutcome.Failure.class, V3AbsorberRun.solve(residueLoop(200), null, V3SolveControl.UNBOUNDED).outcome());
-        assertTrue(sump.summary().matches("The column's 200\\.\\d+ bar is over the amine model's 200 bar"), sump.summary());
+        assertTrue(sump.summary().matches("The column's 200\\.\\d+ bar is over its water model's 200 bar"), sump.summary());
     }
 
     /** Carbon dioxide comes into a gas that had none: the treated gas has moved by all of it, whatever the hydrogen sulfide did. */

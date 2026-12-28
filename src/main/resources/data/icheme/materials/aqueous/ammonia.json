@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "ammonia",
+  "revision": "ammonia-r2",
+  "type": "master",
+  "source": "Home: the tag ammonium (batch 2026-11-16-solute-reaction-system).",
+  "compound": "Ammonia",
+  "henry": "ammonia_henry",
+  "ion_tag": "ammonium",
+  "rate": {
+    "source": "Rate constant: Pinsent, Pearson and Roughton, Trans. Faraday Soc. 52 (1956) 1594-1598, as Valenti and Bonalumi, Chemical Absorption by Aqueous Solution of Ammonia (2018), doi 10.5772/intechopen.78545, Table 1, report it (1.35e11 per kmol, 11585 cal/mol); extrapolated to a stripper's temperatures. Diffusivity: Frank, Kuipers and van Swaaij, J. Chem. Eng. Data 41 (1996) 297-302, Table 4, at no ammonia. Viscosity: water's, which 5 mol% of ammonia raises by 9 % (their Table 3).",
+    "kilograms_per_mole": 0.017031,
+    "constant_m3_per_mol_s": 135000000,
+    "activation_kelvin": 5830,
+    "per_mole_of_gas": 2,
+    "diffusivity": [-13.3148, -1996.6, 0],
+    "viscosity": [0, 0, 0, 0, 0, 0, 0]
+  }
+}

@@ -1,0 +1,397 @@
+package com.wormzjl.icheme.science.fluid.network;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.science.aqueous.AqueousLaw;
+import com.wormzjl.icheme.science.aqueous.AqueousState;
+import com.wormzjl.icheme.science.flowsheet.FlowStream;
+import com.wormzjl.icheme.science.flowsheet.FlowThermo;
+import com.wormzjl.icheme.science.flowsheet.Note;
+import com.wormzjl.icheme.science.flowsheet.Report;
+import com.wormzjl.icheme.science.flowsheet.SheetTags;
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.reaction.TagPlan;
+import com.wormzjl.icheme.science.solute.TagModel;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.SplittableRandom;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * One water chemistry in a vessel (stage A2 of batch 2026-12-25-amine-absorption, UNIFIED_AQUEOUS_A2_DESIGN.md section 8): an amine, ammonia, both
+ * acid gases and a strong acid in one water, solved once; the compounds' accounts beside their ions; a sheet's drum beside the world's vessel.
+ */
+class AqueousExchangeTest {
+    private static final Runnable NOOP = () -> {};
+    private static final String CO2 = "CarbonDioxide", H2S = "HydrogenSulfide", MDEA = "Methyldiethanolamine", NH3 = "Ammonia", HCL = "HydrogenChloride";
+    private static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
+    private static final FluidThermodynamics MODEL = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S));
+    private static final TagModel TAGS = MODEL.tagModel();
+    private static final int WATER = MODEL.componentCount() - 1;
+
+    @AfterEach void counters() { SolverDiagnostics.ENABLED = false; SolverDiagnostics.reset(); }
+
+    private static int at(String id) { int k = MODEL.components().indexOf(id); assertTrue(k >= 0, id); return k; }
+    private static int tag(String id) { int t = TAGS.indexOf(id); assertTrue(t >= 0, id); return t; }
+    private static double molar(String tag) { return TAGS.tags().get(tag(tag)).molarMass(); }
+
+    /** 1000 kg of water with {@code moles} of the compounds, by name. */
+    private static double[] water(Object... moles) {
+        double[] n = new double[WATER + 1];
+        n[WATER] = 1000 / MODEL.molecularWeight(WATER);
+        n[at("Nitrogen")] = 50;
+        for (int i = 0; i < moles.length; i += 2) n[at((String) moles[i])] = ((Number) moles[i + 1]).doubleValue();
+        return n;
+    }
+    /** A rigid vessel that {@code n} fills at {@code kelvin} and {@code pascal}, with {@code tags} (id, mol on the water). */
+    private static PassiveNetwork vessel(double[] n, double kelvin, double pascal, Object... tags) {
+        var state = MODEL.flashTP(kelvin, pascal, n, NOOP);
+        var kg = new double[TAGS.tagCount()][WATER + 1];
+        for (int i = 0; i < tags.length; i += 2) kg[tag((String) tags[i])][WATER] = ((Number) tags[i + 1]).doubleValue() * molar((String) tags[i]);
+        var inventory = new PassiveNetwork.Reservoir(1, 0, state).inventory().withRigid(true).withTags(TAGS.set(kg));
+        return new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, inventory)), List.of());
+    }
+    private static PassiveNetwork.Reservoir only(PassiveNetwork graph) { return graph.reservoirs().getFirst(); }
+    private static double ions(PassiveNetwork graph, String tag) { return only(graph).inventory().tags().total(tag(tag)) / molar(tag); }
+    private static double held(PassiveNetwork graph, String... ids) { double sum = 0; for (String id : ids) sum += only(graph).inventory().moles()[at(id)]; return sum; }
+
+    /** Mol of each element's compound in all its homes: carbon dioxide, hydrogen sulfide, ammonia, hydrogen chloride, the amine. */
+    private static double[] whole(PassiveNetwork graph) {
+        return new double[] {held(graph, CO2, MDEA + CO2) + ions(graph, "bicarbonate"), held(graph, H2S, MDEA + H2S) + ions(graph, "bisulfide"),
+                held(graph, NH3) + ions(graph, "ammonium"), held(graph, HCL) + ions(graph, "acid_chloride"), held(graph, MDEA, MDEA + CO2, MDEA + H2S)};
+    }
+
+    /** Starts until none moves anything: the vessel at rest and how many moved it. */
+    private record Rested(PassiveNetwork graph, int moves) {}
+    private static Rested rest(PassiveNetwork graph) { return rest(graph, 12); }
+    private static Rested rest(PassiveNetwork graph, int most) {
+        double[] before = whole(graph);
+        double energy = only(graph).inventory().internalEnergy();
+        for (int i = 0; i < most; i++) {
+            var r = SoluteExchange.exchange(graph, MODEL, NOOP);
+            if (!r.converted()) return new Rested(graph, i);
+            for (var b : r.boundaries()) { assertEquals(ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS, b.kind()); energy += b.totalEnergyJoule(); }
+            graph = r.graph();
+            assertArrayEquals(before, whole(graph), 1e-9, "each compound over its homes");
+            assertEquals(energy, only(graph).inventory().internalEnergy(), 1e-6, "the inventory takes what the transfers carry");
+            for (double v : only(graph).inventory().moles()) assertTrue(v >= 0);
+        }
+        throw new AssertionError("the vessel does not rest");
+    }
+
+    /** The law at the vessel's own temperature on what its water holds: each molecule stands at the cubic's fugacity. */
+    private static AqueousState law(PassiveNetwork graph) {
+        var plan = TAGS.aqueous(); var node = only(graph); var state = node.state();
+        double w = SoluteExchange.freeWater(MODEL, state);
+        double[] total = new double[plan.size()], capacity = new double[plan.size()], all = whole(graph);
+        for (int m = 0; m < plan.size(); m++) {
+            int c = plan.compound(m); String id = MODEL.components().get(c);
+            total[m] = all[List.of(CO2, H2S, NH3, HCL, MDEA).indexOf(id)] / w;
+            capacity[m] = plan.binder(m) ? AqueousLaw.IN_WATER : plan.capacity(m, SoluteExchange.fugacityPerMole(MODEL, state, c), w, state.temperature());
+        }
+        var out = new AqueousState();
+        AqueousLaw.solve(plan, state.temperature(), total, capacity, 0, 0, out);
+        assertTrue(out.converged);
+        return out;
+    }
+
+    /** One water with an amine, ammonia, both gases and hydrogen chloride: one solve gives every home, and more ammonia takes gas off the amine. */
+    @Test void ammoniaSharesTheGasesWithTheAmine() {
+        double last = Double.POSITIVE_INFINITY, bicarbonate = -1;
+        for (double ammonia : new double[] {0, 200, 800}) {
+            var rested = rest(vessel(water(MDEA, 3000, CO2, 900, H2S, 600, NH3, ammonia, HCL, 100), 313.15, 5e5));
+            var graph = rested.graph();
+            var law = law(graph); var plan = TAGS.aqueous();
+            double w = SoluteExchange.freeWater(MODEL, only(graph).state()), bound = held(graph, MDEA + CO2, MDEA + H2S);
+            System.out.printf(Locale.ROOT, "A2 mixed water, %.0f mol of ammonia: %d starts, pH %.3f, %.2f K; bound %.2f + %.2f, tags bicarbonate %.2f, bisulfide %.2f, ammonium %.2f, chloride %.4f, free %.3f + %.3f, ammonia %.3f mol%n",
+                    ammonia, rested.moves(), law.pH, only(graph).state().temperature(), held(graph, MDEA + CO2), held(graph, MDEA + H2S), ions(graph, "bicarbonate"), ions(graph, "bisulfide"), ions(graph, "ammonium"),
+                    ions(graph, "acid_chloride"), held(graph, CO2), held(graph, H2S), held(graph, NH3));
+            // 1500 mol of free gas and 9 K at first; each start leaves about a hundredth, and the floor is 1e-6 of a home.
+            assertTrue(rested.moves() <= 4, "starts: " + rested.moves());
+            assertEquals(100, ions(graph, "acid_chloride"), 1e-3, "the strong acid is ions");
+            for (int m : plan.tagged()) assertEquals(law.tagged(m) * w, only(graph).inventory().tags().total(plan.tag(m)) / plan.molarMass(m), 2e-2, "the tag of " + plan.master(m));
+            assertEquals(law.bound(plan.masterOf(CO2), plan.masterOf(MDEA)) * w, held(graph, MDEA + CO2), .5);
+            assertEquals(law.bound(plan.masterOf(H2S), plan.masterOf(MDEA)) * w, held(graph, MDEA + H2S), .5);
+            assertTrue(bound < last, "ammonia is the stronger base: the amine holds " + bound + " after " + last);
+            assertTrue(ions(graph, "bicarbonate") + ions(graph, "bisulfide") > bicarbonate, "and the tags more");
+            last = bound; bicarbonate = ions(graph, "bicarbonate") + ions(graph, "bisulfide");
+        }
+    }
+
+    /** A solve of the law on a vessel at rest: one, without a flash, and nothing is pending. */
+    @Test void aMixedWaterAtRestCostsOneSolve() {
+        var graph = rest(vessel(water(MDEA, 3000, CO2, 900, H2S, 600, NH3, 200, HCL, 100), 313.15, 5e5)).graph();
+        SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        assertFalse(SoluteExchange.exchange(graph, MODEL, NOOP).converted());
+        assertEquals(1, SolverDiagnostics.speciations.sum());
+        assertEquals(0, SolverDiagnostics.flashCalls.sum());
+        assertTrue(SoluteExchange.pending(graph, MODEL).none());
+        assertEquals(1, SolverDiagnostics.speciations.sum(), "the certificate's question solves nothing");
+    }
+
+    private static PassiveIntervalSolver.Result interval(PassiveNetwork graph) {
+        return new PassiveIntervalSolver(MODEL).solve(graph, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+    }
+    /** Kg that node 1's tag {@code id} got by {@code SOLUTE} in {@code r}, less what it gave. */
+    private static double booked(PassiveIntervalSolver.Result r, String id) {
+        double kg = 0;
+        for (var b : r.tagBoundaries()) if (b.nodeId() == 1 && b.kind().conversion()) kg += b.direction() * b.kg().total(tag(id));
+        return kg;
+    }
+
+    /**
+     * Carbon dioxide has an account and ions. In one interval the account's 20 mol join the compound and then 90 % of it turns to ions on the
+     * ammonia's water: two transfers of one compound at one node, each booked on its own tag, and the carbon closes over the three.
+     */
+    @Test void carbonDioxidesAccountAndIonsMoveInOneInterval() {
+        for (double account : new double[] {20, -20, -60}) {
+            // -60 against 50 mol of the compound: the compound goes, 10 mol of debt wait and nothing is left to ionise.
+            var start = vessel(water(NH3, 100, CO2, 50), 313.15, 5e5, "carbon_dioxide_account", account);
+            var r = interval(start);
+            var solutes = r.boundaries().stream().filter(b -> b.kind().conversion()).toList();
+            double settled = Math.max(account, -50), left = 50 + settled, ions = ions(r.graph(), "bicarbonate");
+            System.out.printf(Locale.ROOT, "A2 account %.0f mol: transfers %s of carbon dioxide; compound %.6f, bicarbonate %.6f, account %.6f mol%n", account,
+                    solutes.stream().map(b -> String.format(Locale.ROOT, "%.6f", b.moles()[at(CO2)])).toList(), held(r.graph(), CO2), ions, ions(r.graph(), "carbon_dioxide_account"));
+            assertEquals(account < -50 ? 1 : 2, solutes.size());
+            assertEquals(settled, solutes.getFirst().moles()[at(CO2)], 1e-12, "the account first, whole");
+            assertEquals(0, solutes.getFirst().totalEnergyJoule(), 0);
+            assertEquals(account - settled, ions(r.graph(), "carbon_dioxide_account"), 1e-12);
+            assertEquals(-settled * molar("carbon_dioxide_account"), booked(r, "carbon_dioxide_account"), 1e-12, "the account's tag by the account alone");
+            if (account > -50) {
+                assertTrue(ions > .9 * left, "ions " + ions + " of " + left);
+                assertEquals(-ions, solutes.getLast().moles()[at(CO2)], 1e-10, "then the ions");
+                assertEquals(ions(r.graph(), "ammonium"), -solutes.getLast().moles()[at(NH3)], 1e-10);
+            }
+            assertEquals(ions * molar("bicarbonate"), booked(r, "bicarbonate"), 1e-12, "the bicarbonate's tag by the ions alone");
+            assertEquals(50 + account, held(r.graph(), CO2) + ions + ions(r.graph(), "carbon_dioxide_account"), 1e-10, "carbon");
+            assertEquals(only(r.graph()).inventory().tags().total(tag("bicarbonate")), only(r.graph()).inventory().tags().get(tag("bicarbonate"), WATER), 0, "on the water");
+        }
+    }
+
+    /** A water without an acid or base but carbon dioxide has a pH and no ions worth a tag; its account settles alone. */
+    @Test void carbonDioxideAloneStaysACompound() {
+        var graph = vessel(water(CO2, 50), 313.15, 5e5);
+        assertSame(graph, SoluteExchange.exchange(graph, MODEL, NOOP).graph());
+        assertTrue(SoluteExchange.pending(graph, MODEL).none());
+    }
+
+    /** A sheet's drum takes the world's answer: what the vessel rests as moves no more in the drum, and one temperature and pressure give one split. */
+    @Test void aSheetsDrumHoldsWhatTheVesselDoes() {
+        var thermo = new FlowThermo(MODEL, CATALOG, "icheme:refinery", NOOP);
+        var start = vessel(water(NH3, 300, CO2, 100, H2S, 80, HCL, 20), 313.15, 5e5);
+        var end = only(rest(start).graph());
+        var out = SheetTags.speciate(thermo, "drum", stream(only(start)), new Report());
+        assertEquals(313.15, out.temperature(), 0);
+        // The vessel's own pressure and temperature moved a little with its gas.
+        var beside = stream(only(start));
+        beside = new FlowStream(end.state().temperature(), end.state().pressure(), beside.amounts(), 0, 0, MODEL.flashTP(end.state().temperature(), end.state().pressure(), beside.amounts(), NOOP), beside.tags());
+        out = SheetTags.speciate(thermo, "drum", beside, new Report());
+        assertArrayEquals(end.inventory().moles(), out.amounts(), 1e-5);
+        for (int t = 0; t < TAGS.tagCount(); t++) assertEquals(end.inventory().tags().total(t), out.tags().total(t), 1e-6, TAGS.tags().get(t).id());
+
+        // With an amine the vessel keeps its volume and energy and the drum its pressure and enthalpy: one end, two ways to it.
+        var rested = rest(vessel(water(MDEA, 3000, CO2, 900, H2S, 600, NH3, 200, HCL, 100), 313.15, 5e5)).graph();
+        var held = stream(only(rested));
+        assertSame(held, SheetTags.speciate(thermo, "drum", held, new Report()), "what rests in the vessel rests in the drum");
+        var fresh = stream(only(vessel(water(MDEA, 3000, CO2, 900, H2S, 600, NH3, 200, HCL, 100), 313.15, 5e5)));
+        var report = new Report();
+        var drum = SheetTags.speciate(thermo, "drum", fresh, report);
+        assertTrue(drum.temperature() > 320 && drum.temperature() < 324, "the gas warms the drum: " + drum.temperature());
+        assertEquals(fresh.enthalpy(), drum.enthalpy() + report.enthalpyOut(), 1e-9 * Math.abs(fresh.enthalpy()));
+        assertEquals(fresh.mass(), drum.mass() + report.massOut(), 1e-9 * fresh.mass());
+    }
+    private static FlowStream stream(PassiveNetwork.Reservoir node) {
+        var state = node.state();
+        return new FlowStream(state.temperature(), state.pressure(), node.inventory().moles(), state.enthalpy(), state.mass(), state, node.inventory().tags());
+    }
+
+    /** More ions than the law reads: the vessel keeps them, is counted, and its island rests. */
+    @Test void aWaterPastTheLawsIonsRests() {
+        double[] n = water(NH3, 5);
+        n[WATER] = 10 / MODEL.molecularWeight(WATER);
+        var graph = vessel(n, 313.15, 5e5, "ammonium", 1100, "acid_chloride", 1100);
+        SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        assertFalse(SoluteExchange.exchange(graph, MODEL, NOOP).converted());
+        assertEquals(1, SolverDiagnostics.aqueousSkips.sum());
+        assertTrue(SoluteExchange.pending(graph, MODEL).none());
+    }
+
+    private static TagTransport.Applied replay(PassiveNetwork start, PassiveIntervalSolver.Result r, double times) {
+        var boundaries = new ArrayList<ConservativeTransport.BoundaryTransfer>();
+        for (var b : r.boundaries()) {
+            var moles = b.moles();
+            for (int c = 0; c < moles.length; c++) moles[c] *= times;
+            boundaries.add(new ConservativeTransport.BoundaryTransfer(b.nodeId(), moles, times * b.totalEnergyJoule(), b.solids(), b.solidDirection(), b.kind()));
+        }
+        return TagTransport.run(TAGS, start, new PassiveIntervalSolver.Result(r.graph(), r.advancedSeconds(), r.averageMassFlows(), r.acceptedSubsteps(), r.rejectedSubsteps(), r.pumpWorkJoule(), boundaries,
+                r.rejectionReasons(), r.endpointModes(), r.endpointHeads(), r.endpointFlows(), r.pipeTransfers(), r.observations(), r.towers()), TagPlan.EMPTY);
+    }
+
+    /**
+     * A certificate's replay runs its interval's transfers on another start stock. An account that settles there and did not in the interval keeps
+     * what it holds, and the ions of the whole window go to their tags; an account the interval settled gives as much for each interval of the
+     * window, whatever it holds.
+     */
+    @Test void aReplaysTransfersKeepTheirTags() {
+        var r = interval(vessel(water(NH3, 100, CO2, 50), 313.15, 5e5));
+        assertEquals(List.of(ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS), r.boundaries().stream().map(ConservativeTransport.BoundaryTransfer::kind).toList());
+        double ions = -r.boundaries().getFirst().moles()[at(CO2)];
+        for (double times : new double[] {.4, 1, 7}) {
+            var end = replay(vessel(water(NH3, 100, CO2, 50), 313.15, 5e5, "carbon_dioxide_account", 20), r, times).result().graph();
+            assertEquals(20, ions(end, "carbon_dioxide_account"), 1e-12, "the account waits");
+            assertEquals(times * ions, ions(end, "bicarbonate"), 1e-10, "the ions of the window");
+        }
+        var both = interval(vessel(water(NH3, 100, CO2, 50), 313.15, 5e5, "carbon_dioxide_account", 20));
+        assertEquals(2, both.boundaries().size());
+        double bicarbonate = -both.boundaries().getLast().moles()[at(CO2)];
+        for (double held : new double[] {0, 20, 35}) for (double times : new double[] {.4, 1, 7}) {
+            var end = replay(vessel(water(NH3, 100, CO2, 50), 313.15, 5e5, "carbon_dioxide_account", held), both, times).result().graph();
+            assertEquals(held - times * 20, ions(end, "carbon_dioxide_account"), 1e-10, held + " mol, " + times + " intervals");
+            assertEquals(times * bicarbonate, ions(end, "bicarbonate"), 1e-10);
+        }
+    }
+
+    /**
+     * A sheet's drum has no next start: it leaves at rest, as the vessel is after its starts. The vessel's end gives the drum its pressure and enthalpy;
+     * the vessel's last start moves up to 1e-6 of a home, and a rich amine near its bubble point leaves nine tenths of a move to the next.
+     */
+    @Test void aDrumLeavesAtRestAsTheVesselDoes() {
+        var thermo = new FlowThermo(MODEL, CATALOG, "icheme:refinery", NOOP);
+        for (double nitrogen : new double[] {1, 50}) for (double[] at : new double[][] {{313.15, 5e5}, {343.15, 1.2e5}, {363.15, 1.2e5}}) {
+            double[] n = water(MDEA, 3000, CO2, 900, H2S, 600);
+            n[at("Nitrogen")] = nitrogen;
+            if (at[0] > 320) {
+                // The rich amine of 5 bar, flashed.
+                n = SheetTags.speciate(thermo, "drum", stream(only(vessel(n, 313.15, 5e5))), new Report()).amounts();
+            }
+            var end = only(rest(vessel(n, at[0], at[1]), 80).graph());
+            var fed = thermo.atEnthalpy(end.state().pressure(), end.state().enthalpy(), n, at[0], end.state().solids(), end.inventory().tags());
+            var report = new Report();
+            var drum = SheetTags.speciate(thermo, "drum", fed, report);
+            assertEquals(List.of(), report.notes(), "at rest");
+            assertSame(drum, SheetTags.speciate(thermo, "drum", drum, new Report()), "and asked again it moves nothing");
+            assertEquals(end.state().temperature(), drum.temperature(), 2e-3);
+            for (String gas : List.of(CO2, H2S)) for (String home : List.of(gas, MDEA + gas))
+                assertEquals(end.inventory().moles()[at(home)], drum.amounts()[at(home)], .05, home + " at " + at[0] + " K with " + nitrogen + " mol of nitrogen");
+        }
+    }
+
+    /** A flash without an answer leaves the drum its split, and the sheet's log says so. */
+    @Test void aDrumWithoutAnAnswerKeepsItsSplit() {
+        var stop = new boolean[1];
+        var thermo = new FlowThermo(MODEL, CATALOG, "icheme:refinery", () -> { if (stop[0]) throw new IllegalArgumentException("no answer"); });
+        for (double[] n : List.of(water(MDEA, 3000, CO2, 900), water(NH3, 300, CO2, 100))) {
+            var held = stream(only(vessel(n, 313.15, 5e5)));
+            var report = new Report();
+            stop[0] = true;
+            assertSame(held, SheetTags.speciate(thermo, "D-1", held, report));
+            stop[0] = false;
+            assertEquals(List.of(Note.warning("D-1", "aqueous.no_answer")), report.notes());
+            assertEquals(0, report.massOut(), 0);
+        }
+    }
+
+    /** After a closure that books nothing nothing is pending: over random stocks, traces of an acid beside much base and the reverse among them. */
+    @Test void aClosureThatBooksNothingLeavesNothingPending() {
+        var random = new SplittableRandom(20261227);
+        int quiet = 0, skipped = 0;
+        SolverDiagnostics.ENABLED = true;
+        for (int i = 0; i < 600; i++) {
+            double[] n = water();
+            n[WATER] *= Math.pow(10, -4 * random.nextDouble());
+            for (String id : List.of(CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S)) if (random.nextInt(3) == 0) n[at(id)] = Math.pow(10, 15 * random.nextDouble() - 12);
+            // The ions of a stream are salts: each anion comes with as much ammonium or caustic.
+            var tags = new ArrayList<Object>();
+            double[] cation = new double[2];
+            for (String id : List.of("bicarbonate", "bisulfide", "acid_chloride")) if (random.nextInt(3) == 0) {
+                double salt = Math.pow(10, 14 * random.nextDouble() - 12);
+                tags.add(id); tags.add(salt); cation[random.nextInt(2)] += salt;
+            }
+            tags.addAll(List.of("ammonium", cation[0], "caustic", cation[1]));
+            PassiveNetwork graph;
+            try { graph = vessel(n, 290 + 100 * random.nextDouble(), 1e5 * Math.pow(30, random.nextDouble()), tags.toArray()); }
+            catch (FluidThermodynamics.UnsupportedPhases crystal) { continue; }
+            for (int start = 0; start < 40; start++) {
+                SolverDiagnostics.reset();
+                InventoryEquilibrium.Refreshed r;
+                try { r = SoluteExchange.exchange(graph, MODEL, NOOP); } catch (FluidThermodynamics.UnsupportedPhases crystal) { break; }
+                if (r.converted()) { graph = r.graph(); continue; }
+                quiet++;
+                if (SolverDiagnostics.aqueousSkips.sum() > 0) skipped++;
+                assertTrue(SoluteExchange.pending(graph, MODEL).none(), "stock " + i + " " + Arrays.toString(n) + " " + tags);
+                break;
+            }
+        }
+        System.out.printf("A2 pending: %d of 600 stocks came to a closure that books nothing, %d of them without an answer%n", quiet, skipped);
+        assertTrue(quiet > 550, "at rest " + quiet);
+    }
+
+    /** One count of ions, of one sign: 60 mol/kg of ammonium bisulfide is solved, 110 is not, and neither stays due. */
+    @Test void aBrineIsReadToOneHundredMolesOfOneSign() {
+        for (double strength : new double[] {60, 110}) {
+            double[] n = water(NH3, 2);
+            n[WATER] = 10 / MODEL.molecularWeight(WATER);
+            var graph = vessel(n, 313.15, 5e5, "ammonium", 10 * strength, "acid_chloride", 10 * strength);
+            SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+            var r = SoluteExchange.exchange(graph, MODEL, NOOP);
+            assertEquals(strength > 100 ? 1 : 0, SolverDiagnostics.aqueousSkips.sum(), strength + " mol/kg");
+            assertTrue(SoluteExchange.pending(r.graph(), MODEL).none(), strength + " mol/kg");
+        }
+    }
+
+    /** On a list that lacks an amine's compound with a gas it holds the amine takes no part, and the rest of the water is solved. */
+    @Test void anAmineWithoutItsCompoundTakesNoPart() {
+        var model = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", CO2, H2S, NH3, MDEA, MDEA + CO2));
+        var names = model.components();
+        double[] n = new double[names.size()];
+        n[n.length - 1] = 1000 / model.molecularWeight(n.length - 1);
+        n[names.indexOf("Nitrogen")] = 50; n[names.indexOf(CO2)] = 60; n[names.indexOf(H2S)] = 40; n[names.indexOf(NH3)] = 200; n[names.indexOf(MDEA)] = 500; n[names.indexOf(MDEA + CO2)] = 30;
+        var state = model.flashTP(313.15, 5e5, n, NOOP);
+        var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, new PassiveNetwork.Reservoir(1, 0, state).inventory().withRigid(true))), List.of());
+        var r = SoluteExchange.exchange(graph, model, NOOP);
+        assertTrue(r.converted());
+        var held = only(r.graph()).inventory();
+        assertEquals(500, held.moles()[names.indexOf(MDEA)], 0);
+        assertEquals(30, held.moles()[names.indexOf(MDEA + CO2)], 0);
+        double bisulfide = held.tags().total(tag("bisulfide")) / molar("bisulfide");
+        assertTrue(bisulfide > 20, "the ammonia takes the sulfide: " + bisulfide);
+        assertEquals(40, held.moles()[names.indexOf(H2S)] + bisulfide, 1e-12);
+        assertTrue(SoluteExchange.pending(r.graph(), model).none());
+    }
+
+    /** A debt of ions larger than the molecule takes the gas the amine has bound, each mole booked once: in the vessel, its transfers and its tags. */
+    @Test void aDebtTakesTheBoundGas() {
+        for (double debt : new double[] {-20, -35, -200}) {
+            var start = vessel(water(MDEA, 3000, MDEA + H2S, 30, H2S, 10), 313.15, 5e5, "bisulfide", debt);
+            var r = interval(start);
+            double left = Math.min(0, 40 + debt), sulfide = held(r.graph(), H2S, MDEA + H2S) + ions(r.graph(), "bisulfide");
+            assertEquals(40 + debt, sulfide, 1e-9, "sulfur at a debt of " + debt);
+            assertEquals(3030, held(r.graph(), MDEA, MDEA + H2S), 1e-9, "the amine");
+            if (left < 0) {
+                assertEquals(left, ions(r.graph(), "bisulfide"), 1e-9, "what nothing paid stays owed");
+                assertEquals(0, held(r.graph(), H2S, MDEA + H2S), 0);
+            }
+            assertEquals((ions(r.graph(), "bisulfide") - debt) * molar("bisulfide"), booked(r, "bisulfide"), 1e-9);
+        }
+    }
+
+    /** A vessel nothing is asked of costs the thread no memory. */
+    @Test void aWaterThatAsksNothingAllocatesNothing() {
+        var graph = vessel(water(CO2, 50), 313.15, 5e5);
+        var node = only(graph);
+        var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        long id = Thread.currentThread().threadId(), before = 0;
+        for (int i = 0; i < 3000; i++) {
+            if (i == 2000) before = threads.getThreadAllocatedBytes(id);
+            assertNull(AqueousExchange.answer(MODEL, TAGS, node.inventory().molesView(), node.inventory().tags(), node.state(), null, null, null));
+            assertFalse(AqueousExchange.pending(node, MODEL, TAGS));
+        }
+        assertTrue(threads.getThreadAllocatedBytes(id) - before < 1000 * 16, "bytes: " + (threads.getThreadAllocatedBytes(id) - before));
+    }
+}

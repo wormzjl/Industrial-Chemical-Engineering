@@ -232,9 +232,14 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         return open?com.wormzjl.icheme.science.fluid.solver.PhaseLayout.atmosphere(elevation+levelHeight):com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE;
     }
     /** A vessel stores its inventory; a junction carries a small buffer, its relaxation row's state (see
-     * {@link #sizeJunctionHoldups}; owner decision D46), but for a fitting whose liquid stands under a slow gas: its state is the gas that passes
-     * ({@link PhaseActiveSet#full}); a generator, a void and a port hold a prescribed state. */
-    public record Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind,Inventory inventory) {
+     * {@link #sizeJunctionHoldups}; owner decision D46), but for a fitting whose liquid stands under a slow gas: its state is the gas
+     * that passes ({@link PhaseActiveSet#full}); a generator, a void and a port hold a prescribed state. {@code pH}: its
+     * free water's, as the engine read it with the last interval ({@link WaterReadings}); NaN for none, which every node made anew
+     * has. State, never saved. */
+    public record Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind,Inventory inventory,double pH) {
+        public Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind,Inventory inventory){this(id,elevation,state,kind,inventory,Double.NaN);}
+        /** This node with the reading {@code value}; itself where it holds it. */
+        public Reservoir withPH(double value){return Double.compare(value,pH)==0?this:new Reservoir(id,elevation,state,kind,inventory,value);}
         public Reservoir(long id,double elevation,FluidThermodynamics.State state){this(id,elevation,state,NodeKind.RESERVOIR);}
         public Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind){this(id,elevation,state,kind,kind==NodeKind.JUNCTION?unsizedJunction(state):new Inventory(state.volume(),com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(state),state.internalEnergy(),state.solids()));}
         /**
@@ -353,6 +358,8 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         /** The pressure outside this vessel's wall that works on its bag: its {@link #ambient}, none on a rigid wall. */
         public double wallWorkPressure(){return rigid?0:ambient;}
         @Override public double[] moles(){return moles.clone();}
+        /** The amounts themselves, to be read only. */
+        double[] molesView(){return moles;}
         /** Whether every amount is zero, read on the field without the copy {@link #moles()} makes (finding P-12, batch 2026-11-13-codebase-review). */
         public boolean holdsNoAmounts(){for(double n:moles)if(n!=0)return false;return true;}
         @Override public boolean equals(Object other){return other instanceof Inventory value&&geometry.equals(value.geometry)&&open==value.open&&rigid==value.rigid&&Objects.equals(pool,value.pool)&&Objects.equals(tower,value.tower)&&Double.doubleToLongBits(volume)==Double.doubleToLongBits(value.volume)&&Double.doubleToLongBits(levelHeight)==Double.doubleToLongBits(value.levelHeight)&&Double.doubleToLongBits(ambient)==Double.doubleToLongBits(value.ambient)&&blanket==value.blanket&&Double.doubleToLongBits(internalEnergy)==Double.doubleToLongBits(value.internalEnergy)&&Arrays.equals(moles,value.moles)&&solids.equals(value.solids)&&carried.equals(value.carried)&&Objects.equals(tags,value.tags)&&placeholder==value.placeholder;}

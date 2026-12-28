@@ -98,8 +98,8 @@ package com.wormzjl.icheme.network;
  * {@code adsorber_charge_open} (a device page asks for its set's adsorbent menu); the catalyst shop's
  * {@code catalyst_shop_make_adsorbent} (container, adsorbent id, count).
  * {@code icheme-53} (batch 2026-12-25-amine-absorption, its second part; {@code icheme-51} on its branch): a column's input ends with a byte of flags and what they
- * name (1 its amine chemistry, the amine's id and its strong acid's anion per amine; 2 an absorber's gas; 4 what foams its solvent) and may name total reflux in its specifications; a column's component choices end
- * with its service ({@code ColumnWire}); a column's operation view ends with its service ({@code AssemblyNetwork}). An absorber's input
+ * name (1 that its trays hold water, the strong ions and what they are counted per; 2 an absorber's gas; 4 what foams its solvent) and may name total reflux in its specifications; a column's component choices end
+ * with where the condensate goes ({@code ColumnWire}); a column's operation view ends with it and with whether its trays hold water ({@code AssemblyNetwork}). An absorber's input
  * names {@code ABSORBER} as its one specification; its set points end with the
  * solvent's flow, kg/s.
  */

@@ -9,21 +9,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.aqueous.AqueousPlan.Algebra;
+import com.wormzjl.icheme.science.material.DerivedPairs;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.TagKind;
+import com.wormzjl.icheme.science.thermo.PengRobinsonKernel;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** The water chemistry's records and the plan a system's compounds take from them (batch 2026-12-25-amine-absorption, A1). */
 final class AqueousPlanTest {
     static final List<String> TAGS = List.of("ammonium", "bicarbonate", "bisulfide", "acid_chloride", "caustic");
-    private static final String FOLDER = "data/icheme/aqueous/";
+    private static final String FOLDER = "data/icheme/materials/aqueous/";
     private static final Map<String, String> FILES = files();
     static final AqueousRecords RECORDS = AqueousRecords.parse(FILES);
 
@@ -122,7 +125,7 @@ final class AqueousPlanTest {
     @Test void aPlanStatesWhatItRestsOn() {
         String revision = plan("Monoethanolamine", "CarbonDioxide", "Water").revision();
         var stated = List.of(revision.split(","));
-        assertTrue(stated.containsAll(List.of("carbonic@carbonic-r1", "monoethanolamine@monoethanolamine-r1", "monoethanolamine_pairs@monoethanolamine_pairs-r1", "bicarbonate@bicarbonate-r1", "caustic@caustic-r1")), revision);
+        assertTrue(stated.containsAll(List.of("carbonic@carbonic-r1", "monoethanolamine@monoethanolamine-r2", "monoethanolamine_pairs@monoethanolamine_pairs-r1", "bicarbonate@bicarbonate-r1", "caustic@caustic-r1")), revision);
         assertTrue(stated.stream().noneMatch(s -> s.startsWith("diethanolamine") || s.startsWith("ammoni") || s.startsWith("hydrochloric")), revision);
         assertEquals(stated.stream().sorted().distinct().toList(), stated);
         assertEquals(revision, plan("CarbonDioxide", "Water", "Methane", "Monoethanolamine").revision());
@@ -141,7 +144,31 @@ final class AqueousPlanTest {
             if (master.ionTag() != null && !master.ionTag().equals("bicarbonate")) assertTrue(catalog.tag(master.ionTag()).isPresent(), master.ionTag());
         assertThrows(IllegalArgumentException.class, () -> RECORDS.checkComponents(java.util.Set.of("Ammonia")));
         assertEquals(TagKind.Ion.CATION, catalog.tag(RECORDS.strongIons().get("caustic").tag()).orElseThrow().ion());
-        assertEquals(42, FILES.size());
+        assertEquals(47, FILES.size());
+    }
+
+    /** A list of tags with a hardness needs the record that says whose alkalinity it is; without one the waters would lose it with no word. */
+    @Test void aHardnessNeedsItsRecord() {
+        var catalog = MaterialCatalog.bundled();
+        var tags = new HashMap<String, TagKind>();
+        for (var tag : MaterialCatalog.bundled().tags()) tags.put(tag.id(), tag);
+        var compounds = java.util.Set.copyOf(catalog.requirePackage("icheme:refinery").components());
+        RECORDS.check(compounds, tags);
+        var files = new HashMap<>(FILES);
+        files.remove(FOLDER + "hardness.json");
+        var refusal = assertThrows(IllegalArgumentException.class, () -> AqueousRecords.parse(files).check(compounds, tags));
+        assertTrue(refusal.getMessage().contains("the tag hardness needs a record of type hardness"), refusal.getMessage());
+        tags.remove("hardness");
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> RECORDS.check(compounds, tags)).getMessage().contains("hardness: tag: unknown tag hardness"));
+    }
+
+    /** Solid ammonium bisulfide: 0.331 atm of each gas at 25 °C (Lewis 1969); a gas without one of the two drops none, and more pressure drops it warmer. */
+    @Test void aSolidFallsOutOfItsGases() {
+        var solid = RECORDS.solids().get("ammonium_bisulfide");
+        java.util.function.DoubleUnaryOperator both = pascal -> solid.point(m -> pascal);
+        assertEquals(298.15, both.applyAsDouble(.331 * 101325), .05);
+        assertTrue(both.applyAsDouble(1e5) > both.applyAsDouble(5e4));
+        assertEquals(0, solid.point(m -> m.equals("ammonia") ? 1e5 : 0));
     }
 
     @Test void aRecordThatSaysNoChemistryIsRefusedByFileAndField() {
@@ -157,7 +184,38 @@ final class AqueousPlanTest {
         refused("ammonia_set", "\"minimum_kelvin\": 273.15", "\"minimum_kelvin\": 473.15", "minimum_kelvin: must be below maximum_kelvin");
         refused("ammonia_set", "[\"ammonia\"]", "[\"amonia\"]", "ammonia_set: masters: unknown amonia");
         refused("chloride", "\"pair_range_mol_per_kg\": 3", "\"pair_range_mol_per_kg\": 0", "pair_range_mol_per_kg: must be positive");
+        refused("diethanolamine_attack", "\"master\": \"diethanolamine\"", "\"master\": \"ammonia\"", "ammonia is no amine");
+        refused("hardness", "\"carbon_dioxide\"", "\"carbonic_acid\"", "hardness: master: unknown carbonic_acid");
         refused("hydrogen_ion", "\"constants\": {}", "\"constants\": {\"carbonic\": 1}", "a chemistry needs the species hydrogen_ion");
+    }
+
+    /**
+     * Ammonia's record holds the law's own Henry constant (S38), so a vessel's cubic and a tray hold the molecule by one
+     * constant: the pair with water meets it at infinite dilution, and no other pair of ammonia is another for it.
+     */
+    @Test void theCubicHoldsAmmoniaByTheLawsConstant() {
+        String refinery = "icheme:refinery";
+        var catalog = MaterialCatalog.bundled().withWater(refinery);
+        var water = catalog.requirePackage(refinery).water();
+        var henry = catalog.henryInWater(refinery, "Ammonia").orElseThrow();
+        var law = RECORDS.constants().get(RECORDS.masters().get("ammonia").henry());
+        for (double kelvin : new double[]{273.15, 313.15, 383.15, 423.15})
+            assertEquals(1, henry.pascal(water, kelvin) * water.molarMass() / law.at(kelvin), 1e-15, kelvin + " K");
+        var kernel = DerivedPairs.derive(catalog, refinery, List.of("Ammonia", "Water")).kernel(200, 900, 1, 1e8);
+        for (double kelvin : new double[]{313.15, 383.15}) {
+            var phase = kernel.newEvaluation();
+            kernel.evaluate(kelvin, 3e5, new double[]{1e-9, 1 - 1e-9}, PengRobinsonKernel.Root.LIQUID, kernel.newWorkspace(), phase);
+            double cubic = Math.exp(phase.logFugacityCoefficient(0)) * 3e5 * water.molarMass();
+            System.out.printf(Locale.ROOT, "ammonia over water at %.2f K, dilute: the cubic's constant over Edwards' %.4f%n", kelvin, cubic / law.at(kelvin));
+            assertEquals(1, cubic / law.at(kelvin), .05, kelvin + " K");
+        }
+        var sources = new HashMap<String, DerivedPairs.Source>();
+        for (var pair : DerivedPairs.derive(catalog, refinery, List.of("Ammonia", "HydrogenSulfide", "CarbonDioxide", "Monoethanolamine",
+                "Hydrogen", "Methane", "Propane", "crude_pc05", "Water")).pairs())
+            if (pair.first().equals("Ammonia")) sources.put(pair.second(), pair.source());
+        assertEquals(Map.of("HydrogenSulfide", DerivedPairs.Source.MISSING, "CarbonDioxide", DerivedPairs.Source.MISSING,
+                "Monoethanolamine", DerivedPairs.Source.MISSING, "Hydrogen", DerivedPairs.Source.HYDROGEN, "Methane", DerivedPairs.Source.EPPR78,
+                "Propane", DerivedPairs.Source.NONPOLAR, "crude_pc05", DerivedPairs.Source.NONPOLAR, "Water", DerivedPairs.Source.HENRY), sources);
     }
 
     private static void refused(String id, String text, String by, String why) {

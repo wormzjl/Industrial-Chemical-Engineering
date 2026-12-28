@@ -9,7 +9,6 @@ import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.plant.column.TopSplit;
-import com.wormzjl.icheme.science.solute.SpeciationPlan;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import org.junit.jupiter.api.Test;
@@ -28,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A sheet speciates and a crude states its salt (batch 2026-11-16-solute-reaction-system, WP8b; plan 7.4, 8.3, D13, D15): a
  * crude's salt and hydrolysable chloride stand on its cuts by their holdup weights at their targets; a drum or a kettle with free water runs
- * the world's law ({@link SoluteExchange#speciate}) before its phases split; the column's top splits its acid and base gases
+ * the world's law ({@link com.wormzjl.icheme.science.fluid.network.AqueousExchange#answer}) before its phases split; the column's top splits its acid and base gases
  * on the sour water ({@link TopSplit}); every entry, the mass and the energy close.
  */
 final class SheetSpeciationTest {
@@ -37,7 +36,7 @@ final class SheetSpeciationTest {
     private static final FluidThermodynamics MODEL = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
     private static final List<String> AXIS = MODEL.components();
     private static final TagModel TAGS = MODEL.tagModel();
-    private static final SpeciationPlan PLAN = TAGS.speciation();
+    private static final com.wormzjl.icheme.science.aqueous.AqueousPlan PLAN = TAGS.aqueous();
     private static final FlowThermo THERMO = new FlowThermo(MODEL, CATALOG, NETWORK, () -> {
     });
     private static final V3ColumnInput BASE = com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(CATALOG.presets().column(CATALOG.presets().network().defaultColumnPreset()), CATALOG);
@@ -110,8 +109,8 @@ final class SheetSpeciationTest {
 
     private static int entry(String compound) {
         int k = place(compound);
-        for (int e = 0; e < PLAN.entries().size(); e++) if (PLAN.entries().get(e).compound() == k) return e;
-        throw new AssertionError("no speciation entry for " + compound);
+        for (int m : PLAN.tagged()) if (PLAN.compound(m) == k) return m;
+        throw new AssertionError("no ions of " + compound);
     }
 
     private static double tagTotal(FlowStream stream, int t) {
@@ -120,12 +119,11 @@ final class SheetSpeciationTest {
 
     /** Entry {@code e}'s total over {@code streams}, mol: its compound plus its tag over the tag's molar mass. */
     private static double entryTotal(FlowsheetRun run, int e, List<String> streams) {
-        var entry = PLAN.entries().get(e);
         double sum = 0;
         for (var id : streams) {
             var s = run.streams().get(id);
             if (s.empty()) continue;
-            sum += s.amountsView()[entry.compound()] + tagTotal(s, entry.tag()) / entry.molarMass();
+            sum += s.amountsView()[PLAN.compound(e)] + tagTotal(s, PLAN.tag(e)) / PLAN.molarMass(e);
         }
         return sum;
     }
@@ -233,7 +231,7 @@ final class SheetSpeciationTest {
      */
     @Test void aDrumSpeciatesItsFreeWaterBeforeItsPhasesSplit() {
         var run = steady(drum(PLAIN, COLD_DRUM, Map.of("Water", 50.0, "HydrogenChloride", .07)).run());
-        int hcl = entry("HydrogenChloride"), chloride = PLAN.entries().get(hcl).tag(), k = PLAN.entries().get(hcl).compound();
+        int hcl = entry("HydrogenChloride"), chloride = PLAN.tag(hcl), k = PLAN.compound(hcl);
         double all = 0;
         for (var id : DRUM_OUT) all += tagTotal(run.streams().get(id), chloride);
         var water = run.streams().get("water");
@@ -256,12 +254,12 @@ final class SheetSpeciationTest {
         double fed = entryTotal(run, hcl, List.of("feed"));
         assertEquals(fed, entryTotal(run, hcl, DRUM_OUT), CLOSE * fed, "the entry closes");
         var held = THERMO.atTemperature(run.streams().get("feed"), 320, 3e5);
-        var law = SoluteExchange.speciate(MODEL, TAGS, PLAN, held.amounts(), held.tags(), held.state(),
-                a -> MODEL.flashTP(320, 3e5, a, () -> {
-                }).withSolids(held.state().solids()));
+        var law = com.wormzjl.icheme.science.fluid.network.AqueousExchange.answer(MODEL, TAGS, held.amounts(), held.tags(), held.state(),
+                (kelvin, a) -> MODEL.flashTP(kelvin, 3e5, a, () -> {
+                }).withSolids(held.state().solids()), FluidThermodynamics.State::enthalpy, null);
         assertNotNull(law);
-        assertEquals(law.solved().pH(), run.reports().get("D").readings().get(SheetTags.PH), 0, "the pH of the world's law");
-        assertTrue(law.solved().pH() < 7, "an acid water");
+        assertEquals(law.pH(), run.reports().get("D").readings().get(SheetTags.PH), 0, "the pH of the world's law");
+        assertTrue(law.pH() < 7, "an acid water");
         balances(run, "D", List.of("feed"), DRUM_OUT, "drum");
     }
 
@@ -269,7 +267,7 @@ final class SheetSpeciationTest {
     @Test void ammoniaOverTheAcidTurnsTheWaterBasic() {
         var run = steady(drum(PLAIN, COLD_DRUM, Map.of("Water", 50.0, "HydrogenChloride", .07, "Ammonia", .14)).run());
         double ph = run.reports().get("D").readings().get(SheetTags.PH);
-        int nh3 = entry("Ammonia"), ammonium = PLAN.entries().get(nh3).tag();
+        int nh3 = entry("Ammonia"), ammonium = PLAN.tag(nh3);
         var water = run.streams().get("water");
         System.out.printf(Locale.ROOT, "WP8b drum with ammonia 2:1: pH %.3f, ammonium %.6g kg/s on the water%n", ph, water.tags().get(ammonium, WATER));
         assertTrue(ph > 7, "basic");
@@ -306,7 +304,7 @@ final class SheetSpeciationTest {
                 .feed("heating", "K", "tube_a", new Flowsheet.Feed(520, 30e5, Map.of("Water", 2000.0), List.of(), new com.google.gson.JsonObject(), null))
                 .feed("feed", "K", "feed", feed(390, 10e5, PLAIN, Map.of("Water", 50.0, "HydrogenChloride", .07)))
                 .product("heating out", "K", "tube_b").product("gas", "K", "gas").product("liquid", "K", "liquid").run());
-        int hcl = entry("HydrogenChloride"), chloride = PLAN.entries().get(hcl).tag();
+        int hcl = entry("HydrogenChloride"), chloride = PLAN.tag(hcl);
         double ph = run.reports().get("K/shell").readings().get(SheetTags.PH);
         var liquid = run.streams().get("liquid");
         System.out.printf(Locale.ROOT, "WP8b kettle at 420 K and 10 bar: pH %.3f, chloride %.6g kg/s over the weir%n", ph, tagTotal(liquid, chloride));
@@ -337,15 +335,15 @@ final class SheetSpeciationTest {
         var run = steady(sheet.run());
         var below = new ArrayList<>(products.subList(3, products.size()));
         for (var compound : List.of("HydrogenChloride", "Ammonia")) {
-            int e = entry(compound), k = PLAN.entries().get(e).compound(), t = PLAN.entries().get(e).tag();
+            int e = entry(compound), k = PLAN.compound(e), t = PLAN.tag(e);
             for (var id : below) assertEquals(0, run.streams().get(id).amountsView()[k], compound + " in " + id);
             double fed = entryTotal(run, e, List.of("feed"));
             assertEquals(fed, entryTotal(run, e, products), CLOSE * fed, compound + ": the entry closes");
             System.out.printf(Locale.ROOT, "WP8b column %s: %.4g mol/s fed; ions on the sour water %.4g mol/s; molecular off gas %.4g, distillate %.4g, sour water %.4g mol/s%n", compound, fed,
-                    tagTotal(run.streams().get("water"), t) / PLAN.entries().get(e).molarMass(), run.streams().get("overhead").amountsView()[k],
+                    tagTotal(run.streams().get("water"), t) / PLAN.molarMass(e), run.streams().get("overhead").amountsView()[k],
                     run.streams().get("distillate").amountsView()[k], run.streams().get("water").amountsView()[k]);
         }
-        int chloride = PLAN.entries().get(entry("HydrogenChloride")).tag();
+        int chloride = PLAN.tag(entry("HydrogenChloride"));
         assertTrue(run.streams().get("water").tags().get(chloride, WATER) > 0, "the chloride on the sour water");
         int h2s = place("HydrogenSulfide");
         double sulfide = 0;
@@ -359,7 +357,7 @@ final class SheetSpeciationTest {
         int acid = entry("HydrogenSulfide");
         double fed = entryTotal(run, acid, List.of("feed"));
         assertEquals(fed, entryTotal(run, acid, products), CLOSE * fed, "HydrogenSulfide: the entry closes");
-        assertTrue(tagTotal(run.streams().get("water"), PLAN.entries().get(acid).tag()) > 0, "a trace of bisulfide on the acid water");
+        assertTrue(tagTotal(run.streams().get("water"), PLAN.tag(acid)) > 0, "a trace of bisulfide on the acid water");
         var report = run.reports().get("T");
         System.out.printf(Locale.ROOT, "WP8b column: sour water pH %.3f; the top booked %.4g kg/s and %.4g W; run mass %.9g in, %.9g out; heat %.6g in, %.6g out%n",
                 report.readings().get(SheetTags.PH), report.massOut(), report.enthalpyOut(), run.massIn(), run.massOut(), run.heatIn(), run.heatOut());
@@ -406,18 +404,17 @@ final class SheetSpeciationTest {
                     throw new AssertionError("an overhead product has flow");
                 }, gas, 1, sour, receiver.temperature(),
                 k -> SoluteExchange.fugacityPerMole(MODEL, receiver.temperature(), receiver.pressure(), k, phases, vapour), TAGS.molarMassAt(WATER));
-        for (int e = 0; e < PLAN.entries().size(); e++) {
-            int c = PLAN.entries().get(e).compound(), t = PLAN.entries().get(e).tag();
-            for (int k = 0; k < n; k++) assertEquals(r.after()[k][e], out.get(k).empty() ? 0 : out.get(k).amountsView()[c], "product " + k + " compound " + AXIS.get(c));
+        for (int e : PLAN.tagged()) {
+            int c = PLAN.compound(e), t = PLAN.tag(e);
+            for (int k = 0; k < n; k++) assertEquals(r.after()[k][c], out.get(k).empty() ? 0 : out.get(k).amountsView()[c], "product " + k + " compound " + AXIS.get(c));
             if (sour >= 0) assertEquals(r.tags()[sour][t][WATER] + kept(r, t), out.get(sour).tags().get(t, WATER), AXIS.get(c) + ": the ions and a kept debt on the sour water");
         }
         assertEquals(r.pH(), report.readings().get(SheetTags.PH), 0, "the pH");
-        for (int e = 0; e < PLAN.entries().size(); e++) {
-            var entry = PLAN.entries().get(e);
-            double fed = pooled[entry.compound()], left = 0;
-            for (int c = 0; c < pooled.length; c++) fed += kg[entry.tag()][c] / entry.molarMass();
-            for (var s : out) if (!s.empty()) left += s.amountsView()[entry.compound()] + (s.tags() == null ? 0 : s.tags().total(entry.tag())) / entry.molarMass();
-            assertEquals(fed, left, CLOSE * Math.max(Math.abs(fed), 1e-30), AXIS.get(entry.compound()) + ": the entry closes");
+        for (int e : PLAN.tagged()) {
+            double fed = pooled[PLAN.compound(e)], left = 0;
+            for (int c = 0; c < pooled.length; c++) fed += kg[PLAN.tag(e)][c] / PLAN.molarMass(e);
+            for (var s : out) if (!s.empty()) left += s.amountsView()[PLAN.compound(e)] + (s.tags() == null ? 0 : s.tags().total(PLAN.tag(e))) / PLAN.molarMass(e);
+            assertEquals(fed, left, CLOSE * Math.max(Math.abs(fed), 1e-30), AXIS.get(PLAN.compound(e)) + ": the entry closes");
         }
         double mass = 0;
         for (int k = 0; k < n; k++) mass += products.get(k).mass() - out.get(k).mass();
@@ -433,10 +430,10 @@ final class SheetSpeciationTest {
     }
 
     @Test void theSheetsTopIsTheWorldsSplit() {
-        int e = entry("HydrogenChloride"), hcl = PLAN.entries().get(e).compound();
+        int e = entry("HydrogenChloride"), hcl = PLAN.compound(e);
         var products = top(true, true);
         var kg = new double[TAGS.tagCount()][AXIS.size()];
-        kg[PLAN.entries().get(e).tag()][WATER] = 3.5e-5;
+        kg[PLAN.tag(e)][WATER] = 3.5e-5;
         var report = new Report();
         var out = SheetTags.top(THERMO, TAGS.set(kg), products, report);
         var r = same(products, kg, out, report);
@@ -447,7 +444,7 @@ final class SheetSpeciationTest {
         var totalReport = new Report();
         var totalOut = SheetTags.top(THERMO, TAGS.set(kg), total, totalReport);
         var t = same(total, kg, totalOut, totalReport);
-        double whole = 3.5e-5 / PLAN.entries().get(e).molarMass();
+        double whole = 3.5e-5 / PLAN.molarMass(e);
         for (var s : total) if (!s.empty()) whole += s.amountsView()[hcl];
         assertEquals(whole - t.ions()[e], totalOut.get(1).amountsView()[hcl], CLOSE * whole, "the molecular part in the distillate");
         System.out.printf(Locale.ROOT, "WP8b hand top: pH %.3f with an off gas, %.3f with a total condenser%n", r.pH(), t.pH());
@@ -455,8 +452,8 @@ final class SheetSpeciationTest {
 
     /** A debt larger than its compound: the compound is 0 everywhere and the debt leaves on the sour water's water, else the bottoms. */
     @Test void aDebtLargerThanItsCompoundLeavesInAProduct() {
-        int e = entry("HydrogenChloride"), chloride = PLAN.entries().get(e).tag(), hcl = PLAN.entries().get(e).compound(), light = place(cut(false));
-        double molar = PLAN.entries().get(e).molarMass();
+        int e = entry("HydrogenChloride"), chloride = PLAN.tag(e), hcl = PLAN.compound(e), light = place(cut(false));
+        double molar = PLAN.molarMass(e);
         var products = top(true, true);
         double compound = 0;
         for (var s : products) if (!s.empty()) compound += s.amountsView()[hcl];

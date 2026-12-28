@@ -23,7 +23,7 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * <li><b>M13 under the salt</b> ({@link #underSalt}): 2.5 on a heat side whose wall holds salt and whose colder end's
  * vapour holds water.</li>
  * <li><b>M14 loaded amine</b> (batch 2026-12-25-amine-absorption, {@code LOSS_CORROSION_SOURCES.md}, law 4): see {@link #loadedAmine}. In a
- * solvent it takes the place of M3, M4 and M12, whose water has no amine to hold its acid.</li>
+ * solvent it takes the place of M3 and M4 by the share of the acid its amine holds; M12 reads the pH, which counts the amine.</li>
  * </ul>
  * The material's own laws, no factor: <b>M8 overheating</b> {@code 0.25 · 2^((T − T_limit)/25)} above
  * {@link Metallurgy#limit}; <b>M10 hydrogen attack</b> {@code 0.5 · 2^((T − T_H)/25)} above
@@ -82,8 +82,9 @@ public final class CorrosionLaw {
 
     /**
      * The carbon steel rate of {@code mechanism} M1 to M7, M12 or M14 on {@code d}, mm/y; 0 for any other mechanism. In an amine
-     * solvent M3, M4 and M12, the water's own, act by the share of the acid its amine does not hold
-     * ({@link CorrosionDigest.Solvent#unheld}) and M14 by the rest; a water without amine has its own whole.
+     * solvent M3 and M4, a gas's own, act by the share of the acid its amine does not hold
+     * ({@link CorrosionDigest.Solvent#unheld}) and M14 by the rest; a water without amine has its own whole. M12 needs no share: the
+     * water's pH and what its bases leave of the acid already count the amine.
      */
     public static double rate(Mechanism mechanism, CorrosionDigest d) {
         double t = d.temperature();
@@ -131,7 +132,7 @@ public final class CorrosionLaw {
                 double ph = d.ph();
                 if (!d.wet() || !d.strongAcid() || !(ph <= CHLORIDE_ONSET_PH)) yield 0;
                 double r0 = Math.min(CHLORIDE_CAP, CHLORIDE_RATE * DeterministicMath.pow(10, -CHLORIDE_DECADE * (ph - CHLORIDE_PH)));
-                yield water(d, r0 * DeterministicMath.pow(2, (Math.min(t, CHLORIDE_TOP) - CHLORIDE_REFERENCE) / CHLORIDE_DOUBLING));
+                yield r0 * DeterministicMath.pow(2, (Math.min(t, CHLORIDE_TOP) - CHLORIDE_REFERENCE) / CHLORIDE_DOUBLING);
             }
             case LOADED_AMINE -> loadedAmine(d, Double.POSITIVE_INFINITY);
             default -> 0;
@@ -139,7 +140,7 @@ public final class CorrosionLaw {
         return bounded(r);
     }
 
-    /** {@code rate} of one of the water's own mechanisms by the share of the acid no amine holds. */
+    /** {@code rate} of a gas's own mechanism by the share of the acid no amine holds. */
     private static double water(CorrosionDigest d, double rate) {
         return d.solvent() == null ? rate : rate * d.solvent().unheld();
     }
@@ -153,11 +154,11 @@ public final class CorrosionLaw {
     /**
      * M14 on carbon steel, mm/y: an amine alone does not attack steel, the acid gas it holds does.
      * <ul>
-     * <li>Carbon dioxide, monoethanolamine: {@code 0.225 (w/30)^2.33 (a/0.4) exp(-3190 (1/T - 1/333.15))}, {@code w} the strength,
-     * wt%, {@code a} the loading; methyldiethanolamine 0.14 at any strength and temperature, less below a loading of 0.05;
-     * diethanolamine the geometric mean of the two. Times {@code 1 + 0.95 S}, {@code S} the salts' wt%.</li>
+     * <li>Carbon dioxide, a primary amine (monoethanolamine): {@code 0.225 (w/30)^2.33 (a/0.4) exp(-3190 (1/T - 1/333.15))}, {@code w} the strength,
+     * wt%, {@code a} the loading; a tertiary one (methyldiethanolamine) 0.14 at any strength and temperature, less below a loading of 0.05;
+     * one between them, and a mixture, the first to the power {@link CorrosionDigest.Solvent#primary} times the second to the rest. Times {@code 1 + 0.95 S}, {@code S} the salts' wt%.</li>
      * <li>Hydrogen sulfide of a twentieth of the carbon dioxide or more: a sulfide film holds the rate at 0.04 up to the loading
-     * limit (0.35; 0.5 in methyldiethanolamine), times {@code 1 + 1.4 (S - 1.4)} above 1.4 wt% of salts. Past the limit the
+     * limit ({@link CorrosionDigest.Solvent#limit}), times {@code 1 + 1.4 (S - 1.4)} above 1.4 wt% of salts. Past the limit the
      * film goes, over 0.05 of loading, and the rate is the carbon dioxide's at the whole loading.</li>
      * <li>From a fortieth of the carbon dioxide to a twentieth the two rates are blended in line.</li>
      * </ul>
@@ -167,7 +168,7 @@ public final class CorrosionLaw {
         double least = .5 * FILM_SHARE * carbon, sulfide = sulfur > least ? least > 0 ? Math.min(1, (sulfur - least) / least) : 1 : 0;
         double free = sulfide < 1 ? bare(s, carbon, kelvin) * (1 + SALT_TERM * salts) : 0;
         if (!(sulfide > 0)) return free;
-        double loading = carbon + sulfur, limit = s.amine() == CorrosionDigest.Amine.METHYLDIETHANOLAMINE ? .5 : .35;
+        double loading = carbon + sulfur, limit = s.limit();
         double film = FILM_RATE * Math.min(1, loading / FILM_LOADING) * (1 + FILM_SALT_TERM * Math.max(0, salts - FILM_SALT_ONSET));
         double gone = Math.min(1, Math.max(0, loading - limit) / FILM_LOSS);
         double under = gone > 0 ? film + gone * (Math.max(film, bare(s, loading, kelvin) * (1 + SALT_TERM * salts)) - film) : film;
@@ -179,11 +180,7 @@ public final class CorrosionLaw {
         double primary = AMINE_RATE * DeterministicMath.pow(positive(s.strength()) / AMINE_STRENGTH, AMINE_EXPONENT) * loading / AMINE_LOADING
                 * DeterministicMath.exp(-AMINE_ACTIVATION * (1 / kelvin - 1 / AMINE_REFERENCE));
         double tertiary = TERTIARY_RATE * Math.min(1, loading / TERTIARY_LOADING);
-        return switch (s.amine()) {
-            case MONOETHANOLAMINE -> primary;
-            case DIETHANOLAMINE -> Math.sqrt(primary * tertiary);
-            case METHYLDIETHANOLAMINE -> tertiary;
-        };
+        return s.primary() >= 1 ? primary : s.primary() <= 0 ? tertiary : DeterministicMath.pow(primary, s.primary()) * DeterministicMath.pow(tertiary, 1 - s.primary());
     }
 
     /** M14 on {@code material}: the carbon steel rate on carbon and chrome steel, at most 0.005 on stainless steel and nickel alloy. */

@@ -1,9 +1,0 @@
-{
-  "schema_version": 1,
-  "id": "diethanolamine",
-  "revision": "diethanolamine-r1",
-  "type": "master",
-  "source": "The cap on the interactions is 40 wt% of amine, rounded up: the data they were fitted to end there (Weiland, Chakravarty and Mather, Ind. Eng. Chem. Res. 32 (1993) 1419-1430).",
-  "compound": "Diethanolamine",
-  "pair_cap_mol_per_kg": 6.35
-}

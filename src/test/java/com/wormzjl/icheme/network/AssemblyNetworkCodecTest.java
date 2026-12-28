@@ -122,8 +122,8 @@ class AssemblyNetworkCodecTest {
         var held = reacting.withHeld(java.util.Map.of("reflux", s.refluxRatio(), "condenser", 318.15, "pumparound:0", -42_000.0));
         assertEquals(held, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(held)));
         assertEquals(java.util.Map.of(), AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)).held());
-        // What the column runs on (batch 2026-12-25-amine-absorption, icheme-51).
-        var amine = held.withService(com.wormzjl.icheme.science.equipment.ColumnService.AMINE);
+        // Where its condensate goes and what its trays hold (batch 2026-12-25-amine-absorption, icheme-53).
+        var amine = held.withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED).withWater(true);
         assertEquals(amine, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(amine)));
         var plain = AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(loaded));
         assertTrue(Double.isNaN(plain.sourPh()));

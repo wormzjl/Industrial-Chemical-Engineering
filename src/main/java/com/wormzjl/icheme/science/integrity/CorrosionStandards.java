@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.integrity;
 
+import com.wormzjl.icheme.science.aqueous.WaterReader;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 
 import java.util.List;
@@ -27,14 +28,14 @@ public final class CorrosionStandards {
             formulas[c] = i < 0 ? new double[MaterialCatalog.FORMULA_ELEMENTS.size()] : values[i];
         }
         return on(components, molarMasses, formulas, onList(catalog.sulfurShares(packageId), names, components),
-                onList(catalog.acidNumbers(packageId), names, components), onList(catalog.foulingNumbers(packageId), names, components));
+                onList(catalog.acidNumbers(packageId), names, components), onList(catalog.foulingNumbers(packageId), names, components), WaterReader.of(catalog.aqueous(), components));
     }
 
     /**
      * The compound lists' standards, from per-compound columns on the list {@code world}: each list takes its compounds' columns
-     * by name; a list that names a compound {@code world} lacks has none (null).
+     * by name; a list that names a compound {@code world} lacks has none (null). {@code chemistry}: the reader of a water of any list.
      */
-    public static Function<List<String>, CorrosionStandard> on(List<String> world, double[] molarMasses, double[][] formulas, double[] sulfur, double[] acid, double[] fouling) {
+    public static Function<List<String>, CorrosionStandard> on(List<String> world, double[] molarMasses, double[][] formulas, double[] sulfur, double[] acid, double[] fouling, WaterReader chemistry) {
         return compounds -> {
             int n = compounds.size();
             var m = new double[n];
@@ -51,7 +52,7 @@ public final class CorrosionStandards {
                 a[c] = acid[i];
                 o[c] = fouling[i];
             }
-            return new CorrosionStandard(m, f, s, a, o);
+            return new CorrosionStandard(m, f, s, a, o, chemistry.on(compounds));
         };
     }
 

@@ -34,7 +34,6 @@ import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.plant.column.Condition;
 import com.wormzjl.icheme.science.plant.column.OperationView.Phase;
-import com.wormzjl.icheme.science.plant.column.SolventService;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.world.item.CatalystItem;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
@@ -232,22 +231,24 @@ public abstract class HydroUnitRig {
     private final List<Refill> refills = new ArrayList<>();
     private final Set<BlockPos> held = new HashSet<>();
 
+    /** A unit whose every vessel is of stainless steel, its column's too: hydrogen sulfide with hydrogen, sour water or a stripper's wet overhead meets each. */
     public HydroUnitRig(PlantBuilder plant, CrudeUnitPlant.Rig tools, HydroUnit.Sized sized) {
         this.plant = plant;
         this.tools = tools;
         this.sized = sized;
         plant.bendCost = CrudeUnitPlant.BEND_COST;
+        plant.material = Metallurgy.STAINLESS_STEEL;
     }
 
     // ---- the units -------------------------------------------------------------------------------------------------------
 
-    /** {@code shape} at the offset ({@code x}, {@code y}, {@code z}) from the plant's base, of stainless steel, its box clear of the lines. */
+    /** {@code shape} at the offset ({@code x}, {@code y}, {@code z}) from the plant's base, its box clear of the lines. */
     public Vessel place(String tag, EquipmentShape shape, int x, int y, int z) {
         return place(tag, shape, null, x, y, z);
     }
 
     private Vessel place(String tag, EquipmentShape shape, @Nullable ReactorDesign design, int x, int y, int z) {
-        var vessel = plant.place(shape.withMaterial(Metallurgy.STAINLESS_STEEL), design, charges.get(tag), x, y, z);
+        var vessel = plant.place(shape, design, charges.get(tag), x, y, z);
         units.put(tag, vessel);
         int[] e = body(shape);
         plant.keep(vessel.origin().offset(e[0], -y, e[4]), vessel.origin().offset(e[1], e[3], e[5]));
@@ -1127,7 +1128,7 @@ public abstract class HydroUnitRig {
             }
             gauges.forEach((reading, at) -> metered(at, reading));
             if (sampled != null) {
-                var tag = YardKit.analysed(plant, sampled, new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.GAS, Sensor.Basis.MOLE, SolventService.HYDROGEN_SULFIDE), treatedReading());
+                var tag = YardKit.analysed(plant, sampled, new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.GAS, Sensor.Basis.MOLE, "HydrogenSulfide"), treatedReading());
                 if (tag == null) throw new IllegalStateException("No composition sensor for " + treatedReading());
                 readings.put(treatedReading(), tag);
             }
@@ -1912,7 +1913,7 @@ public abstract class HydroUnitRig {
         if (unit != null) for (var s : unit.stations()) if (s.port().name().equals("OFF_GAS")) {
             var n = s.account().moles();
             double total = java.util.Arrays.stream(n).sum();
-            if (total > 0) return n[model().components().indexOf(SolventService.HYDROGEN_SULFIDE)] / total;
+            if (total > 0) return n[model().components().indexOf("HydrogenSulfide")] / total;
         }
         return Double.NaN;
     }

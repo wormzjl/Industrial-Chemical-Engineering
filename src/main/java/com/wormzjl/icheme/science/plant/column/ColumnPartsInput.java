@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.plant.column;
 
+import com.wormzjl.icheme.science.aqueous.WaterReader;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInspection;
 import com.wormzjl.icheme.science.integrity.ColumnParts;
 import com.wormzjl.icheme.science.solute.TagModel;
@@ -44,30 +45,17 @@ public final class ColumnPartsInput {
                 reflux.temperatureKelvin(), refluxMass, vapourMass);
     }
 
-    /**
-     * The tag axis' indices the parts read: the sulfur and acid tags, the speciation plan's strong acid's and base's ions, the
-     * caustic and the water's hardness (batch 2026-12-04-steam-generation, plan 3.1a); -1 for none.
-     */
-    public record Tags(int sulfur, int acid, int acidIon, int baseIon, int caustic, int hardness) {
-        public static Tags of(TagModel tags) {
-            var plan = tags.speciation();
-            int acidIon = -1, baseIon = -1, caustic = -1;
-            if (plan != null) {
-                for (var e : plan.entries()) {
-                    var kind = e.law().kind();
-                    if (kind == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.ACID && e.law().strong() && acidIon < 0) acidIon = e.tag();
-                    else if (kind == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.BASE && baseIon < 0) baseIon = e.tag();
-                }
-                caustic = plan.caustic();
-            }
-            return new Tags(index(tags, "sulfur"), index(tags, "acid"), acidIon, baseIon, caustic, index(tags, "hardness"));
+    /** Where the parts read the tag axis: the sulfur and acid tags, -1 for none, and the water's ions. */
+    public record Tags(int sulfur, int acid, WaterReader.Tags water) {
+        /** The places on {@code tags}, by the reader of the standard the parts are read on. */
+        public static Tags of(TagModel tags, com.wormzjl.icheme.science.integrity.CorrosionStandard standard) {
+            return new Tags(tags.indexOf("sulfur"), tags.indexOf("acid"), standard.chemistry().tags(tags));
         }
     }
 
     /** A product as the parts read it: its moles {@code n}, temperature and pressure, its tags {@code kg} ({@code [tag][carrier]}; null: static, no accounts). */
     public static ColumnParts.Product product(TagModel tags, Tags at, ColumnParts.Stream port, int index, double[] n, double kelvin, double pascal, double @Nullable [][] kg) {
-        return new ColumnParts.Product(port, index, n, kelvin, pascal, tags.perKg(kg, at.sulfur(), n), tags.perKg(kg, at.acid(), n), tags.mol(kg, at.acidIon()),
-                tags.mol(kg, at.baseIon()), tags.mol(kg, at.caustic()), null, null, tags.mol(kg, at.hardness()));
+        return new ColumnParts.Product(port, index, n, kelvin, pascal, tags.perKg(kg, at.sulfur(), n), tags.perKg(kg, at.acid(), n), at.water().ions(kg));
     }
 
     /**
@@ -88,7 +76,7 @@ public final class ColumnPartsInput {
             }
         }
         return new ColumnParts.Product(ColumnParts.Stream.FEED, index, n, kelvin, pascal, tags.perKg(wetted, at.sulfur(), liquid), tags.perKg(wetted, at.acid(), liquid),
-                tags.mol(wetted, at.acidIon()), tags.mol(wetted, at.baseIon()), tags.mol(wetted, at.caustic()), oil, aqueous, tags.mol(wetted, at.hardness()));
+                at.water().ions(wetted), oil, aqueous);
     }
 
     /**
@@ -102,10 +90,53 @@ public final class ColumnPartsInput {
         return new ColumnParts.Top(kelvin, pascal, reflux);
     }
 
-    /** Water's product by temperature from {@code tags}' speciation plan, null without one. */
-    public static @Nullable DoubleUnaryOperator kw(TagModel tags) {
-        var plan = tags.speciation();
-        return plan == null ? null : plan.water()::constant;
+    /**
+     * The top of a column whose trays hold water: the reflux as the receiver has it, the vapour that leaves the top tray, and the
+     * liquid on it, moles over the span of the products with every gas whole.
+     */
+    public record Overhead(ColumnParts.Product receiver, double[] vapour, double[] tray) {}
+
+    /**
+     * The top of water trays, from what a column keeps of its solve. A condensate that goes back is in no product; but the receiver is an
+     * equilibrium stage, so its water is the one under the off gas ({@link WaterReader#under}), as much as the reflux. That and the products are
+     * the vapour of the top tray, and the tray's water the one under that vapour. Where the condensate is parted, the receiver's is the distillate, whose
+     * ionised gases count, as every gas here is whole. Null without a reflux or an off gas.
+     *
+     * @param topKelvin the top tray's, with its pressure; {@code kelvin} and {@code pascal} the receiver's
+     * @param reflux    kg over the products' span
+     */
+    public static @Nullable Overhead overhead(WaterReader reader, List<ColumnParts.Product> products, double topKelvin, double topPascal, double kelvin, double pascal, double reflux, double[] weights) {
+        double[] gas = whole(reader, products, ColumnParts.Stream.OFF_GAS), distillate = whole(reader, products, ColumnParts.Stream.DISTILLATE);
+        if (!(reflux > 0) || gas == null && distillate == null) return null;
+        double[] back = holding(distillate != null ? distillate : reader.under(gas, kelvin, pascal), reflux, weights), vapour = back.clone();
+        for (int c = 0; c < vapour.length; c++) vapour[c] += (gas == null ? 0 : gas[c]) + (distillate == null ? 0 : distillate[c]);
+        return new Overhead(new ColumnParts.Product(ColumnParts.Stream.DISTILLATE, 0, back, kelvin, pascal), vapour, holding(reader.under(vapour, topKelvin, topPascal), reflux, weights));
+    }
+
+    private static ColumnParts.@Nullable Product first(List<ColumnParts.Product> products, ColumnParts.Stream port) {
+        for (var p : products) if (p.port() == port && p.index() == 0 && java.util.Arrays.stream(p.moles()).sum() > 0) return p;
+        return null;
+    }
+
+    /** The moles of a product with what its water holds as ions, which its tags count. */
+    private static double @Nullable [] whole(WaterReader reader, List<ColumnParts.Product> products, ColumnParts.Stream port) {
+        var p = first(products, port);
+        return p == null ? null : java.util.stream.IntStream.range(0, p.moles().length).mapToDouble(c -> reader.whole(p.moles(), p.ions(), c)).toArray();
+    }
+
+    /** {@code kilograms} of a liquid of {@code moles}. */
+    private static double[] holding(double[] moles, double kilograms, double[] weights) {
+        double mass = 0;
+        for (int c = 0; c < moles.length; c++) mass += moles[c] * weights[c];
+        double scale = kilograms / mass;
+        return java.util.Arrays.stream(moles).map(n -> n * scale).toArray();
+    }
+
+    /** {@code top} with {@code overhead}'s water on its tray; and into {@code products}, for a column without a distillate, what its receiver holds. */
+    public static ColumnParts.Top wet(ColumnParts.Top top, @Nullable Overhead overhead, List<ColumnParts.Product> products) {
+        if (overhead == null) return top;
+        if (first(products, ColumnParts.Stream.DISTILLATE) == null) products.add(overhead.receiver());
+        return new ColumnParts.Top(top.kelvin(), top.pascal(), top.refluxMoles(), overhead.vapour(), overhead.tray());
     }
 
     /** Water's saturation temperature at a pressure (Pa to K), NaN outside the table. */
@@ -117,10 +148,5 @@ public final class ColumnPartsInput {
                 return Double.NaN;
             }
         };
-    }
-
-    private static int index(TagModel tags, String id) {
-        for (int q = 0; q < tags.tagCount(); q++) if (tags.tags().get(q).id().equals(id)) return q;
-        return -1;
     }
 }
