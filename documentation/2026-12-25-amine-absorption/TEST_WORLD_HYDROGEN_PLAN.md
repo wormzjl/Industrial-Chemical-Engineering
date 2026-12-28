@@ -98,7 +98,7 @@ It is no race (*read*). A unit stands in the engine's tick that applies its plac
 
 ### The final runs (0c18c0827, 2026-12-28, each once): the joined world passes, and U-300, U-400 and U-500 alone
 
-*Measured*, ticks from the settings, after a flow valve short of its set opens alone ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 17). A stream's mark has 6,000, the levels more. The build review, U-600, U-700 and U-800 stand from the runs below; they did not run on this commit.
+*Measured*, ticks from the settings, after a flow valve short of its set opens alone ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 17). A stream's mark has 6,000, the levels more. The build review, U-600, U-700 and U-800 ran after it on the same code.
 
 | Run | Marks | Relief on the way up | Jobs cut off |
 |---|---|---|---|
@@ -106,8 +106,12 @@ It is no race (*read*). A unit stands in the engine's tick that applies its plac
 | U-300 | hydrogen 801, oil 3,001, off gas last at 5,257 | 0 kg | none |
 | U-400 | hydrogen 401, oil 1,101, distillate 4,901, levels 5,201 | 95 kg | one, on a feed's return, passed by itself |
 | U-500 | hydrogen 101 and 701, oil 1,401 and 2,301, levels 3,901, off gas last at 4,313 | 416 kg | none |
+| Build review | passes, no job cut off | | none |
+| U-600 | solvent to all three 64, acid gas 1,901 | | none |
+| U-700 | sour gas 1,701 | | none |
+| U-800 | full product 2,761, the import shut 2,861 | | none |
 
-The joined world's last three reports are clean (ticks 14,330 to 15,530). In three before them, 12,530 to 13,730, U-500's loop relief vents 0.23, 0.21 and 0.02 kg/s; then it stands shut again. D-403, D-404, D-502 and D-504 hold nothing at the settings in all four runs.
+The joined world's last three reports are clean (ticks 14,330 to 15,530). In three before them, 12,530 to 13,730, U-500's loop relief vents 0.23, 0.21 and 0.02 kg/s; then it stands shut again. D-403, D-404, D-502 and D-504 hold nothing at the settings in the first four runs.
 
 ### The runs before that rule (ea2e5ed78, 2026-12-28, each once): every unit passes alone, the joined world does not
 
@@ -384,7 +388,7 @@ U-300 and U-500 pass. No limit but U-400's is crossed.
   replay does not show the run's fault. **Not traced.** Saves: `tmp/h2-low/snaps/u500-*`.
   - **Read since, nothing run** (the cut-off lines, the saves of 2,501 to 3,262 and the two replays' stored prints). The log names no fitting and no row, for a cut-off job or a hold; what follows is from the saves, and from the replays where it says so.
 
-| Job or spell, tick | Reaches D-503's 142 bar after | Had come | Steps accepted, refused | Passes a step tried | Last steps, s |
+| Job or spell, tick of the world (the settings stand at 500) | Reaches D-503's 142 bar after | Had come | Steps accepted, refused | Passes a step tried | Last steps, s |
 |---|---|---|---|---|---|
 | 1: 2,400 to 2,500 | 15 s | 18.5 of 20 s | 105, 18 | 34 | 0.032 |
 | 2: 2,450 to 2,500 | 5 s | 7.5 of 10 | 104, 18 | 35 | 0.023 |
