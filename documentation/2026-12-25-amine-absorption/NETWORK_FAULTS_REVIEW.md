@@ -909,3 +909,36 @@ saddle in 24 steps and ends at the gas itself. A trial that ends inside 100 step
 **U-500's long hydrogen outage** (*measured* on save 29,701). With the oil to R-502 stopped the column still draws its smallest feed, 0.47 kg/s, and drains D-504 in
 2,000 ticks. Its gas then blows through the feed line and its two heaters into fittings of 117 kg of residue vapour at 711 K. A job accepted 0.7 to 1.7 s of its
 20 s, and 19 jobs were lost in a row.
+
+## 20. Fixed: three causes that held the joined world from its first minute
+
+First joined run of U-300 to U-700 (HEAD 049daf872, 2026-12-29, stopped at tick 5,577). One island of 238, then 286 nodes held from tick 540, again from 600 and from
+4,402. Replayed offline from the saves at 542, 701 and 4,702 (`tmp/joined-singular/`). The first cut-off line: `island=14799 slice=600-601 passes=419 failed_passes=121
+state_calls=3466743 steps_accepted=0 steps_refused=16 step=3.052e-06 opened_short=2 opened_all=33`.
+
+**A valve onto a line the solve had shut** (*measured*, save 542). P-702 stands without water, so nothing enters the wash header and its fittings keep the pressure they were
+laid out at, 50 bar. Expected: P-702's spillback opens at 5 bar and gives nothing; the fittings behind it stand at D-702's pressure. The code shut D-702's nozzle for the
+solve, because the drum holds nothing yet and the start's pressures point out of it. A regulating valve states its inlet's pressure or a flow, so the fittings between
+the two had no row for their pressure: singular at every step size (rank 1,113 of 1,114).
+*Built:* after the closures a solve takes on its start's pressures, and again after those of a valve's opening, the only way on from a regulating valve is taken back
+(`OneWayClosures.openSealedOutlets`). A pressure valve a failed pass opens takes its line with it, as one a converged pass opens did already.
+
+**A header whose flows balance** (*measured*, save 4,702). U-400's make-up machine K-402 (three stages) gave 0.75450356649 kg/s and the valve behind it takes 0.75450356640.
+Expected: whatever the machine gives over the valve's take lifts the header to its spillback's set, 159.6 bar, and goes back. The rule that opens the spillback after a
+failed pass asks whether the set flows balance, and they did, to 1.2e-10; the header stood at the machine's own relief rise, 499 bar, where Newton stalls.
+*Built:* where that rule finds nothing, a shut pressure valve out of such a header opens, once a solve, if the failed pass has the header over its set
+(`DeviceModes.liftForLevel`).
+
+**A retry that began where nothing had passed** (*measured*). After a job with no accepted step the retry started at half the smallest step refused: 6e-6, 7e-10, 2e-14 s. Such
+steps hold faults of their own (below), and no retry could pass. *Built:* the retry starts small only where a small step had been accepted (`RetainedSolver.afterCutOff`).
+
+| Replay of the held job | before | after |
+|---|---|---|
+| save 542 | singular; 10 steps tried, 6 accepted | 2 steps, none refused, 11 passes |
+| save 701 | 188 passes, 2.14 M state calls | 50 passes, 0.44 M |
+| save 4,702, first step 0.2 s | no step accepted in 45 s | 13 steps, none refused, 89 passes, 0.89 M |
+| save 4,702, whole first step | 143 passes, 1.77 M | 128 passes, 1.47 M |
+
+**Open:** started at 1.6 ms, save 4,702 still finds no step (Newton stalls at residuals of 30 to 1,200); no job starts there now. The sour gas header asks four passes
+more a solve: with its outlet shut each of its four valves is tried open in turn, singular between.
+Tests: `OpeningValveTest.theOnlyWayOnFromARegulatingValveStaysOpen`, `.aSpillbackOpensWhereTheIterateStandsOverItsSet`.

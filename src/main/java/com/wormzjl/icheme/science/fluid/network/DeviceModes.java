@@ -247,6 +247,26 @@ final class DeviceModes {
         }
         return openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,groups(graph,modes,boundaryClosed))||openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,PassiveStepSolver.pockets(graph,modes,boundaryClosed,true));
     }
+    /**
+     * Opens, once a solve ({@code lifted}, per connection, set here), every shut pressure valve out of a pocket ({@link PassiveStepSolver#pockets}) whose
+     * pressure the failed iterate has over the valve's set; whether any was. Where the set flows balance, {@link #openForLevel} finds nothing to open, and
+     * the pocket's level is only what its movers make of it: a compressor whose suction gives what the valve behind it takes, to 1e-10 of the flow, stood
+     * at its own relief rise, 499 bar, where Newton stalled at every step size, past a spillback set at 160 (batch 2026-12-25-amine-absorption,
+     * NETWORK_FAULTS_REVIEW.md section 20). The valve opens on the way there, and its line with it ({@link OneWayClosures#reopenLine}).
+     */
+    static boolean liftForLevel(PassiveNetwork graph,java.util.function.Supplier<List<FluidThermodynamics.State>> iterate,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed,boolean[] lifted) {
+        List<FluidThermodynamics.State> states=null;int[] pocket=null;boolean changed=false;
+        for(int edge=0;edge<modes.size();edge++) {
+            if(lifted[edge]||boundaryClosed[edge]||modes.get(edge)!=FlowControl.Mode.CLOSED||!ControlConstraints.pressureRegulator(graph,edge))continue;
+            var pipe=graph.pipes().get(edge);
+            if(pocket==null)pocket=PassiveStepSolver.pockets(graph,modes,boundaryClosed,true);
+            if(pocket[pipe.first()]<0||pocket[pipe.second()]==pocket[pipe.first()]||forwardForbidden(graph,pipe))continue;
+            if(states==null)try{states=iterate.get();}catch(IllegalArgumentException outsideDomain){return false;}
+            double set=((FlowControl.Valve)pipe.control()).targetPressure();
+            if(states.get(pipe.first()).pressure()>set&&set>states.get(pipe.second()).pressure()){modes.set(edge,FlowControl.Mode.VALVE_REGULATING);OneWayClosures.reopenLine(graph,edge,startClosed,boundaryClosed,modes);lifted[edge]=changed=true;}
+        }
+        return changed;
+    }
     /** {@link #openForLevel}'s change on the sets of junctions {@code of}: by node, the index of its set, or -1. */
     private static boolean openUnbalanced(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed,double[] flows,int[] of) {
         double[] net=new double[of.length],through=new double[of.length];
@@ -266,7 +286,7 @@ final class DeviceModes {
                 if(opens<0||pressure>most){opens=edge;most=pressure;}
             }
             int relief=net[set]>0?relief(graph,modes,boundaryClosed,of,set,opens<0?Double.POSITIVE_INFINITY:-most):spillback(graph,modes,boundaryClosed,of,set);
-            if(relief>=0){modes.set(relief,net[set]>0?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.CLOSED);changed=true;}
+            if(relief>=0){modes.set(relief,net[set]>0?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.CLOSED);if(net[set]>0)OneWayClosures.reopenLine(graph,relief,startClosed,boundaryClosed,modes);changed=true;}
             int supply=relief<0&&net[set]<0?supply(graph,modes,boundaryClosed,startClosed,of,set,opens<0?0:most):-1;
             if(supply>=0){boundaryClosed[supply]=startClosed[supply]=false;if(OneWayClosures.bareValve(graph.pipes().get(supply)))modes.set(supply,FlowControl.Mode.VALVE_OPEN);changed=true;}
             else if(relief<0&&opens>=0){modes.set(opens,FlowControl.Mode.VALVE_OPEN);changed=true;}

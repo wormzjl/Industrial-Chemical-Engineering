@@ -528,6 +528,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: N1 runs: its tests pass; a cooling tower acts on its lines' wakes after each cycle it catches up ([HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md), section 3); a held network's readings are marked on the consoles and walls.
 - 2026-12-29: N5 compiled and sized: the four units' sheets hold on their new equipment, u300, u400, u500 and u700 made again; the reviews in the game follow.
 - 2026-12-29: N3 cured: the retry of a cut-off job runs the ticks that job had passed and starts at its smallest step; a stability trial stalled on a saddle leaves it (NETWORK_FAULTS_REVIEW section 19). U-300, U-400 and U-500 pass alone with N5's sizes.
+- Three causes that held the joined world from its first minute are fixed: a regulating valve onto a line the solve had shut, a header whose flows balance to 1e-10 past its spillback's set, a retry begun at steps nothing had passed (NETWORK_FAULTS_REVIEW.md section 20)
 
 ## Open items
 
