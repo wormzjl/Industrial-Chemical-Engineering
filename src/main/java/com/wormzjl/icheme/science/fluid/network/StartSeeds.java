@@ -181,12 +181,17 @@ final class StartSeeds {
      * {@code seeds} with the placeholders that a pump which starts in this step reaches at what it lifts, for a pass that failed from the flows {@code start}; null
      * where none is. A placeholder takes what a converged pass brings it, but the pass that held a sour water line's fittings as the gas they were built on had no
      * unknown for the water: it had no answer at any step size, and the pump's start held a network of three hundred connections (batch
-     * 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 21).
+     * 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 21). A pump whose own suction is still a placeholder has nothing to lift, and fills no line:
+     * what stands ahead of it comes there by itself or not at all ({@code StillLineWorldTest}).
      */
     @Nullable Seeded startedPumps(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double dt,Runnable checkpoint) {
         if(graph.reservoirs().stream().noneMatch(node->node.junction()&&node.inventory().placeholder()))return null;
         var flows=start;
-        for(int e=0;e<start.length;e++)if(flows[e]==0&&!boundaryClosed[e]&&modes.get(e)!=FlowControl.Mode.CLOSED&&graph.pipes().get(e).control() instanceof FlowControl.Mover)flows=changedFlows(graph,seeds,flows,e,modes,boundaryClosed);
+        for(int e=0;e<start.length;e++) {
+            var pipe=graph.pipes().get(e);if(flows[e]!=0||boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||!(pipe.control() instanceof FlowControl.Mover))continue;
+            var suction=graph.reservoirs().get(pipe.first());if(suction.junction()&&suction.inventory().placeholder())continue;
+            flows=changedFlows(graph,seeds,flows,e,modes,boundaryClosed);
+        }
         if(flows==start)return null;
         var filled=arrivingPhases(graph,seeds,flows,null,true,modes,boundaryClosed,dt,checkpoint);
         return filled.graph()==null?null:filled;

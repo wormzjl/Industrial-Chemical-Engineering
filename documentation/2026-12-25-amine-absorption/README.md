@@ -531,6 +531,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - Three causes that held the joined world from its first minute are fixed: a regulating valve onto a line the solve had shut, a header whose flows balance to 1e-10 past its spillback's set, a retry begun at steps nothing had passed (NETWORK_FAULTS_REVIEW.md section 20)
 - Gas side plan, step 3: a column's gas space is a registered vessel with two nozzles, placed at Start, held with its gas at Stop, named by its unit (facts, appended)
 - A pump that starts into an empty line fills it where a pass fails, and a refused step's fill leaves the next try where it started: the joined world's hold from tick 3,500 (NETWORK_FAULTS_REVIEW.md section 21)
+- Picks since 986553ff0: 2,297 tests, two failures cured (a pump with a dry suction fills no line), one waits for the translation commit
 
 ## Open items
 

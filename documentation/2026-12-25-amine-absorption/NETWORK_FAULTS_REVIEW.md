@@ -953,7 +953,8 @@ from 4 s to 0.1 s. Thirteen jobs in a row were cut off at the 45 s limit with no
 
 **Two rules, no special case.**
 
-1. Where a pass fails, the placeholders that a pump starting in this step reaches take what it lifts, once in a solve (`StartSeeds.startedPumps`). Lines that converge as before do not reach the rule.
+1. Where a pass fails, the placeholders that a pump starting in this step reaches take what it lifts, once in a solve (`StartSeeds.startedPumps`). Lines that converge as before do not reach the rule. A pump whose own suction is still a placeholder
+   fills nothing: it has nothing to lift (`StillLineWorldTest`; the first form primed such a pump, found by the picks).
 2. A step refused after such a take never filled the line, so the next, shorter try starts from the point the refused one started from (`PassiveStepSolver.beforeTake`). It started from the island's
    balance before, which has no answer on this network; the balance's last flows shut the line behind the pump, and every shorter step failed as the first had.
 
@@ -970,3 +971,5 @@ transit and each pump's live speed; without them the job converges, which cost t
 **Test:** `PlaceholderTakeClosureTest.aRefusedStepsTakeLeavesTheNextStepWhereItStarted`.
 
 **Open:** U-800's raw gas main costs 6 to 10 extra passes in each step while its outlet valve is shut (its import valve opens first, and the three purge valves are shut one by one after a singular pass each).
+
+**Picks** since 986553ff0 (603 classes, 2,297 tests): three failures. Two in `StillLineWorldTest`, cured above and run again; `SimulatorColumnsTest` in Chinese waits for the translation commit.
