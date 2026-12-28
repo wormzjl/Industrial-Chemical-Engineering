@@ -89,6 +89,27 @@ class UnitPermissivesTest {
         assertEquals("101", runs(UnitPermissives.basin(LEVEL.instance(), DRIVE), LEVEL, UnitPermissives.BASIN_LOW, 100, Double.NaN, 100));
     }
 
+    /**
+     * An interlock whose meter loses its line stops its pump (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 27: U-300's wash pump ran on when its supply was shut, as its
+     * line fell out of every network and no commit had its box scanned). On a network the box waits for that one's commits; on none it is due at every cadence, and its next scan writes the stop.
+     */
+    @Test
+    void anInterlockWhoseMetersLineBelongsToNoNetworkIsScannedAndStopsItsPump() {
+        var level = ControlInput.installed(new Sensor.Installed(new com.wormzjl.icheme.runtime.instrument.Instrument.Key(40, "level_body"), new UUID(7, 1), 1, Sensor.Kind.LEVEL));
+        var draft = UnitPermissives.basin(level.instance(), DRIVE);
+        var places = new HashMap<String, ProgramFacts.Place>();
+        draft.places().forEach((id, at) -> places.put(id, new ProgramFacts.Place(at[0], at[1])));
+        var box = new ControlFacts.Panel(BOX, "minecraft:overworld", net.minecraft.core.BlockPos.ZERO, false, 1, ControlSettings.EMPTY, new ProgramFacts(true, draft.program(), places, draft.handles()));
+        for (boolean joined : new boolean[]{true, false}) {
+            var plant = new ControlDue.Plant() {
+                public Long owner(long device) { return joined ? 1L : null; }
+                public boolean diverter(long host) { return false; }
+            };
+            assertEquals(joined ? List.of() : List.of(box), ControlDue.atCadence(List.of(box), java.util.Set.of(), Map.of(level.instance(), level), Map.of(BOX, "CONTROLLING"), false, plant));
+        }
+        assertEquals("10", runs(draft, level, UnitPermissives.BASIN_LOW, 100, Double.NaN).replace("!", ""));
+    }
+
     /** A pump that turns without flow sounds after 120 s and until its flow is back; not in a start's 60 s, and not where it stands. */
     @Test
     void aPumpAgainstAShutLineSoundsWhileItTurns() {
