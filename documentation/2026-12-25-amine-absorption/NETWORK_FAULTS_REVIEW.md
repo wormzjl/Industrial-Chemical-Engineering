@@ -682,3 +682,5 @@ Every one of the tee's 134 verdicts is "swept", and at 1,000 ticks it holds 922 
 - **One form for the three causes.** The allowance is stated where the step ends, inside the row: `ends = V + (v_own(T, P at the end) - V) x share`, with the fitting's own contents' volume there, and never more. A pass's pressure then
   gives no room, and a rising pressure takes room away. The share left is by volume, `v_own / (v_own + arriving m3)`, not by mass. The step is never asked for more m3 out than come in, however short, which was the reason
   for the mass share. The rows then need the slope of `v_own` with pressure and temperature: that is the cost, and the risk is in the passes. It wants the held cases of faults 9, 63 and 96 as its tests.
+- **Open item of the batch** (ruled 2026-12-28): the form is right in kind and not built in this package, for 107 kg in a fill at 1 bar that clears by itself. Its three tests are the held cases of faults 9 (hydrogen after a loop's oil stops), 63 (hydrogen
+  behind a reactor's hot vapour) and 96 (a fitting of water and gas that falls from 8.3 to 0.7 bar) of batch 2026-12-23-test-world-hydroprocessing.

@@ -314,6 +314,25 @@ U-300 and U-500 pass. No limit but U-400's is crossed.
 - **Holds, U-500, none in the joined trials.** Five jobs of its 74-node hydrogen network cut off (4,100 to 4,500 passes, 7.3 to 8.2 million state calls each) and two spells of standing held, 2,000 to 2,600 and 2,700 to 3,000 ticks after the
   settings, as D-503 reaches 142 bar and first gives gas to D-501's empty loop. It came through by itself. Two of its saves, replayed once each, hold again, but with singular matrices where the run had cycles and stalls, so the
   replay does not show the run's fault. **Not traced.** Saves: `tmp/h2-low/snaps/u500-*`.
+  - **Read since, nothing run** (the cut-off lines, the saves of 2,501 to 3,262 and the two replays' stored prints). The log names no fitting and no row, for a cut-off job or a hold; what follows is from the saves, and from the replays where it says so.
+
+| Job or spell, tick | Reaches D-503's 142 bar after | Had come | Steps accepted, refused | Passes a step tried | Last steps, s |
+|---|---|---|---|---|---|
+| 1: 2,400 to 2,500 | 15 s | 18.5 of 20 s | 105, 18 | 34 | 0.032 |
+| 2: 2,450 to 2,500 | 5 s | 7.5 of 10 | 104, 18 | 35 | 0.023 |
+| 3: 2,475 to 2,500 | at once | 1.8 of 5 | 108, 18 | 35 | 0.016 |
+| 4: 2,475 to 2,487 | at once | 1.1 of 2.4 | 106, 18 | 35 | 0.009 |
+| 5: 2,475 to 2,481 | at once | 1.0 of 1.2 | 151, 107 | 18 | 0.005 to 0.019 |
+| Spell 2: 3,116, twice, then 3,120 | 6 s | not logged; its first two tries commit nothing or 0.8 s | not logged | | mode cycles 39, then 18 with 16 stalls |
+
+  - **Every cut-off job had accepted steps, and all five end just past one event:** D-503 comes to the 142 bar of the valve that gives its surplus to D-501's loop. Before it the slices run through; behind it a step takes 0.005 to 0.03 s. The second spell starts 2 bar before the same event.
+  - **What the valve opens into** (*measured* in the saves): K-501's suction line, four fittings of 1 kg, nitrogen at 23 bar, with K-501 shut. K-501 goes to 135 bar at a ratio of 3 at the most, so it takes nothing under 45 bar, and from there its whole 0.94 kg/s.
+    Besides it only 0.027 kg/s can leave the line, by the purge. D-503's surplus is 0.61 kg/s, between the two: with K-501 shut the line fills to 142 bar, with K-501 on it empties. **Neither set of modes stands,** and the line holds a
+    moment's gas. In the replays the passes go back and forth between just these two (0.027 and 0.966 kg/s through the valve, the suction at 45.3 bar). That it is the run's fault too is *inferred*.
+  - **A standing fitting:** none, in the saves or the replays. **Swept ones:** in the second spell's replay, three of the suction line's, hydrogen into nitrogen; none in the first's. **The spillback of the make-up's train:** at its edge in all four saves,
+    0.007 to 0.011 kg/s of 0.81, and it opens and shuts in the replays' passes; a second mode that flips beside the first.
+  - **A form:** a compressor at its highest ratio passes what comes, at that ratio, instead of all of its volume or nothing: a mode between shut and its law, its suction held at the discharge over the ratio. A real one at that point runs on its spillback. The
+    cheaper one is the plant's: D-501's loop filled past 45 bar at the suction before K-501 is asked to run. The jobs' accepted steps are lost each time: the hand-over of a cut-off job (not built) would have carried all five through.
 - **U-400** stood held once, for one look at 9,001: a further fluid phase at 419 K and 143.5 bar in one network. U-300: none.
 - One solve of U-500 took 24 s of process time as P-502 came back (13 steps, 5 refused).
 - **U-400's outage traced** (2026-12-28; *measured* from the stored logs and the reactor's jobs in the saves). **The quench's fall is not what takes D-401 over its limit, so the quench on the compressor alone was not built.**
@@ -333,6 +352,13 @@ U-300 and U-500 pass. No limit but U-400's is crossed.
   - **So the quench's fall costs the bed some 14 of its 44 K;** the other 30 come with the 0.63 kg/s of cold gas that is gone, whatever the split. D-401 rises as much with the quench held: with it the train would come to some 343 C (*inferred*, 323 + 20).
     The bed would stay near 440 C. It is worth building for the bed; it does not save the review.
   - What does is in the open item: each bed's quench on its temperature, or D-401 on an interlock.
+- **What sets D-401's 340 C** (2026-12-28, *read*): neither its material nor a design temperature. It is a constant of the review (`HydroResidueReviewWorld.HOT_LIMIT`, b4eba2f71), from the plan of batch
+  2026-12-23-test-world-hydroprocessing: the thermal cracking record starts at 613 K, and the drum, which holds residue for minutes, was to stay under it. Its comment, "its design's 340 C", means that.
+  - **What it protects:** the oil from cracking. The record gives the residue 0.035 % a minute at 340.7 C, 0.040 at 343 and 0.064 at 350 (*computed*); D-401 holds its 5 m3 of oil some two to three minutes, so 0.1 % of it at 343 C. No wall, no
+    hold and no trip hangs on it.
+  - **The walls:** every vessel of the three units is placed in stainless steel (`HydroUnitRig.place`), which has no hot hydrogen limit here and overheats at 815 C. The chromium steel of the mod has 450 C at this hydrogen pressure (some 128 bar), carbon steel 205.
+    So there is no better steel to give D-401, and no material, shape or sheet was changed. No run.
+  - What is left is a choice of the review's: a line for the oil's cracking that a short upset may pass, or the one it has.
 - **Open, not this package's:** the joined review has no outages and never had any ("outages left out" in the trials above says no more than that). There the solvent and the hydrogen come over lines between the units, so
   what is shut for an outage has to be chosen and built. Until then no outage tries the shared header.
 
