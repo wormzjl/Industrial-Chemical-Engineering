@@ -149,6 +149,7 @@ public final class ReactionReviewWorld {
             if (failure[0] == null) {
                 long now = units.getFirst().rig.plant.world.onlineTick();
                 units.getFirst().rig.tools.paced();
+                watch.book();
                 watch.keep("joined", now, units.getFirst().rig.tools.heldIslands());
                 for (var unit : units) if (unit.rig.setAt() >= 0) {
                     left.computeIfAbsent(unit, u -> new LinkedHashMap<>(u.rig.marks())).entrySet().removeIf(mark -> {

@@ -309,8 +309,12 @@ public final class SourWaterRig extends HydroUnitRig {
         return out.toString();
     }
 
-    /** The wash header's pressure behind P-702, Pa; NaN before its first reading. */
+    /** The wash header's pressure behind P-702, Pa: at its far end where the units take from it, before the wash's own valve where the unit stands alone; NaN before its first reading. */
     public double header() {
+        if (!joined) for (var at : lines.get(SourWaterUnit.WASH)) {
+            var reading = plant.world.instrumentPipeReading(tools.id(at));
+            if (reading != null) return reading.pressure();
+        }
         var end = reading(SourWaterUnit.WASH);
         return end == null ? Double.NaN : end.pressure();
     }

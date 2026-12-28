@@ -669,7 +669,7 @@ from the units' boxes, within some 10 %. Pump tags are the next free numbers.
 | Wash to U-500, first / second | 1.802 / 1.081 | 5 | 400 / 210 | 0.075 / 0.05 | 0.15 / 0.22 |
 
 **Equipment**
-- **D-702**, wash water drum: lying, 1.5 by 4 m as D-701, on 2 m supports. Make-up holds 30 % (1.8 m3, 5.5 min of 5.40 kg/s), the excess valve 45 % (3.1 m3). Nitrogen in at 1.1 bar, vent at 1.2, as D-602.
+- **D-702**, wash water drum: lying, 1.5 by 4 m as D-701, on 2 m supports. Make-up holds 42 % (2.8 m3, 8 min of 5.40 kg/s), the excess valve 45 % (3.1 m3); at 30 % the 0.91 kg/s of excess took 7,200 ticks to the upper set. Nitrogen in at 1.1 bar, vent at 1.2, as D-602.
 - **The stripped water needs no pump**: 1.655 bar less D-702's 1.2 and 2 m of lift leaves 0.25; the way takes 0.23 at a fifth over the flow. On 4 m supports it would not.
 - **A-701**, an air cooler: 65 to 40 C, 662 kW; its size from Size all.
 - **P-702, new: a transfer pump behind D-702**, centrifugal, 19.6 m3/h, 40 m, with a spillback to D-702 at 5 bar. Straight from D-702 the header on its rack (12 blocks) stands at 0.1 to 0.2 bar and the nitrogen in it comes out.
