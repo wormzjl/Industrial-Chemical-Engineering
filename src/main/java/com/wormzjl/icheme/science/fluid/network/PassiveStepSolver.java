@@ -1250,6 +1250,7 @@ public final class PassiveStepSolver {
                 shown.set(i,end.ambient()==PhaseLayout.AMBIENT_PRESSURE?ambient():NetworkReduction.ambient(model,end.ambient()));
             }
             if(shown!=null)endStates=shown;
+            if(!rateOnly)devices.askEmptyLines(graph,modes,states,heads);
             var accepted=new Result(endStates,flows,dt,numerical,acceptedModes,heads,projection.pumpWork(),projection.externalMoles(),projection.externalEnergy(),projection.inventories(),projection.boundaries(),PipeTransfer.sample(model,graph,projection.states(),flows,dt,draws),projection.filters(),observations.observe(equations,states,flows,lawFlows,heads,acceptedModes,checkpoint),TowerExchange.readings(original,states,flows,draws,model));
             // The retained last solve keeps its equations and point, not their per-node decode caches (states, transport
             // rows): a later reader re-decodes (review 8.7 (c) E2). The node bundles stay, retired, with their kernel

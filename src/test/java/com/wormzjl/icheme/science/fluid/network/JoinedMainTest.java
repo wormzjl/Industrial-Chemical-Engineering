@@ -62,7 +62,10 @@ class JoinedMainTest extends PortFixture {
             solver.replayStart(graph,run);tally.begin(1);run=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=run.graph();
             int empty=0;for(var node:graph.reservoirs())if(node.junction()&&node.inventory().placeholder())empty++;
             System.out.println("EMPTY_LINE speed="+speed+" empty="+empty+" flow="+run.endpointFlows()[1]+" modes="+run.endpointModes()+" "+tally.line());
-            if(speed<1){assertEquals(0,run.endpointFlows()[1],1e-9);assertEquals(3,empty,"nothing was filled at speed "+speed);assertEquals(0,tally.failedPasses(),"speed "+speed);}
+            if(speed<1){assertEquals(0,run.endpointFlows()[1],1e-9);assertEquals(3,empty,"nothing was filled at speed "+speed);assertEquals(0,tally.failedPasses(),"speed "+speed);
+                // Its drive reads the speed it needs off the head: 24 m of water and what the receiver stands over the supply.
+                if(speed>0){double lift=receiver.state().pressure()-1.02e5+985*9.81*24;assertEquals(lift,run.endpointHeads()[1],.03*lift,"what the line asks, at speed "+speed);
+                double asked=com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(pump,.01,run.endpointHeads()[1],985,1.02e5,1,.1,1.2);assertTrue(asked>.65,"its drive's speed "+asked);}}
             else{assertTrue(run.endpointFlows()[1]>1,"at its full speed it lifts");assertEquals(0,empty);}
         }
     }

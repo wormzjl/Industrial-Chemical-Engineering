@@ -484,6 +484,17 @@ final class DeviceModes {
         }
         return least;
     }
+    /**
+     * Sets the head of each mover that stands before an empty line, in {@code heads}, to what that line asks of it ({@link #emptyLine}): its drive reads the speed it needs off it. The
+     * line's first fitting would ask next to nothing, and a pump kept at that speed never opens (the sour water pump of U-700, 2026-12-29).
+     */
+    void askEmptyLines(PassiveNetwork graph,List<FlowControl.Mode> modes,List<FluidThermodynamics.State> states,double[] heads) {
+        for(int e=0;e<heads.length;e++) {
+            var pipe=graph.pipes().get(e);if(modes.get(e)!=FlowControl.Mode.CLOSED||!(pipe.control() instanceof FlowControl.Mover))continue;
+            var suction=states.get(pipe.first());double line=emptyLine(graph,e,suction,PortStreams.endDensity(model,suction,PortEnd.first(graph,pipe)));
+            if(!Double.isNaN(line))heads[e]=line;
+        }
+    }
     private static boolean placeholder(PassiveNetwork graph,int node){var at=graph.reservoirs().get(node);return at.junction()&&at.inventory().placeholder();}
     private double demand(PassiveNetwork graph,PassiveNetwork.Pipe pipe,List<FluidThermodynamics.State> states,double density) {
         return PortStreams.columnEndPressure(model,graph.reservoirs().get(pipe.second()),pipe.secondPort(),states.get(pipe.second()),density)

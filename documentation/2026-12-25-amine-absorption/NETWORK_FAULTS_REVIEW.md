@@ -1010,3 +1010,18 @@ A refused step that had filled a pump's empty line fills it before the next try'
 
 **Tests:** `JoinedMainTest` (rules 1, 2 and 3), `FittingVolumeTest.anotherGasOverStandingWater` (rule 7). Rules 4 to 6 are read off the replays alone. **Picks** since 82e5e39ee: 2,140 tests, one failure, the Chinese line of
 `SimulatorColumnsTest` that waits for the translation commit.
+
+## 23. The joined world's fourth run: a pump that waited for its line, and its drive for the pump (2026-12-29)
+
+Run on `058d1531d`, stopped by hand at tick 8,950: U-700 never fed its stripper, so nothing more could be proved.
+
+- **Expected.** P-701 lifts 7.2 l/s of sour water 15 m into T-701. Its drive finds the speed: some 85 % of its rated one.
+- **What happened [M].** P-701 turned at 40 %, falling to 36 %, and passed nothing from tick 2,950 on. D-701 took 3.5 to 6.0 kg/s and filled: 44 % at 4,150, 73 % at 6,550, full at 7,900. Every slice after that was cut off.
+- **Cause, a fault of section 22's own rule.** A pump under an empty line now opens only when it can lift to the node the line comes to. Its drive still read the head booked at the shut pump, which was that to the line's
+  first fitting: 40 kPa, against 150. The drive held the speed for 40, and the pump waited for 150.
+- **Cure.** A mover that stands before an empty line books the head that line asks (`DeviceModes.askEmptyLines`), the one its mode is judged by. `JoinedMainTest.aPumpThatCannotLiftIntoItsEmptyLineStands` reads it; on the run's
+  own save of tick 3,900 the booked head goes from 40 to 150 kPa **[M]**.
+- **Cut-offs before that [M]:** slice 3,100 of island 14850 (75 passes, 3.54 M state calls; no save) and 3,800 of 14853 (172 passes, 3.57 M). Tests ran beside the review at both ticks. Alone, slice 3,800 completes: 160 passes,
+  9 of 14 steps, 3.69 M state calls.
+- **Open:** a drum full of liquid whose gas line then takes the liquid holds its island (saves `joined-8001`, `-8401`, `-8801`; the gas line's two fittings run to 5,010 K and 10 K in the Newton). It is an upset the run
+  no longer reaches; it is a fault all the same.
