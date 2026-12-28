@@ -2174,8 +2174,8 @@ final class StepEquations implements SparseNewton.Equations {
         var inventory=graph.reservoirs().get(node).inventory();
         double retained=(solver.molarMass(oldAmounts[node])+inventory.solids().massKg())/dt,total=incomingMass[node]+retained;
         var solids=solidMix;System.arraycopy(solidIncoming[node],0,solids,0,3);var held=heldKept[node]!=null?heldKept[node]:startMoments(node);
-        boolean aside=standsAside(node);
-        for(int c=0;c<3;c++)solids[c]=solver.rateOnly?held[c]/(retained*dt):aside?solids[c]/incomingMass[node]:(solids[c]+held[c]/dt)/total;
+        boolean aside=standsAside(node);double stays=aside?stays(node):0;double[] over=aside?solver.emptyings[node].passed().solidMoments().values():null;
+        for(int c=0;c<3;c++)solids[c]=solver.rateOnly?held[c]/(retained*dt):aside?(solids[c]+stays*over[c]/solver.emptyings[node].passed().mass())/(incomingMass[node]+stays):(solids[c]+held[c]/dt)/total;
         layout[node].solidRows(st[node],x,offsets[node],solids,true,f);
     }
     /**
@@ -2188,7 +2188,9 @@ final class StepEquations implements SparseNewton.Equations {
      * it did, and every refinement chain ended on it). A rate-only solve holds the junction's composition and enthalpy
      * at its owned inventory's, its pressure algebraic, and the reconstruction books its accumulation as a
      * pseudo-boundary (frozen junctions). A fitting whose stock stands aside ({@link #standsAside}) mixes what arrives alone,
-     * {@code Q w = sum q w_e}, stated in fractions: over its stock the row would be lost in it.
+     * {@code Q w = sum q w_e}, stated in fractions: over its stock the row would be lost in it. Under the flow a gauge resolves,
+     * {@code r}, what last passed makes up the rest, {@code (Q + s) w = sum q w_e + s w_0} with {@code s = r - Q} ({@link #stays}): with nothing
+     * arriving the row alone states no fluid (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 11).
      */
     private double junctionInflow(int node) {
         var inventory=graph.reservoirs().get(node).inventory();var held=oldAmounts[node];
@@ -2199,9 +2201,9 @@ final class StepEquations implements SparseNewton.Equations {
             return inventory.internalEnergy()/heldMass;
         }
         if(standsAside(node)) {
-            junctionWeight=1;
-            for(int c=0;c<fractions.length;c++)fractions[c]=incoming[node][c]*model.molecularWeight(c)/incomingMass[node];
-            return incomingEnergy[node]/incomingMass[node];
+            junctionWeight=1;var passed=solver.emptyings[node].passed();double stays=stays(node),all=incomingMass[node]+stays,share=stays/passed.mass();double[] over=passed.totals();
+            for(int c=0;c<fractions.length;c++)fractions[c]=(incoming[node][c]+share*over[c])*model.molecularWeight(c)/all;
+            return (incomingEnergy[node]+share*passed.enthalpy())/all;
         }
         junctionWeight=total*dt/Math.max(heldMass,1e-300);
         // Owner decision D61: what the junction's own stock melts joins its fluid, with the crystal's offset.
@@ -2211,7 +2213,9 @@ final class StepEquations implements SparseNewton.Equations {
         return (incomingEnergy[node]+(melt==null?inventory.internalEnergy():inventory.internalEnergy()+heldMeltEnergy[node])/dt)/total;
     }
     /** Whether the stock of the fitting {@code node} has no part in its rows: its liquid stands while what arrives goes on ({@link PhaseActiveSet#full}). */
-    private boolean standsAside(int node){return !solver.rateOnly&&ConservativeTransport.Emptying.stands(solver.emptyings,node)&&incomingMass[node]>0;}
+    private boolean standsAside(int node){return !solver.rateOnly&&ConservativeTransport.Emptying.stands(solver.emptyings,node);}
+    /** The weight, kg/s, of what last passed the standing fitting {@code node} in its rows: none from the flow a gauge resolves on, so that a flow which is one is stated as it is booked. */
+    private double stays(int node){return Math.max(0,solver.emptyings[node].least()-incomingMass[node]);}
     /** Whether this edge can carry a change of {@code node}'s decoded state into the other
      * endpoint's rows: the transported amounts and enthalpy are the donor's, a junction's
      * mixture is this pass's frozen donor's, and a pump's shaft power is metered on the first

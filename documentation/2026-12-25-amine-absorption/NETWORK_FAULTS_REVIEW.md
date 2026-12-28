@@ -521,9 +521,9 @@ it passes. That run also took the class's nine left-out cases, and five fail, on
 that is itself rounding (`withTwiceTheAmmonia...`, `aHotLongSump...`, `aColumnGivesItsAcid...`, `theBottomHydrolyses...`, `withoutASourWater...`).
 The same five fail on 6f8275fa2, without this rule. Not looked into further.
 
-## 11. Open: a fitting that stands and gets nothing more
+## 11. A fitting that stands and gets nothing more
 
-Found by section 10's rule, on 86ed2d3fc. Traced from the hold's save, not built.
+Made by section 10's rule, on 86ed2d3fc. Traced from the hold's save.
 
 **Expected.** The gas over a standing liquid stops. Nothing passes; the fitting keeps its liquid, and the step is the easiest there is.
 
@@ -538,10 +538,20 @@ they state no composition and no enthalpy, and what they ask jumps with the sign
   retry 100 ticks later, replayed, fails to the same digit.
 - The check that would release the fitting (`full`, one that would not be stated so now) reads a converged point, and there is none.
 
-**A form:** the rows of a standing fitting keep a small weight `r` of the gas that last passed, `(Q + r) w = sum q w_e + r w_0`, with `r` the flow a gauge
-resolves (`NetworkReduction.resolutionFlow`, as the still lines read it). With no flow the state is the gas that stands over the liquid. The booking
-is unchanged, so the balances stay exact. Test: the network of section 10 at 1 g/s, the valve shut for a step, then open. The other form, the fitting
-entered as it holds where nothing arrives, does not reach this case: the pass starts from the last step's flows and only then finds none.
+**The rule** (`StepEquations.stays`, `Emptying.passed` and `least`). The rows of a standing fitting are `(Q + s) w = sum q w_e + s w_0`. `w_0` is the fluid that last passed over
+the liquid. `s = r - Q` where less than `r` arrives, and 0 from `r` on; `r` is the least flow a gauge resolves in the fitting's connections
+(`NetworkReduction.resolutionFlow`), so there is no new number. By the physics it is the little gas that stands over the liquid.
+
+- The weight falls to 0 at `r`, and is not `r` throughout as first written: a flow that is one is then stated as it is booked, and the equation gate asks nothing of the difference. Under
+  `r` the gate reads the rows with what was booked as `w_0`.
+- `w_0` of a fitting that enters a solve standing is its state, which is what last passed it. One that the solve states so has never had such a flow: its `w_0` is the flash of what
+  arrives there, from which its next pass starts.
+- With no flow the booking leaves the buffer to the bit and shows the gas that stands there. Where no more than `r` arrives, nothing speaks against the standing, so the check that
+  releases a fitting leaves it. A converged point with more, denser than what stands or with room for it, releases it.
+- **The hold's save** solves in 1 pass and 3 Newton iterations (44 failed passes before).
+- **Tests:** `FittingVolumeTest.aGasOverStandingWaterStopsAndComesAgain`: 1 g/s, shut for 1 slice and for 40 (800 s), then open. The water is the same to the bit, the drum's pressure
+  within 1e-9, and all that is given after it reaches the drum. `waterThatFollowsTheGasEndsTheStanding`: 0.5 kg/s of water after the gas releases the three fittings.
+- Section 10's two cases have the same counters as before: 134 passes and 8,210 state calls, 183 and 22,058. `select`'s 570 picks since 86ed2d3fc (the left-out ones not run): 2,181 cases, 0 failures.
 
 ## 12. Open: gas that arrives with water is kept by mass
 

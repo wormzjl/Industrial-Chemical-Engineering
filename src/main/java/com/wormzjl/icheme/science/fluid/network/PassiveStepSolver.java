@@ -1150,6 +1150,8 @@ public final class PassiveStepSolver {
             }
             var reconstructed=x.clone();
             for(int node=0;node<projection.states().size();node++)if(equations.layout[node]!=null){var encoded=equations.layout[node].encode(projection.states().get(node));System.arraycopy(encoded,0,reconstructed,equations.offsets[node],encoded.length);}
+            // What was booked over a standing liquid is what last passed it: the rows are asked with that, and a polish solved on it.
+            if(emptyings!=null)for(int node=0;node<emptyings.length;node++)if(ConservativeTransport.Emptying.stands(emptyings,node))emptyings[node]=emptyings[node].standing(projection.states().get(node),emptyings[node].least());
             SolverDiagnostics.count(SolverDiagnostics.verificationResiduals);
             double maximumResidual=0;for(double residual:equations.residual(reconstructed))maximumResidual=Math.max(maximumResidual,Math.abs(residual));
             double gate=1e-8;
