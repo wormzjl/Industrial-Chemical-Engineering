@@ -119,6 +119,8 @@ final class ControlFlowsheetPage {
     private @Nullable SheetState state;
     private PlantOverlay.Overlay overlay = new PlantOverlay.Overlay(List.of(), List.of());
     private Map<String, CompoundTag> live = Map.of();
+    /** Whether a network of the plant drawn is held: its readings stand since its last interval. */
+    private boolean held;
     private ToIntFunction<String> flowDirections = id -> 0;
     private @Nullable CompoundTag streamTag;
     private String sampledStream = "";
@@ -225,6 +227,7 @@ final class ControlFlowsheetPage {
         var values = new HashMap<String, CompoundTag>();
         for (var t : view.getList("bubbles", Tag.TAG_COMPOUND)) values.put(((CompoundTag) t).getString("key"), (CompoundTag) t);
         live = values;
+        held = view.getBoolean("held");
         flowDirections = view.getCompound("flowDirections")::getByte;
         var sampled = view.contains("pickStream", Tag.TAG_COMPOUND) ? view.getCompound("pickStream") : null;
         if (!java.util.Objects.equals(streamTag, sampled)) {
@@ -960,13 +963,14 @@ final class ControlFlowsheetPage {
                 var row = live.get(b.key());
                 var value = row == null ? new String[]{"—", ""} : host.reading(row);
                 String q = row == null ? "" : row.getString("quality");
-                String quality = t.get("control.dcs.quality." + (q.isEmpty() || value[0].equals("—") ? "unavailable" : q.toLowerCase(Locale.ROOT)));
+                boolean reads = !q.isEmpty() && !value[0].equals("—"), stands = reads && row.getBoolean("stale");
+                String quality = t.get("control.dcs.quality." + (!reads ? "unavailable" : stands ? "held" : q.toLowerCase(Locale.ROOT)));
                 var readers = new ArrayList<String>();
                 for (var c : plant.bubbles()) if (c.controller() && c.reads().contains(b.key())) readers.add(c.id());
                 String where = b.at().tile().isEmpty() ? null : t.get("control.flowsheet.where", b.at().tile());
                 boolean recorded = recorded(b.key());
                 var rows = new ArrayList<>(FlowsheetPanel.instrument((b.id() + " " + b.name()).strip(), value[0], value[1], quality, null, where,
-                        recorded, host.recorded().size() >= DcsColumns.TRENDS, editor, readers, m, t));
+                        recorded, host.recorded().size() >= DcsColumns.TRENDS, editor, readers, stands, m, t));
                 rows.addAll(FlowsheetPanel.raised(alarms(d, a -> a.hasUUID("instance") && a.getUUID("instance").toString().equals(b.key()), t), editor, pending, t));
                 return rows;
             }
@@ -1094,7 +1098,7 @@ final class ControlFlowsheetPage {
             if (slot != null && !slot.equals(b.at().slot()) && !slot.equals(b.at().slot2())) continue;
             var row = live.get(b.key());
             var value = row == null ? new String[]{"—", ""} : host.reading(row);
-            out.add(new FlowsheetPanel.Reading(b.id(), value[0], value[1]));
+            out.add(new FlowsheetPanel.Reading(b.id(), value[0], value[1], row != null && row.getBoolean("stale")));
             seen.add(b.key());
         }
         var sent = pickReadings;
@@ -1103,7 +1107,7 @@ final class ControlFlowsheetPage {
                 var row = (CompoundTag) e;
                 if (row.hasUUID("instance") && seen.contains(row.getUUID("instance").toString())) continue;
                 var value = row.contains("value", Tag.TAG_DOUBLE) ? host.reading(row) : new String[]{"—", ""};
-                out.add(new FlowsheetPanel.Reading((row.getString("id") + " " + row.getString("name")).strip(), value[0], value[1]));
+                out.add(new FlowsheetPanel.Reading((row.getString("id") + " " + row.getString("name")).strip(), value[0], value[1], row.getBoolean("stale")));
             }
             // Rows past the ones sent still count toward "and n more".
             for (int i = sent.getList("rows", Tag.TAG_COMPOUND).size(); i < sent.getInt("count"); i++) out.add(FlowsheetPanel.Reading.MORE);
@@ -1220,6 +1224,8 @@ final class ControlFlowsheetPage {
         else instruments++;
         var sb = new StringBuilder(host.text("control.flowsheet.status.network", plant.tiles().size(), instruments, controllers));
         if (plant.hidden() > 0) sb.append(' ').append(host.text("control.flowsheet.status.hidden", plant.hidden()));
+        // A held network's readings stand: said ahead of the count, after an alarm not acknowledged.
+        if (held) sb.insert(0, host.text("control.flowsheet.status.held") + " ");
         if (!d.alarms().isEmpty()) {
             // The list holds the alarms not acknowledged first (brief 15): the first stands for the others; with one not
             // acknowledged, the count of those.
@@ -1241,10 +1247,10 @@ final class ControlFlowsheetPage {
         return d.alarms().stream().filter(a -> !a.getBoolean("acknowledged")).count();
     }
 
-    /** The status line's tone: red with an alarm not acknowledged (brief 15), amber with an acknowledged one or a reply, else muted. */
+    /** The status line's tone: red with an alarm not acknowledged (brief 15), amber with an acknowledged one, a held network or a reply, else muted. */
     int statusTone(Data d) {
         if (reply.isEmpty() && picked == null && unacknowledged(d) > 0) return Palette.RED;
-        return !reply.isEmpty() || picked == null && !d.alarms().isEmpty() ? Palette.WARN : Palette.MUTED;
+        return !reply.isEmpty() || picked == null && (held || !d.alarms().isEmpty()) ? Palette.WARN : Palette.MUTED;
     }
 
     // ---- Drawing ----
@@ -1277,7 +1283,7 @@ final class ControlFlowsheetPage {
             if (b.controller()) continue;
             var row = live.get(b.key());
             var value = row == null ? new String[]{"—", ""} : host.reading(row);
-            shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), tones.getOrDefault(b.key(), value[0].equals("—") ? 1 : 0)));
+            shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), tones.getOrDefault(b.key(), value[0].equals("—") || row.getBoolean("stale") ? 1 : 0)));
         }
         bubbleValues = new BubbleValues(live, alarms, plant, units, shown);
         return shown;

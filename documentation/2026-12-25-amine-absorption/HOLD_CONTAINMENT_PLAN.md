@@ -63,15 +63,20 @@ its effluent account rose from 190 to 1,132 kg (EFFLUENT FULL), P-401 fell from 
 3. **What does not wait:** two networks joined by an exchanger alone. The free side goes on on the held side's last stream, and the heat in
    transit counts a stopped side already (`ExchangerCoupling.stoppedSide`).
 4. **Display only:** a reading of a held network, or of a unit fed by one, carries `stale` in its row; a console's plant carries `held`
-   (`ControlPublication`). No packet's form changes: both are entries of the snapshot's tag. **Not drawn yet:** `client/gui` and `en_us.json` are another
-   thread's until it lands.
+   (`ControlPublication`). No packet's form changes: both are entries of the snapshot's tag. A held reading keeps its value: its quality reads "Held" on the
+   Tags table and the picked instrument, its bubble and its place in the values' strip are muted, and the hover says why. The Flowsheet page's status line, and a wall
+   with no alarm to say, read "Part of the plant is held: its readings stand." (`ControlFlowsheetPage`, `ControlPanelScreen`, `WallViews`; renders `held`, `held-status`).
 
 **Checked before the code:** the missed cycles take the late job's path; a certified network at a waiting unit's port stays certified, its
 replay stops at the pending cycle as for a late job (`UnitCut.replayThrough`); a network not joined to the hold is not asked. By counters, waiting adds no job:
 a port's slices end at the cycle ticks already. In the run that passed (`joined-short.txt`) the two lost jobs took 207 and 161 passes, 3.89 and 5.32
 million state calls, and waiting changes nothing in them [M].
 
-**Tests (written, not run):** `HeldReadingsTest`: a held network's meter keeps its reading and its tick, and moves again with the first solve after
+**Found by the first run** (2026-12-29) [M]: a cooling tower on a held basin sent 2,094 kg of make-up into its account against a bound of 617. It ran its 38 missed
+cycles at one tick, and acted on its lines' wakes only after the last, so its resting make-up line replayed on the old plan through all of them. Every other unit acts after each
+cycle; the tower does now (`TowerCut.moved`), and the account ends at 493.6 kg as before.
+
+**Tests (they pass):** `HeldReadingsTest`: a held network's meter keeps its reading and its tick, and moves again with the first solve after
 the hold; what reads it waits while it is retried and runs on after; a network never solved reads nothing. `ProgramRunTest`: a program's clock;
 its timer and permissive stand with the reading and let go without one. `ColumnRunTest`: a column on a held feed books nothing past the feed's cycle, and runs on once no retry
 passes. Three tests held the rule before it and were changed: `heldPortsDoNotFreezeTheColumn` (now `theColumnWaitsForAHeldPortAndRunsPastOneNoRetryPasses`),
