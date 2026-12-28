@@ -684,3 +684,43 @@ Every one of the tee's 134 verdicts is "swept", and at 1,000 ticks it holds 922 
   for the mass share. The rows then need the slope of `v_own` with pressure and temperature: that is the cost, and the risk is in the passes. It wants the held cases of faults 9, 63 and 96 as its tests.
 - **Open item of the batch** (ruled 2026-12-28): the form is right in kind and not built in this package, for 107 kg in a fill at 1 bar that clears by itself. Its three tests are the held cases of faults 9 (hydrogen after a loop's oil stops), 63 (hydrogen
   behind a reactor's hot vapour) and 96 (a fitting of water and gas that falls from 8.3 to 0.7 bar) of batch 2026-12-23-test-world-hydroprocessing.
+
+## 14. Open: oil that comes into an exchanger on the curve of the gas it held (U-400's feed return)
+
+Ten jobs of U-400's loop were cut off as its feed came back (02f5f2eb2, `u400-train-r2`). Traced 2026-12-28 from the cut-off log and one replay each of four saves; nothing built. **The replays do not repeat the cut-off:** each passes its 20 s
+slice, with 0.04 to 0.93 million state calls where the world's jobs were cut at 3.2 to 3.8. They refuse the first steps at the places below. The jobs differ in K-401's draw (5.8, 10.7 and 3.9 kg/s; the world's 5.0, unlimited and 3.3) and in the
+point carried from the last job; which of them makes the difference is not known. The log names no fitting, so the places are the replays'.
+
+| Slices | Jobs | Steps accepted, stood at | Outlet of R-401, kg/s | Failed passes in the replay, and where |
+|---|---|---|---|---|
+| 21,500 to 21,600 | 4 | 17 (6.3 of 20 s), 7 (2.7 of 10), 7 (2.7 of 5), 7 (3.7 of 4.8) | 4.14 | 16: 14 in E-401's ring, 2 in D-405's phase rows |
+| 22,700 to 22,800 | 5 | 5 (0.7 of 20 s), 0, 0, 4 (0.6 of 2.4), 4 (0.6 of 1.2) | 4.09 | 6 and 9: 9 in the ring, 6 in D-405's feed line, each after one in the ring |
+| 23,800 to 23,900 | 1 | 0 | 33.9 | 1: E-402's outlet (1849) |
+
+The ring is the bypass's two tees (125, 130), its valve's inlet (168) and E-401's two ends (7, 1848). The row is each fitting's energy row in all of them but D-405's.
+
+**None of the newer rules acts:** no fitting stands or is swept in any pass, and neither a spillback nor the train's check valve is in this network. Of the older ones: phases struck and given back (section 9, A) come after a failure; the inlet at its
+own temperature (section 9, B) leaves this case out, as below.
+
+**What the return does there.**
+
+- The first spell begins before the feed is back (21,600). R-401 sends 4.1 kg/s, of 28 or more at its design, and the bypass stands wide open, for its least set is 10 kg/s: 3.2 to 3.5 go by it and 0.6 through E-401.
+- R-401's outlet then turns from gas (80 to 87 °C, 3.3 g/mol) to gas with 2 to 4 % of oil by volume, at 116 and 162 °C. A fitting holds 0.13 kg, renewed in a quarter of a second.
+- E-401's other side is the feed at 201 °C, 32 kg/s: it now heats the effluent, on its way down 5 m. The ring's friction is 65 Pa (*computed* from the saved pressures). Rightly heated, by some 40 K, the oily gas is about 2 kg/m3 lighter,
+  50 Pa over those metres, where friction at its own density is about 14. So the flow through E-401 stalls and turns back: the accepted steps have it at -1.5 kg/s, dying to -0.06 within the slice. That is what such a ring does.
+
+**The fault.** A side's heat curve is sampled on what its fitting held as the step began, and again only on what a *converged* pass drew. The oily stream is read by its enthalpy on the thin gas's curve, 1 MJ/kg away. *Computed* with the save's streams, wall at 474 K:
+
+| Stream at 435 K | On the held gas's curve, as now | Read there by its temperature (B's rule) | On its own curve |
+|---|---|---|---|
+| 0.56 kg/s | leaves at 760 K | 530 K | 474 K |
+| 4 kg/s | 567 K | 471 K | 474 K |
+
+The start states E-401's outlet at 643 K and failed passes go on from 1,223 and 44 K, with the ring's flow at 1e-3 to 1e-9 kg/s. So the pass that would have the curve sampled anew does not converge.
+
+**Form (not built).** The curve is of the stream that comes in: as a pass begins, each heat side whose fitting's start is of another make than its curve is sampled on that start, by the test that serves after a converged pass (`misreads`), and the
+start's own march (`StartSeeds`, two calls) does as the start balance's already does. B's rule may then have no case left; if its tests pass without it, it goes. Cost: one curve per changed side and step, none where the composition stands. No new number.
+What it does not promise: the ring's flow still passes through zero as it turns, and section 9's B was right too and did not end its hold. The D-405 rows of the first spell and E-402's outlet of the last are *candidates* for the same cure (E-402 is such a side), not shown.
+
+**Its test, the network alone** (beside `OtherStreamHeatTest`): two tees 5 m apart, between them a side with its wall at 474 K and an open valve; all holds the 3.3 g/mol gas at 353 K and 138 bar; 4.1 kg/s of the 19 g/mol stream at 435 K come in.
+One 4 s step is accepted with none refused, no fitting leaves the span of its inlet, stock and wall, the ring may turn, and mass and energy close. It fails today if the replays' first steps are its measure (4 s refused in three of four).

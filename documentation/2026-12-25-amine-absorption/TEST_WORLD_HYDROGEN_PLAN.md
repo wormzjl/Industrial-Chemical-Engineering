@@ -374,7 +374,7 @@ Ruled 2026-12-28 (open to the owner's veto): in an outage and its return 340 C e
 | Feed | 138.2; to 145.2 on its return | 7,800 (old supply 6,000) | 207, on its return | 420 | P-401 twice, P-402 three times | **10** |
 
 - **D-401 in the make-up outage:** 336.7 C in it, 340.7 on its return, over 340 for 200 ticks. At most 0.41 kg of the 4,920 kg of oil it held and passed in them cracked, 0.008 %.
-- **Open, new, not traced: the feed's return.** Ten jobs of the loop's 48-node network are cut off and it stands held in three spells, the longest some 500 ticks of the 600 that end a run. The first spell starts in the outage's last 100 ticks. The old supply's run had none here.
+- **Open, new: the feed's return** (traced since: [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 14). Ten jobs of the loop's 48-node network are cut off and it stands held in three spells, the longest some 500 ticks of the 600 that end a run. The first spell starts in the outage's last 100 ticks. The old supply's run had none here.
   The jobs are not U-500's kind: 106 to 246 passes, 3.2 to 3.8 million state calls, so some 15,000 to 31,000 a pass (U-500's: 1,800), and three have no accepted step. While it stands held the oil pumps stop and K-401 has no flow. It came through by itself.
   The saves are kept (`tmp/h2-low/snaps/u400-feed-*`).
 
@@ -406,7 +406,9 @@ Ruled 2026-12-28 (open to the owner's veto): in an outage and its return 340 C e
 **Open, with a form:** the wash tee's allowance (section 13's end there); a compressor at its highest ratio; the hand-over of a cut-off job; U-500's relief, by the make-up on pressure control and the search law's correction; the quench on the compressor's flow alone, for the bed; a full outlet as a limit (the
 column's thread); the liquid that stands apart from a slow gas (section 10 there).
 
-**Open, not traced:** U-400's cut-off jobs as its feed returns; outages in the joined review; five left-out `ColumnTagsTest` cases on a balance of 1e-22 mol.
+**Open, traced, with a form:** U-400's cut-off jobs as its feed returns (section 14 there).
+
+**Open, not traced:** outages in the joined review; five left-out `ColumnTagsTest` cases on a balance of 1e-22 mol.
 
 **Waits for the owner:** what gives the loops their first hydrogen: built holding it, which needs an exception to D54 and a saved field, or filled by their compressors, which needs another limit than 6,000 ticks for the marks. After that the final runs: every unit alone once, the joined world once.
 
