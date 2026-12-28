@@ -6979,6 +6979,7 @@
   "message.icheme.reaction_test.u400": "Residue hydrotreater U-400",
   "message.icheme.reaction_test.u500": "Hydrocracker U-500",
   "message.icheme.reaction_test.u600": "Amine regeneration unit U-600",
+  "message.icheme.reaction_test.u700": "Sour water stripper U-700",
   "message.icheme.reaction_test.u800": "Hydrogen unit U-800",
   "message.icheme.reaction_test.started": "%s: running. It comes up by itself in about 5 minutes.",
   "message.icheme.reaction_test.stopped": "%s: its settings did not go in. See the log.",
