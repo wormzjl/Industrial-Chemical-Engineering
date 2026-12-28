@@ -1,0 +1,160 @@
+# Design basis of the hydroprocessing units: real practice, with sources
+
+2026-12-29. Step 0 of [HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), the literature part. Nothing is sized or built here.
+
+**Marks.** *Read*: the figure stands in a source opened for this document (S1 to S26 and V1, section 4). *Computed*: arithmetic from read figures. *Judgement*:
+no source gives it; open to veto. No figure from memory is used. Conversions: 1 scf/bbl = 0.1685 Nm³/m³; barg is over atmosphere, "bar" is absolute.
+As built: the brief, the sheets and the constants of `HydroUnit`, `HydroResidueUnit`, `HydroCrackerUnit`. HDS diesel = U-300, residue = U-400, cracker = U-500.
+
+## 1. The table
+
+| Item | As built | Real practice (range; typical) | Source | Read? |
+|---|---|---|---|---|
+| **1** Safety valve's set | vent 0.5 bar over the working pressure (46.5 / 47 bar) | At the vessel's allowable pressure; working pressure at most 90 % of it, so the set is 11 % or more over working (gauge) | S1 | read; 11 % computed |
+| Leak before lifting | – | A spring valve starts to leak at 92 to 95 % of its set | S1 | read |
+| Where the loop's valve stands | on the separator | On the high-pressure separator. Reactor and exchangers are designed higher, by the loop's drop | S2 | read |
+| Loop pressure control | purge holds it from above, make-up is a flow program with a trim | A pressure controller (on the cold separator) works the make-up hydrogen | S3, S4 | read |
+| Purge | on pressure | A bleed for purity; none needed where an amine scrubber cleans the gas. "On flow": not found | S3, S5 | read |
+| **2** Bed temperature, diesel | inlet 335 °C, rise 9 K | 330 to 390 °C; beds of a running plant 335 to 355 °C | S6, S7 | read |
+| Bed temperature, residue | heater 306 °C, beds up to 420 °C | 350 to 425 °C; reactor inlet 360 °C at start of run, 420 °C at end; preferred 343 to 399 °C | S6, S8, S9 | read |
+| Bed temperature, cracker | heater 310 °C; R-502 340 °C | 340 to 425 °C mean. One unit, start / end of run: inlet 378 / 422, outlet 410 / 449, mean 398 / 438 °C. A zeolite second stage: 343 to 366 °C | S6, S10, S3 | read |
+| Rise per bed, hydrotreating | 9 K (U-300), 52 K (U-400), 49 to 52 K (R-501) | 28 to 42 K design limit; over 55 K occurs, only after study. Pretreating bed of a cracker: 28 K | S11, S12 | read |
+| Rise per bed, cracking catalyst | 8 K (R-502) | Limit 14 K (very active), 22 K (little zeolite), 28 K (amorphous); 22 K bed mean in one unit | S12, S3 | read |
+| Rise per bed, measured | – | 34, 13, 16 K (treating beds), 18, 13, 13, 10 K (cracking beds) | S13 | read off a graph |
+| High-temperature alarm | 420 °C | 416 °C, and 28 K over the point's normal value (zeolite second stage) | S3 | read |
+| Oil stopped | 490 °C | Any point 14 K over its normal value | S3 | read |
+| Depressuring | none | Any point 28 K over normal, or over 427 °C; elsewhere when a bed reaches the reactor's design temperature | S3, S14 | read |
+| Reactor's design temperature | not stated | 454 °C (a cracker's reactor, 2.25Cr-1Mo); this steel is limited to some 450 °C by creep and hydrogen attack | S15, S16 | read |
+| **3** Quench control | fixed share of the gas | One valve per bed on the inlet temperature of the bed under it | S3 | read |
+| Quench share of the reactor gas | 13 % / 65 % / 55 and 12 % | 48 % in one running cracker with five beds; no general range found | S10 | computed from read flows |
+| Quench reserve | the valves have it, the gas does not | Half of the quench's hydraulic capability held back; required on all cracking beds | S17 | read |
+| **4** Residue: space velocity | 0.47 /h | 0.15 to 1 /h; 0.32 in a commercial-size example, 0.33 in its laboratory test; 0.12 to 0.14 vacuum residue pilot | S6, S18, S19 | read |
+| Residue: reactors, beds | 1 vessel, 4 beds, 21 m | 2 or 3 reactors in series; two running units have 4 and 6; five in a licensor's scheme (3 of them one bed each) | S6, S20, S9 | read |
+| Residue: gas to oil | 830 Nm³/m³ | 674 to 1,011 preferred; 599 and 1,000 in examples; 300 in an older table | S9, S18, S19, S6 | read |
+| Residue: pressure | 138 bar separator, 150 bar reactor | 138 to 207 barg preferred; 150 to 200 bar; 158 barg in the commercial-size example | S9, S20, S18 | read |
+| Residue: product section | steam flash drum | Hydrogen sulfide stripper, then an atmospheric fractionator (often a vacuum column after it) | S8, S9, S6 | read |
+| **5** Cracker: between the stages | flash at 2 bar, all oil pumped again | First stage's oil goes through the product fractionator; its bottoms feed the second stage | S21, S22 | read |
+| Cracker: gas loop | two | One is real practice: both effluents to one high-pressure separation, one recycle compressor. Two loops occur | S22, S3 | read |
+| Cracker: conversion | 45 to 70 % one pass | First stage about 50 %; overall 95 to 98 % | S6, S21 | read |
+| Cracker: oil to the second stage | all of the first stage's oil | 0.5 to 2 times the fresh feed; 1.0 in the example | S22 | read |
+| Cracker: unconverted oil bleed | 11.7 of 26.4 kg/s, 44 % | 2 to 3 % of the fresh feed; 0 to 5 % in patents, 2 % in examples | S6, S22, S23 | read |
+| Cracker: pressure, space velocity, gas | 131 / 142 bar; 0.79 and 1.5 /h; 930 and 1,430 Nm³/m³ | 100 to 200 barg; 0.5 to 2 /h; 650 to 1,700 (another table: 1,000 to 2,000) | S6, S21 | read |
+| **6** Diesel: pressure | 50 bar | 40 to 70 barg; 41 to 52 barg straight run, 62 to 90 barg with half cracked stock | S6, S5 | read |
+| Diesel: space velocity | 2.0 /h | 1 to 4 /h; 1.67 in a plant-size model | S6, S7 | read |
+| Diesel: gas to oil | 240 Nm³/m³ | 169 to 337 straight run, 421 to 590 half cracked; 400 to 1,100 "heavy diesel" | S5, S7 | read |
+| Diesel: rise in the bed | 9 K | 14 K between the first and last measured level of a plant; design limit as item 2 | S7, S11 | read |
+| **7** Charge heater | oil alone | Oil and hydrogen mixed, then heated together: usual for diesel, also residue. Oil heated by exchange with hydrogen heated apart: also real | S24, S9, S3 | read |
+| Compressors | piston, all | Recycle: centrifugal. Make-up piston: only a maker's brochure, which offers pistons for both | S2, S5b, V1 | read |
+| Cracker's fractionator | draws without strippers | Kerosene and diesel side cuts with a side-cut stripper; also a second, mild-vacuum column for diesel | S25, S6 | read |
+
+## 2. What the sources say
+
+**Item 1.** S1 draws the pressure vessel code's scheme: valve set at the allowable pressure, usual highest working pressure 90 % of it; the margin depends on
+the valve and on how well the process holds its pressure. S2 (an operator) names the valve on the high-pressure separator and takes the loop's largest
+allowed drop as the reactor's design pressure less that valve's set. No source gives a figure special to hydroprocessing. S3 read as built and S4 (a patent)
+agree that make-up hydrogen holds the loop's pressure. S5 states the purge as a bleed that sets the gas's purity.
+
+**Item 2.** The sources disagree on the highest bed temperature because they speak of different catalysts. S3's 427 °C is the operator's limit for an active
+zeolite second stage that runs at 343 to 366 °C; S10's unit is run up to 449 °C at its outlet at end of run, 5 K under the 454 °C of S15 (another reactor).
+S17 gives the reason for 427 °C (800 °F) in a hydrotreater: below it a stopped feed or heater ends the excursion, above it cracking runs away. S14 is a
+panel: automatic depressuring, on the rate of rise or at the reactor's design temperature, is their best practice for crackers.
+The plan's "15 to 30 K a bed" is right for cracking beds and pretreating beds; for plain hydrotreating beds the design guide goes to 42 K.
+The plan's "designed for some 450 to 480 °C": 450 and 454 °C are read, 480 °C is not.
+
+**Item 3.** S3's quench is controlled as the plan says, and its valve alarmed at 50 % open (75 % on one bed). S17 warns that valve opening is not capacity.
+**The plan's "quench the smaller part of the gas" is only just borne out:** S10's plant gives 308,000 Nm³/h to the first bed and 281,000 Nm³/h to the four quenches (its
+calibrated case; the first figure is headed "quench to bed 1", read here as the gas to the reactor's top). A patent on heavy oil (S26) removes 94 of a
+total rise of 117 K by quench, with 388 Nm³/m³ of gas at 82 °C. So 55 % is a little above the one plant found, 65 % well above, and neither has the reserve of S17.
+
+**Item 4.** S6's 0.15 to 1 /h spans everything; the one commercial-size atmospheric residue case (S18) stands at 0.32 /h, 404 °C mean and 158 barg. The plan's 0.2 to
+0.3 /h is therefore the right side of the range, and 0.47 /h is inside it but light. S20 describes the vessels after the guard reactors: two beds each with
+one hydrogen quench between them. S20's table also prints a space velocity of 2 to 4 /h; it stands against every other source and is not used. S8 and S9
+both strip first and fractionate after; S8 makes a cut under 350 °C, S6 lists naphtha, kerosene and gas oil. A stripper alone was not found for residue.
+
+**Item 5.** S21 calls the scheme with the fractionator between the stages the most common of one licensor's; a second (a refinery in Kuwait) sends most of the bottoms round
+to the second stage for 95 % conversion. S22's comparative example (the known practice there) is the owner's ruling exactly: the second stage's effluent joins the first
+stage's at the high-pressure separation, one compressor recycles the gas, and the second reactor's oil flow equals the fresh feed. U-500 as built resembles S3's unit,
+first started in 1963: its own second gas loop, and a first stage that only treats.
+The bleed exists to carry heavy polynuclear aromatics out of the recycle; its size follows from their formation (S6, S22, S23).
+
+**Item 6.** U-300 stands inside every range for straight-run diesel. The gas ratio is the one point of dispute: S5 gives 169 to 337 for straight run, S7's table 400 to 1,100.
+S5 also asks for 4 to 5 times the hydrogen consumed for very low sulfur diesel.
+
+**Item 7.** S24 and S9 heat oil and hydrogen in one coil. S3 mixes hydrogen into the oil before the exchangers and heats only the rest of the hydrogen in its
+furnaces, so U-500's hydrogen heater H-502 has a real model. S2 and S5b speak of the recycle machine's surge, so of a centrifugal one.
+
+## 3. Design values to use
+
+Pressures: set = 1 + (working − 1) / 0.90 in bar, computed by S1's rule; rounded up.
+
+| Unit | Value | Tie |
+|---|---|---|
+| U-300 | Safety valve on D-301 at **52.5 bar** for a working pressure of 47 bar | S1, S2 |
+| U-400 | Safety valve on D-402 at **153.5 bar** for 138 bar | S1, S2 |
+| U-500 | One separator, one valve: **145.5 bar** for 131 bar, or **158 bar** if the common loop works at 142 bar | S1, S2 |
+| all | Reactor and exchangers designed for the valve's set plus the drop from them to the separator: about 59.5 bar (U-300, drop 7 bar), 167.5 bar (U-400, drop 14 bar) | S2; computed from the loop's sets |
+| all | Make-up valve on the cold separator's pressure; purge set for purity, not for pressure. A vent, if kept, at most at 0.92 of the valve's set (gauge): 48, 141 and 134 bar (145 bar for a 142 bar loop) | S3, S4, S1 |
+| all | Reactor's design temperature **454 °C**. No limit of the controls stands above it: 490 °C goes | S15, S16 |
+| U-300, R-501 | Alarm 416 °C; oil stopped at **427 °C** or 28 K over the bed's normal outlet | S3, S17; use on a treating reactor is judgement |
+| R-502 | Alarm 416 °C or 28 K over normal; oil stopped at **14 K over normal**, at the latest at 427 °C | S3 |
+| U-400 | Alarm **425 °C**, the top of the working range. Oil stopped at **440 °C**, 14 K under the design temperature | S6, S15; 440 is judgement |
+| all | If depressuring is ever built: 6.9 bar/min, with 20.7 bar/min behind it, at 28 K over normal or 427 °C | S3 |
+| treating beds | Rise at most **28 K** as the aim, **42 K** as the limit (U-300, U-400); 28 K in R-501 | S11, S12 |
+| R-502 | Rise at most **22 K** (14 K if the catalyst counts as very active); 8 K today is good | S12 |
+| all | Each quench valve on its bed's inlet temperature. Quench at most **half of the reactor's gas** in normal running, and at most half of what valve and compressor can give | S3, S10, S17 |
+| U-400 | Space velocity **0.32 /h**: 388 m³ of catalyst against today's 264 | S18; computed |
+| U-400 | **At least two vessels in series and six beds**: the smaller running unit has four vessels, two with one bed and two with two | S6, S20 |
+| U-400 | Pressure 138 bar is at the low edge; 150 to 160 bar is the middle of practice. Gas ratio 830 Nm³/m³ is right; raise it only for quench | S9, S18, S20 |
+| U-400 | Inlet of the first bed 360 °C fresh, up to 420 °C coked | S8 |
+| U-400 | Product section: **stripper, then an atmospheric fractionator** with naphtha and gas oil over desulfurized residue | S6, S8, S9 |
+| U-500 | Both stages' oil to one low-pressure section and T-501; T-501's bottoms to R-502; **both effluents to one cold high-pressure separation, one recycle compressor** | S21, S22; owner's ruling |
+| U-500 | Bleed **2.5 % of the fresh feed, 0.66 kg/s** (0.53 to 0.79) | S6 |
+| U-500 | Oil to R-502 = (1 − x1 − b) / x2 of the fresh feed (x1, x2 the conversion per pass, b the bleed). x1 = x2 = 0.5 gives 0.95, 25 kg/s; x1 = 0.2 gives 1.55, 41 kg/s. Keep it between 0.5 and 2 | S6, S22; computed |
+| U-300 | Pressure, space velocity, gas ratio and rise stay | S5, S6, S7 |
+
+Open for the sizing: R-501 holds treating catalyst only. If it converts much less than half, R-502 and P-502 grow as the last formula says, or R-501 gets a cracking bed. Minor points: heating oil and hydrogen apart may stay (S3). Centrifugal recycle machines and side strippers on T-501 are real practice; neither changes a balance much (judgement).
+
+## 4. Sources
+
+"Open" means the full text or the cited page opened without a login. **Only S7's licence (CC BY 4.0) was read**; before anything but a figure is taken from another, read its terms.
+
+- S1 D. A. Crowl, S. A. Tipler, "Sizing Pressure-Relief Devices", Chemical Engineering Progress, October 2013. https://www.aiche.org/sites/default/files/cep/20131068.pdf – open
+- S2 AFPM Q&A, 2011, question 1 (pressure drop of the reactor circuit). https://afpm.org/print/pdf/node/42728 – open
+- S3 US EPA, Chemical Accident Investigation Report, EPA 550-R-98-009, 1998 (a hydrocracker in Martinez, California): sections 1.2.2 to 1.2.6, 3.3.2.5, 3.3.3. https://archive.epa.gov/emergencies/docs/chem/web/pdf/tosco.pdf – open, US government report
+- S4 US patent 9,617,484 B2, hydrotreating of hydrocarbons. https://patents.google.com/patent/US9617484B2/en – open
+- S5 AFPM Q&A, 2013, question 40 (hydrogen partial pressure by feed). https://afpm.org/print/pdf/node/43555 – open. S5b: AFPM Q&A, 2011, question 5 (recycle compressor drives). https://www.afpm.org/print/pdf/node/42732 – open
+- S6 European Commission, Joint Research Centre, Best Available Techniques Reference Document for the Refining of Mineral Oil and Gas, EUR 27140 EN, 2015, section 2.13, tables 2.8 and 2.9 (their figures from a 1997 handbook). https://aida.ineris.fr/sites/default/files/documents-bref/REF_BREF_2015.pdf – open
+- S7 L. E. Petraş and others, "Monitored and Predicted Data for a Diesel Fuel Hydrotreating Reactor", Materials 18 (2025) 2481. https://doi.org/10.3390/ma18112481 – open, CC BY 4.0
+- S8 US patent 10,597,591 B2, residue conversion with guard beds and fixed beds; its state-of-the-art example. https://patents.google.com/patent/US10597591B2/en – open
+- S9 US patent 10,253,272 B2, hydrotreating a residue stream. https://patents.google.com/patent/US10253272B2/en – open
+- S10 M. S. El-Sawy and others, "Simulation VGO and waste lubricating/cooking oil co-hydroprocessing", PTQ Q4 2023, tables 1 and 2 (plant and calibrated model). https://ptqmagazines.digitalrefining.com/view/993331115/74/ and /76/ – open
+- S11 AFPM Q&A, 2014, question 28 (temperature rise in hydrotreating beds). https://afpm.org/print/pdf/node/42499 – open
+- S12 Digital Refining Q&A, January 2025, second answer (rise limits by catalyst, "medium values" from the literature). https://www.digitalrefining.com/qanda/374 – open, an engineer's answer
+- S13 W. Song and others, "A New Lumped Kinetic Model of an Industrial Hydrocracking Process" (14.5 MPa, 3 treating and 4 cracking beds), Chemical Engineering Transactions 61 (2017). https://doi.org/10.3303/CET1761110 – open
+- S14 AFPM Q&A, 2017, question 20 (temperature excursions). https://afpm.org/print/pdf/node/41162 – open
+- S15 Smith, Schaser, "Understanding Operating Limits on Reactor Internals", 2024. https://e2g.com/industry-insights-ar/understanding-operating-limits-on-reactor-internals/ – open, an engineering company
+- S16 European Commission, CORDIS, project BRPR960179, "Prediction of pressure vessel integrity in creep hydrogen service", 1996 to 2000. https://cordis.europa.eu/project/id/BRPR960179/de – open
+- S17 AFPM Q&A, 2018, question 11 (quench reserve). https://afpm.org/print/pdf/node/41065 – open
+- S18 US patent 5,841,678, modelling of a residue hydrotreating reactor; its example case. https://patents.google.com/patent/US5841678A/en – open
+- S19 US patent 6,306,287 B1, residue hydrotreatment in permutable reactors; pilot example. https://patents.google.com/patent/US6306287B1/en – open
+- S20 F. Fitas and others, "Benchmarking of internal modelling tools using industrial units follow up", extended abstract, Instituto Superior Técnico, Lisbon (year not noted). https://fenix.tecnico.ulisboa.pt/downloadFile/1689244997259541/Extended-Abstract-Francisco%20Fitas.pdf – open
+- S21 US EPA, "Supplemental Information Regarding Petroleum Hydroprocessing Units", June 2001, section 5, table 5-1. https://archive.epa.gov/epawaste/hazard/web/pdf/bd-hp.pdf – open, US government report
+- S22 US patent 10,752,848 B2, two-stage hydrocracking with a hydrotreatment; comparative example. https://patents.google.com/patent/US10752848B2/en – open
+- S23 US patent 11,597,884 B2, two-stage hydrocracking with a hydrogenation stage. https://patents.google.com/patent/US11597884B2/en – open
+- S24 E. Palmer, S. Polcar, A. Wong, "Clean diesel hydrotreating", 2009. https://www.digitalrefining.com/article/1000587/167 – open
+- S25 US patent 11,572,515 B2, hydrocracking a hydrocarbon stream. https://patents.google.com/patent/US11572515B2/en – open
+- S26 US patent 5,648,051, quenching in hydroprocessing. https://patents.google.com/patent/US5648051A/en – open
+- V1 **Vendor marketing**, last resort: a compressor maker's refinery brochure. https://www.burckhardtcompression.com/fileadmin/uploads/burckhardt/documents/applications/reciprocating-compression-solution-for-refineries.pdf – open
+
+How they were read: S1 to S3, S5, S6, S11, S13, S14, S17, S20 and S21 in their own text. The patents, S7, S10, S12, S15, S16 and S24 through a page reader; the passages behind S4, S8 (temperatures),
+S9, S10, S12, S15, S22, S23, S25 and S26 were then checked in the page's own text. **S7, S16, S18, S19 and S24 have only the page reader's word.**
+
+## 5. Not found
+
+- **Quench share of the gas as a general range**, and any for residue or diesel: only S10's plant. Best: Alvarez, Ancheyta, Chem. Eng. Sci. 2008, https://doi.org/10.1016/j.ces.2007.10.007 (paywalled).
+- **Residue desulfurization: the rise per bed, and the alarm and shutdown limits.** S11's guide is for hydrotreating in general. Best: Lababidi and others, Chem. Eng. Technol. 21 (1998) 193, an atmospheric residue unit with four reactors in series, https://doi.org/10.1002/(SICI)1521-4125(199802)21:2<193::AID-CEAT193>3.0.CO;2-T (paywalled); Alvarez, Ancheyta, Appl. Catal. A 2008, https://doi.org/10.1016/j.apcata.2008.09.010 (paywalled).
+- **A safety valve margin stated for a hydroprocessing loop**, and the purge on flow control. The relief standard itself (API 520 part 1) was not opened; it is sold.
+- **Shutdown limits for a diesel hydrotreater**; start and end of run temperatures of a diesel unit.
+- **Make-up compressors as pistons, in a source that is not a maker's.**
+- **Conversion per pass of each stage in a running two-stage unit.** Best: Scherzer, Gruia, Hydrocracking Science and Technology, 1996, https://doi.org/10.1201/9781482233889 (a book, sold); Bhutani and others, Ind. Eng. Chem. Res. 2006, https://doi.org/10.1021/ie050423f (paywalled).
+- Refused the automated reader, so not used; a person may be able to open them: Oil & Gas Journal, "Japanese refiner solves problems in resid desulfurization unit", https://www.ogj.com/home/article/17216412/ ; the same journal on an atmospheric residue unit of two trains, https://www.ogj.com/refining-processing/gas-processing/capacities/article/17213646/ .
