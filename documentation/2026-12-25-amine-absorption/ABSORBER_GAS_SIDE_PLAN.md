@@ -277,3 +277,10 @@ D-503 gets its own safety valve at 158 bar; the 145.5 is D-501's. **The partial 
 | P-604, T-502 | 136 | 130.5 / 133.1 | 2.9 | **280 of 300 rpm**, 120 kW [M] |
 
 All three lift enough. **P-604 has 7 % of flow to spare, not 20**: PP-30 turns at 280 rpm for its 6.64 kg/s. The next size is PP-100, or the solvent's rate comes down when U-500 is sized again. At the 149.9 bar U-400 reached without the vent, P-603 does not: that is the zero solvent of its run. **Which vessel carries which safety valve:** D-301 52.5, D-402 153.5, D-501 145.5. D-503 (142 bar) has none; it gets 158.
+
+**Written unbuilt, 2026-12-29: the split range and D-503's valve.**
+- One box a loop (`HydroControls.fill`, 9 blocks for 4): the make-up as before; the purge passes the larger of its purity flow and a flow that rises from 0 at 2 % over the set (47.4, 140.8, 144.8 bar) to the make-up's most at 5 % over (48.8, 144.9, 149.1). It is proportional to the pressure as it
+  reads, so it comes at once. The 5 % and the most are my choice; the safety valves stand some 11 % over. With no reading both valves stand as they are.
+- U-500's purge leaves the treating loop but goes by D-503's pressure, as ruled: V-503 fills D-501 from D-503 while the purge empties it.
+- D-503's own safety valve at 158 bar, on its gas line. In the old layout only; the rebuilt U-500 has one separator and one valve.
+- Every review now fails where a safety valve has let out more than 0.1 kg before the unit is up (`UnitRun`).

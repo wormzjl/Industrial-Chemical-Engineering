@@ -540,6 +540,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - Facts for four rulings, nothing built: what the joined network's jobs cost and a tank as a cut unit (`HOLD_CONTAINMENT_PLAN.md` sections 8, 9), lines that never held anything, the ladder after a failed pass, U-500's marks (`NETWORK_FAULTS_REVIEW.md` sections 24 to 26)
 - The make-up law's test and numbers, and the lean pumps against the vent's pressure (`MAKEUP_PRESSURE_REVIEW.md` 7.1, `ABSORBER_GAS_SIDE_PLAN.md` 14): P-604 has 7 % to spare
 - D-702's soft water back at 30 %, U-700's marks without the excess (unbuilt); U-500's water in ticks, the plunger drive's creep, a lost signal corrected (`NETWORK_FAULTS_REVIEW.md` 26, `TEST_WORLD_TREATING_PLAN.md` 10.1)
+- Written unbuilt after the rulings of 07:43: an unfilled line stands at 1 atm, a plunger pump's drive in one step, an unresolved product refuses the step, the purge on the loop's pressure, D-503's safety valve; a lost signal is not scanned (`NETWORK_FAULTS_REVIEW.md` 27)
 
 ## Open items
 

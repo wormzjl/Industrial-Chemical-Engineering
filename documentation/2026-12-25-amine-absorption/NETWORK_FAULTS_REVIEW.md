@@ -1136,3 +1136,41 @@ the column's feed valve, against gas breaking through from 8 bar into a column a
 
 **A player's own line gets the same first pressure as the wash header where its network meets a cut unit** (a reactor, purifier, boiler, desalter or tower): that unit's port has the lowest identity and gives the state. With no such unit the empty line stands at 1 atm, whatever its two
 ends hold: a line between a 1.2 bar drum and a 49 bar pump does too. *Proposed*, if the one rule of section 24 is not built: `PhysicalFluidTopology` 885 builds an unfilled line on 1 atm always.
+
+## 27. Written after the rulings of 07:43 (2026-12-29, nothing compiled, no test run)
+
+**A lost signal: the logic trips, but the box is not scanned (engine fault, cure not built).**
+- **Expected.** A pump's low suction switch that loses its signal stops the pump.
+- **What the code does** *(read)*. A program with no timer and only installed sensors is scanned when a network of one of its devices commits (`ControlDue.committed`), or at a cadence while its status is no plain one (`heartbeat`). U-300's supply was shut whole: its line had no
+  source, fell out of the compiled networks with P-302, and no network owned either device. The last status was CONTROLLING, so the box had no reason to scan. Its last word, run, stood. *Measured*: the box wrote no status after the outage. The permissive itself
+  stops on no reading, and a test holds that (`HydroControlsTest.aWashPumpStandsWithoutItsHeader`).
+- **Whom it meets.** Any player's box without a timer whose sensors stand on a line that loses its last source. In the test world: the wash pumps, the low level switches' drums keep their networks.
+- **Proposed**: a box one of whose installed sensors stands on no network is on the heartbeat. It then reads no signal, its handles take their own fail action, and NO SIGNAL keeps it scanned. One condition in `ControlDue`, with its test: `tmp/unbuilt/lost-signal-scan.patch`.
+
+**The program clock is cleared by reading** (point 6). What each part does when a reading that stood for five cadences comes back:
+
+| Part | Over the clock's jump |
+|---|---|
+| Timer, totalizer | count the time that passed, as ruled |
+| Search law (every temperature loop, E-501's) | **has no integral.** One scan makes at most one move, at most a quarter of the span. The time only ages the wait for the last move's answer |
+| The engine's own laws (level, flow, pressure) | do not read the program's clock: they go by the ticks of their own two readings, as before the change |
+| My make-up's slower balance | averages what the loop takes over the time between its readings: 10 % a cadence, 47 % after six. An average of a flow that was measured over that time, no sum |
+| Ramp | **moves by its rate times the whole jump**, six cadences' worth. No program of the mod's own has one; a player may |
+
+- So nothing makes up missed moves. The test is written: `ProgramRunTest.aLoopWhoseReadingStoodMovesOnceWhenItComesBack`.
+- **What the change did do**: before it a loop took looks and moves on a reading that stood; now it waits. E-501's loop therefore makes fewer moves while the unit comes up *(inferred, for U-500's difference; not proved)*.
+- **One side effect stays**: a stand lengthens the quiet time the law learns, up to the stand's length, and that fades by 2 % a move. The same held before.
+- **For the ramp** I propose no change: a held network catches up on the time it stood, so the ramp counts time the process passed too.
+
+**`V3FeedFlash` 102: nothing to build.** A column whose feed's flash has no answer gets a failed solve (`V3ColumnCalculator` 686: not converged). The column keeps the table it has and says SOLVE REFUSED with the table's age; it is asked again when its feed
+leaves the bands. On its first solve it waits for another state. No network is held. *Read.*
+
+**`UNRESOLVED_PRODUCT` refuses the step: one consequence.** `StartSeeds` keeps its guess where a flash gives a *hold*, in five places, and lets any other refusal through. So a seed whose flash is unresolved now refuses the step, where it kept its guess before; the step is tried shorter.
+The seed is only a guess, so its flash's failure of either kind says nothing of the step. *Proposed*: those five catch every refused flash. Not written.
+
+**The plunger drive as written.** Each machine law states whether it asks the same torque at every speed (`MachineLaw.constantTorque`; a plunger pump does, and so does every frame). Where all of a train's load does, and the motor has the torque, the drive goes to
+min(set, speed at which the rating is spent) in one step; a gearbox's limit goes by the same law. Two things to know:
+- **The reciprocating compressors move too**, not the plunger pumps alone: the make-up machines are frames.
+- **An undersized motor on a line whose drop grows with the flow** can go up at once and come down damped, again and again. The damped step came to rest there. A motor picked for its machine never meets it.
+
+**Counters.** The stability trials past 100 steps are counted by `tmp/unbuilt/trial-count.patch` over the picks, never committed: trials past 100, those where a shifted step was taken, those without an answer. The second number is exactly the trials that go another way than before.
