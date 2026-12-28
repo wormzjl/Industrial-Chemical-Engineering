@@ -57,6 +57,38 @@ class RestResolutionTest {
         assertFalse(NetworkReduction.atRest(graph,model,new double[]{0,2*q}),"twice the resolution flow: a flow, whatever the drive reads");
     }
 
+    /** An interval of {@code seconds} over {@code graph} that ends as it began, each connection passing {@code share} of what the resolution drives through it. */
+    private PassiveIntervalSolver.Result passing(PassiveNetwork graph,double share,double seconds) {
+        double[] q=new double[graph.pipes().size()];for(int e=0;e<q.length;e++)q[e]=share*NetworkReduction.resolutionFlow(graph,model,e,new MixtureViscosity.Workspace());
+        var rest=NetworkReduction.restInterval(graph,seconds);var states=graph.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList();
+        return new PassiveIntervalSolver.Result(graph,seconds,q,1,0,0,List.of(),Map.of(),rest.endpointModes(),rest.endpointHeads(),q,PipeTransfer.sample(graph,states,q,seconds));
+    }
+    /** Main ruling of 2026-12-28: what an interval moved is read against the same gauge as what could move it, a flow on its connection and its loss along the path. */
+    @Test void anIntervalThatMovedNothingAGaugeReadsWasRest() {
+        var line=still(1);var chain=still(3);
+        assertTrue(NetworkReduction.movedNothing(line,model,passing(line,.4,5),5,null),"0.04 Pa spent in each of two runs");
+        assertFalse(NetworkReduction.movedNothing(line,model,passing(line,1.1,5),5,null),"a flow over the resolution");
+        assertFalse(NetworkReduction.movedNothing(line,model,passing(line,.6,5),5,null),"0.12 Pa between the generator and the void, whatever each run spends");
+        assertFalse(NetworkReduction.movedNothing(line,model,passing(line,.4,4),5,null),"a second short of its interval");
+        assertTrue(NetworkReduction.movedNothing(chain,model,passing(chain,.2,5),5,null),"0.08 Pa over four");
+        assertFalse(NetworkReduction.movedNothing(chain,model,passing(chain,.3,5),5,null),"0.12 Pa over four");
+        assertFalse(NetworkReduction.movedNothing(line(0),model,passing(line(0),0,5),5,null),"water that meets gas comes down whatever one interval found");
+    }
+    /** A 1 atm nitrogen generator, {@code fittings} junctions in a row and a void, all nitrogen. */
+    private PassiveNetwork still(int fittings) {
+        var gas=model.initialNitrogenCharge(1,298.15,101325,()->{});var nodes=new ArrayList<PassiveNetwork.Reservoir>();var pipes=new ArrayList<PassiveNetwork.Pipe>();
+        for(int i=0;i<fittings+2;i++)nodes.add(new PassiveNetwork.Reservoir(1+i,0,gas,i==0?PassiveNetwork.NodeKind.GENERATOR:i==fittings+1?PassiveNetwork.NodeKind.VOID:PassiveNetwork.NodeKind.JUNCTION));
+        for(int i=0;i<fittings+1;i++)pipes.add(new PassiveNetwork.Pipe(10+i,i,i+1,run));
+        return new PassiveNetwork(nodes,pipes);
+    }
+    /** What drives just over the resolution is solved on, interval after interval: it fills what it runs into. */
+    @Test void aDriveJustOverTheResolutionKeepsRunning() {
+        var graph=line(.13);
+        assertFalse(NetworkReduction.atRest(graph,model));
+        var solved=new PassiveIntervalSolver(model).solve(graph,5,new PassiveIntervalSolver.Settings(5,80,1024),()->{});
+        for(double q:solved.averageMassFlows())assertTrue(q>0,"it flows: "+Arrays.toString(solved.averageMassFlows()));
+    }
+
     /** Four nitrogen junctions in a ring (0-1-2-3-0); node {@code fixed}, when not negative, is a generator instead. */
     private PassiveNetwork ring(int fixed) {
         var nodes=new ArrayList<PassiveNetwork.Reservoir>();var gas=model.initialNitrogenCharge(1,298.15,101325,()->{});

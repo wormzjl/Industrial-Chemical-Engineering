@@ -213,6 +213,8 @@ public final class PassiveIntervalSolver {
         Result result;
         if(com.wormzjl.icheme.science.fluid.transport.SolidMobility.monitored(monitored)||model.solidSettings.immobileViscosity()<.002&&monitored.reservoirs().stream().anyMatch(n->FluidThermodynamics.holdsPhase(n.state(),FluidThermodynamics.AQUEOUS)))result=new SolidEventIntegrator(model,this).solve(start,committed,duration,settings,checkpoint,startingStep);
         else result=integrate(start,duration,settings,checkpoint,StageGuard.NONE,startingStep);
+        // An interval that moved nothing a gauge reads was a rest interval: the island stands as it was, and certifies as at rest.
+        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&!exchange.converted()&&!fallen.moved()&&NetworkReduction.movedNothing(committed,model,result,duration,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
         // Slow-drift plan T1: the states the interval started from after its refresh, on both paths, so a certificate reads the
         // interval's own state drift (a replayed graph's states are its base's, stale by the replayed span).
         if(result.graph().reservoirs().size()==start.graph().reservoirs().size())result=result.withStartStates(start.graph());

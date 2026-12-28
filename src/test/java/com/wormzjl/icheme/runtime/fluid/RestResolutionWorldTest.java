@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.NetworkReduction;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
@@ -102,5 +103,56 @@ class RestResolutionWorldTest {
         w.place(1,0,-4,Kind.VOID,NORTH,.05);w.place(1,0,-3,Kind.PIPE,NORTH,.05);w.place(0,1,0,Kind.PIPE,NORTH,.05);w.place(1,0,-1,Kind.PIPE,NORTH,.05);
         w.runTo(3629);
         assertAtRestAndCertified(w,generator,"card E9");
+    }
+
+    private static final double BORE=.25;
+    private static PhysicalFluidTopology.Position cell(int x,int y){return new PhysicalFluidTopology.Position(EventPathWorld.DIM,x,y,0);}
+    private static FlowControl meter(int x,int y,double set){return new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,1e5,set,.01,new UUID(3,x*100+y),1);}
+    /**
+     * Main ruling of 2026-12-28, U-400's loop as it stands before its oil: two drums built holding hydrogen at 104 bar, 27 and 64.8 m3, joined over a line 8 m up
+     * whose five branches end at shut valves. The gas that came over stands some degrees off in the fittings, their columns add up to more than 0.1 Pa along the
+     * path, and the solver finds no flow. Returns the valve at the top.
+     */
+    private static long charged(EventPathWorld w,long[] drums) {
+        var passive=new FlowControl.Passive();int[][] branches={{0,66},{0,69},{3,72},{6,70},{6,67}};long top=0;
+        for(int y=65;y<=72;y++){w.place(0,y,0,Kind.PIPE,NORTH,passive,null,BORE);w.place(6,y,0,Kind.PIPE,NORTH,passive,null,BORE);}
+        for(int x=1;x<6;x++)w.place(x,72,0,Kind.PIPE,NORTH,passive,null,BORE);
+        for(var at:branches) {
+            long valve=w.place(at[0],at[1],-1,Kind.PIPE,NORTH,meter(at[0],at[1],0),null,.1);if(at[0]==3)top=valve;
+            w.place(at[0],at[1],-2,Kind.VOID,NORTH,passive,EventPathWorld.pure(MaterialTestBasis.NITROGEN,298.15,101325),.1);
+        }
+        drums[0]=w.placeCharged(cell(0,62),List.of(new PhysicalFluidTopology.Port(cell(0,64),UP,PassiveNetwork.PhasePort.BULK)),27,3,false,new StartingCharge(Map.of("Hydrogen",99900.,"CarbonMonoxide",100.),318));
+        drums[1]=w.placeCharged(cell(6,62),List.of(new PhysicalFluidTopology.Port(cell(6,64),UP,PassiveNetwork.PhasePort.BULK)),64.8,3,false,new StartingCharge(Map.of("Hydrogen",242157.,"CarbonMonoxide",242.4),318));
+        return top;
+    }
+    private static double most(IslandCoordinator.Snapshot s){return Arrays.stream(s.lastResult().orElseThrow().endpointFlows()).map(Math::abs).max().orElse(0);}
+
+    @Test void aChargedLoopRestsWithItsGasUnevenInTheFittings() {
+        var w=new EventPathWorld();long[] drums=new long[2];charged(w,drums);w.runTo(1200);w.assertKeptUp("a charged loop");
+        var s=w.coordinator.snapshot(w.registry.owner(drums[0]));
+        assertTrue(s.status().startsWith("STEADY: no flow"),s.status());assertEquals(0,most(s));
+        assertFalse(NetworkReduction.atRest(s.graph(),w.model),"its columns still read a drive: what the solver found decides");
+        var a=s.graph().reservoirs().stream().filter(n->n.id()==drums[0]).findFirst().orElseThrow().state();
+        var b=s.graph().reservoirs().stream().filter(n->n.id()==drums[1]).findFirst().orElseThrow().state();
+        // Both columns are hydrogen's at 7.6 kg/m3 over 8 m, a degree apart: some 2 Pa.
+        assertEquals(a.pressure(),b.pressure(),50,"one gas space");
+    }
+
+    @Test void aLoopAtRestWakesWhenItsValveOpens() {
+        var w=new EventPathWorld();long[] drums=new long[2];long valve=charged(w,drums);w.runTo(1200);
+        assertTrue(w.coordinator.snapshot(w.registry.owner(drums[0])).status().startsWith("STEADY: no flow"));
+        var r=w.registry.registrations().get(valve);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(valve,new WorldTopologyLedger.Registration(r.device().withControl(meter(3,72,.05)),r.spec(),r.revision()+1))),w.ledger.nextIdentity(),null);
+        w.runTo(1800);w.assertKeptUp("a valve opened on a resting loop");
+        assertTrue(most(w.coordinator.snapshot(w.registry.owner(drums[0])))>.04,"the valve passes its set");
+    }
+
+    @Test void aLoopAtRestWakesWhenANeighbourGives() {
+        var w=new EventPathWorld();long[] drums=new long[2];charged(w,drums);w.runTo(1200);
+        assertTrue(w.coordinator.snapshot(w.registry.owner(drums[0])).status().startsWith("STEADY: no flow"));
+        w.place(3,73,0,Kind.GENERATOR,NORTH,new FlowControl.Passive(),EventPathWorld.pure(MaterialTestBasis.NITROGEN,298.15,110e5),.05);
+        w.runTo(1800);w.assertKeptUp("a supply set on a resting loop");
+        double drum=w.coordinator.snapshot(w.registry.owner(drums[0])).graph().reservoirs().stream().filter(n->n.id()==drums[0]).findFirst().orElseThrow().state().pressure();
+        assertEquals(110e5,drum,.2e5,"the loop came to the supply's pressure");
     }
 }
