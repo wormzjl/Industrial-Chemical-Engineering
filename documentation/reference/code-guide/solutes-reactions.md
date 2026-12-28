@@ -211,17 +211,22 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
     compound (carbon dioxide's) settles before both, in a `SOLUTE` transfer. Ions that stand on another carrier than the free water are put on it, a move of its own.
   - A total below 0 (a debt larger than its compound) is not solved: it takes the molecule and the gas an amine has bound, and the tag keeps the rest. Without free water every
     ion goes back to its compound and bound gas stays.
-  - No answer (the law does not converge, more than 100 mol of ions of one sign per kg of water, `ions`; a flash or the closure fails): the vessel keeps its split until
-    the next start (`aqueousSkips`). An amine on a list that lacks its compound with a gas the vessel holds takes no part (`AqueousPlan.lacks`).
+  - A move whose flash or closure has no answer is a rejected trial: half of it is tried, down to 1/64 (`LEAST_SHARE`). No answer at all (no part closes, the law does not
+    converge, more than 100 mol of ions of one sign per kg of water, `ions`): the vessel keeps its split until the next start (`aqueousSkips`). One rule for every water, with
+    an amine or without: none holds an island. An amine on a list that lacks its compound with a gas the vessel holds takes no part (`AqueousPlan.lacks`).
     `speciations` counts the law's solves: one for a vessel at rest, no flash. The thread's `Water` holds all but an answer's arrays.
-  - `AqueousExchange.pending` first reads amounts: ions stand off the water, or a weak acid beside a base is all molecule or all ions. Only then it asks
-    the closure's own first solve whether a home moves past its floor (`Water.moves`), so nothing is due after a closure that books nothing.
+  - `AqueousExchange.pending` solves nothing. It reads amounts (ions stand off the water, a weak acid beside a base is all molecule or all ions, an acid that ionises alone is all
+    molecule) and what the interval's start left with the node (`WaterReadings.Reading.kept`: asked, and it kept its split): such a vessel is due again only where the next interval starts.
+    A certificate is issued only where nothing is due at its base, so a load needs no saved mark: what shows itself there was asked.
   - A sheet's drum, kettle and desalter take the same answer (`SheetTags.speciate`), at the stream's enthalpy where gas binds, and ask again until nothing moves: 2 to 10 answers,
     each taken ahead of the fugacities read by the secant over the last two (`AqueousExchange.Approach`), where plain repeats took up to 53 near a bubble point; a running
     column's receiver solves the same law on its sour water (`TopSplit`). An island and a sheet list a bound compound wherever its amine, gas and water can
     meet, and the parts wherever the compound can arrive (`AqueousRecords.close` on the finished list, `IslandSets.boundGas`); an island
     loaded on an older list asks once to grow (`Reactions.boundGases`, `Reactions.ions`).
-  - `FluidThermodynamics.dataRanges` gives an amine's notices: its temperature and strength ranges, past which the law extrapolates, and too little water.
+  - One range notice for any water: the law's own flag (`AqueousState.outsideRange`), kept with the node's pH where the water is solved (`WaterReadings.Reading.outside`), becomes
+    `DataRangeNotices.WATER_CHEMISTRY`. `FluidThermodynamics.dataRanges` adds the amine in too little water.
+  - Two liquids of one composition are one phase (`FluidTpEquilibrium.onePhase`): the flash joins them in its final products and `FluidThermodynamics.folded` in every accepted phase set,
+    since the share between them says nothing and the chemistry reads the aqueous slot's water.
   - Ammonia and hydrogen sulfide at 1 mol/kg each and 40 °C are 95 % ions. The pH is on activity.
 - **The one water chemistry** (`AqueousLaw`; mol per kg of water, Pa, K), for every vessel, sheet and column. A solve takes any set of records: an ion is
   masters (neutral compounds with a total), protons given off and waters taken up, with a constant that is a product of records.
@@ -232,7 +237,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   - At a hydrogen ion each part of the masters is solved by its structure: alone (linear), a pair (a quadratic), a star on one hub (one rising equation), else
     Newton on a convex function. The charge balance, counted from each total's main form so that a strong ion equal to a total cancels exactly, is solved in `ln h`
     inside a bracket; the passes repeat the activity coefficients (`converged`).
-  - A strong acid's anion and caustic's cation enter the charge balance and the ionic strength alone.
+  - A strong acid's anion and caustic's cation enter the charge balance, the ionic strength and water's activity, and no pair term.
   - Homes: a carbamate stands in its amine's bound compound; a gas's other anions are shared over the cations by charge, an amine's part to the bound compound and
     the rest to the gas's tag; anions beyond the cations count as the molecule.
   - A pair set states its model's temperature range, a species the molality its pair terms hold to: past them the answer extrapolates and says so (`outsideRange`).
