@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.TagModel;
@@ -1435,9 +1436,42 @@ class TagTransportTest {
         var rows = new TagTransport.Rows(4, new boolean[]{true, false, false, true}, new boolean[]{false, true, true, false}, new double[]{1, 8, 5, 1}, new double[TagTransport.REMOVALS.size()][4],
                 new int[]{0, 1, 2, 2}, new int[]{1, 2, 1, 3}, new double[]{10, 12, 4, 11}, new double[4], new double[TagTransport.REMOVALS.size()][4], new double[4],
                 TagTransport.outgoing(4, new int[]{0, 1, 2, 2}), null, null, new double[]{1, 1 + 6. / 14, 1 + 8. / 12, 1});
-        var solved = solve(rows, new double[][]{{0, 10 * .25, 0, 0}});
+        // What the supply gives counts with its part of the fill, which the right-hand side has and books; the solve's record is of what 2 gave back.
+        var solved = solve(rows, new double[][]{{0, 10 * .25 * (1 + 6. / 14), 0, 0}});
         assertEquals(8 * .25, solved.end()[0][1], 1e-14); assertEquals(5 * .25, solved.end()[0][2], 1e-14);
         assertEquals(11 * .25, solved.toFixed()[0][3], 1e-14);
-        assertEquals(6 * .25, solved.minted()[0][1], 1e-14); assertEquals(8 * .25, solved.minted()[0][2], 1e-14);
+        assertEquals(4 * .25 * (6. / 14), solved.minted()[0][1], 1e-14); assertEquals(8 * .25, solved.minted()[0][2], 1e-14);
+    }
+
+    /**
+     * Section 13 of NETWORK_FAULTS_REVIEW.md (batch 2026-12-25-amine-absorption): a line that ends shut fills as the step's start flows
+     * reach it and then passes nothing on, so the books bring its fittings the rounding of a flow, 1e-33 kg or none. Two fittings behind a
+     * tank whose oil holds a hundredth of the default sulfur fill with that oil's sulfur in both cases, and what the first held before, a trace or
+     * a hundredth of its fill with the default sulfur, counts once. Before, the trace counted 1e35 times (8.4 t of sulfur in 285 kg of
+     * oil), and with none arriving the fill had the default crude's.
+     */
+    @Test void aFillThatNextToNothingReachesHoldsWhatItIsJoinedTo() {
+        var crude = vessel(350, 3e5, .9, 0); var tank = tank(1, crude, null); int s = tag("sulfur");
+        tank = tank(1, crude, scaled(tank.inventory().moles(), "sulfur", .01));
+        var full = new PassiveNetwork.Reservoir(2, 0, crude, NodeKind.JUNCTION).inventory().with(tank.inventory().moles(), 0, SolidInventory.EMPTY);
+        var pipes = List.of(new PassiveNetwork.Pipe(10, 0, 1, LINE), new PassiveNetwork.Pipe(11, 1, 2, LINE));
+        for (double before : new double[]{0, 1e-35, .01}) for (double arrives : new double[]{0, 1e-33}) {
+            var held = full.moles(); var net = held.clone();
+            for (int c = 0; c < held.length; c++) { held[c] *= before; net[c] -= held[c]; }
+            var start = new PassiveNetwork(List.of(tank, new PassiveNetwork.Reservoir(2, 0, crude, NodeKind.JUNCTION, full.with(held, 0, SolidInventory.EMPTY)),
+                    new PassiveNetwork.Reservoir(3, 0, crude, NodeKind.JUNCTION, full.with(new double[held.length], 0, SolidInventory.EMPTY))), pipes);
+            var end = new PassiveNetwork(List.of(tank, new PassiveNetwork.Reservoir(2, 0, crude, NodeKind.JUNCTION, full), new PassiveNetwork.Reservoir(3, 0, crude, NodeKind.JUNCTION, full)), pipes);
+            var fills = List.of(new ConservativeTransport.BoundaryTransfer(2, net, 0, SolidInventory.EMPTY, 0, BoundaryTransfer.Kind.MINT),
+                    new ConservativeTransport.BoundaryTransfer(3, full.moles(), 0, SolidInventory.EMPTY, 0, BoundaryTransfer.Kind.MINT));
+            var streams = new ArrayList<PipeTransfer>();
+            if (arrives > 0) streams.add(PipeTransfer.of(10, PortStreams.endStream(MODEL, crude, PortEnd.of(tank, pipes.getFirst().firstPort(), pipes.getFirst())), arrives, true));
+            var result = TagTransport.apply(tags, start, new PassiveIntervalSolver.Result(end, 20, new double[2], 1, 0, 0, fills, Map.of(), List.of(), new double[2], new double[2], streams));
+            assertBalanced(tags, start, result);
+            String what = "held " + before + " of its fill, " + arrives + " kg arrive";
+            for (int c : new int[]{pc05, pc11}) {
+                assertEquals(before + .01 * (1 - before), content(result.graph(), 1, s, c), 1e-9, what);
+                assertTrue(content(result.graph(), 2, s, c) <= before + .01 && content(result.graph(), 2, s, c) >= .01 - 1e-9, what + ", the fitting behind: " + content(result.graph(), 2, s, c));
+            }
+        }
     }
 }
