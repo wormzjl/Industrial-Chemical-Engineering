@@ -710,6 +710,11 @@ final class ControlPublication {
         return out;
     }
 
+    /** Marks reading row {@code row} of input {@code s} {@code stale} where its network is held: its value is the last committed interval's. */
+    private void stale(CompoundTag row, ControlInput s) {
+        if (world.readingHeld(s.source() > 0 ? s.source() : s.host())) row.putBoolean("stale", true);
+    }
+
     /** A reading's row (brief 10): {@code instance}, {@code id}, {@code name}, {@code kind}, {@code unit}, its value and quality where it reads, {@code on}. */
     private CompoundTag tagRow(ControlInput s, Map<UUID, Sensor.Reading> readings) {
         var tag = new CompoundTag();
@@ -725,6 +730,7 @@ final class ControlPublication {
             tag.putString("quality", r.availability().name());
             // The instrument's span where it has one (a level's height): a console's value draws its bar (brief B).
             if (r.span() > 0) tag.putDouble("span", r.span());
+            stale(tag, s);
         }
         var location = new CompoundTag();
         sensorLocation(location, s);
@@ -926,6 +932,8 @@ final class ControlPublication {
                         return built.with(PlantBubbles.of(built, instruments, listed, world::pipeIds));
                     });
             root.put("plant", cache.saved());
+            // Whether a network of the plant drawn is held: what it shows stands since the network's last interval.
+            root.putBoolean("held", reached.stream().anyMatch(world::readingHeld));
             // What the cached sheet does not hold, each publication: the movers' state words and the structures' names.
             root.put("tileWords", PlantSources.words(world, hosts, sheet));
             // Who holds each handle of every drawn host (brief 14, 6.4), so a replay reads the picked equipment's from the cache.
@@ -956,6 +964,8 @@ final class ControlPublication {
                     row.putDouble("value", r.value());
                     row.putString("unit", r.unit().name());
                     row.putString("quality", r.availability().name());
+                    var input = sensors.get(r.instance());
+                    if (input != null) stale(row, input);
                 }
                 values.add(row);
             }
@@ -978,6 +988,7 @@ final class ControlPublication {
             in.putDouble("secondary", r.secondary());
             in.putDouble("span", r.span());
             in.putString("quality", r.availability().name());
+            stale(in, s);
             in.putString("unit", r.unit().name());
             if (r.secondaryUnit().isPresent())
                 in.putString("secondUnit", r.secondaryUnit().get().name());

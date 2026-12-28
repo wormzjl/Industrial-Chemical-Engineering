@@ -472,6 +472,20 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public TowerCut towers(){owned();return towers;}
     /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
     public Long islandOf(long id){owned();return registry.owner(id);}
+    /** Whether what device {@code id} reads stands with a hold: its network's, or for a cut unit one of its ports' networks'. For display. */
+    public boolean readingHeld(long id) {
+        owned();Long island=registry.owner(id);
+        if(island!=null)return runtime.coordinator().held(island);
+        for(var cut:unitCuts())if(cut.operation().nextCycle(id)!=Long.MAX_VALUE)return cut.fedByHeld(id);
+        return false;
+    }
+    private List<LoggedUnitCut<?,?,?>> unitCuts(){return List.of(boilers,reactors,purifiers,desalters);}
+    /** The tick of cut unit {@code id}'s last cycle, whose values its page and its channels read; the online tick for a device with no cycle. */
+    public long cycleTick(long id) {
+        owned();
+        for(var cut:unitCuts()){long next=cut.operation().nextCycle(id);if(next!=Long.MAX_VALUE)return Math.max(0,next-UnitCut.CYCLE_TICKS);}
+        return topology.onlineTick();
+    }
     /** The island holding a cut unit's port node {@code node} (its line's), null for none: the GameTests' read (steam generation batch, WP4). */
     public Long portIslandOf(long node){owned();return registry.portOwner(node);}
     // The build facts (batch 2026-11-03-save-corruption, REGISTRY_FIRST_PLAN.md 3.3 and 3.5): what the registry holds to

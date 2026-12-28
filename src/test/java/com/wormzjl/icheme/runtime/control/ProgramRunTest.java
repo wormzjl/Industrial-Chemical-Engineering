@@ -717,4 +717,59 @@ class ProgramRunTest {
         assertEquals(SearchLaw.SETTLING, reflux.scan().status());
         assertTrue(reflux.plant.natives.isEmpty());
     }
+
+    // ---- a control acts once on a reading ----------------------------------------------------------------------------------
+
+    private static Sensor.Reading at(ControlInput input, double value, long tick, Instrument.Availability availability) {
+        return new Sensor.Reading(input.instance(), input.kind(), input.channel(), value, 0, 10, tick, availability);
+    }
+
+    /** A program of two tags: a flow and a pressure. */
+    private static ProgramFacts twoTags() {
+        var blocks = List.<Block>of(new Block.Tag("pv", FLOW.instance(), Dimension.MASS_FLOW), new Block.Tag("p", INLET.instance(), Dimension.PRESSURE));
+        return facts(blocks, List.of(), Map.of());
+    }
+
+    @Test
+    void aProgramsClockIsItsOldestGoodReadings() {
+        var plant = new Fake();
+        var program = twoTags();
+        var sensors = Map.of(FLOW.instance(), FLOW, INLET.instance(), INLET);
+        var on = Instrument.Availability.AVAILABLE;
+        // A held network's meter stands at its committed tick: the clock stands with it, whatever the other reads.
+        assertEquals(700, ProgramRun.clock(plant, BOX, program, sensors, Map.of(FLOW.instance(), at(FLOW, 1, 700, on), INLET.instance(), at(INLET, 2e5, 900, on)), 1000));
+        assertEquals(700, ProgramRun.clock(plant, BOX, program, sensors, Map.of(FLOW.instance(), at(FLOW, 1, 700, on), INLET.instance(), at(INLET, 2e5, 1900, on)), 2000));
+        // A tag without a good reading holds no clock up: one that never read, one in a line that stands still, one with no data link.
+        assertEquals(900, ProgramRun.clock(plant, BOX, program, sensors, Map.of(FLOW.instance(), at(FLOW, 0, 0, Instrument.Availability.UNAVAILABLE), INLET.instance(), at(INLET, 2e5, 900, on)), 1000));
+        assertEquals(900, ProgramRun.clock(plant, BOX, program, sensors, Map.of(FLOW.instance(), at(FLOW, 1, 10, Instrument.Availability.NO_FLOW), INLET.instance(), at(INLET, 2e5, 900, on)), 1000));
+        plant.unwired.add(40L);
+        assertEquals(900, ProgramRun.clock(plant, BOX, program, sensors, Map.of(FLOW.instance(), at(FLOW, 1, 700, on), INLET.instance(), at(INLET, 2e5, 900, on)), 1000));
+        assertEquals(1000, ProgramRun.clock(plant, BOX, program, sensors, Map.of(), 1000), "a program that reads nothing counts the engine's time");
+    }
+
+    @Test
+    void whileItsReadingStandsAProgramsTimerAndOutputStand() {
+        // The flow's good word runs a 5 s timer on valve A: a scan on a reading that stands covers no time.
+        var blocks = List.<Block>of(new Block.Tag("pv", FLOW.instance(), Dimension.MASS_FLOW), new Block.Constant("low", Dimension.MASS_FLOW, 1),
+                new Block.Compare("runs", Block.Compare.Mode.ABOVE, 0, false),
+                new Block.Timer("t", Block.Timer.Mode.ON_DELAY, 5), new Block.Handle("a", SWITCH_A.id(), Block.Handle.Fail.VALUE, 0));
+        var wires = List.of(new Wire("pv", 0, "runs", 0), new Wire("low", 0, "runs", 1), new Wire("runs", 0, "t", 0), new Wire("t", 0, "a", 0));
+        var program = facts(blocks, wires, Map.of("a", SWITCH_A));
+        var box = new Box(program, FLOW);
+        box.read(FLOW, 2, .002);
+        assertEquals(CLOSED, box.scan().writes().get(SWITCH_A), "the timer starts");
+        for (int k = 0; k < 20; k++) {
+            var result = ProgramRun.run(box.plant, BOX, 7, program, program.compile(), box.sensors, box.readings, box.memory, 0);
+            box.memory = result.memory();
+            assertEquals(CLOSED, result.writes().get(SWITCH_A), "the timer stands while the reading does");
+        }
+        assertEquals(OPEN, box.scan().writes().get(SWITCH_A), "5 s of the reading's time: on");
+        for (int k = 0; k < 20; k++) {
+            var result = ProgramRun.run(box.plant, BOX, 7, program, program.compile(), box.sensors, box.readings, box.memory, 0);
+            box.memory = result.memory();
+            assertEquals(OPEN, result.writes().get(SWITCH_A), "the last reading keeps the permissive");
+        }
+        box.readings.clear();
+        assertNotEquals(OPEN, box.scan().writes().get(SWITCH_A), "a meter that reads nothing does not");
+    }
 }

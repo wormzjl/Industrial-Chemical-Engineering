@@ -508,6 +508,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-28: stages A2 to A4 with S54 and S55 merged with the plant and proved under Gradle for the first time: two defects, both on sheets, cured; the cases u300 to u800 and the units' numbers made again (A5); the units' columns of stainless steel ([COLUMN_PROOF_REVIEW.md](COLUMN_PROOF_REVIEW.md)).
 - 2026-12-28: T-701 and its overhead of the nickel alloy (ruled); all six units and the joined world pass on the combined code, the joined world with no job cut off; U-400's loop is held in its feed outage, nine jobs, and comes through by itself: a network's, open. Stage A6: the guide's chapter "Gas treating" names the column's own settings, the column's screens drawn ([COLUMN_PROOF_REVIEW.md](COLUMN_PROOF_REVIEW.md)).
 - 2026-12-29: a unit waits for a held network while it is retried, and runs on past one no retry passes (ruled; [HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md), section 3). The meters of a held network kept their readings all along; the zeros were the units'. The facts for a network that ends at a one-way device are in its section 6. Written, not compiled, no test run.
+- 2026-12-29: a control acts once on a reading: a program counts time by its oldest good reading, a unit's channels carry the unit's last cycle's tick, and a held network's rows are marked stale (server side; the drawing waits for the screens to be free). Written, not compiled, no test run.
 
 ## Open items
 
