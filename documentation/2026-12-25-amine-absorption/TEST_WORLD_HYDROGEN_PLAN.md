@@ -231,6 +231,35 @@ some 221 as the oil came, and the relief vented 289 in the 900 ticks after that.
 - So no fault of the set. **The reviews read the purity against the least a new bed passes through, 0.9975** (`HydrogenRig.PURITY`, 0.998 before): the computed curve is 0.9978 at its least,
   0.998 some 5,500 ticks later, 0.99947 at its end. The sheet's own check keeps that end (`HydrogenUnitTest`, 0.9994 within 1e-4). Not built, the owner's: beds that start as a set that has run.
 
+## The joined world a third time, with gas asked by volume (2026-12-28)
+
+One run of 9d81fda21, as the last one: the limit 18,000 for this run (the last mark of the second trial at 15,301, and an off gas that followed the distillate by up to 200 ticks), no outages,
+both taken back (`tmp/h2-low/trial-joined-3.patch`). **It came up whole**: every mark of the five units, then three reports in a row with nothing amiss, at 19,744. It is a trial, not the
+review: the last mark is at 11,931, not within 6,000. Ticks after the settings, *measured* unless marked; the second trial's in brackets.
+
+| | U-300 | U-400 | U-500 |
+|---|---|---|---|
+| Loop at its pressure | 5,844 (11,058) | 6,244 (7,458) | D-503 2,044, D-501 5,244 (2,158, 5,258) |
+| Made up until then, kg | 73 (139) | 935 (1,116) | 839 (839) |
+| Oil on the reactor | 8,601 (12,401) | 7,108 (8,408) | 6,201 and 7,008 (6,111 and 7,201) |
+| Last mark | 11,931 (15,301, off gas missing) | 10,601 (11,701) | 9,701 (9,801) |
+| Relief, kg | 0 (0) | 1, once at 8,444 (289) | 221, 8,644 to 16,744 (124, 9,558 to 13,758) |
+| Purge at rest, kg/s | 0.0056 | 0.0368 | 0.0265 |
+| Hydrogen in fittings beyond their volume at 6,000, kg | **0.0** (48.0) | **107.4** (221.0) | |
+
+- **U-400's 107 kg stand in one fitting**, the wash water's tee (1808): 116 kg of hydrogen in 567 kg, 13.5 m3 in 0.98. The air cooler's two ends, which held the rest before, are clean. The tee has
+  85 kg by 1,000 ticks, while the loop is at 1 to 4 bar, 167 at 3,000, and is down to 14 beyond its volume at 7,000 and none at 9,000. From 1,000 to 6,000 its verdicts are 127 "mixes",
+  86 "swept" and 34 "stands". A swept fitting that is over its volume as a step begins gives that up only in the share of its stock the step replaces, so it lets go slowly (*read*). **Not traced:** how it got
+  over its volume in the first 1,000 ticks (13 verdicts "mixes" there, 100 "swept"). Not built further.
+- **U-500's relief** vents more and longer than in the last trial. *Candidate*, not traced: its make-up program's least flow over what R-502 uses while it runs cool, as in the first trial. T-502 stands `LIMITED`
+  (its product line full) in five reports at 0.6 to 1 ppm of hydrogen sulphide; the two are why the clean reports begin only at 18,544.
+- **Holds** none (one); jobs cut off none (none).
+- **The cut-off rule** acted 19, 21 and 18 times at the three spillbacks (30, 33, 28), the last at 8,044. **The standing rule**, over 105 fittings that were ever over their volume: 31,709 verdicts "mixes", 1,302 "swept",
+  944 "stands", 12 fittings ever stood, and none was swept or stood after 13,000. The second trial did not count them.
+- **State calls:** 26.2 million to 19,744, and 24.2 at 15,958, where the second trial ended with 33.6 (16,177 passes for 15,450). At 6,000 they were 8.9 million for the replay's 8.3.
+- **U-800:** first product 1,657, full 2,763, import shut 3,056. Its purity is least at 0.99790 some 14,500 ticks after the settings, 0.99800 at the end and rising: over the 0.9975 its report asks, and as the curve
+  above says. Recovery 0.760, purges 0.069 kg/s.
+
 ## Tests
 
 - `HydrogenUnitTest`: balances, purity and recovery, sizes made again, stored case. Each unit's test: its train's temperatures, that a stage less would be too hot, its frames' volumes and motors (`HydroChecks.compresses`). `HydrogenLinesTest`: the routes.

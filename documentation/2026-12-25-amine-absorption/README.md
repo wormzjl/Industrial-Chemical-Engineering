@@ -466,6 +466,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-28: the joined world a second time, with both faults cured: U-300 fills (11,058 ticks) and has all its marks at 16,000 but the off gas; the three purges flow and U-800 takes them; one short hold early on; U-300 and U-400 still take 60 and 245 kg more than their loops hold as they fill ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 - 2026-12-28: three traces of that trial, nothing built. The hold is the new rule's (a standing fitting that gets nothing more); the loops' missing hydrogen is mixed by mass into the fittings behind the wash water; U-800's purity is its beds' starting heat ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 11 and 12; [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 - 2026-12-28: sections 11 and 12 built: a standing fitting that gets nothing more shows the gas that last passed; whether arriving gas has room in a fitting is asked by volume, so hydrogen that comes with wash water is no longer kept ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md)).
+- 2026-12-28: the joined world a third time, on both: it comes up whole, every mark by 11,931 ticks and three clean reports at 19,744, without a hold; U-300's loop fills in 5,844 ticks (11,058 before). U-400's wash tee still takes in some 100 kg of hydrogen in the first 1,000 ticks, not traced; U-500's relief vents 221 kg ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). U-800's purity is read against 0.9975.
 
 ## Open items
 

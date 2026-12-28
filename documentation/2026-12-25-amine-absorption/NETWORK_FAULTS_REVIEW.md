@@ -620,3 +620,6 @@ two-phase line at rest, so five networks of the second joined trial's saves were
 | 11444, at 6,000 (fills) | 4 → 6 | 1,138 → 1,740 |
 
 These jobs start from fittings that hold what the old form left them, so the two that fill also count the letting go.
+
+**On the joined world** (9d81fda21, [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)), beyond their volume at 6,000: U-300's fittings 0.0 kg (48.0), U-400's 107.4 (221.0), all of it in the
+wash water's tee, which takes it in during the first 1,000 ticks, at 1 to 4 bar, and then gives it up slowly. **Open:** how it takes it in. State calls of the whole run to the same tick: 24.2 million for 33.6.
