@@ -135,6 +135,24 @@ final class AqueousPlanTest {
                 AqueousPlan.of(AqueousRecords.parse(files), List.of("Monoethanolamine", "CarbonDioxide", "Water"), TAGS).revision());
     }
 
+    /** The master whose compound the list lacks, and whose ions its tag counts as a charge, is among what the plan rests on. */
+    @Test void aPlanStatesTheAcidItCountsAsACharge() {
+        assertTrue(TAGS.contains("acid_chloride"));
+        for (var list : List.of(List.of("Ammonia", "Water"), List.of("Ammonia", "HydrogenChloride", "Water"))) {
+            String revision = plan(list.toArray(String[]::new)).revision();
+            assertTrue(revision.contains("hydrogen_chloride@hydrogen_chloride-r"), revision);
+        }
+    }
+
+    /** A 17th master is refused where the records are read, by its file. */
+    @Test void tooManyMastersNameTheirFile() {
+        var files = new HashMap<>(FILES);
+        for (int i = 0; i < 17; i++) files.put(FOLDER + "zz_" + (char) ('a' + i) + ".json",
+                "{\"schema_version\": 1, \"id\": \"zz_" + (char) ('a' + i) + "\", \"revision\": \"r1\", \"type\": \"master\", \"source\": \"made up\", \"compound\": \"Made" + i + "\"}");
+        var refusal = assertThrows(IllegalArgumentException.class, () -> AqueousRecords.parse(files));
+        assertTrue(refusal.getMessage().contains("/zz_") && refusal.getMessage().contains("at most 16 masters"), refusal.getMessage());
+    }
+
     /** Every compound a record names is one of the game's, and every tag but bicarbonate, which stage A2 adds. */
     @Test void theRecordsNameCompoundsAndTagsOfTheGame() {
         var catalog = MaterialCatalog.bundled();

@@ -288,7 +288,10 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
                 if (!ids.add(id)) throw new IllegalArgumentException("id: duplicate " + id);
                 switch (JsonFields.text(o, "type")) {
                     case "constant" -> constants.put(id, constant(o, id));
-                    case "master" -> masters.put(id, master(o, id));
+                    case "master" -> {
+                        if (masters.size() == AqueousPlan.MOST_MASTERS) throw new IllegalArgumentException("type: a chemistry has at most " + AqueousPlan.MOST_MASTERS + " masters");
+                        masters.put(id, master(o, id));
+                    }
                     case "species" -> species.put(id, species(o, id));
                     case "pair_terms" -> pairs.put(id, pairs(o, id));
                     case "strong_ion" -> {
@@ -343,7 +346,7 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
      * The constant of {@code master}'s first ion in pure water at 298.15 K, mol/kg: an acid's with one proton given off, a base's with one taken from the water
      * (hydroxide's product, the ion without a master that gave one off); 0 where no species is it.
      */
-    double firstIon(Master master) {
+    public double firstIon(Master master) {
         double hydroxide = species.values().stream().filter(s -> s.masters().isEmpty() && s.protons() == 1).mapToDouble(this::product).max().orElse(0), most = 0;
         for (var s : species.values()) {
             if (Math.abs(s.protons()) != 1 || !s.masters().equals(Map.of(master.id(), 1))) continue;
@@ -351,6 +354,9 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
         }
         return most;
     }
+
+    /** Whether a master alone in water is solved for its ions: one without a molecule there, or one whose own constant is above {@link AqueousPlan#IONISES_ALONE}. */
+    public boolean ionisesAlone(Master master) { return !master.dissolves() || firstIon(master) > AqueousPlan.IONISES_ALONE; }
 
     private double product(Species s) {
         double logarithm = 0;

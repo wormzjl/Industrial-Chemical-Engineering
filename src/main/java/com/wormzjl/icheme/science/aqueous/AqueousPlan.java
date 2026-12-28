@@ -23,7 +23,7 @@ public final class AqueousPlan {
     /** The compound the chemistry stands in. */
     public static final String WATER = "Water";
     /** A cap on the masters of one plan: a sub-plan stands under the bits of its masters. */
-    private static final int MOST_MASTERS = 16;
+    static final int MOST_MASTERS = 16;
     /** The constant of a master's first ion in pure water, mol/kg at 298.15 K, above which it ionises alone by a share that counts: at 1e-4, 1 % of 1 mol/kg. */
     static final double IONISES_ALONE = 1e-4;
     private static final int[] NONE = {};
@@ -121,7 +121,7 @@ public final class AqueousPlan {
         base = new boolean[n]; strong = new boolean[n]; ionises = new boolean[n];
         for (int m = 0; m < n; m++) {
             base[m] = records.base(masters.get(m)); strong[m] = !masters.get(m).dissolves();
-            ionises[m] = strong[m] || records.firstIon(masters.get(m)) > IONISES_ALONE;
+            ionises[m] = records.ionisesAlone(masters.get(m));
         }
         water = compounds.indexOf(WATER);
         bound = new int[n][n]; binding = new boolean[n][n]; binder = new boolean[n]; shares = new boolean[n];
@@ -186,6 +186,7 @@ public final class AqueousPlan {
         for (var k : constants) stated.add(k.id() + "@" + k.revision());
         for (var set : sets) stated.add(set.id() + "@" + set.revision());
         for (var s : ions) stated.add(s.id() + "@" + s.revision());
+        for (var m : alone) stated.add(m.id() + "@" + m.revision());
         revision = String.join(",", stated);
     }
 
