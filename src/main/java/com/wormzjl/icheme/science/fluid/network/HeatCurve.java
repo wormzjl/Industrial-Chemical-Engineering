@@ -282,29 +282,6 @@ public final class HeatCurve {
         return t[i+1]==temperature?h[i+1]:h[i]+(temperature-t[i])*(h[i+1]-h[i])/(t[i+1]-t[i]);
     }
 
-    /** The mass shares of {@code moles}. */
-    static double[] shares(FluidThermodynamics model,double[] moles) {
-        double[] share=new double[moles.length];double total=0;
-        for(int c=0;c<share.length;c++)total+=share[c]=moles[c]*model.molecularWeight(c);
-        if(total>0)for(int c=0;c<share.length;c++)share[c]/=total;
-        return share;
-    }
-    /** The largest move of a compound's mass share up to which a stream is the curve's own, and from which it is another ({@link #inlet}). */
-    static final double SAME_MAKE=1e-4,OTHER_MAKE=2e-4;
-    /**
-     * Where on this curve a stream all liquid or all gas comes in that is of another make than the curve's (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 9), J/kg:
-     * at its own {@code temperature}, K (at a plateau its liquid end, or its vapour end for a {@code gas}). A curve is one composition's, and two liquids at one temperature
-     * lie up to a hundred kJ/kg apart: read by its specific enthalpy on the held liquid's curve, an oil at 330.2 K took 165 kJ/kg from a wall of 325.7 K and left at 386 K.
-     * So a stream at the wall's temperature takes no heat, whatever it is made of; what is left of the difference is the two heat capacities', until the curve is
-     * sampled again on what a converged pass drew ({@link PassiveStepSolver}). {@code own} and {@code stream} are the mass shares of the curve's stream and of this one: up to
-     * {@link #SAME_MAKE} apart {@code specificEnthalpy} is read as it is, to the bit, and from {@link #OTHER_MAKE} wholly by the temperature, linear between.
-     */
-    double inlet(double specificEnthalpy,double temperature,boolean gas,double[] own,double[] stream) {
-        double moved=0;for(int c=0;c<own.length;c++)moved=Math.max(moved,Math.abs(stream[c]-own[c]));
-        if(moved<=SAME_MAKE)return specificEnthalpy;
-        double at=gas?enthalpyAt(temperature):lowestEnthalpyAt(temperature);
-        return specificEnthalpy+Math.min(1,(moved-SAME_MAKE)/(OTHER_MAKE-SAME_MAKE))*(at-specificEnthalpy);
-    }
     /**
      * The curve's plateau (HEAT_CONTROL_PLAN.md section 9 of batch 2026-11-23-drum-island-hold), or null for none: the last
      * all-liquid knot (vapour fraction 0) and the first all-vapour knot (fraction 1) after it, all knots between them two-phase,

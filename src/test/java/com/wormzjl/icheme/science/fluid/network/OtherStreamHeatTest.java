@@ -9,9 +9,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * An exchanger side whose fitting held one liquid and draws another (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 9): the curve is the held liquid's, and
- * the law reads the other one on it at its own temperature. T-501's cold feed line stood full of one oil at 325.7 K beside a wall of 325.7 K; the next oil came at 330 K and took
- * 165 kJ/kg on the first one's curve.
+ * An exchanger side whose fitting held one fluid and draws another (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md sections 9 and 14): the curve is of the stream that
+ * comes in. T-501's cold feed line stood full of one oil at 325.7 K beside a wall of 325.7 K; the next oil came at 330 K and took 165 kJ/kg on the first one's curve.
  */
 class OtherStreamHeatTest {
     private static final FluidThermodynamics MODEL=FluidTestSupport.networkModel();
@@ -23,36 +22,6 @@ class OtherStreamHeatTest {
             WET=moles(Map.of("crude_pc01",.2,"crude_pc02",.18,"Water",.62));
 
     private static double enthalpy(double[] make,double t){return HeatCurve.specificEnthalpy(MODEL,make,PRESSURE,t,NOOP);}
-    private static HeatCurve curve(double[] make){return HeatCurve.sample(MODEL,make,PRESSURE,WALL-15,WALL+15,SIDE.films(),MODEL.defaultParticles(),NOOP);}
-    private static double inlet(HeatCurve curve,double[] make,double t){return curve.inlet(enthalpy(make,t),t,false,HeatCurve.shares(MODEL,HELD),HeatCurve.shares(MODEL,make));}
-
-    @Test void aLiquidOfAnotherMakeAtTheWallsTemperatureTakesNoHeat() {
-        var held=curve(HELD);var own=curve(OTHER);
-        assertTrue(Math.abs(enthalpy(OTHER,WALL)-enthalpy(HELD,WALL))>5e4,"the two lie apart");
-        for(double q:new double[]{1e-9,1,20})for(double off:new double[]{0,-5,5}) {
-            double t=WALL+off,h=enthalpy(OTHER,t),taken=SIDE.heat(held,inlet(held,OTHER,t),q)/q,right=SIDE.heat(own,h,q)/q;
-            System.out.printf(java.util.Locale.ROOT,"OTHER_STREAM %.0e kg/s, %+.0f K: %.1f J/kg, on its own curve %.1f, uncorrected %.0f%n",q,off,taken,right,SIDE.heat(held,h,q)/q);
-            if(off==0){assertEquals(0,taken,100,"J/kg at "+q+" kg/s: a twentieth of a kelvin");continue;}
-            assertEquals(-Math.signum(off),Math.signum(taken),"a warmer stream gives heat, a colder one takes it");
-            // At a low flow the liquid comes to the wall: the two heat capacities' difference. At 20 kg/s the film counts, and the curve's is the held, thinner liquid's.
-            if(q<20)assertEquals(right,taken,.06*Math.abs(right),"at "+q+" kg/s and "+off+" K");
-            else assertTrue(taken/right>1&&taken/right<1.7,"at "+q+" kg/s and "+off+" K: "+taken/right);
-        }
-    }
-    @Test void aStreamOfTheCurvesOwnMakeIsReadAsItWas() {
-        var held=curve(HELD);double h=enthalpy(HELD,WALL+3)+17;var near=HELD.clone();
-        assertEquals(h,held.inlet(h,WALL+3,false,HeatCurve.shares(MODEL,HELD),HeatCurve.shares(MODEL,near)),0,"itself, to the bit");
-        near[MODEL.components().indexOf("N-hexane")]*=1+1e-4;
-        assertEquals(h,held.inlet(h,WALL+3,false,HeatCurve.shares(MODEL,HELD),HeatCurve.shares(MODEL,near)),0,"a move under a ten-thousandth of the mass");
-        // From there to twice that the reading goes over to the temperature without a step.
-        double last=h,most=Math.abs(held.lowestEnthalpyAt(WALL+3)-h);
-        for(double move=1e-4;move<1e-3;move+=1e-5) {
-            near=HELD.clone();near[MODEL.components().indexOf("N-hexane")]*=1+move;
-            double read=held.inlet(h,WALL+3,false,HeatCurve.shares(MODEL,HELD),HeatCurve.shares(MODEL,near));
-            assertTrue(Math.abs(read-last)<=.05*most,"no step at "+move);last=read;
-        }
-        assertEquals(held.lowestEnthalpyAt(WALL+3),last,1e-9*Math.abs(h));
-    }
     /** A step that flushes the fitting: the next liquid passes the wall at the wall's temperature, 5 K over it and 5 K under it. The heat it takes is what the wall gives. */
     @Test void aFlushedFittingsSideTakesItsHeatAtTheNewLiquidsTemperature() {
         for(double[] make:new double[][]{OTHER,WET})for(double off:new double[]{0,5,-5}) {
@@ -76,6 +45,59 @@ class OtherStreamHeatTest {
             if(off==0)assertTrue(Math.abs(way)<1000,"half a kelvin: "+way);else assertEquals(-Math.signum(off),Math.signum(wall));
             assertEquals(way,wall/4/q,.1*Math.abs(way),"the heat to the wall's temperature on the liquid's own enthalpy");
         }
+    }
+    /** The gas U-400's loop holds as its feed stops, 3.3 g/mol, and what its reactor sends as the oil comes back, 19 g/mol, of which some hundredths by volume are oil. */
+    private static final double[] LOOP_GAS=moles(Map.of("Hydrogen",.9492,"Methane",.0204,"Nitrogen",.0112,"Ethane",.0084,"Propane",.0043,"N-butane",.0016,"N-pentane",.0014)),
+            OILY=moles(Map.ofEntries(Map.entry("Hydrogen",.9194),Map.entry("Methane",.0172),Map.entry("Nitrogen",.0095),Map.entry("Ethane",.0071),Map.entry("Propane",.0036),Map.entry("N-butane",.0013),Map.entry("N-pentane",.0012),
+                    Map.entry("crude_pc06",.0071),Map.entry("crude_pc07",.0094),Map.entry("crude_pc08",.0085),Map.entry("crude_pc09",.0066),Map.entry("crude_pc10",.0035),Map.entry("crude_pc11",.0017)));
+    private static final double GAS=353.15,OIL=435,HOT_WALL=474.3;
+    /**
+     * U-400's E-401 beside its open bypass, 4.1 kg/s, a seventh of its flow, on the way down: {@code feed} into the ring's {@code fittings}. 1 and 4 are the bypass's two tees,
+     * 2 and 3 the exchanger's ends, 5 the valve's inlet, 6 the line on.
+     */
+    private static PassiveNetwork ring(FluidThermodynamics.State feed,List<PassiveNetwork.Reservoir> fittings,double wall) {
+        var walls=new double[8];java.util.Arrays.fill(walls,wall);var nodes=new java.util.ArrayList<PassiveNetwork.Reservoir>();
+        nodes.add(new PassiveNetwork.Reservoir(1,0,feed,NodeKind.GENERATOR));nodes.addAll(fittings);
+        nodes.add(new PassiveNetwork.Reservoir(8,3,MODEL.flashTP(GAS,138.2e5,LOOP_GAS,NOOP),NodeKind.VOID));
+        var in=new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,4.1,new java.util.UUID(0,1),0);var bypass=new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,10,new java.util.UUID(0,2),0);
+        return new PassiveNetwork(nodes,List.of(
+                new PassiveNetwork.Pipe(11,0,1,List.of(new PipeResistance.Geometry(20,.25,4.5e-5,0)),in),
+                new PassiveNetwork.Pipe(12,1,2,new PipeResistance.Geometry(3,.25,4.5e-5,0)),
+                new PassiveNetwork.Pipe(13,2,3,List.of(new PipeResistance.Geometry(10,.0173,1.5e-6,0,221)),new FlowControl.Passive()).withHeat(new HeatSide(169,HeatCurve.Films.DEFAULT,walls,0,0)),
+                new PassiveNetwork.Pipe(14,3,4,new PipeResistance.Geometry(3,.25,4.5e-5,0)),
+                new PassiveNetwork.Pipe(15,1,5,new PipeResistance.Geometry(2,.3,4.5e-5,0)),
+                new PassiveNetwork.Pipe(16,5,4,List.of(new PipeResistance.Geometry(16,.3,4.5e-5,0)),bypass),
+                new PassiveNetwork.Pipe(17,4,6,new PipeResistance.Geometry(5,.25,4.5e-5,0)),
+                new PassiveNetwork.Pipe(18,6,7,new PipeResistance.Geometry(15,.25,4.5e-5,0))));
+    }
+    /**
+     * Gas with oil in it comes into an exchanger that held hydrogen (section 14): the ring runs on the gas beside a wall as warm as it, then the oily gas comes at 435 K and the
+     * other side at 474 K. Read on the hydrogen's curve, 1 MJ/kg away, the oily stream left at 760 K and no pass converged. The heated leg is the lighter, so the flow through it
+     * may turn; no temperature leaves the span of what is there, and one step takes it.
+     */
+    @Test void oilThatComesIntoAnExchangerOfHydrogenStaysUnderItsWall() {
+        var held=MODEL.flashTP(GAS,138.2e5,LOOP_GAS,NOOP);var feed=MODEL.flashTP(OIL,150e5,OILY,NOOP);
+        assertEquals(3,FluidThermodynamics.phaseBits(feed),"gas and oil");
+        var fittings=new java.util.ArrayList<PassiveNetwork.Reservoir>();double[] heights={5,3,2,0,7,4};
+        for(int i=0;i<heights.length;i++)fittings.add(new PassiveNetwork.Reservoir(2+i,heights[i],held,NodeKind.JUNCTION,PassiveNetwork.mintedJunction(held,.13)));
+        var solver=new PassiveIntervalSolver(MODEL);var settings=new PassiveIntervalSolver.Settings(4,8,64);
+        var gas=solver.solve(ring(MODEL.flashTP(GAS,150e5,LOOP_GAS,NOOP),fittings,GAS),20,settings,NOOP);
+        assertTrue(gas.averageMassFlows()[2]>.2&&gas.averageMassFlows()[5]>2,"both legs run on the gas: "+java.util.Arrays.toString(gas.averageMassFlows()));
+        long curves=solver.implicit.heatCurveSamples();
+        var graph=ring(feed,gas.graph().reservoirs().subList(1,7),HOT_WALL);var oil=solver.solve(graph,4,settings,NOOP);
+        double booked=0,crossed=0,before=0,after=0;double[] net=new double[MODEL.componentCount()];
+        for(var b:oil.boundaries()){crossed+=b.totalEnergyJoule();if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT)booked+=b.totalEnergyJoule();else for(int c=0;c<net.length;c++)net[c]+=b.moles()[c];}
+        var temperatures=new double[7];
+        for(int i=1;i<7;i++) {
+            var was=graph.reservoirs().get(i).inventory();var is=oil.graph().reservoirs().get(i).inventory();before+=was.internalEnergy();after+=is.internalEnergy();
+            for(int c=0;c<net.length;c++)net[c]+=was.moles()[c]-is.moles()[c];
+            temperatures[i]=oil.graph().reservoirs().get(i).state().temperature();
+        }
+        System.out.printf(java.util.Locale.ROOT,"OILY steps %d, refused %d %s, gas flows %s; flows %s; temperatures %s; %.1f kW, %d curves%n",oil.acceptedSubsteps(),oil.rejectedSubsteps(),oil.rejectionReasons(),java.util.Arrays.toString(gas.averageMassFlows()),java.util.Arrays.toString(oil.averageMassFlows()),java.util.Arrays.toString(temperatures),booked/4e3,solver.implicit.heatCurveSamples()-curves);
+        assertEquals(1,oil.acceptedSubsteps(),"one step");assertEquals(0,oil.rejectedSubsteps(),"none refused");
+        for(int i=1;i<7;i++)assertTrue(temperatures[i]>=GAS-.5&&temperatures[i]<=HOT_WALL+.5,"fitting "+i+" at "+temperatures[i]+" K");
+        for(int c=0;c<net.length;c++)assertEquals(0,net[c],1e-7,MODEL.components().get(c));
+        assertEquals(after-before,crossed,1e-9*Math.max(Math.abs(booked),5e6),"the heat the stream took is the heat the wall gave");
     }
     private static double[] moles(Map<String,Double> make) {
         var n=new double[MODEL.componentCount()];make.forEach((c,v)->n[MODEL.components().indexOf(c)]=v);return n;

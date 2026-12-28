@@ -237,6 +237,8 @@ final class StartSeeds {
         // The nodes to look at: every one once, and again where its own state or one it receives has changed since. What a node
         // is laid out for reads nothing else that moves in these rounds.
         boolean[] stale=new boolean[nodes];Arrays.fill(stale,true);
+        // Per connection end, the stream its heat side's curve was sampled on: of what comes in, not of what the fitting held (PassiveStepSolver.delivered).
+        var sampled=new FluidThermodynamics.State[flows.length][2];
         for(int round=0;round<=nodes;round++) {
             boolean changed=false;
             for(int j=0;j<nodes;j++) {
@@ -248,7 +250,7 @@ final class StartSeeds {
                 // line behind a pump that starts in the step) while the pass's own flows fill it.
                 if(node.inventory().placeholder()) {
                     if(!guess[j])continue;
-                    var taken=taken(graph,j,current.get(j),current,laid,flows,draws,guess,dt,checkpoint);if(taken==null)continue;
+                    var taken=taken(graph,j,current.get(j),current,laid,flows,draws,guess,sampled,dt,checkpoint);if(taken==null)continue;
                     if(laid==null)laid=new ArrayList<>(graph.reservoirs());
                     if(result==null)result=new ArrayList<>(seeds);
                     laid.set(j,taken);result.set(j,taken.state());guess[j]=false;changed=true;moved(graph,flows,j,stale);continue;
@@ -267,7 +269,7 @@ final class StartSeeds {
                     var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(donor).state());
                     double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,end);double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,end);
                     for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
-                    var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,end),stream.temperature(),Math.copySign(rate,flow),checkpoint);
+                    var through=drawn==null?solver.delivered(graph,pipe,stream,sampled[edge],Math.copySign(rate,flow),Double.NaN,checkpoint):solver.delivered(graph,pipe,drawn[n.length],stream.temperature(),Math.copySign(rate,flow),checkpoint);
                     mass+=delivered;weighted+=delivered*through[1];arrives=true;
                     heat+=delivered*through[0];
                 }
@@ -299,12 +301,16 @@ final class StartSeeds {
                 FluidThermodynamics.State engine;
                 try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
                 catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
-                if(!stocked&&laidOutFor(phaseCode(model.folded(engine,true)),phaseCode(seed)))continue;
+                // A seed this call has put here itself follows its mixture until that stands: it was mixed of what its donors held in the round before. A tee that two streams
+                // of oily gas reach was mixed while the later one still stood as the gas of its stock, had its phases by that, and stayed 75 K too cold for the pass
+                // (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 14).
+                boolean given=seed==seeds.get(j);
+                if(!stocked&&given&&laidOutFor(phaseCode(model.folded(engine,true)),phaseCode(seed)))continue;
                 // The engine's answer is the start of the junction's own split, not its verdict (D26): its rows decide the phase.
                 var own=StepPhaseRules.junctionSplit(model,n,enthalpy,solver.molarMass(n),seed.pressure(),engine,checkpoint);
                 if(own==null)continue;
                 var mixture=model.folded(own,true);
-                if(!stocked&&laidOutFor(phaseCode(mixture),phaseCode(seed)))continue;
+                if(!stocked&&given&&laidOutFor(phaseCode(mixture),phaseCode(seed)))continue;
                 if(result==null)result=new ArrayList<>(seeds);
                 result.set(j,mixture.withSolidState(seed.solids(),seed.solidMoments()));changed=true;moved(graph,flows,j,stale);
             }
@@ -384,7 +390,7 @@ final class StartSeeds {
      * the split fails.
      */
     private PassiveNetwork.Reservoir taken(PassiveNetwork graph,int j,FluidThermodynamics.State seed,List<FluidThermodynamics.State> current,List<PassiveNetwork.Reservoir> laid,
-                                           double[] flows,double[][] draws,boolean[] guess,double dt,Runnable checkpoint) {
+                                           double[] flows,double[][] draws,boolean[] guess,FluidThermodynamics.State[][] sampled,double dt,Runnable checkpoint) {
         var node=graph.reservoirs().get(j);double[] n=new double[node.inventory().moles().length];double mass=0,weighted=0,enthalpy=0;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);double flow=flows[edge];
@@ -401,7 +407,7 @@ final class StartSeeds {
             double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,end);
             if(!(delivered>0)||!(streamMass>0))continue;
             for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
-            var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,end),stream.temperature(),Math.copySign(rate,flow),checkpoint);
+            var through=drawn==null?solver.delivered(graph,pipe,stream,sampled[edge],Math.copySign(rate,flow),Double.NaN,checkpoint):solver.delivered(graph,pipe,drawn[n.length],stream.temperature(),Math.copySign(rate,flow),checkpoint);
             mass+=delivered;weighted+=delivered*through[1];enthalpy+=delivered*through[0];
         }
         if(!(mass>0))return null;

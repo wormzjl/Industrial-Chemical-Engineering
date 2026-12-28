@@ -752,6 +752,8 @@ public final class PassiveStepSolver {
             // residual or a Jacobian probe; a seed taken from a converged point of an earlier pass may still hold a phase its
             // Newton drove below the trace share.
             seeds=phaseSet.foldedSeeds(graph,seeds);
+            // Not from a failed pass's iterate, which no stream need hold: such a pass keeps the curves it had.
+            if(!rateOnly&&failures==0)startingDonors(graph,seeds);
             // A junction owns stock like a vessel: it keeps the undirected composition basis
             // {@link #reachableComponents} gives every node and its own state as its seed.
             // A dry vessel (decision D54: empty, nothing laid out for it yet) has its own code: it carries no unknowns.
@@ -1876,15 +1878,29 @@ public final class PassiveStepSolver {
         kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),drawn,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp(),interval);
         return curve;
     }
-    /** The mass shares of the stream the curve kept for {@code node}'s end of {@code pipe} was sampled on ({@link #sideCurve}, asked first), null where that end draws nothing. */
-    double @Nullable [] curveShares(PassiveNetwork.Pipe pipe,int node) {
-        var kept=sideCurves.get(pipe.id());var side=kept==null?null:kept[node==pipe.first()?0:1];
-        return side==null||side.curve()==null?null:HeatCurve.shares(model,PortStreams.endMoles(model,side.start(),side.drawn()));
-    }
     /** The state {@code node}'s end of {@code pipe} is sampled at: the donor's as the step starts, or the one this solve moved it to. */
     private FluidThermodynamics.State curveState(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
         var moved=movedDonors.get(pipe.id());var state=moved==null?null:moved[node==pipe.first()?0:1];
         return state!=null?state:graph.reservoirs().get(node).state();
+    }
+    /**
+     * As a pass begins, the curve of a heat side's end at a fitting is of the stream the pass starts with there ({@code seeds}: what comes in, mixed with the stock), where that is
+     * of another make than the step's start ({@link #misreads}, on the curve kept; an end without one takes its first there). Waiting for a converged pass to say so
+     * ({@link #resampledDonors}), a gas with 4 % of oil at 435 K left a wall of 474 K at 760 K on the curve of the hydrogen the fitting had held, and no pass converged
+     * (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 14). A composition that stands keeps its curve.
+     */
+    private void startingDonors(PassiveNetwork graph,List<FluidThermodynamics.State> seeds) {
+        for(var pipe:graph.pipes()) {
+            if(pipe.heat()==null)continue;
+            for(int end=0;end<2;end++) {
+                int node=end==0?pipe.first():pipe.second();var fitting=graph.reservoirs().get(node);if(!fitting.junction()||fitting.fixed())continue;
+                var base=curveState(graph,pipe,node);var seed=seeds.get(node);var drawn=PortEnd.at(graph,pipe,node);
+                if(base==seed||!(PortStreams.endMass(model,base,drawn)>0)||!(PortStreams.endMass(model,seed,drawn)>0)
+                        ||!(shareMoved(PortStreams.endMoles(model,base,drawn),PortStreams.endMoles(model,seed,drawn))>DONOR_SHARE))continue;
+                if(curveKept(graph,pipe,node)&&!misreads(sideCurves.get(pipe.id())[end].curve(),graph,pipe,node,base,seed))continue;
+                movedDonors.computeIfAbsent(pipe.id(),id->new FluidThermodynamics.State[2])[end]=seed;
+            }
+        }
     }
     /**
      * Whether a converged pass's heat sides drew a stream of another composition than their curves': each such donor's curve is
