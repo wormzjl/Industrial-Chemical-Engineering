@@ -71,10 +71,12 @@ public final class TagTransport {
     /** The removal kinds a boundary can book against a vessel or junction, in this order in {@link Rows#removed}. A take's
      * {@code MINT} record (owner, 2026-11-29) removes the placeholder's ambient whole, in every scope, as a flush does, and
      * what it adds carries what arrives at the junction ({@link Rows#filled}; fault 15 of batch
-     * 2026-12-23-test-world-hydroprocessing). Every other boundary's positive amounts, a blanket's gas and an atmosphere's
-     * air, hold the model's default contents. */
+     * 2026-12-23-test-world-hydroprocessing). Every other boundary's positive amounts, a blanket's gas, an atmosphere's
+     * air and what a contact's solvent gives, hold the model's default contents. A contact's solvent takes from the gas, and what drains to its
+     * sump is liquid ({@link ContactExchange}). */
     static final List<BoundaryTransfer.Kind> REMOVALS = List.of(BoundaryTransfer.Kind.EXCHANGE, BoundaryTransfer.Kind.FLUSH,
-            BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE, BoundaryTransfer.Kind.MINT);
+            BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE, BoundaryTransfer.Kind.MINT,
+            BoundaryTransfer.Kind.CONTACT, BoundaryTransfer.Kind.DRAIN);
 
     // ---------------------------------------------------------------------------------------------------------------
     // The core, on plain arrays.
@@ -515,12 +517,13 @@ public final class TagTransport {
                 if (!(value < 0)) continue;
                 double out = -value;
                 switch (kind) {
-                    case VENT, ATMOSPHERE -> { removed[k][ALL][i][c] += out; removed[k][GAS][i][c] += out; }
+                    case VENT, ATMOSPHERE, CONTACT -> { removed[k][ALL][i][c] += out; removed[k][GAS][i][c] += out; }
                     case SPILL -> {
                         removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out;
                         double liquid = held[LIQUID][i][c];
                         removed[k][FREE][i][c] += liquid > 0 ? out * (held[FREE][i][c] / liquid) : out;
                     }
+                    case DRAIN -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; removed[k][FREE][i][c] += out; }
                     case FLUSH, MINT -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; removed[k][GAS][i][c] += out; removed[k][FREE][i][c] += out; }
                     case EXCHANGE -> {
                         double all = held[ALL][i][c];

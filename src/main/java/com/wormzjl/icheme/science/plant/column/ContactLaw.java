@@ -30,7 +30,7 @@ public final class ContactLaw {
         double[] kept = new double[gas.length], given = new double[gas.length];
         boolean[] held = table.held();
         for (int i = 0; i < gas.length; i++) {
-            double up = met.top()[i];
+            double up = Math.max(0, met.top()[i]);
             if (gas[i] > 0) kept[i] = Math.min(1, up / gas[i]);
             else kept[i] = held[i] ? Math.min(1, bypass + met.phi() * row.share(i)) : 1;
             given[i] = Math.max(0, up - gas[i]) / all;

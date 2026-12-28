@@ -147,3 +147,26 @@ sum; the treated gas at rest differs from the present table by more than its ban
 
 **Not checked [C]:** where the shell's gas volume is best read from the shape; how a vessel of two ports indexes on the port lane; the ledger's path
 for contents on Stop; whether the operation page's packet changes.
+
+## 9. Steps 1 and 2 as written (2026-12-29; not compiled, no test run)
+
+No graph holds a contact, so nothing in the game changes.
+
+- **Step 1**: `GasContact` (shares kept, amounts given per mole of gas, the energy a mole leaves with, the share that met no solvent) and `ContactLaw`
+  (those shares from `SplitTable.meet`). `ContactLawTest`.
+- **Step 2**: `ContactExchange`, read by the Newton's rows (`StepEquations`) and by the booking (`ConservativeTransport`). The contact is a slice input on
+  `PassiveNetwork.Inventory`, never saved, and only for a closed vessel. `ContactExchangeTest`, one test in `GasPocketTest`.
+
+Where step 2 differs from section 8's list, open to veto:
+
+| Section 8 says | Written | Why |
+|---|---|---|
+| A port class | None: gas that arrives at a `BULK` end meets the solvent; the top nozzle is a `VAPOR` end | A vessel's inlet is a `BULK` end already, a backward flow leaves through it as from any vessel, and no switch over the port classes changes |
+| A boundary kind | Two, `CONTACT` (what the solvent took and gave) and `DRAIN` (the liquid that came with the gas) | The unit has two accounts for them, and tags leave with the gas in the one and with the liquid in the other |
+| The emptying case | A contact vessel is never read as running dry inside a step | The fitting that would stand for it has no solvent. It holds gas, so only a line that sucks it to nothing reaches the case: the step is then cut, not held |
+
+Limits of step 2, stated: a vessel that holds nothing at a step's start takes that step's gas untreated; arriving solids stay in the vessel; tags leave at the
+vessel's mixture, not at the arriving stream's; **condensate that forms inside the vessel is not drained yet** (section 5's least proven part: it belongs to
+step 4, with the sump).
+
+A stored reference can move only through the longer list of boundary kinds in the tag pass, where the two new rows are zero **[read, not run]**.

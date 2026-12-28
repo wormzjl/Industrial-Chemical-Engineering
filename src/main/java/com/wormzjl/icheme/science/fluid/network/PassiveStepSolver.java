@@ -1451,6 +1451,8 @@ public final class PassiveStepSolver {
         for(var transfer:graph.scheduledTransfers())if(transfer instanceof ScheduledTransfer.Injection input){var amounts=input.molesPerSecond();for(int c=0;c<mask.length;c++)mask[c]|=amounts[c]>0;}
         // A tower's fill takes up the air's own gases and water (W3B_NETWORK_PLAN.md section 20).
         for(var node:graph.reservoirs())if(node.inventory().tower()!=null)for(int c:TowerTransfer.airComponents(model))mask[c]=true;
+        // What a contact vessel's solvent gives (ContactExchange).
+        for(var node:graph.reservoirs()){var contact=node.inventory().contact();if(contact!=null){var given=contact.given();for(int c=0;c<mask.length;c++)mask[c]|=given[c]>0;}}
         return mask;
     }
     /** Physical species can traverse passive pipes in either direction, actuators only downstream.
@@ -1471,6 +1473,8 @@ public final class PassiveStepSolver {
         }
         // A tower's fill takes up the air's own gases and water (W3B_NETWORK_PLAN.md section 20).
         for(int i=0;i<nodes;i++)if(graph.reservoirs().get(i).inventory().tower()!=null)for(int c:TowerTransfer.airComponents(model))possible[i].set(c);
+        // What a contact vessel's solvent gives (ContactExchange).
+        for(int i=0;i<nodes;i++){var contact=graph.reservoirs().get(i).inventory().contact();if(contact!=null){var given=contact.given();for(int c=0;c<count;c++)if(given[c]>0)possible[i].set(c);}}
         // Owner decision D61: where a junction melts crystals, a crystal can bring its component.
         if(!rateOnly&&JunctionCrystals.of(graph,model)!=null)for(int i=0;i<nodes;i++)
             for(var p:graph.reservoirs().get(i).inventory().solids().crystals())possible[i].set(model.crystalSolids().of(p.material()).component());
