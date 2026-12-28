@@ -420,8 +420,8 @@ here, on half the slice; everything else goes on. The device's screen shows the 
 
 **The log.** A job past its limit now writes `status=CUT_OFF` with its passes, failed passes, state calls, step sizes tried, where it stood, and the sets and port flows it was dispatched with (`SolveTally`, `IslandCoordinator.sets`).
 
-**The run.** The chain starts again, elsewhere: no hold until 3,366. There the hydrogen network is cut off, and it advances 518 ticks, to 3,884, in the 9,000 that remain. R-502's effluent account fills (4,162) and K-502 stands. U-500 misses the same six marks as in joined-9;
-U-300, U-400, U-600 and U-800 reach theirs (last: 4,229; 4,001; 3,892; 4,820). 19 jobs were cut off, each after 4.9 to 5.4 million state calls and 393 to 643 passes, a fifth to two fifths of them failed, at sizes down to 1e-6 s. At 3,883 six tries in a row ended
+**The run.** The chain starts again, elsewhere: no hold until 3,366. There the hydrogen network is cut off, and it advances 518 ticks, to 3,884, by the run's end. R-502's effluent account fills (4,162) and K-502 stands. U-500 misses the same six marks as in joined-9;
+U-300, U-400, U-600 and U-800 reach theirs (last: 4,229; 4,001; 3,892; 4,820). 21 jobs were cut off, each after 4.5 to 5.4 million state calls and 393 to 643 passes, 20 to 37 % of them failed, at sizes under 1e-6 s. At 3,883 six tries in a row ended
 at the same place, 0.124 of 0.2 s, with 24 steps accepted and thrown away each time.
 
 **What the world had that the replay had not.** On the logged sets and ports the replay fails as the world does: the job at 3,409 is not solved in 12 million state calls (world: cut off at 5.0), the one at 3,472 neither (5.0), and the save of 5,123 gives the world's own message, a singular Jacobian.
@@ -446,7 +446,7 @@ which are not the cause, and leaves the pressure valve as it is. Form S: where a
 | `j8-4208`, `joined-6-3501`, `j8-3607` (older, milder) | 2.77, 1.33, 4.09 | 2.35, 1.15, 5.00 |
 
 **What a cut-off job would hand on** so that the next try goes on where it stood (not built):
-- With steps accepted: the state at the last accepted step, what crossed since the slice's start (transfers, boundaries, work, tags), the time reached, the next size and the sizes refused. At 3,883 that alone needs two tries where six failed.
+- With steps accepted: the state at the last accepted step, what crossed since the slice's start (transfers, boundaries, work, tags), the time reached, the next size and the sizes refused. At 3,883 the first try had 62 % of the slice; six began it again.
 - With none (3,472: 0 accepted, 13 refused): the size it stood at, and of the last converged pass the states, flows, valve and mover modes, shut ends, struck and standing phases and emptied vessels. The size alone would save a third of the 2.29 million at 4,300 (computed: 0.74).
 - It holds only for the same slice, sets, ports and reads. Whole, it gives what the uncut job gives, whatever the machine; in part, results would depend on where the clock cut. Handing on everything is the same as not stopping the job: a limit that lets a job run on while its steps are still accepted is the simpler form.
 
