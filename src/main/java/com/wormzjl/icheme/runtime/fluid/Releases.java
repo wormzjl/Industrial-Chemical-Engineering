@@ -517,11 +517,12 @@ public final class Releases {
         }
         for (var t : tags) {
             double index = SoilWater.index(t.tag(), t.kg(), t.molarMass());
-            if (!(index > 0) || Double.isInfinite(index)) continue;
+            if (!(index >= 0) || Double.isInfinite(index)) continue;
             amounts[t.tag().channel().ordinal()] += index * GroundField.GROUND_REFERENCE;
             compounds.add(new GroundField.Compound(SoilWater.entry(t.tag().id()), t.kg() / t.molarMass()));
         }
-        boolean any = !compounds.isEmpty();
+        // Every entry but a weak acid's ions brings an amount, and those lie on the ground only with the cation they hold.
+        boolean any = false;
         for (double a : amounts) any |= a > 0 && Double.isFinite(a);
         if (any) sink.deposit(at, amounts, compounds);
     }
