@@ -684,6 +684,7 @@ public final class PassiveStepSolver {
         closures.closeIllegalStarts(graph,modes,boundaryClosed,keep);
         // The connections closed on the pressures this solve starts from; a valve that opens takes back those of its line ({@link OneWayClosures#reopenLine}).
         boolean[] startClosed=boundaryClosed.clone();for(int i=0;i<startClosed.length;i++)startClosed[i]&=!beforeStart[i];
+        OneWayClosures.openSealedOutlets(graph,startClosed,boundaryClosed,modes);
         // Owner decision D58: a running mover with a sealed side carries nothing and starts closed.
         relieveSealedPockets(graph,modes,boundaryClosed);
         // The species this island can carry, and the trial states built from them, are read off the connections this pass
@@ -1054,6 +1055,7 @@ public final class PassiveStepSolver {
                         if(regulated.modes().get(deviceChange)!=FlowControl.Mode.CLOSED)modes.set(deviceChange,regulated.modes().get(deviceChange));
                         var again=boundaryClosed.clone();closures.closeIllegalStarts(regulated.graph(),modes,again,keep);
                         for(int e=0;e<again.length;e++)if(reopened[e]&&(again[e]||regulated.closed()[e]))OneWayClosures.closeBoundary(graph,e,boundaryClosed,modes);
+                        OneWayClosures.openSealedOutlets(graph,startClosed,boundaryClosed,modes);
                     }
                     balanceLawFlows=opened?regulated.lawFlows().clone():offPlateau(regulated.lawFlows(),regulated.transported());for(int e=0;e<balanceLawFlows.length;e++)if(!regulated.balanced()[e])balanceLawFlows[e]=lawFlows[e];
                     // Its flows and its pressures are one point: behind a valve that was shut the fittings stand where the balance has them,
