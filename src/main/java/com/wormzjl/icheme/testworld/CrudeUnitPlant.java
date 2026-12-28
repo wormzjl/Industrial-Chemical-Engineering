@@ -55,6 +55,7 @@ import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.machine.ShaftTrain;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialAxis;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
@@ -1391,6 +1392,8 @@ public final class CrudeUnitPlant {
         public @Nullable BlockPos kettleLine;
         /** The least skirt the column stands on, m, where its caller's lines ask for more than its own outlet's: set before the layout. */
         public int skirt;
+        /** What the column and its overhead (condenser, trim, receiver, reflux pump) are made of, set before the layout; null, as the plant's other vessels. */
+        public @Nullable Metallurgy overhead;
         public V3ColumnInput input;
         public ColumnDesign design;
 
@@ -1461,6 +1464,8 @@ public final class CrudeUnitPlant {
             ColumnDesign.misfit(shape).ifPresent(reason -> {
                 throw new IllegalStateException(reason);
             });
+            var others = plant.material;
+            if (overhead != null) plant.material = overhead;
             var column = plant.column = plant.place(shape, 0, 0, 0);
             for (var at : layout.condenser()) condensers.add(plant.place(options.condenserUnit(), at.getX(), at.getY(), at.getZ()));
             for (var at : layout.trim()) trims.add(plant.place(java.util.Objects.requireNonNull(options.trimUnit()), at.getX(), at.getY(), at.getZ()));
@@ -1468,6 +1473,7 @@ public final class CrudeUnitPlant {
             var drum = plant.drum = plant.place(receiver(dd, dl, layout.drumSupport(), parts), layout.drum().getX(), layout.drum().getY(), layout.drum().getZ());
             var refluxPump = plant.place(options.refluxPumpUnit() != null ? options.refluxPumpUnit() : PlantBuilder.unit(Kind.PUMP),
                     layout.refluxPump().getX(), layout.refluxPump().getY(), layout.refluxPump().getZ());
+            plant.material = others;
             pumps.add(refluxPump);
             var paPumps = new ArrayList<Vessel>();
             for (int j = 0; j < pumparounds; j++) {

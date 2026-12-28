@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.SourWaterRig;
 import com.wormzjl.icheme.testworld.SourWaterUnit;
@@ -70,6 +71,11 @@ public final class SourWaterGameTests {
             var out = rig.misses();
             var open = rig.unjoined();
             if (open != null) out.add(open);
+            // The column's wall, its condenser's spot with it: a green lamp on what the rig builds it of.
+            var view = rig.plant.world.columnView(rig.plant.position(rig.plant.column.origin()));
+            var wear = view == null ? null : view.wear();
+            IChemE.LOGGER.info("sour_water wall {}", wear);
+            if (wear == null || !(wear.rate() <= SheetMetallurgy.GREEN)) out.add("T-701's wall " + (wear == null ? "unread" : wear.rate() + " mm/y on " + wear.material()));
             double seconds = rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened);
             // What crosses the unit in a second, mol.
             var crossed = Map.of("ammonia", SourWaterUnit.sum(w -> w.ammonia() + w.salt()), "sulfide", SourWaterUnit.sum(w -> w.sulfide() + w.salt()), "water", SourWaterUnit.water());

@@ -231,7 +231,7 @@ public abstract class HydroUnitRig {
     private final List<Refill> refills = new ArrayList<>();
     private final Set<BlockPos> held = new HashSet<>();
 
-    /** A unit whose every vessel is of stainless steel, its column's too: hydrogen sulfide with hydrogen, sour water or a stripper's wet overhead meets each. */
+    /** A unit whose every vessel is of stainless steel, its column's too, unless {@link CrudeUnitPlant.Rig#overhead} says other: hydrogen sulfide with hydrogen, sour water or a stripper's wet overhead meets each. */
     public HydroUnitRig(PlantBuilder plant, CrudeUnitPlant.Rig tools, HydroUnit.Sized sized) {
         this.plant = plant;
         this.tools = tools;
