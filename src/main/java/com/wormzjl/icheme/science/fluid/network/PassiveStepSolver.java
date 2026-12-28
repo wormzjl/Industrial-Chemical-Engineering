@@ -850,7 +850,7 @@ public final class PassiveStepSolver {
                 }
                 var changedSeeds=phaseSet.foldedIterate(graph,seeds,iterate);
                 // A flow valve that the iterate asks to pump is opened first, from this pass's own point (fault 96).
-                if(changedSeeds!=null&&devices.openPumping(graph,modes,boundaryClosed,openedOnFailure,iterate)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
+                if(changedSeeds!=null&&devices.openPumping(graph,modes,boundaryClosed,openedOnFailure,iterate)){tally.openedShort();if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // Decision D11: a phase a vessel's ports draw at their full capacity leaves the vessel within the step; a
                 // pass whose seed still holds it may have no root (see drainedSeeds).
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);
@@ -879,7 +879,11 @@ public final class PassiveStepSolver {
                 // again from its own flash (PhaseActiveSet.stalled), before a flow valve is taken for what has no root.
                 // A pass of its own key, as an allowed restart is: under the failed pass's it would take the one retry that key has.
                 if(changedSeeds==null){changedSeeds=phaseSet.stalled(equations,failure.lastVariables(),seeds,unstalled,checkpoint);if(changedSeeds!=null)restarts++;}
-                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
+                // The valve that is short is opened first: its line brings less than its set, so the iterate has its inlet under its
+                // outlet. Every other valve goes on regulating. A network of four units had one such valve, a column's feed asked for
+                // 30 kg/s, and all 16 opened with it, a let-down from 142 bar to 6 among them; no step size passed that point.
+                if(changedSeeds==null&&devices.openPumping(graph,modes,boundaryClosed,openedOnFailure,iterate)){tally.openedShort();if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
+                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){tally.openedAll();if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
             }

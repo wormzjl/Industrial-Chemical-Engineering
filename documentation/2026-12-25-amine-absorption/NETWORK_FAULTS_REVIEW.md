@@ -805,16 +805,26 @@ The network then stands as it was at the interval's start and certifies as at re
 
 Test: `CoupledSetsTest.aLineOnlyItsOwnPressuresHoldFindsItsRoot`, the three frames alone: 22, 42, 82 and 145 bar.
 
-## 17. Open: jobs cut off as D-504 fills hold the joined world
+## 17. One valve short of its set opened every flow valve of the island
 
-**Seen** (*measured*, `review-reaction-world` once, ea2e5ed78; log `tmp/hydrogen-unit/runs/joined-final.txt`, saves `tmp/h2-low/snaps/joined`). From tick 4,300 of the world, 3,700 after the settings, 19 jobs reach the 45 s limit. The network that the hydrogen header makes of U-300, U-400, U-500 and U-800 (136 nodes) stands at tick 4,706 of its own from there on. U-400's other network (48 nodes) stands at 5,625. I stopped the run at tick 6,451: nothing had committed for 1,600 and 800 ticks, and a unit alone ends at 600.
+**Expected.** The oil line from D-504 to T-501, U-500's column, is asked for 30.3 kg/s when the column starts on its feed. D-504 stands at 6.4 bar and the line boils on its way through an exchanger and two heater coils, so it brings a little less. The feed valve then stands wide open and passes what comes. Every other valve goes on regulating.
 
-**It is not new with this stretch's three changes.** U-500 alone had one such job in the logged run before them, and two in its final run (ticks 3,500 to 3,700). It came through by itself there and passed. The joined trials on the new header whose loops the trains filled from empty (three, the longest to tick 20,344) had none.
+**Seen** (*measured*, `review-reaction-world` once on ea2e5ed78; log `tmp/hydrogen-unit/runs/joined-final.txt`, saves `tmp/h2-low/snaps/joined`). The network that the hydrogen header makes of U-300, U-400, U-500 and U-800 (136 nodes) is cut off first in the slice from tick 4,200, 3.0 s into it, and stands from tick 4,706. 19 jobs were cut off before I stopped the run at 6,451.
 
-**What the jobs do** (*measured*, the `CUT_OFF` lines). They work the whole 45 s: 87 to 237 passes, 42 to 97 of them failed, 2.8 to 5.3 million state calls. They do not wait behind each other. The retries take ever shorter slices, down to 0.2 s of process, and fail there too. The header network's last four accept no step from tick 4,706; U-400's last two stop at 0.728 s of their slices.
+**What the code did** (*measured*, that first job replayed offline on its live valve sets, in steps of 1 s; it stalls at the same 3.0 s). The fitting before the feed valve is down to 1.85 bar against the column's 1.72. The pass that holds the valve at 30.3 kg/s has no root: the iterate drives the fitting to some thousand pascal. The failed pass's last rung, `openFailedRegulators`, then opened every flow valve that regulated: 16 of three units, D-503's let-down from 142 bar to 6 among them. That point has no root the Newton finds at any step size. The new balance form of section 16 has no part in it: the job stalls the same on the form before it.
 
-**Where, in the header's network** (*measured*, the save of tick 5,164 replayed with its refused passes logged; it is cut off offline as well). The rows are D-504's, U-500's flash drum, and those of the let-down line that feeds it: fittings 3517, 3523 and -10635 at 6.6 bar, 3322 before R-502's oil line. D-504 stands at 5.7 to 6.8 bar on its way to 8, its boot a quarter full. Oil with hydrogen in it comes from 142 bar and turns to gas and liquid in them; the trials throw their pressures between 1.4 and 3.4 bar, change their phases, and one ends on a composition the flash refuses.
+**The rule** (ruled 2026-12-28): a failed pass that comes to the last rung is first asked which valve is short: `openPumping`, which opens the valves whose iterate has the inlet under the outlet. It existed, but was asked only where the iterate had also lost a phase. `openFailedRegulators` is left for a failed pass in which no valve is short.
 
-**Not known:** why these fittings have no root there, and what holds U-400's network. Its save alone solves in 0.4 s, so what it lacks is in what the live world adds (its valves' last laws, its ports' accounts); both stand in the `CUT_OFF` lines, so it can be replayed.
+| The first job, steps of 1 s | Before | With the rule |
+|---|---|---|
+| Steps accepted | 3, then cut off | 20 of 20 |
+| Passes | 156 | 155 |
+| State calls | 3,185,000 | 1,790,000 |
+| Newton backtracks | 3,515 | 2,577 |
+| Passes that opened the short valve, all valves | | 6, 0 |
 
-**To do next** (none built): the replay of the save of tick 5,164 is at hand (`tmp/h2-low/hold`), and is the start for the cause. A cut-off job that hands its accepted steps on would have carried 14 of the 19 forward, but not past tick 4,706: there no step is accepted.
+On its own first steps of 4 s the replay solves with and without the rule, on the same counters.
+
+**Test:** `ShortValveTest`: two lines of their own from one supply. The valve asked for 1,000 kg/s stands open and passes 140; the other regulates at its 3 kg/s; no pass opens all. `SolveTally` counts both rungs, and a `CUT_OFF` line names them (`opened_short`, `opened_all`).
+
+**Not cured by it** (*measured*, replays): the seven later saves tried (4808, 5164, 5756, 6347 of the header's network; 5700, 5951, 6326 of U-400's) stay cut off. They are of a plant that has stood held and tripped. U-500's own cut-off jobs (one in the logged run, two in the final one, all passed by) do not come again in replay.

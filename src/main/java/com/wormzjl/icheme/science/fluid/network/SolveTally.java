@@ -15,13 +15,13 @@ public final class SolveTally {
     static final int SHOWN=40;
     private record Step(double size,boolean accepted) {}
     private final List<Step> steps=new ArrayList<>();
-    private int passes,failed,pass;
+    private int passes,failed,pass,openedShort,openedAll;
     private long before,states;
     private double duration,elapsed,step;
 
     /** A new job over {@code seconds}, on the calling thread. */
     public synchronized void begin(double seconds) {
-        steps.clear();passes=failed=pass=0;states=0;before=FluidThermodynamics.stateCalls();duration=seconds;elapsed=0;step=0;
+        steps.clear();passes=failed=pass=openedShort=openedAll=0;states=0;before=FluidThermodynamics.stateCalls();duration=seconds;elapsed=0;step=0;
     }
     /** The interval tries a step of {@code seconds}. */
     synchronized void step(double seconds){step=seconds;pass=0;}
@@ -31,6 +31,13 @@ public final class SolveTally {
     synchronized void pass(){passes++;pass++;states=FluidThermodynamics.stateCalls()-before;}
     /** The pass under way did not converge. */
     synchronized void failed(){failed++;}
+    /** A failed pass opened the flow valves its iterate asks to pump ({@link DeviceModes#openPumping}). */
+    synchronized void openedShort(){openedShort++;}
+    /** A failed pass opened every flow valve that regulated ({@link DeviceModes#openFailedRegulators}). */
+    synchronized void openedAll(){openedAll++;}
+    /** Failed passes that opened the valves short of their set, and those that opened all. */
+    public synchronized int openedShortPasses(){return openedShort;}
+    public synchronized int openedAllPasses(){return openedAll;}
     public synchronized int passes(){return passes;}
     public synchronized int failedPasses(){return failed;}
     /** The state calls up to the start of the last pass. */
@@ -47,7 +54,7 @@ public final class SolveTally {
             i=end;
         }
         return "passes="+passes+" failed_passes="+failed+" state_calls="+states+" steps_accepted="+accepted+" steps_refused="+(steps.size()-accepted)
-                +" at="+number(elapsed)+"/"+number(duration)+"s step="+number(step)+" pass="+pass+" sizes="+(sizes.isEmpty()?"none":sizes);
+                +" at="+number(elapsed)+"/"+number(duration)+"s step="+number(step)+" pass="+pass+" opened_short="+openedShort+" opened_all="+openedAll+" sizes="+(sizes.isEmpty()?"none":sizes);
     }
     private static String number(double value){return String.format(Locale.ROOT,"%.4g",value);}
 }
