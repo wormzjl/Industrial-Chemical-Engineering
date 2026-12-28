@@ -10,7 +10,7 @@ import java.util.*;
  * carry's tests {@link #shutoffMargin} and {@link #moverBounds}), the one statement of the transitions at a converged
  * point ({@link #nextMode}, with the band its tests read, {@link #shutoffBand}, and the head a closed mover must beat,
  * {@link #demand}), the pumps that return to their law with a flow valve that opens ({@link #lawBehindOpening}), the series rule of a pressure valve beside a flow regulator ({@link #regulatesInSeries},
- * {@link #regulating}), and the changes a failed pass makes ({@link #cavitates}, {@link #openForLevel}, {@link #openStarved}, {@link #openFailedRegulators}). One per solver
+ * {@link #regulating}), and the changes a failed pass makes ({@link #cavitates}, {@link #openForLevel}, {@link #openStarved}, {@link #openFailedRegulators}, {@link #shutReversed}). One per solver
  * ({@code PassiveStepSolver.devices}), built with it; it reads the solve constants, the suction readings and the movers'
  * laws through {@code solver} and holds no state of its own: the modes are the solve's (S-01, batch
  * 2026-11-13-codebase-review, D-S5: moved out of the solver with every body unchanged but its qualifiers, and two
@@ -348,7 +348,8 @@ final class DeviceModes {
      * but a pass that states it regulating has no root: a valve set to 60 kg/s on a pump's line that passes 51 drove the
      * pump's discharge to the property box's floor at every step size. The open pass that follows regulates again where it
      * passes more than the target, as after {@link #openStarved}, whose rule this is without its condition. Once per valve
-     * per solve, so a valve that fails regulating after it was opened ends the solve.
+     * per solve, so a valve that fails regulating after it was opened ends the solve. Only for a failed pass whose iterate has
+     * no valve short of its set: {@link #openPumping} is asked first and opens that one alone.
      */
     static boolean openFailedRegulators(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] opened) {
         boolean changed=false;
@@ -358,11 +359,28 @@ final class DeviceModes {
         return changed;
     }
     /**
+     * Shuts, once a solve ({@code shut}, per connection, set here), every regulating pressure valve that the failed pass's last iterate
+     * runs backwards ({@code flows}); whether any was (batch 2026-12-25-amine-absorption). Such a valve holds its first node at its set and
+     * passes gas only down its own pressure difference: a node that stands under the set shuts it. The pass that states it regulating asks for
+     * the gas back instead, which has no root where the second node cannot give it: a draw opened on a header at 160 bar, the header fell to
+     * 156, and its spillback drew 25 to 245 kg/s from the compressor's suction at 22 bar. {@link #nextMode} shuts the valve at a converged point, which
+     * such a pass never gives; it decides at the next one whether the valve regulates again. There is one kind: no valve's row holds its second node.
+     */
+    static boolean shutReversed(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double[] flows,boolean[] shut) {
+        boolean changed=false;
+        for(int edge=0;edge<modes.size();edge++)
+            if(!shut[edge]&&!boundaryClosed[edge]&&modes.get(edge)==FlowControl.Mode.VALVE_REGULATING&&flows[edge]<-1e-10&&ControlConstraints.pressureRegulator(graph,edge))
+                {modes.set(edge,FlowControl.Mode.CLOSED);shut[edge]=true;changed=true;}
+        return changed;
+    }
+    /**
      * Opens, once a solve ({@code opened}), every regulating flow valve that the failed pass's iterate {@code states} asks to pump: its
      * inlet stands below its outlet. A valve only takes pressure away, so its line brings less than its set; it stands open and passes what
      * comes. The phases such an iterate lost are the valve's pull and no evidence: a fitting full of water, whose valve wanted 16 kg/s as
      * hydrogen reached the line, stood at 0.001 bar as steam, and every step size went on from there (batch
-     * 2026-12-23-test-world-hydroprocessing, fault 96). Whether any was opened.
+     * 2026-12-23-test-world-hydroprocessing, fault 96). Asked where the iterate lost a phase, and again before {@link #openFailedRegulators}
+     * for every failed pass that comes to it (batch 2026-12-25-amine-absorption): the valves within their lines' reach go on
+     * regulating. Whether any was opened.
      */
     boolean openPumping(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] opened,List<FluidThermodynamics.State> states) {
         boolean changed=false;

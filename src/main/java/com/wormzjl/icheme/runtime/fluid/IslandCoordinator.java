@@ -305,6 +305,9 @@ public final class IslandCoordinator {
         com.wormzjl.icheme.science.reaction.TagPlan plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;
         // The nodes' particle vectors at dispatch (WP5v): the island keeps them when the slice is accepted.
         double[][] particles;
+        // The job's counters and its ports' plans, for the line of a job cut off at its limit.
+        private SolveTally tally;
+        private Map<Long,PortPlan> ports=Map.of();
         final Attempt attempt;
         private ProcessSolveJobs.FluidIslandSolveResult result;
         /** A result routed past the wall budget: counted as none, kept only for its worker's timings in the island's metrics. */
@@ -546,6 +549,13 @@ public final class IslandCoordinator {
     /** Repeats of the same island and hold are logged at most once per this many online ticks (five minutes). */
     static final long PHASE_HOLD_WARNING_TICKS=6000;
     private PhaseHolds phaseHolds=PhaseHolds.NONE;
+    /** Told of each job that passed its limit without a result: the slice, what the job had done ({@link SolveTally#line}) and the sets it was dispatched with ({@link #sets}). */
+    @FunctionalInterface public interface CutOffs {
+        void cut(long island,IslandClock.Slice slice,String done,String sets);
+    }
+    private CutOffs cutOffs=(island,slice,done,sets)->{};
+    /** Installs the listener told of jobs cut off at their limit. */
+    public void onCutOff(CutOffs listener){owned();cutOffs=Objects.requireNonNull(listener);}
     /** How a network node is named in a status line: the world names a device by kind and position. */
     private java.util.function.LongFunction<String> nodeNames=id->"node "+id;
     Publisher replayed=changed->{};
@@ -1037,7 +1047,7 @@ public final class IslandCoordinator {
                 String priorStatus=island.status;
                 island.clock.admitted(slice);island.status="SOLVING";island.touch();FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.solvesDispatched);
                 var entry=new Pending(attempt,island.clock.onlineTick(),nanoClock.getAsLong(),priorStatus);
-                entry.dispatched=dispatched;entry.reads=reads;entry.plan=plan;entry.particles=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(island.model,dispatched);pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
+                entry.dispatched=dispatched;entry.tally=island.retained.tally();entry.ports=command.ports();entry.reads=reads;entry.plan=plan;entry.particles=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(island.model,dispatched);pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
                 reconsider(island);
             }
             if(!admitted.isEmpty()){var round=new Round(roundSequence=Math.addExact(roundSequence,1),List.copyOf(admitted),roundStarted,settings.hardBudgetNanos,false);rounds.add(round);scheduleRoundTimeout(round,settings.hardBudgetNanos);}
@@ -1106,6 +1116,8 @@ public final class IslandCoordinator {
             island.clock.completed(attempt.slice,accept);island.held=!accept&&suspension==null&&attempt.revision==island.revision;
             if(accept)coupling.booked(island,attempt.slice.startTick(),attempt.slice.endTick(),island.lastResult.orElseThrow(),entry.reads);
             if(suspension!=null)island.status=suspension;
+            if(suspension==null&&!accept&&refusal==null&&(outcome==null?!entry.terminal||entry.lateResult:budgetHold(outcome)))
+                cutOffs.cut(island.id,attempt.slice,entry.tally.line(),sets(entry.dispatched,entry.ports));
             if(suspension==null&&!accept&&refusal==null&&attempt.revision==island.revision)hold(island,attempt.slice,outcome);
             else if(accept) {
                 island.holdStreak=0;island.phaseHold=null;island.phaseParked=false;
@@ -1189,6 +1201,19 @@ public final class IslandCoordinator {
      * count only; the policy treats every hold alike). */
     static boolean budgetHold(ProcessSolveJobs.FluidIslandSolveResult outcome) {
         return outcome==null||outcome.detail().startsWith(ProcessSolveJobs.WALL_DEADLINE);
+    }
+    /**
+     * The sets a job was dispatched with, by connection: each control valve's source and target (kg/s, m3/s or Pa), each mover's
+     * volume flow (m3/s; {@code off} where it stands) and each port's planned mass flow (kg/s), in full precision: a replay takes them back.
+     */
+    static String sets(PassiveNetwork graph,Map<Long,PortPlan> ports) {
+        var out=new StringJoiner(",");
+        for(var pipe:graph.pipes()) {
+            if(pipe.control() instanceof FlowControl.ControlValve valve&&!PortPlan.COLUMN_SENSOR.equals(valve.sensor()))out.add(pipe.id()+"="+valve.source()+":"+valve.target());
+            else if(pipe.control() instanceof FlowControl.Mover mover)out.add(pipe.id()+"="+(mover.enabled()?"MOVER:"+mover.targetVolumeFlow():"off"));
+        }
+        new TreeMap<>(ports).forEach((node,plan)->out.add("port "+node+"="+plan.massTarget()));
+        return out.toString();
     }
     /** Something the island solves against changed: a held island is retried at once, from its first retry again - a
      * phase hold included, which starts a new episode. */

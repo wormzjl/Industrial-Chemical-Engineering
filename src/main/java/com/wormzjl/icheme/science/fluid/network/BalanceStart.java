@@ -1001,15 +1001,16 @@ final class BalanceStart {
     }
     private static double maximum(double[] values){double m=0;for(double v:values)m=Math.max(m,Math.abs(v));return m;}
     /** Banded Gaussian elimination without pivoting ({@code a} in band storage of half-width {@code band}, overwritten):
-     * the solution of {@code a x = b}, or null at an empty row. The balance's Jacobian is a weighted graph Laplacian (diagonally
+     * the solution of {@code a x = b}, or null at a row that was empty before the elimination. The balance's Jacobian is a weighted graph Laplacian (diagonally
      * dominant up to the gas scaling), which needs no pivoting. A pivot that vanishes against its row belongs to fittings that only each
      * other's pressures hold: a compressor's discharge line under a shut inlet, whose inflow does not answer to where it stands. It
-     * takes a small one, so the step moves them together, as far as {@link BalanceNet#along} finds it good. */
+     * takes a small one, so the step moves them together, as far as {@link BalanceNet#along} finds it good. The row is its own before the
+     * elimination: the last of such a group cancels to rounding or to nothing at all, by its last bit, and stands on no ground either way. */
     private static double[] solveBanded(double[][] a,int band,double[] rightHandSide) {
-        int n=rightHandSide.length;double[] b=rightHandSide.clone();
+        int n=rightHandSide.length;double[] b=rightHandSide.clone(),sizes=new double[n];
+        for(int row=0;row<n;row++)for(double value:a[row])sizes[row]=Math.max(sizes[row],Math.abs(value));
         for(int column=0;column<n;column++) {
-            double pivot=a[column][band],size=0;
-            for(int k=0;k<=2*band;k++)size=Math.max(size,Math.abs(a[column][k]));
+            double pivot=a[column][band],size=sizes[column];
             if(!(size>0))return null;
             if(!(Math.abs(pivot)>1e-12*size))a[column][band]=pivot=-1e-12*size;
             for(int row=column+1;row<=Math.min(n-1,column+band);row++) {

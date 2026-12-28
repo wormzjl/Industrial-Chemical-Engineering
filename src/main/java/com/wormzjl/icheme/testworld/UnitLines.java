@@ -36,6 +36,8 @@ public final class UnitLines {
     private final Map<String, List<BlockPos>> lines = new LinkedHashMap<>();
     private final Map<String, Double> bores;
     private final List<Run> runs;
+    /** The rigs whose ends the lines join. */
+    private final List<HydroUnitRig> rigs;
 
     /** The lines from the units' ends {@code from}, by their names, to the one end {@code to}: the first goes through, and each of the others ends on the first cell of a line before it ({@link #cells}). */
     static List<Run> collected(Map<String, End> from, End to, int lane, int east, int y) {
@@ -85,7 +87,11 @@ public final class UnitLines {
             var laid = runs.apply(raised);
             ForcedChunks.claim(home.plant.level, home.plant, chunks(laid));
             blocked = blocked(home.plant, laid, held);
-            if (blocked == null) return new UnitLines(home, laid, bores, services);
+            if (blocked == null) {
+                var rigs = new ArrayList<>(units);
+                rigs.add(home);
+                return new UnitLines(home, rigs, laid, bores, services);
+            }
         }
         throw new IllegalStateException("The lines to " + home.getClass().getSimpleName() + " are blocked at " + blocked.toShortString());
     }
@@ -95,8 +101,9 @@ public final class UnitLines {
         return null;
     }
 
-    private UnitLines(HydroUnitRig home, List<Run> runs, Map<String, Double> bores, Function<String, Service> services) {
+    private UnitLines(HydroUnitRig home, List<HydroUnitRig> rigs, List<Run> runs, Map<String, Double> bores, Function<String, Service> services) {
         this.runs = runs;
+        this.rigs = List.copyOf(rigs);
         this.bores = bores;
         plant = ColumnTestWorld.refineryBuilder(home.plant.level, home.plant.base, BlockPos.ZERO, BlockPos.ZERO);
         plant.services = services;
@@ -116,13 +123,17 @@ public final class UnitLines {
         return runs.stream().flatMap(run -> run.cells().stream()).map(ChunkPos::new).distinct().toList();
     }
 
-    /** What is wrong with the lines as they stand, or null: each pipe at its bore and joined to the next, each end taken by the pipe it meets. */
+    /** What is wrong with the lines as they stand, or null: each pipe at its bore and joined to the next, each end taken by the pipe it meets, the unit's own line there running the same way. */
     public @Nullable String unjoined() {
         var wrong = new ArrayList<String>();
         HydroUnitRig.unlaid(plant, lines, bores, wrong);
         for (var run : runs) {
             meets(run.name(), run.before(), run.cells().getFirst(), wrong);
             meets(run.name(), run.after(), run.cells().getLast(), wrong);
+            for (var rig : rigs) rig.lines.forEach((name, path) -> {
+                if (path.getFirst().equals(run.before())) wrong.add(run.name() + " draws from " + name + " where that begins");
+                if (path.getLast().equals(run.after())) wrong.add(run.name() + " gives to " + name + " where that ends");
+            });
         }
         return wrong.isEmpty() ? null : String.join("; ", wrong);
     }

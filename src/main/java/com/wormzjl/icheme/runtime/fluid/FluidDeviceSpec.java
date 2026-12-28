@@ -379,8 +379,8 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     /**
      * Refuses a void's or a generator's temperature and pressure outside the package envelope, when the player sets them
      * ({@link com.wormzjl.icheme.science.fluid.thermo.FluidDomain#requireInput}: an input box, plan decision 9, never
-     * a hold of a state the network reaches by itself). A reservoir is placed empty (decision D54), and pipes and
-     * actuators hold nothing.
+     * a hold of a state the network reaches by itself). A reservoir is placed empty (decision D54) unless its
+     * placing names a charge ({@link StartingCharge}; owner, 2026-12-28), and pipes and actuators hold nothing.
      */
     public void validate(FluidThermodynamics model,TopologyCompiler.Kind kind) {
         if(tower!=null&&kind!=TopologyCompiler.Kind.RESERVOIR)throw new IllegalArgumentException("A cooling tower must be a reservoir");
@@ -403,7 +403,8 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     public PassiveNetwork.Reservoir initialize(PhysicalFluidTopology.Device device,FluidThermodynamics model,Runnable checkpoint) {
         validate(model,device.kind());
         var kind=switch(device.kind()) {case RESERVOIR->PassiveNetwork.NodeKind.RESERVOIR;case GENERATOR->PassiveNetwork.NodeKind.GENERATOR;case VOID->PassiveNetwork.NodeKind.VOID;default->throw new IllegalArgumentException("Pipes and actuators have no owned reservoir");};
-        // Decision D54: a placed reservoir holds nothing; it fills from what its connections deliver.
+        // Decision D54: a placed reservoir holds nothing; it fills from what its connections deliver. A charge its placing names
+        // is put in where the placing is applied (PhysicalRegistry.initialize), never here, where a load comes too.
         if(kind==PassiveNetwork.NodeKind.RESERVOIR){var n=PassiveNetwork.emptyVessel(device.id(),device.position().y(),volume,levelHeight,vented(),model);return new PassiveNetwork.Reservoir(n.id(),n.elevation(),n.state(),n.kind(),new PassiveNetwork.Inventory(volume,n.inventory().moles(),0,n.inventory().solids(),levelHeight,vented(),geometry,null,tower).withBlanket(ventedBlanket()).withRigid(device.bufferedBurner()&&!vented()));}
         FluidThermodynamics.State state;
         // C1 B (batch 2026-11-10-chimney): a sink open to the air stands at the atmosphere of its own height, whatever its spec says.

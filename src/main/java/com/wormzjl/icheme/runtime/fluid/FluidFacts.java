@@ -346,6 +346,8 @@ final class FluidFacts {
                             .f64(purifier.tailSet()).name(purifier.stepMode()).f64(purifier.adsorptionSeconds()).f64(purifier.feedVolumes()).f64(purifier.purge()).i32(purifier.equalizations()).bool(purifier.run());})
                 .count(r.revision()).count(d.joints()).count(d.slots()).count(d.points())
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
+        // What a vessel is placed holding (batch 2026-12-25-amine-absorption), appended inside schema 37: written only by a placing that names it.
+        var charge=r.charge();if(charge!=null)f.record(q->q.list(charge.moles().entrySet(),(e,n)->e.text(n.getKey()).f64(n.getValue())).f64(charge.temperature()));
     }
     /**
      * A trickle-bed reactor's facts ({@link FluidDeviceSpec.Reactor}): its diameter and zone heights, a retired list
@@ -415,6 +417,9 @@ final class FluidFacts {
         // A heat side's unit, an optional value.
         var heat=f.list(List.<HeatUnit>of(),FluidFacts::heatUnit);if(heat.size()>1)throw f.invalid("heat units "+heat.size());
         long suspendedBy=f.count(0);
+        var charge=f.optional().record(null,q->{var moles=new HashMap<String,Double>();
+            for(var n:q.list(List.<Map.Entry<String,Double>>of(),e->Map.entry(required(e.text(null),e,"charged compound"),e.f64(0))))if(moles.put(n.getKey(),n.getValue())!=null)throw q.invalid("duplicate charged compound "+n.getKey());
+            double temperature=q.f64(0);return valid(q,"starting charge",()->new StartingCharge(moles,temperature));});
         required(position,f,"device position");required(kind,f,"device kind");required(facing,f,"device facing");required(geometry,f,"device geometry");required(spec,f,"device spec");
         if (!heat.isEmpty() && heat.getFirst().unit() == com.wormzjl.icheme.science.equipment.HeatSides.Unit.FIRED_HEATER
                 && heat.getFirst().side() == com.wormzjl.icheme.science.equipment.HeatSides.Side.BURNER
@@ -422,7 +427,7 @@ final class FluidFacts {
             throw f.invalid("registration " + id + ": furnace burner without a fuel receiver");
         if((kind==TopologyCompiler.Kind.PUMP||kind==TopologyCompiler.Kind.COMPRESSOR)&&ports.isEmpty())
             throw f.invalid("registration "+id+": a one-block "+kind.name().toLowerCase(Locale.ROOT)+", which this build no longer has");
-        return valid(f,"registration "+id,()->new WorldTopologyLedger.Registration(new PhysicalFluidTopology.Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,filter,(int)joints,(int)slots,points,heat.isEmpty()?null:heat.getFirst(),suspendedBy,false),spec,revision));
+        return valid(f,"registration "+id,()->new WorldTopologyLedger.Registration(new PhysicalFluidTopology.Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,filter,(int)joints,(int)slots,points,heat.isEmpty()?null:heat.getFirst(),suspendedBy,false),spec,revision,charge));
     }
     /** A column's set points; an absorber's solvent flow, kg/s, after the optional mark (batch 2026-12-25-amine-absorption), written only when set. */
     static Fields setpoints(Fields q,com.wormzjl.icheme.science.plant.column.Setpoints s) {
@@ -607,7 +612,7 @@ final class FluidFacts {
                 for(var edit:edits) {
                     if(!holding.remove(edit.id())){held.add(edit);continue;}
                     var r=edit.replacement();if(r==null)throw q.invalid("a held removal of "+edit.id());
-                    held.add(valid(q,"held edit",()->new WorldTopologyLedger.Edit(edit.id(),new WorldTopologyLedger.Registration(r.device().withHeld(true),r.spec(),r.revision()))));
+                    held.add(valid(q,"held edit",()->new WorldTopologyLedger.Edit(edit.id(),new WorldTopologyLedger.Registration(r.device().withHeld(true),r.spec(),r.revision(),r.charge()))));
                 }
                 if(!holding.isEmpty())throw q.invalid("held edits of no edit "+holding);
                 return valid(q,"event",()->new WorldTopologyLedger.Event(id,tick,held,touched,recovery.isEmpty()?null:recovery.getFirst()));
@@ -1159,6 +1164,7 @@ final class FluidFacts {
             var spec=r.spec();var composition=axis.map(spec.composition(),null);
             if(Arrays.stream(composition).sum()<=0){composition=FluidDeviceSpec.nitrogen(catalog).composition();warn("device "+r.device().id()+": its spec holds only components the data no longer has; it now holds nitrogen");}
             if(restate)spec=spec.withCharge(spec.temperature(),spec.pressure(),composition);
+            // An applied registration names no charge ({@link StartingCharge}), and what a load rebuilds takes none.
             registrations.put(r.device().id(),new WorldTopologyLedger.Registration(r.device(),spec,r.revision()));
         }
         // The column units, their accounts on the current axis, and their queued Starts and Stops, which do not survive this

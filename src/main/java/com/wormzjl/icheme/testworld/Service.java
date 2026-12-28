@@ -124,7 +124,7 @@ enum Service {
             case HydroUnit.FEED, "feed 1", "feed 2", "crossover", HydroUnit.CHARGE -> FEED_OIL;
             case HydroUnit.EFFLUENT, "effluent 2", "effluent 3", "effluent 4", "effluent 6" -> EFFLUENT;
             case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
-            case HydroUnit.MAKEUP, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroUnit.RECYCLE, HydroUnit.TREAT_GAS, HydroUnit.HYDROGEN, HydroUnit.QUENCH -> HYDROGEN;
+            case HydroUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroUnit.RECYCLE, HydroUnit.TREAT_GAS, HydroUnit.HYDROGEN, HydroUnit.QUENCH -> HYDROGEN;
             case HydroDieselRig.FUEL, HydroUnitRig.RELIEF, HydroUnit.FLASH_GAS -> FUEL_GAS;
             case "separator oil", "flashed oil", HydroUnit.STRIPPER_FEED, "feed", CrudeUnitPlant.BOTTOMS -> OIL;
             case HydroUnit.WASH_WATER -> WATER;
@@ -139,7 +139,7 @@ enum Service {
             case HydroResidueUnit.FEED, "feed 1", "feed 2", "crossover", HydroResidueUnit.CHARGE, "hot oil 2", "hot oil 3", HydroResidueUnit.FUEL_OIL -> HEAVY_OIL;
             case HydroResidueUnit.EFFLUENT, HydroResidueUnit.BYPASS, "effluent 4", "effluent 5", "hot gas 1", "hot gas 3" -> EFFLUENT;
             case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
-            case HydroResidueUnit.MAKEUP, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroResidueUnit.RECYCLE, HydroResidueUnit.TREAT_GAS, HydroResidueUnit.HYDROGEN,
+            case HydroResidueUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroResidueUnit.RECYCLE, HydroResidueUnit.TREAT_GAS, HydroResidueUnit.HYDROGEN,
                     HydroResidueUnit.QUENCH -> HYDROGEN;
             case HydroResidueRig.FUEL, HydroUnitRig.RELIEF, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.OFF_GAS -> FUEL_GAS;
             case "cold oil 2", "cold oil 3", "overhead 1", "overhead 2", "hot flash gas 2", "distillate 1", HydroResidueUnit.DISTILLATE -> OIL;
@@ -157,7 +157,7 @@ enum Service {
             case HydroCrackerUnit.TREATED, "treated 4", "treated 5", "treated 8", "treated 10", HydroCrackerRig.FEED_BYPASS, HydroCrackerRig.LETDOWN_BYPASS,
                     HydroCrackerUnit.CRACKED, "cracked 4", "cracked 5", "cracked 7", "cracked 8", HydroCrackerRig.OIL_BYPASS -> EFFLUENT;
             case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
-            case HydroCrackerUnit.MAKEUP, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroCrackerUnit.RECYCLE, HydroCrackerUnit.TREAT_GAS, HydroCrackerUnit.TREATER_HYDROGEN,
+            case HydroCrackerUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroCrackerUnit.RECYCLE, HydroCrackerUnit.TREAT_GAS, HydroCrackerUnit.TREATER_HYDROGEN,
                     HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.RECYCLE_2, HydroCrackerUnit.TREAT_GAS_2, "hydrogen 4", "crossover 2", HydroCrackerUnit.CRACKER_HYDROGEN,
                     HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.BLEED -> HYDROGEN;
             case HydroCrackerRig.FUEL, HydroCrackerRig.GAS_HEATER_FUEL, HydroCrackerRig.COLUMN_FUEL, HydroUnitRig.RELIEF,

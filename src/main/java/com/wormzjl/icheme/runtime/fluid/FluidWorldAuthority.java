@@ -182,7 +182,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // Island clocks read the world's online tick: one epoch increment per tick advances every island.
         runtime=new MinecraftFluidRuntime(server,this::published,settings,topology::onlineTick);
         runtime.coordinator().onReplayed(this::replayed);
-        runtime.coordinator().onPhaseHold(this::phaseHeld);runtime.coordinator().nodeNames(this::deviceLabel);
+        runtime.coordinator().onPhaseHold(this::phaseHeld);runtime.coordinator().onCutOff(this::cutOff);runtime.coordinator().nodeNames(this::deviceLabel);
         registry=new PhysicalRegistry(topology,model,new InlineFilter(options.solids().filterCapacity(),options.solids().filterResistance(),com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,0),new RegistryHost());
         for(var entry:data.checkpoint().islands())runtime.register(dimension(entry.dimension()),entry.snapshot(),model(entry.key()));
         // Each exchanger's heat in transit is a fact of its sides (plan section 5.2).
@@ -1729,7 +1729,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /**
      * Registers a vessel that spans several cells (a drum, batch 2026-10-15-custom-equipment-rendering): its node at
      * {@code node} (its lowest inside cell), its ports, and its design volume and level height. It is placed empty, as a
-     * one-block tank is (decision D54).
+     * one-block tank is (decision D54), unless its placing names a charge ({@link StartingCharge}).
      */
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight) {
         return placeVessel(node,ports,volume,levelHeight,false);
@@ -1748,6 +1748,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure);}
     /** {@link #placeVessel} with a desalter's shape's design feed rate, kg/s, and wash ratio (D7; 0: none). */
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio);}
+    /** {@link #placeVessel} holding {@code charge} (owner, 2026-12-28): a closed vessel's alone, refused where the vessel or the property data cannot hold it; null: placed empty. */
+    public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio,@org.jetbrains.annotations.Nullable StartingCharge charge){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio,charge);}
     /** A trickle-bed reactor's vessel with its reactor facts {@code reactor}: a reactor unit off every island. */
     public WorldTopologyLedger.Registration placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor){owned();return placement.placeReactor(node,ports,volume,levelHeight,geometry,reactor);}
     /** A gas purifier (an adsorber set) with its purifier facts {@code purifier}: a purifier unit off every island. */
@@ -3182,6 +3184,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
         IChemE.LOGGER.warn("fluid_island={} dimension={} node={} device={} status=PHASE_HOLD code={} package={} temperature={} pressure={} waits_for_inputs={} detail={} action=Change what the island mixes or the conditions it holds: the network carries one hydrocarbon liquid, one vapour, water and the package's crystals",
                 island,dimension,node,device,hold.reasonKey().substring(com.wormzjl.icheme.science.fluid.thermo.ThermoHold.REASON_PREFIX.length()),hold.packageId(),hold.temperature(),hold.pressure(),parked,hold.getMessage());
         holdLine(island,runtime.coordinator().observe(island).clock().committedTick(),"PHASE_HOLD device="+device+" waits_for_inputs="+parked+" detail="+hold.getMessage());
+    }
+    /** One WARN per job cut off at its limit: what it had done and the sets it was dispatched with, which no other record keeps. */
+    private void cutOff(long island,IslandClock.Slice slice,String done,String sets) {
+        IChemE.LOGGER.warn("fluid_island={} status=CUT_OFF slice={}-{} {} sets={}",island,slice.startTick(),slice.endTick(),done,sets);
+        holdLine(island,slice.startTick(),"CUT_OFF slice="+slice.startTick()+"-"+slice.endTick()+" "+done);
     }
     /** One hold line into this session's history (a hold report's last section), the oldest dropped past {@link HoldReport#HISTORY}. */
     private void holdLine(long island,long committed,String status) {

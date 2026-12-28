@@ -30,15 +30,18 @@ final class RouteSearch {
     private final Set<BlockPos> allowed;
     /** Whether the line is laid with joints of its own ({@link PlantBuilder#lay}): then its ends, which its caller holds, may stand beside another line's. */
     private final boolean laid;
+    /** The highest a cell of the line may stand. */
+    private final int top;
     private final int x0, y0, z0, nx, ny, nz, cells;
     private final int[] step = new int[6];
     private final byte[] flags;
 
     RouteSearch(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> allowed) {
-        this(plant, from, to, allowed, false);
+        this(plant, from, to, allowed, false, Integer.MAX_VALUE);
     }
 
-    RouteSearch(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> allowed, boolean laid) {
+    RouteSearch(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> allowed, boolean laid, int top) {
+        this.top = top;
         this.laid = laid;
         this.plant = plant;
         this.from = from;
@@ -166,7 +169,7 @@ final class RouteSearch {
         var at = position(cell);
         boolean device = plant.devices.contains(at), reserved = plant.reserved.contains(at);
         f = READ;
-        if (plant.inside(at) && !device && (!plant.kept.contains(at) || allowed.contains(at)) && plant.level.getBlockState(at).isAir()) f |= OPEN;
+        if (at.getY() <= top && plant.inside(at) && !device && (!plant.kept.contains(at) || allowed.contains(at)) && plant.level.getBlockState(at).isAir()) f |= OPEN;
         if (reserved) f |= RESERVED;
         if (device || reserved) f |= TAKEN;
         flags[cell] = (byte) f;

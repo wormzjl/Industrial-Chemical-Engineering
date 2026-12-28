@@ -88,7 +88,11 @@ public final class PhysicalRegistry {
     /** Boundary initialisations (a TP flash each, but for an empty vessel or a void) this registry ran. For tests. */
     private long initializations;
     long initializations(){return initializations;}
-    private PassiveNetwork.Reservoir initialize(WorldTopologyLedger.Registration record){initializations++;return record.spec().initialize(record.device(),model,()->{});}
+    /** What placing or respecifying {@code record} makes of it: its spec's node, a vessel placed with a charge holding it. */
+    private PassiveNetwork.Reservoir initialize(WorldTopologyLedger.Registration record) {
+        initializations++;var node=record.spec().initialize(record.device(),model,()->{});
+        return record.charge()==null?node:record.charge().in(node,record,model);
+    }
 
     /** The firebox side of each receiver is a prescribed-pressure sink with no owned stock. */
     static void addBurnerSinks(Collection<WorldTopologyLedger.Registration> records,
@@ -541,6 +545,7 @@ public final class PhysicalRegistry {
             if(edit.replacement()==null)proposed.put(edit.id(),Optional.empty());
             else {
                 var record=edit.replacement();starts.add(record.device().position());proposed.put(edit.id(),Optional.of(record));for(var cell:record.device().cells())proposedAt.put(cell,record);
+                if(record.charge()!=null&&old!=null)throw new IllegalArgumentException("A vessel takes a starting charge only where it is placed");
                 if(record.device().boundary()&&(old==null||!record.spec().equals(old.spec()))){var node=initialize(record);node.inventory().solids().validate(MaterialRuntime.active().solids());built.put(edit.id(),new Initialized(record,node));}
             }
         }
@@ -642,13 +647,17 @@ public final class PhysicalRegistry {
         var changed=new LinkedHashMap<Long,Optional<WorldTopologyLedger.Registration>>();
         var additions=new LinkedHashMap<Long,PassiveNetwork.Reservoir>();var removed=new LinkedHashMap<Long,PassiveNetwork.Reservoir>();
         var constructed=new ArrayList<PassiveNetwork.Reservoir>();var destroyed=new ArrayList<PassiveNetwork.Reservoir>();
+        // The vessels placed with a charge: it is booked at them, a record of their island's first interval, and not as constructed.
+        var charged=new HashSet<Long>();
         var ruptures=new ArrayList<Runnable>();
         for(var event:events)for(var edit:event.edits()) {
             var old=current(changed,active,edit.id());var replacement=edit.replacement();
             if(replacement==null) {
                 changed.put(edit.id(),Optional.empty());var previous=stock.remove(edit.id());
                 if(edit.rupture()&&old!=null)ruptures.add(host.prepareRupture(old,previous==null?null:IslandSets.paddedNode(previous,models.get(edit.id()),model)));
-                if(previous!=null&&previous.kind()==PassiveNetwork.NodeKind.RESERVOIR){destroyed.add(IslandSets.paddedNode(previous,models.get(edit.id()),model));if(additions.remove(edit.id())==null)removed.put(edit.id(),previous);}
+                if(previous!=null&&previous.kind()==PassiveNetwork.NodeKind.RESERVOIR){destroyed.add(IslandSets.paddedNode(previous,models.get(edit.id()),model));if(additions.remove(edit.id())==null)removed.put(edit.id(),previous);
+                    // Placed with its charge and gone again in one batch: no island books it.
+                    else if(charged.remove(edit.id()))constructed.add(destroyed.getLast());}
             } else {
                 changed.put(edit.id(),Optional.of(replacement));
                 // A desalter unit's vessel is no node: its contents are the unit's (DesalterUnit), whatever its edit.
@@ -673,7 +682,7 @@ public final class PhysicalRegistry {
                     // The reservoir the submit validated, where it validated this registration; otherwise a flash here.
                     var validated=validatedStock.containsKey(event.id())?validatedStock.get(event.id()).remove(edit.id()):null;
                     var initialized=validated!=null&&validated.registration().equals(replacement)?validated.reservoir():initialize(replacement);stock.put(edit.id(),initialized);models.put(edit.id(),model);
-                    if(initialized.kind()==PassiveNetwork.NodeKind.RESERVOIR){constructed.add(initialized);additions.put(edit.id(),initialized);}
+                    if(initialized.kind()==PassiveNetwork.NodeKind.RESERVOIR){if(replacement.charge()==null)constructed.add(initialized);else charged.add(edit.id());additions.put(edit.id(),initialized);}
                 }
             }
         }
@@ -779,7 +788,7 @@ public final class PhysicalRegistry {
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
             var filled=RanPlans.mint(LineCarry.onto(IslandSets.onto(graphs.get(island),model,own,origins),own,carry),own,ran,changed.keySet());
-            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,filled,own,held,restatedHere,kept,LineCarry.booked(filled,own,carry,lost)));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
+            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,filled,own,held,restatedHere,kept,LineCarry.booked(filled,own,carry,lost,charged)));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
             for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
             if(!island.pipeDiverters().isEmpty())replacementDiverters.put(id,island.pipeDiverters());

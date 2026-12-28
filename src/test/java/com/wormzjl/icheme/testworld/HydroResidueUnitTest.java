@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,9 +53,14 @@ final class HydroResidueUnitTest {
     }
 
     @Test
+    void theMakeupIsLiftedFromTheHeader() {
+        HydroChecks.compresses(fresh, HydroResidueUnit.TRAIN, HydroResidueUnit.SIZED, HydroResidueUnit.LOOP_PRESSURE);
+    }
+
+    @Test
     void theSheetClosesItsBalances() {
         HydroChecks.closes(fresh, EDGE);
-        // The condensed distillate leaves its drum boiling: P-402 needs the drum over it. The make-up comes at the header's 160 bar, which the plant's valve takes down.
+        // The condensed distillate leaves its drum boiling: P-402 needs the drum over it. The make-up comes 5 % over the loop, which the plant's valve takes down.
         assertEquals(Set.of(HydroResidueUnit.MAKEUP_MIXER + " mixer.pressures", HydroResidueUnit.DISTILLATE_PUMP + " pump.bubble_point", HydroResidueUnit.REACTOR + " trickle_bed.quench_round", HydroResidueUnit.REACTOR + " trickle_bed.solubility_extrapolated"),
                 HydroChecks.warnings(fresh.run()));
     }
@@ -131,14 +137,14 @@ final class HydroResidueUnitTest {
 
         var coked = held.join();
         HydroChecks.closes(coked, EDGE);
-        removes(coked, .967, .786, .62);
+        removes(coked, .967, .809, .660);
         HydroChecks.sulfide(coked, HydroResidueUnit.TREAT_GAS);
         inSpecification(coked);
         assertEquals(Set.of(HydroResidueUnit.REACTOR), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }
 
     private static void removes(HydroSizing.Case at, double sulfur, double vanadium, double nickel) {
-        Map.of("sulfur", sulfur, "vanadium", vanadium, "nickel", nickel).forEach((tag, share) -> assertEquals(share, removed(at, tag), .02, tag));
+        assertAll(Map.of("sulfur", sulfur, "vanadium", vanadium, "nickel", nickel).entrySet().stream().map(tag -> () -> assertEquals(tag.getValue(), removed(at, tag.getKey()), .02, tag.getKey())));
     }
 
     /** The share of the feed's tag that is in neither oil. */

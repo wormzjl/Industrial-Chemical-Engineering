@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The hydrogen's lines between U-800 and the three gas loops (batch 2026-12-25-amine-absorption, package T): the header's branches to their make-up valves, and their purges back to the adsorbers' feed. They run
+ * The hydrogen's lines between U-800 and the three gas loops (batch 2026-12-25-amine-absorption, package T): the header's branches to their make-up compressors, and their purges back to the adsorbers' feed. They run
  * over the solvent's ({@link TreatingLines}), the purges two blocks over the make-ups. Of each kind the largest unit's goes through to U-800 and the others end on it.
  */
 final class HydrogenLines {
@@ -50,7 +50,7 @@ final class HydrogenLines {
             var unit = units.get(loop.unit());
             if (unit == null) continue;
             joins.add(new Join(loop, hydrogen.joins.get(HydrogenUnit.HEADER), unit.joins.get(HydroUnit.MAKEUP), unit.joins.get(LoopAbsorber.PURGE), hydrogen.joins.get(HydrogenUnit.PURGES)));
-            bores.put(HydrogenUnit.makeup(loop.unit()), HydrogenUnit.BRANCH_BORES.getOrDefault(loop.unit(), HydrogenUnit.HEADER_BORE));
+            bores.put(HydrogenUnit.makeup(loop.unit()), HydrogenUnit.SIZED.bore(HydrogenUnit.makeup(loop.unit())));
             bores.put(HydrogenUnit.purge(loop.unit()), HydrogenUnit.SIZED.bore(HydrogenUnit.purge(loop.unit())));
         }
         // What goes through carries all.

@@ -90,9 +90,11 @@ public final class TagTransport {
      * moles, added to {@code S_i}; {@code conversion[l]} (D-r2): the share {@code X} in [0, 1] of what link {@code l}
      * carries that arrives as product; null for none, and then every operation and its order are those of WP2.
      * {@code filled[i]}, 1 at every other node (null: at all), is a junction that first filled in the interval: the moles that
-     * arrived and its fill over those that arrived. Its fill is more of the stream that reached it, so everything the node
-     * keeps, sends and loses of a tag is that many times what arrived: its content per mole of carrier is the arriving
-     * streams' mean, and what the fill added ({@code filled - 1} times what arrived) is the {@code MINT} record's.
+     * arrived and its fill over those that arrived. Its fill is more of the streams that reached it: what a link brings with
+     * the carrier counts that many times, so the fill's content per mole of carrier is the arriving streams' mean, and what it
+     * added ({@code filled - 1} times what arrived) is the {@code MINT} record's. What the node held, what was made or booked
+     * in it and what a link brings without the carrier (a dry residue passed on with the total flow) count once: next to
+     * nothing may arrive, and the number has no bound (NETWORK_FAULTS_REVIEW.md, section 13).
      */
     record Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
                 double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing, double[] loss, double[] conversion, double[] filled) {
@@ -170,15 +172,6 @@ public final class TagTransport {
             for (int l : outgoing[i]) share[l] = rows.movedTotal()[l] / total;
             for (int k = 0; k < kinds; k++) lost[k][i] = rows.removedTotal()[k][i] / total;
         }
-        // A first fill: what the node keeps, sends, loses and transforms is of what arrived and its fill together.
-        var filled = rows.filled();
-        if (filled != null) for (int i = 0; i < n; i++) {
-            if (filled[i] == 1) continue;
-            keep[i] *= filled[i];
-            for (int l : outgoing[i]) share[l] *= filled[i];
-            for (int k = 0; k < kinds; k++) lost[k][i] *= filled[i];
-            if (reactShare != null) reactShare[i] *= filled[i];
-        }
         // D-r2: a link passes g (1 - X) as the tag; the converted part g X reaches the receiver as product.
         double[] convertShare = null;
         if (conversion != null) {
@@ -186,12 +179,18 @@ public final class TagTransport {
             for (int l = 0; l < links; l++) { convertShare[l] = share[l] * conversion[l]; passed[l] = share[l] - convertShare[l]; }
             share = passed;
         }
+        // A first fill: what a link brings with the carrier arrives once and once more for every part of the fill it is.
+        var filled = rows.filled(); double[] brings = share;
+        if (filled != null) {
+            brings = share.clone();
+            for (int l = 0; l < links; l++) if (rows.moved()[l] > 0) brings[l] *= filled[rows.receiver()[l]];
+        }
         // The matrix by columns: column i holds 1 on its diagonal and -g_ij in row j for each link of outgoing[i] to a
         // non-fixed j, rows ascending, the shares of links to one row added in link order.
         boolean coupled = false;
         for (int i = 0; i < n && !coupled; i++) {
             if (rows.fixed()[i]) continue;
-            for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && share[l] != 0) { coupled = true; break; }
+            for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && brings[l] != 0) { coupled = true; break; }
         }
         int tags = b.length;
         double[][] amounts;
@@ -202,7 +201,7 @@ public final class TagTransport {
             int[] offsets = new int[n + 1], at = new int[n + links], picked = new int[links]; double[] values = new double[at.length]; int next = 0;
             for (int i = 0; i < n; i++) {
                 int m = 0;
-                if (!rows.fixed()[i]) for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && share[l] != 0) picked[m++] = l;
+                if (!rows.fixed()[i]) for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && brings[l] != 0) picked[m++] = l;
                 // A stable insertion sort by receiver: the links to one row stay in ascending link order.
                 for (int a = 1; a < m; a++) {
                     int l = picked[a], row = rows.receiver()[l], k = a - 1;
@@ -213,8 +212,8 @@ public final class TagTransport {
                 for (int a = 0; a < m; ) {
                     int row = rows.receiver()[picked[a]];
                     if (!diagonal && i < row) { at[next] = i; values[next++] = 1; diagonal = true; }
-                    double value = -share[picked[a++]];
-                    while (a < m && rows.receiver()[picked[a]] == row) value += -share[picked[a++]];
+                    double value = -brings[picked[a++]];
+                    while (a < m && rows.receiver()[picked[a]] == row) value += -brings[picked[a++]];
                     at[next] = row; values[next++] = value;
                 }
                 if (!diagonal) { at[next] = i; values[next++] = 1; }
@@ -243,8 +242,8 @@ public final class TagTransport {
                     // The node's bookings at 0 instead of a[i]: what its non-fixed receivers got from it stays in their
                     // amounts, so the stocks gain -a[i] times the share not sent to them; booked as entered here.
                     double inside = 0;
-                    for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]]) inside += share[l];
-                    roundoff[t][i] = -a[i] * Math.max(0, (filled == null ? 1 : filled[i]) - inside);
+                    for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]]) inside += brings[l];
+                    roundoff[t][i] = -a[i] * Math.max(0, 1 - inside);
                     a[i] = 0;
                 }
             }
@@ -253,13 +252,13 @@ public final class TagTransport {
                 end[t][i] = a[i] * keep[i];
                 for (int k = 0; k < kinds; k++) left[t][k][i] = a[i] * lost[k][i];
                 if (reacted != null) reacted[t][i] = a[i] * reactShare[i];
-                if (minted != null) minted[t][i] = a[i] * (filled[i] - 1);
             }
             for (int l = 0; l < links; l++) {
                 int i = rows.donor()[l], j = rows.receiver()[l];
                 if (!rows.fixed()[i]) passed[t][l] = a[i] * share[l];
                 if (!rows.fixed()[i] && rows.fixed()[j]) toFixed[t][l] = a[i] * share[l];
                 if (converted != null && !rows.fixed()[i]) converted[t][l] = a[i] * convertShare[l];
+                if (minted != null && !rows.fixed()[i] && !rows.fixed()[j]) minted[t][j] += a[i] * (brings[l] - share[l]);
             }
         }
         return new Solved(end, toFixed, left, roundoff, coupled && tags > 0, reacted, converted, passed, minted);
@@ -396,7 +395,7 @@ public final class TagTransport {
         }
         return new PassiveNetwork(out, pipes, minted.scheduledTransfers());
     }
-    /** The seconds of flow {@link #minted} passes through the junctions. */
+    /** The seconds of flow {@link #minted} passes through the junctions, and the share of a fill {@link #joined} has moved. */
     private static final double MOMENT = 1e-9;
 
     /** Whether {@code boundary}'s solids are all a salt plan's material (WP4d-4): its compounds exchanged with the solid, no tag moved. */
@@ -534,6 +533,7 @@ public final class TagTransport {
                 }
             }
         }
+        if (added.get(BoundaryTransfer.Kind.MINT) != null) joined(graph, added.get(BoundaryTransfer.Kind.MINT), fixed, donor, receiver, held, moved);
         // The totals over every compound and phase, for a junction whose scope holds and moved nothing.
         var heldTotal = new double[n]; var movedTotal = new double[links]; var removedTotal = new double[REMOVALS.size()][n];
         for (int i = 0; i < n; i++) for (int c = 0; c < carriers; c++) {
@@ -650,6 +650,37 @@ public final class TagTransport {
         return new Applied(out, plan_ == null ? new double[tagCount] : plan_.used, plan_ == null ? new double[tagCount] : plan_.made);
     }
 
+    /**
+     * What a first fill is filled by where the pipes' books bring it nothing of a carrier: a dead end takes its fill as the
+     * step's start flows reach it, and full it passes nothing on. The fill is of what the junction is joined to, equal shares
+     * of each neighbour that holds the carrier, hop by hop, as {@link #minted} fills a line at rest: {@link #MOMENT} of the
+     * fill's moles is written as moved by those links ({@code moved}), against which every stock is large. Left at 0 the fill
+     * had the default crude's contents, and at a rounding's 1e-35 mol it was right only by that rounding
+     * (NETWORK_FAULTS_REVIEW.md, section 13). Where no neighbour holds the carrier the defaults stand.
+     */
+    private static void joined(PassiveNetwork graph, double[][] mint, boolean[] fixed, int[] donor, int[] receiver, double[][][] held, double[][][] moved) {
+        int n = fixed.length, links = donor.length;
+        for (int c = 0; c < held[ALL][0].length; c++) {
+            var fed = new boolean[n]; boolean any = false;
+            for (int i = 0; i < n; i++) { fed[i] = !(mint[i][c] > 0); any |= !fed[i]; }
+            if (!any) continue;
+            for (boolean grew = true; grew; ) {
+                grew = false;
+                for (int l = 0; l < links; l++) if (moved[ALL][l][c] > 0 && fed[donor[l]] && !fed[receiver[l]]) fed[receiver[l]] = grew = true;
+            }
+            for (boolean grew = true; grew; ) {
+                grew = false; var next = fed.clone();
+                for (int l = 0; l < links; l++) {
+                    int g = donor[l], i = receiver[l];
+                    if (fed[i] || !fed[g] || !(held[ALL][g][c] > 0) || !PassiveStepSolver.boundaryAllowed(graph, graph.pipes().get(l / 2), l % 2 == 0 ? 1 : -1)) continue;
+                    if (!(moved[ALL][l][c] > 0)) for (int s = 0; s < moved.length; s++) moved[s][l][c] = MOMENT * mint[i][c] * (held[s][g][c] / held[ALL][g][c]);
+                    next[i] = grew = true;
+                }
+                fed = next;
+            }
+        }
+    }
+
     /** One system's rows: each node's scope, its held and removed moles in it, and each link's moved moles in its donor's. */
     private record Scoped(int[] scope, double[] held, double[][] removed, double[] moved) {}
 
@@ -745,20 +776,38 @@ public final class TagTransport {
                     book(nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += kept;
                     if (supplied - kept > 0) converted.accept(supplied - kept, l);
                 }
-                else if (survive == null || survive[l] == 1) { b[j] += supplied; holds = true; }
+                else if (survive == null || survive[l] == 1) { b[j] += supplied + fill(t, c, j, supplied, filled); holds = true; }
                 else {
                     // A passage from a fixed node (D-r2): what it converts reaches the receiver as product, not as the tag.
                     double kept = supplied * survive[l];
-                    b[j] += kept; holds = true;
+                    b[j] += kept + fill(t, c, j, kept, filled); holds = true;
                     converted.accept(supplied - kept, l);
                 }
             }
             return holds ? b : null;
         }
 
+        /** What the first fill of junction {@code j} takes of tag {@code t} beside the {@code arrived} kg a fixed node supplied it with carrier {@code c}, booked. */
+        private double fill(int t, int c, int j, double arrived, double[] filled) {
+            if (filled == null || filled[j] == 1) return 0;
+            double kg = arrived * (filled[j] - 1);
+            book(nodes.get(j).id(), BoundaryTransfer.Kind.MINT, 1)[t][c] += kg;
+            return kg;
+        }
+
+        /** A first fill holds no more of a tag per mole of its carrier than the richest of the streams that brought it: more is a defect. */
+        private void bounded(int t, int c, Solved solved, int m) {
+            var richest = new double[n]; var mint = added.get(BoundaryTransfer.Kind.MINT);
+            for (int l = 0; l < donor.length; l++) if (moved[ALL][l][c] > 0) richest[receiver[l]] = Math.max(richest[receiver[l]], solved.passed()[m][l] / moved[ALL][l][c]);
+            for (int i = 0; i < n; i++) if (solved.minted()[m][i] > mint[i][c] * richest[i] * (1 + 1e-9))
+                throw new IllegalStateException("Tag transport: the first fill of " + nodes.get(i).id() + " takes " + solved.minted()[m][i] + " kg of " + model.tags().get(t).id() + " with "
+                        + mint[i][c] + " mol of carrier " + c + ", of which the richest that arrived held " + richest[i] + " kg/mol");
+        }
+
         /** Books the solved amounts of the system's tag {@code m} (tag {@code t}) on carrier {@code c}. */
         void book(int t, int c, Solved solved, int m) {
             int links = donor.length;
+            if (solved.minted() != null && !model.accountAt(t)) bounded(t, c, solved, m);
             for (int i = 0; i < n; i++) {
                 if (fixed[i]) continue;
                 end[i][t][c] = solved.end()[m][i];

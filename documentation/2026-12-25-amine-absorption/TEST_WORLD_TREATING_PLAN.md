@@ -434,6 +434,7 @@ Open: three lines are yellow at their built sizes: separator gas (3 %), sour gas
 | U-400 light gas made, % of the feed | 0.71 | 0.51 |
 | U-400 distillate, fuel oil, kg/s | 5.04, 26.2 | 4.36, 27.1 |
 | U-400 aged: oil's inlet, °C | 328 | 331 |
+| U-400 vanadium, nickel removed on coked catalyst, % (sulfur 96.7, unmoved); the test's values followed on 28 December (6870116ca) | 78.6, 62 | 80.9, 66.0 |
 | U-500 hydrogen sulfide in the cracking loop | 2.5e-4 | 2.1e-4 |
 | K-401's and K-501's torque, N m | 5,496, 7,900 | 5,290 (bound 60), 7,350 |
 | U-700's ammonia and sulfide in, mol/s | 6.567, 6.276 | 6.321, 6.056 |

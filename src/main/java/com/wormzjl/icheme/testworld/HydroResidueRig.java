@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,8 +55,8 @@ import static net.minecraft.core.Direction.*;
  * every oil is moved by the pressure it is let down from, but the distillate, for which D-406 stands on 4 m legs; A-402 is over it, so the condensate runs down.
  */
 public final class HydroResidueRig extends HydroUnitRig {
-    /** The box. */
-    public static final BlockPos BELOW = new BlockPos(-2, 0, -34), ABOVE = new BlockPos(170, 44, 43);
+    /** The box: the make-up's compression stands west of the feed. */
+    public static final BlockPos BELOW = new BlockPos(-2 - width(TRAIN), 0, -34), ABOVE = new BlockPos(170, 44, 43);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.01885 m³ a turn, so its set flow, 0.192 m³/s, needs 610 rpm;
      * at the sheet's rise it takes 338 kW there, 5,290 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 7,040 N·m
@@ -76,7 +75,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The solvent's two ends on the south edge, from the base. */
     static final BlockPos LEAN_END = new BlockPos(117, 0, 40), RICH_END = new BlockPos(121, 0, 40);
     /** Its hydrogen's two, the make-up from U-800's header and the purge to its feed. */
-    static final BlockPos MAKEUP_END = new BlockPos(78, 0, 40), PURGE_END = new BlockPos(101, 0, 40);
+    static final BlockPos MAKEUP_END = trainEnd(BELOW.getX(), 40), PURGE_END = new BlockPos(101, 0, 40);
     /** The fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
     static final String FUEL_OIL_VALVE = "LV-405";
     /** The heater's fuel gas line. */
@@ -111,6 +110,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         controlled();
         install();
         powered(HEATER, GAS_COOLER, OVERHEAD_COOLER);
+        powered(TRAIN.coolers().toArray(String[]::new));
         holds(CHARGE_PUMP, FEED_VOLUME);
         holds(COMPRESSOR, RECYCLE_VOLUME);
         holds(DISTILLATE_PUMP, DISTILLATE_VOLUME);
@@ -120,9 +120,12 @@ public final class HydroResidueRig extends HydroUnitRig {
         pump(CHARGE_PUMP, Heading.NORTH, 10, 0);
         heater(HEATER, Heading.NORTH, 22, 0);
         reactor(REACTOR, HydroResidueUnit.reactor(), Heading.NORTH, 40, 0);
+        filled(REACTOR, HydroResidueUnit.reactor(), catalyst);
         // The exchangers' channels to the south: the effluent runs in their shells on the north, what it heats on the south.
         exchanger(FEED_EXCHANGER, Heading.SOUTH, 57, 0);
         exchanger(HYDROGEN_EXCHANGER, Heading.SOUTH, 65, 0);
+        // An open line joins the two, so they are one gas space.
+        charged(LoopAbsorber.takesFrom(ABSORBER.pressure()), HOT_SEPARATOR, COLD_SEPARATOR);
         drum(HOT_SEPARATOR, Heading.SOUTH, 4, 74, 0);
         cooler(GAS_COOLER, Heading.NORTH, 83, -16);
         drum(COLD_SEPARATOR, Heading.SOUTH, 4, 107, 0);
@@ -135,6 +138,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         cooler(OVERHEAD_COOLER, Heading.NORTH, 12, 144, -18);
         drum(OVERHEAD_DRUM, Heading.SOUTH, 4, 155, 0);
         pump(DISTILLATE_PUMP, Heading.NORTH, 163, 15);
+        train(TRAIN, streams, BELOW.getX());
     }
 
     private void lines() {
@@ -206,6 +210,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         var overheadBoot = lead(OVERHEAD_DRUM, Role.BOOT_DRAIN, EAST);
         var distillateIn = lead(DISTILLATE_PUMP, Role.SUCTION);
         var distillateOut = lead(DISTILLATE_PUMP, Role.DISCHARGE);
+        trainLeads();
 
         line("crossover", convectionOut, radiantIn, sized.bore("feed 2"));
         line(CHARGE, radiantOut, charge, sized.bore(CHARGE));
@@ -230,9 +235,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         treatedGas(RECYCLE, treatedOut, gasSuction, purge, streams);
         line(TREAT_GAS, gasDischarge, gasIn, sized.bore(TREAT_GAS));
         line(HYDROGEN, gasOut, hydrogen, sized.bore(HYDROGEN));
-        tee(RELIEF, relief, LoopAbsorber.GAS, true, RELIEF_BORE);
-        tee(MAKEUP, makeup, TREAT_GAS, true, sized.bore(MAKEUP));
-        tee(QUENCH, quench, TREAT_GAS, false, sized.bore(QUENCH));
+        branch(RELIEF, LoopAbsorber.GAS, relief, true, RELIEF_BORE);
+        trainLines(makeup, TREAT_GAS, makeupKilograms());
+        branch(QUENCH, TREAT_GAS, quench, false, sized.bore(QUENCH));
         line(SOUR_WATER, coldBoot, sour, sized.bore(SOUR_WATER));
 
         // The two oils: each let down into its own drum, then both onto the steam's way into the flash.
@@ -256,7 +261,6 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The valves and what works them (the plan's table of P4a). */
     private void controlled() {
         valve(WASH_WATER, WASH_WATER, true, Duty.FLOW, WASH_KILOGRAMS);
-        valve(MAKEUP, MAKEUP, true, Duty.FLOW, makeupKilograms());
         valve(STEAM, STEAM, true, Duty.FLOW, STEAM_KILOGRAMS);
         valve(RELIEF, RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
@@ -313,7 +317,7 @@ public final class HydroResidueRig extends HydroUnitRig {
      * 77 and 0.3 m 85. Short of it the exchanger heated the oil 12 K past the heater's set.
      */
     static final double BYPASS_BORE = .3;
-    /** The relief's bore, m, over the sheet's 0.05: the most the make-up gives, hot, passes it at some 60 m/s. */
+    /** The relief's bore, m, over the sheet's 0.05: 4 kg/s of hot gas passes it at some 60 m/s, five times what the make-up's compression gives. */
     static final double RELIEF_BORE = .1;
     /** The flash's steam, kg/s, as the sheet has it. */
     static final double STEAM_KILOGRAMS = STEAM_FLOW * .01801528;
@@ -326,9 +330,9 @@ public final class HydroResidueRig extends HydroUnitRig {
      * What works the make-up. T-401 takes all gas over 138.1 bar and so holds D-402 there; the relief opens at 145. The make-up's set is T-401's pressure,
      * so at rest D-402 lacks nothing. Set at 144.5 bar, as before T-401 stood there, it gave a third more than the unit uses, for good (measured 2026-12-26). The unit uses the sheet's make-up: what reacts, what leaves in the oils, and the purge, which its valve holds.
      * The loop takes up some 6 kg of hydrogen a bar and holds 240 kg outside D-402, 125 s of K-401's flow (measured); 60 s is three cycles.
-     * The most, kg/s, fills the empty loop, 930 kg of hydrogen at 145 bar: some 45 m/s in its 0.1 m line at 160 bar.
+     * The most, kg/s, is what its own compression gives ({@link #train}).
      */
-    static final double MAKEUP_MOST = 4;
+    static final double MAKEUP_MOST = SPARE * MAKEUP_FLOW * .00201588;
 
     private ControlExamples.Makeup makeup() {
         return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, COLD_PRESSURE, RELIEF_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
@@ -364,8 +368,6 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     @Override
     protected void settings() {
-        var design = HydroResidueUnit.reactor();
-        load(REACTOR, design, aged ? catalyst : Collections.nCopies(design.zones().size(), HydroCatalysts.LOADED));
         boundaries();
         cools(GAS_COOLER, COLD_TEMPERATURE);
         cools(OVERHEAD_COOLER, OVERHEAD_TEMPERATURE);
@@ -404,6 +406,24 @@ public final class HydroResidueRig extends HydroUnitRig {
         return held == null ? 0 : held.temperature();
     }
 
+    /**
+     * D-401's oil: what it holds, kg; what its letdown passes, kg/s; the share of it that cracks at its temperature, 1/s, by the thermal cracking record. The resins and
+     * asphaltenes, which the law leaves alone, are counted with it: the share is the most it can be. Zeros before its first reading.
+     */
+    public double[] hotOil() {
+        var held = state(HOT_SEPARATOR);
+        if (held == null) return new double[3];
+        var law = plant.world.model().tagModel().cracking();
+        var mass = plant.world.model().molecularWeights();
+        var oil = held.phaseMoles()[0];
+        double kg = 0, cracks = 0;
+        for (int c = 0; c < oil.length; c++) {
+            kg += oil[c] * mass[c];
+            if (law != null) cracks += oil[c] * mass[c] * law.rate(c, held.temperature());
+        }
+        return new double[]{kg, passing(valves.get(HOT_LETDOWN).at()), kg > 0 ? cracks / kg : 0};
+    }
+
     private double charged() {
         var shown = cycle(REACTOR);
         return shown == null ? 0 : shown.feedKilogramsPerSecond();
@@ -438,7 +458,7 @@ public final class HydroResidueRig extends HydroUnitRig {
             out.append(String.format(Locale.ROOT, " %s %.3f", line, reading == null ? Double.NaN : reading.massFlow()));
         }
         for (var stream : OUTLETS) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
-        return out.append(absorbed()).append("; ").append(hydrogen(List.of(REACTOR), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
+        return out.append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(REACTOR), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
     }
 
     /** The share of methane, ethane and propane in the cold separator's gas, by moles. */

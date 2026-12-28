@@ -58,9 +58,14 @@ final class HydroDieselUnitTest {
     }
 
     @Test
+    void theMakeupIsLiftedFromTheHeader() {
+        HydroChecks.compresses(fresh, HydroUnit.TRAIN, HydroUnit.SIZED, HydroUnit.LOOP_PRESSURE);
+    }
+
+    @Test
     void theSheetClosesItsBalances() {
         HydroChecks.closes(fresh, EDGE);
-        // The make-up comes at the header's 160 bar, which the plant's valve takes down.
+        // The make-up comes 5 % over the loop, which the plant's valve takes down.
         assertEquals(Set.of(HydroUnit.WASH_MIXER + " mixer.pressures", HydroUnit.MAKEUP_MIXER + " mixer.pressures", HydroUnit.REACTOR + " trickle_bed.quench_round"), HydroChecks.warnings(fresh.run()));
     }
 

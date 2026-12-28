@@ -232,7 +232,8 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         return open?com.wormzjl.icheme.science.fluid.solver.PhaseLayout.atmosphere(elevation+levelHeight):com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE;
     }
     /** A vessel stores its inventory; a junction carries a small buffer, its relaxation row's state (see
-     * {@link #sizeJunctionHoldups}; owner decision D46); a generator, a void and a port hold a prescribed state. {@code pH}: its
+     * {@link #sizeJunctionHoldups}; owner decision D46), but for a fitting whose liquid stands under a slow gas: its state is the gas
+     * that passes ({@link PhaseActiveSet#full}); a generator, a void and a port hold a prescribed state. {@code pH}: its
      * free water's, as the engine read it with the last interval ({@link WaterReadings}); NaN for none, which every node made anew
      * has. State, never saved. */
     public record Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind,Inventory inventory,double pH) {

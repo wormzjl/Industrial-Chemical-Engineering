@@ -43,6 +43,21 @@ class RetainedSolverTest {
         return SolverDiagnostics.sample();
     }
 
+    /** A job stopped from outside returns nothing; its handle's tally says how far it came, and the next job begins it again. */
+    @Test void aStoppedJobLeavesItsCounters() {
+        var model=model();var retained=new RetainedSolver();var settings=PassiveIntervalSolver.Settings.defaults();var graph=graph(model);
+        var results=new PassiveIntervalSolver.Result[1];
+        var whole=measure(()->results[0]=retained.solve(model,graph,5,settings,()->{}));var tally=retained.tally();
+        assertEquals(whole.value("activeSetPasses"),tally.passes(),"every pass of the job");
+        assertEquals(0,tally.failedPasses());
+        assertTrue(tally.states()>0&&tally.states()<=whole.value("stateCalls"),"the state calls up to the last pass: "+tally.states()+" of "+whole.value("stateCalls"));
+        assertTrue(tally.line().contains(" steps_accepted="+results[0].acceptedSubsteps()+" steps_refused="+results[0].rejectedSubsteps()+" at=5.000/5.000s "),tally.line());
+        int passes=tally.passes();
+        assertThrows(IllegalStateException.class,()->retained.solve(model,graph,5,settings,()->{if(tally.passes()==1&&tally.states()==0)return;if(tally.passes()>1)throw new IllegalStateException("stopped");}));
+        assertTrue(tally.passes()>1&&tally.passes()<passes,"the stopped job's own passes: "+tally.passes()+" of "+passes);
+        assertFalse(tally.line().contains("at=5.000/"),tally.line());
+    }
+
     @Test void aRetainedSolverIsExclusiveAndIsHandedBackAfterEveryOutcome() {
         var model=model();var retained=new RetainedSolver();var settings=PassiveIntervalSolver.Settings.defaults();
         var graph=graph(model);var concurrent=new AtomicReference<Throwable>();

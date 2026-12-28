@@ -354,9 +354,14 @@ public final class PlantBuilder {
      * from is refused, for the reactor would register without its sets.
      */
     public Vessel place(EquipmentShape shape, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design, int dx, int dy, int dz) {
+        return place(shape, design, null, dx, dy, dz);
+    }
+
+    /** {@link #place(EquipmentShape, com.wormzjl.icheme.science.reactor.ReactorDesign, int, int, int)}, a drum built holding {@code charge} (null: empty). */
+    public Vessel place(EquipmentShape shape, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design, com.wormzjl.icheme.runtime.fluid.@Nullable StartingCharge charge, int dx, int dy, int dz) {
         if (design != null && !com.wormzjl.icheme.science.equipment.ReactorLayout.builds(design, shape)) throw new IllegalArgumentException("The shape is not the reactor design's");
         var origin = base.offset(dx, dy, dz);
-        EquipmentStructure.place(level, origin, shape, equipmentPaint.apply(shape.kind()), com.wormzjl.icheme.science.equipment.DeviceName.NONE, Integer.MAX_VALUE, null, design);
+        EquipmentStructure.place(level, origin, shape, equipmentPaint.apply(shape.kind()), com.wormzjl.icheme.science.equipment.DeviceName.NONE, Integer.MAX_VALUE, null, design, charge);
         var vessel = new Vessel(origin, shape);
         structures.add(vessel);
         for (var p : ShapeRasterizer.ports(shape)) reserved.add(origin.offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz()));
@@ -547,10 +552,15 @@ public final class PlantBuilder {
 
     /** The cells of {@link #route(BlockPos, BlockPos, Set)}, no pipe placed; {@code laid}: of a line {@link #lay} is to lay, whose cells in {@code joins} may stand beside other lines. */
     public List<BlockPos> path(BlockPos from, BlockPos to, Set<BlockPos> joins, boolean laid) {
+        return path(from, to, joins, laid, Integer.MAX_VALUE);
+    }
+
+    /** The same, no cell over the height {@code top}. */
+    public List<BlockPos> path(BlockPos from, BlockPos to, Set<BlockPos> joins, boolean laid, int top) {
         var allowed = new HashSet<BlockPos>(joins);
         allowed.add(from);
         allowed.add(to);
-        var search = new RouteSearch(this, from, to, allowed, laid);
+        var search = new RouteSearch(this, from, to, allowed, laid, top);
         return bendCost > 0 ? search.leastCost(bendCost) : search.shortest();
     }
 

@@ -817,12 +817,16 @@ public final class FluidThermodynamics {
     }
     /** {@code terms}, taken by {@link #takeStandalone} and no longer read, back to the model. */
     private void giveStandalone(TranslatedPengRobinson.Workspace terms){hydrocarbon.giveTerms(terms);}
+    private static final ThreadLocal<long[]> STATE_CALLS=ThreadLocal.withInitial(()->new long[1]);
+    /** The states this thread has evaluated: a count for the log of a job cut off at its limit, read as a difference. */
+    public static long stateCalls(){return STATE_CALLS.get()[0];}
     private State state(double t,double p,double[] vapor,double[] liquid,double[] aqueous,
                         TranslatedPengRobinson.Workspace terms,Prepared prepared) {
         return state(t,p,vapor,liquid,aqueous,terms,prepared,null);
     }
     private State state(double t,double p,double[] vapor,double[] liquid,double[] aqueous,
                         TranslatedPengRobinson.Workspace terms,Prepared prepared,HydrocarbonModel.Tangent[] tangents) {
+        STATE_CALLS.get()[0]++;
         if(SolverDiagnostics.ENABLED) {
             SolverDiagnostics.stateCalls.increment();
             if(SolverDiagnostics.inJacobian())SolverDiagnostics.stateCallsInJacobian.increment();

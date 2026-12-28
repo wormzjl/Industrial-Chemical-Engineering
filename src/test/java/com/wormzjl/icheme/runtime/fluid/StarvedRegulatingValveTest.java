@@ -30,6 +30,11 @@ class StarvedRegulatingValveTest {
         return Double.NaN;
     }
 
+    /** The mass the drum and its lines hold at their island's committed state, kg. */
+    static double held(EventPathWorld w, long drum) {
+        return w.coordinator.observe(w.registry.owner(drum)).graph().reservoirs().stream().filter(n -> !n.fixed()).mapToDouble(n -> n.state().mass()).sum();
+    }
+
     @Test void aValveRegulatingMoreThanReachesItPassesTheFeed() {
         var w = new EventPathWorld();
         w.runTo(100);
@@ -55,9 +60,11 @@ class StarvedRegulatingValveTest {
         w.registry.submit(List.of(new WorldTopologyLedger.Edit(valve, new WorldTopologyLedger.Registration(registration.device().withControl(outlet(OUTLET)), registration.spec(), registration.revision() + 1))), w.ledger.nextIdentity(), null);
         w.registry.applyPending();
         // Twelve slices after the first two past the change. The drum drains within a slice at the target, the valve goes open on its dry supply and
-        // the drum refills, so the outlet averages the feed slice by slice, the drum standing at a few percent of its capacity.
-        double outflow = 0;
+        // the drum refills, so the outlet passes the feed less what the drum gains, the drum standing at a few percent of its capacity. The mean of the outlet alone says
+        // little: the drum swings by some 90 kg a slice, and by where the window begins and ends the mean stood up to 5.3 % off the feed over 28 feeds and targets.
+        double outflow = 0, start = 0, seconds = 0;
         for (int k = -2; k < 12; k++) {
+            if (k == 0) start = held(w, drum);
             w.runTo(w.ledger.onlineTick() + 100);
             assertTrue(w.held.isEmpty(), "no hold: " + w.held);
             var island = w.coordinator.observe(w.registry.owner(drum));var graph = island.graph();var result = island.lastResult().orElseThrow();
@@ -66,10 +73,11 @@ class StarvedRegulatingValveTest {
                 if (k >= 0 && graph.pipes().get(e).control() instanceof FlowControl.ControlValve c && c.massTarget() == OUTLET) {
                     double q = result.averageMassFlows()[e];
                     assertTrue(q > .8 * FEED && q < 1.2 * FEED, "the outlet passes about the feed: " + q + " " + w.describe(island.id()));
-                    outflow += q / 12;
+                    outflow += q * result.advancedSeconds();
+                    seconds += result.advancedSeconds();
                 }
         }
-        assertEquals(FEED, outflow, .02 * FEED, "over twelve slices the outlet passes the feed");
+        assertEquals(FEED * seconds, outflow + held(w, drum) - start, 1e-6 * FEED * seconds, "over twelve slices the outlet passes the feed less what the drum and its lines gained");
         w.assertKeptUp("a valve regulating more than reaches it");
     }
 }

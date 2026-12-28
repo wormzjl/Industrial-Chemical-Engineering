@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.fluid.network;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -134,6 +135,36 @@ class UnbalancedValveSetTest extends PortFixture {
         var flows=committed.endpointFlows();String said=Arrays.toString(flows)+" "+committed.endpointModes();
         assertEquals(.36,flows[0],1e-6,said);assertEquals(user,flows[2],1e-6,said);assertEquals(user-.36,flows[3],1e-6,said);assertEquals(0,flows[4],0,said);
         assertEquals(156e5,graph.reservoirs().get(2).state().pressure(),.1e5,said);
+    }
+
+    /**
+     * The same header at rest on its spillback, its user nearly shut; then the user opens for {@code draw}, over three times what the compressor gives, and the header falls
+     * to the import's 156 bar, under the spillback's set of 160. A valve that holds a pressure passes gas only down its own pressure difference, so the spillback
+     * shuts within the step that opens the user: asked for the set, it would draw the gas back out of the compressor's suction.
+     */
+    @Test void aSpillbackWhoseHeaderFallsUnderItsSetShuts() {
+        double draw=5.5,volume=1.6/nitrogenAt(22e5).mass();
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,nitrogenAt(22e5),PassiveNetwork.NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,nitrogenAt(22e5)),
+                PassiveNetwork.placeholderJunction(3,0,nitrogenAt(160e5)),new PassiveNetwork.Reservoir(4,0,nitrogenAt(145e5),PassiveNetwork.NodeKind.VOID),
+                new PassiveNetwork.Reservoir(5,0,nitrogenAt(156e5),PassiveNetwork.NodeKind.GENERATOR));
+        var spillback=new PassiveNetwork.Pipe(25,2,1,LINE,new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE,160e5,SENSOR,0));
+        var graph=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,List.of(valve(21,0,1,1.5),new PassiveNetwork.Pipe(22,1,2,LINE,new FlowControl.Compressor(volume,20)),valve(23,2,3,.05),
+                new PassiveNetwork.Pipe(24,4,2,LINE),spillback)),model);
+        var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;
+        for(int slice=0;slice<6;slice++) {
+            if(slice==3){var pipes=new ArrayList<>(graph.pipes());pipes.set(2,valve(23,2,3,draw));graph=new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());}
+            solver.replayStart(graph,committed);SolverDiagnostics.reset();SolverDiagnostics.ENABLED=true;
+            try{committed=solver.solve(graph,4,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();}finally{SolverDiagnostics.ENABLED=false;}
+            assertEquals(slice==3?1:0,SolverDiagnostics.sample().value("reversedValvesShut"),"slice "+slice+": the valve is shut on the failed pass of the step that opens the user, and stays shut");
+            var flows=committed.endpointFlows();String said="slice "+slice+": "+Arrays.toString(flows)+" "+committed.endpointModes()+" header "+graph.reservoirs().get(2).state().pressure();
+            assertEquals(4,committed.advancedSeconds(),0,said);
+            assertTrue(committed.averageMassFlows()[4]>=0&&flows[4]>=0,"no gas goes back through the spillback: "+said);
+            if(slice==2){assertEquals(FlowControl.Mode.VALVE_REGULATING,committed.endpointModes().get(4),said);assertEquals(160e5,graph.reservoirs().get(2).state().pressure(),1,said);}
+            if(slice>=3) {
+                assertEquals(FlowControl.Mode.CLOSED,committed.endpointModes().get(4),said);assertEquals(0,flows[4],0,said);assertEquals(draw,flows[2],1e-6,said);
+                assertTrue(graph.reservoirs().get(2).state().pressure()<157e5,said);
+            }
+        }
     }
 
     /**

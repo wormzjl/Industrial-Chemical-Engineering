@@ -129,11 +129,11 @@ final class LineCarry {
     }
 
     /**
-     * What the compile's fills book: at each fitting of {@code filled} not in {@code kept} what it holds, and at each fitting of {@code gone}, whose runs the edit
-     * changed or took away, less what it held; one record a fitting. {@code null} where nothing was filled. The tags are booked where a node states any, a fitting that
+     * What the compile's fills book: at each fitting of {@code filled} not in {@code kept} what it holds, at each fitting of {@code gone}, whose runs the edit
+     * changed or took away, less what it held, and at each vessel of {@code charged} the charge it was placed with; one record a node. {@code null} where nothing was filled. The tags are booked where a node states any, a fitting that
      * states none at the model's default contents, as the tag pass books a take.
      */
-    static @Nullable Fill booked(PassiveNetwork filled, FluidThermodynamics own, Map<Integer, Held> kept, Collection<Held> gone) {
+    static @Nullable Fill booked(PassiveNetwork filled, FluidThermodynamics own, Map<Integer, Held> kept, Collection<Held> gone, java.util.Set<Long> charged) {
         var was = new HashMap<Long, PassiveNetwork.Reservoir>();
         for (var held : gone) was.put(held.node().id(), IslandSets.node(held.node(), held.model(), own));
         var defaults = Stream.concat(filled.reservoirs().stream(), was.values().stream()).anyMatch(node -> node.inventory().tags() != null) ? own.tagModel() : null;
@@ -141,7 +141,7 @@ final class LineCarry {
         var tags = new ArrayList<TagTransport.Boundary>();
         for (int i = 0; i < filled.reservoirs().size(); i++) {
             var node = filled.reservoirs().get(i);
-            if (node.junction() && !kept.containsKey(i)) book(node.id(), node, was.remove(node.id()), own.componentCount(), defaults, records, tags);
+            if (node.junction() && !kept.containsKey(i) || charged.contains(node.id())) book(node.id(), node, was.remove(node.id()), own.componentCount(), defaults, records, tags);
         }
         was.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> book(e.getKey(), null, e.getValue(), own.componentCount(), defaults, records, tags));
         return records.isEmpty() ? null : new Fill(records, tags);

@@ -61,8 +61,8 @@ import static net.minecraft.core.Direction.*;
  * box to the east, or not at all: the high-pressure loop runs alone, its oil then ending in a void.
  */
 public final class HydroDieselRig extends HydroUnitRig {
-    /** The box: the stripper's rig reaches 16 cells round its own units. */
-    public static final BlockPos BELOW = new BlockPos(-134, 0, -31), ABOVE = new BlockPos(24, 44, 42);
+    /** The box: the stripper's rig reaches 16 cells round its own units, and the make-up's compression stands west of the feed. */
+    public static final BlockPos BELOW = new BlockPos(-134 - width(HydroUnit.TRAIN), 0, -31), ABOVE = new BlockPos(24, 44, 42);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm: the speed the frame takes its set flow at (0.0188 m³ a turn, so
      * 0.158 m³/s at 503 rpm). It takes some 160 kW from 45.5 to 54 bar. A motor gives its full power from its base speed up and its full torque below it, and a piston
@@ -108,6 +108,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         }
         install();
         powered(HydroUnit.HEATER, HydroUnit.EFFLUENT_COOLER);
+        powered(HydroUnit.TRAIN.coolers().toArray(String[]::new));
         holds(HydroUnit.CHARGE_PUMP, FEED_VOLUME);
         holds(HydroUnit.COMPRESSOR, RECYCLE_VOLUME);
     }
@@ -116,15 +117,18 @@ public final class HydroDieselRig extends HydroUnitRig {
         pump(HydroUnit.CHARGE_PUMP, Heading.NORTH, -118, 0);
         heater(HydroUnit.HEATER, Heading.NORTH, -107, 0);
         reactor(HydroUnit.REACTOR, HydroUnit.reactor(), Heading.NORTH, -92, 0);
+        filled(HydroUnit.REACTOR, HydroUnit.reactor(), List.of());
         // The exchangers' channels to the south: the effluent runs in their shells on the north, what it heats on the south.
         exchanger(HydroUnit.FEED_EXCHANGER, Heading.SOUTH, -77, 0);
         exchanger(HydroUnit.HYDROGEN_EXCHANGER, Heading.SOUTH, -71, 0);
         exchanger(HydroUnit.STRIPPER_EXCHANGER, Heading.SOUTH, -63, 0);
         cooler(HydroUnit.EFFLUENT_COOLER, Heading.SOUTH, -55, -12);
+        charged(LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), HydroUnit.HP_SEPARATOR);
         drum(HydroUnit.HP_SEPARATOR, Heading.SOUTH, 4, -40, 0);
         drum(HydroUnit.LP_SEPARATOR, Heading.SOUTH, 3, -30, 0);
         absorber(HydroUnit.ABSORBER, HydroUnit.ABSORBER.design(MaterialRuntime.active(), streams, HydroUnit.ABSORBER.pressure()), Heading.NORTH, -34, 20);
         compressor(HydroUnit.COMPRESSOR, Heading.NORTH, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, -56, 20);
+        train(HydroUnit.TRAIN, streams, BELOW.getX());
     }
 
     private void lines() {
@@ -179,6 +183,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         var richOut = valved(Role.BOTTOMS);
         var gasSuction = lead(HydroUnit.COMPRESSOR, Role.SUCTION);
         var gasDischarge = lead(HydroUnit.COMPRESSOR, Role.DISCHARGE);
+        trainLeads();
 
         line(HydroUnit.FEED, feed, suction, sized.bore(HydroUnit.FEED));
         line("feed 1", discharge, feedIn, sized.bore("feed 1"));
@@ -201,9 +206,9 @@ public final class HydroDieselRig extends HydroUnitRig {
         treatedGas(HydroUnit.RECYCLE, treatedOut, gasSuction, purge, streams);
         line(HydroUnit.TREAT_GAS, gasDischarge, gasIn, sized.bore(HydroUnit.TREAT_GAS));
         line(HydroUnit.HYDROGEN, gasOut, hydrogen, sized.bore(HydroUnit.HYDROGEN));
-        tee(RELIEF, relief, LoopAbsorber.GAS, true, RELIEF_BORE);
-        tee(HydroUnit.MAKEUP, makeup, HydroUnit.TREAT_GAS, true, sized.bore(HydroUnit.MAKEUP));
-        tee(HydroUnit.QUENCH, quench, HydroUnit.TREAT_GAS, false, sized.bore(HydroUnit.QUENCH));
+        branch(RELIEF, LoopAbsorber.GAS, relief, true, RELIEF_BORE);
+        trainLines(makeup, HydroUnit.TREAT_GAS, MAKEUP_KILOGRAMS);
+        branch(HydroUnit.QUENCH, HydroUnit.TREAT_GAS, quench, false, sized.bore(HydroUnit.QUENCH));
 
         line("separator oil", separatorOil, flashIn, sized.bore("separator oil"));
         line("flashed oil", flashOil, oilIn, sized.bore("flashed oil"));
@@ -212,7 +217,6 @@ public final class HydroDieselRig extends HydroUnitRig {
         line(HydroUnit.FLASH_GAS, flashGas, flash, sized.bore(HydroUnit.FLASH_GAS));
 
         valve(HydroUnit.WASH_WATER, HydroUnit.WASH_WATER, true, Duty.FLOW, WASH_KILOGRAMS);
-        valve(HydroUnit.MAKEUP, HydroUnit.MAKEUP, true, Duty.FLOW, MAKEUP_KILOGRAMS);
         valve(RELIEF, RELIEF, true, Duty.PRESSURE, HydroUnit.SEPARATOR_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
         valve(HydroUnit.LETDOWN, "separator oil", false, Duty.LEVEL, 0);
@@ -234,12 +238,12 @@ public final class HydroDieselRig extends HydroUnitRig {
      * treated gas at 325 K and 46.4 bar.
      */
     static final double FEED_VOLUME = .0336, RECYCLE_VOLUME = .1551;
-    /** The relief's bore, m, over the sheet's 0.025: the most the make-up gives, 0.6 kg/s of hot gas, passes it at 66 m/s, and a loop that takes less hydrogen vents there. */
+    /** The relief's bore, m, over the sheet's 0.025: it passes 0.6 kg/s of hot gas at 66 m/s, ten times what the make-up's compression gives; a loop that takes less hydrogen vents there. */
     static final double RELIEF_BORE = .05;
     /** The solvent's two ends on the south edge, from the base. */
     static final BlockPos LEAN_END = new BlockPos(-33, 0, 36), RICH_END = new BlockPos(-30, 0, 36);
     /** Its hydrogen's two, the make-up from U-800's header and the purge to its feed. */
-    static final BlockPos MAKEUP_END = new BlockPos(-64, 0, 36), PURGE_END = new BlockPos(-44, 0, 36);
+    static final BlockPos MAKEUP_END = trainEnd(BELOW.getX(), 36), PURGE_END = new BlockPos(-44, 0, 36);
     /** The heater's fuel gas line. */
     static final String FUEL = "FUEL GAS";
     /** The wash water's set, kg/s. */
@@ -253,9 +257,9 @@ public final class HydroDieselRig extends HydroUnitRig {
      * What works the make-up. T-302 takes all gas over 46.5 bar and so holds D-301 there; the relief opens at 47. The make-up's set is T-302's pressure, so at rest
      * D-301 lacks nothing and the relief is shut. The unit uses the sheet's make-up: what reacts, what leaves in the oil, and the purge, which its valve holds. The loop takes up
      * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
-     * The most, kg/s, fills the empty loop, 80 kg of hydrogen at 47 bar: 75 m/s in its 0.05 m line at 54 bar.
+     * The most, kg/s, is what its own compression gives ({@link #train}).
      */
-    static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), MAKEUP_MOST = .6;
+    static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), MAKEUP_MOST = SPARE * MAKEUP_KILOGRAMS;
 
     static ControlExamples.Makeup makeup() {
         return new ControlExamples.Makeup(MAKEUP_KILOGRAMS, MAKEUP_MOST, MAKEUP_PRESSURE, HydroUnit.SEPARATOR_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
@@ -270,7 +274,6 @@ public final class HydroDieselRig extends HydroUnitRig {
 
     @Override
     protected void settings() {
-        load(HydroUnit.REACTOR, HydroUnit.reactor(), HydroCatalysts.LOADED);
         boundaries();
         cools(HydroUnit.EFFLUENT_COOLER, HydroUnit.SEPARATOR_TEMPERATURE);
         tools.fire(unit(HydroUnit.HEATER), HydroUnit.REACTOR_INLET);
@@ -354,7 +357,7 @@ public final class HydroDieselRig extends HydroUnitRig {
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
                 100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(RELIEF),
                 crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + String.format(Locale.ROOT, "; effluent %.3f ppm, D-301's gas %.0f ppm H2S, R-301's activity %s; K-301 %s", 1e6 * effluentSulfur(), 1e6 * gasShare(HydroUnit.HP_SEPARATOR, "HydrogenSulfide"),
-                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + absorbed() + String.format(Locale.ROOT, ", purge %.4f kg/s", crossing(LoopAbsorber.PURGE)) + (stripper ? stripped() : "");
+                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + absorbed() + String.format(Locale.ROOT, ", purge %.4f kg/s", crossing(LoopAbsorber.PURGE)) + trainStatus() + (stripper ? stripped() : "");
     }
 
     private String stripped() {
