@@ -124,3 +124,31 @@ A machine draws a volume, so at a higher suction pressure it draws more mass. `G
   the use half as much again dips it 3.2 to 3.7 %.
 - **Found on the way:** the walk did not mark the node just behind a machine. A valve that enters there counted as outside the pocket, and a vessel there could be counted twice. Cured.
 - An absorber's gas space in the loop counts as the loop's gas, and the make-up covers what its solvent takes (`aLoopWithAnAbsorberIsHeldAtItsSet`).
+
+### 7.1 Three answers (2026-12-29, facts only)
+
+**What makes a valve "such a valve".** One test of the lines, `GasPocket.read` (`science/fluid/network/GasPocket.java` 92), all three true:
+1. the valve's outlet belongs to the pocket (`feeds`);
+2. the walk from the sensor reaches it only through a machine (`side`: what was reached before the first machine was crossed);
+3. open lines from the outlet, no machine between, meet no vessel that takes gas (`meets`, 96): only a unit's port stands there.
+
+No tag, no kind of unit. A make-up behind a compressor with a vessel there is no such valve (`aMakeupThatGoesRoundFirstComesToRest`, its last lines). `HoldLaws` reads it at 215 and 441.
+
+**Where the two numbers come from.** They are chosen, not derived. A linear model of the loop (`tmp/fill-law/w.py`; gas late by 1 to 8 cadences, mixed over 1 to 8, draws of 2 to 30 % of the pocket a cadence, with and without a cadence of dead time)
+was run over 66 pairs of numbers in three forms [C]. Of its 110 cases with a detour up to 7 cadences in all:
+
+| Part renewed a cadence | Share of the lack | Unstable of 110 | Median cadences to a tenth of the dip |
+|---|---|---|---|
+| 0.1 | 0.05 (built) | 0 | 61 |
+| 0.1 | 0.02 / 0.03 | 0 / 0 | 133 / 93 |
+| 0.15 | 0.05 | 0 | 52 |
+
+0.1 with 0.05 leaves 12 of the wider 200 unstable, 0.15 with 0.05 leaves 21. A detour longer than some seven cadences (140 s of process time) is not covered.
+
+**With the make-up at the recycle compressor's suction the case would not arise.**
+- That line is joined to the separator by open lines and the absorber's gas space, and the walk goes through both (`GasPocketTest.aPocketRunsThroughAContactVessel`). Hydrogen let in there takes the place of gas the machine would draw from the separator,
+  so the pressure answers within the cadence and the ordinary law holds *(read; the suction cases of `PressureFillLawTest` show it for a suction drum)*. V-503 lets its gas in so today.
+- It would have to join behind the purge's branch, or 1 % of it leaves with the purge.
+- The price *(computed)*: the recycle machine carries the make-up too, 10 % more gas in U-300 and 33 % in U-400, some 110 kW on K-401. The train's last stage goes to 1.05 times 138 bar for 152, some 15 % less, about 160 kW at its 1,080. The two nearly
+  cancel, and K-401's and K-301's sizes would have to be looked at.
+- `ROUND_SHARE`, `ROUND_PART` and `GasPocket.round` would then have no user in the test world. A player may still build it the other way.

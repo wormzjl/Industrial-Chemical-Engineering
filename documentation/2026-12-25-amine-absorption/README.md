@@ -538,6 +538,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - A make-up that goes round a reactor before its pressure is read is held by a slower balance (`MAKEUP_PRESSURE_REVIEW.md` section 7)
 - Step 7 of `ABSORBER_GAS_SIDE_PLAN.md` (section 14): the make-ups on pressure, safety valves, quenches on the beds, new bed limits; U-300 passes alone, U-400 and U-500 wait for their new reactors
 - Facts for four rulings, nothing built: what the joined network's jobs cost and a tank as a cut unit (`HOLD_CONTAINMENT_PLAN.md` sections 8, 9), lines that never held anything, the ladder after a failed pass, U-500's marks (`NETWORK_FAULTS_REVIEW.md` sections 24 to 26)
+- The make-up law's test and numbers, and the lean pumps against the vent's pressure (`MAKEUP_PRESSURE_REVIEW.md` 7.1, `ABSORBER_GAS_SIDE_PLAN.md` 14): P-604 has 7 % to spare
 
 ## Open items
 

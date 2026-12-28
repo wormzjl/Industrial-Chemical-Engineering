@@ -267,3 +267,13 @@ A fault of step 4 came to light in the first run: the world sent an absorber's s
 
 **Ruled after the runs** (2026-12-29): the bed limits stand and the cure is the realism package's (an override from each bed's own outlet, the quench sized on the start). The purge opens on the pressure too, from 2 % over the set, by the larger of its two outputs.
 D-503 gets its own safety valve at 158 bar; the 145.5 is D-501's. **The partial commit of a cut-off job is dropped**: the retry runs the ticks that job had passed, from the smallest step it had accepted (`986553ff0`).
+
+**The lean pumps against the vent's pressure** (read, computed; the pumps are P-602 to P-604; there is no P-601). They are plunger pumps, whose flow does not fall with the pressure.
+
+| Pump, absorber | Built to give, bar | Absorber at rest / at the vent's 2 % over | Left for the line and some 1.2 bar of lift | Speed |
+|---|---|---|---|---|
+| P-602, T-302 | 52 | 46.5 / 47.4 | 4.6 | 167 of 300 rpm, 9 kW [M] |
+| P-603, T-401 | 150 | 138 / 140.8 | 9.2 | 179 of 300 rpm, 281 kW [M] |
+| P-604, T-502 | 136 | 130.5 / 133.1 | 2.9 | **280 of 300 rpm**, 120 kW [M] |
+
+All three lift enough. **P-604 has 7 % of flow to spare, not 20**: PP-30 turns at 280 rpm for its 6.64 kg/s. The next size is PP-100, or the solvent's rate comes down when U-500 is sized again. At the 149.9 bar U-400 reached without the vent, P-603 does not: that is the zero solvent of its run. **Which vessel carries which safety valve:** D-301 52.5, D-402 153.5, D-501 145.5. D-503 (142 bar) has none; it gets 158.
