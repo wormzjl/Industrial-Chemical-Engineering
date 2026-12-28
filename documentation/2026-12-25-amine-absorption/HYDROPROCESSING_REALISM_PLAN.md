@@ -37,8 +37,10 @@ both with their products.
 
 **U-500, the scheme.** D-501's and D-503's oil both go to the low-pressure section and T-501. T-501's bottoms feed R-502 on P-502; a bleed leaves. D-502
 as an interstage flash and the pumping of the whole oil go. R-502 then takes only unconverted oil, free of ammonia and hydrogen sulfide, and is sized
-for the conversion per pass and the recycle that follows from it. Open in step 0: one common gas loop with one recycle compressor (the usual form,
-and fewer rules) or the two loops as built.
+for the conversion per pass and the recycle that follows from it. **One common gas loop (owner, 2026-12-28: "Common gas loop for U-500"):**
+both reactors on one recycle compressor, one cold separator's gas, one loop absorber, one purge and one make-up; K-502, the bleed valve from
+D-503 to K-501's suction and the second loop's pressure control go. Step 0 sizes the one compressor for both reactors' gas and quench and
+states where each stage's effluent joins the common separator train.
 
 **Limits and relief.** The bed alarm and the oil's stop come down to what step 0 sources for a reactor's design temperature. The relief stands at the
 loop's design pressure; a pressure vent, if one is kept, is a high override of the make-up's controller and is named a vent.
