@@ -552,10 +552,15 @@ public final class PlantBuilder {
 
     /** The cells of {@link #route(BlockPos, BlockPos, Set)}, no pipe placed; {@code laid}: of a line {@link #lay} is to lay, whose cells in {@code joins} may stand beside other lines. */
     public List<BlockPos> path(BlockPos from, BlockPos to, Set<BlockPos> joins, boolean laid) {
+        return path(from, to, joins, laid, Integer.MAX_VALUE);
+    }
+
+    /** The same, no cell over the height {@code top}. */
+    public List<BlockPos> path(BlockPos from, BlockPos to, Set<BlockPos> joins, boolean laid, int top) {
         var allowed = new HashSet<BlockPos>(joins);
         allowed.add(from);
         allowed.add(to);
-        var search = new RouteSearch(this, from, to, allowed, laid);
+        var search = new RouteSearch(this, from, to, allowed, laid, top);
         return bendCost > 0 ? search.leastCost(bendCost) : search.shortest();
     }
 

@@ -163,7 +163,7 @@ public final class TreatingRig extends HydroUnitRig {
         line(TreatingUnit.LEAN, surgeOut, suctions.get(largest), sized.bore(pumps.get(largest).suction()));
         for (int i = 0; i < pumps.size(); i++) {
             var pump = pumps.get(i);
-            if (i != largest) branch(pump.suction(), TreatingUnit.LEAN, suctions.get(i), false, sized.bore(pump.suction()));
+            if (i != largest) suction(pump.suction(), TreatingUnit.LEAN, suctions.get(i), false, sized.bore(pump.suction()));
             line(pump.lean(), discharges.get(i), leans.get(i), sized.bore(pump.lean()));
         }
 

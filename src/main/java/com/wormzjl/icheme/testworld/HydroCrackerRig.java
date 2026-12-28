@@ -174,12 +174,13 @@ public final class HydroCrackerRig extends HydroUnitRig {
         pump(CHARGE_PUMP, Heading.NORTH, -130, TREATING);
         heater(HEATER, Heading.NORTH, -118, TREATING);
         reactor(TREATER, treater(), Heading.NORTH, -101, TREATING);
+        filled(TREATER, treater(), treaterCatalyst);
         exchanger(FEED_EXCHANGER, Heading.SOUTH, -84, TREATING);
         exchanger(TREAT_GAS_EXCHANGER, Heading.SOUTH, -77, TREATING);
         exchanger(LETDOWN_EXCHANGER, Heading.SOUTH, -68, TREATING);
         cooler(TREATER_COOLER, Heading.NORTH, -59, TREATING - 30);
-        charged(TREATER_SEPARATOR, TREATER_SEPARATOR_HYDROGEN);
-        charged(CRACKER_SEPARATOR, CRACKER_SEPARATOR_HYDROGEN);
+        charged(TREATER_SEPARATOR_HYDROGEN, TREATER_SEPARATOR);
+        charged(CRACKER_SEPARATOR_HYDROGEN, CRACKER_SEPARATOR);
         drum(TREATER_SEPARATOR, Heading.SOUTH, 4, -36, TREATING);
         absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.NORTH, -28, TREATING + 18);
         compressor(TREATER_COMPRESSOR, Heading.NORTH, TREATER_KILOWATTS, TREATER_SPEED, -60, TREATING + 21);
@@ -189,6 +190,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         if (head < SUCTION_HEAD) throw new IllegalStateException("D-502's oil leaves " + head + " m over P-502's suction");
         // The cracking row.
         reactor(CRACKER, cracker(), Heading.NORTH, -128, 0);
+        filled(CRACKER, cracker(), crackerCatalyst);
         heater(GAS_HEATER, Heading.NORTH, -132, 18);
         exchanger(OIL_EXCHANGER, Heading.SOUTH, -112, 0);
         exchanger(CRACKER_GAS_EXCHANGER, Heading.SOUTH, -104, 0);
@@ -481,8 +483,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
 
     @Override
     protected void settings() {
-        fill(TREATER, treater(), treaterCatalyst);
-        fill(CRACKER, cracker(), crackerCatalyst);
         boundaries();
         cools(TREATER_COOLER, SEPARATOR_TEMPERATURE);
         cools(CRACKER_COOLER, SEPARATOR_TEMPERATURE);
@@ -557,10 +557,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
     private String fractionated() {
         var view = plant.world.columnView(plant.position(plant.column.origin()));
         return view == null ? "stands" : view.phase() + " " + view.conditions().stream().map(c -> c.condition().name()).toList() + (view.refused() ? " REFUSED " + view.engine() : "");
-    }
-
-    private void fill(String tag, ReactorDesign design, List<CatalystState> states) {
-        load(tag, design, states.isEmpty() ? Collections.nCopies(design.zones().size(), HydroCatalysts.LOADED) : states);
     }
 
     /**

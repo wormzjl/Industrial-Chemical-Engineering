@@ -52,7 +52,7 @@ public final class ReactionReviewWorld {
         var fitted = new HashSet<Built<?>>();
         var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
         helper.startSequence().thenWaitUntil(() -> {
-            if (failure[0] == null) {
+            if (failure[0] == null) try {
                 var first = units.getFirst().rig;
                 long now = first.plant.world.onlineTick();
                 watch.book();
@@ -70,6 +70,9 @@ public final class ReactionReviewWorld {
                     settled[0] = true;
                     watch.work.clear();
                 }
+            } catch (RuntimeException e) {
+                failure[0] = e.toString();
+                IChemE.LOGGER.error("reaction_review the build failed", e);
             }
             helper.assertTrue(failure[0] != null, "Waiting for the units");
         }).thenExecute(() -> {

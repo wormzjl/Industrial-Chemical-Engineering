@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -117,18 +116,18 @@ public final class HydroResidueRig extends HydroUnitRig {
         holds(DISTILLATE_PUMP, DISTILLATE_VOLUME);
     }
 
-    /** The hydrogen D-401 and D-402 are built holding, kg: each its own at rest in the joined world (2026-12-28). */
-    private static final double HOT_HYDROGEN = 106, COLD_HYDROGEN = 581;
+    /** The hydrogen D-401 and D-402 are built holding, kg: their own at rest in the joined world (2026-12-28), 106 and 581. An open line joins them, so they are one gas space. */
+    private static final double SEPARATOR_HYDROGEN = 687;
 
     private void units() {
         pump(CHARGE_PUMP, Heading.NORTH, 10, 0);
         heater(HEATER, Heading.NORTH, 22, 0);
         reactor(REACTOR, HydroResidueUnit.reactor(), Heading.NORTH, 40, 0);
+        filled(REACTOR, HydroResidueUnit.reactor(), catalyst);
         // The exchangers' channels to the south: the effluent runs in their shells on the north, what it heats on the south.
         exchanger(FEED_EXCHANGER, Heading.SOUTH, 57, 0);
         exchanger(HYDROGEN_EXCHANGER, Heading.SOUTH, 65, 0);
-        charged(HOT_SEPARATOR, HOT_HYDROGEN);
-        charged(COLD_SEPARATOR, COLD_HYDROGEN);
+        charged(SEPARATOR_HYDROGEN, HOT_SEPARATOR, COLD_SEPARATOR);
         drum(HOT_SEPARATOR, Heading.SOUTH, 4, 74, 0);
         cooler(GAS_COOLER, Heading.NORTH, 83, -16);
         drum(COLD_SEPARATOR, Heading.SOUTH, 4, 107, 0);
@@ -371,8 +370,6 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     @Override
     protected void settings() {
-        var design = HydroResidueUnit.reactor();
-        load(REACTOR, design, aged ? catalyst : Collections.nCopies(design.zones().size(), HydroCatalysts.LOADED));
         boundaries();
         cools(GAS_COOLER, COLD_TEMPERATURE);
         cools(OVERHEAD_COOLER, OVERHEAD_TEMPERATURE);
