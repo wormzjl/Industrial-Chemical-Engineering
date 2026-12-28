@@ -1066,6 +1066,8 @@ public abstract class HydroUnitRig {
         valves.forEach((name, v) -> {
             if (v.duty() == Duty.SHUTOFF) plant.installShutoff(v.at(), v.outlet());
             else plant.install(v.at(), v.outlet());
+            // Its meter or probe and its set at once: a valve with neither stands open, and a drum built under pressure would blow through it.
+            fit(name, v);
             IChemE.LOGGER.info("hydro_unit_rig valve=\"{}\" duty={} at {} outlet={}", name, v.duty(), v.at().subtract(plant.base).toShortString(), v.outlet());
         });
     }
@@ -1080,13 +1082,12 @@ public abstract class HydroUnitRig {
     private final Set<String> cabled = new HashSet<>();
 
     /**
-     * Every valve's meter or probe with its set, every drum's level sensors, the data cables and the loops on them, once the
+     * Every drum's level sensors, the data cables and the loops on them, once the
      * valves stand; asked again each tick until it returns true, as the sockets bind.
      */
     public boolean fitted() {
         if (!installed()) return false;
         if (!fitted) {
-            valves.forEach(this::fit);
             for (var l : levels) sensor(l.reading(), l.drum(), l.boot() ? "level_boot" : "level_body");
             for (var l : feeds) {
                 if (!readings.containsKey(l.drum() + " level")) sensor(l.drum() + " level", l.drum(), "level_body");
@@ -1224,8 +1225,22 @@ public abstract class HydroUnitRig {
             if (refused[0] != null) throw new IllegalStateException(refused[0]);
         }
         setAt = plant.world.onlineTick();
-        IChemE.LOGGER.info("hydro_unit_rig set t={}", setAt);
+        IChemE.LOGGER.info("hydro_unit_rig set t={} drums, kg: {}", setAt, stocks());
         return true;
+    }
+
+    /** What each vessel holds as published, kg. */
+    private String stocks() {
+        var weights = model().molecularWeights();
+        var out = new ArrayList<String>();
+        for (var tag : units.keySet()) {
+            var held = unit(tag).shape().kind() == EquipmentShape.Kind.DRUM ? state(tag) : null;
+            if (held == null) continue;
+            double kilograms = 0;
+            for (var phase : held.phaseMoles()) for (int c = 0; c < phase.length; c++) kilograms += phase[c] * weights[c];
+            out.add(String.format(java.util.Locale.ROOT, "%s %.3f", tag, kilograms));
+        }
+        return String.join(", ", out);
     }
 
     /** What the absorber's Check or Start last refused. */
