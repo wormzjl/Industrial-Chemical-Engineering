@@ -79,22 +79,24 @@ As few stages as leave no frame over 135 °C (API 618), each as hot as the other
 
 The import no longer reaches a loop's pressure, and a train sized with 20 % spare fills U-400's loop in 7,300 ticks (measured below). The owner's answer (2026-12-28): the loops are built holding their hydrogen (`StartingCharge`, one `MINT` record at the vessel).
 
-**The drums are built holding the hydrogen they hold themselves at rest**, no more (`HydroUnitRig.charged`), at the header's 320 K. The lines fill by their first flow, the reactors by the make-up. Drums that an open line joins are one gas space and share their sum by volume (D-401 and D-402); drums that a compressor or a shut valve parts each hold their own (D-501 and D-503). The kilograms are *measured* in the joined world, the cold pressures *computed*.
+**Every gas space is built cold at 97 % of its set** (`HydroUnitRig.charged`, `COMMISSIONED`), at the header's 320 K: the pressure at which it first gives gas, less a margin for its first warming. One constant for all. The set is the pressure at which the loop's absorber takes gas, and for D-503 its own valve's. The lines fill by their first flow, the reactors by the make-up. Drums that an open line joins are one gas space (D-401 and D-402); drums that a compressor or a shut valve parts are each their own (D-501, D-503). What the oil pushes out as it comes leaves by the relief.
 
-| Drum | Hydrogen, kg | Cold, bar | Its set, bar |
-|---|---|---|---|
-| D-301 | 57 | 35.8 | 46.5 |
-| D-401 and D-402 | 687 (106 and 581 at rest) | 103.6 | 138.1 |
-| D-501 | 542 | 117.5 | 130.5 |
-| D-503 | 227 | 131.4 | 142 |
+| Drum | Its set, bar | Hydrogen, kg |
+|---|---|---|
+| D-301 | 46.5 | 71 |
+| D-401 and D-402 | 138.1 | 868 (256 and 612) |
+| D-501 | 130.5 | 581 |
+| D-503 | 142 | 237 |
 
-Built and idle, U-400's loop stands at 102.0 bar and U-500's at 115.3 (*measured*, the lines filled). The first runs held the lines' and the reactors' hydrogen in the drums too (76, 766 and 953 kg; U-500's stood at 153 bar): they prove nothing for the size above.
+Two charges before this one (2026-12-28): the drums with the lines' and the reactors' hydrogen too (76, 766 and 953 kg; U-500 stood at 153 bar), and each drum with its own at rest (57, 687, 542 and 227 kg). On the second U-300 stood at 34.9 bar and its absorber, which passes gas only at its 46.5, gave no off gas in time.
+
+**A valve has its set in the build** (bfbfb83b7). A control valve just placed has no sensor and stands open. The rigs set theirs some ticks later, and the charged drums blew through them: D-403 at 4.9 bar and 141 C, D-502 at 3.1 bar, over its limit. Now the meter and the set follow the valve in the same tick.
 
 **The catalyst is part of the build** (`HydroUnitRig.filled`). On the larger charge U-500 stopped at its settings, some 80 ticks after the build: gas had blown between its drums through both reactors (388 and 436 mol, *measured*), and a running reactor takes no catalyst. The engine is right; a real reactor is loaded and closed before its loop has pressure. So each rig fills its reactors when their units stand.
 
 It is no race (*read*). A unit stands in the engine's tick that applies its placing, T (`FluidWorldAuthority.tick`: the solved intervals come in first, then the queued edits). Its networks are made in that same step, so their first interval comes in at T+1 at the soonest. The reactor runs only from its first cycle, at the next full 100 ticks after T. The rig is asked in every tick, so between T and T+1. A bed that does not take its fill ends the build with its reason.
 
-### The final runs on this charge (4e09a0dbd, 2026-12-28, each once): two of five fail
+### The runs on the second charge (4e09a0dbd, 2026-12-28, each once): two of five fail
 
 *Measured*, ticks from the settings; a stream's mark has 6,000.
 

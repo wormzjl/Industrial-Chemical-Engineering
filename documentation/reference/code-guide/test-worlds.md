@@ -109,6 +109,7 @@ The drums stand in series, and each fills to its set before the next gets any, s
 - **A cable cell takes at most four joints** (`CableTree.JOINTS`), its sockets' among them. A cable that lies already counts as one piece with every socket on it, so a station joins the unit's own cables instead of replacing them.
 - **To add a unit**: its class, its sheet, its case, its rig, one entry in `ReactionTestWorld.UNITS` (its box, build, status line and the readings its station plots), and its title in `en_us.json`.
 
+- **A loop is built under pressure** (`HydroUnitRig.charged`, a `StartingCharge`): each gas space at rest holds cold hydrogen at `COMMISSIONED` (97 %) of the pressure at which it first gives gas. A valve gets its meter and its set in the tick that lays it (`fit`), or it would stand open and the drum blow through it. The reactors are filled as the units stand (`filled`): one that runs takes no catalyst.
 - **Lines between units** (`UnitLines` lays them): the solvent of the absorbers (`TreatingLines`; `LoopAbsorber`, one in each hydroprocessing unit's gas loop) comes from U-600 and goes back to it; the hydrogen of the three units (`HydrogenLines`) comes from U-800's header, and their purges go back to its feed. A rig told `joined` leaves those ends open (`HydroUnitRig.openEdge`, `joins`); alone it has a supply and a void there. Only `ReactionTestWorld.UNITS` whole is joined.
 
 ## Formats

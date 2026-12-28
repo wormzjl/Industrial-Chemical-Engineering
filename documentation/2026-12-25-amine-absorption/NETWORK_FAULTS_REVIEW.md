@@ -754,7 +754,7 @@ is not of a ring. Then the oily gas: one 4 s step, none refused, 353 to 474 K ke
 
 The make-up outage's bed and D-401 are some 3 to 4 K warmer than in the run before. Not traced; the bed's interlock did not act, and its limit is 500 C.
 
-## 15. Open: a charged loop that stands idle is never at rest
+## 15. Fixed: a charged loop that stood idle was never at rest
 
 **Seen** (*measured*, `review-reaction-build`, 4e09a0dbd, save `tmp/h2-low/build`). The world built and nothing set: every network rests but U-400's, which takes 12 solves in the last 1,200 ticks. The review asks for none and fails. Before the drums were charged it passed.
 
@@ -765,11 +765,22 @@ The rest test refuses too. It reads each connection's column with the gas of the
 
 **Effect.** One solve every 100 ticks for a unit that stands cold under pressure. It is not a hold, and nothing moves. A unit with its settings in is not in this state.
 
-**Forms, none built.**
-1. An island whose solved interval moved nothing a gauge reads (`resolutionFlow`) in any connection, with no mover on, is at rest, whatever the columns say. It rests on the solve instead of on the estimate. The rest test's paths stay for an island not yet solved.
-2. As it is; the review's build then names the loop as awake.
+**The rule that stood before.** `NetworkReduction.atRest` asks what could drive a flow, not what flowed. Its flow test alone would have let 1e-6 kg/s pass (that line's resolution is 0.027 kg/s and more), but the 0.92 Pa on paper refused first, at each interval's start and end. The certificate is stricter than a gauge: it refuses on 1e-7 of a fitting's energy.
 
-*Candidate*: form 1. Not yet known: why the solve finds no flow where the test reads 0.92 Pa.
+**Built** (`NetworkReduction.movedNothing`, asked in `PassiveIntervalSolver` once an interval is solved). Where `atRest`'s drive is an estimate (each way with the column of the end the stream would come from) and the solve spent under the gauge's 0.1 Pa in friction on every path and loop, the solve's answer stands. It is right only where no flow means no drive, that is where friction limits the flow. So:
+- the interval was solved whole, with no step refused;
+- no vessel's pressure moved by more than 0.1 Pa (`REST_RESOLUTION`);
+- no connection passed more, in its mean or its last flow, than `resolutionFlow`, and the losses of those flows, each by its own law, add up to under 0.1 Pa along every path and loop;
+- no regulating valve passed anything, and nothing but a drive could move the network (the conditions `atRest` had);
+- no open connection has two fluids at its ends: liquid and gas, oil and water, or an end that draws several.
+
+The network then stands as it was at the interval's start and certifies as at rest. No new number. `atRest` stands: it answers before a solve, this rule after one, so neither makes the other unnecessary.
+
+**The first form was wrong** (*measured*, picks of 2026-12-28): it read the last flows alone, and seven classes failed. In five a tank stopped 0.2 to 2 Pa short of its supply, or an exchange was cut short: `FilterBlockLineIslandTest`, `FullTankSolidsEventTest`, `LevelHeadTest`, `ExtremeTopologyIslandTest` and `VirtualJunctionHoldupTest`. One was a new test of this rule with a wrong assertion. `PhysicalFluidTopologyTest` had 65 kg of water stand still over gas after an interval that found no flow. Hence the pressure, the mean flow and the two fluids. The second form's picks: 325 classes, 2,167 cases, none failed, no reference moved.
+
+**What a rest costs.** A flow that spends under 0.1 Pa on its whole path stops. That bound was in force before (owner decision D42). At most (*computed*, by the lines' own law): 0.027 kg/s or 2,400 kg a day in U-400's 42.5 m of 0.25 m line, 1,500 kg a day of water in 1 m of 0.05 m line. What U-400's idle loop gives up is at most 0.1 kg a day (*measured*, 1.3e-6 kg/s).
+
+**Tests.** `RestResolutionWorldTest`: two charged drums over a line with five shut branches rest within 1,200 ticks (awake for 9,000 before); they wake when a valve opens and when a supply is set beside them. `RestResolutionTest`: each bound, and a drive just over the resolution runs on.
 
 ## 16. U-500's loops were held at their settings: the balance had no step for a line only its own pressures hold
 
