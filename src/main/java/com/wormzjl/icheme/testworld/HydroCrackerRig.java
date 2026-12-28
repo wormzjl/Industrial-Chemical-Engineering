@@ -657,7 +657,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
                 1e6 * gasShare(CRACKER_SEPARATOR, "Ammonia"), 100 * gasShare(TREATER_SEPARATOR, "Hydrogen"), crossing(FEED), crossing(WASH_WATER), crossing(WASH_WATER_2), crossing(MAKEUP), passing(valves.get(BLEED_VALVE).at())));
         if (column) out.append(String.format(Locale.ROOT, "; T-501 %s feed %.0f C steam %.3f;", fractionated(), temperature(COLUMN_FEED) - 273.15, crossing(STEAM)));
         for (var stream : outlets()) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
-        return out.append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(TREATER, CRACKER), List.of(TREATER_SEPARATOR, CRACKER_SEPARATOR))).toString();
+        return out.append(washing()).append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(TREATER, CRACKER), List.of(TREATER_SEPARATOR, CRACKER_SEPARATOR))).toString();
     }
 
     /** Every stream that leaves the unit, by its name. */

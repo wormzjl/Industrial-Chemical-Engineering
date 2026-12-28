@@ -15,7 +15,7 @@ import java.util.Objects;
  * what a fresh solver would derive from the island's committed interval (its first step starts from the interval's end
  * flows, heads and modes) ({@link PassiveIntervalSolver#replayStart}; the coordinator hands the
  * committed interval over at dispatch, {@link #committed}), and an ordinary interval starts at
- * {@code min(initialStep, duration)}, a function of the interval alone. A certified island is woken with a new handle,
+ * {@code min(initialStep, duration)}, a function of the interval alone; only a job after one that was cut off starts lower ({@link #cutAt}). A certified island is woken with a new handle,
  * and its replay must reproduce the island that solved every interval bit for bit; a factorization or a step estimate
  * carried from an earlier job made them differ in the last digits (HANDOFF_REVIEW.md 8.9 of the mixed-gas junction
  * batch). The cost is one fresh Jacobian per job, +8 % wall time at 5 s slices. What the handle keeps across jobs besides
@@ -95,10 +95,22 @@ public final class RetainedSolver {
             var coils=com.wormzjl.icheme.science.fluid.network.CrackingCoil.apply(model,committed,applied.snapshot(),applied.plan(),checkpoint);
             crackingTerms=coils.terms();
             solver.replayStart(coils.snapshot(),committed);
-            return solver.solve(coils.snapshot(),duration,settings,checkpoint,Math.min(settings.initialStep(),duration),reads,ports,coils.plan());
+            var result=solver.solve(coils.snapshot(),duration,settings,checkpoint,Math.min(Math.min(cutAt,settings.initialStep()),duration),reads,ports,coils.plan());
+            cutAt=Double.POSITIVE_INFINITY;
+            return result;
         }
+        // An answer the solver gave: its own refusal, on which the same start would give the same one.
+        catch(com.wormzjl.icheme.science.fluid.solver.SparseNewton.Nonconvergence|IllegalArgumentException refused){cutAt=Double.POSITIVE_INFINITY;throw refused;}
+        catch(RuntimeException cut){double passed=tally.smallest();if(passed>0)cutAt=passed;throw cut;}
         finally{try{solver.rest();}finally{ownership.release();}}
     }
+    /**
+     * The step size the job after a cut-off one starts at, s; infinite after any other. A job cut off at its limit has spent it on step sizes the event at hand does not take:
+     * U-400's overhead line turning round took 9 steps from 0.008 s up and refused 11 on the way down to them, each job anew (batch 2026-12-25-amine-absorption,
+     * NETWORK_FAULTS_REVIEW.md section 19). The next job begins where that one's steps passed and grows from there. It crosses a job boundary as the cut-off itself does: an
+     * interval so solved is no replay of a certificate, which is of an island that was not held.
+     */
+    private double cutAt=Double.POSITIVE_INFINITY;
     /** The terms the last job set, by pipe id (CK-2b): read by the server once the job's result is routed. */
     private volatile java.util.Map<Long,com.wormzjl.icheme.science.combustion.Decoke.Term> decokeTerms=java.util.Map.of();
     public java.util.Map<Long,com.wormzjl.icheme.science.combustion.Decoke.Term> decokeTerms(){return decokeTerms;}

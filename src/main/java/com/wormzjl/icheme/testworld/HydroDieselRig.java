@@ -365,7 +365,7 @@ public final class HydroDieselRig extends HydroUnitRig {
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
                 100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(RELIEF),
                 crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + String.format(Locale.ROOT, "; effluent %.3f ppm, D-301's gas %.0f ppm H2S, R-301's activity %s; K-301 %s", 1e6 * effluentSulfur(), 1e6 * gasShare(HydroUnit.HP_SEPARATOR, "HydrogenSulfide"),
-                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + absorbed() + String.format(Locale.ROOT, ", purge %.4f kg/s", crossing(LoopAbsorber.PURGE)) + trainStatus() + (stripper ? stripped() : "");
+                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + washing() + absorbed() + String.format(Locale.ROOT, ", purge %.4f kg/s", crossing(LoopAbsorber.PURGE)) + trainStatus() + (stripper ? stripped() : "");
     }
 
     private String stripped() {

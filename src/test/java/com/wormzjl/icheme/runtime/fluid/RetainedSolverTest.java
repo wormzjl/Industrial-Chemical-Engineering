@@ -58,6 +58,19 @@ class RetainedSolverTest {
         assertFalse(tally.line().contains("at=5.000/"),tally.line());
     }
 
+    /** The job after one that was cut off starts at the smallest step that one had accepted; the job after it starts as any other. */
+    @Test void aJobAfterACutOffStartsWhereItsStepsPassed() {
+        var model=model();var retained=new RetainedSolver();var graph=graph(model);var settings=PassiveIntervalSolver.Settings.defaults();
+        var small=new PassiveIntervalSolver.Settings(.25,settings.maximumStep(),settings.maximumAttempts());
+        retained.solve(model,graph,5,settings,()->{});var plain=retained.tally().line();
+        assertThrows(IllegalStateException.class,()->retained.solve(model,graph,5,small,()->{if(retained.tally().line().contains("steps_accepted=2 "))throw new IllegalStateException("cut");}));
+        assertEquals(.25,retained.tally().smallest());
+        retained.solve(model,graph,5,settings,()->{});
+        assertTrue(retained.tally().line().contains(" sizes=0.2500,"),retained.tally().line());
+        retained.solve(model,graph,5,settings,()->{});
+        assertEquals(plain.split("sizes=")[1],retained.tally().line().split("sizes=")[1]);
+    }
+
     @Test void aRetainedSolverIsExclusiveAndIsHandedBackAfterEveryOutcome() {
         var model=model();var retained=new RetainedSolver();var settings=PassiveIntervalSolver.Settings.defaults();
         var graph=graph(model);var concurrent=new AtomicReference<Throwable>();

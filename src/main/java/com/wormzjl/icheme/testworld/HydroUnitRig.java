@@ -1374,6 +1374,13 @@ public abstract class HydroUnitRig {
         return out;
     }
 
+    /** The wash pumps in one line: what each gives, what its suction line reads and what its drive says. */
+    String washing() {
+        var out = new StringBuilder();
+        for (var w : washes) out.append(String.format(java.util.Locale.ROOT, "; %s %.3f kg/s, suction %.2f bar, %s", w.pump(), passing(gauges.get(w.line())), linePressure(w.line()) / 1e5, duty(w.pump())));
+        return out.toString();
+    }
+
     /** How far a wash water may lie from its set at rest, as a share of it. */
     static final double WASH_BAND = .05;
 

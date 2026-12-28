@@ -8,7 +8,8 @@ import java.util.Locale;
 /**
  * What one island job has done so far, in counters: its passes, those that failed, its state calls, and each step size it
  * tried with whether the step was accepted. The worker writes it as it solves; the coordinator reads it when it cuts the
- * job off at its limit, for the log line of a job that returns nothing (batch 2026-12-25-amine-absorption). It decides nothing.
+ * job off at its limit, for the log line of a job that returns nothing (batch 2026-12-25-amine-absorption). It decides nothing in the job it counts;
+ * the next one after a cut-off starts from its {@link #smallest} step.
  */
 public final class SolveTally {
     /** The step sizes a line names at most, the newest. */
@@ -35,6 +36,12 @@ public final class SolveTally {
     synchronized void openedShort(){openedShort++;}
     /** A failed pass opened every flow valve that regulated ({@link DeviceModes#openFailedRegulators}). */
     synchronized void openedAll(){openedAll++;}
+    /** The smallest step size the job had accepted, s, or half the smallest it refused where it accepted none; NaN before its first step ended. */
+    public synchronized double smallest() {
+        double accepted=Double.POSITIVE_INFINITY,refused=Double.POSITIVE_INFINITY;
+        for(var s:steps)if(s.accepted)accepted=Math.min(accepted,s.size);else refused=Math.min(refused,s.size);
+        return accepted<Double.POSITIVE_INFINITY?accepted:refused<Double.POSITIVE_INFINITY?.5*refused:Double.NaN;
+    }
     /** Failed passes that opened the valves short of their set, and those that opened all. */
     public synchronized int openedShortPasses(){return openedShort;}
     public synchronized int openedAllPasses(){return openedAll;}

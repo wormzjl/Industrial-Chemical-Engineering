@@ -1188,6 +1188,13 @@ public final class FluidThermodynamics {
     /** Whether the state holds a stand-in liquid ({@link #standIn}). */
     public boolean condensedShareOnly(State state){return standIn(state)!=0;}
 
+    /** The mixture {@code overall} for a log line, each compound's share, so a refused state can be asked again. */
+    private String shares(double[] overall) {
+        double all=0;for(double n:overall)all+=n;
+        var out=new StringBuilder();var names=components();
+        for(int i=0;i<overall.length;i++)if(overall[i]>0)out.append(out.isEmpty()?"":", ").append(names.get(i)).append(' ').append(overall[i]/all);
+        return out.toString();
+    }
     /** The engine's answer as a network state (see {@link #equilibriumTP}), or its typed refusal; {@code terms}, when
      * given, is the prepared Peng-Robinson workspace of exactly {@code t}. */
     State adopt(double t,double p,double[] overall,EquilibriumResult result,TranslatedPengRobinson.Workspace terms) {
@@ -1200,7 +1207,7 @@ public final class FluidThermodynamics {
                 boolean unstable=result.failureKind()==EquilibriumResult.FailureKind.UNSTABLE_PRODUCT;
                 if(unstable||result.failureKind()==EquilibriumResult.FailureKind.UNRESOLVED_PRODUCT)throw new UnsupportedPhases(domain.packageId(),t,p,
                         UnsupportedPhases.Kind.THREE_PHASES,"a further fluid phase is "+(unstable?"indicated":"not excluded")+" ("+result.detail()
-                        +"); the fluid network carries a vapour and two liquids");
+                        +"); the fluid network carries a vapour and two liquids; of "+shares(overall));
                 throw new IllegalArgumentException("Fluid TP equilibrium did not converge: "+result.detail());
             }
             default->throw new IllegalStateException("The network's equilibrium engine refused a request it must answer: "+result.detail());

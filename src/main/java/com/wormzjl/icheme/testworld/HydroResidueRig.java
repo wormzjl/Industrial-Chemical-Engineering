@@ -471,7 +471,7 @@ public final class HydroResidueRig extends HydroUnitRig {
             out.append(String.format(Locale.ROOT, " %s %.3f", line, reading == null ? Double.NaN : reading.massFlow()));
         }
         for (var stream : OUTLETS) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
-        return out.append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(REACTOR), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
+        return out.append(washing()).append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(REACTOR), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
     }
 
     /** The share of methane, ethane and propane in the cold separator's gas, by moles. */
