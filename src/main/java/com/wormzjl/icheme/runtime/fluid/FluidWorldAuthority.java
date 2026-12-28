@@ -1834,6 +1834,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public record PortSpot(com.wormzjl.icheme.science.plant.column.Port port,int index,long valve,PhysicalFluidTopology.Position cell,
                            PhysicalFluidTopology.Direction toward,double pressure,double temperature) {}
     /**
+     * The gas space of a column with no condenser (batch 2026-12-25-amine-absorption, {@code ABSORBER_GAS_SIDE_PLAN.md} section 5): its shell's gas volume, m3, the height between its
+     * two gas nozzles, m, and what it is built holding (null: nothing; read only where the vessel is first placed). One vessel stands for its gas inlet's
+     * and its treated gas's ports, so the gas passes it as it passes any other vessel of the loop.
+     */
+    public record GasSpace(double volume,double height,@org.jetbrains.annotations.Nullable StartingCharge charge) {
+        public GasSpace{if(!(volume>0)||!Double.isFinite(volume)||!(height>0)||!Double.isFinite(height))throw new IllegalArgumentException("Invalid gas space");}
+    }
+    /**
      * A Start (plan 4.1): the column's origin, its setpoints, the pipe blocks in front of its nozzles, its ports, and the
      * registrations of a water-cooled condenser's two sides, every shell's (empty for an air cooler): those the column does
      * not hold are its water sides (C6b, S3b); the bare tube of its air condenser's banks, m² (U2: 0 for none); and the
@@ -1842,7 +1850,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
      */
     public record ColumnStart(PhysicalFluidTopology.Position master,com.wormzjl.icheme.science.plant.column.Setpoints setpoints,
                               List<PhysicalFluidTopology.Position> nozzles,List<PortSpot> spots,List<Long> condenser,double airSurface,List<Long> reboiler,List<List<Long>> pumparounds,ColumnUnit.Members members,
-                              com.wormzjl.icheme.science.integrity.Metallurgy material) {
+                              com.wormzjl.icheme.science.integrity.Metallurgy material,@org.jetbrains.annotations.Nullable GasSpace gasSpace) {
+        /** Without a gas space: every gas port its own. */
+        public ColumnStart(PhysicalFluidTopology.Position master,com.wormzjl.icheme.science.plant.column.Setpoints setpoints,List<PhysicalFluidTopology.Position> nozzles,List<PortSpot> spots,List<Long> condenser,double airSurface,List<Long> reboiler,List<List<Long>> pumparounds,ColumnUnit.Members members,com.wormzjl.icheme.science.integrity.Metallurgy material){this(master,setpoints,nozzles,spots,condenser,airSurface,reboiler,pumparounds,members,material,null);}
         public ColumnStart{Objects.requireNonNull(members);Objects.requireNonNull(material);condenser=List.copyOf(condenser);reboiler=List.copyOf(reboiler);pumparounds=pumparounds.stream().map(List::copyOf).toList();
             if(!(airSurface>=0)||!Double.isFinite(airSurface))throw new IllegalArgumentException("Invalid air condenser surface");}
         /** Of carbon steel (WP8 of batch 2026-11-16-fouling-corrosion: the structure's material, which a Start before it did not carry). */
@@ -1904,14 +1914,30 @@ public final class FluidWorldAuthority implements AutoCloseable {
         for(var s:request.spots()) {
             var valve=registrations().get(s.valve());
             if(valve==null||inside.containsKey(s.valve()))return com.wormzjl.icheme.science.plant.column.Refusal.VALVE_MISSING.text();
-            if(at.apply(s.cell().withLane(PhysicalFluidTopology.PORT_LANE))!=null)return com.wormzjl.icheme.science.plant.column.Refusal.PLACE_TAKEN.text();
+            var taken=at.apply(s.cell().withLane(PhysicalFluidTopology.PORT_LANE));
+            if(taken!=null&&!(existing!=null&&taken.device().id()==existing.vessel()))return com.wormzjl.icheme.science.plant.column.Refusal.PLACE_TAKEN.text();
         }
         long unit=existing!=null?existing.id():topology.reserve(1);long first=topology.nextIdentity();
         var edits=new ArrayList<WorldTopologyLedger.Edit>();var stations=new ArrayList<ColumnUnit.Station>();
         int m=model.componentCount();var nitrogen=FluidDeviceSpec.nitrogen(catalog).composition();
         for(var r:inside.values())edits.add(new WorldTopologyLedger.Edit(r.device().id(),new WorldTopologyLedger.Registration(r.device().withSuspendedBy(unit),r.spec(),Math.addExact(r.revision(),1))));
         long id=first;
+        // The gas inlet and the treated gas of a column with a gas space are its vessel's two nozzles; their stations keep their accounts and have no port of their own.
+        PortSpot gas=null,top=null;long vessel=existing==null?0:existing.vessel();
+        if(request.gasSpace()!=null)for(var s:request.spots()) {
+            if(s.port()==com.wormzjl.icheme.science.plant.column.Port.FEED&&s.index()==0)gas=s;
+            if(s.port()==com.wormzjl.icheme.science.plant.column.Port.OFF_GAS&&s.index()==0)top=s;
+        }
+        if(gas!=null&&top!=null) {
+            var kept=vessel==0?null:registrations().get(vessel);if(kept==null)vessel=id++;
+            edits.add(new WorldTopologyLedger.Edit(vessel,gasSpace(vessel,request.gasSpace(),gas,top,registrations().get(gas.valve()).device().geometry(),nitrogen,kept)));
+        }
         for(var s:request.spots()) {
+            if(gas!=null&&top!=null&&(s==gas||s==top)) {
+                var kept=existing==null?null:existing.station(s.port(),s.index());
+                stations.add(kept==null?new ColumnUnit.Station(s.port(),s.index(),0,s.valve(),com.wormzjl.icheme.science.plant.column.ColumnCycle.Account.empty(m)):new ColumnUnit.Station(s.port(),s.index(),0,s.valve(),kept.account(),kept.solids(),kept.tags()));
+                continue;
+            }
             var cell=s.cell().withLane(PhysicalFluidTopology.PORT_LANE);var valve=registrations().get(s.valve()).device();
             var kind=s.port().inlet()?TopologyCompiler.Kind.VOID:TopologyCompiler.Kind.GENERATOR;
             var device=PhysicalFluidTopology.Device.builder(id,cell,kind,s.toward(),valve.geometry(),new com.wormzjl.icheme.science.fluid.network.FlowControl.Passive())
@@ -1943,7 +1969,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         String undriven=electric.settings().needPower()?new ColumnPower(topology,electric,shafts).undriven(members):null;
         if(undriven!=null)return com.wormzjl.icheme.science.plant.column.Refusal.NO_DRIVER.text(undriven);
         var running=new ColumnUnit(unit,request.master(),true,setpoints,stations,existing!=null?existing.totals():ColumnUnit.Totals.empty(m),water,null,false,request.airSurface(),utilities,members,
-                existing!=null?existing.trayFouling():0,existing!=null?existing.wallLoss():0,request.material());
+                existing!=null?existing.trayFouling():0,existing!=null?existing.wallLoss():0,request.material(),vessel);
         var was=existing;topology.column(running);
         try{submit(edits,id);}catch(IllegalArgumentException|IllegalStateException refused){if(was!=null)topology.column(was);else{topology.column(ColumnOperation.explicit(topology.column(unit),model.tagModel()));topology.removeColumn(unit);}return com.wormzjl.icheme.science.plant.column.Refusal.PORTS_DO_NOT_FIT.text(refused.getMessage());}
         columns.refresh();
@@ -1963,6 +1989,19 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private static List<Long> held(List<Long> members,Map<Long,WorldTopologyLedger.Registration> inside) {
         var out=new ArrayList<Long>();for(long id:members)if(inside.containsKey(id)&&!out.contains(id))out.add(id);
         return out;
+    }
+    /**
+     * The registration of gas space {@code id} between the inside cells of its gas valve ({@code gas}) and its treated gas's ({@code top}). What a vessel is placed with is
+     * stated once: over {@code kept}, a stopped column's, it keeps what it holds, in the size the column has now.
+     */
+    static WorldTopologyLedger.Registration gasSpace(long id,GasSpace space,PortSpot gas,PortSpot top,PipeResistance.Geometry nozzle,double[] nitrogen,@org.jetbrains.annotations.Nullable WorldTopologyLedger.Registration kept) {
+        var bottom=gas.cell().withLane(PhysicalFluidTopology.PORT_LANE);
+        var device=PhysicalFluidTopology.Device.builder(id,bottom,TopologyCompiler.Kind.RESERVOIR,gas.toward(),nozzle,new com.wormzjl.icheme.science.fluid.network.FlowControl.Passive())
+                .ports(List.of(new PhysicalFluidTopology.Port(bottom,gas.toward(),com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.BULK),
+                        new PhysicalFluidTopology.Port(top.cell().withLane(PhysicalFluidTopology.PORT_LANE),top.toward(),com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR))).build();
+        var built=kept==null?new FluidDeviceSpec(1,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,nitrogen):kept.spec();
+        var spec=new FluidDeviceSpec(space.volume(),built.temperature(),built.pressure(),built.composition(),built.solids(),space.height(),false);
+        return kept==null?new WorldTopologyLedger.Registration(device,spec,0,space.charge()):new WorldTopologyLedger.Registration(device,spec,Math.addExact(kept.revision(),1));
     }
     /** Whether two of {@code spots} stand inside one cell: two boundary valves on one inside cell have one place for a port. */
     static boolean sharePlace(List<PortSpot> spots) {

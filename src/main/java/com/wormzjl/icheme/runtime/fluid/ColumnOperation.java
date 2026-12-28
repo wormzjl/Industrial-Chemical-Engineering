@@ -488,8 +488,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public void stop(long unit,boolean leaves,java.util.function.Consumer<List<WorldTopologyLedger.Edit>> submit) {
         var u=topology.column(unit);if(u==null)return;
         if(leaves&&!u.leaving())topology.column(u=u.leave());
-        if(!u.running()){if(leaves){topology.column(explicit(u,tags));topology.removeColumn(unit);}return;}
-        var edits=new ArrayList<WorldTopologyLedger.Edit>();
+        // Its gas space keeps its gas, held, until a Start joins it again; it goes with a column that leaves.
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();var space=u.vessel()==0?null:registry.registrations().get(u.vessel());
+        if(space!=null&&leaves)edits.add(new WorldTopologyLedger.Edit(u.vessel(),null));
+        if(!u.running()){if(leaves){if(!edits.isEmpty())submit.accept(edits);topology.column(explicit(u,tags));topology.removeColumn(unit);}return;}
+        if(space!=null&&!leaves&&!space.device().held())edits.add(new WorldTopologyLedger.Edit(u.vessel(),new WorldTopologyLedger.Registration(space.device().withHeld(true),space.spec(),Math.addExact(space.revision(),1))));
         for(var s:u.stations())if(s.device()!=0&&registry.registrations().containsKey(s.device()))edits.add(new WorldTopologyLedger.Edit(s.device(),null));
         for(var r:registry.registrations().values())if(r.device().suspendedBy()==unit)
             edits.add(new WorldTopologyLedger.Edit(r.device().id(),new WorldTopologyLedger.Registration(r.device().withSuspendedBy(0),r.spec(),Math.addExact(r.revision(),1))));

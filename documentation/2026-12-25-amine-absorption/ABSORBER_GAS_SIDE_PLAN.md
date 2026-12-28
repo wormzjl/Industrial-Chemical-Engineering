@@ -207,3 +207,18 @@ Ruled by the main thread from `HYDROPROCESSING_DESIGN_BASIS.md` (batch branch, `
    by up to 0.24, 0.97 and 2.1 bar where the loop uses 5 % less than its sheet [C]. All stay under the safety valves; whether 2.1 bar in U-500 is wanted is the main thread's.
 3. **D-503 has no valve of its own**, today and in this step: V-503 lets its gas to K-501's suction. By the same rule it would be 158 bar (142 bar working).
 4. **R-502 on aged catalyst** takes hydrogen at 430 C, over the 427 C limit. With oil its wells read less; before the oil comes the limit may bar the start. To be seen in the aged review.
+
+## 12. Step 3 as built (2026-12-29)
+
+No Start asks for a gas space yet (step 4 does), so nothing in the game changes. Tests run by direct call beside the joined review; the picks follow it.
+
+- **One vessel, two nozzles.** A column's gas space is a registered closed vessel on the port lane: its gas nozzle (a bulk end, where the solvent is) at its node inside the gas valve,
+  its top nozzle (a vapour end) inside the treated gas's valve. The index finds it at both cells, as any vessel of several ports, so the two valves meet it as they met the two ports.
+- **The unit names it** (`ColumnUnit.vessel`, a fact, appended). The gas inlet's and the treated gas's stations keep their accounts and valves and have no port of their own.
+- **Start** places it, or takes a stopped column's again with what it holds, in the size the column has now (`FluidWorldAuthority.gasSpace`, `GasSpace`: the shell's gas volume, the height between the
+  nozzles, and what it is built holding, read once).
+- **Stop** holds it: it joins nothing, keeps its gas bit for bit, and leaves its two cells to the pipe blocks the column held. Holding is no fact, so a load from the facts
+  sets it by the run switch. A dismantled column takes it along, booked as a removed vessel.
+- Section 8's two open questions are answered: a vessel of two ports indexes on the port lane by its ports' cells, and the ledger's path for its contents is every vessel's.
+
+Tests: `ColumnSuspensionTest.aColumnsGasSpacePassesTheGasAndKeepsItWhileItIsStopped`, `.aGasSpaceHasItsTwoNozzles`; `FluidFactsCompatTest.aColumnsGasSpaceSurvivesBothLoads` and the corpus image `schema-37-gas-space`.
