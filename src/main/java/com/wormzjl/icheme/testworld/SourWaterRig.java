@@ -4,6 +4,7 @@ import com.wormzjl.icheme.runtime.fluid.ColumnUnit;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.plant.column.OperationView;
@@ -66,6 +67,8 @@ public final class SourWaterRig extends HydroUnitRig {
     public void build() {
         plant.hold();
         tools.skirt = HydroUnit.KETTLE_SKIRT;
+        // The overhead holds the ammonium bisulfide at its strongest, and the column's wall is read with its condenser's: stainless steel loses 0.18 mm/y there, the alloy 0.018.
+        tools.overhead = Metallurgy.NICKEL_ALLOY;
         tools.layout(true, true, true);
         units();
         lines();
