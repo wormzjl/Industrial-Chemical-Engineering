@@ -136,21 +136,22 @@ One run of the code of d3466d8b2 (a first start was stopped after 1,740 ticks, m
 - **The header** stands at 21.49 bar on the import and at 22.00 from 3,050 on. The import gives the whole 1.624 kg/s until U-800's first product at 1,651, then 1.05, and shuts at 3,050 after 759 kg. Full product at 2,750. No purge came in, to the end: see below.
 - **The trains:** discharge 56.70, 159.60 and 159.60 bar in every reading, suction 21.36 to 21.98. The spillbacks pass at most 0.002, 0.59 and 0.35 kg/s. The cut-off rule acted 23, 27 and 21 times at them, the last at 7,750, most of them in the same solves of the shared network, and 16 times at six other valves. The three check valves carried the make-up forward in every reading.
 
-### U-300: a fitting of water swallows the hydrogen (an engine fault, not cured)
+### U-300: a fitting of water swallows the hydrogen (an engine fault, cured after this run)
 
 - **Expected:** 0.063 kg/s brings D-301 to 46.5 bar in some 5,500 ticks (66 kg, from the stored runs).
 - **What happened:** the train gave 200 kg and the drum holds 5.5. In the save at the run's end, one fitting of "effluent 4", E-303's shell outlet ahead of the wash water's tee (node -10661 of island 11444), holds 168 kg of hydrogen at 3.55 bar, some 770 m3 of gas in a fitting that stands for 0.63 m3. The three fittings behind it hold 23 kg more.
 - **Why** (*read*, with the case's numbers): a fitting's buffer keeps the mass it was sized with (D46), here 622 kg, as the wash water filled the line before the hydrogen came. `PhaseActiveSet.full` lets a lighter fluid displace it, but `sweeps` asks the speed that carries a liquid along (`SWEEP`). In this 0.2 m line that is 0.070 kg/s of hydrogen at 1 bar, 0.13 at 3.55 and 0.46 at 46.5. The train gives 0.063. The rule's reason is that a slower gas runs over the liquid and leaves it standing. The buffer does not do that: it mixes the gas in, kilogram for kilogram, and gives on what it holds. One such fitting takes 622 / 0.063 s, some 49,000 ticks, to turn over.
 - It was there before: the old 0.6 kg/s was over the speed.
 - **U-400 has it too, in part** (*inferred*): at 7,050 its valve had passed 1,041 kg and 815 were in its drums, reactor and gas lines. The rest, some 230 kg, would be in fittings sized on its wash water, and some 1,500 of its 7,450 ticks. The trial of U-400 alone counted 342 kg in "the lines" for the same reason.
-- **A form, for the package that takes it:** a fitting over its volume whose gas is too slow to sweep it passes on the gas that arrives and keeps its liquid. Not built.
+- **The cure:** a gas too slow to carry the liquid along runs over it, and the liquid stands: [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 10.
 
-### The loops never purge in the joined world: the purge valves face backwards (a rig fault, not cured)
+### The loops never purge in the joined world: the purge valves face backwards (a rig fault, cured in 6f8275fa2)
 
 - **Measured** in the save at the end: U-400's and U-500's purge valves are shut, with their inlet on the purges' line at 25.0 bar and their outlet on the loop at 138.0 and 130.4. U-300's stands the same way. U-800 reads 0.000 kg/s of purge in every reading of this run and of joined-11. U-400 alone purges its 0.037 kg/s.
 - **Why** (*read*): `HydroUnitRig.tee` lays a branch from its outer end to its host and turns it round only where a void block stands at that end. In the joined world the end is open (`openEdge`), so the branch keeps running inwards and its valve with it.
 - **What it touches:** every joined run on these lines, joined-11 with them, passed without a purge; the light gas left by the oils, the solvent and the reliefs alone. U-800's take of the purges has been tested by no joined run.
-- **The cure is one condition in `tee`**: the branch says which way its stream goes, not the block at its end. Not built: it is no fault of a train.
+- **The cure:** a branch says which way its stream goes (`HydroUnitRig.tee` onto the host, `branch` off it); no block at its end decides it. The purges, the reliefs, the quenches and the lean pumps' suctions are branches.
+- **The check:** `review-reaction-build` fails where a flow, pressure or check valve faces against its line's stream, in every unit and on the lines between them. It passes on this code: beside the three purges nothing else was backwards. The reviews' end check now asks each loop's purge within 5 % of its sheet's and U-800's take of all three.
 
 ### What the reliefs vent
 

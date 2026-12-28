@@ -691,6 +691,8 @@ public final class PassiveStepSolver {
         // and an entry trace seeded behind it for a component only it could bring puts an unknown on a nonnegativity
         // boundary whose only root is zero, which refused the whole Newton step ({@link OneWayClosures#closeDeadHeads}).
         var reachable=reachableComponents(graph,boundaryClosed);
+        // The fittings that end the step full ({@link PhaseActiveSet#full}); at first those the step before left standing, null while there is none.
+        ConservativeTransport.Emptying[] full=rateOnly?null:phaseSet.standing(graph,dt);boolean[] settled=new boolean[graph.reservoirs().size()];emptyings=full;
         var seeded=seeding.initialPhaseSeeds(graph,dt,checkpoint,reachable,modes,boundaryClosed);var seeds=seeded.states();
         // The placeholders this solve has taken (null while none): the carried points it writes stand on them (CarriedPoint#taken).
         boolean[] taken=seeded.graph()==null?null:new boolean[graph.reservoirs().size()];
@@ -741,8 +743,6 @@ public final class PassiveStepSolver {
         // The point this solve entered its passes with (the step's start: none, the committed stand-in or the previous step's
         // end); a pass that carries another is this solve's own (see the carry after the converged point's flows).
         final CarriedPoint entered=carry;
-        // The fittings that end the step full ({@link PhaseActiveSet#full}); null while none does.
-        ConservativeTransport.Emptying[] full=null;
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();tally.pass();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
             graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=phaseSet.emptyings(original,emptying,full,dt);
@@ -1131,12 +1131,18 @@ public final class PassiveStepSolver {
             // ends the step with its volume of it ({@link PhaseActiveSet#full}). And a heat side's curve belongs to the stream that leaves in this step:
             // where a donor's composition moved, the curve is taken of the composition it ended with. The restart is counted in the pass's key.
             if(!rateOnly) {
-                var fuller=phaseSet.full(graph,projection.states(),flows,full,dt,checkpoint);boolean moved=resampledDonors(graph,equations,flows,projection.states());
+                var ends=projection.states();var fuller=phaseSet.full(graph,ends,flows,full,settled,dt,checkpoint);
+                // A liquid that stands lets its gas through to the next fitting, which is judged on that: a line of them in one pass.
+                for(var more=fuller;more!=null;) {
+                    var passing=phaseSet.passing(graph,ends,flows,more,full,checkpoint);if(passing.equals(ends))break;
+                    ends=passing;full=more;more=phaseSet.full(graph,ends,flows,full,settled,dt,checkpoint);if(more!=null)fuller=more;
+                }
+                boolean moved=resampledDonors(graph,equations,flows,projection.states());
                 // What a fitting just stated full brings the heat sides is counted anew.
                 if(fuller!=null){full=fuller;donorRounds=0;}
                 else if(moved&&++donorRounds>DONOR_SAMPLES){stepTooLong=true;throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");}
                 if(fuller!=null||moved) {
-                    restarts++;seeds=projection.states();
+                    restarts++;seeds=ends;
                     // The step is stated anew: what a converged point of the old statement shut may carry flow in this one.
                     for(int e=0;e<shutHere.length;e++)if(shutHere[e]!=null){boundaryClosed[e]=false;modes.set(e,shutHere[e]);shutHere[e]=null;}
                     carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;

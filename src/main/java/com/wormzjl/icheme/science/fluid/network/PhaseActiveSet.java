@@ -322,22 +322,90 @@ final class PhaseActiveSet {
      * flows: behind a flow valve what is displaced sets what can arrive. What it was over its volume from before goes with the share
      * of its stock that is replaced: passed on at once it would ask a short step for more flow the shorter the step is.
      * A fitting whose own fluid only boils or expands keeps its mass: the buffer is a mixing lag, not a stock (decision D46), and a heater's line
-     * would push tonnes of its crude out in one step; so does one whose arrivals only bubble through what it holds ({@link #sweeps}). Nor is one that
-     * holds less than its volume filled up: sized on a gas, it mixes a liquid in the mass it finds.
+     * would push tonnes of its crude out in one step. Nor is one that holds less than its volume filled up: sized on a gas, it mixes a liquid in the mass it finds.
+     * <p>What it passes on is {@link #arrives}'s word: a gas fast enough carries what the fitting holds along. A slower one runs over the liquid, which
+     * stands, and goes on as it came: no head for the liquid's height (at most rho g D, 2 kPa in a 0.2 m line) and no heat are asked of it. The fitting's
+     * state is then what passes, its buffer what stands. Kept as one mixture, a fitting of 622 kg of water took 168 kg of the 0.063 kg/s of hydrogen
+     * that filled a loop, 770 m3 of gas in 0.63 m3 (batch 2026-12-25-amine-absorption, package T).
      * <p>What it holds is the step's start state: a step that starts from a balance has the junctions of {@code graph} at what arrives there.
+     * <p>A fitting that enters the solve standing ({@link #standing}) is read again at the point: one that would not be stated so now is stated as it
+     * is, once a solve ({@code settled}).
      */
-    ConservativeTransport.Emptying @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,double dt,Runnable checkpoint) {
+    ConservativeTransport.Emptying @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,boolean[] settled,double dt,Runnable checkpoint) {
         ConservativeTransport.Emptying[] result=null;double[] areas=null;
         for(int i=0;i<states.size();i++) {
-            var node=graph.reservoirs().get(i);var held=solver.constants.inputStates.get(i);if(!node.junction()||node.inventory().placeholder()||full!=null&&full[i]!=null||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
+            boolean stood=ConservativeTransport.Emptying.stands(full,i);
+            var node=graph.reservoirs().get(i);if(!node.junction()||node.inventory().placeholder()||full!=null&&full[i]!=null&&(!stood||settled[i])||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
             if(areas==null)areas=PassiveNetwork.fittingAreas(graph);
-            var filled=filled(node,held,areas[i],dt);double ends=filled.stock()*states.get(i).volume()/states.get(i).mass();
-            if(!(filled.volume()>0)||ends<=OVERFULL*filled.volume())continue;
-            filled=swollen(filled,held,states.get(i),checkpoint);if(!sweeps(graph,i,areas[i],states,flows,filled,ends))continue;
+            var held=contents(node,solver.constants.inputStates.get(i),checkpoint);var filled=filled(node,held,areas[i],dt);
+            // The state of one that stands is what passes, not the mixture. It has no room for more while what it holds alone fills it, in a step of any length.
+            var arriving=arriving(graph,i,states,flows);
+            double ends=stood?OVERFULL*filled.stock()*held.volume()/held.mass()>=filled.volume()?Double.POSITIVE_INFINITY:0:filled.stock()*states.get(i).volume()/states.get(i).mass();
+            var does=Arrives.MIXES;
+            if(filled.volume()>0&&ends>OVERFULL*filled.volume()) {
+                filled=swollen(filled,held,states.get(i),checkpoint);does=arrives(node,held,areas[i],arriving,filled,ends);
+            }
+            if(does==Arrives.MIXES&&!stood||does==Arrives.PASSES&&(stood||settled[i]))continue;
             if(result==null)result=full==null?new ConservativeTransport.Emptying[states.size()]:full.clone();
-            result[i]=filled;
+            if(stood)settled[i]=true;
+            result[i]=switch(does){case MIXES->null;case SWEEPS->filled;case PASSES->filled.standing();};
         }
         return result;
+    }
+    /** {@link #full} in a solve that no fitting entered standing. */
+    ConservativeTransport.Emptying @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,double dt,Runnable checkpoint) {
+        return full(graph,states,flows,full,new boolean[states.size()],dt,checkpoint);
+    }
+    /** The fittings the step before left standing under what passes them, whose state is that and not what they hold: the first pass states them so again. Null for none. */
+    ConservativeTransport.Emptying @Nullable [] standing(PassiveNetwork graph,double dt) {
+        ConservativeTransport.Emptying[] result=null;double[] areas=null;
+        for(int i=0;i<graph.reservoirs().size();i++) {
+            var node=graph.reservoirs().get(i);if(!node.junction()||node.inventory().placeholder()||!apart(node,solver.constants.inputStates.get(i)))continue;
+            if(areas==null)areas=PassiveNetwork.fittingAreas(graph);
+            double volume=PassiveNetwork.fittingVolume(areas[i],model);if(!(volume>0))continue;
+            if(result==null)result=new ConservativeTransport.Emptying[graph.reservoirs().size()];
+            result[i]=new ConservativeTransport.Emptying(PassiveNetwork.bufferMass(node,model),0,volume,0,dt,true);
+        }
+        return result;
+    }
+    /** Whether {@code state} of the fitting {@code node} is another fluid than its buffer: what passed over a liquid that stood. */
+    private boolean apart(PassiveNetwork.Reservoir node,FluidThermodynamics.State state) {
+        return !PassiveNetwork.unsized(node)&&solver.shareMoved(node.inventory().moles(),PhaseLayout.totalAmounts(state))>APART;
+    }
+    /** What the fitting {@code node} holds, stated at the temperature and pressure of its {@code state}: that state itself but where it is what passes. */
+    private FluidThermodynamics.State contents(PassiveNetwork.Reservoir node,FluidThermodynamics.State state,Runnable checkpoint) {
+        if(!apart(node,state))return state;
+        try{return model.flashTP(state.temperature(),state.pressure(),node.inventory().moles(),checkpoint).withSolids(node.inventory().solids());}
+        catch(IllegalArgumentException refused){return state;}
+    }
+    /**
+     * {@code states} with every fitting of {@code full} that stands and that {@code before} did not state so at what arrives there, from which the next pass
+     * starts, a line of them from the first on; and one that stands no longer at what it holds.
+     */
+    List<FluidThermodynamics.State> passing(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying[] full,ConservativeTransport.Emptying @Nullable [] before,Runnable checkpoint) {
+        var result=new ArrayList<>(states);var due=new ArrayList<Integer>();
+        for(int i=0;i<full.length;i++) {
+            boolean stands=ConservativeTransport.Emptying.stands(full,i);if(stands==ConservativeTransport.Emptying.stands(before,i))continue;
+            if(stands)due.add(i);else result.set(i,contents(graph.reservoirs().get(i),states.get(i),checkpoint));
+        }
+        while(!due.isEmpty()) {
+            // Its suppliers first; a ring of them is entered anywhere.
+            int next=0;while(next<due.size()&&suppliedBy(graph,due.get(next),flows,due))next++;
+            int i=due.remove(next<due.size()?next:0);
+            var arriving=arriving(graph,i,result,flows);if(arriving==null)continue;
+            double scale=PhaseLayout.sum(PhaseLayout.totalAmounts(states.get(i)))/PhaseLayout.sum(arriving.moles());var n=arriving.moles().clone();for(int c=0;c<n.length;c++)n[c]*=scale;
+            try{result.set(i,model.folded(model.flashTP(arriving.temperature(),states.get(i).pressure(),n,checkpoint),true));}
+            catch(IllegalArgumentException refused){/* the pass finds it from its own state */}
+        }
+        return result;
+    }
+    /** Whether {@code flows} bring {@code node} anything from a fitting of {@code due}. */
+    private static boolean suppliedBy(PassiveNetwork graph,int node,double[] flows,List<Integer> due) {
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);if(flows[edge]==0||(flows[edge]>0?pipe.second():pipe.first())!=node)continue;
+            int donor=flows[edge]>0?pipe.first():pipe.second();if(donor!=node&&due.contains(donor))return true;
+        }
+        return false;
     }
     /** The full fitting {@code start}, its stock at {@code held}, its largest connection of {@code area}, over a step of {@code dt} s ({@link #full}); its volume is 0 where no connection sizes it. */
     private ConservativeTransport.Emptying filled(PassiveNetwork.Reservoir start,FluidThermodynamics.State held,double area,double dt) {
@@ -357,16 +425,12 @@ final class PhaseActiveSet {
         double over=filled.stock()*own.volume()/own.mass()-filled.volume();
         return over>filled.over()?new ConservativeTransport.Emptying(filled.stock(),0,filled.volume(),over,filled.seconds()):filled;
     }
-    /**
-     * Whether what {@code flows} bring to the fitting at {@code node} displaces what it holds: another fluid ({@link #REPLACED}), lighter than
-     * that, that would end the step over what {@code filled} takes ({@code ends}, m3), fast enough to carry a liquid along. Water that comes to a
-     * fitting of water and gas displaces nothing: where that swells, its own gas expands, which keeps its mass. Hydrogen after a reactor's hot oil
-     * vapour is a twentieth as dense: thirteen fittings took 52 kg of it in a cycle, and the loop's drum fell from 142 to 93 bar (batch
-     * 2026-12-23-test-world-hydroprocessing, fault 63). A slower gas runs over or bubbles
-     * through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s, would first have to push out the crude.
-     */
-    private boolean sweeps(PassiveNetwork graph,int node,double area,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying filled,double ends) {
-        double[] arriving=null;double mass=0,volume=0;
+    /** What {@code arriving} does to a fitting that would end the step over its volume: mix with what it holds, carry that along, or pass over it. */
+    enum Arrives { MIXES, SWEEPS, PASSES }
+    /** What reaches a fitting: moles/s, kg/s, m3/s and its temperature, K, by mass. */
+    private record Arriving(double[] moles,double mass,double volume,double temperature) {}
+    private @Nullable Arriving arriving(PassiveNetwork graph,int node,List<FluidThermodynamics.State> states,double[] flows) {
+        double[] arriving=null;double mass=0,volume=0,heat=0;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);if(flows[edge]==0||(flows[edge]>0?pipe.second():pipe.first())!=node)continue;
             var donor=states.get(flows[edge]>0?pipe.first():pipe.second());var end=PortEnd.drawn(graph,pipe,flows[edge]);double own=PortStreams.endMass(model,donor,end);
@@ -374,15 +438,30 @@ final class PhaseActiveSet {
             var moles=PortStreams.endMoles(model,donor,end);double rate=Math.abs(flows[edge]);
             if(arriving==null)arriving=new double[moles.length];
             for(int c=0;c<moles.length;c++)arriving[c]+=rate*moles[c]/own;
-            mass+=rate;volume+=rate/PortStreams.endDensity(model,donor,end);
+            mass+=rate;volume+=rate/PortStreams.endDensity(model,donor,end);heat+=rate*donor.temperature();
         }
-        if(arriving==null||ends<=filled.ends(mass))return false;
-        var held=solver.constants.inputStates.get(node);double density=mass/volume,liquid=0;if(density>=held.mass()/held.volume())return false;
+        return arriving==null?null:new Arriving(arriving,mass,volume,heat/mass);
+    }
+    /**
+     * What arrives at the fitting {@code node}, which holds {@code held}, displaces that where it is another fluid ({@link #REPLACED}), lighter than
+     * that, that would end the step over what {@code filled} takes ({@code ends}, m3). Water that comes to a
+     * fitting of water and gas displaces nothing: where that swells, its own gas expands, which keeps its mass. Fast enough to carry a liquid along, it
+     * sweeps the fitting: hydrogen after a reactor's hot oil
+     * vapour is a twentieth as dense: thirteen fittings took 52 kg of it in a cycle, and the loop's drum fell from 142 to 93 bar (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 63). A slower gas runs over or bubbles
+     * through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s, would first have to push out the crude.
+     */
+    private Arrives arrives(PassiveNetwork.Reservoir node,FluidThermodynamics.State held,double area,@Nullable Arriving arriving,ConservativeTransport.Emptying filled,double ends) {
+        if(arriving==null||ends<=filled.ends(arriving.mass()))return Arrives.MIXES;
+        double volume=arriving.volume(),density=arriving.mass()/volume,liquid=0;if(density>=held.mass()/held.volume())return Arrives.MIXES;
         // The liquid's own density, not the mean: a buffer that keeps its mass counts many volumes of gas in one that is nearly all oil.
         for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(held,phase))liquid=Math.max(liquid,PortStreams.phaseDensity(model,held,phase));
         double diameter=2*Math.sqrt(area/Math.PI),speed=volume/area;
-        return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)&&solver.shareMoved(graph.reservoirs().get(node).inventory().moles(),arriving)>REPLACED;
+        if(!(solver.shareMoved(node.inventory().moles(),arriving.moles())>REPLACED))return Arrives.MIXES;
+        return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)?Arrives.SWEEPS:Arrives.PASSES;
     }
+    /** From this change of a compound's mass share on, a fitting's state is another fluid than its buffer: far over what a step's booking leaves between them. */
+    static final double APART=1e-4;
     /**
      * The superficial gas velocity, over sqrt(g D (rho_l - rho_g)/rho_g), from which a gas carries the liquid of a level pipe with it: the onset of slugs in
      * a pipe half full, {@code 0.5 alpha^1.5} at a gas share {@code alpha} of 0.5 (Wallis and Dobson 1973, Int. J. Multiphase Flow 1, 173).

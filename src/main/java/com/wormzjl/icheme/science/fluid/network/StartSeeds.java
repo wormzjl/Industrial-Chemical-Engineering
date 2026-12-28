@@ -256,7 +256,9 @@ final class StartSeeds {
                 boolean empty=holdsNoFluidVessel(node);if(!(node.junction()&&!node.fixed()&&!vesselsOnly||empty))continue;
                 var seed=current.get(j);
                 if(empty&&!dry(node,seed))continue;
-                double[] n=node.inventory().moles().clone();double heldMass=solver.molarMass(n),mass=heldMass,weighted=heldMass*node.state().temperature(),heat=0;boolean arrives=false;
+                // A fitting whose liquid stands is laid out for what arrives alone, as its rows mix it ({@link PhaseActiveSet#full}).
+                boolean aside=!empty&&ConservativeTransport.Emptying.stands(solver.emptyings,j);
+                double[] n=node.inventory().moles().clone();if(aside)Arrays.fill(n,0);double heldMass=solver.molarMass(n),mass=heldMass,weighted=heldMass*node.state().temperature(),heat=0;boolean arrives=false;
                 for(int edge=0;edge<flows.length;edge++) {
                     var pipe=graph.pipes().get(edge);double flow=flows[edge];
                     if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=j||!boundaryAllowed(graph,pipe,flow))continue;
@@ -282,10 +284,10 @@ final class StartSeeds {
                     result.set(j,held.empty()?arrived:arrived.withSolids(held));changed=true;moved(graph,flows,j,stale);continue;
                 }
                 // Where nothing arrives the mixture is the stock alone, which the seed must hold as well.
-                if(!(heldMass>0))continue;
+                if(!(heldMass>0)&&!(aside&&arrives))continue;
                 // The stock as the junction's rows mix it (D46): the buffer's amounts and its energy field (enthalpy form), fluid only.
                 var buffer=node.inventory();var at=node.state();
-                double stock=buffer.internalEnergy()-buffer.solids().moments().enthalpy(at.temperature(),at.pressure());
+                double stock=aside?0:buffer.internalEnergy()-buffer.solids().moments().enthalpy(at.temperature(),at.pressure());
                 double scale=seed.mass()/mass,enthalpy=(stock+heat)*scale;
                 for(int c=0;c<n.length;c++)n[c]*=scale;
                 // A cold solve's seed is the balance's upwind mixture (balanceStart), right for a junction the step flushes. One

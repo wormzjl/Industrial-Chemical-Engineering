@@ -473,3 +473,50 @@ It passes: no hold, no job cut off, from the start to 14,915. So both counts ask
 U-500's relief, read every 600 ticks: 3.3 kg/s at 3,515, 1.5 at 4,115, 0 to 0.4 until 10,715, and 0 in every reading from 11,315. R-502 stands at 332 to 342 C at 5,915 and at 359 to 372 C at 11,915. No relief at the readings of 2,315 and 2,915.
 
 **Open, for the review:** the drum in `StarvedRegulatingValveTest` swings by some 90 kg a slice under a starved valve and does not come to rest.
+
+## 10. A fitting of water that swallowed the hydrogen
+
+**Expected.** A fitting has one volume. A gas that reaches a fitting full of liquid carries it along if it is fast enough (`SWEEP`). A slower
+gas runs over it: the liquid stands and the gas goes on. Either way 0.63 m3 at 3.55 bar takes 0.18 kg of hydrogen.
+
+**What the code did.** One fitting of U-300's effluent line, sized on 622 kg of wash water, took 168 kg of the 200 kg of hydrogen its train
+gave, and the loop never filled. The slow case was left to the buffer that keeps its mass (D46), which is meant for a fitting's own fluid: it
+mixed the gas in kilogram for kilogram and gave on what it held.
+
+**The rule** (`PhaseActiveSet.full`, `arrives`, `Emptying.stands`; [fluid-step.md](../reference/code-guide/fluid-step.md), Full fittings). A
+fitting over its volume is stated full at any speed. Swept, it gives on its contents, as before. Under the speed what arrives goes on unmixed and
+the buffer stays as it was to the bit.
+
+Measured on the network alone: three fittings of 9.74 kg of water in a DN50 line, hydrogen on a flow valve into a closed 4 m3 drum
+(`FittingVolumeTest.aGasReachesTheDrumBehindFittingsOfWater`).
+
+| Hydrogen | | In the drum | In the first fitting | Passes, state calls |
+|---|---|---|---|---|
+| 1 g/s, 800 s | before | 0.00002 of 0.800 kg | 0.768 kg, 8.7 m3 in 0.0098 m3 | 125, 8,236 |
+| | now | 0.800 of 0.800 kg | none, its water unmoved | 134, 8,210 |
+| 50 g/s, 160 s | before and now, the same | 7.60 of 8.00 kg, the water with it | 0.063 kg | 183, 22,058 |
+
+**Two simplifications, for the owner:**
+
+1. The standing liquid costs the gas no head (at most rho g D, 2 kPa in a 0.2 m line) and takes no heat from it.
+2. Liquid that arrives slowly with a gas passes with it and does not mix with what stands. Each such fitting keeps a stale pocket of at most its
+   buffer's mass. No mass, pressure or flow is wrong, and the pocket leaves when a faster stream sweeps it or a denser one mixes with it. Seen in
+   a column's distillate line: 30 g/s, 96 % liquid by mass and 84 % gas by volume, over 8.35 kg of the line's first charge.
+
+**Open, for the owner:**
+
+- The true form of the second: the arriving liquid mixes with what stands and the gas goes on. It needs an outlet that draws one phase of a
+  fitting. Not built.
+- After a sweep, the gas a fitting still holds keeps its mass as the line's pressure falls, as a fitting's own fluid does (D46; fault 96's test
+  asks it). In the 50 g/s case that is 0.40 kg in three fittings, the worst 285 times its volume at 2 bar and 13 times at 30. It does not grow.
+  The rule before gave the same.
+
+**Moved reference.** `ColumnTagsTest.aCompoundTheLineDoesNotListWaitsAndTheOthersGoOn` read what the distillate line gave over 100 ticks and now
+reads it over 600; the rate it asks, 0.8 of what is made, is unchanged. The line's rate did not move (1.3517 mol a slice before and after). Its
+fitting no longer mixes from slice to slice, so the line comes to rest, and one slice is cut to 33 ticks there. The least reading went from 1.340
+over 100 ticks (before the rule) to 0.446 over 100 and 1.200 over 600 (with it), for 1.335 made.
+
+**Runs.** `select`'s 570 picks since d3466d8b2 (the left-out ones not run): 2,214 cases, 1 failure, the one above; its class again after the edit:
+it passes. That run also took the class's nine left-out cases, and five fail, on a mole balance of about 1e-22 mol of ammonia or hydrogen sulphide
+that is itself rounding (`withTwiceTheAmmonia...`, `aHotLongSump...`, `aColumnGivesItsAcid...`, `theBottomHydrolyses...`, `withoutASourWater...`).
+The same five fail on 6f8275fa2, without this rule. Not looked into further.

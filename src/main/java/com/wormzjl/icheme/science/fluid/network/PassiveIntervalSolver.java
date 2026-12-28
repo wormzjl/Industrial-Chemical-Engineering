@@ -582,11 +582,12 @@ public final class PassiveIntervalSolver {
      * {@code state} without the compounds {@code kept} holds none of, each phase's other amounts as they are: a removal under the
      * last bit changes no split, and a phase that held nothing else goes with them. Never a flash: at a pure fluid's boiling
      * point its temperature and pressure state no split, and wet steam came back all steam on a stock still wet (fault 19 of
-     * batch 2026-12-23-test-world-hydroprocessing).
+     * batch 2026-12-23-test-world-hydroprocessing). A compound the state holds more than a trace of stays: the gas that passes a fitting whose
+     * liquid stands is not what that holds ({@link PhaseActiveSet#full}).
      */
     static FluidThermodynamics.State without(FluidThermodynamics model,FluidThermodynamics.State state,double[] kept) {
-        var vapour=state.vaporAmounts();var liquid=state.liquidAmounts();var aqueous=state.aqueousAmounts();
-        for(int c=0;c<kept.length;c++)if(kept[c]==0){vapour[c]=0;liquid[c]=0;aqueous[c]=0;}
+        var vapour=state.vaporAmounts();var liquid=state.liquidAmounts();var aqueous=state.aqueousAmounts();var total=state.totals();double passes=PhaseActiveSet.APART*com.wormzjl.icheme.science.fluid.solver.PhaseLayout.sum(total);
+        for(int c=0;c<kept.length;c++)if(kept[c]==0&&!(total[c]>passes)){vapour[c]=0;liquid[c]=0;aqueous[c]=0;}
         return model.state(state.temperature(),state.pressure(),vapour,liquid,aqueous);
     }
     /** {@code stock} without the populations of {@code flushed}, by key. */
