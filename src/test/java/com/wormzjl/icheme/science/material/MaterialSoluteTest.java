@@ -65,6 +65,8 @@ class MaterialSoluteTest {
             // Batch 2026-12-04-steam-generation, WP1: the water's neutral salts and its hardness, stranded on the water.
             new Row("dissolved_salts",W,TagClass.DISSOLVED,Stranded.WATER,Ion.NONE,Distribution.PROFILE,.05),
             new Row("ethane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            // Package W: the mercaptans' ions, as the bisulfide.
+            new Row("ethyl_mercaptide",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.ANION,Distribution.PROFILE,.5),
             new Row("ethylene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hardness",W,TagClass.DISSOLVED,Stranded.WATER,Ion.NONE,Distribution.PROFILE,.05),
             new Row("hindered_sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
@@ -75,6 +77,7 @@ class MaterialSoluteTest {
             new Row("isobutane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("isobutene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("methane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("methyl_mercaptide",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.ANION,Distribution.PROFILE,.5),
             new Row("n_butane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("nickel",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.002),
             new Row("nitrogen",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.02),
@@ -126,7 +129,7 @@ class MaterialSoluteTest {
             assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());
             boolean water=row.id().equals("hardness")||row.id().equals("dissolved_salts");
             boolean catalyst=CATALYST_TAGS.containsKey(row.id());
-            assertTrue(tag.source().contains(row.id().equals("degraded_amine")||row.id().equals("bisulfide")||row.id().equals("bisulfite")||row.id().equals("bicarbonate")?"batch 2026-12-25-amine-absorption":water?"batch 2026-12-04-steam-generation":catalyst?"batch 2026-12-12-catalyst-records":"batch 2026-11-16-solute-reaction-system"),row.id());
+            assertTrue(tag.source().contains(row.id().equals("degraded_amine")||row.id().equals("bisulfide")||row.id().equals("bisulfite")||row.id().endsWith("_mercaptide")||row.id().equals("bicarbonate")?"batch 2026-12-25-amine-absorption":water?"batch 2026-12-04-steam-generation":catalyst?"batch 2026-12-12-catalyst-records":"batch 2026-11-16-solute-reaction-system"),row.id());
             assertEquals(java.util.Optional.ofNullable(CATALYST_TAGS.get(row.id())).filter(p->!p.isEmpty()),tag.partOf(),row.id()+": part_of (K1)");
             assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());

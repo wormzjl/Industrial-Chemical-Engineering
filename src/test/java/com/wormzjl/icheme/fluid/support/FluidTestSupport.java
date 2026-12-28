@@ -84,6 +84,14 @@ public final class FluidTestSupport {
             record.remove("bound");
             resources.put(path, record.toString());
         }
+        // The property records whose Henry constant in water came later, as they stood.
+        for (String gas : new String[] {"sulfur_dioxide", "methyl_mercaptan", "ethyl_mercaptan"}) {
+            String path = root + "properties/chemsep_" + gas + ".json";
+            var record = com.google.gson.JsonParser.parseString(resources.get(path)).getAsJsonObject();
+            record.remove("henry_in_water");
+            record.addProperty("revision", "chemsep-8.3-dwsim-10.2.5-r1");
+            resources.put(path, record.toString());
+        }
         return MaterialCatalog.parse(resources);
     }
 

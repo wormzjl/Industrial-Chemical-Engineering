@@ -29,9 +29,9 @@ import org.junit.jupiter.api.Test;
  */
 class AqueousExchangeTest {
     private static final Runnable NOOP = () -> {};
-    private static final String CO2 = "CarbonDioxide", H2S = "HydrogenSulfide", MDEA = "Methyldiethanolamine", NH3 = "Ammonia", HCL = "HydrogenChloride", SO2 = "SulfurDioxide";
+    private static final String CO2 = "CarbonDioxide", H2S = "HydrogenSulfide", MDEA = "Methyldiethanolamine", NH3 = "Ammonia", HCL = "HydrogenChloride", SO2 = "SulfurDioxide", METHYL = "MethylMercaptan", ETHYL = "EthylMercaptan";
     private static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
-    private static final FluidThermodynamics MODEL = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S, SO2));
+    private static final FluidThermodynamics MODEL = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S, SO2, METHYL, ETHYL));
     private static final TagModel TAGS = MODEL.tagModel();
     private static final int WATER = MODEL.componentCount() - 1;
 
@@ -61,11 +61,12 @@ class AqueousExchangeTest {
     private static double ions(PassiveNetwork graph, String tag) { return only(graph).inventory().tags().total(tag(tag)) / molar(tag); }
     private static double held(PassiveNetwork graph, String... ids) { double sum = 0; for (String id : ids) sum += only(graph).inventory().moles()[at(id)]; return sum; }
 
-    /** Mol of each element's compound in all its homes: carbon dioxide, hydrogen sulfide, ammonia, hydrogen chloride, the amine, sulfur dioxide. */
+    /** Mol of each element's compound in all its homes: carbon dioxide, hydrogen sulfide, ammonia, hydrogen chloride, the amine, sulfur dioxide, the mercaptans. */
     private static double[] whole(PassiveNetwork graph) {
         return new double[] {held(graph, CO2, MDEA + CO2) + ions(graph, "bicarbonate"), held(graph, H2S, MDEA + H2S) + ions(graph, "bisulfide"),
                 held(graph, NH3) + ions(graph, "ammonium"), held(graph, HCL) + ions(graph, "acid_chloride"), held(graph, MDEA, MDEA + CO2, MDEA + H2S),
-                held(graph, SO2) + ions(graph, "bisulfite")};
+                held(graph, SO2) + ions(graph, "bisulfite"), held(graph, METHYL) + ions(graph, "methyl_mercaptide"),
+                held(graph, ETHYL) + ions(graph, "ethyl_mercaptide")};
     }
 
     /** Starts until none moves anything: the vessel at rest and how many moved it. */
@@ -87,17 +88,18 @@ class AqueousExchangeTest {
     }
 
     /** The law at the vessel's own temperature on what its water holds: each molecule stands at the cubic's fugacity. */
-    private static AqueousState law(PassiveNetwork graph) {
+    private static AqueousState law(PassiveNetwork graph) { return law(graph, 0); }
+    private static AqueousState law(PassiveNetwork graph, double caustic) {
         var plan = TAGS.aqueous(); var node = only(graph); var state = node.state();
         double w = SoluteExchange.freeWater(MODEL, state);
         double[] total = new double[plan.size()], capacity = new double[plan.size()], all = whole(graph);
         for (int m = 0; m < plan.size(); m++) {
             int c = plan.compound(m); String id = MODEL.components().get(c);
-            total[m] = all[List.of(CO2, H2S, NH3, HCL, MDEA, SO2).indexOf(id)] / w;
+            total[m] = all[List.of(CO2, H2S, NH3, HCL, MDEA, SO2, METHYL, ETHYL).indexOf(id)] / w;
             capacity[m] = plan.binder(m) ? AqueousLaw.IN_WATER : plan.capacity(m, SoluteExchange.fugacityPerMole(MODEL, state, c), w, state.temperature());
         }
         var out = new AqueousState();
-        AqueousLaw.solve(plan, state.temperature(), total, capacity, 0, 0, out);
+        AqueousLaw.solve(plan, state.temperature(), total, capacity, 0, caustic / w, out);
         assertTrue(out.converged);
         return out;
     }
@@ -184,7 +186,7 @@ class AqueousExchangeTest {
 
     /** So does every other weak gas and base alone (S40), and an amine: at most 0.4 % of one ionises. */
     @Test void aWeakOneAloneStaysACompound() {
-        for (String id : List.of(H2S, NH3, MDEA)) {
+        for (String id : List.of(H2S, NH3, MDEA, METHYL, ETHYL)) {
             var graph = vessel(water(id, 50), 313.15, 5e5);
             SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
             assertSame(graph, SoluteExchange.exchange(graph, MODEL, NOOP).graph(), id);
@@ -213,6 +215,22 @@ class AqueousExchangeTest {
             assertTrue(SoluteExchange.pending(graph, MODEL).none());
             assertSame(graph, SoluteExchange.exchange(graph, MODEL, NOOP).graph());
         }
+    }
+
+    /** Caustic takes a mercaptan out of the gas (package W): what the compound loses its tag gains, and mass and energy are kept ({@link #rest}). */
+    @Test void causticTakesTheMercaptans() {
+        var rested = rest(vessel(water(METHYL, 10, ETHYL, 10), 298.15, 5e5, "caustic", 60));
+        var graph = rested.graph();
+        var law = law(graph, 60);
+        double w = SoluteExchange.freeWater(MODEL, only(graph).state());
+        System.out.printf(Locale.ROOT, "Mercaptans 10 + 10 mol over 1000 kg of water with 60 of caustic: %d starts, ions %.3f + %.3f mol, pH %.2f%n", rested.moves(), ions(graph, "methyl_mercaptide"), ions(graph, "ethyl_mercaptide"), law.pH);
+        for (String[] pair : new String[][] {{METHYL, "methyl_mercaptide"}, {ETHYL, "ethyl_mercaptide"}}) {
+            assertEquals(10 - held(graph, pair[0]), only(graph).inventory().tags().total(tag(pair[1])) / .032065, 1e-9, pair[0]);
+            assertEquals(law.tagged(TAGS.aqueous().masterOf(pair[0])) * w, ions(graph, pair[1]), 1e-2, pair[0]);
+            assertTrue(ions(graph, pair[1]) > 5, pair[0] + " " + ions(graph, pair[1]));
+        }
+        assertTrue(ions(graph, "methyl_mercaptide") > ions(graph, "ethyl_mercaptide"), "the stronger and more soluble acid");
+        assertTrue(SoluteExchange.pending(graph, MODEL).none());
     }
 
     /** A sheet's drum takes the world's answer: what the vessel rests as moves no more in the drum, and one temperature and pressure give one split. */

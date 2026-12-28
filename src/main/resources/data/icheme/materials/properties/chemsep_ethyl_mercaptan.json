@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "icheme:chemsep_ethyl_mercaptan",
   "component": "EthylMercaptan",
-  "revision": "chemsep-8.3-dwsim-10.2.5-r1",
+  "revision": "chemsep-8.3-dwsim-10.2.5-r2",
   "source": "ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Ethyl mercaptan\" (ChemSep index 1802, CAS 75-08-1). Molecular weight, normal boiling point, Tc, Pc and acentric factor as given; standard liquid density: eq. 105 saturated liquid at 288.7056 K (60 F), as the bundled light ends; ideal-gas Cp eq. 16 (A=39403.72, B=-328.0582, C=11.29594, D=0.000950986, E=-3.249647e-7; data 80..1500 K) fitted by least squares as shifted_polynomial_5 over 125.26..900 K (32 points), largest deviation -0.416 % at 125.3 K, 0.133 % over 298.15..900 K; viscosity tables and freezing data in their entries. Imported by tools/compound-import.",
   "molecular_weight_kg_per_mol": 0.06213404,
   "normal_boiling_point_kelvin": 308.15,
@@ -379,5 +379,17 @@
     "estimated": false,
     "source": "ChemSep v8.3 pure component data (Copyright (c) Harry Kooijman and Ross Taylor; Artistic License 2.0), as embedded in DWSIM 10.2.5 (DWSIM.Thermodynamics.dll resource chemsep1.xml), compound \"Ethyl mercaptan\" (ChemSep index 1802, CAS 75-08-1): melting point, triple point temperature and pressure, heat of fusion at the melting point. Data only: never a validity floor or a range end.",
     "revision": "chemsep-8.3-r1"
+  },
+  "henry_in_water": {
+    "type": "molal_series",
+    "coefficients": [
+      -3700,
+      0,
+      25.192799595,
+      0
+    ],
+    "scale": 1,
+    "source": "R. Sander, Atmos. Chem. Phys. 23 (2023) 10901-12440 (CC BY 4.0): the review row of ethanethiol, 2.8e-3 mol/(m3 Pa) at 298.15 K with a slope of 3700 K; 997.05 kg/m3 over it is 356090 Pa kg/mol. The same coefficients as the aqueous law's record ethyl_mercaptan_henry, so that a vessel and a tray hold the molecule by one constant (batch 2026-12-25-amine-absorption, S38). ln(H/scale) = A/T + B ln T + C + D T.",
+    "revision": "sander-2023-r1"
   }
 }

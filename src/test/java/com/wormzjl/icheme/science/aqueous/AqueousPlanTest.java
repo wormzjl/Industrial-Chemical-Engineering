@@ -144,7 +144,7 @@ final class AqueousPlanTest {
             if (master.ionTag() != null && !master.ionTag().equals("bicarbonate")) assertTrue(catalog.tag(master.ionTag()).isPresent(), master.ionTag());
         assertThrows(IllegalArgumentException.class, () -> RECORDS.checkComponents(java.util.Set.of("Ammonia")));
         assertEquals(TagKind.Ion.CATION, catalog.tag(RECORDS.strongIons().get("caustic").tag()).orElseThrow().ion());
-        assertEquals(54, FILES.size());
+        assertEquals(64, FILES.size());
     }
 
     /** A list of tags with a hardness needs the record that says whose alkalinity it is; without one the waters would lose it with no word. */
@@ -228,7 +228,7 @@ final class AqueousPlanTest {
     }
 
     /**
-     * S40: what is solved alone in water, by its own constant: a master of today keeps its molecule, sulfur dioxide does not. The bound stands
+     * S40: what is solved alone in water, by its own constant: a weak one keeps its molecule, sulfur dioxide does not. The bound stands
      * between the strongest of them (monoethanolamine, 3.1e-5 mol/kg) and it (0.013).
      */
     @Test void onlyAStrongEnoughAcidIsSolvedAlone() {
@@ -260,5 +260,24 @@ final class AqueousPlanTest {
         assertEquals(Map.of("Nitrogen", DerivedPairs.Source.LIBRARY, "Hydrogen", DerivedPairs.Source.HYDROGEN, "CarbonDioxide", DerivedPairs.Source.EPPR78,
                 "HydrogenSulfide", DerivedPairs.Source.MISSING, "Ammonia", DerivedPairs.Source.NONPOLAR, "Propane", DerivedPairs.Source.NONPOLAR,
                 "crude_pc05", DerivedPairs.Source.NONPOLAR, "Methyldiethanolamine", DerivedPairs.Source.HOMOMORPH, "Water", DerivedPairs.Source.HENRY), sources);
+    }
+
+    /** So with the mercaptans: exact where the pair is fitted, at 25 and 100 C, and within a seventh between, less than their measured values spread. */
+    @Test void theCubicHoldsTheMercaptansByTheLawsConstant() {
+        String refinery = "icheme:refinery";
+        var catalog = MaterialCatalog.bundled().withWater(refinery);
+        var water = catalog.requirePackage(refinery).water();
+        for (String id : List.of("methyl_mercaptan", "ethyl_mercaptan")) {
+            var master = RECORDS.masters().get(id);
+            var law = RECORDS.constants().get(master.henry());
+            var henry = catalog.henryInWater(refinery, master.compound()).orElseThrow();
+            var kernel = DerivedPairs.derive(catalog, refinery, List.of(master.compound(), "Water")).kernel(200, 900, 1, 1e8);
+            for (double[] at : new double[][] {{298.15, .001}, {333.15, .15}, {373.15, .001}}) {
+                assertEquals(1, henry.pascal(water, at[0]) * water.molarMass() / law.at(at[0]), 1e-8, id + " " + at[0] + " K");
+                var phase = kernel.newEvaluation();
+                kernel.evaluate(at[0], 1e5, new double[] {1e-9, 1 - 1e-9}, PengRobinsonKernel.Root.LIQUID, kernel.newWorkspace(), phase);
+                assertEquals(1, Math.exp(phase.logFugacityCoefficient(0)) * 1e5 * water.molarMass() / law.at(at[0]), at[1], id + " " + at[0] + " K");
+            }
+        }
     }
 }

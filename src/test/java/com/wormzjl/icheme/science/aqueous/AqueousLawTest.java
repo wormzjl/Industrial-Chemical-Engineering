@@ -782,11 +782,14 @@ final class AqueousLawTest {
         }
     }
 
-    /** Ammonia holds it: a mole a mole as bisulfite, two moles as sulfite, whose water gives nearly none of it back. */
+    /**
+     * Ammonia holds it: a mole a mole as bisulfite, two moles as sulfite, whose water gives nearly none of it back. A water of bisulfite has
+     * {@code a_H = sqrt(K1 K2 / gamma of sulfite)}, so pH = (pK1 + pK2)/2 + log10(gamma)/2: 4.44 less 0.41 for an ion of charge 2 at 1 mol/kg.
+     */
     @Test void ammoniaHoldsSulfurDioxide() {
         var one = sulfite(25, 1, 1, 0, 0);
         System.out.printf(Locale.ROOT, "SO2 1, ammonia 1 mol/kg: pH %.3f, bisulfite %.4f, sulfite %.4f, %.3f Pa%n", one.pH, of(one, "bisulfite"), of(one, "sulfite"), one.pressure(0));
-        assertTrue(one.pH > 4.2 && one.pH < 4.7, "pH " + one.pH);
+        assertTrue(one.pH > 3.9 && one.pH < 4.2, "pH " + one.pH);
         assertTrue(of(one, "bisulfite") > .9);
         for (double total : new double[] {.1561, 1}) {
             var two = sulfite(25, total, 2 * total, 0, 0);
@@ -807,5 +810,36 @@ final class AqueousLawTest {
         assertEquals(-1, SULFITE.bound(0, 2));
         assertEquals(0, fouled.bound(0, 2));
         assertFalse(SULFITE.lacks(new double[] {.2, 0, 4, .4}, 2));
+    }
+
+    // ---- The mercaptans (package W).
+
+    /** Tsonopoulos, Coulson and Inman 1976, Table I: ethyl mercaptan's measured pKa; methyl's is 0.2465 lower at each, by their one constant. */
+    @Test void theMercaptansIoniseAsMeasured() {
+        var records = AqueousPlanTest.RECORDS.constants();
+        double[][] measured = {{25, 10.61}, {50, 10.215}, {75, 10.04}, {100, 9.84}, {125, 9.695}, {150, 9.55}};
+        for (double[] row : measured) {
+            double ethyl = -Math.log10(records.get("ethyl_mercaptan_acid").at(row[0] + 273.15)), methyl = -Math.log10(records.get("methyl_mercaptan_acid").at(row[0] + 273.15));
+            assertEquals(row[1], ethyl, .06, row[0] + " C");
+            assertEquals(.2465, ethyl - methyl, 1e-4, row[0] + " C");
+        }
+    }
+
+    /** Alone in water nearly none ionises; caustic holds it, and gives it back where it is hot: a caustic wash is regenerated with steam. */
+    @Test void causticHoldsAMercaptan() {
+        for (String id : List.of("MethylMercaptan", "EthylMercaptan")) {
+            var plan = AqueousPlan.of(AqueousPlanTest.RECORDS, List.of(id, "Water"), List.of("ethyl_mercaptide", "methyl_mercaptide"));
+            assertFalse(plan.ionises(0), id);
+            var alone = solve(plan, 298.15, new double[] {.01}, null, 0, 0);
+            var cold = solve(plan, 298.15, new double[] {.01}, null, 0, .02);
+            var hot = solve(plan, 333.15, new double[] {.01}, null, 0, .02);
+            System.out.printf(Locale.ROOT, "%s 0.01 mol/kg: alone %.3g ions, %.1f Pa; with caustic 0.02 at 25 C %.4f ions, %.2f Pa, at 60 C %.4f ions, %.1f Pa%n", id,
+                    alone.tagged(0) / .01, alone.pressure(0), cold.tagged(0) / .01, cold.pressure(0), hot.tagged(0) / .01, hot.pressure(0));
+            assertTrue(alone.tagged(0) < 1e-4 * .01);
+            assertTrue(hot.pressure(0) > 5 * cold.pressure(0));
+            if (!id.equals("MethylMercaptan")) continue;
+            near(2624, alone.pressure(0), .01, "over water");
+            assertTrue(cold.tagged(0) > .95 * .01 && cold.pressure(0) < 80);
+        }
     }
 }

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "methyl_mercaptan_henry",
+  "revision": "methyl_mercaptan_henry-r1",
+  "type": "constant",
+  "source": "R. Sander, Atmos. Chem. Phys. 23 (2023) 10901-12440 (CC BY 4.0): methanethiol, 3.8e-3 mol/(m3 Pa) at 298.15 K with a slope of 3400 K. The measured rows it lists spread from 2.0e-3 to 3.9e-3. The value is 997.05 kg/m3 over it, Pa kg/mol; the compilation states no range.",
+  "value_at_reference": 262380,
+  "reference_kelvin": 298.15,
+  "slope_kelvin": -3400
+}

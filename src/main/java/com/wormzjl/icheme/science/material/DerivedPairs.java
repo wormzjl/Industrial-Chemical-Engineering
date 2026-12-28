@@ -54,7 +54,7 @@ import java.util.function.ToDoubleFunction;
  *   on the homomorph's own Tc, Pc and acentric factor, used as a classical pair of the real compounds, at 298.15 K and
  *   373.15 K and linear in T between;</li>
  *   <li>{@link Source#NONPOLAR}: two compounds that are neither a gas (a compound with {@code henry_in_water} in the
- *   IAPWS form; ammonia's and sulfur dioxide's constants are the aqueous law's, and their pairs beside water stay as they were) nor
+ *   IAPWS form; the constants of ammonia, sulfur dioxide and the mercaptans are the aqueous law's, and their pairs beside water stay as they were) nor
  *   polar, {@code k_ij = 0} (owner, 2026-11-11, option B of W3B_NETWORK_PLAN.md section 8);</li>
  *   <li>{@link Source#EPPR78}: a gas or a polar compound with a compound, both with E-PPR78 counts: E-PPR78's
  *   {@code k_ij} on the two compounds' own Tc, Pc, acentric factors and alphas at 298.15 K, constant in temperature (its
