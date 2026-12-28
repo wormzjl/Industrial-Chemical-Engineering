@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "methyl_mercaptan",
+  "revision": "methyl_mercaptan-r1",
+  "type": "master",
+  "source": "Home: the tag methyl_mercaptide. A far weaker acid than hydrogen sulfide: only a strong base holds it, and no compound with an amine is kept (batch 2026-12-25-amine-absorption, package W).",
+  "compound": "MethylMercaptan",
+  "henry": "methyl_mercaptan_henry",
+  "ion_tag": "methyl_mercaptide"
+}

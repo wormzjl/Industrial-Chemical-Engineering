@@ -1543,4 +1543,20 @@ public class OperationColumnTest {
         public void unclip() {
         }
     }
+
+    /** The four stream groups' keys at every width of the door, in the glass and none cut where they fit it in this font, wider than the game's: "Pumparound" is twice as long as "Input". */
+    @Test void noCompositionKeyIsCut() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (int width = 304; width <= 790; width += 6) {
+            var well = OperationReadouts.compositionWell(OperationColumn.layout(width, 254).glass());
+            var tabs = OperationReadouts.compositionTabs(well, Group.PA, t, M);
+            boolean fit = tabs.stream().mapToInt(tab -> M.width(tab.button().hint()) + 6).sum() + 9 <= well.w();
+            assertTrue(fit || width < 464, "at " + width);
+            for (int i = 0; i < tabs.size(); i++) {
+                if (fit) assertEquals(tabs.get(i).button().hint(), tabs.get(i).button().text(), "at " + width);
+                assertTrue(M.width(tabs.get(i).button().text()) + 6 <= tabs.get(i).slot().w() && tabs.get(i).slot().inside(well), "at " + width);
+                if (i > 0) assertTrue(tabs.get(i).slot().x() - tabs.get(i - 1).slot().right() >= 3, "at " + width);
+            }
+        }
+    }
 }

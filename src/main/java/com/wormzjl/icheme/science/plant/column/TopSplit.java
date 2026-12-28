@@ -156,7 +156,7 @@ public final class TopSplit {
     /**
      * The law on the receiver's {@code w} kg of water with what meets it, {@code top}: fills {@code ions} and {@code taken}, sets the amine and its bound
      * compounds of {@code sour}, the sour water's moles, and gives its pH; not a number, and nothing set, where nothing is solved or the law has no answer.
-     * One weak gas alone ionises to nothing worth a tag, as in a vessel: its water has a pH and no ions.
+     * One weak gas alone ionises to nothing worth a tag, unless its own constant says so ({@link AqueousPlan#ionises}), as in a vessel: its water has a pH and no ions.
      */
     private static double receive(AqueousPlan plan, int[] split, double[] ion, double[] top, double[] taken, double[] ions, double[] sour, double w, double kelvin, Fugacity fugacity) {
         int n = plan.size();
@@ -182,7 +182,7 @@ public final class TopSplit {
         for (int m = 0; m < n; m++) {
             capacities[m] = AqueousLaw.IN_WATER;
             if (!(totals[m] > 0)) continue;
-            acid |= !plan.base(m); base |= plan.base(m); asks |= plan.strong(m);
+            acid |= !plan.base(m); base |= plan.base(m); asks |= plan.ionises(m);
             if (!plan.binder(m)) {
                 any = true;
                 capacities[m] = plan.capacity(m, fugacity.perMole(plan.compound(m)), w, kelvin);

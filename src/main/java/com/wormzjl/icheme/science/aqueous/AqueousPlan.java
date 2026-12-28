@@ -24,6 +24,8 @@ public final class AqueousPlan {
     public static final String WATER = "Water";
     /** A cap on the masters of one plan: a sub-plan stands under the bits of its masters. */
     private static final int MOST_MASTERS = 16;
+    /** The constant of a master's first ion in pure water, mol/kg at 298.15 K, above which it ionises alone by a share that counts: at 1e-4, 1 % of 1 mol/kg. */
+    static final double IONISES_ALONE = 1e-4;
     private static final int[] NONE = {};
 
     /** How a part's balances are solved at a given hydrogen ion. */
@@ -41,10 +43,10 @@ public final class AqueousPlan {
     /** The masters of the plan, their compounds' places in the list, and their ion tags' places on the tag axis (-1 for none). */
     final List<AqueousRecords.Master> masters;
     private final int[] compound, tag;
-    /** The masters with a tag; by master: the mass a mole of its ions counts on its tag, kg, whether it is a base, and whether its molecule stands in no water. */
+    /** The masters with a tag; by master: the mass a mole of its ions counts on its tag, kg, whether it is a base, whether its molecule stands in no water, and whether it ionises without another beside it. */
     private final int[] tagged;
     private final double[] molarMass;
-    private final boolean[] base, strong;
+    private final boolean[] base, strong, ionises;
     private final int water;
     /** {@code bound[gas][amine]}: the place in the list of the compound of the two masters, or -1. */
     private final int[][] bound;
@@ -116,8 +118,11 @@ public final class AqueousPlan {
         tag = masters.stream().mapToInt(m -> m.ionTag() == null ? -1 : tags.indexOf(m.ionTag())).toArray();
         tagged = IntStream.range(0, n).filter(m -> tag[m] >= 0).toArray();
         molarMass = Arrays.stream(tag).mapToDouble(t -> t < 0 ? Double.NaN : molarMasses[t]).toArray();
-        base = new boolean[n]; strong = new boolean[n];
-        for (int m = 0; m < n; m++) { base[m] = records.base(masters.get(m)); strong[m] = !masters.get(m).dissolves(); }
+        base = new boolean[n]; strong = new boolean[n]; ionises = new boolean[n];
+        for (int m = 0; m < n; m++) {
+            base[m] = records.base(masters.get(m)); strong[m] = !masters.get(m).dissolves();
+            ionises[m] = strong[m] || records.firstIon(masters.get(m)) > IONISES_ALONE;
+        }
         water = compounds.indexOf(WATER);
         bound = new int[n][n]; binding = new boolean[n][n]; binder = new boolean[n]; shares = new boolean[n];
         for (int g = 0; g < n; g++) for (int a = 0; a < n; a++) {
@@ -255,6 +260,8 @@ public final class AqueousPlan {
     public boolean base(int m) { return base[m]; }
     /** Whether master {@code m} is all ions in water. */
     public boolean strong(int m) { return strong[m]; }
+    /** Whether master {@code m} alone in water is solved for its ions: a strong acid or base, or one whose own constant is above {@link #IONISES_ALONE}. Any other alone keeps its molecule. */
+    public boolean ionises(int m) { return ionises[m]; }
     /** Whether master {@code m} is an amine that a gas binds to. */
     public boolean binder(int m) { return binder[m]; }
     /** How fast master {@code m} reacts with a gas on a tray, or null. */

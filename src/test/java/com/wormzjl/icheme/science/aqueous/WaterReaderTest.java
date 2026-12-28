@@ -126,4 +126,9 @@ final class WaterReaderTest {
         assertFalse(plain.waters(new double[] {60, 55.5}));
         assertTrue(plain.waters(n));
     }
+
+    /** The pH a wall and a screen read of a water with sulfur dioxide alone, 1 g in 100 g at 20 C: the law's own ({@link AqueousLawTest}). */
+    @Test void sulfurDioxideMakesAnAcidWater() {
+        assertEquals(1.40, ph(moles("Water", 1 / WATER_KG, "SulfurDioxide", .1561), WaterReader.Ions.NONE, 293.15), .05);
+    }
 }

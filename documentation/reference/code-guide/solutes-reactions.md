@@ -198,8 +198,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 - **One water chemistry in every holdup** (`AqueousExchange`; the law below, one solve for all acids and bases of the water). At an interval's start
   each vessel with free water that holds an acid with a base, a strong acid, ions or bound gas is split: each molecule at its fugacity
   over all phases (`F = P / Σ n_p/φ_p`, `SoluteExchange.fugacityPerMole`; the capacity is `H/(F W)`, `AqueousPlan.capacity`), an amine by what of it
-  stands in the water. An ion's home is the tag of its compound (chloride, bisulfide, bicarbonate, ammonium; kg of the atom, all on the water
-  carrier) or the compound of a gas bound to an amine. One weak gas alone is not split. Pipes and exchangers convert nothing.
+  stands in the water. An ion's home is the tag of its compound (chloride, bisulfide, bisulfite, the mercaptides, bicarbonate, ammonium; kg of the atom, all on the water
+  carrier) or the compound of a gas bound to an amine. One weak gas alone is not split, unless its first ion's constant in pure water at 298.15 K is above 1e-4 mol/kg (`AqueousPlan.ionises`: sulfur dioxide). Pipes and exchangers convert nothing.
   - Ions carry no heat: where only they move, the vessel is restated at its temperature and pressure and books the difference of internal energy; a
     second solve follows where a molecule moved by more than 1 % of its total. A move within 1e-9 of the total is not made.
   - A bound compound's enthalpy holds the heat of absorption: where gas binds, the vessel keeps its internal energy and its temperature moves. The

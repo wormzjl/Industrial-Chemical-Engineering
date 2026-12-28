@@ -358,7 +358,9 @@ final class ColumnGlass {
             if (inspection != null) {
                 var wet = new ArrayList<String>();
                 for (int i = 1; i <= inspection.input().stageCount(); i++) if (inspection.nodes().get(i).freeWaterMolPerSecond() > 0) wet.add(Integer.toString(door.number(i)));
-                out.note(c(x, "wet_trays", wet.isEmpty() ? c(x, "none") : String.join(", ", wet)), Palette.TEXT).note(x.text("door.column_dp", x.units().drop(totalDrop(inspection)), x.units().pressure().symbol()), Palette.TEXT);
+                // Trays that hold a water hold no other beside it: what it is stands in the wet trays' place.
+                out.note(inspection.input().chemistry() != null ? c(x, "solved_trays_hold", ColumnDoors.water(x, inspection.input().componentBasis().componentIds(), inspection.input().feedComponentMolarFlowsMolPerSecond()))
+                        : c(x, "wet_trays", wet.isEmpty() ? c(x, "none") : String.join(", ", wet)), Palette.TEXT).note(x.text("door.column_dp", x.units().drop(totalDrop(inspection)), x.units().pressure().symbol()), Palette.TEXT);
                 display.trayHydraulics().ifPresent(h -> out.note(c(x, h.floods() ? "flooding" : "below_flood", door.number(h.maximumFloodTray())), h.floods() ? Palette.WARN : Palette.TEXT).note(c(x, "worst_flood", SheetUnits.number(1, h.maximumFloodFraction() * 100)), Palette.TEXT));
             }
             out.note(c(x, "iterations", display.newtonIterations()), Palette.TEXT).note(c(x, "residual", fraction(display.maximumScaledResidual())), Palette.TEXT).note(c(x, "closure", fraction(display.closureTolerance())), Palette.TEXT);
