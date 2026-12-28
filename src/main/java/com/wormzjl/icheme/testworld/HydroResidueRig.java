@@ -406,6 +406,24 @@ public final class HydroResidueRig extends HydroUnitRig {
         return held == null ? 0 : held.temperature();
     }
 
+    /**
+     * D-401's oil: what it holds, kg; what its letdown passes, kg/s; the share of it that cracks at its temperature, 1/s, by the thermal cracking record. The resins and
+     * asphaltenes, which the law leaves alone, are counted with it: the share is the most it can be. Zeros before its first reading.
+     */
+    public double[] hotOil() {
+        var held = state(HOT_SEPARATOR);
+        if (held == null) return new double[3];
+        var law = plant.world.model().tagModel().cracking();
+        var mass = plant.world.model().molecularWeights();
+        var oil = held.phaseMoles()[0];
+        double kg = 0, cracks = 0;
+        for (int c = 0; c < oil.length; c++) {
+            kg += oil[c] * mass[c];
+            if (law != null) cracks += oil[c] * mass[c] * law.rate(c, held.temperature());
+        }
+        return new double[]{kg, passing(valves.get(HOT_LETDOWN).at()), kg > 0 ? cracks / kg : 0};
+    }
+
     private double charged() {
         var shown = cycle(REACTOR);
         return shown == null ? 0 : shown.feedKilogramsPerSecond();
