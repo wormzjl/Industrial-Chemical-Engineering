@@ -222,6 +222,12 @@ public final class HydrogenRig extends HydroUnitRig {
         return out;
     }
 
+    /** What a report finds of the loops' purges as the set takes them. */
+    @Override
+    public List<String> purgeMisses() {
+        return purged("the purges to " + HydrogenUnit.ADSORBERS, crossing(HydrogenUnit.PURGES), kilograms(purges()));
+    }
+
     /** The least the set gives at rest: the design's 99.89 % and 75.5 % less a tenth of a point and two points. */
     static final double PURITY = .998, RECOVERY = .735;
 

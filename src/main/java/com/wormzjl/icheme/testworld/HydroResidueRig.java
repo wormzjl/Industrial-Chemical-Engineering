@@ -233,9 +233,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         treatedGas(RECYCLE, treatedOut, gasSuction, purge, streams);
         line(TREAT_GAS, gasDischarge, gasIn, sized.bore(TREAT_GAS));
         line(HYDROGEN, gasOut, hydrogen, sized.bore(HYDROGEN));
-        tee(RELIEF, relief, LoopAbsorber.GAS, true, RELIEF_BORE);
+        branch(RELIEF, LoopAbsorber.GAS, relief, true, RELIEF_BORE);
         trainLines(makeup, TREAT_GAS, makeupKilograms());
-        tee(QUENCH, quench, TREAT_GAS, false, sized.bore(QUENCH));
+        branch(QUENCH, TREAT_GAS, quench, false, sized.bore(QUENCH));
         line(SOUR_WATER, coldBoot, sour, sized.bore(SOUR_WATER));
 
         // The two oils: each let down into its own drum, then both onto the steam's way into the flash.

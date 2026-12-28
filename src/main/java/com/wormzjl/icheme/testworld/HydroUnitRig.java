@@ -23,6 +23,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ReactorLayout;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
@@ -582,11 +583,22 @@ public abstract class HydroUnitRig {
     }
 
     /**
-     * The line {@code name} from {@code from} onto the line {@code host}, a tee: on the straight pipe nearest the host's start
+     * The line {@code name}, whose stream comes from {@code from} onto the line {@code host}, a tee: on the straight pipe nearest the host's start
      * ({@code first}) or its end that a route reaches, clear of its bends, its valves and its nozzles' runs. The order of a line's
      * tees is the order its stream meets them in.
      */
     public void tee(String name, Lead from, String host, boolean first, double bore) {
+        onto(name, from, host, first, bore);
+    }
+
+    /** The line {@code name}, whose stream leaves the line {@code host} at a tee as {@link #tee} finds one, and goes to {@code to}. */
+    public void branch(String name, String host, Lead to, boolean first, double bore) {
+        onto(name, to, host, first, bore);
+        lines.put(name, lines.get(name).reversed());
+    }
+
+    /** Lays the line {@code name} from its far end {@code from} to a tee on {@code host}. */
+    private void onto(String name, Lead from, String host, boolean first, double bore) {
         var path = lines.get(host);
         for (int k = RUN; k < path.size() - RUN; k++) {
             int i = first ? k : path.size() - 1 - k;
@@ -605,8 +617,6 @@ public abstract class HydroUnitRig {
                 var cells = new ArrayList<>(from.cells().subList(0, from.cells().size() - 1));
                 cells.addAll(route);
                 lay(name, cells, from.meets(), at, bore);
-                // A line to a void runs from the host: its stream's order.
-                if (plant.level.getBlockState(from.meets()).is(ModBlocks.FLUID_VOID.get())) lines.put(name, cells.reversed());
                 tees.add(at);
                 return;
             }
@@ -899,7 +909,7 @@ public abstract class HydroUnitRig {
      */
     void treatedGas(String recycle, Lead treated, Lead suction, Lead purge, Map<String, FlowStream> streams) {
         line(recycle, treated, suction, sized.bore(recycle));
-        tee(LoopAbsorber.PURGE, purge, recycle, true, sized.bore(LoopAbsorber.PURGE));
+        branch(LoopAbsorber.PURGE, recycle, purge, true, sized.bore(LoopAbsorber.PURGE));
     }
 
     private String treatedReading() {
@@ -1850,6 +1860,20 @@ public abstract class HydroUnitRig {
         return flow <= VENTED_MOST ? List.of() : List.of(unit + "'s " + RELIEF + " vents " + flow + " kg/s");
     }
 
+    /** How far a loop's purge at rest may lie from its sheet's rate, as a share of it. */
+    static final double PURGE_BAND = .05;
+
+    /** What a report finds of the loop's purge: another rate than its sheet's, which its valve is set to. */
+    public List<String> purgeMisses() {
+        var valve = valves.get(LoopAbsorber.PURGE);
+        return valve == null ? List.of() : purged(Objects.requireNonNull(absorber).unit() + "'s purge", passing(valve.at()), valve.set());
+    }
+
+    /** A miss where {@code what} is {@code flow} kg/s and not the sheet's {@code set}, or has no reading. */
+    static List<String> purged(String what, double flow, double set) {
+        return Math.abs(flow / set - 1) <= PURGE_BAND ? List.of() : List.of(what + " is " + flow + " kg/s for " + set);
+    }
+
     /** The most hydrogen sulfide a treated gas may hold at rest, by moles, and how far its solvent may lie from its set. */
     static final double TREATED_MOST = 10e-6, SOLVENT_BAND = .02;
     /** What an absorber at rest does not show. */
@@ -1931,7 +1955,7 @@ public abstract class HydroUnitRig {
 
     /**
      * Why the plant is not joined as drawn, or null: a nozzle with no pipe, a pipe that does not meet its nozzle ({@link
-     * PlantBuilder#unjoined}), or a pipe of a line that is not joined to the next.
+     * PlantBuilder#unjoined}), a pipe of a line that is not joined to the next, or a line or a valve on it that faces against its stream ({@link #backwards}).
      */
     public @Nullable String unjoined() {
         var wrong = new ArrayList<String>();
@@ -1946,7 +1970,36 @@ public abstract class HydroUnitRig {
         var nozzles = plant.unjoined();
         if (nozzles != null) wrong.add(nozzles);
         unlaid(plant, lines, bores, wrong);
+        backwards(wrong);
         return wrong.isEmpty() ? null : String.join("; ", wrong);
+    }
+
+    /**
+     * Adds to {@code wrong} each line that does not run as its ends say, from an outlet nozzle or a source to an inlet nozzle or a void, and each valve that does not stand with its outlet along its line.
+     * An end left open for the lines between the units says nothing here: they know which way it goes ({@link UnitLines#unjoined}).
+     */
+    private void backwards(List<String> wrong) {
+        var takes = new HashMap<BlockPos, Boolean>();
+        units.values().forEach(vessel -> {
+            for (var p : ShapeRasterizer.ports(vessel.shape())) {
+                var in = vessel.shape().nozzles().get(p.nozzle()).role().inlet();
+                if (in != null) takes.put(vessel.origin().offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz()), in);
+            }
+        });
+        ends.values().forEach(at -> {
+            boolean sink = plant.level.getBlockState(at).is(ModBlocks.FLUID_VOID.get());
+            for (var side : Direction.values()) if (plant.devices.contains(at.relative(side))) takes.put(at.relative(side), sink);
+        });
+        lines.forEach((name, path) -> {
+            if (Boolean.TRUE.equals(takes.get(path.getFirst()))) wrong.add(name + " begins where its stream ends");
+            if (Boolean.FALSE.equals(takes.get(path.getLast()))) wrong.add(name + " ends where its stream begins");
+            for (int i = 0; i < path.size() - 1; i++) {
+                var way = PlantBuilder.toward(path.get(i), path.get(i + 1));
+                var device = plant.world.at(plant.position(path.get(i))).map(r -> r.device()).orElse(null);
+                if (device != null && device.hydraulicKind() == TopologyCompiler.Kind.VALVE && !device.facing().name().equals(way.name()))
+                    wrong.add("the valve on " + name + " at " + path.get(i).subtract(plant.base).toShortString() + " gives " + device.facing() + ", its stream goes " + way);
+            }
+        });
     }
 
     /** Adds to {@code wrong} where the pipes of {@code lines} do not stand at their {@code bores}, each joined to the one before it. */

@@ -204,9 +204,9 @@ public final class HydroDieselRig extends HydroUnitRig {
         treatedGas(HydroUnit.RECYCLE, treatedOut, gasSuction, purge, streams);
         line(HydroUnit.TREAT_GAS, gasDischarge, gasIn, sized.bore(HydroUnit.TREAT_GAS));
         line(HydroUnit.HYDROGEN, gasOut, hydrogen, sized.bore(HydroUnit.HYDROGEN));
-        tee(RELIEF, relief, LoopAbsorber.GAS, true, RELIEF_BORE);
+        branch(RELIEF, LoopAbsorber.GAS, relief, true, RELIEF_BORE);
         trainLines(makeup, HydroUnit.TREAT_GAS, MAKEUP_KILOGRAMS);
-        tee(HydroUnit.QUENCH, quench, HydroUnit.TREAT_GAS, false, sized.bore(HydroUnit.QUENCH));
+        branch(HydroUnit.QUENCH, HydroUnit.TREAT_GAS, quench, false, sized.bore(HydroUnit.QUENCH));
 
         line("separator oil", separatorOil, flashIn, sized.bore("separator oil"));
         line("flashed oil", flashOil, oilIn, sized.bore("flashed oil"));

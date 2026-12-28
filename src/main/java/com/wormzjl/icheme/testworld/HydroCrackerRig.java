@@ -288,8 +288,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
         treatedGas(RECYCLE, treatedOut, gasSuction, purge, streams);
         line(TREAT_GAS, gasDischarge, gasSides.tubeIn, sized.bore(TREAT_GAS));
         line(TREATER_HYDROGEN, gasSides.tubeOut, hydrogen, sized.bore(TREATER_HYDROGEN));
-        tee(TREATER_QUENCH, quench, TREAT_GAS, false, sized.bore(TREATER_QUENCH));
-        tee(RELIEF, relief, LoopAbsorber.GAS, true, RELIEF_BORE);
+        branch(TREATER_QUENCH, TREAT_GAS, quench, false, sized.bore(TREATER_QUENCH));
+        branch(RELIEF, LoopAbsorber.GAS, relief, true, RELIEF_BORE);
         line(SOUR_WATER, boot, sour, sized.bore(SOUR_WATER));
 
         // Its oil: let down at the exchanger, boiled in D-502, lifted to the cracking stage.
@@ -317,7 +317,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         line(CRACKER_HYDROGEN, heating.out, hydrogen2, sized.bore(CRACKER_HYDROGEN));
         line(GAS_HEATER_FUEL, gasFuel, heating.fuel, fuelBore(GAS_HEATER));
         trainLines(makeup, TREAT_GAS_2, MAKEUP_MOST);
-        tee(CRACKER_QUENCH, quench2, TREAT_GAS_2, false, sized.bore(CRACKER_QUENCH));
+        branch(CRACKER_QUENCH, TREAT_GAS_2, quench2, false, sized.bore(CRACKER_QUENCH));
         line(SOUR_WATER_2, boot2, sour2, sized.bore(SOUR_WATER_2));
         // Off the first half of its line: K-502's flowmeter stands at the end, and what the bleed takes is not K-502's.
         link(BLEED, RECYCLE_2, RECYCLE, sized.bore(BLEED), lines.get(RECYCLE_2).size() / 2);

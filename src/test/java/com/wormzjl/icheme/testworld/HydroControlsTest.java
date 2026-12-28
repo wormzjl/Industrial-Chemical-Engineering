@@ -390,5 +390,8 @@ final class HydroControlsTest {
         // U-300 on the pressure law of its compressor's suction, 2026-12-27.
         assertEquals(List.of("U-300's LOOP RELIEF vents 0.457 kg/s"), HydroUnitRig.vented("U-300", .457));
         assertEquals(1, HydroUnitRig.vented("U-300", Double.NaN).size());
+        assertEquals(List.of(), HydroUnitRig.purged("U-400's purge", .0368, .036832));
+        assertEquals(List.of("U-400's purge is 0.0 kg/s for 0.036832"), HydroUnitRig.purged("U-400's purge", 0, .036832), "a valve that faces backwards");
+        assertEquals(1, HydroUnitRig.purged("U-400's purge", Double.NaN, .036832).size());
     }
 }
