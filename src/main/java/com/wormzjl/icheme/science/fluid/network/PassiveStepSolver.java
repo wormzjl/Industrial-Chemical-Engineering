@@ -709,7 +709,7 @@ public final class PassiveStepSolver {
         // boundary whose only root is zero, which refused the whole Newton step ({@link OneWayClosures#closeDeadHeads}).
         var reachable=reachableComponents(graph,boundaryClosed);
         // The fittings that end the step full ({@link PhaseActiveSet#full}); at first those the step before left standing, null while there is none.
-        ConservativeTransport.Emptying[] full=rateOnly?null:phaseSet.standing(graph,dt);boolean[] settled=new boolean[graph.reservoirs().size()];emptyings=full;
+        ConservativeTransport.Emptying[] full=rateOnly?null:phaseSet.standing(graph,dt);boolean[] settled=new boolean[graph.reservoirs().size()],stoodOn=new boolean[settled.length];emptyings=full;
         var seeded=seeding.initialPhaseSeeds(graph,dt,checkpoint,reachable,modes,boundaryClosed);var seeds=seeded.states();
         // The placeholders this solve has taken (null while none): the carried points it writes stand on them (CarriedPoint#taken).
         boolean[] taken=seeded.graph()==null?null:new boolean[graph.reservoirs().size()];
@@ -1204,6 +1204,11 @@ public final class PassiveStepSolver {
             SolverDiagnostics.count(SolverDiagnostics.verificationResiduals);
             double maximumResidual=0;for(double residual:equations.residual(reconstructed))maximumResidual=Math.max(maximumResidual,Math.abs(residual));
             double gate=1e-8;
+            var overtaken=maximumResidual>gate?PhaseActiveSet.overtaken(graph,flows,full,stoodOn):null;
+            if(overtaken!=null) {
+                full=full.clone();seeds=phaseSet.passing(graph,projection.states(),flows,full,overtaken,checkpoint);restarts++;
+                carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+            }
             if(maximumResidual>gate) {
                 // Decision D13: a refused point gets one polish on a fresh Jacobian before the step is refused; see
                 // {@link #polishRefusedPoint}. Reached only after the gate has refused, so every point it accepts is untouched.

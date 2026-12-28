@@ -361,6 +361,23 @@ final class PhaseActiveSet {
     ConservativeTransport.Emptying @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,double dt,Runnable checkpoint) {
         return full(graph,states,flows,full,new boolean[states.size()],dt,checkpoint);
     }
+    /**
+     * {@code full} without the standing fittings that less reaches than a gauge resolves, for {@link #passing} to state on what arrives; null where there is none that was
+     * not stated so in this solve ({@code overtaken}). Their rows lean on what passed last, and what is booked is what arrives alone. While the two are one fluid that is the
+     * same; where another fluid comes the booked state is no equilibrium of the rows' temperature (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 22:
+     * 0.035 kg/s of sour gas, 33 K colder than what stood over 20 g of water, was refused at every step size).
+     */
+    static ConservativeTransport.Emptying @Nullable [] overtaken(PassiveNetwork graph,double[] flows,ConservativeTransport.Emptying @Nullable [] full,boolean[] overtaken) {
+        ConservativeTransport.Emptying[] result=null;if(full==null)return null;
+        for(int i=0;i<full.length;i++) {
+            if(overtaken[i]||!ConservativeTransport.Emptying.stands(full,i))continue;
+            double arrives=0;for(int e=0;e<flows.length;e++){var pipe=graph.pipes().get(e);if(flows[e]!=0&&(flows[e]>0?pipe.second():pipe.first())==i)arrives+=Math.abs(flows[e]);}
+            if(!(arrives>0)||arrives>=full[i].least())continue;
+            if(result==null)result=full.clone();
+            result[i]=null;overtaken[i]=true;
+        }
+        return result;
+    }
     /** The fittings the step before left standing under what passes them, whose state is that and not what they hold: the first pass states them so again. Null for none. */
     ConservativeTransport.Emptying @Nullable [] standing(PassiveNetwork graph,double dt) {
         ConservativeTransport.Emptying[] result=null;double[] areas=null;
