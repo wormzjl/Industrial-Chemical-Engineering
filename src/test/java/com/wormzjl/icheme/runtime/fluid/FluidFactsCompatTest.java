@@ -285,7 +285,51 @@ class FluidFactsCompatTest {
     /** The world the newest image holds: the corpus world with an absorber beside it. */
     private EventPathWorld newestWorld() {
         var world=corpusWorld();absorberUnit(world);
+        world.placeCharged(CHARGED,List.of(new PhysicalFluidTopology.Port(CHARGED,Direction.EAST,PassiveNetwork.PhasePort.BULK)),2,3,false,StartingChargeTest.CHARGE);
         world.runTo(world.ledger.onlineTick()+20);return world;
+    }
+    /**
+     * A vessel placed holding a charge (facts schema 37 appended, batch 2026-12-25-amine-absorption): the image {@code schema-37-starting-charge} holds one, its registration naming the
+     * charge still, as one whose placing has not applied does. No world saves it so among its facts (the application takes it off, and a placing that waits is state): the image is
+     * the field's reading.
+     */
+    private static final PhysicalFluidTopology.Position CHARGED=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-190);
+    private FluidCheckpointCodec.Image newestImage() {
+        var world=newestWorld();var saved=world.ledger.snapshot();var active=new HashMap<>(saved.active());
+        active.replaceAll((id,r)->r.device().position().equals(CHARGED)?new WorldTopologyLedger.Registration(r.device(),r.spec(),r.revision(),StartingChargeTest.CHARGE):r);
+        var named=new WorldTopologyLedger.Snapshot(saved.onlineTick(),saved.nextIdentity(),active,saved.events(),saved.constructed(),saved.destroyed(),saved.basis(),saved.recoveries(),saved.restated(),saved.columns(),saved.shafts(),saved.stores(),saved.health(),
+                saved.builds(),saved.stills(),saved.converters(),saved.integrity(),saved.desalters(),saved.buffers(),saved.boilers(),saved.towers(),saved.reactors(),saved.purifiers());
+        var store=FluidCheckpointStore.memory();store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(world.entries()),Optional.of(named),world.ledger.onlineTick(),key->key.on(model)));
+        return store.image();
+    }
+    /** Every registration that names a starting charge: its amounts and its temperature. */
+    private static String charged(Collection<WorldTopologyLedger.Registration> registrations) {
+        var text=new StringBuilder();
+        for(var r:registrations.stream().sorted(Comparator.comparingLong(r->r.device().id())).toList())if(r.charge()!=null)text.append(text.isEmpty()?"":";").append(r.device().id()).append("=").append(new TreeMap<>(r.charge().moles())).append("@").append(r.charge().temperature());
+        return text.toString();
+    }
+    /**
+     * A charged vessel saved while its placing waits is placed holding it after the load, booked once; saved once it stands, it holds the same after an exact load and after a
+     * rebuild from its facts, and neither gives it a second charge.
+     */
+    @Test void aChargedVesselTakesItsChargeOnceWhateverIsLoaded() {
+        var world=new EventPathWorld();
+        long drum=world.placeCharged(CHARGED,List.of(new PhysicalFluidTopology.Port(CHARGED,Direction.EAST,PassiveNetwork.PhasePort.BULK)),2,3,false,StartingChargeTest.CHARGE);
+        var queued=load(image(world),key->key.on(model),CATALOG);assertEquals(FluidCheckpointStore.Route.EXACT,queued.route(),queued.reason());
+        assertEquals(StartingChargeTest.CHARGE,queued.world().orElseThrow().events().getFirst().edits().getFirst().replacement().charge(),"the queue saves it");
+        var opened=new EventPathWorld(1,queued.world().orElseThrow(),queued.checkpoint().islands());var mints=new StartingChargeTest.Mints(opened);
+        opened.runTo(100);opened.assertKeptUp("the charged drum");
+        assertEquals(1,mints.count.get(drum),"booked once");
+        var held=StartingChargeTest.vessel(opened,drum).inventory();assertArrayEquals(StartingChargeTest.amounts(opened),held.moles(),1e-9);
+        var saved=image(opened);assertEquals("",charged(opened.ledger.active().values()));
+        for(var again:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,core->core.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG))) {
+            var ledger=again.world().orElseThrow();assertEquals("",charged(ledger.active().values()),again.route()+": an applied registration names none");
+            var reloaded=new EventPathWorld(1,ledger,again.checkpoint().islands());var second=new StartingChargeTest.Mints(reloaded);
+            assertTrue(StartingChargeTest.vessel(reloaded,drum).inventory().sameContents(held),again.route()+": as it was saved");
+            reloaded.runTo(reloaded.ledger.onlineTick()+200);
+            assertArrayEquals(held.moles(),StartingChargeTest.vessel(reloaded,drum).inventory().moles(),1e-9,again.route().toString());
+            assertNull(second.count.get(drum),again.route()+": nothing more is booked");
+        }
     }
     /**
      * A running absorber (facts schema 37 appended, batch 2026-12-25-amine-absorption, A2): its solvent's set flow, and its gas and solvent
@@ -1617,7 +1661,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (an adsorber set's settings, charge and holdup, then an absorber's solvent flow and inlets, last). */
-    private static final String NEWEST="schema-37-absorber";
+    private static final String NEWEST="schema-37-starting-charge";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /**
@@ -1916,7 +1960,9 @@ class FluidFactsCompatTest {
      * a zone's catalyst with sites under hardened coke (batch 2026-12-25-catalyst-life), every image before it a share of 0;
      * {@code schema-37-adsorber} an adsorber set's sequencer settings, charge and holdup (batch 2026-12-25-pressure-swing-adsorption,
      * W1), every image before it the default settings and neither of the two; {@code schema-37-absorber}
-     * an absorber's solvent flow and its solvent inlet (batch 2026-12-25-amine-absorption), every image before it none; the adsorber set's fields too.
+     * an absorber's solvent flow and its solvent inlet (batch 2026-12-25-amine-absorption), every image before it none; the adsorber set's fields too;
+     * {@code schema-37-starting-charge} a registration that names the charge its vessel is placed with (the same batch), every image before it none: the
+     * vessel holds what its row says, and no load gives it the charge.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1926,7 +1972,7 @@ class FluidFactsCompatTest {
             // Schema 37 (batch 2026-11-16-solute-reaction-system): the corpus world, its salted tank, its still's tagged head and its
             // column's tagged feed station (schema 36's image is the exchanger bypass fixture); written again by batch
             // 2026-11-26-desalter-unit with its desalter unit, its accounts and contents with salt.
-            write(image(newestWorld()),written);
+            write(newestImage(),written);
             fail("No corpus image "+NEWEST+" of facts schema "+FluidFacts.SCHEMA+": copy "+written.toAbsolutePath()+" to "+current);
         }
         try(var images=Files.list(CORPUS)) {
@@ -1969,12 +2015,14 @@ class FluidFactsCompatTest {
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
                 assertEquals(expected.getProperty("purifiers",""),purifiers(ledger,savedBasis(image)),folder+": gas purifiers");
                 for(var u:ledger.purifiers().values()) {
-                    boolean appended=folder.endsWith("schema-37-adsorber")||folder.endsWith("schema-37-absorber");
+                    boolean appended=folder.endsWith("schema-37-adsorber")||folder.endsWith("schema-37-absorber")||folder.endsWith("schema-37-starting-charge");
                     assertEquals(appended?SEQUENCED:new FluidDeviceSpec.Purifier(145.5e5),ledger.active().get(u.id()).spec().purifier(),folder+": sequencer settings");
                     assertEquals(appended?new PurifierUnit.Charge("activated_carbon",1200):PurifierUnit.Charge.NONE,u.charge(),folder+": adsorbent charge");
                     assertEquals(appended,!u.holdup().equals(PurifierUnit.Holdup.NONE),folder+": holdup");
                 }
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
+                assertEquals(expected.getProperty("charged",""),charged(savedFacts(image).registrations()),folder+": starting charges");
+                assertEquals("",charged(ledger.active().values()),folder+": no load gives a vessel its charge again");
                 // An image written before the boilers section (steam generation batch, WP3) reads no boiler unit.
                 // An image written before the boiler's one pressure (0.43.2, S1) names the delivery setting the spec no longer has.
                 assertEquals(expected.getProperty("boilers","").replaceAll("delivery=[^,]*, ",""),boilers(ledger,savedBasis(image)),folder+": boiler units");
@@ -2024,6 +2072,7 @@ class FluidFactsCompatTest {
         props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
         props.setProperty("reactors",reactors(loaded.world().orElseThrow()));
         props.setProperty("purifiers",purifiers(loaded.world().orElseThrow()));
+        props.setProperty("charged",charged(savedFacts(image).registrations()));
         props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
         props.setProperty("boilers",boilers(loaded.world().orElseThrow()));
         props.setProperty("internals",internals(loaded.world().orElseThrow()));
@@ -2159,9 +2208,10 @@ class FluidFactsCompatTest {
         return stills(world,world.basis().components());
     }
     /** The saved world basis's compound ids of {@code image}, as its facts wrote them. */
-    private static List<String> savedBasis(FluidCheckpointCodec.Image image) {
+    private static List<String> savedBasis(FluidCheckpointCodec.Image image){return savedFacts(image).basis().components();}
+    private static FluidFacts.World savedFacts(FluidCheckpointCodec.Image image) {
         var core=FluidCheckpointCodec.readCore(image.core());var t=core.topology();var topologyPack=image.packs().get(t.pack());
-        return FluidCheckpointCodec.worldFacts(topologyPack,FluidCheckpointCodec.topologySections(topologyPack,(int)t.offset(),t.length(),core.topologyGeneration())).basis().components();
+        return FluidCheckpointCodec.worldFacts(topologyPack,FluidCheckpointCodec.topologySections(topologyPack,(int)t.offset(),t.length(),core.topologyGeneration()));
     }
     /** {@code amounts} on the current axis {@code from}, projected by id onto {@code axis}; an amount of an id off {@code axis} fails. */
     private static double[] onto(double[] amounts,List<String> from,List<String> axis) {

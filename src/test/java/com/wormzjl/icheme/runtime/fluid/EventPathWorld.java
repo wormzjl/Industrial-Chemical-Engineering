@@ -249,6 +249,14 @@ class EventPathWorld {
         registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
         return id;
     }
+    /** A closed drum placed holding {@code charge} ({@link StartingCharge}). */
+    long placeCharged(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,StartingCharge charge) {
+        long id=ledger.nextIdentity();
+        var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
+        var spec=new FluidDeviceSpec(volume,298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,levelHeight,open);
+        registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0,charge))),id+1,null);
+        return id;
+    }
     /** A desalter as FluidWorldAuthority.placeVessel registers it (WP6 P2): an empty reservoir of {@code geometry} with its grids' plan area. */
     long placeDesalter(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double gridArea) {
         return placeDesalter(node,ports,geometry,gridArea,0);
