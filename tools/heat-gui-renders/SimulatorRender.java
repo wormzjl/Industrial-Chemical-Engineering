@@ -92,7 +92,19 @@ public final class SimulatorRender {
     // -Dpressure=KILOPASCAL, -Dtime=PER_MINUTE and -Dbasis=MASS draw every sheet on those display keys. -Dconditions=true latches the P, T key.
     static final SheetUnits UNITS = new SheetUnits(SheetUnits.DEFAULT.temperature(), com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.valueOf(System.getProperty("pressure", SheetUnits.DEFAULT.pressure().name())),
             com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.valueOf(System.getProperty("time", SheetUnits.DEFAULT.time().name())), SheetUnits.Basis.valueOf(System.getProperty("basis", "MOLE")), Boolean.getBoolean("conditions"));
-    static final Measure FONT = new HeatDiagramRender.Java2dCanvas(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()).measure();
+    /** The font the sheets are drawn in: the game's once {@link HeatDiagramRender} has loaded it, which is after this class. */
+    static final Measure FONT = new Measure() {
+        private HeatDiagramRender.GameFont of;
+        private Measure measure;
+
+        @Override public int width(String text) {
+            if (measure == null || of != HeatDiagramRender.font) {
+                of = HeatDiagramRender.font;
+                measure = new HeatDiagramRender.Java2dCanvas(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()).measure();
+            }
+            return measure.width(text);
+        }
+    };
 
     private static StreamProps.Fluids fluids(InformationDetail detail) {
         var model = MaterialRuntime.with(CATALOG, NETWORK, () -> FluidThermodynamics.forNetwork(CATALOG, NETWORK));

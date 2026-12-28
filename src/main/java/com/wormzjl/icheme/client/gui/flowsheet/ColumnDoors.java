@@ -183,7 +183,12 @@ public final class ColumnDoors {
         var held = state(x, x.into(id, door.absorber() ? "solvent" : "feed"));
         if (water == null || held == null) return "—";
         if (!water) return c(x, "trays_hold.oil");
-        var solutes = com.wormzjl.icheme.science.plant.column.WaterTrays.solutes(x.fluids().axis(), held.moles()).stream().map(x.fluids().names()).toList();
+        return water(x, x.fluids().axis(), held.moles());
+    }
+
+    /** The water of trays that {@code moles} of {@code compounds} come to, in words. */
+    static String water(SheetContext x, List<String> compounds, double[] moles) {
+        var solutes = com.wormzjl.icheme.science.plant.column.WaterTrays.solutes(compounds, moles).stream().map(x.fluids().names()).toList();
         return solutes.isEmpty() ? c(x, "trays_hold.water") : c(x, "trays_hold.water_with", String.join(", ", solutes));
     }
 

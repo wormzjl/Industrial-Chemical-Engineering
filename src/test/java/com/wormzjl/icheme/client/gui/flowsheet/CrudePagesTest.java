@@ -184,8 +184,9 @@ final class CrudePagesTest {
         var rows = StreamDoors.rows(x, x.editor().stream("RESIDUE"), 0);
         var hints = rows.hints().stream().filter(h -> h.contains(texts.get("fluid.contents_sulfur"))).toList();
         assertFalse(hints.isEmpty(), "a cut's own sulfur");
-        int y = rows.top(1);
-        assertEquals(rows.hints().get(1).isEmpty() ? null : rows.hints().get(1), rows.hintAt(y), "the first component row's hover at its height");
+        var placed = rows.place(400, SheetFixture.M);
+        int y = placed.top(1);
+        assertEquals(rows.hints().get(1).isEmpty() ? null : rows.hints().get(1), placed.hintAt(y), "the first component row's hover at its height");
         var water = StreamContents.contents(SheetFixture.FLUIDS.model(), Samples.CRUDE.run().streams().get("WATER"));
         assertTrue(com.wormzjl.icheme.client.gui.common.ContentsTable.rows(water).stream().anyMatch(r -> r.key().equals("ph")), "the sour water's pH");
         // A draw reads the number the run left with the stream; it solves no water.

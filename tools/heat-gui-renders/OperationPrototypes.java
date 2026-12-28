@@ -332,7 +332,7 @@ final class OperationPrototypes {
     private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
                              OperationColumn.Units units, InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections) {
         var t = GuiPrototypes.DIALOG;
-        d.title(t.get(AssemblyColumn.KEY + "title"));
+        d.title(t.get(AssemblyColumn.KEY + (view.setpoints().absorber() ? "title_absorber" : "title")));
         var tabs = AssemblyColumn.tabs(true, true, t);
         var tabSlots = AssemblyColumn.tabSlots(d.w);
         for (int i = 0; i < tabs.size(); i++) {
