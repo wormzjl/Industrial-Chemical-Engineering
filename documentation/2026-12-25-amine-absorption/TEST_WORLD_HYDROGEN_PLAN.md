@@ -374,7 +374,7 @@ Ruled 2026-12-28 (open to the owner's veto): in an outage and its return 340 C e
 | Feed | 138.2; to 145.2 on its return | 7,800 (old supply 6,000) | 207, on its return | 420 | P-401 twice, P-402 three times | **10** |
 
 - **D-401 in the make-up outage:** 336.7 C in it, 340.7 on its return, over 340 for 200 ticks. At most 0.41 kg of the 4,920 kg of oil it held and passed in them cracked, 0.008 %.
-- **Open, new: the feed's return** (traced since: [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 14). Ten jobs of the loop's 48-node network are cut off and it stands held in three spells, the longest some 500 ticks of the 600 that end a run. The first spell starts in the outage's last 100 ticks. The old supply's run had none here.
+- **The feed's return, cured since** (ba6545abd; [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 14: no job cut off, back after 6,000 ticks). Ten jobs of the loop's 48-node network are cut off and it stands held in three spells, the longest some 500 ticks of the 600 that end a run. The first spell starts in the outage's last 100 ticks. The old supply's run had none here.
   The jobs are not U-500's kind: 106 to 246 passes, 3.2 to 3.8 million state calls, so some 15,000 to 31,000 a pass (U-500's: 1,800), and three have no accepted step. While it stands held the oil pumps stop and K-401 has no flow. It came through by itself.
   The saves are kept (`tmp/h2-low/snaps/u400-feed-*`).
 
@@ -397,7 +397,7 @@ Ruled 2026-12-28 (open to the owner's veto): in an outage and its return 340 C e
 | | Alone, with its outages | Last mark, ticks | In the joined world (9d81fda21, no outages) |
 |---|---|---|---|
 | U-300 | passes (4a07e7286) | 11,759 | 11,931 |
-| U-400 | passes (02f5f2eb2) | 11,101 | 10,601 |
+| U-400 | passes (ba6545abd) | 11,301 | 10,601 |
 | U-500 | passes (4a07e7286) | 10,201 | 9,701 |
 
 - The joined world came up whole, with three clean reports at 19,744 ticks, no hold and no job cut off. It is a trial. It has not run since the false sulfur's cure.
@@ -406,7 +406,7 @@ Ruled 2026-12-28 (open to the owner's veto): in an outage and its return 340 C e
 **Open, with a form:** the wash tee's allowance (section 13's end there); a compressor at its highest ratio; the hand-over of a cut-off job; U-500's relief, by the make-up on pressure control and the search law's correction; the quench on the compressor's flow alone, for the bed; a full outlet as a limit (the
 column's thread); the liquid that stands apart from a slow gas (section 10 there).
 
-**Open, traced, with a form:** U-400's cut-off jobs as its feed returns (section 14 there).
+**Cured since:** U-400's cut-off jobs as its feed returns (section 14 there, ba6545abd).
 
 **Open, not traced:** outages in the joined review; five left-out `ColumnTagsTest` cases on a balance of 1e-22 mol.
 

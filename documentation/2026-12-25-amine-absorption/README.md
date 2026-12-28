@@ -472,6 +472,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-28: read, nothing built: D-401's 340 °C is the review's own line for the start of thermal cracking, not a wall's limit (the drum is stainless already); U-500's cut-off jobs end where D-503 first gives its surplus to K-501's suction, between K-501 shut and its whole flow; the wash tee's form is an open item ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 - 2026-12-28: D-401's 340 °C is a finding at rest and ends no run in an outage (02f5f2eb2); on it U-400 passes its review with every outage, so all three units do on their trains. New, open: ten of its jobs are cut off as the feed returns. The state of package T and what waits for the owner stand at the end of [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md).
 - 2026-12-28: U-400's cut-off jobs at its feed's return traced, nothing built: the oily effluent is marched through E-401 on the heat curve of the gas that stood there, and leaves it hundreds of kelvin over its wall while the flow beside the open bypass turns back ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 14).
+- 2026-12-28: a heat side's curve is of the stream that comes in (ba6545abd; section 14 there); section 9's rule for a liquid of another make is gone with it. U-400 passes its review with no job cut off and nothing held, its feed back after 6,000 ticks for 7,800.
 
 ## Open items
 

@@ -685,7 +685,7 @@ Every one of the tee's 134 verdicts is "swept", and at 1,000 ticks it holds 922 
 - **Open item of the batch** (ruled 2026-12-28): the form is right in kind and not built in this package, for 107 kg in a fill at 1 bar that clears by itself. Its three tests are the held cases of faults 9 (hydrogen after a loop's oil stops), 63 (hydrogen
   behind a reactor's hot vapour) and 96 (a fitting of water and gas that falls from 8.3 to 0.7 bar) of batch 2026-12-23-test-world-hydroprocessing.
 
-## 14. Open: oil that comes into an exchanger on the curve of the gas it held (U-400's feed return)
+## 14. Fixed: oil that comes into an exchanger on the curve of the gas it held (U-400's feed return)
 
 Ten jobs of U-400's loop were cut off as its feed came back (02f5f2eb2, `u400-train-r2`). Traced 2026-12-28 from the cut-off log and one replay each of four saves; nothing built. **The replays do not repeat the cut-off:** each passes its 20 s
 slice, with 0.04 to 0.93 million state calls where the world's jobs were cut at 3.2 to 3.8. They refuse the first steps at the places below. The jobs differ in K-401's draw (5.8, 10.7 and 3.9 kg/s; the world's 5.0, unlimited and 3.3) and in the
@@ -718,9 +718,38 @@ own temperature (section 9, B) leaves this case out, as below.
 
 The start states E-401's outlet at 643 K and failed passes go on from 1,223 and 44 K, with the ring's flow at 1e-3 to 1e-9 kg/s. So the pass that would have the curve sampled anew does not converge.
 
-**Form (not built).** The curve is of the stream that comes in: as a pass begins, each heat side whose fitting's start is of another make than its curve is sampled on that start, by the test that serves after a converged pass (`misreads`), and the
+**Form (built since, below).** The curve is of the stream that comes in: as a pass begins, each heat side whose fitting's start is of another make than its curve is sampled on that start, by the test that serves after a converged pass (`misreads`), and the
 start's own march (`StartSeeds`, two calls) does as the start balance's already does. B's rule may then have no case left; if its tests pass without it, it goes. Cost: one curve per changed side and step, none where the composition stands. No new number.
 What it does not promise: the ring's flow still passes through zero as it turns, and section 9's B was right too and did not end its hold. The D-405 rows of the first spell and E-402's outlet of the last are *candidates* for the same cure (E-402 is such a side), not shown.
 
 **Its test, the network alone** (beside `OtherStreamHeatTest`): two tees 5 m apart, between them a side with its wall at 474 K and an open valve; all holds the 3.3 g/mol gas at 353 K and 138 bar; 4.1 kg/s of the 19 g/mol stream at 435 K come in.
 One 4 s step is accepted with none refused, no fitting leaves the span of its inlet, stock and wall, the ring may turn, and mass and energy close. It fails today if the replays' first steps are its measure (4 s refused in three of four).
+
+### Built (ba6545abd)
+
+- **The curve of what comes in** (`PassiveStepSolver.startingDonors`): as a pass begins, each side's end at a fitting whose start is of another make than its curve is sampled on that start. Not after a failed pass: its iterate is no stream. The start's march
+  (`StartSeeds`, two calls) reads its streams as the start balance does.
+- **One thing more, in the start's march, which the form did not name.** With the curves right the test's 4 s step was still refused. The march kept a fitting's first mixture for good once that had the right phases: the tee below the exchanger was mixed
+  while the bypass above it still stood as gas, and began the pass at 361 K where 435 come. A seed the march has put there itself now follows its mixture until it stands. The first residual went from 37 to 2e-4 and the step is taken.
+- **Section 9's B is gone** (`HeatCurve.inlet` and its special case): its flush test, the absorber runs and all picks pass without it. Its two tests of the function itself went with it.
+- **Tried and not kept:** B's rule for gas beside oil as well. The 4 s step was still refused.
+
+**Test** (`OtherStreamHeatTest.oilThatComesIntoAnExchangerOfHydrogenStaysUnderItsWall`). The ring first runs on the gas, 0.59 kg/s through the exchanger and 3.51 by the bypass, as U-400's does: from rest the oil takes the exchanger alone and the test
+is not of a ring. Then the oily gas: one 4 s step, none refused, 353 to 474 K kept, mass and energy closed (1e-9 of the heat). The flow through the exchanger turns to -1.8 kg/s.
+
+**Cost where a composition stands:** none. Water, a naphtha, hydrogen with oil, wet steam, an air cooler and a fired coil, six intervals each, take the same curves (one an interval), the same state calls and the same outlets to the last digit printed.
+
+**Picks** since 3c89491cb with the hold gates: 2,181 cases, 0 failures. No reference moved.
+
+**U-400's review** on it (its two limits lifted): it passes with **no job cut off and nothing held**, in the run as a whole.
+
+| | Before (02f5f2eb2) | Now (ba6545abd) |
+|---|---|---|
+| Feed's return: jobs cut off, spells held | 10, 3 | **0, 0** |
+| Back after the feed's outage, ticks | 7,800 | 6,000 (old supply 6,000) |
+| Relief on that return, kg; oil pumps' stops | 207; 5 | 103; P-402 once |
+| Solvent, make-up: back, ticks | 3,600; 2,400 | 3,600; 2,400 |
+| Make-up outage: hottest bed; D-401's peak; over 340 C; cracked, at most | 454 C; 340.7 C; 200 ticks; 0.008 % | 458.5 C; 343.3 C; 400 ticks; 0.013 % |
+| Last mark, ticks after the settings; relief on the way up, kg | 11,101; 36 | 11,301; 58 |
+
+The make-up outage's bed and D-401 are some 3 to 4 K warmer than in the run before. Not traced; the bed's interlock did not act, and its limit is 500 C.
