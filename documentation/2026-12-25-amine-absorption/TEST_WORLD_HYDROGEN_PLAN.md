@@ -316,6 +316,8 @@ U-300 and U-500 pass. No limit but U-400's is crossed.
   replay does not show the run's fault. **Not traced.** Saves: `tmp/h2-low/snaps/u500-*`.
 - **U-400** stood held once, for one look at 9,001: a further fluid phase at 419 K and 143.5 bar in one network. U-300: none.
 - One solve of U-500 took 24 s of process time as P-502 came back (13 steps, 5 refused).
+- **Open, not this package's:** the joined review has no outages and never had any ("outages left out" in the trials above says no more than that). There the solvent and the hydrogen come over lines between the units, so
+  what is shut for an outage has to be chosen and built. Until then no outage tries the shared header.
 
 ## Tests
 
