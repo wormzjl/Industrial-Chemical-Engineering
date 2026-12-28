@@ -87,7 +87,7 @@ final class PhaseActiveSet {
         return null;
     }
     /**
-     * On a failed Newton with nothing else to change: every two-phase junction whose rows carry the stall ({@link #STALLED} of
+     * On a failed Newton with nothing else to change: every junction of two phases, or of a gas that condenses, whose rows carry the stall ({@link #STALLED} of
      * the network's worst row at the iterate) at the flash of what the iterate gives it, at the iterate's pressure and
      * enthalpy, once per junction per solve ({@code restated}); null where none is (fault 58 of batch
      * 2026-12-23-test-world-hydroprocessing). A fitting takes its feed's state within a step, so where the first oil passes one
@@ -97,6 +97,9 @@ final class PhaseActiveSet {
      * temperature, a fitting of water at 316 K and 0.078 bar started again as steam alone, 2.4 MJ/kg over what it held, and the
      * line hydrogen was to push that water out of held at every step size (fault 102 of the same batch).
      * A start only, as {@link #rootless}: the pass's rows decide the split.
+     *
+     * <p>So is a fitting of gas alone that does not hold its enthalpy as one: a valve opened wet gas at 40 °C into a fitting of steam at 95 °C, and no temperature of a gas
+     * takes up what its water gives (the Newton went to 66 K and stayed there). Its flash condenses (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 22).</p>
      */
     List<FluidThermodynamics.State> stalled(StepEquations equations,double[] last,List<FluidThermodynamics.State> seeds,boolean[] restated,Runnable checkpoint) {
         List<FluidThermodynamics.State> states;double[] rows;
@@ -105,7 +108,7 @@ final class PhaseActiveSet {
         List<FluidThermodynamics.State> result=null;
         for(int i=0;i<seeds.size();i++) {
             if(restated[i]||equations.graph.reservoirs().get(i).kind()!=PassiveNetwork.NodeKind.JUNCTION||!(rows[i]>=STALLED*worst))continue;
-            var at=states.get(i);if(Integer.bitCount(FluidThermodynamics.phaseBits(at))<2)continue;
+            var at=states.get(i);int bits=FluidThermodynamics.phaseBits(at);boolean gas=Integer.bitCount(bits)<2;if(gas&&!(at.vaporVolume()>0))continue;
             FluidThermodynamics.State own;
             try{
                 double[] n=PhaseLayout.totalAmounts(at);
@@ -113,6 +116,7 @@ final class PhaseActiveSet {
                 if(own==null)own=model.flashTP(at.temperature(),at.pressure(),n,checkpoint);
             }
             catch(IllegalArgumentException refused){continue;}
+            if(gas&&(FluidThermodynamics.phaseBits(own)&~bits)==0)continue;
             restated[i]=true;if(result==null)result=new ArrayList<>(seeds);
             result.set(i,own.withSolidState(at.solids(),at.solidMoments()));
         }
