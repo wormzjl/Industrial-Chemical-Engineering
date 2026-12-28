@@ -439,11 +439,16 @@ public class WaterTrays {
         return moles[water] * WATER_KILOGRAMS;
     }
 
-    /** Mol of strong charge in {@code held}, tags of the network's {@code plan}: the anions of strong acids and neutral salts, then the cations. */
+    /** Mol of strong charge in {@code held}, tags of the network's {@code plan}: the anions of strong acids and neutral salts, then the cations of strong bases and those that do not react. */
     public static double[] charges(@Nullable AqueousPlan plan, @Nullable TagSet held) {
         double anion = 0, cation = 0;
         if (plan != null && held != null) {
-            for (int m : plan.tagged()) if (plan.strong(m)) anion += held.total(plan.tag(m)) / plan.molarMass(m);
+            for (int m : plan.tagged()) {
+                if (!plan.strong(m)) continue;
+                double ions = held.total(plan.tag(m)) / plan.molarMass(m);
+                if (plan.base(m)) cation += ions;
+                else anion += ions;
+            }
             for (int i = 0; i < plan.strongIons(); i++) {
                 double moles1 = held.total(plan.strongTag(i)) / plan.strongMolarMass(i);
                 if (plan.strongCharge(i) < 0) anion += moles1;
