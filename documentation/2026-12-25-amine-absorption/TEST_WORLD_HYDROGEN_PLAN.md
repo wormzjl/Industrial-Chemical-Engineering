@@ -77,7 +77,7 @@ As few stages as leave no frame over 135 °C (API 618), each as hot as the other
 
 ## Open: what fills the loops first
 
-The import no longer reaches a loop's pressure, and a train sized with 20 % spare would fill its loop in about 5,500 ticks. The brief has the loops built holding hydrogen at pressure. The engine places every vessel empty (decision D54), so that needs an exception with a saved field: with the owner since 2026-12-28. Until then the three units' reviews and the joined world do not run.
+The import no longer reaches a loop's pressure, and a train sized with 20 % spare fills U-400's loop in 7,300 ticks (measured below). The brief has the loops built holding hydrogen at pressure. The engine places every vessel empty (decision D54), so that needs an exception with a saved field: with the owner since 2026-12-28. Until then the three units' reviews and the joined world do not run.
 
 ## Lines between the units
 
@@ -100,6 +100,24 @@ The import no longer reaches a loop's pressure, and a train sized with 20 % spar
 - **Marks come later than section 11 for one cause:** the set draws the feed that replaces what leaves it. Until its first product that is the tail gas alone, so its first steps, which end at a gas volume, last longer.
 - **The header** stands at 21.49 bar on the import, 1.365 kg/s to the user from the second tick on, and at 22.00 bar from the tick the import shuts. No hold.
 - One run before it failed on a held network left in the game test's reused world by a run of 2026-12-27; U-800's own marks were 1,617, 2,718 and 2,817 there. That world is set aside.
+
+## U-400 alone, its empty loop filled by its own train: a trial (2026-12-28)
+
+One run of the code of d3466d8b2, asked for by the main thread while the loops' first hydrogen is open. Not the unit's review: its limit on late marks was set from 6,000 to 14,000 ticks and its outages were left out, both in a scratch edit with some more readings (`tmp/h2-low/trial.patch`), taken back since. Alone, the header is a source at 21.8 bar, so U-800 and its import had no part. Ticks after the settings; everything here is *measured* unless marked.
+
+| Ticks | 1,001 | 2,001 | 3,001 | 4,001 | 5,001 | 6,001 | 7,001 | 7,301 |
+|---|---|---|---|---|---|---|---|---|
+| D-402, bar | 2.1 | 11.6 | 28.2 | 50.4 | 75.9 | 103.0 | 131.2 | 138.1 |
+
+- **The fill takes 7,300 ticks, not the 5,500 computed.** The train gave its 0.7545 kg/s all along; the loop took 1,087 kg, not 830: 547 in D-402, 244 in D-401, 342 in the lines, 19 in R-401 (estimate and count differ by the lines).
+- **R-401's end of the treat gas line stands at 150 bar from the first tick**, as a reactor's nozzles stand at its own pressure, while D-402 is at 1 bar. So K-401 has 150 bar ahead of it and moves nothing until T-401 lets gas through at 138.1 bar: a trickle from 7,401, its full volume at 7,801. It stands on its current limit until then.
+- **The train holds.** 0.462, 0.243 and 0.126 m³/s in every reading, 920, 982 and 1,013 kW of 1,120, 1,250 and 1,250. The discharge stands at 159.60 bar in every reading, so the spillback's set was never out of reach: it passes 0.007 kg/s through the fill and 0.35 once the valve closes. The cut-off rule acted twice: before tick 100, and between 7,301 and 7,401, as T-401 opens. The check valve carried the make-up forward in every reading and never shut.
+- **No hold, no job cut off.**
+- **No oil without hydrogen.** P-401's permissive waits for 0.811 kg/s to R-401. The fill sends 0.313 (the rest goes by the quench), so P-401 stood until K-401 ran: hydrogen's mark at 7,601, the pump's start at 7,901, oil at its full rate at 8,301. The wash water, 1.8 kg/s, ran from the start and left as sour water. The heater had no oil.
+- **Marks:** off gas 10,001, fuel oil 10,501, distillate 11,901, levels 12,001: 4,700 after the loop had its pressure. Then every report was clean to 14,400.
+- **The relief vents 289 kg between 8,301 and 9,601**, 4.0 kg/s at first, D-402 at 145 bar. In none of the stored runs of U-400 alone did it open on the way up. There the oil came while the loop still filled; here it meets a loop that is full and cold. T-401 passes what K-401 takes and reads its product full. *Inferred:* the hot effluent warms the gas and fills the vessels with oil, and the gas has nowhere else to go. A loop built full at rest pressure and cold would meet the same.
+- The hottest bed reached 444 °C (435 to 439 in the six stored runs that brought oil on at its full rate), over 420 °C for 4,000 ticks.
+- **The frames' discharge temperatures were not measured:** a pipe between a frame and its cooler reads the temperature at the frame's inlet.
 
 ## Tests
 
