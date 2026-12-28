@@ -314,6 +314,28 @@ class ShaftTrainTest {
         assertEquals("STOPPED", step.status());
     }
 
+    /**
+     * A plunger pump asks the same torque at every speed. P-504's: 27 % of torque to spare at the lowest speed is 27 % at any, so the drive is at its set speed at the next step, where the
+     * damped step gave 4 % a slice. Short of torque it steps down as before; past the base speed it goes to where the motor's rating is spent.
+     */
+    @Test
+    void aLoadOfConstantTorqueIsAtItsSetSpeedInOneStep() {
+        var driver = motor(Drive.VARIABLE_MOTOR, 30e3);
+        double low = 590, fits = 30e3 / 1.27 * low / 2950;
+        var up = ShaftTrain.step(driver, low, Measure.of(fits).withConstantTorque(true));
+        assertEquals(2950, up.speed(), 1e-9);
+        assertEquals("RUNNING", up.status());
+        var climbs = ShaftTrain.step(driver, low, Measure.of(fits));
+        assertEquals(low * Math.pow(1.27, 1 / 6.), climbs.speed(), 1e-9 * low, "a pump's cube law keeps the damped step");
+        var over = 30e3 * 1.1 * low / 2950;
+        assertEquals(ShaftTrain.step(driver, low, Measure.of(over)), ShaftTrain.step(driver, low, Measure.of(over).withConstantTorque(true)), "too much torque: the same step down");
+        var geared = ShaftTrain.step(driver, low, Measure.of(fits).withConstantTorque(true).withGearLimit(15e3));
+        assertEquals("GEAR LIMITED", geared.status());
+        assertEquals(low * 15e3 / fits, geared.speed(), 1e-9 * low, "the speed at which the load takes what the gearbox passes");
+        assertTrue(new PlungerPump(.001, 25e6, 300).constantTorque());
+        assertFalse(PUMP.constantTorque());
+    }
+
     private static double cube(double x) {
         return x * x * x;
     }

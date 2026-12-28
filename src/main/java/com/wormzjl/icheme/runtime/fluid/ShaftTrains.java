@@ -179,6 +179,11 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             this.kappa = kappa;
         }
 
+        /** Whether the machine asks the same torque at every speed: every frame, or a machine whose law says so. */
+        boolean constantTorque() {
+            return frame != null || law != null && law.constantTorque();
+        }
+
         static Duty machine(double flow, double pressure, double setFlow, double setPressure, com.wormzjl.icheme.science.machine.MachineLaw law, double head, double density, double suction, double kappa,
                             double speed, double valveDrop) {
             return new Duty(flow, pressure, setFlow, setPressure, law, null, head, density, suction, kappa, speed, valveDrop);
@@ -1335,7 +1340,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                 : new ShaftTrain.Measure(demand, run.available, steamShort, trimmed ? Double.NaN : run.measured, run.target, state.previousSpeed(), state.previousMeasured(), run.available > 0 || idleSupply);
         // N7: the train's gearboxes limit the driver's power to their ratings (a gearbox rated 0, from an older save, limits nothing).
         double gear = ShaftNetwork.gearLimit(train, id -> {var u = topology.shaft(id); return u == null ? 0 : u.ratedPower();}, run::power);
-        measure = measure.withGearLimit(gear);
+        measure = measure.withGearLimit(gear).withConstantTorque(constantTorque(run, train));
         // A motor needs its live feed and buffered energy: its draw is booked at this step, from its last booking to now, at the
         // power this step decided (reading A59); one that runs short stops here (NO POWER) and restarts on the cadence.
         boolean motor = d.kind() == ShaftNetwork.Kind.MOTOR && electric != null;
@@ -1463,6 +1468,18 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             run.power[slot] *= share;
         }
         return dutyRequest(duty, generators, others);
+    }
+
+    /** Whether all of the train's load asks the same torque at every speed: each driven part that takes power is a machine whose last booking says so. */
+    private static boolean constantTorque(Run run, ShaftNetwork.Train train) {
+        boolean any = false;
+        for (var m : train.driven()) {
+            if (!(run.power(m.id()) > 0)) continue;
+            var duty = run.duty(m.id());
+            if (duty == null || !duty.constantTorque()) return false;
+            any = true;
+        }
+        return any;
     }
 
     /**

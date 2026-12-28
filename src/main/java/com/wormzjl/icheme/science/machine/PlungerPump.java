@@ -194,6 +194,10 @@ public record PlungerPump(double displacement, double reliefRise, double ratedSp
         return displacement * speed * Math.max(0, volumetricEfficiency(rise, pressure, k)) * isentropicWork(rise, pressure, k) / MECHANICAL_EFFICIENCY;
     }
 
+    @Override public boolean constantTorque() {
+        return true;
+    }
+
     /** The shaft power at rated speed against the relief rise on a liquid, W: the motor's sizing duty. */
     public double maximumShaftPower() {
         return displacement * reliefRise / MECHANICAL_EFFICIENCY;
