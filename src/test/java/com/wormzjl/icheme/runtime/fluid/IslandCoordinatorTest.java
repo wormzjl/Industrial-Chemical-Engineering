@@ -402,15 +402,24 @@ class IslandCoordinatorTest {
         coordinator.fence(UUID.randomUUID(),committed+10_000,List.of(3L));coordinator.pump();
         assertFalse(coordinator.unsolvable(3),"an input change clears it");
     }
-    /** A wall-budget hold halves the slice the same way, and its retry runs on a fresh solver too. */
-    @Test void aBudgetHoldHalvesTheSliceAndReplacesTheSolver() {
-        register(1,1_000,0);coordinator.pump();var first=dispatch.attempts.values().iterator().next();var solver=dispatch.commands.get(first.slice().requestId()).retained();
+    /** The retry of a job the limit cut off runs the whole ticks that job had passed, on a fresh solver that starts at the smallest step it had accepted; where it had accepted none, half the slice. */
+    @Test void theRetryOfACutOffJobRunsWhatItHadPassed() {
+        var flowing=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,model.initialNitrogenCharge(1,350,150000,()->{}),PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2,0,model.initialNitrogenCharge(1,350,149000,()->{}))),List.of(new PassiveNetwork.Pipe(1,0,1,new PipeResistance.Geometry(100,.01,.000045,0))));
+        coordinator.register(new IslandCoordinator.Snapshot(1,0,flowing,new IslandClock.Snapshot(1_000,0,0,100),Optional.empty(),"READY"),model);
+        coordinator.pump();var first=dispatch.attempts.values().iterator().next();var solver=dispatch.commands.get(first.slice().requestId()).retained();
         FluidRuntimeDiagnostics.reset();FluidRuntimeDiagnostics.ENABLED=true;
         try {
+            var command=dispatch.commands.get(first.slice().requestId());
+            var small=new PassiveIntervalSolver.Settings(.25,command.settings().maximumStep(),command.settings().maximumAttempts());
+            assertThrows(IllegalStateException.class,()->solver.solve(model,command.snapshot(),command.durationSeconds(),small,()->{if(solver.tally().line().contains("steps_accepted=1 "))throw new IllegalStateException("cut");}));
             hold(first,ProcessSolveJobs.WALL_DEADLINE);
-            var retry=nextAttempt();assertEquals(100,retry.getKey());assertEquals(50,retry.getValue().slice().endTick());
+            var retry=nextAttempt();assertEquals(.25,dispatch.commands.get(retry.getValue().slice().requestId()).retained().startsAt());assertEquals(100,retry.getKey());assertEquals(5,retry.getValue().slice().endTick(),"0.25 s of 5 s");
             assertNotSame(solver,dispatch.commands.get(retry.getValue().slice().requestId()).retained());
             assertEquals(1,FluidRuntimeDiagnostics.sample().get("budgetHolds"));
+            // That retry cut off before its first step ended: half of it.
+            hold(retry.getValue(),ProcessSolveJobs.WALL_DEADLINE);
+            assertEquals(2,nextAttempt().getValue().slice().endTick());
         } finally {FluidRuntimeDiagnostics.ENABLED=false;FluidRuntimeDiagnostics.reset();}
     }
     @Test void thePerTickDispatchBudgetResumesOnTheNextTickWithoutPolling() {

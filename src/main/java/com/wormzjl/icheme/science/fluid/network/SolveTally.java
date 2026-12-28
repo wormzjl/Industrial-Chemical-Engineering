@@ -36,6 +36,10 @@ public final class SolveTally {
     synchronized void openedShort(){openedShort++;}
     /** A failed pass opened every flow valve that regulated ({@link DeviceModes#openFailedRegulators}). */
     synchronized void openedAll(){openedAll++;}
+    /** The process seconds the job's accepted steps have advanced. */
+    public synchronized double elapsed(){return elapsed;}
+    /** The largest step size the job had accepted, s; NaN for none. */
+    public synchronized double largest(){double most=Double.NaN;for(var s:steps)if(s.accepted&&!(s.size<=most))most=s.size;return most;}
     /** The smallest step size the job had accepted, s, or half the smallest it refused where it accepted none; NaN before its first step ended. */
     public synchronized double smallest() {
         double accepted=Double.POSITIVE_INFINITY,refused=Double.POSITIVE_INFINITY;

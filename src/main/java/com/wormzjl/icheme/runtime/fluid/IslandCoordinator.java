@@ -1134,6 +1134,7 @@ public final class IslandCoordinator {
                 if(island.maximumSliceTicks!=Integer.MAX_VALUE) {
                     int cadence=island.clock.snapshot().cadenceTicks();
                     island.maximumSliceTicks=island.maximumSliceTicks>=cadence/2?Integer.MAX_VALUE:island.maximumSliceTicks*2;
+                    if(island.maximumSliceTicks==Integer.MAX_VALUE&&island.retained!=null)island.retained.startAnew();
                 }
             }
             var timed=outcome!=null?outcome:entry.late;
@@ -1170,8 +1171,8 @@ public final class IslandCoordinator {
      * flows, modes and factorizations from wherever inside the slice that attempt stopped, and a retry that warm-starts
      * from them starts the slice again from its first state with the flows of a later one (a rate solve starting from
      * 0.45 and -0.22 kg/s on tanks still at rest failed the same way at every retry). With a fresh solver a retry is the
-     * same computation as the first attempt, so every hold also changes the problem: a slice longer than one tick is
-     * halved (a shorter whole interval, never a partial commit; the first full acceptance doubles it back), and a hold
+     * same computation as the first attempt (but a job the limit cut off, whose retry starts at the smallest step that one had passed), so every hold also changes the problem: a slice longer than one tick is
+     * halved, or cut to what a job the limit cut off had passed ({@link #passedTicks}) (a shorter whole interval, never a partial commit; the first full acceptance doubles it back), and a hold
      * at one tick waits {@code cadence * 2^k} ticks for its retry, k the number of such holds in a row, at most
      * {@link #MAXIMUM_RETRY_DOUBLINGS}. Anything that changes the island's inputs (a fence, a released fence, a property
      * resume) clears the wait and the count. Online ticks only: no wall clock decides a delay.
@@ -1198,17 +1199,25 @@ public final class IslandCoordinator {
             }
         }
         int ticks=(int)(slice.endTick()-slice.startTick());
-        if(ticks>1)island.maximumSliceTicks=Math.max(1,ticks/2);
+        if(ticks>1)island.maximumSliceTicks=budgetHold(outcome)?passedTicks(island,ticks):ticks/2;
         else {
             int cadence=island.clock.snapshot().cadenceTicks();
             island.clock.deferRetry((long)cadence<<Math.min(island.holdStreak,MAXIMUM_RETRY_DOUBLINGS));
             island.holdStreak=Math.min(island.holdStreak+1,MAXIMUM_RETRY_DOUBLINGS);
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.retriesDeferred);
         }
-        if(island.certificate==null)island.retained=new RetainedSolver();
+        if(island.certificate==null)island.retained=budgetHold(outcome)?RetainedSolver.afterCutOff(island.retained):new RetainedSolver();
     }
-    /** A hold the job limit decided rather than the solve: no result within it, or the worker's wall deadline (a diagnostic
-     * count only; the policy treats every hold alike). */
+    /**
+     * The slice of the retry after a job the limit cut off, ticks: the whole ticks its accepted steps had passed, so the retry has only what is known to pass to solve
+     * again, and half the slice where none was accepted. The job's own steps are not committed: the ports' plans, the coupled heat sides' reads and the reactions are
+     * stated for its whole slice. Halving alone spent four jobs on U-400's 0.4 s event in a 20 s slice (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 19).
+     */
+    private static int passedTicks(Island island,int ticks) {
+        double passed=island.retained==null?0:island.retained.tally().elapsed();
+        return passed>0?Math.clamp((long)Math.floor(passed/island.model.time().seconds(1)),1,ticks-1):ticks/2;
+    }
+    /** A hold the job limit decided rather than the solve: no result within it, or the worker's wall deadline. */
     static boolean budgetHold(ProcessSolveJobs.FluidIslandSolveResult outcome) {
         return outcome==null||outcome.detail().startsWith(ProcessSolveJobs.WALL_DEADLINE);
     }

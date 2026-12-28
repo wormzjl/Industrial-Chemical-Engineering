@@ -527,6 +527,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: sulfur dioxide and the two mercaptans join the water chemistry; a master ionises alone where its own constant is above 1e-4 mol/kg; the cubic holds all three in water by the law's constants; no number of the six units moved. Three screen faults cured ([SULFUR_DIOXIDE_WATER_REVIEW.md](SULFUR_DIOXIDE_WATER_REVIEW.md)).
 - 2026-12-29: N1 runs: its tests pass; a cooling tower acts on its lines' wakes after each cycle it catches up ([HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md), section 3); a held network's readings are marked on the consoles and walls.
 - 2026-12-29: N5 compiled and sized: the four units' sheets hold on their new equipment, u300, u400, u500 and u700 made again; the reviews in the game follow.
+- 2026-12-29: N3 cured: the retry of a cut-off job runs the ticks that job had passed and starts at its smallest step; a stability trial stalled on a saddle leaves it (NETWORK_FAULTS_REVIEW section 19). U-300, U-400 and U-500 pass alone with N5's sizes.
 
 ## Open items
 

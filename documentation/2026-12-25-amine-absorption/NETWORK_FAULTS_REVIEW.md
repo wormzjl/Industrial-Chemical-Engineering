@@ -837,7 +837,7 @@ On its own first steps of 4 s the replay solves with and without the rule, on th
 
 **Open:** what these two jobs lack, and one of U-400 alone on a feed's return (tick 15,900, 19.5 of 20 s done, the last rung six times). The saves of the first two are in `tmp/h2-low/snaps/joined2`. A cut-off job that hands its accepted steps on would have carried two of the three forward.
 
-## 18. Open: U-400's loop is held in its feed outage on the combined code
+## 18. U-400's loop is held in its feed outage on the combined code (the causes: section 19)
 
 From the stored log alone (2026-12-29; the column proof's run, `tmp/u400-hold/` of its worktree); nothing replayed, nothing built. *Measured* is read
 off that log or off my run on 0c18c0827 (`tmp/hydrogen-unit/runs/u400-short.txt`), *computed* follows from them, a *candidate* is not shown.
@@ -881,3 +881,31 @@ refused, the next with 13 and 8, and loses one job at 15,900 as the feed returns
 
 **The one replay that would tell** (save 15,501, alone, once, when Gradle is given): of every failed pass the row with the largest residual and its fitting, the modes that change
 between passes, the valves each rung opens, E-401's flows by sign. Expected if 1: the row is a fitting of the ring; if 2: a row of D-403 or D-405; if 3: a phase set that alternates at one node.
+
+## 19. Fixed: the two causes of U-400's hold, and a third unit's cut-offs
+
+Replayed offline from the saves of this branch's own U-400 run (`tmp/u400-feed-outage/`), 2026-12-29. None of section 18's four candidates was the start;
+the fourth, the last rung, makes it dearer.
+
+**A siphon that breaks** (*measured* on save 15,701). Without feed D-405 stands at 1.15 bar and D-406 at 1.39: the 7 m of condensate in A-402's outlet
+(0.25 bar) hold the difference. When that leg lets go, the overhead line's flow turns round and gas refills D-405 in under a second. The rows that fail are
+the energy balances of that line's two fittings and the edge through A-402. A step passes it 0.008 to 0.09 s at a time: 9 steps accepted and 9 refused on the
+way down to them, 0.39 of 20 s, then the 45 s limit. Nothing of it was kept, and the halved slices began the same 0.39 s anew three times. Started at the step
+that passed, the same 20 s took 22 steps and 12 of the 45 s offline.
+
+*Built:* the retry of a job the limit cut off runs the whole ticks that job had passed, not half its slice, and starts at the smallest step it had accepted
+(`IslandCoordinator.passedTicks`, `RetainedSolver.afterCutOff`); the slices after it go on from the largest step the last one took until they are whole again.
+A job's accepted steps are still not committed: the ports' plans, the coupled heat sides' reads and the reactions are stated for its whole slice. Only islands
+whose job was cut off see it.
+
+**A refusal at one temperature** (*measured* on the mixture the log now names). At 374.21 K and 138.2 bar the engine found "a further fluid phase" in the loop's
+hydrogen (0.1 % water, a trace of amine and residue); 0.01 K to either side it answers a gas with 7e-6 of liquid. The trial for a watery liquid stood on a saddle
+of the tangent-plane distance (0.887, far from any phase): its curvature is slightly negative in one direction, so Newton was refused at every point and the
+substitution moved it by 1e-13 a step, 1,000 steps long.
+
+*Built:* past the ordinary 100 steps a trial shifts its Hessian until it is positive definite and takes that step (`TangentPlaneStability.newtonStep`). It is off the
+saddle in 24 steps and ends at the gas itself. A trial that ends inside 100 steps is unchanged to the bit. `SaddleTrialTest` holds the point between its neighbours.
+
+**U-500's long hydrogen outage** (*measured* on save 29,701). With the oil to R-502 stopped the column still draws its smallest feed, 0.47 kg/s, and drains D-504 in
+2,000 ticks. Its gas then blows through the feed line and its two heaters into fittings of 117 kg of residue vapour at 711 K. A job accepted 0.7 to 1.7 s of its
+20 s, and 19 jobs were lost in a row.
