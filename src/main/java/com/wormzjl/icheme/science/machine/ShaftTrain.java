@@ -289,6 +289,15 @@ public final class ShaftTrain {
         return "TRIPPED: " + trip.name().replace('_', ' ');
     }
 
+    /**
+     * Whether a drive goes on by the damped step after {@code step} from {@code speed}, though its load's torque does not change with its speed ({@code before}: whether it did so far). The
+     * torque to spare at one speed is not the torque at the set speed {@code set}: the flow a machine gives builds pressure in its line, and that is torque. So a drive that had to step
+     * down under its set closes in on the speed it can hold, instead of trying the set again and again, until it stands on its set; its caller forgets it with the line.
+     */
+    public static boolean closesIn(boolean before, double speed, Step step, double set) {
+        return step.speed() < set * (1 - 1e-9) && (before || step.speed() < speed);
+    }
+
     /** A load's power at {@code share} of its present speed, as a share of its present power: with the speed at constant torque, else by the cube law. */
     private static double load(double share, boolean constantTorque) {
         return constantTorque ? share : cube(share);

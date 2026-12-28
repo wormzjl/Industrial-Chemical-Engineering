@@ -336,6 +336,30 @@ class ShaftTrainTest {
         assertFalse(PUMP.constantTorque());
     }
 
+    /**
+     * A plunger pump on a motor too small for its line: the line's drop goes with the square of the flow, so the torque is .5 + .8 s² of the motor's, to spare at a fifth of the speed and too
+     * much at the set speed. The drive tries the set once, steps down and closes in on s = .79 from above, with no second step up. On its set, or on another line, it is free again.
+     */
+    @Test
+    void aMotorTooSmallForItsLineSettlesAtOneSpeed() {
+        var driver = motor(Drive.VARIABLE_MOTOR, 30e3);
+        double speed = .2 * 2950, balance = Math.sqrt(.5 / .8) * 2950;
+        boolean closesIn = false;
+        int ups = 0;
+        for (int i = 0; i < 80; i++) {
+            double s = speed / 2950;
+            var step = ShaftTrain.step(driver, speed, Measure.of(30e3 * s * (.5 + .8 * s * s)).withConstantTorque(!closesIn));
+            if (step.speed() > speed * (1 + 1e-9)) ups++;
+            closesIn = ShaftTrain.closesIn(closesIn, speed, step, 2950);
+            speed = step.speed();
+            if (i == 0) assertEquals(2950, speed, 1e-9, "torque to spare: the set at once");
+        }
+        assertEquals(1, ups, "one try");
+        assertTrue(closesIn);
+        assertEquals(balance, speed, 1e-3, "the speed it can hold");
+        assertFalse(ShaftTrain.closesIn(true, speed, ShaftTrain.step(driver, speed, Measure.of(0)), 2950), "on its set it is free again");
+    }
+
     private static double cube(double x) {
         return x * x * x;
     }
