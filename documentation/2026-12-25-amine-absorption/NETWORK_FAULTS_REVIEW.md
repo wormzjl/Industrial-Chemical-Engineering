@@ -284,5 +284,79 @@ Forms tried on A and B, million state calls over the six replays; accepted and r
 | **two failed passes in a row allowed** | 10.0 | 4.4 | 23.5 |
 | **one failed pass in a row allowed** | **7.7** | **4.0** | **17.4** |
 
-**Proposed, not built:** one failed pass in a row in place of 6 and 3. `SHORT_FAILURES`, `SHORT_TRIALS` and `refusals` go. What it does not do: the same sizes are refused, for why 35 and 104 find no root there is not shown. The first failures
-stall with small rows (0.01 to 0.3) in 8 of 11 attempts, the two fittings at 304 to 327 K.
+The two forms that start the line at a flow do not test the cause found below: on `j8-3607` neither gave fitting 35 a water phase.
+
+**Not built: one failed pass in a row in place of 6 and 3.** It was ruled on the condition that no solve elsewhere needs more. 118 solves of the selected tests converge after two or more failed passes in a row (95 after two, 21 after three,
+2 after four), in 12 classes: `LevelLoopBlanketStartTest` (54), `StarvedRegulatingValveTest` (24), `DropLegColdStartTest` (14), `FlowValveCapacityTest` (11), `HydroLoopWorldTest`, `CondensingSteamTest`, `BlanketDrainWorldTest`,
+`StillLineWorldTest`, `ShaftCouplingTest`, `FlowValveLineTest`, `StillLinesTest`, `UnbalancedValveSetTest`. The limits stand. Counted with a scratch print on 6870116ca; whether a test would fail at the lower limit was not run.
+
+### The line from D-504 to T-501
+
+**What lifts the oil: D-504's own pressure.** Neither the sheet nor the rig has a pump there. The sheet's drum stands at 8 bar, and in U-500 alone it does from 4,300 ticks after the settings on. T-501's nozzle stands 5 m over the drum and 9 m under
+the crown, so a line full of oil is a siphon: the crown adds nothing while it holds. The line passes oil from 1.717 (T-501) + 0.519 (6 m of oil at 882 kg/m3) = 2.236 bar at fitting 35 on, which is 2.12 bar in D-504's gas. At the start the
+drum rises from 1.3 to 8 bar in 1,600 ticks, and its feed valve stands open at 1.82 bar already. The line answers at 2.12.
+
+| `j8-3607`, the failing start | Height, m | Pressure, bar | T, K | Gas, % of volume | Density, kg/m3 | The fitting holds, kg | The line behind it would hold, kg |
+|---|---|---|---|---|---|---|---|
+| D-504, oil nozzle | -56 | 2.120 | 325.2 | 87 (drum) | 882 (oil) | 2,063 (drum) | 803 |
+| 35, before E-506 | -57 | 2.239 | 325.7 | 0 | 882 | 1.00 | |
+| 104, behind E-506 | -55 | 2.065 | 325.7 | 0 | 882 | 1.02 | 1,153 |
+| 41, the crown | -42 | 0.941 | 325.8 | 0.7 | 875 | 1.00 | 5,091 (coil) |
+| 107, 42, the crossover | -44, -46 | 1.113, 1.286 | 325.7 | 0 | 882 | 1.00 | 109 |
+| 108, behind H-503 | -57 | 2.237 | 325.7 | 0 | 882 | 1.00 | 5,091 (coil), 2,511 |
+| 27, the feed valve | -51 | 1.717 | 325.7 | 0 | 882 | 1.00 | |
+
+The drive over the line is 0.002 bar. It gives 0.17 kg/s. 0.01 bar more gives 0.9, 0.18 bar 9.8.
+
+**What has no root** (*measured*). The oil in the line holds 0.04 % of water, by moles. What D-504 sends is oil and water, 62 %. Fitting 35 begins the step with oil alone, so the pass is laid out without a water phase. The worst row is 35's
+energy row, then its composition. The first iterates of the pass at 0.74 s:
+
+| Iterate | Flow, kg/s | 35: T, K | Moles | Water, % | Energy row | Composition row |
+|---|---|---|---|---|---|---|
+| 1 | 0.294 | 325.7 | 3.346 | 0.04 | 0.418 | 0.0485 |
+| 2 | 0.292 | 325.7 | 3.346 | 0.00 | 0.416 | 0.0483 |
+| 3 | 0.290 | 325.7 | 3.348 | 0.00 | 0.412 | 0.0479 |
+| 4 | -0.045 | 324.4 | 3.616 | 0.00 | -0.011 | 0.0001 |
+| 5 | 0.105 | 324.7 | 3.481 | 0.02 | 0.145 | 0.0173 |
+| last | 0.007 | 326.9 | 3.606 | 0.00 | 0.021 | 0.0012 |
+
+The first moves take the little water out where the row asks for more, then turn the flow round, for a line at rest is the other way to close the row. Nothing gives the fitting the phase: a failed pass proposes none.
+
+**What the step of 0.19 s has that the larger ones have not.** Its first pass fails too (324 to 323 K, 15.5 % of water in one liquid, energy row -0.013). A later pass converges on a point of no use, 19 kg/s with D-504 at 2.59 bar, for its valves
+do not regulate yet. The phase check of that point gives 35 and 104 their water, and 41 passes later the valves stand and the step ends at 0.165 kg/s, 35 with 9.7 % of water, 0.6 % of its volume. No step after it has a failed pass, up to 2.25 s.
+Over the three saves every attempt that was refused with the line open began with 35 as oil alone (10 of 10). The fourteen that began with water in it had no failed pass. Four began with oil alone and were accepted.
+
+**Not shown:** that a pass laid out with the water from the start has a root at the larger steps. *Candidate* for the cure: `StartSeeds.arrivingPhases` reads the start's flows, and a line that stood still has none. A still line whose drive is
+forward would seed its fittings for what its donor sends.
+
+**Where it flows** (`j9-end`, D-504 at 3.22 bar, 10.1 kg/s; no save of U-500 alone at rest is left, so its profile at 8 bar is not read): 35 at 3.32 bar, 326 K, oil with 0.8 % of water by volume, 885 kg/m3; 104 at 3.12 bar, 515 K, 84 % gas,
+128 kg/m3; the crown at 2.85 bar, 95 % gas, 43 kg/m3; 108 at 1.84 bar, 530 K, 75 % gas; the valve at 1.72 bar. Once E-506 is hot the riser is light and the line no longer needs the siphon.
+
+### The joined world on A and B (joined-9, 680fe2eb6)
+
+It failed. The hydrogen network and U-500's loops in it stand still from tick 4,300 (3,700 after the settings) to the end at 12,924.
+
+| Unit | Last mark reached, ticks after the settings | joined-7 |
+|---|---|---|
+| U-300 | all, 4,559 | 4,531 |
+| U-400 | the last, distillate, at 7,801: over 6,000 | 5,201 |
+| U-500 | unconverted oil, 3,503; not reached: off gas, naphtha, column water, jet fuel, diesel, levels | 4,826 |
+| U-600 | all, 3,228 | 3,068 |
+| U-800 | all, 2,901 | 2,735 |
+
+| Held network, tick | In the replay: before A; A; A and B (million state calls, six interval lengths) |
+|---|---|
+| hydrogen, 900 | refused at every length in all three (7.4 each) |
+| 9625 (a unit's wash water and let-down drums), 1,000 to 1,012 | refused at every length in all three |
+| 9642, 1,532 | solved in all three, 0.17 |
+| hydrogen, 3,600 to 3,684 | solved: 13.6; 18.0; 8.3 |
+| hydrogen, 4,300 on | solved: 14.9; 13.6; 13.7 |
+
+- The two rules did not make the early holds: the code before them refuses the same saved steps. joined-7 had 9625's too, once.
+- The feed valve's opening was passed. In the last hold 14 of 29 failed passes stall at two fittings of gas alone, 74 (a make-up header at 22 bar between two valves) and 100 (behind H-502, no flow), whose phases are right. 73 % of the calls come after an attempt's first failure.
+- The world's solves end at the 45 s; the replay of the same save solves in 19 s with the trace on. What differs is not shown. *Candidate*: the control boxes' sets, which the replay takes from the saved graph.
+- U-500's relief, by the review's samples every 600 ticks: 0 at 2,343, 2.77 kg/s at 2,943, 0 after the stop. The kilograms vented from 2,401 to 3,000, the relief per 3,000 ticks and R-502 at 6,000, 12,000 and 18,000 cannot be read from this run.
+
+Saves: `tmp/u800-hold/j9-1001`, `j9-1101`, `j9-1607`, `j9-3701`, `j9-4401`, `j9-end`; log `tmp/hydrogen-unit/runs/joined-9.txt`.
+
+**Open, for the review:** the drum in `StarvedRegulatingValveTest` swings by some 90 kg a slice under a starved valve and does not come to rest.
