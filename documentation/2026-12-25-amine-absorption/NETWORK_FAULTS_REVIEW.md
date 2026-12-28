@@ -622,4 +622,34 @@ two-phase line at rest, so five networks of the second joined trial's saves were
 These jobs start from fittings that hold what the old form left them, so the two that fill also count the letting go.
 
 **On the joined world** (9d81fda21, [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)), beyond their volume at 6,000: U-300's fittings 0.0 kg (48.0), U-400's 107.4 (221.0), all of it in the
-wash water's tee, which takes it in during the first 1,000 ticks, at 1 to 4 bar, and then gives it up slowly. **Open:** how it takes it in. State calls of the whole run to the same tick: 24.2 million for 33.6.
+wash water's tee, which takes it in during the first 1,000 ticks, at 1 to 4 bar, and then gives it up slowly. How it takes it in: below. State calls of the whole run to the same tick: 24.2 million for 33.6.
+
+**The wash tee** (1808), by reading the saves at the settings and 1,000 ticks later and the log:
+
+- It stands full of water at the settings: 973 kg, sized on it, 0.98 m3 at 0.6 bar, no hydrogen. What comes is D-401's gas, 0.65 to 0.71 kg/s, and 1.80 of wash water.
+- *Measured* by the balance of the loop: from 150 to 650 ticks some 13 kg of hydrogen go missing in every 100, 60 kg in all, 86 % of the make-up, while D-402 stands at 1.0 bar and its gas space opens from 0 to 64 m3. That is where it takes it.
+  69 kg are in the tee at 744. It is the rate of a stream mixed into some 900 kg that stay: 28 % of hydrogen by mass, a turnover of 380 s.
+- Its verdicts over the first 1,000 ticks are 100 "swept", 13 "mixes", 0 "stands", so it was mostly stated swept and still kept its water. The two fittings behind it, stated so 86 and 44 times, went from 973 and 350 kg to 6 and 1. **Why the tee did not is not
+  shown by the saves:** there is none between. It wants one replay of that network from the save at 600 with the verdict, the stock and the step at each solve.
+- **Then it grows with the pressure** (*read*, and it fits the saves): what a swept fitting may keep over its volume is counted in m3 at the step's start. As the pressure rises, the same m3 are more kilograms, and where the pressure rises faster than
+  the hydrogen's share the verdict is "mixes". From 1,000 to 2,000 ticks it is that 98 times of 98: 249 to 102 m3, 85 to 142 kg.
+- **Why it lets go slowly** (*read*): the excess leaves only in the share of the stock a step replaces, for passed on at once it would ask a short step for more flow the shorter it is (`full`).
+- **A form** for the second and third: count the excess at the pressure and temperature the step ends with, by what its own contents take there, and never more than that. A rising pressure then drives it out and does not feed it. The first wants its trace before a form.
+
+## 13. Open: a line's first fill can be given thousands of kilograms of sulfur
+
+Found on U-300's review alone (4a07e7286); not built.
+
+**Expected.** The line behind D-302 fills with D-302's oil, some 900 ppm of sulfur: 0.3 kg in 285 kg.
+
+**What the code did.** The lines' sulfur went from 8.4 to 8,401 kg between the reports at 9,600 and 10,200 ticks, as that line filled. T-301 then gave diesel of 20.6 million ppm, more sulfur than oil, and it took until 24,600 ticks to clear to 10 ppm: the
+review ended there, before its first outage. The false sulfur left in the diesel. No oil was made or lost by it: tags have no physical effect.
+
+- **The same run again** has the same flows and the same fill to five digits (6,704.557 kg minted in both) and 9.3 kg of sulfur in the lines: diesel 1,766 ppm at the first, clean at 18,600. So it is the tag pass, and it comes and goes with what differs between two runs.
+- **Seen before, not noticed:** the second joined trial, 608,607 ppm in U-300's diesel at 15,558. Not in the third (1,978 ppm), nor in the runs on the old supply that were read (1,157 to 1,761).
+- **Where** (*read*): `TagTransport.Pass.fill`, of 72ebc1e3a, so older than sections 10 to 12. A fitting that fills gets the tags of what arrived times `1 + mint / arrived`, per carrier. Where next to nothing of a carrier arrived by the pipes' books, that factor has no
+  bound, and any sulfur the fitting has from elsewhere is multiplied by it. *Candidate*: which fitting and which carrier is not shown.
+- **A form:** a first fill holds no more of a tag for a kilogram of carrier than the richest of what arrived; and a check, as the pass has for amounts below 0, that a fill books no more than that. It wants the trace first: one replay with the factor printed.
+
+**The diesel's slow clearing itself is no fault, and no liquid standing in fittings.** Without the false sulfur it goes from 1,766 to 8 ppm in 7,800 ticks, by a factor e in some 1,300 (260 s of 21 kg/s, 5.5 t). That is T-301's stock, 7.9 t in its accounts at rest, behind
+D-302's 3.3. The lines' 4,068 kg and their 8.1 kg of sulfur do not move meanwhile. On the old supply, before section 10, it was 1,270 ticks.

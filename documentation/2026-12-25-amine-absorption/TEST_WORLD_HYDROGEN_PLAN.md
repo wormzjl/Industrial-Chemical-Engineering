@@ -260,6 +260,63 @@ review: the last mark is at 11,931, not within 6,000. Ticks after the settings, 
 - **U-800:** first product 1,657, full 2,763, import shut 3,056. Its purity is least at 0.99790 some 14,500 ticks after the settings, 0.99800 at the end and rising: over the 0.9975 its report asks, and as the curve
   above says. Recovery 0.760, purges 0.069 kg/s.
 
+### Three traces of what the third trial left (2026-12-28; by reading, nothing built)
+
+**1. U-400's wash tee.** [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 12.
+
+**2. U-500's relief** (*measured*, means over 1,000 ticks; hydrogen; used = make-up less relief, purge and what the loop gained):
+
+| Ticks | Make-up, kg/s | Used, kg/s | To the relief, kg/s | D-501, bar | R-502's coolest and hottest outlet wells, C | Oil to R-502, C | E-503's valve, kg/s |
+|---|---|---|---|---|---|---|---|
+| 8,000 to 9,000 | 0.668 | 0.531 | 0.078 | 130.5 to 131.0 | 330 to 341 | 296 | 8.4 |
+| 10,000 to 11,000 | 0.643 | 0.478 | 0.142 | 131.0 | 326 to 336 | 300 | 8.6 |
+| 12,000 to 13,000 | 0.645 | 0.540 | 0.094 | 131.0 | 336 to 340 | 301 | 8.9 |
+| 14,000 to 15,000 | 0.644 | 0.588 | 0.046 | 131.0 | 341 to 347 | 309 | 9.6 |
+| 16,000 to 17,000 | 0.651 | 0.627 | 0.011 | 130.7 to 131.0 | 349 to 359 | 325 | 11.0 |
+| 18,000 to 19,000 | 0.672 | 0.659 | 0 | 130.5 | 357 to 370 | 339 | 11.8 |
+
+- **The main thread's reading is confirmed**, with one correction: the floor is `LEAST`, not `MISMATCH`. The settling rule gives 49 s and is held at 60, so 0.51 bar over the set takes 0.028 kg/s off the make-up:
+  0.644 of 0.672. The loop used up to 29 % less than its usual, and the relief took the rest: 144 kg of hydrogen in 221 of gas.
+- **R-502 is cool for 10,000 ticks**, from its first oil at 7,008 to some 17,300. Its oil comes at 300 C for 340. E-503's valve leaves its floor (asked 8, 8.4 passes) by 0.5 kg/s in 3,000 ticks on that error of 40 K, then goes
+  faster: the search law's learned gain, as on the old supply (joined-11: some 6,000 ticks), the open item for the package after T. That it is the gain here too is *inferred*, and why it takes longer was not traced.
+- **Forms.** (a) The cause: the search law's correction. (b) A real relief stands some 10 % over the working pressure; this one 0.4 %. The program as it is takes 29 % off its flow at 3.6 bar over the set: a relief from
+  134.5 bar would have stayed shut. (c) A slow trim of the usual flow gives the program a memory; it swung U-300's loop when it was quick.
+
+**3. T-502 `LIMITED`** is its treated gas's outlet: full (four cycles, 80,700 mol) from some 7,700 ticks and for good. K-501 should take it, and takes its set volume, 0.2224 m3/s, no more. The purge takes its own.
+While the relief is open that is right: the loop has gas to spare, and it is item 2 again. After 17,000 the column takes all that comes (809 mol/s in, 807 out; the account does not move) and still says LIMITED now and then:
+[COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md), section 3, knows it. The review counts it a miss by the word: `absorberMisses` leaves PRODUCT_FULL out of what it calls away, but asks for the phase RUNNING, and the word makes the phase
+LIMITED. **A form:** a full outlet is a limit only while it holds back a part of what arrives (option A there); or the review reads its own list alone.
+
+## The three units' own reviews on their trains, with their outages (2026-12-28)
+
+4a07e7286, each once, with the come-up limit `UP` lifted from 6,000 to 20,000 for the run and taken back. U-300 ran twice: its first run ended at phase 0's settling limit (24,000, lifted for the second), before any outage, for section 13 of
+[NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md). Alone, a train draws from a source at the header's pressure: these do not try the header. "Back" is the three reports in a row; its limit is 24,000 ticks.
+
+| Unit, outage | Loop's pressure through it, bar | The train on return | Back, ticks | Relief | Findings |
+|---|---|---|---|---|---|
+| **U-300**: solvent, 600 | 46.49 | | 3,600 | none reported | |
+| make-up, 600 | 46.48 | 0.0525 kg/s, its usual | 1,800 | none reported | hydrogen at R-301 0.650 to 0.596, hottest bed 317.5 C |
+| feed, 600 | 46.48 | | 10,200 | none reported | the diesel's sulfur, 225 ppm at the most, clears last |
+| **U-400**: solvent, 600 | 138.23 | | 3,600 | 0 | |
+| make-up, 600 | 138.18 | 0.629 kg/s, its usual | **ended** at 101 | 0 | **D-401 340.7 C on its 340** |
+| feed, 600 | not reached | | | | |
+| **U-500**: solvent, 600 | 130.7, 142.0 | | 3,600 | 0 | |
+| make-up, 600 | 130.5; D-503 142.0 to 135.3 | 0.8065, its most; at 142 again within 500 | 1,800 | 0 | no oil pump stops |
+| P-502, 1,200 | 130.5, 142.0 | | 8,400 | 115 kg | hottest bed 415 C; the relief as in the trace above |
+| make-up, 3,000 | 130.5; D-503 142.0 to 132.1 | 0.8065, its most; at 142 again within 700 | 10,200 | 120 kg | P-502 stops at 1,301, P-501 at 2,801, as asked; hottest bed 422.6 C |
+
+U-300 and U-500 pass. No limit but U-400's is crossed.
+
+- **U-400's make-up outage.** The loop keeps its pressure and K-401 its flow; R-401's cold gas falls at once from 1.584 to 1.327 kg/s (1.526 to 0.901 on the old supply), and its hottest bed goes from 413 to 454 C (408 to 438).
+  D-401: 323 C as it began, 324, 329, 334, 337, 339, and 340.7 as the make-up was back for 100 ticks; on the old supply 318, 322, 326, 331, 333, 336 and 338 at its peak. It is the open item of D-401's
+  temperature in a loss of make-up, and it now shows in 600 ticks, not 900: the outage began 5 K hotter, D-401 still falling by 1 K in 600 ticks, and the bed went higher.
+- **Marks:** U-300 11,759; U-400 11,101; U-500 10,201; clean reports from 18,600, 12,000 and 21,600. In their fills U-400 vented 36 kg and U-500 397.
+- **Holds, U-500, none in the joined trials.** Five jobs of its 74-node hydrogen network cut off (4,100 to 4,500 passes, 7.3 to 8.2 million state calls each) and two spells of standing held, 2,000 to 2,600 and 2,700 to 3,000 ticks after the
+  settings, as D-503 reaches 142 bar and first gives gas to D-501's empty loop. It came through by itself. Two of its saves, replayed once each, hold again, but with singular matrices where the run had cycles and stalls, so the
+  replay does not show the run's fault. **Not traced.** Saves: `tmp/h2-low/snaps/u500-*`.
+- **U-400** stood held once, for one look at 9,001: a further fluid phase at 419 K and 143.5 bar in one network. U-300: none.
+- One solve of U-500 took 24 s of process time as P-502 came back (13 steps, 5 refused).
+
 ## Tests
 
 - `HydrogenUnitTest`: balances, purity and recovery, sizes made again, stored case. Each unit's test: its train's temperatures, that a stage less would be too hot, its frames' volumes and motors (`HydroChecks.compresses`). `HydrogenLinesTest`: the routes.
