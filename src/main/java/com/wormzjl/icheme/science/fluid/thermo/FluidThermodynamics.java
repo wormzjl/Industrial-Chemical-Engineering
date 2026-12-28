@@ -484,14 +484,18 @@ public final class FluidThermodynamics {
      * stands on another amount than; NaN for none ({@link com.wormzjl.icheme.science.aqueous.WaterReader#pH}). One solve of the water chemistry: for who
      * makes the state, who keeps it; no view, wall or draw asks.
      */
-    public double pH(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held) {
+    public double pH(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held){return water(s,moles,held).pH();}
+    /** The reading {@link #pH} is of, with whether the law stood outside its data. */
+    public com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading water(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held) {
+        var none=com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading.NONE;
         var a=s.aqueousAmountsView();int n=a.length;double kg=a[n-1]*molecularWeight(n-1);
-        if(!waterReader.reads()||!(kg>0))return Double.NaN;
+        if(!waterReader.reads()||!(kg>0))return none;
         var v=s.vaporAmountsView();var l=s.liquidAmountsView();var all=new double[n];double sum=0,wet=0,stock=0;
         for(int c=0;c<n;c++){all[c]=v[c]+l[c]+a[c];sum+=all[c];wet+=a[c];stock+=moles[c];}
         double basis=sum/stock;
-        if(!(wet>WATER_TRACE*sum)||!(basis>0)||Double.isInfinite(basis))return Double.NaN;
-        return waterReader.pH(all,l,a,waterTags.ions(held,basis),kg,s.temperature(),s.pressure());
+        if(!(wet>WATER_TRACE*sum)||!(basis>0)||Double.isInfinite(basis))return none;
+        var read=waterReader.read(all,l,a,waterTags.ions(held,basis),kg,s.temperature(),s.pressure());
+        return com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading.of(read.pH(),read.outside(),false);
     }
     /** Whether {@code held} (null: none) counts hardness, an alkalinity that no balance of the network's own knows. */
     public boolean hardWater(com.wormzjl.icheme.science.solute.TagSet held){return waterTags.hardness()>=0&&tagModel.mol(held,waterTags.hardness())>0;}
