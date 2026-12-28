@@ -144,7 +144,7 @@ final class AqueousPlanTest {
             if (master.ionTag() != null && !master.ionTag().equals("bicarbonate")) assertTrue(catalog.tag(master.ionTag()).isPresent(), master.ionTag());
         assertThrows(IllegalArgumentException.class, () -> RECORDS.checkComponents(java.util.Set.of("Ammonia")));
         assertEquals(TagKind.Ion.CATION, catalog.tag(RECORDS.strongIons().get("caustic").tag()).orElseThrow().ion());
-        assertEquals(47, FILES.size());
+        assertEquals(54, FILES.size());
     }
 
     /** A list of tags with a hardness needs the record that says whose alkalinity it is; without one the waters would lose it with no word. */

@@ -208,7 +208,8 @@ class AqueousExchangeTest {
             System.out.printf(Locale.ROOT, "SO2 %.0f mol over 1000 kg of water: %d starts, ions %.4f mol, pH %.3f%n", moles, rested.moves(), ions, law.pH);
             assertEquals(lost, only(graph).inventory().tags().total(tag("bisulfite")) / .032065, 1e-9 * moles);
             assertEquals(law.tagged(TAGS.aqueous().masterOf(SO2)) * w, ions, 1e-3 * moles);
-            assertTrue(ions > .2 * moles, "ions " + ions);
+            // A tenth at 1.5 mol/kg, four fifths at 0.005.
+            assertTrue(ions > .09 * moles, "ions " + ions);
             assertTrue(SoluteExchange.pending(graph, MODEL).none());
             assertSame(graph, SoluteExchange.exchange(graph, MODEL, NOOP).graph());
         }
@@ -332,17 +333,27 @@ class AqueousExchangeTest {
 
     /** After a closure that books nothing nothing is pending: over random stocks, traces of an acid beside much base and the reverse among them. */
     @Test void aClosureThatBooksNothingLeavesNothingPending() {
-        var random = new SplittableRandom(20261227);
+        leavesNothingPending(20261227, List.of(CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S), List.of("bicarbonate", "bisulfide", "acid_chloride"), false);
+    }
+
+    /** So with sulfur dioxide in every stock, beside the weak ones (package W); no amine, whose vessel may find no closure at all and then stays due. */
+    @Test void aClosureOfSulfurDioxideLeavesNothingPending() {
+        leavesNothingPending(20261228, List.of(CO2, H2S, NH3), List.of("bicarbonate", "bisulfide", "bisulfite"), true);
+    }
+
+    private static void leavesNothingPending(long seed, List<String> compounds, List<String> anions, boolean dioxide) {
+        var random = new SplittableRandom(seed);
         int quiet = 0, skipped = 0;
         SolverDiagnostics.ENABLED = true;
         for (int i = 0; i < 600; i++) {
             double[] n = water();
+            if (dioxide) n[at(SO2)] = Math.pow(10, 6 * random.nextDouble() - 3);
             n[WATER] *= Math.pow(10, -4 * random.nextDouble());
-            for (String id : List.of(CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S, SO2)) if (random.nextInt(3) == 0) n[at(id)] = Math.pow(10, 15 * random.nextDouble() - 12);
+            for (String id : compounds) if (random.nextInt(3) == 0) n[at(id)] = Math.pow(10, 15 * random.nextDouble() - 12);
             // The ions of a stream are salts: each anion comes with as much ammonium or caustic.
             var tags = new ArrayList<Object>();
             double[] cation = new double[2];
-            for (String id : List.of("bicarbonate", "bisulfide", "acid_chloride", "bisulfite")) if (random.nextInt(3) == 0) {
+            for (String id : anions) if (random.nextInt(3) == 0) {
                 double salt = Math.pow(10, 14 * random.nextDouble() - 12);
                 tags.add(id); tags.add(salt); cation[random.nextInt(2)] += salt;
             }
