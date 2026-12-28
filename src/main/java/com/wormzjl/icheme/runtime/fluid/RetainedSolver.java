@@ -45,9 +45,12 @@ public final class RetainedSolver {
     /** The next job starts as any other: the slices shortened by a cut-off job have their full length again. */
     void startAnew(){startsAt=Double.POSITIVE_INFINITY;}
     public RetainedSolver(){}
-    /** The handle of the retry after {@code cut}'s job was cut off at its limit: a fresh one, but for the smallest step that job had accepted. */
+    /**
+     * The handle of the retry after {@code cut}'s job was cut off at its limit: a fresh one, but for the smallest step that job had accepted. One that tried steps and
+     * accepted none says nothing of a size that passes, so its retry starts as any other; one that ended no step hands on the size it was given.
+     */
     static RetainedSolver afterCutOff(RetainedSolver cut) {
-        var next=new RetainedSolver();double passed=cut.tally.smallest();next.startsAt=passed>0?passed:cut.startsAt;return next;
+        var next=new RetainedSolver();double passed=cut.tally.smallest();next.startsAt=passed>0?passed:cut.tally.tried()?Double.POSITIVE_INFINITY:cut.startsAt;return next;
     }
     private PassiveIntervalSolver solver;
     /** The counters of the job this handle runs, or ran last ({@link SolveTally}): the coordinator reads them where it cuts the job off. */

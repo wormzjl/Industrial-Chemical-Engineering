@@ -40,12 +40,10 @@ public final class SolveTally {
     public synchronized double elapsed(){return elapsed;}
     /** The largest step size the job had accepted, s; NaN for none. */
     public synchronized double largest(){double most=Double.NaN;for(var s:steps)if(s.accepted&&!(s.size<=most))most=s.size;return most;}
-    /** The smallest step size the job had accepted, s, or half the smallest it refused where it accepted none; NaN before its first step ended. */
-    public synchronized double smallest() {
-        double accepted=Double.POSITIVE_INFINITY,refused=Double.POSITIVE_INFINITY;
-        for(var s:steps)if(s.accepted)accepted=Math.min(accepted,s.size);else refused=Math.min(refused,s.size);
-        return accepted<Double.POSITIVE_INFINITY?accepted:refused<Double.POSITIVE_INFINITY?.5*refused:Double.NaN;
-    }
+    /** The smallest step size the job had accepted, s; NaN for none. */
+    public synchronized double smallest(){double least=Double.NaN;for(var s:steps)if(s.accepted&&!(s.size>=least))least=s.size;return least;}
+    /** Whether the job has ended a step, accepted or refused. */
+    public synchronized boolean tried(){return !steps.isEmpty();}
     /** Failed passes that opened the valves short of their set, and those that opened all. */
     public synchronized int openedShortPasses(){return openedShort;}
     public synchronized int openedAllPasses(){return openedAll;}
