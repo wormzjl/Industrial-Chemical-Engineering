@@ -18,7 +18,7 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 
 /**
- * Lines between the units of a test world, on racks a player walks under (batch 2026-12-25-amine-absorption): the solvent's ({@link TreatingLines}) and the hydrogen's ({@link HydrogenLines}). Each begins and
+ * Lines between the units of a test world, on racks a player walks under (batch 2026-12-25-amine-absorption): the solvent's ({@link TreatingLines}), the hydrogen's ({@link HydrogenLines}) and the water's ({@link SourWaterLines}). Each begins and
  * ends at a pipe its unit left open at its edge ({@link HydroUnitRig#joins}), or on another line of its kind.
  */
 public final class UnitLines {

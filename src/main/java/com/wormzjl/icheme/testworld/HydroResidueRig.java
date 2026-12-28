@@ -25,13 +25,13 @@ import static net.minecraft.core.Direction.*;
  *
  * <pre>
  *  north, the spawn's side; a character is 2 blocks by 4, x from 0, z from -30; m a motor; the residue comes from the west
- *                                       wash
- *                                        |
+ *                                      P-404
+ *                                        m
  *                                           A-401                steam    A-402
  *             fuel gas                     ##########              |      ###
  *               |                          ##########              |      ###
  *               |                          ##########              |      ###
- *     P-401  H-401    R-401  E-401 E-402              D-402 D-403  | D-405###  D-406
+ *     P-401  H-401    R-401  E-401 E-402              D-402 D-403  | D-405###  D-406 P-403
  *      ##    #####    #####   #   #    ##              ##   ##   ##  ##        ##
  *      ##    #####    #####   #   #    ##              ##   ##   ##  ##        ##
  *      m     #####    #####       #    ##              ##   ##  D-404          ##
@@ -44,7 +44,7 @@ import static net.minecraft.core.Direction.*;
  *                                                   |   | |      |    |     |   |    |
  *                                                         sour fuel oil     off gas  distillate
  *                                  make-up          purge        flash gas      water
- *                                                   (between sour water and flash gas: lean solvent, rich solvent)
+ *                                                   (between sour water and flash gas: lean solvent, rich solvent; west of the purge: wash water)
  * </pre>
  * The effluent runs in the exchangers' shells on their north side, part of it round E-401 through its bypass; the residue and the
  * hydrogen enter their tubes from the south, where the bundles are drawn. D-401 parts the effluent hot. Its gas takes the wash water, is
@@ -53,6 +53,7 @@ import static net.minecraft.core.Direction.*;
  * Each separator's oil is let down into a drum of its own, D-403 and D-404; both oils join the steam on its way into D-405, whose oil is the
  * fuel oil. D-405's vapour and D-403's gas are condensed in A-402 into D-406; its oil leaves on P-402. No drum here stands above another:
  * every oil is moved by the pressure it is let down from, but the distillate, for which D-406 stands on 4 m legs; A-402 is over it, so the condensate runs down.
+ * P-403 lifts the water from D-406's boot into the sour water's line to U-700, under which D-406 stands; P-404 brings the wash water from U-700's header to the loop's pressure.
  */
 public final class HydroResidueRig extends HydroUnitRig {
     /** The box: the make-up's compression stands west of the feed. */
@@ -76,6 +77,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final BlockPos LEAN_END = new BlockPos(117, 0, 40), RICH_END = new BlockPos(121, 0, 40);
     /** Its hydrogen's two, the make-up from U-800's header and the purge to its feed. */
     static final BlockPos MAKEUP_END = trainEnd(BELOW.getX(), 40), PURGE_END = new BlockPos(101, 0, 40);
+    /** Its waters' three, the wash water from U-700's header and the two sour waters to its drum. */
+    static final BlockPos WASH_END = new BlockPos(97, 0, 40), SOUR_END = new BlockPos(113, 0, 40), OVERHEAD_WATER_END = new BlockPos(157, 0, 40);
     /** The fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
     static final String FUEL_OIL_VALVE = "LV-405";
     /** The heater's fuel gas line. */
@@ -114,6 +117,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         holds(CHARGE_PUMP, FEED_VOLUME);
         holds(COMPRESSOR, RECYCLE_VOLUME);
         holds(DISTILLATE_PUMP, DISTILLATE_VOLUME);
+        holds(WATER_PUMP, WATER_VOLUME);
     }
 
     private void units() {
@@ -138,6 +142,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         cooler(OVERHEAD_COOLER, Heading.NORTH, 12, 144, -18);
         drum(OVERHEAD_DRUM, Heading.SOUTH, 4, 155, 0);
         pump(DISTILLATE_PUMP, Heading.NORTH, 163, 15);
+        pump(WATER_PUMP, Heading.NORTH, 163, 4);
+        plunger(WASH_PUMP, Heading.NORTH, WASH_KILOGRAMS / SourWaterUnit.WATER_DENSITY, HOT_PRESSURE, 76, -31);
         train(TRAIN, streams, BELOW.getX());
     }
 
@@ -145,18 +151,18 @@ public final class HydroResidueRig extends HydroUnitRig {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
         var feed = edge(FEED, generator(), 0, 0, 3, EAST, 4);
         var fuel = edge(FUEL, generator(), 28, 0, -14, SOUTH, 4);
-        var wash = edge(WASH_WATER, generator(), 79, 0, -32, SOUTH, 4);
+        var wash = openEdge(WASH_WATER, generator(), WASH_END, NORTH, 4);
         var steam = edge(STEAM, generator(), 131, 0, -20, SOUTH, 4);
         var makeup = openEdge(MAKEUP, generator(), MAKEUP_END, NORTH, 4);
         var purge = openEdge(LoopAbsorber.PURGE, sink(), PURGE_END, NORTH, 4);
         var relief = edge(RELIEF, sink(), 109, 0, 40, NORTH, 4);
-        var sour = edge(SOUR_WATER, sink(), 113, 0, 40, NORTH, 4);
+        var sour = openEdge(SOUR_WATER, sink(), SOUR_END, NORTH, 4);
         var lean = openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4);
         var rich = openEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4);
         var flash = edge(FLASH_GAS, sink(), 127, 0, 40, NORTH, 4);
         var fuelOil = edge(FUEL_OIL, sink(), 137, 0, 40, NORTH, 4);
         var offGas = edge(OFF_GAS, sink(), 149, 0, 40, NORTH, 4);
-        var overheadWater = edge(OVERHEAD_WATER, sink(), 157, 0, 40, NORTH, 4);
+        var overheadWater = openEdge(OVERHEAD_WATER, sink(), OVERHEAD_WATER_END, NORTH, 4);
         var distillate = edge(DISTILLATE, sink(), 167, 0, 40, NORTH, 4);
 
         var suction = lead(CHARGE_PUMP, Role.SUCTION);
@@ -210,6 +216,10 @@ public final class HydroResidueRig extends HydroUnitRig {
         var overheadBoot = lead(OVERHEAD_DRUM, Role.BOOT_DRAIN, EAST);
         var distillateIn = lead(DISTILLATE_PUMP, Role.SUCTION);
         var distillateOut = lead(DISTILLATE_PUMP, Role.DISCHARGE);
+        var waterIn = lead(WATER_PUMP, Role.SUCTION);
+        var waterOut = lead(WATER_PUMP, Role.DISCHARGE);
+        var washIn = lead(WASH_PUMP, Role.SUCTION);
+        var washOut = lead(WASH_PUMP, Role.DISCHARGE);
         trainLeads();
 
         line("crossover", convectionOut, radiantIn, sized.bore("feed 2"));
@@ -226,7 +236,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         // A line that gives or takes a stream is laid at the wider part's bore from end to end.
         line("hot gas 1", hotGas, coolerIn, sized.bore("hot gas 1"));
         line("hot gas 3", coolerOut, coldIn, sized.bore("hot gas 3"));
-        tee(WASH_WATER, wash, "hot gas 1", false, sized.bore(WASH_WATER));
+        washed(WASHED, WASH_PUMP, washOut, "hot gas 1", false);
 
         // The gas: the relief ahead of the absorber, the purge behind it; on the compressor's discharge the make-up, then the quench.
         line(LoopAbsorber.GAS, coldGas, sourIn, sized.bore(LoopAbsorber.GAS));
@@ -253,14 +263,18 @@ public final class HydroResidueRig extends HydroUnitRig {
         tee("hot flash gas 2", hotFlashGas, "overhead 1", true, sized.bore("hot flash gas 2"));
         line("overhead 2", overheadOut, overheadDrumIn, sized.bore("overhead 2"));
         line(OFF_GAS, overheadGas, offGas, sized.bore(OFF_GAS));
-        line(OVERHEAD_WATER, overheadBoot, overheadWater, sized.bore(OVERHEAD_WATER));
+        line(WATER_SUCTION, overheadBoot, waterIn, sized.bore(WATER_SUCTION));
         line("distillate 1", overheadOil, distillateIn, sized.bore("distillate 1"));
         line(DISTILLATE, distillateOut, distillate, sized.bore(DISTILLATE));
+        // D-406 stands under the sour water's line: with the pump at rest nothing comes back.
+        line(OVERHEAD_WATER, waterOut, overheadWater, sized.bore(OVERHEAD_WATER));
+        check(WATER_PUMP + " CHECK", OVERHEAD_WATER);
+        // Last, across the whole unit: it goes round what stands.
+        line(WASH_WATER, wash, washIn, SourWaterUnit.branch(WASH_KILOGRAMS));
     }
 
     /** The valves and what works them (the plan's table of P4a). */
     private void controlled() {
-        valve(WASH_WATER, WASH_WATER, true, Duty.FLOW, WASH_KILOGRAMS);
         valve(STEAM, STEAM, true, Duty.FLOW, STEAM_KILOGRAMS);
         valve(RELIEF, RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
@@ -274,7 +288,6 @@ public final class HydroResidueRig extends HydroUnitRig {
         valve(FLASH_GAS, FLASH_GAS, true, Duty.PRESSURE, FLASH_PRESSURE);
         valve(OFF_GAS, OFF_GAS, true, Duty.PRESSURE, OVERHEAD_PRESSURE);
         valve(SOUR_WATER, SOUR_WATER, true, Duty.LEVEL, 0);
-        valve(OVERHEAD_WATER, OVERHEAD_WATER, true, Duty.LEVEL, 0);
         treated(RECYCLE);
         level(HOT_SEPARATOR, HOT_LETDOWN, LEVEL);
         level(COLD_SEPARATOR, COLD_LETDOWN, COLD_LEVEL);
@@ -282,8 +295,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         level(COLD_FLASH, COLD_OIL_VALVE, SMALL_LEVEL);
         level(STEAM_FLASH, FUEL_OIL_VALVE, LEVEL);
         boot(COLD_SEPARATOR, SOUR_WATER, BOOT_LEVEL);
-        boot(OVERHEAD_DRUM, OVERHEAD_WATER, BOOT_LEVEL);
         lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, OVERHEAD_LEVEL, SPARE * DISTILLATE_VOLUME, 161, 24);
+        lowBoot(WATER_PUMP, OVERHEAD_DRUM, BOOT_LEVEL, SPARE * WATER_VOLUME, 168, 5);
+        lowSuction(WASH_PUMP, WASH_WATER, 72, -27);
         refill(MAKEUP, COLD_SEPARATOR, COMPRESSOR, RECYCLE, makeup(), 104, 14);
         permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, 14, 14);
         // The loop's gas is hydrogen at the start and twice as heavy at rest: a set in kg/s would cool too much at the one or too little at the other.
@@ -295,8 +309,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         cascade(BYPASS, "feed 2", FEED_PREHEAT, EFFLUENT, BYPASS_AHEAD, BYPASS_LEAST, BYPASS_MOST, 53, 14);
     }
 
-    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 938 mol/s of treated gas at 323 K and 138 bar, its 4.35 kg/s of distillate. */
-    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1918, DISTILLATE_VOLUME = .00498;
+    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 938 mol/s of treated gas at 323 K and 138 bar, its 4.35 kg/s of distillate, D-406's 1.01 kg/s of water. */
+    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1918, DISTILLATE_VOLUME = .00498, WATER_VOLUME = .00103;
     /**
      * The most the feed exchanger's bypass is asked for, kg/s: what its valve passes wide open, 27 to 29 (measured). Fresh catalyst takes 24.6
      * and old 26.4. Asked for 31, the loop had to come back through 3 kg/s that move nothing, and feed 2 stood 16 K low for 4,000 ticks.
@@ -323,7 +337,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double STEAM_KILOGRAMS = STEAM_FLOW * .01801528;
     /** Its share of the oil that D-403 and D-404 let down to D-405, kg/kg, as the sheet has it. */
     static final double STEAM_SHARE = .0369;
-    /** The wash water's set, kg/s. */
+    /** The wash water, kg/s, which its pump's drive holds. */
     static final double WASH_KILOGRAMS = WASH_FLOW * .01801528;
 
     /**
@@ -338,8 +352,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, COLD_PRESSURE, RELIEF_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
     }
 
-    /** What the wash water and the steam stand at behind their valves, Pa. */
-    static final double WASH_SUPPLY = 155e5, STEAM_MAIN = 4e5;
+    /** What the steam stands at behind its valve, Pa. */
+    static final double STEAM_MAIN = 4e5;
     /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: the steam flash and the overhead drum stand at 1.6 and 1.4 bar. */
     static final double MAIN = 3e5, TANK = 1.05e5;
     private final Map<String, FlowStream> streams = sheet("U-400", simulatorCase());
@@ -389,13 +403,12 @@ public final class HydroResidueRig extends HydroUnitRig {
         var catalog = MaterialRuntime.active();
         loopEnds(streams);
         supply(FEED, source(streams.get(FEED)), sized.bore(FEED), true);
-        supply(WASH_WATER, new FluidDeviceSpec(1, SUPPLY_TEMPERATURE, WASH_SUPPLY, tools.only(catalog, "Water")), sized.bore(WASH_WATER), true);
+        waterEnds(List.of(WASH_WATER), List.of(SOUR_WATER, OVERHEAD_WATER));
         supply(STEAM, new FluidDeviceSpec(1, STEAM_TEMPERATURE, STEAM_MAIN, tools.only(catalog, "Water")), sized.bore("flash feed"), true);
         supply(FUEL, new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(HEATER).fuelBore(), true);
         sink(RELIEF, RELIEF_BORE, MAIN, tools.only(catalog, "Hydrogen"));
         sink(FLASH_GAS, sized.bore(FLASH_GAS), MAIN, tools.only(catalog, "Hydrogen"));
         sink(OFF_GAS, sized.bore(OFF_GAS), TANK, tools.only(catalog, "Hydrogen"));
-        for (var water : List.of(SOUR_WATER, OVERHEAD_WATER)) sink(water, sized.bore(water), TANK, tools.only(catalog, "Water"));
         // The distillate at the edge's pressure: into a tank it would run from D-406 through P-402, whatever the pump's level loop asks.
         for (var oil : OILS) sink(oil, sized.bore(oil), oil.equals(DISTILLATE) ? DISTILLATE_PRESSURE : TANK, shares(streams.get(oil)));
     }

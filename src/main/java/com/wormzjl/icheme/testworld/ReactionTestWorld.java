@@ -24,8 +24,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -44,11 +46,11 @@ import java.util.function.Supplier;
  *                         S s s s
  *         C                  C                  C
  *   +-- U-300 --+     +-- U-400 --+     +-- U-500 --+
- *                       C            C
- *                 +-- U-800 --++-- U-600 --+
+ *             C             C            C
+ *       +-- U-700 --+ +-- U-800 --++-- U-600 --+
  * </pre>
  * U-600 regenerates the amine solution the three treat their gas with: {@link TreatingLines} takes it to their absorbers and back. U-800 makes the hydrogen the three loops take, and takes back
- * what they purge: {@link HydrogenLines}.
+ * what they purge: {@link HydrogenLines}. U-700 strips their sour waters and sends the water back to wash their effluents: {@link SourWaterLines}.
  *
  * <p>Its ground has one layer of dirt more than the column test world's: a world is recognised by its layers alone
  * ({@link ColumnTestWorld#isPreset(net.minecraft.server.MinecraftServer, net.minecraft.world.level.chunk.ChunkGenerator,
@@ -115,6 +117,8 @@ public final class ReactionTestWorld {
                     HydroCrackerRig::status, HydroCrackerUnit::simulatorCase,
                     List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.TREATER_COMPRESSOR + " flow", HydroCrackerUnit.MAKEUP,
                             HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.GAS_DRUM + " level", HydroCrackerUnit.CRACKER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")),
+            new Unit<SourWaterRig>("U-700", MESSAGES + "u700", SourWaterRig.BELOW, SourWaterRig.ABOVE, SourWaterRig::of, SourWaterRig::build, SourWaterRig::status, SourWaterUnit::simulatorCase,
+                    List.of(SourWaterUnit.DRUM + " level", SourWaterUnit.STORED, SourWaterUnit.CONDENSATE, SourWaterUnit.WASH_DRUM + " level", SourWaterUnit.SOFT_WATER, SourWaterUnit.WASH, SourWaterUnit.STRIPPED), true),
             new Unit<HydrogenRig>("U-800", MESSAGES + "u800", HydrogenRig.BELOW, HydrogenRig.ABOVE, HydrogenRig::of, HydrogenRig::build, HydrogenRig::status, HydrogenUnit::simulatorCase,
                     List.of(HydrogenUnit.RAW, HydrogenUnit.HEADER), true),
             new Unit<TreatingRig>("U-600", MESSAGES + "u600", TreatingRig.BELOW, TreatingRig.ABOVE, TreatingRig::of, TreatingRig::build, TreatingRig::status, TreatingUnit::simulatorCase,
@@ -275,7 +279,7 @@ public final class ReactionTestWorld {
 
     /**
      * {@code units} built beside {@code spawn}, a clear cell on the ground, each with its Control station, and a process simulator
-     * with each one's sheet; where they are the world's own, the solvent's lines between them. Each is tried by itself: a fault is logged and leaves the others. Those that stand, their
+     * with each one's sheet; where they are the world's own, the solvent's, the hydrogen's and the water's lines between them. Each is tried by itself: a fault is logged and leaves the others. Those that stand, their
      * chunks held until their settings are in or their plant is released.
      */
     public static List<Built<?>> build(ServerLevel level, BlockPos spawn, List<Unit<?>> units) {
@@ -293,11 +297,14 @@ public final class ReactionTestWorld {
             IChemE.LOGGER.error("reaction_test_world the solvent's lines failed; the units stand", e);
         }
         if (joined) for (var unit : out) if (unit.rig instanceof HydrogenRig hydrogen) try {
-            var rigs = new java.util.LinkedHashMap<String, HydroUnitRig>();
-            for (var other : out) if (other != unit) rigs.put(other.unit.name(), other.rig);
-            unit.lines = HydrogenLines.join(hydrogen, rigs, out.stream().mapToInt(u -> u.rig.plant.high.getX()).max().orElseThrow());
+            unit.lines = HydrogenLines.join(hydrogen, others(out, unit), east(out));
         } catch (RuntimeException e) {
             IChemE.LOGGER.error("reaction_test_world the hydrogen's lines failed; the units stand", e);
+        }
+        if (joined) for (var unit : out) if (unit.rig instanceof SourWaterRig water) try {
+            unit.lines = SourWaterLines.join(water, others(out, unit), east(out));
+        } catch (RuntimeException e) {
+            IChemE.LOGGER.error("reaction_test_world the water's lines failed; the units stand", e);
         }
         for (int i = 0; i < units.size(); i++) try {
             ColumnTestWorld.placeSimulator(level, simulator(spawn, i), units.get(i).simulatorCase().get());
@@ -305,6 +312,18 @@ public final class ReactionTestWorld {
             IChemE.LOGGER.error("reaction_test_world unit={} simulator failed", units.get(i).name(), e);
         }
         return out;
+    }
+
+    /** The rigs of {@code built} by their units' names, but {@code one}'s. */
+    private static Map<String, HydroUnitRig> others(List<Built<?>> built, Built<?> one) {
+        var out = new LinkedHashMap<String, HydroUnitRig>();
+        for (var other : built) if (other != one) out.put(other.unit.name(), other.rig);
+        return out;
+    }
+
+    /** The east edge of the ground {@code built} stands on. */
+    private static int east(List<Built<?>> built) {
+        return built.stream().mapToInt(u -> u.rig.plant.high.getX()).max().orElseThrow();
     }
 
     private static <R extends HydroUnitRig> Built<R> build(ServerLevel level, BlockPos base, Unit<R> unit, boolean joined) {

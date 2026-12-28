@@ -52,7 +52,7 @@ final class SourWaterUnitTest {
         var run = at.run();
         assertEquals(0, run.massGap(), 1e-9 * run.massIn(), "mass");
         assertEquals(0, run.heatGap(), 1e-4 * run.duties(), "heat");
-        var out = List.of(SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.STRIPPED);
+        var out = List.of(SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.WASH, SourWaterUnit.STRIPPED);
         double ammonia = ammonia(at, SourWaterUnit.FEED), sulfide = sulfide(at, SourWaterUnit.FEED);
         assertEquals(6.334, ammonia, .01);
         assertEquals(6.289, sulfide, .01);
@@ -73,6 +73,19 @@ final class SourWaterUnitTest {
         assertEquals(.34, at.moles(SourWaterUnit.SOUR_GAS, "Water") / gas.total(), .02, "saturated at the condenser");
         assertTrue(at.moles(SourWaterUnit.DRUM_GAS, "Hydrogen") > .95 * SourWaterUnit.HYDROGEN, "the drum lets the hydrogen go");
         HydroChecks.products(SourWaterUnit.SIZED.fresh(), HydroSizing.products(at));
+    }
+
+    /** The stripped water washes the three units' effluents again: they take what their sheets do, at their sheets' temperature, and 0.9 kg/s is left over. */
+    @Test
+    void theWaterGoesBackToTheUnits() {
+        var wash = at.stream(SourWaterUnit.WASH);
+        assertEquals(SourWaterUnit.washed(), wash.total(), 1e-6 * SourWaterUnit.washed());
+        assertEquals(SourWaterUnit.WASHES.stream().mapToDouble(SourWaterUnit.Wash::mass).sum(), wash.mass(), 1e-3 * wash.mass());
+        assertEquals(SourWaterUnit.WASH_HEADER, wash.pressure(), 1);
+        assertEquals(HydroUnit.SUPPLY_TEMPERATURE, wash.temperature(), .2, "the units' sheets");
+        assertEquals(.91, at.stream(SourWaterUnit.STRIPPED).mass(), .02, "the flash steam that condensed in U-400");
+        double less = at.stream("stripped 3").pressure() - SourWaterUnit.WASH_DRUM_PRESSURE;
+        assertTrue(less > 0, () -> "the column's pressure brings the water to D-702: " + less + " Pa");
     }
 
     /** The valve on the condensate passes what the design's duty takes at most. */

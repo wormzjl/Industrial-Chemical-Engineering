@@ -54,7 +54,7 @@ public final class HydroUnit {
 
     /** The unit's tags. */
     public static final String CHARGE_PUMP = "P-301", FEED_EXCHANGER = "E-301", HEATER = "H-301", REACTOR = "R-301", HYDROGEN_EXCHANGER = "E-302", STRIPPER_EXCHANGER = "E-303",
-            EFFLUENT_COOLER = "A-301", HP_SEPARATOR = "D-301", COMPRESSOR = "K-301", LETDOWN = "V-301", LP_SEPARATOR = "D-302", STRIPPER = "T-301";
+            EFFLUENT_COOLER = "A-301", HP_SEPARATOR = "D-301", COMPRESSOR = "K-301", LETDOWN = "V-301", LP_SEPARATOR = "D-302", STRIPPER = "T-301", WASH_PUMP = "P-302";
     /** The stripper's members, as the sizing names them. */
     public static final String CONDENSER = SheetSizing.member(STRIPPER, "condenser"), RECEIVER = SheetSizing.member(STRIPPER, "receiver"), REFLUX_PUMP = SheetSizing.member(STRIPPER, "reflux pump");
     /** The sheet's joints, which the plant pipes as tees: the wash water's and the make-up's; the purge's and the quench's. */
@@ -65,6 +65,8 @@ public final class HydroUnit {
             FLASH_WATER = "FLASH WATER", OFF_GAS = "OFF GAS", NAPHTHA = "NAPHTHA", STRIPPER_WATER = "STRIPPER WATER", PRODUCT = "DIESEL";
     /** The streams at the reactor's four nozzles, the treated gas at the compressor, the whole gas after the make-up, the stripper's feed. */
     public static final String CHARGE = "charge", HYDROGEN = "hydrogen 2", QUENCH = "quench", EFFLUENT = "effluent 1", RECYCLE = "recycle 1", TREAT_GAS = "treat gas", STRIPPER_FEED = "stripper feed";
+    /** The wash water behind its pump. */
+    static final String WASHED = "wash";
 
     // The set points: Pa absolute, K, mol/s, m; the quench in kg/s.
     /** The feed at the unit's edge; the charge pump's discharge, over the exchanger, the heater's coils and the reactor. */
@@ -80,7 +82,7 @@ public final class HydroUnit {
     public static final double QUENCH_FLOW = .072, QUENCH_CAPACITY = 1, QUENCH_SHARE = .13;
     /** The hydrogen out of its exchanger and the stripper's feed out of its. */
     public static final double HYDROGEN_PREHEAT = 533.15, STRIPPER_PREHEAT = 503.15;
-    /** The wash water ahead of the air cooler, which dissolves the ammonium salts; the water's and the make-up hydrogen's temperature. */
+    /** The wash water ahead of the air cooler, which dissolves the ammonium salts, and what its pump lifts it to; the water's and the make-up hydrogen's temperature. */
     public static final double WASH_FLOW = 40, WASH_PRESSURE = 49e5, SUPPLY_TEMPERATURE = 313.15;
     /** The cold high-pressure separator, which the purge valve holds. */
     public static final double SEPARATOR_TEMPERATURE = 318.15, SEPARATOR_PRESSURE = 47e5;
@@ -211,6 +213,7 @@ public final class HydroUnit {
         out.put(CONDENSER, new ExchangerSizing.Size(false, 1, 0.75, 3));
         out.put(RECEIVER, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true));
         out.put(REFLUX_PUMP, new PumpSizing.Size(0.05));
+        out.put(WASH_PUMP, new PumpSizing.Plunger(2));
         out.put("K-302", new CompressorSizing.Size(UnitType.PISTON, 0.15, 2));
         out.put("A-302", new AirCoolerSizing.Size(1.5, 3, new ProcessUnit.Bank(1, 2), 1));
         out.put("K-303", new CompressorSizing.Size(UnitType.PISTON, 0.15, 2));
@@ -242,6 +245,7 @@ public final class HydroUnit {
         out.put("effluent 3", new LineSizing.Size(0.2, 1));
         out.put("effluent 4", new LineSizing.Size(0.2, 1));
         out.put(WASH_WATER, new LineSizing.Size(0.05, 1));
+        out.put(WASHED, new LineSizing.Size(0.05, 1));
         out.put("effluent 5", new LineSizing.Size(0.2, 1));
         out.put("effluent 6", new LineSizing.Size(0.2, 1));
         out.put(SOUR_WATER, new LineSizing.Size(0.05, 1));

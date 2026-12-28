@@ -232,6 +232,32 @@ final class HydroControlsTest {
         assertEquals(List.of("P-2 OFF: LOW LEVEL (D-2)"), box.alarms());
     }
 
+    /** A wash pump runs while its header stands: from 2.5 bar at its suction down to 1.5, with an alarm once it was on. */
+    @Test
+    void aWashPumpStandsWithoutItsHeader() {
+        var box = new Box(HydroControls.lowSuction("P-302", DRIVE, AHEAD, null)).with(AHEAD, 1e5);
+        assertEquals("0", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of(), box.alarms(), "a start is no alarm");
+        for (double bar : new double[]{1.6, 2.4}) assertEquals("0", box.with(AHEAD, bar * 1e5).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        for (double bar : new double[]{2.6, 5, 1.6}) assertEquals("1", box.with(AHEAD, bar * 1e5).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals("0", box.with(AHEAD, 1.4e5).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of("P-302 OFF: LOW SUCTION PRESSURE"), box.alarms());
+        assertEquals("1", box.with(AHEAD, 5e5).runs(ControlOutput.Kind.DRIVE_RUN, 1), "back by itself");
+        assertFalse(box.with(AHEAD, Double.NaN).scan(ControlOutput.Kind.DRIVE_RUN).on(), "no reading");
+    }
+
+    /** U-500's: the oil's meter in kg/s, the water's drive in m³/s; no oil, no water, whatever the header has. */
+    @Test
+    void aWashPumpsFlowFollowsItsOil() {
+        double share = 1.8 / 26.4, most = 1.8, density = 992.2;
+        var box = new Box(HydroControls.lowSuction("P-503", DRIVE, AHEAD, new HydroControls.Follows(List.of(FLOW), share, most, density))).with(AHEAD, 5e5).with(FLOW, 0);
+        assertEquals(0, box.scan(ControlOutput.Kind.DRIVE_FLOW).value());
+        assertEquals(13.2 * share / density, box.with(FLOW, 13.2).scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-15);
+        assertEquals(most / density, box.with(FLOW, 40).scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-15);
+        assertTrue(box.scan(ControlOutput.Kind.DRIVE_RUN).on());
+        assertFalse(box.with(AHEAD, 1e5).scan(ControlOutput.Kind.DRIVE_RUN).on());
+    }
+
     /** A lean solvent pump holds its discharge pressure by its own page: its box gives it leave to run and writes no flow. */
     @Test
     void aPressurePumpsBoxWritesNoFlow() {
@@ -364,6 +390,8 @@ final class HydroControlsTest {
         drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
         drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, new HydroControls.Drum("D-406", AHEAD), holds));
         drafts.put("low level alone", HydroControls.lowLevel("P-602", DRIVE, new HydroControls.Drum("D-602", AHEAD), null));
+        drafts.put("low suction", HydroControls.lowSuction("P-302", DRIVE, AHEAD, null));
+        drafts.put("low suction in ratio", HydroControls.lowSuction("P-503", DRIVE, AHEAD, new HydroControls.Follows(List.of(FLOW), .068, 1.8, 992.2)));
         drafts.put("skimming", HydroControls.skim(DRUM, AHEAD, .9, VALVE));
         drafts.put("strength", HydroControls.dilute(FLOW, VALVE, .45, 1));
         drafts.put("fuel", HydroControls.fuel(FLOW, VALVE, 13, 10));

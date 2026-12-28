@@ -42,6 +42,8 @@ public final class HydroControls {
     static final double BED_HOT = 763.15, BED_COOL = 120;
     /** The level a pump runs on and the one it stands under, percent: the liquid at its eye. */
     static final double HOLDS_OIL = 6, RUNS_DRY = 3;
+    /** The suction pressure a wash pump runs on and the one it stands under, Pa: half of its header's 5 bar, and water that still fills its cylinders. */
+    static final double HEADER_STANDS = 2.5e5, HEADER_GONE = 1.5e5;
     /**
      * The layer of oil on a drum's water that opens its oil valve and the one that shuts it, m; and the least liquid it is looked for in, m over the body's bottom: an
      * empty drum reads 0 on both levels, which is no layer.
@@ -77,6 +79,13 @@ public final class HydroControls {
 
     /** A drum ahead of a pump whose level, percent, the pump's flow holds, m³/s at most {@code most}. */
     record Holds(UUID level, double percent, double most) {
+    }
+
+    /** A water that goes in ratio to an oil: {@code share} kg for each kg through the meters {@code oils}, at most {@code most} kg/s; the water's density, kg/m³, for a drive that holds a volume. */
+    record Follows(List<UUID> oils, double share, double most, double density) {
+        Follows {
+            oils = List.copyOf(oils);
+        }
     }
 
     /** The box of draft {@code draft}: its program on. */
@@ -141,6 +150,25 @@ public final class HydroControls {
     }
 
     /**
+     * The low suction permissive of the plunger pump {@code pump} on drive {@code driver}: it runs once its suction line {@code suction} stands over {@link #HEADER_STANDS} and stands under
+     * {@link #HEADER_GONE}. The pump behind the drum its water comes from stops on that drum's level; the header's pressure tells the pumps it feeds. {@code follows}: its flow follows an oil's
+     * (null: what its drive holds is its page's own).
+     */
+    static ProgramDraft lowSuction(String pump, long driver, UUID suction, @Nullable Follows follows) {
+        var s = new Sheet();
+        int y = 0;
+        if (follows != null) {
+            s.add(new Block.Linear("volume", 1 / follows.density(), 0, Dimension.VOLUME_FLOW), 680, 20, s.inRatio(follows.oils(), follows.share(), follows.most()))
+                    .handle("pump_flow", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_FLOW), 800, 30, "volume");
+            y = 90 * follows.oils().size() + 90;
+        }
+        s.add(new Block.Tag("suction", suction, Dimension.PRESSURE), 0, y).add(new Block.Constant("least_suction", Dimension.PRESSURE, (HEADER_STANDS + HEADER_GONE) / 2), 0, y + 45)
+                .add(new Compare("water", Compare.Mode.ABOVE, (HEADER_STANDS - HEADER_GONE) / 2, false), 200, y + 10, "suction", "least_suction")
+                .handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 440, y + 20, "water").lost("no_water", "water", pump + " OFF: LOW SUCTION PRESSURE", 440, y + 70);
+        return s.draft();
+    }
+
+    /**
      * The skimming of a lying drum that is there for its water (an amine solution's): its oil valve {@code valve} is open while oil stands on the water, from {@link #SKIM_HIGH} m
      * of it down to {@link #SKIM_LOW}. The layer is the body's level less the water's. {@code body} reads metres from the body's bottom and {@code boot} the water from the
      * boot's, {@code bootDepth} m lower, on over the boot's top.
@@ -177,10 +205,7 @@ public final class HydroControls {
     /** Valve {@code valve}'s flow in the ratio {@code share}, kg/kg, to the sum of the flows {@code meters}, kg/s, at most {@code most}. No oil, no steam. */
     static ProgramDraft ratio(List<UUID> meters, long valve, double share, double most) {
         var s = new Sheet();
-        String sum = s.sum(meters);
-        s.add(new Block.Entry("share", Dimension.NUMBER, share), 320, 90 * meters.size()).add(new Block.Ratio("ratio"), 440, 20, sum, "share")
-                .add(new Block.Limit("range", 0, most), 560, 20, "ratio").handle("valve", ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW), 680, 30, "range");
-        return s.draft();
+        return s.handle("valve", ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW), 680, 30, s.inRatio(meters, share, most)).draft();
     }
 
     /**
@@ -336,6 +361,13 @@ public final class HydroControls {
                 sum = sum == null ? flow : "sum_" + i;
             }
             return sum;
+        }
+
+        /** The flow in the ratio {@code share}, kg/kg, to {@link #sum}, at most {@code most} kg/s; the block that gives it. */
+        String inRatio(List<UUID> meters, double share, double most) {
+            String sum = sum(meters);
+            add(new Block.Entry("share", Dimension.NUMBER, share), 320, 90 * meters.size()).add(new Block.Ratio("ratio"), 440, 20, sum, "share").add(new Block.Limit("range", 0, most), 560, 20, "ratio");
+            return "range";
         }
 
         /** The hottest of {@code wells}; the block that gives it. */

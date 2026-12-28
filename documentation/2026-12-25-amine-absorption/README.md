@@ -516,6 +516,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: N1: a test that a live reading trips while another reading of the same program stands. Written, not compiled, no test run.
 - 2026-12-29: the design values for the absorber package's steps 3 to 7 beside what the stored runs show: U-400 goes over its new 440 C limit today ([ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md), section 11). Documents only.
 - 2026-12-29: the one-way split is closed, no split is built ([HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md), section 7). Documents only.
+- 2026-12-29: U-700 joined to the reaction test world (N5), written, not compiled and not run: the stripped water goes back as the units' wash water, five sour waters come to its drum; what was chosen and what waits for a run in [TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md), section 10.1.
 
 ## Open items
 

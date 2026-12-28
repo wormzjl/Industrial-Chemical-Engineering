@@ -30,6 +30,14 @@ final class RigWatch {
     final List<Slow> slow = new ArrayList<>();
     private final Map<Long, Long> counted = new HashMap<>();
 
+    /** The accepted job of a network that took its worker the longest: its nodes, the tick it solved to, its time, s, and its counters ({@link com.wormzjl.icheme.science.fluid.network.SolveTally#line}). */
+    record Job(int nodes, long tick, double seconds, String counters) {
+    }
+
+    /** By network, its accepted jobs, and the longest of them. */
+    final Map<Long, Integer> accepted = new TreeMap<>();
+    final Map<Long, Job> longest = new TreeMap<>();
+
     RigWatch(HydroUnitRig rig) {
         this.rig = rig;
     }
@@ -53,6 +61,9 @@ final class RigWatch {
             if (m.accepted() && s.lastResult().isPresent()) {
                 n[1] += taken = s.lastResult().get().acceptedSubsteps();
                 n[2] += refused = s.lastResult().get().rejectedSubsteps();
+                accepted.merge(s.id(), 1, Integer::sum);
+                var job = longest.get(s.id());
+                if (job == null || m.workerNanos() / 1e9 > job.seconds()) longest.put(s.id(), new Job(s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, rig.plant.world.diagnosticTally(s.id())));
             }
             if (m.workerNanos() >= SLOW) slow.add(new Slow(s.id(), s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, m.accepted(), taken, refused));
         }

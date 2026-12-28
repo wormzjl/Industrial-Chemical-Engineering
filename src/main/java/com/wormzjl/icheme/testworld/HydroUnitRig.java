@@ -142,11 +142,17 @@ public abstract class HydroUnitRig {
     /**
      * What lets pump {@code pump} run ({@link HydroControls}), from a controller box: the hydrogen read on the pipe {@code meter} over and under its marks, kg/s, room in the
      * drum {@code drum} behind it and the bed of {@code reactor} not hot, by its thermowells (all null: a low level permissive on the drum {@code holds} alone); {@code holds}: the drum
-     * ahead of it, whose level its flow holds at {@code percent}, m³/s at most {@code most} (null: its flow is its page's own; {@code most} 0: the level stops the pump and its flow does not hold it).
+     * ahead of it, whose level its flow holds at {@code percent}, m³/s at most {@code most} (null: its flow is its page's own; {@code most} 0: the level stops the pump and its flow does not hold it);
+     * {@code boot}: that level is the water's in the drum's boot, percent of the boot's depth.
      */
-    private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable String holds, double percent, double most, BlockPos box) {
+    private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable String holds, boolean boot, double percent, double most, BlockPos box) {
         String reading() {
             return pump + " hydrogen";
+        }
+
+        /** The level of the drum ahead of it. */
+        String ahead() {
+            return holds + (boot ? " boot" : " level");
         }
 
         /** Whether the pump's flow holds the level of the drum ahead of it. */
@@ -156,6 +162,20 @@ public abstract class HydroUnitRig {
 
         String title() {
             return pump + (meter == null ? regulates() ? " low level and flow" : " low level" : holds == null ? " permissive" : " permissive and flow");
+        }
+    }
+
+    /**
+     * What lets the wash pump {@code pump} run ({@link HydroControls#lowSuction}), from a controller box: the pressure read on the pipe {@code meter} of its suction line; {@code oil}: the oil pump
+     * its flow follows, {@code share} kg for each kg, at most {@code most} kg/s (null: its flow is its page's own).
+     */
+    private record Wash(String pump, String line, BlockPos meter, @Nullable String oil, double share, double most, BlockPos box) {
+        String reading() {
+            return pump + " suction pressure";
+        }
+
+        String title() {
+            return pump + (oil == null ? " low suction" : " low suction and flow");
         }
     }
 
@@ -210,7 +230,7 @@ public abstract class HydroUnitRig {
     public final Map<String, BlockPos> ends = new LinkedHashMap<>();
     /** Each end left open for the lines between the units, by its stream. */
     public final Map<String, End> joins = new LinkedHashMap<>();
-    /** Whether the unit's solvent comes from another unit and goes back to it: told before the build, its solvent's ends are then {@link #joins}. */
+    /** Whether the unit's solvent, hydrogen and waters come from other units and go back to them: told before the build, their ends are then {@link #joins}. */
     public boolean joined;
     /** The amine absorber in the unit's gas loop; null without one. */
     public @Nullable LoopAbsorber absorber;
@@ -223,6 +243,7 @@ public abstract class HydroUnitRig {
     private final List<FeedLevel> feeds = new ArrayList<>();
     private final List<Cascade> cascades = new ArrayList<>();
     private final List<Permit> permits = new ArrayList<>();
+    private final List<Wash> washes = new ArrayList<>();
     private final List<Quench> quenches = new ArrayList<>();
     private final List<Skim> skims = new ArrayList<>();
     private final List<Strength> strengths = new ArrayList<>();
@@ -769,6 +790,12 @@ public abstract class HydroUnitRig {
     /** The check valves by their names: where each stands, and the way it lets the stream through. */
     private final Map<String, End> checks = new LinkedHashMap<>();
 
+    /** The line {@code name} of the wash pump {@code pump} from its discharge {@code from} onto the effluent's line {@code host} ({@link #tee}), a check valve behind the pump: the loop's gas never comes back through it. */
+    void washed(String name, String pump, Lead from, String host, boolean first) {
+        tee(name, from, host, first, sized.bore(name));
+        check(pump + " CHECK", name);
+    }
+
     /** Check valve {@code name} on the line {@code line}, on the clear pipe nearest the line's start: the stream goes along the line and never back. */
     void check(String name, String line) {
         check(name, line, 1);
@@ -882,22 +909,41 @@ public abstract class HydroUnitRig {
      * near the line's start; the reactor's data socket; a controller box at the offset ({@code x}, 0, {@code z}). The flow it holds is its page's own ({@link #holds}).
      */
     public void permissive(String pump, String line, double high, double low, String drum, String reactor, int x, int z) {
-        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, 0, 0, box(x, z)));
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, box(x, z)));
     }
 
     /** The same, its flow holding the level of the drum {@code ahead} at {@code percent} of its height, at most {@code most} m³/s. */
     public void permissive(String pump, String line, double high, double low, String drum, String reactor, String ahead, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, ahead, percent, most, box(x, z)));
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, ahead, false, percent, most, box(x, z)));
     }
 
     /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid, its flow, at most {@code most} m³/s, holding that drum's level at {@code percent}: {@link HydroControls#lowLevel}. */
     public void lowLevel(String pump, String drum, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, drum, percent, most, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, percent, most, box(x, z)));
     }
 
     /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid; what its drive holds is its own ({@link #holds}). A controller box at the offset ({@code x}, 0, {@code z}). */
     public void lowLevel(String pump, String drum, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, drum, 0, 0, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, 0, 0, box(x, z)));
+    }
+
+    /** {@link #lowLevel(String, String, double, double, int, int)} on the water in drum {@code drum}'s boot, {@code percent} of the boot's depth. */
+    public void lowBoot(String pump, String drum, double percent, double most, int x, int z) {
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, true, percent, most, box(x, z)));
+    }
+
+    /**
+     * Plunger pump {@code pump} of a wash water runs while its suction line {@code line} stands under pressure, by a transmitter on that line near the pump: {@link HydroControls#lowSuction}. What its
+     * drive holds is its own ({@link #plunger}); what it takes is read on the same line. A controller box at the offset ({@code x}, 0, {@code z}).
+     */
+    public void lowSuction(String pump, String line, int x, int z) {
+        lowSuction(pump, line, null, 0, 0, x, z);
+    }
+
+    /** The same, its flow {@code share} kg for each kg through the oil pump {@code oil}, at most {@code most} kg/s: without oil the water only fills the lines. */
+    public void lowSuction(String pump, String line, @Nullable String oil, double share, double most, int x, int z) {
+        washes.add(new Wash(pump, line, sensed(line, false, "a pressure transmitter"), oil, share, most, box(x, z)));
+        gauge(line);
     }
 
     /** The oil on the water of the lying drum {@code drum} leaves through the shutoff valve {@code valve} on its oil outlet, by its two levels: {@link HydroControls#skim}. */
@@ -969,9 +1015,14 @@ public abstract class HydroUnitRig {
                     q.shares().stream().mapToDouble(v -> v).toArray(), q.most().stream().mapToDouble(v -> v).toArray()), q.title());
         for (var k : permits) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
-            var holds = !k.regulates() ? null : new HydroControls.Holds(readings.get(k.holds() + " level"), k.percent(), k.most());
-            program(k.box(), k.meter() == null ? HydroControls.lowLevel(k.pump(), driver, drum(k.holds()), holds) : HydroControls.permissive(k.pump(), driver,
+            var holds = !k.regulates() ? null : new HydroControls.Holds(readings.get(k.ahead()), k.percent(), k.most());
+            program(k.box(), k.meter() == null ? HydroControls.lowLevel(k.pump(), driver, new HydroControls.Drum(k.holds(), readings.get(k.ahead())), holds) : HydroControls.permissive(k.pump(), driver,
                     new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), bed(k), holds), k.title());
+        }
+        for (var w : washes) {
+            long driver = plant.world.shafts().driverOf(tools.fluidId(unit(w.pump()))).id();
+            program(w.box(), HydroControls.lowSuction(w.pump(), driver, readings.get(w.reading()),
+                    w.oil() == null ? null : new HydroControls.Follows(List.of(casing(w.oil(), "flow_rate")), w.share(), w.most(), SourWaterUnit.WATER_DENSITY)), w.title());
         }
         for (var k : skims) program(k.box(), HydroControls.skim(readings.get(k.drum() + " level"), readings.get(k.drum() + " boot"), unit(k.drum()).shape().fluidGeometry().bootDepth(), device(k.valve())), k.title());
         for (var k : strengths) program(k.box(), HydroControls.dilute(readings.get(k.reading()), device(k.valve()), k.share(), k.most()), k.reading());
@@ -1032,9 +1083,10 @@ public abstract class HydroUnitRig {
     public List<String> offLevels() {
         var out = new ArrayList<String>();
         // A supply that fills a drum to under what the drum's outlet holds has nothing to do there.
-        for (var l : levels) if (!l.fills() || feeds.stream().noneMatch(f -> f.drum().equals(l.drum()) && f.percent() > l.percent())) offLevel(out, l.drum(), l.boot(), l.percent());
+        for (var l : levels) if (!l.fills() || feeds.stream().noneMatch(f -> f.drum().equals(l.drum()) && f.percent() > l.percent())
+                && levels.stream().noneMatch(o -> !o.fills() && !o.boot() && o.drum().equals(l.drum()) && o.percent() > l.percent())) offLevel(out, l.drum(), l.boot(), l.percent());
         for (var l : feeds) offLevel(out, l.drum(), false, l.percent());
-        for (var k : permits) if (k.regulates()) offLevel(out, k.holds(), false, k.percent());
+        for (var k : permits) if (k.regulates()) offLevel(out, k.holds(), k.boot(), k.percent());
         return out;
     }
 
@@ -1112,8 +1164,13 @@ public abstract class HydroUnitRig {
             }
             for (var k : permits) {
                 if (k.meter() != null) metered(k.meter(), k.reading());
-                for (var drum : new String[]{k.drum(), k.holds()}) if (drum != null) sensor(drum + " level", drum, "level_body");
+                if (k.drum() != null) sensor(k.drum() + " level", k.drum(), "level_body");
+                if (k.holds() != null) sensor(k.ahead(), k.holds(), k.boot() ? "level_boot" : "level_body");
                 YardKit.panel(plant, k.box(), Direction.NORTH, false);
+            }
+            for (var w : washes) {
+                pressed(w.meter(), w.reading());
+                YardKit.panel(plant, w.box(), Direction.NORTH, false);
             }
             for (var k : skims) {
                 sensor(k.drum() + " level", k.drum(), "level_body");
@@ -1140,8 +1197,8 @@ public abstract class HydroUnitRig {
             for (var q : quenches) YardKit.panel(plant, q.box(), Direction.NORTH, false);
             fitted = true;
         }
-        for (var l : levels) if (!wired(l.reading(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
-        // Its own name: the drum may have a level valve too, whose cable has the reading's.
+        // By its valve too: a drum's level may work two, one that fills it and one that lets out what is left over.
+        for (var l : levels) if (!wired(l.reading() + " to " + l.valve(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
         for (var l : feeds) if (!wired(l.drum() + " level to the feed", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
         for (var c : cascades) {
             var hosts = new ArrayList<>(List.of(c.probe(), valves.get(c.valve()).at(), c.box()));
@@ -1159,6 +1216,12 @@ public abstract class HydroUnitRig {
             if (k.meter() != null) hosts.add(k.meter());
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
+        }
+        for (var w : washes) {
+            var driver = plant.world.shafts().driverOf(tools.fluidId(unit(w.pump())));
+            var hosts = new ArrayList<>(List.of(w.box(), w.meter()));
+            if (w.oil() != null) hosts.add(unit(w.oil()).controller());
+            if (!wired(w.title(), driver == null ? null : tools.drivePort(driver.id()), w.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var q : quenches) if (!wired(q.title(), unit(q.reactor()).controller(), refill(q).takers().getFirst().meter(), valves.get(q.makeup()).at(), q.box())) return false;
         for (var k : skims) if (!wired(k.title(), unit(k.drum()).controller(), valves.get(k.valve()).at(), k.box())) return false;
@@ -1182,7 +1245,7 @@ public abstract class HydroUnitRig {
 
     /** Whether {@code tag}'s drive runs by a box of its own. */
     private boolean permitted(String tag) {
-        return permits.stream().anyMatch(k -> k.pump().equals(tag));
+        return permits.stream().anyMatch(k -> k.pump().equals(tag)) || washes.stream().anyMatch(w -> w.pump().equals(tag));
     }
 
     private boolean built;
@@ -1282,6 +1345,7 @@ public abstract class HydroUnitRig {
     public Map<String, java.util.function.BooleanSupplier> marks() {
         var out = new LinkedHashMap<String, java.util.function.BooleanSupplier>();
         for (var k : permits) if (k.meter() != null) out.put("hydrogen to " + k.reactor(), () -> passing(k.meter()) >= k.high());
+        for (var w : washes) out.put("wash water by " + w.pump(), () -> passing(gauges.get(w.line())) >= FULL * washed(w));
         double feed = charge();
         oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= FULL * rate));
         if (plant.column != null) out.put("the column on its table", this::columnRuns);
@@ -1289,6 +1353,24 @@ public abstract class HydroUnitRig {
         out.put("levels at their sets", () -> offLevels().isEmpty());
         return out;
     }
+
+    /** What the wash pump of {@code w} gives at rest, kg/s: its drive's set, or its share of its oil's full rate. */
+    private double washed(Wash w) {
+        return w.oil() == null ? flows.get(w.pump()) * SourWaterUnit.WATER_DENSITY : w.most();
+    }
+
+    /** What a report finds of the unit's wash waters: more than {@link #WASH_BAND} away from their sets at rest. */
+    public List<String> washMisses() {
+        var out = new ArrayList<String>();
+        for (var w : washes) {
+            double flow = passing(gauges.get(w.line()));
+            if (!(Math.abs(flow / washed(w) - 1) <= WASH_BAND)) out.add(w.pump() + " gives " + flow + " kg/s for " + washed(w));
+        }
+        return out;
+    }
+
+    /** How far a wash water may lie from its set at rest, as a share of it. */
+    static final double WASH_BAND = .05;
 
     /** Whether the plant's column runs on a solved table and turns no feed away. */
     private boolean columnRuns() {
@@ -1351,6 +1433,13 @@ public abstract class HydroUnitRig {
         var meter = YardKit.fit(plant, at, Sensor.Kind.FLOW, reading);
         if (meter == null) throw new IllegalStateException("No flowmeter for " + reading);
         readings.put(reading, meter);
+    }
+
+    /** A pressure transmitter on the pipe {@code at}, its reading called {@code reading}. */
+    private void pressed(BlockPos at, String reading) {
+        var probe = YardKit.fit(plant, at, Sensor.Kind.PRESSURE, reading);
+        if (probe == null) throw new IllegalStateException("No pressure transmitter for " + reading);
+        readings.put(reading, probe);
     }
 
     /** A temperature probe on the pipe {@code at}, its reading called {@code reading}. */
@@ -1447,6 +1536,17 @@ public abstract class HydroUnitRig {
         sink(LoopAbsorber.PURGE, bores.get(LoopAbsorber.PURGE), HydrogenUnit.RAW_PRESSURE, shares(streams.get(LoopAbsorber.PURGE)));
         supply(LoopAbsorber.LEAN, source(streams.get(LoopAbsorber.LEAN)), bores.get(LoopAbsorber.LEAN), true);
         sink(LoopAbsorber.RICH, bores.get(LoopAbsorber.RICH), TreatingUnit.FLASH_PRESSURE, shares(streams.get(LoopAbsorber.RICH)));
+    }
+
+    /**
+     * The wash waters {@code washes} and the sour waters {@code sours} where the unit stands alone: a supply of soft water at the wash header's pressure, voids at the sour line's; nothing where the
+     * unit is {@link #joined} and {@link SourWaterLines} brings the one and takes the other.
+     */
+    void waterEnds(List<String> washes, List<String> sours) {
+        if (joined) return;
+        double[] water = tools.only(MaterialRuntime.active(), "Water");
+        for (var wash : washes) supply(wash, new FluidDeviceSpec(1, SourWaterUnit.WASH_TEMPERATURE, SourWaterUnit.WASH_HEADER, water), bores.get(wash), true);
+        for (var sour : sours) sink(sour, bores.get(sour), SourWaterUnit.SOUR_HEADER, water);
     }
 
     /** {@code stream} as a generator's charge at its own temperature and pressure, each tag it states by carrier; one that states none holds its cuts' own contents. */

@@ -648,9 +648,9 @@ W1 and the retune moved the same cases first (2026-12-26).
 | Q5 | Reboiler duty | A: 8 MW, constant. B: 6 MW, lean 0.0045, less steam, a slower start | A |
 | Q6 | Order | A: T1.1 to T1.4 right after step 2, while A2 is built. B: all after A2 | A |
 
-## 10. U-700 joined to the reaction test world (N5): the proposal before the build
+## 10. U-700 joined to the reaction test world (N5)
 
-2026-12-29. Sent to the main thread; not ruled yet, nothing built. Read in the code and the sheets, computed by hand: water at 40 C, 992 kg/m3, 0.65 mPa s, Swamee-Jain, 45 um. Lengths
+2026-12-29. Ruled the same day as proposed (the additions stand in 10.1), written, not compiled and not run. Read in the code and the sheets, computed by hand: water at 40 C, 992 kg/m3, 0.65 mPa s, Swamee-Jain, 45 um. Lengths
 from the units' boxes, within some 10 %. Pump tags are the next free numbers.
 
 **Streams** (from the sheets; pressures at the ground; 1.2 = a fifth to spare)
@@ -698,3 +698,28 @@ the pump's heat, under 0.2 K on the wash water. `ReactionTestWorldTest` names th
 Services: the wash water `WATER`, the sour water `WASTE_WATER`, D-702's nitrogen `NITROGEN`; no new colour.
 
 **The network.** The water joins U-300's effluent side, U-400's 48 nodes, U-500's treating effluent and the 136 nodes with U-700's drum into one of some 270 (summed from the stored logs' counts, no more exact than that).
+
+### 10.1 Ruled, and what was written (2026-12-29)
+
+**Ruled**: P-702 with its spillback, P-403, the permissive in two steps and the excess to the edge, as above. In addition:
+- After Size all, the stripped water's line takes the 0.1 m bore where less than a fifth of its 0.25 bar is spare at 1.2 times the flow; a bottoms pump only if that still falls short.
+- The review gives what leaves by D-701's gas outlet and that its pressure holds: it takes the flash gas of four let-downs from 46 to 142 bar.
+- The placement is provisional: the layout package places every unit again.
+- The joined run prints the counters of the large network's jobs once.
+
+**Written, unbuilt**: `SourWaterUnit`, `SourWaterUnitSheets` and `SourWaterRig` (A-701, D-702, P-702, their lines and controls), the wash pumps P-302, P-404, P-503, P-504 and the water pump P-403 on sheets and rigs, `SourWaterLines`,
+`HydroControls.lowSuction`, `HydroUnitRig.lowBoot`, U-700 in `ReactionTestWorld.UNITS`; tests in `SourWaterLinesTest` (new), `HydroControlsTest`, `SourWaterUnitTest`, `ServiceTest`, `ReactionTestWorldTest`; the reviews' marks.
+
+**Chosen while writing** (each open to a ruling):
+- The wash pump's transmitter stands on its suction line near the pump, as ruled, not on its casing as proposed. A flowmeter on the same line replaces the valve's as the station's reading.
+- P-403 has a check valve: with the pump at rest the header, at 1.8 bar, would fill D-406, at 1.4.
+- U-700's gases and D-702's vent end at the edge as before. A lone unit's wash water is a supply at 5 bar and its sour water ends at 1.8 bar, the header's own numbers.
+- The four sour waters behind level valves keep 0.05 m inside their units; only the lines between units are wider.
+
+**Hand estimates, to be replaced by Size all**: A-701 (one bay, 3 by 6 m), P-702 (21.6 m3/h, 39 m), P-403 (4.1 m3/h, 14.5 m), the bores of the new lines, and the products of `SourWaterUnit.SIZED`.
+
+**What waits for a run, in order**
+1. `testClasses`; `SourWaterUnitTest`, `HydroDieselUnitTest`, `HydroResidueUnitTest`, `HydroCrackerUnitTest` give the sizes. Until the cases `u300`, `u400`, `u500` and `u700` are made again, their `theStoredCaseIsTheSettledSheet` fails.
+2. `ReactionTestWorldTest.everyTextIsInEnglish` fails until `message.icheme.reaction_test.u700` is in `en_us.json`.
+3. `review-reaction-build`: every new unit has room, every line a route, every end a joint. The positions come from the stored boxes by hand; P-404 and P-503 stand three blocks from their boxes' north edge.
+4. U-300, U-400, U-500 and U-700 alone, once each; then the joined world, once.
