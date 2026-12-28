@@ -231,7 +231,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
         boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, BOOT_LEVEL);
         lowSuction(HydroUnit.WASH_PUMP, HydroUnit.WASH_WATER, -59, -23);
-        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, MAKEUP_PRESSURE, MAKEUP_MOST, -58, 26);
+        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, MAKEUP_PRESSURE, MAKEUP_MOST, LoopAbsorber.PURGE, -58, 26);
         permissive(HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HydroUnit.LP_SEPARATOR, HydroUnit.REACTOR, -114, 14);
         quenches(HydroUnit.REACTOR, streams.get(HydroUnit.CHARGE).mass(), streams.get(HydroUnit.TREAT_GAS).mass(), List.of(HydroUnit.QUENCH_FLOW), List.of(FIRST_BED), List.of(SECOND_BED), -107, 14);
         if (!stripper) {

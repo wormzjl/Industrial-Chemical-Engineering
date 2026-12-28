@@ -288,12 +288,34 @@ public final class HydroControls {
         return s.draft();
     }
 
-    /** A valve that lets gas into a loop, by the pressure {@code pressure} it holds there at {@code set}, Pa: at most {@code most} kg/s. The pair is the engine's own, by the balance of the gas. */
-    static ProgramDraft fill(UUID pressure, long valve, double set, double most) {
+    /** The pressures, as shares of a loop's set, a purge opens at and passes its most at: well under the safety valve, some 11 % over the set. */
+    static final double VENT_OPENS = 1.02, VENT_WIDE = 1.05;
+
+    /** A loop's purge through metered valve {@code valve}: {@code purity} kg/s at all times, for what builds up in the gas, and by the loop's pressure up to {@code most}. */
+    record Vent(long valve, double purity, double most) {
+        Vent {
+            if (!(purity >= 0 && purity < most)) throw new IllegalArgumentException("A purge of " + purity + " to " + most + " kg/s");
+        }
+    }
+
+    /**
+     * A valve that lets gas into a loop, by the pressure {@code pressure} it holds there at {@code set}, Pa: at most {@code most} kg/s. The pair is the engine's own, by the balance of the
+     * gas. {@code vent}: the other half of the split range (null: none). A loop that warms up goes over its set with the make-up shut, so its purge opens on the same pressure, from
+     * {@link #VENT_OPENS} of the set to {@link #VENT_WIDE}, and passes the larger of that and its purity flow. It goes by the pressure as it reads, so it comes at once and waits for no answer.
+     */
+    static ProgramDraft fill(UUID pressure, long valve, double set, double most, @Nullable Vent vent) {
         var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW);
-        return new Sheet().add(new Block.Tag("pressure", pressure, Dimension.PRESSURE), 0, 0).add(new Block.Entry("pressure_set", Dimension.PRESSURE, set), 0, 45)
+        var s = new Sheet().add(new Block.Tag("pressure", pressure, Dimension.PRESSURE), 0, 0).add(new Block.Entry("pressure_set", Dimension.PRESSURE, set), 0, 45)
                 .add(new Block.Hold("hold_pressure", 0, most, Block.Hold.Action.AUTO, Dimension.MASS_FLOW), 200, 10, "pressure", "pressure_set")
-                .add(new ProgramDraft.Node(new Block.Handle("fill_valve", out.id(), Block.Handle.Fail.HOLD, 0), 440, 10, out), "hold_pressure").draft();
+                .add(new ProgramDraft.Node(new Block.Handle("fill_valve", out.id(), Block.Handle.Fail.HOLD, 0), 440, 10, out), "hold_pressure");
+        if (vent != null) {
+            double perPascal = vent.most() / ((VENT_WIDE - VENT_OPENS) * set);
+            var purge = ControlOutput.of(vent.valve(), ControlOutput.Kind.VALVE_MASS_FLOW);
+            s.add(new Block.Linear("over_set", perPascal, -perPascal * VENT_OPENS * set, Dimension.MASS_FLOW), 200, 100, "pressure").add(new Block.Constant("purity", Dimension.MASS_FLOW, vent.purity()), 200, 145)
+                    .add(new Block.Max("purge"), 320, 110, "over_set", "purity").add(new Block.Limit("purge_range", 0, vent.most()), 440, 110, "purge")
+                    .add(new ProgramDraft.Node(new Block.Handle("purge_valve", purge.id(), Block.Handle.Fail.HOLD, 0), 560, 110, purge), "purge_range");
+        }
+        return s.draft();
     }
 
     /**

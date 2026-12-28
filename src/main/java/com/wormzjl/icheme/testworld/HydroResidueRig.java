@@ -298,7 +298,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, OVERHEAD_LEVEL, SPARE * DISTILLATE_VOLUME, 161, 24);
         lowBoot(WATER_PUMP, OVERHEAD_DRUM, BOOT_LEVEL, SPARE * WATER_VOLUME, 168, 5);
         lowSuction(WASH_PUMP, WASH_WATER, 72, -27);
-        refill(MAKEUP, COLD_SEPARATOR, COLD_PRESSURE, MAKEUP_MOST, 104, 14);
+        refill(MAKEUP, COLD_SEPARATOR, COLD_PRESSURE, MAKEUP_MOST, LoopAbsorber.PURGE, 104, 14);
         permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, 14, 14);
         quenches(REACTOR, streams.get(CHARGE).mass(), streams.get(TREAT_GAS).mass(), QUENCH_FLOWS, warmer(BED_OUTLETS, aged, COKED_INLET - REACTOR_INLET), warmer(BED_INLETS, aged, COKED_INLET - REACTOR_INLET), 33, 14);
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.

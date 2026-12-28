@@ -196,6 +196,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
             up = true;
             IChemE.LOGGER.info("unit_run {} up since_set={} relieved_kg={}", unit, now - rig.setAt(), rig.relieved());
         }
+        if (!up && rig.relieved() > RELIEVED_MOST) failure = "a safety valve opened on the way up: " + rig.relieved() + " kg";
         double bed = 0;
         for (var tag : reactors()) {
             double kelvin = or(rig.hottest(tag));
@@ -235,6 +236,8 @@ abstract class UnitRun<R extends HydroUnitRig> {
         else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
     }
 
+    /** The gas a unit's shut safety valves may show on the way up, kg: its purge takes what the heat-up gives. */
+    private static final double RELIEVED_MOST = .1;
     /** The ticks of an outage, and of its supply's return, whose world is saved every 100, and when next. */
     private static final int FIRST = 500, RETURN = 1000;
     private long saveAt;

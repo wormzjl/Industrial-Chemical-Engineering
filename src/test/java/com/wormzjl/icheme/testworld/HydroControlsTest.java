@@ -331,13 +331,30 @@ final class HydroControlsTest {
     /** The make-up is the pressure's own hold on the valve that feeds the loop, so the engine works it by the balance of the gas. */
     @Test
     void theMakeupHoldsThePressureWithinItsMost() {
-        var box = new Box(HydroControls.fill(tag(8), VALVE, 138e5, .755)).with(tag(8), 137e5);
+        var box = new Box(HydroControls.fill(tag(8), VALVE, 138e5, .755, null)).with(tag(8), 137e5);
         box.regulator = (block, pv, sp, cells, seconds) -> {
             assertEquals(List.of(137e5, 138e5, 0., .755), List.of(pv.value(), sp.value(), block.low(), block.high()));
             return Scan.Regulated.of(Signal.of(.63, block.out()));
         };
         assertEquals(.63, box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
         assertEquals(1, box.draft.wires().stream().filter(w -> w.from().equals("pressure")).filter(w -> w.to().equals("hold_pressure")).count(), "the tag goes straight to the hold");
+    }
+
+    /** The other half of the split range: the purge passes its purity flow up to 2 % over the loop's set, its most from 5 %, and nothing between takes a scan to come. */
+    @Test
+    void thePurgeOpensOnThePressureOverItsPurityFlow() {
+        var box = new Box(HydroControls.fill(tag(8), VALVE, 138e5, .755, new HydroControls.Vent(VALVE + 1, .0368, .755)));
+        box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
+        var asked = new java.util.ArrayList<Double>();
+        var purge = ControlOutput.of(VALVE + 1, ControlOutput.Kind.VALVE_MASS_FLOW).id();
+        for (double share : new double[]{.97, 1, 1.02, 1.035, 1.05, 1.08}) {
+            box.with(tag(8), share * 138e5).scan(ControlOutput.Kind.VALVE_MASS_FLOW);
+            asked.add(box.last.handles().get(purge).value());
+        }
+        double[] expected = {.0368, .0368, .0368, .3775, .755, .755};
+        for (int i = 0; i < expected.length; i++) assertEquals(expected[i], asked.get(i), 1e-9, "reading " + i);
+        box.with(tag(8), Double.NaN).scan(ControlOutput.Kind.VALVE_MASS_FLOW);
+        assertFalse(box.last.handles().get(purge).good(), "no reading: the valve stands");
     }
 
     /** The bypass follows the hot side's temperature by itself, the loop only trims it, and the whole stays in the valve's range. */
@@ -395,6 +412,7 @@ final class HydroControlsTest {
         assertEquals(52.5e5, HydroUnitRig.relief(HydroUnit.SEPARATOR_PRESSURE), 1e-6);
         assertEquals(153.5e5, HydroUnitRig.relief(HydroResidueUnit.COLD_PRESSURE), 1e-6);
         assertEquals(145.5e5, HydroUnitRig.relief(HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE), 1e-6);
+        assertEquals(158e5, HydroUnitRig.relief(HydroCrackerUnit.CRACKER_SEPARATOR_PRESSURE), 1e-6);
     }
 
     /** Every program as a box takes it: it compiles, within a box's blocks, its handles each once, its texts in what an alarm holds. */
@@ -417,7 +435,8 @@ final class HydroControlsTest {
         var ahead = new HydroControls.Ahead(655, .8, .03, .4);
         drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(19), tag(22), tag(25)), List.of(tag(20), tag(23), tag(26)),
                 List.of(new HydroControls.Quench(ahead, 613, .4), new HydroControls.Quench(ahead, 641, 1.6), new HydroControls.Quench(ahead, 646, 3))));
-        drafts.put("make-up", HydroControls.fill(tag(8), VALVE, 138e5, .755));
+        drafts.put("make-up", HydroControls.fill(tag(8), VALVE, 138e5, .755, null));
+        drafts.put("make-up and purge", HydroControls.fill(tag(8), VALVE, 138e5, .755, new HydroControls.Vent(VALVE + 1, .0368, .755)));
         drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells(), HydroControls.TREATING)), List.of(new HydroControls.Treated("T-502", tag(50)))));
         drafts.forEach((name, draft) -> {
             assertDoesNotThrow(() -> compiled(draft), name);
@@ -431,11 +450,11 @@ final class HydroControlsTest {
     /** A loop that is given more than it uses vents the rest: the reviews' mark is met by a shut relief alone. */
     @Test
     void aReliefThatPassesGasAtRestIsAMiss() {
-        assertEquals(List.of(), HydroUnitRig.vented("U-300", 0));
-        assertEquals(List.of(), HydroUnitRig.vented("U-300", HydroUnitRig.VENTED_MOST));
+        assertEquals(List.of(), HydroUnitRig.vented("U-300", HydroUnitRig.RELIEF, 0));
+        assertEquals(List.of(), HydroUnitRig.vented("U-300", HydroUnitRig.RELIEF, HydroUnitRig.VENTED_MOST));
         // U-300 on the pressure law of its compressor's suction, 2026-12-27.
-        assertEquals(List.of("U-300's LOOP RELIEF vents 0.457 kg/s"), HydroUnitRig.vented("U-300", .457));
-        assertEquals(1, HydroUnitRig.vented("U-300", Double.NaN).size());
+        assertEquals(List.of("U-300's LOOP RELIEF vents 0.457 kg/s"), HydroUnitRig.vented("U-300", HydroUnitRig.RELIEF, .457));
+        assertEquals(1, HydroUnitRig.vented("U-300", HydroUnitRig.RELIEF, Double.NaN).size());
         assertEquals(List.of(), HydroUnitRig.purged("U-400's purge", .0368, .036832));
         assertEquals(List.of("U-400's purge is 0.0 kg/s for 0.036832"), HydroUnitRig.purged("U-400's purge", 0, .036832), "a valve that faces backwards");
         assertEquals(1, HydroUnitRig.purged("U-400's purge", Double.NaN, .036832).size());

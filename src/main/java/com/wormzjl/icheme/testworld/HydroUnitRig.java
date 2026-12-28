@@ -210,7 +210,7 @@ public abstract class HydroUnitRig {
     }
 
     /** A gas loop's make-up: valve {@code valve} by drum {@code drum}'s pressure, held at {@code set}, Pa, with at most {@code most} kg/s; from a controller box. */
-    private record Refill(String valve, String drum, double set, double most, BlockPos box) {
+    private record Refill(String valve, String drum, double set, double most, @Nullable String purge, BlockPos box) {
         String pressure() {
             return drum + " pressure";
         }
@@ -1016,6 +1016,9 @@ public abstract class HydroUnitRig {
 
     /** What leaves a loop over its valve's pressure, to the fuel gas main; nothing at rest. */
     static final String RELIEF = "LOOP RELIEF";
+    /** The same of a second loop, behind its own safety valve. */
+    static final String RELIEF_2 = "SECOND LOOP RELIEF";
+    private static final List<String> RELIEFS = List.of(RELIEF, RELIEF_2);
 
     /**
      * The loop's gas behind its absorber: the line {@code recycle} from {@code treated} to the compressor's suction, and off its start {@link LoopAbsorber#PURGE} to {@code purge}, behind a flow valve set
@@ -1055,7 +1058,8 @@ public abstract class HydroUnitRig {
         for (var k : strengths) program(k.box(), HydroControls.dilute(readings.get(k.reading()), device(k.valve()), k.share(), k.most()), k.reading());
         for (var f : fuels) program(f.box(), HydroControls.fuel(readings.get(f.reading()), device(f.shutoff()), f.high(), f.low()), f.heater() + " fuel permissive");
         for (var r : ratios) program(r.box(), HydroControls.ratio(r.oils().stream().map(oil -> valves.containsKey(oil) ? readings.get(oil) : casing(oil, "flow_rate")).toList(), device(r.valve()), r.share(), r.most()), r.valve() + " in ratio");
-        for (var r : refills) program(r.box(), HydroControls.fill(readings.get(r.pressure()), device(r.valve()), r.set(), r.most()), r.pressure());
+        for (var r : refills) program(r.box(), HydroControls.fill(readings.get(r.pressure()), device(r.valve()), r.set(), r.most(),
+                r.purge() == null ? null : new HydroControls.Vent(device(r.purge()), valves.get(r.purge()).set(), r.most())), r.pressure());
     }
 
     private UUID panel(BlockPos box) {
@@ -1124,8 +1128,13 @@ public abstract class HydroUnitRig {
      * the offset ({@code x}, 0, {@code z}).
      */
     public void refill(String valve, String drum, double set, double most, int x, int z) {
-        if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
-        refills.add(new Refill(valve, drum, set, most, box(x, z)));
+        refill(valve, drum, set, most, null, x, z);
+    }
+
+    /** The same box works the loop's purge valve {@code purge} on the same pressure (null: none): over the set it opens beyond its own set flow, up to {@code most} ({@link HydroControls.Vent}). */
+    public void refill(String valve, String drum, double set, double most, @Nullable String purge, int x, int z) {
+        for (var v : purge == null ? List.of(valve) : List.of(valve, purge)) if (valves.get(v).duty() != Duty.FLOW) throw new IllegalArgumentException(v + " has no meter");
+        refills.add(new Refill(valve, drum, set, most, purge, box(x, z)));
     }
 
     /** The valves' bodies, on the pipes laid; {@link #installed} says when they stand. */
@@ -1219,7 +1228,9 @@ public abstract class HydroUnitRig {
             if (!wired(c.reading(), hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var r : refills) {
-            if (!wired(r.pressure(), unit(r.drum()).controller(), valves.get(r.valve()).at(), r.box())) return false;
+            var hosts = new ArrayList<>(List.of(unit(r.drum()).controller(), valves.get(r.valve()).at(), r.box()));
+            if (r.purge() != null) hosts.add(valves.get(r.purge()).at());
+            if (!wired(r.pressure(), hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var k : permits) {
             var driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump())));
@@ -2061,12 +2072,12 @@ public abstract class HydroUnitRig {
 
     /** What the unit's relief passes at rest: gas a loop is given and does not use. */
     public List<String> ventMisses() {
-        return valves.containsKey(RELIEF) ? vented(Objects.requireNonNull(absorber).unit(), passing(valves.get(RELIEF).at())) : List.of();
+        return RELIEFS.stream().filter(valves::containsKey).flatMap(r -> vented(Objects.requireNonNull(absorber).unit(), r, passing(valves.get(r).at())).stream()).toList();
     }
 
-    /** A miss where the relief of {@code unit} passes {@code flow} kg/s at rest, or has no reading. */
-    static List<String> vented(String unit, double flow) {
-        return flow <= VENTED_MOST ? List.of() : List.of(unit + "'s " + RELIEF + " vents " + flow + " kg/s");
+    /** A miss where the relief {@code relief} of {@code unit} passes {@code flow} kg/s at rest, or has no reading. */
+    static List<String> vented(String unit, String relief, double flow) {
+        return flow <= VENTED_MOST ? List.of() : List.of(unit + "'s " + relief + " vents " + flow + " kg/s");
     }
 
     /** How far a loop's purge at rest may lie from its sheet's rate, as a share of it. */
@@ -2116,9 +2127,9 @@ public abstract class HydroUnitRig {
         return total.getOrDefault(tools.id(ends.get(stream)), 0.0);
     }
 
-    /** What the loop's relief has let out since the first {@link #book}, kg; 0 for a unit without one. */
+    /** What the loops' safety valves have let out since the first {@link #book}, kg; 0 for a unit without one. */
     public double relieved() {
-        return ends.containsKey(RELIEF) ? -booked(RELIEF) : 0;
+        return RELIEFS.stream().filter(ends::containsKey).mapToDouble(r -> -booked(r)).sum();
     }
 
     /** The reading of line {@code name} at its end: its last pipe that has one, as the pipe at an equipment's nozzle may have none; null before the first. */
