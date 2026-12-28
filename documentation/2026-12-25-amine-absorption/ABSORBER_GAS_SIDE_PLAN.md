@@ -180,7 +180,7 @@ Read in the code. These replace sections 3, 6 and 8 where they differ.
 2. **Section 6, the make-up.** Its most is what its train gives (0.063, 0.755 and 0.807 kg/s) from a 22 bar header behind a check valve. The 26 s for 1 bar are to be computed again.
 3. **The starting charge.** The absorbers' gas spaces take about 30, 360 and 190 kg of hydrogen (9, 38 and 21 m3 at 320 K, 97 % of the set). *Ruled: a gas space of the loop is built cold at 97 % of its set, as
    the drums it joins are, with no player's way to it; step 3 gives a column's vessel the way to take it.*
-4. **Section 3, the aims** (4 cycles for the treated gas, 1 for its inlet) stand. Option Z was built in `ColumnOperation.giveRate`, not in `UnitCut.outflow`; step 4 removes that form.
+4. **Section 3, the aims** (4 cycles for the treated gas, 1 for its inlet) stand. Option Z was built in `ColumnOperation.giveRate`, not in `UnitCut.outflow`; step 4 removes that form. *It stays for the bottoms: a rich line shut and opened again stayed shut without it (section 13). It goes when that case has another cure.*
 5. **Section 3, `SplitTable.meet`.** The gas an amine takes has a limit by loading, so the law takes the solvent as an input. *Agreed; step 1 does.*
 6. **Section 3, `DriftBands`** has still no pressure band; "standing 6 cycles" is now `HEAVIER_STANDING`.
 7. **Section 3, boundary kinds.** `AQUEOUS` came behind `MINT`, and the contact's kinds behind that. They cross the island's boundary, so they are rates in the certificate, not conversions.

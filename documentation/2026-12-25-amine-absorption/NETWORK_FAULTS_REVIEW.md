@@ -1110,3 +1110,29 @@ the same reading for a column's feed.
   244 C): the old run was the one far from its rest, and came up on heat it later gave away.
 - **What sent E-501's loop another way is not known.** Between the runs, programs began to count time by their readings (`ProgramRun.clock`), and the wash water came by pumps. *Candidate*: the first.
 - **A second finding:** the wash pumps' drives climb by 4 to 6 % a cadence. P-504 needs 2,500 ticks from 0.40 to 1.04 kg/s, P-503 1,900 from 0.45 to 1.80, where the valves gave their set at once. For that time the water does not follow the oil.
+
+**The wash water does not explain U-500's late products; the first water and the boots, in ticks** [M]
+
+| | Old: a flow valve on a 140 bar supply | New: a pump on the 5 bar header |
+|---|---|---|
+| Permissive (suction over 2.5 bar) | - | met by 200 (4.8 bar) |
+| First water, R-501's and R-502's effluent | 1,401 and 2,801 at the latest, with the oil, at the full rate | 200, both at 0.275 kg/s, the pump's lowest speed |
+| Full rate | the same | 3,301 and 5,401 |
+| D-501's boot at its 50 %, sour water leaves | 3,301 | 4,001 to 4,401 |
+| D-503's boot at its 50 % | 4,001 | 4,001 |
+
+- The water joins the effluents behind E-501 and E-505, so it cannot change what those take. And from 1,301 to 2,001 both runs show **the same feed temperature** (67, 219, 248, 255, 257, 258 C) while E-501's loop asks 0.30 kg/s in one and 1.80 in the other.
+  The same reading gave another answer, so it is the loop. That points at the one change made to every program between the runs, the clock of N1. *Not proved*: one replay of the come-up with the loop's own state would.
+- The drums' boots are filled later, and no late product waits for them.
+
+**Found: a plunger pump's drive creeps up to its speed (an engine fault, not cured)**
+- **Expected.** A variable-speed motor gives its full torque at any speed under its base speed. A plunger pump asks the same torque at any speed, set by its pressure. P-503's motor has 38 % more than that, P-504's 27 % *(computed from the steps)*. It is at its speed in seconds.
+- **What the code does.** Below its set speed a drive takes `SpeedControl.powerLimited`: speed times (power it can give / power asked) to the power 1/6, a step damped for loads that go with the cube of the speed. For a plunger both powers go with the speed, so
+  the ratio never changes: 1.38 and 1.27 give 5.5 and 4.0 % a slice for ever [M: 1.054 to 1.056 and 1.036 to 1.041]. It says CURRENT LIMITED with torque to spare. From lowest speed to P-504's set it takes 2,500 ticks.
+- **Proposed.** `ShaftTrain.limited`: where the motor gives more than the load asks and the load's machine is a positive displacement one, the set speed at once, as when the load fits. All plunger pumps move, the lean solvent's three too.
+
+**The hydrogen outage that dries D-504.** Yes, it is a real course: with R-502's oil stopped D-504 gets nothing, the column goes on drawing its least feed, and gas follows the last oil through the heaters. A plant stops it with a low-low level switch that shuts
+the column's feed valve, against gas breaking through from 8 bar into a column at 1.7. U-500 has the level loop alone, whose least is 0.47 kg/s. *Proposed for the realism package*: that switch on D-504, with the feed heater's fuel.
+
+**A player's own line gets the same first pressure as the wash header where its network meets a cut unit** (a reactor, purifier, boiler, desalter or tower): that unit's port has the lowest identity and gives the state. With no such unit the empty line stands at 1 atm, whatever its two
+ends hold: a line between a 1.2 bar drum and a 49 bar pump does too. *Proposed*, if the one rule of section 24 is not built: `PhysicalFluidTopology` 885 builds an unfilled line on 1 atm always.

@@ -23,7 +23,7 @@ reactors booked effluent ahead of the held network (27 `AHEAD` errors); U-400's 
 | The runtime | A held network keeps its last readings | section 3 |
 | The network's size | A network ends at a one-way device | section 4, a study first |
 
-Keeping the accepted steps of a cut-off solve (listed with the next package already) saves work and does not limit the spread.
+Keeping the accepted steps of a cut-off solve would save work and not limit the spread; the shorter retry took its place (section 7).
 
 ## 3. Held readings
 
@@ -295,7 +295,7 @@ Vessel facts are grouped by island but keyed by vessel id; on a rebuild the isla
 - **Section 3's rule (N1) changed the question.** A hold now pauses every network joined to it by units, split or not, so a split no longer limits how far a hold reaches.
 - **A cheaper retry is not shown.** A failing pass costs 22,700 state calls at 136 nodes and 22,200 at 48. A split would bring three new failure modes: material in transit as a saved fact, an order among networks, and joining
   again when a valve stops regulating.
-- **The lever is how often and how long a network holds**: U-400's hold (N3, `NETWORK_FAULTS_REVIEW.md`, section 18), and keeping the accepted steps of a cut-off job. Both stay on the list.
+- **The lever is how often and how long a network holds**: U-400's hold (N3, `NETWORK_FAULTS_REVIEW.md`, section 18). Keeping the accepted steps of a cut-off job is off the list: its retry runs the ticks it had passed (`986553ff0`).
 - **Taken up again only** if accepted jobs of the joined network come near the job limit. The joined run with the water lines (N5) prints their counters once: passes, state calls, the share of the 45 s used.
 
 ## 8. What the joined network's jobs cost (from the stored logs, 2026-12-29)
@@ -314,6 +314,7 @@ between two rebuilds prints its longest accepted job once.
 - **After 10,000 there is nothing to read.** The third run's large network books no job after 5,335: the line is printed for a network's life, and it stood cut off. The fourth ended at 8,950 without the line.
 - **The 136 nodes before N5 have no such line.** Its logs count the whole world: 1.8 to 3.3 M state calls and 74 to 105 passes per 100 ticks while units come up (`joined-train-2`, `-3`), 0.6 to 1.5 M per **1,000** ticks after 12,000.
   Of single jobs they hold only those cut off: 19 in `joined-final`, 2 in `joined-short`, at 2.8 to 5.6 M.
+- **State calls per pass**, over all passes of the cut-off jobs: 22,600 and 25,000 at 136 nodes, 64,200 and 60,300 at 286. Twice the nodes cost 2.6 times as much a pass. The longest accepted jobs at 286 took 17,900: with fewer Newton steps a pass.
 - What would show rest: the same line per 1,000 ticks, not per network. One changed line in `ReactionReviewWorld`; not made.
 
 ## 9. Facts for a tank as a cut unit (no design, 2026-12-29)
