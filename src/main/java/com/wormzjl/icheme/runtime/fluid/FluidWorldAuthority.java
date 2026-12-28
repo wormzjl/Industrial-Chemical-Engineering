@@ -182,7 +182,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // Island clocks read the world's online tick: one epoch increment per tick advances every island.
         runtime=new MinecraftFluidRuntime(server,this::published,settings,topology::onlineTick);
         runtime.coordinator().onReplayed(this::replayed);
-        runtime.coordinator().onPhaseHold(this::phaseHeld);runtime.coordinator().nodeNames(this::deviceLabel);
+        runtime.coordinator().onPhaseHold(this::phaseHeld);runtime.coordinator().onCutOff(this::cutOff);runtime.coordinator().nodeNames(this::deviceLabel);
         registry=new PhysicalRegistry(topology,model,new InlineFilter(options.solids().filterCapacity(),options.solids().filterResistance(),com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,0),new RegistryHost());
         for(var entry:data.checkpoint().islands())runtime.register(dimension(entry.dimension()),entry.snapshot(),model(entry.key()));
         // Each exchanger's heat in transit is a fact of its sides (plan section 5.2).
@@ -3182,6 +3182,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
         IChemE.LOGGER.warn("fluid_island={} dimension={} node={} device={} status=PHASE_HOLD code={} package={} temperature={} pressure={} waits_for_inputs={} detail={} action=Change what the island mixes or the conditions it holds: the network carries one hydrocarbon liquid, one vapour, water and the package's crystals",
                 island,dimension,node,device,hold.reasonKey().substring(com.wormzjl.icheme.science.fluid.thermo.ThermoHold.REASON_PREFIX.length()),hold.packageId(),hold.temperature(),hold.pressure(),parked,hold.getMessage());
         holdLine(island,runtime.coordinator().observe(island).clock().committedTick(),"PHASE_HOLD device="+device+" waits_for_inputs="+parked+" detail="+hold.getMessage());
+    }
+    /** One WARN per job cut off at its limit: what it had done and the sets it was dispatched with, which no other record keeps. */
+    private void cutOff(long island,IslandClock.Slice slice,String done,String sets) {
+        IChemE.LOGGER.warn("fluid_island={} status=CUT_OFF slice={}-{} {} sets={}",island,slice.startTick(),slice.endTick(),done,sets);
+        holdLine(island,slice.startTick(),"CUT_OFF slice="+slice.startTick()+"-"+slice.endTick()+" "+done);
     }
     /** One hold line into this session's history (a hold report's last section), the oldest dropped past {@link HoldReport#HISTORY}. */
     private void holdLine(long island,long committed,String status) {

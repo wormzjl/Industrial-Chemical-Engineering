@@ -470,6 +470,8 @@ public final class PassiveStepSolver {
     final DeviceModes devices;
     /** The phase active set: folds, phase checks, dry and emptying vessels ({@link PhaseActiveSet}): built with the solver, on its own model. */
     final PhaseActiveSet phaseSet;
+    /** The job's counters ({@link SolveTally}); the interval solver's, or its own where none owns it. */
+    SolveTally tally=new SolveTally();
     public PassiveStepSolver(FluidThermodynamics model){this(model,SolverOwnership.confinedToCurrentThread());}
     public PassiveStepSolver(FluidThermodynamics model,SolverOwnership ownership) {
         this.model=Objects.requireNonNull(model);this.ownership=Objects.requireNonNull(ownership);
@@ -740,7 +742,7 @@ public final class PassiveStepSolver {
         // The fittings that end the step full ({@link PhaseActiveSet#full}); null while none does.
         ConservativeTransport.Emptying[] full=null;
         for(int pass=0;pass<maximumPasses;pass++) {
-            checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
+            checkpoint.run();tally.pass();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
             graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=phaseSet.emptyings(original,emptying,full,dt);
             // New for each pass: the keys of the passes before hold theirs ({@link WorkspaceKey}).
             kinds=new byte[nodeIds.length];for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
@@ -799,6 +801,7 @@ public final class PassiveStepSolver {
                 seeds=phaseSet.without(seeds,leaves.phases);passStart=origin.start();continue;
             }
             catch(SparseNewton.Nonconvergence failure) {
+                tally.failed();
                 if(beforeStrike!=null){seeds=PhaseActiveSet.unstruck(seeds,beforeStrike,struck,standing);beforeStrike=null;passStart=origin.start();continue;}
                 if(failure.lastVariables()==null)throw failure;
                 if(goesOn&&++failures>failuresAllowed)throw failure;
