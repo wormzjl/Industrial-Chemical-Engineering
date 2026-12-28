@@ -510,6 +510,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: a unit waits for a held network while it is retried, and runs on past one no retry passes (ruled; [HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md), section 3). The meters of a held network kept their readings all along; the zeros were the units'. The facts for a network that ends at a one-way device are in its section 6. Written, not compiled, no test run.
 - 2026-12-29: a control acts once on a reading: a program counts time by its oldest good reading, a unit's channels carry the unit's last cycle's tick, and a held network's rows are marked stale (server side; the drawing waits for the screens to be free). Written, not compiled, no test run.
 - 2026-12-29: U-400's hold on the combined code read from its log ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 18): eight of nine lost jobs lie in the feed outage, where the plant only idles on its gas; four candidates, none shown; one replay waits for Gradle.
+- 2026-12-29: the absorber's gas side, step 1 of 7 ([ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md), section 8): the contact law, an absorber's table as shares on the arriving gas (`GasContact`, `ContactLaw`). Used by nothing yet. Written, not compiled, no test run.
 
 ## Open items
 
