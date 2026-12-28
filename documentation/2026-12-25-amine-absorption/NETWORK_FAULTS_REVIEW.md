@@ -828,3 +828,11 @@ On its own first steps of 4 s the replay solves with and without the rule, on th
 **Test:** `ShortValveTest`: two lines of their own from one supply. The valve asked for 1,000 kg/s stands open and passes 140; the other regulates at its 3 kg/s; no pass opens all. `SolveTally` counts both rungs, and a `CUT_OFF` line names them (`opened_short`, `opened_all`).
 
 **Not cured by it** (*measured*, replays): the seven later saves tried (4808, 5164, 5756, 6347 of the header's network; 5700, 5951, 6326 of U-400's) stay cut off. They are of a plant that has stood held and tripped. U-500's own cut-off jobs (one in the logged run, two in the final one, all passed by) do not come again in replay.
+
+**The joined world with the rule** (*measured*, once on 0c18c0827; log `tmp/hydrogen-unit/runs/joined-short.txt`): it **passes**, all marks and three clean reports in a row at tick 15,530.
+- **The short valve** was opened alone in 41 failed passes.
+- **The last rung still fires:** 26 passes opened all, 11 of them by tick 2,400 and none after 6,300. So it stays; it is no candidate to go yet.
+- **Two jobs are still cut off** in the header's network, at the slices from ticks 4,200 (16 of its 20 s done) and 5,100 (no step accepted). Each went through on the next try, 100 ticks later.
+- `reactor status=AHEAD` comes five times, all of R-502 and all within 200 ticks of those two.
+
+**Open:** what these two jobs lack, and one of U-400 alone on a feed's return (tick 15,900, 19.5 of 20 s done, the last rung six times). The saves of the first two are in `tmp/h2-low/snaps/joined2`. A cut-off job that hands its accepted steps on would have carried two of the three forward.

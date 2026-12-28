@@ -476,6 +476,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-28: each loop drum of the three units is built holding its own hydrogen at rest, 57 to 581 kg ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). Traced, not cured: U-500 loads its catalyst after gas moves; P-602's suction climbs over its drum ([SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md), section 6).
 - 2026-12-28: the reactors are filled as the plant is built, a pump's suction stays at or under its drum's outlet, D-401 and D-402 share one charge (4e09a0dbd). U-400, U-600 and U-700 pass alone; U-300 is late and U-500 is held ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md), [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 15 and 16).
 - 2026-12-28: U-500's hold cured in the pressure balance, every loop drum built at 97 % of its set, valves set in the build, an idle loop rests (8a902b14c, b2aa1d2d7, ea2e5ed78). All six units pass alone; the joined world is held by jobs cut off as D-504 fills ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 15 to 17; [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
+- 2026-12-28: a flow valve short of its set opens alone, no longer with every other of its network (0c18c0827). The joined world passes, and U-300, U-400 and U-500 alone ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 17). Open: three jobs still cut off, each passed by itself.
 
 ## Open items
 

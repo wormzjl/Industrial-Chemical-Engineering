@@ -96,7 +96,20 @@ Two charges before this one (2026-12-28): the drums with the lines' and the reac
 
 It is no race (*read*). A unit stands in the engine's tick that applies its placing, T (`FluidWorldAuthority.tick`: the solved intervals come in first, then the queued edits). Its networks are made in that same step, so their first interval comes in at T+1 at the soonest. The reactor runs only from its first cycle, at the next full 100 ticks after T. The rig is asked in every tick, so between T and T+1. A bed that does not take its fill ends the build with its reason.
 
-### The final runs (ea2e5ed78, 2026-12-28, each once): every unit passes alone, the joined world does not
+### The final runs (0c18c0827, 2026-12-28, each once): the joined world passes, and U-300, U-400 and U-500 alone
+
+*Measured*, ticks from the settings, after a flow valve short of its set opens alone ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 17). A stream's mark has 6,000, the levels more. The build review, U-600, U-700 and U-800 stand from the runs below; they did not run on this commit.
+
+| Run | Marks | Relief on the way up | Jobs cut off |
+|---|---|---|---|
+| Joined | U-300: oil 3,201, off gas last at 5,557; U-400: oil 1,208, distillate 4,900, levels 6,401; U-500: oil 1,808 and 2,801, off gas last at 5,485; U-600: acid gas 3,276; U-800: the import shut 2,740 | not read | two, both through on the next try |
+| U-300 | hydrogen 801, oil 3,001, off gas last at 5,257 | 0 kg | none |
+| U-400 | hydrogen 401, oil 1,101, distillate 4,901, levels 5,201 | 95 kg | one, on a feed's return, passed by itself |
+| U-500 | hydrogen 101 and 701, oil 1,401 and 2,301, levels 3,901, off gas last at 4,313 | 416 kg | none |
+
+The joined world's last three reports are clean (ticks 14,330 to 15,530). In three before them, 12,530 to 13,730, U-500's loop relief vents 0.23, 0.21 and 0.02 kg/s; then it stands shut again. D-403, D-404, D-502 and D-504 hold nothing at the settings in all four runs.
+
+### The runs before that rule (ea2e5ed78, 2026-12-28, each once): every unit passes alone, the joined world does not
 
 *Measured*, ticks from the settings; a stream's mark has 6,000. U-600, U-700 and U-800 ran again because the rigs' code for the valves had changed.
 
