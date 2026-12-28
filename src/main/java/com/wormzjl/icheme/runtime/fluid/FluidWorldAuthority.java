@@ -451,6 +451,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The model island {@code island} runs on, its own compound list (batch 2026-11-04-refinery-compounds, V2): the axis of
      * its {@link #diagnosticSnapshots} entry, which {@link IslandSets#amounts} maps onto the world list ({@link #model()}) by id. */
     public FluidThermodynamics diagnosticModel(long island){owned();return runtime.coordinator().model(island);}
+    /** The counters of island {@code island}'s last job ({@link IslandCoordinator#tally}): read as its result is published, the job's own. */
+    public String diagnosticTally(long island){owned();return runtime.coordinator().tally(island);}
     /** Materialises every certified island to now, as a save does; the observer receives the replayed accounting. */
     public void materialiseAll(){owned();flush();runtime.coordinator().snapshots();}
     /** The rest and steady-flow certificate policy captured at server start. */

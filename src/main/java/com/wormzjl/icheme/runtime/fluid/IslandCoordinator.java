@@ -794,6 +794,8 @@ public final class IslandCoordinator {
     public List<Snapshot> observe(){owned();return islands.values().stream().map(Island::snapshot).toList();}
     /** One island as it is stored, without materialising it: a diagnostic read that must not itself advance it. */
     public Snapshot observe(long id){owned();return require(id).snapshot();}
+    /** The counters of the island's last job, or of the one it runs ({@link SolveTally#line}); empty while it keeps no solver. A diagnostic read, for reviews. */
+    public String tally(long id){owned();var retained=require(id).retained;return retained==null?"":retained.tally().line();}
     /** Whether the island keeps solver caches; a certified island has released them. For tests. */
     boolean retainsSolver(long id){owned();return require(id).retained!=null;}
     /** Whether a phase hold reproduced on its retry and the island now waits for an input change. For tests. */
