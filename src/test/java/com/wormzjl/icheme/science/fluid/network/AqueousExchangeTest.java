@@ -29,9 +29,9 @@ import org.junit.jupiter.api.Test;
  */
 class AqueousExchangeTest {
     private static final Runnable NOOP = () -> {};
-    private static final String CO2 = "CarbonDioxide", H2S = "HydrogenSulfide", MDEA = "Methyldiethanolamine", NH3 = "Ammonia", HCL = "HydrogenChloride";
+    private static final String CO2 = "CarbonDioxide", H2S = "HydrogenSulfide", MDEA = "Methyldiethanolamine", NH3 = "Ammonia", HCL = "HydrogenChloride", SO2 = "SulfurDioxide";
     private static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
-    private static final FluidThermodynamics MODEL = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S));
+    private static final FluidThermodynamics MODEL = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S, SO2));
     private static final TagModel TAGS = MODEL.tagModel();
     private static final int WATER = MODEL.componentCount() - 1;
 
@@ -61,10 +61,11 @@ class AqueousExchangeTest {
     private static double ions(PassiveNetwork graph, String tag) { return only(graph).inventory().tags().total(tag(tag)) / molar(tag); }
     private static double held(PassiveNetwork graph, String... ids) { double sum = 0; for (String id : ids) sum += only(graph).inventory().moles()[at(id)]; return sum; }
 
-    /** Mol of each element's compound in all its homes: carbon dioxide, hydrogen sulfide, ammonia, hydrogen chloride, the amine. */
+    /** Mol of each element's compound in all its homes: carbon dioxide, hydrogen sulfide, ammonia, hydrogen chloride, the amine, sulfur dioxide. */
     private static double[] whole(PassiveNetwork graph) {
         return new double[] {held(graph, CO2, MDEA + CO2) + ions(graph, "bicarbonate"), held(graph, H2S, MDEA + H2S) + ions(graph, "bisulfide"),
-                held(graph, NH3) + ions(graph, "ammonium"), held(graph, HCL) + ions(graph, "acid_chloride"), held(graph, MDEA, MDEA + CO2, MDEA + H2S)};
+                held(graph, NH3) + ions(graph, "ammonium"), held(graph, HCL) + ions(graph, "acid_chloride"), held(graph, MDEA, MDEA + CO2, MDEA + H2S),
+                held(graph, SO2) + ions(graph, "bisulfite")};
     }
 
     /** Starts until none moves anything: the vessel at rest and how many moved it. */
@@ -92,7 +93,7 @@ class AqueousExchangeTest {
         double[] total = new double[plan.size()], capacity = new double[plan.size()], all = whole(graph);
         for (int m = 0; m < plan.size(); m++) {
             int c = plan.compound(m); String id = MODEL.components().get(c);
-            total[m] = all[List.of(CO2, H2S, NH3, HCL, MDEA).indexOf(id)] / w;
+            total[m] = all[List.of(CO2, H2S, NH3, HCL, MDEA, SO2).indexOf(id)] / w;
             capacity[m] = plan.binder(m) ? AqueousLaw.IN_WATER : plan.capacity(m, SoluteExchange.fugacityPerMole(MODEL, state, c), w, state.temperature());
         }
         var out = new AqueousState();
@@ -179,6 +180,38 @@ class AqueousExchangeTest {
         var graph = vessel(water(CO2, 50), 313.15, 5e5);
         assertSame(graph, SoluteExchange.exchange(graph, MODEL, NOOP).graph());
         assertTrue(SoluteExchange.pending(graph, MODEL).none());
+    }
+
+    /** So does every other weak gas and base alone (S40), and an amine: at most 0.4 % of one ionises. */
+    @Test void aWeakOneAloneStaysACompound() {
+        for (String id : List.of(H2S, NH3, MDEA)) {
+            var graph = vessel(water(id, 50), 313.15, 5e5);
+            SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+            assertSame(graph, SoluteExchange.exchange(graph, MODEL, NOOP).graph(), id);
+            assertTrue(SoluteExchange.pending(graph, MODEL).none(), id);
+            assertEquals(0, SolverDiagnostics.speciations.sum(), id);
+        }
+    }
+
+    /**
+     * Sulfur dioxide alone ionises by a quarter and more, so its water is solved (package W): what the gas loses its tag gains, a kilogram of sulfur per
+     * 0.032065 of it, mass and energy are kept ({@link #rest}), and a water that was never closed says it is due.
+     */
+    @Test void sulfurDioxideAloneIsSolved() {
+        for (double moles : new double[] {5, 100, 1500}) {
+            var start = vessel(water(SO2, moles), 298.15, 5e5);
+            assertFalse(SoluteExchange.pending(start, MODEL).none(), "all molecule is no balance");
+            var rested = rest(start);
+            var graph = rested.graph();
+            var law = law(graph);
+            double w = SoluteExchange.freeWater(MODEL, only(graph).state()), ions = ions(graph, "bisulfite"), lost = moles - held(graph, SO2);
+            System.out.printf(Locale.ROOT, "SO2 %.0f mol over 1000 kg of water: %d starts, ions %.4f mol, pH %.3f%n", moles, rested.moves(), ions, law.pH);
+            assertEquals(lost, only(graph).inventory().tags().total(tag("bisulfite")) / .032065, 1e-9 * moles);
+            assertEquals(law.tagged(TAGS.aqueous().masterOf(SO2)) * w, ions, 1e-3 * moles);
+            assertTrue(ions > .2 * moles, "ions " + ions);
+            assertTrue(SoluteExchange.pending(graph, MODEL).none());
+            assertSame(graph, SoluteExchange.exchange(graph, MODEL, NOOP).graph());
+        }
     }
 
     /** A sheet's drum takes the world's answer: what the vessel rests as moves no more in the drum, and one temperature and pressure give one split. */
@@ -305,11 +338,11 @@ class AqueousExchangeTest {
         for (int i = 0; i < 600; i++) {
             double[] n = water();
             n[WATER] *= Math.pow(10, -4 * random.nextDouble());
-            for (String id : List.of(CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S)) if (random.nextInt(3) == 0) n[at(id)] = Math.pow(10, 15 * random.nextDouble() - 12);
+            for (String id : List.of(CO2, H2S, NH3, HCL, MDEA, MDEA + CO2, MDEA + H2S, SO2)) if (random.nextInt(3) == 0) n[at(id)] = Math.pow(10, 15 * random.nextDouble() - 12);
             // The ions of a stream are salts: each anion comes with as much ammonium or caustic.
             var tags = new ArrayList<Object>();
             double[] cation = new double[2];
-            for (String id : List.of("bicarbonate", "bisulfide", "acid_chloride")) if (random.nextInt(3) == 0) {
+            for (String id : List.of("bicarbonate", "bisulfide", "acid_chloride", "bisulfite")) if (random.nextInt(3) == 0) {
                 double salt = Math.pow(10, 14 * random.nextDouble() - 12);
                 tags.add(id); tags.add(salt); cation[random.nextInt(2)] += salt;
             }

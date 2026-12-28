@@ -340,6 +340,25 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     /**
+     * The constant of {@code master}'s first ion in pure water at 298.15 K, mol/kg: an acid's with one proton given off, a base's with one taken from the water
+     * (hydroxide's product, the ion without a master that gave one off); 0 where no species is it.
+     */
+    double firstIon(Master master) {
+        double hydroxide = species.values().stream().filter(s -> s.masters().isEmpty() && s.protons() == 1).mapToDouble(this::product).max().orElse(0), most = 0;
+        for (var s : species.values()) {
+            if (Math.abs(s.protons()) != 1 || !s.masters().equals(Map.of(master.id(), 1))) continue;
+            most = Math.max(most, product(s) * (s.protons() < 0 ? hydroxide : 1));
+        }
+        return most;
+    }
+
+    private double product(Species s) {
+        double logarithm = 0;
+        for (var e : s.constants().entrySet()) logarithm += e.getValue() * constants.get(e.getKey()).logarithm(298.15, DeterministicMath.log(298.15));
+        return DeterministicMath.exp(logarithm);
+    }
+
+    /**
      * Adds to {@code set}, a system's compounds, what the masters' bound compounds need: one brings the two it is made of, and
      * the two with water bring it; each where {@code listed} lists it.
      */

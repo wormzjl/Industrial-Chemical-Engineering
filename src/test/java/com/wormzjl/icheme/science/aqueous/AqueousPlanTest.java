@@ -226,4 +226,39 @@ final class AqueousPlanTest {
         var refusal = assertThrows(IllegalArgumentException.class, () -> AqueousRecords.parse(files));
         assertTrue(refusal.getMessage().contains("aqueous") && refusal.getMessage().contains(why), refusal.getMessage());
     }
+
+    /**
+     * S40: what is solved alone in water, by its own constant: a master of today keeps its molecule, sulfur dioxide does not. The bound stands
+     * between the strongest of them (monoethanolamine, 3.1e-5 mol/kg) and it (0.013).
+     */
+    @Test void onlyAStrongEnoughAcidIsSolvedAlone() {
+        for (var m : RECORDS.masters().values()) {
+            double constant = RECORDS.firstIon(m);
+            var alone = plan(m.compound(), "Water");
+            assertEquals(m.id().equals("sulfur_dioxide") || m.id().equals("hydrogen_chloride"), alone.ionises(0), m.id() + " " + constant);
+            if (alone.ionises(0)) assertTrue(constant > 1e-2, m.id() + " " + constant);
+            else assertTrue(constant > 0 && constant < 3.5e-5, m.id() + " " + constant);
+        }
+    }
+
+    /** Sulfur dioxide as ammonia (S38): the vessel's cubic holds its molecule by the law's own constant, and its other pairs are what they were. */
+    @Test void theCubicHoldsSulfurDioxideByTheLawsConstant() {
+        String refinery = "icheme:refinery";
+        var catalog = MaterialCatalog.bundled().withWater(refinery);
+        var water = catalog.requirePackage(refinery).water();
+        var law = RECORDS.constants().get(RECORDS.masters().get("sulfur_dioxide").henry());
+        var kernel = DerivedPairs.derive(catalog, refinery, List.of("SulfurDioxide", "Water")).kernel(200, 900, 1, 1e8);
+        for (double kelvin : new double[] {298.15, 333.15, 373.15}) {
+            var phase = kernel.newEvaluation();
+            kernel.evaluate(kelvin, 1e5, new double[] {1e-9, 1 - 1e-9}, PengRobinsonKernel.Root.LIQUID, kernel.newWorkspace(), phase);
+            assertEquals(1, Math.exp(phase.logFugacityCoefficient(0)) * 1e5 * water.molarMass() / law.at(kelvin), .02, kelvin + " K");
+        }
+        var sources = new HashMap<String, DerivedPairs.Source>();
+        for (var pair : DerivedPairs.derive(catalog, refinery, List.of("SulfurDioxide", "Nitrogen", "Hydrogen", "CarbonDioxide", "HydrogenSulfide",
+                "Ammonia", "Propane", "crude_pc05", "Methyldiethanolamine", "Water")).pairs())
+            if (pair.first().equals("SulfurDioxide")) sources.put(pair.second(), pair.source());
+        assertEquals(Map.of("Nitrogen", DerivedPairs.Source.LIBRARY, "Hydrogen", DerivedPairs.Source.HYDROGEN, "CarbonDioxide", DerivedPairs.Source.EPPR78,
+                "HydrogenSulfide", DerivedPairs.Source.MISSING, "Ammonia", DerivedPairs.Source.NONPOLAR, "Propane", DerivedPairs.Source.NONPOLAR,
+                "crude_pc05", DerivedPairs.Source.NONPOLAR, "Methyldiethanolamine", DerivedPairs.Source.HOMOMORPH, "Water", DerivedPairs.Source.HENRY), sources);
+    }
 }

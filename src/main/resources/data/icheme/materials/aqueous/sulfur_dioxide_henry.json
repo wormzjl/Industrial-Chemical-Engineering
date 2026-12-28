@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "sulfur_dioxide_henry",
+  "revision": "sulfur_dioxide_henry-r1",
+  "type": "constant",
+  "source": "Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, Table 3: sulfur dioxide's Henry constant, printed in kg atm/mol; the scale takes it to Pa kg/mol. At 298.15 K it is 1.22e-2 mol/(m3 Pa) with a slope of 2970 K, against 1.2e-2 and 3000 K for this source in R. Sander, Atmos. Chem. Phys. 23 (2023) 10901-12440 (CC BY 4.0).",
+  "a": -5578.8,
+  "b": -8.76152,
+  "c": 68.418,
+  "scale": 101325,
+  "source_minimum_kelvin": 273.15,
+  "source_maximum_kelvin": 373.15
+}
