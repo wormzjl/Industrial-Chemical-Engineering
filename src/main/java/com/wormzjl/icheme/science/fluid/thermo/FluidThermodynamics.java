@@ -415,7 +415,7 @@ public final class FluidThermodynamics {
             var vaporData=vapor[i]>0?viscosity.vaporData(i):null;
             if(vaporData!=null)notices.check(vaporViscosityRanges[i],t,vaporData.minimumTemperatureKelvin(),vaporData.maximumTemperatureKelvin(),"K",node);
         }
-        if(tagModel.aqueous()!=null)amineRanges(state,node,notices);
+        if(tagModel.aqueous()!=null)littleWater(state,node,notices);
         for(var population:state.solids().populations()) {
             if(population.material().crystal()==null)continue;
             var record=crystalSolids().of(population.material()).anchored().record();
@@ -424,31 +424,22 @@ public final class FluidThermodynamics {
         }
     }
     /**
-     * The water chemistry of a liquid that holds an amine beside an acid gas it binds, free or bound: its temperature and each amine's moles,
-     * free and bound, per kg of water, against the data its model was fitted to, past which it extrapolates; and where a vessel exchanges
-     * nothing: too little water, which is also a liquid of amine that is not labelled aqueous ({@link com.wormzjl.icheme.science.fluid.network.AqueousExchange}).
+     * An amine beside an acid gas it binds, free or bound, in too little water for its chemistry, so that a vessel exchanges nothing: also a liquid of amine that is not
+     * labelled aqueous ({@link com.wormzjl.icheme.science.fluid.network.AqueousExchange}). Where the chemistry was solved outside its data the node's own reading says so
+     * ({@code WaterReadings.Reading}).
      */
-    private void amineRanges(State state,long node,DataRangeNotices notices) {
+    private void littleWater(State state,long node,DataRangeNotices notices) {
         var plan=tagModel.aqueous();int slot=state.slot(AQUEOUS),oil=state.slot(OIL);if(slot<0&&oil<0)return;
-        var x=state.amountsView(slot<0?oil:slot);double kg=slot<0?0:x[x.length-1]*molecularWeight(x.length-1),all=0,held=0;
+        var x=state.amountsView(slot<0?oil:slot);double kg=slot<0?0:x[x.length-1]*molecularWeight(x.length-1),all=0,held=0,amine=0;
         for(double n:x)all+=n;
-        var amines=new double[plan.size()];double most=0;
-        for(int a=0;a<amines.length;a++) {
+        for(int a=0;a<plan.size();a++) {
             if(!plan.binder(a))continue;
             double bound=0;boolean gas=false;
-            for(int g=0;g<amines.length;g++)if(plan.bound(g,a)>=0){bound+=x[plan.bound(g,a)];gas|=x[plan.compound(g)]>0;}
-            held+=bound;if(gas||bound>0)amines[a]=x[plan.compound(a)]+bound;most+=amines[a];
+            for(int g=0;g<plan.size();g++)if(plan.bound(g,a)>=0){bound+=x[plan.bound(g,a)];gas|=x[plan.compound(g)]>0;}
+            held+=bound;if(gas||bound>0)amine+=x[plan.compound(a)]+bound;
         }
-        if(!(most>0))return;
         // An oil that dissolved a little amine is no solvent short of water.
-        if(slot<0?most>.1*all:held>com.wormzjl.icheme.science.fluid.network.AqueousExchange.MOST_IONS*kg)notices.say(DataRangeNotices.LITTLE_WATER,node);
-        if(slot<0||!(kg>0)||held>com.wormzjl.icheme.science.fluid.network.AqueousExchange.MOST_IONS*kg)return;
-        for(int a=0;a<amines.length;a++) {
-            if(!(amines[a]>1e-3*most))continue;
-            String name=components().get(plan.compound(a));
-            notices.check(name+" acid gas absorption",state.temperature(),plan.minimumKelvin(a),plan.maximumKelvin(a),"K",node);
-            notices.check(name+" acid gas absorption strength",amines[a]/kg,0,plan.pairCap(a),"mol/kg of water",node);
-        }
+        if(amine>0&&(slot<0?amine>.1*all:held>com.wormzjl.icheme.science.fluid.network.AqueousExchange.MOST_IONS*kg))notices.say(DataRangeNotices.LITTLE_WATER,node);
     }
     private final FluidDomain domain;
     /** The crystals the package admits, in declaration order; empty without a crystal competition. */

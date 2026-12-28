@@ -102,7 +102,10 @@ public final class ProcessSolveJobs {
      */
     static List<com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.Notice> notices(FluidThermodynamics model,PassiveIntervalSolver.Result candidate) {
         var notices=new com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices();
-        for(var reservoir:candidate.graph().reservoirs())if(!reservoir.empty())model.dataRanges(reservoir.state(),reservoir.id(),notices);
+        for(var reservoir:candidate.graph().reservoirs())if(!reservoir.empty()) {
+            model.dataRanges(reservoir.state(),reservoir.id(),notices);
+            if(reservoir.water().outside())notices.say(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.WATER_CHEMISTRY,reservoir.id());
+        }
         return notices.notices();
     }
     /** The detail of an island interval the hard wall budget cut. */
