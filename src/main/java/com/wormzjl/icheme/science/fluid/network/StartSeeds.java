@@ -309,7 +309,7 @@ final class StartSeeds {
                     if(!arrives||!(mass>0))continue;
                     FluidThermodynamics.State delivered;
                     try{delivered=model.folded(model.flashTP(weighted/mass,PhaseLayout.AMBIENT_PRESSURE,n,checkpoint),false);}
-                    catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
+                    catch(IllegalArgumentException refused){continue;}
                     // What arrives may itself be nothing at the bag's resolution: the vessel then stays dry.
                     if(PhaseLayout.bagVolume(delivered,node.inventory().wallCapacity())<=HOLDS_NOTHING*node.inventory().volume())continue;
                     var own=emptyBagSplit(node,weighted/mass,n,heat,checkpoint);
@@ -332,7 +332,7 @@ final class StartSeeds {
                 if(!stocked&&!solver.phaseRefused(node.id())&&near(seed,n,seed.mass(),enthalpy))continue;
                 FluidThermodynamics.State engine;
                 try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
-                catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
+                catch(IllegalArgumentException refused){continue;}
                 // A seed this call has put here itself follows its mixture until that stands: it was mixed of what its donors held in the round before. A tee that two streams
                 // of oily gas reach was mixed while the later one still stood as the gas of its stock, had its phases by that, and stayed 75 K too cold for the pass
                 // (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 14).
@@ -448,7 +448,7 @@ final class StartSeeds {
         double temperature=weighted/mass,h=enthalpy/mass;
         FluidThermodynamics.State engine;
         try{var split=model.equilibriumPH(temperature,seed.pressure(),h,n,checkpoint);engine=split!=null?split:model.flashTP(temperature,seed.pressure(),n,checkpoint);}
-        catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){return null;}
+        catch(IllegalArgumentException refused){return null;}
         var own=StepPhaseRules.junctionSplit(model,n,h,solver.molarMass(n),seed.pressure(),engine,checkpoint);
         var state=model.folded(own!=null?own:engine,true);
         return new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind());
@@ -655,7 +655,7 @@ final class StartSeeds {
     FluidThermodynamics.State flashAt(double[] n,FluidThermodynamics.State seed,double p,FluidThermodynamics.State start,int added,Runnable checkpoint) {
         FluidThermodynamics.State own;
         try{own=StepPhaseRules.junctionSplit(model,n,seed.enthalpy(),seed.mass(),p,start,checkpoint);}
-        catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){return null;}
+        catch(IllegalArgumentException refused){return null;}
         if(own==null)return null;
         var folded=model.folded(own.withSolidState(seed.solids(),seed.solidMoments()),true);
         return (FluidThermodynamics.phaseBits(folded)&added)==added?folded:null;

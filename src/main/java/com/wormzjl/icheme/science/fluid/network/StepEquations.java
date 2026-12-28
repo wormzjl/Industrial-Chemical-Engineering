@@ -702,7 +702,7 @@ final class StepEquations implements SparseNewton.Equations {
             if(!any||!(PhaseLayout.sum(amounts)>0))continue;
             FluidThermodynamics.State drained;
             try{drained=model.flashTP(seed.temperature(),seed.pressure(),amounts,checkpoint).withSolidState(seed.solids(),seed.solidMoments());}
-            catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
+            catch(IllegalArgumentException refused){continue;}
             if(phaseCode(drained)==phaseCode(seed))continue;
             if(result==null)result=new ArrayList<>(seeds);
             result.set(node,drained);
