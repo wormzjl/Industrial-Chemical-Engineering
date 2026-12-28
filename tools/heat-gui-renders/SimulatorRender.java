@@ -100,7 +100,8 @@ public final class SimulatorRender {
         String key = "gui.icheme.flowsheet.basis.pack." + pack.id().replace(':', '.');
         String label = HeatDiagramRender.lang.getOrDefault(key, pack.id());
         return new StreamProps.Fluids(model, pack, id -> {
-            String name = CATALOG.name(id).english();
+            // As the game shows it: the texts file first, then the record's own name.
+            String name = HeatDiagramRender.lang.getOrDefault(CATALOG.name(id).kind().equals("petroleum_fraction") ? "" : CATALOG.name(id).translationKey(), CATALOG.name(id).english());
             String estimate = " (estimated)";
             return !detail.detailed() && name.endsWith(estimate)
                     ? name.substring(0, name.length() - estimate.length())
@@ -1428,9 +1429,9 @@ public final class SimulatorRender {
     }
 
     /**
-     * A column in amine service (batch 2026-12-25-amine-absorption, C6b b5; {@code -Donly=amine}): 30 kg/s of 30 wt% amine at a
-     * loading of 0.45 over 16 trays at 2 bar, run and sized: its block and tile, its door's pages, a door whose draw the service
-     * refuses, and its block on each vacuum.
+     * A column on a loaded amine (batch 2026-12-25-amine-absorption, C6b b5; {@code -Donly=amine}): 30 kg/s of 30 wt% amine at a
+     * loading of 0.45 over 16 trays at 2 bar, run and sized: its block and tile, its door's pages, a door whose draw the trays'
+     * water refuses, and its block on each vacuum.
      */
     private static void amine(Path out) throws Exception {
         var thermo = new FlowThermo(FluidThermodynamics.forNetwork(CATALOG, NETWORK), CATALOG, NETWORK, () -> {
@@ -1485,6 +1486,42 @@ public final class SimulatorRender {
         var finished = new SimulatorHost.Finished(all.sheet(), all.run(), seconds);
         var sized = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true), null);
         sheet(out, "06-amine-sizing", W, H, List.of("T-201 after Size all"), List.of(sized(sized, s -> s.sizing.unit = "T-201")));
+    }
+
+    /**
+     * A sour water stripper (batch 2026-12-25-amine-absorption, stage A6; {@code -Donly=stripper}): 7 kg/s of water with ammonia and hydrogen sulfide over 24
+     * trays at 1.7 bar, on its reboiler and on live steam: the same column as the regenerator's, its pages at both sizes, its products and its solver page.
+     */
+    private static void stripper(Path out) throws Exception {
+        var sour = new LinkedHashMap<String, Double>(Map.of("Water", 380., "Ammonia", 6.3, "HydrogenSulfide", 6.2));
+        String settings = "{\"condensate\":\"RETURNED\",\"stages\":24,\"feed_stage\":2,\"top_pressure\":1.7e5,\"stage_drop\":700,\"diameter\":1.5,\"condenser\":\"EXCHANGER\",\"condenser_temperature\":358.15,";
+        var host = new Host(false, null);
+        var scenes = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var pages = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var small = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var products = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var titles = List.of("On its reboiler", "On live steam");
+        for (var heat : List.of("\"reboiler_duty\":2.2e6}", "\"reboiler_duty\":0,\"steam\":[{\"id\":\"1\",\"stage\":25,\"flow\":55,\"temperature\":433.15}]}")) {
+            var sheet = new Sheet().unit("T-701", "column", 150, 50, settings + heat).feed("SOUR WATER", "T-701", "feed", new Flowsheet.Feed(368.15, 2.5e5, sour, List.of()), 60, 150)
+                    .product("SOUR GAS", "T-701", "overhead", 330, 40).product("STRIPPED WATER", "T-701", "bottoms", 330, 420).build();
+            long start = System.nanoTime();
+            var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+            }, null, FlowsheetSolver.Progress.NONE);
+            double seconds = (System.nanoTime() - start) / 1e9;
+            System.out.printf("stripper sheet: %s, mass gap %.3g, heat gap %.3g W, notes %s%n", run.status(), run.massGap(), run.heatGap(), com.wormzjl.icheme.client.gui.flowsheet.NoteText.all(run));
+            scenes.add(scene(sheet, run, seconds, host, s -> s.gestures.select(new SheetGestures.Selection(true, "T-701"))));
+            var column = new Door.View();
+            pages.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-701", column)));
+            small.add(pages.getLast());
+            var results = new Door.View();
+            results.tab = 2;
+            results.results = com.wormzjl.icheme.client.gui.common.CalculatorColumn.View.PRODUCTS;
+            products.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-701", results)));
+        }
+        sheet(out, "01-stripper-sheet", W, H, titles, scenes);
+        grid(out, "02-stripper-door", DW, DH, titles, pages);
+        grid(out, "03-stripper-door-smallest", 320, 240, titles, small);
+        grid(out, "04-stripper-products", DW, DH, titles, products);
     }
 
     /**
@@ -2099,9 +2136,14 @@ public final class SimulatorRender {
             ejector(out);
             return;
         }
-        // -Donly=amine: a column in amine service (batch 2026-12-25-amine-absorption, C6b b5).
+        // -Donly=amine: a column on a loaded amine (batch 2026-12-25-amine-absorption, C6b b5).
         if ("amine".equals(System.getProperty("only"))) {
             amine(out);
+            return;
+        }
+        // -Donly=stripper: a column on sour water (the same batch, stage A6).
+        if ("stripper".equals(System.getProperty("only"))) {
+            stripper(out);
             return;
         }
         // -Donly=absorber: a column without a condenser (the same batch, A2.7).
