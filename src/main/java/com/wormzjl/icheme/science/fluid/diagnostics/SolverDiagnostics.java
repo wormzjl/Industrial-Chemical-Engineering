@@ -26,6 +26,8 @@ public final class SolverDiagnostics {
     public static final LongAdder valveModeChanges=new LongAdder();
     /** Failed passes, in solves that hold a flow valve, solved again because DeviceModes.openStarved or openFailedRegulators opened a flow valve. */
     public static final LongAdder valveFailureOpenings=new LongAdder();
+    /** Failed passes solved again because DeviceModes.shutReversed shut a pressure valve. */
+    public static final LongAdder reversedValvesShut=new LongAdder();
     /** Regulated balances started for a flow valve's change to regulation, in solves that hold a flow valve. */
     public static final LongAdder valveBalanceRestarts=new LongAdder();
     /** Implicit solves whose graph holds a flow valve (a mass- or volume-flow control valve that is not bare). */
@@ -307,7 +309,7 @@ public final class SolverDiagnostics {
     private static Map<String,LongAdder> counters() {
         var map=new LinkedHashMap<String,LongAdder>();
         map.put("implicitSolves",implicitSolves);map.put("activeSetPasses",activeSetPasses);
-        map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
+        map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("reversedValvesShut",reversedValvesShut);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
         map.put("newtonSolves",newtonSolves);map.put("newtonIterations",newtonIterations);map.put("newtonBacktracks",newtonBacktracks);
         map.put("residualEvaluations",residualEvaluations);map.put("residualEvaluationsInJacobian",residualEvaluationsInJacobian);
         map.put("jacobianBuilds",jacobianBuilds);map.put("jacobianColors",jacobianColors);map.put("jacobianNonzeros",jacobianNonzeros);
