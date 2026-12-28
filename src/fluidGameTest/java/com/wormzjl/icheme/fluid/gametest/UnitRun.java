@@ -187,14 +187,14 @@ abstract class UnitRun<R extends HydroUnitRig> {
         marks.forEach((what, there) -> {
             if (!reached.containsKey(what) && there.getAsBoolean()) {
                 reached.put(what, now);
-                IChemE.LOGGER.info("unit_run {} reached \"{}\" t={} since_set={}", unit, what, now, now - rig.setAt());
+                IChemE.LOGGER.info("unit_run {} reached \"{}\" t={} since_set={} relieved_kg={}", unit, what, now, now - rig.setAt(), rig.relieved());
             }
         });
         var late = marks.keySet().stream().filter(what -> !reached.containsKey(what) && now - rig.setAt() > (what.equals(LEVELS) ? SETTLING : UP)).toList();
         if (!late.isEmpty()) failure = "not reached in time from the settings: " + late;
         if (!up && reached.size() == marks.size()) {
             up = true;
-            IChemE.LOGGER.info("unit_run {} up since_set={}", unit, now - rig.setAt());
+            IChemE.LOGGER.info("unit_run {} up since_set={} relieved_kg={}", unit, now - rig.setAt(), rig.relieved());
         }
         double bed = 0;
         for (var tag : reactors()) {

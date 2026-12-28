@@ -263,20 +263,24 @@ public abstract class HydroUnitRig {
     /** By drum, what it is built holding. */
     private final Map<String, com.wormzjl.icheme.runtime.fluid.StartingCharge> charges = new HashMap<>();
 
+    /** Of its set, what a gas space is commissioned at: the rest is room for its first warming. */
+    private static final double COMMISSIONED = .97;
+
     /**
-     * The drums {@code drums}, one gas space at rest, are built holding {@code kilograms} of the hydrogen the header brings, at the header's temperature: what they
-     * hold themselves at rest, so that cold and without their oil they stand under their sets. By their volumes, for one gas space has one pressure. Drums that a
-     * compressor or a shut valve parts are each charged alone. The lines fill by their first flow, the reactors by the make-up. Called before the drums are placed.
+     * The drums {@code drums}, one gas space, are built holding cold hydrogen of the header's at {@link #COMMISSIONED} of {@code set}, Pa: the pressure at which the space
+     * first gives gas, as a loop is pressured before its oil. What the oil then pushes out leaves by the relief. Drums that a compressor or a shut valve parts are each
+     * charged alone. The lines fill by their first flow, the reactors by the make-up. Called before the drums are placed.
      */
-    protected void charged(double kilograms, String... drums) {
-        double volume = 0;
-        for (var tag : drums) volume += sized.shape(tag).volume();
-        double hydrogen = kilograms / model().molecularWeights()[model().components().indexOf("Hydrogen")];
+    protected void charged(double set, String... drums) {
+        double[] amounts = new double[model().components().size()];
+        HydrogenUnit.HYDROGEN.forEach((id, share) -> amounts[model().components().indexOf(id)] = share);
+        double density = 1 / model().flashTP(HydrogenUnit.HEADER_TEMPERATURE, COMMISSIONED * set, amounts, () -> { }).volume();
         for (var tag : drums) {
             var moles = new HashMap<String, Double>();
-            double part = hydrogen / HydrogenUnit.HYDROGEN.get("Hydrogen") * sized.shape(tag).volume() / volume;
-            HydrogenUnit.HYDROGEN.forEach((id, share) -> moles.put(id, share * part));
+            HydrogenUnit.HYDROGEN.forEach((id, share) -> moles.put(id, share * density * sized.shape(tag).volume()));
             charges.put(tag, new com.wormzjl.icheme.runtime.fluid.StartingCharge(moles, HydrogenUnit.HEADER_TEMPERATURE));
+            IChemE.LOGGER.info("hydro_unit_rig {} built at {} bar with {} kg of hydrogen", tag, COMMISSIONED * set / 1e5,
+                    moles.get("Hydrogen") * model().molecularWeights()[model().components().indexOf("Hydrogen")]);
         }
     }
 
@@ -1980,6 +1984,11 @@ public abstract class HydroUnitRig {
     /** What crossed the boundary {@code stream} since the first {@link #book}, kg: above 0 into the plant. */
     public double booked(String stream) {
         return total.getOrDefault(tools.id(ends.get(stream)), 0.0);
+    }
+
+    /** What the loop's relief has let out since the first {@link #book}, kg; 0 for a unit without one. */
+    public double relieved() {
+        return ends.containsKey(RELIEF) ? -booked(RELIEF) : 0;
     }
 
     /** The reading of line {@code name} at its end: its last pipe that has one, as the pipe at an equipment's nozzle may have none; null before the first. */

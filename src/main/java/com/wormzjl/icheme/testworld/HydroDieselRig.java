@@ -113,9 +113,6 @@ public final class HydroDieselRig extends HydroUnitRig {
         holds(HydroUnit.COMPRESSOR, RECYCLE_VOLUME);
     }
 
-    /** The hydrogen D-301 is built holding, kg: its own at rest in the joined world (2026-12-28). */
-    private static final double SEPARATOR_HYDROGEN = 57;
-
     private void units() {
         pump(HydroUnit.CHARGE_PUMP, Heading.NORTH, -118, 0);
         heater(HydroUnit.HEATER, Heading.NORTH, -107, 0);
@@ -126,7 +123,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         exchanger(HydroUnit.HYDROGEN_EXCHANGER, Heading.SOUTH, -71, 0);
         exchanger(HydroUnit.STRIPPER_EXCHANGER, Heading.SOUTH, -63, 0);
         cooler(HydroUnit.EFFLUENT_COOLER, Heading.SOUTH, -55, -12);
-        charged(SEPARATOR_HYDROGEN, HydroUnit.HP_SEPARATOR);
+        charged(LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), HydroUnit.HP_SEPARATOR);
         drum(HydroUnit.HP_SEPARATOR, Heading.SOUTH, 4, -40, 0);
         drum(HydroUnit.LP_SEPARATOR, Heading.SOUTH, 3, -30, 0);
         absorber(HydroUnit.ABSORBER, HydroUnit.ABSORBER.design(MaterialRuntime.active(), streams, HydroUnit.ABSORBER.pressure()), Heading.NORTH, -34, 20);

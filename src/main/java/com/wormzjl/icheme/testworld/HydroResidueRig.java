@@ -116,9 +116,6 @@ public final class HydroResidueRig extends HydroUnitRig {
         holds(DISTILLATE_PUMP, DISTILLATE_VOLUME);
     }
 
-    /** The hydrogen D-401 and D-402 are built holding, kg: their own at rest in the joined world (2026-12-28), 106 and 581. An open line joins them, so they are one gas space. */
-    private static final double SEPARATOR_HYDROGEN = 687;
-
     private void units() {
         pump(CHARGE_PUMP, Heading.NORTH, 10, 0);
         heater(HEATER, Heading.NORTH, 22, 0);
@@ -127,7 +124,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         // The exchangers' channels to the south: the effluent runs in their shells on the north, what it heats on the south.
         exchanger(FEED_EXCHANGER, Heading.SOUTH, 57, 0);
         exchanger(HYDROGEN_EXCHANGER, Heading.SOUTH, 65, 0);
-        charged(SEPARATOR_HYDROGEN, HOT_SEPARATOR, COLD_SEPARATOR);
+        // An open line joins the two, so they are one gas space.
+        charged(LoopAbsorber.takesFrom(ABSORBER.pressure()), HOT_SEPARATOR, COLD_SEPARATOR);
         drum(HOT_SEPARATOR, Heading.SOUTH, 4, 74, 0);
         cooler(GAS_COOLER, Heading.NORTH, 83, -16);
         drum(COLD_SEPARATOR, Heading.SOUTH, 4, 107, 0);
