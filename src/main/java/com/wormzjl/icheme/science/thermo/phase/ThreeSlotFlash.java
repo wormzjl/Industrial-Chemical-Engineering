@@ -59,10 +59,6 @@ final class ThreeSlotFlash {
      * a phase of 1e-6 to 1e-12 of the feed then had good Newton steps refused on rounding (23 of 401 steam states, H1).
      */
     private static final double DESCENT_GIBBS_SCALE = 1.0;
-    /** Two present slots on one root within this {@code sum z (ln x - ln x')^2} are one phase. */
-    private static final double SLOT_DUPLICATE = 1.0e-8;
-    /** Two slots of one composition whose compressibility factors agree within this share are on one root. */
-    private static final double SLOT_SAME_ROOT = 1.0e-2;
     /** Newton steps of the slots' Rachford-Rice, and its tolerance on the gradient {@code 1 - sum_i x_ik}. */
     private static final int RACHFORD_RICE_SLOTS_ITERATIONS = 100;
     private static final double SLOT_FRACTION_TOLERANCE = 1.0e-13;
@@ -174,6 +170,7 @@ final class ThreeSlotFlash {
         while (true) {
             if (!descended && !slotSubstitution(t, material, w)) return FAILED;
             descended = false;
+            if (slotsPresent(s) == SLOT_COUNT) joinDuplicate(material, w);
             int present = slotsPresent(s);
             // The audit: every present product against the stability test.
             int reseed = -1, unstable = -1;
@@ -439,10 +436,9 @@ final class ThreeSlotFlash {
     }
 
     /**
-     * Drops one of two watched slots whose compositions agree within {@link #SLOT_DUPLICATE}
-     * ({@code sum_i z_i (ln x_ik - ln x_il)^2}) on one root: one phase taken twice, which leaves Q's Hessian singular. The
-     * present one (the lower where both are) stays and takes both fractions. One root is judged by the compressibility
-     * factors the evaluations took, within {@link #SLOT_SAME_ROOT} of the larger, never by the requested label: where the
+     * Drops one of two watched slots that are one phase ({@link FluidTpEquilibrium#onePhase}): taken twice, it leaves Q's
+     * Hessian singular. The present one (the lower where both are) stays and takes both fractions. One root is judged by the
+     * compressibility factors the evaluations took, never by the requested label: where the
      * cubic has one root a vapour slot and a liquid slot evaluate the same phase (W3b step 1c: CO2 over water at 25 C with
      * an oil-rich seed kept the gas twice, a tie line of zero).
      */
@@ -452,15 +448,7 @@ final class ThreeSlotFlash {
             if (!s.watched[k]) continue;
             for (int l = k + 1; l < SLOT_COUNT; l++) {
                 if (!s.watched[l]) continue;
-                double zk = s.compressibility[k], zl = s.compressibility[l];
-                if (!(Math.abs(zk - zl) <= SLOT_SAME_ROOT * Math.max(Math.abs(zk), Math.abs(zl)))) continue;
-                double distance = 0.0;
-                for (int a = 0; a < material.presentCount; a++) {
-                    int i = material.present[a];
-                    double d = DeterministicMath.log(s.composition[k][i]) - DeterministicMath.log(s.composition[l][i]);
-                    distance += material.z[i] * d * d;
-                }
-                if (distance < SLOT_DUPLICATE) {
+                if (onePhase(k, l, material, s)) {
                     int kept = s.present[l] && !s.present[k] ? l : k, dropped = kept == k ? l : k;
                     s.watched[dropped] = false;
                     s.present[dropped] = false;
@@ -471,6 +459,34 @@ final class ThreeSlotFlash {
             }
         }
         return false;
+    }
+
+    /**
+     * Of three final products two that are one phase are joined, their amounts added. The substitution drops such a pair as it goes, but the Newton
+     * finish can start from two liquids apart and end with both on one composition; its equations hold there at any share of the two, so the share
+     * it returned was arbitrary (batch 2026-12-25-amine-absorption, A1: 76 wt% methyldiethanolamine with gas, one liquid as 855 and 7 350 mol). Two
+     * products that are one are {@link #slotOutcome}'s merged split.
+     */
+    private void joinDuplicate(Feed material, Workspace w) {
+        Slots s = w.slots;
+        for (int k = 0; k < SLOT_COUNT; k++) {
+            for (int l = k + 1; l < SLOT_COUNT; l++) {
+                if (!onePhase(k, l, material, s)) continue;
+                for (int i = 0; i < count; i++) {
+                    s.moles[k][i] += s.moles[l][i];
+                    s.moles[l][i] = 0.0;
+                }
+                s.beta[k] += s.beta[l];
+                s.beta[l] = 0.0;
+                s.watched[l] = false;
+                s.present[l] = false;
+                return;
+            }
+        }
+    }
+
+    private static boolean onePhase(int k, int l, Feed material, Slots s) {
+        return FluidTpEquilibrium.onePhase(s.composition[k], 1.0, s.compressibility[k], s.composition[l], 1.0, s.compressibility[l], material.z, 1.0);
     }
 
     /**

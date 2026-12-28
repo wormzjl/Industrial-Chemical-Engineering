@@ -230,6 +230,29 @@ public final class FluidTpEquilibrium {
     /** A single mixture phase whose stability test met a stationary point within this {@code sum (ln W_i - ln z_i)^2} of the feed is in the critical band. */
     public static final double BAND_STATIONARY_DISTANCE = 0.1;
 
+    /** Two phases on one root within this {@code sum z (ln x - ln x')^2} are one phase. */
+    private static final double ONE_PHASE = 1.0e-8;
+    /** Two phases of one composition whose compressibility factors agree within this share are on one root. */
+    private static final double ONE_ROOT = 1.0e-2;
+
+    /**
+     * Whether two phases at one temperature and pressure are one phase taken twice: their compositions agree and they lie on one root, judged by
+     * {@code volume} and {@code otherVolume}, their compressibility factors or molar volumes, never by a label. The share between two such phases
+     * says nothing: every one meets the equations. {@code overall}: the amounts of both and of what stands beside them; a compound with none is
+     * not read. {@code total}, {@code otherTotal} and {@code overallTotal}: the sums the three lists are divided by.
+     */
+    public static boolean onePhase(double[] amounts, double total, double volume, double[] other, double otherTotal, double otherVolume,
+                                   double[] overall, double overallTotal) {
+        if (!(Math.abs(volume - otherVolume) <= ONE_ROOT * Math.max(Math.abs(volume), Math.abs(otherVolume)))) return false;
+        double distance = 0.0;
+        for (int i = 0; i < overall.length; i++) {
+            if (!(overall[i] > 0.0)) continue;
+            double d = DeterministicMath.log(amounts[i] / total) - DeterministicMath.log(other[i] / otherTotal);
+            distance += overall[i] / overallTotal * d * d;
+        }
+        return distance < ONE_PHASE;
+    }
+
     private final PhaseContract contract;
     private final CubicPhaseEvaluator evaluator;
     private final PengRobinsonKernel kernel;

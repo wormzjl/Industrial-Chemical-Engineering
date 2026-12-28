@@ -937,7 +937,9 @@ public final class FluidThermodynamics {
      * {@code state} restated at its temperature and pressure with its trace phases folded ({@link #foldTracePhases}),
      * its solids kept; the state itself when it holds none. The fluid network's one statement of which phases a node has:
      * every flash ({@link #flashTP}), the reconstruction's restatement of a node and the phase set each Newton pass is
-     * laid out for pass through it. Never inside a residual: a fold is a jump of the state function.
+     * laid out for pass through it. Never inside a residual: a fold is a jump of the state function. Two liquids that are one
+     * phase ({@code FluidTpEquilibrium.onePhase}) are joined here too, into the larger: a closure that starts with two real
+     * liquids can end with both on one composition, and the share between them is then arbitrary.
      */
     public State folded(State state){return folded(state,false,0);}
     /** {@link #folded(State)} for a node that is a pipe junction ({@code junction}) or a vessel (the same rule since W3b). */
@@ -966,12 +968,19 @@ public final class FluidThermodynamics {
     }
     private State folded(State state,TranslatedPengRobinson.Workspace terms,boolean rigid,int vanishing) {
         double[] v=state.vaporAmounts(),l=state.liquidAmounts(),a=state.aqueousAmounts();
-        int gas=rigid?rigidGas(state):0;
-        if(!foldTracePhases(v,l,a,vanishing|gas&~GAS_STANDS,(gas&GAS_STANDS)!=0))return state;
+        int gas=rigid?rigidGas(state):0;boolean joined=oneLiquid(state,l,a);
+        if(joined)move(sum(l)<sum(a)?l:a,sum(l)<sum(a)?a:l);
+        if(!foldTracePhases(v,l,a,vanishing|gas&~GAS_STANDS,(gas&GAS_STANDS)!=0)&&!joined)return state;
         SolverDiagnostics.count(SolverDiagnostics.traceFolds);
         return placedState(state.temperature(),state.pressure(),v,l,a,terms);
     }
 
+    private static boolean oneLiquid(State state,double[] liquid,double[] aqueous) {
+        var first=state.phase(State.LIQUID);var second=state.phase(State.AQUEOUS);
+        if(first==null||second==null)return false;
+        double[] both=liquid.clone();for(int i=0;i<both.length;i++)both[i]+=aqueous[i];
+        return com.wormzjl.icheme.science.thermo.phase.FluidTpEquilibrium.onePhase(liquid,sum(liquid),first.molarVolume(),aqueous,sum(aqueous),second.molarVolume(),both,sum(both));
+    }
     /**
      * The trace verdict on a rigid vessel's gas (batch 2026-11-10-rigid-reservoir; owner decision of 2026-11-10 amending D34):
      * the gas is judged by its volume share of the fluid alone. A liquid-full rigid tank drained below its vapour pressure

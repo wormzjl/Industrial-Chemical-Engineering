@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.reaction.TagPlan;
 import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.thermo.phase.FluidTpEquilibrium;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -392,6 +393,56 @@ class AqueousExchangeTest {
         }
         System.out.printf("A2 pending: %d of 600 stocks came to a closure that books nothing, %d of them without an answer%n", quiet, skipped);
         assertTrue(quiet > 550, "at rest " + quiet);
+    }
+
+    /** Whether a state holds one liquid in two slots. */
+    private static boolean doubled(FluidThermodynamics.State state) {
+        var first = state.phase(FluidThermodynamics.State.LIQUID); var second = state.phase(FluidThermodynamics.State.AQUEOUS);
+        if (first == null || second == null) return false;
+        double[] l = state.liquidAmounts(), a = state.aqueousAmounts(), both = l.clone();
+        for (int i = 0; i < both.length; i++) both[i] += a[i];
+        return FluidTpEquilibrium.onePhase(l, Arrays.stream(l).sum(), first.molarVolume(), a, Arrays.stream(a).sum(), second.molarVolume(), both, Arrays.stream(both).sum());
+    }
+
+    /**
+     * Two liquids of one composition are one phase, whatever the flash's last step was: the chemistry reads one liquid's water, and an arbitrary share
+     * between two equal slots gave it 10 or 89 kg of the same 100 kg, start after start (A1 of WATER_CHEMISTRY_REVIEW.md).
+     */
+    @Test void oneLiquidStandsInOneSlot() {
+        // Kelvin, pascal, then mol of the amine, hydrogen sulfide, carbon dioxide and nitrogen beside 100 kg of water: 76 (the review's), 61, 65 and 76 wt%.
+        for (double[] v : new double[][] {{304, 2.75e5, 2653, 519, 367, 383}, {313.571, 676010, 1320.75, 197.324, 480.315, 69.117},
+                {317.2308, 1054728.4, 1540.5652, 137.6416, 506.2408, 39.0609}, {347.9394, 413152.5, 2597.7682, 993.8795, 134.2889, 408.4656}}) {
+            double[] n = water(MDEA, v[2], H2S, v[3], CO2, v[4]);
+            n[WATER] *= .1; n[at("Nitrogen")] = v[5];
+            var graph = vessel(n, v[0], v[1]);
+            double free = Double.NaN;
+            for (int start = 1; start <= 20; start++) {
+                graph = SoluteExchange.exchange(graph, MODEL, NOOP).graph();
+                var state = only(graph).state();
+                assertFalse(doubled(state), "start " + start + " at " + v[0] + " K");
+                double kilograms = SoluteExchange.freeWater(MODEL, state);
+                if (start == 6) free = kilograms;
+                if (start > 6) assertEquals(free, kilograms, 1e-9 * free, "the free water of start " + start + " at " + v[0] + " K");
+            }
+        }
+    }
+
+    /** The same over random strong solutions, 60 to 95 wt%, with the three gases. */
+    @Test void noStrongSolutionHoldsOneLiquidTwice() {
+        var random = new SplittableRandom(20261229);
+        for (int i = 0; i < 1000; i++) {
+            double share = .6 + .35 * random.nextDouble();
+            double amine = 100 * share / (1 - share) / MODEL.molecularWeight(at(MDEA));
+            double[] n = water(MDEA, amine, H2S, .4 * amine * random.nextDouble(), CO2, .4 * amine * random.nextDouble());
+            n[WATER] *= .1; n[at("Nitrogen")] = .3 * amine * random.nextDouble();
+            var graph = vessel(n, 300 + 60 * random.nextDouble(), 1e5 * Math.pow(20, random.nextDouble()));
+            for (int start = 0; start < 12; start++) {
+                var r = SoluteExchange.exchange(graph, MODEL, NOOP);
+                assertFalse(doubled(only(r.graph()).state()), "vessel " + i + " " + Arrays.toString(n));
+                if (!r.converted()) break;
+                graph = r.graph();
+            }
+        }
     }
 
     /** One count of ions, of one sign: 60 mol/kg of ammonium bisulfide is solved, 110 is not, and neither stays due. */
