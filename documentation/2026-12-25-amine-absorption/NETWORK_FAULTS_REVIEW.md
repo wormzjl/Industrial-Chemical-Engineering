@@ -277,7 +277,7 @@ Forms tried on A and B, million state calls over the six replays; accepted and r
 | Form | `j8-4208` | `joined-6-3501` | `j8-3607` |
 |---|---|---|---|
 | none | 16.6 | 6.6 | 24.5 |
-| a failed pass gives back the last strike alone | 19.7 | 9.6 | not complete |
+| a failed pass gives back the last strike alone | 19.7 | 9.6 | 31.4 |
 | the opened valve's line starts at its law's flow | 11.1 | 6.6 | 24.5 |
 | the same, for every open line that stood still | 14.8 | 5.9 | 28.6 |
 | after a failure the next pass starts from the pass's own start | 13.4 | 5.9 | 32.2 |
@@ -285,4 +285,4 @@ Forms tried on A and B, million state calls over the six replays; accepted and r
 | **one failed pass in a row allowed** | **7.7** | **4.0** | **17.4** |
 
 **Proposed, not built:** one failed pass in a row in place of 6 and 3. `SHORT_FAILURES`, `SHORT_TRIALS` and `refusals` go. What it does not do: the same sizes are refused, for why 35 and 104 find no root there is not shown. The first failures
-stall with small rows (0.01 to 0.3) at sound temperatures (316 to 327 K) in 8 of 11 attempts.
+stall with small rows (0.01 to 0.3) in 8 of 11 attempts, the two fittings at 304 to 327 K.
