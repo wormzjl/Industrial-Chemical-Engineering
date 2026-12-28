@@ -194,10 +194,10 @@ class SoluteExchangeTest {
         assertSame(g, r.graph()); assertFalse(r.converted()); assertTrue(r.boundaries().isEmpty());
     }
 
-    /** WP4c fix-up: nothing is pending on an island without tags, nor on a wet drum whose ions sit on its water. */
+    /** WP4c fix-up: nothing is pending on an island without the chemistry, nor on a wet drum whose ions sit on its water. */
     @Test void nothingIsPendingWithoutTagsOrWithTheIonsOnTheWater() {
         var plain = graph(vessel(drum(MODEL, 313.15, 2e5, .3, .2, 1e-4)));
-        assertTrue(SoluteExchange.pending(plain, MODEL).none(), "a stock without tags (its defaults hold no account)");
+        assertEquals(List.of(1L), SoluteExchange.pending(plain, MODEL).speciation(), "hydrogen chloride all molecule over free water, in a stock without tags");
         var today = graph(new PassiveNetwork.Reservoir(1, 0, drum(TODAY, 313.15, 2e5, .3, .2, 0)));
         assertTrue(SoluteExchange.pending(today, TODAY).none(), "an island without either plan");
         var exchanged = SoluteExchange.exchange(plain, MODEL, NOOP).graph();

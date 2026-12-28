@@ -38,8 +38,8 @@ public final class AqueousExchange {
     private static final double PENDING = 1e-6;
     /** The share of the larger amounts an amount may round below 0 by. */
     private static final double ROUNDING = 1e-12;
-    /** The part of the first temperature move its answer is closed to, and the least move that is closed, K. */
-    private static final double CLOSED = 1e-4, LEAST_KELVIN = 1e-3;
+    /** The part of the first temperature move its answer is closed to. */
+    private static final double CLOSED = 1e-4;
     private static final int TRIALS = 30;
     /** The least share of an answer's move a vessel takes at one start, after six halvings. */
     static final double LEAST_SHARE = 1. / 64;
@@ -164,7 +164,7 @@ public final class AqueousExchange {
         /** The free water, kg, the last answer's pH and the energy of the holdup's own flash (not a number until it is made). */
         double water, pH, start;
         /** Whether gas binds, or stands bound; whether the last question had no answer; whether the last answer lies outside the data; whether the holdup was asked; whether {@link #found} is its answer. */
-        boolean binding, refused, outside, asked, answered;
+        boolean binding, refused, extrapolated, asked, answered;
 
         void load(FluidThermodynamics model, TagModel tags, double[] moles, TagSet held, FluidThermodynamics.State state) {
             var plan = tags.aqueous();
@@ -178,7 +178,7 @@ public final class AqueousExchange {
         }
 
         /** There is no answer to read a pH of. */
-        void unread() { pH = Double.NaN; outside = false; }
+        void unread() { pH = Double.NaN; extrapolated = false; }
 
         /** The way from the holdup's homes to those found, by {@code share}. */
         Stock between(double share) {
@@ -278,7 +278,7 @@ public final class AqueousExchange {
             }
             if (ions(plan, out.tagged, out.bound, strong[0], strong[1]) > MOST_IONS * w) return false;
             out.sum();
-            trial = found; found = out; pH = law.pH; outside = law.outsideRange;
+            trial = found; found = out; pH = law.pH; extrapolated = law.outsideRange;
             return true;
         }
     }
@@ -411,10 +411,11 @@ public final class AqueousExchange {
         }
         // The root lies between no move of the temperature and the first answer's; a trial keeps within half and twice the holdup's own. The
         // secant (Illinois); each residual is the move an answer makes less the one it was taken at. A trial the law has no answer at is
-        // halved toward the side that has; the last answer found stands.
+        // halved toward the side that has; the last answer found stands. However small the move, it is closed: left alone it overshoots by up to
+        // half and grows from start to start, and a vessel then never rests.
         double a = 0, fa = first, b = Math.clamp(first, -.5 * t, t), before = 0, last = 0;
         boolean far = false;
-        for (int pass = 0; pass < TRIALS && Math.abs(first) > LEAST_KELVIN; pass++) {
+        for (int pass = 0; pass < TRIALS && Math.abs(first) > ROUNDING * t; pass++) {
             if (!water.solve(t + b, w)) { if (far) break; b *= .5; continue; }
             double fb = -b;
             for (int k = 0; k < n * n; k++) fb += kelvin[k] * (water.found.bound[k] - stock.bound[k]);
@@ -536,7 +537,7 @@ public final class AqueousExchange {
     static SoluteExchange.Exchanged vessel(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, Runnable checkpoint, WaterReadings.Reading[] readings, int i) {
         var exchanged = vessel(node, model, tags, checkpoint);
         var water = WORK.get();
-        readings[i] = WaterReadings.Reading.of(water.pH, water.outside, exchanged == null && water.asked && shows(water));
+        readings[i] = WaterReadings.Reading.of(water.pH, water.extrapolated, exchanged == null && water.asked && shows(water));
         return exchanged;
     }
 

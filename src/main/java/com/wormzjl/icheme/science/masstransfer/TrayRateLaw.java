@@ -291,7 +291,7 @@ public final class TrayRateLaw {
             fraction += t.massFraction[a];
         }
         if (fraction > 1) throw new IllegalArgumentException("amine mass fraction: must be at most 1, got " + fraction);
-        notNegative("hydroxide", t.hydroxide);
+        notNegative("water's anion", t.hydroxide);
         for (int g = 0; g < t.gases.length; g++) {
             positive("molar mass", t.kilogramsPerMole[g]); positive("diffusion volume", t.diffusionVolume[g]); notNegative("partial pressure", t.partialPressure[g]);
             if (t.gases[g] == null) continue;
