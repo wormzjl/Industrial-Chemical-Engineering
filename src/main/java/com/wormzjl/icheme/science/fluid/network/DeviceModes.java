@@ -109,7 +109,7 @@ final class DeviceModes {
             // supplier pulled to 7 to 73 kPa and 14 to 28 kPa), an active-set cycle (D15_HOLDS_REVIEW.md).
             if(pump.targetVolumeFlow()==0||solver.suctions.vapourLocked(i))next=FlowControl.Mode.CLOSED;
             else if(mode==FlowControl.Mode.MOVER_LAW&&flow<-1e-10)next=askedBack(equations,x,modes,i)?mode:FlowControl.Mode.CLOSED;
-            else if(mode==FlowControl.Mode.CLOSED&&solver.riseLimit(graph,i,solver.suctions.riseDensity(i,rho),states.get(pipe.first()).pressure())-demand(graph,pipe,states,rho)>band)next=FlowControl.Mode.MOVER_LAW;
+            else if(mode==FlowControl.Mode.CLOSED&&solver.riseLimit(graph,i,solver.suctions.riseDensity(i,rho),states.get(pipe.first()).pressure())-demand(graph,i,states,rho)>band)next=FlowControl.Mode.MOVER_LAW;
             else if(mode==FlowControl.Mode.MOVER_LAW&&pump.liquid()&&solver.suctions.starved(equations,i,states,flow/rho,band))next=FlowControl.Mode.PUMP_SUCTION_LIMIT;
             else if(mode==FlowControl.Mode.PUMP_SUCTION_LIMIT&&flow<-1e-10)next=FlowControl.Mode.CLOSED;
             else if(mode==FlowControl.Mode.PUMP_SUCTION_LIMIT&&solver.lawResidual(graph,i,flow/rho,head,solver.suctions.riseDensity(i,rho),states.get(pipe.first()).pressure())>band)next=FlowControl.Mode.MOVER_LAW;
@@ -204,7 +204,9 @@ final class DeviceModes {
     double shutoffMargin(PassiveNetwork graph,int edge) {
         var pipe=graph.pipes().get(edge);var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
         double suction=PortStreams.endDensity(model,a.state(),PortEnd.first(graph,pipe));
-        return solver.riseLimit(graph,edge,solver.suctions.riseDensity(edge,suction),a.state().pressure())-(PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),suction)-PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),suction)
+        double lifts=solver.riseLimit(graph,edge,solver.suctions.riseDensity(edge,suction),a.state().pressure()),line=emptyLine(graph,edge,a.state(),suction);
+        if(!Double.isNaN(line))return lifts-line;
+        return lifts-(PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),suction)-PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),suction)
                 +suction*GRAVITY*(b.elevation()-a.elevation()));
     }
     /** What each connection's series passes at most on its set-flow movers' laws ({@link ControlConstraints#moverBounds}):
@@ -449,6 +451,35 @@ final class DeviceModes {
      * flow exceeds it by more than {@link #shutoffBand}: in {@code CLOSED} the actuator row pins the flow to zero, so the
      * free head unknown is this demand and the margin is how much head the mover has in hand.
      */
+    private double demand(PassiveNetwork graph,int edge,List<FluidThermodynamics.State> states,double density) {
+        double line=emptyLine(graph,edge,states.get(graph.pipes().get(edge).first()),density);
+        return Double.isNaN(line)?demand(graph,graph.pipes().get(edge),states,density):line;
+    }
+    /**
+     * What an empty line asks of the mover {@code edge} before it: the pressure of the node it would come to, over its {@code suction}'s, and the column of what it lifts,
+     * of {@code density}, up to there; of several the least. NaN where its discharge is no placeholder, or the line ends nowhere. The placeholders hold what they were
+     * built on and say nothing of it (batch 2026-12-25-amine-absorption): a pump at a tenth of its speed under a line that climbs 15 m found its first fitting at the
+     * air's pressure, started at every step, was filled in after three passes without a root, and shut on the column it then stood under.
+     */
+    private double emptyLine(PassiveNetwork graph,int edge,FluidThermodynamics.State suction,double density) {
+        var pipe=graph.pipes().get(edge);if(!placeholder(graph,pipe.second()))return Double.NaN;
+        var seen=new boolean[graph.reservoirs().size()];var reached=new java.util.ArrayDeque<Integer>();seen[pipe.first()]=seen[pipe.second()]=true;reached.add(pipe.second());
+        double least=Double.NaN;var first=graph.reservoirs().get(pipe.first());
+        while(!reached.isEmpty()) {
+            int at=reached.poll();
+            for(int e=0;e<graph.pipes().size();e++) {
+                var line=graph.pipes().get(e);boolean forward=line.first()==at;if(e==edge||!forward&&line.second()!=at)continue;
+                int next=forward?line.second():line.first();
+                if(seen[next]||setShut(line.control(),false)||!PassiveStepSolver.boundaryAllowed(graph,line,forward?1:-1))continue;
+                seen[next]=true;if(placeholder(graph,next)){reached.add(next);continue;}
+                var end=graph.reservoirs().get(next);
+                double asks=end.state().pressure()-PortStreams.columnEndPressure(model,first,pipe.firstPort(),suction,density)+density*GRAVITY*(end.elevation()-first.elevation());
+                if(!(asks>=least))least=asks;
+            }
+        }
+        return least;
+    }
+    private static boolean placeholder(PassiveNetwork graph,int node){var at=graph.reservoirs().get(node);return at.junction()&&at.inventory().placeholder();}
     private double demand(PassiveNetwork graph,PassiveNetwork.Pipe pipe,List<FluidThermodynamics.State> states,double density) {
         return PortStreams.columnEndPressure(model,graph.reservoirs().get(pipe.second()),pipe.secondPort(),states.get(pipe.second()),density)
                 -PortStreams.columnEndPressure(model,graph.reservoirs().get(pipe.first()),pipe.firstPort(),states.get(pipe.first()),density)

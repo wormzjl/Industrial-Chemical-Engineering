@@ -374,7 +374,7 @@ public final class PassiveStepSolver {
     private List<PassiveNetwork.Pipe.Identity> beAcceptedPipes=List.of();
     private long[] beAcceptedNodeIds=new long[0];
     /** The interval solver accepted a step of this structure. */
-    void markBackwardEulerAccepted(PassiveNetwork graph,Result result){beAcceptedPipes=identitiesOf(graph);beAcceptedNodeIds=nodeIds(graph);rememberOpenings(graph,result.massFlows(),result.devicePressureChanges(),result.modes());}
+    void markBackwardEulerAccepted(PassiveNetwork graph,Result result){fillsFirst=false;beAcceptedPipes=identitiesOf(graph);beAcceptedNodeIds=nodeIds(graph);rememberOpenings(graph,result.massFlows(),result.devicePressureChanges(),result.modes());}
     /** Whether no step of this structure has been accepted yet: the cold start after compile, a topology change, or a job
      * start with no committed interval on this structure. */
     boolean backwardEulerCold(PassiveNetwork graph){return !(sameLines(beAcceptedPipes,identitiesOf(graph))&&Arrays.equals(beAcceptedNodeIds,nodeIds(graph)));}
@@ -423,7 +423,7 @@ public final class PassiveStepSolver {
     void rest() {
         ownership.check("Each executing island job needs its own step workspace");
         if(preparedPass!=null){preparedPass.giveUpPrepared();preparedPass=null;}
-        lastSolve=null;carry=CarriedPoint.none();beforeTake=null;constants=SolveConstants.none();
+        lastSolve=null;carry=CarriedPoint.none();beforeTake=null;fillsFirst=false;constants=SolveConstants.none();
         balanceFor=null;balanceCache=null;balanceClosedFor=null;
     }
     /** The same pipe identities and node ids. */
@@ -547,6 +547,8 @@ public final class PassiveStepSolver {
      * connections; its last flows shut the line behind a pump, and no step size passed (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 21).
      */
     private CarriedPoint beforeTake;
+    /** Whether the last try from this start filled the empty line behind a starting pump and converged: refused for its size, the next, shorter one fills it first. */
+    private boolean fillsFirst;
     /** Whether {@code point} stands on a placeholder's take that {@code graph}, the step's start, does not hold. */
     private static boolean untaken(CarriedPoint point,PassiveNetwork graph) {
         var taken=point.taken();
@@ -752,7 +754,18 @@ public final class PassiveStepSolver {
         // The flow valves a failed pass has opened in this solve ({@link DeviceModes#openFailedRegulators}).
         // The pressure valves a failed pass has shut in this solve ({@link DeviceModes#shutReversed}).
         boolean[] shutOnFailure=new boolean[graph.pipes().size()],liftedOnFailure=new boolean[graph.pipes().size()];
-        boolean filledOnFailure=false;
+        boolean filledOnFailure=false,fillFirst=fillsFirst&&!rateOnly,filledLine=false;if(!rateOnly)fillsFirst=false;
+        // A try that needed the empty line behind a starting pump filled was refused for its size: the next one fills it before its first pass.
+        if(fillFirst) {
+            filledOnFailure=true;
+            var point=new StepEquations(this,model,graph,dt,modes,boundaryClosed,seeds,reachable,supports(graph,seeds,reachable,promoted),pipeIdentities,checkpoint,new PassStart(null,false,seeded.flashRestated()));
+            var filled=seeding.startedPumps(graph,seeds,Arrays.copyOfRange(point.initial(),point.edgeOffset,point.edgeOffset+graph.pipes().size()),modes,boundaryClosed,dt,checkpoint);
+            if(filled!=null) {
+                if(taken==null)taken=new boolean[original.reservoirs().size()];
+                original=adopt(original,graph,filled,inputStates,taken,takes);graph=original;
+                seeds=filled.states();seeded=filled;filledLine=true;
+            }
+        }
         boolean[] openedOnFailure=new boolean[graph.pipes().size()],unstalled=new boolean[graph.reservoirs().size()];
         // What the next pass's start point is handed (S-03): the first pass the junctions the seeds restated; each pass consumes it.
         var passStart=new PassStart(null,false,seeded.flashRestated());
@@ -834,7 +847,7 @@ public final class PassiveStepSolver {
                     if(filled!=null) {
                         if(taken==null)taken=new boolean[original.reservoirs().size()];
                         original=adopt(original,graph,filled,inputStates,taken,takes);
-                        seeds=filled.states();passStart=new PassStart(null,false,filled.flashRestated());continue;
+                        seeds=filled.states();passStart=new PassStart(null,false,filled.flashRestated());filledLine=true;continue;
                     }
                 }
                 // A pressure valve whose set asks for gas back is shut before any flow valve is taken for what has no root.
@@ -1219,7 +1232,7 @@ public final class PassiveStepSolver {
             for(int edge=0;edge<flows.length;edge++)if(boundaryClosed[edge]&&graph.pipes().get(edge).control() instanceof FlowControl.Passive)acceptedModes.set(edge,FlowControl.Mode.CLOSED);
             if(SolverDiagnostics.ENABLED)SolverDiagnostics.count(SolverDiagnostics.solidMomentProjectionsAtAcceptedPoints,
                     equations.negativeSolidUnknowns(x)+equations.negativeSolidUnknowns(reconstructed));
-            lastSolve=new LastSolve(equations,x);
+            lastSolve=new LastSolve(equations,x);if(!rateOnly)fillsFirst=filledLine;
             // A vessel that ran dry within the step, or an open one that vented all it held (owner rule of 2026-10-21), holds
             // nothing at its end and shows the ambient outside its own wall (decision D54; an open vessel's surface, C1 B).
             var endStates=projection.states();List<FluidThermodynamics.State> shown=null;
