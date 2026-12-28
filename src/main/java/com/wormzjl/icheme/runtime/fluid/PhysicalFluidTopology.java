@@ -738,7 +738,7 @@ public final class PhysicalFluidTopology {
     public static long burnerSinkIdentity(long physicalId){return Long.MIN_VALUE/64+physicalId;}
     private static long burnerPipeIdentity(long physicalId){return Long.MIN_VALUE/32+physicalId;}
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates) {
-        return compile(devices,boundaryStates,Map.of(),boundaryStates.values().stream().findFirst().map(PassiveNetwork.Reservoir::state).orElse(null));
+        return compile(devices,boundaryStates,Map.of(),boundaryStates.entrySet().stream().min(Map.Entry.comparingByKey()).map(e->e.getValue().state()).orElse(null));
     }
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates,Map<Long,InlineFilter> filterStock,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State idleSeed) {return compile(devices,boundaryStates,filterStock,idleSeed,Set.of());}
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates,Map<Long,InlineFilter> filterStock,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State idleSeed,Set<Long> flowmeters) {return compile(devices,boundaryStates,filterStock,idleSeed,flowmeters,Map.of());}
@@ -881,9 +881,11 @@ public final class PhysicalFluidTopology {
             // and never a fluid (D55), so each junction built on it, a virtual one too, is a placeholder, which takes what first
             // reaches it (junction, PassiveNetwork.placeholderJunction).
             // A cut desalter's port node stands at the ambient too (DesalterCut.boundaries; batch 2026-11-26-desalter-unit, step
-            // 5): its state is a pressure, never what its account gives, and it is its island's first boundary.
+            // 5): its state is a pressure, never what its account gives, and it is its island's first boundary. That pressure is the port's own and no other
+            // line's: what is built on either stands at 1 atm ({@code idleSeed}; batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 24: an empty
+            // water header stood at the 50 bar of a reactor's outlet, and opened its spillback at 5).
             var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty()||UnitPorts.owner(first.id())!=0;
-            var boundarySeed=first.state();
+            var boundarySeed=ambient&&idleSeed!=null?idleSeed:first.state();
             var seed=boundarySeed.solids().empty()?boundarySeed:boundarySeed.withSolids(com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>();var indices=new HashMap<Long,Integer>();
             var fuelReceivers=new LinkedHashMap<Integer,Device>();
