@@ -121,7 +121,7 @@ The column takes the alloy with them: on stainless steel its own feed tray and t
   all; each opens all of the flow valves 3 to 8 times, and none is found short. K-401 loses its flow, P-401 stops once and P-402 twice. The last job goes through on the next try. The feed is back after 7,200 ticks (5,400), of 24,000 allowed.
 - *Not the chemistry, nor a column* (*measured*): at tick 15,501, as the job is cut off, every reading of the unit is the plant's run's within 1 %. The plant's one cut-off job is in the same outage's return (slice 15,900); before that thread's section 14 it had ten, beginning in the same 100 ticks. Why the solve
   finds no step there is not traced.
-- The saves from tick 15,401 on and the log: `tmp/u400-hold/`, 15,501 the one just after the first cut-off.
+- The saves from tick 15,401 on and the log: `tmp/u400-hold/`, 15,501 the one taken before the first job was cut off.
 
 ## Stage A6: the guide and the screens
 - **The chapter "Gas treating"** names the column's own settings and no service. The absorber's step says on which tab the condenser is set to None; the regenerator's says All returned; the term "sour water" points to the reading Trays hold. The stripper's step already said "the same column".
