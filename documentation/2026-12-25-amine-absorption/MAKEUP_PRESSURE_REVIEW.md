@@ -111,3 +111,16 @@ A machine draws a volume, so at a higher suction pressure it draws more mass. `G
 4. Of `Makeup` only `pressure` and `most` stay. `most` also bounds what a start sends over the set.
 5. The compressor has to run for the loop to fill: with it standing nothing is asked.
 6. A check valve between the transmitter and the make-up's tee, or between it and the compressor, ends the space there: put the transmitter on the compressor's side with the tee.
+
+## 7. A make-up that goes round first (2026-12-29)
+
+- **Expected.** Hydrogen let in behind a recycle compressor goes through the reactor before it reaches the separator, some cadences later. A controller has to be slow enough for that.
+- **What the law did [M].** U-300's separator swung between 46.15 and 46.65 bar for good, nine cadences round, its make-up between 0.017 and 0.063 kg/s. The law's balance takes a change of the valve as arrived
+  within the cadence, so it answered its own moves: with a detour of two cadences its poles lie outside the unit circle [C].
+- **The cure.** `GasPocket.round` says that the valve lets its gas in behind a machine, where no vessel of the pocket stands before a unit's port takes it. There the law keeps an estimate of what the pocket takes and
+  renews a tenth of it a cadence (`ROUND_PART`), and a cadence brings a twentieth of the lack, not a quarter (`ROUND_SHARE`). Elsewhere nothing changed.
+- **Chosen by calculation [C]:** gas 1 to 7 cadences late, mixed over 1 to 8, draws of 2 to 30 % of the pocket a cadence: all 110 cases stand. With 8 cadences and one of dead time 12 of the wider 200 do not.
+- **[M] on the rig** (`aMakeupThatGoesRoundFirstComesToRest`, U-300's draw and drum, gas 1, 3 and 6 cadences late): at rest within 0.1 % on its set; from empty, with a valve of twenty times the use, 2.8, 4.8 and 7.2 % over;
+  the use half as much again dips it 3.2 to 3.7 %.
+- **Found on the way:** the walk did not mark the node just behind a machine. A valve that enters there counted as outside the pocket, and a vessel there could be counted twice. Cured.
+- An absorber's gas space in the loop counts as the loop's gas, and the make-up covers what its solvent takes (`aLoopWithAnAbsorberIsHeldAtItsSet`).

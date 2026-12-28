@@ -535,6 +535,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: the joined world's third run is cut off at tick 3,300 and holds at 5,325: seven rules against steps that cost too much and a trickle of another gas over standing water (`NETWORK_FAULTS_REVIEW.md` section 22)
 - A mover shut before an empty line books the head the line asks, which its drive reads (`NETWORK_FAULTS_REVIEW.md` section 23)
 - Steps 4 to 6 of `ABSORBER_GAS_SIDE_PLAN.md`: an absorber's gas passes in the network through its own gas space; the solvent takes from what arrives, floods cut nothing, and the solve and the liquid ports follow the column's pressure
+- A make-up that goes round a reactor before its pressure is read is held by a slower balance (`MAKEUP_PRESSURE_REVIEW.md` section 7)
 
 ## Open items
 

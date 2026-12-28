@@ -84,6 +84,35 @@ public final class PressureFillRig {
         second = vessel = 0;
     }
 
+    /** Whether the make-up enters behind the compressor, whose user takes all: the drum gets it back by the inlet alone ({@link #round}). */
+    public boolean round;
+
+    /**
+     * A drum of {@code volume} m³ whose gas a compressor draws at {@code displacement} m³/s to a user at 50 bar, a reactor's port as it were; the make-up valve joins on the compressor's far side,
+     * and the inlet's valve gives the drum what the test sends back.
+     */
+    public static PressureFillRig round(double displacement, double volume) { return new PressureFillRig(volume, new FlowControl.Compressor(displacement, 3)); }
+
+    private PressureFillRig(double volume, FlowControl.Compressor machine) {
+        w = world();
+        z = 0;
+        round = true;
+        drum = tank(4, 0, volume);
+        w.place(4, 66, 4, Kind.GENERATOR, NORTH, hydrogen(160e5), BORE);
+        pipe(4, 3);
+        inlet = valve(4, 2, NORTH, 0);
+        pipe(4, 1);
+        pipe(5, 0);
+        compressor = w.place(6, 66, 0, Kind.COMPRESSOR, EAST, machine, null, BORE);
+        outlet = pipe(7, 0);
+        w.place(8, 66, 0, Kind.VOID, EAST, hydrogen(50e5), BORE);
+        w.place(7, 66, 4, Kind.GENERATOR, NORTH, hydrogen(160e5), BORE);
+        pipe(7, 3);
+        valve = valve(7, 2, NORTH, 0);
+        pipe = pipe(7, 1);
+        second = vessel = 0;
+    }
+
     /** Runs or stands the compressor from the island's next slice on. */
     public void run(boolean on) { running = on; w.coordinator.controlsMoved(List.of(w.registry.owner(compressor))); }
     private boolean running = true;
@@ -118,7 +147,28 @@ public final class PressureFillRig {
             if (plan != null && pipes.get(e).control() instanceof FlowControl.ControlValve) pipes.set(e, pipes.get(e).withControl(plan));
             if (compressor != 0 && pipes.get(e).control() instanceof FlowControl.Compressor c) pipes.set(e, pipes.get(e).withControl(c.withEnabled(running)));
         }
-        return new PassiveNetwork(graph.reservoirs(), pipes, graph.scheduledTransfers());
+        var nodes = new ArrayList<>(graph.reservoirs());
+        if (taken > 0) for (int i = 0; i < nodes.size(); i++) if (nodes.get(i).id() == vessel) {
+            var at = nodes.get(i);
+            nodes.set(i, new PassiveNetwork.Reservoir(at.id(), at.elevation(), at.state(), at.kind(), at.inventory().withContact(solvent())));
+        }
+        return new PassiveNetwork(nodes, pipes, graph.scheduledTransfers());
+    }
+
+    private double taken;
+    /** Makes the loop's second vessel an absorber's gas space from the island's next slice on: its solvent takes the share {@code share} of the hydrogen that comes. */
+    public void absorbs(double share) { taken = share; w.coordinator.controlsMoved(List.of(w.registry.owner(vessel))); }
+    private GasContact solvent() {
+        var model = w.coordinator.model(w.registry.owner(vessel));
+        int h = model.components().indexOf("Hydrogen");
+        var kept = new double[model.components().size()];
+        Arrays.fill(kept, 1);
+        kept[h] = 1 - taken;
+        var one = new double[kept.length];
+        one[h] = 1;
+        var price = new double[kept.length];
+        price[h] = model.flashTP(298.15, 1000, one, () -> {}).enthalpy();
+        return new GasContact(kept, new double[kept.length], price, 0);
     }
 
     /** Sets valve {@code id} to {@code flow}, kg/s, from the island's next slice on. */
