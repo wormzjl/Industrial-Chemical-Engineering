@@ -541,6 +541,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - The make-up law's test and numbers, and the lean pumps against the vent's pressure (`MAKEUP_PRESSURE_REVIEW.md` 7.1, `ABSORBER_GAS_SIDE_PLAN.md` 14): P-604 has 7 % to spare
 - D-702's soft water back at 30 %, U-700's marks without the excess (unbuilt); U-500's water in ticks, the plunger drive's creep, a lost signal corrected (`NETWORK_FAULTS_REVIEW.md` 26, `TEST_WORLD_TREATING_PLAN.md` 10.1)
 - Written unbuilt after the rulings of 07:43: an unfilled line stands at 1 atm, a plunger pump's drive in one step, an unresolved product refuses the step, the purge on the loop's pressure, D-503's safety valve; a lost signal is not scanned (`NETWORK_FAULTS_REVIEW.md` 27)
+- Written unbuilt after the rulings of 07:54: a box whose sensor stands on no network is scanned, a start guess is kept for any refused flash, a motor too small for its line settles (`NETWORK_FAULTS_REVIEW.md` 27)
 
 ## Open items
 

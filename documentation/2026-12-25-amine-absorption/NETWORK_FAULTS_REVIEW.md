@@ -1174,3 +1174,12 @@ min(set, speed at which the rating is spent) in one step; a gearbox's limit goes
 - **An undersized motor on a line whose drop grows with the flow** can go up at once and come down damped, again and again. The damped step came to rest there. A motor picked for its machine never meets it.
 
 **Counters.** The stability trials past 100 steps are counted by `tmp/unbuilt/trial-count.patch` over the picks, never committed: trials past 100, those where a shifted step was taken, those without an answer. The second number is exactly the trials that go another way than before.
+
+**Ruled 07:54 and written, still unbuilt.**
+- **The scan cure is in**, with a test on a real interlock program: its meter's line belongs to no network, the box is due, and its scan writes the stop. That the drive then stops in the world is not run yet.
+- **A start guess is kept for any refused flash**, in five places: what arrives in an empty vessel (`StartSeeds` 312), a junction's mixture of its stock and what arrives (335), a junction's take (451), a junction's own split at a tried pressure (658), a seed whose phase was drawn off
+  (`StepEquations` 705). A refused flash of a result still refuses the step. *Open*: a sixth stands beside them and refuses the step, a vessel's own
+  first guess (`StartSeeds` 67, with a trace of each compound that can reach it). Its comment calls it a guess too; what it would keep instead is the vessel's state without those traces.
+- **A motor too small for its line** tries its set once. After it had to step down it closes in by the damped step until it stands on its set, or its machine is booked on another network, as after every topology change. A changed set alone does not free it: on the same line a higher set
+  cannot be held either, and a lower one it can hold is reached at once or by the damped step. Engine state, one flag a train, not saved: a load tries once more.
+- **No safety valve lets out more than 0.1 kg over a review's whole run**, its outages included.

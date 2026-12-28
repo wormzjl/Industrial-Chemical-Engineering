@@ -283,4 +283,4 @@ All three lift enough. **P-604 has 7 % of flow to spare, not 20**: PP-30 turns a
   reads, so it comes at once. The 5 % and the most are my choice; the safety valves stand some 11 % over. With no reading both valves stand as they are.
 - U-500's purge leaves the treating loop but goes by D-503's pressure, as ruled: V-503 fills D-501 from D-503 while the purge empties it.
 - D-503's own safety valve at 158 bar, on its gas line. In the old layout only; the rebuilt U-500 has one separator and one valve.
-- Every review now fails where a safety valve has let out more than 0.1 kg before the unit is up (`UnitRun`).
+- Every review now fails where a safety valve has let out more than 0.1 kg, on the way up or in an outage (`UnitRun`). The band is accepted (ruled 07:54): at 5 % the loop stands at 0.945 of the safety valve's set.
