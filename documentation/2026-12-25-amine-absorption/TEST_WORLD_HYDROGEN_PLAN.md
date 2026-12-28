@@ -175,7 +175,7 @@ One run of 86ed2d3fc, as the last one: the limit 16,000 for this run, no outages
 
 - **U-300** reached distillate at 15,259 and water at 15,301. In joined-10 and joined-11 the off gas came 0 to 200 ticks after the distillate, so the run most likely stopped just short of it (*inferred*).
 - **U-800** takes 0.069 kg/s of purges, the sum of the three. At the end: feed 11.92 kg/s, product 1.355, recovery 0.761, purity 0.99786, **under the 0.998 its report asks** (0.99780 at the end of the last trial, without a purge, so the purges are not the cause). Marks: first product 1,643, full 2,742, import shut 3,042 after 757 kg; U-600 done at 3,101. The run ended before the reviews' end checks, so these are read from the log.
-- **One hold, not in the last trial:** a network (island 11441) refused its step at tick 2,300 of the world, some 1,700 after the settings. No loop, nor the header, stood still for it, and every network runs at the end. Which line it was, how long it stood and whether the new rule brings it are not known: the log names no unit and no save was made then. No job was cut off.
+- **One hold, not in the last trial:** a network (island 11441) refused its step at tick 2,300 of the world, some 1,700 after the settings. No loop, nor the header, stood still for it, and every network runs at the end. It is traced below. No job was cut off.
 - **The cut-off rule** acted 30, 33 and 28 times at the three spillbacks, the last at 11,158. The largest network has 136 nodes.
 - **State calls:** 33.6 million in 15,450 passes and 10,506 solves. The last trial counted none, so there is no figure to set beside them.
 
@@ -195,7 +195,41 @@ The rest at the shared network is hot hydrogen at 145 to 151 bar, at most 2.7 ti
 
 - U-300 had given 139 kg for 79 in the loop as it was full. The gap grows from the first tick (20 kg at 2,458, 44 at 5,458) and levels off near 62. U-400's levels off near 245 by 5,000, to the kilogram as in the last trial, so my inference above, that the slow gas took U-400's 230 kg, was wrong.
 - U-400's gap falls from 334 to 199 kg as the oil arrives, while the relief gives off 289.
-- *Candidate, not checked:* the hydrogen a fast sweep leaves in its fittings (NETWORK_FAULTS_REVIEW section 10, open): it grows with the buffer's mass, levels off, and leaves when a denser stream comes. A save at some 6,000 ticks, read as above, would show it. By the amounts the gap is worth some 1,600 ticks of U-400's fill (245 kg at 0.151 kg a tick) and 4,800 of U-300's (60 kg at 0.0126), and it may be what U-400's relief vents.
+- **Placed** in a replay's save at 6,000 ticks (below).
+
+### Three traces of what this trial left (2026-12-28; one replay with saves, nothing built)
+
+**1. The hold** came again at the same tick. It is U-300's loop, and it is the new rule's: a fitting that stands while nothing more arrives has rows that divide by no flow
+([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 11). It stood one tick because the network was compiled anew.
+
+**2. The hydrogen**, kg, at 6,000 after the settings:
+
+| | Through the make-up valve | Drums | Fittings, within their volume | Fittings, beyond it | Reactor's accounts | Not found in the loop's network |
+|---|---|---|---|---|---|---|
+| U-300 | 74.9 | 21.6 | 2.2 | **48.0** | 1.6 | 1.5 |
+| U-400 | 897.5 | 619.5 | 17.3 | **221.0** | 19.0 | 20.7 |
+
+It is three fittings in each loop: the wash water's tee and the air cooler's two ends. They mix the hydrogen in with their water by mass (section 12 there). It is not what a
+sweep leaves, as I had guessed. It costs some 3,800 ticks of U-300's fill and 1,460 of U-400's. At the second trial's end the same fittings of U-400 hold 17 kg: they gave back
+some 221 as the oil came, and the relief vented 289 in the 900 ticks after that. So up to three quarters of what the relief vents is theirs (their giving back is not timed: no save between).
+
+**3. U-800's purity** is the age of its beds, not the draw, and it was there on the old supply:
+
+| | Tick | Feed, kg/s | Product | Tail | Cycle, s | Purity | Recovery |
+|---|---|---|---|---|---|---|---|
+| Alone, at its end | some 3,300 | 15.06 | 1.67 | 9.72 | 205 | 0.99996 | 0.773 |
+| First joined trial | 4,350 | 14.99 | 1.65 | 9.91 | 208 | 0.99996 | 0.774 |
+| The same | 8,450 | 14.99 | 1.64 | 11.98 | 208 | 0.99866 | 0.761 |
+| Second trial, at its end | 16,558 | 11.92 | 1.36 | 10.36 | 258 | 0.99786 | 0.761 |
+| joined-11, 160 bar header, at its end | 14,315 | 12.19 | 1.35 | 10.47 | 258 | 0.99819 | 0.762 |
+
+- Charge (1,190 of activated carbon), pressures (22.5 to 1.5 bar) and feed per step (1.35 bed volumes) are the same in all.
+- A new bed warms as it takes its first load: its middle stands at 341 K at the second trial's end, 330 on average. A warmer bed holds less, and its product is less pure. The heat
+  leaves over some 40 bed cycles, and a run of 16,000 ticks has 14.
+- *Computed* from that save's beds at its own feed: the lowest is about 0.9978, 0.998 comes again some 5,500 ticks later, 0.9989 after 21,000, and it ends at 0.99947 with 0.744 recovered and
+  the beds at 312 K. The sheet's 99.93 % and 74.4 % are that end.
+- So no fault of the set: a report at 16,000 ticks asks 0.998 of beds that are not there yet. **A form:** the reviews read the purity against the least a new bed passes through (0.9975), and the
+  sheet's own check keeps the steady 99.9 %. The other: the beds start as a set that has run (a starting state; the owner's word, as for the loops' first hydrogen).
 
 ## Tests
 

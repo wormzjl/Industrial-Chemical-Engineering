@@ -509,8 +509,7 @@ Measured on the network alone: three fittings of 9.74 kg of water in a DN50 line
   fitting. Not built.
 - After a sweep, the gas a fitting still holds keeps its mass as the line's pressure falls, as a fitting's own fluid does (D46; fault 96's test
   asks it). In the 50 g/s case that is 0.40 kg in three fittings, the worst 285 times its volume at 2 bar and 13 times at 30. It does not grow.
-  The rule before gave the same. In the joined world it may be the 245 kg U-400 and the 60 kg U-300 take beyond their loops while they fill
-  (candidate: [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md), the second trial).
+  The rule before gave the same. It is not what U-300 and U-400 take beyond their loops while they fill: that is section 12.
 
 **Moved reference.** `ColumnTagsTest.aCompoundTheLineDoesNotListWaitsAndTheOthersGoOn` read what the distillate line gave over 100 ticks and now
 reads it over 600; the rate it asks, 0.8 of what is made, is unchanged. The line's rate did not move (1.3517 mol a slice before and after). Its
@@ -521,3 +520,52 @@ over 100 ticks (before the rule) to 0.446 over 100 and 1.200 over 600 (with it),
 it passes. That run also took the class's nine left-out cases, and five fail, on a mole balance of about 1e-22 mol of ammonia or hydrogen sulphide
 that is itself rounding (`withTwiceTheAmmonia...`, `aHotLongSump...`, `aColumnGivesItsAcid...`, `theBottomHydrolyses...`, `withoutASourWater...`).
 The same five fail on 6f8275fa2, without this rule. Not looked into further.
+
+## 11. Open: a fitting that stands and gets nothing more
+
+Found by section 10's rule, on 86ed2d3fc. Traced from the hold's save, not built.
+
+**Expected.** The gas over a standing liquid stops. Nothing passes; the fitting keeps its liquid, and the step is the easiest there is.
+
+**What happens.** U-300's loop network (28 nodes) held at world tick 2,300 of the joined world, in the trial and again in the replay. For one
+tick R-301's effluent account gives nothing (its port's plan asks 0 kg/s). The fitting at E-303's shell outlet (node -10661) enters the solve
+standing, with hydrogen as its state over 623 kg of water. Its rows are the arrivals alone, `Q w = sum q w_e`, divided by `Q`. As `Q` goes to 0
+they state no composition and no enthalpy, and what they ask jumps with the sign of a rounding.
+
+- 44 passes in 20 step sizes, 0.2 s down to 4e-7 s, and all 44 fail in that fitting, 40 on its energy row and 4 on a compound's. It is
+  the only fitting stated full in any of them. No spillback is in the network and no valve's cut-off acted in it.
+- It stood one tick: at the next one the network was compiled anew (the log does not say by what) and the account gave again. By itself it would not have gone on: the
+  retry 100 ticks later, replayed, fails to the same digit.
+- The check that would release the fitting (`full`, one that would not be stated so now) reads a converged point, and there is none.
+
+**A form:** the rows of a standing fitting keep a small weight `r` of the gas that last passed, `(Q + r) w = sum q w_e + r w_0`, with `r` the flow a gauge
+resolves (`NetworkReduction.resolutionFlow`, as the still lines read it). With no flow the state is the gas that stands over the liquid. The booking
+is unchanged, so the balances stay exact. Test: the network of section 10 at 1 g/s, the valve shut for a step, then open. The other form, the fitting
+entered as it holds where nothing arrives, does not reach this case: the pass starts from the last step's flows and only then finds none.
+
+## 12. Open: gas that arrives with water is kept by mass
+
+Traced on the joined world's save 6,000 ticks after the settings (86ed2d3fc). Not built.
+
+**Expected.** 0.063 kg/s of hydrogen and 0.72 kg/s of wash water go through U-300's air cooler. At 14 bar the stream is 99 % gas by volume, so a fitting of
+0.63 m3 holds some 0.6 kg of hydrogen and little water.
+
+**What the code does.** The fittings behind the wash water's tee were sized full of water, 623 kg. What arrives is water by mass (92 %) as what they hold
+is (95 %), so `arrives` reads it as the fitting's own fluid (`REPLACED`, 5 % by mass) and D46 keeps the mass. The fitting mixes kilogram for kilogram until
+it holds the stream's hydrogen share of its whole buffer.
+
+| Fitting, at 6,000 | Buffer, kg | Hydrogen, kg | Its share, of the stream's | Own volume, m3 | Verdicts over its volume: mixes / swept / stands |
+|---|---|---|---|---|---|
+| U-300, air cooler's outlet (-10662) | 623 | 29.5 | 4.7 % of 8.0 | 28.5 in 0.63 | 316 / 0 / 0 |
+| U-300, its inlet (155) | 237 | 18.3 | 7.7 of 8.0 | 17.5 in 0.63 | 253 / 33 / 0 |
+| U-300, the tee (397) | 27 | 2.1 | 7.9 of 8.0 | 2.0 in 0.63 | 282 / 18 / 0 |
+| U-400, air cooler's inlet (1449) | 795 | 175.9 | 22.1 of 22.6 | 24.4 in 0.98 | 312 / 84 / 0 |
+| U-400, its outlet (-10669) | 222 | 48.7 | 22.0 of 22.6 | 6.6 in 0.35 | 402 / 41 / 0 |
+| U-400, the tee (1808) | 58 | 13.0 | 22.4 of 22.6 | 1.8 in 0.98 | 373 / 60 / 0 |
+
+Beyond their volume: 48.0 kg in U-300 and 221.0 in U-400. They are the only fittings of the two loops with any to speak of.
+
+**A form:** `REPLACED` asks by mass whether another fluid arrives; ask by volume whether gas arrives that the fitting has no room for. A fitting over its
+volume whose arrivals bring gas is swept or stands by the gas's speed, whatever comes with it. A liquid that arrives without gas displaces nothing, and a
+fitting's own gas that expands still keeps its mass (the standing tests of both). To watch: steady two-phase lines would be stated full at every change, so
+their state calls have to be counted before and after.
