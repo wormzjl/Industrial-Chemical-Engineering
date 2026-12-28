@@ -119,6 +119,45 @@ One run of the code of d3466d8b2, asked for by the main thread while the loops' 
 - The hottest bed reached 444 °C (435 to 439 in the six stored runs that brought oil on at its full rate), over 420 °C for 4,000 ticks.
 - **The frames' discharge temperatures were not measured:** a pipe between a frame and its cooler reads the temperature at the frame's inlet.
 
+## The joined world, three empty loops on three trains: a trial (2026-12-28)
+
+One run of the code of d3466d8b2 (a first start was stopped after 1,740 ticks, my reading of U-500 failed). Not the review: the limit on late marks was 16,000 ticks for this run, from U-500's count of 1,330 kg with the lines' gas (8,300 ticks at 0.807 kg/s, *computed*) and U-400's 4,700 after its fill. Limit and readings are taken back (`tmp/h2-low/trial-joined.patch`). Ticks after the settings, *measured* unless marked.
+
+| | U-300 | U-400 | U-500 |
+|---|---|---|---|
+| Loop at its pressure | **never** (D-301 at 3.5 bar at 15,950) | 7,450 | D-503 2,150, D-501 5,350 |
+| Made up until then, kg | 200 in all | 1,116 | 855 |
+| Last mark | **none of its seven after the column's** | 12,001 | 9,601 |
+| Hydrogen in the loop as it is full, kg | - | 879 | 852 |
+| At the end: hydrogen, kg (drums, lines, reactor accounts) | - | 687, 27, 52 | 770, 47, 136 |
+| At the end: all gas in drums and lines, kg | - | 1,664 | 1,176 |
+
+- **The run ends at 16,000 on U-300.** Everything else reached its marks: U-600 at 3,101, U-800 with its import shut at 3,050. No hold, no job cut off (so no counts to give). The largest network has 136 nodes.
+- **The header** stands at 21.49 bar on the import and at 22.00 from 3,050 on. The import gives the whole 1.624 kg/s until U-800's first product at 1,651, then 1.05, and shuts at 3,050 after 759 kg. Full product at 2,750. No purge came in, to the end: see below.
+- **The trains:** discharge 56.70, 159.60 and 159.60 bar in every reading, suction 21.36 to 21.98. The spillbacks pass at most 0.002, 0.59 and 0.35 kg/s. The cut-off rule acted 23, 27 and 21 times at them, the last at 7,750, most of them in the same solves of the shared network, and 16 times at six other valves. The three check valves carried the make-up forward in every reading.
+
+### U-300: a fitting of water swallows the hydrogen (an engine fault, not cured)
+
+- **Expected:** 0.063 kg/s brings D-301 to 46.5 bar in some 5,500 ticks (66 kg, from the stored runs).
+- **What happened:** the train gave 200 kg and the drum holds 5.5. In the save at the run's end, one fitting of "effluent 4", E-303's shell outlet ahead of the wash water's tee (node -10661 of island 11444), holds 168 kg of hydrogen at 3.55 bar, some 770 m3 of gas in a fitting that stands for 0.63 m3. The three fittings behind it hold 23 kg more.
+- **Why** (*read*, with the case's numbers): a fitting's buffer keeps the mass it was sized with (D46), here 622 kg, as the wash water filled the line before the hydrogen came. `PhaseActiveSet.full` lets a lighter fluid displace it, but `sweeps` asks the speed that carries a liquid along (`SWEEP`). In this 0.2 m line that is 0.070 kg/s of hydrogen at 1 bar, 0.13 at 3.55 and 0.46 at 46.5. The train gives 0.063. The rule's reason is that a slower gas runs over the liquid and leaves it standing. The buffer does not do that: it mixes the gas in, kilogram for kilogram, and gives on what it holds. One such fitting takes 622 / 0.063 s, some 49,000 ticks, to turn over.
+- It was there before: the old 0.6 kg/s was over the speed.
+- **U-400 has it too, in part** (*inferred*): at 7,050 its valve had passed 1,041 kg and 815 were in its drums, reactor and gas lines. The rest, some 230 kg, would be in fittings sized on its wash water, and some 1,500 of its 7,450 ticks. The trial of U-400 alone counted 342 kg in "the lines" for the same reason.
+- **A form, for the package that takes it:** a fitting over its volume whose gas is too slow to sweep it passes on the gas that arrives and keeps its liquid. Not built.
+
+### The loops never purge in the joined world: the purge valves face backwards (a rig fault, not cured)
+
+- **Measured** in the save at the end: U-400's and U-500's purge valves are shut, with their inlet on the purges' line at 25.0 bar and their outlet on the loop at 138.0 and 130.4. U-300's stands the same way. U-800 reads 0.000 kg/s of purge in every reading of this run and of joined-11. U-400 alone purges its 0.037 kg/s.
+- **Why** (*read*): `HydroUnitRig.tee` lays a branch from its outer end to its host and turns it round only where a void block stands at that end. In the joined world the end is open (`openEdge`), so the branch keeps running inwards and its valve with it.
+- **What it touches:** every joined run on these lines, joined-11 with them, passed without a purge; the light gas left by the oils, the solvent and the reliefs alone. U-800's take of the purges has been tested by no joined run.
+- **The cure is one condition in `tee`**: the branch says which way its stream goes, not the block at its end. Not built: it is no fault of a train.
+
+### What the reliefs vent
+
+- **U-400**, 5 kg, 9,650 to 10,150. From 9,250 to 9,650 D-402 goes from 138.6 to 145.0 bar at 55 °C, unchanged. The two drums' gas space stands at 86.3 m3, their gas goes from 375,900 to 387,800 mol (+3.2 %) and is 1.1 % hotter on average, from D-401's 202 to 229 °C. So some three quarters is gas that came in and a quarter heat; no oil displaced anything then (D-401's level stood). R-401 gave up 10 kg of its hydrogen in the same time, as its bed went from 343 to 417 °C; the rest is make-up the loop did not use yet.
+- **U-400 alone** (289 kg) opened as the oil arrived: D-402 went from 138.1 to 145.1 bar in one slice while its gas cooled, 69 to 66 °C. Gas pushed into it, not heat in the drum. So my inference above is half right: the arriving oil pushes the loop's gas, it does not warm it. Why the joined loop gave 139.1 bar at the same moment is not known.
+- **U-500**, 238 kg from 9,050 to the end, 0.1 to 0.4 kg/s on and off. D-501's gas cools as it opens (50 to 48 °C) and its moles rise: gas alone. The make-up program does not go under 0.644 kg/s, and R-502 uses less than that while it runs cool (its wells 344 °C for joined-11's 370, E-503's valve at 8.9 for 11.9: its search law, an open item). joined-11 vented the same way, 0.06 to 0.4 kg/s, until 10,700, and stopped as R-502 warmed.
+
 ## Tests
 
 - `HydrogenUnitTest`: balances, purity and recovery, sizes made again, stored case. Each unit's test: its train's temperatures, that a stage less would be too hot, its frames' volumes and motors (`HydroChecks.compresses`). `HydrogenLinesTest`: the routes.
