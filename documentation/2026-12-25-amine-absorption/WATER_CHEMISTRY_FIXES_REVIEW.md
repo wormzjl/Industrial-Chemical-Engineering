@@ -46,4 +46,10 @@ Two choices beyond the ruling: water's own anion is a base, for else a caustic w
 | `TrayRateLawTest`, hydrogen sulfide's rows | see above; 0.959 to 0.954 into MEA, 0.946 to 0.854 into DEA at 2 bar | 1e-9 |
 | `TrayRateLawTest`, carbon dioxide's rows | not moved | 1e-9 |
 
+Two column tests fail until their values are restated from the Gradle run. In a probe *(measured, for guidance)*:
+- `V3RatedTraysTest.aStrippersGasesAreFilmLimited`: hydrogen sulfide on the reference stripper's trays 0.42 and 0.55 for 0.9 (two trays seen); its water keeps 202 mg/kg of ammonia for 162.
+- `V3AbsorberEfficienciesTest.theRecycleGasOnItsOwnEfficiencies`: the top tray 0.862 for 0.897.
+
+Ammonia still meets the gas film alone (S51), 0.95 a tray in the same stripper, though it too passes a proton both ways. Not in the ruling, not built.
+
 The units' hydrogen sulfide (T-302, T-401, T-502, U-600's absorber) and T-601's lean loading are measured in the Gradle run.
