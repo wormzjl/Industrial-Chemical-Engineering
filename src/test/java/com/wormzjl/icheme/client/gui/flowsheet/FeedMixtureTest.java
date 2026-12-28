@@ -72,4 +72,22 @@ class FeedMixtureTest {
         door.actions().button("remove/solid/0");
         assertTrue(x.editor().stream("FEED").feed().solids().isEmpty());
     }
+
+    /** A stream's table on every glass, from the smallest window's: no name cut, one over its numbers where a word is wider than its column, each row's hover on its own lines. */
+    @Test void noNameOfAStreamsTableIsCut() {
+        var m = SheetFixture.M;
+        var rows = new StreamDoors.Rows(java.util.List.of(new String[] {"Component", "Mole %", "kmol/h"}, new String[] {"Hydrogen sulfide", "99.12", "945.4"},
+                new String[] {"Water", "0.24", "2.3"}, new String[] {"Methyldiethanolamine", "0.06", "0.540"}, new String[] {"Contents", "Value", "Unit"}, new String[] {"Free water", "", ""},
+                new String[] {"Ammonium", "1.250", "mg/kg"}), java.util.List.of("", "a", "b", "c", "", "", "d"), java.util.Set.of(0, 4), java.util.Set.of(5));
+        for (int width = 128; width <= 700; width += 3) {
+            var placed = rows.place(width, m);
+            assertFalse(placed.cut(m), "at " + width);
+            assertEquals("a", placed.hintAt(placed.top(1)));
+            assertEquals("c", placed.hintAt(placed.top(4) - StreamDoors.Rows.HEADING_GAP - 3), "the last line of the longest name at " + width);
+            assertTrue(placed.height() > placed.top(6));
+        }
+        assertTrue(rows.place(137, m).over());
+        assertFalse(rows.place(400, m).over());
+        assertEquals(280, rows.place(400, m).widths()[0], "the numbers keep their columns where the names have room");
+    }
 }

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "sulfite",
+  "revision": "sulfite-r1",
+  "type": "species",
+  "source": "Sulfur dioxide with water, less two protons. Size: Kielland, J. Am. Chem. Soc. 59 (1937) 1675-1678 (cited, the table not read). Range: no solution above it was checked.",
+  "masters": {
+    "sulfur_dioxide": 1
+  },
+  "protons": 2,
+  "water": 1,
+  "charge": -2,
+  "ion_size_angstrom": 4.5,
+  "pair_range_mol_per_kg": 1,
+  "constants": {
+    "sulfurous_acid": 1,
+    "bisulfite_acid": 1
+  }
+}

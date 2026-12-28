@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "ethyl_mercaptan_acid",
+  "revision": "ethyl_mercaptan_acid-r1",
+  "type": "constant",
+  "source": "Tsonopoulos, Coulson and Inman, J. Chem. Eng. Data 21 (1976) 190-193, Table II: ethyl mercaptan, from seven points at 25 to 150 C, standard deviation 0.033 of pKa. Within 0.055 of the six measured values of Table I (10.61 at 25 C, 9.55 at 150 C). Printed as pKa = A/T + B log10 T + D with A = 2896.14 and B = 12.1231, mol/kg; here a = -ln(10) A, b = -B, c = -ln(10) D.",
+  "a": -6668.6088,
+  "b": -12.1231,
+  "c": 67.036311,
+  "scale": 1,
+  "source_minimum_kelvin": 298.15,
+  "source_maximum_kelvin": 423.15
+}

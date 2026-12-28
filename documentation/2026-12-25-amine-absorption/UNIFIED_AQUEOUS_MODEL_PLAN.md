@@ -130,7 +130,8 @@ its amine: `carbamate + [AH+] · (anions / cations) <= T_A`.
 ### 2.6 When a vessel is solved
 
 With free water (the aqueous slot, as today), and one of: a home holds something (a tag, a debt, a bound compound); a base and
-an acid are both present; a strong ion is present with any master. Else nothing is solved (S40). This is today's rule
+an acid are both present; a strong ion is present with any master. Else nothing is solved (S40; since package W a master whose own
+first ion has a constant above 1e-4 mol/kg at 298.15 K, sulfur dioxide, is solved alone too). This is today's rule
 (*read*: `SoluteExchange.java:322-323`) with the amine's joined to it.
 
 ### 2.7 Constants

@@ -745,4 +745,101 @@ final class AqueousLawTest {
             }
         }
     }
+
+    // ---- Sulfur dioxide (package W): totals of sulfur dioxide, ammonia, methyldiethanolamine and hydrogen sulfide.
+
+    private static final AqueousPlan SULFITE = AqueousPlan.of(AqueousPlanTest.RECORDS, List.of("SulfurDioxide", "Ammonia", "Methyldiethanolamine", "HydrogenSulfide",
+            "MethyldiethanolamineHydrogenSulfide", "Water"), List.of("ammonium", "bisulfide", "bisulfite"));
+
+    private static AqueousState sulfite(double celsius, double... totals) { return solve(SULFITE, celsius + 273.15, totals, null, 0, 0); }
+    private static double of(AqueousState state, String species) { return state.molality(SULFITE.speciesOf(species)); }
+
+    /**
+     * Its constants beside other sources than their own (Edwards and others, 1978): Henry's of Sander's compilation, 1.218e-2 mol/(m3 Pa), and the first ionisation of
+     * Maahs's review, 0.0132 mol/kg, which the sign the table prints misses by 70 times.
+     */
+    @Test void sulfurDioxidesConstantsAreTheMeasuredOnes() {
+        var records = AqueousPlanTest.RECORDS.constants();
+        near(997.05 / 1.218e-2, records.get("sulfur_dioxide_henry").at(298.15), .03, "Henry's constant");
+        var acid = records.get("sulfurous_acid");
+        near(.0132, acid.at(298.15), .02, "the first ionisation at 25 C");
+        near(.0232, acid.at(273.15), .01, "at 0 C");
+        near(.0076, acid.at(323.15), .01, "at 50 C");
+        near(1.02e-7, records.get("bisulfite_acid").at(350), 1e-12, "the second, one value");
+    }
+
+    /** Alone in water: mol/kg, C; the share that is ions, its pressure in mmHg and the pH, of the script beside the plan. */
+    @Test void sulfurDioxideAloneIsAnAcid() {
+        double[][] rows = {{.1561, 20, .306, 56.1, 1.40}, {.0780, 20, .394, 24.5, 1.58}, {.0156, 20, .641, 2.9, 2.04}, {.0031, 20, .859, .2, 2.60}, {.1561, 30, .275, 81.8, 1.44}, {.1561, 50, .224, 156.3, 1.52}};
+        for (double[] row : rows) {
+            var state = sulfite(row[1], row[0], 0, 0, 0);
+            double share = state.tagged(0) / row[0], pressure = state.pressure(0) / 133.322;
+            System.out.printf(Locale.ROOT, "SO2 %.4f mol/kg at %.0f C: ions %.4f (%.3f), %.3f mmHg (%.1f), pH %.3f (%.2f)%n", row[0], row[1], share, row[2], pressure, row[3], state.pH, row[4]);
+            assertEquals(row[2], share, .02);
+            // The table prints its smallest pressure to one digit.
+            assertEquals(row[3], pressure, Math.max(.06 * row[3], .05));
+            assertEquals(row[4], state.pH, .05);
+        }
+    }
+
+    /**
+     * Ammonia holds it: a mole a mole as bisulfite, two moles as sulfite, whose water gives nearly none of it back. A water of bisulfite has
+     * {@code a_H = sqrt(K1 K2 / gamma of sulfite)}, so pH = (pK1 + pK2)/2 + log10(gamma)/2: 4.44 less 0.41 for an ion of charge 2 at 1 mol/kg.
+     */
+    @Test void ammoniaHoldsSulfurDioxide() {
+        var one = sulfite(25, 1, 1, 0, 0);
+        System.out.printf(Locale.ROOT, "SO2 1, ammonia 1 mol/kg: pH %.3f, bisulfite %.4f, sulfite %.4f, %.3f Pa%n", one.pH, of(one, "bisulfite"), of(one, "sulfite"), one.pressure(0));
+        assertTrue(one.pH > 3.9 && one.pH < 4.2, "pH " + one.pH);
+        assertTrue(of(one, "bisulfite") > .9);
+        for (double total : new double[] {.1561, 1}) {
+            var two = sulfite(25, total, 2 * total, 0, 0);
+            var alone = sulfite(25, total, 0, 0, 0);
+            System.out.printf(Locale.ROOT, "SO2 %.4f, ammonia twice: pH %.3f, bisulfite %.4f, sulfite %.4f, %.3g Pa for %.4g alone%n", total, two.pH, of(two, "bisulfite"), of(two, "sulfite"), two.pressure(0), alone.pressure(0));
+            assertTrue(of(two, "sulfite") > of(two, "bisulfite"));
+            assertTrue(two.pressure(0) < 1e-3 * alone.pressure(0));
+        }
+    }
+
+    /** It takes an amine's proton for good: the amine has less left for hydrogen sulfide, whose pressure rises, and no compound of the two is kept. */
+    @Test void sulfurDioxideTakesTheAminesRoom() {
+        var clean = sulfite(40, 0, 0, 4, .4);
+        var fouled = sulfite(40, .2, 0, 4, .4);
+        System.out.printf(Locale.ROOT, "SO2 0.2 in 4 mol/kg of MDEA: hydrogen sulfide %.1f to %.1f Pa, free share %.3g%n", clean.pressure(3), fouled.pressure(3), fouled.molecule(0) / .2);
+        assertTrue(fouled.pressure(3) > 1.1 * clean.pressure(3));
+        assertTrue(fouled.tagged(0) > .999 * .2);
+        assertEquals(-1, SULFITE.bound(0, 2));
+        assertEquals(0, fouled.bound(0, 2));
+        assertFalse(SULFITE.lacks(new double[] {.2, 0, 4, .4}, 2));
+    }
+
+    // ---- The mercaptans (package W).
+
+    /** Tsonopoulos, Coulson and Inman 1976, Table I: ethyl mercaptan's measured pKa; methyl's is 0.2465 lower at each, by their one constant. */
+    @Test void theMercaptansIoniseAsMeasured() {
+        var records = AqueousPlanTest.RECORDS.constants();
+        double[][] measured = {{25, 10.61}, {50, 10.215}, {75, 10.04}, {100, 9.84}, {125, 9.695}, {150, 9.55}};
+        for (double[] row : measured) {
+            double ethyl = -Math.log10(records.get("ethyl_mercaptan_acid").at(row[0] + 273.15)), methyl = -Math.log10(records.get("methyl_mercaptan_acid").at(row[0] + 273.15));
+            assertEquals(row[1], ethyl, .06, row[0] + " C");
+            assertEquals(.2465, ethyl - methyl, 1e-4, row[0] + " C");
+        }
+    }
+
+    /** Alone in water nearly none ionises; caustic holds it, and gives it back where it is hot: a caustic wash is regenerated with steam. */
+    @Test void causticHoldsAMercaptan() {
+        for (String id : List.of("MethylMercaptan", "EthylMercaptan")) {
+            var plan = AqueousPlan.of(AqueousPlanTest.RECORDS, List.of(id, "Water"), List.of("ethyl_mercaptide", "methyl_mercaptide"));
+            assertFalse(plan.ionises(0), id);
+            var alone = solve(plan, 298.15, new double[] {.01}, null, 0, 0);
+            var cold = solve(plan, 298.15, new double[] {.01}, null, 0, .02);
+            var hot = solve(plan, 333.15, new double[] {.01}, null, 0, .02);
+            System.out.printf(Locale.ROOT, "%s 0.01 mol/kg: alone %.3g ions, %.1f Pa; with caustic 0.02 at 25 C %.4f ions, %.2f Pa, at 60 C %.4f ions, %.1f Pa%n", id,
+                    alone.tagged(0) / .01, alone.pressure(0), cold.tagged(0) / .01, cold.pressure(0), hot.tagged(0) / .01, hot.pressure(0));
+            assertTrue(alone.tagged(0) < 1e-4 * .01);
+            assertTrue(hot.pressure(0) > 5 * cold.pressure(0));
+            if (!id.equals("MethylMercaptan")) continue;
+            near(2624, alone.pressure(0), .01, "over water");
+            assertTrue(cold.tagged(0) > .95 * .01 && cold.pressure(0) < 80);
+        }
+    }
 }

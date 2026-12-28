@@ -138,13 +138,13 @@ public final class AqueousExchange {
         }
     }
 
-    /** Whether the holdup's amounts ask for a solve: ions, bound gas or a debt, a base with an acid, a strong acid, or ions that do not react beside any. */
+    /** Whether the holdup's amounts ask for a solve: ions, bound gas or a debt, a base with an acid, one that ionises alone, or ions that do not react beside any. */
     private static boolean asks(Stock s, double[] strong) {
         boolean any = false, acid = false, base = false;
         for (int m = 0; m < s.n; m++) {
             if (s.tagged[m] != 0 && (s.tagged[m] > 0 || s.molecule[m] > 0)) return true;
             if (!(s.total[m] > 0)) continue;
-            if (s.plan.strong(m)) return true;
+            if (s.plan.ionises(m)) return true;
             any = true; acid |= !s.plan.base(m); base |= s.plan.base(m);
         }
         if (s.binds()) return true;
@@ -542,7 +542,7 @@ public final class AqueousExchange {
 
     /**
      * Whether vessel {@code node}'s water is off its balance: its amounts show it (ions off the water, or in a vessel without any; or a weak acid beside a
-     * base that is all molecule, or all ions and bound gas, which no balance is), and the closure's own first solve moves them past its floor. So
+     * base that is all molecule, or all ions and bound gas, or one that ionises alone and is all molecule, which no balance is), and the closure's own first solve moves them past its floor. So
      * after a closure that books nothing nothing is pending, whatever kept it, and the island can rest. A vessel an interval has exchanged holds
      * both homes, so a certified one is judged by its interval's own exchange and drift. No flash, and no solve where the amounts show
      * nothing: a certificate asks on the server thread.
@@ -560,10 +560,10 @@ public final class AqueousExchange {
         for (int m : plan.tagged()) if (stock.astray[m] > 0) return true;
         double bases = water.strong[1], free = water.strong[1];
         for (int m = 0; m < stock.n; m++) if (plan.base(m) && stock.total[m] > 0) { bases += stock.total[m]; free += stock.molecule[m]; }
-        if (!(free > PENDING * bases)) return false;
         for (int m = 0; m < stock.n; m++) {
             if (plan.base(m) || plan.strong(m) || !(stock.total[m] > 0)) continue;
-            if (stock.total[m] > PENDING * bases && (stock.molecule[m] == 0 || stock.tagged[m] == 0 && none(stock, m))) return true;
+            boolean whole = stock.tagged[m] == 0 && none(stock, m);
+            if (whole && plan.ionises(m) || free > PENDING * bases && stock.total[m] > PENDING * bases && (stock.molecule[m] == 0 || whole)) return true;
         }
         return false;
     }

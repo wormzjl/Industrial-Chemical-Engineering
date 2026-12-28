@@ -1,8 +1,11 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.ContentsTable;
+import com.wormzjl.icheme.client.gui.common.DialogColumns;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.KeyStrip;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
@@ -50,7 +53,7 @@ public final class StreamDoors {
      * owner: OFFGAS, 99.6 % gas, opened on a trace liquid's composition; "The largest phase"). A stream that states its contents
      * (tags) has the whole stream's Contents under the table (the owner, 2026-11-22: "show the whole stream content below the
      * composition"), and a component row's hover names that carrier's own tags ({@link ContentsTable}). Where the rows are
-     * taller than the glass, they scroll in the view's own bar.
+     * taller than the glass, they scroll in the view's own bar. The keys stand in one row, or two by two where their names are wider.
      */
     static Door.Glass contents(SheetContext x, Flowsheet.Stream stream, Door.View view) {
         var keys = phaseKeys(x, stream);
@@ -58,12 +61,11 @@ public final class StreamDoors {
         return new Door.Glass() {
             @Override public void draw(Canvas c, Skin skin, Rect box) {
                 var below = below(box);
-                var rows = rows(x, stream, view.phase);
+                var rows = placed(below, c.measure());
                 var scroll = view.glass;
                 scroll.layout(below, below.right() - ScrollView.BAR, rows.height());
-                int w = rows.height() > below.h() ? below.w() - ScrollView.BAR - 2 : below.w();
                 c.clip(below);
-                rows.draw(c, new Rect(below.x(), below.y(), w, below.h()), scroll.offset());
+                rows.draw(c, below, scroll.offset());
                 c.unclip();
                 scroll.drawBar(c, skin);
             }
@@ -71,11 +73,19 @@ public final class StreamDoors {
             @Override public @Nullable String hint(Rect box, double hx, double hy) {
                 var below = below(box);
                 if (!below.contains(hx, hy)) return null;
-                return rows(x, stream, view.phase).hintAt((int) Math.floor(hy - below.y()) + view.glass.offset());
+                return placed(below, x.m()).hintAt((int) Math.floor(hy - below.y()) + view.glass.offset());
             }
 
             private Rect below(Rect box) {
-                return new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20);
+                int top = slots(box).getLast().rect().bottom() + 4;
+                return new Rect(box.x(), top, box.w(), box.bottom() - top);
+            }
+
+            /** The rows on the glass, beside the bar where they are taller than it. */
+            private Placed placed(Rect below, Measure m) {
+                var rows = rows(x, stream, view.phase);
+                var whole = rows.place(below.w(), m);
+                return whole.height() > below.h() ? rows.place(below.w() - ScrollView.BAR - 2, m) : whole;
             }
 
             @Override public @Nullable ScrollView scroll() {
@@ -83,24 +93,33 @@ public final class StreamDoors {
             }
 
             @Override public List<Door.Slot> slots(Rect box) {
+                var full = keys.stream().map(key -> x.text(key)).toList();
+                var brief = keys.stream().map(key -> key.equals("phase.aqueous") ? x.t().get("fluid.phase_short.1") : x.text(key)).toList();
+                var names = full;
+                var at = phaseSlots(box, names, x.m());
+                if (at == null) at = phaseSlots(box, names = brief, x.m());
+                if (at == null) {
+                    int half = (box.w() - 3) / 2;
+                    at = new ArrayList<>();
+                    for (int i = 0; i < keys.size(); i++) at.add(new Rect(box.x() + i % 2 * (half + 3), box.y() + i / 2 * 19, half, 16));
+                }
                 var slots = new ArrayList<Door.Slot>();
-                int n = keys.size(), tw = (box.w() - 3 * (n - 1)) / n;
-                for (int i = 0; i < n; i++) {
-                    var at = new Rect(box.x() + i * (tw + 3), box.y(), tw, 16);
-                    String key = "phase/" + i;
-                    String phaseKey = keys.get(i);
-                    String full = x.text(phaseKey);
-                    if (phaseKey.equals("phase.aqueous") && x.m().width(full) > tw - 6) {
-                        String shorter = x.t().get("fluid.phase_short.1");
-                        String label = x.m().width(shorter) <= tw - 6 ? shorter : x.t().get("fluid.phase_tab.1");
-                        slots.add(new Door.Slot(key, at, label, full, true, i == view.phase));
-                    } else {
-                        slots.add(Door.Slot.key(key, at, full, i == view.phase));
-                    }
+                for (int i = 0; i < keys.size(); i++) {
+                    String name = names.get(i);
+                    slots.add(name.equals(full.get(i)) ? Door.Slot.key("phase/" + i, at.get(i), name, i == view.phase)
+                            : new Door.Slot("phase/" + i, at.get(i), name, full.get(i), true, i == view.phase));
                 }
                 return slots;
             }
         };
+    }
+
+    /** The phase keys' places in one row of {@code box}, or null where their names do not fit one. */
+    private static @Nullable List<Rect> phaseSlots(Rect box, List<String> names, Measure m) {
+        var strip = new Rect(box.x(), box.y(), box.w(), 16);
+        int[] widths = names.stream().mapToInt(m::width).toArray();
+        var equal = KeyStrip.equal(strip, 3, widths);
+        return equal != null ? equal : KeyStrip.byText(strip, 3, widths);
     }
 
     /** The glass's rows: the phase's (or the solids') table, then the whole stream's Contents, each row with its hover. */
@@ -144,47 +163,96 @@ public final class StreamDoors {
     }
 
     /**
-     * Rows of three cells on 12 px; a heading has its line under it, and a heading after the first a gap of {@link #HEADING_GAP}
+     * Rows of three cells on 12 px a line; a heading has its line under it, and a heading after the first a gap of {@link #HEADING_GAP}
      * above it; a group's heading row (the Contents' Oil and Free water) its name alone in the heading's colour.
      */
     record Rows(List<String[]> cells, List<String> hints, java.util.Set<Integer> headings, java.util.Set<Integer> groups) {
-        static final int PITCH = 12, HEADING_GAP = 6;
+        static final int PITCH = 12, HEADING_GAP = 6, NUMBER = 60;
+
+        /**
+         * On a glass {@code width} px wide: the names beside two columns of {@link #NUMBER} px; where one is wider, the numbers take only their
+         * own width and the names wrap; and where a word of one is wider still, every name stands across the glass over its numbers.
+         */
+        Placed place(int width, Measure m) {
+            int[] widths = {width - 2 * NUMBER, NUMBER, NUMBER};
+            if (widest(m, false) > widths[0] - 4)
+                for (int i = 1; i < 3; i++) {
+                    int column = i;
+                    widths[i] = 8 + cells.stream().mapToInt(row -> m.width(row[column])).max().orElse(0);
+                }
+            widths[0] = width - widths[1] - widths[2];
+            boolean over = widest(m, true) > widths[0] - 4;
+            return new Placed(this, width, widths, over, cells.stream().map(row -> m.wrap(row[0], (over ? width : widths[0]) - 4)).toList());
+        }
+
+        /** The widest name, or word of one, px. */
+        private int widest(Measure m, boolean word) {
+            return cells.stream().flatMap(row -> word ? java.util.Arrays.stream(row[0].split(" ")) : java.util.stream.Stream.of(row[0])).mapToInt(m::width).max().orElse(0);
+        }
+    }
+
+    /** {@link Rows} on a glass of one width: each column's px, whether the names stand over their numbers, and the lines of each name. */
+    record Placed(Rows rows, int width, int[] widths, boolean over, List<List<String>> names) {
+        private int lines(int row) {
+            boolean numbers = !rows.cells.get(row)[1].isEmpty() || !rows.cells.get(row)[2].isEmpty();
+            return names.get(row).size() + (over && numbers ? 1 : 0);
+        }
 
         /** Row {@code row}'s text top from the table's top. */
         int top(int row) {
             int y = 2;
-            for (int r = 1; r <= row; r++) y += PITCH + (headings.contains(r) ? HEADING_GAP : 0);
+            for (int r = 1; r <= row; r++) y += Rows.PITCH * lines(r - 1) + (rows.headings.contains(r) ? Rows.HEADING_GAP : 0);
             return y;
         }
 
         int height() {
-            return top(cells.size()) + 2;
+            return top(rows.cells.size()) + 2;
+        }
+
+        /** Whether a text is wider than its place on {@code m}: the gates' check. */
+        boolean cut(Measure m) {
+            for (int r = 0; r < names.size(); r++) {
+                for (String line : names.get(r)) if (m.width(line) > (over ? width : widths[0]) - 4) return true;
+                if (!String.join(" ", names.get(r)).equals(rows.cells.get(r)[0])) return true;
+                for (int i = 1; i < 3; i++) if (m.width(rows.cells.get(r)[i]) > widths[i] - 4) return true;
+            }
+            return widths[0] < 0;
         }
 
         @Nullable String hintAt(int y) {
-            for (int r = 0; r < cells.size(); r++) {
+            for (int r = 0; r < names.size(); r++) {
                 int top = top(r) - 1;
-                if (y >= top && y < top + PITCH) return hints.get(r).isEmpty() ? null : hints.get(r);
+                if (y >= top && y < top + Rows.PITCH * lines(r)) return rows.hints.get(r).isEmpty() ? null : rows.hints.get(r);
             }
             return null;
         }
 
         void draw(Canvas c, Rect box, int offset) {
             var m = c.measure();
-            int[] widths = {box.w() - 120, 60, 60};
-            for (int r = 0; r < cells.size(); r++) {
-                int y = box.y() + top(r) - offset;
-                if (y + 10 < box.y()) continue;
+            boolean bands = false;
+            for (int r = 0; r < names.size(); r++) bands |= !rows.headings.contains(r) && lines(r) > 1;
+            int entry = 0;
+            for (int r = 0; r < names.size(); r++) {
+                int y = box.y() + top(r) - offset, bottom = y + Rows.PITCH * lines(r);
+                boolean heading = rows.headings.contains(r), group = rows.groups.contains(r);
+                entry = heading || group ? 0 : entry + 1;
+                if (bottom < box.y()) continue;
                 if (y >= box.bottom()) break;
-                boolean heading = headings.contains(r);
-                int x = box.x() + 3;
-                for (int i = 0; i < widths.length; i++) {
-                    String cell = m.cut(cells.get(r)[i], widths[i] - 4);
-                    int colour = heading || groups.contains(r) ? Palette.MUTED : i == 0 ? Palette.TEXT : Palette.ACCENT;
-                    c.text(cell, i == 0 ? x : x + widths[i] - 4 - m.width(cell), y, colour);
+                // Entries of more than one line are told apart: every second one lies on a band.
+                if (bands && entry > 0 && entry % 2 == 0) c.fill(box.x() + 1, y - 1, box.x() + width - 1, bottom - 1, DialogColumns.BAND);
+                int x = box.x() + 3, line = y;
+                for (String name : names.get(r)) {
+                    c.text(name, x, line, heading || group ? Palette.MUTED : Palette.TEXT);
+                    line += Rows.PITCH;
+                }
+                int numbers = over ? line - Rows.PITCH * (lines(r) == names.get(r).size() ? 1 : 0) : y;
+                x += widths[0];
+                for (int i = 1; i < widths.length; i++) {
+                    String cell = m.cut(rows.cells.get(r)[i], widths[i] - 4);
+                    c.text(cell, x + widths[i] - 4 - m.width(cell), numbers, heading ? Palette.MUTED : Palette.ACCENT);
                     x += widths[i];
                 }
-                if (heading) c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);
+                if (heading) c.hLine(box.x() + 2, box.x() + width - 2, bottom - 2, Palette.LINE);
             }
         }
     }

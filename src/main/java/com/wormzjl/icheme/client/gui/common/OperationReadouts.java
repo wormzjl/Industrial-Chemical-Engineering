@@ -7,6 +7,7 @@ import com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts;
 import com.wormzjl.icheme.client.gui.common.OperationColumn.Units;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.KeyStrip;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
@@ -91,13 +92,21 @@ public final class OperationReadouts {
 
     /** The four stream groups in a fixed strip, with the selected group's tables scrolling underneath. */
     public static List<Tab> compositionTabs(Rect well, Group selected, Texts t, Measure m) {
+        var strip = new Rect(well.x(), well.y(), well.w(), 18);
+        var names = Arrays.stream(Group.values()).map(group -> t.get(KEY + "composition.group." + group.name().toLowerCase(Locale.ROOT))).toList();
+        int[] widths = names.stream().mapToInt(m::width).toArray();
+        var slots = KeyStrip.equal(strip, 4, widths);
+        if (slots == null) slots = KeyStrip.byText(strip, 3, widths);
+        if (slots == null) {
+            // Wider than the strip together: the longest gives way.
+            CompositionTable.fit(widths, strip.w() - 3 * (widths.length - 1) - 6 * widths.length);
+            slots = KeyStrip.byText(strip, 3, widths);
+        }
         var tabs = new ArrayList<Tab>();
-        int width = (well.w() - 12) / Group.values().length;
         for (var group : Group.values()) {
-            String suffix = group.name().toLowerCase(Locale.ROOT);
-            String name = t.get(KEY + "composition.group." + suffix);
-            var at = new Rect(well.x() + group.ordinal() * (width + 4), well.y(), width, 18);
-            tabs.add(new Tab(new Column.Button("composition:" + suffix, m.cut(name, width - 6),
+            String name = names.get(group.ordinal());
+            var at = slots.get(group.ordinal());
+            tabs.add(new Tab(new Column.Button("composition:" + group.name().toLowerCase(Locale.ROOT), m.cut(name, at.w() - 6),
                     group != selected, name, group == selected), at));
         }
         return List.copyOf(tabs);
