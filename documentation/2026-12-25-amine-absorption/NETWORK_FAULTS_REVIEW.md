@@ -939,6 +939,6 @@ steps hold faults of their own (below), and no retry could pass. *Built:* the re
 | save 4,702, first step 0.2 s | no step accepted in 45 s | 13 steps, none refused, 89 passes, 0.89 M |
 | save 4,702, whole first step | 143 passes, 1.77 M | 128 passes, 1.47 M |
 
-**Open:** started at 1.6 ms, save 4,702 still finds no step (Newton stalls at residuals of 30 to 1,200); no job starts there now. The sour gas header asks four passes
+**Open:** started at 1.6 ms, save 4,702 still finds no step (Newton stalls at residuals of 30 to 1,200); no job starts there now. U-800's raw gas main asks four passes
 more a solve: with its outlet shut each of its four valves is tried open in turn, singular between.
 Tests: `OpeningValveTest.theOnlyWayOnFromARegulatingValveStaysOpen`, `.aSpillbackOpensWhereTheIterateStandsOverItsSet`.
