@@ -24,6 +24,9 @@
 # tests of 3 s or more joined that ran in at least 5 of 7 stored lanes and failed in none of those nor of the archived
 # ones; 14 more of that size stay in the lane, because they failed once or are the only guard of a defect that was fixed. Ten names
 # whose test was renamed or removed left the list.
+# 2026-12-28 (batch 2026-12-25-amine-absorption, COLUMN_PROOF_REVIEW.md): seven left the list, for they failed in the proof of the water chemistry: five of
+# ColumnTagsTest (since the test world's engine cures, unseen, for no lane ran them), one of V3MethaneColumnTest and one of HeldIslandCapturesTest. The three
+# hydroprocessing units' sizing tests failed on stored numbers and stay, by name when their unit or a law under it changes.
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aFurnaceAtItsLimitClosesColdAsFromAFirstEstimate  # 236 s, no failure in 19 lanes (renamed by D3/B5, batch 2026-12-04-test-world-pump-control)
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aPumparoundOnAStreamOfItsOwnTakesItsDutyFromIt  # 156 s, no failure in 20 lanes
 com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsColumnTest.aSlowControlPublishesTheSameProfileAsAnUnboundedOne  # 72 s, no failure in 6 lanes
@@ -196,7 +199,6 @@ com.wormzjl.icheme.science.fluid.thermo.FluidPropertyCoverageTest.gameplayBasisW
 com.wormzjl.icheme.runtime.fluid.DrySuctionTest.aPumpOnAnEmptyTankIsRefusedAsDry  # 2.1 s, no failure in 20 lanes
 com.wormzjl.icheme.runtime.fluid.FixedBoundarySplitTest.anEditBesideASharedVoidLeavesTheOtherIslandAndAnEditOfTheVoidReplacesBoth  # 2.1 s, no failure in 20 lanes
 com.wormzjl.icheme.science.column.v3.V3BlockJacobianAssemblerTest.everyProbeOfTheRealCrudeFixtureDecodesAndEvaluatesBitwiseAsTheWholeVectorProbeDid  # 2.1 s, no failure in 14 lanes
-com.wormzjl.icheme.science.column.v3.V3MethaneColumnTest.freshPresetAndSavedInputRetainTheMethaneAxis  # 2.1 s, no failure in 15 lanes
 com.wormzjl.icheme.runtime.fluid.SteamEjectorRuntimeTest.aPlacedEjectorTakesTheSheetsVolumeAndItsSteamAtTwoTopPressures  # 2.1 s, no failure in 16 lanes
 com.wormzjl.icheme.runtime.fluid.DrumReservoirTest.pipesJoinADrumOnlyAtItsNozzlesWithTheirDeclaredPorts  # 2.1 s, no failure in 20 lanes
 com.wormzjl.icheme.science.column.v3.V3Sotelo2019SideDrawCaseTest.quarterLoadDryQualificationConvergesAndPublishesAllThreeDraws  # 2.1 s, no failure in 14 lanes
@@ -385,15 +387,11 @@ com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyShaftMachinesFirstShaf
 com.wormzjl.icheme.runtime.fluid.DecokeEngineTest.dryAirAt600CelsiusIsCappedAndNeverGoesNegative  # 20.6 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.CoolingTowerRuntimeTest.aTenMegawattTowerHoldsItsLevelAndItsDissolvedSolids  # 19.9 s, no failure in 7 stored lanes and the archived ones
 com.wormzjl.icheme.science.equipment.BoilerInstrumentsTest.everyBoilerAndSteamKettleIsBuiltWithItsPressureAndLevelTransmitters  # 19.5 s, no failure in 6 stored lanes and the archived ones
-com.wormzjl.icheme.runtime.fluid.ColumnTagsTest.withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas  # 19.5 s, no failure in 6 stored lanes and the archived ones
-com.wormzjl.icheme.runtime.fluid.ColumnTagsTest.aHotLongSumpCokesAndItsDepositFoulsTheTrays  # 18.6 s, no failure in 6 stored lanes and the archived ones
-com.wormzjl.icheme.runtime.fluid.ColumnTagsTest.aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons  # 15.3 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.client.gui.flowsheet.SampleReactionsTest.theStoredSizeIsTheAutoSizeAndAQuarterCoilLeavesTheSumpItsShare  # 15.2 s, no failure in 5 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.StillRuntimeTest.aStatedCrudesBoundTagsDistilWithTheirCarriersAndItsDissolvedOnesStayInThePot  # 13.7 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.SaltEntryEngineTest.atTheDesignPointTheOilLeavesWithTheLawsShareRemoved  # 13.4 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.client.gui.flowsheet.CrudePagesTest.aReactingUnitShowsItsReactions  # 12.7 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.control.ControlSystemTest.aThermowellLoopWorksTheQuenchValveAndNeverTheSavedSet  # 12.4 s, no failure in 5 stored lanes and the archived ones
-com.wormzjl.icheme.runtime.fluid.ColumnTagsTest.theBottomHydrolysesTheChlorideAndMakesCoresInTheSump  # 12.2 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.ColumnTagsTest.ammoniaAtTwicePerAcidHandsTheWallToTheFeedOrTheBottom  # 11.9 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.client.gui.flowsheet.SampleReactionsTest.aCrudeWithoutChlorideGivesTheSameStreamsOnTheLongerList  # 11.2 s, no failure in 5 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.DesalterControlsTest.aControlLoopsPlansMoveTheDesaltersSetsAndItsSpecStays  # 10.9 s, no failure in 7 stored lanes and the archived ones
@@ -429,7 +427,6 @@ com.wormzjl.icheme.runtime.fluid.WaterIntakeOutfallTest.theIntakeIsTheWaterBodyA
 com.wormzjl.icheme.runtime.fluid.SaltEntryEngineTest.aDrumBesideItRemovesWhatTheDesalterWithoutItsFieldWould  # 6.2 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.StillRuntimeTest.aRefreshedStillKeepsItsAccountsTags  # 6.2 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.DesalterReliefConnectionTest.aStoredSetAtOrAboveTheValvesSetIsRefusedAndTheSafetyOutletStandsAtTheAmbient  # 6.1 s, no failure in 6 stored lanes and the archived ones
-com.wormzjl.icheme.runtime.fluid.ColumnTagsTest.withoutASourWaterAllTheAcidIsItsGasInTheDistillate  # 6.1 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.science.fluid.network.PortLineFirstOpeningTest.theOpeningWithTheBurnersOutCommitsAndItsOutletsReachTheSetPoint  # 6.0 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.client.gui.flowsheet.ColumnBlockTest.aFreePairStillShowsItsCooler  # 5.9 s, no failure in 5 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.ColumnTagsTest.aSavedColumnsTagsAndCreditsReloadToTheSameBookings  # 5.9 s, no failure in 6 stored lanes and the archived ones
@@ -499,7 +496,6 @@ com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$ColumnSizingSampleTe
 com.wormzjl.icheme.science.equipment.InstrumentWiringTest.aDrumsRunsCarryOneCablePerBranchAndEveryCableToTheEntry  # 3.1 s, no failure in 5 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.JunctionSeedingGateTest.anAllChokedVentNetworkRearrangedUnderAHighPressureGasGeneratorKeepsUp  # 3.0 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.ColumnRunTest.aPumparoundCoolerIsOwedItsHeatAtTheDutysRate  # 3.0 s, no failure in 7 stored lanes and the archived ones
-com.wormzjl.icheme.runtime.fluid.HeldIslandCapturesTest.heaterCoilsRunForwardAndEveryJunctionTakesCrude  # 3.0 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.BoilerCutTest.aSafetyValveStandsAboveTheDrumSetAndRefusesASetAtOrAboveIt  # 3.0 s, no failure in 7 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.TrendCertificateTest.islandOneRegulatingValve  # 3.0 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.ReactorCutTest.aSaveCarriesTheReactorExactlyAndItsFactsRebuildIt  # 3.0 s, no failure in 5 stored lanes and the archived ones
