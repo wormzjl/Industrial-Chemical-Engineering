@@ -411,10 +411,43 @@ in `IslandCoordinator.hold`); the log has 12 holds at 4,300, each at the limit. 
 
 - The cost is the opening itself, not the slice: halving saves at most 45 %, and four steps are refused at every length.
 - *Inferred*: a slower machine does not explain the world. Its one-tick tries would need 55 to 60 % of the first one's work, and all 12 failed. The world solved a harder job than the replay.
-- *Candidate*: the control boxes' sets. The replay takes those of the graph's last commit; the world's boxes went on scanning after 4,300, and no save of a hold has the sets they gave. `j8-3607` did the same: solved with the older sets,
-  not with the later ones. To prove it, the job's sets, or its counters when it is cut off, must be logged; neither is.
+- The control boxes' sets, and the plans of the ports the replay has no unit for: settled by the next run's log (below).
 
 **The 45 s** is the engine's own limit, `solver.deadlineMilliseconds` (45,000; at most 60,000), wall clock from the job's admission. A player's world has it. When it passes, the network stays at its last state and is tried again after a cadence, 125 ticks
 here, on half the slice; everything else goes on. The device's screen shows the engine's words in the warning colour, `HELD: no result within the solve limit`, untranslated and without a remedy. Units on such a network run on what they last read, and then stop, as R-502 did.
+
+### The joined world with the log of a cut-off job (joined-10, faf5de976)
+
+**The log.** A job past its limit now writes `status=CUT_OFF` with its passes, failed passes, state calls, step sizes tried, where it stood, and the sets and port flows it was dispatched with (`SolveTally`, `IslandCoordinator.sets`).
+
+**The run.** The chain starts again, elsewhere: no hold until 3,366. There the hydrogen network is cut off, and it advances 518 ticks, to 3,884, in the 9,000 that remain. R-502's effluent account fills (4,162) and K-502 stands. U-500 misses the same six marks as in joined-9;
+U-300, U-400, U-600 and U-800 reach theirs (last: 4,229; 4,001; 3,892; 4,820). 19 jobs were cut off, each after 4.9 to 5.4 million state calls and 393 to 643 passes, a fifth to two fifths of them failed, at sizes down to 1e-6 s. At 3,883 six tries in a row ended
+at the same place, 0.124 of 0.2 s, with 24 steps accepted and thrown away each time.
+
+**What the world had that the replay had not.** On the logged sets and ports the replay fails as the world does: the job at 3,409 is not solved in 12 million state calls (world: cut off at 5.0), the one at 3,472 neither (5.0), and the save of 5,123 gives the world's own message, a singular Jacobian.
+On what the save alone holds, the job of 3,408 cost 60 thousand state calls; on the logged sets 0.6 million, with the ports 0.8 (world: over 5; that one is not reproduced). Two things were missing:
+- the control boxes' sets: six valves, a compressor's speed, the four quench flows;
+- five ports whose units the replay does not build: the feed of the hydrogen purifier (21 kg/s), T-501's furnace feed (62) and the gas outlets of the three amine columns (1.5, 5.1, 8.1).
+
+So the replays of A, B and the still-line forms on older saves were of milder jobs than the world's.
+
+**What fails in the true jobs** is not the feed line. At 3,409, 74 (K-801's suction, 22 bar) has 65 of 163 failed passes, 75 and 78 beside it 33; at 3,881 it has 80 of 134. In 55 of 68 and 75 of 80 of the failures at 74 the spillback regulates with its flow running back, 25 to 245 kg/s.
+
+**The spillback valve whose set cannot be reached: tried in the replay, not built.** 86a071c2a did not act because it reads a converged point, as does the valve's own rule (`nextMode`: a regulating valve with reverse flow shuts). This pass has no root, so neither is asked. The failure branch opens the flow valves that regulate,
+which are not the cause, and leaves the pressure valve as it is. Form S: where a pass fails and its last iterate has a regulating pressure valve passing backwards, that valve shuts, once a solve; the converged point may give it back, as now. State calls in million; steps refused:
+
+| Job | Head | Form S |
+|---|---|---|
+| 3,408 (two saves, four lengths) | 0.6 to 1.4; 0 | the same to the last call |
+| 3,409, 0.2 to 18 s | not in 12 at three lengths, refused at one | **0.87, 0.90, 1.97, 2.47; at most 1** |
+| 3,472, 0.06, 0.3, 1.1 and 5.6 s | not in 12, all four | not, not, **2.1, 4.9** |
+| 3,881, 0.04, 0.2, 0.8 and 3.8 s | 0.07, 0.08, refused, refused | the same two, still refused twice |
+| 4,300 of joined-9, 1 and 20 s | 2.20 and 2.29; 4 | **0.16 and 0.24; 0** |
+| `j8-4208`, `joined-6-3501`, `j8-3607` (older, milder) | 2.77, 1.33, 4.09 | 2.35, 1.15, 5.00 |
+
+**What a cut-off job would hand on** so that the next try goes on where it stood (not built):
+- With steps accepted: the state at the last accepted step, what crossed since the slice's start (transfers, boundaries, work, tags), the time reached, the next size and the sizes refused. At 3,883 that alone needs two tries where six failed.
+- With none (3,472: 0 accepted, 13 refused): the size it stood at, and of the last converged pass the states, flows, valve and mover modes, shut ends, struck and standing phases and emptied vessels. The size alone would save a third of the 2.29 million at 4,300 (computed: 0.74).
+- It holds only for the same slice, sets, ports and reads. Whole, it gives what the uncut job gives, whatever the machine; in part, results would depend on where the clock cut. Handing on everything is the same as not stopping the job: a limit that lets a job run on while its steps are still accepted is the simpler form.
 
 **Open, for the review:** the drum in `StarvedRegulatingValveTest` swings by some 90 kg a slice under a starved valve and does not come to rest.
