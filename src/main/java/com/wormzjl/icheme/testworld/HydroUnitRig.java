@@ -33,6 +33,7 @@ import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.plant.column.Condition;
+import com.wormzjl.icheme.science.plant.column.OperationView.Phase;
 import com.wormzjl.icheme.science.plant.column.SolventService;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.world.item.CatalystItem;
@@ -1876,14 +1877,15 @@ public abstract class HydroUnitRig {
 
     /** The most hydrogen sulfide a treated gas may hold at rest, by moles, and how far its solvent may lie from its set. */
     static final double TREATED_MOST = 10e-6, SOLVENT_BAND = .02;
-    /** What an absorber at rest does not show. */
-    private static final Set<Condition> AWAY = Set.of(Condition.PASSING, Condition.UNTREATED, Condition.IDLE, Condition.SOLVENT_SHORT, Condition.LOW_LINE, Condition.SOLVE_REFUSED, Condition.FOAMING, Condition.FLOODING);
+    /** What an absorber at rest does not show: every limit but a full outlet, which its treated gas line is for good behind a compressor that takes a set volume. */
+    private static final Set<Condition> AWAY = Set.of(Condition.FEED_SHORT, Condition.NO_POWER, Condition.PASSING, Condition.UNTREATED, Condition.IDLE, Condition.SOLVENT_SHORT, Condition.LOW_LINE, Condition.SOLVE_REFUSED, Condition.FOAMING, Condition.FLOODING);
 
     /** What a report finds away from the absorber's duty. */
     public List<String> absorberMisses() {
         var out = new ArrayList<String>();
         var view = plant.world.columnView(plant.position(unit(Objects.requireNonNull(absorber).tag()).origin()));
-        if (view == null || view.phase() != com.wormzjl.icheme.science.plant.column.OperationView.Phase.RUNNING || view.refused() || view.conditions().stream().anyMatch(c -> AWAY.contains(c.condition())))
+        // A full outlet alone makes the phase LIMITED too: what is away, the list says.
+        if (view == null || !Set.of(Phase.RUNNING, Phase.LIMITED).contains(view.phase()) || view.refused() || view.conditions().stream().anyMatch(c -> AWAY.contains(c.condition())))
             out.add(absorbed().substring(2));
         else if (!(treatedSulfide() <= TREATED_MOST)) out.add(absorber.tag() + "'s treated gas " + 1e6 * treatedSulfide() + " ppm H2S");
         double solvent = crossing(LoopAbsorber.LEAN), asked = absorber.pump().flow();
