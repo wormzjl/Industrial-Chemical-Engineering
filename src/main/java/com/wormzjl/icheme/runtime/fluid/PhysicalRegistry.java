@@ -88,7 +88,11 @@ public final class PhysicalRegistry {
     /** Boundary initialisations (a TP flash each, but for an empty vessel or a void) this registry ran. For tests. */
     private long initializations;
     long initializations(){return initializations;}
-    private PassiveNetwork.Reservoir initialize(WorldTopologyLedger.Registration record){initializations++;return record.spec().initialize(record.device(),model,()->{});}
+    /** What placing or respecifying {@code record} makes of it: its spec's node, a vessel placed with a charge holding it. */
+    private PassiveNetwork.Reservoir initialize(WorldTopologyLedger.Registration record) {
+        initializations++;var node=record.spec().initialize(record.device(),model,()->{});
+        return record.charge()==null?node:record.charge().in(node,record,model);
+    }
 
     /** The firebox side of each receiver is a prescribed-pressure sink with no owned stock. */
     static void addBurnerSinks(Collection<WorldTopologyLedger.Registration> records,
@@ -541,6 +545,7 @@ public final class PhysicalRegistry {
             if(edit.replacement()==null)proposed.put(edit.id(),Optional.empty());
             else {
                 var record=edit.replacement();starts.add(record.device().position());proposed.put(edit.id(),Optional.of(record));for(var cell:record.device().cells())proposedAt.put(cell,record);
+                if(record.charge()!=null&&old!=null)throw new IllegalArgumentException("A vessel takes a starting charge only where it is placed");
                 if(record.device().boundary()&&(old==null||!record.spec().equals(old.spec()))){var node=initialize(record);node.inventory().solids().validate(MaterialRuntime.active().solids());built.put(edit.id(),new Initialized(record,node));}
             }
         }
@@ -642,13 +647,17 @@ public final class PhysicalRegistry {
         var changed=new LinkedHashMap<Long,Optional<WorldTopologyLedger.Registration>>();
         var additions=new LinkedHashMap<Long,PassiveNetwork.Reservoir>();var removed=new LinkedHashMap<Long,PassiveNetwork.Reservoir>();
         var constructed=new ArrayList<PassiveNetwork.Reservoir>();var destroyed=new ArrayList<PassiveNetwork.Reservoir>();
+        // The vessels placed with a charge: it is booked at them, a record of their island's first interval, and not as constructed.
+        var charged=new HashSet<Long>();
         var ruptures=new ArrayList<Runnable>();
         for(var event:events)for(var edit:event.edits()) {
             var old=current(changed,active,edit.id());var replacement=edit.replacement();
             if(replacement==null) {
                 changed.put(edit.id(),Optional.empty());var previous=stock.remove(edit.id());
                 if(edit.rupture()&&old!=null)ruptures.add(host.prepareRupture(old,previous==null?null:IslandSets.paddedNode(previous,models.get(edit.id()),model)));
-                if(previous!=null&&previous.kind()==PassiveNetwork.NodeKind.RESERVOIR){destroyed.add(IslandSets.paddedNode(previous,models.get(edit.id()),model));if(additions.remove(edit.id())==null)removed.put(edit.id(),previous);}
+                if(previous!=null&&previous.kind()==PassiveNetwork.NodeKind.RESERVOIR){destroyed.add(IslandSets.paddedNode(previous,models.get(edit.id()),model));if(additions.remove(edit.id())==null)removed.put(edit.id(),previous);
+                    // Placed with its charge and gone again in one batch: no island books it.
+                    else if(charged.remove(edit.id()))constructed.add(destroyed.getLast());}
             } else {
                 changed.put(edit.id(),Optional.of(replacement));
                 // A desalter unit's vessel is no node: its contents are the unit's (DesalterUnit), whatever its edit.
@@ -673,7 +682,7 @@ public final class PhysicalRegistry {
                     // The reservoir the submit validated, where it validated this registration; otherwise a flash here.
                     var validated=validatedStock.containsKey(event.id())?validatedStock.get(event.id()).remove(edit.id()):null;
                     var initialized=validated!=null&&validated.registration().equals(replacement)?validated.reservoir():initialize(replacement);stock.put(edit.id(),initialized);models.put(edit.id(),model);
-                    if(initialized.kind()==PassiveNetwork.NodeKind.RESERVOIR){constructed.add(initialized);additions.put(edit.id(),initialized);}
+                    if(initialized.kind()==PassiveNetwork.NodeKind.RESERVOIR){if(replacement.charge()==null)constructed.add(initialized);else charged.add(edit.id());additions.put(edit.id(),initialized);}
                 }
             }
         }
@@ -746,6 +755,16 @@ public final class PhysicalRegistry {
         var replacementDiverters=new HashMap<Long,Map<Long,List<PhysicalFluidTopology.DiverterWaypoint>>>();
         var replacementPorts=new HashMap<Long,Long>();
         var ran=new ArrayList<RanPlans.Ran>();for(var original:originalGraphs.entrySet())ran.add(new RanPlans.Ran(original.getValue(),coordinator.model(original.getKey())));
+        // What the lines held, and by new island the fittings it has of them ({@link LineCarry}); a fitting no new island has is booked by the first that holds a device of its island.
+        var lines=new ArrayList<LineCarry.Held>();for(var original:originalGraphs.entrySet())lines.addAll(LineCarry.fittings(original.getKey(),original.getValue(),coordinator.model(original.getKey())));
+        var carries=new IdentityHashMap<PhysicalFluidTopology.Island,Map<Integer,LineCarry.Held>>();Set<LineCarry.Held> gone=Collections.newSetFromMap(new IdentityHashMap<>());gone.addAll(lines);
+        // Each device on the law it last ran: a compile states a valve on its own page and the network runs it on its control box, which is no other line.
+        var lastLaws=new IdentityHashMap<PhysicalFluidTopology.Island,PassiveNetwork>();var graphs=new IdentityHashMap<PhysicalFluidTopology.Island,PassiveNetwork>();
+        for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
+            var graph=LineCarry.named(island.graph(),originalGraphs.values());graphs.put(island,graph);
+            var asRan=RanPlans.lawsAsRan(graph,ran,changed.keySet());var carry=LineCarry.kept(asRan,lines,restated);
+            lastLaws.put(island,asRan);carries.put(island,carry);carry.values().forEach(gone::remove);
+        }
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
             // A fixed boundary the compile left alone (no connection in the part it compiled) keeps any island of it the
             // batch does not replace, and gets no island of its own; one with no such island is an island of one, as ever.
@@ -756,16 +775,20 @@ public final class PhysicalRegistry {
             for(long device:island.physicalIds()){Long holder=owners.get(device);if(holder!=null&&!affected.contains(holder)&&!fixedDevice(device))
                 throw new IllegalStateException("Topology event reached device "+device+" outside the islands it fenced");}
             var restatedHere=new HashSet<Long>();if(!restated.isEmpty())for(var pipe:island.graph().pipes())if(restated.contains(pipe.id()))restatedHere.add(pipe.id());
-            // The originals whose lines it keeps: TopologyChange carries their states onto it.
-            var kept=new HashSet<Long>();for(var original:originalGraphs.entrySet())if(PassiveNetwork.sameLines(original.getValue(),island.graph(),restatedHere))kept.add(original.getKey());
+            // The originals whose lines it has: TopologyChange carries their last interval onto it.
+            var asRan=lastLaws.get(island);
+            var kept=new HashSet<Long>();for(var original:originalGraphs.entrySet())if(PassiveNetwork.sameLines(original.getValue(),asRan,restatedHere))kept.add(original.getKey());
+            var carry=carries.get(island);var lost=new ArrayList<LineCarry.Held>();
+            for(long device:island.physicalIds()){Long holder=owners.get(device);if(holder!=null)for(var line:lines)if(line.island()==holder&&gone.remove(line))lost.add(line);}
             // The island's own compound list (V2) and its graph on it; the recompile's junctions are minted there (start state,
-            // decision D37, and buffer size, D25); nothing is booked (D46).
-            var compounds=compounds(island,affected,split,kept,origins,id->current(changed,active,id));
+            // decision D37, and buffer size, D25), and each fill is booked at its fitting (LineCarry).
+            var compounds=compounds(island,affected,split,kept,origins,id->current(changed,active,id),carry.values(),lost);
             int carried=(int)compounds.stream().filter(c->!c.equals(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER)).count();
             String held=carried>compoundCap?"an island carries at most "+compoundCap+" compounds and water; joined, this one would carry "+carried
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
-            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,RanPlans.mint(IslandSets.onto(island.graph(),model,own,origins),own,ran,changed.keySet()),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
+            var filled=RanPlans.mint(LineCarry.onto(IslandSets.onto(graphs.get(island),model,own,origins),own,carry),own,ran,changed.keySet());
+            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,filled,own,held,restatedHere,kept,LineCarry.booked(filled,own,carry,lost,charged)));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
             for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
             if(!island.pipeDiverters().isEmpty())replacementDiverters.put(id,island.pipeDiverters());
@@ -815,11 +838,14 @@ public final class PhysicalRegistry {
      * An island on the same lines as an original ({@code kept}) carries that original's states and result
      * (TopologyChange), so it takes that original's whole list, water included, whatever owns its devices: an island of a
      * lone generator or void owns none, and its edited spec would otherwise leave the old state on a list without it.
+     * {@code carried} and {@code lost}: the fittings it has of the originals', and those whose contents its fills book ({@link LineCarry}): what they hold is on the list.
      * Water is on every list. In any order; the model puts it in the package's.
      */
     private List<String> compounds(PhysicalFluidTopology.Island island,Set<Long> affected,Set<Long> split,Set<Long> kept,Map<Long,IslandSets.Origin> origins,
-                                   java.util.function.LongFunction<WorldTopologyLedger.Registration> registration) {
+                                   java.util.function.LongFunction<WorldTopologyLedger.Registration> registration,Collection<LineCarry.Held> carried,Collection<LineCarry.Held> lost) {
         var set=IslandSets.held(island.graph(),model,origins);
+        // What its lines keep, and what the records of its fills state.
+        for(var lines:List.of(carried,lost))for(var held:lines)IslandSets.amounts(held.node(),held.model(),set);
         for(long original:kept)keep(host.coordinator().model(original),set);
         // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
         // Its unit's kind is the registration this compile holds (batch review F1): the unit's own batch included.

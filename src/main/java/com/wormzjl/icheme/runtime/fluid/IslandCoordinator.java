@@ -193,6 +193,8 @@ public final class IslandCoordinator {
         // Ephemeral cost hint, not material state. A restart
         // may rediscover the hint; saved inventory, cadence, debt and fences stay authoritative.
         int maximumSliceTicks=Integer.MAX_VALUE;
+        // What the compile that made this island filled in its lines, until its first interval books it ({@link LineCarry}). Ephemeral: a save before that interval loses the records, not the fluid.
+        LineCarry.Fill fill;
         // Holds in a row at the one-tick slice, for the retry wait; see {@link #hold}. Ephemeral like the slice hint.
         int holdStreak;
         // The phase hold (a phase set the network cannot carry; leaving a data range is never one, owner rule of
@@ -303,6 +305,9 @@ public final class IslandCoordinator {
         com.wormzjl.icheme.science.reaction.TagPlan plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;
         // The nodes' particle vectors at dispatch (WP5v): the island keeps them when the slice is accepted.
         double[][] particles;
+        // The job's counters and its ports' plans, for the line of a job cut off at its limit.
+        private SolveTally tally;
+        private Map<Long,PortPlan> ports=Map.of();
         final Attempt attempt;
         private ProcessSolveJobs.FluidIslandSolveResult result;
         /** A result routed past the wall budget: counted as none, kept only for its worker's timings in the island's metrics. */
@@ -544,6 +549,13 @@ public final class IslandCoordinator {
     /** Repeats of the same island and hold are logged at most once per this many online ticks (five minutes). */
     static final long PHASE_HOLD_WARNING_TICKS=6000;
     private PhaseHolds phaseHolds=PhaseHolds.NONE;
+    /** Told of each job that passed its limit without a result: the slice, what the job had done ({@link SolveTally#line}) and the sets it was dispatched with ({@link #sets}). */
+    @FunctionalInterface public interface CutOffs {
+        void cut(long island,IslandClock.Slice slice,String done,String sets);
+    }
+    private CutOffs cutOffs=(island,slice,done,sets)->{};
+    /** Installs the listener told of jobs cut off at their limit. */
+    public void onCutOff(CutOffs listener){owned();cutOffs=Objects.requireNonNull(listener);}
     /** How a network node is named in a status line: the world names a device by kind and position. */
     private java.util.function.LongFunction<String> nodeNames=id->"node "+id;
     Publisher replayed=changed->{};
@@ -1035,7 +1047,7 @@ public final class IslandCoordinator {
                 String priorStatus=island.status;
                 island.clock.admitted(slice);island.status="SOLVING";island.touch();FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.solvesDispatched);
                 var entry=new Pending(attempt,island.clock.onlineTick(),nanoClock.getAsLong(),priorStatus);
-                entry.dispatched=dispatched;entry.reads=reads;entry.plan=plan;entry.particles=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(island.model,dispatched);pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
+                entry.dispatched=dispatched;entry.tally=island.retained.tally();entry.ports=command.ports();entry.reads=reads;entry.plan=plan;entry.particles=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(island.model,dispatched);pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
                 reconsider(island);
             }
             if(!admitted.isEmpty()){var round=new Round(roundSequence=Math.addExact(roundSequence,1),List.copyOf(admitted),roundStarted,settings.hardBudgetNanos,false);rounds.add(round);scheduleRoundTimeout(round,settings.hardBudgetNanos);}
@@ -1091,6 +1103,7 @@ public final class IslandCoordinator {
                 else {
                     // A slice input's transfers (a desalter's field heat, WP6 P2) are resolved into the committed state.
                     candidate=candidate.resolved();
+                    if(island.fill!=null){candidate=candidate.withRecords(island.fill.records(),island.fill.tags());island.fill=null;}
                     island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.before=List.of();island.plan=entry.plan;island.particles=entry.particles;island.decokeTerms=island.retained.decokeTerms();
                     island.pipeSpeed.accepted(attempt.slice.startTick(),attempt.slice.endTick(),candidate.pipeTransfers());
                     island.notice=releaseLine(island.lastResult,island.model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.line(outcome.notices(),nodeNames);
@@ -1103,6 +1116,8 @@ public final class IslandCoordinator {
             island.clock.completed(attempt.slice,accept);island.held=!accept&&suspension==null&&attempt.revision==island.revision;
             if(accept)coupling.booked(island,attempt.slice.startTick(),attempt.slice.endTick(),island.lastResult.orElseThrow(),entry.reads);
             if(suspension!=null)island.status=suspension;
+            if(suspension==null&&!accept&&refusal==null&&(outcome==null?!entry.terminal||entry.lateResult:budgetHold(outcome)))
+                cutOffs.cut(island.id,attempt.slice,entry.tally.line(),sets(entry.dispatched,entry.ports));
             if(suspension==null&&!accept&&refusal==null&&attempt.revision==island.revision)hold(island,attempt.slice,outcome);
             else if(accept) {
                 island.holdStreak=0;island.phaseHold=null;island.phaseParked=false;
@@ -1187,6 +1202,19 @@ public final class IslandCoordinator {
     static boolean budgetHold(ProcessSolveJobs.FluidIslandSolveResult outcome) {
         return outcome==null||outcome.detail().startsWith(ProcessSolveJobs.WALL_DEADLINE);
     }
+    /**
+     * The sets a job was dispatched with, by connection: each control valve's source and target (kg/s, m3/s or Pa), each mover's
+     * volume flow (m3/s; {@code off} where it stands) and each port's planned mass flow (kg/s), in full precision: a replay takes them back.
+     */
+    static String sets(PassiveNetwork graph,Map<Long,PortPlan> ports) {
+        var out=new StringJoiner(",");
+        for(var pipe:graph.pipes()) {
+            if(pipe.control() instanceof FlowControl.ControlValve valve&&!PortPlan.COLUMN_SENSOR.equals(valve.sensor()))out.add(pipe.id()+"="+valve.source()+":"+valve.target());
+            else if(pipe.control() instanceof FlowControl.Mover mover)out.add(pipe.id()+"="+(mover.enabled()?"MOVER:"+mover.targetVolumeFlow():"off"));
+        }
+        new TreeMap<>(ports).forEach((node,plan)->out.add("port "+node+"="+plan.massTarget()));
+        return out.toString();
+    }
     /** Something the island solves against changed: a held island is retried at once, from its first retry again - a
      * phase hold included, which starts a new episode. */
     static void inputsChanged(Island island){island.clock.inputsChanged();island.holdStreak=0;island.phaseHold=null;island.phaseParked=false;}
@@ -1250,13 +1278,14 @@ public final class IslandCoordinator {
      * holds with that status and solves nothing until a topology change replaces it; null for none. {@code restated}: the
      * pipe ids of the heat sides in its graph whose registrations the batch queued again unchanged (a restate at a deposit
      * step, batch 2026-12-01-fouling-step-cold-restart), which keep their line ({@code TopologyChange}); empty for none.
-     * Neither saved nor sent.
+     * {@code kept}: the original islands whose lines its graph has as its devices last ran, whatever law the compile states them on. {@code fill}: what the compile
+     * filled in its lines ({@link LineCarry}), null for nothing. Neither saved nor sent.
      */
-    public record Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held,Set<Long> restated) {
+    public record Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held,Set<Long> restated,Set<Long> kept,LineCarry.Fill fill) {
         public Replacement(long id,PassiveNetwork graph){this(id,graph,null,null);}
         public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model){this(id,graph,model,null);}
-        public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held){this(id,graph,model,held,Set.of());}
-        public Replacement {if(id<=0)throw new IllegalArgumentException("Invalid replacement identity");Objects.requireNonNull(graph);restated=Set.copyOf(restated);}
+        public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held){this(id,graph,model,held,Set.of(),Set.of(),null);}
+        public Replacement {if(id<=0)throw new IllegalArgumentException("Invalid replacement identity");Objects.requireNonNull(graph);restated=Set.copyOf(restated);kept=Set.copyOf(kept);}
     }
     /**
      * A batch of events of one tick applied as one change: every affected island holds a fence of at least one of them,

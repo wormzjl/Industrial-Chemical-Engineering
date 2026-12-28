@@ -28,14 +28,17 @@ public final class PassiveIntervalSolver {
     /** The island's kept LU storages of the solves that run on a workspace of their own (vessel closures, junction splits;
      * P-17b), bound to the worker for each interval solve; they answer to the same latch as the step solver. */
     private final SparseNewton.KeptFactors kept;
+    private final SolveTally tally;
     /** A converged step the state-change controller refused. */
     private static final class StateChangeRejection extends RuntimeException {
         private StateChangeRejection(String message){super(message);}
     }
     public PassiveIntervalSolver(FluidThermodynamics model){this(model,SolverOwnership.confinedToCurrentThread());}
     /** Retained across island jobs: every nested workspace answers to the supplied latch. */
-    public PassiveIntervalSolver(FluidThermodynamics model,SolverOwnership ownership) {
-        this.model=Objects.requireNonNull(model);implicit=new PassiveStepSolver(model,Objects.requireNonNull(ownership));
+    public PassiveIntervalSolver(FluidThermodynamics model,SolverOwnership ownership){this(model,ownership,new SolveTally());}
+    /** {@code tally}: the counters of the job under way, which its owner begins ({@link SolveTally#begin}). */
+    public PassiveIntervalSolver(FluidThermodynamics model,SolverOwnership ownership,SolveTally tally) {
+        this.model=Objects.requireNonNull(model);this.tally=Objects.requireNonNull(tally);implicit=new PassiveStepSolver(model,Objects.requireNonNull(ownership));implicit.tally=tally;
         kept=new SparseNewton.KeptFactors(ownership);
     }
     /** The step bounds and the attempt cap of an interval. There is no tolerance: the backward-Euler controller's step
@@ -89,6 +92,11 @@ public final class PassiveIntervalSolver {
         public Result withStartStates(double[] values){return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,values);}
         @Override public double[] averageMassFlows(){return averageMassFlows.clone();}
         @Override public double[] endpointHeads(){return endpointHeads.clone();}
+        /** This interval with {@code records} and {@code tags}, booked at the instant it started from, ahead of its own. */
+        public Result withRecords(List<ConservativeTransport.BoundaryTransfer> records,List<TagTransport.Boundary> tags) {
+            var all=new ArrayList<>(records);all.addAll(boundaries);var allTags=new ArrayList<>(tags);allTags.addAll(tagBoundaries);
+            return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,all,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,allTags,startStates);
+        }
         /** This interval with its request-scoped transfers resolved: its graph without them, what they moved kept in its boundaries. */
         public Result resolved() {
             if(graph.scheduledTransfers().isEmpty())return this;
@@ -205,6 +213,8 @@ public final class PassiveIntervalSolver {
         Result result;
         if(com.wormzjl.icheme.science.fluid.transport.SolidMobility.monitored(monitored)||model.solidSettings.immobileViscosity()<.002&&monitored.reservoirs().stream().anyMatch(n->FluidThermodynamics.holdsPhase(n.state(),FluidThermodynamics.AQUEOUS)))result=new SolidEventIntegrator(model,this).solve(start,committed,duration,settings,checkpoint,startingStep);
         else result=integrate(start,duration,settings,checkpoint,StageGuard.NONE,startingStep);
+        // An interval that moved nothing a gauge reads was a rest interval: the island stands as it was, and certifies as at rest.
+        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&!exchange.converted()&&!fallen.moved()&&NetworkReduction.movedNothing(committed,model,result,duration,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
         // Slow-drift plan T1: the states the interval started from after its refresh, on both paths, so a certificate reads the
         // interval's own state drift (a replayed graph's states are its base's, stale by the replayed span).
         if(result.graph().reservoirs().size()==start.graph().reservoirs().size())result=result.withStartStates(start.graph());
@@ -367,7 +377,7 @@ public final class PassiveIntervalSolver {
         // The sizes the Newton refused in this interval, and how long the step is held below them ({@link GrowthHold}).
         var growth=new GrowthHold();
         for(int attempt=0;attempt<settings.maximumAttempts&&elapsed<duration&&declared==null;attempt++) {
-            checkpoint.run();double step=Math.min(h,duration-elapsed);
+            checkpoint.run();double step=Math.min(h,duration-elapsed);tally.step(step);
             try {
                 if(accepted.reservoirs().stream().anyMatch(n->n.kind()==PassiveNetwork.NodeKind.PORT))throw new IllegalArgumentException("Internal ports cannot be integrated");
                 // The start-of-step guard reads the previous accepted endpoint, which is this step's t0.
@@ -411,7 +421,7 @@ public final class PassiveIntervalSolver {
                 if(elapsed!=reopenElapsed||step!=reopenStep){reopened.clear();reopenElapsed=elapsed;reopenStep=step;}
                 var candidates=new LinkedHashSet<>(implicit.reopenable(start,result));candidates.removeAll(reopened);
                 if(!candidates.isEmpty()) {
-                    reopened.addAll(candidates);implicit.reopenNext(candidates);rejectedCount++;
+                    reopened.addAll(candidates);implicit.reopenNext(candidates);rejectedCount++;tally.ended(false);
                     SolverDiagnostics.attempt(attempt,step,false,"be-reopen",candidates.size());
                     count(rejectionReasons,REOPEN_REJECTION);
                     continue;
@@ -429,7 +439,7 @@ public final class PassiveIntervalSolver {
                 if(SolverDiagnostics.ENABLED){var valves=new HashMap<Long,String>();
                     for(int e=0;e<accepted.pipes().size()&&e<result.modes().size();e++)if(accepted.pipes().get(e).control() instanceof FlowControl.ControlValve)valves.put(accepted.pipes().get(e).id(),result.modes().get(e).name());
                     SolverDiagnostics.stepModes(valves);}
-                accepted=implicit.readBack(replace(accepted,result),result);last=result;lastStep=step;elapsed+=step;acceptedCount++;consecutiveRejects=0;previousStateChange=0;
+                accepted=implicit.readBack(replace(accepted,result),result);last=result;lastStep=step;elapsed+=step;tally.ended(true);acceptedCount++;consecutiveRejects=0;previousStateChange=0;
                 var flush=flushTraces(accepted,checkpoint);if(flush!=null)accepted=flush.graph();
                 declared=settled;
                 implicit.markBackwardEulerAccepted(accepted,result);
@@ -457,14 +467,14 @@ public final class PassiveIntervalSolver {
                 // answers for a step size the controller could not make work rather than for a physical
                 // regime boundary.
                 SolverDiagnostics.count(SolverDiagnostics.solidTransitionRejections);
-                SolverDiagnostics.attempt(attempt,step,false,"transition",Double.NaN);
+                SolverDiagnostics.attempt(attempt,step,false,"transition",Double.NaN);tally.ended(false);
                 if(transition.atStart||step<=transitionFloor||transitionRejects>=MAXIMUM_TRANSITION_REJECTIONS){declared=transition;break;}
                 if(transitionRejects==0)beforeTransition=h;
                 transitionRejects++;
                 if(rejectionReasons.size()<8||rejectionReasons.containsKey(TRANSITION_REJECTION))rejectionReasons.merge(TRANSITION_REJECTION,1,Integer::sum);
                 h=step*.5;
             }catch(SparseNewton.Nonconvergence|IllegalArgumentException|StateChangeRejection rejected) {
-                lastRejection=String.valueOf(rejected.getMessage());
+                lastRejection=String.valueOf(rejected.getMessage());tally.ended(false);
                 if(!(rejected instanceof StateChangeRejection)){SolverDiagnostics.attempt(attempt,step,false,diagnosticReason(rejected),Double.NaN);growth.refused(step);}
                 // A trial a phase hold refused - directly, or a Newton pass whose failing line search it stopped - is
                 // counted under its own key (one per phase set; never folded into "Other"), so a checkpoint, a view and the
@@ -574,11 +584,12 @@ public final class PassiveIntervalSolver {
      * {@code state} without the compounds {@code kept} holds none of, each phase's other amounts as they are: a removal under the
      * last bit changes no split, and a phase that held nothing else goes with them. Never a flash: at a pure fluid's boiling
      * point its temperature and pressure state no split, and wet steam came back all steam on a stock still wet (fault 19 of
-     * batch 2026-12-23-test-world-hydroprocessing).
+     * batch 2026-12-23-test-world-hydroprocessing). A compound the state holds more than a trace of stays: the gas that passes a fitting whose
+     * liquid stands is not what that holds ({@link PhaseActiveSet#full}).
      */
     static FluidThermodynamics.State without(FluidThermodynamics model,FluidThermodynamics.State state,double[] kept) {
-        var vapour=state.vaporAmounts();var liquid=state.liquidAmounts();var aqueous=state.aqueousAmounts();
-        for(int c=0;c<kept.length;c++)if(kept[c]==0){vapour[c]=0;liquid[c]=0;aqueous[c]=0;}
+        var vapour=state.vaporAmounts();var liquid=state.liquidAmounts();var aqueous=state.aqueousAmounts();var total=state.totals();double passes=PhaseActiveSet.APART*com.wormzjl.icheme.science.fluid.solver.PhaseLayout.sum(total);
+        for(int c=0;c<kept.length;c++)if(kept[c]==0&&!(total[c]>passes)){vapour[c]=0;liquid[c]=0;aqueous[c]=0;}
         return model.state(state.temperature(),state.pressure(),vapour,liquid,aqueous);
     }
     /** {@code stock} without the populations of {@code flushed}, by key. */

@@ -44,10 +44,11 @@ import java.util.function.Supplier;
  *                         S s s s
  *         C                  C                  C
  *   +-- U-300 --+     +-- U-400 --+     +-- U-500 --+
- *                                    C
- *                                +-- U-600 --+
+ *                       C            C
+ *                 +-- U-800 --++-- U-600 --+
  * </pre>
- * U-600 regenerates the amine solution the three treat their gas with: {@link TreatingLines} takes it to their absorbers and back.
+ * U-600 regenerates the amine solution the three treat their gas with: {@link TreatingLines} takes it to their absorbers and back. U-800 makes the hydrogen the three loops take, and takes back
+ * what they purge: {@link HydrogenLines}.
  *
  * <p>Its ground has one layer of dirt more than the column test world's: a world is recognised by its layers alone
  * ({@link ColumnTestWorld#isPreset(net.minecraft.server.MinecraftServer, net.minecraft.world.level.chunk.ChunkGenerator,
@@ -108,12 +109,14 @@ public final class ReactionTestWorld {
                             HydroUnit.HP_SEPARATOR + " boot", HydroUnit.LP_SEPARATOR + " level")),
             new Unit<HydroResidueRig>("U-400", MESSAGES + "u400", HydroResidueRig.BELOW, HydroResidueRig.ABOVE, (level, base) -> HydroResidueRig.of(level, base, List.of()), HydroResidueRig::build,
                     HydroResidueRig::status, HydroResidueUnit::simulatorCase,
-                    List.of(HydroResidueUnit.PURGE, HydroResidueUnit.MAKEUP, HydroResidueUnit.BYPASS + " temperature", HydroResidueUnit.STEAM, HydroResidueUnit.HOT_SEPARATOR + " level",
+                    List.of(LoopAbsorber.PURGE, HydroResidueUnit.MAKEUP, HydroResidueUnit.BYPASS + " temperature", HydroResidueUnit.STEAM, HydroResidueUnit.HOT_SEPARATOR + " level",
                             HydroResidueUnit.COLD_SEPARATOR + " level", HydroResidueUnit.STEAM_FLASH + " level", HydroResidueUnit.OVERHEAD_DRUM + " level")),
             new Unit<HydroCrackerRig>("U-500", MESSAGES + "u500", HydroCrackerRig.BELOW, HydroCrackerRig.ABOVE, (level, base) -> HydroCrackerRig.of(level, base, true, List.of(), List.of()), HydroCrackerRig::build,
                     HydroCrackerRig::status, HydroCrackerUnit::simulatorCase,
                     List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.TREATER_COMPRESSOR + " flow", HydroCrackerUnit.MAKEUP,
                             HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.GAS_DRUM + " level", HydroCrackerUnit.CRACKER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")),
+            new Unit<HydrogenRig>("U-800", MESSAGES + "u800", HydrogenRig.BELOW, HydrogenRig.ABOVE, HydrogenRig::of, HydrogenRig::build, HydrogenRig::status, HydrogenUnit::simulatorCase,
+                    List.of(HydrogenUnit.RAW, HydrogenUnit.HEADER), true),
             new Unit<TreatingRig>("U-600", MESSAGES + "u600", TreatingRig.BELOW, TreatingRig.ABOVE, TreatingRig::of, TreatingRig::build, TreatingRig::status, TreatingUnit::simulatorCase,
                     List.of(TreatingUnit.FLASH_DRUM + " level", TreatingUnit.FLASH_DRUM + " boot", TreatingUnit.SURGE_DRUM + " level", TreatingUnit.WATER_MAKEUP + " strength", TreatingUnit.SOLUTION_MAKEUP,
                             TreatingUnit.LEAN_PUMPS.get(0).lean(), TreatingUnit.LEAN_PUMPS.get(1).lean(), TreatingUnit.LEAN_PUMPS.get(2).lean()), true));
@@ -124,7 +127,7 @@ public final class ReactionTestWorld {
         public final R rig;
         private final @Nullable UnitStation station;
         /** The lines between the units, with the unit whose chunks hold theirs; null for the others, and where they could not be laid (logged). */
-        public @Nullable TreatingLines lines;
+        public @Nullable UnitLines lines;
 
         private Built(Unit<R> unit, R rig, @Nullable UnitStation station) {
             this.unit = unit;
@@ -288,6 +291,13 @@ public final class ReactionTestWorld {
             unit.lines = TreatingLines.join(treating, out.stream().<HydroUnitRig>map(u -> u.rig).filter(rig -> rig != treating).toList());
         } catch (RuntimeException e) {
             IChemE.LOGGER.error("reaction_test_world the solvent's lines failed; the units stand", e);
+        }
+        if (joined) for (var unit : out) if (unit.rig instanceof HydrogenRig hydrogen) try {
+            var rigs = new java.util.LinkedHashMap<String, HydroUnitRig>();
+            for (var other : out) if (other != unit) rigs.put(other.unit.name(), other.rig);
+            unit.lines = HydrogenLines.join(hydrogen, rigs, out.stream().mapToInt(u -> u.rig.plant.high.getX()).max().orElseThrow());
+        } catch (RuntimeException e) {
+            IChemE.LOGGER.error("reaction_test_world the hydrogen's lines failed; the units stand", e);
         }
         for (int i = 0; i < units.size(); i++) try {
             ColumnTestWorld.placeSimulator(level, simulator(spawn, i), units.get(i).simulatorCase().get());

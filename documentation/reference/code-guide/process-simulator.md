@@ -113,7 +113,7 @@ at the snapshot. "pp" = package-private.
   either way (`UnitModel.passages`): the valve, filter, cooler, and a heater with its coils in series (`a`, `b`);
   a heater's two coils set apart (`convection_a`, `_b`, `radiant_a`, `_b`); the exchanger's tube and shell sides; the kettle's
   tubes; in the column only the heat members' utility sides (`condenser_a`, `_b`, `reboiler_a`, `_b`, `pa/<id>/a`,
-  `b`). Fixed: machines, the mixer, the splitter, vessels, the gas purifier, the shell boiler, cooling towers, the column's process ports, stripping steam and placeholders.
+  `b`). Fixed: machines, the mixer, the splitter, vessels, the adsorber set, the shell boiler, cooling towers, the column's process ports, stripping steam and placeholders.
   `Wiring`: an end that is a stream's `to` is the inlet, one that is a `from` the outlet, and the other end takes the
   other role; the first stream on either end decides; an end against that plays none and stays open.
   `Wiring.roles(sheet)` names every end by its role, and the compiler, `SheetSizing` and the doors read that sheet. The

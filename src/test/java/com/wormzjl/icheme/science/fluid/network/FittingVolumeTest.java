@@ -8,6 +8,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -89,6 +90,173 @@ class FittingVolumeTest {
         var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
         assertEquals(mass(line, 1), mass(result.graph(), 1), 1e-9 * mass(line, 1));
         assertEquals(set, result.averageMassFlows()[0], 1e-6 * set, "the gas arrives at the valve's set");
+    }
+
+    /** A generator of hydrogen on a flow valve of {@code rate} kg/s, three fittings of water, and a closed drum of {@code wide} m3 of nitrogen at 1.2 bar. */
+    private static PassiveNetwork behindWater(double rate, double wide) {
+        return behindWater(pure("Hydrogen", 36e5), rate, wide);
+    }
+
+    /** The same with {@code comes} for the hydrogen. */
+    private static PassiveNetwork behindWater(FluidThermodynamics.State comes, double rate, double wide) {
+        var run = new PipeResistance.Geometry(5, .05, .000045, 0);
+        var once = pure("Nitrogen", 1.2e5);
+        var n = PhaseLayout.totalAmounts(once);
+        for (int c = 0; c < n.length; c++) n[c] *= wide / once.volume();
+        var drum = MODEL.flashTP(WARM, 1.2e5, n, NOOP);
+        var nodes = new java.util.ArrayList<PassiveNetwork.Reservoir>(List.of(new PassiveNetwork.Reservoir(1, 0, comes, NodeKind.GENERATOR)));
+        for (int id = 2; id <= 4; id++) nodes.add(new PassiveNetwork.Reservoir(id, 0, pure("Water", 1.2e5), NodeKind.JUNCTION));
+        nodes.add(new PassiveNetwork.Reservoir(5, 0, drum));
+        return PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(nodes, List.of(new PassiveNetwork.Pipe(10, 0, 1, run, set(rate)), new PassiveNetwork.Pipe(11, 1, 2, run),
+                new PassiveNetwork.Pipe(12, 2, 3, run), new PassiveNetwork.Pipe(13, 3, 4, run))), MODEL);
+    }
+
+    private static FlowControl.ControlValve set(double rate) {
+        return new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, rate, new java.util.UUID(5, 2), 1);
+    }
+
+    /** {@code graph} with its flow valve at {@code rate}. */
+    private static PassiveNetwork at(PassiveNetwork graph, double rate) {
+        var pipes = new java.util.ArrayList<>(graph.pipes());
+        pipes.set(0, pipes.getFirst().withControl(set(rate)));
+        return new PassiveNetwork(graph.reservoirs(), pipes);
+    }
+
+    /**
+     * Hydrogen with water, 92 % of it water by mass and nearly all of it gas by volume, through fittings of water into a closed drum: a loop's cooler while it fills. By mass it is what
+     * the fittings hold, and three of them kept 0.7 of 1.3 kg of the hydrogen, 239 times their volume (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 12). It brings gas
+     * there is no room for: slow, it runs over their water; fast, it takes it along. Neither leaves hydrogen in a fitting beyond its volume.
+     */
+    @ParameterizedTest
+    @CsvSource({"2e-3, 40, true", "0.1, 8, false"})
+    void hydrogenInWaterIsNotKeptAsWater(double rate, int slices, boolean stands) {
+        int gas = MODEL.components().indexOf("Hydrogen"), water = MODEL.components().indexOf("Water");
+        var n = new double[MODEL.componentCount()];
+        n[gas] = .08 / MODEL.molecularWeight(gas);
+        n[water] = .92 / MODEL.molecularWeight(water);
+        var graph = behindWater(MODEL.flashTP(WARM, 36e5, n, NOOP), rate, 4);
+        double full = mass(graph, 1);
+        double[] began = new double[n.length], booked = new double[n.length], ended = new double[n.length];
+        for (var node : graph.reservoirs()) if (node.kind() != NodeKind.GENERATOR) for (int c = 0; c < n.length; c++) began[c] += node.inventory().moles()[c];
+        var solver = new PassiveIntervalSolver(MODEL);
+        for (int slice = 0; slice < slices; slice++) {
+            var result = solver.solve(graph, 20, new PassiveIntervalSolver.Settings(4, 8, 256), NOOP);
+            graph = result.graph();
+            for (var b : result.boundaries()) for (int c = 0; c < n.length; c++) booked[c] += b.moles()[c];
+        }
+        for (int node = 1; node <= 3; node++) {
+            var buffer = graph.reservoirs().get(node);
+            var held = MODEL.flashTP(buffer.state().temperature(), buffer.state().pressure(), buffer.inventory().moles(), NOOP);
+            double takes = PassiveNetwork.fittingVolume(PassiveNetwork.fittingAreas(graph)[node], MODEL);
+            assertTrue(held.volume() <= PhaseActiveSet.OVERFULL * takes, "fitting " + node + " holds " + held.volume() + " m3 in " + takes);
+            if (stands) assertEquals(full, mass(graph, node), 1e-9 * full, "the water of fitting " + node);
+        }
+        for (var node : graph.reservoirs()) if (node.kind() != NodeKind.GENERATOR) for (int c = 0; c < n.length; c++) ended[c] += node.inventory().moles()[c];
+        for (int c = 0; c < n.length; c++) assertEquals(began[c] + booked[c], ended[c], 1e-9 * (began[c] + booked[c] + 1), MODEL.components().get(c));
+        assertTrue(graph.reservoirs().get(4).inventory().moles()[gas] >= .99 * booked[gas], "the drum has what arrived");
+    }
+
+    /**
+     * The gas over standing water stops, for one slice and for many, and comes again. Nothing passes, so nothing moves: the water stays to the bit and the drum's pressure with it. The fitting's
+     * rows, which are what arrives, then said nothing, and the network held (batch 2026-12-25-amine-absorption, package T).
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 40})
+    void aGasOverStandingWaterStopsAndComesAgain(int slices) {
+        double rate = 1e-3;
+        int gas = MODEL.components().indexOf("Hydrogen");
+        var solver = new PassiveIntervalSolver(MODEL);
+        var graph = behindWater(rate, 4);
+        double gave = 0;
+        for (int k = 0; k < 10; k++) {
+            var result = solver.solve(graph, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+            graph = result.graph();
+            for (var b : result.boundaries()) gave += b.moles()[gas];
+        }
+        var before = graph;
+        graph = at(graph, 0);
+        for (int k = 0; k < slices; k++) {
+            var result = solver.solve(graph, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+            graph = result.graph();
+            for (int node = 1; node <= 3; node++) {
+                assertArrayEquals(before.reservoirs().get(node).inventory().moles(), graph.reservoirs().get(node).inventory().moles(), "slice " + k + " fitting " + node);
+                assertTrue(PhaseLayout.totalAmounts(graph.reservoirs().get(node).state())[gas] > .9 * PhaseLayout.sum(PhaseLayout.totalAmounts(graph.reservoirs().get(node).state())), "the gas stands over the water of " + node);
+            }
+            double was = before.reservoirs().get(4).state().pressure();
+            assertEquals(was, graph.reservoirs().get(4).state().pressure(), 1e-9 * was, "the drum's pressure, slice " + k);
+        }
+        graph = at(graph, rate);
+        double held = graph.reservoirs().get(4).inventory().moles()[gas], more = 0;
+        for (int k = 0; k < 5; k++) {
+            var result = solver.solve(graph, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+            graph = result.graph();
+            for (var b : result.boundaries()) more += b.moles()[gas];
+        }
+        assertEquals(gave, held, 1e-4 * gave);
+        assertEquals(rate * 100 / MODEL.molecularWeight(gas), more, 1e-3 * more, "the valve gives its set again");
+        assertEquals(held + more, graph.reservoirs().get(4).inventory().moles()[gas], 1e-9 * held, "all of it reaches the drum");
+    }
+
+    /**
+     * Water that comes to standing water after its gas releases it: the fitting holds what it held and what comes, one liquid.
+     */
+    @Test
+    void waterThatFollowsTheGasEndsTheStanding() {
+        var solver = new PassiveIntervalSolver(MODEL);
+        var graph = solver.solve(behindWater(1e-3, 4), 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP).graph();
+        var nodes = new java.util.ArrayList<>(graph.reservoirs());
+        nodes.set(0, new PassiveNetwork.Reservoir(1, 0, pure("Water", 36e5), NodeKind.GENERATOR));
+        graph = solver.solve(at(new PassiveNetwork(nodes, graph.pipes()), .5), 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP).graph();
+        int water = MODEL.components().indexOf("Water");
+        for (int node = 1; node <= 3; node++) {
+            var state = graph.reservoirs().get(node).state();
+            assertTrue(PhaseLayout.totalAmounts(state)[water] > .99 * PhaseLayout.sum(PhaseLayout.totalAmounts(state)), "fitting " + node + " shows the water it holds");
+            assertEquals(mass(behindWater(1e-3, 4), node), mass(graph, node), 1e-6 * mass(graph, node));
+        }
+    }
+
+    /**
+     * Hydrogen on a flow valve fills a closed drum behind three fittings of water. Under the speed that carries a liquid along ({@link PhaseActiveSet#SWEEP}: 2 to 5 g/s in this
+     * line) the water stands, every gram of the gas goes on and no fitting holds more than its volume: one swallowed 168 of a train's
+     * 200 kg while it mixed what it let through (batch 2026-12-25-amine-absorption, package T). Over it the water is in the drum; what the first slug leaves
+     * in a fitting swells as the line's pressure falls and keeps its mass, as a fitting's own fluid does (D46).
+     */
+    @ParameterizedTest
+    @CsvSource({"1e-3, 40, true", "5e-2, 8, false"})
+    void aGasReachesTheDrumBehindFittingsOfWater(double rate, int slices, boolean stands) {
+        int gas = MODEL.components().indexOf("Hydrogen"), water = MODEL.components().indexOf("Water");
+        double wide = 4;
+        var graph = behindWater(rate, wide);
+        double full = mass(graph, 1), seconds = 0;
+        double[] began = new double[MODEL.componentCount()], booked = new double[began.length];
+        for (var node : graph.reservoirs()) if (node.kind() != NodeKind.GENERATOR) for (int c = 0; c < began.length; c++) began[c] += node.inventory().moles()[c];
+        var solver = new PassiveIntervalSolver(MODEL);
+        for (int slice = 0; slice < slices; slice++) {
+            var result = solver.solve(graph, 20, new PassiveIntervalSolver.Settings(4, 8, 256), NOOP);
+            graph = result.graph();
+            seconds += result.advancedSeconds();
+            for (var b : result.boundaries()) for (int c = 0; c < booked.length; c++) booked[c] += b.moles()[c];
+            for (int node = 1; node <= 3; node++) {
+                var buffer = graph.reservoirs().get(node);
+                var held = MODEL.flashTP(buffer.state().temperature(), buffer.state().pressure(), buffer.inventory().moles(), NOOP);
+                double takes = PassiveNetwork.fittingVolume(PassiveNetwork.fittingAreas(graph)[node], MODEL);
+                if (!stands) continue;
+                assertTrue(held.volume() <= PhaseActiveSet.OVERFULL * takes, "slice " + slice + " fitting " + node + " holds " + held.volume() + " m3 in " + takes);
+                assertEquals(full, buffer.inventory().moles()[water] * MODEL.molecularWeight(water), 1e-3 * full, "the water of fitting " + node);
+            }
+        }
+        double gave = booked[gas] * MODEL.molecularWeight(gas);
+        assertEquals(rate * seconds, gave, 1e-3 * gave, "what the valve is set to arrives");
+        double[] ended = new double[began.length];
+        for (var node : graph.reservoirs()) if (node.kind() != NodeKind.GENERATOR) for (int c = 0; c < ended.length; c++) ended[c] += node.inventory().moles()[c];
+        for (int c = 0; c < ended.length; c++) assertEquals(began[c] + booked[c], ended[c], 1e-9 * (began[c] + booked[c] + 1), MODEL.components().get(c));
+        var end = graph.reservoirs().get(4);
+        double inDrum = end.inventory().moles()[gas] * MODEL.molecularWeight(gas), wet = end.inventory().moles()[water] * MODEL.molecularWeight(water);
+        assertTrue(inDrum >= (stands ? .9999 : .94) * gave, inDrum + " of " + gave + " kg in the drum");
+        if (stands) assertTrue(wet < 1e-3 * full, "water in the drum: " + wet);
+        else assertTrue(wet > 2.5 * full, "water in the drum: " + wet + " of " + 3 * full);
+        double expected = (PhaseLayout.sum(end.inventory().moles()) - end.inventory().moles()[water]) * 8.314 * end.state().temperature() / (wide - wet / 990);
+        assertEquals(expected, end.state().pressure(), .06 * expected, "the drum's pressure follows what arrived");
     }
 
     /** A fitting full of a gas in one pass is not filled up by the water a later pass brings: it passes what arrives. */

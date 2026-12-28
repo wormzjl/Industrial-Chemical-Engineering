@@ -46,7 +46,7 @@ The rule exists once: when an island is minted, a line at rest is filled with wh
 `StillLines.exchange`, called by `PassiveIntervalSolver.solveKept` at an interval's start, after the vessels' own settling (`SoluteExchange`) and before the inlet check, the rest test and the refresh.
 
 - **Which fittings.** None of its connections moves more than a flow gauge reads (`NetworkReduction.resolutionFlow`), on the last interval's flows. A start that knows no flows trades nothing; a new island was just minted.
-- **Which lines.** Both ways open, for the gas comes up as the liquid goes down: no mover, no check valve, no shut or regulating valve, no settled bed. Neither the fitting nor the line's highest point stands over the vessel's outlet.
+- **Which lines.** Both ways open, for the gas comes up as the liquid goes down: no mover, no check valve, no shut or regulating valve, no settled bed. Neither the fitting nor the line's highest point stands over the vessel's outlet: over its nozzle's block (corrected 2026-12-28, section 5), not over the vessel's own.
   A network's line knew the heights of its ends alone. It now holds its highest point where that is over both (`Pipe.crest`, from the blocks at the compile). No save holds it: a load compiles it, as it does a flow meter's place. No format moves.
 - **What is lighter.** At least 5 % less dense than what the outlet gives (*choice*): gas under oil or water, oil over water, hot oil under cold. A smaller difference is the same liquid at another temperature, and would trade in every cycle.
 - **How much.** The fitting's mass, both ways. Not where its gas needs more than half the space over the vessel's liquid, nor where the vessel holds less than twice the liquid (*choice*). The mass is equal and the volume is not, so the gas is pressed into the vessel, and a full one's pressure would jump. *Computed* at the worlds' time factor of 4: D-502 takes 1 m³ of gas in 21, 2.0 to 2.1 bar once; a 1 m³ tank half full with a 0.1 m line takes 0.16 m³ in 0.5, a third more pressure.
@@ -68,3 +68,37 @@ The rule exists once: when an island is minted, a line at rest is filled with wh
 | Placed blocks: a pump built under an empty tank that is fed later; the same over the outlet, and after a save and load | Lifts, 4.2 kg/s; stays closed |
 
 `StillLinesTest`, `TagTransportTest.aStillLineTakesItsVesselsContentsWithItsLiquid`, `StillLineWorldTest`. No stored reference of the network's and the runtime's test classes moved.
+
+## 5. The outlet's height is its nozzle's (2026-12-28)
+
+**Seen** (*measured*, U-500 alone, save `tmp/u800-hold/u500-8`). P-502 turned at 2,950 rpm from tick 1,901 to the end and passed nothing. D-502 filled to 85 %, and no product came. In U-400,
+P-402 did the same under D-406 from tick 5,001.
+
+**Expected.** D-502 has 20 m³ of oil at its outlet and 3.8 m³ free. The suction fitting holds 1.2 kg of nitrogen, 0.5 m³ at the drum's pressure, of the 1.9 it may give. The oil runs down and the pump lifts.
+
+**What the code did.** The walk reached the fitting in every interval (`stillLineFittings`) and never traded (`stillLineExchanges` 0). D-502's liquid nozzle stands at -51 and the line runs level from
+there before it goes down to P-502 at -58. The rule took the vessel's own block, -52, as the outlet's height, so the line's highest point stood "a block over" it. Most drums have their nozzle over
+their own block. Until the compile kept the lines as they were (`NETWORK_FAULTS_REVIEW.md`, section 6), a refill primed such a pump by accident; the late surge of U-400's first distillate was that.
+
+**The cure.** The compile states the height of the nozzle's block on the pipe that meets it (`PhysicalFluidTopology.nozzled`, `Pipe.nozzle`), and `StillLines` holds the fittings and the highest points
+against that. Like the highest point it is compiled at a load: no save and no packet has it.
+
+**The pressure the fitting starts on.** Its column runs from the vessel's own height, as the step's balance has it: that stands. It left out the head of the liquid in the vessel, which the balance counts
+(`PortStreams.portHead`, 0.1 bar in D-502); it is in now. The step states the pressure again in any case.
+
+**Tests.** `StillLinesTest.aLineStartsAtItsNozzlesHeight` (level with the nozzle it floods; a block over it, or under a drum with no liquid, it does not), `aFloodedFittingStartsAtItsPressureAtRest`;
+`StillLineWorldTest.aLineLevelWithASideNozzleFloodsAndOneOverItDoesNot` in placed blocks: 4.15 kg/s and 0. S48's own tests stand unchanged.
+
+## 6. P-602 in U-600 alone (2026-12-28): its suction line climbs over the drum
+
+**Seen** (*measured*, game test `treating`, save `tmp/h2-low/u600`). P-602 turns at 300 rpm for 6,000 ticks and passes nothing; P-603 and P-604 deliver from 200 ticks. D-602 is 40 % full. P-602's suction fitting holds the nitrogen of its start, 1.5 kg/m³ at 25 °C.
+
+**Expected.** D-602's outlet stands at -57. P-602's line leaves the lean header there by a tee on its upper side, climbs to -55, runs 11 m and goes down to the pump. The top is over the drum's liquid, so nothing runs over it: the line keeps its gas. On that gas a plunger pump makes 31 bar at most, and 46 are asked.
+
+**What the code did.** That, and the still line's rule names it: the line climbs over the outlet. *Measured* by direct call on the save: with its highest point at -55 or -56 the fitting trades nothing, at -57 it holds liquid at 1,027 kg/m³ at once.
+
+**Why it ran before.** On 2026-12-26 all three pumps lifted in one step, between 300 and 400 ticks, as the regenerator started. *Inferred* from that and from the code: a network compiled for a new compound filled its lines from a guess, this one too. 48bbb14ce (2026-12-28) ended that. Not proven by a run: the last that passed is of 2026-12-27, 01:43, and other commits lie between. In the joined world P-602 still lifts, by what is not traced.
+
+**The cure, in the rig.** The two branch lines run at or under D-602's outlet (`HydroUnitRig.suction`; a route may be given a height it does not pass). A unit whose pump's suction line stands anywhere over the outlet of the vessel it draws from now counts as not joined (`HydroUnitRig.trapped`): its settings and the batch `review-reaction-build` refuse it. In U-300, U-400, U-500, U-600 and U-800 it finds nothing else.
+
+**What a player sees** on such a pump's page (*read*): "ERROR: pump cannot drive forward flow", and a gas share read from the drum behind the line, so 0 %. Neither names the gas in the line. *Open, not built:* the page says that the suction line holds gas.

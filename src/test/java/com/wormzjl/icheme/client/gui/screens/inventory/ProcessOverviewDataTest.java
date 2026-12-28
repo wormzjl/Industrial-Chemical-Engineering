@@ -99,7 +99,7 @@ class ProcessOverviewDataTest {
 
     @Test
     void aGasPurifierShowsItsThreeWorkingNozzlesAndNoOther() {
-        var shape = com.wormzjl.icheme.testworld.HydroResidueUnit.SIZED.shape(com.wormzjl.icheme.testworld.HydroResidueUnit.PURIFIER);
+        var shape = com.wormzjl.icheme.testworld.HydrogenUnit.SIZED.shape(com.wormzjl.icheme.testworld.HydrogenUnit.ADSORBERS);
         var overview = ProcessOverviewData.of(new com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel(net.minecraft.core.BlockPos.ZERO, shape), net.minecraft.core.BlockPos.ZERO).view(null, null, null, Double.NaN, KEYS, KEYS);
         assertEquals(Kind.PURIFIER, overview.figure().kind());
         var ports = overview.figure().ports();

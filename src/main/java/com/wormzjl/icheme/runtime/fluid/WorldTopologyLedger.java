@@ -11,7 +11,11 @@ import java.util.*;
 /** Persistent physical identities and timestamped edits, separate from loaded block-entity bindings. Owned by the server thread. */
 public final class WorldTopologyLedger {
     public static final int MAXIMUM_EVENTS=4096;
-    public record Registration(PhysicalFluidTopology.Device device,FluidDeviceSpec spec,long revision) {
+    /** {@code charge}: what the vessel this registration places is placed holding ({@link StartingCharge}), until it is applied; null for every other. */
+    public record Registration(PhysicalFluidTopology.Device device,FluidDeviceSpec spec,long revision,@org.jetbrains.annotations.Nullable StartingCharge charge) {
+        public Registration(PhysicalFluidTopology.Device device,FluidDeviceSpec spec,long revision){this(device,spec,revision,null);}
+        /** This registration as the registry holds it: a placing's charge is the vessel's from its application on, and never given again. */
+        Registration placed(){return charge==null?this:new Registration(device,spec,revision);}
         public Registration {Objects.requireNonNull(device);Objects.requireNonNull(spec);if(revision<0)throw new IllegalArgumentException("Negative device revision");}
     }
     /** A null replacement removes that identity. Movement uses removal plus a new identity. */
@@ -564,7 +568,7 @@ public final class WorldTopologyLedger {
     /** The device at a position once every queued event applies, or null. */
     public Registration latestAt(PhysicalFluidTopology.Position position){owned();Long id=latestAt.get(position);return id==null?null:latest.get(id);}
     /** Whether a queued event places, edits or removes this identity. */
-    public boolean pending(long id){owned();return latest.get(id)!=active.get(id);}
+    public boolean pending(long id){owned();var last=latest.get(id);var applied=active.get(id);return last!=applied&&(last==null||applied==null||last.revision!=applied.revision);}
     /** Whether a queued event names this identity: unlike {@link #pending}, also one placed and removed again, which leaves the two registries alike. The queue is walked. */
     public boolean queued(long id) {
         owned();for(var event:events)for(var edit:event.edits)if(edit.id==id)return true;
@@ -961,7 +965,7 @@ public final class WorldTopologyLedger {
     private static void apply(Map<Long,Registration> records,Map<PhysicalFluidTopology.Position,Long> at,List<Edit> edits) {
         for(var edit:edits) {
             var previous=records.get(edit.id);if(previous!=null)for(var cell:previous.device.cells())if(Objects.equals(at.get(cell),edit.id))at.remove(cell);
-            if(edit.replacement==null)records.remove(edit.id);else{records.put(edit.id,edit.replacement);for(var cell:edit.replacement.device.cells())at.put(cell,edit.id);}
+            if(edit.replacement==null)records.remove(edit.id);else{records.put(edit.id,edit.replacement.placed());for(var cell:edit.replacement.device.cells())at.put(cell,edit.id);}
         }
     }
     private static void check(Map<Long,Registration> records,Map<PhysicalFluidTopology.Position,Long> at,List<Edit> edits){new Overlay(records,at).check(edits);}

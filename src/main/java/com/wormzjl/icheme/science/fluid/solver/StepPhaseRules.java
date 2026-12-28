@@ -69,6 +69,10 @@ public final class StepPhaseRules {
                 if(junction) {
                     var engine=model.equilibriumPH(kept.temperature(),kept.pressure(),state.enthalpy()-state.solidMoments().enthalpy(state.temperature(),state.pressure()),totals,checkpoint);
                     start=engine!=null?engine.withSolidState(kept.solids(),kept.solidMoments()):tpSeed(model,kept,equilibrium,prepared);
+                    // A film under the vanishing share is no phase the split can stand: laid out, it empties on the way and the split would refuse
+                    // every phase proposed with it (batch 2026-12-25-amine-absorption: 2e-8 of oil refused a junction the gas that is 76 % of it).
+                    int film=proposed&nothing(start,rigid);
+                    if(film!=0)start=model.folded(start,false,film);
                     split=junctionSplit(model,totals,state.enthalpy(),state.mass(),kept.pressure(),start,checkpoint);
                 }
                 else{start=crossing(model,state,kept,proposed,totals,rigid,open,checkpoint);split=start==null||vesselSplit==null?null:vesselSplit.apply(start);}

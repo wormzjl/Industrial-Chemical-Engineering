@@ -168,7 +168,8 @@ class ColumnTagsTest {
     /**
      * The feed gains hydrogen in mid run (batch 2026-12-25-amine-absorption): the distillate, whose line does not list it, gives its other
      * compounds on at their share of its rate, and the hydrogen waits in the account at its own enthalpy until the list has grown. This
-     * world applies the growth only where the test asks for it, so the wait is as long as the test needs.
+     * world applies the growth only where the test asks for it, so the wait is as long as the test needs. What the line gives is read over six
+     * slices: as it comes to rest one slice is cut short (33 ticks for 100) and the next ones start from there, at the same rate.
      */
     @Test void aCompoundTheLineDoesNotListWaitsAndTheOthersGoOn() {
         var r=rig(false);var world=r.world();var axis=world.model.components();int hydrogen=axis.indexOf("Hydrogen"),m=axis.size();
@@ -184,11 +185,12 @@ class ColumnTagsTest {
         long from=world.ledger.onlineTick();
         while(!(station(r,Port.DISTILLATE).account().moles()[hydrogen]>0)&&world.ledger.onlineTick()<from+3000)world.runTo(world.ledger.onlineTick()+20);
         assertTrue(station(r,Port.DISTILLATE).account().moles()[hydrogen]>0,"the distillate holds hydrogen");
-        double least=Double.POSITIVE_INFINITY,made=0;
+        double least=Double.POSITIVE_INFINITY,made=0;var gave=new double[24];
         for(int c=0;c<24;c++) {
             double had=Arrays.stream(r.tally().movedMoles.get(distillate)).sum(),was=Arrays.stream(world.ledger.column(r.unit()).totals().produced().moles()).sum();
             world.runTo(world.ledger.onlineTick()+100);
-            least=Math.min(least,Arrays.stream(r.tally().movedMoles.get(distillate)).sum()-had);
+            gave[c]=Arrays.stream(r.tally().movedMoles.get(distillate)).sum()-had;
+            if(c>=5)least=Math.min(least,Arrays.stream(gave,c-5,c+1).average().getAsDouble());
             made=r.ops().run(r.unit()).last.products().get(0).total()-r.ops().run(r.unit()).last.products().get(0).moles()[hydrogen];
             closes(r,m);
         }

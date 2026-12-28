@@ -3,6 +3,7 @@ package com.wormzjl.icheme.runtime.fluid;
 import com.wormzjl.icheme.science.fluid.SolverOwnership;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.SolveTally;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.Objects;
 
@@ -34,6 +35,9 @@ import java.util.Objects;
 public final class RetainedSolver {
     private final SolverOwnership ownership=SolverOwnership.released();
     private PassiveIntervalSolver solver;
+    /** The counters of the job this handle runs, or ran last ({@link SolveTally}): the coordinator reads them where it cuts the job off. */
+    private final SolveTally tally=new SolveTally();
+    public SolveTally tally(){return tally;}
     private FluidThermodynamics model;
     /** The island's committed interval (null for none), handed over at each dispatch. */
     private PassiveIntervalSolver.Result committed;
@@ -85,6 +89,7 @@ public final class RetainedSolver {
                                               com.wormzjl.icheme.science.combustion.Decoke.Requests decokes) {
         var solver=acquire(model);
         try {
+            tally.begin(duration);
             var applied=com.wormzjl.icheme.science.combustion.Decoke.apply(model,committed,snapshot,plan,decokes);
             decokeTerms=applied.terms();
             var coils=com.wormzjl.icheme.science.fluid.network.CrackingCoil.apply(model,committed,applied.snapshot(),applied.plan(),checkpoint);
@@ -103,7 +108,7 @@ public final class RetainedSolver {
     private PassiveIntervalSolver acquire(FluidThermodynamics model) {
         Objects.requireNonNull(model);ownership.acquire();
         try {
-            if(solver==null||this.model!=model){solver=new PassiveIntervalSolver(model,ownership);this.model=model;}
+            if(solver==null||this.model!=model){solver=new PassiveIntervalSolver(model,ownership,tally);this.model=model;}
             return solver;
         }catch(RuntimeException|Error failure){ownership.release();throw failure;}
     }

@@ -127,16 +127,23 @@ public final class ConservativeTransport {
      * What a node passes on over the step beyond what arrives: its {@code stock}, kg, less what it ends the step with. A vessel that runs dry
      * within it (decision D54) ends with nothing ({@code volume} 0), the ambient's {@code work} on its bag booked. A full fitting ends with its
      * {@code volume}, m3, of what it then holds, and with what it was {@code over} that as the step began in the share the arrivals leave of its
-     * stock ({@link PhaseActiveSet#full}).
+     * stock ({@link PhaseActiveSet#full}). One that {@link #stands} is full of a liquid that what arrives is too slow to carry along: it passes on
+     * exactly what arrives, unmixed, and ends with the stock it began with. {@code passed} is then the fluid that last went over that liquid, which is
+     * all its rows read of it where less than {@code least}, kg/s, arrives; null for a fitting that does not stand.
      */
-    public record Emptying(double stock,double work,double volume,double over,double seconds) {
+    public record Emptying(double stock,double work,double volume,double over,double seconds,FluidThermodynamics.@org.jetbrains.annotations.Nullable State passed,double least) {
+        Emptying(double stock,double work,double volume,double over,double seconds){this(stock,work,volume,over,seconds,null,0);}
         static Emptying dry(double stock,double work,double seconds){return new Emptying(stock,work,0,0,seconds);}
+        Emptying standing(FluidThermodynamics.State passed,double least){return new Emptying(stock,work,volume,over,seconds,passed,least);}
+        boolean stands(){return passed!=null;}
         /** The volume, m3, a full fitting that takes {@code arriving} kg/s ends the step with. */
         double ends(double arriving){return volume+over*stock/(stock+arriving*seconds);}
         /** Never less than 0: a fitting is not filled up, one full of a gas in one pass mixes the liquid a later pass brings in the mass it has. */
-        double passes(FluidThermodynamics.State end,double arriving){return (volume>0?Math.max(0,stock-ends(arriving)*end.mass()/end.volume()):stock)/seconds;}
+        double passes(FluidThermodynamics.State end,double arriving){return stands()?0:(volume>0?Math.max(0,stock-ends(arriving)*end.mass()/end.volume()):stock)/seconds;}
         /** Whether {@code node} is a vessel of {@code all} that ends the step with nothing. */
         static boolean empties(Emptying[] all,int node){return all!=null&&all[node]!=null&&!(all[node].volume>0);}
+        /** Whether {@code node} is a fitting of {@code all} whose stock stands while what arrives goes on. */
+        static boolean stands(Emptying[] all,int node){return all!=null&&all[node]!=null&&all[node].stands();}
     }
 
 
@@ -383,8 +390,19 @@ public final class ConservativeTransport {
         // is endMass*w: the relaxation state the next step's row reads (owner decision D46: a buffer, not inventory).
         var columns=new ArrayList<TreeMap<Integer,Double>>();for(int c=0;c<count;c++)columns.add(new TreeMap<>());
         double[][] rhs=new double[conserved][count];
+        boolean[] aside=new boolean[nodes];
         for(int node=0;node<nodes;node++)if(index[node]>=0) {
             checkpoint.run();int row=index[node];var reservoir=graph.reservoirs().get(node);
+            // A fitting whose liquid stands (Emptying): its stock has no part in the row, which is what arrives alone, Q w = sum q w_e. Where nothing
+            // does, what the candidate shows stays over the liquid.
+            if(aside[node]=Emptying.stands(emptying,node)) {
+                if(outgoing[node]>0){add(columns,row,row,dt*outgoing[node]);continue;}
+                var over=candidate.get(node);double[] shows=PhaseLayout.totalAmounts(over);double kg=0;
+                for(int c=0;c<components;c++)kg+=shows[c]*=molecularWeight[c];
+                for(int c=0;c<populationKeys.size();c++)kg+=over.solids().mass(populationKeys.get(c));
+                add(columns,row,row,1);for(int c=0;c<components;c++)rhs[c][row]=shows[c]/kg;for(int c=0;c<populationKeys.size();c++)rhs[components+c][row]=over.solids().mass(populationKeys.get(c))/kg;
+                continue;
+            }
             // An emptying vessel's pinned flows take exactly what it held and what reached it: it ends with nothing.
             if(Emptying.empties(emptying,node))endMass[node]=0;
             else if(!(endMass[node]>0)||!Double.isFinite(endMass[node]))throw new SparseNewton.Nonconvergence("Candidate overdraws a reservoir");
@@ -498,7 +516,8 @@ public final class ConservativeTransport {
             for(int c=0;c<components;c++){double w=solved[c][index[node]];if(w<0||!Double.isFinite(w))throw new SparseNewton.Nonconvergence("Negative transport reconstruction");fractions[node][c]=w;total+=w;molesPerKg+=w/molecularWeight[c];}
             for(int c=components;c<conserved;c++){double w=solved[c][index[node]];if(w<0||!Double.isFinite(w))throw new SparseNewton.Nonconvergence("Negative solid reconstruction");fractions[node][c]=w;total+=w;}
             if(Math.abs(total-1)>1e-8)throw new SparseNewton.Nonconvergence("Junction mass continuity does not close");
-            if(reservoir.junction()) {
+            if(aside[node]){ownedMoles[node]=old[node];ownedSolids[node]=reservoir.inventory().solids();}
+            else if(reservoir.junction()) {
                 ownedMoles[node]=new double[components];for(int c=0;c<components;c++)ownedMoles[node][c]=endMass[node]*fractions[node][c]/molecularWeight[c];
                 var owned=new ArrayList<SolidInventory.Population>();
                 for(int c=0;c<populationKeys.size();c++){var source=populationBasis.get(populationKeys.get(c));owned.add(new SolidInventory.Population(source.material(),source.size(),endMass[node]*fractions[node][components+c]));}

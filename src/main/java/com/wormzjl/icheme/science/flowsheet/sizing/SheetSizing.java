@@ -448,7 +448,6 @@ public final class SheetSizing {
                 case "drum" -> drum(id, entry);
                 case "storage_tank" -> tank(id, entry);
                 case "desalter" -> desalter(id, entry, unit.params());
-                case com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.TYPE -> adsorber(id, entry);
                 case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> swingSet(id, unit.params());
                 case com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE -> reactor(id, unit.params());
                 case "ejector" -> ejector(id, entry, unit.params().number("motive", EjectorUnit.MOTIVE_PRESSURE));
@@ -622,12 +621,6 @@ public final class SheetSizing {
             return sized(entry, DrumSizing.Size.class, size -> DrumSizing.rate(load, size), () -> DrumSizing.auto(load, type));
         }
 
-        /** An adsorber set on the gas its run took (batch 2026-12-23-test-world-hydroprocessing, PG). */
-        SizedUnit adsorber(String id, UnitEntry entry) {
-            var load = AdsorberSizing.Load.of(stream(id, com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.IN), basis);
-            return sized(entry, AdsorberSizing.Size.class, size -> AdsorberSizing.rate(load, size), () -> AdsorberSizing.auto(load));
-        }
-
         /**
          * A pressure swing set at its door's beds and diameter, rated on what its run read (batch 2026-12-25-pressure-swing-adsorption, S1).
          * The sheet never sizes a set, as it sizes no reactor: its size is its door's, whatever the entry holds. A door the run
@@ -636,7 +629,7 @@ public final class SheetSizing {
         @Nullable SizedUnit swingSet(String id, com.wormzjl.icheme.science.flowsheet.Params params) {
             AdsorberSizing.Size size;
             try {
-                size = new AdsorberSizing.Size(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.diameter(params), com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.beds(params), false);
+                size = new AdsorberSizing.Size(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.diameter(params), com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.beds(params));
             } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
                 return null;
             }

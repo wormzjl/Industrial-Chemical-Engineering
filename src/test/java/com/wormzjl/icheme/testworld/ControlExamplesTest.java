@@ -47,8 +47,8 @@ final class ControlExamplesTest {
         var u300 = HydroDieselRig.makeup();
         double set = u300.pressure(), full = u300.suctionFlow();
         assertEquals(u300.usual(), makeup(u300, set, full, 493), 1e-12);
-        assertEquals(u300.usual() + 1.4 * .1 / (60 + 67), makeup(u300, set - 1e4, full, 493), 1e-12);
-        assertEquals(u300.usual() + 3.4 * .01 * 67 / 60, makeup(u300, set, full - .01, 493), 1e-12);
+        assertEquals(u300.usual() + 1.4 * .01 / (60 + 67), makeup(u300, set - 1e3, full, 493), 1e-12);
+        assertEquals(u300.usual() + 3.4 * .001 * 67 / 60, makeup(u300, set, full - .001, 493), 1e-12);
         assertEquals(u300.usual(), makeup(u300, set, 0, 0), 1e-12, "a compressor that stands");
         assertEquals(u300.most(), makeup(u300, set - 2e6, full / 4, 120), 1e-12);
         assertEquals(0, makeup(u300, set + 5e5, full, 493), 1e-12);

@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.column.v3.V3Chemistry;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
@@ -14,6 +15,7 @@ import com.wormzjl.icheme.science.flowsheet.RevisionNotice;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
 import com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
+import com.wormzjl.icheme.science.machine.Motor;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
@@ -92,13 +94,34 @@ final class HydroChecks {
         assertTrue(share > 0 && share <= 5e-4, () -> stream + " holds " + share * 1e6 + " ppm of hydrogen sulfide");
     }
 
-    /** The absorber takes the loop's whole gas and leaves the purifier under {@code ppm} of hydrogen sulfide, its solvent loaded to what the three share. */
-    static void treats(HydroSizing.Case at, LoopAbsorber absorber, String treated, double gas, double ppm) {
-        assertEquals(gas, at.stream(LoopAbsorber.GAS).total(), 1e-6, "the purifier's set flow passes the absorber");
+    /** The absorber takes the loop's whole gas and leaves under {@code ppm} of hydrogen sulfide in it, its solvent loaded to what the three share. */
+    static void treats(HydroSizing.Case at, LoopAbsorber absorber, double ppm) {
+        String treated = LoopAbsorber.TREATED;
         assertEquals(absorber.pump().flow(), at.stream(LoopAbsorber.LEAN).mass(), .01 * absorber.pump().flow(), "the pump's solvent");
         double left = 1e6 * at.moles(treated, "HydrogenSulfide") / at.stream(treated).total(), loading = at.reading(absorber.tag(), "loading");
         assertTrue(left > 0 && left < ppm, () -> absorber.tag() + " leaves " + left + " ppm of hydrogen sulfide");
         assertEquals(.305, loading, .02, absorber.tag() + "'s rich loading");
+    }
+
+    /** The make-up's compression {@code train} of a unit of sizes {@code sized}: no stage leaves over 135 °C, one stage less would, and each frame turns at its set volume on its motor with a fifth to spare. */
+    static void compresses(HydroSizing.Case at, MakeupTrain train, HydroUnit.Sized sized, double loop) {
+        int n = train.frames().size();
+        double ratio = train.discharge() / HydrogenUnit.HEADER_PRESSURE;
+        assertEquals(MakeupTrain.MARGIN * loop, train.discharge(), 1e4);
+        double over = at.stream(train.last()).pressure() - train.discharge();
+        assertTrue(over > 0 && over <= MakeupTrain.COOLER_DROP, () -> "the built coolers lose less than they may, and leave the train " + over + " Pa over its spillback's set");
+        for (int k = 0; k < n; k++) {
+            String tag = train.frames().get(k);
+            double hot = at.stream(MakeupTrain.outOf(k)).temperature(), cold = at.stream(MakeupTrain.into(k)).temperature(), step = at.stream(MakeupTrain.outOf(k)).pressure() / at.stream(MakeupTrain.into(k)).pressure();
+            assertTrue(hot < MakeupTrain.HOTTEST, tag + " leaves at " + hot + " K");
+            if (n > 1) assertTrue(cold * Math.pow(ratio, Math.log(hot / cold) / Math.log(step) / (n - 1)) > MakeupTrain.HOTTEST, tag + " with a stage less");
+            var frame = sized.shape(tag);
+            int stage = k;
+            var drive = HydroSizing.on(() -> MakeupTrain.drive(stage, at.run().streams(), frame));
+            assertTrue(drive.volume() <= UnitDesign.displacement(frame), tag + " turns over its rated speed");
+            assertEquals(at.reading(tag, "power"), drive.power() / HydroUnitRig.SPARE, .001 * drive.power(), tag);
+            assertTrue(Motor.availablePower(1000 * drive.kilowatts(), drive.base(), drive.speed()) >= 1.2 * drive.power(), () -> tag + " needs " + drive);
+        }
     }
 
     /** The absorber's diameter is the larger of what Size all gives it on fresh and on aged catalyst. */
@@ -106,10 +129,12 @@ final class HydroChecks {
         assertEquals(held.diameter(), Math.max(HydroSizing.diameter(held.tag(), fresh), HydroSizing.diameter(held.tag(), coked)), 0, held.tag());
     }
 
-    /** The hydrogen {@code purge} and the purifier's {@code off} gas lose, mol/s, is at most {@code most}: half of what the purge alone lost before the purifier. */
-    static void loses(HydroSizing.Case at, String purge, String off, double most) {
-        double lost = at.moles(purge, "Hydrogen") + at.moles(off, "Hydrogen");
-        assertTrue(at.moles(purge, "Hydrogen") > 0 && lost <= most, () -> "the unit loses " + lost + " mol/s of hydrogen");
+    /** The loop's purge is 1 % of its recycle {@code recycle}, within a tenth of that, and U-800 has it as {@code unit}'s. */
+    static void purges(HydroSizing.Case at, String unit, double recycle) {
+        var purge = at.stream(LoopAbsorber.PURGE);
+        assertEquals(.01 * recycle, purge.total(), .001 * recycle, "the purge");
+        var held = HydrogenUnit.LOOPS.stream().filter(l -> l.unit().equals(unit)).findFirst().orElseThrow();
+        held.purge().forEach((id, n) -> assertEquals(n, at.moles(LoopAbsorber.PURGE, id), .02 * n + 1e-3 * purge.total(), id + " in U-800's purge from " + unit));
     }
 
     static Set<String> warnings(FlowsheetRun run) {
@@ -145,7 +170,8 @@ final class HydroChecks {
             assertEquals(fire.fuelBore(), again.fires().get(tag).fuelBore(), tag);
         });
         if (held.column() != null) {
-            assertEquals(held.column().diameter(), again.column().diameter());
+            // A column whose load stands at the edge of a size is held at the next: T-501's gives 3.5 or 4 m on a load that moves by 0.2 %.
+            assertTrue(Set.of(0., .5).contains(held.column().diameter() - again.column().diameter()), () -> held.column().diameter() + " m, sized " + again.column().diameter());
             assertEquals(held.column().condenserWater(), again.column().condenserWater());
             assertEquals(held.column().feedTemperature(), again.column().feedTemperature(), .5);
             assertEquals(held.column().feed().keySet(), again.column().feed().keySet());

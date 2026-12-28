@@ -283,7 +283,7 @@ final class AdsorberUnitTest {
         var sheet = sheet(DOOR, GAS);
         var all = FlowsheetRuns.sizeAll(sheet, HYDROGEN, THERMO);
         var unit = all.sized().units().get("X");
-        assertEquals(new AdsorberSizing.Size(2.6, 4, false), unit.size());
+        assertEquals(new AdsorberSizing.Size(2.6, 4), unit.size());
         assertEquals(EquipmentShape.Kind.ADSORBER, unit.size().shape().kind());
         assertEquals(Lamp.GREEN, unit.rating().lamp());
         double lifted = read(HYDROGEN, AdsorberUnit.GAS_SPEED) / read(HYDROGEN, AdsorberUnit.LIFTING_SPEED);

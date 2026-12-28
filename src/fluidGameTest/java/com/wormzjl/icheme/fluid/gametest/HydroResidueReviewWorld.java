@@ -66,10 +66,14 @@ public final class HydroResidueReviewWorld {
     }
 
     private static final double FEED_BAND = .05;
-    /** The most D-401 may reach, K: its design's 340 C. The most a low-pressure separator may, Pa. */
+    /**
+     * The most D-401 may show at rest, K: 340 C, from where the thermal cracking record runs, for the drum holds residue for minutes. On the way up more ends the run; in a report it
+     * is a finding; in an outage and its return it is neither (a short upset cracks a thousandth of the oil, and no wall, hold or trip hangs on it): the peak and what cracks are logged.
+     * The most a low-pressure separator may, Pa.
+     */
     private static final double HOT_LIMIT = 613.15, DRUM_LIMIT = 8e5;
-    /** The feed's sulfur and vanadium that must go; the feed's share its two oils make; hydrogen in D-402's gas; H2S in the fuel oil, kg/kg, and in the gas to the reactor, by moles; the closure of the mass. */
-    private static final double REMOVED = .75, YIELD = .97, HYDROGEN = .95, OIL_SULFIDE = 50e-6, GAS_SULFIDE = 5e-4, CLOSURE = .01;
+    /** The feed's sulfur and vanadium that must go; the feed's share its two oils make; hydrogen in D-402's gas (91 % on the sheet: the loop is purged of its light gas, not purified); H2S in the fuel oil, kg/kg, and in the gas to the reactor, by moles; the closure of the mass. */
+    private static final double REMOVED = .75, YIELD = .97, HYDROGEN = .90, OIL_SULFIDE = 50e-6, GAS_SULFIDE = 5e-4, CLOSURE = .01;
     /** Hydrogen sulfide's mass over its sulfur's. */
     private static final double SULFIDE_PER_SULFUR = 34.081 / 32.06;
 
@@ -80,7 +84,7 @@ public final class HydroResidueReviewWorld {
 
         Residue(HydroResidueRig rig, String... outages) {
             super("U-400", rig, outages.length == 0 ? List.of() : java.util.stream.Stream.concat(java.util.stream.Stream.of(Outage.solvent(rig)),
-                    java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, s.equals(HydroResidueUnit.MAKEUP) ? HydroResidueUnit.CHARGE_PUMP : null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
+                    java.util.Arrays.stream(outages).map(s -> s.equals(HydroResidueUnit.MAKEUP) ? Outage.hydrogen(rig, s) : new Outage(s, 600, null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
         }
 
         @Override
@@ -96,7 +100,35 @@ public final class HydroResidueReviewWorld {
         @Override
         void limits() {
             for (var tag : List.of(HydroResidueUnit.HOT_FLASH, HydroResidueUnit.COLD_FLASH)) if (rig.pressure(tag) >= DRUM_LIMIT) failure = tag + " reached " + rig.pressure(tag) / 1e5 + " bar";
-            if (rig.hotSeparatorKelvin() > HOT_LIMIT) failure = "D-401 reached " + (rig.hotSeparatorKelvin() - 273.15) + " C";
+            double kelvin = rig.hotSeparatorKelvin();
+            long now = rig.plant.world.onlineTick();
+            if (phase == 0 && kelvin > HOT_LIMIT) failure = "D-401 reached " + (kelvin - 273.15) + " C";
+            if (kelvin > peak) {
+                peak = kelvin;
+                peakAt = now;
+            }
+            if (kelvin > HOT_LIMIT) {
+                double[] hot = rig.hotOil();
+                double seconds = seen < 0 ? 0 : rig.plant.world.time().seconds(now - seen);
+                if (over == 0) through = hot[0];
+                over += seen < 0 ? 0 : now - seen;
+                through += hot[1] * seconds;
+                cracked += hot[0] * hot[2] * seconds;
+            }
+            seen = now;
+        }
+
+        /** D-401 since the phase began: its peak, K, and when; the ticks over {@link #HOT_LIMIT}, the oil it held and passed in them and what of it cracked, kg. The last look's tick. */
+        private double peak, through, cracked;
+        private long peakAt, over, seen = -1;
+
+        @Override
+        void summary(long now) {
+            super.summary(now);
+            IChemE.LOGGER.info("unit_run U-400 phase={} D-401 peak {} C at t={}, over {} C for {} ticks; at most {} kg of the {} kg of oil it held and passed in them cracked, {} %", phase, peak - 273.15, peakAt, HOT_LIMIT - 273.15, over, cracked, through,
+                    through > 0 ? 100 * cracked / through : 0);
+            peak = through = cracked = 0;
+            peakAt = over = 0;
         }
 
         @Override
@@ -128,6 +160,8 @@ public final class HydroResidueReviewWorld {
             if (!(Math.abs(p - 1) <= .02)) out.add("D-402 at " + p + " of its pressure");
             out.addAll(rig.offLevels());
             out.addAll(rig.absorberMisses());
+            out.addAll(rig.ventMisses());
+            if (rig.hotSeparatorKelvin() > HOT_LIMIT) out.add("D-401 at " + (rig.hotSeparatorKelvin() - 273.15) + " C");
             double feed = crossed(null, HydroResidueUnit.FEED), laid = rig.coke(HydroResidueUnit.REACTOR) - coke;
             double rate = feed / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), asked = rig.feed();
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);

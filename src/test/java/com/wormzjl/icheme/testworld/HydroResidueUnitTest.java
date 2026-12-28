@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,7 +29,7 @@ final class HydroResidueUnitTest {
     /** The most a bed may rise, K. */
     private static final double RISE = 55;
     private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroResidueUnit.FEED, HydroResidueUnit.MAKEUP, 6e-3, List.of(HydroResidueUnit.REACTOR), List.of(HydroResidueUnit.FUEL_OIL,
-            HydroResidueUnit.DISTILLATE, HydroResidueUnit.OFF_GAS, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.SOUR_WATER, HydroResidueUnit.OVERHEAD_WATER, LoopAbsorber.RICH));
+            HydroResidueUnit.DISTILLATE, HydroResidueUnit.OFF_GAS, HydroResidueUnit.FLASH_GAS, LoopAbsorber.PURGE, HydroResidueUnit.SOUR_WATER, HydroResidueUnit.OVERHEAD_WATER, LoopAbsorber.RICH));
     private static final HydroUnitSheets.Oil OIL = HydroUnitSheets.RESIDUE.times(HydroResidueUnit.FEED_SHARE);
 
     private static HydroSizing.Case fresh;
@@ -52,46 +53,52 @@ final class HydroResidueUnitTest {
     }
 
     @Test
+    void theMakeupIsLiftedFromTheHeader() {
+        HydroChecks.compresses(fresh, HydroResidueUnit.TRAIN, HydroResidueUnit.SIZED, HydroResidueUnit.LOOP_PRESSURE);
+    }
+
+    @Test
     void theSheetClosesItsBalances() {
         HydroChecks.closes(fresh, EDGE);
-        // The condensed distillate leaves its drum boiling: P-402 needs the drum over it.
-        assertEquals(Set.of(HydroResidueUnit.DISTILLATE_PUMP + " pump.bubble_point", HydroResidueUnit.REACTOR + " trickle_bed.quench_round", HydroResidueUnit.REACTOR + " trickle_bed.solubility_extrapolated"),
+        // The condensed distillate leaves its drum boiling: P-402 needs the drum over it. The make-up comes 5 % over the loop, which the plant's valve takes down.
+        assertEquals(Set.of(HydroResidueUnit.MAKEUP_MIXER + " mixer.pressures", HydroResidueUnit.DISTILLATE_PUMP + " pump.bubble_point", HydroResidueUnit.REACTOR + " trickle_bed.quench_round", HydroResidueUnit.REACTOR + " trickle_bed.solubility_extrapolated"),
                 HydroChecks.warnings(fresh.run()));
     }
 
     /**
      * What the unit makes, within 10 %: section 1 of HYDROPROCESSING_PLAN.md, with what the beds crack by heat since batch
-     * 2026-12-25-hydroprocessing-light-gas (its review, section 6): more distillate, less fuel oil, 0.7 % of the feed as methane to butanes.
+     * 2026-12-25-hydroprocessing-light-gas (its review, section 6): more distillate, less fuel oil, 0.5 % of the feed as methane to butanes.
      */
     @Test
     void theSheetMakesThePlansProducts() {
-        removes(fresh, .99, .89, .815);
-        double reacted = EDGE.reacted(fresh), purged = fresh.moles(HydroResidueUnit.PURGE, "Hydrogen"), off = fresh.moles(HydroResidueUnit.PURIFIER_OFF_GAS, "Hydrogen");
-        assertEquals(289, reacted, 28.9, "hydrogen reacted");
-        assertEquals(10.1, purged, 1, "hydrogen purged");
-        assertEquals(9.6, off, .96, "hydrogen in the purifier's off gas");
-        assertEquals(27, HydroResidueUnit.MAKEUP_FLOW - reacted - purged - off, 2.7, "hydrogen dissolved");
+        removes(fresh, .988, .859, .759);
+        double reacted = EDGE.reacted(fresh), purged = fresh.moles(LoopAbsorber.PURGE, "Hydrogen");
+        assertEquals(279, reacted, 28, "hydrogen reacted");
+        assertEquals(8.6, purged, .9, "hydrogen purged");
+        assertEquals(24.3, HydroResidueUnit.MAKEUP_FLOW - reacted - purged, 2.3, "hydrogen dissolved");
         assertEquals(HydroResidueUnit.RECYCLE_FLOW, fresh.stream(HydroResidueUnit.RECYCLE).total(), .002 * HydroResidueUnit.RECYCLE_FLOW, "the compressor's set flow");
-        HydroChecks.treats(fresh, HydroResidueUnit.ABSORBER, HydroResidueUnit.PURIFIER_FEED, HydroResidueUnit.PURIFIER_FLOW, 2);
+        HydroChecks.treats(fresh, HydroResidueUnit.ABSORBER, 2);
         HydroChecks.sulfide(fresh, HydroResidueUnit.TREAT_GAS);
-        assertEquals(26.4, fresh.stream(HydroResidueUnit.FUEL_OIL).mass(), 2.6);
-        assertEquals(4.9, fresh.stream(HydroResidueUnit.DISTILLATE).mass(), .49);
+        assertEquals(26.9, fresh.stream(HydroResidueUnit.FUEL_OIL).mass(), 2.7);
+        assertEquals(4.38, fresh.stream(HydroResidueUnit.DISTILLATE).mass(), .44);
         double light = 0;
         for (String id : List.of("Methane", "Ethane", "Propane", "Isobutane", "N-butane"))
             light += EDGE.moles(fresh, id) * HydroSizing.MODEL.molecularWeights()[HydroSizing.MODEL.components().indexOf(id)];
-        assertEquals(.0071, light / fresh.stream(HydroResidueUnit.FEED).mass(), .0007, "light gas");
-        double[] rises = {39, 52, 45, 32};
+        assertEquals(.0051, light / fresh.stream(HydroResidueUnit.FEED).mass(), .0005, "light gas");
+        double[] rises = {38, 51, 44, 35};
         for (int bed = 0; bed < rises.length; bed++)
             assertEquals(rises[bed], fresh.reading(HydroResidueUnit.REACTOR, TrickleBedUnit.zone(bed, TrickleBedUnit.RISE)), .1 * rises[bed], "bed " + (bed + 1));
-        HydroChecks.loses(fresh, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, 29.5);
+        // The quench holds the beds under the 420 °C of the batch, though the loop's gas is far heavier than hydrogen.
+        for (int bed = 0; bed < rises.length; bed++) assertTrue(fresh.reading(HydroResidueUnit.REACTOR, TrickleBedUnit.zone(bed, TrickleBedUnit.OUTLET)) < 693.15, "bed " + (bed + 1));
+        HydroChecks.purges(fresh, "U-400", HydroResidueUnit.RECYCLE_FLOW);
         inSpecification(fresh);
         HydroChecks.products(HydroResidueUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
 
-    /** The reactor's beds rise over the 30 K of the lamp, up to the 55 K the batch accepts; two gas lines stay as the plant has them, {@link HydroResidueUnit#kept}. */
+    /** The reactor's beds rise over the 30 K of the lamp, up to the 55 K the batch accepts. */
     @Test
     void everySizeIsGreenOrNamed() {
-        assertEquals(Set.of(HydroResidueUnit.REACTOR, "separator gas", LoopAbsorber.GAS), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
+        assertEquals(Set.of(HydroResidueUnit.REACTOR), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
         HydroResidueUnit.SIZED.units().forEach((tag, size) -> {
             if (!(size instanceof ValveSizing.Size)) assertNotNull(HydroResidueUnit.SIZED.shape(tag), tag);
         });
@@ -104,17 +111,17 @@ final class HydroResidueUnitTest {
         HydroChecks.stored(HydroResidueUnit.CASE, fresh.sheet(), fresh.run());
     }
 
-    /** K-401's motor turns the frame at its set flow with a fifth to spare: a motor based at the frame's rated 800 rpm would stall there. */
+    /** K-401's motor turns the frame at its set flow with a fifth to spare: a motor based at the frame's rated 800 rpm would have 2 %. */
     @Test
     void theCompressorsMotorTurnsItAtItsSetFlow() {
         var frame = HydroResidueUnit.SIZED.shape(HydroResidueUnit.COMPRESSOR);
         double rated = UnitRatings.compressorSpeed(frame.diameter()), rpm = rated * HydroResidueRig.RECYCLE_VOLUME / UnitDesign.displacement(frame);
         double needs = fresh.run().reports().get(HydroResidueUnit.COMPRESSOR).readings().get("power"), motor = 1000 * HydroResidueRig.COMPRESSOR_KILOWATTS;
         assertEquals(800, rated, 1e-6);
-        assertEquals(642, rpm, 1);
-        assertEquals(5496, Motor.torque(needs, rpm), 60);
-        assertTrue(Motor.availablePower(motor, HydroResidueRig.COMPRESSOR_SPEED, rpm) >= 1.15 * needs, () -> "needs " + needs + " W");
-        assertTrue(Motor.availablePower(motor, rated, rpm) < needs, "a motor based at the rated speed");
+        assertEquals(610.5, rpm, 1);
+        assertEquals(5289, Motor.torque(needs, rpm), 60);
+        assertTrue(Motor.availablePower(motor, HydroResidueRig.COMPRESSOR_SPEED, rpm) >= 1.2 * needs, () -> "needs " + needs + " W");
+        assertTrue(Motor.availablePower(motor, rated, rpm) < 1.1 * needs, "a motor based at the rated speed");
     }
 
     /** Size all on the unsized sheet, on fresh and on 500 h old catalyst, gives the constants; and the unit at these sizes stays in specification with the old catalyst. */
@@ -130,15 +137,14 @@ final class HydroResidueUnitTest {
 
         var coked = held.join();
         HydroChecks.closes(coked, EDGE);
-        removes(coked, .98, .82, .685);
+        removes(coked, .967, .809, .660);
         HydroChecks.sulfide(coked, HydroResidueUnit.TREAT_GAS);
-        HydroChecks.loses(coked, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, 45.5);
         inSpecification(coked);
-        assertEquals(Set.of(HydroResidueUnit.REACTOR, "hot gas 2", "separator gas", LoopAbsorber.GAS), coked.offGreen().keySet(), () -> coked.offGreen().toString());
+        assertEquals(Set.of(HydroResidueUnit.REACTOR), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }
 
     private static void removes(HydroSizing.Case at, double sulfur, double vanadium, double nickel) {
-        Map.of("sulfur", sulfur, "vanadium", vanadium, "nickel", nickel).forEach((tag, share) -> assertEquals(share, removed(at, tag), .02, tag));
+        assertAll(Map.of("sulfur", sulfur, "vanadium", vanadium, "nickel", nickel).entrySet().stream().map(tag -> () -> assertEquals(tag.getValue(), removed(at, tag.getKey()), .02, tag.getKey())));
     }
 
     /** The share of the feed's tag that is in neither oil. */
@@ -146,13 +152,13 @@ final class HydroResidueUnitTest {
         return 1 - (at.tag(HydroResidueUnit.FUEL_OIL, tag) + at.tag(HydroResidueUnit.DISTILLATE, tag)) / at.tag(HydroResidueUnit.FEED, tag);
     }
 
-    /** P5's limits. */
+    /** P5's limits; at least 85 % of the treated gas is hydrogen, the rest what a 1 % purge leaves of the light gas the beds make. */
     private static void inSpecification(HydroSizing.Case at) {
         var fuel = at.stream(HydroResidueUnit.FUEL_OIL);
         assertTrue(removed(at, "sulfur") >= .75 && removed(at, "vanadium") >= .75);
         assertTrue(fuel.mass() + at.stream(HydroResidueUnit.DISTILLATE).mass() >= .97 * at.stream(HydroResidueUnit.FEED).mass());
         assertTrue(at.moles(HydroResidueUnit.FUEL_OIL, "HydrogenSulfide") * .034081 / fuel.mass() < 50e-6);
-        assertTrue(at.moles(HydroResidueUnit.PURIFIER_FEED, "Hydrogen") / HydroResidueUnit.PURIFIER_FLOW > .95);
+        assertTrue(at.moles(LoopAbsorber.TREATED, "Hydrogen") / at.stream(LoopAbsorber.TREATED).total() > .85);
         HydroChecks.rises(at, HydroResidueUnit.REACTOR, HydroResidueUnit.BEDS.size(), RISE);
     }
 }

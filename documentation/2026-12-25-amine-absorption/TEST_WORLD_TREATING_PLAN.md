@@ -414,7 +414,34 @@ Open: three lines are yellow at their built sizes: separator gas (3 %), sour gas
 - **New, U-500 alone: P-502 may never lift** (*measured*, two runs of one build). Its suction line is empty of oil when D-502 first fills. In one run the pump turns at 2,950 rpm on 0.8 kW and gives nothing to the end, D-502 rising to 62 %, so R-502 gets no oil. In the other it stands the same way ("cannot drive forward flow", its most rise 539 Pa, then 2.1 bar) for 600 ticks and lifts at 4,101. A pump that passes nothing does not renew the gas at its suction, and nothing lets that gas rise to the drum (*candidate*). An engine fault, not worked round.
 - U-400's hydrogen outage as before: D-401 at 341.4 °C.
 
-**Moved references.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
+**On the shared hydrogen** (2026-12-27, package T, in work: [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). The loops have no purifier and purge 1 %, so their gas is heavier. The units alone, no joined run yet:
+
+| Unit | Result, ticks from the settings |
+|---|---|
+| U-300 | passes, outages included; hydrogen at R-301 at 102, its last products at 4,159 |
+| U-400 | every product; the last, the distillate, at 5,805; levels at 7,301. The hottest bed reaches 437 °C at 3,701, stands over 420 °C until about 9,900 and is at 403 °C at 34,200: the heater keeps its set while the loop's gas grows heavier. The review stopped behind the first outage on its limit for the loop's hydrogen, 95 %, which a purified loop has: 92.2 %, on the sheet 91.2 %. The limit is 90 % now |
+| U-500 | not up: oil on R-502 at 5,401, unconverted oil at 5,803, the five other products not by 6,000 |
+
+- **U-500's cause** (*measured*, saves every 25 ticks). As the first oil's effluent comes, at 2,100, the treating loop is short of gas for a moment and K-501's suction falls from 130.4 to 118.5 bar. T-502's gas outlet then stands full, 155,000 mol, some 8 cycles of the design's flow, and gives 2 to 5 % of what K-501 takes, while D-501 vents. K-501 comes back by about 1.5 times a cycle, from 0.0005 to 0.222 m³/s in 1,300 ticks; the hydrogen's permissive has stopped the oil meanwhile. In the code: `ColumnOperation.giveRate` gives at most twice what the last cycle made, and a full outlet lets the column make only what has left it. The column thread's.
+- **P-502 gives now**: a pump behind a drum that fills finds its suction filled.
+- **Open, D-401 in U-400's hydrogen outage** (341.4 °C on 340 on the old loops): to be judged again on these.
+- **U-800 alone** passes: first product at 1,601, full product at 2,701, the import shut at 2,801 ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). The faults of the network behind its hold and U-400's: [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md).
+
+| Reference that moved | Old | New |
+|---|---|---|
+| U-400 hydrogen reacted, make-up, mol/s | 289, 335 | 277, 312 |
+| U-400 sulfur, vanadium, nickel removed, fresh, % | 99, 89, 81.5 | 98.8, 85.9, 75.9 |
+| U-400 light gas made, % of the feed | 0.71 | 0.51 |
+| U-400 distillate, fuel oil, kg/s | 5.04, 26.2 | 4.36, 27.1 |
+| U-400 aged: oil's inlet, °C | 328 | 331 |
+| U-400 vanadium, nickel removed on coked catalyst, % (sulfur 96.7, unmoved); the test's values followed on 28 December (6870116ca) | 78.6, 62 | 80.9, 66.0 |
+| U-500 hydrogen sulfide in the cracking loop | 2.5e-4 | 2.1e-4 |
+| K-401's and K-501's torque, N m | 5,496, 7,900 | 5,290 (bound 60), 7,350 |
+| U-700's ammonia and sulfide in, mol/s | 6.567, 6.276 | 6.321, 6.056 |
+
+The metals fall because the hydrogen's pressure in the beds falls with the light gas, and because the quench holds the last two beds some 5 K cooler.
+
+**Moved references of the earlier steps.** Products hold to 1 %, 0.5 K and 2 % of sulfur; sizes are exact; duties and pumps hold to 1 %.
 
 | Reference | Old | New |
 |---|---|---|

@@ -94,14 +94,26 @@ class IslandCoordinatorTest {
         assertEquals(0,coordinator.pendingCount());assertTrue(dispatch.attempts.isEmpty());
     }
     @Test void deadlineKeepsDebtAndDoesNotReuseACancelledButStillRunningOwner() {
+        var cut=new ArrayList<String>();coordinator.onCutOff((island,slice,done,sets)->cut.add(island+" "+slice.startTick()+"-"+slice.endTick()+" "+done.replaceAll(" .*","")+" ["+sets+"]"));
         register(1,100,0);register(2,100,0);coordinator.pump();dispatch.finish(1);
         time.set(1000);coordinator.pump();
+        assertEquals(List.of("2 0-100 passes=0 []"),cut,"the job past its limit is told once, the one that committed never");
         assertEquals(100,coordinator.snapshot(1).clock().committedTick());assertEquals(0,coordinator.snapshot(2).clock().committedTick());
         assertEquals("HELD: no result within the solve limit",coordinator.snapshot(2).status());
         assertEquals(200,coordinator.snapshot(2).clock().retryAtTick());
         assertTrue(dispatch.cancelled.contains(2L));assertEquals(1,coordinator.pendingCount());
         var late=dispatch.finish(2);coordinator.pump();assertEquals(0,coordinator.snapshot(2).clock().committedTick());assertEquals(0,coordinator.pendingCount());
         coordinator.completed(late,Optional.empty());assertEquals(0,coordinator.snapshot(2).clock().committedTick());
+    }
+    /** The sets a cut-off job is told with: the player's valves and movers, a port's own valve by its plan. */
+    @Test void theSetsOfAJobNameItsValvesMoversAndPorts() {
+        var nodes=new ArrayList<PassiveNetwork.Reservoir>();for(int i=1;i<=5;i++)nodes.add(new PassiveNetwork.Reservoir(i,0,model.initialNitrogenCharge(1,298.15,101325,()->{})));
+        var line=new PipeResistance.Geometry(1,.1,.000045,0);var pipe=new PassiveNetwork.Pipe(10,0,1,line);
+        var graph=new PassiveNetwork(nodes,List.of(pipe,
+                new PassiveNetwork.Pipe(11,1,2,line).withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,1.5,new UUID(1,1),1)),
+                new PassiveNetwork.Pipe(12,2,3,line).withControl(new FlowControl.Pump(.02,1e5,true)),
+                new PassiveNetwork.Pipe(13,3,4,line).withControl(FlowControl.ControlValve.port())));
+        assertEquals("11=MASS_FLOW:1.5,12=MOVER:0.02",IslandCoordinator.sets(graph,Map.of()));
     }
     /**
      * Budget miss A (owner, 2026-12-04): a job still running when its round's budget ends is not held. The round commits the

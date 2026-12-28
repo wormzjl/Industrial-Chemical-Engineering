@@ -405,7 +405,7 @@ public final class SizingPage {
         // A trickle bed (batch 2026-12-11-catalyst-trickle-bed, S1.5) and an adsorber set (batch 2026-12-25-pressure-swing-adsorption, S1)
         // are set up on their doors: the sheet never sizes them, so neither.
         boolean valve = size instanceof ValveSizing.Size || size instanceof com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size || size instanceof com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size
-                || size instanceof com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size set && !set.fact();
+                || size instanceof com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size;
         if (!valve) methodRows.add(new Column.Buttons(List.of(position("auto", x.text("sizing.auto"), held.mode() == SizingFacts.Mode.AUTO, edits),
                 position("fixed", x.text("sizing.fixed"), held.mode() == SizingFacts.Mode.FIXED, edits))));
         var unit = x.editor().unit(id);
@@ -433,13 +433,9 @@ public final class SizingPage {
             case FlareSizing.Size f -> group.add(Door.entry(KEY + "size/tip", x.text("sizing.tip"), "m"));
             case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> group.add(Door.entry(KEY + "size/rating", x.text("sizing.boiler_rating"), "MW"));
             // An adsorber set's beds, shown: they are changed on the tile's door.
-            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a when !a.fact() -> {
+            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a -> {
                 group.add(Door.meter(x.text("sizing.diameter"), SheetUnits.number(1, a.diameter()), "m"));
                 group.add(Door.meter(x.text("sizing.beds"), Integer.toString(a.beds()), ""));
-            }
-            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a -> {
-                group.add(Door.entry(KEY + "size/diameter", x.text("sizing.diameter"), "m"));
-                group.add(Door.entry(KEY + "size/beds", x.text("sizing.beds"), ""));
             }
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> {
                 group.add(Door.entry(KEY + "size/diameter", x.text("sizing.diameter"), "m"));
@@ -565,8 +561,7 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> new Dimensions(m.shape().kind(), "model", null, m.model(), (int) m.shape().tangentLength());
             case FlareSizing.Size f -> new Dimensions(EquipmentShape.Kind.FLARE_STACK, "tip", null, f.tip(), 1);
             case ChimneySizing.Size c -> new Dimensions(c.kind(), "diameter", "height", c.diameter(), c.height());
-            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a when !a.fact() -> null;
-            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a -> new Dimensions(EquipmentShape.Kind.ADSORBER, "diameter", "beds", a.diameter(), a.beds());
+            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a -> null;
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> new Dimensions(EquipmentShape.Kind.DESALTER, "diameter", "length", d.diameter(), d.length());
             case StillSizing.Size s -> new Dimensions(EquipmentShape.Kind.BATCH_STILL, "pot", null, s.pot(), 1);
             case ExchangerSizing.Size e -> new Dimensions(e.kettle() ? EquipmentShape.Kind.KETTLE : EquipmentShape.Kind.EXCHANGER, "shell", "tubes", e.shell(), e.tubes());
@@ -706,11 +701,7 @@ public final class SizingPage {
                 case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> values.put(KEY + "size/model", Integer.toString(m.model()));
                 case FlareSizing.Size f -> values.put(KEY + "size/tip", SheetUnits.number(2, f.tip()));
                 case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> values.put(KEY + "size/rating", SheetUnits.number(2, b.rating() / 1e6));
-                case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a when !a.fact() -> {
-                }
                 case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a -> {
-                    values.put(KEY + "size/diameter", SheetUnits.number(1, a.diameter()));
-                    values.put(KEY + "size/beds", Integer.toString(a.beds()));
                 }
                 case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> {
                     values.put(KEY + "size/diameter", SheetUnits.number(1, d.diameter()));
@@ -839,12 +830,7 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> field.equals("model") ? new com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size(m.family(), whole, m.coil()) : null;
             case FlareSizing.Size f -> field.equals("tip") ? new FlareSizing.Size(value) : null;
             case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> field.equals("rating") ? new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(value * 1e6) : null;
-            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a when !a.fact() -> null;
-            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a -> switch (field) {
-                case "diameter" -> new com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size(value, a.beds());
-                case "beds" -> new com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size(a.diameter(), whole);
-                default -> null;
-            };
+            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size a -> null;
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> switch (field) {
                 case "diameter" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(value, d.length());
                 case "length" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(d.diameter(), whole);

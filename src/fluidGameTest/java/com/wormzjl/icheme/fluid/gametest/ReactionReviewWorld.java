@@ -52,7 +52,7 @@ public final class ReactionReviewWorld {
         var fitted = new HashSet<Built<?>>();
         var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
         helper.startSequence().thenWaitUntil(() -> {
-            if (failure[0] == null) {
+            if (failure[0] == null) try {
                 var first = units.getFirst().rig;
                 long now = first.plant.world.onlineTick();
                 watch.book();
@@ -70,6 +70,9 @@ public final class ReactionReviewWorld {
                     settled[0] = true;
                     watch.work.clear();
                 }
+            } catch (RuntimeException e) {
+                failure[0] = e.toString();
+                IChemE.LOGGER.error("reaction_review the build failed", e);
             }
             helper.assertTrue(failure[0] != null, "Waiting for the units");
         }).thenExecute(() -> {
@@ -134,10 +137,12 @@ public final class ReactionReviewWorld {
         long[] next = {0}, up = {-1};
         int[] good = {0};
         if (failure[0] == null) ReactionTestWorld.set(units, true, ended::put);
+        var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
         helper.startSequence().thenWaitUntil(() -> {
             if (failure[0] == null) {
                 long now = units.getFirst().rig.plant.world.onlineTick();
                 units.getFirst().rig.tools.paced();
+                watch.keep("joined", now, units.getFirst().rig.tools.heldIslands());
                 for (var unit : units) if (unit.rig.setAt() >= 0) {
                     left.computeIfAbsent(unit, u -> new LinkedHashMap<>(u.rig.marks())).entrySet().removeIf(mark -> {
                         if (!mark.getValue().getAsBoolean()) return false;
@@ -177,11 +182,13 @@ public final class ReactionReviewWorld {
         }).thenSucceed();
     }
 
-    /** What is away from the solvent's duty: each absorber's, and all of U-600's. */
+    /** What is away from the solvent's duty, each absorber's and all of U-600's, each loop's purge and what U-800 takes of them, and what a relief vents. */
     private static List<String> misses(List<Built<?>> units) {
         var out = new ArrayList<String>();
         for (var unit : units) {
             if (unit.rig.absorber != null) out.addAll(unit.rig.absorberMisses());
+            out.addAll(unit.rig.ventMisses());
+            out.addAll(unit.rig.purgeMisses());
             if (unit.rig instanceof TreatingRig treating) out.addAll(treating.misses());
         }
         return out;
