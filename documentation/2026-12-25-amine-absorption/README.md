@@ -512,6 +512,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-400's hold on the combined code read from its log ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 18): eight of nine lost jobs lie in the feed outage, where the plant only idles on its gas; four candidates, none shown; one replay waits for Gradle.
 - 2026-12-29: the absorber's gas side, step 1 of 7 ([ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md), section 8): the contact law, an absorber's table as shares on the arriving gas (`GasContact`, `ContactLaw`). Used by nothing yet. Written, not compiled, no test run.
 - 2026-12-29: the absorber's gas side, step 2 of 7: the contact vessel in the network (`ContactExchange`, boundary kinds `CONTACT` and `DRAIN`); no graph holds one yet. [ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md), section 9 has the differences from the plan. Written, not compiled, no test run.
+- 2026-12-29: U-700 joined to the reaction test world, the proposal before the build ([TEST_WORLD_TREATING_PLAN.md](TEST_WORLD_TREATING_PLAN.md), section 10); its one-way devices in [HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md) 6.6; the absorber plan's ten corrections with their rulings ([ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md), section 10). Documents only.
+- 2026-12-29: N1: a test that a live reading trips while another reading of the same program stands. Written, not compiled, no test run.
 
 ## Open items
 

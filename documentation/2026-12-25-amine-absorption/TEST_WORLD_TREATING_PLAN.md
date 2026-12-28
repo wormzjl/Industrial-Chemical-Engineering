@@ -647,3 +647,54 @@ W1 and the retune moved the same cases first (2026-12-26).
 | Q4 | Condenser at 60 °C so that the loop always loses water | A: 60 °C and one water make-up. B: 50 °C with make-up and a bleed | A |
 | Q5 | Reboiler duty | A: 8 MW, constant. B: 6 MW, lean 0.0045, less steam, a slower start | A |
 | Q6 | Order | A: T1.1 to T1.4 right after step 2, while A2 is built. B: all after A2 | A |
+
+## 10. U-700 joined to the reaction test world (N5): the proposal before the build
+
+2026-12-29. Sent to the main thread; not ruled yet, nothing built. Read in the code and the sheets, computed by hand: water at 40 C, 992 kg/m3, 0.65 mPa s, Swamee-Jain, 45 um. Lengths
+from the units' boxes, within some 10 %. Pump tags are the next free numbers.
+
+**Streams** (from the sheets; pressures at the ground; 1.2 = a fifth to spare)
+
+| Line | Flow, kg/s | From, to (bar) | Way, blocks | Bore, m | Loss at 1.2, bar |
+|---|---|---|---|---|---|
+| Sour, D-301 | 0.72 | 46.5, 1.85 | 430 | 0.05 | 0.21 |
+| Sour, D-402 | 1.82 | 138, 1.8 | 160 | 0.075 | 0.06 |
+| Sour, D-406, by the new P-403 | 1.01 | 1.4, 1.75 | 110 | 0.05 | 0.10 |
+| Sour, D-501 / D-503 | 1.82 / 1.07 | 131 / 142, 1.8 | 400 / 210 | 0.075 / 0.05 | 0.15 / 0.22 |
+| Sour trunk to D-701 (its inlet 5 m up, 1.2 bar) | 6.43 | 1.75, 1.2 | up to 100 | 0.1 | 0.09 |
+| Stripped water, E-701 to A-701 to D-702 | 6.31 | 1.655, 1.1 to 1.2 | 40 | 0.075 | 0.23 with the cooler |
+| Soft water make-up / excess at D-702 | 0 / 0.91 at rest | 4, 1.2 / 1.2, 1.0 | short | 0.075 | |
+| Wash header, P-702 out | 5.40 | 5 | up to 100 | 0.1 | 0.07 |
+| Wash to U-300 / U-400 | 0.721 / 1.802 | 5 | 430 / 160 | 0.05 / 0.075 | 0.21 / 0.06 |
+| Wash to U-500, first / second | 1.802 / 1.081 | 5 | 400 / 210 | 0.075 / 0.05 | 0.15 / 0.22 |
+
+**Equipment**
+- **D-702**, wash water drum: lying, 1.5 by 4 m as D-701, on 2 m supports. Make-up holds 30 % (1.8 m3, 5.5 min of 5.40 kg/s), the excess valve 45 % (3.1 m3). Nitrogen in at 1.1 bar, vent at 1.2, as D-602.
+- **The stripped water needs no pump**: 1.655 bar less D-702's 1.2 and 2 m of lift leaves 0.25; the way takes 0.23 at a fifth over the flow. On 4 m supports it would not.
+- **A-701**, an air cooler: 65 to 40 C, 662 kW; its size from Size all.
+- **P-702, new: a transfer pump behind D-702**, centrifugal, 19.6 m3/h, 40 m, with a spillback to D-702 at 5 bar. Straight from D-702 the header on its rack (12 blocks) stands at 0.1 to 0.2 bar and the nitrogen in it comes out.
+- **P-403, new: D-406's water pump**, centrifugal, 3.7 m3/h, 15 m; its drive holds the boot's level in place of the valve. D-406 stands at 1.4 bar: 0.08 bar is left for line and valve, no fifth to spare.
+- **Wash pumps**: plunger pumps, PP-10, all four; the drive holds the flow, so the wash water's flow valves go. A check valve behind each.
+
+| Pump | Flow, m3/h | To, bar | Speed, rpm of 300 | Shaft, kW | Beside |
+|---|---|---|---|---|---|
+| P-302 | 2.61 | 49 | 78 | 3.6 | A-301 |
+| P-404 | 6.54 | 141 | 196 | 28 | A-401 |
+| P-503 | 6.54 | 133 | 196 | 26 | A-501's inlet |
+| P-504 | 3.92 | 143.5 | 118 | 17 | A-502's inlet |
+
+PP-3 would leave U-300 15 %, not 20. U-500's two flows stay in their ratio to the oil, now written to the drives.
+
+**Routes.** U-700 stands first behind the row, west of U-800; U-800, U-600 and the row do not move. The sour water runs lowest, 2 blocks over the ground, so its line stays full and over 1.2 bar
+all the way; the wash water runs at 12, over the hydrogen. Both lanes lie 6 blocks north of U-600's box, where no lane lies today. The largest unit's line goes through and the others end on it, as the
+solvent's do. U-500's first pair opens to the east beside its solvent.
+
+**The permissive.** P-702 runs on D-702's level (on over 6 %, off under 3 %: `HydroControls.lowLevel`), by a cable inside U-700. Each wash pump runs on its own suction pressure (on over 2.5 bar, off under 1.5),
+read at its own casing, with an alarm. An empty drum stops P-702, the header falls and the four pumps stop. A cable from the drum to three units would be some 1,000 blocks long and
+is missing where a unit stands alone.
+
+**What moves.** Sheets and cases: `u300`, `u400`, `u500` (a pump tile a wash water, its feed at 5 bar; P-403 in `u400`), `u700` (A-701, D-702, P-702, the two new edges). The loops' results should move only by
+the pump's heat, under 0.2 K on the wash water. `ReactionTestWorldTest` names the units and their order. `message.icheme.reaction_test.u700` is missing in `en_us.json`.
+Services: the wash water `WATER`, the sour water `WASTE_WATER`, D-702's nitrogen `NITROGEN`; no new colour.
+
+**The network.** The water joins U-300's effluent side, U-400's 48 nodes, U-500's treating effluent and the 136 nodes with U-700's drum into one of some 270 (summed from the stored logs' counts, no more exact than that).

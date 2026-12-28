@@ -259,6 +259,16 @@ A pass at 136 nodes costs as many state calls as one at 48, in failing jobs. Bot
 
 **Compressors** (all `Compressor`, MOVER_LAW, set flow by the motor): make-up stages behind the header at 21.8 bar: U-300 34.0, 56.7; U-400 and U-500 40.5, 80.2, 159.6 [C, from MakeupTrain:41-65]. Recycle: K-301 46.4 to 54, K-401 138 to 152, K-501 130.4 to 142, K-502 142 to 152.
 
+**The water lines of N5** (planned, 2026-12-29, not built: `TEST_WORLD_TREATING_PLAN.md`, section 10) add these one-way devices [C]
+
+| Device | From, to (bar) | Source | d ln q/d ln P2 |
+|---|---|---|---|
+| Sour water level valves of D-301, D-402, D-501, D-503 | 46.5, 138, 131, 142, to 1.8 | VOLUME_FLOW | 0 while regulating; wide open -0.020 at D-301, -0.007 at the others |
+| Wash pumps P-302, P-404, P-503, P-504 (plunger, set flow) | 5, to 49, 141, 133, 143.5 | MOVER_LAW | -0.0008 at P-302, -0.0021 to -0.0023 at the others: the slip alone |
+| D-702's make-up and excess valves | 4 to 1.2, 1.2 to the edge | VOLUME_FLOW | 0 while regulating |
+
+P-702 and P-403 are centrifugal: no one-way devices by their law.
+
 **Where the 136 would part.** At let-down valves only at V-502 (with D-504's gas and oil lines behind it). Its other parts hang together through the header, the trains and the purges, so parting them needs cuts at compressors, make-up valves, spillbacks and purge valves. A spillback returns gas to the train's own suction, so header and train couple both ways round a frame. The node count on each side of V-502 is **not found**: no log lists nodes.
 
 **Heat crosses the cuts.** D-504's oil goes through the tubes of E-506, whose shell carries the cracked effluent ahead of D-503 (HydroCrackerRig:310, 332). V-501's oil goes through E-505 on the treated effluent (300-301), and D-302's oil through an exchanger on U-300's effluent (HydroDieselRig:197, 214). A cut there leaves a two-way heat coupling between the two networks; `ExchangerCoupling` carries such pairs.

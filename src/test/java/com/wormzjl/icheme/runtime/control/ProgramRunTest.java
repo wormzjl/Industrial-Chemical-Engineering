@@ -747,6 +747,33 @@ class ProgramRunTest {
         assertEquals(1000, ProgramRun.clock(plant, BOX, program, sensors, Map.of(), 1000), "a program that reads nothing counts the engine's time");
     }
 
+    /**
+     * An interlock stays live: a pressure on a running network trips what the program holds on, though the flow its timer waits for stands on a held one and the
+     * program's clock with it.
+     */
+    @Test
+    void aLiveReadingTripsWhileAnotherOfItsProgramStands() {
+        // Valve A stands for the pump: on while the flow has run 5 s and the pressure (a drum's level, by its head) is over 1.1 bar.
+        var blocks = List.<Block>of(new Block.Tag("pv", FLOW.instance(), Dimension.MASS_FLOW), new Block.Constant("low", Dimension.MASS_FLOW, 1),
+                new Block.Compare("runs", Block.Compare.Mode.ABOVE, 0, false), new Block.Timer("t", Block.Timer.Mode.ON_DELAY, 5),
+                new Block.Tag("p", INLET.instance(), Dimension.PRESSURE), new Block.Constant("dry", Dimension.PRESSURE, 1.1e5),
+                new Block.Compare("holds", Block.Compare.Mode.ABOVE, 0, false), new Block.And("may"), new Block.Handle("a", SWITCH_A.id(), Block.Handle.Fail.VALUE, 0));
+        var wires = List.of(new Wire("pv", 0, "runs", 0), new Wire("low", 0, "runs", 1), new Wire("runs", 0, "t", 0), new Wire("p", 0, "holds", 0), new Wire("dry", 0, "holds", 1),
+                new Wire("t", 0, "may", 0), new Wire("holds", 0, "may", 1), new Wire("may", 0, "a", 0));
+        var program = facts(blocks, wires, Map.of("a", SWITCH_A));
+        var box = new Box(program, FLOW, INLET);
+        var on = Instrument.Availability.AVAILABLE;
+        box.readings.put(FLOW.instance(), at(FLOW, 2, 700, on));
+        box.readings.put(INLET.instance(), at(INLET, 1.2e5, 700, on));
+        box.scan();
+        assertEquals(OPEN, box.scan().writes().get(SWITCH_A), "both good: on");
+        // The flow's network is held at 700; the drum's runs on and empties.
+        box.readings.put(INLET.instance(), at(INLET, 1.05e5, 900, on));
+        assertEquals(700, ProgramRun.clock(box.plant, BOX, program, box.sensors, box.readings, 900), "the program's time stands");
+        var result = ProgramRun.run(box.plant, BOX, 7, program, program.compile(), box.sensors, box.readings, box.memory, 0);
+        assertEquals(CLOSED, result.writes().get(SWITCH_A), "the empty drum trips at once");
+    }
+
     @Test
     void whileItsReadingStandsAProgramsTimerAndOutputStand() {
         // The flow's good word runs a 5 s timer on valve A: a scan on a reading that stands covers no time.

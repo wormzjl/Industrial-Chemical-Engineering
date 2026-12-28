@@ -170,3 +170,20 @@ vessel's mixture, not at the arriving stream's; **condensate that forms inside t
 step 4, with the sump).
 
 A stored reference can move only through the longer list of boundary kinds in the tag pass, where the two new rows are zero **[read, not run]**.
+
+## 10. What changed under the plan, and the rulings on it (2026-12-29, at 37fab5adc)
+
+Read in the code. These replace sections 3, 6 and 8 where they differ.
+
+1. **Section 6, U-300's gas.** No purge valve holds the separator: the purge is a flow valve behind the absorber, and the 47 bar valve on D-301 is the relief alone. T-302 holds D-301 at 46.5 bar today. With X only the relief
+   and the make-up on the separator's pressure bound the loop. *Ruled: that is the aim; the relief's set comes from the design basis. Until then it stays at 47 bar, marked.*
+2. **Section 6, the make-up.** Its most is what its train gives (0.063, 0.755 and 0.807 kg/s) from a 22 bar header behind a check valve. The 26 s for 1 bar are to be computed again.
+3. **The starting charge.** The absorbers' gas spaces take about 30, 360 and 190 kg of hydrogen (9, 38 and 21 m3 at 320 K, 97 % of the set). *Ruled: a gas space of the loop is built cold at 97 % of its set, as
+   the drums it joins are, with no player's way to it; step 3 gives a column's vessel the way to take it.*
+4. **Section 3, the aims** (4 cycles for the treated gas, 1 for its inlet) stand. Option Z was built in `ColumnOperation.giveRate`, not in `UnitCut.outflow`; step 4 removes that form.
+5. **Section 3, `SplitTable.meet`.** The gas an amine takes has a limit by loading, so the law takes the solvent as an input. *Agreed; step 1 does.*
+6. **Section 3, `DriftBands`** has still no pressure band; "standing 6 cycles" is now `HEAVIER_STANDING`.
+7. **Section 3, boundary kinds.** `AQUEOUS` came behind `MINT`, and the contact's kinds behind that. They cross the island's boundary, so they are rates in the certificate, not conversions.
+8. **Section 3, formats.** State 61, facts 37, `icheme-53`. The certificate's replay revision is `replay-3`; it moves when a graph first holds a contact.
+9. **Section 8, step 2** has more places to serve: the rest rule, the start curves, the tag pass, the water readings. As written, the rest rule needs nothing: a contact acts on what arrives, and at rest nothing does.
+10. The line numbers of section 3 have moved; the tower's exchange that X copies stands.
