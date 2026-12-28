@@ -474,6 +474,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-28: U-400's cut-off jobs at its feed's return traced, nothing built: the oily effluent is marched through E-401 on the heat curve of the gas that stood there, and leaves it hundreds of kelvin over its wall while the flow beside the open bypass turns back ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 14).
 - 2026-12-28: a heat side's curve is of the stream that comes in (ba6545abd; section 14 there); section 9's rule for a liquid of another make is gone with it. U-400 passes its review with no job cut off and nothing held, its feed back after 6,000 ticks for 7,800.
 - 2026-12-28: each loop drum of the three units is built holding its own hydrogen at rest, 57 to 581 kg ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). Traced, not cured: U-500 loads its catalyst after gas moves; P-602's suction climbs over its drum ([SUCTION_LINE_REVIEW.md](SUCTION_LINE_REVIEW.md), section 6).
+- 2026-12-28: the reactors are filled as the plant is built, a pump's suction stays at or under its drum's outlet, D-401 and D-402 share one charge (4e09a0dbd). U-400, U-600 and U-700 pass alone; U-300 is late and U-500 is held ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md), [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 15 and 16).
 
 ## Open items
 

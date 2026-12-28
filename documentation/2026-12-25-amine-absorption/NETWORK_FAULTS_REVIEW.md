@@ -753,3 +753,33 @@ is not of a ring. Then the oily gas: one 4 s step, none refused, 353 to 474 K ke
 | Last mark, ticks after the settings; relief on the way up, kg | 11,101; 36 | 11,301; 58 |
 
 The make-up outage's bed and D-401 are some 3 to 4 K warmer than in the run before. Not traced; the bed's interlock did not act, and its limit is 500 C.
+
+## 15. Open: a charged loop that stands idle is never at rest
+
+**Seen** (*measured*, `review-reaction-build`, 4e09a0dbd, save `tmp/h2-low/build`). The world built and nothing set: every network rests but U-400's, which takes 12 solves in the last 1,200 ticks. The review asks for none and fails. Before the drums were charged it passed.
+
+**Expected.** D-401 and D-402 stand level at 102.0 bar, no machine turns, every valve is shut. The gas stands still, and the network rests.
+
+**What the code does** (*measured* on the save, 4,000 ticks further). The largest flow stays between 2e-7 and 1.3e-6 kg/s. The certificate refuses each time on some 1e-7 to 9e-7 of a fitting's energy in an interval. It does not die out: the fitting between the drums cools by 0.4 mK in 1,000 ticks and stands 0.8 K over them.
+The rest test refuses too. It reads each connection's column with the gas of the end it would come from. The fittings kept gas 1 to 7 K off the drums' from the first fill, so on the way from D-401 to D-402 it adds up 0.92 Pa, over its 0.1. The solve finds no flow for it. So a flow that no gauge reads never evens the fittings out, and the drive on paper never goes.
+
+**Effect.** One solve every 100 ticks for a unit that stands cold under pressure. It is not a hold, and nothing moves. A unit with its settings in is not in this state.
+
+**Forms, none built.**
+1. An island whose solved interval moved nothing a gauge reads (`resolutionFlow`) in any connection, with no mover on, is at rest, whatever the columns say. It rests on the solve instead of on the estimate. The rest test's paths stay for an island not yet solved.
+2. As it is; the review's build then names the loop as awake.
+
+*Candidate*: form 1. Not yet known: why the solve finds no flow where the test reads 0.92 Pa.
+
+## 16. Open: U-500's loops are held at their settings
+
+**Seen** (*measured*, U-500 alone, 4e09a0dbd; saves `tmp/h2-low/snaps/u500-cure`). The network of both loops (74 nodes, 75 pipes) is refused in its first job after the settings, committed tick 500. Later jobs commit up to tick 1,000, then none. Each time: "Substep refinement exhausted: Newton line search stalled at residual 582.03, active-set pass 1", 20 step sizes long. The review ends at 2,032 ticks after the settings. D-501 stands at 115.5 bar, D-503 at 124.6. The three make-up frames and both recycle compressors turn and pass nothing.
+
+**Expected.** The make-up frames bring the header's hydrogen from 21.8 bar into the loops, D-501 comes to T-502's 130.5 bar, and K-501 gets gas.
+
+**What is known.** The residual is the same at every step size down to the smallest, so the row that stalls does not hold the step's length (*inferred*): a connection's law, not a vessel's contents.
+Two of the saves, replayed with the valves and compressors as saved, or with every compressor at its set flow, solve: 24 to 39 step attempts, three to six refused. So what holds it is in what the live world adds and the save does not (*inferred*): the drives' own curves, or a law a control box gave last. The row is not found.
+
+*Candidates*: K-501's suction fitting. It gets nothing while T-502 holds its gas, and K-501 has drawn it down to 0.95 bar. Or the frames' dead line, which starts on nitrogen at 135 bar where 65 is the most K-503 can give at a ratio of 3.
+
+**To find it:** one more run of U-500 with the refused pass logged, row by row. Not made: no second run without a ruling.

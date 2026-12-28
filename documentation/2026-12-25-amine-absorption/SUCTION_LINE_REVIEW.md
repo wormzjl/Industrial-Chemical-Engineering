@@ -99,4 +99,6 @@ against that. Like the highest point it is compiled at a load: no save and no pa
 
 **Why it ran before.** On 2026-12-26 all three pumps lifted in one step, between 300 and 400 ticks, as the regenerator started. *Inferred* from that and from the code: a network compiled for a new compound filled its lines from a guess, this one too. 48bbb14ce (2026-12-28) ended that. Not proven by a run: the last that passed is of 2026-12-27, 01:43, and other commits lie between. In the joined world P-602 still lifts, by what is not traced.
 
-**Open, for the main thread:** a pump's suction is routed at or under its drum's outlet.
+**The cure, in the rig.** The two branch lines run at or under D-602's outlet (`HydroUnitRig.suction`; a route may be given a height it does not pass). A unit whose pump's suction line stands anywhere over the outlet of the vessel it draws from now counts as not joined (`HydroUnitRig.trapped`): its settings and the batch `review-reaction-build` refuse it. In U-300, U-400, U-500, U-600 and U-800 it finds nothing else.
+
+**What a player sees** on such a pump's page (*read*): "ERROR: pump cannot drive forward flow", and a gas share read from the drum behind the line, so 0 %. Neither names the gas in the line. *Open, not built:* the page says that the suction line holds gas.

@@ -79,19 +79,39 @@ As few stages as leave no frame over 135 °C (API 618), each as hot as the other
 
 The import no longer reaches a loop's pressure, and a train sized with 20 % spare fills U-400's loop in 7,300 ticks (measured below). The owner's answer (2026-12-28): the loops are built holding their hydrogen (`StartingCharge`, one `MINT` record at the vessel).
 
-**Each drum is built holding the hydrogen it holds itself at rest**, no more (`HydroUnitRig.charged`), at the header's 320 K. The lines fill by their first flow, the reactors by the make-up. The kilograms are *measured* in the joined world, the cold pressures *computed*.
+**The drums are built holding the hydrogen they hold themselves at rest**, no more (`HydroUnitRig.charged`), at the header's 320 K. The lines fill by their first flow, the reactors by the make-up. Drums that an open line joins are one gas space and share their sum by volume (D-401 and D-402); drums that a compressor or a shut valve parts each hold their own (D-501 and D-503). The kilograms are *measured* in the joined world, the cold pressures *computed*.
 
 | Drum | Hydrogen, kg | Cold, bar | Its set, bar |
 |---|---|---|---|
 | D-301 | 57 | 35.8 | 46.5 |
-| D-401 | 106 | 52.0 | 138.1 |
-| D-402 | 581 | 126.6 | 138.1 |
+| D-401 and D-402 | 687 (106 and 581 at rest) | 103.6 | 138.1 |
 | D-501 | 542 | 117.5 | 130.5 |
 | D-503 | 227 | 131.4 | 142 |
 
-U-400's two level out at some 104 bar and U-500's at 121 (*computed*, at one temperature). The first runs held the lines' and the reactors' hydrogen in the drums too (76, 766 and 953 kg; U-500's stood at 153 bar): they prove nothing for the size above.
+Built and idle, U-400's loop stands at 102.0 bar and U-500's at 115.3 (*measured*, the lines filled). The first runs held the lines' and the reactors' hydrogen in the drums too (76, 766 and 953 kg; U-500's stood at 153 bar): they prove nothing for the size above.
 
-**U-500 refused its catalyst** (*measured*, that larger charge). Its units stand two ticks after the build. Its settings come some 80 ticks after, and by then gas has blown between the drums through both reactors' accounts, 388 and 436 mol. A reactor whose last cycle took gas runs, and a running reactor takes no catalyst (`ReactorCatalyst.load`), so the rig stopped with "holds 0 of 0 items". Some 120 ticks later neither ran. The engine is right: nobody opens a reactor under flow. *Open, for the main thread:* the rig loads the catalyst when the reactor's unit stands, before gas moves.
+**The catalyst is part of the build** (`HydroUnitRig.filled`). On the larger charge U-500 stopped at its settings, some 80 ticks after the build: gas had blown between its drums through both reactors (388 and 436 mol, *measured*), and a running reactor takes no catalyst. The engine is right; a real reactor is loaded and closed before its loop has pressure. So each rig fills its reactors when their units stand.
+
+It is no race (*read*). A unit stands in the engine's tick that applies its placing, T (`FluidWorldAuthority.tick`: the solved intervals come in first, then the queued edits). Its networks are made in that same step, so their first interval comes in at T+1 at the soonest. The reactor runs only from its first cycle, at the next full 100 ticks after T. The rig is asked in every tick, so between T and T+1. A bed that does not take its fill ends the build with its reason.
+
+### The final runs on this charge (4e09a0dbd, 2026-12-28, each once): two of five fail
+
+*Measured*, ticks from the settings; a stream's mark has 6,000.
+
+| Unit | Result | First, last mark | Remarks |
+|---|---|---|---|
+| U-300 | fails: off gas not within 6,000 | hydrogen 1,901, oil 4,201, water 6,001 | 57 kg |
+| U-300, the larger charge | passed | hydrogen 701, oil 1,201, off gas 3,857 | 76 kg |
+| U-400 | passes | hydrogen 1,501, oil 2,201, distillate 5,801, levels 6,101 (they have more time) | no job cut off, none held; also at the feed's return |
+| U-500 | fails: held, 2,032 ticks in | only the column's table, 500 | [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 16 |
+| U-600 | passes | solvent to all three 64, acid gas 1,901 | P-602 delivers |
+| U-700 | passes | sour gas 1,701 | |
+
+The joined world was not run: two of its units do not come up.
+
+**Why U-300 is late.** The oil waits for K-301, and K-301 gets gas only from T-302, which holds its own set of 46.5 bar. An empty drum with the hydrogen it holds at rest stands at 34.9 bar, because at rest its oil and water take a part of it. The make-up, at its most of 0.063 kg/s, brings it to 46.5 bar only at some 1,300 ticks, then fills the lines and R-301. So the drum's rest hydrogen does not come to the set as the oil comes: no oil comes before the set. U-400 pays the same, 500 ticks at its set later than on the larger charge, and passes by 199.
+
+**Form, not built:** each gas space is built cold just under its absorber's set, not with its rest kilograms: at 97 % (*computed*, 320 K) D-301 71 kg, D-401 and D-402 873, D-501 581, D-503 237. That is under every set and relief.
 
 ## Lines between the units
 
