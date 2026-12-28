@@ -632,7 +632,9 @@ public final class ConservativeTransport {
             var released=kind==BoundaryTransfer.Kind.VENT?releases[node].vent():releases[node].spill();if(released==null)continue;
             var moved=released.moles();for(int c=0;c<components;c++){moved[c]=-moved[c];external[c]+=moved[c];}
             energy[node]-=released.energyJoule();externalEnergy-=released.energyJoule();
-            boundaries.add(new BoundaryTransfer(graph.reservoirs().get(node).id(),moved,-released.energyJoule(),released.solids(),released.solids().empty()?0:-1,kind));
+            boundaries.add(new BoundaryTransfer(graph.reservoirs().get(node).id(),moved,-released.energyJoule(),released.solids(),released.solids().empty()?0:-1,
+                    // What condenses in a contact vessel falls to its sump, as the liquid that arrives does.
+                    graph.reservoirs().get(node).inventory().contact()!=null?BoundaryTransfer.Kind.DRAIN:kind));
         }
         for(int node=0;node<nodes;node++)if(ventedEmpty[node]){double ambient=-energy[node];energy[node]=0;externalEnergy+=ambient;boundaries.add(new BoundaryTransfer(graph.reservoirs().get(node).id(),new double[components],ambient));}
         var filters=new HashMap<Long,InlineFilter>();

@@ -89,12 +89,7 @@ public enum Condition {
     /** An absorber's solvent account holds less than its set flow; the value is the share it holds. It takes what there is. */
     SOLVENT_SHORT(Rank.NOTICE, "solvent"),
     /** The solvent foams: its trays keep a share of their capacity, the value, 0 to 1; the text says what foams it. */
-    FOAMING(Rank.NOTICE, "foaming"),
-    /**
-     * The gas line in front of an absorber stands under the column's own pressure there, so no gas enters: the text names both
-     * pressures. The column's pressure is its design's.
-     */
-    LOW_LINE(Rank.NOTICE, "gas line");
+    FOAMING(Rank.NOTICE, "foaming");
 
     /** The flood fraction from which a cycle reports {@link #HIGH_LOAD}. */
     public static final double HIGH_LOAD_FRACTION = .85;

@@ -495,7 +495,7 @@ class ColumnRunTest {
         };
         // One cycle's design production of this outlet, mol: the design feed of a cycle times the product's share of the feed.
         var u0=world.ledger.column(unit);var station=u0.stations().stream().filter(s->s.device()==r.product()).findFirst().orElseThrow();var table=u0.state().table();
-        double cycle=u0.setpoints().designFeedRate()*ops.bufferSeconds(u0,station.port())/ColumnOperation.BUFFER_CYCLES*table.perFeed(table.product(station.port(),station.index())),least=ColumnOperation.LEAST_CYCLES*cycle;
+        double cycle=u0.setpoints().designFeedRate()*ops.bufferSeconds()/ColumnOperation.BUFFER_CYCLES*table.perFeed(table.product(station.port(),station.index())),least=ColumnOperation.LEAST_CYCLES*cycle;
         assertTrue(cycle>0,"the outlet has a design production: "+cycle+" mol a cycle");
         var remainder=planned.apply(.5*least);
         assertEquals(0,remainder.massTarget(),"half a thousandth of a cycle's design production ("+.5*least+" mol) gives nothing");
@@ -1769,7 +1769,7 @@ class ColumnRunTest {
         // The inlet's gain falls to 0 as its account reaches twice its aim: the valve closes on the full account. With a fence
         // of 0 it reads the account's level of the last cycle and approaches the full account by its time constant (the aim,
         // 30 s), never past it; with 440 ticks it read a level 4.4 cycles old, overshot into the closed clamp and stood shut.
-        double full=2*.5*r.ops().inletAimSeconds(u,Port.FEED),feedHeld=u.station(Port.FEED,0).account().total();
+        double full=2*.5*r.ops().inletAimSeconds(),feedHeld=u.station(Port.FEED,0).account().total();
         System.out.printf(Locale.ROOT,"FENCE_W2_BLOCKED fence=%d arrived to 5000 %.6f mol, in the last 50 s %.6f mol; feed account %.6f mol of a full %.6f%n",r.ops().fence(),arrived,later-arrived,feedHeld,full);
         assertEquals(full,feedHeld,1e-3*full,"the feed account stands full");
         assertTrue(feedHeld<=full*(1+1e-9),"never past it");

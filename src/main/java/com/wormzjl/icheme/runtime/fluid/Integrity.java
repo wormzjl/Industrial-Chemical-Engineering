@@ -466,11 +466,12 @@ public final class Integrity {
         return Math.PI * g.diameter() * g.length() * g.channels();
     }
 
+    /** What wall {@code r} has, or null for none of its own: a column's gas space stands in the column's. */
     public static Kind kind(WorldTopologyLedger.Registration r) {
         if (r == null) return null;
         var d = r.device();
         if (!constructed(r)) return null;
-        if (d.kind() == TopologyCompiler.Kind.RESERVOIR) return r.spec().open() || r.spec().tower() != null || d.stillPot() || d.burner() ? null : Kind.VESSEL;
+        if (d.kind() == TopologyCompiler.Kind.RESERVOIR) return r.spec().open() || r.spec().tower() != null || d.stillPot() || d.burner() || d.gasSpace() ? null : Kind.VESSEL;
         if (d.kind() == TopologyCompiler.Kind.HEAT_SIDE && d.heat() != null) return Kind.HEAT_SIDE;
         return MachineHealth.pump(r) ? Kind.MACHINE : null;
     }

@@ -3,12 +3,11 @@ package com.wormzjl.icheme.science.plant.column;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.science.fluid.network.GasContact;
-import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** An absorber's table as a law on the arriving gas: the cycle's own numbers at the planned gas, and what it does beside it. */
+/** An absorber's table as a law on the arriving gas: the table's own numbers at the planned gas, and what it does beside it. */
 class ContactLawTest {
     private static final List<String> AXIS = List.of("Gas", "Sour", "Oil", SplitTable.WATER);
     /** A sour gas with a little of the oil in it, and an oil that holds some of the gas and water the table did not hold. */
@@ -37,27 +36,22 @@ class ContactLawTest {
         for (int i = 0; i < expected.length; i++) assertEquals(expected[i], found[i], 1e-12 * Math.max(1, Math.abs(expected[i])), name + " " + AXIS.get(i));
     }
 
-    /** At the planned gas the law is the cycle: with enough solvent, with half of it (part of the gas goes by), with twice (part of it runs down as it came). */
+    /** At the planned gas the law takes what the table's split says ({@link SplitTable#meet}): with enough solvent, with half of it (part of the gas goes by), with twice (part of it runs down as it came). */
     @Test
-    void atThePlannedGasItIsTheCyclesContact() {
+    void atThePlannedGasItIsTheTablesSplit() {
         var table = table();
         for (double share : new double[] {1, .5, 2}) {
             double[] solvent = times(SOLVENT, share);
-            var gas = new Account(GAS, GAS_ENERGY);
-            var lean = new Account(solvent, SOLVENT_ENERGY * share);
-            var step = ColumnCycle.contact(table, 5, gas, lean, Arrays.stream(solvent).sum(), new double[] {1e12, 1e12}, 1, (k, n) -> energy(n));
-            var top = step.products().get(0);
-            var bottoms = step.products().get(1);
+            var met = table.meet(GAS, solvent);
             var taken = ContactLaw.of(table, GAS, solvent, PRICE).take(GAS, GAS_ENERGY);
             double[] leaves = new double[GAS.length], rich = new double[GAS.length];
             for (int i = 0; i < GAS.length; i++) {
                 leaves[i] = GAS[i] - taken.moles()[i];
                 rich[i] = solvent[i] + taken.moles()[i];
             }
-            near(top.moles(), leaves, "gas at " + share);
-            near(bottoms.moles(), rich, "bottoms at " + share);
-            assertEquals(top.energy(), GAS_ENERGY - taken.energy(), 1e-12 * Math.abs(GAS_ENERGY), "the gas's energy at " + share);
-            assertEquals(bottoms.energy(), lean.energy() + taken.energy(), 1e-12 * Math.abs(lean.energy()), "the bottoms' at " + share);
+            near(met.top(), leaves, "gas at " + share);
+            near(met.bottom(), rich, "bottoms at " + share);
+            assertEquals((1 - met.phi()) * GAS_ENERGY + energy(met.top()) - (1 - met.phi()) * energy(GAS), GAS_ENERGY - taken.energy(), 1e-9 * Math.abs(GAS_ENERGY), "the gas's energy at " + share);
         }
     }
 
@@ -95,20 +89,16 @@ class ContactLawTest {
         }
     }
 
-    /** A solved amine table, whose split binds the gas it takes: the same numbers as the cycle's, and next to no hydrogen sulfide left. */
+    /** A solved amine table, whose split binds the gas it takes: the same numbers as the table's split, and next to no hydrogen sulfide left. */
     @Test
     void anAminesTableToo() {
         var at = AbsorberTestCase.treater();
         var table = assertInstanceOf(ColumnSolve.Solved.class, at.solve(SolventFoaming.Dirt.NONE, null)).table();
         double[] price = new double[at.gas().length], gas = times(at.gas(), 20), solvent = times(at.solvent(), 20);
         for (int i = 0; i < price.length; i++) price[i] = -1000 - i;
-        var step = ColumnCycle.contact(table, 20, new Account(gas, -1e6), new Account(solvent, -1e8), Arrays.stream(solvent).sum(), new double[] {1e12, 1e12}, 1, (k, n) -> {
-            double e = 0;
-            for (int i = 0; i < n.length; i++) e += n[i] * price[i];
-            return e;
-        });
+        var met = table.meet(gas, solvent);
         var taken = ContactLaw.of(table, gas, solvent, price).take(gas, -1e6);
-        for (int i = 0; i < gas.length; i++) assertEquals(step.products().get(table.product(Port.OFF_GAS, 0)).moles()[i], gas[i] - taken.moles()[i], 1e-12 * Math.max(1, gas[i]), AbsorberTestCase.AXIS.get(i));
+        for (int i = 0; i < gas.length; i++) assertEquals(met.top()[i], gas[i] - taken.moles()[i], 1e-12 * Math.max(1, gas[i]), AbsorberTestCase.AXIS.get(i));
         int sour = AbsorberTestCase.AXIS.indexOf(AbsorberTestCase.H2S);
         assertTrue(taken.moles()[sour] > .99 * gas[sour], "the amine takes it: " + taken.moles()[sour] + " of " + gas[sour]);
     }

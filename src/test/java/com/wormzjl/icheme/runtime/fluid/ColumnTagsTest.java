@@ -68,11 +68,12 @@ class ColumnTagsTest {
             for(var b:result.tagBoundaries()){var sum=moved.computeIfAbsent(b.nodeId(),id->new double[tags]);for(int t=0;t<tags;t++)sum[t]+=b.direction()*b.kg().total(t);}
             if(coordinator!=null){var own=coordinator.model(island).components();
                 for(var b:result.boundaries())movedEnergy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);
-                for(var b:result.boundaries()){if(b.moles()==null)continue;var n=com.wormzjl.icheme.science.plant.port.PortAccounts.onWorld(island,own,worldList,b.moles());var sum=movedMoles.computeIfAbsent(b.nodeId(),id->new double[worldList.size()]);for(int c=0;c<n.length;c++)sum[c]+=n[c];}}
+                for(var b:result.boundaries()){if(b.moles()==null||b.kind()==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.MINT)continue;var n=com.wormzjl.icheme.science.plant.port.PortAccounts.onWorld(island,own,worldList,b.moles());var sum=movedMoles.computeIfAbsent(b.nodeId(),id->new double[worldList.size()]);for(int c=0;c<n.length;c++)sum[c]+=n[c];}}
             if(fresh!=null)for(var b:result.tagBoundaries()){var sum=fresh.computeIfAbsent(b.nodeId(),id->new double[tags]);for(int t=0;t<tags;t++)sum[t]+=b.direction()*b.kg().total(t);}
             inner.booked(island,graph,start,end,result);
         }
         public void decide(){inner.decide();}
+        public PassiveNetwork dispatch(long island,PassiveNetwork graph,IslandClock.Slice slice){return inner.dispatch(island,graph,slice);}
         double[] at(long node){return moved.getOrDefault(node,new double[tags]).clone();}
     }
     /** The world, its column and the ids that matter. */

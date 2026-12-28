@@ -121,6 +121,18 @@ final class ContactExchangeTest extends PortFixture {
         assertEquals(-(1-KEPT)*came[VAPOUR][methane],booked(result,Kind.CONTACT)[methane],1e-7*came[VAPOUR][methane]);
     }
 
+    /** A solvent that gives more water than the gas holds at the vessel's pressure: what condenses there falls to the sump, and the vessel keeps none of it. */
+    @Test
+    void whatCondensesInTheVesselFallsToTheSump() {
+        var part=solvent();double[] given=part.given();given[water]=.03;
+        var result=run(plant(gas(5e5,.3,0),vessel(3e5),1e5,new GasContact(part.kept(),given,part.price(),0)),30);
+        double came=sum(line(result,IN).forward().componentMoles()),drained=-booked(result,Kind.DRAIN)[water];
+        var vessel=result.graph().reservoirs().get(1);
+        System.out.printf(Locale.ROOT,"CONTACT_CONDENSATE of %.4g mol of water given, %.4g drained, %.3g of the vessel is liquid%n",.03*came,drained,1-vessel.state().vaporVolume()/vessel.inventory().volume());
+        assertTrue(drained>.3*.03*came&&drained<.03*came);
+        assertTrue(1-vessel.state().vaporVolume()/vessel.inventory().volume()<1e-3);
+    }
+
     /** A solvent that leaves none of a compound: the vessel never holds a negative amount of it, and what it held at first leaves with the gas. */
     @Test
     void aCompoundTakenWholeStaysAtZero() {

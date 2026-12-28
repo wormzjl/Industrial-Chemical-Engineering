@@ -358,6 +358,11 @@ public record V3ColumnInput(
                 : copy().refluxFreeWater(molPerSecond).build();
     }
 
+    /** The same request at {@code pascal} on its top. */
+    public V3ColumnInput withTopPressure(double pascal) {
+        return pascal == topPressurePascal ? this : copy().topPressure(pascal).build();
+    }
+
     /** The same request on {@code chemistry}; null for its package's own model. */
     public V3ColumnInput withChemistry(V3Chemistry chemistry) {
         return Objects.equals(chemistry, this.chemistry) ? this : copy().chemistry(chemistry).build();

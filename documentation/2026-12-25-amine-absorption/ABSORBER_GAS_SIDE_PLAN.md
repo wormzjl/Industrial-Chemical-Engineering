@@ -222,3 +222,24 @@ No Start asks for a gas space yet (step 4 does), so nothing in the game changes.
 - Section 8's two open questions are answered: a vessel of two ports indexes on the port lane by its ports' cells, and the ledger's path for its contents is every vessel's.
 
 Tests: `ColumnSuspensionTest.aColumnsGasSpacePassesTheGasAndKeepsItWhileItIsStopped`, `.aGasSpaceHasItsTwoNozzles`; `FluidFactsCompatTest.aColumnsGasSpaceSurvivesBothLoads` and the corpus image `schema-37-gas-space`.
+
+## 13. Steps 4 to 6 as built (2026-12-29)
+
+**Step 4, the column on the vessel.**
+- The gas goes by in the network. Each cycle the unit plans what the solvent does to it (`ContactLaw`, from the last cycle's gas and solvent) as a slice input on the gas space; the cycle (`ColumnCycle.contact`)
+  takes what was caught since the last one and the set solvent, and makes the bottoms of both.
+- **Books.** What the solvent caught and the liquid that fell join the gas inlet's account. What the gas took out of the solvent (water, mostly) comes out of the liquid that ran down: the bottoms' account, and only
+  where that is empty the solvent's. Charged to the waiting solvent, as first written, it moved the solvent's flow by when in a cycle the gas space booked, and the loop rested 11 of 200 cycles; now 191 **[M]**.
+- **Gone:** the gas inlet's and the treated gas's buffers and aims, the gas valves' plans, the cut of the gas by a full outlet and by the flood, the notice of a gas line under the column's pressure. The column's two gas valves
+  are the player's.
+- **Option Z stays**, against section 10.4: it is no rule of the gas. A bottoms line shut and opened again stayed shut without it **[M]**: a full account and a choked column hold each other down at any outlet.
+- **Flood** is the notice of a high load ("tray 15 floods, at 160 % of its limit") and the flooding alarm; it cuts nothing.
+- **Start.** A player's start builds the gas space empty, and its lines fill it; the test world's rigs give it cold hydrogen at 97 % of its set, as their loops' drums.
+- An absorber of an older save has no gas space: it stands and asks to be stopped and started again.
+- **Condensate** that forms in the gas space falls to the sump each step, with its energy (`OpenVessel.floor`).
+- Limit, stated: amine vapour the solvent would give to a gas whose island does not carry the compound stays in the solvent.
+
+**Step 5, pressure.** The solve is made at the gas space's pressure. A band of 5 % on it asks a new one once it has stood six cycles (`DriftBands.PRESSURE_BAND`). The solvent inlet and the bottoms stand as far off the
+pressure they were placed at as the gas space off the design's, in steps of 0.2 bar.
+
+**Step 6, views.** The page, the nozzles' and the column's pressure sensors read the gas space and the ports that follow it.

@@ -551,7 +551,7 @@ final class StepEquations implements SparseNewton.Equations {
         var released=releases[node];
         if(released.vent()!=null)capacity[FluidThermodynamics.GAS]=Math.max(0,capacity[FluidThermodynamics.GAS]-released.ventShare()*model.phaseMass(start,FluidThermodynamics.GAS)/span);
         if(released.spill()==null)return;
-        var band=OpenVessel.band(model,start,OpenVessel.topVolume(graph.reservoirs().get(node).inventory()),OpenVessel.condensedVolume(start));
+        var band=OpenVessel.band(model,start,OpenVessel.floor(graph.reservoirs().get(node).inventory()),OpenVessel.condensedVolume(start));
         for(int phase=FluidThermodynamics.OIL;phase<=FluidThermodynamics.AQUEOUS;phase++)if(band[phase]>0)
             capacity[phase]=Math.max(0,capacity[phase]-released.spillShare()*model.phaseMass(start,phase)*band[phase]/FluidThermodynamics.phaseVolume(start,phase)/span);
     }

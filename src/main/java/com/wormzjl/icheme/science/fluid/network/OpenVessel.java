@@ -30,6 +30,9 @@ import static com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOU
  * <p>A batch still's pot (batch 2026-11-09-batch-distiller, W3) is open in the same sense: it stands at the ambient pressure
  * through its column, condenser and vent. Its vent and spill go to the still's head ({@code runtime/fluid/Stills}), not the
  * atmosphere, and its column's {@link Pool.Head} keeps in the pot what the column returns.</p>
+ *
+ * <p>A contact vessel (batch 2026-12-25-amine-absorption, {@link ContactExchange}) is closed, and has no floor: the trays' liquid runs under its gas. What
+ * condenses in it falls to the sump at the spill's own rate, all of it ({@link #floor}), booked as its {@code DRAIN}.</p>
  */
 public final class OpenVessel {
     private OpenVessel() {}
@@ -82,6 +85,8 @@ public final class OpenVessel {
     public static double topVolume(PassiveNetwork.Inventory inventory) {
         return inventory.volume()*(inventory.levelHeight()+FREEBOARD)/inventory.levelHeight();
     }
+    /** The volume of liquid the vessel keeps, m3: what stands over it spills. Its shell's ({@link #topVolume}); none in a contact vessel. */
+    static double floor(PassiveNetwork.Inventory inventory){return inventory.contact()!=null?0:topVolume(inventory);}
     /** The volume the vessel's condensed phases fill, m3 (the liquids and the solids they carry). */
     static double condensedVolume(FluidThermodynamics.State state) {
         return FluidThermodynamics.liquidStreamVolume(state);
@@ -96,7 +101,7 @@ public final class OpenVessel {
      * ({@link PassiveStepSolver#holdsNoFluid}) gives nothing, as {@link #releases} gives nothing for it: a residue no step
      * vents does not keep its island awake. */
     static boolean releasing(PassiveNetwork.Reservoir node) {
-        if(GasBlanket.venting(node))return true;
+        if(GasBlanket.venting(node)||node.inventory().contact()!=null&&FluidThermodynamics.holdsLiquid(node.state())&&!PassiveStepSolver.holdsNoFluid(node))return true;
         if(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||!node.inventory().open()||node.empty()||PassiveStepSolver.holdsNoFluid(node))return false;
         return FluidThermodynamics.holdsPhase(node.state(),GAS)||overflows(node);
     }
@@ -146,10 +151,11 @@ public final class OpenVessel {
         if(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||node.empty()||PassiveStepSolver.holdsNoFluid(node))return null;
         // A closed vessel releases only through its gas blanketing valve's vent (batch 2026-11-11-gas-blanketing), which also
         // reads the condensed volume its liquid is forecast to gain over the step (GasBlanket.inflows).
-        if(!node.inventory().open())return GasBlanket.releases(model,node,dt,inflow);
+        boolean contact=node.inventory().contact()!=null;
+        if(!node.inventory().open()&&!contact)return GasBlanket.releases(model,node,dt,inflow);
         var state=node.state();var held=node.inventory().moles();
-        double top=topVolume(node.inventory()),liquid=condensedVolume(state);
-        double ventShare=FluidThermodynamics.holdsPhase(state,GAS)?ventShare(node.inventory(),state.vaporVolume(),dt):0,spillShare=liquid>top?releaseShare(dt):0;
+        double top=floor(node.inventory()),liquid=condensedVolume(state);
+        double ventShare=!contact&&FluidThermodynamics.holdsPhase(state,GAS)?ventShare(node.inventory(),state.vaporVolume(),dt):0,spillShare=liquid>top?releaseShare(dt):0;
         Release vent=null,spill=null;
         if(ventShare>0) {
             var n=FluidThermodynamics.phaseMoles(state,GAS);

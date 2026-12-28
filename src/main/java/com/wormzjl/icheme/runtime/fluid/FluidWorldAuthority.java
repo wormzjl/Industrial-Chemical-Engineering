@@ -2178,8 +2178,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();for(var c:topology.columns().values())if(c.running()){for(long p:c.members().pumps())if(shafts.sameTrain(unit,p))return true;}
         return false;
     }
+    /** Whether a running column works {@code valve}: the one before a port of its own. The two gas valves of an absorber stand before its gas space, a vessel, and are the player's. */
     public boolean columnBoundary(long valve){
-        owned();for(var u:topology.columns().values())if(u.running())for(var s:u.stations())if(s.valve()==valve)return true;
+        owned();for(var u:topology.columns().values())if(u.running())for(var s:u.stations())if(s.device()!=0&&s.valve()==valve)return true;
         return false;
     }
     /** The molar mass column unit {@code unit}'s feed inlet meters by, kg/mol, or NaN (W6.3). */

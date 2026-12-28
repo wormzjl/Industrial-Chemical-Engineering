@@ -294,16 +294,19 @@ public abstract class HydroUnitRig {
      * charged alone. The lines fill by their first flow, the reactors by the make-up. Called before the drums are placed.
      */
     protected void charged(double set, String... drums) {
+        for (var tag : drums) charges.put(tag, cold(tag, set, sized.shape(tag).volume()));
+    }
+
+    /** {@code volume} m³ of cold hydrogen of the header's at {@link #COMMISSIONED} of {@code set}, Pa, which {@code tag} is built holding. */
+    private com.wormzjl.icheme.runtime.fluid.StartingCharge cold(String tag, double set, double volume) {
         double[] amounts = new double[model().components().size()];
         HydrogenUnit.HYDROGEN.forEach((id, share) -> amounts[model().components().indexOf(id)] = share);
         double density = 1 / model().flashTP(HydrogenUnit.HEADER_TEMPERATURE, COMMISSIONED * set, amounts, () -> { }).volume();
-        for (var tag : drums) {
-            var moles = new HashMap<String, Double>();
-            HydrogenUnit.HYDROGEN.forEach((id, share) -> moles.put(id, share * density * sized.shape(tag).volume()));
-            charges.put(tag, new com.wormzjl.icheme.runtime.fluid.StartingCharge(moles, HydrogenUnit.HEADER_TEMPERATURE));
-            IChemE.LOGGER.info("hydro_unit_rig {} built at {} bar with {} kg of hydrogen", tag, COMMISSIONED * set / 1e5,
-                    moles.get("Hydrogen") * model().molecularWeights()[model().components().indexOf("Hydrogen")]);
-        }
+        var moles = new HashMap<String, Double>();
+        HydrogenUnit.HYDROGEN.forEach((id, share) -> moles.put(id, share * density * volume));
+        IChemE.LOGGER.info("hydro_unit_rig {} built at {} bar with {} kg of hydrogen in {} m3", tag, COMMISSIONED * set / 1e5,
+                moles.get("Hydrogen") * model().molecularWeights()[model().components().indexOf("Hydrogen")], volume);
+        return new com.wormzjl.icheme.runtime.fluid.StartingCharge(moles, HydrogenUnit.HEADER_TEMPERATURE);
     }
 
     /** The box of {@code shape}'s own cells, its nozzles' pipes left out: {min x, max x, min y, max y, min z, max z}. */
@@ -1326,7 +1329,7 @@ public abstract class HydroUnitRig {
             refused = "not complete: " + PlantBuilder.faults(entry);
             return false;
         }
-        refused = Objects.requireNonNullElse(AssemblyService.start(plant.level, vessel.origin()), "");
+        refused = Objects.requireNonNullElse(AssemblyService.start(plant.level, vessel.origin(), volume -> cold(absorber.tag(), LoopAbsorber.takesFrom(absorber.pressure()), volume)), "");
         return refused.isEmpty();
     }
 
@@ -2068,7 +2071,7 @@ public abstract class HydroUnitRig {
     /** The most hydrogen sulfide a treated gas may hold at rest, by moles, and how far its solvent may lie from its set. */
     static final double TREATED_MOST = 10e-6, SOLVENT_BAND = .02;
     /** What an absorber at rest does not show: every limit but a full outlet, which its treated gas line is for good behind a compressor that takes a set volume. */
-    private static final Set<Condition> AWAY = Set.of(Condition.FEED_SHORT, Condition.NO_POWER, Condition.PASSING, Condition.UNTREATED, Condition.IDLE, Condition.SOLVENT_SHORT, Condition.LOW_LINE, Condition.SOLVE_REFUSED, Condition.FOAMING, Condition.FLOODING);
+    private static final Set<Condition> AWAY = Set.of(Condition.FEED_SHORT, Condition.NO_POWER, Condition.PASSING, Condition.UNTREATED, Condition.IDLE, Condition.SOLVENT_SHORT, Condition.SOLVE_REFUSED, Condition.FOAMING, Condition.FLOODING);
 
     /** What a report finds away from the absorber's duty. */
     public List<String> absorberMisses() {
