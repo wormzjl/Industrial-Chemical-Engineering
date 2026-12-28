@@ -970,6 +970,43 @@ transit and each pump's live speed; without them the job converges, which cost t
 
 **Test:** `PlaceholderTakeClosureTest.aRefusedStepsTakeLeavesTheNextStepWhereItStarted`.
 
-**Open:** U-800's raw gas main costs 6 to 10 extra passes in each step while its outlet valve is shut (its import valve opens first, and the three purge valves are shut one by one after a singular pass each).
+**Then open, cured in section 22:** U-800's raw gas main costs 6 to 10 extra passes in each step while its outlet valve is shut (its import valve opens first, and the three purge valves are shut one by one after a singular pass each).
 
 **Picks** since 986553ff0 (603 classes, 2,297 tests): three failures. Two in `StillLineWorldTest`, cured above and run again; `SimulatorColumnsTest` in Chinese waits for the translation commit.
+
+## 22. The joined world's third run: steps that cost too much, and a trickle over standing water (2026-12-29)
+
+**Expected.** U-800's product comes on at tick 3,300 while U-500's first oil flashes in D-504. That drum has 20.9 m3 and stands at 1.2 bar; its let-down gas raises it by 0.25 bar a second. A step that changes it by 5 % at most is
+0.15 to 0.25 s, so a slice of 20 s takes some forty steps as it fills. At 3 passes a step that fits the job's 45 s.
+
+**What the code did** (measured, run on 82e5e39ee). The hydrogen network (island 14,850: U-300, U-400, U-500 and U-800, 300 connections) was cut off in 14 jobs. The first: slice 3,300 to 3,400, 56 passes, 20 of them failed, 4.09 M state calls, no step accepted.
+Its steps took 17 to 20 passes. U-700's sour gas line (island 14,857, three nodes) held at 5,325 for good. U-500 never reached its off gas.
+
+**What was tried again and again, and the rule for each.** No rule names a unit.
+
+| # | Physics | The code | Rule |
+|---|---|---|---|
+| 1 | A gas main whose user takes nothing fills to its strongest supply and stands. | Three purge valves and the import regulated at their sets into it. The balance has no root, so 3 passes failed and 6 more put the valves back, in every step. | Such a set of valves is seen before the pass (`DeviceModes.levelHasNoRoot`), and of several inlets with no way out only the strongest stays open. An inlet the others leave less than nothing starts shut (`ControlConstraints.shutLines`), and so does a valve set to 0. |
+| 2 | A drum that changes by 41 % in 2 s and 82 % in 4 s changes by 5 % in 0.24 s. | The step was halved once for each refusal: six solves for the one that passed. | Two refusals at half size say how the change falls; the sizes they rule out are not tried (`PassiveIntervalSolver.halvings`). |
+| 3 | P-403 at a tenth of its speed lifts 0.3 m; its empty line climbs 15 m. It stands. | The empty line's first fitting showed the air it was built on, so the pump started in every step, was filled in after three failed passes, and shut. | A pump before an empty line is asked for the pressure and the height where that line ends (`DeviceModes.emptyLine`). |
+| 4 | The little wash water that comes with D-504's oil goes into 20 m3 of gas. | The step's first pass gave the drum a water phase of its own, which has no root: 3 to 5 failed passes, and valves shut on the way. | A phase the vessel takes up does not enter (`StartSeeds.takesUp`: one flash of what it holds and what comes). |
+| 5 | Wet gas at 40 °C enters a fitting of steam at 95 °C. Water condenses. | The fitting was laid out as gas, and its Newton went to 66 K. | A stalled fitting of gas starts again from its own flash, as one of two phases did (`PhaseActiveSet.stalled`). |
+| 6 | One valve asks for more than its line brings. | A failed pass at the first, guessed step size opened all thirty flow valves of the network; the passes after it ran heater coils at 100 times their flow and cost half the job. | At a guessed size the last rung opens a valve only where one alone regulates. After five refusals it is climbed as before. |
+| 7 | 0.035 kg/s of sour gas, 33 K colder than before, passes over 20 g of water standing in a wide fitting. | Section 11's rule mixes what last passed into a flow less than a gauge resolves; the books pass what comes alone. While both are one gas that is the same. Another gas had no booked state in equilibrium at the rows' temperature: refused at all 20 sizes. | Such a fitting is stated once more on what now arrives (`PhaseActiveSet.overtaken`). |
+
+A refused step that had filled a pump's empty line fills it before the next try's first pass (`PassiveStepSolver.fillsFirst`), which spares that try the three failures.
+
+**Replays of the held jobs** (measured, each job's own sets, the 45 s limit; the last two start cold from their save, which the game did not):
+
+| Job | In the run | With the rules |
+|---|---|---|
+| 14,850 at 3,300, 20 s | 0 steps accepted, 4.09 M state calls | complete: 40 steps, 119 passes, 3.08 M |
+| 14,850 at 5,300, 20 s | 10 steps, 2.29 M | complete: 33 steps, 98 passes, 2.16 M |
+| 14,857 at 5,325, 20 s | held for good | complete: 3 steps, 6 passes |
+| 14,850 at 3,400, 20 s | 0 steps, 3.68 M | 3 steps accepted, cut off at 4.25 M |
+| 14,850 at 4,100, 20 s | 0 steps, 3.27 M | 1 step accepted, cut off at 5.03 M |
+
+**What is left of the cost** in the last two (measured): several column outlets that open in one step open one pass after the other, and the first oil in a line full of gas has no root at 4 s, where 2 s passes.
+
+**Tests:** `JoinedMainTest` (rules 1, 2 and 3), `FittingVolumeTest.anotherGasOverStandingWater` (rule 7). Rules 4 to 6 are read off the replays alone. **Picks** since 82e5e39ee: 2,140 tests, one failure, the Chinese line of
+`SimulatorColumnsTest` that waits for the translation commit.

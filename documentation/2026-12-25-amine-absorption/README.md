@@ -532,6 +532,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - Gas side plan, step 3: a column's gas space is a registered vessel with two nozzles, placed at Start, held with its gas at Stop, named by its unit (facts, appended)
 - A pump that starts into an empty line fills it where a pass fails, and a refused step's fill leaves the next try where it started: the joined world's hold from tick 3,500 (NETWORK_FAULTS_REVIEW.md section 21)
 - Picks since 986553ff0: 2,297 tests, two failures cured (a pump with a dry suction fills no line), one waits for the translation commit
+- 2026-12-29: the joined world's third run is cut off at tick 3,300 and holds at 5,325: seven rules against steps that cost too much and a trickle of another gas over standing water (`NETWORK_FAULTS_REVIEW.md` section 22)
 
 ## Open items
 
