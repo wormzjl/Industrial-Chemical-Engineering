@@ -247,7 +247,7 @@ public abstract class HydroUnitRig {
     }
 
     private Vessel place(String tag, EquipmentShape shape, @Nullable ReactorDesign design, int x, int y, int z) {
-        var vessel = plant.place(shape.withMaterial(Metallurgy.STAINLESS_STEEL), design, x, y, z);
+        var vessel = plant.place(shape.withMaterial(Metallurgy.STAINLESS_STEEL), design, charges.get(tag), x, y, z);
         units.put(tag, vessel);
         int[] e = body(shape);
         plant.keep(vessel.origin().offset(e[0], -y, e[4]), vessel.origin().offset(e[1], e[3], e[5]));
@@ -258,6 +258,27 @@ public abstract class HydroUnitRig {
         }
         IChemE.LOGGER.info("hydro_unit_rig {} {} at {} box x {}..{} y {}..{} z {}..{}", tag, CrudeUnitPlant.describe(shape), new BlockPos(x, y, z).toShortString(), x + e[0], x + e[1], y + e[2], y + e[3], z + e[4], z + e[5]);
         return vessel;
+    }
+
+    /** By drum, what it is built holding. */
+    private final Map<String, com.wormzjl.icheme.runtime.fluid.StartingCharge> charges = new HashMap<>();
+
+    /**
+     * The loop drums {@code drums} are built holding {@code kilograms} of hydrogen in all (owner, 2026-12-28), of the header and at its temperature: what the loop holds at rest, the lines' and
+     * the reactors' part with it, which they take from the drums. By the drums' volumes, so that they stand at one pressure and none blows into another. Called before the drums are placed.
+     */
+    protected void charged(double kilograms, String... drums) {
+        double volume = 0;
+        for (var tag : drums) volume += sized.shape(tag).volume();
+        double hydrogen = kilograms / model().molecularWeights()[model().components().indexOf("Hydrogen")];
+        for (var tag : drums) {
+            var moles = new HashMap<String, Double>();
+            double part = hydrogen / HydrogenUnit.HYDROGEN.get("Hydrogen") * sized.shape(tag).volume() / volume;
+            HydrogenUnit.HYDROGEN.forEach((id, share) -> moles.put(id, share * part));
+            charges.put(tag, new com.wormzjl.icheme.runtime.fluid.StartingCharge(moles, HydrogenUnit.HEADER_TEMPERATURE));
+            IChemE.LOGGER.info("hydro_unit_rig {} is built holding {} kg of hydrogen in {} m3", tag, String.format(java.util.Locale.ROOT, "%.1f", kilograms * sized.shape(tag).volume() / volume),
+                    String.format(java.util.Locale.ROOT, "%.2f", sized.shape(tag).volume()));
+        }
     }
 
     /** The box of {@code shape}'s own cells, its nozzles' pipes left out: {min x, max x, min y, max y, min z, max z}. */

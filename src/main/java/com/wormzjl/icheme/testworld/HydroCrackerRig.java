@@ -166,6 +166,9 @@ public final class HydroCrackerRig extends HydroUnitRig {
         holds(CRACKER_COMPRESSOR, CRACKER_VOLUME);
     }
 
+    /** What the two loops are built holding, kg: the hydrogen in the drums, the lines and the reactors' accounts at rest in the joined world (2026-12-28; 770 in D-501 and D-503, 47 in the lines, 136 in the reactors). */
+    private static final double LOOP_HYDROGEN = 953;
+
     private void units() {
         // The treating row.
         pump(CHARGE_PUMP, Heading.NORTH, -130, TREATING);
@@ -175,6 +178,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         exchanger(TREAT_GAS_EXCHANGER, Heading.SOUTH, -77, TREATING);
         exchanger(LETDOWN_EXCHANGER, Heading.SOUTH, -68, TREATING);
         cooler(TREATER_COOLER, Heading.NORTH, -59, TREATING - 30);
+        charged(LOOP_HYDROGEN, TREATER_SEPARATOR, CRACKER_SEPARATOR);
         drum(TREATER_SEPARATOR, Heading.SOUTH, 4, -36, TREATING);
         absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.NORTH, -28, TREATING + 18);
         compressor(TREATER_COMPRESSOR, Heading.NORTH, TREATER_KILOWATTS, TREATER_SPEED, -60, TREATING + 21);

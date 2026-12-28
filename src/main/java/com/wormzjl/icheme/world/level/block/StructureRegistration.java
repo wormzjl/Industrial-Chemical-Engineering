@@ -42,7 +42,12 @@ final class StructureRegistration {
      * design volume, and its liquid height for the static head {@code g·m·H/V}. It is placed empty, as a tank is.
      */
     static void register(ServerLevel level, Vessel vessel) {
-        place(level, vessel);
+        register(level, vessel, null);
+    }
+
+    /** {@link #register(ServerLevel, Vessel)}, a drum placed holding {@code charge} (null: placed empty). */
+    static void register(ServerLevel level, Vessel vessel, @org.jetbrains.annotations.Nullable com.wormzjl.icheme.runtime.fluid.StartingCharge charge) {
+        place(level, vessel, charge);
         material(level, vessel);
     }
 
@@ -55,7 +60,7 @@ final class StructureRegistration {
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> world.material(EquipmentStructure.heldAtNodes(world, level, vessel), vessel.shape().material()));
     }
 
-    private static void place(ServerLevel level, Vessel vessel) {
+    private static void place(ServerLevel level, Vessel vessel, @org.jetbrains.annotations.Nullable com.wormzjl.icheme.runtime.fluid.StartingCharge charge) {
         if (vessel.shape().kind() == EquipmentShape.Kind.BATCH_STILL) {
             registerStill(level, vessel, 0);
             return;
@@ -156,7 +161,7 @@ final class StructureRegistration {
                     : shape.kind() == EquipmentShape.Kind.SHELL_BOILER
                     ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
                     : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
-                    open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio());
+                    open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio(), charge);
             if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) {
                 entity.bindIdentity(record.device().id());
                 // A solid boiler's item ports answer from now on (D7): cached item handlers look again.
