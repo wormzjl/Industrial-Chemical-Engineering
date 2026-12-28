@@ -626,8 +626,9 @@ public final class PassiveStepSolver {
                 }
                 if(!Double.isNaN(heldOpenings[edge]))continue;
                 var start=accepted;
-                // A regulating flow valve whose target went to zero is closed: its regulation row would state a zero flow through its open line.
-                if(accepted==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl()&&valve.targetMassFlow(1)==0)start=FlowControl.Mode.CLOSED;
+                // A flow valve whose target went to zero is closed: its regulation row would state a zero flow through its open line, and an open one closes at the first
+                // point that converges ({@link DeviceModes#nextMode}).
+                if(!valve.pressureControl()&&valve.targetMassFlow(1)==0)start=FlowControl.Mode.CLOSED;
                 // Owner decision D11 (A1): one whose target lies above what a set-flow mover in its series moves starts open, the
                 // mover setting the flow, as an open valve's first pass would find; the pass loop regulates again where the open line
                 // passes more. Regulating there asked the mover for its target: 50 kg/s of a 10 kg/s pump stood a thousand relief
@@ -777,6 +778,8 @@ public final class PassiveStepSolver {
             var supports=supports(graph,seeds,reachable,promoted);
             var origin=new PassOrigin(carry,seeds,balanceLawFlows,passStart);
             var equations=new StepEquations(this,model,graph,dt,modes,boundaryClosed,seeds,reachable,supports,pipeIdentities,checkpoint,passStart);passStart=PassStart.NONE;
+            // Valves that regulate every flow of a set of junctions, and do not balance: no root, whatever the pass starts from.
+            if(devices.levelHasNoRoot(equations,modes,boundaryClosed,startClosed)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);passStart=origin.start();continue;}
             // A phase the last converged point's check proposed is not struck: the pass laid out with it goes to its end, which is what confirms or refutes it (D39 B, below).
             equations.standing=standing;
             if(proposal!=null){equations.standing=standing.clone();equations.standing[proposal.node()]|=proposal.phases();}

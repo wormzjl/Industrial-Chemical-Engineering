@@ -240,12 +240,27 @@ final class DeviceModes {
      * displacement. Whether a valve was moved.
      */
     boolean openForLevel(StepEquations equations,double[] last,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed) {
-        var graph=equations.graph;double[] flows=Arrays.copyOfRange(last,equations.edgeOffset,equations.edgeOffset+modes.size());
-        for(int edge=0;edge<flows.length;edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)&&Double.isNaN(equations.mixTarget(edge,last))) {
+        return openForLevel(equations,last,Arrays.copyOfRange(last,equations.edgeOffset,equations.edgeOffset+modes.size()),modes,boundaryClosed,startClosed);
+    }
+    /**
+     * The same before a pass whose sets alone say that it has no root (batch 2026-12-25-amine-absorption): valves regulate every flow of a set of junctions, and what they
+     * let in is not what they let out. Such a pass fails, at the price of several that converge, and its failure says nothing more: a purifier's gas main whose outlet
+     * shuts cost each step three. Not asked of a set a mover gives into, or of one that a density decides ({@link #openUnbalanced}'s {@code certain}).
+     */
+    boolean levelHasNoRoot(StepEquations equations,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed) {
+        boolean regulated=false;for(int edge=0;edge<modes.size()&&!regulated;edge++)regulated=regulatesFlow(equations.graph,modes,boundaryClosed,edge);
+        if(!regulated)return false;
+        double[] flows=new double[modes.size()];Arrays.fill(flows,Double.NaN);return openForLevel(equations,null,flows,modes,boundaryClosed,startClosed);
+    }
+    /** {@code last}: the failed iterate; null before a pass, where a fitted bypass's valve and a mover have no flow yet. */
+    private boolean openForLevel(StepEquations equations,double @org.jetbrains.annotations.Nullable [] last,double[] flows,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed) {
+        var graph=equations.graph;
+        for(int edge=0;edge<flows.length;edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)&&(last==null?!equations.mixed(edge):Double.isNaN(equations.mixTarget(edge,last)))) {
             var pipe=graph.pipes().get(edge);
             flows[edge]=solver.lines.target(edge,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe)));
         }
-        return openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,groups(graph,modes,boundaryClosed))||openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,PassiveStepSolver.pockets(graph,modes,boundaryClosed,true));
+        return openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,groups(graph,modes,boundaryClosed),last==null)
+                ||openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,PassiveStepSolver.pockets(graph,modes,boundaryClosed,true),last==null);
     }
     /**
      * Opens, once a solve ({@code lifted}, per connection, set here), every shut pressure valve out of a pocket ({@link PassiveStepSolver#pockets}) whose
@@ -267,29 +282,45 @@ final class DeviceModes {
         }
         return changed;
     }
-    /** {@link #openForLevel}'s change on the sets of junctions {@code of}: by node, the index of its set, or -1. */
-    private static boolean openUnbalanced(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed,double[] flows,int[] of) {
-        double[] net=new double[of.length],through=new double[of.length];
+    /**
+     * {@link #openForLevel}'s change on the sets of junctions {@code of}: by node, the index of its set, or -1. {@code certain}: only on a set whose flows are all known
+     * and that no density can balance, one whose valves all hold a mass flow or all let in, or all let out.
+     *
+     * <p>The valve that stands wide open is the last the moving pressure comes to. One it passes on the way, which the others do without, ends shut: a pressure that rises
+     * past what an inlet comes from stops it, and one that falls under what an outlet gives into stops that. A main without an outlet ends at its strongest inlet's pressure, every
+     * other inlet shut. A shut valve that the converged point finds with a head opens again ({@link #nextMode}).</p>
+     */
+    private static boolean openUnbalanced(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed,double[] flows,int[] of,boolean certain) {
+        double[] net=new double[of.length],through=new double[of.length];boolean[] dense=new boolean[of.length];
         for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)||PassiveStepSolver.displaces(graph.pipes().get(edge),modes.get(edge),boundaryClosed[edge])) {
             int from=of[graph.pipes().get(edge).first()],to=of[graph.pipes().get(edge).second()];if(from==to)continue;
-            if(from>=0){net[from]-=flows[edge];through[from]+=Math.abs(flows[edge]);}
-            if(to>=0){net[to]+=flows[edge];through[to]+=Math.abs(flows[edge]);}
+            boolean volume=!(graph.pipes().get(edge).control() instanceof FlowControl.ControlValve valve)||valve.source()==FlowControl.ValveSource.VOLUME_FLOW;
+            if(from>=0){net[from]-=flows[edge];through[from]+=Math.abs(flows[edge]);dense[from]|=volume;}
+            if(to>=0){net[to]+=flows[edge];through[to]+=Math.abs(flows[edge]);dense[to]|=volume;}
         }
         boolean changed=false;
         for(int set=0;set<net.length;set++) {
-            if(!(Math.abs(net[set])>LEVEL_BALANCE*through[set]))continue;
-            int opens=-1;double most=0;
-            for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)) {
-                var pipe=graph.pipes().get(edge);int from=of[pipe.first()],to=of[pipe.second()];
-                if(from==to||(net[set]<0?from:to)!=set)continue;
-                double pressure=net[set]<0?graph.reservoirs().get(pipe.second()).state().pressure():-graph.reservoirs().get(pipe.first()).state().pressure();
-                if(opens<0||pressure>most){opens=edge;most=pressure;}
+            if(!(Math.abs(net[set])>LEVEL_BALANCE*through[set])||certain&&dense[set]&&Math.abs(net[set])<through[set]*(1-LEVEL_BALANCE))continue;
+            for(double left=net[set];;) {
+                int opens=-1;double most=0;
+                for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)) {
+                    var pipe=graph.pipes().get(edge);int from=of[pipe.first()],to=of[pipe.second()];
+                    if(from==to||(net[set]<0?from:to)!=set)continue;
+                    double pressure=net[set]<0?graph.reservoirs().get(pipe.second()).state().pressure():-graph.reservoirs().get(pipe.first()).state().pressure();
+                    if(opens<0||pressure>most){opens=edge;most=pressure;}
+                }
+                int relief=net[set]>0?relief(graph,modes,boundaryClosed,of,set,opens<0?Double.POSITIVE_INFINITY:-most):spillback(graph,modes,boundaryClosed,of,set);
+                if(relief>=0){modes.set(relief,net[set]>0?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.CLOSED);if(net[set]>0)OneWayClosures.reopenLine(graph,relief,startClosed,boundaryClosed,modes);changed=true;}
+                int supply=relief<0&&net[set]<0?supply(graph,modes,boundaryClosed,startClosed,of,set,opens<0?0:most):-1;
+                if(supply>=0){boundaryClosed[supply]=startClosed[supply]=false;if(OneWayClosures.bareValve(graph.pipes().get(supply)))modes.set(supply,FlowControl.Mode.VALVE_OPEN);changed=true;}
+                else if(relief<0&&opens>=0) {
+                    // Without it the others still bring, or take, too much: the pressure goes on past it.
+                    double rest=net[set]<0?left+Math.abs(flows[opens]):left-Math.abs(flows[opens]);boolean passed=net[set]<0?rest<-LEVEL_BALANCE*through[set]:rest>LEVEL_BALANCE*through[set];
+                    modes.set(opens,passed?FlowControl.Mode.CLOSED:FlowControl.Mode.VALVE_OPEN);changed=true;
+                    if(passed){left=rest;continue;}
+                }
+                break;
             }
-            int relief=net[set]>0?relief(graph,modes,boundaryClosed,of,set,opens<0?Double.POSITIVE_INFINITY:-most):spillback(graph,modes,boundaryClosed,of,set);
-            if(relief>=0){modes.set(relief,net[set]>0?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.CLOSED);if(net[set]>0)OneWayClosures.reopenLine(graph,relief,startClosed,boundaryClosed,modes);changed=true;}
-            int supply=relief<0&&net[set]<0?supply(graph,modes,boundaryClosed,startClosed,of,set,opens<0?0:most):-1;
-            if(supply>=0){boundaryClosed[supply]=startClosed[supply]=false;if(OneWayClosures.bareValve(graph.pipes().get(supply)))modes.set(supply,FlowControl.Mode.VALVE_OPEN);changed=true;}
-            else if(relief<0&&opens>=0){modes.set(opens,FlowControl.Mode.VALVE_OPEN);changed=true;}
         }
         return changed;
     }
