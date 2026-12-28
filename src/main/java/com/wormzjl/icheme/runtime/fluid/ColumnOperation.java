@@ -1491,7 +1491,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // The start solves the design's feed on its feed island's list (ColumnSolve.solve). Its state is that feed, holding
             // only the compounds the island carries ((r3)): a refused start is asked again once the island carries more of
             // them, or once the feed's composition or rate leaves the bands. An island short of them grows (F, V2).
-            read=feedIsland(u);
+            read=feedCarries(u);
             state=state(read==null?taken:new ColumnSolve.Taken(on(read,feed),taken.feedEnthalpy(),taken.steam()));
             if(read!=null&&!carries(read,feed))growth.add(u.station(Port.FEED,0).device());
         } else taken=taken(r,state,design);
@@ -1608,11 +1608,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 &&(r.table==null||drifted(r.table,asked,beside,state)==null);
     }
     /**
-     * Which compounds of the world list the feed port's island carries, or null where the port is in no island yet (the
+     * Which compounds of the world list the feed's island carries ({@link #feedIsland}), or null where it is in none yet (the
      * solve service then holds the job, R-ST4).
      */
-    private boolean[] feedIsland(ColumnUnit u) {
-        var feed=u.station(Port.FEED,0);Long island=feed==null||feed.device()==0?null:registry.owner(feed.device());
+    private boolean[] feedCarries(ColumnUnit u) {
+        Long island=feedIsland(u);
         if(island==null)return null;
         var own=coordinator.model(island).components();var carried=new boolean[weights.length];
         for(int i=0;i<carried.length;i++)carried[i]=own.contains(axis.get(i));
@@ -2324,6 +2324,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private static long at(ColumnUnit u,ColumnUnit.Station s) {
         return s.device()!=0||!u.running()?s.device():s.index()==0&&(s.port()==Port.FEED||s.port()==Port.OFF_GAS)&&absorber(u)?u.vessel():0;
     }
+    /** The network {@code u}'s feed comes to, whose compounds its solve reads: its feed port's, or an absorber's gas space's; null while it is in none. */
+    @Nullable Long feedIsland(ColumnUnit u){var s=u.station(Port.FEED,0);long node=s==null?0:at(u,s);return node==0?null:registry.owner(node);}
     /** What an absorber's gas space has to move, Pa, before its liquid ports follow: each move solves their islands again. */
     static final double FOLLOW_PASCAL=20_000;
     /**

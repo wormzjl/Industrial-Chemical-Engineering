@@ -44,7 +44,7 @@ class AbsorberRunTest {
         final List<String> log = new ArrayList<>();
         final List<ColumnSolve.Job> jobs = new ArrayList<>();
         EventPathWorld world;
-        long gas;
+        ColumnOperation ops;
         /** Why each solve fails in place of the column's own answer; null: the column's own. */
         String fails;
         /** Why the column has no design to solve; null: it has. */
@@ -66,7 +66,7 @@ class AbsorberRunTest {
 
         public boolean submit(long unit, ColumnSolve.Job job, Consumer<ColumnSolve.Outcome> done) {
             jobs.add(job);
-            var outcome = fails != null ? new ColumnSolve.Failed(fails) : ColumnSolve.run(job, world.coordinator.model(world.registry.owner(gas)), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+            var outcome = fails != null ? new ColumnSolve.Failed(fails) : ColumnSolve.run(job, world.coordinator.model(java.util.Objects.requireNonNull(ops.feedIsland(world.ledger.column(unit)), "the world sends no solve of a feed in no network")), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
             if (restless && outcome instanceof ColumnSolve.Solved s)
                 outcome = new ColumnSolve.Solved(s.table(), s.enthalpy(), s.seed(), s.solvedCondenser(), s.route(), s.note(), s.inspection(), s.advisories(), s.drawCurves(), s.lagged(), false);
             log.add(String.format(Locale.ROOT, "tick %d %s: %s", world.ledger.onlineTick(), job.trigger(), outcome instanceof ColumnSolve.Solved s ? "solved" + (s.settled() ? "" : ", not settled")
@@ -233,7 +233,7 @@ class AbsorberRunTest {
 
     private static Rig wired(Rig r) {
         r.solves.world = r.world;
-        r.solves.gas = r.ports[0];
+        r.solves.ops = r.ops;
         r.ops.solves(r.solves);
         r.ops.refresh();
         r.world.columns = r.ops;

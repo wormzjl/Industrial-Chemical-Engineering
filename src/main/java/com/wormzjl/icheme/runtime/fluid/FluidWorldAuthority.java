@@ -197,8 +197,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             @Override public com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser condenser(ColumnUnit unit){return columnCondenser(unit.master());}
             /** The job runs on its feed island's model (V4), taken here on the engine thread; a feed port in no island yet is asked again at the next decision points (R-ST4). */
             @Override public boolean submit(long unit,com.wormzjl.icheme.science.plant.column.ColumnSolve.Job job,java.util.function.Consumer<com.wormzjl.icheme.science.plant.column.ColumnSolve.Outcome> done) {
-                var u=topology.column(unit);var feed=u.station(com.wormzjl.icheme.science.plant.column.Port.FEED,0);
-                Long island=feed==null||feed.device()==0?null:registry.owner(feed.device());
+                var u=topology.column(unit);Long island=columns.feedIsland(u);
                 if(island==null)return false;
                 var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(u.master().dimension()));
                 var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.ColumnUnitRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.ColumnUnitTarget(dimension,unit),0,done);
@@ -2169,10 +2168,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public long columnLoop(long output,@org.jetbrains.annotations.Nullable PhysicalFluidTopology.Position master){
         owned();
         if(master!=null){var u=column(master);return u==null?0:u.id();}
-        for(var u:topology.columns().values())if(u.running()){var s=u.station(com.wormzjl.icheme.science.plant.column.Port.FEED,0);if(s!=null&&s.valve()==output)return u.id();}
+        for(var u:topology.columns().values())if(u.running()){var s=u.station(com.wormzjl.icheme.science.plant.column.Port.FEED,0);if(s!=null&&s.device()!=0&&s.valve()==output)return u.id();}
         return 0;
     }
-    /** Whether {@code valve} is a running column's boundary valve, at any port: the column works it whatever its own law (brief 7). */
     /** Whether a running column works shaft unit {@code unit}'s train: a pump of its members turns on it (brief 8). */
     public boolean columnTrain(long unit){
         owned();for(var c:topology.columns().values())if(c.running()){for(long p:c.members().pumps())if(shafts.sameTrain(unit,p))return true;}
@@ -2259,6 +2257,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         var ports = new HashSet<Long>();
         for (var station : unit.stations()) if (station.device() != 0) ports.add(station.device());
+        if (unit.vessel() != 0) ports.add(unit.vessel());
         var events = new HashSet<UUID>();
         for (var event : topology.events()) {
             if (!Collections.disjoint(event.touched(), ports)) events.add(event.id());
