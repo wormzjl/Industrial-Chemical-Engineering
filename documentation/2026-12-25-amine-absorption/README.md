@@ -465,6 +465,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-28: both faults cured. A branch says which way its stream goes, and the layout check fails a valve that faces backwards ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). A gas too slow to carry a fitting's liquid along runs over it and is no longer swallowed ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 10, with two simplifications for the owner).
 - 2026-12-28: the joined world a second time, with both faults cured: U-300 fills (11,058 ticks) and has all its marks at 16,000 but the off gas; the three purges flow and U-800 takes them; one short hold early on; U-300 and U-400 still take 60 and 245 kg more than their loops hold as they fill ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 - 2026-12-28: three traces of that trial, nothing built. The hold is the new rule's (a standing fitting that gets nothing more); the loops' missing hydrogen is mixed by mass into the fittings behind the wash water; U-800's purity is its beds' starting heat ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 11 and 12; [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
+- 2026-12-28: sections 11 and 12 built: a standing fitting that gets nothing more shows the gas that last passed; whether arriving gas has room in a fitting is asked by volume, so hydrogen that comes with wash water is no longer kept ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md)).
 
 ## Open items
 

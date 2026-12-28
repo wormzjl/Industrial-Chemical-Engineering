@@ -344,7 +344,7 @@ final class PhaseActiveSet {
             double ends=stood?OVERFULL*filled.stock()*held.volume()/held.mass()>=filled.volume()?Double.POSITIVE_INFINITY:0:filled.stock()*states.get(i).volume()/states.get(i).mass();
             var does=Arrives.MIXES;
             if(filled.volume()>0&&ends>OVERFULL*filled.volume()) {
-                filled=swollen(filled,held,states.get(i),checkpoint);does=arrives(node,held,areas[i],arriving,filled,ends);
+                filled=swollen(filled,held,states.get(i),checkpoint);does=arrives(held,areas[i],arriving,filled,ends,states.get(i).pressure(),checkpoint);
             }
             if(does==Arrives.MIXES&&!stood||does==Arrives.PASSES&&(stood||settled[i]))continue;
             if(result==null)result=full==null?new ConservativeTransport.Emptying[states.size()]:full.clone();
@@ -452,21 +452,29 @@ final class PhaseActiveSet {
         return arriving==null?null:new Arriving(arriving,mass,volume,heat/mass);
     }
     /**
-     * What arrives at the fitting {@code node}, which holds {@code held}, displaces that where it is another fluid ({@link #REPLACED}), lighter than
-     * that, that would end the step over what {@code filled} takes ({@code ends}, m3). Water that comes to a
-     * fitting of water and gas displaces nothing: where that swells, its own gas expands, which keeps its mass. Fast enough to carry a liquid along, it
-     * sweeps the fitting: hydrogen after a reactor's hot oil
-     * vapour is a twentieth as dense: thirteen fittings took 52 kg of it in a cycle, and the loop's drum fell from 142 to 93 bar (batch
-     * 2026-12-23-test-world-hydroprocessing, fault 63). A slower gas runs over or bubbles
-     * through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s, would first have to push out the crude.
+     * What arrives at a fitting that holds {@code held} displaces that where the fitting would end the step over what {@code filled} takes ({@code ends}, m3)
+     * and all it holds, were it what arrives, would take more room than its own fluid does by over a tenth of its volume, what a fitting is let stand over
+     * that ({@link #OVERFULL}); both at the temperature the first comes with and the fitting's end {@code pressure}. It then brings gas for which there is
+     * no room, whatever liquid comes with it. By volume, not by mass: the hydrogen in the wash water of a loop's cooler is a twelfth of the mass and 99 % of
+     * the volume, and fittings of water, their own fluid by mass, took 221 kg of it (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 12).
+     * Water that comes to a fitting of water and gas brings none: where that swells, its own gas expands, which keeps its mass. So does a fluid that boils,
+     * for what comes after it takes the same room there.
+     * <p>Fast enough to carry a liquid along, such a gas sweeps the fitting: hydrogen after a reactor's hot oil vapour is a twentieth as dense: thirteen
+     * fittings took 52 kg of it in a cycle, and the loop's drum fell from 142 to 93 bar (batch 2026-12-23-test-world-hydroprocessing, fault 63). A slower gas
+     * runs over or bubbles through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s,
+     * would first have to push out the crude.
      */
-    private Arrives arrives(PassiveNetwork.Reservoir node,FluidThermodynamics.State held,double area,@Nullable Arriving arriving,ConservativeTransport.Emptying filled,double ends) {
+    private Arrives arrives(FluidThermodynamics.State held,double area,@Nullable Arriving arriving,ConservativeTransport.Emptying filled,double ends,double pressure,Runnable checkpoint) {
         if(arriving==null||ends<=filled.ends(arriving.mass()))return Arrives.MIXES;
-        double volume=arriving.volume(),density=arriving.mass()/volume,liquid=0;if(density>=held.mass()/held.volume())return Arrives.MIXES;
+        double volume=arriving.volume(),density=arriving.mass()/volume,liquid=0,comes=density,own=held.mass()/held.volume();
+        try {
+            var there=model.flashTP(arriving.temperature(),pressure,arriving.moles(),checkpoint);var stock=model.flashTP(arriving.temperature(),pressure,PhaseLayout.totalAmounts(held),checkpoint).withSolids(held.solids());
+            comes=there.mass()/there.volume();own=stock.mass()/stock.volume();
+        } catch(IllegalArgumentException refused){/* as they stand */}
+        if(!(filled.stock()*(1/comes-1/own)>(OVERFULL-1)*filled.volume()))return Arrives.MIXES;
         // The liquid's own density, not the mean: a buffer that keeps its mass counts many volumes of gas in one that is nearly all oil.
         for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(held,phase))liquid=Math.max(liquid,PortStreams.phaseDensity(model,held,phase));
         double diameter=2*Math.sqrt(area/Math.PI),speed=volume/area;
-        if(!(solver.shareMoved(node.inventory().moles(),arriving.moles())>REPLACED))return Arrives.MIXES;
         return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)?Arrives.SWEEPS:Arrives.PASSES;
     }
     /** From this change of a compound's mass share on, a fitting's state is another fluid than its buffer: far over what a step's booking leaves between them. */
@@ -478,8 +486,6 @@ final class PhaseActiveSet {
     static final double SWEEP=.177;
     /** How far over its volume a fitting is let stand, a tenth: stating it full costs the step a pass. */
     static final double OVERFULL=1.1;
-    /** Another fluid arrives where a compound's mass share differs by more than this from the fitting's own. */
-    static final double REPLACED=.05;
     /**
      * {@code emptying} with every vessel released that a converged pass puts above the ambient (it holds contents at the
      * step's end after all), or null when none is. A vessel a converged pass of this solve has held at or below the ambient

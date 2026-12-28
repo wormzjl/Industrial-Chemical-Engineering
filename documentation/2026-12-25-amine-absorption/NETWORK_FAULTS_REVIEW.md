@@ -553,9 +553,9 @@ the liquid. `s = r - Q` where less than `r` arrives, and 0 from `r` on; `r` is t
   within 1e-9, and all that is given after it reaches the drum. `waterThatFollowsTheGasEndsTheStanding`: 0.5 kg/s of water after the gas releases the three fittings.
 - Section 10's two cases have the same counters as before: 134 passes and 8,210 state calls, 183 and 22,058. `select`'s 570 picks since 86ed2d3fc (the left-out ones not run): 2,181 cases, 0 failures.
 
-## 12. Open: gas that arrives with water is kept by mass
+## 12. Gas that arrives with water is kept by mass
 
-Traced on the joined world's save 6,000 ticks after the settings (86ed2d3fc). Not built.
+Traced on the joined world's save 6,000 ticks after the settings (86ed2d3fc).
 
 **Expected.** 0.063 kg/s of hydrogen and 0.72 kg/s of wash water go through U-300's air cooler. At 14 bar the stream is 99 % gas by volume, so a fitting of
 0.63 m3 holds some 0.6 kg of hydrogen and little water.
@@ -575,7 +575,48 @@ it holds the stream's hydrogen share of its whole buffer.
 
 Beyond their volume: 48.0 kg in U-300 and 221.0 in U-400. They are the only fittings of the two loops with any to speak of.
 
-**A form:** `REPLACED` asks by mass whether another fluid arrives; ask by volume whether gas arrives that the fitting has no room for. A fitting over its
-volume whose arrivals bring gas is swept or stands by the gas's speed, whatever comes with it. A liquid that arrives without gas displaces nothing, and a
-fitting's own gas that expands still keeps its mass (the standing tests of both). To watch: steady two-phase lines would be stated full at every change, so
-their state calls have to be counted before and after.
+**The rule** (`PhaseActiveSet.arrives`), in one sentence: *a fitting that would end the step over its volume lets the gas through, swept or standing by the gas's speed, where all it holds,
+were it what arrives, would take more room than its own fluid does by over a tenth of the fitting's volume.* Both are flashed at the temperature the first comes with and the fitting's end
+pressure. The tenth is `OVERFULL`, what a fitting is let stand over its volume: no new number, and `REPLACED` (5 % by mass) is gone. The step's length has no part in it.
+
+The two kept cases, told apart by the same sentence:
+
+- *A liquid that comes without gas* takes less room than what a fitting of liquid and gas holds: nothing is displaced.
+- *A fitting's own fluid that boils or expands* (the heater's line of D46, fault 96): what follows it is the same fluid and takes the same room there. The fitting is over its volume by its
+  own swelling, not by what arrives.
+
+Two simpler forms were tried and left. "Any other fluid that is lighter" (by 1e-4 of mass) swept a fitting of gas whose tanks blew down, for a gas a few percent lighter
+(`VirtualJunctionHoldupTest`, the one failure of its picks: a fitting lost 2.5 % of its mass). "A tenth lighter by the kilogram" left 0.83 kg of hydrogen in a swept fitting, 39 times its volume.
+
+**Tests.** `FittingVolumeTest.hydrogenInWaterIsNotKeptAsWater`, 92 % water by mass, through three fittings of water into a closed 4 m3 drum:
+
+| | Hydrogen in the fittings, kg | Beyond their volume | In the drum, kg |
+|---|---|---|---|
+| 2 g/s, 800 s | 0 (water stands to 1e-9) | none, before too | 0.128 |
+| 100 g/s, 160 s: before | 0.696 | 239 times one fitting's volume | 0.584 |
+| 100 g/s, 160 s: now | 0.004 | none | 1.276 |
+
+The standing tests pass unchanged. Section 10's fast case (pure hydrogen) keeps 0.14 kg in its fittings, 0.44 before: the open item by D46 is smaller, not gone.
+
+**Picks** since section 11: 456, 1,611 cases, 0 failures. **What moved** in their printed values, all inside their bounds:
+
+| | Before | Now |
+|---|---|---|
+| `HydroReactorWorldTest`, side water: held by the line's fittings before the supply stops | 22.9 kg | 165.9 (their water stands). The most after it: 20.7, the same. The test's bound is 1.25 times the first, so it is looser now |
+| `AmineColumnRunTest`, loaded solvent at tick 4,000: feed; condenser; loading | 93.3 °C; -0.717 MW; 0.2732 | 94.2; -0.810; 0.2730 |
+| The same at 5,600 | 105.4 °C; -1.284 MW; 0.2338 | 106.2; -1.293; 0.2295 (the warm solvent arrives sooner) |
+| `MixedGasJunctionTransientTest` 0.02:4, unequal, 0.1 s: junction share | 0.356 | 0.218 |
+| `PurifierWorldTest`, after the changes: hold-up | 90,856 mol | 90,855 |
+
+**State calls.** The hold gates print them in one case each: first openings unchanged (the same passes and Newton iterations), a leaving phase 103 → 105 (`LeavingPhaseTest`). They print none for a
+two-phase line at rest, so five networks of the second joined trial's saves were solved for one job by both forms:
+
+| Network | Passes | State calls |
+|---|---|---|
+| 11494, at the end | 4 → 4 | 9,312 → 9,324 |
+| 11499, at the end | 3 → 3 | 3,674 → 3,610 |
+| 11498, at the end | 60 → 62 | 557,784 → 636,393 |
+| 11446, at 6,000 (fills) | 3 → 7 | 1,227 → 2,967 |
+| 11444, at 6,000 (fills) | 4 → 6 | 1,138 → 1,740 |
+
+These jobs start from fittings that hold what the old form left them, so the two that fill also count the letting go.
