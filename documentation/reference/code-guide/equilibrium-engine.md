@@ -106,7 +106,7 @@ The crystal and search classes of the same package (`CrystalSet`, `CrystalEquili
   true for the six crystal classes.
 - `UnsupportedReason`: `PHASE_COMPETITION_NOT_QUALIFIED`, `WATER_CHEMISTRY_NOT_MODELLED`, `NOT_IMPLEMENTED`.
 - Detail prefixes: `CRITICAL_BAND` (a failure inside the band), `UNSTABLE_PRODUCT` and `UNRESOLVED_PRODUCT` (a
-  converged split whose product the re-check proved unstable or left unresolved), `CRYSTAL_PHASES`, `CRYSTAL_STEP`.
+  converged split whose product the re-check proved unstable; one it left unresolved did not converge, a refused step), `CRYSTAL_PHASES`, `CRYSTAL_STEP`.
 - `FailureKind` is set beside each detail; read it, not the text, inside the engine: `NONE`, `UNSUPPORTED`, `REFUSED`,
   `INTERNAL`, `OUTSIDE_BOX`, `FLASH`, `UNSTABLE_PRODUCT`, `UNRESOLVED_PRODUCT`, `CRYSTAL_SOLVE`, `CRYSTAL_PHASES`,
   `CRYSTAL_STEP`, `SEARCH`. A failure inside the band keeps its own kind; `failedInCriticalBand()` is true exactly when

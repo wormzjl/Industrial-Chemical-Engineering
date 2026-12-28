@@ -1144,7 +1144,7 @@ ends hold: a line between a 1.2 bar drum and a 49 bar pump does too. *Proposed*,
 - **What the code does** *(read)*. A program with no timer and only installed sensors is scanned when a network of one of its devices commits (`ControlDue.committed`), or at a cadence while its status is no plain one (`heartbeat`). U-300's supply was shut whole: its line had no
   source, fell out of the compiled networks with P-302, and no network owned either device. The last status was CONTROLLING, so the box had no reason to scan. Its last word, run, stood. *Measured*: the box wrote no status after the outage. The permissive itself
   stops on no reading, and a test holds that (`HydroControlsTest.aWashPumpStandsWithoutItsHeader`).
-- **Whom it meets.** Any player's box without a timer whose sensors stand on a line that loses its last source. In the test world: the wash pumps, the low level switches' drums keep their networks.
+- **Whom it meets.** Any player's box without a timer whose sensors stand on a line that loses its last source. In the test world that is the three wash pumps; the low level switches read drums, which keep their networks.
 - **Proposed**: a box one of whose installed sensors stands on no network is on the heartbeat. It then reads no signal, its handles take their own fail action, and NO SIGNAL keeps it scanned. One condition in `ControlDue`, with its test: `tmp/unbuilt/lost-signal-scan.patch`.
 
 **The program clock is cleared by reading** (point 6). What each part does when a reading that stood for five cadences comes back:
@@ -1165,7 +1165,7 @@ ends hold: a line between a 1.2 bar drum and a 49 bar pump does too. *Proposed*,
 **`V3FeedFlash` 102: nothing to build.** A column whose feed's flash has no answer gets a failed solve (`V3ColumnCalculator` 686: not converged). The column keeps the table it has and says SOLVE REFUSED with the table's age; it is asked again when its feed
 leaves the bands. On its first solve it waits for another state. No network is held. *Read.*
 
-**`UNRESOLVED_PRODUCT` refuses the step: one consequence.** `StartSeeds` keeps its guess where a flash gives a *hold*, in five places, and lets any other refusal through. So a seed whose flash is unresolved now refuses the step, where it kept its guess before; the step is tried shorter.
+**`UNRESOLVED_PRODUCT` refuses the step: one consequence.** The start seeds keep their guess where a flash gives a *hold*, in five places (`StartSeeds` four, `StepEquations` 705), and let any other refusal through. So a seed whose flash is unresolved now refuses the step, where it kept its guess before; the step is tried shorter.
 The seed is only a guess, so its flash's failure of either kind says nothing of the step. *Proposed*: those five catch every refused flash. Not written.
 
 **The plunger drive as written.** Each machine law states whether it asks the same torque at every speed (`MachineLaw.constantTorque`; a plunger pump does, and so does every frame). Where all of a train's load does, and the motor has the torque, the drive goes to
