@@ -433,7 +433,7 @@ So the replays of A, B and the still-line forms on older saves were of milder jo
 
 **What fails in the true jobs** is not the feed line. At 3,409, 74 (K-801's suction, 22 bar) has 65 of 163 failed passes, 75 and 78 beside it 33; at 3,881 it has 80 of 134. In 55 of 68 and 75 of 80 of the failures at 74 the spillback regulates with its flow running back, 25 to 245 kg/s.
 
-**The spillback valve whose set cannot be reached: tried in the replay, not built.** 86a071c2a did not act because it reads a converged point, as does the valve's own rule (`nextMode`: a regulating valve with reverse flow shuts). This pass has no root, so neither is asked. The failure branch opens the flow valves that regulate,
+**The spillback valve whose set cannot be reached: measured in the replay, then built (1ac458cf7, below).** 86a071c2a did not act because it reads a converged point, as does the valve's own rule (`nextMode`: a regulating valve with reverse flow shuts). This pass has no root, so neither is asked. The failure branch opens the flow valves that regulate,
 which are not the cause, and leaves the pressure valve as it is. Form S: where a pass fails and its last iterate has a regulating pressure valve passing backwards, that valve shuts, once a solve; the converged point may give it back, as now. State calls in million; steps refused:
 
 | Job | Head | Form S |
@@ -449,5 +449,27 @@ which are not the cause, and leaves the pressure valve as it is. Form S: where a
 - With steps accepted: the state at the last accepted step, what crossed since the slice's start (transfers, boundaries, work, tags), the time reached, the next size and the sizes refused. At 3,883 the first try had 62 % of the slice; six began it again.
 - With none (3,472: 0 accepted, 13 refused): the size it stood at, and of the last converged pass the states, flows, valve and mover modes, shut ends, struck and standing phases and emptied vessels. The size alone would save a third of the 2.29 million at 4,300 (computed: 0.74).
 - It holds only for the same slice, sets, ports and reads. Whole, it gives what the uncut job gives, whatever the machine; in part, results would depend on where the clock cut. Handing on everything is the same as not stopping the job: a limit that lets a job run on while its steps are still accepted is the simpler form.
+
+### The pressure valve's cut-off, built (1ac458cf7)
+
+- **The rule** (`DeviceModes.shutReversed`): where a pass fails with a regulating pressure valve running backwards, that valve shuts for the next pass, once a solve. A converged point then decides by the standing rule whether it regulates again.
+- **One kind of valve.** Every pressure valve of the network holds its first node, the side it takes gas from; no row holds the second. The physics of a valve that holds its outlet would be the same, but there is none to build it for.
+- **Test** (`UnbalancedValveSetTest.aSpillbackWhoseHeaderFallsUnderItsSetShuts`): a compressor's header rests on its spillback at 160 bar, a user opens for three times what comes, and the header falls to its import's 156. The rule acts once, in that step; the spillback ends shut and no gas goes back.
+- Selected tests with the hold gates: 3,447 cases, 0 failures; no reference moved. In the replay the built rule is form S to the last state call on eight of the nine saves (`j8-3607` was not replayed to its end).
+- **Open:** a header at its first start whose only way out is its spillback (the user fully shut) ends in an active-set cycle at every step size. The rule does not act there; at a user's flow of 1 g/s the same header starts.
+
+### The joined world on the cut-off, still on the 160 bar header (joined-11)
+
+It passes: no hold, no job cut off, from the start to 14,915. So both counts asked for (jobs cut while they moved, jobs that stood at one place) are 0. It was started at 11:13, after the ruling of 11:09 that takes this header away, which had not been read. One run; the holds before it came at other ticks in every run.
+
+| Unit | Last mark, ticks after its settings | At 14,915 |
+|---|---|---|
+| U-300 | 4,659 (off gas) | treated gas 2.4 ppm H2S |
+| U-400 | 5,101 (levels) | 4.9 ppm; relief 0 |
+| U-500 | 4,819 (off gas) | 0.6 ppm; R-502 at 357 to 370 C |
+| U-600 | 3,359 (acid gas) | lean loading 0.0034 |
+| U-800 | 2,808 (import shut) | purity 0.998, recovery 0.762; import 0, spillback 0.31 kg/s |
+
+U-500's relief, read every 600 ticks: 3.3 kg/s at 3,515, 1.5 at 4,115, 0 to 0.4 until 10,715, and 0 in every reading from 11,315. R-502 stands at 332 to 342 C at 5,915 and at 359 to 372 C at 11,915. No relief at the readings of 2,315 and 2,915.
 
 **Open, for the review:** the drum in `StarvedRegulatingValveTest` swings by some 90 kg a slice under a starved valve and does not come to rest.
