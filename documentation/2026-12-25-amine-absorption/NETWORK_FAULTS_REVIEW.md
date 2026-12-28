@@ -596,7 +596,7 @@ Two simpler forms were tried and left. "Any other fluid that is lighter" (by 1e-
 | 100 g/s, 160 s: before | 0.696 | 239 times one fitting's volume | 0.584 |
 | 100 g/s, 160 s: now | 0.004 | none | 1.276 |
 
-The standing tests pass unchanged. Section 10's fast case (pure hydrogen) keeps 0.14 kg in its fittings, 0.44 before: the open item by D46 is smaller, not gone.
+The standing tests pass unchanged. Section 10's fast case (pure hydrogen) keeps 0.14 kg in its fittings, 0.40 before: the open item by D46 is smaller, not gone.
 
 **Picks** since section 11: 456, 1,611 cases, 0 failures. **What moved** in their printed values, all inside their bounds:
 

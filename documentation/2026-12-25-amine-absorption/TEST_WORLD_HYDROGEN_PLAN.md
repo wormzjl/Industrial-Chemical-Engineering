@@ -228,8 +228,8 @@ some 221 as the oil came, and the relief vented 289 in the 900 ticks after that.
   leaves over some 40 bed cycles, and a run of 16,000 ticks has 14.
 - *Computed* from that save's beds at its own feed: the lowest is about 0.9978, 0.998 comes again some 5,500 ticks later, 0.9989 after 21,000, and it ends at 0.99947 with 0.744 recovered and
   the beds at 312 K. The sheet's 99.93 % and 74.4 % are that end.
-- So no fault of the set: a report at 16,000 ticks asks 0.998 of beds that are not there yet. **A form:** the reviews read the purity against the least a new bed passes through (0.9975), and the
-  sheet's own check keeps the steady 99.9 %. The other: the beds start as a set that has run (a starting state; the owner's word, as for the loops' first hydrogen).
+- So no fault of the set. **The reviews read the purity against the least a new bed passes through, 0.9975** (`HydrogenRig.PURITY`, 0.998 before): the computed curve is 0.9978 at its least,
+  0.998 some 5,500 ticks later, 0.99947 at its end. The sheet's own check keeps that end (`HydrogenUnitTest`, 0.9994 within 1e-4). Not built, the owner's: beds that start as a set that has run.
 
 ## Tests
 

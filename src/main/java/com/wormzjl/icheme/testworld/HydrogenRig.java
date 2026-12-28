@@ -228,8 +228,12 @@ public final class HydrogenRig extends HydroUnitRig {
         return purged("the purges to " + HydrogenUnit.ADSORBERS, crossing(HydrogenUnit.PURGES), kilograms(purges()));
     }
 
-    /** The least the set gives at rest: the design's 99.89 % and 75.5 % less a tenth of a point and two points. */
-    static final double PURITY = .998, RECOVERY = .735;
+    /**
+     * The least a report asks of the set. The purity is the least new beds pass through: they warm as they take their first loads, and a warm bed holds less. Computed from a run's beds it falls to
+     * 0.9978 some 16,000 ticks after the start, is 0.998 again 5,500 later and ends at the sheet's 0.9995 (batch 2026-12-25-amine-absorption, TEST_WORLD_HYDROGEN_PLAN.md); the sheet's own test
+     * holds that end. The recovery is the design's 75.5 % less two points.
+     */
+    static final double PURITY = .9975, RECOVERY = .735;
 
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */
     public String status() {
