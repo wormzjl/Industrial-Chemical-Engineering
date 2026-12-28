@@ -836,3 +836,48 @@ On its own first steps of 4 s the replay solves with and without the rule, on th
 - `reactor status=AHEAD` comes five times, all of R-502 and all within 200 ticks of those two.
 
 **Open:** what these two jobs lack, and one of U-400 alone on a feed's return (tick 15,900, 19.5 of 20 s done, the last rung six times). The saves of the first two are in `tmp/h2-low/snaps/joined2`. A cut-off job that hands its accepted steps on would have carried two of the three forward.
+
+## 18. Open: U-400's loop is held in its feed outage on the combined code
+
+From the stored log alone (2026-12-29; the column proof's run, `tmp/u400-hold/` of its worktree); nothing replayed, nothing built. *Measured* is read
+off that log or off my run on 0c18c0827 (`tmp/hydrogen-unit/runs/u400-short.txt`), *computed* follows from them, a *candidate* is not shown.
+
+**The place in the review.** The feed stops at tick 15,100 for 600 ticks (120 s of process time) and is back at 15,700. Eight of the nine lost jobs lie
+in the outage, not in the return: slices from 15,500, 15,550 and 15,571; the ninth is 16,100 to 16,200. The network is U-400's own of 48 nodes and 50 pipes: R-401's effluent, E-401,
+the drums, the let-down train and the column's feed.
+
+**Expected, in numbers** (*measured* at 15,501 unless said). No oil comes, so the reactor's effluent is hydrogen alone.
+
+| What | Value | What it must do |
+|---|---|---|
+| R-401's feed, hydrogen, effluent | 0; 1.73; 35.2 falling to 4.16 kg/s | a gas of an eighth of the design flow |
+| The reactor's foot | 405, 274, 111, 63 degC over the outage | the effluent cools; oil in the lines stands |
+| E-401's bypass set | 24.6 kg/s, from the third job 10.0, its least | more than arrives: the valve stands wide open |
+| E-401 | 0.73 kg/s through it, 3.43 past it | its other side, the feed, stands still |
+| D-401 | 138.2 bar; 319, 315, 302, 295 degC; level 22.8 of the 25 it holds | V-401 shut; it gives 7.7 kg/s of gas on 4.16 in, so some 3.5 kg/s boils off its oil |
+| Its cooling | 9 MW over 20 s is 180 MJ on 4.9 t at 2.9 kJ/(kg K): 13 K (*computed*) | as measured: the drum is right |
+| D-403, D-405 | 5.82 bar under a set of 6; 1.33 under 1.40 | their gas valves shut: off gas 0.41 to 0.016 kg/s |
+| P-402 | 0.0054 falling to 0.0042 m3/s | the train runs dry |
+
+Nothing here is impossible or fast: every flow falls towards zero or a shut valve. The plant's right answer is a loop that idles on its gas.
+
+**What the passes show** (*measured*). Slices of 100, 50, 25, 12 and 6 ticks from 15,550 and 24, 12 and 6 from 15,571 accept no step; the first, 15,500 to
+15,600, takes 14.00 of its 20 s in 4 steps and refuses 7 (181 passes, 85 failed); the last, from 16,100, takes 7.75 s in 5. Each spends 2.4 to 4.2 million
+state calls. In every one the last rung opened all the regulating flow valves, 3 to 8 times; the rule that opens the short one alone (section 17) fired in none. The slices
+of 3 ticks after each group, and 16,100 to 16,150, went through: the state is solvable, and no saved state is bad.
+
+**On the code before the water chemistry's merge** the same review runs alike to 0.05 % up to 15,501 and takes the same slice with 9 steps accepted and 3
+refused, the next with 13 and 8, and loses one job at 15,900 as the feed returns. So the instant is marginal on both; what the combined code changes there is not shown.
+
+**Its consequence** was the unit that ran on: R-401 against the held network, its effluent account from 190 to 1,132 kg, P-401 and K-401 stopped by 16,201. Units now wait
+([HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md), section 3), which takes that away and not the lost jobs.
+
+**Candidates**, none shown:
+1. *E-401's bypass ring at next to no flow, its other side standing* (section 14's place): the flow through the shell turns between passes, and each turn draws another heat curve.
+2. *The let-down train's valves at zero flow*, their drums' pressures just under their sets: a valve that shuts and opens between passes.
+3. *A phase that comes or goes* in the cooling effluent and its wash water.
+4. *The last rung itself*: it opens the let-down valves from 138 to 6 bar at once, a point with no root near, as in section 17; no valve shows its inlet under its outlet, so
+   the rule before it has nothing to name. This one makes a failed pass worse and does not start it.
+
+**The one replay that would tell** (save 15,501, alone, once, when Gradle is given): of every failed pass the row with the largest residual and its fitting, the modes that change
+between passes, the valves each rung opens, E-401's flows by sign. Expected if 1: the row is a fitting of the ring; if 2: a row of D-403 or D-405; if 3: a phase set that alternates at one node.
