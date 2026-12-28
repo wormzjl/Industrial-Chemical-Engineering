@@ -80,6 +80,8 @@ public final class HydroResidueUnit {
     public static final double COLD_TEMPERATURE = 318.15, COLD_PRESSURE = LoopAbsorber.takesFrom(ABSORBER.pressure()), HOT_PRESSURE = 140.6e5;
     /** The gas loop: the compressor's discharge, what the plant's own takes its gas to, and its set flow; the make-up: what reacts and dissolves, and 1 % of the recycle for the purge; and on 500 h old catalyst, which takes less. */
     public static final double LOOP_PRESSURE = 152e5, RECYCLE_FLOW = 938, MAKEUP_FLOW = 311.9, COKED_MAKEUP_FLOW = 284;
+    /** The make-up's compression from U-800's header, into the recycle compressor's discharge. */
+    public static final MakeupTrain TRAIN = MakeupTrain.of("K-402", "A-403", LOOP_PRESSURE);
     /** The cold separator's gas near its rest, mol/s: the sheet's first estimate. The beds make methane, and the purge takes 1 % of it a round. */
     static final Map<String, Double> LOOP_GAS = HydroUnitSheets.inOrder(Map.entry("Hydrogen", 862.0), Map.entry("HydrogenSulfide", 16.2), Map.entry("Methane", 55.7), Map.entry("Ethane", 14.4), Map.entry("Propane", 5.3),
             Map.entry("N-butane", 1.5), Map.entry("N-pentane", 1.1), Map.entry("CarbonMonoxide", 5.1), Map.entry("Nitrogen", .16));
@@ -133,6 +135,12 @@ public final class HydroResidueUnit {
         out.put(OVERHEAD_COOLER, new AirCoolerSizing.Size(2.5, 5, new ProcessUnit.Bank(2, 3), 1));
         out.put(OVERHEAD_DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true));
         out.put(DISTILLATE_PUMP, new PumpSizing.Size(0.05));
+        out.put("K-402", new CompressorSizing.Size(UnitType.PISTON, 0.3, 2));
+        out.put("A-403", new AirCoolerSizing.Size(6.0, 12, new ProcessUnit.Bank(1, 1), 1));
+        out.put("K-403", new CompressorSizing.Size(UnitType.PISTON, 0.15, 4));
+        out.put("A-404", new AirCoolerSizing.Size(6.0, 12, new ProcessUnit.Bank(1, 1), 1));
+        out.put("K-404", new CompressorSizing.Size(UnitType.PISTON, 0.15, 2));
+        out.put("A-405", new AirCoolerSizing.Size(6.0, 12, new ProcessUnit.Bank(1, 1), 1));
         return out;
     }
 
@@ -172,7 +180,7 @@ public final class HydroResidueUnit {
         out.put(LoopAbsorber.RICH, new LineSizing.Size(0.15, 1));
         out.put(RECYCLE, new LineSizing.Size(0.2, 1));
         out.put("recycle 2", new LineSizing.Size(0.2, 1));
-        out.put(MAKEUP, new LineSizing.Size(0.1, 1));
+        out.put(MAKEUP, new LineSizing.Size(0.2, 1));
         out.put(TREAT_GAS, new LineSizing.Size(0.2, 1));
         out.put(QUENCH, new LineSizing.Size(0.15, 1));
         out.put("hydrogen 1", new LineSizing.Size(0.15, 1));
@@ -199,6 +207,12 @@ public final class HydroResidueUnit {
         out.put("distillate 1", new LineSizing.Size(0.1, 1));
         out.put(DISTILLATE, new LineSizing.Size(0.075, 1));
         out.put(LoopAbsorber.TREATED, new LineSizing.Size(0.2, 1));
+        out.put("make-up 1", new LineSizing.Size(0.15, 1));
+        out.put("make-up 2", new LineSizing.Size(0.15, 1));
+        out.put("make-up 3", new LineSizing.Size(0.15, 1));
+        out.put("make-up 4", new LineSizing.Size(0.15, 1));
+        out.put("make-up 5", new LineSizing.Size(0.1, 1));
+        out.put("make-up 6", new LineSizing.Size(0.1, 1));
         return out;
     }
 

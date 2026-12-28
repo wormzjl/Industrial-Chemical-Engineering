@@ -88,6 +88,8 @@ public final class HydroUnit {
     public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-302", "U-300", 1, 46.4e5);
     /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts and dissolves, and 1 % of the recycle for the purge; and on catalyst a year old, which takes less. */
     public static final double LOOP_PRESSURE = 54e5, RECYCLE_FLOW = 260, MAKEUP_FLOW = 26.04, COKED_MAKEUP_FLOW = 22.6;
+    /** The make-up's compression from U-800's header, into the recycle compressor's discharge. */
+    public static final MakeupTrain TRAIN = MakeupTrain.of("K-302", "A-302", LOOP_PRESSURE);
     /** The low-pressure drum. */
     public static final double FLASH_PRESSURE = 7e5;
     /** The stripper: its trays, its feed's from the top, its top's pressure, a tray's drop; its condenser, organic reflux ratio, and stripping steam under the last tray. */
@@ -209,6 +211,10 @@ public final class HydroUnit {
         out.put(CONDENSER, new ExchangerSizing.Size(false, 1, 0.75, 3));
         out.put(RECEIVER, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true));
         out.put(REFLUX_PUMP, new PumpSizing.Size(0.05));
+        out.put("K-302", new CompressorSizing.Size(UnitType.PISTON, 0.15, 2));
+        out.put("A-302", new AirCoolerSizing.Size(1.5, 3, new ProcessUnit.Bank(1, 2), 1));
+        out.put("K-303", new CompressorSizing.Size(UnitType.PISTON, 0.15, 2));
+        out.put("A-303", new AirCoolerSizing.Size(2.0, 4, new ProcessUnit.Bank(1, 1), 1));
         return out;
     }
 
@@ -245,7 +251,7 @@ public final class HydroUnit {
         out.put(LoopAbsorber.RICH, new LineSizing.Size(0.075, 1));
         out.put(RECYCLE, new LineSizing.Size(0.15, 1));
         out.put("recycle 2", new LineSizing.Size(0.15, 1));
-        out.put(MAKEUP, new LineSizing.Size(0.05, 1));
+        out.put(MAKEUP, new LineSizing.Size(0.075, 1));
         out.put(TREAT_GAS, new LineSizing.Size(0.15, 1));
         out.put(QUENCH, new LineSizing.Size(0.05, 1));
         out.put("hydrogen 1", new LineSizing.Size(0.15, 1));
@@ -264,6 +270,10 @@ public final class HydroUnit {
         out.put(SheetSizing.member(STRIPPER, "pump out"), new LineSizing.Size(0.075, 1));
         out.put(SheetSizing.member(STRIPPER, "reflux"), new LineSizing.Size(0.075, 1));
         out.put(LoopAbsorber.TREATED, new LineSizing.Size(0.15, 1));
+        out.put("make-up 1", new LineSizing.Size(0.05, 1));
+        out.put("make-up 2", new LineSizing.Size(0.05, 1));
+        out.put("make-up 3", new LineSizing.Size(0.05, 1));
+        out.put("make-up 4", new LineSizing.Size(0.05, 1));
         return out;
     }
 

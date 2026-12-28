@@ -82,6 +82,11 @@ final class HydroCrackerUnitTest {
     }
 
     @Test
+    void theMakeupIsLiftedFromTheHeader() {
+        HydroChecks.compresses(fresh, HydroCrackerUnit.TRAIN, HydroCrackerUnit.SIZED, HydroCrackerUnit.CRACKER_LOOP_PRESSURE);
+    }
+
+    @Test
     void theSheetClosesItsBalances() {
         HydroChecks.closes(fresh, EDGE);
         // The wash waters enter below their lines' pressure on the sheet, D-502's oil boils, the quench lines carry more than the valves take.

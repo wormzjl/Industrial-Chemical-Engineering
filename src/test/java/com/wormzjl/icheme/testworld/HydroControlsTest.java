@@ -302,7 +302,7 @@ final class HydroControlsTest {
         assertEquals(1.081, box.with(FLOW, 60).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
     }
 
-    /** U-500's make-up counts what each running compressor lacks: 1 % of K-502's flow at 10 kg/m³ and 60 s of hold-up, over 60 s. */
+    /** U-500's make-up counts what each running compressor lacks: 0.1 % of K-502's flow at 10 kg/m³ and 60 s of hold-up, over 60 s. */
     @Test
     void theMakeupCountsASecondCompressor() {
         var numbers = HydroDieselRig.makeup();
@@ -311,7 +311,7 @@ final class HydroControlsTest {
                 .with(tag(11), 0).with(tag(12), .3121).with(tag(13), 500);
         assertEquals(numbers.usual(), box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
         assertEquals(numbers.usual(), box.with(tag(9), -numbers.suctionFlow()).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "its meter turned round");
-        assertEquals(numbers.usual() + .003121 * 10, box.with(tag(12), .3121 * .99).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-9);
+        assertEquals(numbers.usual() + .0003121 * 10, box.with(tag(12), .3121 * .999).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-9);
         assertEquals(numbers.usual(), box.with(tag(12), .3121 + .03).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "more than its set is no surplus");
         assertEquals(numbers.usual(), box.with(tag(12), 0).with(tag(13), 0).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "it stands");
     }

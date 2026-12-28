@@ -155,7 +155,7 @@ public final class HydroUnitSheets {
         HydroUnit.ABSORBER.on(s, catalog, HydroUnit.HP_SEPARATOR, HydroUnit.SEPARATOR_TEMPERATURE, HydroUnit.SEPARATOR_PRESSURE, HydroUnit.PURGE_SPLIT, HydroUnit.RECYCLE_FLOW, inOrder(Map.entry("Hydrogen", 261.0), Map.entry("HydrogenSulfide", 1.5), Map.entry("CarbonMonoxide", .34)), 560, -160);
         s.stream(HydroUnit.RECYCLE, HydroUnit.PURGE_SPLIT, "out/recycle", HydroUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroUnit.COMPRESSOR, "out", HydroUnit.MAKEUP_MIXER, "in/1");
-        s.feed(HydroUnit.MAKEUP, HydroUnit.MAKEUP_MIXER, "in/2", HydrogenUnit.makeup(makeup));
+        s.train(HydroUnit.TRAIN, HydrogenUnit.makeup(makeup), HydroUnit.MAKEUP_MIXER, "in/2", 200, -70);
         s.stream(HydroUnit.TREAT_GAS, HydroUnit.MAKEUP_MIXER, "out", HydroUnit.QUENCH_SPLIT, "in");
         s.stream(HydroUnit.QUENCH, HydroUnit.QUENCH_SPLIT, "out/quench", HydroUnit.REACTOR, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 1", HydroUnit.QUENCH_SPLIT, "out/top", HydroUnit.HYDROGEN_EXCHANGER, "tube_a");
@@ -270,7 +270,7 @@ public final class HydroUnitSheets {
                 gas, 740, -190);
         s.stream(HydroResidueUnit.RECYCLE, HydroResidueUnit.PURGE_SPLIT, "out/recycle", HydroResidueUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroResidueUnit.COMPRESSOR, "out", HydroResidueUnit.MAKEUP_MIXER, "in/1");
-        s.feed(HydroResidueUnit.MAKEUP, HydroResidueUnit.MAKEUP_MIXER, "in/2", HydrogenUnit.makeup(makeup));
+        s.train(HydroResidueUnit.TRAIN, HydrogenUnit.makeup(makeup), HydroResidueUnit.MAKEUP_MIXER, "in/2", 250, -110);
         s.stream(HydroResidueUnit.TREAT_GAS, HydroResidueUnit.MAKEUP_MIXER, "out", HydroResidueUnit.QUENCH_SPLIT, "in");
         s.stream(HydroResidueUnit.QUENCH, HydroResidueUnit.QUENCH_SPLIT, "out/quench", HydroResidueUnit.REACTOR, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 1", HydroResidueUnit.QUENCH_SPLIT, "out/top", HydroResidueUnit.HYDROGEN_EXCHANGER, "tube_a");
@@ -434,7 +434,7 @@ public final class HydroUnitSheets {
         s.stream(HydroCrackerUnit.BLEED, HydroCrackerUnit.BLEED_SPLIT, "out/bleed", HydroCrackerUnit.BLEED_VALVE, "a");
         s.stream("bleed 2", HydroCrackerUnit.BLEED_VALVE, "b", HydroCrackerUnit.SUCTION_MIXER, "in/2");
         s.stream("recycle 3", HydroCrackerUnit.CRACKER_COMPRESSOR, "out", HydroCrackerUnit.MAKEUP_MIXER, "in/1");
-        s.feed(HydroCrackerUnit.MAKEUP, HydroCrackerUnit.MAKEUP_MIXER, "in/2", HydrogenUnit.makeup(makeup));
+        s.train(HydroCrackerUnit.TRAIN, HydrogenUnit.makeup(makeup), HydroCrackerUnit.MAKEUP_MIXER, "in/2", 700, 330);
         s.stream(HydroCrackerUnit.TREAT_GAS_2, HydroCrackerUnit.MAKEUP_MIXER, "out", HydroCrackerUnit.QUENCH_SPLIT_2, "in");
         s.stream(HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.QUENCH_SPLIT_2, "out/quench", HydroCrackerUnit.CRACKER, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 3", HydroCrackerUnit.QUENCH_SPLIT_2, "out/top", HydroCrackerUnit.CRACKER_GAS_EXCHANGER, "tube_a");
@@ -601,6 +601,21 @@ public final class HydroUnitSheets {
 
         void stream(String name, String from, String port, @Nullable String to, @Nullable String into) {
             streams.add(new Flowsheet.Stream(name, name, new Flowsheet.End(from, port), to == null ? null : new Flowsheet.End(to, into), null));
+        }
+
+        /** The make-up compression {@code train} from {@code header} to {@code mixer}'s inlet {@code into}, its first frame at ({@code x}, {@code y}). */
+        void train(MakeupTrain train, Flowsheet.Feed header, String mixer, String into, int x, int y) {
+            int n = train.frames().size();
+            for (int k = 0; k < n; k++) {
+                String frame = train.frames().get(k), cooler = train.coolers().get(k);
+                // Over the cooler's tubes: what stands behind it stands at the stage's pressure.
+                unit(frame, "compressor", x + 140 * k, y, outlet(train.stages().get(k) + MakeupTrain.COOLER_DROP));
+                unit(cooler, "cooler", x + 140 * k + 70, y, cooler(MakeupTrain.COOLED, MakeupTrain.COOLER_DROP));
+                if (k == 0) feed(MakeupTrain.into(0), frame, "in", header);
+                stream(MakeupTrain.outOf(k), frame, "out", cooler, "a");
+                boolean last = k == n - 1;
+                stream(MakeupTrain.into(k + 1), cooler, "b", last ? mixer : train.frames().get(k + 1), last ? into : "in");
+            }
         }
 
         /** A stream of a recycle with its first estimate. */

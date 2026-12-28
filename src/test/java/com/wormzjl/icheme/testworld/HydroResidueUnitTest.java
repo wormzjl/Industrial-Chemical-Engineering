@@ -53,9 +53,14 @@ final class HydroResidueUnitTest {
     }
 
     @Test
+    void theMakeupIsLiftedFromTheHeader() {
+        HydroChecks.compresses(fresh, HydroResidueUnit.TRAIN, HydroResidueUnit.SIZED, HydroResidueUnit.LOOP_PRESSURE);
+    }
+
+    @Test
     void theSheetClosesItsBalances() {
         HydroChecks.closes(fresh, EDGE);
-        // The condensed distillate leaves its drum boiling: P-402 needs the drum over it. The make-up comes at the header's 160 bar, which the plant's valve takes down.
+        // The condensed distillate leaves its drum boiling: P-402 needs the drum over it. The make-up comes 5 % over the loop, which the plant's valve takes down.
         assertEquals(Set.of(HydroResidueUnit.MAKEUP_MIXER + " mixer.pressures", HydroResidueUnit.DISTILLATE_PUMP + " pump.bubble_point", HydroResidueUnit.REACTOR + " trickle_bed.quench_round", HydroResidueUnit.REACTOR + " trickle_bed.solubility_extrapolated"),
                 HydroChecks.warnings(fresh.run()));
     }

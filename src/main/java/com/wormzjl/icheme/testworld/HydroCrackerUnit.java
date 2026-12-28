@@ -107,6 +107,8 @@ public final class HydroCrackerUnit {
     public static final double CRACKER_SEPARATOR_PRESSURE = 142e5, WASH_PRESSURE_2 = 143.5e5, WASH_FLOW_2 = 60;
     /** The cracking loop: the compressor's discharge and set flow, the make-up on fresh and on aged catalyst; the water's and the make-up's temperature. */
     public static final double CRACKER_LOOP_PRESSURE = 152e5, RECYCLE_FLOW_2 = 1550, MAKEUP_FLOW = 333.4, COKED_MAKEUP_FLOW = 279.5, SUPPLY_TEMPERATURE = 313.15;
+    /** The make-up's compression from U-800's header, into the recycle compressor's discharge. */
+    public static final MakeupTrain TRAIN = MakeupTrain.of("K-503", "A-503", CRACKER_LOOP_PRESSURE);
     /** The two separators' gas near its rest, mol/s: the sheet's first estimates. */
     static final Map<String, Double> LOOP_GAS = HydroUnitSheets.inOrder(Map.entry("Hydrogen", 981.0), Map.entry("HydrogenSulfide", 7.5), Map.entry("Methane", 17.7), Map.entry("Ethane", 2.3), Map.entry("Propane", 1.0),
             Map.entry("Isobutane", .5), Map.entry("CarbonMonoxide", 5.93), Map.entry("Nitrogen", .205)),
@@ -159,6 +161,12 @@ public final class HydroCrackerUnit {
         out.put(SheetSizing.member(COLUMN, "condenser"), new ExchangerSizing.Size(false, 1, 1.25, 4, ExchangerType.CROSSFLOW));
         out.put(SheetSizing.member(COLUMN, "receiver"), new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 6, true));
         out.put(SheetSizing.member(COLUMN, "reflux pump"), new PumpSizing.Size(0.125));
+        out.put("K-503", new CompressorSizing.Size(UnitType.PISTON, 0.3, 2));
+        out.put("A-503", new AirCoolerSizing.Size(6.0, 12, new ProcessUnit.Bank(1, 1), 1));
+        out.put("K-504", new CompressorSizing.Size(UnitType.PISTON, 0.25, 2));
+        out.put("A-504", new AirCoolerSizing.Size(3.0, 6, new ProcessUnit.Bank(5, 1), 1));
+        out.put("K-505", new CompressorSizing.Size(UnitType.PISTON, 0.2, 2));
+        out.put("A-505", new AirCoolerSizing.Size(3.0, 6, new ProcessUnit.Bank(5, 1), 1));
         return out;
     }
 
@@ -231,7 +239,7 @@ public final class HydroCrackerUnit {
         out.put(BLEED, new LineSizing.Size(0.1, 1));
         out.put("bleed 2", new LineSizing.Size(0.1, 1));
         out.put("recycle 3", new LineSizing.Size(0.2, 1));
-        out.put(MAKEUP, new LineSizing.Size(0.1, 1));
+        out.put(MAKEUP, new LineSizing.Size(0.2, 1));
         out.put(TREAT_GAS_2, new LineSizing.Size(0.2, 1));
         out.put(CRACKER_QUENCH, new LineSizing.Size(0.1, 1));
         out.put("hydrogen 3", new LineSizing.Size(0.2, 1));
@@ -254,6 +262,12 @@ public final class HydroCrackerUnit {
         out.put(SheetSizing.member(COLUMN, "pump out"), new LineSizing.Size(0.15, 1));
         out.put(SheetSizing.member(COLUMN, "reflux"), new LineSizing.Size(0.15, 1));
         out.put(LoopAbsorber.TREATED, new LineSizing.Size(0.2, 1));
+        out.put("make-up 1", new LineSizing.Size(0.15, 1));
+        out.put("make-up 2", new LineSizing.Size(0.15, 1));
+        out.put("make-up 3", new LineSizing.Size(0.15, 1));
+        out.put("make-up 4", new LineSizing.Size(0.15, 1));
+        out.put("make-up 5", new LineSizing.Size(0.1, 1));
+        out.put("make-up 6", new LineSizing.Size(0.1, 1));
         return out;
     }
 

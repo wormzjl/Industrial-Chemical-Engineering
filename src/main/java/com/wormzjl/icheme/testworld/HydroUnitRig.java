@@ -87,7 +87,7 @@ public abstract class HydroUnitRig {
     /** The straight pipes a nozzle or a boundary's line runs before its first bend, at the least. */
     static final int RUN = 2;
 
-    /** The most a pump's level loop asks of it, over its sheet's flow: real equipment's 20 % spare. */
+    /** The most a pump's level loop asks of it and what a make-up train holds, over the sheet's flow: real equipment's 20 % spare. */
     static final double SPARE = 1.2;
 
     /** A line's end: its pipes from what it meets, {@code meets}, outward. */
@@ -355,6 +355,84 @@ public abstract class HydroUnitRig {
     /** An air cooler. */
     public Vessel cooler(String tag, Heading front, int x, int z) {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
+    }
+
+    /** The unit's make-up compression; null where it has none. */
+    public @Nullable MakeupTrain train;
+    /** Each stage's runs: into and out of its frame, into and out of its cooler. */
+    private final List<Lead[]> staged = new ArrayList<>();
+    /** The valve that holds the train's discharge, and the check valve behind it. */
+    static final String SPILLBACK = "MAKE-UP SPILLBACK", MAKEUP_CHECK = "MAKE-UP CHECK";
+    /** The blocks between two stages of a make-up train, and what it takes of the ground west of its unit: from the low edge to the first frame, and in all. */
+    private static final int STAGES_APART = 24, STAGE_INSET = 14;
+
+    /** The blocks a train takes of the ground from west to east. */
+    static int width(MakeupTrain train) {
+        return STAGE_INSET + STAGES_APART * train.frames().size() - 4;
+    }
+
+    /** Where the unit's make-up comes in, from the base: at the train's west end, {@code z} south, its box's low edge at {@code low}. */
+    static BlockPos trainEnd(int low, int z) {
+        return new BlockPos(low + 6, 0, z);
+    }
+
+    /**
+     * The frames and the coolers of {@code train}, west to east from the box's low edge at {@code low}, the coolers north of their frames. Each frame's drive holds the sheet's make-up with {@link #SPARE} at
+     * its suction ({@link MakeupTrain#drive}), so a unit draws no more than that from the header.
+     */
+    void train(MakeupTrain train, Map<String, FlowStream> streams, int low) {
+        this.train = train;
+        for (int k = 0; k < train.frames().size(); k++) {
+            String frame = train.frames().get(k);
+            int x = low + STAGE_INSET + STAGES_APART * k;
+            var drive = MakeupTrain.drive(k, streams, sized.shape(frame));
+            compressor(frame, Heading.NORTH, drive.kilowatts(), drive.base(), x, 22);
+            cooler(train.coolers().get(k), Heading.NORTH, x - 2, -16);
+            holds(frame, drive.volume());
+        }
+    }
+
+    /** The train's runs out of its nozzles, before the first line is laid. */
+    void trainLeads() {
+        for (int k = 0; k < Objects.requireNonNull(train).frames().size(); k++) {
+            String frame = train.frames().get(k), cooler = train.coolers().get(k);
+            staged.add(new Lead[]{lead(frame, Role.SUCTION), lead(frame, Role.DISCHARGE), lead(cooler, Role.PROCESS_INLET), lead(cooler, Role.PROCESS_OUTLET, Direction.SOUTH)});
+        }
+    }
+
+    /**
+     * The train's lines from the header's branch {@code header} through its stages onto the line {@code loop}, a compressor's discharge. Behind the last cooler: the spillback, which holds the discharge and
+     * gives the rest back to the first frame; the check valve, so the loop never flows back into the header; the make-up valve, its own set {@code set}, kg/s.
+     */
+    void trainLines(Lead header, String loop, double set) {
+        var from = header;
+        int n = Objects.requireNonNull(train).frames().size();
+        for (int k = 0; k < n; k++) {
+            var stage = staged.get(k);
+            line(MakeupTrain.into(k), from, stage[0], sized.bore(MakeupTrain.into(k)));
+            line(MakeupTrain.outOf(k), stage[1], stage[2], sized.bore(MakeupTrain.outOf(k)));
+            from = stage[3];
+        }
+        String last = train.last(), first = MakeupTrain.into(0);
+        tee(last, from, loop, true, sized.bore(last));
+        // It gives back at the header's pressure: the bore the first frame's suction has.
+        spillback(SPILLBACK, last, first, sized.bore(first), train.discharge());
+        var path = lines.get(last);
+        int tee = path.size() - 1;
+        while (tee > 0 && !tees.contains(path.get(tee))) tee--;
+        check(MAKEUP_CHECK, last, tee + 1);
+        valve(HydroUnit.MAKEUP, last, false, Duty.FLOW, set);
+        gauge(first, train.frames().getFirst() + " flow");
+    }
+
+    /** The train in a report: the header at its suction, its discharge, each frame, what goes back. */
+    String trainStatus() {
+        var out = new StringBuilder();
+        var header = reading(MakeupTrain.into(0));
+        var discharge = reading(MakeupTrain.outOf(Objects.requireNonNull(train).frames().size() - 1));
+        out.append(String.format(java.util.Locale.ROOT, "; make-up from %.2f to %.2f bar, spill %.4f kg/s", header == null ? 0 : header.pressure() / 1e5, discharge == null ? 0 : discharge.pressure() / 1e5, through(SPILLBACK)));
+        for (var frame : train.frames()) out.append(String.format(java.util.Locale.ROOT, "; %s %.4f m3/s %s", frame, driven(frame), duty(frame)));
+        return out.toString();
     }
 
     /** An adsorber set, its feed and product headers' ends to {@code front}, its off gas behind. */
@@ -643,8 +721,13 @@ public abstract class HydroUnitRig {
 
     /** Check valve {@code name} on the line {@code line}, on the clear pipe nearest the line's start: the stream goes along the line and never back. */
     void check(String name, String line) {
+        check(name, line, 1);
+    }
+
+    /** The same, on the clear pipe nearest its pipe {@code from} on the way it goes. */
+    private void check(String name, String line, int from) {
         var path = lines.get(line);
-        for (int i = 1; i < path.size() - 1; i++) {
+        for (int i = Math.max(1, from); i < path.size() - 1; i++) {
             if (!clear(path, i) || !open(path, i)) continue;
             checks.put(name, new End(path.get(i), PlantBuilder.toward(path.get(i), path.get(i + 1))));
             return;
@@ -792,7 +875,12 @@ public abstract class HydroUnitRig {
 
     /** A flowmeter on the line {@code line} near its end, for a line no valve of the unit meters; its reading has the line's name. */
     public void gauge(String line) {
-        gauges.put(line, sensed(line, false, "a flowmeter"));
+        gauge(line, line);
+    }
+
+    /** The same, the reading called {@code reading}. */
+    private void gauge(String line, String reading) {
+        gauges.put(reading, sensed(line, false, "a flowmeter"));
     }
 
     private final Map<String, BlockPos> gauges = new LinkedHashMap<>();
@@ -987,7 +1075,7 @@ public abstract class HydroUnitRig {
                 readings.put(k.reading(), tag);
                 YardKit.panel(plant, k.box(), Direction.NORTH, false);
             }
-            gauges.forEach((line, at) -> metered(at, line));
+            gauges.forEach((reading, at) -> metered(at, reading));
             if (sampled != null) {
                 var tag = YardKit.analysed(plant, sampled, new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.GAS, Sensor.Basis.MOLE, SolventService.HYDROGEN_SULFIDE), treatedReading());
                 if (tag == null) throw new IllegalStateException("No composition sensor for " + treatedReading());
@@ -1080,6 +1168,7 @@ public abstract class HydroUnitRig {
         if (open != null) throw new IllegalStateException(open);
         if (absorber != null && !absorbs(unit(absorber.tag()))) return false;
         settings();
+        if (train != null) for (var cooler : train.coolers()) cools(cooler, MakeupTrain.COOLED);
         controls();
         programs();
         for (var tag : flows.keySet()) if (!permitted(tag)) tools.drive(unit(tag), true);

@@ -116,7 +116,7 @@ public final class ReactionTestWorld {
                     List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.TREATER_COMPRESSOR + " flow", HydroCrackerUnit.MAKEUP,
                             HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.GAS_DRUM + " level", HydroCrackerUnit.CRACKER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")),
             new Unit<HydrogenRig>("U-800", MESSAGES + "u800", HydrogenRig.BELOW, HydrogenRig.ABOVE, HydrogenRig::of, HydrogenRig::build, HydrogenRig::status, HydrogenUnit::simulatorCase,
-                    List.of(HydrogenUnit.RAW, HydrogenUnit.PRODUCT, HydrogenUnit.HEADER, HydrogenRig.SPILL), true),
+                    List.of(HydrogenUnit.RAW, HydrogenUnit.HEADER), true),
             new Unit<TreatingRig>("U-600", MESSAGES + "u600", TreatingRig.BELOW, TreatingRig.ABOVE, TreatingRig::of, TreatingRig::build, TreatingRig::status, TreatingUnit::simulatorCase,
                     List.of(TreatingUnit.FLASH_DRUM + " level", TreatingUnit.FLASH_DRUM + " boot", TreatingUnit.SURGE_DRUM + " level", TreatingUnit.WATER_MAKEUP + " strength", TreatingUnit.SOLUTION_MAKEUP,
                             TreatingUnit.LEAN_PUMPS.get(0).lean(), TreatingUnit.LEAN_PUMPS.get(1).lean(), TreatingUnit.LEAN_PUMPS.get(2).lean()), true));
