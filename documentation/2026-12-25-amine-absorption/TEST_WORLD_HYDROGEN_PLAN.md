@@ -142,7 +142,7 @@ One run of the code of d3466d8b2 (a first start was stopped after 1,740 ticks, m
 - **What happened:** the train gave 200 kg and the drum holds 5.5. In the save at the run's end, one fitting of "effluent 4", E-303's shell outlet ahead of the wash water's tee (node -10661 of island 11444), holds 168 kg of hydrogen at 3.55 bar, some 770 m3 of gas in a fitting that stands for 0.63 m3. The three fittings behind it hold 23 kg more.
 - **Why** (*read*, with the case's numbers): a fitting's buffer keeps the mass it was sized with (D46), here 622 kg, as the wash water filled the line before the hydrogen came. `PhaseActiveSet.full` lets a lighter fluid displace it, but `sweeps` asks the speed that carries a liquid along (`SWEEP`). In this 0.2 m line that is 0.070 kg/s of hydrogen at 1 bar, 0.13 at 3.55 and 0.46 at 46.5. The train gives 0.063. The rule's reason is that a slower gas runs over the liquid and leaves it standing. The buffer does not do that: it mixes the gas in, kilogram for kilogram, and gives on what it holds. One such fitting takes 622 / 0.063 s, some 49,000 ticks, to turn over.
 - It was there before: the old 0.6 kg/s was over the speed.
-- **U-400 has it too, in part** (*inferred*): at 7,050 its valve had passed 1,041 kg and 815 were in its drums, reactor and gas lines. The rest, some 230 kg, would be in fittings sized on its wash water, and some 1,500 of its 7,450 ticks. The trial of U-400 alone counted 342 kg in "the lines" for the same reason.
+- **U-400 has it too, in part** (*inferred*, and **refuted** by the second trial below, where its fill did not move): at 7,050 its valve had passed 1,041 kg and 815 were in its drums, reactor and gas lines. The rest, some 230 kg, would be in fittings sized on its wash water, and some 1,500 of its 7,450 ticks. The trial of U-400 alone counted 342 kg in "the lines" for the same reason.
 - **The cure:** a gas too slow to carry the liquid along runs over it, and the liquid stands: [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 10.
 
 ### The loops never purge in the joined world: the purge valves face backwards (a rig fault, cured in 6f8275fa2)
@@ -158,6 +158,44 @@ One run of the code of d3466d8b2 (a first start was stopped after 1,740 ticks, m
 - **U-400**, 5 kg, 9,650 to 10,150. From 9,250 to 9,650 D-402 goes from 138.6 to 145.0 bar at 55 °C, unchanged. The two drums' gas space stands at 86.3 m3, their gas goes from 375,900 to 387,800 mol (+3.2 %) and is 1.1 % hotter on average, from D-401's 202 to 229 °C. So some three quarters is gas that came in and a quarter heat; no oil displaced anything then (D-401's level stood). R-401 gave up 10 kg of its hydrogen in the same time, as its bed went from 343 to 417 °C; the rest is make-up the loop did not use yet.
 - **U-400 alone** (289 kg) opened as the oil arrived: D-402 went from 138.1 to 145.1 bar in one slice while its gas cooled, 69 to 66 °C. Gas pushed into it, not heat in the drum. So my inference above is half right: the arriving oil pushes the loop's gas, it does not warm it. Why the joined loop gave 139.1 bar at the same moment is not known.
 - **U-500**, 238 kg from 9,050 to the end, 0.1 to 0.4 kg/s on and off. D-501's gas cools as it opens (50 to 48 °C) and its moles rise: gas alone. The make-up program does not go under 0.644 kg/s, and R-502 uses less than that while it runs cool (its wells 344 °C for joined-11's 370, E-503's valve at 8.9 for 11.9: its search law, an open item). joined-11 vented the same way, 0.06 to 0.4 kg/s, until 10,700, and stopped as R-502 warmed.
+
+## The joined world again, with both faults cured: a second trial (2026-12-28)
+
+One run of 86ed2d3fc, as the last one: the limit 16,000 for this run, no outages, limit and readings taken back (`tmp/h2-low/trial-joined-2.patch`). It ends at the limit: U-300 has all its marks but the off gas. Ticks after the settings, *measured* unless marked.
+
+| | U-300 | U-400 | U-500 |
+|---|---|---|---|
+| Loop at its pressure (last trial) | 11,058 (never) | 7,458 (7,450) | D-503 2,158, D-501 5,258 (2,150, 5,350) |
+| Made up until then, kg | 139 | 1,116 (1,116) | 839 (855) |
+| Hydrogen in the loop then, kg | 79 | 879 | 842 |
+| Oil on the reactor | 12,401 | 8,408 | 6,111 and 7,201 |
+| Last mark (last trial) | 15,301, **off gas missing** (none) | 11,701 (12,001) | 9,801 (9,601) |
+| Relief, kg (last trial) | 0 | 289, 8,558 to 9,458 (5) | 124, 9,558 to 13,758 (238) |
+| Purge at rest, kg/s (last trial) | 0.0056 (0) | 0.0368 (0) | 0.0265 (0) |
+
+- **U-300** reached distillate at 15,259 and water at 15,301. In joined-10 and joined-11 the off gas came 0 to 200 ticks after the distillate, so the run most likely stopped just short of it (*inferred*).
+- **U-800** takes 0.069 kg/s of purges, the sum of the three. At the end: feed 11.92 kg/s, product 1.355, recovery 0.761, purity 0.99786, **under the 0.998 its report asks** (0.99780 at the end of the last trial, without a purge, so the purges are not the cause). Marks: first product 1,643, full 2,742, import shut 3,042 after 757 kg; U-600 done at 3,101. The run ended before the reviews' end checks, so these are read from the log.
+- **One hold, not in the last trial:** a network (island 11441) refused its step at tick 2,300 of the world, some 1,700 after the settings. No loop, nor the header, stood still for it, and every network runs at the end. Which line it was, how long it stood and whether the new rule brings it are not known: the log names no unit and no save was made then. No job was cut off.
+- **The cut-off rule** acted 30, 33 and 28 times at the three spillbacks, the last at 11,158. The largest network has 136 nodes.
+- **State calls:** 33.6 million in 15,450 passes and 10,506 solves. The last trial counted none, so there is no figure to set beside them.
+
+### Where the hydrogen is
+
+The saves at the two ends, every fitting's own contents flashed against its volume:
+
+| Hydrogen beyond what the fittings' volumes take, kg | last trial | now |
+|---|---|---|
+| U-300 | 189.9 | 0.6 |
+| U-400's drum lines | 4.0 | 5.6 |
+| The shared hydrogen network | 48.7 of 237 | 45.0 of 232 |
+
+The rest at the shared network is hot hydrogen at 145 to 151 bar, at most 2.7 times its fitting's volume: gas that warmed where it was, D46.
+
+**During the fill more is missing, and this rule does not reach it:**
+
+- U-300 had given 139 kg for 79 in the loop as it was full. The gap grows from the first tick (20 kg at 2,458, 44 at 5,458) and levels off near 62. U-400's levels off near 245 by 5,000, to the kilogram as in the last trial, so my inference above, that the slow gas took U-400's 230 kg, was wrong.
+- U-400's gap falls from 334 to 199 kg as the oil arrives, while the relief gives off 289.
+- *Candidate, not checked:* the hydrogen a fast sweep leaves in its fittings (NETWORK_FAULTS_REVIEW section 10, open): it grows with the buffer's mass, levels off, and leaves when a denser stream comes. A save at some 6,000 ticks, read as above, would show it. By the amounts the gap is worth some 1,600 ticks of U-400's fill (245 kg at 0.151 kg a tick) and 4,800 of U-300's (60 kg at 0.0126), and it may be what U-400's relief vents.
 
 ## Tests
 

@@ -509,7 +509,8 @@ Measured on the network alone: three fittings of 9.74 kg of water in a DN50 line
   fitting. Not built.
 - After a sweep, the gas a fitting still holds keeps its mass as the line's pressure falls, as a fitting's own fluid does (D46; fault 96's test
   asks it). In the 50 g/s case that is 0.40 kg in three fittings, the worst 285 times its volume at 2 bar and 13 times at 30. It does not grow.
-  The rule before gave the same.
+  The rule before gave the same. In the joined world it may be the 245 kg U-400 and the 60 kg U-300 take beyond their loops while they fill
+  (candidate: [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md), the second trial).
 
 **Moved reference.** `ColumnTagsTest.aCompoundTheLineDoesNotListWaitsAndTheOthersGoOn` read what the distillate line gave over 100 ticks and now
 reads it over 600; the rate it asks, 0.8 of what is made, is unchanged. The line's rate did not move (1.3517 mol a slice before and after). Its

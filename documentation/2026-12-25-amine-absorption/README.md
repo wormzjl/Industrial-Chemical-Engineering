@@ -463,6 +463,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-27: the pressure law on a compressor's suction failed its proof on U-300 (0.461 kg/s of make-up against 0.053 used, the rest through the separator's relief): an absorber shows a shortage only behind it and a surplus only ahead of it. The three units keep their make-up programs. Owner: the absorber's gas side is changed after the test world passes ([ABSORBER_GAS_SIDE_PLAN.md](ABSORBER_GAS_SIDE_PLAN.md), from a read-only design study).
 - 2026-12-27: a full outlet gives by the make its buffer is of, not by a last make it closed down itself (T-502 behind K-501; `COLUMN_FAULTS_REVIEW.md`, section 7). Direct calls only; U-500 alone is the proof.
 - 2026-12-28: both faults cured. A branch says which way its stream goes, and the layout check fails a valve that faces backwards ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)). A gas too slow to carry a fitting's liquid along runs over it and is no longer swallowed ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 10, with two simplifications for the owner).
+- 2026-12-28: the joined world a second time, with both faults cured: U-300 fills (11,058 ticks) and has all its marks at 16,000 but the off gas; the three purges flow and U-800 takes them; one short hold early on; U-300 and U-400 still take 60 and 245 kg more than their loops hold as they fill ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 
 ## Open items
 
