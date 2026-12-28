@@ -65,16 +65,40 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
      * @param pairCap the total, mol/kg, up to which its pair terms are used as printed; above it they read the molalities of a
      *        water at the cap with the same ratios. Infinite for none
      * @param rate how fast it reacts with a gas on a tray, for a base that has one; else null
+     * @param absorption how a tray's water takes it up, for a gas that reacts there; null for one that meets the gas film alone
      */
     public record Master(String id, String revision, String source, String compound, String henry, boolean dissolves, String ionTag,
-                         Map<String, String> bound, double pairCap, Rate rate) {
+                         Map<String, String> bound, double pairCap, Rate rate, Absorption absorption) {
         public Master {
             named(id, revision, source);
             Objects.requireNonNull(compound);
             bound = Map.copyOf(bound);
             if (!(pairCap > 0)) throw new IllegalArgumentException("pair_cap_mol_per_kg: must be above 0");
             if (!dissolves && henry != null) throw new IllegalArgumentException("henry: a master without a molecule in the water has none");
+            if (absorption != null && (henry == null || rate != null)) throw new IllegalArgumentException("absorption: expected a gas with a Henry constant and no rate of its own");
         }
+    }
+
+    /**
+     * How a gas reacts in the liquid film of a tray, read by its rate law: at the bases' {@link Rate}s, or at once and in both directions.
+     *
+     * @param diffusivity {@code d0, d1} of {@code D = d0 exp(d1 / T)} in water, m2/s
+     * @param henry {@code h0, h1} of {@code h0 exp(h1 / T)}, Pa m3/mol, that the rates were fitted with; null for a gas at once, which takes the plan's
+     */
+    public record Absorption(String source, boolean atOnce, List<Double> diffusivity, List<Double> henry) {
+        public Absorption {
+            Objects.requireNonNull(source);
+            diffusivity = List.copyOf(diffusivity);
+            if (diffusivity.size() != 2 || !(diffusivity.get(0) > 0)) throw new IllegalArgumentException("absorption: diffusivity_m2_per_s: expected 2 numbers, the first above 0");
+            if (atOnce != (henry == null)) throw new IllegalArgumentException("absorption: henry_pa_m3_per_mol: belongs to a gas at a rate, and to no other");
+            if (henry != null) {
+                henry = List.copyOf(henry);
+                if (henry.size() != 2 || !(henry.get(0) > 0)) throw new IllegalArgumentException("absorption: henry_pa_m3_per_mol: expected 2 numbers, the first above 0");
+            }
+        }
+
+        public double diffusivity(double kelvin) { return diffusivity.get(0) * DeterministicMath.exp(diffusivity.get(1) / kelvin); }
+        public double henry(double kelvin) { return henry.get(0) * DeterministicMath.exp(henry.get(1) / kelvin); }
     }
 
     /**
@@ -420,12 +444,20 @@ public record AqueousRecords(Map<String, Master> masters, Map<String, Species> s
     }
 
     private static Master master(JsonObject o, String id) {
-        only(o, "compound", "henry", "molecule", "ion_tag", "bound", "pair_cap_mol_per_kg", "rate");
+        only(o, "compound", "henry", "molecule", "ion_tag", "bound", "pair_cap_mol_per_kg", "rate", "absorption");
         String molecule = optional(o, "molecule");
         if (molecule != null && !molecule.equals("none")) throw new IllegalArgumentException("molecule: expected none, or no field");
         return new Master(id, revision(o), source(o), JsonFields.text(o, "compound"), optional(o, "henry"), molecule == null, optional(o, "ion_tag"),
                 o.has("bound") ? each(JsonFields.object(o, "bound"), JsonFields::text) : Map.of(),
-                limit(o, "pair_cap_mol_per_kg", Double.POSITIVE_INFINITY), o.has("rate") ? rate(JsonFields.object(o, "rate")) : null);
+                limit(o, "pair_cap_mol_per_kg", Double.POSITIVE_INFINITY), o.has("rate") ? rate(JsonFields.object(o, "rate")) : null,
+                o.has("absorption") ? absorption(JsonFields.object(o, "absorption")) : null);
+    }
+
+    private static Absorption absorption(JsonObject o) {
+        for (String key : o.keySet()) if (!List.of("source", "reaction", "diffusivity_m2_per_s", "henry_pa_m3_per_mol").contains(key)) throw new IllegalArgumentException("absorption: " + key + ": unknown field");
+        String reaction = JsonFields.text(o, "reaction");
+        if (!reaction.equals("at_once") && !reaction.equals("at_a_rate")) throw new IllegalArgumentException("absorption: reaction: expected at_once or at_a_rate");
+        return new Absorption(source(o), reaction.equals("at_once"), numbers(o, "diffusivity_m2_per_s"), o.has("henry_pa_m3_per_mol") ? numbers(o, "henry_pa_m3_per_mol") : null);
     }
 
     private static Rate rate(JsonObject o) {

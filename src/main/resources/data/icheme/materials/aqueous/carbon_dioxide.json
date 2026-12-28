@@ -11,5 +11,11 @@
     "Monoethanolamine": "MonoethanolamineCarbonDioxide",
     "Diethanolamine": "DiethanolamineCarbonDioxide",
     "Methyldiethanolamine": "MethyldiethanolamineCarbonDioxide"
+  },
+  "absorption": {
+    "source": "Reacts with a base at the base's rate. Diffusivity d0 exp(d1/T), m2/s, and Henry constant h0 exp(h1/T), Pa m3/mol, in water: Versteeg et al. 1996. The rate constants were fitted with them, so a tray does not take the plan's Henry constant (5 % above at 45 C, 25 % below at 120 C).",
+    "reaction": "at_a_rate",
+    "diffusivity_m2_per_s": [2.35e-6, -2119],
+    "henry_pa_m3_per_mol": [2.82e6, -2044]
   }
 }

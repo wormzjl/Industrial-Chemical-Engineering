@@ -158,6 +158,8 @@ psi  = 1/2 { [ (DF/DE - 1) sqrt(K CA0 CB0) + (DF/DB) CA,i K ]^2
 
 **[INF] Check eq 41a before use.** The term `sqrt(K CA,0)` as printed does not have the units of a concentration; `sqrt(K CA0 CB0)` does. For unloaded amine (CA0 = 0) and equal DB, DE, DF both reduce to `psi = 1/2 { sqrt[(K CA,i)^2 + 4 CB K CA,i] - K CA,i }`.
 
+**Built (2026-12-29)**: the same film model with every base of the water, by one root in the hydrogen ion at the interface (`TrayRateLaw.reversible`). With one base and the gas's own ions it is eq 41a with `sqrt(K CA0 CB0)` (`TrayRateLawTest.theReversibleLimitIsOlanders`).
+
 **Reversible CO2 + MEA** (OSTI 1827025 eq 14a, from Danckwerts and Weiland; Keq = [MEAH+][MEACOO-]/([CO2][MEA]^2)):
 
 `Einf = 1 + (D_MEACOO/D_CO2) sqrt(Keq) [MEA] / { [1 + 2 (D_MEACOO/D_MEA) sqrt(Keq [CO2]i)] ( sqrt[CO2]b + sqrt[CO2]i ) }`

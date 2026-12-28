@@ -265,7 +265,7 @@ class LayeringTest {
         var named = Pattern.compile("\"(" + String.join("|", ids) + ")\"");
         var allowed = java.util.Set.of("science/fluid/network/Air.java");
         var found = new ArrayList<String>();
-        for (String folder : List.of("science/column", "science/plant/column", "science/flowsheet", "science/fluid", "science/integrity", "science/aqueous")) try (Stream<Path> files = Files.walk(ROOT.resolve(folder))) {
+        for (String folder : List.of("science/column", "science/plant/column", "science/flowsheet", "science/fluid", "science/integrity", "science/aqueous", "science/masstransfer")) try (Stream<Path> files = Files.walk(ROOT.resolve(folder))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList()) {
                 String at = ROOT.relativize(file).toString().replace('\\', '/');
                 Matcher match = named.matcher(Files.readString(file, StandardCharsets.UTF_8));

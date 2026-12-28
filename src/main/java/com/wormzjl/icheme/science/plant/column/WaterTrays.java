@@ -9,7 +9,6 @@ import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
 import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.masstransfer.FoamingLaw;
-import com.wormzjl.icheme.science.masstransfer.TrayRateLaw;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.math.DeterministicMath;
@@ -380,8 +379,9 @@ public class WaterTrays {
     public List<Amine> held(double[] moles) {
         double[] whole = apparent(moles);
         double all = amines(moles);
-        int carbon = list.indexOf(TrayRateLaw.CARBON_DIOXIDE);
-        return IntStream.range(0, size).filter(i -> amine[i] && whole[i] > 0).mapToObj(i -> new Amine(i, list.get(i), whole[i], carbon < 0 ? 0 : whole[carbon] / all)).toList();
+        // The gas a base takes at its rate (its record's): what a solution is corroded and fouled by counts it apart.
+        double slow = plan == null ? 0 : IntStream.range(0, plan.size()).filter(m -> plan.absorption(m) != null && !plan.absorption(m).atOnce()).mapToDouble(m -> whole[plan.compound(m)]).sum();
+        return IntStream.range(0, size).filter(i -> amine[i] && whole[i] > 0).mapToObj(i -> new Amine(i, list.get(i), whole[i], slow / all)).toList();
     }
 
     /** The place among {@link #ions} of the gas at {@code i} of the list, or -1. */

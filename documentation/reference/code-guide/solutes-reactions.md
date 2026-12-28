@@ -253,13 +253,23 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   `(0.776 + 4.57 hw − 0.238 Fs + 104.8 QL/Wl)/√Sc` and `19700 √D (0.4 Fs + 0.17) tL`. The interface area is Zuiderweg's
   (1982), `40 φ^−0.3 X^0.37` in spray and `43 φ^−0.3 X^0.53` in froth. The two do not meet at the switch, `FP = 3 Wl hL/Ab`,
   so between half and twice it the logarithm of the area goes from one to the other by a smoothstep in `ln FP`. It enters
-  through carbon dioxide's Hatta number alone, `Ha = √(k2 [free amine] D)/kL`. Enhancement: Wellek (1978) with the film model's
-  instantaneous limit, at which hydrogen sulfide stands; the gas at the interface is the vapour's own equilibrium. Rate
+  through the Hatta number alone, `Ha = √(k2 [free amine] D)/kL`. The gas at the interface is the vapour's own equilibrium. What a gas does in the film is its record's
+  (`AqueousRecords.Absorption`), and no class names one:
+  - `at_a_rate` (carbon dioxide): Wellek (1978) with the film model's irreversible limit.
+  - `at_once` (hydrogen sulfide, the mercaptans): a proton passes at once and may come back, so E is the film model's for a reversible reaction (Olander 1960; van Swaaij and
+    Versteeg 1992, equation 41): `E = 1 + (what the gas's ions carry)/(D (Ai − A0))`, every base and the gas on their equilibria at both ends of the film. The tray's own ions
+    give the constants, one root per gas and tray (`TrayRateLaw.reversible`). Water's own anion is a base, so a caustic water takes a mercaptan. The ions diffuse as the bases on the mean, that
+    anion as the gas.
+  - Its ends: 1 without capacity (a mercaptan over MDEA: 1.0 to 1.8, 0.25 to 0.37 a tray), `1 + D_ion r/D` for a trace (`r` ions beside a molecule). The two-film sum is linear in the
+    driving force, with E taken at the vapour's pressure, its lowest; under a large driving force in a lean solvent E falls to the irreversible limit `1 + Σ D_B [B]/(D Ai)`,
+    which bounds it there: the free base is all there is to bring.
+  - no record (ammonia, sulfur dioxide, hydrogen chloride): the gas film alone.
+  Rate
   constants: Pinsent 1956 (ammonia, a base like the amines), Versteeg 1996 (MEA), Tomcej and Otto (MDEA), a zwitterion set at 25 °C with MEA's temperature factor (DEA).
-  Properties: carbon dioxide's diffusivity and Henry constant in water (Versteeg 1996), the diffusivity by the viscosity
-  ratio to the power −0.8, that ratio by Weiland 1998 on the sum of the two loadings; hydrogen sulfide diffuses as carbon
-  dioxide, with the water chemistry's Henry constant; the amines by Snijder 1993; the gas by Fuller (`transport/gas_diffusion_volumes.json`, `FluidData.diffusionVolumes`); water's surface tension (IAPWS).
-  Without a base both gases meet the two films alone (enhancement 1).
+  Properties: the diffusivity in water and, for carbon dioxide, the Henry constant its rates were fitted with (Versteeg 1996, in its record: not the plan's, which is 5 % above it at 45 °C and 25 % below at 120 °C), the diffusivity by the viscosity
+  ratio to the power −0.8, that ratio by Weiland 1998 on the sum of the loadings; the gases at once diffuse as carbon
+  dioxide, with the water chemistry's Henry constants; the amines by Snijder 1993; the gas by Fuller (`transport/gas_diffusion_volumes.json`, `FluidData.diffusionVolumes`); water's surface tension (IAPWS).
+  Without a base every gas with a record meets the two films alone (enhancement 1).
   No clear liquid, or a gas load far above flooding (NG at 0), gives an efficiency of 0; no gas flow the gas film alone.
   `tools/amine-absorption/tray-rate-law.mjs` is its reference.
 - **The pH that is read** (`WaterReader`; walls, contents, a column's parts). The one law on all the masters of the records, whatever the list
