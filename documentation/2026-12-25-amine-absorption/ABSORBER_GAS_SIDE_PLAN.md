@@ -187,3 +187,23 @@ Read in the code. These replace sections 3, 6 and 8 where they differ.
 8. **Section 3, formats.** State 61, facts 37, `icheme-53`. The certificate's replay revision is `replay-3`; it moves when a graph first holds a contact.
 9. **Section 8, step 2** has more places to serve: the rest rule, the start curves, the tag pass, the water readings. As written, the rest rule needs nothing: a contact acts on what arrives, and at rest nothing does.
 10. The line numbers of section 3 have moved; the tower's exchange that X copies stands.
+
+## 11. The design values for steps 3 to 7, and what they meet today (2026-12-29)
+
+Ruled by the main thread from `HYDROPROCESSING_DESIGN_BASIS.md` (batch branch, `84663bcf1`, not merged here yet). Nothing below is built. **[M]** measured in the stored runs `tmp/hydrogen-unit/runs/`, **[R]** read, **[C]** computed.
+
+| Value | U-300 | U-400 | U-500 |
+|---|---|---|---|
+| Safety valve on the high-pressure separator, bar | 52.5 | 153.5 | 145.5 on D-501 (131 bar), until the common loop stands |
+| The valve it replaces, bar [R] | 47 | 145 | 131 |
+| Alarm / oil stopped, C | 416 / 427 | 425 / 440 | 416 / 427 |
+| Today [R] | 420 / 490 | 420 / 490 | 420 / 490 |
+| Hottest bed on the way up, C [M] | 323 | **448 to 449** | 419 |
+| Hottest bed after an outage, C [M] | 324 | **458 to 459** | 422 |
+
+1. **U-400 goes over 440 C today**, on the way up (tick 3,500 to 3,600) and as its feed comes back. With the new limit alone its oil would stop at each start. So the quench on each bed's inlet temperature comes first and the limits
+   after it, in one proof. If the new quench does not keep the start under 440 C, that is a finding for the main thread, not a reason to move the limit.
+2. **The make-up's pressure part reads the relief's set** (`ControlExamples.Makeup.settling` [R]). With the relief far off, the time is bound by the loop's own delay: 127, 185 and 210 s. The pressure then stands off its set
+   by up to 0.24, 0.97 and 2.1 bar where the loop uses 5 % less than its sheet [C]. All stay under the safety valves; whether 2.1 bar in U-500 is wanted is the main thread's.
+3. **D-503 has no valve of its own**, today and in this step: V-503 lets its gas to K-501's suction. By the same rule it would be 158 bar (142 bar working).
+4. **R-502 on aged catalyst** takes hydrogen at 430 C, over the 427 C limit. With oil its wells read less; before the oil comes the limit may bar the start. To be seen in the aged review.
