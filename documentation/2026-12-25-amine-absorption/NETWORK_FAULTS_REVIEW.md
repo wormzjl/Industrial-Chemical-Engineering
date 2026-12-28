@@ -353,10 +353,62 @@ It failed. The hydrogen network and U-500's loops in it stand still from tick 4,
 | hydrogen, 4,300 on | solved: 14.9; 13.6; 13.7 |
 
 - The two rules did not make the early holds: the code before them refuses the same saved steps. joined-7 had 9625's too, once.
-- The feed valve's opening was passed. In the last hold 14 of 29 failed passes stall at two fittings of gas alone, 74 (a make-up header at 22 bar between two valves) and 100 (behind H-502, no flow), whose phases are right. 73 % of the calls come after an attempt's first failure.
+- The feed valve's opening was passed. In the last hold 14 of 29 failed passes stall at two fittings of gas alone, 74 (K-801's suction header at 22 bar) and 100 (behind H-502, no flow), whose phases are right. 73 % of the calls come after an attempt's first failure.
 - The world's solves end at the 45 s; the replay of the same save solves in 19 s with the trace on. What differs is not shown. *Candidate*: the control boxes' sets, which the replay takes from the saved graph.
 - U-500's relief, by the review's samples every 600 ticks: 0 at 2,343, 2.77 kg/s at 2,943, 0 after the stop. The kilograms vented from 2,401 to 3,000, the relief per 3,000 ticks and R-502 at 6,000, 12,000 and 18,000 cannot be read from this run.
 
 Saves: `tmp/u800-hold/j9-1001`, `j9-1101`, `j9-1607`, `j9-3701`, `j9-4401`, `j9-end`; log `tmp/hydrogen-unit/runs/joined-9.txt`.
+
+### The still line laid out with what its donors send: tried, not built
+
+A fitting that nothing reaches at the start's flows takes, on each open connection of a line that can flow, a quarter of its mass of what the neighbour sends that the pressure drives from (both where the drive is under 1e-3 of the pressure).
+Read from the start's neighbours (C1), or one fitting after the other (C2). C1F and C2F also start the line at its law's flow. Million state calls over the six replays; steps accepted and refused at the save's length:
+
+| Form | `j8-4208` | `joined-6-3501` | `j8-3607` |
+|---|---|---|---|
+| none | 16.6; 9 and 3 | 6.6; 7 and 1 | 24.5; 17 and 16 |
+| C1 | 12.8; 9 and 3 | 24.4; 16 and 8 | 5.6 a replay (4.1); 17 and 16 |
+| C2 | 20.9; 13 and 4 | 19.0; 12 and 4 | **5.7; 7 and 2** |
+| C1F | 14.8; 9 and 3 | 24.7; 16 and 8 | 5.3 a replay; 17 and 16 |
+| C2F | 13.9; 9 and 3 | 19.4; 12 and 4 | 13.9; 9 and 6 |
+
+- `j8-3607`: the cause was right. Fittings 35 and 104 begin with water, and of 25 failed passes one is left.
+- The other two: the valve opens inside a solve, with the line's flows still at 0. The leaving-phase rule strikes the water of 35, 104 and the crown in the first iterates, and 35 fails again without it. Failed passes: 14 to 21, and 7 to 27.
+- So the condition for building it is not met: attempts with the line open are still refused with failed passes, and `joined-6-3501` costs three times as much.
+
+### The hold at 4,300 (joined-9)
+
+**The event.** The hold before it, 3,600 to 3,684, stopped R-502: its bed was booked 100 ticks ahead of the network, its effluent account filled, and its hydrogen inlets shut. P-502 stopped on lost hydrogen, and K-502 ran against shut valves
+at no flow. In the slice from 4,300 R-502's inlet opens again, wide, with its effluent asking for 61 kg/s where 30 is normal.
+
+**What has no root** (`j9-end`, 4 s). The step solves with the inlet shut. The inlet opens, and 5.5 kg/s go into R-502 through the make-up line, for K-502 stands still. The hydrogen header falls from 160 to 156 bar. The pass still holds the spillback
+at 160 bar into K-801's suction, and a valve that holds a pressure its header cannot reach draws gas back.
+
+| Iterate | Product valve to 74, kg/s | Spillback, kg/s | 74: bar, K | 74: composition, energy row | 100: K | 100: energy row |
+|---|---|---|---|---|---|---|
+| 1 | 28 | -26.4 | 21.98, 349 | 19.8, 25.9 | 678 | 0.05 |
+| 2 | 1,910 | -26.6 | 9.79, 348 | 18.8, 24.5 | 678 | 0.05 |
+| 3, 4 | 1,830 | -25.8 | 0.97, 345 | 17.3, 22.8 | 678 | 0.04 |
+
+The worst row is the product valve's flow, then 74's composition and energy. The pass stalls at the third iterate. 74 is K-801's suction header at 22 bar: gas at 160 bar's rate runs back out of it, and its pressure falls to the floor. Then the loop opens the eight valves
+that regulate, and 100 (behind H-502's coil) begins the next pass at 2,047 K. Its energy row stands at 36.0, 35.8, 35.4, 35.2, 35.1 over five iterates.
+The replay gets through at 0.25 s with 94 passes, 11 of them failed.
+
+**World and replay.** The replay from 12,924: 12 attempts, 8 accepted, refused at 4, 2, 1 and 0.5 s; accepted at 0.25 s (on its second start), 0.5, 1, 2, 3.7, 5.1, 6.0 and 1.4 s; 175 passes, 29 failed, 2.29 million state calls. **The world's counters are not kept**: a job past its limit returns
+nothing, and the log has only the hold. After each hold the engine halves the slice, 100 ticks down to 1, and then waits longer between tries (read
+in `IslandCoordinator.hold`); the log has 12 holds at 4,300, each at the limit. The replay of those shorter slices, state calls and steps accepted and refused:
+
+| Slice, ticks | 100 | 50 | 25 | 12 | 6 | 3 | 1 |
+|---|---|---|---|---|---|---|---|
+| `j9-4401`, million | 2.47; 8, 4 | 2.31; 6, 4 | 2.31; 5, 4 | 2.23; 5, 4 | 1.98; 5, 4 | 2.02; 5, 4 | 1.36; 5, 4 |
+| `j9-end`, million | 2.29; 8, 4 | 2.24; 6, 4 | 2.21; 5, 4 | 2.30; 5, 4 | 1.99; 5, 4 | 1.66; 5, 4 | 1.35; 5, 4 |
+
+- The cost is the opening itself, not the slice: halving saves at most 45 %, and four steps are refused at every length.
+- *Inferred*: a slower machine does not explain the world. Its one-tick tries would need 55 to 60 % of the first one's work, and all 12 failed. The world solved a harder job than the replay.
+- *Candidate*: the control boxes' sets. The replay takes those of the graph's last commit; the world's boxes went on scanning after 4,300, and no save of a hold has the sets they gave. `j8-3607` did the same: solved with the older sets,
+  not with the later ones. To prove it, the job's sets, or its counters when it is cut off, must be logged; neither is.
+
+**The 45 s** is the engine's own limit, `solver.deadlineMilliseconds` (45,000; at most 60,000), wall clock from the job's admission. A player's world has it. When it passes, the network stays at its last state and is tried again after a cadence, 125 ticks
+here, on half the slice; everything else goes on. The device's screen shows the engine's words in the warning colour, `HELD: no result within the solve limit`, untranslated and without a remedy. Units on such a network run on what they last read, and then stop, as R-502 did.
 
 **Open, for the review:** the drum in `StarvedRegulatingValveTest` swings by some 90 kg a slice under a starved valve and does not come to rest.
