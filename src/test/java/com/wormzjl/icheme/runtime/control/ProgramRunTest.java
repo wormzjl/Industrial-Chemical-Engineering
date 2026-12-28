@@ -774,6 +774,34 @@ class ProgramRunTest {
         assertEquals(CLOSED, result.writes().get(SWITCH_A), "the empty drum trips at once");
     }
 
+    /**
+     * A loop makes up no missed time: its reading stands for five cadences and comes back, and the output moves once, as after one, never by a move for each cadence missed. The
+     * programs' own law sums nothing up: the time that passed only ages the wait for its last move's answer.
+     */
+    @Test
+    void aLoopWhoseReadingStoodMovesOnceWhenItComesBack() {
+        var stood = search(330, 0, 2);
+        var ran = search(330, 0, 2);
+        double before = Double.NaN;
+        for (var box : List.of(stood, ran)) before = (double) searchRun(box, 2).get(1);
+        for (int k = 0; k < 5; k++) assertEquals(before, flow(scan(stood, 0)), 1e-12, "cadence " + k + " on the standing reading");
+        for (var box : List.of(stood, ran)) box.read(HEAT, 300 + 20 * before, 0);
+        double after = flow(scan(stood, 30)), one = flow(scan(ran, 5));
+        assertNotEquals(before, after, "it moves on the new reading");
+        assertEquals(one, after, 1e-12, "by one move");
+    }
+
+    /** One scan over {@code seconds}. */
+    private static ProgramRun.Result scan(Box box, double seconds) {
+        var result = ProgramRun.run(box.plant, BOX, 7, box.facts, box.facts.compile(), box.sensors, box.readings, box.memory, seconds);
+        box.memory = result.memory();
+        return result;
+    }
+
+    private static double flow(ProgramRun.Result result) {
+        return ((HandleWrite.Valve) result.writes().get(MASS)).law().massTarget();
+    }
+
     @Test
     void whileItsReadingStandsAProgramsTimerAndOutputStand() {
         // The flow's good word runs a 5 s timer on valve A: a scan on a reading that stands covers no time.
