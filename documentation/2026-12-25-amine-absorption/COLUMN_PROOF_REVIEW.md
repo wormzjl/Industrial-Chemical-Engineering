@@ -8,7 +8,7 @@
 - **The two defects**: a water column stated its products' contents where nobody had stated any, so a lean solvent read as softened water; the design feed of an oil column took a trace of bound gas.
 - **One older test flaw**, the plant's: `ColumnTagsTest` measured a closure of 1e-22 mol against itself. The lane leaves those tests out, so nobody had seen it.
 - **The cases u300 to u800 and the units' numbers are made again.** No built size moves; E-601 stands at the edge of its size and is held.
-- **The units' columns are now of stainless steel**, as every other vessel of theirs was.
+- **The units' columns are now of stainless steel**, as every other vessel of theirs was; T-701 and its overhead of the nickel alloy.
 
 ## The merge
 Three texts (README, `PassiveNetwork`, one import list) and three stored cases, which are the plant's with this branch's key change. Nothing beyond text.
@@ -61,15 +61,26 @@ Loss of the governing spot, mm/y [M]. The world's vessels of these units were of
 
 | Wall | Carbon steel, plant's code | Carbon steel now | Stainless steel now | Built, old | Built, new |
 |---|---|---|---|---|---|
-| T-701 and its rig | 0.126 | 0.917 | 0.183 | Carbon | Stainless |
+| T-701 and its overhead | 0.126 | 0.917 | 0.183 | Carbon | Nickel alloy (0.018) |
 | T-601 and its rig | 0.040 | 0.179 | 0.005 | Carbon | Stainless |
 | T-501 and its rig | 0.454 | 0.453 | 0.005 | Carbon | Stainless |
 | T-301 and its rig | 0.070 | 0.070 | 0.002 | Carbon | Stainless |
 | D-301 | 0.160 | 0.507 | 0.101 | Stainless | |
 | D-701; P-701 and E-701 | 0.069; 0.126 | 0.298; 0.520 | 0.060; 0.104 | Stainless | |
 
-One rule for the plant (`PlantBuilder.material`) takes the place of the one for each vessel, so T-301 and T-501 follow though this change does not touch them. Stainless steel is what practice gives a stripper's wet overhead. T-701 then loses its 1.5 mm in 8 years; only the nickel alloy is
-green there (0.018).
+One rule for the plant (`PlantBuilder.material`) takes the place of the one for each vessel, so T-301 and T-501 follow though this change does not touch them.
+
+**T-701, ruled 2026-12-28** (open to the owner's veto): its overhead is of the nickel alloy. Loss of each spot, mm/y [M]:
+
+| Spot of T-701 | Carbon steel | Stainless steel | Nickel alloy |
+|---|---|---|---|
+| Feed tray | 0.520 | 0.104 | 0.010 |
+| Bottom, and the kettle | 0.003 | 0.0005 | 0.0001 |
+| Top | 0.718 | 0.144 | 0.014 |
+| Condenser, receiver, reflux pump | 0.917 | 0.183 | 0.018 |
+
+The column takes the alloy with them: on stainless steel its own feed tray and top are over the green line (0.1), and the game reads a column as one wall, at its worst spot, its condenser's among them. The kettle is green on stainless steel and stays. The rule is one line of U-700's rig
+(`CrudeUnitPlant.Rig.overhead`), which any column may set. The game test now reads the wall: 0.018 mm/y in the world. The case does not move. P-701 and E-701, on stainless steel, stand at 0.104, just over the line; not changed.
 
 ## What ran
 | Run | Holds | Result |
@@ -86,8 +97,35 @@ green there (0.018).
 
 ## Open
 1. **For the owner**: T-701's margin, 55 mg/kg on the sheet and 61.5 in the world against 100. More reboiler duty would widen it (not calculated); that moves U-700's sheet, valve and case.
-2. **For the owner**: E-601 held at 19.9 %; stainless steel on T-301 and T-501, which do not need it.
+2. **For the owner**: E-601 held at 19.9 %; T-701's nickel alloy; stainless steel on T-301 and T-501, which do not need it.
 3. `TreatingUnit.HYDROGEN_TAKEN` (1.09 mol/s) is more than the three loops' rich solvents hold (0.96). Older than this branch. Not changed.
-4. Not run: U-300, U-400, U-500 and the joined world started in a game on the merged code; chain-100 and the campaign, which the lane owes; the count of solves `pending` makes at rest; the 420 cold starts on U-500's feed.
-5. The texts of the guide and the screens wait for their own word.
+4. The units and the joined world have run since (below): U-400 has a network hold in its feed outage. Not run: chain-100 and the campaign, which the lane owes; the count of solves `pending` makes at rest; the 420 cold starts on U-500's feed.
+5. The guide's chapter and the screens are done (stage A6, below); the code guide, the tutorial's merge items and the translations are merge preparation.
 6. The monitoring cables of U-400 and U-500 each leave out one socket, whose cell holds a pipe (a warning in the build review's log). The plant's: earlier logs of the build review show the same two. Not changed.
+
+## The worlds on the combined code
+2026-12-28, each once, each in a world of its own, one after another [M]. Last marks in ticks after the settings; the plant's are of its own code (0c18c0827).
+
+| Run | Result | Last mark (the plant's) | Jobs cut off (the plant's) |
+|---|---|---|---|
+| U-700, its game test, T-701 of nickel alloy | Passed | All reached; wall 0.018 mm/y | 0 |
+| U-800, its game test | Passed | All reached | 0 |
+| U-300, `review-hydro-diesel` | Passed, every outage | 5,257 (5,257) | 0 |
+| U-400, `review-hydro-residue` | Passed, every outage | 5,301, levels (5,201) | **9** (1) |
+| U-500, `review-hydro-cracker` | Passed, every outage | 4,213 (4,313) | 0 (0) |
+| Joined, `review-reaction-world` | Passed, at tick 17,950 (15,530) | U-300 5,657 (5,557); U-400 6,100 (6,401); U-500 4,757 (5,485); U-600 3,064 (3,276); U-800 2,850 (2,740) | **0** (2) |
+
+**U-400's nine jobs**, a network hold that passed by itself.
+- *Expected*: with the feed off for 600 ticks the effluent falls to 4.2 kg/s, the loop stays at 138.2 bar, and the feed comes back.
+- *What happened*: the loop's network (48 nodes, 50 pipes) is cut off first in the slice from tick 15,500, in the outage's last 100 ticks, after 14 of its 20 s: 181 passes, 85 of them failed, 4.2 million state calls. It stands held in spells to tick 16,100, over the feed's return, eight jobs more. Seven of them take no step at
+  all; each opens all of the flow valves 3 to 8 times, and none is found short. K-401 loses its flow, P-401 stops once and P-402 twice. The last job goes through on the next try. The feed is back after 7,200 ticks (5,400), of 24,000 allowed.
+- *Not the chemistry, nor a column* (*measured*): at tick 15,501, as the job is cut off, every reading of the unit is the plant's run's within 1 %. The plant's one cut-off job is in the same outage's return (slice 15,900); before that thread's section 14 it had ten, beginning in the same 100 ticks. Why the solve
+  finds no step there is not traced.
+- The saves from tick 15,401 on and the log: `tmp/u400-hold/`, 15,501 the one just after the first cut-off.
+
+## Stage A6: the guide and the screens
+- **The chapter "Gas treating"** names the column's own settings and no service. The absorber's step says on which tab the condenser is set to None; the regenerator's says All returned; the term "sour water" points to the reading Trays hold. The stripper's step already said "the same column".
+- **One line was wrong**: the term "amine" said that of two amines only the larger binds. Both do, since stage A2.
+- **The screens** are drawn from the shipped code in both themes, at 464 by 254 and 320 by 240: a regenerator, an absorber, a sour water stripper on its reboiler and on live steam (new, `-Donly=stripper`), the assembly. All labels are whole at 464 by 254; no service, imperial unit or product name on any. No screen needed a change.
+- **Seen, not changed**, all older than this stage: at 320 by 240 the Feed page cuts its phase keys and compound names ("Orga", "Hyd"); a running absorber's door is titled "Distillation column", the simulator's "Absorption column"; the Solver page says "Wet trays: none" of trays that hold a solvent.
+- Tests: the 8 classes that read the texts, 39 tests, pass; the first run failed one, on my lines' length.
