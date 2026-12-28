@@ -925,7 +925,7 @@ public final class PassiveStepSolver {
                 // outlet. Every other valve goes on regulating. A network of four units had one such valve, a column's feed asked for
                 // 30 kg/s, and all 16 opened with it, a let-down from 142 bar to 6 among them; no step size passed that point.
                 if(changedSeeds==null&&devices.openPumping(graph,modes,boundaryClosed,openedOnFailure,iterate)){tally.openedShort();if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
-                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){tally.openedAll();if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
+                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure,failuresAllowed==SHORT_FAILURES)){tally.openedAll();if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
             }

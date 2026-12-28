@@ -403,9 +403,14 @@ final class DeviceModes {
      * passes more than the target, as after {@link #openStarved}, whose rule this is without its condition. Once per valve
      * per solve, so a valve that fails regulating after it was opened ends the solve. Only for a failed pass whose iterate has
      * no valve short of its set: {@link #openPumping} is asked first and opens that one alone.
+     *
+     * <p>A size that is a guess ({@code trial}) opens a valve only where it is the one that regulates (batch 2026-12-25-amine-absorption): of several, one may be short and
+     * the others let their lines go, and a shorter step costs less than the passes that bring them back. A network of four units opened thirty of them at 4 s, and
+     * spent half its solve on heater coils at 100 times their flow.</p>
      */
-    static boolean openFailedRegulators(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] opened) {
+    static boolean openFailedRegulators(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] opened,boolean trial) {
         boolean changed=false;
+        if(trial){int regulating=0;for(int edge=0;edge<modes.size();edge++)if(modes.get(edge)==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&!valve.pressureControl())regulating++;if(regulating>1)return false;}
         for(int edge=0;edge<modes.size();edge++)
             if(!opened[edge]&&modes.get(edge)==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&!valve.pressureControl())
                 {modes.set(edge,FlowControl.Mode.VALVE_OPEN);opened[edge]=true;changed=true;}
