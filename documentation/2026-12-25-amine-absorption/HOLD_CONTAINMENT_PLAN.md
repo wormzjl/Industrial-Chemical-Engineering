@@ -283,3 +283,12 @@ P-702 and P-403 are centrifugal: no one-way devices by their law.
 | Core index (748) | island id, revision, generation, clock, cadence, certificate summary, pack reference |
 
 Vessel facts are grouped by island but keyed by vessel id; on a rebuild the islands are compiled again from the registrations (FluidFacts:1133). A junction's content is state. No saved field holds a boundary at a valve, and none holds material in transit between two networks; only heat has one.
+
+## 7. The study's answer: no split is built (main thread, 2026-12-29; open to the owner's veto)
+
+- **Section 6 corrects section 1.** The 136 nodes are held together by the header, the make-up trains with their spillbacks and the purges. A cut at one-way valves parts only V-502.
+- **Section 3's rule (N1) changed the question.** A hold now pauses every network joined to it by units, split or not, so a split no longer limits how far a hold reaches.
+- **A cheaper retry is not shown.** A failing pass costs 22,700 state calls at 136 nodes and 22,200 at 48. A split would bring three new failure modes: material in transit as a saved fact, an order among networks, and joining
+  again when a valve stops regulating.
+- **The lever is how often and how long a network holds**: U-400's hold (N3, `NETWORK_FAULTS_REVIEW.md`, section 18), and keeping the accepted steps of a cut-off job. Both stay on the list.
+- **Taken up again only** if accepted jobs of the joined network come near the job limit. The joined run with the water lines (N5) prints their counters once: passes, state calls, the share of the 45 s used.
