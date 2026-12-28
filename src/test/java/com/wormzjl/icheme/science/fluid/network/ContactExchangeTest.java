@@ -13,8 +13,8 @@ final class ContactExchangeTest extends PortFixture {
     /** The phases of a {@link PipeTransfer.Stream}, in its own order. */
     private static final int OIL=0,FREE_WATER=1,VAPOUR=2;
     private static final long IN=10,OUT=11,VESSEL=2;
-    /** What of the methane stays in the gas, and the water the solvent gives per mole of it. */
-    private static final double KEPT=.1,GIVEN=.01;
+    /** What of the methane stays in the gas, and the water the solvent gives per mole of what arrives: under what the gas holds at the vessel's pressure, or it would condense there. */
+    private static final double KEPT=.1,GIVEN=.004;
     private final int methane=index("Methane");
 
     private FluidThermodynamics.State gas(double pressure,double methaneShare,double waterShare) {
@@ -59,17 +59,17 @@ final class ContactExchangeTest extends PortFixture {
     private static double pressure(PassiveIntervalSolver.Result result){return result.graph().reservoirs().get(1).state().pressure();}
     private static double sum(double[] n){double all=0;for(double x:n)all+=x;return all;}
 
-    /** 3 of 10 moles are methane and the solvent keeps nine tenths of them: 0.03 methane, 0.7 nitrogen and 0.01 water leave per mole that came. */
+    /** 3 of 10 moles are methane and the solvent keeps nine tenths of them: 0.03 methane, 0.7 nitrogen and 0.004 water leave per mole that came. */
     @Test
     void theSolventTakesItsShareOfWhatArrivesAndTheVesselEndsAtTheTreatedGas() {
-        var result=run(plant(gas(5e5,.3,0),vessel(3e5),1e5,solvent()),40);
+        var result=run(plant(gas(5e5,.3,0),vessel(3e5),1e5,solvent()),60);
         var came=line(result,IN).forward().phaseMoles()[VAPOUR];var taken=booked(result,Kind.CONTACT);
         assertTrue(came[methane]>0);
         assertEquals(-(1-KEPT)*came[methane],taken[methane],1e-7*came[methane]);assertEquals(GIVEN*sum(came),taken[water],1e-7*sum(came));assertEquals(0,taken[nitrogen],1e-7*sum(came));
         assertEquals(0,sum(booked(result,Kind.DRAIN)));
         var held=result.graph().reservoirs().get(1).inventory().moles();
-        assertEquals(.03/.74,held[methane]/sum(held),.01*.03/.74);assertEquals(.01/.74,held[water]/sum(held),.01*.01/.74);
-        assertEquals(sum(came)*.74,sum(line(result,OUT).forward().componentMoles()),.01*sum(came),"what comes less what is taken goes on");
+        assertEquals(.03/.734,held[methane]/sum(held),.01*.03/.734);assertEquals(GIVEN/.734,held[water]/sum(held),.01*GIVEN/.734);
+        assertEquals(sum(came)*.734,sum(line(result,OUT).forward().componentMoles()),.01*sum(came),"what comes less what is taken goes on");
     }
 
     @Test
@@ -103,17 +103,18 @@ final class ContactExchangeTest extends PortFixture {
     @Test
     void anEmptyVesselFillsAndThenTreats() {
         var empty=PassiveNetwork.emptyVessel(VESSEL,0,1,model);
-        var result=run(plant(gas(5e5,.3,0),empty,1e5,solvent()),40);
+        var result=run(plant(gas(5e5,.3,0),empty,1e5,solvent()),60);
         var held=result.graph().reservoirs().get(1).inventory().moles();
-        assertEquals(.03/.74,held[methane]/sum(held),.01*.03/.74);
+        assertEquals(.03/.734,held[methane]/sum(held),.01*.03/.734);
         assertTrue(booked(result,Kind.CONTACT)[methane]<0);
     }
 
-    /** A wet gas: its water falls to the sump whole, and the vessel holds the gas alone. */
+    /** A wet gas: its water falls to the sump whole. A solvent that dries what is left leaves the vessel holding gas alone. */
     @Test
     void arrivingLiquidFallsToTheSump() {
         var wet=gas(5e5,.3,.2);assertTrue(FluidThermodynamics.holdsPhase(wet,FluidThermodynamics.AQUEOUS));
-        var result=run(plant(wet,vessel(3e5),1e5,solvent()),10);
+        var part=solvent();double[] kept=part.kept();kept[water]=.1;
+        var result=run(plant(wet,vessel(3e5),1e5,new GasContact(kept,new double[mw.length],part.price(),0)),10);
         var came=line(result,IN).forward().phaseMoles();var drained=booked(result,Kind.DRAIN);
         for(int c=0;c<drained.length;c++)assertEquals(-came[OIL][c]-came[FREE_WATER][c],drained[c],1e-7*sum(came[FREE_WATER]),"compound "+c);
         assertFalse(FluidThermodynamics.holdsPhase(result.graph().reservoirs().get(1).state(),FluidThermodynamics.AQUEOUS));
