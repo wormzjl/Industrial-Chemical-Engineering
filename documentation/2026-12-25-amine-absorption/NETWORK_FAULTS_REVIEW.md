@@ -237,18 +237,52 @@ refuses the step. Five standing tests failed on it, one of them with a hold. The
 | first point, next pass from the trial point, given back = it stands | 2 | not run |
 | first point, next pass from the pass's own start, given back = it stands for the rest of the solve | 0 | 0.75 |
 
-The numbers of failing tests are of those five, for the forms between. The last form is in the worktree, not committed: it departs from the ruled "given back = a refused step" and awaits the main thread's word. In it a phase of a fitting is struck and given back once at most, so there is no cycle, and no point without it is accepted. `select`'s picks on it: 3,440 cases, one moved. `StarvedRegulatingValveTest` compared the outlet's mean
-with the feed within 2 % over twelve slices of a drum that fills and drains; it was 193.83 for 198.1 kg/s. The drum gained the other 4.27 kg/s. The test closes that balance now, to 1e-6.
-
-**B, the feed valve** (*measured*). The flow is not the cause: the exchanger side behind D-504 (pipe 107) gives the same heat per kilogram at 1e-9 and at 1 kg/s, and its wall stands at 325.7 K. The heat curve is. It is sampled on the liquid the fitting held as the
-step began, and the law reads the arriving liquid's enthalpy on it. At 1e-9 kg/s, by the composition of the point: an inlet at 325.7 K, +0.0 kJ/kg; at 364.2 K, +5.2 (it should be cooled); at 330.2 K, +165; at 311.6 K, +189, and fitting 104
-goes to 386 K behind a wall of 325.7 K. A curve is renewed for another stream only after a pass has converged. Of the passes that fail, side 107 misreads its inlet by over 5 K in 38 of 45 (`joined-6-3501`) and 28 of 39 (`j8-3607`).
-Two forms tried in the replay, on the last form of A; failing passes without a phase emptied, and million state calls:
+The numbers of failing tests are of those five, for the forms between. **Built** (b35bfa51a): the last form, and a pass that fails without the struck phases gives them all back too (a fitting nearly all water, held as gas by one trial, has no
+root without its water). Each phase is struck and given back once at most, so there is no cycle, and no point is accepted without a phase its equilibrium holds. 3,441 selected cases pass. Six replays per save, each at another
+interval length (0.90 to 1.07 of the save's), without a wall clock; million state calls:
 
 | Form | `j8-4208` | `joined-6-3501` | `j8-3607` |
 |---|---|---|---|
-| none | 1; 0.75 | 42; 4.17 | 39; 5.02 |
-| the curve sampled at the pass's start on what the start's flows bring | 11; 2.27 | 22; 2.05 | 38; 4.61, held |
-| the inlet read less the enthalpy its other composition has at the curve's temperature | 12; 2.44 | 24; 2.43 | 22; 3.55 |
+| before | 3.87 to 3.96 | 2.24, 5.33 (two runs) | not run |
+| as built | 0.83 to 0.86 | 0.56 to 1.63 | 6.09 (one run) |
 
-One replay is one path, and `j8-4208`'s 0.75 is a lucky one. No form ends the failures: what is left stalls mostly at fittings 62 (one phase where its own equilibrium has three) and 35.
+**`StarvedRegulatingValveTest`** compared the outlet's mean with the feed within 2 %. Before the rule it was 198.249 kg/s for 198.1, with fb05b845c 193.832, the drum gaining the other 4.27. The old run was not at rest either: both swing by some
+90 kg a slice, the outlet between 180 and 220 kg/s, and only the swing's phase at the window's start differs (278.8 kg in the drum, or 6.2). The 2 % held for the test's one case: the old code misses it in 5 of 28 feeds and targets, by
+2.3 to 5.3 %, and the mass closes in each. The test closes the drum's balance now, to 1e-6.
+
+**B, the feed valve** (*measured*). The flow is not the cause: the exchanger side behind D-504 (pipe 107) gives the same heat per kilogram at 1e-9 and at 1 kg/s, and its wall stands at 325.7 K. The heat curve was. It is sampled on the
+liquid the fitting held as the step began, and the law read the arriving liquid's enthalpy on it. At 1e-9 kg/s an inlet at 330.2 K took 165 kJ/kg, one at 311.6 K 189, and fitting 104 went to 386 K behind a wall of 325.7 K.
+
+**Built** (4113345fc, `HeatCurve.inlet`): a fitting's stream, all liquid (one or two) or all gas, of another make than the curve's is read at the curve's enthalpy of its own temperature. Under 1e-4 of mass share moved it is read as before, to the
+bit; from 2e-4 wholly by its temperature. Gas beside liquid is read as it was: its temperature does not say how much is gas. `OtherStreamHeatTest`: a gas oil on a naphtha's curve, 82 kJ/kg apart, takes 0 at the wall's temperature
+(82.4 kJ/kg before). 5 K over and under, the duty is within 6 % of the one on its own curve at 1e-9 and 1 kg/s. At 20 kg/s it is 1.62 times that, for the film is the held, thinner liquid's; the curve is sampled again on the converged
+point. The heat booked is the heat the stream takes, to 1e-9. 2,107 selected cases pass, no reference moved.
+
+It is right, and it does not end the hold. Six replays per save again:
+
+| Form | `j8-4208` | `joined-6-3501` | `j8-3607` |
+|---|---|---|---|
+| A alone | 0.83 to 0.86; 1 step refused | 0.56 to 1.63; 0 or 1 | 6.09; 19 |
+| A and B | 2.74 to 2.78; 3 | 0.96 to 1.33; 1 | 4.08 to 4.10; 16 |
+
+**What still costs: a step is lost at fittings 35 and 104, and solved on** (28 December, *measured*, one traced replay per save on A and B).
+
+- The first failed pass of an attempt has its worst row at 35 or 104 in 9 of 11 attempts, on both sides of the exchanger as the feed valve opens. Fitting 62 is never the first. It fails only in passes that start from a failed one.
+- A pass after a failed one starts from the failed iterate, with a phase folded. There 35 starts at 952, 1,798 and 36 K, where all it can hold is oil and water at 326 K, and 62 at 230 to 280 K.
+- Of 11 attempts with a failed pass 10 end refused. One recovered, after a single failure. The work after an attempt's first failure is 59, 54 and 55 % of each save's state calls.
+- The loop already refuses a step after 6 failed passes in a row, 3 at an interval's first sizes (`FAILURES`, `SHORT_FAILURES`). Those counts were read from captures in which each emptied phase was a failed pass. A strikes it now without one.
+
+Forms tried on A and B, million state calls over the six replays; accepted and refused steps are the same in every form:
+
+| Form | `j8-4208` | `joined-6-3501` | `j8-3607` |
+|---|---|---|---|
+| none | 16.6 | 6.6 | 24.5 |
+| a failed pass gives back the last strike alone | 19.7 | 9.6 | not complete |
+| the opened valve's line starts at its law's flow | 11.1 | 6.6 | 24.5 |
+| the same, for every open line that stood still | 14.8 | 5.9 | 28.6 |
+| after a failure the next pass starts from the pass's own start | 13.4 | 5.9 | 32.2 |
+| **two failed passes in a row allowed** | 10.0 | 4.4 | 23.5 |
+| **one failed pass in a row allowed** | **7.7** | **4.0** | **17.4** |
+
+**Proposed, not built:** one failed pass in a row in place of 6 and 3. `SHORT_FAILURES`, `SHORT_TRIALS` and `refusals` go. What it does not do: the same sizes are refused, for why 35 and 104 find no root there is not shown. The first failures
+stall with small rows (0.01 to 0.3) at sound temperatures (316 to 327 K) in 8 of 11 attempts.
