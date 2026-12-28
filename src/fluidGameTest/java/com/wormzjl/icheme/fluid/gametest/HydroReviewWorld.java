@@ -61,7 +61,15 @@ public final class HydroReviewWorld {
 
         Diesel(HydroDieselRig rig, String... outages) {
             super("U-300", rig, java.util.stream.Stream.concat(java.util.stream.Stream.of(Outage.solvent(rig)),
-                    java.util.Arrays.stream(outages).map(s -> s.equals(HydroUnit.MAKEUP) ? Outage.hydrogen(rig, s) : new Outage(s, 600, s.equals(HydroUnit.WASH_WATER) ? HydroUnit.WASH_PUMP : null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
+                    java.util.Arrays.stream(outages).map(s -> outage(rig, s))).toList());
+        }
+
+        /** The wash header sinks to D-702's pressure, as it does without P-702; every other supply is shut. */
+        private static Outage outage(HydroDieselRig rig, String s) {
+            if (s.equals(HydroUnit.MAKEUP)) return Outage.hydrogen(rig, s);
+            if (s.equals(HydroUnit.WASH_WATER))
+                return new Outage(s, 600, HydroUnit.WASH_PUMP, () -> RigWatch.header(rig, s, com.wormzjl.icheme.testworld.SourWaterUnit.WASH_DRUM_PRESSURE), () -> RigWatch.header(rig, s, com.wormzjl.icheme.testworld.SourWaterUnit.WASH_HEADER));
+            return new Outage(s, 600, null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true));
         }
 
         @Override

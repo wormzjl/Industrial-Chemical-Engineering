@@ -150,6 +150,13 @@ final class RigWatch {
         rig.tools.supply(rig.ends.get(stream), on);
     }
 
+    /** The supply {@code stream} of {@code rig} at {@code pascal}, its contents as they are: a header that lost its pump, whose line stands open. */
+    static void header(HydroUnitRig rig, String stream, double pascal) {
+        var world = rig.plant.world;
+        var r = world.registrations().get(rig.tools.id(rig.ends.get(stream)));
+        world.edit(r.device().id(), r.revision(), r.device(), new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(r.spec().volume(), r.spec().temperature(), pascal, r.spec().composition()));
+    }
+
     /** The share of {@code compound}, by mass, in what crossed the boundary {@code stream} over its network's last interval; 0 where nothing did. */
     static double share(HydroUnitRig rig, String stream, String compound) {
         long end = rig.tools.id(rig.ends.get(stream));
