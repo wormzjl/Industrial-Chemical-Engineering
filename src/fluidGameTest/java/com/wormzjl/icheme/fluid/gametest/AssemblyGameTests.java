@@ -231,7 +231,8 @@ public final class AssemblyGameTests {
         else {
             var ports = unit.stations().stream().map(s -> s.port().name()).sorted().toList();
             if (!ports.equals(List.of("BOTTOMS", "FEED", "OFF_GAS"))) failure[0] = "ports: " + ports;
-            else if (view.condensate() != com.wormzjl.icheme.science.equipment.Condensate.RETURNED || !view.water()) failure[0] = "condensate: " + view.condensate() + ", water trays: " + view.water();
+            // What its trays hold follows from its first solve, which waits for a feed.
+            else if (view.condensate() != com.wormzjl.icheme.science.equipment.Condensate.RETURNED || view.water()) failure[0] = "condensate: " + view.condensate() + ", water trays before a feed: " + view.water();
         }
         AssemblyService.stop(p.level, p.column.origin());
     }
