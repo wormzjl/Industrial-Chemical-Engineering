@@ -716,7 +716,9 @@ Services: the wash water `WATER`, the sour water `WASTE_WATER`, D-702's nitrogen
 - U-700's gases and D-702's vent end at the edge as before. A lone unit's wash water is a supply at 5 bar and its sour water ends at 1.8 bar, the header's own numbers.
 - The four sour waters behind level valves keep 0.05 m inside their units; only the lines between units are wider.
 
-**Hand estimates, to be replaced by Size all**: A-701 (one bay, 3 by 6 m), P-702 (21.6 m3/h, 39 m), P-403 (4.1 m3/h, 14.5 m), the bores of the new lines, and the products of `SourWaterUnit.SIZED`.
+**Sizes by Size all** (2026-12-29, on the catalog with sulfur dioxide and the mercaptans): A-701 two bays in series, 2.5 by 5 m; P-702 0.05 m, 21.6 m3/h at 39 m; P-403 0.05 m, 4.07 m3/h at 14.5 m (at 19 % of its rated
+flow, the smallest pump there is); P-302 the smallest plunger model, P-404, P-503 and P-504 the second (P-504 at 52 %). The stripped water's line takes 0.1 m by the ruling: the sized 0.075 m
+leaves 8 % of its 0.25 bar at a fifth over the flow. The wash water's lines inside U-400 and to R-501's effluent are 0.075 m. The four cases are made again; no other size moved.
 
 **What waits for a run, in order**
 1. `testClasses`; `SourWaterUnitTest`, `HydroDieselUnitTest`, `HydroResidueUnitTest`, `HydroCrackerUnitTest` give the sizes. Until the cases `u300`, `u400`, `u500` and `u700` are made again, their `theStoredCaseIsTheSettledSheet` fails.

@@ -526,6 +526,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: the layout plan's open points answered from the code ([TEST_WORLD_LAYOUT_PLAN.md](TEST_WORLD_LAYOUT_PLAN.md), section 7): how a rack carries a pipe, a cable's length, what the route search can be told. Documents only.
 - 2026-12-29: sulfur dioxide and the two mercaptans join the water chemistry; a master ionises alone where its own constant is above 1e-4 mol/kg; the cubic holds all three in water by the law's constants; no number of the six units moved. Three screen faults cured ([SULFUR_DIOXIDE_WATER_REVIEW.md](SULFUR_DIOXIDE_WATER_REVIEW.md)).
 - 2026-12-29: N1 runs: its tests pass; a cooling tower acts on its lines' wakes after each cycle it catches up ([HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md), section 3); a held network's readings are marked on the consoles and walls.
+- 2026-12-29: N5 compiled and sized: the four units' sheets hold on their new equipment, u300, u400, u500 and u700 made again; the reviews in the game follow.
 
 ## Open items
 

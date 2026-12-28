@@ -154,7 +154,7 @@ public final class HydroResidueUnit {
         var out = new LinkedHashMap<String, HydroUnit.Pump>();
         out.put(CHARGE_PUMP, new HydroUnit.Pump(144.765, 1871.73));
         out.put(DISTILLATE_PUMP, new HydroUnit.Pump(21.6297, 43.0385));
-        out.put(WATER_PUMP, new HydroUnit.Pump(4.07, 14.5));
+        out.put(WATER_PUMP, new HydroUnit.Pump(4.07225, 14.4847));
         return out;
     }
 
@@ -177,7 +177,7 @@ public final class HydroResidueUnit {
         out.put("effluent 4", new LineSizing.Size(0.25, 1));
         out.put("effluent 5", new LineSizing.Size(0.25, 1));
         out.put("hot gas 1", new LineSizing.Size(0.25, 1));
-        out.put(WASH_WATER, new LineSizing.Size(0.05, 1));
+        out.put(WASH_WATER, new LineSizing.Size(0.075, 1));
         out.put(WASHED, new LineSizing.Size(0.05, 1));
         out.put("hot gas 2", new LineSizing.Size(0.2, 1));
         out.put("hot gas 3", new LineSizing.Size(0.15, 1));

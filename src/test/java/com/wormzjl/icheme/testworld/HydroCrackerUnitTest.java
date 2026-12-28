@@ -120,7 +120,7 @@ final class HydroCrackerUnitTest {
     /** The feed exchanger and the condenser are the smallest shells there are; R-501's beds rise over the lamp's 30 K; the half-boiled column feed takes two lines. */
     @Test
     void everySizeIsGreenOrNamed() {
-        assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.TREATER, HydroCrackerUnit.COLUMN + "/condenser", "product oil 2"), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
+        assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.TREATER, HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.WASH_PUMP_2, "product oil 2"), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
         HydroCrackerUnit.SIZED.units().forEach((tag, size) -> {
             if (!(size instanceof ValveSizing.Size)) assertNotNull(HydroCrackerUnit.SIZED.shape(tag), tag);
         });
@@ -155,7 +155,7 @@ final class HydroCrackerUnitTest {
         HydroChecks.closes(coked, EDGE);
         inSpecification(coked, .25);
         // A third less naphtha turns the reflux pump down to 52 % of its rating; the feed of H-503 takes two lines, as on fresh catalyst.
-        assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.TREATER, HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.COLUMN + "/reflux pump", "product oil 2"),
+        assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.TREATER, HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.COLUMN + "/reflux pump", HydroCrackerUnit.WASH_PUMP_2, "product oil 2"),
                 coked.offGreen().keySet(), () -> coked.offGreen().toString());
 
         var first = CompletableFuture.supplyAsync(() -> HydroSizing.sizedAll(young()));

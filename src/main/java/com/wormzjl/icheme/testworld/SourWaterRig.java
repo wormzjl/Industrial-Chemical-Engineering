@@ -152,8 +152,8 @@ public final class SourWaterRig extends HydroUnitRig {
         line(SourWaterUnit.COLUMN_FEED, waterHot, feed, sized.bore(SourWaterUnit.COLUMN_FEED));
 
         line("stripped 1", bottoms, cleanIn, sized.bore("stripped 1"));
-        line("stripped 2", cleanOut, coolerIn, sized.bore("stripped 2"));
-        line("stripped 3", coolerOut, washIn, sized.bore("stripped 3"));
+        line("stripped 2", cleanOut, coolerIn, SourWaterUnit.STRIPPED_BORE);
+        line("stripped 3", coolerOut, washIn, SourWaterUnit.STRIPPED_BORE);
         tee(SourWaterUnit.SOFT_WATER, soft, "stripped 3", true, SOFT_BORE);
         line(SourWaterUnit.VENT, washGas, vent, NITROGEN_BORE);
         tee(SourWaterUnit.WASH_NITROGEN, pad, SourWaterUnit.VENT, true, NITROGEN_BORE);

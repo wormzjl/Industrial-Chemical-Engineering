@@ -206,7 +206,7 @@ public final class HydroCrackerUnit {
         out.put("treated 6", new LineSizing.Size(0.2, 1));
         out.put("treated 7", new LineSizing.Size(0.2, 1));
         out.put("treated 8", new LineSizing.Size(0.25, 1));
-        out.put(WASH_WATER, new LineSizing.Size(0.05, 1));
+        out.put(WASH_WATER, new LineSizing.Size(0.075, 1));
         out.put(WASHED, new LineSizing.Size(0.05, 1));
         out.put("treated 9", new LineSizing.Size(0.25, 1));
         out.put("treated 10", new LineSizing.Size(0.2, 1));

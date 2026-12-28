@@ -213,7 +213,7 @@ public final class HydroUnit {
         out.put(CONDENSER, new ExchangerSizing.Size(false, 1, 0.75, 3));
         out.put(RECEIVER, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true));
         out.put(REFLUX_PUMP, new PumpSizing.Size(0.05));
-        out.put(WASH_PUMP, new PumpSizing.Plunger(2));
+        out.put(WASH_PUMP, new PumpSizing.Plunger(1));
         out.put("K-302", new CompressorSizing.Size(UnitType.PISTON, 0.15, 2));
         out.put("A-302", new AirCoolerSizing.Size(1.5, 3, new ProcessUnit.Bank(1, 2), 1));
         out.put("K-303", new CompressorSizing.Size(UnitType.PISTON, 0.15, 2));

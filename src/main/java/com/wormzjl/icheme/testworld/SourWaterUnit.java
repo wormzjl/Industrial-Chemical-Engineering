@@ -150,6 +150,9 @@ public final class SourWaterUnit {
     static final DrumSizing.Size RECEIVER_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false), WASH_DRUM_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false);
 
     /** U-700's sizes: what Size all gives of the sheet, but for the two drums above; {@code SourWaterUnitTest} makes them again. */
+    /** The stripped water's line from E-701 to D-702, m: it runs on the column's pressure alone, 0.25 bar, of which the sized 0.075 m takes 0.23 at a fifth over the flow. */
+    static final double STRIPPED_BORE = .1;
+
     public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.819, 28.870), REFLUX_PUMP, new HydroUnit.Pump(3.0276, 23.011), WASH_PUMP, new HydroUnit.Pump(21.57, 39.05)), lines(), Map.of(),
             new HydroUnit.Column(1.5, 367.87, columnFeed(), .15), products(), products());
 
@@ -162,9 +165,9 @@ public final class SourWaterUnit {
         out.put(KETTLE, new ExchangerSizing.Size(true, 1, .5, 4));
         out.put(RECEIVER, RECEIVER_SIZE);
         out.put(REFLUX_PUMP, new PumpSizing.Size(.05));
-        out.put(WASH_COOLER, new AirCoolerSizing.Size(3, 6, new ProcessUnit.Bank(1, 1), 1));
+        out.put(WASH_COOLER, new AirCoolerSizing.Size(2.5, 5, new ProcessUnit.Bank(1, 2), 1));
         out.put(WASH_DRUM, WASH_DRUM_SIZE);
-        out.put(WASH_PUMP, new PumpSizing.Size(.065));
+        out.put(WASH_PUMP, new PumpSizing.Size(.05));
         return out;
     }
 
@@ -181,7 +184,7 @@ public final class SourWaterUnit {
         out.put("stripped 1", line(.15));
         out.put("stripped 2", line(.075));
         out.put("stripped 3", line(.075));
-        out.put("wash 1", line(.1));
+        out.put("wash 1", line(.075));
         out.put("wash 2", line(.1));
         out.put(WASH, line(.075));
         out.put(STRIPPED, line(.05));
