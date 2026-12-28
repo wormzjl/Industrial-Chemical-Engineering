@@ -805,4 +805,16 @@ The network then stands as it was at the interval's start and certifies as at re
 
 Test: `CoupledSetsTest.aLineOnlyItsOwnPressuresHoldFindsItsRoot`, the three frames alone: 22, 42, 82 and 145 bar.
 
-**Open:** in the logged run one slice (tick 3,600, island 2833) had no result within the solve limit; the next one had. Not traced; it belongs with the jobs cut off. Save `tmp/h2-low/snaps/U-500-3701`.
+## 17. Open: jobs cut off as D-504 fills hold the joined world
+
+**Seen** (*measured*, `review-reaction-world` once, ea2e5ed78; log `tmp/hydrogen-unit/runs/joined-final.txt`, saves `tmp/h2-low/snaps/joined`). From tick 4,300 of the world, 3,700 after the settings, 19 jobs reach the 45 s limit. The network that the hydrogen header makes of U-300, U-400, U-500 and U-800 (136 nodes) stands at tick 4,706 of its own from there on. U-400's other network (48 nodes) stands at 5,625. I stopped the run at tick 6,451: nothing had committed for 1,600 and 800 ticks, and a unit alone ends at 600.
+
+**It is not new with this stretch's three changes.** U-500 alone had one such job in the logged run before them, and two in its final run (ticks 3,500 to 3,700). It came through by itself there and passed. The joined trials on the new header whose loops the trains filled from empty (three, the longest to tick 20,344) had none.
+
+**What the jobs do** (*measured*, the `CUT_OFF` lines). They work the whole 45 s: 87 to 237 passes, 42 to 97 of them failed, 2.8 to 5.3 million state calls. They do not wait behind each other. The retries take ever shorter slices, down to 0.2 s of process, and fail there too. The header network's last four accept no step from tick 4,706; U-400's last two stop at 0.728 s of their slices.
+
+**Where, in the header's network** (*measured*, the save of tick 5,164 replayed with its refused passes logged; it is cut off offline as well). The rows are D-504's, U-500's flash drum, and those of the let-down line that feeds it: fittings 3517, 3523 and -10635 at 6.6 bar, 3322 before R-502's oil line. D-504 stands at 5.7 to 6.8 bar on its way to 8, its boot a quarter full. Oil with hydrogen in it comes from 142 bar and turns to gas and liquid in them; the trials throw their pressures between 1.4 and 3.4 bar, change their phases, and one ends on a composition the flash refuses.
+
+**Not known:** why these fittings have no root there, and what holds U-400's network. Its save alone solves in 0.4 s, so what it lacks is in what the live world adds (its valves' last laws, its ports' accounts); both stand in the `CUT_OFF` lines, so it can be replayed.
+
+**To do next** (none built): the replay of the save of tick 5,164 is at hand (`tmp/h2-low/hold`), and is the start for the cause. A cut-off job that hands its accepted steps on would have carried 14 of the 19 forward, but not past tick 4,706: there no step is accepted.

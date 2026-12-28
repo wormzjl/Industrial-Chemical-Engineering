@@ -96,6 +96,25 @@ Two charges before this one (2026-12-28): the drums with the lines' and the reac
 
 It is no race (*read*). A unit stands in the engine's tick that applies its placing, T (`FluidWorldAuthority.tick`: the solved intervals come in first, then the queued edits). Its networks are made in that same step, so their first interval comes in at T+1 at the soonest. The reactor runs only from its first cycle, at the next full 100 ticks after T. The rig is asked in every tick, so between T and T+1. A bed that does not take its fill ends the build with its reason.
 
+### The final runs (ea2e5ed78, 2026-12-28, each once): every unit passes alone, the joined world does not
+
+*Measured*, ticks from the settings; a stream's mark has 6,000. U-600, U-700 and U-800 ran again because the rigs' code for the valves had changed.
+
+| Unit | Result | Marks | Hydrogen its relief let out on the way up, of what its drums were built with |
+|---|---|---|---|
+| The build review | passes, the idle loops at rest | | |
+| U-300 | passes | hydrogen 801, oil 3,001, off gas last at 5,357 | 0 of 71 kg |
+| U-400 | passes | hydrogen 401, oil 1,101, distillate 4,901, levels 5,201 | 95 of 868 kg |
+| U-500 | passes; two jobs cut off, 3,100 to 3,200 in | hydrogen 101 and 701, oil 1,401 and 2,301, levels 4,101, off gas last at 4,413 | 419 of 818 kg |
+| U-600 | passes | solvent to all three 64, acid gas 1,901 | |
+| U-700 | passes | sour gas 1,701 | |
+| U-800 | passes | full product 2,745, the import shut 2,845 | |
+| Joined | **fails**: two networks held from 3,700 on; stopped at 5,851 | U-500 lacks its levels and off gas, U-400 its distillate and levels, U-300 its products; U-800's import shut at 2,836 | not read |
+
+The relief's figure is all the gas it let out, which is nearly all hydrogen (*inferred*). The joined world's fault: [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 17.
+
+**The valves, read at the settings** in every one of these runs: D-403, D-404, D-502 and D-504 hold nothing. So no gas passed a let-down valve before its set.
+
 ### The runs on the second charge (4e09a0dbd, 2026-12-28, each once): two of five fail
 
 *Measured*, ticks from the settings; a stream's mark has 6,000.
