@@ -362,6 +362,54 @@ U-300 and U-500 pass. No limit but U-400's is crossed.
 - **Open, not this package's:** the joined review has no outages and never had any ("outages left out" in the trials above says no more than that). There the solvent and the hydrogen come over lines between the units, so
   what is shut for an outage has to be chosen and built. Until then no outage tries the shared header.
 
+### U-400 again, D-401's 340 C a finding at rest (02f5f2eb2)
+
+Ruled 2026-12-28 (open to the owner's veto): in an outage and its return 340 C ends no run; the peak and what cracks are logged. On the way up it ends the run as before (the ruling does not name that phase). The limits `UP` and phase 0's
+24,000 were lifted for the run and taken back. **It passes, with every outage.** Marks by 11,101 ticks after the settings; "back" is the three clean reports in a row, of 24,000 allowed.
+
+| Outage, 600 ticks | Loop, bar | Back, ticks | Relief, kg | Hottest bed, C | Oil pumps' stops | Jobs cut off |
+|---|---|---|---|---|---|---|
+| Solvent | 138.2 | 3,600 | 0 | 422 | none | 0 |
+| Make-up | 138.2; 145.1 once on its return | 2,400 | 14, on its return | 454 | none: the bed's interlock did not act | 0 |
+| Feed | 138.2; to 145.2 on its return | 7,800 (old supply 6,000) | 207, on its return | 420 | P-401 twice, P-402 three times | **10** |
+
+- **D-401 in the make-up outage:** 336.7 C in it, 340.7 on its return, over 340 for 200 ticks. At most 0.41 kg of the 4,920 kg of oil it held and passed in them cracked, 0.008 %.
+- **Open, new, not traced: the feed's return.** Ten jobs of the loop's 48-node network are cut off and it stands held in three spells, the longest some 500 ticks of the 600 that end a run. The first spell starts in the outage's last 100 ticks. The old supply's run had none here.
+  The jobs are not U-500's kind: 106 to 246 passes, 3.2 to 3.8 million state calls, so some 15,000 to 31,000 a pass (U-500's: 1,800), and three have no accepted step. While it stands held the oil pumps stop and K-401 has no flow. It came through by itself.
+  The saves are kept (`tmp/h2-low/snaps/u400-feed-*`).
+
+## Open items for the package after T
+
+- **A compressor at its highest ratio passes what comes:** its suction stands at the discharge over the ratio and its flow is free up to its set. Right in kind (ruled 2026-12-28), a device mode of the engine; it shows in U-500's fill from empty. No permissive in the plant. If the owner has the loops filled by
+  the compressors, it becomes this package's.
+- **A cut-off job hands on its accepted steps,** so that the next try goes on where it stood.
+
+## The state of package T (2026-12-28, 02f5f2eb2)
+
+**Built and proved**
+
+- U-600 (solvent), U-700 (sour water) and U-800 (hydrogen) with their lines, and an absorber in each loop. U-600 and U-700 pass alone (2026-12-26); U-800 passes alone at 22 bar (2026-12-28).
+- The hydrogen at low pressure: the header at 22 bar, a make-up train in each unit.
+- Network faults 1 to 8 and 10 to 13 of [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md) as far as each section says; each cure in its own commit with its test. The last picks of each passed.
+
+**Measured on the trains**
+
+| | Alone, with its outages | Last mark, ticks | In the joined world (9d81fda21, no outages) |
+|---|---|---|---|
+| U-300 | passes (4a07e7286) | 11,759 | 11,931 |
+| U-400 | passes (02f5f2eb2) | 11,101 | 10,601 |
+| U-500 | passes (4a07e7286) | 10,201 | 9,701 |
+
+- The joined world came up whole, with three clean reports at 19,744 ticks, no hold and no job cut off. It is a trial. It has not run since the false sulfur's cure.
+- **None of these is the review as it stands:** its marks are asked within 6,000 ticks and no unit on an empty loop makes that. The limit was lifted for every run.
+
+**Open, with a form:** the wash tee's allowance (section 13's end there); a compressor at its highest ratio; the hand-over of a cut-off job; U-500's relief, by the make-up on pressure control and the search law's correction; the quench on the compressor's flow alone, for the bed; a full outlet as a limit (the
+column's thread); the liquid that stands apart from a slow gas (section 10 there).
+
+**Open, not traced:** U-400's cut-off jobs as its feed returns; outages in the joined review; five left-out `ColumnTagsTest` cases on a balance of 1e-22 mol.
+
+**Waits for the owner:** what gives the loops their first hydrogen: built holding it, which needs an exception to D54 and a saved field, or filled by their compressors, which needs another limit than 6,000 ticks for the marks. After that the final runs: every unit alone once, the joined world once.
+
 ## Tests
 
 - `HydrogenUnitTest`: balances, purity and recovery, sizes made again, stored case. Each unit's test: its train's temperatures, that a stage less would be too hot, its frames' volumes and motors (`HydroChecks.compresses`). `HydrogenLinesTest`: the routes.
