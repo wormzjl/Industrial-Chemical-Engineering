@@ -264,21 +264,15 @@ public abstract class HydroUnitRig {
     private final Map<String, com.wormzjl.icheme.runtime.fluid.StartingCharge> charges = new HashMap<>();
 
     /**
-     * The loop drums {@code drums} are built holding {@code kilograms} of hydrogen in all (owner, 2026-12-28), of the header and at its temperature: what the loop holds at rest, the lines' and
-     * the reactors' part with it, which they take from the drums. By the drums' volumes, so that they stand at one pressure and none blows into another. Called before the drums are placed.
+     * Drum {@code drum} is built holding {@code kilograms} of the hydrogen the header brings, at the header's temperature: what it holds itself
+     * at rest, so that cold and without its oil it stands under its set. The lines fill by their first flow, the reactors by the make-up.
+     * Called before the drum is placed.
      */
-    protected void charged(double kilograms, String... drums) {
-        double volume = 0;
-        for (var tag : drums) volume += sized.shape(tag).volume();
+    protected void charged(String drum, double kilograms) {
         double hydrogen = kilograms / model().molecularWeights()[model().components().indexOf("Hydrogen")];
-        for (var tag : drums) {
-            var moles = new HashMap<String, Double>();
-            double part = hydrogen / HydrogenUnit.HYDROGEN.get("Hydrogen") * sized.shape(tag).volume() / volume;
-            HydrogenUnit.HYDROGEN.forEach((id, share) -> moles.put(id, share * part));
-            charges.put(tag, new com.wormzjl.icheme.runtime.fluid.StartingCharge(moles, HydrogenUnit.HEADER_TEMPERATURE));
-            IChemE.LOGGER.info("hydro_unit_rig {} is built holding {} kg of hydrogen in {} m3", tag, String.format(java.util.Locale.ROOT, "%.1f", kilograms * sized.shape(tag).volume() / volume),
-                    String.format(java.util.Locale.ROOT, "%.2f", sized.shape(tag).volume()));
-        }
+        var moles = new HashMap<String, Double>();
+        HydrogenUnit.HYDROGEN.forEach((compound, share) -> moles.put(compound, hydrogen * share / HydrogenUnit.HYDROGEN.get("Hydrogen")));
+        charges.put(drum, new com.wormzjl.icheme.runtime.fluid.StartingCharge(moles, HydrogenUnit.HEADER_TEMPERATURE));
     }
 
     /** The box of {@code shape}'s own cells, its nozzles' pipes left out: {min x, max x, min y, max y, min z, max z}. */

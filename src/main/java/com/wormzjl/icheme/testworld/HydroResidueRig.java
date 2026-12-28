@@ -117,8 +117,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         holds(DISTILLATE_PUMP, DISTILLATE_VOLUME);
     }
 
-    /** What the loop is built holding, kg: the hydrogen in the drums, the lines and the reactors' accounts at rest in the joined world (2026-12-28; 687 in D-401 and D-402, 27 in the lines, 52 in R-401). */
-    private static final double LOOP_HYDROGEN = 766;
+    /** The hydrogen D-401 and D-402 are built holding, kg: each its own at rest in the joined world (2026-12-28). */
+    private static final double HOT_HYDROGEN = 106, COLD_HYDROGEN = 581;
 
     private void units() {
         pump(CHARGE_PUMP, Heading.NORTH, 10, 0);
@@ -127,7 +127,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         // The exchangers' channels to the south: the effluent runs in their shells on the north, what it heats on the south.
         exchanger(FEED_EXCHANGER, Heading.SOUTH, 57, 0);
         exchanger(HYDROGEN_EXCHANGER, Heading.SOUTH, 65, 0);
-        charged(LOOP_HYDROGEN, HOT_SEPARATOR, COLD_SEPARATOR);
+        charged(HOT_SEPARATOR, HOT_HYDROGEN);
+        charged(COLD_SEPARATOR, COLD_HYDROGEN);
         drum(HOT_SEPARATOR, Heading.SOUTH, 4, 74, 0);
         cooler(GAS_COOLER, Heading.NORTH, 83, -16);
         drum(COLD_SEPARATOR, Heading.SOUTH, 4, 107, 0);

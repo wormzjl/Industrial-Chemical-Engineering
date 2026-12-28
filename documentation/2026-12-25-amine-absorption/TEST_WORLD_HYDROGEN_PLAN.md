@@ -75,9 +75,23 @@ As few stages as leave no frame over 135 °C (API 618), each as hot as the other
 - **When it gives.** Until the adsorbers' first product, and whenever the units draw more than they make. At rest it is shut.
 - The game test and the joined world report its flow over the run and the tick at which it stops ("the import shut").
 
-## Open: what fills the loops first
+## What fills the loops first
 
-The import no longer reaches a loop's pressure, and a train sized with 20 % spare fills U-400's loop in 7,300 ticks (measured below). The brief has the loops built holding hydrogen at pressure. The engine places every vessel empty (decision D54), so that needs an exception with a saved field: with the owner since 2026-12-28. Until then the three units' reviews and the joined world do not run.
+The import no longer reaches a loop's pressure, and a train sized with 20 % spare fills U-400's loop in 7,300 ticks (measured below). The owner's answer (2026-12-28): the loops are built holding their hydrogen (`StartingCharge`, one `MINT` record at the vessel).
+
+**Each drum is built holding the hydrogen it holds itself at rest**, no more (`HydroUnitRig.charged`), at the header's 320 K. The lines fill by their first flow, the reactors by the make-up. The kilograms are *measured* in the joined world, the cold pressures *computed*.
+
+| Drum | Hydrogen, kg | Cold, bar | Its set, bar |
+|---|---|---|---|
+| D-301 | 57 | 35.8 | 46.5 |
+| D-401 | 106 | 52.0 | 138.1 |
+| D-402 | 581 | 126.6 | 138.1 |
+| D-501 | 542 | 117.5 | 130.5 |
+| D-503 | 227 | 131.4 | 142 |
+
+U-400's two level out at some 104 bar and U-500's at 121 (*computed*, at one temperature). The first runs held the lines' and the reactors' hydrogen in the drums too (76, 766 and 953 kg; U-500's stood at 153 bar): they prove nothing for the size above.
+
+**U-500 refused its catalyst** (*measured*, that larger charge). Its units stand two ticks after the build. Its settings come some 80 ticks after, and by then gas has blown between the drums through both reactors' accounts, 388 and 436 mol. A reactor whose last cycle took gas runs, and a running reactor takes no catalyst (`ReactorCatalyst.load`), so the rig stopped with "holds 0 of 0 items". Some 120 ticks later neither ran. The engine is right: nobody opens a reactor under flow. *Open, for the main thread:* the rig loads the catalyst when the reactor's unit stands, before gas moves.
 
 ## Lines between the units
 

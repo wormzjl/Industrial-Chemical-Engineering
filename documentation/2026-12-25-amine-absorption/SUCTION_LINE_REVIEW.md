@@ -88,3 +88,15 @@ against that. Like the highest point it is compiled at a load: no save and no pa
 
 **Tests.** `StillLinesTest.aLineStartsAtItsNozzlesHeight` (level with the nozzle it floods; a block over it, or under a drum with no liquid, it does not), `aFloodedFittingStartsAtItsPressureAtRest`;
 `StillLineWorldTest.aLineLevelWithASideNozzleFloodsAndOneOverItDoesNot` in placed blocks: 4.15 kg/s and 0. S48's own tests stand unchanged.
+
+## 6. P-602 in U-600 alone (2026-12-28): its suction line climbs over the drum
+
+**Seen** (*measured*, game test `treating`, save `tmp/h2-low/u600`). P-602 turns at 300 rpm for 6,000 ticks and passes nothing; P-603 and P-604 deliver from 200 ticks. D-602 is 40 % full. P-602's suction fitting holds the nitrogen of its start, 1.5 kg/m³ at 25 °C.
+
+**Expected.** D-602's outlet stands at -57. P-602's line leaves the lean header there by a tee on its upper side, climbs to -55, runs 11 m and goes down to the pump. The top is over the drum's liquid, so nothing runs over it: the line keeps its gas. On that gas a plunger pump makes 31 bar at most, and 46 are asked.
+
+**What the code did.** That, and the still line's rule names it: the line climbs over the outlet. *Measured* by direct call on the save: with its highest point at -55 or -56 the fitting trades nothing, at -57 it holds liquid at 1,027 kg/m³ at once.
+
+**Why it ran before.** On 2026-12-26 all three pumps lifted in one step, between 300 and 400 ticks, as the regenerator started. *Inferred* from that and from the code: a network compiled for a new compound filled its lines from a guess, this one too. 48bbb14ce (2026-12-28) ended that. Not proven by a run: the last that passed is of 2026-12-27, 01:43, and other commits lie between. In the joined world P-602 still lifts, by what is not traced.
+
+**Open, for the main thread:** a pump's suction is routed at or under its drum's outlet.
