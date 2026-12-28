@@ -371,10 +371,16 @@ Read from the start's neighbours (C1), or one fitting after the other (C2). C1F 
 | C2 | 20.9; 13 and 4 | 19.0; 12 and 4 | **5.7; 7 and 2** |
 | C1F | 14.8; 9 and 3 | 24.7; 16 and 8 | 5.3 a replay; 17 and 16 |
 | C2F | 13.9; 9 and 3 | 19.4; 12 and 4 | 13.9; 9 and 6 |
+| C3 | 20.9; 13 and 4 | 19.0; 12 and 4 | 5.7; 7 and 2 |
+| C4 | 12.4; 9 and 3 | 18.2; 7 and 1 | 5.7; 7 and 2 |
 
 - `j8-3607`: the cause was right. Fittings 35 and 104 begin with water, and of 25 failed passes one is left.
 - The other two: the valve opens inside a solve, with the line's flows still at 0. The leaving-phase rule strikes the water of 35, 104 and the crown in the first iterates, and 35 fails again without it. Failed passes: 14 to 21, and 7 to 27.
 - So the condition for building it is not met: attempts with the line open are still refused with failed passes, and `joined-6-3501` costs three times as much.
+- C3 (ruled): when a valve of a fitting's line changes its mode within a solve, the strikes made on that line are forgotten and the line is laid out again. It is C2 to the last state call on all three saves: nothing on the feed line is struck before its valve
+  opens. The strikes come in the passes after it, on the layout C2 already gives there. Only valve 69's line (fittings 24 and 25) had strikes to forget.
+- C4 (own variant): C3, and the opened line keeps the phases it is laid out with until a pass converges. `j8-4208` costs a quarter less than the head and `j8-3607` is cured; `joined-6-3501` solves as the head does at two of six lengths (1.3 million) and refuses 7 steps at the
+  other four (3.3 to 4.4 million, where the head has 1.0 to 1.2). Not built.
 
 ### The hold at 4,300 (joined-9)
 
