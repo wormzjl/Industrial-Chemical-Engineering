@@ -297,3 +297,51 @@ Vessel facts are grouped by island but keyed by vessel id; on a rebuild the isla
   again when a valve stops regulating.
 - **The lever is how often and how long a network holds**: U-400's hold (N3, `NETWORK_FAULTS_REVIEW.md`, section 18), and keeping the accepted steps of a cut-off job. Both stay on the list.
 - **Taken up again only** if accepted jobs of the joined network come near the job limit. The joined run with the water lines (N5) prints their counters once: passes, state calls, the share of the 45 s used.
+
+## 8. What the joined network's jobs cost (from the stored logs, 2026-12-29)
+
+*Measured*, the third joined run (`82e5e39ee`, before the cures of sections 22 and 23). Test runs stood beside parts of it, so its seconds are too high by an unknown part; its passes and state calls are not. Each network
+between two rebuilds prints its longest accepted job once.
+
+| Ticks | Accepted jobs of the network (232 to 286 nodes) | Longest, s | Share of the 45 s | Passes, failed | State calls | Steps accepted, refused | Slice, s |
+|---|---|---|---|---|---|---|---|
+| to 700 | 17 | 7.6 | 0.17 | 163, 51 | 2.16 M | 13, 12 | 0.2 |
+| 700 to 2,200 | 71 | 9.2 | 0.20 | 105, 24 | 1.53 M | 5, 3 | 12.8 |
+| 2,200 to 3,100 | 16 | 24.6 | 0.55 | 37, 14 | 2.46 M | 5, 2 | 20 |
+| 3,100 to 5,400 | 46 | 36.2 | 0.80 | 64, 0 | 1.97 M | 14, 1 | 2.8 |
+
+- **Cut off:** 14 jobs of this network in the third run, all from tick 3,300 on, at 2.3 to 4.2 M state calls; 7 in the fourth (`058d1531d`: slices from 3,100, 3,800 and 7,900), at 3.5 to 3.7 M. So the limit lies near 2.3 to 4.2 M calls.
+- **After 10,000 there is nothing to read.** The third run's large network books no job after 5,335: the line is printed for a network's life, and it stood cut off. The fourth ended at 8,950 without the line.
+- **The 136 nodes before N5 have no such line.** Its logs count the whole world: 1.8 to 3.3 M state calls and 74 to 105 passes per 100 ticks while units come up (`joined-train-2`, `-3`), 0.6 to 1.5 M per **1,000** ticks after 12,000.
+  Of single jobs they hold only those cut off: 19 in `joined-final`, 2 in `joined-short`, at 2.8 to 5.6 M.
+- What would show rest: the same line per 1,000 ticks, not per network. One changed line in `ReactionReviewWorld`; not made.
+
+## 9. Facts for a tank as a cut unit (no design, 2026-12-29)
+
+**The pattern: the gas purifier**, the smallest unit on `LoggedUnitCut`. *Read* in the code.
+
+| Part | Purifier | A tank |
+|---|---|---|
+| Ports, their identities, their fixed nodes | `UnitPorts.Kind` with one enum of nozzles and one function for their pressure (`PurifierCut` 24-95) | the same: inlets as voids at the tank's pressure, outlets as generators |
+| Line side: plans, bookings, dated logs, waiting for a held network, replays | `LoggedUnitCut` (523 lines), `UnitCut` (498), `PortAccounts` | **unchanged** |
+| What it states itself | `intake`, `entry`, `empty`, `always`, `operation` (abstract in `LoggedUnitCut` 126-146) | the same five; `intake` is the gate of a full tank |
+| Facts | `PurifierUnit` (174), `PurifierFacts`, a map in `WorldTopologyLedger`, a section in `FluidFacts`/`FactsSection` | accounts and one holdup; appended to the facts, so a new facts number |
+| Cycle | `PurifierOperation` (601), most of it the bed model on a worker | arithmetic on the server thread, as `TowerCut` |
+| Block and screen | shape, registration, page column, tile, sounds | `EquipmentShape` has storage tanks and spheres (its `Kind#storage()`), registered as network vessels; the new kind would take their shape or a drum's |
+
+**Files.** The purifier's step 2 changed 37 files of `src/main/java` by 1,180 lines, four of them the unit itself; 41 name it today. A tank needs no table, no job type and no material: some 30 files, 600 to 700 lines *(inferred)*.
+
+**Three facts that bear on the form**
+1. **`UnitCut.outflow` is no tank's law.** It gives the last credit over one cycle and keeps 1.25 to 2 cycles in the account: 25 to 40 s of process time. A tank's stock is minutes. Its volume, its level and its full and dry ends are new.
+2. **An outlet that gives at the rate of what comes in fits the sour side alone.** There a receiver (D-701) stands behind it. On the wash side the pumps set the flow. `PortPlan` can say "what the line takes, at most what the tank holds over the
+   slice" (`massTarget` = `most`); no unit uses it so today.
+3. **Sour water is let down from 46 to 142 bar and flashes.** A tank at 1.2 bar gets gas with it. It needs a gas outlet and a pressure of its own, or a small flash drum of the network before it.
+
+**Where they would stand** so that no water line joins two units:
+
+| Form | Sour water | Wash water | Tanks |
+|---|---|---|---|
+| One a unit | before the header: U-300 0.72 kg/s, U-400 2.83 (D-402, D-406), U-500 2.89 (D-501, D-503) | before the pumps: 0.72, 1.80, 2.88 | 6 |
+| One tank with a nozzle a unit | five inlets, in the place of D-701 | four outlets, in the place of D-702 | 2 |
+
+In the second form a line ends at its own nozzle, so the header goes and each unit's line runs to the tank. Both forms leave the hydrogen network as it is (136 nodes).

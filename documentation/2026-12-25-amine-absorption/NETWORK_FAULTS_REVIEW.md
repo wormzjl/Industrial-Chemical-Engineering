@@ -947,7 +947,7 @@ Tests: `OpeningValveTest.theOnlyWayOnFromARegulatingValveStaysOpen`, `.aSpillbac
 
 **Expected.** U-500's boot pump starts at a tenth of its speed and pushes sour water into its header, which never held anything. The water fills the line's fittings and runs on.
 
-**What the code did** (measured, save of tick 4,476, network 14,851 at tick 3,500). The header's fittings are placeholders: they stand for an unfilled line and hold a guess, 57 kg of nitrogen each.
+**What the code did** (measured, save of tick 4,476, network 14,851 at tick 3,500). The header's fittings are placeholders: they stand for an unfilled line and hold a guess, nitrogen (section 24).
 A placeholder takes what a *converged* pass brings it. Laid out as nitrogen, the fittings had no unknown for the water, their energy rows ran from 12 to 5,000 K, and no pass converged at any step size
 from 4 s to 0.1 s. Thirteen jobs in a row were cut off at the 45 s limit with no step accepted, and the network stood from tick 3,500 to the end of the run.
 
@@ -1025,3 +1025,88 @@ Run on `058d1531d`, stopped by hand at tick 8,950: U-700 never fed its stripper,
   9 of 14 steps, 3.69 M state calls.
 - **Open:** a drum full of liquid whose gas line then takes the liquid holds its island (saves `joined-8001`, `-8401`, `-8801`; the gas line's two fittings run to 5,010 K and 10 K in the Newton). It is an upset the run
   no longer reaches; it is a fault all the same.
+
+## 24. Lines that never held anything: facts (2026-12-29, nothing built)
+
+*Read* in the code unless marked.
+
+**What a placeholder holds.** A line's fittings are built on the state of the network's first boundary, the one with the lowest identity (`PhysicalFluidTopology` 871-890).
+- Where that is a cut unit's port, or an empty vessel, they are placeholders on nitrogen at **that boundary's pressure** (`UnitPorts.Kind.boundaries`: `NetworkReduction.ambient(model, pressure)`, 298 K).
+- **The wash header's 50 bar** is such a pressure: a port of R-301, whose outlet set is 50 bar. *Measured*: 5,000 kPa in the save. *Inferred*: that it is this port, the only one at 50.00 bar. U-300's reactor so set the pressure shown by an empty water line of U-700.
+- A placeholder under its rest takes the pressure at which it drains into its lowest receiver (`BalanceStart.Start.rest`); one without a rest keeps the port's (`balanceStarts`, `if(Double.isNaN(rest))`).
+- **The 57 kg was my misreading** (section 21 is corrected): 56.84 kg is the *state's* extent, 1 m3 of nitrogen at 50 bar, and is the same at every bore. The fitting's own buffer is scaled to its size (`PassiveNetwork.mintedJunction`):
+  20 m times its bore's area at the game's time factor of 4, so 9 kg at 50 bar in a 0.1 m line *(computed)*, 0.2 at 1 bar. That is still nitrogen no one put there.
+
+**When it takes its contents** (`StartSeeds.taken`): when a pass's flows bring it 1e-6 kg/s or more from a node that is no placeholder, in one of two places: at the solve's start from the start flows (`arrivingPhases`), or after a pass that **converged**
+(`PassiveStepSolver` 1140). It is then filled whole, sized on what came, and booked as one `MINT` at the fitting (`StartSeeds.minted`).
+
+**Why that did not fire**
+
+| Line | Why |
+|---|---|
+| P-503's and the boot pump's header | The pump starts in this step, so the start flows bring nothing. The first pass holds the fittings as nitrogen and has no unknown for water. It cannot converge, so the second place is never reached. |
+| The wash header's spillback | Nothing flows yet, rightly. But the header's *shown* 50 bar stands over the spillback's set of 5, so the valve regulates (`DeviceModes.nextMode` reads the state) onto a nozzle that is shut. No fill was missing; an empty line had a pressure. |
+
+**My cures were three patches of one gap**: `startedPumps`, `emptyLine` with `askEmptyLines`, and `fillsFirst`. Each tells one reader that a placeholder's state is no fact.
+
+**What stands against the one rule** (a line that never held anything has no unknowns, and is filled whole at the first flow into it)
+1. *A pass's nodes are fixed when its equations are built* (`StepEquations`). There is a way: `PhaseActiveSet.emptyingGraph` already gives a pass a graph whose nodes are other than the step's. The unfilled part would be left out there.
+2. *What opens the line.* With no unknown there, a mover or a valve needs the pressure at the line's far end. `emptyLine` gives it for a mover. A valve, a passive end and a vessel's nozzle need the same question.
+3. *Everything that reads a pressure must know "none"*: mode decisions, `levelHasNoRoot`, `ControlConstraints.shutLines`, `GasPocket` (which has a case already), a sensor (it would read "no reading") and the screens.
+4. *A branch*: the fill stops at a shut valve, so a line fills in parts, each at its own first flow. Where two supplies meet in one step, `taken` mixes them.
+5. *The amount does not change*: today's take mints the same volume. Neither does the save: the mark is stored (`FluidCheckpointCodec` 687).
+6. *Rest*: a network certified at rest would hold nodes no pass solved; `StillLines` and the certificates read every node.
+
+It would remove `startedPumps`, `askEmptyLines`, `fillsFirst`, the second pass after a take, and the ambient's booking in `minted`.
+
+## 25. Open design item: the ladder after a failed pass (2026-12-29, not rebuilt now)
+
+**The one statement its device rungs are instances of:** *after a failed pass, a device whose own law contradicts its mode at the pass's state changes mode.*
+
+| Order | Rung (`PassiveStepSolver`) | Since | What it says | Under the statement |
+|---|---|---|---|---|
+| 1 | a struck phase comes back (840) | before | the phase was needed | no: phases |
+| 2 | `startedPumps` (845) | this batch | a starting pump's empty line takes what it lifts | no: goes with section 24's rule |
+| 3 | `shutReversed` (854) | this batch | a pressure valve runs backwards: shut | yes |
+| 4 | `openForLevel` (856) | 24 Dec | set flows round a pocket do not balance | no: a statement on a pocket, not on a device |
+| 5 | `liftForLevel` (858) | this batch | a shut pressure valve stands over its set: open | yes |
+| 6 | `cavitates` (861) | before | a pump's suction is under its vapour pressure | yes |
+| 7 | `flashes`, `runsDry` (864, 871) | before | a node changes phase, a vessel empties | no: phases |
+| 8 | `openStarved` (877) | 11 Nov | a flow valve on a dry supply: open | yes |
+| 9 | a refuted phase, `foldedIterate` (891, 893) | before | | no: phases |
+| 10 | `openPumping` (895, 927) | 24 Dec | a flow valve is asked to pump: open | yes |
+| 11 | `throttle`, `bubbleFlashes`, `stalled` (903, 912, 923) | before; `stalled` for gas this batch | a new start for the pass | no: starts |
+| 12 | `openFailedRegulators` (928) | 16 Nov | every regulating flow valve: open | no: it asks nothing |
+
+Before the pass, by the same sums as rung 4: `levelHasNoRoot` (this batch).
+
+**What each new rung makes unnecessary**
+- `openPumping`, asked first, takes the case `openFailedRegulators` was built for (one valve asked for more than its line passes). `openStarved` is its special case, a line that brings nothing.
+- `shutReversed` and `liftForLevel` replace nothing older: no rung moved a pressure valve before, but `openForLevel` where the sums say so.
+- **`openFailedRegulators` was still reached after my cures** [M]: once each in two of the seven cut-off jobs of the fourth run. In the third run's longest and cut-off jobs, 16 of 146 reached it. So it cannot go yet; which valve was wrong there is not known.
+
+## 26. Answers owed (2026-12-29)
+
+**The stability trial** (`9101cf7ac`, `TangentPlaneStability.newtonStep`, 480-530). A trial that ran past the ordinary 100 steps stood at a saddle, where substitution gains 1e-13 a step. There, and only past step 100, the least of a row of shifts (1e-6, times 4)
+that makes the Hessian positive definite is added to its diagonal. The step still descends. *Owed until I may run*: how many trials pass 100 steps over the picks, before and after. No reference moved in the picks run then.
+
+**Why a trial without an answer was read as a further phase: the code still says so.** `FluidThermodynamics.adopt` (1204-1210) throws `UnsupportedPhases`, a hold, for `UNSTABLE_PRODUCT` *and* for `UNRESOLVED_PRODUCT` ("not excluded"). The first is a finding, the
+second a numerical guard, and a guard may not hold. **Proposed:** `UNRESOLVED_PRODUCT` falls through to the exception below it (did not converge), which refuses the step; a shorter one asks at another state. One condition goes. `V3FeedFlash` 102 has
+the same reading for a column's feed.
+
+**U-500's marks, old and new** (`u500-short`, 28 Dec 21:24; `tmp/u500-hydrogen-outage/log.txt`, 29 Dec 02:32) [M]
+
+| Mark | Old | New | | Mark | Old | New |
+|---|---|---|---|---|---|---|
+| Hydrogen to R-502 | 601 | 601 | | Naphtha, jet, diesel | 4,059 | 5,087 |
+| Hydrogen to R-501 | 1,201 | 1,108 | | Column water | 4,101 | 5,001 |
+| Oil on R-501 | 1,901 | 1,901 | | Levels at their sets | 4,401 | 4,401 |
+| Oil on R-502 | 2,801 | 2,901 | | Off gas | 4,813 | 5,513 |
+| Unconverted oil | 3,503 | 3,503 | | Wash by P-503, P-504 | - | 3,801, 5,901 |
+
+- **The first late mark, column water, waits for converted oil.** T-501 passes its feed on ("the feed leaves as bottoms") until 4,500, against 3,600. R-502 stands 10 to 16 K colder from 3,300 to 4,000, so it converts less. Its oil comes 26 K colder (289 against
+  315 C at 4,001), from a D-502 that is 29 K colder (252 against 281).
+- **D-502 is colder because E-501 takes more of the effluent**: 1.8 kg/s against 0.3 from the first oil on, 3.9 against 0.7 at 4,001. So the feed comes in 23 K hotter and D-502's feed 29 K colder. By 11,900 both runs stand alike (4.5 and 4.3 kg/s, 250 and
+  244 C): the old run was the one far from its rest, and came up on heat it later gave away.
+- **What sent E-501's loop another way is not known.** Between the runs, programs began to count time by their readings (`ProgramRun.clock`), and the wash water came by pumps. *Candidate*: the first.
+- **A second finding:** the wash pumps' drives climb by 4 to 6 % a cadence. P-504 needs 2,500 ticks from 0.40 to 1.04 kg/s, P-503 1,900 from 0.45 to 1.80, where the valves gave their set at once. For that time the water does not follow the oil.

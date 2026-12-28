@@ -264,3 +264,6 @@ A fault of step 4 came to light in the first run: the world sent an absorber's s
 - **U-400 and R-501 do not start under the ruled limits.** Oil comes to the last bed hardly converted while the beds above are still cool, and that bed then rises 85 K for its 31 K at rest, its inlet near its set. A quench on the inlet
   does not see that. To be cured with the reactors of `HYDROPROCESSING_REALISM_PLAN.md`; the limits stand.
 - **The loops go over their sets as they warm up**, with the make-up shut. At 150 bar U-400's solvent cannot enter T-401. Asked of the main thread: the purge opens on the pressure, 2 % over the set.
+
+**Ruled after the runs** (2026-12-29): the bed limits stand and the cure is the realism package's (an override from each bed's own outlet, the quench sized on the start). The purge opens on the pressure too, from 2 % over the set, by the larger of its two outputs.
+D-503 gets its own safety valve at 158 bar; the 145.5 is D-501's. **The partial commit of a cut-off job is dropped**: the retry runs the ticks that job had passed, from the smallest step it had accepted (`986553ff0`).
