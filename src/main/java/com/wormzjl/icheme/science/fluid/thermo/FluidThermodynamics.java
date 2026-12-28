@@ -1202,11 +1202,10 @@ public final class FluidThermodynamics {
             case CONVERGED->{}
             case NOT_CONVERGED->{
                 if(result.diagnostics().criticalBand())throw new CriticalBandHold(domain.packageId(),t,p,result.detail());
-                // A converged split with a product proved unstable, or left unresolved: a further fluid phase is indicated
-                // or not excluded, which a node cannot carry beyond three; a typed hold, never adopted with fewer phases.
-                boolean unstable=result.failureKind()==EquilibriumResult.FailureKind.UNSTABLE_PRODUCT;
-                if(unstable||result.failureKind()==EquilibriumResult.FailureKind.UNRESOLVED_PRODUCT)throw new UnsupportedPhases(domain.packageId(),t,p,
-                        UnsupportedPhases.Kind.THREE_PHASES,"a further fluid phase is "+(unstable?"indicated":"not excluded")+" ("+result.detail()
+                // A converged split with a product proved unstable: a further fluid phase is indicated, which a node cannot carry beyond three; a typed hold, never
+                // adopted with fewer phases. A product left unresolved proves nothing: the split did not converge, which refuses the step below.
+                if(result.failureKind()==EquilibriumResult.FailureKind.UNSTABLE_PRODUCT)throw new UnsupportedPhases(domain.packageId(),t,p,
+                        UnsupportedPhases.Kind.THREE_PHASES,"a further fluid phase is indicated ("+result.detail()
                         +"); the fluid network carries a vapour and two liquids; of "+shares(overall));
                 throw new IllegalArgumentException("Fluid TP equilibrium did not converge: "+result.detail());
             }
@@ -1326,7 +1325,7 @@ public final class FluidThermodynamics {
             /** Not raised since W3b (two liquids are carried). */
             LIQUID_LIQUID,
             /** A fluid phase beyond the vapour and two liquids: a converged split whose product the stability re-check proved
-             * unstable ({@link EquilibriumResult#UNSTABLE_PRODUCT}) or left unresolved, or an answer with a fourth fluid phase. */
+             * unstable ({@link EquilibriumResult#UNSTABLE_PRODUCT}), or an answer with a fourth fluid phase. */
             THREE_PHASES,
             /** The engine's typed {@link EquilibriumResult#CRYSTAL_PHASES} hold under the crystal competition; the engine's
              * reason is {@code NOT_IMPLEMENTED}. */
