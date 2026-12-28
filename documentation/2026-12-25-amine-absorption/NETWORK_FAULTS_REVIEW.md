@@ -771,15 +771,27 @@ The rest test refuses too. It reads each connection's column with the gas of the
 
 *Candidate*: form 1. Not yet known: why the solve finds no flow where the test reads 0.92 Pa.
 
-## 16. Open: U-500's loops are held at their settings
+## 16. U-500's loops were held at their settings: the balance had no step for a line only its own pressures hold
 
-**Seen** (*measured*, U-500 alone, 4e09a0dbd; saves `tmp/h2-low/snaps/u500-cure`). The network of both loops (74 nodes, 75 pipes) is refused in its first job after the settings, committed tick 500. Later jobs commit up to tick 1,000, then none. Each time: "Substep refinement exhausted: Newton line search stalled at residual 582.03, active-set pass 1", 20 step sizes long. The review ends at 2,032 ticks after the settings. D-501 stands at 115.5 bar, D-503 at 124.6. The three make-up frames and both recycle compressors turn and pass nothing.
+**Seen** (*measured*, U-500 alone, 4e09a0dbd; saves `tmp/h2-low/snaps/u500-cure`). The network of both loops (74 nodes, 75 pipes) is refused in its first job after the settings, later ones commit up to tick 1,000, then none: "line search stalled at residual 582.03", 20 step sizes long. The review ends 2,032 ticks after the settings.
 
-**Expected.** The make-up frames bring the header's hydrogen from 21.8 bar into the loops, D-501 comes to T-502's 130.5 bar, and K-501 gets gas.
+**Expected.** The make-up line stands at 135 bar. K-503 lifts the header's 21.8 bar to 65 at most, and the loop behind the make-up valve stands at 147, so at first nothing enters the line and nothing leaves it. K-504 and K-505 draw the lines between the frames down until K-503 delivers: some 22, 42, 82 and 147 bar at 0.81 kg/s.
 
-**What is known.** The residual is the same at every step size down to the smallest, so the row that stalls does not hold the step's length (*inferred*): a connection's law, not a vessel's contents.
-Two of the saves, replayed with the valves and compressors as saved, or with every compressor at its set flow, solve: 24 to 39 step attempts, three to six refused. So what holds it is in what the live world adds and the save does not (*inferred*): the drives' own curves, or a law a control box gave last. The row is not found.
+**What the code did** (*measured* on a replay that holds at residual 581.73). The row is the energy of the fitting at R-502's hydrogen inlet; the largest wrong flows are in the make-up line (-2,677 kg/s in its valve). The solve starts from `BalanceStart`'s quasi-steady pressures, and for this line the balance found none. Its elimination gives fittings that only hold each other's pressures a small ground, but it measured the pivot against what the elimination had left of the row. Where the last row had cancelled to exactly zero it took the row for empty and gave no step; where it cancelled to rounding it gave the ground. Sweeps of one fitting at a time then moved the line some 0.03 bar each, until the 12 allowed were spent. The solve started at the old pressures, with 62 kg/s backwards through the make-up valve.
 
-*Candidates*: K-501's suction fitting. It gets nothing while T-502 holds its gas, and K-501 has drawn it down to 0.95 bar. Or the frames' dead line, which starts on nitrogen at 135 bar where 65 is the most K-503 can give at a ratio of 3.
+**What only the live world had:** T-502's gas valve shut, for it had no gas yet, and the drives' power limits. With either absent the replay solves. That is why the saves alone did not hold.
 
-**To find it:** one more run of U-500 with the refused pass logged, row by row. Not made: no second run without a ruling.
+**Built.** `BalanceStart.solveBanded` takes each row's size before the elimination. No new number; a start only, so no balance of mass or energy moves by it. The replays of one save (*measured*, by counters):
+
+| Replay: the quenches that ask for gas (R-501 0.94 kg/s, R-502 0.45); T-502's gas valve; compressors at the start | Coupled sets, unconverged, sweeps before | After |
+|---|---|---|
+| both; shut; on their set flow | 4,634, 467, 5,886: held | 655, 29, 123: solves |
+| none; shut; on their set flow | 4,634, 467, 5,763: held | 808, 30, 126: solves |
+| R-502's only; shut; on their set flow | 4,634, 467, 5,763: held | 653, 27, 112: solves |
+| both; shut; as saved | 3,060, 289, 3,491: held | 197, 12, 55: solves |
+| both; open; on their set flow | 1,353, 243, 2,533: solves | 740, 24, 164: solves |
+| none; open; on their set flow | 1,810, 331, 3,320: solves | 832, 12, 121: solves |
+
+Test: `CoupledSetsTest.aLineOnlyItsOwnPressuresHoldFindsItsRoot`, the three frames alone: 22, 42, 82 and 145 bar.
+
+**Open:** in the logged run one slice (tick 3,600, island 2833) had no result within the solve limit; the next one had. Not traced; it belongs with the jobs cut off. Save `tmp/h2-low/snaps/U-500-3701`.
