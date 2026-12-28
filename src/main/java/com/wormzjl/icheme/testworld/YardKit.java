@@ -80,8 +80,8 @@ public final class YardKit {
 
     /**
      * A sensor of {@code kind} fitted on {@code host} (a pipe or a vessel's cell) as a player fits one: a creative fake player
-     * looks at each of the kind's mounts in turn from 1.6 m in front of it and asks for the sensor (the GameTests' way). Its
-     * instance, or null with a log line where no mount takes it.
+     * looks at each of the kind's mounts in turn from 1.6 m in front of it and asks for the sensor (the GameTests' way). On a level pipe, whose four mounts stand at one
+     * place, it looks down at the pipe, whose side to the eye is the mount taken; those whose data socket has a free cell come first. Its instance, or null with a log line where no mount takes it.
      */
     static @Nullable UUID fit(PlantBuilder plant, BlockPos host, Sensor.Kind kind, String what) {
         return fit(plant, host, kind, null, what);
@@ -102,15 +102,19 @@ public final class YardKit {
         fitter.setGameMode(GameType.CREATIVE);
         fitter.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item(kind)));
         var tried = new ArrayList<String>();
-        for (var m : Sensor.mounts(h, kind)) {
+        var mounts = new ArrayList<>(Sensor.mounts(h, kind));
+        if (h.pipe()) mounts.sort(Comparator.comparing(m -> !level.getBlockState(socketCell(m)).canBeReplaced()));
+        for (var m : mounts) {
             if (mount != null && !m.id().equals(mount)) continue;
-            look(fitter, m);
-            plant.world.instruments().requestSensor(fitter, InteractionHand.MAIN_HAND, kind);
-            for (var s : plant.world.instruments().allSensors())
-                if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) {
-                    IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
-                    return s.instance();
-                }
+            for (var eye : h.pipe() && level(m, host) ? DOWN : FRONT) {
+                look(fitter, m, eye);
+                plant.world.instruments().requestSensor(fitter, InteractionHand.MAIN_HAND, kind);
+                for (var s : plant.world.instruments().allSensors())
+                    if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) {
+                        IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
+                        return s.instance();
+                    }
+            }
             tried.add(m.id());
         }
         IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no mount took it; mounts {}", what, kind, host.toShortString(), tried);
@@ -139,9 +143,28 @@ public final class YardKit {
     /** Who fits the sensors. */
     private static final GameProfile FITTER = new GameProfile(new UUID(0x6963686d79617264L, 21), "ControlYardFitter");
 
+    /** Where the fitter's eye tries, m: before the mount and over it. */
+    private static final double[][] FRONT = {{1.6, 0}}, DOWN = {{1, .9}, {.5, .9}, {.3, 1.2}, {1.6, 0}};
+
+    /** Whether {@code mount} stands over the middle of the pipe {@code host}: a level one's. */
+    private static boolean level(com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount, BlockPos host) {
+        var off = mount.centre().subtract(host.getCenter());
+        return Math.abs(off.x) + Math.abs(off.z) < 1e-6;
+    }
+
+    /** The cell the data socket of a sensor on a pipe's {@code mount} looks into: it stands on the mount's right ({@code DataPorts}). */
+    private static BlockPos socketCell(com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount) {
+        var right = mount.right();
+        return com.wormzjl.icheme.runtime.control.DataPorts.leadCell(mount.point(.14, 0, 0), Direction.getNearest(right.x, right.y, right.z));
+    }
+
     /** {@code fitter} 1.6 m in front of {@code mount}, looking at it. */
     private static void look(net.minecraft.server.level.ServerPlayer fitter, com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount) {
-        var eye = mount.centre().add(mount.normal().scale(1.6));
+        look(fitter, mount, FRONT[0]);
+    }
+
+    private static void look(net.minecraft.server.level.ServerPlayer fitter, com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount, double[] from) {
+        var eye = mount.centre().add(mount.normal().scale(from[0])).add(0, from[1], 0);
         fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
         fitter.lookAt(EntityAnchorArgument.Anchor.EYES, mount.centre());
     }

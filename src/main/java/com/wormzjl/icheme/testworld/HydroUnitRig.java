@@ -823,10 +823,15 @@ public abstract class HydroUnitRig {
         return true;
     }
 
+    /** The cells beside it stay clear of the lines laid after it: its data socket and its probe stand there. */
     private void valve(String name, String line, BlockPos at, Duty duty, double set) {
         var path = lines.get(line);
         int i = path.indexOf(at);
         valves.put(name, new Valve(at, PlantBuilder.toward(at, path.get(i + 1)), duty, set));
+        for (var side : Direction.values()) {
+            var beside = at.relative(side);
+            if (!beside.equals(path.get(i - 1)) && !beside.equals(path.get(i + 1))) plant.kept.add(beside);
+        }
     }
 
     /** Drum {@code drum}'s body level held at {@code percent} of its height by valve {@code valve} on its liquid's way out, shut below it. */
