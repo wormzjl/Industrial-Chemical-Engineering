@@ -30,7 +30,7 @@ final class HydroControlsTest {
     }
 
     private static ProgramDraft pump(HydroControls.Holds holds) {
-        return HydroControls.permissive("P-1", DRIVE, HYDROGEN, new HydroControls.Drum("D-1", DRUM), new HydroControls.Bed("R-1", List.of(COOL_WELL, HOT_WELL)), holds);
+        return HydroControls.permissive("P-1", DRIVE, HYDROGEN, new HydroControls.Drum("D-1", DRUM), new HydroControls.Bed("R-1", List.of(COOL_WELL, HOT_WELL), HydroControls.RESIDUE), holds);
     }
 
     /** A program scanned with its memory kept; a reading set to NaN gives none. */
@@ -328,18 +328,16 @@ final class HydroControlsTest {
         assertEquals(1.081, box.with(FLOW, 60).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
     }
 
-    /** U-500's make-up counts what each running compressor lacks: 0.1 % of K-502's flow at 10 kg/m³ and 60 s of hold-up, over 60 s. */
+    /** The make-up is the pressure's own hold on the valve that feeds the loop, so the engine works it by the balance of the gas. */
     @Test
-    void theMakeupCountsASecondCompressor() {
-        var numbers = HydroDieselRig.makeup();
-        var second = new HydroControls.Second(tag(12), tag(13), .3121, 10, 60);
-        var box = new Box(HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, numbers, second)).with(tag(8), numbers.pressure()).with(tag(9), numbers.suctionFlow()).with(tag(10), 493)
-                .with(tag(11), 0).with(tag(12), .3121).with(tag(13), 500);
-        assertEquals(numbers.usual(), box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
-        assertEquals(numbers.usual(), box.with(tag(9), -numbers.suctionFlow()).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "its meter turned round");
-        assertEquals(numbers.usual() + .0003121 * 10, box.with(tag(12), .3121 * .999).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-9);
-        assertEquals(numbers.usual(), box.with(tag(12), .3121 + .03).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "more than its set is no surplus");
-        assertEquals(numbers.usual(), box.with(tag(12), 0).with(tag(13), 0).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "it stands");
+    void theMakeupHoldsThePressureWithinItsMost() {
+        var box = new Box(HydroControls.fill(tag(8), VALVE, 138e5, .755)).with(tag(8), 137e5);
+        box.regulator = (block, pv, sp, cells, seconds) -> {
+            assertEquals(List.of(137e5, 138e5, 0., .755), List.of(pv.value(), sp.value(), block.low(), block.high()));
+            return Scan.Regulated.of(Signal.of(.63, block.out()));
+        };
+        assertEquals(.63, box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
+        assertEquals(1, box.draft.wires().stream().filter(w -> w.from().equals("pressure")).filter(w -> w.to().equals("hold_pressure")).count(), "the tag goes straight to the hold");
     }
 
     /** The bypass follows the hot side's temperature by itself, the loop only trims it, and the whole stays in the valve's range. */
@@ -360,32 +358,50 @@ final class HydroControlsTest {
         assertEquals(27, box.with(HOT_WELL, 700).scan(kind).value(), 1e-12);
     }
 
-    /** The drum's part of a make-up works in the loop's own time, or in less where a twentieth of the usual flow would else open the relief; in three controller cycles at least. */
+    /**
+     * Each quench valve passes what the bed above comes out over its temperature by, and its loop on the bed under it adds to that while the bed stands over its set and takes off it under it,
+     * within the valve's range; a cool bed gets none, and where a thermowell reads nothing the valve stands as it stood.
+     */
     @Test
-    void aMakeupsTimeKeepsTheReliefShut() {
-        assertEquals(127, HydroDieselRig.makeup().settling(), 1e-9, "U-300: 0.5 bar at 1.4 kg a bar is 267 s of a twentieth of its use");
-        assertEquals(60, new ControlExamples.Makeup(.663, 5, 130.5e5, 131e5, 3.3e-5, .22, 9.2, 150, 60).settling(), 1e-9, "a loop like U-500's: 50 s, under three cycles");
-        assertEquals(100, new ControlExamples.Makeup(.5, 5, 130e5, 131e5, 2.5e-5, .22, 9.2, 150, 60).settling(), 1e-9);
-        assertThrows(IllegalArgumentException.class, () -> new ControlExamples.Makeup(.5, 5, 131e5, 131e5, 2.5e-5, .22, 9.2, 150, 60), "a relief at the set never shuts");
+    void theQuenchFollowsTheBedAboveAndTrimsTheBedUnderIt() {
+        var box = new Box(HydroControls.quench(VALVE, List.of(tag(19), tag(22)), List.of(tag(20), tag(23)),
+                List.of(new HydroControls.Quench(new HydroControls.Ahead(645, .1, .02, .05), 640, .25), new HydroControls.Quench(new HydroControls.Ahead(680, .8, .03, .4), 650, 1.6))))
+                .with(tag(19), 645).with(tag(20), 641).with(tag(22), 680).with(tag(23), 652);
+        double[] trim = {0};
+        box.regulator = (block, pv, sp, cells, seconds) -> {
+            boolean first = sp.value() == 640;
+            assertEquals(first ? 641 : 652, pv.value(), "each valve reads the bed under it");
+            assertEquals(first ? List.of(-.05, .05, Block.Hold.Action.REVERSE) : List.of(-.4, .4, Block.Hold.Action.REVERSE), List.of(block.low(), block.high(), block.action()));
+            return Scan.Regulated.of(Signal.of(trim[0], block.out()));
+        };
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        assertEquals(.1, box.scan(kind, 1).value(), 1e-12);
+        assertEquals(.8, box.scan(kind, 2).value(), 1e-12);
+        assertEquals(1.1, box.with(tag(22), 690).scan(kind, 2).value(), 1e-9, "10 K more from the bed above");
+        trim[0] = .05;
+        assertEquals(.15, box.scan(kind, 1).value(), 1e-12);
+        assertEquals(1.6, box.with(tag(22), 720).scan(kind, 2).value(), 1e-12, "the valve's most");
+        trim[0] = -.05;
+        assertEquals(0, box.with(tag(22), 640).scan(kind, 2).value(), 1e-12, "a cool bed");
+        trim[0] = 0;
+        assertFalse(box.with(tag(22), Double.NaN).scan(kind, 2).good(), "the bed above has no reading");
+        assertTrue(box.with(tag(22), 680).scan(kind, 2).good());
+        for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
     }
 
-    /** Each quench valve passes its share of the loop's gas, compressor and make-up together, whichever way a meter was laid, and no more than its limit; where a meter reads nothing it stands as it stood. */
+    /** A separator's safety valve stands so far over its working pressure that this is nine tenths of its set over the air's. */
     @Test
-    void theQuenchIsAShareOfTheLoopsGas() {
-        var box = new Box(HydroControls.quench(VALVE, List.of(tag(8), tag(9)), new double[]{.05, .3}, new double[]{.2, 1.7})).with(tag(8), -2).with(tag(9), .6);
-        assertEquals(.13, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 1).value(), 1e-12);
-        assertEquals(.78, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value(), 1e-12);
-        assertEquals(.2, box.with(tag(9), 4).scan(ControlOutput.Kind.REACTOR_QUENCH, 1).value(), 1e-12);
-        assertEquals(1.7, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value(), 1e-12);
-        assertFalse(box.with(tag(9), Double.NaN).scan(ControlOutput.Kind.REACTOR_QUENCH, 2).good(), "the make-up line has no reading");
-        for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
+    void theSafetyValvesStandOverTheirSeparators() {
+        assertEquals(52.5e5, HydroUnitRig.relief(HydroUnit.SEPARATOR_PRESSURE), 1e-6);
+        assertEquals(153.5e5, HydroUnitRig.relief(HydroResidueUnit.COLD_PRESSURE), 1e-6);
+        assertEquals(145.5e5, HydroUnitRig.relief(HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE), 1e-6);
     }
 
     /** Every program as a box takes it: it compiles, within a box's blocks, its handles each once, its texts in what an alarm holds. */
     @Test
     void everyProgramIsWhatABoxTakes() {
         var holds = new HydroControls.Holds(AHEAD, 15, .04);
-        var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList());
+        var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList(), HydroControls.TREATING);
         var drafts = new LinkedHashMap<String, ProgramDraft>();
         drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
         drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, new HydroControls.Drum("D-406", AHEAD), holds));
@@ -398,9 +414,11 @@ final class HydroControlsTest {
         drafts.put("ratio", HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081));
         drafts.put("cascade", HydroControls.cascade(COOL_WELL, FLOW, VALVE, 500, 10, 27, false));
         drafts.put("cascade with its hot side ahead", HydroControls.cascade(COOL_WELL, HOT_WELL, VALVE, 547, new HydroControls.Ahead(655, 20, .2, 4), 10, 27));
-        drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(8), tag(9)), new double[]{.04, .17, .3}, new double[]{.2, .9, 1.7}));
-        drafts.put("make-up", HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, HydroDieselRig.makeup(), new HydroControls.Second(tag(12), tag(13), .3, 10, 60)));
-        drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells())), List.of(new HydroControls.Treated("T-502", tag(50)))));
+        var ahead = new HydroControls.Ahead(655, .8, .03, .4);
+        drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(19), tag(22), tag(25)), List.of(tag(20), tag(23), tag(26)),
+                List.of(new HydroControls.Quench(ahead, 613, .4), new HydroControls.Quench(ahead, 641, 1.6), new HydroControls.Quench(ahead, 646, 3))));
+        drafts.put("make-up", HydroControls.fill(tag(8), VALVE, 138e5, .755));
+        drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells(), HydroControls.TREATING)), List.of(new HydroControls.Treated("T-502", tag(50)))));
         drafts.forEach((name, draft) -> {
             assertDoesNotThrow(() -> compiled(draft), name);
             assertDoesNotThrow(() -> HydroControls.on(draft), name);

@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -38,8 +39,13 @@ public final class HydroControls {
     static final double SCARCE = 5 / 6.;
     /** The level a drum behind a pump stops it at, and the one that lets it run again, percent. */
     static final double DRUM_FULL = 85, DRUM_ROOM = 65;
-    /** The thermowell that stops the oil, K: 490 °C, ten under what the supports stand; and the process time under it before the oil comes back, s. */
-    static final double BED_HOT = 763.15, BED_COOL = 120;
+    /**
+     * The thermowell the station's board calls hot and the one that stops the oil, K ({@code HYDROPROCESSING_DESIGN_BASIS.md}): 416 and 427 °C in the units whose vessels are
+     * designed for 440 °C, 425 and 440 °C in the residue unit, whose reactors run hotter. The limits are the vessel's, whatever the bed runs at.
+     */
+    static final Limits TREATING = new Limits(689.15, 700.15), RESIDUE = new Limits(698.15, 713.15);
+    /** The process time a bed stands under the limit before the oil comes back, s. */
+    static final double BED_COOL = 120;
     /** The level a pump runs on and the one it stands under, percent: the liquid at its eye. */
     static final double HOLDS_OIL = 6, RUNS_DRY = 3;
     /** The suction pressure a wash pump runs on and the one it stands under, Pa: half of its header's 5 bar, and water that still fills its cylinders. */
@@ -49,8 +55,8 @@ public final class HydroControls {
      * empty drum reads 0 on both levels, which is no layer.
      */
     static final double SKIM_HIGH = .10, SKIM_LOW = .05, SKIM_LEAST = .3;
-    /** What the station's board calls a drum high, percent, and a bed hot, K: 420 °C; the hydrogen sulfide it calls a treated gas sour at, by moles, and the band on each side of it. */
-    static final double DRUM_HIGH = 75, BED_WARM = 693.15, GAS_SOUR = 50e-6, SOUR_BAND = 5e-6;
+    /** What the station's board calls a drum high, percent; the hydrogen sulfide it calls a treated gas sour at, by moles, and the band on each side of it. */
+    static final double DRUM_HIGH = 75, GAS_SOUR = 50e-6, SOUR_BAND = 5e-6;
     /** An alarm's priority: a pump or a fuel valve that was stopped, and a reading on its way there. */
     private static final int STOPPED = 1, WARNS = 2;
 
@@ -65,9 +71,17 @@ public final class HydroControls {
     record Drum(String tag, UUID level) {
     }
 
+    /** A reactor's limits, by its hottest thermowell, K: the alarm's and the one that stops its oil. */
+    record Limits(double alarm, double stop) {
+        Limits {
+            if (!(alarm > 273.15 && alarm < stop)) throw new IllegalArgumentException("Limits " + alarm + ", " + stop);
+        }
+    }
+
     /** A reactor on the pump's oil, by its thermowells. */
-    record Bed(String tag, List<UUID> wells) {
+    record Bed(String tag, List<UUID> wells, Limits limits) {
         Bed {
+            Objects.requireNonNull(limits);
             wells = List.copyOf(wells);
             if (wells.isEmpty()) throw new IllegalArgumentException(tag + " has no thermowell");
         }
@@ -115,7 +129,7 @@ public final class HydroControls {
         String run = "oil_may";
         if (bed != null) {
             var hottest = s.hottest(bed.wells(), 0, 320);
-            s.add(new Block.Constant("cool", Dimension.TEMPERATURE, 293.15), 320, 420).add(new Block.Constant("most", Dimension.TEMPERATURE, BED_HOT), 560, 420)
+            s.add(new Block.Constant("cool", Dimension.TEMPERATURE, 293.15), 320, 420).add(new Block.Constant("most", Dimension.TEMPERATURE, bed.limits().stop()), 560, 420)
                     .add(new Block.Select("bed"), 440, 330, "hydrogen", hottest, "cool").add(new Compare("too_hot", Compare.Mode.ABOVE, 0, false), 680, 340, "bed", "most")
                     .add(new Timer("hot", Timer.Mode.OFF_DELAY, BED_COOL), 800, 340, "too_hot").add(new Block.Not("bed_fit"), 920, 340, "hot")
                     .add(new Block.And("run"), 1040, 90, "oil_may", "bed_fit").add(new Block.Alarm("hot_alarm", STOPPED, "OIL OFF: BED HOT (" + bed.tag() + ")"), 920, 390, "hot");
@@ -241,52 +255,55 @@ public final class HydroControls {
     }
 
     /**
-     * The quench valves of reactor {@code reactor}, from the top: each the share {@code shares} of the loop's gas, the sum of the flows {@code meters}, kg/s, at most {@code most}.
-     * A valve's own set is in kg/s, but what cools a bed is the moles: of a gas that has grown heavier the same share is the same moles, at every weight. No gas, no quench.
-     * Where a meter reads nothing the valves stand as they last stood: shut, they would take the cooling off a hot bed (U-400 with its make-up's supply off: 477 °C).
+     * A quench valve's work: what it passes by the temperature the bed above comes out at ({@code ahead}), the temperature {@code kelvin} of the bed under it, just below that bed's
+     * top, which its loop holds with the trim, and the {@code most} it passes, kg/s.
      */
-    static ProgramDraft quench(long reactor, List<UUID> meters, double[] shares, double[] most) {
-        if (shares.length != most.length) throw new IllegalArgumentException(shares.length + " shares, " + most.length + " flows");
+    record Quench(Ahead ahead, double kelvin, double most) {
+        Quench {
+            if (!(ahead.perKelvin() > 0) || !(ahead.trim() > 0) || !(kelvin > 0) || !(most > 0)) throw new IllegalArgumentException("Invalid quench: " + ahead + ", " + kelvin + ", " + most);
+        }
+    }
+
+    /**
+     * The quench valves of reactor {@code reactor}, from the top: each holds the temperature {@code inlets} reads at the top of the bed under it. What it has to pass is the heat the bed above
+     * comes out with ({@code outlets}, its last thermowell) over what the gas takes up, so it follows that by itself, and the loop only trims it: a loop alone waits for the answer to each move
+     * while the bed runs away (U-400 on its way up: 446 °C). A bed above that is still cool gets no quench. Where a thermowell reads nothing the valve stands as it last stood: shut, it would take
+     * the cooling off a hot bed.
+     */
+    static ProgramDraft quench(long reactor, List<UUID> outlets, List<UUID> inlets, List<Quench> valves) {
+        if (inlets.size() != valves.size() || outlets.size() != valves.size()) throw new IllegalArgumentException(outlets.size() + " and " + inlets.size() + " beds, " + valves.size() + " valves");
         var s = new Sheet();
-        String gas = s.sum(meters);
-        for (int i = 0; i < shares.length; i++) {
+        for (int i = 0; i < valves.size(); i++) {
             String valve = "quench_" + (i + 1);
-            s.add(new Block.Entry(valve + "_share", Dimension.NUMBER, shares[i]), 440, 100 * i + 45).add(new Block.Ratio(valve + "_ratio"), 560, 100 * i, gas, valve + "_share")
-                    .add(new Block.Limit(valve + "_range", 0, most[i]), 680, 100 * i, valve + "_ratio").add(new ProgramDraft.Node(new Block.Handle(valve, ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1).id(), Block.Handle.Fail.HOLD, 0), 800, 100 * i + 10,
-                            ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1)), valve + "_range");
+            var v = valves.get(i);
+            var a = v.ahead();
+            var out = ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1);
+            int y = 180 * i;
+            s.add(new Block.Tag(valve + "_above", outlets.get(i), Dimension.TEMPERATURE), 0, y).add(new Block.Linear(valve + "_ahead", a.perKelvin(), a.flow() - a.perKelvin() * a.kelvin(), Dimension.MASS_FLOW), 200, y, valve + "_above")
+                    .add(new Block.Tag(valve + "_bed", inlets.get(i), Dimension.TEMPERATURE), 0, y + 45).add(new Block.Entry(valve + "_set", Dimension.TEMPERATURE, v.kelvin()), 0, y + 90)
+                    .add(new Block.Hold(valve + "_trim", -a.trim(), a.trim(), Block.Hold.Action.REVERSE, Dimension.MASS_FLOW), 200, y + 55, valve + "_bed", valve + "_set")
+                    .add(new Block.Add(valve + "_asked"), 440, y, valve + "_ahead", valve + "_trim").add(new Block.Limit(valve + "_range", 0, v.most()), 560, y, valve + "_asked")
+                    .add(new ProgramDraft.Node(new Block.Handle(valve, out.id(), Block.Handle.Fail.HOLD, 0), 680, y + 10, out), valve + "_range");
         }
         return s.draft();
     }
 
-    /** A second compressor on the loops a make-up feeds: its suction meter, its speed, the flow it is to take, m³/s, that gas's density, kg/m³, and the process time of its flow the loop holds, s. */
-    record Second(UUID suction, UUID speed, double flow, double density, double holdUpSeconds) {
-    }
-
-    /** {@link ControlExamples#makeup}, counting what a second compressor lacks as it counts the first's. */
-    static ProgramDraft makeup(UUID pressure, UUID suction, UUID speed, UUID meter, long valve, ControlExamples.Makeup m, @Nullable Second second) {
-        var draft = ControlExamples.makeup(pressure, suction, speed, meter, valve, m);
-        if (second == null) return draft;
-        var s = new Sheet(draft);
-        s.wires.remove(new Wire("wanted", 0, "valve_range", 0));
-        s.add(new Block.Entry("second_set", Dimension.VOLUME_FLOW, second.flow()), 0, 290).size("flow_2", second.suction(), Dimension.VOLUME_FLOW, 0, 450)
-                .add(new Block.Subtract("second_lack"), 120, 305, "second_set", "flow_2")
-                .add(new Block.Linear("refill_second", second.density() * second.holdUpSeconds() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 305, "second_lack")
-                .add(new Block.Tag("second_speed", second.speed(), Dimension.SPEED), 0, 390).add(new Compare("second_runs", Compare.Mode.ABOVE, 0, false), 120, 405, "second_speed", "least_speed")
-                .add(new Block.Select("if_second"), 350, 320, "second_runs", "refill_second", "no_flow")
-                // Its meter reads what leaves the same line for the other loop too: more than its set is no surplus.
-                .add(new Block.Max("second_needs"), 460, 320, "if_second", "no_flow").add(new Block.Add("wanted_both"), 460, 160, "wanted", "second_needs");
-        s.wires.add(new Wire("wanted_both", 0, "valve_range", 0));
-        return s.draft();
+    /** A valve that lets gas into a loop, by the pressure {@code pressure} it holds there at {@code set}, Pa: at most {@code most} kg/s. The pair is the engine's own, by the balance of the gas. */
+    static ProgramDraft fill(UUID pressure, long valve, double set, double most) {
+        var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW);
+        return new Sheet().add(new Block.Tag("pressure", pressure, Dimension.PRESSURE), 0, 0).add(new Block.Entry("pressure_set", Dimension.PRESSURE, set), 0, 45)
+                .add(new Block.Hold("hold_pressure", 0, most, Block.Hold.Action.AUTO, Dimension.MASS_FLOW), 200, 10, "pressure", "pressure_set")
+                .add(new ProgramDraft.Node(new Block.Handle("fill_valve", out.id(), Block.Handle.Fail.HOLD, 0), 440, 10, out), "hold_pressure").draft();
     }
 
     /**
-     * The board of a unit's station: it works nothing; an alarm for each drum over {@link #DRUM_HIGH} percent, each reactor with a thermowell over 420 °C, and each treated gas over
+     * The board of a unit's station: it works nothing; an alarm for each drum over {@link #DRUM_HIGH} percent, each reactor with a thermowell over its alarm's limit, and each treated gas over
      * {@link #GAS_SOUR}, from the first time it was under.
      */
     static ProgramDraft board(List<Drum> drums, List<Bed> beds, List<Treated> gases) {
         var s = new Sheet();
-        s.add(new Block.Constant("drum_high", Dimension.LEVEL_SHARE, DRUM_HIGH), 0, 0).add(new Block.Constant("bed_warm", Dimension.TEMPERATURE, BED_WARM), 0, 45);
-        int y = 90;
+        s.add(new Block.Constant("drum_high", Dimension.LEVEL_SHARE, DRUM_HIGH), 0, 0);
+        int y = 45;
         for (int i = 0; i < drums.size(); i++, y += 45)
             s.add(new Block.Tag("level_" + i, drums.get(i).level(), Dimension.LEVEL_SHARE), 0, y).add(new Compare("high_" + i, Compare.Mode.ABOVE, 1, false), 200, y, "level_" + i, "drum_high")
                     .add(new Block.Alarm("drum_" + i, WARNS, "LEVEL OVER " + Math.round(DRUM_HIGH) + " % (" + drums.get(i).tag() + ")"), 320, y, "high_" + i);
@@ -295,7 +312,9 @@ public final class HydroControls {
             var hottest = part.hottest(beds.get(i).wells(), 0, y);
             s.nodes.addAll(part.nodes);
             s.wires.addAll(part.wires);
-            s.add(new Compare("warm_" + i, Compare.Mode.ABOVE, 1, false), 480, y, hottest, "bed_warm").add(new Block.Alarm("bed_" + i, WARNS, "BED OVER 420 °C (" + beds.get(i).tag() + ")"), 600, y, "warm_" + i);
+            double alarm = beds.get(i).limits().alarm();
+            s.add(new Block.Constant("bed_warm_" + i, Dimension.TEMPERATURE, alarm), 370, y + 20).add(new Compare("warm_" + i, Compare.Mode.ABOVE, 1, false), 480, y, hottest, "bed_warm_" + i)
+                    .add(new Block.Alarm("bed_" + i, WARNS, "BED OVER " + Math.round(alarm - 273.15) + " °C (" + beds.get(i).tag() + ")"), 600, y, "warm_" + i);
         }
         // An ABOVE stands off until its first reading, a BELOW on: the clean gas is the one whose share, turned round, stands over the limit turned round.
         for (int i = 0; i < gases.size(); i++, y += 90)

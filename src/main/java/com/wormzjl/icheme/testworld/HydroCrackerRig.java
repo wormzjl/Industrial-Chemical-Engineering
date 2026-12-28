@@ -59,7 +59,7 @@ import static net.minecraft.core.Direction.*;
  * The effluents run in the exchangers' shells on their north side, part of each round E-501, E-505 and E-503 through an open bypass; what they
  * heat enters the tubes from the south, where the bundles are drawn. D-501's oil is let down at E-505 and boils in D-502 beside it, which
  * stands on 8 m saddles for P-502's suction: the oil boils at 2 bar and 250 °C. P-502 lifts it to the cracking stage. All make-up hydrogen enters behind K-502. What that loop leaves over goes
- * through V-503 to D-501's gas, ahead of the absorber T-502, behind which the purge goes to U-800: the treating loop lives on it. The make-up holds D-501's pressure, two volumes away.
+ * through V-503 to D-501's gas, ahead of the absorber T-502, behind which the purge goes to U-800: the treating loop lives on it. The make-up holds D-503's pressure, V-503 D-501's.
  * P-503 and P-504 bring the wash waters from U-700's header to the two effluents, each in ratio to its stage's oil; both sour waters go back there.
  *
  * <p>The offsets below are from T-501. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder, or not at all: both loops then
@@ -385,9 +385,9 @@ public final class HydroCrackerRig extends HydroUnitRig {
 
     /** The valves and what works them (the plan's table of P4a, with what U-300 and U-400 taught). */
     private void controlled() {
-        valve(RELIEF, RELIEF, true, Duty.PRESSURE, TREATER_SEPARATOR_PRESSURE);
+        valve(RELIEF, RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
-        valve(BLEED_VALVE, BLEED, true, Duty.PRESSURE, CRACKER_SEPARATOR_PRESSURE);
+        valve(BLEED_VALVE, BLEED, true, Duty.FLOW, streams.get(BLEED).mass());
         valve(DRUM_GAS, DRUM_GAS, true, Duty.PRESSURE, GAS_DRUM_PRESSURE);
         valve(FLASH_GAS, FLASH_GAS, true, Duty.PRESSURE, FLASH_PRESSURE);
         // The let-downs beside what they fill: what flashes over the valve has a short way.
@@ -410,11 +410,13 @@ public final class HydroCrackerRig extends HydroUnitRig {
         cascade(FEED_HEAT, "feed 2", FEED_PREHEAT, 0, FEED_HEAT_MOST, true, -89, TREATING + 14);
         cascade(LETDOWN_HEAT, DRUM_FEED, GAS_DRUM_TEMPERATURE, 0, LETDOWN_HEAT_MOST, true, -62, TREATING + 14);
         cascade(OIL_HEAT, CLEAN_CHARGE, OIL_INLET, OIL_HEAT_LEAST, OIL_HEAT_MOST, true, -116, 14);
-        refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, makeup(), -104, 30);
-        refillAlso(MAKEUP, CRACKER_COMPRESSOR, RECYCLE_2, CRACKER_VOLUME, CRACKER_DENSITY, CRACKER_HOLD_UP);
+        refill(MAKEUP, CRACKER_SEPARATOR, CRACKER_SEPARATOR_PRESSURE, MAKEUP_MOST, -104, 30);
+        refill(BLEED_VALVE, TREATER_SEPARATOR, LoopAbsorber.takesFrom(ABSORBER.pressure()), MAKEUP_MOST, -108, 30);
         // Oil on a bed without hydrogen turns to coke.
         permissive(CHARGE_PUMP, TREATER_HYDROGEN, TREATER_STANDS, TREATER_GONE, GAS_DRUM, TREATER, -124, TREATING + 14);
         permissive(OIL_PUMP, CRACKER_HYDROGEN, CRACKER_STANDS, CRACKER_GONE, FLASH_DRUM, CRACKER, GAS_DRUM, level(GAS_DRUM), SPARE * OIL_VOLUME, -86, TREATING + 28);
+        quenches(TREATER, FEED_KILOGRAMS, streams.get(TREAT_GAS).mass(), TREATER_QUENCH_FLOWS, warmer(TREATER_OUTLETS, aged, COKED_INLET - TREATER_INLET), warmer(TREATER_INLETS, aged, COKED_INLET - TREATER_INLET), -131, TREATING + 14);
+        quenches(CRACKER, CLEAN_KILOGRAMS, streams.get(TREAT_GAS_2).mass(), CRACKER_QUENCH_FLOWS, warmer(CRACKER_OUTLETS, aged, COKED_HYDROGEN_INLET - CRACKER_HYDROGEN_INLET), warmer(CRACKER_INLETS, aged, COKED_HYDROGEN_INLET - CRACKER_HYDROGEN_INLET), -127, 14);
         // The wash waters take the ammonia out of what the oils gave: without oil they only fill the lines, which the gas then has to push clear.
         lowSuction(WASH_PUMP, WASH_WATER, CHARGE_PUMP, WASH_KILOGRAMS / FEED_KILOGRAMS, WASH_KILOGRAMS, -66, TREATING - 28);
         lowSuction(WASH_PUMP_2, WASH_WATER_2, OIL_PUMP, WASH_KILOGRAMS_2 / CLEAN_KILOGRAMS, WASH_KILOGRAMS_2, -95, -26);
@@ -439,6 +441,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
     static final double OIL_HEAT_LEAST = 8;
     /** E-503's bypass, m, for the sheet's 0.15: it takes 0.62 of the effluent, and at 0.15 m an open one took 0.09. */
     static final double OIL_BYPASS_BORE = .2;
+    /** Where D-501's safety valve opens, Pa. */
+    static final double RELIEF_PRESSURE = relief(TREATER_SEPARATOR_PRESSURE);
+    /** The tops of the beds under each quench, K, as the first thermowell of each reads it at rest on fresh catalyst: R-501's and R-502's; and the bottoms of the beds over them. */
+    static final List<Double> TREATER_INLETS = List.of(634.15, 658.15, 666.15), CRACKER_INLETS = List.of(638.15, 641.15, 643.15),
+            TREATER_OUTLETS = List.of(622.15, 664.15, 678.15), CRACKER_OUTLETS = List.of(641.15, 644.15, 646.15);
     /** The relief's bore, m, over the sheet's 0.05, as in U-400. The column heater's feed's. */
     static final double RELIEF_BORE = .1, PRODUCT_BORE = .15;
     /** The two wash waters' sets, the oil and the clean oil, kg/s, as the sheet has them. */
@@ -451,9 +458,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * it has been filled, by the compression alone, and K-501 takes 0.7 of its moles until the loop has cooled it, over 2,000 ticks. The quench, 0.95 kg/s, comes on top.
      */
     static final double TREATER_STANDS = .664, TREATER_GONE = .443, CRACKER_STANDS = 3.006, CRACKER_GONE = 1.670;
-    /** The gas K-502 takes, kg/m³, hydrogen at 142 bar and 45 °C, and the time of its flow the cracking loop holds outside D-503, s: estimated as the treating loop's. */
-    private static final double CRACKER_DENSITY = 10, CRACKER_HOLD_UP = 60;
-
     /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: D-502 and T-501 stand at 2 and 1.6 bar. */
     static final double MAIN = 3e5, TANK = 1.05e5;
     private final Map<String, FlowStream> streams = sheet("U-500", simulatorCase());
@@ -469,17 +473,9 @@ public final class HydroCrackerRig extends HydroUnitRig {
     }
 
     /**
-     * What works the make-up. All of it enters the cracking loop, and the treating loop lives on that loop's surplus through V-503. So the
-     * make-up does not hold D-503, whose bleed it would shut, but D-501, at the 130.5 bar T-502 takes all gas from; the relief opens at 131. A treating loop
-     * short of gas asks for more, D-503 rises to its 142 bar, and V-503 passes the rest on. The unit uses the sheet's make-up: what reacts, what leaves in the oils, and the purge, which its valve holds.
-     * The most, kg/s, is what its own compression gives ({@link #train}): the valve's own set too, until D-501 reads.
-     * The treating loop holds 150 s of K-501's flow outside D-501, some 300 kg in R-501 and the lines (measured; at the 60 s first estimated the loop
-     * stood short of gas for 1,700 ticks with D-501 at its pressure). It takes up some 3.3 kg a bar (estimated).
+     * The most make-up, kg/s: what its own compression gives ({@link #train}). All of it enters the cracking loop and holds D-503's pressure; what the treating loop uses comes from there through V-503,
+     * which holds D-501's.
      */
-    ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, LoopAbsorber.takesFrom(ABSORBER.pressure()), TREATER_SEPARATOR_PRESSURE, 3.3e-5, TREATER_VOLUME, 9.2, 150, 60);
-    }
-
     private static final double MAKEUP_MOST = SPARE * MAKEUP_FLOW * .00201588;
 
     double makeupKilograms() {

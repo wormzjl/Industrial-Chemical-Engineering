@@ -71,8 +71,8 @@ public final class HydroResidueRig extends HydroUnitRig {
      * 9,500 ticks at factor 4 to come to its set, at 2.5 % 0.39 m³ and 1,200 (measured, computed). D-406 at 5 % holds 0.31 m³, a minute of P-402's flow.
      */
     private static final double COLD_LEVEL = 2.5, SMALL_LEVEL = 10, OVERHEAD_LEVEL = 5;
-    /** What the relief valve holds D-402 under, Pa: over the pressure T-401 holds it at, so it opens only where the loop has more gas than T-401 takes. */
-    private static final double RELIEF_PRESSURE = 145e5;
+    /** Where D-402's safety valve opens, Pa. */
+    private static final double RELIEF_PRESSURE = relief(COLD_PRESSURE);
     /** The solvent's two ends on the south edge, from the base. */
     static final BlockPos LEAN_END = new BlockPos(117, 0, 40), RICH_END = new BlockPos(121, 0, 40);
     /** Its hydrogen's two, the make-up from U-800's header and the purge to its feed. */
@@ -298,11 +298,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, OVERHEAD_LEVEL, SPARE * DISTILLATE_VOLUME, 161, 24);
         lowBoot(WATER_PUMP, OVERHEAD_DRUM, BOOT_LEVEL, SPARE * WATER_VOLUME, 168, 5);
         lowSuction(WASH_PUMP, WASH_WATER, 72, -27);
-        refill(MAKEUP, COLD_SEPARATOR, COMPRESSOR, RECYCLE, makeup(), 104, 14);
+        refill(MAKEUP, COLD_SEPARATOR, COLD_PRESSURE, MAKEUP_MOST, 104, 14);
         permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, 14, 14);
-        // The loop's gas is hydrogen at the start and twice as heavy at rest: a set in kg/s would cool too much at the one or too little at the other.
-        double gas = streams.get(TREAT_GAS).mass();
-        quenches(REACTOR, MAKEUP, QUENCH_FLOWS.stream().map(flow -> flow / gas).toList(), QUENCH_FLOWS.stream().map(flow -> SPARE * flow).toList(), 33, 14);
+        quenches(REACTOR, streams.get(CHARGE).mass(), streams.get(TREAT_GAS).mass(), QUENCH_FLOWS, warmer(BED_OUTLETS, aged, COKED_INLET - REACTOR_INLET), warmer(BED_INLETS, aged, COKED_INLET - REACTOR_INLET), 33, 14);
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
         ratio(STEAM, List.of(HOT_OIL_VALVE, COLD_OIL_VALVE), STEAM_SHARE, STEAM_KILOGRAMS, 131, 14);
         // The bypass holds the oil out of E-401; the heater adds what the reactor's inlet needs beyond it.
@@ -323,6 +321,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final HydroControls.Ahead BYPASS_AHEAD = new HydroControls.Ahead(655, 20.4, .226, 4);
     /** The least it is asked for: shut to 0.77 kg/s it once sent the feed in 60 °C too hot (measured, fault 45). And the valve's own set, until feed 2 reads: what fresh catalyst takes. */
     static final double BYPASS_LEAST = 10, BYPASS_OWN = 24.6;
+    /** The tops of R-401's second, third and fourth beds, K, as the first thermowell of each reads it at rest on fresh catalyst, and the bottoms of the beds over them. */
+    static final List<Double> BED_INLETS = List.of(613.15, 641.15, 646.15), BED_OUTLETS = List.of(612.15, 654.15, 676.15);
     /** The marks of the hydrogen to R-401, kg/s, its oil waits for: 0.7 and 0.4 of what comes while the loop holds hydrogen alone; the heavier gas of later stands further over them. */
     static final double HYDROGEN_STANDS = .811, HYDROGEN_GONE = .451;
     /**
@@ -340,20 +340,16 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The wash water, kg/s, which its pump's drive holds. */
     static final double WASH_KILOGRAMS = WASH_FLOW * .01801528;
 
-    /**
-     * What works the make-up. T-401 takes all gas over 138.1 bar and so holds D-402 there; the relief opens at 145. The make-up's set is T-401's pressure,
-     * so at rest D-402 lacks nothing. Set at 144.5 bar, as before T-401 stood there, it gave a third more than the unit uses, for good (measured 2026-12-26). The unit uses the sheet's make-up: what reacts, what leaves in the oils, and the purge, which its valve holds.
-     * The loop takes up some 6 kg of hydrogen a bar and holds 240 kg outside D-402, 125 s of K-401's flow (measured); 60 s is three cycles.
-     * The most, kg/s, is what its own compression gives ({@link #train}).
-     */
+    /** The most make-up, kg/s: what its own compression gives ({@link #train}). It holds D-402's pressure: D-402, T-401 and the lines to K-401 are one gas space. */
     static final double MAKEUP_MOST = SPARE * MAKEUP_FLOW * .00201588;
-
-    private ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, COLD_PRESSURE, RELIEF_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
-    }
 
     /** What the steam stands at behind its valve, Pa. */
     static final double STEAM_MAIN = 4e5;
+    @Override
+    HydroControls.Limits limits() {
+        return HydroControls.RESIDUE;
+    }
+
     /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: the steam flash and the overhead drum stand at 1.6 and 1.4 bar. */
     static final double MAIN = 3e5, TANK = 1.05e5;
     private final Map<String, FlowStream> streams = sheet("U-400", simulatorCase());

@@ -222,7 +222,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         // Last, across the whole unit: it goes round what stands.
         line(HydroUnit.WASH_WATER, wash, washIn, SourWaterUnit.branch(WASH_KILOGRAMS));
 
-        valve(RELIEF, RELIEF, true, Duty.PRESSURE, HydroUnit.SEPARATOR_PRESSURE);
+        valve(RELIEF, RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
         valve(HydroUnit.LETDOWN, "separator oil", false, Duty.LEVEL, 0);
         valve(HydroUnit.FLASH_GAS, HydroUnit.FLASH_GAS, true, Duty.PRESSURE, HydroUnit.FLASH_PRESSURE);
@@ -231,8 +231,9 @@ public final class HydroDieselRig extends HydroUnitRig {
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
         boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, BOOT_LEVEL);
         lowSuction(HydroUnit.WASH_PUMP, HydroUnit.WASH_WATER, -59, -23);
-        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, makeup(), -58, 26);
+        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, MAKEUP_PRESSURE, MAKEUP_MOST, -58, 26);
         permissive(HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HydroUnit.LP_SEPARATOR, HydroUnit.REACTOR, -114, 14);
+        quenches(HydroUnit.REACTOR, streams.get(HydroUnit.CHARGE).mass(), streams.get(HydroUnit.TREAT_GAS).mass(), List.of(HydroUnit.QUENCH_FLOW), List.of(FIRST_BED), List.of(SECOND_BED), -107, 14);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);
@@ -252,6 +253,10 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final BlockPos MAKEUP_END = trainEnd(BELOW.getX(), 36), PURGE_END = new BlockPos(-44, 0, 36);
     /** Its waters' two, the wash water from U-700's header and the sour water to its drum. */
     static final BlockPos WASH_END = new BlockPos(-47, 0, 36), SOUR_END = new BlockPos(-36, 0, 36);
+    /** Where D-301's safety valve opens, Pa. */
+    static final double RELIEF_PRESSURE = relief(HydroUnit.SEPARATOR_PRESSURE);
+    /** The bottom of R-301's first bed and the top of its second, K, as the thermowells there read at the sheet's quench. */
+    static final double FIRST_BED = 588.15, SECOND_BED = 584.15;
     /** The heater's fuel gas line. */
     static final String FUEL = "FUEL GAS";
     /** The wash water, kg/s, which its pump's drive holds. */
@@ -261,17 +266,8 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double HYDROGEN_STANDS = .453, HYDROGEN_GONE = .252;
     /** The make-up valve's own set, kg/s: the sheet's 26.0 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
-    /**
-     * What works the make-up. T-302 takes all gas over 46.5 bar and so holds D-301 there; the relief opens at 47. The make-up's set is T-302's pressure, so at rest
-     * D-301 lacks nothing and the relief is shut. The unit uses the sheet's make-up: what reacts, what leaves in the oil, and the purge, which its valve holds. The loop takes up
-     * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
-     * The most, kg/s, is what its own compression gives ({@link #train}).
-     */
+    /** The make-up holds D-301's pressure: D-301, T-302 and the lines to K-301 are one gas space. The most, kg/s, is what its own compression gives ({@link #train}). */
     static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), MAKEUP_MOST = SPARE * MAKEUP_KILOGRAMS;
-
-    static ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(MAKEUP_KILOGRAMS, MAKEUP_MOST, MAKEUP_PRESSURE, HydroUnit.SEPARATOR_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
-    }
 
     /** What the unit's edge takes its products at, Pa: the relief and the flash gas a fuel gas main, the oil its tank. */
     static final double MAIN = 3e5, TANK = 2e5;

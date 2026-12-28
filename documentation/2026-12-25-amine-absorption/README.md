@@ -536,6 +536,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - A mover shut before an empty line books the head the line asks, which its drive reads (`NETWORK_FAULTS_REVIEW.md` section 23)
 - Steps 4 to 6 of `ABSORBER_GAS_SIDE_PLAN.md`: an absorber's gas passes in the network through its own gas space; the solvent takes from what arrives, floods cut nothing, and the solve and the liquid ports follow the column's pressure
 - A make-up that goes round a reactor before its pressure is read is held by a slower balance (`MAKEUP_PRESSURE_REVIEW.md` section 7)
+- Step 7 of `ABSORBER_GAS_SIDE_PLAN.md` (section 14): the make-ups on pressure, safety valves, quenches on the beds, new bed limits; U-300 passes alone, U-400 and U-500 wait for their new reactors
 
 ## Open items
 

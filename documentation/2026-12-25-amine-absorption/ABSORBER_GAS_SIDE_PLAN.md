@@ -243,3 +243,24 @@ Tests: `ColumnSuspensionTest.aColumnsGasSpacePassesTheGasAndKeepsItWhileItIsStop
 pressure they were placed at as the gas space off the design's, in steps of 0.2 bar.
 
 **Step 6, views.** The page, the nozzles' and the column's pressure sensors read the gas space and the ports that follow it.
+
+## 14. Step 7 as built (2026-12-29)
+
+**In the rigs.** The make-up holds the cold separator's pressure by the engine's own law (`HydroControls.fill`, 4 blocks for the program's 22; `MAKEUP_PRESSURE_REVIEW.md` section 7 for what the law lacked); U-500's holds D-503, and V-503 lets
+on to the treating loop what holds D-501. Safety valves at 52.5, 153.5 and 145.5 bar in the place of the vents. Bed limits as ruled. Each quench follows the last thermowell of the bed above, and its loop on the bed under it trims that.
+A fault of step 4 came to light in the first run: the world sent an absorber's solve to a worker by its gas port, which it has no more, so the solve never ran (cured, `ColumnOperation.feedIsland`).
+
+**Runs, each unit alone [M].**
+
+| | U-300 | U-400 | U-500 |
+|---|---|---|---|
+| Marks | all, nothing held | not reached | not reached |
+| Separator, set / most on the way up | 46.5 / 49.5 | 138 / 149.9 | D-501 130.5 / 134.9, D-503 142 / 145.0 |
+| Safety valve | shut throughout | shut | shut |
+| Treated gas at rest | 2.2 ppm (2.3 before) | - | - |
+| Hottest thermowell | 316 C | 464 and 491 C, limit 440 | over 427 C in R-501 |
+
+- **U-300** comes to rest at 46.5 bar. The slower balance dips it to 44.0 bar as the reaction takes hold and brings it back in some 8,000 ticks.
+- **U-400 and R-501 do not start under the ruled limits.** Oil comes to the last bed hardly converted while the beds above are still cool, and that bed then rises 85 K for its 31 K at rest, its inlet near its set. A quench on the inlet
+  does not see that. To be cured with the reactors of `HYDROPROCESSING_REALISM_PLAN.md`; the limits stand.
+- **The loops go over their sets as they warm up**, with the make-up shut. At 150 bar U-400's solvent cannot enter T-401. Asked of the main thread: the purge opens on the pressure, 2 % over the set.
