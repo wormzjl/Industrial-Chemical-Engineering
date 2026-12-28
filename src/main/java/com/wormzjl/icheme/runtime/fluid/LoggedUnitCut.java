@@ -488,8 +488,8 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /**
      * Drops the entries of {@code p}'s log no plan can ask for again: a cycle runs once every port has booked through its tick,
      * so every later plan reads the accounts as of the last cycle or after it, and their rates over the window before that. A
-     * line at rest plans nothing, so what it last planned says nothing of what may go. A held line's cycles do not wait for it, and
-     * its retry plans from where it stands: its entries stay as far back as that, {@link #HELD_TICKS} at most.
+     * line at rest plans nothing, so what it last planned says nothing of what may go. The cycles run on past a line stopped for good
+     * ({@link IslandCoordinator#through}), and its retry plans from where it stands: its entries stay as far back as that, {@link #HELD_TICKS} at most.
      */
     final void prune(UnitPorts.Port<N> p) {
         var log = logs.get(p);
@@ -499,6 +499,15 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         long read = next - CYCLE_TICKS, held = island == null ? Long.MAX_VALUE : coordinator.heldFrom(island);
         if (held < read) read = Math.max(PortAccounts.cycleAfter(held) - CYCLE_TICKS, read - HELD_TICKS);
         PortAccounts.keep(log, E::end, read - RATE_TICKS);
+    }
+
+    /** Whether a network at one of unit {@code unit}'s ports is held: what the unit reads may stand with it. */
+    final boolean fedByHeld(long unit) {
+        for (var n : kind.nozzles()) {
+            Long island = owner.apply(kind.identity(unit, n, true));
+            if (island != null && coordinator.held(island)) return true;
+        }
+        return false;
     }
 
     /** A unit no longer registered as one leaves with its accounts and contents, booked as destroyed. */

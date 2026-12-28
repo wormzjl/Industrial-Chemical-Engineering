@@ -459,7 +459,7 @@ public final class IslandCoordinator {
     public void controlDecisions(Controls value){owned();decisions=Objects.requireNonNull(value);}
 
     long committedTick(long id){return require(id).clock.committedTick();}
-    /** Where island {@code id}'s next slice starts while units' cycles do not wait for it ({@link #through}: it is held); {@code Long.MAX_VALUE} for any other. */
+    /** Where island {@code id}'s next slice starts while it is held, parked or suspended (units' cycles may have run on past it, {@link #through}); {@code Long.MAX_VALUE} for any other. */
     long heldFrom(long id){var island=islands.get(id);return island!=null&&(island.held||island.phaseParked||island.suspended)?island.clock.committedTick():Long.MAX_VALUE;}
     long admittedThrough(long id){var island=islands.get(id);return island==null?-1:island.clock.admittedThrough();}
     private long shaftFence(Island island){return shafts.inputThrough(island.id,island.clock.committedTick());}
@@ -807,6 +807,13 @@ public final class IslandCoordinator {
         owned();var island=islands.get(id);
         return island!=null&&island.held&&island.capability==null&&!island.phaseParked&&island.holdStreak>=MAXIMUM_RETRY_DOUBLINGS;
     }
+    /**
+     * Whether nothing the island does by itself brings it on: suspended, a capability limit, parked on a reproduced phase hold, or
+     * held at the top of the retry ladder ({@link #unsolvable}; a retry that passes makes it late again). What reads it runs on.
+     */
+    private boolean runPast(Island island){return suspension!=null||island.suspended||island.capability!=null||island.phaseParked||unsolvable(island.id);}
+    /** Whether island {@code id} is held, parked or suspended: what its meters read is its last committed interval's. */
+    public boolean held(long id){owned();return heldFrom(id)!=Long.MAX_VALUE;}
     /** Why the island's last closed interval did not certify it, or null; diagnostics only, never a decision. */
     public String certificationRefusal(long id){owned();return require(id).refusal;}
     /** Whether the island holds a certificate now, read without materialising it. */
@@ -833,12 +840,13 @@ public final class IslandCoordinator {
      * Whether {@code id} has booked what it delivers through {@code tick} (batch 2026-10-28-column-operation, plan section 9):
      * committed through it, certified that far (materialised here, to that tick and not to the moment this runs, so the
      * replay a running column's wait books is dated by the cycle's tick however late its other ports' jobs complete: codebase
-     * review R-ST4), or held, parked or suspended (it delivers nothing past its committed tick until it solves again). An
-     * island that no longer exists has nothing to book.
+     * review R-ST4), or stopped for good ({@link #runPast}: it delivers nothing past its committed tick until something
+     * changes for it). A held island that is still retried is late, as one whose job runs long: a hold is the simulator's, and
+     * nothing of it happens in the plant, so what reads the island waits for it. An island that no longer exists has nothing to book.
      */
     public boolean through(long id,long tick) {
         owned();var island=islands.get(id);if(island==null||island.clock.committedTick()>=tick)return true;
-        if(island.held||island.phaseParked||island.suspended||suspension!=null)return true;
+        if(runPast(island))return true;
         if(island.certificate!=null){certificates.materialise(island,tick);return island.clock.committedTick()>=tick;}
         return false;
     }
@@ -851,7 +859,7 @@ public final class IslandCoordinator {
      */
     public boolean reached(long id,long tick) {
         owned();var island=islands.get(id);if(island==null||island.clock.committedTick()>=tick)return true;
-        if(island.held||island.phaseParked||island.suspended||suspension!=null)return true;
+        if(runPast(island))return true;
         var certificate=island.certificate;
         return certificate!=null&&coupling.replayThrough(id)>=tick&&shaftFence(island)>=tick
                 &&shafts.currentInput(id,island.graph,island.clock.committedTick())

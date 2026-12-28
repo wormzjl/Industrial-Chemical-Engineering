@@ -359,7 +359,7 @@ class CoolingTowerRuntimeTest {
 
     /**
      * Batch review F2: the basin's island held for an hour of process time (its worker fails every attempt) while the makeup
-     * line keeps running. The makeup stops once GIVE holds three cycles of its measure (one more than an outlet keeps, {@code UnitCut.outletRate}), the makeup's plan in force and at least
+     * line keeps running (the unit waits for it while it is retried, and then runs on). The makeup stops once GIVE holds three cycles of its measure (one more than an outlet keeps, {@code UnitCut.outletRate}), the makeup's plan in force and at least
      * the tower's steady makeup (batch 2026-12-10-test-world-utilities, WP1: 9.50 kg/s on 10 MW), so GIVE stays within four
      * cycles of it (190 kg at the steady makeup and the test's 5 s cycle), and the unit's audit stays exact.
      */

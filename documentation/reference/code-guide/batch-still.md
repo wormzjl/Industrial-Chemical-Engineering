@@ -119,7 +119,7 @@ moles. The flood check's F-factor is per watt of the condenser's duty.
   start less `FENCE_TICKS`, through which it waits for the islands that write it. The water side reads the heat due (the
   transit less the owes dated after it, in the owes' tick order); the pot's heat booked for the slice before the fence and
   the column answer applying by then. An outlet plans from its account, the answer and the condenser's share as of its
-  fence. A held, parked, suspended or missing island is through; a certified one as far as its certificate reaches,
+  fence. A parked, suspended, unsolvable or missing island is through (a held one still retried is late); a certified one as far as its certificate reaches,
   without being materialised (`IslandCoordinator.reached`). The logs (`Run`) are state, kept for a fence and
   `KEEP_TICKS` beyond their reader; a load starts empty, so the first reads take the whole saved transit as due.
 - **Jobs by ticks.** A job is asked only at the commit of a pot slice that starts at or after the last job's apply tick;

@@ -151,8 +151,8 @@ a product or a utility side after one cycle plus how late its island is. The bat
 (`Stills.FENCE_TICKS`).
 
 - A cycle at tick t waits until each inlet's island is through t, and each outlet's and the water side's through
-  t − fence, that is t (`portsThrough`; `IslandCoordinator.through` is true for a committed, held, parked or suspended island, and
-  with no island; a certified island is materialised to the tick asked, not to the moment the cycle looks, so its replay
+  t − fence, that is t (`portsThrough`; `IslandCoordinator.through` is true for a committed, parked or suspended island, for one whose hold no retry passes, and
+  with no island; a held island that is still retried is late, and the cycle waits; a certified island is materialised to the tick asked, not to the moment the cycle looks, so its replay
   is dated by the cycle's tick however late the other ports' jobs complete). It sees an arrival only up to t: `available` is the account less later arrivals, and a
   span across t is shared by time.
 - A slice starting at s reads a port's level as of s − fence (`Level` logs) and waits (`ready`) until the run has
