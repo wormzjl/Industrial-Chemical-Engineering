@@ -1474,3 +1474,20 @@ Each fitting's phases with each other fitting's amounts: 21 of 125 pairs refused
 **The rule** (approved 2026-12-30). A node's phases are what a flash of its contents gives. Where a phase the node had has no root for its share, the booked amounts are flashed at the node's temperature and pressure. No amount changes.
 
 **Now** (*measured*): 125 of 125 pairs are stated. The seed, run once, has none of these refusals and goes on to the next hold (section 43). **Test:** `RestingFittingTest.aFittingIsStatedInThePhasesItsContentsHave`.
+
+## 43. Coking seed 441, a ring of fittings at rest: built (2026-12-30)
+
+With section 42 in, the seed was held at committed tick 1664 (island 31): "Junction mass continuity does not close", 20 refusals.
+
+**Expected.** Four fittings joined in a ring, nothing flowing. Each keeps what it holds and shows what it showed.
+
+**What the code did.** The solve ends on flows of 1e-20 to 1e-34 kg/s, whose balance at a fitting is off by any share of them. `pinnedFlows` corrects that fitting by fitting in flow order, and a ring has no first one: there the difference goes into the fitting's stock. A fitting whose liquid stands has no stock in its row.
+Its fractions then sum to what came over what went on, and must sum to 1 within 1e-8. No step size changes that. *Measured* on the booking of the report's own ring: 24 of 72 cases refused with the seed's words, at every flow from 1e-32 to 1e-3 kg/s. That the seed's steps did this is *read*, not traced.
+
+**The rule** (`ConservativeTransport`). Two statements that held elsewhere hold here too:
+- A line of a standing fitting that carries at most `NO_FLOW`, 1e-10 kg/s, books nothing, at both its ends.
+- What comes in over what goes on joins the stock that stands; what goes on over what comes in is that stock's. Before, what came to a standing fitting that passes nothing on was booked out of its donor and into nothing.
+
+Flows whose balance closes within 1e-8, all that were accepted before, are booked as they were, but for those under 1e-10 kg/s.
+
+**Now** (*measured*): 72 of 72 cases are booked, each component of the ring unchanged to 2e-15 mol. **Test:** `RestingFittingTest.aRingOfFittingsIsBookedWhateverItsFlowsLeaveOver`. The seed was not run on this rule: its one run was used for section 42.

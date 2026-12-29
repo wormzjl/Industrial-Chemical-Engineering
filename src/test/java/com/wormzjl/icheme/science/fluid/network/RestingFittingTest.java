@@ -118,4 +118,36 @@ class RestingFittingTest {
         if (own < .1) assertEquals(MODEL.flashTP(node.kelvin(), node.pressure(), booked, NOOP).volume(), stated.volume(), 1e-12 * stated.volume(), "the flash's phases");
         if (own == 0) assertEquals(0, stated.liquidSlotVolume(), "methane is no liquid here");
     }
+
+    /**
+     * Fittings 0, 1, 3 and 5 are a ring: no order of them balances its flows, and what comes to one differs from what goes on by the solve's residual. One whose liquid stands takes that
+     * in or gives it. {@code flow}, kg/s, goes round, {@code off} of it missing where it comes to the standing one, or where it leaves.
+     */
+    @ParameterizedTest
+    @CsvSource({"1e-20,.5,true", "1e-20,.5,false", "1e-9,1e-3,true", "1e-9,1e-3,false", "1e-3,1e-6,true", "1e-3,1e-6,false", "1e-3,1,true", "1e-3,1,false"})
+    void aRingOfFittingsIsBookedWhateverItsFlowsLeaveOver(double flow, double off, boolean comes) {
+        var graph = island(1);
+        int[] ring = {0, 1, 3, 5};
+        var states = graph.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList();
+        var full = new ConservativeTransport.Emptying[states.size()];
+        full[0] = new ConservativeTransport.Emptying(PassiveNetwork.bufferMass(graph.reservoirs().get(0), MODEL), 0, .0098, 0, 1).standing(states.get(0), 1e-6);
+        double[] flows = new double[graph.pipes().size()];
+        flows[2] = flows[4] = flows[7] = flow;
+        flows[1] = -flow;
+        flows[comes ? 1 : 2] *= 1 - off;
+        var booked = ConservativeTransport.reconstruct(graph, states, flows, new double[flows.length], 1, MODEL, NOOP, null, false, null, null, full, null, null, null);
+        double energy = 0;
+        for (int k : ring) energy += booked.inventories().get(k).internalEnergy() - graph.reservoirs().get(k).inventory().internalEnergy();
+        assertEquals(0, energy, 1e-8, "J");
+        for (int c = 0; c < NODES.get(0).moles().length; c++) {
+            double more = 0;
+            for (int k : ring) {
+                double now = booked.inventories().get(k).moles()[c];
+                assertTrue(now >= 0);
+                more += now - graph.reservoirs().get(k).inventory().moles()[c];
+            }
+            assertEquals(0, more, 1e-13, "mol of component " + c);
+        }
+        if (flow < 1e-10) assertEquals(states.get(0).temperature(), booked.states().get(0).temperature(), "nothing flows: it shows what it showed");
+    }
 }
