@@ -35,7 +35,9 @@ import java.util.Set;
  * {@code hydrogen_taken} grows, and adds its mass to the cut. Metals leave the oil to the zone's deposit. Asphaltenes become
  * resins, mass for mass, and their metals go to the deposit. A cracked kilogram, on the acid sites or by heat alone, becomes
  * {@code 1 + g} kilograms of products, {@code g} the hydrogen it takes; its tags follow the product cuts by mass (by heat, those
- * bound in its molecules, and what the products' formulas hold beyond the hydrogen taken is {@code hydrogen_given} on the cut). The cut's mass change is the balance of the
+ * bound in its molecules, and what the products' formulas hold beyond the hydrogen taken is {@code hydrogen_given} on the cut).
+ * On the acid sites the resins crack with their cut and are resins no more; its asphaltenes do not crack there and stay on it
+ * with their metals. By heat both stay, as the drums' law has them. The cut's mass change is the balance of the
  * compounds' molar masses, so the mass closes to rounding; the hydrogen consumed is the sum of its four terms.
  */
 public final class BedCycle {
@@ -125,6 +127,10 @@ public final class BedCycle {
         /** The tags whose mass is not the oil that heat cracks ({@link CrackingPlan#SPENT}, and what a coil cracked already), and which tags follow what cracks by heat. */
         final int[] spent;
         final boolean[] follows;
+        /** The resins (-1: none), the tags whose mass the acid sites do not crack ({@link #spent} without the resins), and which tags stay on a cut that cracks there: those, and the metals bound in the asphaltenes. */
+        final int resins;
+        final int[] uncracked;
+        final boolean[] stays;
         /** Each tag's parts, rising. */
         final int[][] parts;
         final int sulfur, nitrogen, given, taken;
@@ -183,6 +189,11 @@ public final class BedCycle {
                 follows[t] = false;
             }
             spent = spentTags.stream().mapToInt(Integer::intValue).toArray();
+            resins = axis.tag("resins");
+            uncracked = java.util.Arrays.stream(spent).filter(t -> t != resins).toArray();
+            stays = new boolean[nt];
+            for (int t : uncracked) stays[t] = true;
+            for (int t = 0; t < nt; t++) if (partOf[t] >= 0 && axis.tags().get(t).equals("asphaltene_" + axis.tags().get(partOf[t]))) stays[t] = true;
             thermal = new boolean[nr];
             activation = new double[nr];
             heat = new double[nr];
@@ -608,11 +619,15 @@ public final class BedCycle {
         return laws.thermal[r] ? entries.thermal() : entries.kernel();
     }
 
-    /** The kilograms of cut {@code j} that record {@code r} acts on: the cut; for thermal cracking its oil without the tags that are no such oil. */
+    /** The kilograms of cut {@code j} that record {@code r} acts on: the cut without the tags whose mass it does not crack ({@link Laws#spent} by heat, {@link Laws#uncracked} on the acid sites). */
     private static double cracking(Laws laws, int r, int j, Work work) {
-        double kilograms = work.moles[j] * laws.mass[j];
-        if (laws.thermal[r]) for (int t : laws.spent) kilograms -= Math.max(0, work.tags[t][j]);
-        return Math.max(0, kilograms);
+        return crackable(laws, r, j, work.moles[j] * laws.mass[j], work.tags);
+    }
+
+    /** {@link #cracking} of {@code cutMass} kilograms of cut {@code j} that hold {@code tags}. */
+    static double crackable(Laws laws, int r, int j, double cutMass, double[][] tags) {
+        for (int t : laws.thermal[r] ? laws.spent : laws.uncracked) cutMass -= Math.max(0, tags[t][j]);
+        return Math.max(0, cutMass);
     }
 
     /**
@@ -731,7 +746,7 @@ public final class BedCycle {
         return asphaltene ? base + 2 : base;
     }
 
-    /** Cracks {@code cracked} kg of a cut: products by the cut's row over its cracked share, the hydrogen they take, the tags following the product cuts by mass. */
+    /** Cracks {@code cracked} kg of a cut: products by the cut's row over its cracked share, the hydrogen they take, the tags following the product cuts by mass ({@link Laws#follows} by heat; on the acid sites all but {@link Laws#stays}, and the resins crack too). */
     private static void crack(Laws laws, int record, int j, BedTable.CrackRows rows, double cracked, Work work) {
         if (!(cracked > 0)) return;
         var axis = laws.axis;
@@ -740,7 +755,7 @@ public final class BedCycle {
         var row = rows.row(laws.kernelIndex[j]);
         int first = row.lights(), own = laws.kernelIndex[j] + first;
         int[] cuts = laws.cutIndices;
-        double cutMass = work.moles[j] * mass[j];
+        double cutMass = work.moles[j] * mass[j], reacting = cracking(laws, record, j, work);
         double hydrogen = cracked * rows.hydrogenPerKilogram(laws.kernelIndex[j]), products = cracked + hydrogen, share = 1 - row.kept();
         int entries = row.entries(), keptEntry = entries - 1, largest = -1;
         for (int k = 0; k < keptEntry; k++) if (k != own && (largest < 0 || row.entry(k) > row.entry(largest))) largest = k;
@@ -771,12 +786,18 @@ public final class BedCycle {
         work.cracked += hydrogen + Math.min(0, given);
         if (given < 0) hold(laws, work, j, -given);
         else if (given > 0 && laws.given >= 0) work.tag(laws.given, j, given);
+        boolean heat = laws.thermal[record];
+        if (!heat && laws.resins >= 0) work.tag(laws.resins, j, -work.tags[laws.resins][j] * (whole ? 1 : Math.min(1, cracked / reacting)));
         if (!(toCuts > 0) || !(cutMass > 0)) return;
         double moved = whole ? 1 : Math.min(1, cracked / cutMass);
         int lastCut = -1;
         for (int k = first; k < keptEntry; k++) if (made[k] > 0) lastCut = k;
         for (int t = 0; t < work.tags.length; t++) {
-            double carried = laws.thermal[record] && !laws.follows[t] ? 0 : work.tags[t][j] * moved;
+            double carried = work.tags[t][j];
+            if (heat ? !laws.follows[t] : t == laws.resins || laws.stays[t] && !whole) continue;
+            // a metal's part in the asphaltenes stays, so the free metal alone follows
+            if (!heat && !whole) for (int part : laws.parts[t]) if (laws.stays[part]) carried = Math.max(0, carried - Math.max(0, work.tags[part][j]));
+            carried *= moved;
             if (carried == 0) continue;
             work.tag(t, j, -carried);
             double rest = carried;

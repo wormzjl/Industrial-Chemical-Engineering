@@ -678,7 +678,7 @@ public final class BedSolve {
                     if (!(referenceRate > 0)) continue;
                     for (int ck = 0; ck < nCuts; ck++) {
                         int c = cutIndex[ck];
-                        double m = stream.moles()[c] * mass[c];
+                        double m = BedCycle.crackable(laws, r, c, stream.moles()[c] * mass[c], stream.tags());
                         // a zone with no liquid cuts cracks nothing; a cut absent at the inlet (m 0) still cracks what the heavier cuts make of it
                         if (!(cutMass > 0)) continue;
                         double rate = StangelandKernel.stangelandRate(k.a(), cuts.boilingKelvin()[c]);

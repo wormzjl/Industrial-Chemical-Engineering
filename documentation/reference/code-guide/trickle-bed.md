@@ -170,6 +170,9 @@ one number everywhere, from the top down (`WellNumbers`): the designer, the page
   constant, the support's cracking activity (catalyst.md), Arrhenius, and `1 / (1 + K (N_org + 0.1 N_NH3))`.
 - **The acid path's light end.** What the kernel lands under pentane leaves as the record's `kernel.light_end`: propane 13.7, isobutane 64.0 and n-butane 22.3 %
   by mass (US 10,183,282, Table 14), whatever the temperature. No methane or ethane: those are thermal.
+- **What a crack does with the tags** (`BedCycle.crack`). On the acid sites the cut's sulfur, nitrogen, acids and free metals follow its product cuts by mass;
+  its resins crack with it and are resins no more; its asphaltenes do not crack there (`Laws.uncracked`) and stay on it with their metals. So no cut holds more
+  resins and asphaltenes than itself. By heat (below) the resins stay too: there they have a law of their own (`resin_reaction`, to cores), which a bed does not run.
 - **Thermal cracking** (`thermal_cracking`, the drums' and coils' own record; `BedSolve.Thermal`): the rate at the bed's temperature over the time the bed
   holds the oil: the pellets' fresh pores and the void's liquid saturation over the oil's volume flow, on each cut's liquid share. None under the record's
   613 K, in a dry zone or without hydrogen. The gas shares leave saturated (`gas[].saturated`: ethylene's as ethane, propylene's as propane); each molecule
