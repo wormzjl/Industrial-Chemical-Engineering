@@ -1772,11 +1772,6 @@ public abstract class HydroUnitRig {
     /** Each reactor's oil at its full rate, kg/s, and the streams the unit makes: what a review asks of it ({@link #marks}). */
     protected abstract Map<String, Double> oils();
 
-    /** The reactors of {@link #oils} whose oil is a recycle: a flow the plant makes, not one that is set. */
-    protected Set<String> onRecycle() {
-        return Set.of();
-    }
-
     protected abstract List<String> products();
 
     /** What the unit takes at its full rate, kg/s, which its products are measured against: its first reactor's oil. */
@@ -1784,7 +1779,7 @@ public abstract class HydroUnitRig {
         return oils().values().iterator().next();
     }
 
-    /** The share of its full rate a reactor's oil that is set counts as on at (one on a recycle: {@link #RUNNING_FEED}, as a column on what the plant makes), and the share of the unit's feed a product counts as made at. */
+    /** The share of its full rate a flow that is set counts as on at (one the plant makes: {@link #RUNNING_FEED}), and the share of the unit's feed a product counts as made at. */
     static final double FULL = .95, MADE = 1e-4;
 
     /** What a unit reaches on its way up, for a review to watch: the hydrogen at each pump's mark, each reactor's oil at its full rate, the column running, each product, the levels at their sets. */
@@ -1793,7 +1788,10 @@ public abstract class HydroUnitRig {
         for (var k : permits) if (k.meter() != null) out.put("hydrogen to " + k.reactor(), () -> passing(k.meter()) >= k.high());
         for (var w : washes) out.put("wash water by " + w.pump(), () -> passing(gauges.get(w.line())) >= FULL * washed(w));
         double feed = charge();
-        oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= (onRecycle().contains(tag) ? RUNNING_FEED : FULL) * rate));
+        oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> {
+            var recycle = recycle(tag);
+            return oilShare(tag, rate) >= (recycle == null ? FULL : RUNNING_FEED) && (recycle == null || recycleShare(recycle) >= FULL);
+        }));
         for (var column : columns()) out.put((sections.isEmpty() ? "the column" : column.tag()) + " on its table", () -> runs(column));
         for (var product : products()) out.put(product, () -> crossing(product) >= MADE * feed);
         if (absorber != null) for (var stream : List.of(LoopAbsorber.LEAN, LoopAbsorber.RICH)) out.put(stream + " of " + absorber.tag(), () -> crossing(stream) >= FULL * absorber.pump().flow());
@@ -1826,8 +1824,27 @@ public abstract class HydroUnitRig {
     /** How far a wash water may lie from its set at rest, as a share of it. */
     static final double WASH_BAND = .05;
 
-    /** The share of its feed on the sheet, by mass, a column counts as running from. */
-    static final double RUNNING_FEED = .9;
+    /**
+     * The share of its figure on the sheet, by mass, a flow the plant makes counts as on from: a column's feed, the oil of a reactor on a recycle. It moves with the catalyst and the crude: a
+     * recycle is F (1 - x) / x, and at x = 39 % a point more turned in a pass takes 4 % off it. A stalled pump or a column that passes its feed lies under it.
+     */
+    static final double RUNNING_FEED = .75;
+
+    /** What reactor {@code tag}'s pump takes of the column's bottoms; null for a reactor whose oil is set. */
+    private @Nullable Bottoms recycle(String tag) {
+        return permits.stream().filter(k -> tag.equals(k.reactor())).map(Permit::takes).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** Reactor {@code tag}'s oil in its last cycle over its {@code rate} on the sheet; 0 before a first cycle. */
+    private double oilShare(String tag, double rate) {
+        return cycle(tag) == null ? 0 : cycle(tag).feedKilogramsPerSecond() / rate;
+    }
+
+    /** What the valve of {@code b} passes over what its program sets it to; 0 while the bottoms' line stands. */
+    private double recycleShare(Bottoms b) {
+        double set = Math.min(b.share() * passing(gauges.get(b.line())), b.most());
+        return set > 0 ? passing(valves.get(b.valve()).at()) / set : 0;
+    }
 
     /**
      * Whether {@code column} runs on a solved table, turns no feed away and has its oil: at least {@link #RUNNING_FEED} of its feed on the sheet. A column that takes all that comes, less than
@@ -1857,10 +1874,15 @@ public abstract class HydroUnitRig {
         return Double.NaN;
     }
 
-    /** Each column's feed as a share of the sheet's, for a review. */
-    public String columnFeeds() {
+    /** Each column's feed and each reactor's oil as a share of the sheet's, and a recycle as a share of its set, for a review. */
+    public String shares() {
         var out = new StringBuilder();
         for (var column : columns()) out.append(String.format(java.util.Locale.ROOT, "; %s takes %.0f %% of its sheet's feed", column.tag(), 100 * fedShare(column, column.view())));
+        oils().forEach((tag, rate) -> {
+            out.append(String.format(java.util.Locale.ROOT, "; %s takes %.0f %% of its sheet's oil", tag, 100 * oilShare(tag, rate)));
+            var recycle = recycle(tag);
+            if (recycle != null) out.append(String.format(java.util.Locale.ROOT, ", %s passes %.0f %% of its set", recycle.valve(), 100 * recycleShare(recycle)));
+        });
         return out.toString();
     }
 

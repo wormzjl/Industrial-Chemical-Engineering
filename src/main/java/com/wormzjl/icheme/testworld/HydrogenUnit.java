@@ -14,7 +14,7 @@ import java.util.Map;
 /**
  * U-800, the reaction test world's hydrogen unit (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_HYDROGEN_PLAN.md}; the owner's design of 2026-12-25): a shifted reformer gas and
  * the three gas loops' purges go through one set of pressure swing adsorbers, whose product is the hydrogen header at its own 22 bar (owner, 2026-12-28); each loop lifts its make-up from there itself
- * ({@link MakeupTrain}). The flowsheet is {@link HydrogenUnitSheets#hydrogen}.
+ * ({@link MakeupTrain}). The flowsheet is made by {@code HydrogenUnitSheets}, among the tests.
  *
  * <p>As in {@link HydroUnit}, the game runs no sheet: {@link #SIZED} holds what the simulator's Size all gave, {@link #simulatorCase} the settled sheet. {@code HydrogenUnitTest} makes both again.
  */
