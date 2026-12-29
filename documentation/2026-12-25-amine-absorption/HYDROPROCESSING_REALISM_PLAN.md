@@ -623,3 +623,24 @@ the bleed's valve in 174. The leg's junctions change between oil and oil with va
 
 The relief on the purges' main passed 0.158 kg/s at tick 4,248 and 0.020 at 4,848, and nothing at the other readings.
 
+### 6.22 P-502 takes its share of what T-501's outlet gives (2026-12-30)
+
+P-502 asks for 98 % of the volume a flowmeter reads at the start of the bottoms' line, at most its set flow. The meter stands ahead of the bleed's tee. A cable takes it to the pump's box. The pump still
+starts and stands on what the column makes: behind a standing pump the meter reads the bleed alone.
+
+- **The loop is not its own reference.** The outlet's valve sets the flow while the bleed holds the line at 2.07 bar and takes what the pump leaves. Behind a standing pump the bleed passes 4.6 to
+  5.4 kg/s; the pump takes that, the bleed passes as much again, and so on up to what the outlet gives.
+- **A volume, not a mass.** The drive holds a volume. A first form turned kg/s into m³/s at the sheet's 747 kg/m³. The first oil is at 860 to 890, so 98 % of it was some 113 %, and the leg stayed dry
+  (*computed* on `joined-5801`).
+
+*Computed* on `a3088d514`: the saved jobs chained in slices of 20 s, the drive's speed from the pump's curve at the booked head, as the engine sets it.
+
+| Save | Before | With the program |
+|---|---|---|
+| `joined-7801` (the outlet gives 23.4 kg/s) | bound and running in turns, 17.2 on the mean | 22.9 to R-502 and 0.47 to the bleed from the fourth slice; suction 2.29 bar; 3 passes a slice |
+| `joined-5801`, what the outlet gives rising from 5.8 to 24 | the suction dry in every slice but one | dry in the first slices, 2.3 bar from the fifth; 23.5 to R-502 and 0.48 to the bleed at the end |
+| both, the pump made to stand for three slices | | back at its flow within six slices |
+| `joined-4600` | held | runs on |
+
+The figures before are at a make of 29.3 and 26 kg/s, with the speed from the pressures at the pump's two fittings.
+

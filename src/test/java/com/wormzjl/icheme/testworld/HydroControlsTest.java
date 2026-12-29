@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The programs of the reaction test world's controller boxes ({@link HydroControls}), scanned every 20 s of process time on tables of readings. */
 final class HydroControlsTest {
     private static final long DRIVE = 7, VALVE = 9;
-    private static final UUID FLOW = tag(1), DRUM = tag(2), COOL_WELL = tag(3), HOT_WELL = tag(4), AHEAD = tag(5), SECOND_OIL = tag(6);
+    private static final UUID FLOW = tag(1), DRUM = tag(2), COOL_WELL = tag(3), HOT_WELL = tag(4), AHEAD = tag(5), SECOND_OIL = tag(6), PASSES = tag(7);
     private static final HydroControls.Hydrogen HYDROGEN = new HydroControls.Hydrogen(FLOW, .9, .5);
 
     private static UUID tag(int n) {
@@ -320,15 +320,18 @@ final class HydroControlsTest {
         assertEquals("1", box.with(FLOW, 26).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "back by itself");
     }
 
-    /** P-502 takes T-501's bottoms at its set flow, less while the column makes less, and none while it makes none: the bleed is what is left. */
+    /**
+     * P-502 takes its share of what T-501's outlet gives, at most its set flow: while the sump fills that is less than the column makes. It starts on the make, as the meter of a standing pump reads
+     * the bleed alone, and stands while the column makes none.
+     */
     @Test
-    void aPumpOnAColumnsBottomsTakesNoMoreThanTheColumnMakes() {
-        var takes = new HydroControls.Takes(SECOND_OIL, .98, 39.6, 620, 11.9, 5.9, "BOTTOMS");
-        var box = new Box(HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-501", DRUM), null, null, takes)).with(FLOW, 100).with(DRUM, 10).with(SECOND_OIL, 0);
+    void aPumpOnAColumnsBottomsTakesNoMoreThanItsOutletGives() {
+        var takes = new HydroControls.Takes(PASSES, SECOND_OIL, .98, .053, 11.9, 5.9, "BOTTOMS");
+        var box = new Box(HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-501", DRUM), null, null, takes)).with(FLOW, 100).with(DRUM, 10).with(SECOND_OIL, 0).with(PASSES, 0);
         assertEquals("0".repeat(10), box.runs(ControlOutput.Kind.DRIVE_RUN, 10), "hydrogen stands, but the column makes nothing");
-        assertEquals("1", box.with(SECOND_OIL, 26).runs(ControlOutput.Kind.DRIVE_RUN, 1));
-        assertEquals(.98 * 26 / 620, box.scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-12);
-        assertEquals(39.6 / 620, box.with(SECOND_OIL, 41).scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-12, "the set: the rest is the bleed");
+        assertEquals("1", box.with(SECOND_OIL, 29.3).with(PASSES, .0042).runs(ControlOutput.Kind.DRIVE_RUN, 1), "the bleed alone passes, but the column makes oil");
+        assertEquals(.98 * .0304, box.with(PASSES, .0304).scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-12, "the sump keeps the rest of the make");
+        assertEquals(.053, box.with(PASSES, .055).scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-12, "the set: the rest is the bleed");
         assertEquals("0", box.with(SECOND_OIL, 5).runs(ControlOutput.Kind.DRIVE_RUN, 1));
         assertEquals(List.of("P-502 OFF: NO BOTTOMS"), box.alarms());
         assertThrows(IllegalArgumentException.class, () -> HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-501", DRUM), null, new HydroControls.Holds(AHEAD, 15, .04), takes));
@@ -503,7 +506,7 @@ final class HydroControlsTest {
         var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList(), HydroControls.TREATING);
         var drafts = new LinkedHashMap<String, ProgramDraft>();
         drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
-        drafts.put("permissive on a column's bottoms", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-501", DRUM), twelve, null, new HydroControls.Takes(FLOW, .98, 39.6, 620, 11.9, 5.9, "BOTTOMS")));
+        drafts.put("permissive on a column's bottoms", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-501", DRUM), twelve, null, new HydroControls.Takes(PASSES, SECOND_OIL, .98, .053, 11.9, 5.9, "BOTTOMS")));
         drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, new HydroControls.Drum("D-406", AHEAD), holds));
         drafts.put("low level alone", HydroControls.lowLevel("P-602", DRIVE, new HydroControls.Drum("D-602", AHEAD), null));
         drafts.put("low-low level", HydroControls.lowLow(new HydroControls.Drum("D-504", DRUM), List.of(VALVE, VALVE + 1), "COLUMN FEED"));

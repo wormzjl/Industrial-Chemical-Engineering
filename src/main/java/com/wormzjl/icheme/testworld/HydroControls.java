@@ -97,12 +97,13 @@ public final class HydroControls {
     }
 
     /**
-     * What a pump takes of a column's bottoms: the flow {@code made} of them, kg/s, of which it takes {@code share} at most and never over {@code most}, kg/s, at {@code density}, kg/m³; it runs once they
-     * pass {@code high} and stands under {@code low}; {@code what} its alarm calls them.
+     * What a pump takes of a column's bottoms: {@code share} of what their line passes, by the flowmeter {@code passes} at the column's outlet, and never over {@code most}, m³/s, as
+     * its drive holds a volume and the first oil is a sixth heavier than the sheet's; it runs once the column makes {@code high} of them, kg/s by its own reading {@code made}, and stands under
+     * {@code low}; {@code what} its alarm calls them.
      */
-    record Takes(UUID made, double share, double most, double density, double high, double low, String what) {
+    record Takes(UUID passes, UUID made, double share, double most, double high, double low, String what) {
         Takes {
-            if (!(share > 0 && share <= 1 && low > 0 && low < high && high <= most)) throw new IllegalArgumentException("Share " + share + ", marks " + high + ", " + low + ", most " + most);
+            if (!(share > 0 && share <= 1 && low > 0 && low < high && most > 0)) throw new IllegalArgumentException("Share " + share + ", marks " + high + ", " + low + ", most " + most);
         }
     }
 
@@ -129,8 +130,9 @@ public final class HydroControls {
     }
 
     /**
-     * The same for a pump that takes a column's bottoms, {@code takes}: its flow is its set, but never more than its share of what the column makes, and it runs while the column makes
-     * enough. A column has no level to read: its outlet gives what it makes by the level it holds, and a pump that asked for more would draw its suction line dry.
+     * The same for a pump that takes a column's bottoms, {@code takes}: its flow is its share of what the outlet gives, at most its set, and it runs while the column makes enough. The
+     * outlet gives what the column makes less what its sump keeps to fill, so a pump that asked for its share of the make would draw its suction line dry. The outlet's own valve sets what the meter
+     * reads while the bleed behind it holds the line's pressure and takes the rest, so the pump does not follow itself. A standing pump leaves the bleed's flow alone, so the run asks the make.
      */
     static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds, @Nullable Takes takes) {
         if (holds != null && takes != null) throw new IllegalArgumentException(pump + "'s flow has two masters");
@@ -163,10 +165,10 @@ public final class HydroControls {
             run = "fed";
         }
         if (takes != null) {
-            s.size("made", takes.made(), 0, 620);
-            s.add(new Block.Entry("share", Dimension.NUMBER, takes.share()), 200, 665).add(new Block.Ratio("ratio"), 320, 620, "made", "share").add(new Block.Limit("range", 0, takes.most()), 440, 620, "ratio")
-                    .add(new Block.Linear("volume", 1 / takes.density(), 0, Dimension.VOLUME_FLOW), 560, 620, "range")
-                    .handle("pump_flow", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_FLOW), 680, 620, "volume");
+            s.size("passes", takes.passes(), Dimension.VOLUME_FLOW, 0, 620);
+            s.size("made", takes.made(), 0, 740);
+            s.add(new Block.Entry("share", Dimension.NUMBER, takes.share()), 200, 665).add(new Block.Ratio("ratio"), 320, 620, "passes", "share").add(new Block.Limit("range", 0, takes.most()), 440, 620, "ratio")
+                    .handle("pump_flow", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_FLOW), 560, 620, "range");
             s.add(new Block.Constant("least_made", Dimension.MASS_FLOW, (takes.high() + takes.low()) / 2), 200, 755)
                     .add(new Compare("makes", Compare.Mode.ABOVE, (takes.high() - takes.low()) / 2, false), 320, 740, "made", "least_made")
                     .add(new Block.And("supplied"), 1100, 160, run, "makes").lost("no_feed", "makes", pump + " OFF: NO " + takes.what(), 560, 740);
