@@ -256,7 +256,7 @@ and R-502 grow); then `HydroCrackerUnit`, the hydrogen, sour water and treating 
 Oil hotter than its equilibrium keeps its hydrogen. The reverse rate is not built in this batch (ruled 2026-12-29). It matters where an oil saturated in a cool bed enters a hot one at low pressure, a diesel unit over some 380 C at 50 bar: the equilibrium share there is 0.55 at 390 C and 0.31 at 420 C, against 0.86 at 345 C. At 138 bar it is 0.98, 0.90 and 0.78.
 A second point *(read)*: the rate is taken per volume of bed and shared over the catalyst by the pellet's own bulk density, so a light, wide-pored grade saturates as much per cubic metre as a dense one at equal sites. The sulfur and nitrogen rates count kilograms.
 
-### 6.10 Proposal: what holds back saturation on a heavy oil (for the owner; nothing built)
+### 6.10 Proposal: what holds back saturation on a heavy oil (built: 6.11)
 
 **The three candidates.**
 
@@ -298,3 +298,56 @@ Neither residue point was used in any fit; both land inside the fifth that was a
 **Cost.** One division per march call and the ammonia dissolved in the oil, which needs its solubility (hydrogen sulfide's was taken here). A change of the record `saturation` to revision 2 with new fields; every table with it is solved again. The law tool, its fixture and the tests named in 6.6 move.
 
 *Proposed:* build both together with the pores' step. The other way is to keep the model, size U-400 on it and state its heat as an open fault.
+
+### 6.11 Built: saturation, revision 2
+
+**The expression** (`BedKinetics.saturation`, `BedSolve`'s march, `law.mjs satRate`). With `y` the share of a cut's capacity held and `eq` the equilibrium's:
+
+`dy/dt = a(k) max(0, min(eq, 0.4) - y) + a(0.031 k) max(0, eq - y)`
+
+- `k` is the record's constant on the zone's temperature, dissolved hydrogen and hydrogenation function, times `1 / (1 + aromatics + K (N + 0.4 A))`. That is `RateTerms.nitrogenInhibition`, cracking's own term, with one argument more for what else holds the sites (none for cracking).
+- `a(k)` is `k` through the pellet's pores with the cut's own molecule; each step diffuses at its own constant.
+- The rate is one expression and has no jump at 0.4: there only its slope changes. No step runs back (open item, 6.9).
+- Every number is a field of the record: `nitrogen_constant`, and in `saturation` `first_step_share`, `later_steps_rate`, `ammonia_weight`, `aromatics_constant`. Sources stand in the record.
+- `BedBands` asks a new table when the nitrogen at the inlet moves what is left of these sites by 5 %, as it did for cracking (`BedBands.sites`).
+
+**The march and the table.** A march at a tolerance a hundred times finer (1e-6 for 1e-4: 133,039 steps for 13,578 on checks a and b together) moves the hydrogen by less than 1e-5 of itself and no reading in its first four digits *(measured)*. The table has no grid in the share held: it stores each zone's extent, and the next zone starts from the oil's own `hydrogen_taken` *(read)*.
+
+**Ammonia: cracking's way against Lo's.** Lo's 400 is for ammonia dissolved in the oil. The cracking term counts all of it, the gas's too. In the law tool, all hydrogen in wt%: check a 0.91 against 0.89; check b **1.37 against 1.54**, 11 % less. That is more than the tenth named in the ruling, and it is built cracking's way as ruled. With no ammonia at all b is 1.56.
+
+**The constant** is solved in the law tool on its one point, with the nitrogen leaving beside it: 7.49 per hour on free sites, before diffusion (0.233 as it acted before).
+
+**Checks** *(measured on the simulator)*:
+
+| | Before | Now | Source |
+|---|---|---|---|
+| a. residue, 358 C, 143 bar, 0.53 /h, hydrogen | 1.77 wt% | **1.06** | 0.75 to 1.0 |
+| b. residue, 390 C, 0.17 /h, 1,000 h, hydrogen | 2.53 wt% | **1.65** | 1.67 |
+| a / b sulfur removed | | 88.6 / 100.0 % | |
+| a / b metals removed | | 63.9 / 99.7 % | |
+| a / b nitrogen removed | | 69 / 99.9 % | see below |
+| Gas oil unit, 1,000 h, sulfur removed | 93.5 % | 93.5 % | |
+| Gas oil unit, heat per mole of sulfur | 249 kJ | **246 kJ** | 251 kJ |
+
+Point a on catalyst 1,000 h old gives 0.93 wt%. The simulator's beds warm as they react, the law tool's do not: hence 1.65 here and 1.37 there.
+
+**The units** *(measured on the simulator, at their old settings but for U-300's make-up)*:
+
+| | Before | Now |
+|---|---|---|
+| U-300 hydrogen reacted, fresh / a year old | 17 / about 13.6 mol/s (make-up less purge and dissolved gas) | 22.2 / 17.1 mol/s |
+| U-300 rises, fresh | 8.6 and 4.3 K | 10.6 and 6.2 K |
+| U-300 product sulfur, fresh / a year old | 0.03 / 0.7 ppm | 0.02 / 0.56 ppm |
+| R-401 (the unit that stands), first bed's rise | 38.4 K | 18.4 K |
+| R-501 (the unit that stands), first bed's rise | 48.8 K | 33.9 K |
+
+The sheets of U-400 and U-500 that stand do not hold on this model: U-400 runs colder and removes less, and U-500's column asks more side draw than there is oil. Both are replaced next (6.5, 6.8); until then their unit tests and stored cases fail.
+
+**Moved references.** The fixture: `saturation/plug` hydrogen 2.538 to 2.159 mol/kg, `plugOffReference` 2.475 to 2.176 (bound 1e-9), and the new cases `sites` and `rates`; no other number of the fixture moved. The tutorial card's `pore_life.json` is recorded again: the pore's core at 500 h 6.629 to 6.640 nm, the end states the same (plugged at 13,000 h; bound 1e-9).
+
+**What the physics does not force:**
+- Lo's constant is one laboratory's. Ho 1984 gives a thousand times less; check a then stands at 1.31 in the law tool.
+- The site constants have no temperature.
+- Naphthalene's 0.4 stands for every aromatic; three rings (0.57) give b 1.74 in the law tool.
+- The aged state at check b, 1,000 h of the model's own wear, is taken.
+- The model takes 69 % and 99.9 % of a residue's nitrogen at a and b. The catalyst batch's notes hold no figure for these two points. The nearest *(read off Alvarez and Ancheyta's figure 5, in `law.mjs`)*: a residue of 5,960 ppm at 98 bar and 0.25 /h loses 43 % at 380 C and 63 % at 400 C. At b the model may take too much.

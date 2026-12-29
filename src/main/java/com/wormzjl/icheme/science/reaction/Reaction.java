@@ -322,8 +322,8 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * none where it is 0. The constant's unit: m³/(kg s) (m³/mol)^hydrogenOrder for the sulfur, nitrogen, acid, metal and
      * asphaltene families; 1/s at unit space velocity on the reference bed for {@link Family#SATURATION}, relative to the
      * dissolved hydrogen at {@link Saturation#referenceHydrogenPascal}; kg of oil per kg of catalyst per second for the
-     * reference cut of {@link Family#HYDROCRACKING}. {@code nitrogenConstant}: the acid function's {@code 1 / (1 + K N)}, per
-     * kg/kg of organic nitrogen (0: none).</li>
+     * reference cut of {@link Family#HYDROCRACKING}. {@code nitrogenConstant}: what nitrogen leaves of the sites the family works on,
+     * the acid function of {@link Family#HYDROCRACKING} or the hydrogenation function of {@link Family#SATURATION}: {@code 1 / (1 + K N)}, per kg/kg of organic nitrogen (0: none).</li>
      * <li>{@code directShare}: the direct route's share of the rate on the reference catalyst (the rest by hydrogenation).
      * {@code size}: the reacting molecule, the cut's own or a fixed diameter.</li>
      * <li>Hydrogen: {@code hydrogenPerUnit} mol per mol of what is consumed, or by route {@code hydrogenDirect} and
@@ -392,8 +392,14 @@ public record Reaction(String id, String revision, String source, List<Use> uses
          * {@code taken}, the tag that holds the hydrogen; the rate's dissolved hydrogen is relative to the same oil's dissolved
          * hydrogen under {@code referenceHydrogenPascal} of hydrogen at the law's reference temperature (not the sulfur law's fixed
          * {@code hydrogenReferenceConcentration}).
+         *
+         * <p>The rate goes in two steps (realism plan 6.10): the first {@code firstStepShare} of the capacity toward the equilibrium at the whole constant, what
+         * is left of the equilibrium's share at {@code laterStepsRate} of it, as naphthalene goes to tetralin and that far slower on. The sites are shared with what
+         * the oil holds on them: the law's {@code nitrogenConstant}, {@code ammoniaWeight}, the share of the ammonia's nitrogen that counts beside the organic nitrogen,
+         * and {@code aromaticsConstant}, per kg/kg of saturable hydrogen in the oil, for the aromatics themselves.
          */
-        public record Saturation(double power, double heatJoulePerMoleHydrogen, double halfKelvin, double halfFugacityPascal, double referenceHydrogenPascal, String taken) {
+        public record Saturation(double power, double heatJoulePerMoleHydrogen, double halfKelvin, double halfFugacityPascal, double referenceHydrogenPascal, String taken,
+                                 double firstStepShare, double laterStepsRate, double ammoniaWeight, double aromaticsConstant) {
             public Saturation {
                 if (!(power > 0) || Double.isInfinite(power)) throw new IllegalArgumentException("saturation.power: above 0 and finite, got " + power);
                 if (!(heatJoulePerMoleHydrogen > 0) || Double.isInfinite(heatJoulePerMoleHydrogen)) throw new IllegalArgumentException("saturation.heat_joule_per_mole_hydrogen: above 0 and finite, got " + heatJoulePerMoleHydrogen);
@@ -401,6 +407,10 @@ public record Reaction(String id, String revision, String source, List<Use> uses
                 if (!(halfFugacityPascal > 0) || Double.isInfinite(halfFugacityPascal)) throw new IllegalArgumentException("saturation.half_fugacity_pascal: above 0 and finite, got " + halfFugacityPascal);
                 if (!(referenceHydrogenPascal > 0) || Double.isInfinite(referenceHydrogenPascal)) throw new IllegalArgumentException("saturation.reference_hydrogen_pascal: above 0 and finite, got " + referenceHydrogenPascal);
                 if (taken == null || taken.isEmpty()) throw new IllegalArgumentException("saturation.taken: a tag");
+                if (!(firstStepShare > 0 && firstStepShare <= 1)) throw new IllegalArgumentException("saturation.first_step_share: above 0 to 1, got " + firstStepShare);
+                if (!(laterStepsRate >= 0 && laterStepsRate <= 1)) throw new IllegalArgumentException("saturation.later_steps_rate: in 0 to 1, got " + laterStepsRate);
+                if (!(ammoniaWeight >= 0 && ammoniaWeight <= 1)) throw new IllegalArgumentException("saturation.ammonia_weight: in 0 to 1, got " + ammoniaWeight);
+                if (!(aromaticsConstant >= 0) || Double.isInfinite(aromaticsConstant)) throw new IllegalArgumentException("saturation.aromatics_constant: not negative and finite, got " + aromaticsConstant);
             }
         }
 

@@ -111,3 +111,4 @@ every 500 h the core's and the mouth's pore and the mouth after the shop's burn.
 - 2026-11-13, merge preparation: entry points and this history.
 - 2026-11-18, batch 2026-11-16-solute-reaction-system (WP9 P6): CrudeContents and `crude_contents.json`.
 - 2026-12-22, batch 2026-12-11-catalyst-trickle-bed: PoreLife and `pore_life.json`.
+- 2026-12-29, batch 2026-12-25-amine-absorption: `pore_life.json` recorded again on saturation's revision 2.

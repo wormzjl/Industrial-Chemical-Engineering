@@ -43,7 +43,7 @@ enthalpy is a fourth, uncounted TP flash in the solve); the quench enters at its
 | [`BedShared`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedShared.java) | What every reactor shares: one `Axis` per component and tag set, one `CrackRows` per catalyst kernel and package cuts and one per thermal cracking law; bounded maps of 64, least recently used out | 125 |
 | [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: `Laws` (the indices and refusals, built once a table's axis and records and shared), classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, each zone's own shift, deposits (the only ones the wear reads), readings (the bed's mean weighted by catalyst); exact in mass, components, tags, energy; a reaction takes at most the tag, metal or cut that is left, so no rounding takes one below 0; `apply` is the zone arithmetic the solve shares | 829 |
 | [`Oxidation`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Oxidation.java) | Oxygen in the intake: what it burns, in which order, its heat, and the share converted over the catalyst; one law for the sheet and the world | 213 |
-| [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the accounts: the feed's and the hydrogen stream's composition 1 %, hydrogen per kg of oil 3 %, inlet 3 K, oil flow 20 %, quench 5 %, activity 2 %, what the nitrogen (organic, and a tenth of the ammonia's) leaves of the cracking rate 5 %, the oil's sulfur where a zone treats 5 % and 10 ppm | 110 |
+| [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the accounts: the feed's and the hydrogen stream's composition 1 %, hydrogen per kg of oil 3 %, inlet 3 K, oil flow 20 %, quench 5 %, activity 2 %, what the nitrogen (organic, and the record's share of the ammonia's) leaves of cracking's and saturation's sites 5 %, the oil's sulfur where a zone treats 5 % and 10 ppm | 110 |
 | [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the zones' states, a row at the marks, `Wear.lay` on each zone | 139 |
 | [`BedStream`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedStream.java) | Moles, tags by carrier, enthalpy | 50 |
 | [`ReactorDesign`](../../../src/main/java/com/wormzjl/icheme/science/reactor/ReactorDesign.java) | The setup: diameter, `Zone` (set height, catalyst design or none, items), `Distributor` (quench on or off, valve capacity), thermowell heights, `Sets` (outlet pressure, each quench valve's flow set), `Thermowell(zone, depth)`; `checked` names the refused field; `capacityKilograms` (a zone's volume times the bulk density; the loading takes whole items of 100 kg under it) and `filledHeight` take the pellet's bulk density; `standardValveCapacity` (0.5 kg/(s m²)) sizes a quench valve no design sized | 197 |
@@ -54,7 +54,7 @@ enthalpy is a fourth, uncounted TP flash in the solve); the quench enters at its
 | [`BedHydraulics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedHydraulics.java) | Larachi 1991's gradient and saturation, Al-Dahhan and Dudukovic 1995's wetting; Ergun for one phase; surface tension 0.009 N/m | 73 |
 | [`CrackRow`](../../../src/main/java/com/wormzjl/icheme/science/reactor/CrackRow.java) | A cut's crack: the shares to the light compounds and to each cut, and the share kept, summing to 1 to the bit; the hydrogen a kg takes by the carbon balance | 88 |
 | [`StangelandKernel`](../../../src/main/java/com/wormzjl/icheme/science/reactor/StangelandKernel.java) | Stangeland 1974's product rows; the cuts' open edges; eq. 4's rate curve (Mohanty's form is in the tests) | 98 |
-| [`RateTerms`](../../../src/main/java/com/wormzjl/icheme/science/reactor/RateTerms.java) | The sulfur law's hydrogen terms (plan T13), the Arrhenius factor, a class's rate on a pellet's functions, saturation's equilibrium share, what the nitrogen leaves of the cracking rate (`nitrogenInhibition`, read by the march and by `BedBands`); the law check's gas constant 8.314462 | 81 |
+| [`RateTerms`](../../../src/main/java/com/wormzjl/icheme/science/reactor/RateTerms.java) | The sulfur law's hydrogen terms (plan T13), the Arrhenius factor, a class's rate on a pellet's functions, saturation's equilibrium share, what the oil leaves of cracking's and saturation's sites (`nitrogenInhibition`, read by the march and by `BedBands`); the law check's gas constant 8.314462 | 81 |
 | [`WellNumbers`](../../../src/main/java/com/wormzjl/icheme/science/reactor/WellNumbers.java) | The one numbering of thermowells, TI-1 at the bed's top, for the designer, the pages and the channels, and each one's place in the solve's readings | 56 |
 | [`CatalystTrial`](../../../src/main/java/com/wormzjl/icheme/science/reactor/CatalystTrial.java) | A design on three standard feeds through a pilot bed, for the shop's Test page ([catalyst.md](catalyst.md)) | 275 |
 
@@ -162,7 +162,10 @@ one number everywhere, from the top down (`WellNumbers`): the designer, the page
   `C_ref` 148.2 mol/m³ (Ma's), `kS` the pellet's metal pair; the records' fields.
 - **Hydraulics.** Check 6's two beds: 23.7 and 120 mbar/m, wetting 0.53 and 1 (the fixture's `hydraulics`).
 - **Saturation.** `y / (1 − y) = K f²`, a half at 663.15 K and 4 MPa, 62 kJ/mol; capacity the cut records'
-  `saturable_hydrogen`.
+  `saturable_hydrogen`. `BedKinetics.saturation`: the first `first_step_share` of the capacity (one ring of two) toward the equilibrium at the
+  whole constant, the whole share toward it at `later_steps_rate` of it; one expression, continuous in the share held; each step through the
+  pores as the cut's own molecule. On the sites that aromatics, organic nitrogen and the ammonia leave (`RateTerms.nitrogenInhibition`,
+  cracking's term). No reverse rate.
 - **Cracking.** Stangeland's eq. 4 with the support kernel's `A`, normalised at the record's 638 K cut, times the record's
   constant, the support's cracking activity (catalyst.md), Arrhenius, and `1 / (1 + K (N_org + 0.1 N_NH3))`.
 - **The acid path's light end.** What the kernel lands under pentane leaves as the record's `kernel.light_end`: propane 13.7, isobutane 64.0 and n-butane 22.3 %
@@ -189,7 +192,7 @@ one number everywhere, from the top down (`WellNumbers`): the designer, the page
 
 ## Tests
 
-`BedFixtureTest` (the fixture's `hydraulics`, `kernel`, `sulfurTerms`, `saturation` capacity and equilibrium, the stated
+`BedFixtureTest` (the fixture's `hydraulics`, `kernel`, `sulfurTerms`, `saturation` capacity, equilibrium, sites and rates, the stated
 properties' Henry constants, the kernel's carbon), `BedThermoTest` (the engine's round trip and refusal; the tests'
 `FixedBedThermo`), `ReactorDesignTest`. The fixture is read from `science/catalyst`'s resource folder. Part 2:
 `FixedPlug` (the law check's fixed scheme, test sources) and `FixedPlugTest` at 1e-9; `BedSolvePlugTest`,

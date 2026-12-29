@@ -23,7 +23,7 @@ public final class RateTerms {
     }
 
     /**
-     * What the nitrogen leaves of hydrocracking's acid function: {@code 1 / (1 + K (N + w A))}, {@code N} the organic nitrogen and {@code A} the
+     * What the oil leaves of the sites a family works on, hydrocracking's acid function or saturation's hydrogenation function: {@code 1 / (1 + h + K (N + w A))}, {@code N} the organic nitrogen and {@code A} the
      * ammonia's, kg per kg of oil. The bed's march reads it along a zone, and {@link BedBands} at the inlet for when a table no longer stands.
      *
      * @param constant      {@code K}, per kg of nitrogen a kg of oil
@@ -32,11 +32,17 @@ public final class RateTerms {
      * @param ammonia       the ammonia, mol
      * @param atom          nitrogen's molar mass, kg/mol
      * @param oil           the petroleum cuts, kg
+     * @param held          {@code h}, what else holds the sites: the aromatics, for saturation; none for cracking
      */
-    static double nitrogenInhibition(double constant, double ammoniaWeight, double nitrogen, double ammonia, double atom, double oil) {
+    static double nitrogenInhibition(double constant, double ammoniaWeight, double nitrogen, double ammonia, double atom, double oil, double held) {
         double organic = oil > 0 ? Math.max(0, nitrogen) / oil : 0;
         double basic = oil > 0 ? ammonia * atom / oil : 0;
-        return 1 / (1 + constant * (organic + ammoniaWeight * basic));
+        return 1 / (1 + held + constant * (organic + ammoniaWeight * basic));
+    }
+
+    /** The share of the ammonia's nitrogen that counts beside the organic nitrogen on the sites of {@code law}'s family; 0 where the family names none. */
+    static double ammoniaWeight(Reaction.Catalytic law) {
+        return law.kernel().map(Reaction.Catalytic.Kernel::ammoniaWeight).or(() -> law.saturation().map(Reaction.Catalytic.Saturation::ammoniaWeight)).orElse(0.0);
     }
 
     /**
