@@ -125,7 +125,7 @@ class PortSlopeTest extends PortFixture {
 
     /** On a solver kept from interval to interval, as a network's is, whose factors may be of an interval before: within the half the chord test allows, and how often a Jacobian more was needed. */
     @Test void aKeptSolverAnswersOnItsOwnFactors() {
-        SolverDiagnostics.reset();int asked=0;double worst=0;
+        SolverDiagnostics.reset();int asked=0;double worst=0;String at="";
         for(var line:lines())for(boolean open:new boolean[]{true,false}) {
             var solver=new PassiveIntervalSolver(model);var graph=line.graph();double pressure=line.port().state().pressure();
             for(int slice=0;slice<10;slice++) {
@@ -137,12 +137,13 @@ class PortSlopeTest extends PortFixture {
                 var answer=result.portAnswers().get(PORT);
                 if(answer==null)continue;
                 asked++;
-                double reference=reference(line,before,port,flow,open),off=Math.abs(answer.slope()/reference-1);worst=Math.max(worst,off);
+                double reference=reference(line,before,port,flow,open),off=Math.abs(answer.slope()/reference-1);
+                if(off>worst){worst=off;at=line.name()+(open?", wide open":", regulating")+", slice "+slice;}
                 assertEquals(reference,answer.slope(),.5*reference,line.name()+(open?", wide open":", regulating")+", slice "+slice+": "+answer);
             }
         }
         long answers=SolverDiagnostics.portAnswers.sum(),jacobians=SolverDiagnostics.portAnswerJacobians.sum();
-        System.out.println("PORT_SLOPE kept solver: asked="+asked+" worst="+worst+" answers="+answers+" with a Jacobian more="+jacobians);
+        System.out.println("PORT_SLOPE kept solver: asked="+asked+" worst="+worst+" at "+at+", answers="+answers+" with a Jacobian more="+jacobians);
         assertTrue(asked>0);assertEquals(asked,answers);
     }
 
