@@ -155,6 +155,8 @@ final class RigWatch {
     /** The world's save now, into the folder {@code holds/} of the run's own, and {@code why}. */
     void save(String run, long now, String why) {
         var folder = java.nio.file.Path.of("holds", run + "-" + now).toAbsolutePath();
+        // An earlier run's save at the same tick stays as it is.
+        for (int n = 2; java.nio.file.Files.exists(folder); n++) folder = java.nio.file.Path.of("holds", run + "-" + now + "-" + n).toAbsolutePath();
         try {
             java.nio.file.Files.createDirectories(folder);
             var world = rig.plant.world;
