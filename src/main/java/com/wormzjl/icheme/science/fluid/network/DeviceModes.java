@@ -238,7 +238,8 @@ final class DeviceModes {
      * the group that the solve shut on the pressures it started from ({@code startClosed}), the one from the highest pressure, before an outlet into a lower one:
      * the header's import, shut behind its check valve while the unit gave enough.
      * The group is asked first: what a mover gives a pocket is its displacement only once what reaches its suction is settled. {@code last} is the
-     * failed iterate, which may have left its start by nothing: a regulating valve counts with its set flow, a mover with the iterate's, about its
+     * failed iterate, which may have left its start by nothing: a regulating valve counts with its set flow, a volume in the fluid the pass started with and not in the one the
+     * step found there (water that comes for gas is thirty times as much), a mover with the iterate's, about its
      * displacement. Whether a valve was moved.
      */
     boolean openForLevel(StepEquations equations,double[] last,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed) {
@@ -260,7 +261,7 @@ final class DeviceModes {
         var graph=equations.graph;
         for(int edge=0;edge<flows.length;edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)&&(last==null?!equations.mixed(edge):Double.isNaN(equations.mixTarget(edge,last)))) {
             var pipe=graph.pipes().get(edge);
-            flows[edge]=solver.lines.target(edge,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe)));
+            flows[edge]=solver.lines.target(edge,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,equations.seeds.get(pipe.first()),PortEnd.first(graph,pipe)));
         }
         var full=last==null?solver.emptyings:null;
         return openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,groups(graph,modes,boundaryClosed),last==null,full)

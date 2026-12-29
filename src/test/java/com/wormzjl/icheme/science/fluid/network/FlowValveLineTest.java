@@ -148,4 +148,24 @@ class FlowValveLineTest extends PortFixture {
         assertEquals(falls?asked:0,run4.endpointFlows()[VALVE],1e-6);
         assertEquals(falls?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.CLOSED,run4.endpointModes().get(VALVE));
     }
+
+    /**
+     * What a valve that holds a volume brings is weighed in the fluid that comes to it in the step, not in the one that stood there (batch 2026-12-25-amine-absorption), from
+     * U-500's wash water as it was held: water at 20 bar behind a fitting still full of gas, a valve of 0.01 m3/s, and at once behind it one that takes {@code taken} kg/s.
+     * The valve would bring 10 kg/s of water, so the pressure between the two rises until the first stands wide open and the line passes what the second takes.
+     */
+    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(doubles={1,2.36,5})
+    void aVolumeOfTheWaterThatComesFillsTheLineBehindIt(double taken) {
+        BiFunction<Double,Double,PipeResistance.Geometry> run=(length,bore)->new PipeResistance.Geometry(length,bore,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,waterSupply(20e5),PassiveNetwork.NodeKind.GENERATOR),new PassiveNetwork.Reservoir(2,0,nitrogenAt(19.5e5),PassiveNetwork.NodeKind.JUNCTION),
+                new PassiveNetwork.Reservoir(3,0,nitrogenAt(4e5),PassiveNetwork.NodeKind.JUNCTION),new PassiveNetwork.Reservoir(4,0,nitrogenAt(1.2e5),PassiveNetwork.NodeKind.VOID));
+        var pipes=List.of(new PassiveNetwork.Pipe(10,0,1,run.apply(20.,.1)),new PassiveNetwork.Pipe(11,1,2,run.apply(10.,.1),new FlowControl.ControlValve(FlowControl.ValveSource.VOLUME_FLOW,200000,0,.01,new UUID(7,9),0)),
+                new PassiveNetwork.Pipe(12,2,3,run.apply(10.,.1),asks(taken)));
+        var graph=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(nodes,pipes),model);
+        var result=new PassiveIntervalSolver(model).solve(graph,8,new PassiveIntervalSolver.Settings(8,8,64),NOOP);
+        assertEquals(0,result.rejectedSubsteps(),result.rejectionReasons().toString());
+        for(double flow:result.averageMassFlows())assertEquals(taken,flow,1e-6);
+        assertEquals(List.of(FlowControl.Mode.PASSIVE,FlowControl.Mode.VALVE_OPEN,FlowControl.Mode.VALVE_REGULATING),result.endpointModes());
+        assertEquals(20,result.graph().reservoirs().get(2).state().pressure()/1e5,.1);
+    }
 }

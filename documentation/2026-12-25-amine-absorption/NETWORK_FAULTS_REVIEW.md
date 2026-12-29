@@ -1447,3 +1447,17 @@ The raw hydrogen shuts, for its supply takes nothing back, and the header's pres
 
 **Now** (*measured*): the held interval passes at 11 plans from 0.1 to 1.0 kg/s, each over 20, 1 and 0.2 s, 33 of 33, without a refused step. **Test:** `FittingVolumeTest.aHeaderOfSetFlowsStandsAtThePressureItsGasIsHeldAt`.
 Left as it is: where the pressure rises to the purge's own, the pass can fail first, and the rule after a failed pass (`openForLevel`) still leaves the fitting out of its balance. In 12 of 336 cases of the small header that costs one to four refused steps; none is held.
+
+## 41. U-500's wash water, held as the water comes: built (2026-12-30)
+
+The joined world on `20228f379` was held at tick 2932 (island 16898, saves `joined-3006`, `-3106`, `-3207`, `-3307`): "Phase/device active-set cycle" in most steps. The unit boundary's law has no part in the cycle: its plan is one number for the whole interval, 2.36 kg/s at the sour water's outlet.
+
+**Expected.** The separator's water leaves through a valve that holds 0.0102 m³/s and, at once behind it, the unit boundary, which takes 2.36 kg/s. While gas stood before the valve it brought 0.23 kg/s. As the water comes the same volume is 7.6 to 9.8 kg/s: too much for the boundary.
+The pressure between the two rises until the valve stands wide open, and the line passes 2.36 kg/s at 128 bar.
+
+**What the code did** (*measured*). Both valves regulated, so that pass has no root and fails. `openForLevel` then weighed the volume in the fluid of the step's start, gas: 0.23 in, 2.36 out, a pressure that falls. It opened the outlet, which passed 9.8 kg/s, over its set, and regulated again.
+
+**The rule** (`DeviceModes.openForLevel`). A volume flow is weighed in the fluid the pass started with, which is the last converged point's, as the pass's own equation reads it. The density at the start of the step is no longer read there.
+
+**Now** (*measured*, offline at the drives' live power): `joined-3006` takes 3 steps for 64 attempts before, and no cycle for 34; the three later saves pass without a refused step. `joined-3508` (tick 2944) was held offline as well, after 37 attempts, and passes in 2 steps.
+U-700's sour water line (`joined-3303`, island 16905) passes offline with and without the change, so this says nothing of its hold. **Test:** `FlowValveLineTest.aVolumeOfTheWaterThatComesFillsTheLineBehindIt`.
