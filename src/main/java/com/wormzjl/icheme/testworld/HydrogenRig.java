@@ -148,9 +148,6 @@ public final class HydrogenRig extends HydroUnitRig {
         return out;
     }
 
-    /** The items of adsorbent that fill the set. */
-    static final int CHARGE = 1190;
-
     @Override
     UnitSheet sheet() {
         return UnitSheet.hydrogen();
@@ -162,12 +159,10 @@ public final class HydrogenRig extends HydroUnitRig {
         var r = plant.world.registrations().get(set);
         var slots = plant.world.adsorberCharge(set);
         if (r == null || r.spec().purifier() == null || slots == null) throw new IllegalStateException(HydrogenUnit.ADSORBERS + " is not registered");
-        for (int left = CHARGE; left > 0; ) {
-            int n = Math.min(64, left);
-            int refused = slots.insertItem(0, AdsorbentItem.stack(HydrogenUnit.ADSORBENT, n), false).getCount();
-            if (refused == n) throw new IllegalStateException(HydrogenUnit.ADSORBERS + " holds " + plant.world.adsorberChargeItems(set) + " items");
-            left -= n - refused;
-        }
+        // Stack after stack until its beds, at the size the sheet gave them, take no more.
+        while (slots.insertItem(0, AdsorbentItem.stack(HydrogenUnit.ADSORBENT, 64), false).isEmpty()) { }
+        int items = plant.world.adsorberChargeItems(set);
+        if (items == 0 || items < plant.world.adsorberChargeCapacity(set)) throw new IllegalStateException(HydrogenUnit.ADSORBERS + " holds " + items + " items of " + plant.world.adsorberChargeCapacity(set));
         plant.world.edit(set, r.revision(), r.device(), r.spec().withPurifier(new Purifier(HydrogenUnit.PRODUCT_PRESSURE, HydrogenUnit.TAIL_PRESSURE, Purifier.StepMode.FEED_VOLUME, 60, HydrogenUnit.STEP_VOLUMES,
                 HydrogenUnit.PURGE_RATIO, HydrogenUnit.EQUALIZATIONS, true)));
         supply(HydrogenUnit.RAW, new FluidDeviceSpec(1, HydrogenUnit.RAW_TEMPERATURE, RAW_SUPPLY, fractions(HydrogenUnit.RAW_GAS)), sized.bore(HydrogenUnit.FEED), true);
