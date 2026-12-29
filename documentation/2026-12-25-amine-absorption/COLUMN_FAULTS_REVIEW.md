@@ -402,3 +402,24 @@ Recommended: C now, for it is the unit's own flow controller, and A as a piece o
 **Measured** on the 40-tray literature column: solved, its audit accepted, at 1.04, 1.36 and 1.81 mol of steam per mol of feed. T-501's own ask has not been tried.
 
 **Tests.** `V3StageContinuationTest.aColumnTakesMoreSteamThanFeed` (1.36), `ColumnSolveTest.aFeedWithMoreWaterThanOilSolves` (its water and the sump's steam 1.05 times its oil).
+
+## 16. P-502 outruns its column: held at 94 % speed (2026-12-30, not built)
+
+**Expected.** T-501's bottoms valve gives 23.4 kg/s, and P-502 at 94.1 % would take 34. The pump draws its suction down to where the oil boils and passes what comes, 23.4 kg/s, for as long as it runs that fast.
+
+**What the code did** (*measured*: save `joined-7801`, island 16985, one interval solved again). 346 solves and 3,604 passes, about the worker's whole limit of 45 s, so the same job ends just inside it or is held. The pump goes round:
+1. it runs, and its suction tee falls from 238 to 53 kPa, with 6 % of gas in it and 48 % in the fitting above;
+2. the next step reads that gas at its start and gives the pump no lift at all (0 kPa, where it had 15,700). The line runs back, the pump shuts and the leg fills with oil;
+3. the step after finds no gas and the full lift. The pump takes 34 kg/s of the 23.4, and its law and its suction limit take turns while the leg boils down: 884 of the 904 failed passes are on the law with the bottoms valve at its set.
+
+**Not the valve rule of section 44 in the network's review** (*measured*). The solver before `1475c83ad` takes the same steps to the same refusals. `joined-5801` ends in both, with the same 44 passes. The bottoms valve never stands behind another.
+
+**Cause.** The gas that a pump's own pull makes is read as gas that reaches it. At the suction limit that pull is the state itself: the gas there is what holds the flow to what comes, and does not bind the pump. Why the lift is whole in the first step (4 s, 5.8 % of gas) and nil in the second (8 s, 5.6 %) is not traced;
+a longer step counts more of the gas that stands above the tee (*candidate*).
+
+| Option | Effect | Assumes |
+|---|---|---|
+| A. A pump that outruns its supply starts the step on its suction limit; gas its own pull made does not take its lift, gas that arrives does | the state above, in any plant | that the two gases can be told apart: by the flash at the pressure before the pull |
+| B. P-502's drive holds T-501's level, or a least suction pressure | the pump does not outrun its column, as in a real unit; other plants stay exposed | nothing |
+
+Recommended: B now, A with the self-venting suction of section 14, for both are about gas in a pump's leg.
