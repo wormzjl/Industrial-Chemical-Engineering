@@ -235,7 +235,7 @@ public final class PhysicalRegistry {
             if (!island.boundaryContacts().isEmpty()) boundaryContacts.put(saved, island.boundaryContacts());
             if(!island.pipeDiverters().isEmpty())pipeDiverters.put(saved,island.pipeDiverters());
             var membersOfIsland=island.physicalIds().stream().sorted().toList();members.put(saved,membersOfIsland);for(long id:membersOfIsland)bind(id,saved);
-            for(var node:graph.reservoirs())if(UnitPorts.owner(node.id())!=0)portOwners.put(node.id(),saved);
+            for(var node:graph.reservoirs())if(UnitPorts.owner(node.id())!=0)portOwners.put(node.id(),saved);unreached();
             // A checkpoint carries neither the flowmeter taps nor the lines' highest points: the restored island takes the ones compiled here.
             host.coordinator().attachLines(saved,graph);
         }
@@ -406,6 +406,42 @@ public final class PhysicalRegistry {
         Long own=owners.get(device);if(own==null||!fixedOwners.containsKey(device))return own;
         return portOwners.getOrDefault(CheckCut.port(device,true),own);
     }
+    /**
+     * How two networks that check valves alone join stand to each other: whether the second is downstream of the first, and the valves from the first to the
+     * second, step by step, those side by side in one step together.
+     */
+    record Reach(boolean down,List<List<Long>> steps) {}
+    /** The check valves out of each network, by the network behind them; null until asked for. With {@link #reaches} it stands until a batch changes the networks. */
+    private Map<Long,Map<Long,List<Long>>> behind;
+    private final Map<List<Long>,Optional<Reach>> reaches=new HashMap<>();
+    private void unreached(){behind=null;reaches.clear();}
+    /**
+     * The check valves between the networks of devices {@code from} and {@code to}, or null where they stand in one network, or where not check valves alone,
+     * all pointing one way, lead from the one to the other. Where they lead both ways round, the shorter way.
+     */
+    Reach reach(long from,long to) {
+        Long a=owner(from),b=owner(to);
+        return a==null||b==null||a.equals(b)?null:reaches.computeIfAbsent(List.of(a,b),k->{
+            var down=steps(a,b);var up=steps(b,a);
+            if(down==null&&up==null)return Optional.empty();
+            return Optional.of(down!=null&&(up==null||down.size()<=up.size())?new Reach(true,down):new Reach(false,up.reversed()));
+        }).orElse(null);
+    }
+    /** The fewest steps with the flow from network {@code from} to {@code to}; null where there is no way. */
+    private List<List<Long>> steps(long from,long to) {
+        if(behind==null) {
+            behind=new HashMap<>();
+            for(long node:new TreeSet<>(portOwners.keySet()))if(UnitPorts.slot(node)==UnitPorts.CHECK_INLET&&partedDevice(UnitPorts.device(node))) {
+                long valve=UnitPorts.device(node);Long below=portOwners.get(CheckCut.port(valve,false));
+                if(below!=null)behind.computeIfAbsent(portOwners.get(node),k->new TreeMap<>()).computeIfAbsent(below,k->new ArrayList<>()).add(valve);
+            }
+        }
+        var before=new HashMap<Long,Long>();var next=new ArrayDeque<Long>();next.add(from);before.put(from,from);
+        while(!next.isEmpty()&&!before.containsKey(to)){long at=next.remove();for(long below:behind.getOrDefault(at,Map.of()).keySet())if(before.putIfAbsent(below,at)==null)next.add(below);}
+        if(!before.containsKey(to))return null;
+        var steps=new ArrayList<List<Long>>();for(long at=to;at!=from;at=before.get(at))steps.add(behind.get(before.get(at)).get(at));
+        return List.copyOf(steps.reversed());
+    }
     /** The island that holds the port node of a cut unit's nozzle, of its safety outlet, or of a check valve's side; or null. */
     public Long portOwner(long node){return portOwners.get(node);}
     /** Every island that holds a port node of cut unit {@code unit}. */
@@ -489,14 +525,21 @@ public final class PhysicalRegistry {
     }
     /**
      * The gas valve {@code valve} fills as device {@code sensor} reads its pressure, {@code measured} Pa now and {@code set} Pa wanted ({@link com.wormzjl.icheme.science.fluid.network.GasPocket#read}),
-     * on the network a reading shows; null where there is none. A read of cached state: it wakes and advances nothing.
+     * on the network a reading shows; null where there is none. A read of cached state: it wakes and advances nothing. A valve before the check valve that
+     * feeds the sensor's network fills it through that check valve's port.
      */
     com.wormzjl.icheme.science.fluid.network.GasPocket gasPocket(long sensor,long valve,double measured,double set) {
         Long owner=owner(valve);if(owner==null)return null;
+        double makeup=Double.NaN;var reach=reach(sensor,valve);
+        if(reach!=null) {
+            if(reach.down())return null;
+            makeup=com.wormzjl.icheme.science.fluid.network.GasPocket.makeup(host.coordinator().presentation(owner).graph(),host.coordinator().model(owner),valve);
+            owner=owner(sensor);valve=CheckCut.port(reach.steps().getFirst().getFirst(),false);
+        }
         long line=0;for(var view:pipeViews(sensor))if(Double.isFinite(view.tap()))line=view.pipeId();
         // What each machine passed in the last solved interval, at its suction.
         var last=host.coordinator().lastResult(owner).orElse(null);
-        return com.wormzjl.icheme.science.fluid.network.GasPocket.read(host.coordinator().presentation(owner).graph(),host.coordinator().model(owner),sensor,line,valve,measured,set,pipe->{
+        return com.wormzjl.icheme.science.fluid.network.GasPocket.read(host.coordinator().presentation(owner).graph(),host.coordinator().model(owner),sensor,line,valve,measured,set,makeup,pipe->{
             if(last!=null)for(var seen:last.observations())if(seen.pipe()==pipe.id())return seen.density()>0?Math.max(0,seen.massFlow())/seen.density():0;
             return 0;
         });
@@ -832,7 +875,7 @@ public final class PhysicalRegistry {
             for(var entry:origins.entrySet())if(fixedDevice(entry.getKey())){fixedStates.put(entry.getKey(),entry.getValue().node());fixedModels.put(entry.getKey(),entry.getValue().model());}
             for(long island:affected){var devices=members.remove(island);if(devices!=null)for(long device:devices)unbind(device,island);}
             replacementMembers.forEach((island,devices)->{members.put(island,devices);for(long device:devices)bind(device,island);});
-            portOwners.values().removeIf(affected::contains);portOwners.putAll(replacementPorts);
+            portOwners.values().removeIf(affected::contains);portOwners.putAll(replacementPorts);unreached();
             affected.forEach(boundaryContacts::remove);
             boundaryContacts.putAll(replacementContacts);
             affected.forEach(pipeDiverters::remove);

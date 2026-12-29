@@ -4608,6 +4608,7 @@
   "gui.icheme.control.disconnected": "Selected device is not connected",
   "gui.icheme.control.status": "Status",
   "gui.icheme.control.waiting": "Waiting for the next engine update",
+  "gui.icheme.control.across_check_valve": "A check valve stands between the sensor and the controlled device. This controller acts every 5 seconds on the sensor's last reading.",
   "gui.icheme.control.built_in": "Valve controller",
   "gui.icheme.control.built_in.motor": "Motor controller",
   "gui.icheme.control.built_in.turbine": "Turbine controller",

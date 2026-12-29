@@ -853,6 +853,8 @@ final class ControlPublication {
                 var resolved = shaft != null ? ControlOutputs.drive(settings, sensor, shaft) : ControlOutputs.resolve(settings, sensor,
                         registration == null ? null : registration.device(), world.columnLoop(settings.output(), hosts.columnMaster(settings.output())));
                 if (resolved != null) row.putString("handle", resolved.kind().name());
+                // Whether check valves stand between the two: the page says when the loop acts.
+                if (resolved != null && sensor != null && world.controlAcross(sensor.source(), actuator(resolved))) row.putBoolean("across", true);
                 resolvedHandle = resolved;
             }
             if (p.program() != null) {
@@ -996,6 +998,19 @@ final class ControlPublication {
         if (s.physical() == null && !BuiltInInputs.volumeAvailable(s))
             in.remove("secondUnit");
         return in;
+    }
+
+    /** The device in a network that a loop on handle {@code output} moves: a drive's casing, a column's feed valve, else the host; 0 for a handle whose law asks for no one process. */
+    private long actuator(ControlOutput output) {
+        return switch (output.kind()) {
+            case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE, MOVER_FLOW -> output.host();
+            case DRIVE_FLOW, DRIVE_PRESSURE -> {
+                var machine = world.shafts().machine(output.host());
+                yield machine == null ? 0 : machine.fluid();
+            }
+            case COLUMN_FEED -> world.columnFeedValve(world.columnLoop(output.host(), hosts.columnMaster(output.host())));
+            default -> 0;
+        };
     }
 
     /** The row of output host {@code host}, labelled {@code label}: its handles and who holds each. */

@@ -2983,7 +2983,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
         boolean trim=false;for(long d:devices){if(topology.still(d)!=null)stills.replanned(d);shafts.ordered(d);var r=registrations().get(d);trim|=r!=null&&r.device().heat()!=null&&r.device().heat().fittedBypass();}
         // A fitted bypass's order moved (brief 9): its valves' operation is planned again, which wakes the side's island.
         if(trim)operate();}
-    public boolean controlCoupled(long sensor,long output){owned();var a=registry.owner(sensor);return a!=null&&a.equals(registry.owner(output));}
+    /** Whether a loop's sensor and its output stand on one process: in one network, or in networks that check valves alone join, any number in a row. */
+    public boolean controlCoupled(long sensor,long output){owned();var a=registry.owner(sensor);return a!=null&&(a.equals(registry.owner(output))||controlAcross(sensor,output));}
+    /** Whether check valves stand between a loop's sensor and its output: the loop then acts at the cadence on what the valves have carried over. */
+    public boolean controlAcross(long sensor,long output){owned();return registry.reach(sensor,output)!=null;}
+    /** What those valves have under way for a reading of tick {@code tick}, or null inside one network. */
+    public CheckPath controlPath(long sensor,long output,long tick){owned();var reach=registry.reach(sensor,output);return reach==null?null:checks.path(reach,tick);}
     public boolean controlReserved(long output){
         owned();var r=registrations().get(output);if(r==null){var u=shafts.unit(output);return u!=null&&(u.held()||columnTrain(output));}
         if(r.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve valve
@@ -2994,9 +2999,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
         for(var entry:lines.entrySet())if(entry.getValue().status()==Lines.Status.COMPLETE&&entry.getValue().valve()==output&&asked(entry.getKey())!=com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return true;
         return false;
     }
-    /** A valve, or a mover (brief 8: a casing's pump), separated from a vessel by a single hydraulic path has an unambiguous inlet/outlet action. */
+    /** A valve, or a mover (brief 8: a casing's pump), separated from a vessel by a single hydraulic path has an unambiguous inlet/outlet action; one across check valves by the way they point. */
     public com.wormzjl.icheme.runtime.control.ControlSettings.Action controlAction(long sensor,long output){
-        owned();var owner=registry.owner(output);if(owner==null)return null;var graph=runtime.coordinator().observe(owner).graph();
+        owned();var owner=registry.owner(output);if(owner==null)return null;
+        var reach=registry.reach(sensor,output);if(reach!=null)return reach.down()?com.wormzjl.icheme.runtime.control.ControlSettings.Action.OUTLET:com.wormzjl.icheme.runtime.control.ControlSettings.Action.INLET;
+        var graph=runtime.coordinator().observe(owner).graph();
         int source=-1;for(int n=0;n<graph.reservoirs().size();n++)if(graph.reservoirs().get(n).id()==sensor)source=n;
         if(source<0)return null;
         for(int e=0;e<graph.pipes().size();e++){var p=graph.pipes().get(e);if(!(p.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve||p.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Mover)||graph.reservoirs().get(p.first()).id()!=output)continue;

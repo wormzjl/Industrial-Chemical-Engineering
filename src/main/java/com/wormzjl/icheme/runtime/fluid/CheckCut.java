@@ -127,6 +127,64 @@ public final class CheckCut extends UnitCut {
         return u == null || u.state() == null ? null : u.state().law();
     }
 
+    /** What the valves of {@code reach} have under way between a loop's sensor and its output, for a reading of tick {@code tick} ({@link CheckPath}). */
+    CheckPath path(PhysicalRegistry.Reach reach, long tick) {
+        var steps = reach.steps();
+        double step = 0, stock = 0;
+        for (var beside : steps) {
+            double weighed = 0, plain = 0, flows = 0;
+            for (long id : beside) {
+                var up = told(id, true);
+                var down = told(id, false);
+                double drop = up == null || down == null ? 0 : shows(up) - shows(down), flow = up == null || down == null ? 0 : up.flow() + down.flow();
+                weighed += drop * flow;
+                plain += drop;
+                flows += flow;
+                stock += stock(id, tick);
+            }
+            step += flows > 0 ? weighed / flows : plain / beside.size();
+        }
+        return new CheckPath(steps.size(), reach.down(), passes(steps.getFirst(), reach.down()) - passes(steps.getLast(), !reach.down()), step, stock);
+    }
+
+    /** What valve {@code id}'s line told last, or null. */
+    private @Nullable PortAnswer told(long id, boolean inlet) {
+        var r = runs.get(id);
+        if (r != null) return (inlet ? r.up : r.down).told;
+        var u = topology.check(id);
+        return u == null || u.state() == null ? null : inlet ? u.state().up() : u.state().down();
+    }
+
+    /** The line's own pressure at the valve: at its flow, or without one. */
+    private static double shows(PortAnswer told) {
+        return told.flow() > 0 ? told.pressure() : told.still();
+    }
+
+    /** What valves side by side pass at one of their ends, kg/s. */
+    private double passes(Collection<Long> valves, boolean inlet) {
+        double flow = 0;
+        for (long id : valves) {
+            var told = told(id, inlet);
+            if (told != null) flow += told.flow();
+        }
+        return flow;
+    }
+
+    /** What stands in valve {@code id} at tick {@code tick}, kg: a line at rest goes on at the flow it told, a held one passes nothing. NaN where a line stands at another tick. */
+    private double stock(long id, long tick) {
+        double kg = mass(unit(id).stock().account().moles());
+        for (boolean in : new boolean[] {true, false}) {
+            Long island = owner.apply(port(id, in));
+            if (island == null || coordinator.held(island)) continue;
+            long through = coordinator.committedTick(island);
+            if (through == tick) continue;
+            if (through > tick || !coordinator.certified(island)) return Double.NaN;
+            var told = told(id, in);
+            if (told != null) kg += (in ? 1 : -1) * told.flow() * time.seconds(tick - through);
+        }
+        return Math.max(0, kg);
+    }
+
     /** Bookings of a line that ended past a cycle that had not run: 0. */
     public long crossed() {
         return crossed;

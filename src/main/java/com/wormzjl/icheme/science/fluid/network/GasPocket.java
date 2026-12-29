@@ -44,12 +44,26 @@ public record GasPocket(double held,double lack,double below,double drawn,boolea
      * and {@code set} Pa wanted. Null where the network knows no such place or valve, or the place is a boundary, an open vessel, or on another valve's or a machine's line.
      */
     public static GasPocket read(PassiveNetwork graph,FluidThermodynamics model,long sensor,long line,long valve,double measured,double set) {
-        return read(graph,model,sensor,line,valve,measured,set,pipe->0);
+        return read(graph,model,sensor,line,valve,measured,set,Double.NaN,pipe->0);
     }
     /** The same with the suction volume flow, m³/s, each machine's connection is seen to pass, 0 for none: one that runs and passes none draws at its set or rated flow. */
     public static GasPocket read(PassiveNetwork graph,FluidThermodynamics model,long sensor,long line,long valve,double measured,double set,ToDoubleFunction<PassiveNetwork.Pipe> passes) {
+        return read(graph,model,sensor,line,valve,measured,set,Double.NaN,passes);
+    }
+    /** The molar mass of the gas control valve {@code valve} of {@code graph} lets through, kg/mol, for a pocket in another network; that of the lightest compound the network knows where nothing has reached the valve yet, or without one. */
+    public static double makeup(PassiveNetwork graph,FluidThermodynamics model,long valve) {
+        for(var pipe:graph.pipes()) {
+            var donor=graph.reservoirs().get(pipe.first());
+            if(pipe.control() instanceof FlowControl.ControlValve&&donor.id()==valve&&!donor.inventory().placeholder())return GasBlanket.molarMass(model,donor);
+        }
+        return Arrays.stream(model.molecularWeights()).min().orElseThrow();
+    }
+    /**
+     * The same with {@code makeup}: NaN, or, where the control valve stands in another network, the molar mass of its gas, kg/mol; {@code valve} is then the port node its gas comes in at.
+     */
+    public static GasPocket read(PassiveNetwork graph,FluidThermodynamics model,long sensor,long line,long valve,double measured,double set,double makeup,ToDoubleFunction<PassiveNetwork.Pipe> passes) {
         int actuated=-1,start=-1;
-        for(int e=0;e<graph.pipes().size();e++){var pipe=graph.pipes().get(e);if(pipe.control() instanceof FlowControl.ControlValve&&graph.reservoirs().get(pipe.first()).id()==valve)actuated=e;}
+        for(int e=0;e<graph.pipes().size();e++){var pipe=graph.pipes().get(e);if((pipe.control() instanceof FlowControl.ControlValve||makeup>0&&pipe.control() instanceof FlowControl.Valve)&&graph.reservoirs().get(pipe.first()).id()==valve)actuated=e;}
         if(actuated<0)return null;
         for(int n=0;n<graph.reservoirs().size();n++)if(graph.reservoirs().get(n).id()==sensor)start=n;
         // A place on a line that is no node: either end of an open line is joined to it, and on the valve's own line the outlet.
@@ -88,7 +102,7 @@ public record GasPocket(double held,double lack,double below,double drawn,boolea
         SolverDiagnostics.count(SolverDiagnostics.gasPockets);SolverDiagnostics.count(SolverDiagnostics.gasPocketNodes,walked);
         // What comes in is the make-up gas: the valve's, or the pocket's own where that is lighter, so that a change of gas brings too little and never too much.
         // Before a fitting that nothing has reached yet stands no gas of the plant's: the lightest the network knows, for the same reason.
-        double each=donor.inventory().placeholder()?Arrays.stream(model.molecularWeights()).min().orElseThrow():GasBlanket.molarMass(model,donor);if(moles>0)each=Math.min(each,held/moles);each=Math.min(each,lightest);
+        double each=makeup>0?makeup:donor.inventory().placeholder()?Arrays.stream(model.molecularWeights()).min().orElseThrow():GasBlanket.molarMass(model,donor);if(moles>0)each=Math.min(each,held/moles);each=Math.min(each,lightest);
         var valveLine=graph.pipes().get(actuated);boolean feeds=in.get(valveLine.second()),round=feeds&&side!=null&&!side.get(valveLine.second())&&!meets(graph,edges,actuated,valveLine.second()),first=graph.reservoirs().get(start).kind()==PassiveNetwork.NodeKind.RESERVOIR;
         return new GasPocket(held,lack*each,below*each,drawn*each,draws,members,feeds,round,in.get(valveLine.first())&&!feeds,machines||(first?GasBlanket.roomy(graph.reservoirs().get(start)):any));
     }

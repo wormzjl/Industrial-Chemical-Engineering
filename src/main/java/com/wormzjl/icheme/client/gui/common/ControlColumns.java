@@ -88,6 +88,7 @@ public final class ControlColumns {
         COMPOSITION
     }
 
+    /** What the loop's page shows. {@code across}: check valves stand between its sensor and its output. */
     public record View(
             boolean enabled,
             String unit,
@@ -98,7 +99,13 @@ public final class ControlColumns {
             String output,
             String status,
             boolean outlet,
-            Variable variable) {}
+            Variable variable,
+            boolean across) {
+        public View(boolean enabled, String unit, String secondUnit, boolean secondary, String input, String value, String output, String status,
+                    boolean outlet, Variable variable) {
+            this(enabled, unit, secondUnit, secondary, input, value, output, status, outlet, variable, false);
+        }
+    }
 
     /**
      * A loop's manual output in Hand (control system brief 15), for an editor where its handle is known: {@code unit} the
@@ -329,11 +336,9 @@ public final class ControlColumns {
                                                                     : "level_inlet")
                                                             : v.outlet() ? "pressure_outlet" : "pressure_inlet"),
                                             Palette.TEXT))));
-        rows.add(
-                new Column.Group(
-                        t.apply("status"),
-                        null,
-                        List.of(new Column.Paragraph(v.status(), Palette.TEXT))));
+        var status = new ArrayList<Column.Row>(List.of(new Column.Paragraph(v.status(), Palette.TEXT)));
+        if (v.across()) status.add(new Column.Paragraph(t.apply("across_check_valve"), Palette.TEXT));
+        rows.add(new Column.Group(t.apply("status"), null, status));
         return List.copyOf(rows);
     }
 }
