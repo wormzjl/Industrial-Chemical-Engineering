@@ -75,7 +75,7 @@ public final class DesalterCut extends LoggedUnitCut<DesalterCut.Nozzle,Desalter
      */
     public DesalterCut(WorldTopologyLedger topology,IslandCoordinator coordinator,LongFunction<Long> owner,FluidThermodynamics world) {
         super(KIND,new Ledger<DesalterUnit>(topology::desalter,topology::desalter,topology::desalters,topology::removeDesalter),topology,coordinator,owner,world);
-        operation=new DesalterOperation(this,topology,coordinator,owner,world);
+        operation=new DesalterOperation(this,topology,coordinator,world);
     }
     /** The unit cycles: where their tables are solved and their fields draw power. */
     @Override public DesalterOperation operation(){return operation;}

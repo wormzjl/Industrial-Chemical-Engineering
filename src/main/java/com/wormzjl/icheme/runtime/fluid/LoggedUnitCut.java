@@ -501,6 +501,15 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         PortAccounts.keep(log, E::end, read - RATE_TICKS);
     }
 
+    /** Whether every port island of {@code unit} has booked through {@code tick} (inlets and outlets alike: a fence of 0). */
+    final boolean portsThrough(long unit, long tick) {
+        for (var n : kind.nozzles()) {
+            Long island = owner.apply(kind.identity(unit, n, true));
+            if (island != null && !coordinator.through(island, tick)) return false;
+        }
+        return true;
+    }
+
     /** Whether a network at one of unit {@code unit}'s ports is held: what the unit reads may stand with it. */
     final boolean fedByHeld(long unit) {
         for (var n : kind.nozzles()) {
