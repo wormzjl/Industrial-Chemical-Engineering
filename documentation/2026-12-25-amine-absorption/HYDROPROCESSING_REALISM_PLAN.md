@@ -474,8 +474,35 @@ T-402 strips the sulfide and the naphtha out of both oils with steam; its oil ga
 | U-700: ammonia, sulfide in | 6.410, 6.216 mol/s | 6.445, 6.313 | 0.01 |
 | U-700: ammonia left in the water | 46 mg/kg | 51 | 4; the limit is 0.6 of the ruled one |
 | U-700: water left over | 0.91 kg/s | 0.96 | 0.02 |
+| `ReactorCutTest`: the inlets of a bed at rest, over its outlet (moved with the drop's own law, `404cc7a00`) | 0 Pa, the quench shut | 0 Pa, the quench running | 1e-6, now 100 Pa |
+| `ReactorCutTest`: the drop on a feed raised from 0.5 to 8 kg/s | only rises | rises to 109 kPa at 7 kg/s, then falls to 105, for more oil dissolves more of the same hydrogen | the last at least 0.9 of the peak, one turn |
 
 The case at 1,000 h: 26.75 kg/s of fuel oil, 2.81 of distillate, 1.36 of naphtha; sulfur, vanadium, nickel removed 95.8, 76.1, 57.2 %; rises 4.0, 5.5, 5.7 and 22.6, 14.5, 15.6 K, hottest 406 C.
 
 **In the game** *(measured, two runs from cold)*. Built and joined: 23 units, 51 lines. All products run, but the unit misses its mark at 6,000 ticks: neither column is on its table. Two causes, both with an owner:
 R-402's drop on the first cold oil stops the feed pump for some 900 ticks (section 8 of the design basis), and T-402's solves on the states of its start are refused (the column thread).
+
+### 6.16 U-500 from cold on the passing column (2026-12-29, two runs of one build but for a status line)
+
+*Measured.* The unit starts by itself and makes every product, but misses its mark at 6,000 ticks from the settings: "oil on R-502", which asks 95 % of the recycle at rest.
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Oil on R-501; the drums' levels at their sets | 1,701; 2,886 | 1,701; 2,801 |
+| Unconverted oil, column water, naphtha | 2,888, 3,342, 3,571 | 2,801, 3,285, 3,387 |
+| Jet fuel and diesel; off gas | 4,072; 4,542 | 3,987; 4,385 |
+| P-502 | turns at 4,201 and primes at 4,701 | turns at 4,301 and never primes |
+| Oil on R-502 | 27.9 kg/s at 5,901, 37.2 at the end | none |
+
+- **Why** *(measured in run 2)*: T-501's store takes 16 to 63 kg of free water from the first cold, wet cycles, which one stage sends down with the liquid. Until some 120 C it is a liquid (858 to 897 kg/m3). When hot oil comes the water boils
+  in the store: 13 to 28 % of its moles are vapour, the outlet's stream is 57 kg/m3, and 190 kg/m3 at the end of the run. The store loses the water only with what its outlet gives.
+- **A real sump** boils that water off when it heats, and it leaves by the top.
+- P-502's flow is near an edge: the same start primes it or not.
+
+**Open at the freeze of 22:43**
+- T-501's store: the pass flashes what comes in and not the store it joins. To propose: the store takes part in the stage.
+- A bed's drop as a resistance in the step: the plant's part follows the column thread's.
+- U-400 from cold a second time, on the thermowell's rule, the passing column and the start solves to come. Its first two runs miss their marks (6.15).
+- The runs at 1,000 h of U-400 and U-500 in the game. The cases are computed (6.15; 6.13).
+- U-600, U-700 and U-800 run to rest on the shared rig. They are built and joined only.
+- `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst`, left out of the lane, fails on a stored size (methane 4.44e-4 against 6.79e-4).
