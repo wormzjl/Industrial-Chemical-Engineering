@@ -13,7 +13,8 @@ import java.util.function.ToDoubleFunction;
  * {@link DesalterCut}). A cut unit's vessel is no node of any island: each of its valved nozzles ends its line at one fixed
  * boundary node whose identity names the unit and the nozzle's slot, sixteen slots a unit, and a fitted safety outlet at a
  * node of its own in a range apart. One identity range serves every kind of cut unit (the desalter, the boiler, the reactor, the gas purifier, the storage tank),
- * since their device identities differ; a {@link Kind} says what one kind's nozzles are and where their nodes stand.
+ * since their device identities differ; a {@link Kind} says what one kind's nozzles are and where their nodes stand. A check valve takes the first
+ * two slots of its pipe's identity ({@link CheckCut}).
  */
 public final class UnitPorts {
     private UnitPorts(){}
@@ -23,6 +24,8 @@ public final class UnitPorts {
     private static final long SPAN=2L*SLOTS;
     /** The fewest nozzles a unit has. */
     static final int FEWEST=3;
+    /** A check valve's slots: the void its upstream line ends in, and the generator its downstream line starts at. */
+    static final int CHECK_INLET=0,CHECK_OUTLET=1;
     static final long BASE=Long.MIN_VALUE/128;
     static final long RELIEF_BASE=BASE/2;
 

@@ -8,7 +8,8 @@
 // -PtutorialGuideOnly=control the control chapter, its cards, terms, photos and the substation's page (ControlRender).
 // -PtutorialGuideOnly=steam the steam chapter, its two cards and its eight terms (SteamRender, steam generation WP10).
 // -PtutorialGuideOnly=hydrotreating the hydrotreating chapter and the guide door's keys, paged (HydrotreatingRender);
-// -PtutorialGuideOnly=adsorption the adsorption chapter and its six terms (HydrotreatingRender).
+// -PtutorialGuideOnly=adsorption the adsorption chapter and its six terms (HydrotreatingRender);
+// -PtutorialGuideOnly=boundary the chapter on splitting a plant, its card off and on and its two terms (HydrotreatingRender).
 // renderTutorial draws the film stops (TutorialRender), then the guide, tours and cards (GuideRender, P1). Both are
 // compiled with tools/heat-gui-renders (its game font, canvas and page frame) against the main and test outputs.
 // renderTutorialIcons (P3) bakes the equipment reference items' icons into src/main/resources/assets/icheme/textures/item

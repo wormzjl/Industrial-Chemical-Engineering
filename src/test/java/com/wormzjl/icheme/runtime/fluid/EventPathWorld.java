@@ -100,6 +100,7 @@ class EventPathWorld {
                     if(ReactorCut.cut(unit))return reactors==null?Set.of():reactors.compoundsOf(port);
                     if(PurifierCut.cut(unit))return purifiers==null?Set.of():purifiers.compoundsOf(port);
                     if(StorageCut.cut(unit))return storages==null?Set.of():storages.compoundsOf(port);
+                    if(CheckCut.valve(unit))return checks==null?Set.of():checks.compounds(port);
                     return Set.of();
                 }
                 var column=columns==null?Set.<String>of():columns.compounds(port);var converter=converters==null?Set.<String>of():converters.compounds(port);
@@ -110,8 +111,16 @@ class EventPathWorld {
         });
         for(var island:islands)coordinator.register(island.snapshot(),island.key().on(model));
         registry.flowmeters(flowmeters);registry.load();
-        // The cut desalters (the island cut), wired as FluidWorldAuthority wires them; a test that sets its own ports replaces them.
-        cut=new DesalterCut(ledger,coordinator,registry::portOwner,model);coordinator.ports(cut);
+        // The cut desalters (the island cut) and the check valves, wired as FluidWorldAuthority wires them; a test that sets its own ports replaces them.
+        cut=new DesalterCut(ledger,coordinator,registry::portOwner,model);checks=new CheckCut(ledger,coordinator,registry::portOwner,model);coordinator.ports(units());
+    }
+    /** The check valves (batch 2026-12-25-amine-absorption). */
+    CheckCut checks;
+    /** Every cut this world runs: the desalters, the check valves and those a test asked for. */
+    IslandCoordinator.Ports units() {
+        IslandCoordinator.Ports all=IslandCoordinator.Ports.both(cut,checks);
+        for(var more:new IslandCoordinator.Ports[]{boilers,reactors,purifiers,storages})if(more!=null)all=IslandCoordinator.Ports.both(all,more);
+        return all;
     }
     /** The cut desalters' accounts and port plans (batch 2026-11-24-test-world-desalter). */
     DesalterCut cut;
@@ -120,7 +129,7 @@ class EventPathWorld {
     /** Runs the boiler units beside the desalters, as FluidWorldAuthority wires them, their steam table built at once. */
     BoilerCut boilers() {
         boilers=new BoilerCut(ledger,coordinator,registry::portOwner,model);
-        coordinator.ports(IslandCoordinator.Ports.both(cut,boilers));
+        coordinator.ports(units());
         return boilers;
     }
     /** The trickle-bed reactor units, where a test runs them ({@link #reactors()}; batch 2026-12-11-catalyst-trickle-bed, W2). */
@@ -128,7 +137,7 @@ class EventPathWorld {
     /** Runs the reactor units beside the desalters (and the boilers, where a test runs them), as FluidWorldAuthority wires them; tables solved at once. */
     ReactorCut reactors() {
         reactors=new ReactorCut(ledger,coordinator,registry::portOwner,model);
-        coordinator.ports(boilers==null?IslandCoordinator.Ports.both(cut,reactors):IslandCoordinator.Ports.both(cut,IslandCoordinator.Ports.both(boilers,reactors)));
+        coordinator.ports(units());
         return reactors;
     }
     /** The gas purifier units, where a test runs them ({@link #purifiers()}; batch 2026-12-23-test-world-hydroprocessing, PG). */
@@ -139,7 +148,7 @@ class EventPathWorld {
     PurifierCut purifiers() {
         purifiers=new PurifierCut(ledger,coordinator,registry::portOwner,model);
         purifiers.operation().sizes(beds::get);
-        coordinator.ports(IslandCoordinator.Ports.both(cut,purifiers));
+        coordinator.ports(units());
         return purifiers;
     }
     /** The storage tanks, where a test runs them ({@link #storages()}; batch 2026-12-25-amine-absorption). */
@@ -147,7 +156,7 @@ class EventPathWorld {
     /** Runs the storage tanks beside the desalters, as FluidWorldAuthority wires them; their tables solved at once. */
     StorageCut storages() {
         storages=new StorageCut(ledger,coordinator,registry::portOwner,model);
-        coordinator.ports(IslandCoordinator.Ports.both(cut,storages));
+        coordinator.ports(units());
         return storages;
     }
     /** A storage tank as a structure registers it: a marked open vessel of {@code geometry} with its ports, holding {@code charge} (null: nothing). */
@@ -299,7 +308,7 @@ class EventPathWorld {
     /** Runs the separators' port and the electric stores under {@code settings}, as FluidWorldAuthority wires them. */
     ElectricStores separators(ElectricStores.Settings settings) {
         electric=new ElectricStores(ledger,registry::owner,coordinator,()->settings);
-        coordinator.ports(IslandCoordinator.Ports.both(cut,new Separators(coordinator)));
+        coordinator.ports(IslandCoordinator.Ports.both(units(),new Separators(coordinator)));
         // The desalter units' field books on the stores, as FluidWorldAuthority wires it (batch 2026-11-26-desalter-unit).
         cut.operation().electric(electric);
         return electric;
@@ -312,6 +321,7 @@ class EventPathWorld {
         if(reactors!=null)reactors.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(purifiers!=null)purifiers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(storages!=null)storages.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
+        if(checks!=null){checks.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));checks.join(edits->registry.submit(edits,ledger.nextIdentity(),null));}
         if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();
         if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}
@@ -326,6 +336,8 @@ class EventPathWorld {
         }
         coordinator.pump();
     }
+    /** Marks check valve {@code id} a unit boundary or takes the mark off, as FluidWorldAuthority.unitBoundary does; whether it queued an edit. */
+    boolean unitBoundary(long id,boolean on){var edit=checks.mark(id,on);if(edit!=null)registry.submit(List.of(edit),ledger.nextIdentity(),null);return edit!=null;}
     void runTo(long tick){while(ledger.onlineTick()<tick)tick();}
     /** The island's committed tick, status, nodes and pipes, one per line. */
     String describe(long island) {

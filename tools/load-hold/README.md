@@ -122,7 +122,7 @@ step, edit `CUT`, `SULFIDE` and `swap`. Results: `PRESSURE_LIMIT_RECORDS_REVIEW.
 ## A capture at a new state format (batch `2026-12-25-pressure-swing-adsorption`, W2)
 
 `HeldFormatScratchTest.java` writes the four captures again when the state format steps and the step changes nothing a
-capture holds (58 to 60: an adsorber set's cycle state; 60 to 61: a column table's amine service; 61 to 62: the storage tanks' units, and a unit's port nodes renumbered for sixteen slots). It steps each unit's format number and `StateFormat`, recomputes
+capture holds (58 to 60: an adsorber set's cycle state; 60 to 61: a column table's amine service; 61 to 62: the storage tanks' units, and a unit's port nodes renumbered for sixteen slots, by the tool as commit `df5a04488` holds it; 62 to 63: the check valves' cycle states). It steps each unit's format number and `StateFormat`, recomputes
 the digests and the manifest, and asserts that the capture loads `EXACT`. It writes to `tmp/held-format/<name>/`. Run it as
 a scratch test (above), then copy each folder over `src/test/resources/fluid/held/<name>/`. For another step edit `FROM`;
 a step that changes a captured unit's state needs the capture made again from its save.

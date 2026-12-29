@@ -4,6 +4,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Format;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -69,6 +70,30 @@ public final class DeviceColumn {
         String shortened = t.get("phase_short." + key);
         return measure.width(shortened) <= width - 6 ? shortened : t.get("phase_tab." + key);
     }
+
+    /**
+     * A pipe's check valve (batch 2026-12-25-amine-absorption): its unit boundary mark, Off and On, with a line that says what it does; and for a valve that parts its
+     * line two more, what it holds, as shown, in kilograms, and in words whether it passes and, while its flow has not come to rest, that it has not settled. One whose
+     * mark was taken off and that still passes on what it holds says so. {@code asked}: the state a queued switch asks for, or null.
+     */
+    public static Column.Group checkValve(PhysicalFluidTopology.UnitBoundary boundary, @Nullable Boolean asked, boolean canEdit, String held, boolean passes, boolean settled, HeatControlColumn.Texts t) {
+        boolean on = asked != null ? asked : boundary == PhysicalFluidTopology.UnitBoundary.MARKED;
+        var rows = new java.util.ArrayList<Column.Row>();
+        rows.add(new Column.Selector(t.get("unit_boundary"),
+                new Column.Button(BOUNDARY_OFF, t.get("heat_switch.off"), canEdit && on, t.get("unit_boundary.off.hint"), !on),
+                new Column.Button(BOUNDARY_ON, t.get("heat_switch.on"), canEdit && !on, t.get("unit_boundary.on.hint"), on)));
+        rows.add(new Column.Paragraph(t.get("unit_boundary.about"), Palette.TEXT));
+        if (boundary == PhysicalFluidTopology.UnitBoundary.JOINING) rows.add(new Column.Paragraph(t.get("unit_boundary.joining"), Palette.TEXT));
+        if (boundary != PhysicalFluidTopology.UnitBoundary.NONE) {
+            String state = passes ? settled ? "passes" : "unsettled" : "shut";
+            rows.add(new Column.Reading("check:held", t.get("check_valve_holds"), held, "kg", t.get("check_valve_holds.hint")));
+            rows.add(new Column.Words(t.get("check_valve_flow"), t.get("check_valve_flow." + state), t.get("check_valve_flow." + state + ".hint")));
+        }
+        return new Column.Group(t.get("device_group.check_valve"), t.get("device_group.check_valve.hint"), rows);
+    }
+
+    /** The keys of a check valve's unit boundary switch, sent at once. */
+    public static final String BOUNDARY_OFF = "unit_boundary.off", BOUNDARY_ON = "unit_boundary.on";
 
     /** A sensor a control valve's Sensor group lists: its label ("FT-0012 / FLOW"), its hover (where it is), whether it is selected, its action key. */
     public record SensorChoice(String label, @Nullable String hint, boolean selected, String key) {
