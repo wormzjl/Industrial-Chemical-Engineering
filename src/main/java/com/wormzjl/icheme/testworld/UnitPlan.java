@@ -146,7 +146,7 @@ final class UnitPlan {
     /** The rack's bays across. */
     final int width;
     /** Each line's tier on the rack, the lowest 0 ({@link PipeRack#tier}). */
-    private Map<String, Integer> tiers = Map.of();
+    private Map<String, RackTiers.Seat> tiers = Map.of();
 
     UnitPlan(int width) {
         this.width = width;
@@ -196,7 +196,7 @@ final class UnitPlan {
     }
 
     /** Each line's tier on the rack by its name there ({@link Carried#onRack}), the lowest 0. */
-    Map<String, Integer> tiers() {
+    Map<String, RackTiers.Seat> tiers() {
         return tiers;
     }
 

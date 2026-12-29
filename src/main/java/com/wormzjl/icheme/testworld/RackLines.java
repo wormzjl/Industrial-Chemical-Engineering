@@ -93,9 +93,9 @@ final class RackLines {
             return out;
         }
 
-        /** The height it takes on {@code rack}. */
-        int height(PipeRack rack, PipeRack main) {
-            return rack.tier(rack == main ? line : onUnits);
+        /** Its name on {@code rack}. */
+        String on(PipeRack rack, PipeRack main) {
+            return rack == main ? line : onUnits;
         }
 
         /** Its ways along the main rack, each counted from the centre line of the unit it comes from or goes to. */
@@ -122,7 +122,7 @@ final class RackLines {
                 var by = racks(main, k == 0, ends);
                 var at = from;
                 for (int i = 0; i < by.size(); i++) {
-                    var run = by.get(i).ride(height(by.get(i), main), bore, at, i + 1 < by.size() ? by.get(i + 1).nearest(at) : to);
+                    var run = by.get(i).ride(on(by.get(i), main), bore, at, i + 1 < by.size() ? by.get(i + 1).nearest(at) : to);
                     out.add(run);
                     at = run.after();
                 }
@@ -402,7 +402,7 @@ final class RackLines {
                 boolean ends = k == route.runs().size();
                 var to = ends ? route.last() : route.runs().get(k).getFirst();
                 var racks = route.racks(main, k == 0, ends);
-                var way = racks.isEmpty() ? PlantBuilder.Way.of(plant.path(from, to, joins, true)) : plant.ride(from, to, joins, route.bore(), racks, racks.stream().map(rack -> route.height(rack, main)).toList());
+                var way = racks.isEmpty() ? PlantBuilder.Way.of(plant.path(from, to, joins, true)) : plant.ride(from, to, joins, route.bore(), racks, racks.stream().map(rack -> route.on(rack, main)).toList());
                 cells.addAll(way.cells());
                 options.addAll(way.options());
                 if (ends) break;

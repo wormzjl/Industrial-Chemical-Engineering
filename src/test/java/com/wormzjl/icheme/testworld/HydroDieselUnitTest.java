@@ -44,7 +44,7 @@ final class HydroDieselUnitTest {
 
     @Test
     void theCatalystsAreInTheirRangesAndOnTheirRecords() {
-        assertEquals(List.of(HydroCatalysts.GUARD, HydroCatalysts.ACTIVE_HDM, HydroCatalysts.COMO, HydroCatalysts.NIMO, HydroCatalysts.NIW_Y), List.copyOf(HydroCatalysts.DESIGNS.keySet()));
+        assertEquals(List.of(HydroCatalysts.GUARD, HydroCatalysts.ACTIVE_HDM, HydroCatalysts.RESIDUE, HydroCatalysts.COMO, HydroCatalysts.NIMO, HydroCatalysts.NIW_Y), List.copyOf(HydroCatalysts.DESIGNS.keySet()));
         HydroCatalysts.DESIGNS.values().forEach(CatalystDesign::checked);
         HydroCatalysts.check(HydroSizing.CATALOG.catalysts());
         assertEquals(1, HydroCatalysts.LOADED.sulfided());

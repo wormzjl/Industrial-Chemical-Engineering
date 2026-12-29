@@ -24,7 +24,7 @@ final class UnitPlans {
      * The ground each column's rig takes from the column's origin, with its condenser, receiver, reflux pump and kettle, and four blocks round them for the runs out to its supplies and its products
      * ({@link HydroUnit#options}): written down, as the sizes ask the materials for the column's design; {@code ReactionLayoutTest} asks the rigs. And U-400's for the two product columns to come.
      */
-    static final Foot DIESEL_STRIPPER = new Foot(-20, 10, -19, 10), CRACKER_COLUMN = new Foot(-22, 12, -18, 12), REGENERATOR = new Foot(-20, 21, -18, 11), WATER_STRIPPER = new Foot(-20, 17, -18, 11),
+    static final Foot DIESEL_STRIPPER = new Foot(-20, 10, -19, 10), CRACKER_COLUMN = new Foot(-22, 12, -18, 12), REGENERATOR = new Foot(-20, 21, -18, 12), WATER_STRIPPER = new Foot(-20, 17, -18, 11),
             PRODUCT_COLUMNS = Foot.plot(30, 32);
     /** That place's name. */
     static final String PRODUCT_PLACE = "U-400 product columns";

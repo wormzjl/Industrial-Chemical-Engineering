@@ -763,7 +763,7 @@ public abstract class HydroUnitRig {
         var by = Objects.requireNonNull(rack, "a unit without a rack");
         PlantBuilder.Way way;
         try {
-            way = plant.ride(from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), bore, List.of(by), List.of(by.tier(name)));
+            way = plant.ride(from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), bore, List.of(by), List.of(name));
         } catch (IllegalStateException none) {
             throw new IllegalStateException(name + " by the rack: " + none.getMessage(), none);
         }
@@ -865,7 +865,7 @@ public abstract class HydroUnitRig {
                 PlantBuilder.Way route;
                 try {
                     var start = from.cells().getLast();
-                    route = kind != null && rides(start, t) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(rack.tier(name)))
+                    route = kind != null && rides(start, t) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(name))
                             : PlantBuilder.Way.of(plant.path(start, t, Set.of(from.meets(), at), true, top));
                 } catch (IllegalStateException none) {
                     continue;

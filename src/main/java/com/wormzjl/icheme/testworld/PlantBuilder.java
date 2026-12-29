@@ -542,28 +542,28 @@ public final class PlantBuilder {
     }
 
     /**
-     * The way of a line of bore {@code bore}, m, from {@code from} to {@code to} by the racks {@code racks} in turn, each on the tier of {@code tiers} beside it. Between the racks, and from and to its ends, it goes
+     * The way of a line of bore {@code bore}, m, from {@code from} to {@code to} by the racks {@code racks} in turn, on each under its name of {@code names} there. Between the racks, and from and to its ends, it goes
      * as {@link #path} takes it, no pipe over the height it meets the rack at. The rack's lanes, and the bays it crosses in, are taken for it.
      */
-    Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<Integer> tiers) {
-        if (racks.isEmpty() || racks.size() != tiers.size()) throw new IllegalArgumentException(racks.size() + " racks and " + tiers.size() + " tiers");
+    Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names) {
+        if (racks.isEmpty() || racks.size() != names.size()) throw new IllegalArgumentException(racks.size() + " racks and " + names.size() + " names");
         var taken = new ArrayList<PipeRack.Run>();
         try {
-            return ride(from, to, joins, bore, racks, tiers, taken);
+            return ride(from, to, joins, bore, racks, names, taken);
         } catch (IllegalStateException none) {
             for (int k = 0; k < taken.size(); k++) racks.get(k).release(taken.get(k));
             throw none;
         }
     }
 
-    private Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<Integer> tiers, List<PipeRack.Run> taken) {
+    private Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names, List<PipeRack.Run> taken) {
         var cells = new ArrayList<BlockPos>();
         var options = new ArrayList<Integer>();
         var at = from;
         for (int k = 0; k < racks.size(); k++) {
             var rack = racks.get(k);
             // Off this rack towards the next one, or towards the line's end.
-            var run = rack.ride(tiers.get(k), bore, at, k + 1 < racks.size() ? racks.get(k + 1).nearest(at) : to);
+            var run = rack.ride(names.get(k), bore, at, k + 1 < racks.size() ? racks.get(k + 1).nearest(at) : to);
             taken.add(run);
             for (var bay : run.cells()) if (bay(bay)) crossings.add(bay.immutable());
             plain(cells, options, path(at, run.before(), k == 0 ? joins : Set.of(), true, Math.max(at.getY(), run.before().getY())));

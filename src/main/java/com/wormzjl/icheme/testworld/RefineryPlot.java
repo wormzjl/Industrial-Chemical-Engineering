@@ -132,7 +132,7 @@ final class RefineryPlot {
     private final List<Place> places = new ArrayList<>();
     private final int north, last;
     /** Each line's tier on the main rack, the lowest 0, by the line's name; null where they need more tiers than a rack has. */
-    private final @Nullable Map<String, Integer> tiers;
+    private final @Nullable Map<String, RackTiers.Seat> tiers;
     /** The first row of the control room's plot. */
     final int room;
 

@@ -44,8 +44,8 @@ final class PipeRack {
     private final Map<Integer, Set<Integer>> turns = new LinkedHashMap<>();
     /** The bays whose end face a line passes: such a face takes one lane from a pipe. */
     private final Set<BlockPos> ends = new HashSet<>();
-    /** Each line's tier, the lowest 0, by the line's name ({@link RackTiers}). */
-    private Map<String, Integer> lines = Map.of();
+    /** Each line's tier and lanes by the line's name ({@link RackTiers}). */
+    private Map<String, RackTiers.Seat> lines = Map.of();
 
     /** The stations {@code from} to {@code to}, both in it. */
     record Span(int from, int to) {
@@ -100,17 +100,21 @@ final class PipeRack {
         return java.util.stream.IntStream.range(0, count).map(k -> first + PITCH * k).toArray();
     }
 
-    /** This rack, with {@code lines} on the tiers they were given ({@link RackTiers#pile}). */
-    PipeRack carrying(Map<String, Integer> lines) {
+    /** This rack, with {@code lines} on the tiers and lanes they were given ({@link RackTiers#pile}). */
+    PipeRack carrying(Map<String, RackTiers.Seat> lines) {
         this.lines = Map.copyOf(lines);
         return this;
     }
 
     /** The height of the tier that {@code line} takes. */
     int tier(String line) {
-        var tier = lines.get(line);
-        if (tier == null) throw new IllegalArgumentException(line + " rides the rack and is not among the lines its tiers were worked out from: " + lines.keySet());
-        return tiers.get(tier);
+        return tiers.get(seat(line).tier());
+    }
+
+    private RackTiers.Seat seat(String line) {
+        var seat = lines.get(line);
+        if (seat == null) throw new IllegalArgumentException(line + " rides the rack and is not among the lines its tiers were worked out from: " + lines.keySet());
+        return seat;
     }
 
     /** What lies on the rack, to come {@link #back} to. */
@@ -210,6 +214,15 @@ final class PipeRack {
      * @throws IllegalStateException where the tier has no free lane or no free station
      */
     Run ride(int tier, double bore, BlockPos a, BlockPos b) {
+        return ride(tier, List.of(), bore, a, b);
+    }
+
+    /** The same for the line {@code line} on its own tier, in the lane it was given, or in another free one where something lies there: its ends stand a few blocks off where they were worked out. */
+    Run ride(String line, double bore, BlockPos a, BlockPos b) {
+        return ride(tier(line), seat(line).slots(), bore, a, b);
+    }
+
+    private Run ride(int tier, List<RackTiers.Slot> slots, double bore, BlockPos a, BlockPos b) {
         if (!tiers.contains(tier)) throw new IllegalArgumentException("No tier at " + tier + ": " + tiers);
         Gate in = Gate.of(this, a), out = Gate.of(this, b);
         IllegalStateException none = null;
@@ -218,7 +231,7 @@ final class PipeRack {
             boolean besideOut = (k & 1) != 0, besideIn = (k & 2) != 0;
             if (besideOut && !out.end() || besideIn && !in.end()) continue;
             try {
-                return ride(tier, positions(bore), besideIn ? in.beside() : in, besideOut ? out.beside() : out, a, b);
+                return ride(tier, slots, positions(bore), besideIn ? in.beside() : in, besideOut ? out.beside() : out, a, b);
             } catch (IllegalStateException refused) {
                 if (none == null) none = refused;
             }
@@ -226,16 +239,17 @@ final class PipeRack {
         throw none;
     }
 
-    private Run ride(int tier, int wide, Gate in, Gate out, BlockPos a, BlockPos b) {
+    private Run ride(int tier, List<RackTiers.Slot> slots, int wide, Gate in, Gate out, BlockPos a, BlockPos b) {
         int on = in.end() ? in.station() : station(tier, in.station(), out.end() ? out.station() : null), off = out.end() ? out.station() : station(tier, out.station(), on);
         if (Math.abs(on - off) < APART) throw new IllegalStateException("No run on the rack between " + a.toShortString() + " and " + b.toShortString());
+        var tried = new ArrayList<Lane>();
+        slots.stream().sorted(java.util.Comparator.comparingInt(slot -> Math.abs(slot.middle() - (on + off) / 2)))
+                .forEach(slot -> tried.add(new Lane(tier, slot.column(), slot.position(), wide, Math.min(on, off), Math.max(on, off))));
+        for (int c = 0; c < width; c++) for (int p = 0; p + wide <= RackGeometry.POSITIONS; p++) tried.add(new Lane(tier, c, p, wide, Math.min(on, off), Math.max(on, off)));
         Lane lane = null;
-        search:
-        for (int c = 0; c < width; c++) for (int p = 0; p + wide <= RackGeometry.POSITIONS; p++) {
-            var tried = new Lane(tier, c, p, wide, Math.min(on, off), Math.max(on, off));
-            if (lanes.get(tier).stream().anyMatch(tried::meets) || in.end() && crowded(on, c, tier) || out.end() && crowded(off, c, tier)) continue;
-            lane = tried;
-            break search;
+        for (var next : tried) if (lanes.get(tier).stream().noneMatch(next::meets) && !(in.end() && crowded(on, next.column(), tier)) && !(out.end() && crowded(off, next.column(), tier))) {
+            lane = next;
+            break;
         }
         if (lane == null) throw new IllegalStateException("The tier at " + tier + " is full between " + on + " and " + off);
         lanes.get(tier).add(lane);

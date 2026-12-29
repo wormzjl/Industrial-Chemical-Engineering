@@ -288,7 +288,7 @@ final class ReactionLayoutTest {
         assertEquals(List.of(3, 1), shape(carrying(4)));
         assertEquals(List.of(3, 2), shape(carrying(5)));
         var on = new ArrayList<>(carrying(8).tiers().values());
-        assertEquals(4, on.stream().filter(tier -> tier == 0).count(), "spread evenly");
+        assertEquals(4, on.stream().filter(seat -> seat.tier() == 0).count(), "spread evenly");
         var six = carrying(24);
         var more = carrying(25);
         assertEquals(List.of(3, 6), shape(six));
@@ -318,9 +318,9 @@ final class ReactionLayoutTest {
             var rack = place.rack();
             // The unit's own lines too, each from its end at the limit and its piece.
             for (var load : place.lot.plan().loads(RefineryPlot.first(place.lot.side(), plot.width), lines(place.lot.name()))) for (var leg : load.legs())
-                clear(rack, rack.ride(rack.tier(load.line()), load.bore(), place.at(leg.from().getX(), 0), place.at(leg.to().getX(), 0)), 4, load.line());
+                clear(rack, rack.ride(load.line(), load.bore(), place.at(leg.from().getX(), 0), place.at(leg.to().getX(), 0)), 4, load.line());
         }
-        for (var load : RackLines.loads(plot)) for (var leg : load.legs()) clear(main, main.ride(main.tier(load.line()), load.bore(), leg.from(), leg.to()), 5, load.line());
+        for (var load : RackLines.loads(plot)) for (var leg : load.legs()) clear(main, main.ride(load.line(), load.bore(), leg.from(), leg.to()), 5, load.line());
     }
 
     private void clear(PipeRack rack, PipeRack.Run run, int lowest, String line) {
