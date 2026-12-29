@@ -344,6 +344,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
                 if (failure[0] != null && r.rig.setAt() >= 0) {
                     r.log(r.rig.plant.world.onlineTick());
                     r.summary(r.rig.plant.world.onlineTick());
+                    r.watch.save(r.unit, r.rig.plant.world.onlineTick(), failure[0]);
                 }
                 IChemE.LOGGER.info("unit_run {} over phase={} reports={} reached={} failure={}", r.unit, r.phase, r.reports, r.reached, failure[0]);
                 r.watch.costs().forEach(line -> IChemE.LOGGER.info("unit_run {} cost {}", r.unit, line));

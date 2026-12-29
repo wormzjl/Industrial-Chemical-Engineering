@@ -727,3 +727,42 @@ leaves 8 % of its 0.25 bar at a fifth over the flow. The wash water's lines insi
 4. U-300, U-400, U-500 and U-700 alone, once each; then the joined world, once.
 
 **A lost signal: my report was wrong, and the ruling on it rests on that (2026-12-29).** I reported that an interlock whose signal is lost does not trip. *Read in the code*, it does: a meter without a reading gives a bad signal, and the permissives' run handles fail to 0, stop (`HydroControls.Sheet.handle`, `ProgramRun` 392). *Measured* was only this: with U-300's supply device switched off, P-302 still read 261 rpm RUNNING. Its line then had no source and fell out of the compiled network with the pump. **Why the pump ran on, found by reading** (`NETWORK_FAULTS_REVIEW.md` section 27): the box was never scanned again. So in that case nothing tripped, for a fault of the engine and not by the logic.
+
+## 11. Sizing on package R's chemistry (2026-12-29, simulator sheets; nothing built)
+
+Ruling of 08:24: T-601's lean loading at 0.0033 or under by steam (over 145 kg/m³: trays), T-302 under 5 ppm by solvent or trays, T-701's ammonia at 55 mg/kg or under by steam (at most 0.20 kg/kg).
+All figures are computed by the sheets on this code (`tmp/r-sizing/`), at the units' built sizes.
+
+**T-601.** Steam is per m³ of lean solvent. Today's kettle already stands at the ruling's limit, so steam alone is out.
+
+| Trays | Duty, MW | Steam, kg/m³ | Lean loading |
+|---|---|---|---|
+| 16 (today) | 6.67 | 145.2 | 0.00373 |
+| 16 | 7.00 | 152.4 | 0.00354 |
+| 16 | 7.40 | 161.1 | 0.00334 |
+| 20 | 6.67 | 145.2 | 0.00333 |
+| 22 | 6.67 | 145.2 | 0.00321 |
+| 24 | 6.40 | 139.4 | 0.00326 |
+| **24** | **6.60** | **143.7** | **0.00315** |
+| 26 | 6.40 | 139.4 | 0.00318 |
+| 28 | 6.00 | 130.7 | 0.00334 |
+| 28 | 6.20 | 135.0 | 0.00323 |
+
+The feed on tray 4 for 3 is worse (0.00330 for 0.00326 at 24 trays and 6.4 MW). The world read 0.0001 over the sheet, so the sheet needs 0.0032 or less.
+
+**T-302**, lean solvent at 0.0033 (at the world's 0.0038 in brackets):
+
+| Trays | Solvent, kg/s | Treated gas, ppm | Rich loading |
+|---|---|---|---|
+| 15 (today) | 1.32 | 6.85 | 0.303 |
+| 15 | 1.45 | 3.43 | 0.276 |
+| 15 | 1.50 | 2.91 (3.38) | 0.267 |
+| 15 | 1.60 | 2.30 | 0.251 |
+| 18 | 1.32 | 1.99 (2.42) | 0.303 |
+| **20** | **1.32** | **1.45 (1.84)** | **0.303** |
+| 25 | 1.32 | 1.28 | 0.303 |
+| 40 | 1.32 | 1.28 | 0.303 |
+
+The trays limit it: with 25 or more the gas stands at the lean solvent's own equilibrium, 1.28 ppm. A lean solvent of 0.0001 on today's 15 trays still leaves 3.78 ppm.
+
+**T-701**, 12 trays: ammonia 69.2 mg/kg at 2.40 MW, 56.5 at 2.45, 52.2 at 2.47, **46.4 at 2.50**, 32.0 at 2.60. Steam per kg of feed 0.175 today, **0.182 at 2.50 MW**. At 2.60 MW the kettle's flux passes its 38 kW/m².
