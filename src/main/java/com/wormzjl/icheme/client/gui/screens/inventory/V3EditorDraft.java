@@ -204,9 +204,8 @@ final class V3EditorDraft {
             if (result.size() > 1 && result.get(0).stageNumber() == result.get(1).stageNumber()) {
                 throw new IllegalArgumentException("Steam feeds must address distinct stages");
             }
-            double total = result.stream().mapToDouble(V3SteamFeedSpec::molarFlowMolPerSecond).sum();
-            if (!Double.isFinite(feedMolPerSecond) || feedMolPerSecond <= 0.0 || total > feedMolPerSecond) {
-                throw new IllegalArgumentException("Total steam rate must not exceed the feed rate");
+            if (!Double.isFinite(feedMolPerSecond) || feedMolPerSecond <= 0.0) {
+                throw new IllegalArgumentException("The feed rate must be greater than 0");
             }
             return List.copyOf(result);
         }
