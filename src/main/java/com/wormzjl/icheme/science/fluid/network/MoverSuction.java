@@ -222,21 +222,36 @@ final class MoverSuction {
      * start at positive infinity), on its checkpoint.
      */
     void suctionFloors(PassiveNetwork graph,List<FluidThermodynamics.State> states,SolveConstants c) {
+        for(int edge=0;edge<c.suctionFloors.length;edge++)suctionFloor(graph,states,c,edge);
+    }
+    /** {@link #suctionFloors} of the one connection {@code edge}. */
+    private void suctionFloor(PassiveNetwork graph,List<FluidThermodynamics.State> states,SolveConstants c,int edge) {
         double[] floors=c.suctionFloors,zoneEdges=c.zoneEdges;
         // NaN: worked out when first read; infinite: the pump draws no liquid, so no edge.
-        for(int edge=0;edge<floors.length;edge++) {
-            var pipe=graph.pipes().get(edge);
-            if(!drawsLiquid(graph,edge))continue;
-            // Section 17 (owner, 2026-11-11): a pump drawing straight from its tank reads its own first node, as one drawing
-            // through a suction walk reads the walk's end. The old rule ("a tank's own closure holds its bubble pressure")
-            // left it with no NPSH, no cavitation and no wear.
-            var walk=InletPhase.walk(graph,edge);boolean direct=walk.via()<0;
-            int supplier=direct?pipe.first():walk.node();var s=states.get(supplier);
-            int label=drawnLiquid(s,direct?PortEnd.first(graph,pipe):PortEnd.at(graph,graph.pipes().get(walk.via()),supplier));
-            // One dense fluid is drawn as a liquid while it is liquid-like at all, in either slot (S4 of batch
-            // 2026-11-15-supercritical-fluids): its E is read, which stands only at a real flash; it has no p_v (S4b).
-            if(label<0&&!(s.dense()&&FluidThermodynamics.liquidLikeWeight(s)>0))continue;
-            c.floorSuppliers[edge]=s;floors[edge]=Double.NaN;zoneEdges[edge]=Double.NaN;
+        var pipe=graph.pipes().get(edge);
+        if(!drawsLiquid(graph,edge))return;
+        // Section 17 (owner, 2026-11-11): a pump drawing straight from its tank reads its own first node, as one drawing
+        // through a suction walk reads the walk's end. The old rule ("a tank's own closure holds its bubble pressure")
+        // left it with no NPSH, no cavitation and no wear.
+        var walk=InletPhase.walk(graph,edge);boolean direct=walk.via()<0;
+        int supplier=direct?pipe.first():walk.node();var s=states.get(supplier);
+        int label=drawnLiquid(s,direct?PortEnd.first(graph,pipe):PortEnd.at(graph,graph.pipes().get(walk.via()),supplier));
+        // One dense fluid is drawn as a liquid while it is liquid-like at all, in either slot (S4 of batch
+        // 2026-11-15-supercritical-fluids): its E is read, which stands only at a real flash; it has no p_v (S4b).
+        if(label<0&&!(s.dense()&&FluidThermodynamics.liquidLikeWeight(s)>0))return;
+        c.floorSuppliers[edge]=s;floors[edge]=Double.NaN;zoneEdges[edge]=Double.NaN;
+    }
+    /**
+     * What the solve reads of its movers' suctions ({@link #suctionFloors}, {@link #readSuctions}), read again for each mover whose own first node or suction supplier is of
+     * {@code filled}: the empty fittings that this solve filled, as {@code graph} and {@code states} now have them. A pump draws from then on what its fitting was filled with,
+     * and that liquid's NPSH limits it from the first drop. Read on the gas the line was built on, a wash water pump had no limit, and the pass that put it on its law pulled
+     * the water before it to 1 Pa at every step size (batch 2026-12-25-amine-absorption). The vapour lock stands as the solve began: it decides the start modes.
+     */
+    void filled(PassiveNetwork graph,List<FluidThermodynamics.State> states,SolveConstants c,java.util.BitSet filled) {
+        for(int edge=0;edge<c.suctionFloors.length;edge++) {
+            if(!(graph.pipes().get(edge).control() instanceof FlowControl.Mover)||!filled.get(graph.pipes().get(edge).first())&&!filled.get(InletPhase.walk(graph,edge).node()))continue;
+            c.suctionFloors[edge]=c.zoneEdges[edge]=Double.POSITIVE_INFINITY;c.clearFloors[edge]=c.clearZones[edge]=Double.NaN;
+            suctionFloor(graph,states,c,edge);readSuction(graph,c.supplyDuration,c,edge);
         }
     }
     /** The liquid label (OIL or AQUEOUS) a pump draws from supplier state {@code s} through its end {@code end}: the port's
@@ -436,33 +451,34 @@ final class MoverSuction {
      */
     void readSuctions(PassiveNetwork graph,double duration,SolveConstants c) {
         // Written into c's arrays ({@link SolveConstants#of}: empty, the condensed shares NaN).
-        int edges=graph.pipes().size();
+        for(int edge=0;edge<graph.pipes().size();edge++)readSuction(graph,duration,c,edge);
+    }
+    /** {@link #readSuctions} of the one connection {@code edge}. */
+    private void readSuction(PassiveNetwork graph,double duration,SolveConstants c,int edge) {
         var readControls=c.readControls;var suctionMovers=c.suctionMovers;var npshDesigns=c.npshDesigns;
         var liquidDensities=c.liquidDensities;var wetShares=c.wetShares;var vapourShares=c.vapourShares;var drawnStreams=c.drawnStreams;
         var condensedShares=c.condensedShares;var bubbleShares=c.bubbleShares;
-        for(int edge=0;edge<edges;edge++) {
-            var pipe=graph.pipes().get(edge);
-            if(!(pipe.control() instanceof FlowControl.Mover mover))continue;
-            readControls[edge]=mover;suctionMovers[edge]=mover;wetShares[edge]=1;
-            if(mover.targetVolumeFlow()==0)continue;
-            // E reads the liquid at the suction now (no slice); the head share reads the slice's stream, its later gas included.
-            // Pulled for a whole slice to the edge of a stream that mixed the last water with the gas after it, a bottom-port
-            // drain stood on its limit with the water still flowing (InletPhaseTest, fixture 5: 22 rejected steps).
-            if(mover.liquid())drawnStreams[edge]=InletPhase.drawn(model,graph,edge,mover.targetVolumeFlow(),0);
-            if(mover instanceof FlowControl.Machine machine) {
-                var supply=mover.liquid()&&!(duration>0)?drawnStreams[edge].supply():InletPhase.supply(model,graph,edge,mover.targetVolumeFlow(),duration);
-                if(machine.liquid()){vapourShares[edge]=supply.vapourVolumeShare();bubbleShares[edge]=supply.bubbleVolumeShare();}
-                if(machine.liquid())suctionMovers[edge]=machine.withHeadShare(com.wormzjl.icheme.science.machine.GasEntrainment.headShare(supply.vapourVolumeShare(),graph.reservoirs().get(pipe.first()).state().pressure()));
-                // A vacuum pump (batch 2026-11-10-vacuum-pump) counts the suction mixture's volume as a set-flow mover does; a dry
-                // screw keeps its vapour share for its wear and liquid noise (owner V6 B).
-                else if(machine.law() instanceof com.wormzjl.icheme.science.machine.VacuumPump){if(com.wormzjl.icheme.science.machine.VacuumPump.dryScrew(machine.law()))vapourShares[edge]=supply.vapourVolumeShare();}
-                // A centrifugal compressor keeps the condensed mass share its wet efficiency reads, for its wet gas wear (N2): its
-                // droplets, none in one dense fluid, whose condensed share is a density (S4b).
-                else{wetShares[edge]=wetShare(supply);condensedShares[edge]=supply.dropletMassShare();}
-            }
-            // W10d: a set-flow pump's suction vapour share, for its page's gas reading only (its law counts the mixture already).
-            else if(mover.liquid()){var supply=duration>0?InletPhase.supply(model,graph,edge,mover.targetVolumeFlow(),duration):drawnStreams[edge].supply();vapourShares[edge]=supply.vapourVolumeShare();bubbleShares[edge]=supply.bubbleVolumeShare();}
-            if(mover.liquid()){npshDesigns[edge]=mover.npsh();liquidDensities[edge]=InletPhase.liquidDensity(model,graph,edge,mover.targetVolumeFlow(),duration);}
+        var pipe=graph.pipes().get(edge);
+        if(!(pipe.control() instanceof FlowControl.Mover mover))return;
+        readControls[edge]=mover;suctionMovers[edge]=mover;wetShares[edge]=1;
+        if(mover.targetVolumeFlow()==0)return;
+        // E reads the liquid at the suction now (no slice); the head share reads the slice's stream, its later gas included.
+        // Pulled for a whole slice to the edge of a stream that mixed the last water with the gas after it, a bottom-port
+        // drain stood on its limit with the water still flowing (InletPhaseTest, fixture 5: 22 rejected steps).
+        if(mover.liquid())drawnStreams[edge]=InletPhase.drawn(model,graph,edge,mover.targetVolumeFlow(),0);
+        if(mover instanceof FlowControl.Machine machine) {
+            var supply=mover.liquid()&&!(duration>0)?drawnStreams[edge].supply():InletPhase.supply(model,graph,edge,mover.targetVolumeFlow(),duration);
+            if(machine.liquid()){vapourShares[edge]=supply.vapourVolumeShare();bubbleShares[edge]=supply.bubbleVolumeShare();}
+            if(machine.liquid())suctionMovers[edge]=machine.withHeadShare(com.wormzjl.icheme.science.machine.GasEntrainment.headShare(supply.vapourVolumeShare(),graph.reservoirs().get(pipe.first()).state().pressure()));
+            // A vacuum pump (batch 2026-11-10-vacuum-pump) counts the suction mixture's volume as a set-flow mover does; a dry
+            // screw keeps its vapour share for its wear and liquid noise (owner V6 B).
+            else if(machine.law() instanceof com.wormzjl.icheme.science.machine.VacuumPump){if(com.wormzjl.icheme.science.machine.VacuumPump.dryScrew(machine.law()))vapourShares[edge]=supply.vapourVolumeShare();}
+            // A centrifugal compressor keeps the condensed mass share its wet efficiency reads, for its wet gas wear (N2): its
+            // droplets, none in one dense fluid, whose condensed share is a density (S4b).
+            else{wetShares[edge]=wetShare(supply);condensedShares[edge]=supply.dropletMassShare();}
         }
+        // W10d: a set-flow pump's suction vapour share, for its page's gas reading only (its law counts the mixture already).
+        else if(mover.liquid()){var supply=duration>0?InletPhase.supply(model,graph,edge,mover.targetVolumeFlow(),duration):drawnStreams[edge].supply();vapourShares[edge]=supply.vapourVolumeShare();bubbleShares[edge]=supply.bubbleVolumeShare();}
+        if(mover.liquid()){npshDesigns[edge]=mover.npsh();liquidDensities[edge]=InletPhase.liquidDensity(model,graph,edge,mover.targetVolumeFlow(),duration);}
     }
 }

@@ -2945,19 +2945,20 @@ public final class PassiveStepSolver {
      * it restates is kept there as it stood before, from which the step's ledger is read. {@code into} itself where
      * {@code seeded} restates nothing; {@code from} is the graph the stage read, the pass's own where a vessel empties
      * ({@link PhaseActiveSet#emptyingGraph}). Each junction it restates is marked in {@code taken} (non-null where the
-     * graph is).
+     * graph is), and what the movers read of their suctions is read again there ({@link MoverSuction#filled}).
      */
-    private static PassiveNetwork adopt(PassiveNetwork into,PassiveNetwork from,Seeded seeded,List<FluidThermodynamics.State> inputStates,boolean[] taken,TakeLedger takes) {
+    private PassiveNetwork adopt(PassiveNetwork into,PassiveNetwork from,Seeded seeded,List<FluidThermodynamics.State> inputStates,boolean[] taken,TakeLedger takes) {
         var laid=seeded.graph();if(laid==null)return into;
-        List<PassiveNetwork.Reservoir> nodes=null;
+        List<PassiveNetwork.Reservoir> nodes=null;var filled=new BitSet();
         for(int i=0;i<laid.reservoirs().size();i++) {
             var node=laid.reservoirs().get(i);if(node==from.reservoirs().get(i)||!node.junction())continue;
             if(nodes==null)nodes=new ArrayList<>(into.reservoirs());
             if(takes.before[i]==null)takes.before[i]=into.reservoirs().get(i);
-            nodes.set(i,node);inputStates.set(i,node.state());taken[i]=true;
+            nodes.set(i,node);inputStates.set(i,node.state());taken[i]=true;filled.set(i);
         }
         takes.records.addAll(seeded.takeRecords());
-        return nodes==null?into:new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());
+        if(nodes==null)return into;
+        var result=new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());suctions.filled(result,inputStates,constants,filled);return result;
     }
     /** The balances the mint takes again at most as its flow valves are held to their sets ({@link #balanceStarts}). */
     private static final int MINT_ROUNDS=4;

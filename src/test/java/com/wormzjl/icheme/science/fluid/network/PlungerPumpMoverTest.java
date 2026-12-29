@@ -124,4 +124,25 @@ class PlungerPumpMoverTest {
             assertTrue(Double.isFinite(q),"a finite answer at "+delta);
         }
     }
+
+    /**
+     * A pump drawing at full speed on a line that was empty takes what its valve lets in and not a drop more: its NPSH limits it from the first step it has the water
+     * (batch 2026-12-25-amine-absorption). The wash water line of U-400 as it was held: 0.489 kg/s of water at 311 K, a pump of 2.76 kg/s, hydrogen at 129 bar beyond.
+     */
+    @Test void aPumpOnALineThatFillsInTheStepStandsOnItsSuctionLimit() {
+        var feed=at(311.3,5.02e5,pure("Water"));var beyond=at(319,129.2e5,pure("Hydrogen"));var run=new PipeResistance.Geometry(10,.05,.000045,0);double set=.489;
+        java.util.function.DoubleFunction<FlowControl> valve=target->new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,target,new java.util.UUID(5,2),1);
+        var graph=PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,feed,PassiveNetwork.NodeKind.GENERATOR),
+                PassiveNetwork.placeholderJunction(2,1,at(299,4.44e5,pure("Nitrogen"))),new PassiveNetwork.Reservoir(3,3,beyond,PassiveNetwork.NodeKind.JUNCTION),new PassiveNetwork.Reservoir(4,3,beyond,PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10,0,1,new PipeResistance.Geometry(50,.075,.000045,0),valve.apply(0)),new PassiveNetwork.Pipe(11,1,2,run,new FlowControl.Machine(new PlungerPump(.01/3.6,250e5,300),1,true)),
+                        new PassiveNetwork.Pipe(12,2,3,run))),model);
+        var solver=new PassiveIntervalSolver(model);var shut=solver.solve(graph,1,PassiveIntervalSolver.Settings.defaults(),()->{});graph=shut.graph();
+        assertTrue(graph.reservoirs().get(1).inventory().placeholder(),"the line is empty behind the shut valve");
+        var pipes=new java.util.ArrayList<>(graph.pipes());pipes.set(0,pipes.get(0).withControl(valve.apply(set)));graph=new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
+        solver.replayStart(graph,shut);var result=solver.solve(graph,20,PassiveIntervalSolver.Settings.defaults(),()->{});
+        double suction=result.graph().reservoirs().get(1).state().pressure();
+        assertEquals(FlowControl.Mode.PUMP_SUCTION_LIMIT,result.endpointModes().get(1));
+        assertTrue(suction>6.6e3&&suction<5.02e5,"the suction stands at or over the water's vapour pressure, 6.6 kPa: "+suction);
+        for(double flow:result.endpointFlows())assertEquals(set,flow,1e-6*set);
+    }
 }

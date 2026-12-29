@@ -1388,3 +1388,15 @@ solve ended as a cycle at every step size.
 It is asked for at a supply alone, because a supply's pressure is fixed. Before a shut valve, a check valve or a full line the pressure rises, and with it what the fitting's volume holds: its own row already keeps what they do not take.
 
 **Now** (*measured*, the held step of 0.4 s): supply 0, compressors and spillback 1.17 kg/s, the unit 0.668. It solves from three saves of the run, in 4 passes. **Test:** `FittingVolumeTest.whatNoEndTakesStaysInTheFitting` and `theSupplyComesBackOnceTheOldGasIsGone`, on a ring with one compressor and the save's pressures.
+
+## 37. The wash water pump of U-400, held as its line fills: built (2026-12-29)
+
+Held in the same run (island 16867), replayed from the save.
+
+**Expected.** A valve set to 0.489 kg/s lets water at 311 K into an empty line, at whose end a plunger pump of 2.8 kg/s runs. The pump takes the 0.489 and no more: its suction falls until its NPSH limits it, over the water's vapour pressure of 0.066 bar.
+
+**What the code did** (*measured*). The suction limit was read once, on the step's start, when the line held gas: a pump that draws gas has none. The solve then filled the fitting with water, and the pump asked for its full 2.8 kg/s of a line that gives 0.489. The suction fell to 1 Pa, the solver's least pressure, and no pass had a root.
+
+**The rule** (`MoverSuction.filled`, called where the solve adopts a fill, `PassiveStepSolver.adopt`). A mover whose own fitting or whose supplier was filled reads its suction again, on what the fitting now holds. There is no second limit. The vapour lock stands as the solve began: it decides the start modes.
+
+**Now** (*measured*): 0.489 kg/s with the suction at 0.69 bar, the pump on its suction limit, from three saves of the run. **Test:** `PlungerPumpMoverTest.aPumpOnALineThatFillsInTheStepStandsOnItsSuctionLimit`, the save's pressures and set.
