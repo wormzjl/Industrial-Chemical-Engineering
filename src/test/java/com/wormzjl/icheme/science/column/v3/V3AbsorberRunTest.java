@@ -35,7 +35,7 @@ class V3AbsorberRunTest {
 
     /**
      * A running absorber loses a quarter of its solvent while its gas grows a fifth more sour and its solvent dirty: 5 ppm of hydrogen
-     * sulfide become 0.09 %. The first call stands on the old state's efficiencies, a third short of it; the next ones reach what a
+     * sulfide become 0.17 %. The first call stands on the old state's efficiencies, under seven tenths of it; the next ones reach what a
      * first solve of the new state finds, the treated gas, the flood and the carried solvent within the passes' own 5 %.
      */
     @Test
@@ -55,7 +55,7 @@ class V3AbsorberRunTest {
             assertEquals(treated(whole, gas), treated(answer, gas), 0.05 * treated(whole, gas), gas);
         }
         assertEquals(0.0053, treated(before, H2S), 0.0003);
-        assertEquals(0.822, treated(whole, H2S), 0.02);
+        assertEquals(1.678, treated(whole, H2S), 0.04);
         assertEquals(result(whole).trayHydraulics().orElseThrow().maximumFloodFraction(), result(answer).trayHydraulics().orElseThrow().maximumFloodFraction(), 0.01);
         double carried = whole.next().foaming().carriedOverMolPerSecond();
         assertEquals(carried, answer.next().foaming().carriedOverMolPerSecond(), 0.05 * carried);

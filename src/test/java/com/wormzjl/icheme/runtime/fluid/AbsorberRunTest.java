@@ -282,7 +282,7 @@ class AbsorberRunTest {
     void anAbsorberComesUpByItselfAndRests() {
         var r = rig(AbsorberTestCase.treater(), Built.FULL);
         run(r, 60, 5, "ABSORBER_START");
-        assertEquals(3.7, r.top(H2S), 1.5, "the first solve's treated gas (plan section 9)");
+        assertEquals(8.2, r.top(H2S), .5, "the first solve's treated gas");
         assertEquals(.305, r.loading(), .01);
         assertEquals(265, r.run().last.feedMoles() / r.seconds(), 3);
         assertEquals(1.35, mass(r.run().last.solvent().moles()) / r.seconds(), .01, "the set flow");
@@ -468,8 +468,9 @@ class AbsorberRunTest {
             assertEquals(0, full, "the treated gas's short buffer never cuts a swing (S37)");
             for (var line : r.solves.log.subList(asked, r.solves.asked())) System.out.println("ABSORBER_SWING   " + line);
             assertTrue(count <= (period < 24 ? 0 : 12), "a swing of " + period + " cycles asked " + count);
-            assertTrue(worst < 80, "a fresh solve at the peak gives 54 ppm: " + worst);
-            assertTrue(under < 47, "shown under a fresh solve by " + under);
+            // The peak's own fresh solve is the measure: it gives 128 ppm, 34 times the trough's.
+            assertTrue(worst < 1.5 * truth[12], "a fresh solve at the peak gives " + truth[12] + " ppm: " + worst);
+            assertTrue(under < .9 * truth[12], "shown under a fresh solve by " + under);
         }
         // A lasting load gets its table: a heavier one after 6 cycles, a lighter one after 60.
         r.hold(0, 1);
@@ -865,7 +866,7 @@ class AbsorberRunTest {
         run(r, 120, 40, "ABSORBER_RESTLESS");
         assertEquals(ColumnOperation.PROFILE_SOLVES, r.solves.asked());
         assertTrue(r.ops.conditions(r.unit).stream().anyMatch(c -> c.condition() == Condition.ADVISORY && c.text().contains("did not settle")), r.ops.conditions(r.unit)::toString);
-        assertEquals(3.7, r.top(H2S), 1.5);
+        assertEquals(8.2, r.top(H2S), .5);
 
         var refused = rig(AbsorberTestCase.treater(), Built.FULL);
         refused.solves.fails = "no such column";

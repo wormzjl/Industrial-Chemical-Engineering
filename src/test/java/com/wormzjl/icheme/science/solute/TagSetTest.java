@@ -149,7 +149,7 @@ class TagSetTest {
         var axis = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery").on(List.of("Nitrogen", "crude_pc05")).tagModel();
         for (int t = 0; t < axis.tagCount(); t++) {
             var id = axis.tags().get(t).id();
-            assertEquals(id.equals("acid_chloride") || id.equals("ammonium") || id.equals("bisulfide") || id.equals("bicarbonate") || id.endsWith("_account"), axis.accountAt(t), id);
+            assertEquals(id.equals("acid_chloride") || id.equals("ammonium") || id.equals("bisulfide") || id.equals("bisulfite") || id.endsWith("_mercaptide") || id.equals("bicarbonate") || id.endsWith("_account"), axis.accountAt(t), id);
         }
         var kg = axis.defaults(new double[axis.carrierCount()]).kg(); kg[tagIndex(axis, "ammonium")][axis.water()] = -1e-3;
         assertEquals(-1e-3, axis.set(kg).total(tagIndex(axis, "ammonium")));
