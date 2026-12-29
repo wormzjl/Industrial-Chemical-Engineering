@@ -354,7 +354,7 @@ public final class WorldTopologyLedger {
             for(var entry:columns.entrySet()) {
                 var unit=entry.getValue();
                 if(entry.getKey()!=unit.id()||unit.id()>=nextIdentity||active.containsKey(unit.id())||unit.totals().taken().moles().length!=count)throw new IllegalArgumentException("Invalid column unit identity");
-                for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count))throw new IllegalArgumentException("Column account axis mismatch");
+                for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count)||s.owed()!=null&&s.owed().account().moles().length!=count)throw new IllegalArgumentException("Column account axis mismatch");
             }
             for(var r:active.values())if(r.device.suspended()&&!columns.containsKey(r.device.suspendedBy()))throw new IllegalArgumentException("Device "+r.device.id()+" is held by no column");
             // A shaft unit (W3): an identity of its own, beside the devices and the column units; one part per cell.
@@ -700,14 +700,14 @@ public final class WorldTopologyLedger {
     public void column(ColumnUnit unit) {
         owned();if(unit.id()>=nextIdentity||active.containsKey(unit.id())||latest.containsKey(unit.id()))throw new IllegalArgumentException("Invalid column unit identity");
         int count=basis.components().size();
-        for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count))throw new IllegalArgumentException("Column account axis mismatch");
+        for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count)||s.owed()!=null&&s.owed().account().moles().length!=count)throw new IllegalArgumentException("Column account axis mismatch");
         columns.put(unit.id(),unit);version++;
     }
     /**
      * A column unit dismantled with its column: its accounts leave the world, booked as destroyed material (plan section 12),
      * as a removed vessel's contents are, their tags by tag id (WP7a; an account's debt with its sign). Its totals go with it.
      * A station that holds moles with no tags stated is refused: its owner states them first ({@code ColumnOperation.explicit}),
-     * so no default profile is dropped.
+     * so no default profile is dropped. What a station owes leaves with it: less destroyed, or made where the column held too little.
      */
     public void removeColumn(long id) {
         owned();var unit=columns.get(id);if(unit==null)return;
@@ -717,8 +717,11 @@ public final class WorldTopologyLedger {
         for(var s:unit.stations()) {
             var n=s.account().moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=s.account().energy();
             for(var p:s.solids().populations())solids.merge(p.material().id()+"@"+p.size().metres(),p.massKg(),Double::sum);
-            bookTags(tags,s.tags());
+            bookTags(tags,s.tags(),1);
+            if(s.owed()!=null){var o=s.owed().account().moles();for(int c=0;c<o.length;c++)moles[c]-=o[c];energy-=s.owed().account().energy();bookTags(tags,s.owed().tags(),-1);}
         }
+        var made=new double[moles.length];boolean any=false;for(int c=0;c<moles.length;c++)if(moles[c]<0){made[c]=-moles[c];moles[c]=0;any=true;}
+        if(any){var n=constructed.moles();for(int c=0;c<n.length;c++)n[c]+=made[c];constructed=new MaterialTotal(n,constructed.totalEnergy(),constructed.solidMasses(),constructed.tagMasses());}
         destroyed=new MaterialTotal(moles,energy,solids,tags);version++;
     }
     /** The cut desalters' accounts (batch 2026-11-24-test-world-desalter): a copy, by their vessels' identities. */
@@ -884,7 +887,7 @@ public final class WorldTopologyLedger {
      */
     public Map<String,Double> accountTags(com.wormzjl.icheme.science.solute.TagModel axis) {
         owned();var out=new TreeMap<String,Double>();
-        for(var u:columns.values())for(var s:u.stations())account(out,s.tags(),s.account(),axis);
+        for(var u:columns.values())for(var s:u.stations()){account(out,s.tags(),s.account(),axis);if(s.owed()!=null)bookTags(out,s.owed().tags(),-1);}
         for(var u:desalters.values())for(var h:u.holdings())account(out,h.tags(),h.account(),axis);
         // The boiler units' accounts and contents, and each one's scale as hardness (steam generation batch, WP3).
         for(var u:boilers.values()){for(var h:u.holdings())account(out,h.tags(),h.account(),axis);if(u.scaleKg()>0)out.merge(BoilerCut.SCALE_TAG,u.scaleKg(),Double::sum);}
@@ -907,9 +910,10 @@ public final class WorldTopologyLedger {
         var kg=axis.defaults(account.moles()).kg();
         for(int q=0;q<kg.length;q++){double sum=0;for(double x:kg[q])sum+=x;if(sum!=0)into.merge(axis.tags().get(q).id(),sum,Double::sum);}
     }
-    private static void bookTags(Map<String,Double> into,AccountTags tags) {
+    private static void bookTags(Map<String,Double> into,AccountTags tags){bookTags(into,tags,1);}
+    private static void bookTags(Map<String,Double> into,AccountTags tags,int sign) {
         if(tags==null)return;
-        for(var e:tags.byId().entrySet()){double kg=0;for(double x:e.getValue())kg+=x;if(kg!=0)into.merge(e.getKey(),kg,Double::sum);}
+        for(var e:tags.byId().entrySet()){double kg=0;for(double x:e.getValue())kg+=sign*x;if(kg!=0)into.merge(e.getKey(),kg,Double::sum);}
     }
     /**
      * The shaft units (W3), by identity: a read-only live view (M-09), so a caller that keeps it sees later writes, and a

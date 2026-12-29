@@ -1463,11 +1463,35 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         r.pumparoundCompositions=List.of();r.pumpDensities=new double[0];r.productDensities=new double[0];r.routed=null;r.advisories=List.of();
         r.refusedSetpoints=null;r.setpointRefusal=null;
     }
+    /**
+     * Takes what the outlets of {@code stations} owe off the cycle's {@code products} and their tags, before these join the accounts; what is left stays owed. Returns what was paid: it was
+     * made, and the lines have it already.
+     */
+    private Account repay(SplitTable t,List<ColumnUnit.Station> stations,List<Account> products,TagSplit.@Nullable Result shares) {
+        var all=Account.empty(weights.length);
+        for(int k=0;k<products.size();k++) {
+            var s=station(stations,t.products().get(k).port(),t.products().get(k).index());if(s.device()==0||s.owed()==null)continue;
+            var owed=s.owed().account();var left=owed.moles();var n=products.get(k).moles();var pays=new double[n.length];double sum=0;
+            for(int i=0;i<n.length;i++){pays[i]=Math.min(left[i],n[i]);left[i]-=pays[i];sum+=pays[i];}
+            var paid=new Account(pays,owed.total()>0?owed.energy()*sum/owed.total():owed.energy());
+            products.set(k,products.get(k).less(paid));all=all.plus(paid);
+            var tag=s.owed().tags()==null?null:AccountTags.onAxis(s.owed().tags(),tags).kg();
+            if(tag!=null&&shares!=null)for(int q=0;q<tag.length;q++)for(int c=0;c<tag[q].length;c++){double kg=Math.min(tag[q][c],Math.max(0,shares.products()[k][q][c]));tag[q][c]-=kg;shares.products()[k][q][c]-=kg;}
+            stations.set(stations.indexOf(s),s.withOwed(owed(left,owed.energy()-paid.energy(),tag)));
+        }
+        return all;
+    }
+    /** What a station owes, null for nothing: {@code moles} with {@code energy}, and {@code kg} of tags (null: none). */
+    private ColumnUnit.@Nullable Owed owed(double[] moles,double energy,double @Nullable [][] kg) {
+        boolean any=false;for(double n:moles)any|=n>0;
+        var set=kg==null?null:tags.set(kg);boolean tagged=set!=null&&!set.zero();
+        return any||tagged?new ColumnUnit.Owed(new Account(moles,any?energy:0),tagged?AccountTags.of(set,null,tags):null):null;
+    }
     /** A cycle's settled store ({@link ColumnCycle#settle}) and the tags that stay in it; null without tags. */
     private record Settling(ColumnCycle.Settled liquid,@Nullable TagSet tags) {}
     /**
      * Column {@code u}'s bottoms account once the cycle's {@code products} joined it, as the liquid its flash leaves; null where it is that liquid. What rises joins the cycle's other
-     * products and their tags here, each carrier's share of its tags with it by the split's own rule.
+     * products and their tags here, each carrier's share of its tags with it by the split's own rule; what the water carries is salt and ions, and stays.
      */
     private @Nullable Settling settle(ColumnUnit u,SplitTable t,Setpoints set,List<ColumnUnit.Station> stations,List<Account> products,TagSplit.@Nullable Result shares) {
         int bottom=t.product(Port.BOTTOMS,0);var s=bottom<0?null:station(stations,Port.BOTTOMS,0);if(s==null||s.device()==0)return null;
@@ -1476,9 +1500,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         TagSet stay=null;
         if(shares!=null) {
             var moles=new double[products.size()][];for(int k=0;k<moles.length;k++)moles[k]=(k==bottom?liquid.store():liquid.rose().get(k)).moles();
-            var split=TagSplit.split(tags,tagsOf(s).plus(tags.set(shares.products()[bottom])).kg(),store.moles(),moles,bottom);
+            var pool=tagsOf(s).plus(tags.set(shares.products()[bottom])).kg();var dissolved=new double[pool.length][axis.size()];int water=axis.size()-1;
+            for(int q=0;q<pool.length;q++){dissolved[q][water]=pool[q][water];pool[q][water]=0;}
+            var split=TagSplit.split(tags,pool,store.moles(),moles,bottom);
             for(int k=0;k<moles.length;k++)if(k!=bottom)for(int q=0;q<split.products()[k].length;q++)for(int c=0;c<split.products()[k][q].length;c++)shares.products()[k][q][c]+=split.products()[k][q][c];
-            stay=tags.set(split.products()[bottom]).plus(tags.set(split.kept()));
+            stay=tags.set(split.products()[bottom]).plus(tags.set(split.kept())).plus(tags.set(dissolved));
         }
         for(int k=0;k<products.size();k++)if(liquid.rose().get(k).total()>0)products.set(k,products.get(k).plus(liquid.rose().get(k)));
         return new Settling(liquid,stay);
@@ -2127,6 +2153,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // Every solid that arrived by the tick goes to the bottoms (plan 5.2); a table with no bottoms leaves them at the inlet.
         var solids=SolidInventory.EMPTY;
         if(t.product(Port.BOTTOMS,0)>=0)for(int i=0;i<stations.size();i++){var s=stations.get(i);var later=s.port().inlet()?waiting.get(at(u,s)):null;if(later!=null&&!s.solids().empty()){solids=solids.plus(s.solids().less(later));stations.set(i,s.withSolids(later));}}
+        var paid=repay(t,stations,products,tagShares);
         var settled=settle(u,t,set,stations,products,tagShares);
         for(int k=0;k<t.products().size();k++) {
             var p=t.products().get(k);var product=products.get(k);var moved=p.port()==Port.BOTTOMS&&p.index()==0?solids:SolidInventory.EMPTY;
@@ -2141,6 +2168,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var in=step.taken();
         // An absorber's treated gas is none of the cycle's: it went by.
         var out=Account.empty(weights.length);for(int k=0;k<products.size();k++)if(!t.absorber()||k==t.product(Port.BOTTOMS,0))out=out.plus(products.get(k));
+        out=out.plus(paid);
         double condensed=step.condenser();
         if(settled!=null) {
             // What boiled out of the store is in the products above; it leaves the store, and so does the heat the condenser took of it.
@@ -2900,23 +2928,31 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 // part of it that the island's list carries ({@link #outletPlan}).
                 var port=s.port();var whole=s.account();
                 var rest=onIsland(island,whole.moles())==null?waiting(r,s,island,whole.moles(),whole.energy()):null;
-                var debit=PortAccounts.debit(rest==null?whole:whole.less(rest),n,(i,held,g)->com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port={} component={} held={} given={}",unit,port,i,held,g));
+                var there=rest==null?whole:whole.less(rest);
+                var debit=PortAccounts.debit(there,n,(i,held,g)->com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port={} component={} held={} given={}",unit,port,i,held,g));
                 double given=debit.moles(),debited=debit.energy();var account=rest==null?debit.account():debit.account().plus(rest);clamp(device,debit.clamped());
                 var t=u.totals();
                 // WP7a: the tags the generator gave, as its moles: off the account, an account row signed, every other never
                 // below 0 (beyond what it held: OVERDRAWN, with the tag).
                 var gave=tagged()?moved.get(device):null;
                 TagSet left=null;
+                // What the line took beyond the account is owed, at the energy it left with: the next cycle's make pays it ({@link #repay}).
+                double[] had0=there.moles(),beyond=s.owed()==null?new double[n.length]:s.owed().account().moles();
+                for(int i=0;i<n.length;i++)beyond[i]+=Math.max(0,Math.max(0,n[i])-had0[i]);
+                double lent=given>0?joule*debit.clamped()/given:0;var tagsOwed=s.owed()==null||s.owed().tags()==null||!tagged()?null:AccountTags.onAxis(s.owed().tags(),tags).kg();
                 if(gave!=null) {
                     var had=tagsOf(s);
                     for(int q=0;q<tags.tagCount();q++)for(int c=0;c<axis.size();c++) {
                         double h=had.get(q,c),g=gave.get(q,c);
+                        if(!tags.accountAt(q)&&g>Math.max(0,h)){if(tagsOwed==null)tagsOwed=new double[tags.tagCount()][axis.size()];tagsOwed[q][c]+=g-Math.max(0,h);}
                         if(!tags.accountAt(q)&&g>h*(1+1e-9)+1e-12)overdrawnTags++;
                         if(!tags.accountAt(q)&&g>h*(1+1e-9)+1e-12)com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port={} tag={} carrier={} held={} given={}",unit,port,tags.tags().get(q).id(),c,h,g);
                     }
                     left=less(had,gave);
                 }
                 u=withPort(u,s,account,s.solids().less(solid));if(left!=null)u=withTags(u,s,left);
+                if(s.owed()!=null||debit.clamped()>0||tagsOwed!=null)u=withOwed(u,s,owed(beyond,(s.owed()==null?0:s.owed().account().energy())+lent,tagsOwed));
+                joule-=lent;
                 u=u.withTotals(new ColumnUnit.Totals(t.taken(),t.produced(),t.reboiler(),t.condenser()+(joule-debited),t.pumparounds()));
                 topology.column(u);
                 if(r!=null)r.gifts.computeIfAbsent(device,d->new ArrayDeque<>()).addLast(new Gift(start,end,given));
@@ -2928,19 +2964,22 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * Books what the solvent of {@code u}'s gas space took of the gas and what fell to its sump over {@code start} to {@code end} ({@code moles} and {@code joule}, below 0
      * for what left the network): into the gas inlet's account, which the next cycle makes the bottoms of. What the gas stripped beyond what it gave comes out of that account, where the
      * last cycle left it ({@link ColumnCycle.Step#stays}); of a gas that came faster than that, out of the solvent's. It takes that compound alone, its amine left behind. Never the
-     * bottoms': what they hold is the rich solvent's line's, whose slice was planned on it.
+     * bottoms': what they hold is the rich solvent's line's, whose slice was planned on it. What neither had, the station owes ({@link ColumnUnit.Owed}): what the gas brings next pays it.
      */
-    private void caught(ColumnUnit u,@Nullable Run r,double[] moles,double joule,SolidInventory solid,@Nullable TagSet came,@Nullable TagSet gave,long start,long end) {
+    void caught(ColumnUnit u,@Nullable Run r,double[] moles,double joule,SolidInventory solid,@Nullable TagSet came,@Nullable TagSet gave,long start,long end) {
         var feed=u.station(Port.FEED,0);var crystals=melted(new double[moles.length],0,solid);var inert=solid.withoutCrystals();
         double[] net=crystals.moles(),waits=feed.account().moles();for(int i=0;i<net.length;i++)net[i]-=moles[i];
-        double brought=crystals.energy()-joule,beyond=0;var with=tagged()?came==null?none():came:null;
+        // What no liquid had for the gas before, first of all.
+        double most=0;for(double v:moles)most+=Math.abs(v);
+        if(feed.owed()!=null){var o=feed.owed().account().moles();for(int i=0;i<net.length;i++)net[i]-=o[i];}
+        var owes=new double[net.length];double brought=crystals.energy()-joule,beyond=0;var with=tagged()?came==null?none():came:null;
         var trays=r==null||r.table==null?null:r.table.reference().solvent().trays();
         var s=u.station(Port.SOLVENT,0);double[] lean=s.account().moles(),before=lean.clone();double each=s.account().total()>0?s.account().energy()/s.account().total():0,given=0;
         for(int i=0;i<net.length;i++)if(net[i]<0) {
             double asks=-net[i],own=Math.min(waits[i],asks);waits[i]-=own;asks-=own;net[i]=0;
             if(!(asks>0))continue;
             double took;if(trays!=null)took=trays.strip(lean,i,asks);else{took=Math.min(lean[i],asks);lean[i]-=took;}
-            given+=took;before[i]-=took;beyond+=Math.max(0,asks-took);
+            given+=took;before[i]-=took;owes[i]=Math.max(0,asks-took);beyond+=owes[i];
         }
         if(given>0) {
             // What its bonds let go is one amine and one gas again.
@@ -2948,7 +2987,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(trays!=null)topology.converted(freed,0,Map.of());
             u=withPort(u,s,new Account(lean,s.account().energy()-given*each),s.solids());brought+=given*each;
         }
-        if(beyond>0){clamp(u.vessel(),beyond);com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port=GAS_SPACE given={}",u.id(),beyond);}
+        if(feed.owed()!=null||beyond>0)u=withOwed(u,feed,owed(owes,0,null));
+        // A share of the stream that counts as dust ({@link PortPlan#DUST}) is owed as any, and no error.
+        if(beyond>PortPlan.DUST*Math.max(1,most)){clamp(u.vessel(),beyond);com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port=GAS_SPACE given={}",u.id(),beyond);}
         var span=new Account(net,brought);
         u=withPort(u,feed,new Account(waits,feed.account().energy()).plus(span),feed.solids().plus(inert));if(with!=null){var tags=tagsOf(feed).plus(with);u=withTags(u,feed,gave==null?tags:less(tags,gave));}
         topology.column(u);
@@ -3283,6 +3324,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var next=new ArrayList<ColumnUnit.Station>();
         for(var s:u.stations())next.add(s.implicitTags()?s.withTags(AccountTags.of(axis.defaults(s.account().moles()),null,axis)):s);
         return u.withStations(u.running(),next);
+    }
+    private static ColumnUnit withOwed(ColumnUnit u,ColumnUnit.Station s,ColumnUnit.@Nullable Owed owed) {
+        return u.withStations(u.running(),u.stations().stream().map(st->st.port()==s.port()&&st.index()==s.index()?st.withOwed(owed):st).toList());
     }
     private static ColumnUnit withPort(ColumnUnit u,ColumnUnit.Station s,Account account,SolidInventory solids) {
         var next=new ArrayList<ColumnUnit.Station>();for(var st:u.stations())next.add(st==s||st.port()==s.port()&&st.index()==s.index()?st.withAccount(account).withSolids(solids):st);
