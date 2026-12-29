@@ -18,12 +18,15 @@ package com.wormzjl.icheme.science.plant.port;
  * <li>Where both sides flow the answer goes {@link #DAMPING} of the way: valves side by side answer at once and would overshoot.</li>
  * <li>The flow is corrected to bring the account from outside {@link #LEAST} to {@link #MOST} cycles back to {@link #REST}; over {@link #FULL} cycles
  * the void shuts, as behind a blocked line.</li>
+ * <li>Before a flow the void stands half way between the two sides' still pressures, or the upstream line runs down to the downstream one's in
+ * its first cycle. A shut valve gives its stock at the pressure its source stood at while it came in ({@link State#inlet}), so the stock leaves.</li>
  * <li>Where the downstream side stands no lower than the upstream one can reach, the valve is shut: the void shows the downstream pressure, and
  * what the account holds goes out at the pressure it came in at.</li>
  * </ol>
  *
  * <p>Two stated limits: four or more pumps side by side that their line throttles to under half their flow keep swinging, which
- * {@link State#settled} says; and two gas volumes that would equalise within a cycle end some per cent apart with a rest in the account.
+ * {@link State#settled} says; and two gas volumes that would equalise within a cycle end up to 5 % off their common pressure, the downstream one over the upstream one, as a real valve
+ * leaves them after a surge. Nothing stays in the account.
  */
 public final class CheckLaw {
     /** A side holds its flow where its law's drop at that flow is over this many times its pressure. */
@@ -89,13 +92,14 @@ public final class CheckLaw {
      * What a check valve keeps from cycle to cycle beside its account. {@code flowDown}: the generator is told the flow and the void the pressure, or the
      * other way round. {@code upR}, {@code downR}: each side's r, Pa s2/kg2 (NaN before its first flow, infinite for a side that holds its flow), and
      * {@code upHeld}, {@code downHeld} the flow it held last. {@code pressure}: the last answer while both sides flowed, else NaN. {@code flow}: the
-     * last answer's. {@code inlet}: the pressure the account's stock came in at. {@code offer}: what the ports show in the cycle under way.
+     * last answer's. {@code reached}: the pressure the upstream line stands at without flow, as it last told. {@code inlet}: what that was while the
+     * account's stock came in, its mean by mass. {@code offer}: what the ports show in the cycle under way.
      */
-    public record State(boolean flowDown,double upR,double downR,double upHeld,double downHeld,double pressure,double flow,double inlet,Offer offer,Swings swings) {
-        /** A valve that has passed nothing yet: its void wide open at {@code pressure}, the downstream line's own. */
-        public static State start(double pressure) {
-            double shown=Math.max(FLOOR,pressure);
-            return new State(true,Double.NaN,Double.NaN,0,0,Double.NaN,0,shown,new Offer(shown,OPEN,shown,0),Swings.NONE);
+    public record State(boolean flowDown,double upR,double downR,double upHeld,double downHeld,double pressure,double flow,double reached,double inlet,Offer offer,Swings swings) {
+        /** A valve that has passed nothing yet, between lines that stand at {@code up} and {@code down}: its void wide open half way between them, never under the downstream's. */
+        public static State start(double up,double down) {
+            double shown=Math.max(FLOOR,down);
+            return new State(true,Double.NaN,Double.NaN,0,0,Double.NaN,0,up,shown,new Offer(Math.max(shown,(up+down)/2),OPEN,shown,0),Swings.NONE);
         }
         /** Whether the flow has come to rest or its swings shrink: not from where they have gone on without halving for {@link #RESTLESS} cycles until the flow has stood for as many. A reading, no action. */
         public boolean settled(){return swings.restless()<RESTLESS;}
@@ -124,7 +128,9 @@ public final class CheckLaw {
         if(!(seconds>0)||!(account>=0))throw new IllegalArgumentException("Invalid check valve cycle: "+seconds+" s, "+account+" kg");
         var a=local(up,1,s.upR(),s.upHeld(),s.offer().voidFlow()>0);var b=local(down,-1,s.downR(),s.downHeld(),s.offer().giveFlow()>0);
         double upHeld=a.holds()&&a.flows()?a.q():s.upHeld(),downHeld=b.holds()&&b.flows()?b.q():s.downHeld();
-        double inlet=up.mass()>0?up.pressure():s.inlet(),all=OFFERED*account/seconds;
+        // What came in stood at the higher of the pressures the line told before and after it: a volume that ran down stood at the first.
+        double came=Math.min(up.mass(),account),stood=Math.max(s.reached(),up.still());
+        double inlet=account>0?((account-came)*s.inlet()+came*stood)/account:stood,all=OFFERED*account/seconds;
         var swings=s.swings().after(down.mass()/seconds);
         boolean both=a.flows()&&b.flows(),twoFlows=a.holds()&&b.holds();
         double p,q;
@@ -132,7 +138,7 @@ public final class CheckLaw {
         else if(a.e()<=b.e()) {
             // Shut: the upstream line meets the pressure it would have to pass, so the next flow starts when that pressure is there.
             var offer=new Offer(Math.max(FLOOR,b.flows()?down.pressure():b.e()),OPEN,Math.max(FLOOR,inlet),all);
-            return new State(true,a.r(),b.r(),upHeld,downHeld,Double.NaN,0,inlet,offer,swings);
+            return new State(true,a.r(),b.r(),upHeld,downHeld,Double.NaN,0,up.still(),inlet,offer,swings);
         }
         else if(a.holds()){q=a.q();p=b.known()?b.e()+b.r()*q*q:b.e()*1.05;}
         else if(b.holds()){q=b.q();p=a.known()?a.e()-a.r()*q*q:a.e()*.95;}
@@ -148,6 +154,6 @@ public final class CheckLaw {
         var offer=flowDown
                 ?new Offer(p,closed?0:OPEN,Math.clamp(a.e(),p*1.001,p*(1+BAND)),Math.min(b.known()?q+more:OPEN,all))
                 :new Offer(Math.clamp(b.e(),p*(1-BAND),p*.999),closed?0:Math.max(0,q-more),p,all);
-        return new State(flowDown,a.r(),b.r(),upHeld,downHeld,both?p:Double.NaN,q,inlet,offer,swings);
+        return new State(flowDown,a.r(),b.r(),upHeld,downHeld,both?p:Double.NaN,q,up.still(),inlet,offer,swings);
     }
 }

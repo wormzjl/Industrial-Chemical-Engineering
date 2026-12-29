@@ -94,7 +94,7 @@ class CheckLawTest {
     /** One cycle of a run: what was taken and given, kg/s, the account after it, kg, the state, and what the upstream line stood at without flow. */
     private record Cycle(double taken, double given, double account, CheckLaw.State state, double still) {}
     private static List<Cycle> run(Line up, Line down, double start, int cycles, Map<Integer, Line> changes) {
-        var state = CheckLaw.State.start(start);
+        var state = CheckLaw.State.start(up.pressure(1e-6, 0, 4e7), start);
         double account = 0;
         var ran = new ArrayList<Cycle>();
         for (int n = 0; n < cycles; n++) {
@@ -197,7 +197,7 @@ class CheckLawTest {
         var pumps = new Line[n];
         var states = new CheckLaw.State[n];
         double[] account = new double[n];
-        for (int i = 0; i < n; i++) { pumps[i] = pump(); states[i] = CheckLaw.State.start(sink); }
+        for (int i = 0; i < n; i++) { pumps[i] = pump(); states[i] = CheckLaw.State.start(pumps[i].pressure(1e-6, 0, 4e7), sink); }
         var ran = new ArrayList<double[]>();
         for (int k = 0; k < cycles; k++) {
             var above = new CheckLaw.Side[n];
@@ -272,10 +272,10 @@ class CheckLawTest {
         }
     }
 
-    /** The other stated limit: two gas volumes that would equalise at 1.5 bar within a cycle end apart, with a rest in the account; no gas is lost. */
+    /** The other stated limit: two gas volumes that would equalise at 1.5 bar within a cycle end up to 5 % off it, the lower one over the upper; no gas stays in the valve and none is lost. */
     @Test
     void twoGasVolumesEndNearOneAnother() {
-        double[][] cases = {{1, .967, 1, 1.161}, {10, 1.317, 1.373, 3.487}, {100, 1.490, 1.494, 1.810}};
+        double[][] cases = {{1, 1.461, 1.539}, {10, 1.424, 1.576}, {100, 1.490, 1.510}};
         for (var c : cases) {
             double perKg = 89e3 / c[0];
             var up = vessel(true, 2 * BAR, perKg, 5e5);
@@ -283,7 +283,7 @@ class CheckLawTest {
             var ran = run(up, down, BAR, 60, Map.of());
             assertEquals(c[1], up.volume / BAR, .02, c[0] + " m3, upstream");
             assertEquals(c[2], down.volume / BAR, .02, c[0] + " m3, downstream");
-            assertEquals(c[3], ran.getLast().account, .1, c[0] + " m3, left in the valve");
+            assertEquals(0, ran.getLast().account, .02, c[0] + " m3, left in the valve");
             assertEquals(3 * BAR, up.volume + down.volume + perKg * ran.getLast().account, 1, c[0] + " m3, in all");
         }
     }
@@ -306,7 +306,7 @@ class CheckLawTest {
         assertThrows(IllegalArgumentException.class, () -> new CheckLaw.Side(1, 1, Double.NaN, 1e5, 1));
         assertThrows(IllegalArgumentException.class, () -> new CheckLaw.Side(-1, 1, 1e5, 1e5, 1));
         var side = new CheckLaw.Side(0, 0, 1e5, 1e5, Double.NaN);
-        assertThrows(IllegalArgumentException.class, () -> CheckLaw.cycle(CheckLaw.State.start(1e5), 0, 0, side, side));
-        assertThrows(IllegalArgumentException.class, () -> CheckLaw.cycle(CheckLaw.State.start(1e5), CYCLE, -1, side, side));
+        assertThrows(IllegalArgumentException.class, () -> CheckLaw.cycle(CheckLaw.State.start(1e5, 1e5), 0, 0, side, side));
+        assertThrows(IllegalArgumentException.class, () -> CheckLaw.cycle(CheckLaw.State.start(1e5, 1e5), CYCLE, -1, side, side));
     }
 }
