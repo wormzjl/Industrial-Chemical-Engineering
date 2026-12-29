@@ -246,7 +246,10 @@ debited energy goes to the condenser's total, owed to the cooling water if the p
 table's `waterBelow` as of the fence, else to the air, in the totals alone. The water's share is in its transit at once,
 dated at the first cycle not yet run at or after the slice's end (`owe`, booked): that cycle waits for
 every outlet through its tick and a water slice at or after it waits for the cycle, so no read of it follows when the
-outlet's job completed. An overdraw logs `column status=OVERDRAWN`.
+outlet's job completed. An overdraw logs `column status=OVERDRAWN`. What a line
+took beyond the account, moles, energy and tags, is a fact of the station (`ColumnUnit.Owed`), and the next cycle's make pays
+it before it joins the account (`repay`); the gas space's is the gas inlet's, paid by what the gas brings. So what the column
+holds less what it owes, and what its lines gave and took, always close. A column dismantled books what it held less what it owed.
 Tags book with the moles: an inlet's account takes the tag pass's bookings at its port node, an outlet's is debited
 what its plan carried (`PortPlan.tags`, the account's tags per mole). An island whose pass did not run (no node held
 tags) books its moles' default tags. The cycle splits the feed's tags with `TagSplit`: a bound or acid-gas tag and

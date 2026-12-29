@@ -1286,7 +1286,9 @@ final class FluidFacts {
                     energy+=left-held.energy();
                     // WP7a: the account's tags move by the same compound map, in the same place: an amount on a compound the
                     // current list lacks is booked as removed under its tag id.
-                    stations.add(s.withAccount(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(kept,left)).withTags(axis.tagsById(s.tags(),removed)));
+                    // What it owes of a compound the current list lacks goes with the compound.
+                    var owed=s.owed()==null?null:new ColumnUnit.Owed(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(axis.map(s.owed().account().moles(),null),s.owed().account().energy()),axis.tagsById(s.owed().tags(),new Removed()));
+                    stations.add(s.withAccount(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(kept,left)).withTags(axis.tagsById(s.tags(),removed)).withOwed(owed));
                 }
                 var totals=new ColumnUnit.Totals(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(axis.map(u.totals().taken().moles(),null),u.totals().taken().energy()),
                         new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(axis.map(u.totals().produced().moles(),null),u.totals().produced().energy()),u.totals().reboiler(),u.totals().condenser(),u.totals().pumparounds());

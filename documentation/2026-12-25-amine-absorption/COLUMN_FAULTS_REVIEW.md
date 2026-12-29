@@ -340,3 +340,13 @@ This departs from the order ruled (the bottoms first, then the solvent): taking 
 A joined run has to confirm it.
 
 **A result that moved.** `anAbsorberComesUpByItselfAndRests`: the rich line rests later. The start's dissolved hydrogen washes out of the sump and the line over some 290 cycles, no longer stirred by the sump's own liquid. The test waits 400 cycles where it waited 200; the line then rests in 169 of 200 (it was 109; the bound is 100). At the old wait it was 64.
+
+## 13. A line that takes more than its account holds (2026-12-30)
+
+**Expected.** What the column holds, gave and took closes whatever the lines do.
+
+**What the code did.** The booking emptied the account at 0 and the line kept what it took. The excess was made: moles, tags, and no energy for them. Only a counter and the OVERDRAWN line said so. Section 12 rests on a reading that no plan can ask for more; exactness must not.
+
+**The cure.** What the line took beyond the account is owed by its station, with the energy it left at and its tags. The next cycle's make pays it before it joins the account; what is left stays owed. For the gas space the gas inlet's station owes, and what the gas brings pays. The debt is a fact: it is saved, and a dismantled column books what it held less what it owed. The OVERDRAWN line stays. A debit's energy is now the share of the moles that left the account, no longer of the moles asked.
+
+**Tests.** `ColumnTagsTest.aLineThatTookMoreThanTheAccountHeldIsPaidByTheNextMake`: the bottoms' account is emptied ahead of 7 of 20 bookings, 0.74 mol taken beyond it in all; every compound, every tag and the energy close to 1e-9, and nothing is owed at the end. `whatAColumnOwesIsSavedAndLeavesWithIt`; `AbsorberRunTest.whatTheGasTookBeyondEveryLiquidIsOwed`.
