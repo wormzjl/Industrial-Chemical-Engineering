@@ -59,7 +59,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 | `UnitStation` | A unit's Control station: a reaction unit's in the control room, its signals on a cable along the racks; the vacuum unit's north of its box: cabled to every data socket and sensor pipe of the unit; it only reads. Beside a reaction unit's a controller box holds the unit's alarm board (`HydroControls.board`) |
 | `HydroUnit` (U-300), `HydroResidueUnit` (U-400), `HydroCrackerUnit` (U-500) | A unit without a world: tags, stream names, set points, `SIZED` (a `HydroUnit.Sized`), its reactors' designs, its column's rig options (U-400 has no column), `simulatorCase()` |
 | `HydroUnitSheets` | The units' flowsheets (`diesel`, `residue`, `cracker`), their feeds, and the sheets of the charge heater's cold start (`dieselCharge` and the like) |
-| `HydrogenUnit` (U-800), `HydrogenUnitSheets`, `HydrogenRig` | The shared hydrogen unit |
+| `HydrogenUnit` (U-800), `HydrogenRig` | The shared hydrogen unit; its flowsheet, `HydrogenUnitSheets`, is among the tests |
 | `SourWaterUnit` (U-700), `SourWaterUnitSheets`, `SourWaterRig` | The sour water stripper with the wash water's drum and pump |
 | `MakeupTrain` | A unit's make-up compression: its stages from the two pressures, its lines' names, each frame's drive |
 | `HydroCatalysts` | Five catalyst designs in code, no catalog records and not in the Catalyst Shop: `HDM`, `HDM2`, `COMO`, `NIMO`, `NIW_Y`; `LOADED` is fresh presulfided catalyst |
