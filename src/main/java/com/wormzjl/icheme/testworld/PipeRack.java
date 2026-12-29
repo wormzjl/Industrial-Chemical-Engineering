@@ -71,7 +71,7 @@ final class PipeRack {
     }
 
     /**
-     * A line's run on the rack in its stream's order: the bays, the lane option each holds, the pipe cell before the first bay and the one after the last.
+     * A line's run on the rack in its stream's order: the bays, the lane option each holds ({@link #PLAIN}: a pipe under the lowest tier), the pipe cell before the first bay and the one after the last.
      * {@code line} and {@code held}: whose line it is and the place that was kept for it, where the rack knows it.
      */
     record Run(Lane lane, List<BlockPos> cells, List<Integer> options, BlockPos before, BlockPos after, @Nullable String line, @Nullable Held held) {
@@ -366,13 +366,18 @@ final class PipeRack {
         // The option names the lane's place across the rack; in the bays it crosses, where its riser comes up to it.
         int option = (alongX ? RackGeometry.POSITIONS : 0) + lane.position();
         if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException("The lane " + lane + " crosses itself");
-        return new Run(lane, cells, java.util.Collections.nCopies(cells.size(), option), before, after, line, own);
+        return new Run(lane, cells, cells.stream().map(cell -> cell.getY() < tiers.getFirst() ? PLAIN : option).toList(), before, after, line, own);
     }
 
-    /** The bays at {@code station} between the outside and {@code lane}'s own, from outside, into {@code cells}; the pipe cell ahead of them. */
+    /** The option of a pipe that lies in no bay. */
+    static final int PLAIN = -1;
+
+    /**
+     * What lies at {@code station} between the outside and {@code lane}'s bay on the level under it, from outside, into {@code cells}: bays between two tiers, plain pipes under the lowest one, straight across, so that
+     * no line lies along the rack there and shuts another in. The pipe cell ahead of them.
+     */
     private BlockPos gate(Lane lane, int station, boolean high, List<BlockPos> cells) {
         int y = lane.tier() - 1;
-        if (lane.tier() == tiers.getFirst()) return at(station, lane.column(), y);
         int edge = high ? width - 1 : 0, step = high ? -1 : 1;
         for (int c = edge; c != lane.column() + step; c += step) cells.add(at(station, c, y));
         return at(station, edge - step, y);

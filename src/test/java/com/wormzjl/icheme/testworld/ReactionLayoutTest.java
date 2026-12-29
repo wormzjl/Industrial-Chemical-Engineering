@@ -326,7 +326,9 @@ final class ReactionLayoutTest {
 
     private void clear(PipeRack rack, PipeRack.Run run, int lowest, String line) {
         var under = new HashSet<>(rack.under());
-        for (var at : List.of(run.before(), run.after())) {
+        var below = new ArrayList<>(List.of(run.before(), run.after()));
+        for (var at : run.cells()) if (at.getY() < rack.tiers().getFirst()) below.add(at);
+        for (var at : below) {
             int height = at.getY() - SPAWN.getY();
             assertTrue(height >= lowest, line + " meets the rack at " + height);
             if (height > lowest || !under.contains(at.atY(SPAWN.getY() + 1))) continue;

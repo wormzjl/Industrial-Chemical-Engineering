@@ -28,6 +28,7 @@ class PipeRackTest {
     /** What stands: the rack's bays with the lanes laid so far. */
     private static final class World implements PipeRoute.Space {
         final Map<BlockPos, List<RackGeometry.Lane>> bays = new HashMap<>();
+        final HashSet<BlockPos> pipes = new HashSet<>();
 
         World(PipeRack rack) {
             rack.bays().forEach(at -> bays.put(at, new ArrayList<>()));
@@ -59,7 +60,8 @@ class PipeRackTest {
             var options = new ArrayList<Integer>(List.of(-1));
             options.addAll(run.options());
             options.add(-1);
-            for (var at : run.cells()) bays.computeIfAbsent(at, k -> new ArrayList<>());
+            for (int i = 0; i < run.cells().size(); i++) if (run.options().get(i) != PipeRack.PLAIN) bays.computeIfAbsent(run.cells().get(i), k -> new ArrayList<>());
+            else assertTrue(pipes.add(run.cells().get(i)), what + " crosses under the rack where another does");
             assertFalse(bays.containsKey(run.before()) || bays.containsKey(run.after()), what + " comes off a pipe");
             var way = cells.stream().map(at -> new PipeRoute.Cell(at.getX(), at.getY(), at.getZ())).toList();
             int in = way.get(0).faceTowards(way.get(1)) ^ 1, out = way.getLast().faceTowards(way.get(way.size() - 2)) ^ 1;
@@ -69,7 +71,7 @@ class PipeRackTest {
             int blocked = PipeRoute.blocked(way, options, start, in ^ 1, end, PipeSizes.outside(bore), this);
             assertEquals(-1, blocked, () -> what + " is blocked at " + cells.get(blocked).toShortString());
             var placed = PipeRoute.placement(way, start, in ^ 1, end);
-            for (int i = 1; i < cells.size() - 1; i++)
+            for (int i = 1; i < cells.size() - 1; i++) if (options.get(i) != PipeRack.PLAIN)
                 bays.get(cells.get(i)).add(new RackGeometry.Lane(options.get(i), PipeRack.positions(bore), placed.arms()[i], placed.joints()[i], PipeSizes.code(PipeSizes.outside(bore))));
         }
     }
@@ -110,7 +112,9 @@ class PipeRackTest {
         var low = rack.ride(5, .1, new BlockPos(12, 2, -9), new BlockPos(40, 2, 9));
         assertEquals(4, low.before().getY());
         assertEquals(4, low.after().getY());
-        assertTrue(low.cells().stream().allMatch(at -> at.getY() == 5));
+        assertTrue(low.cells().stream().allMatch(at -> at.getY() == 5 || at.getY() == 4 && (at.getX() == low.before().getX() || at.getX() == low.after().getX())), "straight across under the tier");
+        for (int i = 0; i < low.cells().size(); i++) assertEquals(low.cells().get(i).getY() < 5, low.options().get(i) == PipeRack.PLAIN);
+        assertEquals(List.of(-5, 4), List.of(low.before().getZ(), low.after().getZ()), "from the side it came from, to the side it goes to");
         assertFalse(rack.leg(low.before().getX()) || rack.leg(low.after().getX()), "12 is a leg's place");
         var high = rack.ride(7, .1, new BlockPos(20, 2, 9), new BlockPos(80, 7, 0));
         assertEquals(new BlockPos(20, 6, 4), high.before(), "it comes in at the rack's south side, between the tiers");
@@ -144,7 +148,7 @@ class PipeRackTest {
         for (int i = 0; i < 4; i++) for (int j = 0; j < i; j++) assertTrue(Math.abs(columns.get(i) - columns.get(j)) >= 2, columns.toString());
         var beside = rack.ride(5, .1, new BlockPos(30, 2, -9), new BlockPos(80, 5, 0));
         assertEquals(59, beside.after().getX());
-        assertEquals(4, beside.after().getY(), "under its bay");
+        assertEquals(4, beside.after().getY(), "under its tier");
         var over = new PipeRack(true, 0, 60, 0, 1, 0, List.of(new PipeRack.Span(50, 58)), 5, 7);
         over.ride(5, .1, new BlockPos(4, 2, -9), new BlockPos(80, 5, 0));
         assertEquals(59, over.ride(5, .1, new BlockPos(7, 2, -9), new BlockPos(80, 5, 0)).after().getX());

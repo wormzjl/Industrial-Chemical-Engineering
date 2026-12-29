@@ -565,7 +565,12 @@ public final class PlantBuilder {
             // Off this rack towards the next one, or towards the line's end.
             var run = rack.ride(names.get(k), bore, at, k + 1 < racks.size() ? racks.get(k + 1).nearest(at) : to);
             taken.add(run);
-            for (var bay : run.cells()) if (bay(bay)) crossings.add(bay.immutable());
+            for (int i = 0; i < run.cells().size(); i++) {
+                var cell = run.cells().get(i);
+                if (run.options().get(i) != PipeRack.PLAIN) {
+                    if (bay(cell)) crossings.add(cell.immutable());
+                } else if (!level.getBlockState(cell).isAir() || devices.contains(cell) || reserved.contains(cell) || kept.contains(cell)) throw new IllegalStateException("The way under the rack is taken at " + cell.toShortString());
+            }
             plain(cells, options, path(at, run.before(), k == 0 ? joins : Set.of(), true, Math.max(at.getY(), run.before().getY())));
             cells.addAll(run.cells());
             options.addAll(run.options());

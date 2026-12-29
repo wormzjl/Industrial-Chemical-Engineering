@@ -88,8 +88,8 @@ public final class HydrogenRig extends HydroUnitRig {
         // the import, stand at the battery limit.
         var raw = racked() ? atFarEnd(HydrogenUnit.RAW, generator(), 0) : edge(HydrogenUnit.RAW, generator(), -10, 0, 40, NORTH, 4);
         var purges = racked() ? atLimit(HydrogenUnit.PURGES, generator(), -8, true) : openEdge(HydrogenUnit.PURGES, generator(), PURGES_END, SOUTH, 4);
-        var header = racked() ? atLimit(HydrogenUnit.HEADER, sink(), 6, true) : openEdge(HydrogenUnit.HEADER, sink(), HEADER_END, SOUTH, 4);
-        var imported = racked() ? atLimit(HydrogenUnit.IMPORT, generator(), 10, false) : edge(HydrogenUnit.IMPORT, generator(), 38, 0, -27, SOUTH, 4);
+        var header = racked() ? atLimit(HydrogenUnit.HEADER, sink(), -12, true) : openEdge(HydrogenUnit.HEADER, sink(), HEADER_END, SOUTH, 4);
+        var imported = racked() ? atLimit(HydrogenUnit.IMPORT, generator(), -16, false) : edge(HydrogenUnit.IMPORT, generator(), 38, 0, -27, SOUTH, 4);
         var feed = lead(HydrogenUnit.ADSORBERS, Role.FEED);
         var product = lead(HydrogenUnit.ADSORBERS, Role.PRODUCT);
         var regeneration = lead(HydrogenUnit.ADSORBERS, Role.REGENERATION_OUTLET);
