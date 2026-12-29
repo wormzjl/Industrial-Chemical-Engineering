@@ -267,3 +267,36 @@ The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fail
 - U-400's T-402 and T-403 are refused on states of the unit's start (*measured* by direct call on the feed of tick 6,801). A column is first solved without its steam; there 27 % of T-402's feed is vapour, but 24 % is hydrogen and hydrogen sulfide that no condenser condenses, so the start does not stand, and the hotter start of `dryStartKelvin` counts that gas as vapour.
   Approved: count only the vapour a condenser can condense, and try the hotter start wherever the ladder without steam fails. Tried in direct runs: T-402 solves 30 to 170 K of heat colder, T-403 at 80 K colder. With two or three times the gas and a feed under about 515 K the steam's ramp still fails, in patches.
 - What a request that stays refused costs with the second run of this section, in ladders and Newton iterations, is not counted.
+
+## 11. A column's store boils what it cannot hold as liquid (2026-12-30, T-501 and P-502)
+
+**Expected.** Water that a cold start leaves in a fractionator's sump boils when hot oil comes, and leaves by the top. The sump holds oil at its boiling point, and the pump under it draws a liquid.
+
+**What the code did.** A cycle's bottoms joined the outlet's account and nothing looked at the sum. At the end of the fifth joined run T-501's store held 26.4 t at 306 C and 1.71 bar with 24.9 kg of water: 0.85 % of its moles were vapour. At the tee over P-502 that is 17 % of the volume, the pump's head falls to 3 % of its own, and it stayed CLOSED for 9,000 ticks.
+
+**The rule** (`ColumnCycle.settle`, `StageFlash.rises`; approved 01:16). Once a cycle's bottoms joined it, the store is what a flash of its contents leaves as liquid, at the bottoms' pressure and with its own heat. One rule for every column, passing or on its table, with no number of its own.
+- What boils off goes where a pass's vapour goes: through the condenser to the gas outlet, the boot and the distillate. It passes no tray. What has no outlet stays. A column without a condenser gives it to the gas outlet hot.
+- It leaves with the cycle's other products, so an outlet's log still has one entry a cycle. Its tags go by the split's own rule.
+- The condenser is owed the heat. Its room does not hold the vapour back, for the store is not feed. The largest seen is 58 MJ, 3 s of T-501's condenser.
+- An absorber is left out: its sump stands under its own gas.
+
+**How much water stays** *(measured)*. The oil dissolves water. T-501's store gives 10.4 of 24.6 kg in the first cycle, and 33 kg of oil with it. 14.2 kg stay dissolved, 0.8 % of the moles, and leave with the bottoms over some 200 cycles. "None" is not what the thermo engine says.
+
+**Which columns it moves** *(measured on the nine columns of that end state)*: T-501 alone. Eight stores hold no vapour, those of the four water columns among them.
+
+**P-502** *(measured, 20 s intervals chained from the saved state, its speed set by hand)*
+
+| | Store as it was | Store settled |
+|---|---|---|
+| Gas at the tee, by volume | 17 %, falling to 4 % in eleven intervals | 0 from the first |
+| P-502 at 79 % speed | CLOSED | turns on its law, 0 kg/s: its head there is less than the line asks |
+| At 91 % | not run | 24.0 kg/s |
+| At 97 % | not run | 41.1 kg/s (its set is some 40) |
+| At 100 % | on its suction limit, 14.7 kg/s | 47.9 kg/s |
+
+So the pump also needs its drive to go over about 88 %; that is the plant's.
+One case is held: 100 or 92 % speed in the first interval, with cold water in the leg and an empty line at 135 bar ahead. From one interval at 79 % every way up passes.
+
+**Not removed.** A pass still caps its bottoms at their boiling point: the reboiler needs that number, and a water sump's is its column's own.
+
+**Tests.** `ColumnCycleTest.aStoreGivesWhatBoilsToTheOverhead`, `StageFlashTest.freeWaterBoilsOutOfAHotSump`, `ColumnTagsTest.theWaterOfAColdStartBoilsOutOfTheBottomsStore`: moles, tags and energy over the world.

@@ -1463,6 +1463,26 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         r.pumparoundCompositions=List.of();r.pumpDensities=new double[0];r.productDensities=new double[0];r.routed=null;r.advisories=List.of();
         r.refusedSetpoints=null;r.setpointRefusal=null;
     }
+    /** A cycle's settled store ({@link ColumnCycle#settle}) and the tags that stay in it; null without tags. */
+    private record Settling(ColumnCycle.Settled liquid,@Nullable TagSet tags) {}
+    /**
+     * Column {@code u}'s bottoms account once the cycle's {@code products} joined it, as the liquid its flash leaves; null where it is that liquid. What rises joins the cycle's other
+     * products and their tags here, each carrier's share of its tags with it by the split's own rule.
+     */
+    private @Nullable Settling settle(ColumnUnit u,SplitTable t,Setpoints set,List<ColumnUnit.Station> stations,List<Account> products,TagSplit.@Nullable Result shares) {
+        int bottom=t.product(Port.BOTTOMS,0);var s=bottom<0?null:station(stations,Port.BOTTOMS,0);if(s==null||s.device()==0)return null;
+        var store=s.account().plus(products.get(bottom));var liquid=ColumnCycle.settle(t,store,flash(u,t,set,null));if(liquid==null)return null;
+        for(int k=0;k<products.size();k++)if(liquid.rose().get(k).total()>0&&station(stations,t.products().get(k).port(),t.products().get(k).index()).device()==0)return null;
+        TagSet stay=null;
+        if(shares!=null) {
+            var moles=new double[products.size()][];for(int k=0;k<moles.length;k++)moles[k]=(k==bottom?liquid.store():liquid.rose().get(k)).moles();
+            var split=TagSplit.split(tags,tagsOf(s).plus(tags.set(shares.products()[bottom])).kg(),store.moles(),moles,bottom);
+            for(int k=0;k<moles.length;k++)if(k!=bottom)for(int q=0;q<split.products()[k].length;q++)for(int c=0;c<split.products()[k][q].length;c++)shares.products()[k][q][c]+=split.products()[k][q][c];
+            stay=tags.set(split.products()[bottom]).plus(tags.set(split.kept()));
+        }
+        for(int k=0;k<products.size();k++)if(liquid.rose().get(k).total()>0)products.set(k,products.get(k).plus(liquid.rose().get(k)));
+        return new Settling(liquid,stay);
+    }
     /** The flashes of a passing cycle of {@code u} on {@code t}, {@code ions} what of its feed came as ions. A condenser its table gives no duty takes none here. */
     private ColumnCycle.Flash flash(ColumnUnit u,SplitTable t,Setpoints set,@Nullable Account ions) {
         var design=solves.design(u);int sump=t.product(Port.BOTTOMS,0);
@@ -2107,6 +2127,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // Every solid that arrived by the tick goes to the bottoms (plan 5.2); a table with no bottoms leaves them at the inlet.
         var solids=SolidInventory.EMPTY;
         if(t.product(Port.BOTTOMS,0)>=0)for(int i=0;i<stations.size();i++){var s=stations.get(i);var later=s.port().inlet()?waiting.get(at(u,s)):null;if(later!=null&&!s.solids().empty()){solids=solids.plus(s.solids().less(later));stations.set(i,s.withSolids(later));}}
+        var settled=settle(u,t,set,stations,products,tagShares);
         for(int k=0;k<t.products().size();k++) {
             var p=t.products().get(k);var product=products.get(k);var moved=p.port()==Port.BOTTOMS&&p.index()==0?solids:SolidInventory.EMPTY;
             var s=station(stations,p.port(),p.index());if(s.device()==0)continue;
@@ -2120,8 +2141,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var in=step.taken();
         // An absorber's treated gas is none of the cycle's: it went by.
         var out=Account.empty(weights.length);for(int k=0;k<products.size();k++)if(!t.absorber()||k==t.product(Port.BOTTOMS,0))out=out.plus(products.get(k));
+        double condensed=step.condenser();
+        if(settled!=null) {
+            // What boiled out of the store is in the products above; it leaves the store, and so does the heat the condenser took of it.
+            for(var p:settled.liquid().rose())out=out.less(p);
+            out=new Account(out.moles(),out.energy()+settled.liquid().condenser());condensed+=settled.liquid().condenser();
+            int i=stations.indexOf(station(stations,Port.BOTTOMS,0));var s=stations.get(i).withAccount(settled.liquid().store());
+            stations.set(i,settled.tags()==null?s:s.withTags(AccountTags.of(settled.tags(),s.tags(),tags)));
+        }
         double pumparounds=0;for(double q:step.pumparounds())pumparounds+=q;
-        totals=new ColumnUnit.Totals(totals.taken().plus(in),totals.produced().plus(out),totals.reboiler()+step.reboiler(),totals.condenser()+step.condenser(),totals.pumparounds()+pumparounds);
+        totals=new ColumnUnit.Totals(totals.taken().plus(in),totals.produced().plus(out),totals.reboiler()+step.reboiler(),totals.condenser()+condensed,totals.pumparounds()+pumparounds);
         // The trays foul and the wall is lost with the solid share of what the cycle took (WP8, plan section 13.1), booked in
         // the same update as the totals.
         var settings=integrity.get();
@@ -2153,7 +2182,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         topology.column(u.withStations(true,stations).withTotals(totals).withWear(fouling,loss));
         // The totals book every duty whole; each utility is owed its duty (W4), the condenser's water its share, the air the rest
         // (COOLER_MODEL_PLAN.md section 6). A duty with no utility side is the column's own, in the totals alone.
-        owed(r,u,tick,Utility.CONDENSER,-step.condenser()*t.waterShare());
+        owed(r,u,tick,Utility.CONDENSER,-condensed*t.waterShare());
         owed(r,u,tick,Utility.REBOILER,-step.reboiler());
         for(int j=0;j<step.pumparounds().length;j++)owed(r,u,tick,Utility.pumparound(j),-step.pumparounds()[j]);
         var unmetered=levels(r,u,set,available,tick,true);

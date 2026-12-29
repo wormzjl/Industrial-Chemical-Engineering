@@ -648,6 +648,11 @@ public final class ColumnCycle {
             }
 
             @Override
+            public Stage rises(Account store) {
+                return Stage.liquid(store.moles().length);
+            }
+
+            @Override
             public double boiling(double[] liquid) {
                 return Double.NaN;
             }
@@ -656,8 +661,60 @@ public final class ColumnCycle {
         /** What one stage makes of {@code feed}. */
         Stage stage(Account feed);
 
+        /** What leaves the sump's {@code store}, with its own heat at the bottoms' pressure, as vapour, and that vapour cooled in the condenser. */
+        Stage rises(Account store);
+
         /** The energy, J, of {@code liquid} at its boiling point at the bottoms' pressure; NaN where it is not known. */
         double boiling(double[] liquid);
+    }
+
+    /**
+     * A sump's store as a cycle leaves it.
+     *
+     * @param store     what stays: the liquid
+     * @param rose      what left it, by the table's products; the bottoms' own is empty
+     * @param condenser J into the column (0 or less) that condensed it
+     */
+    public record Settled(Account store, List<Account> rose, double condenser) {
+        public Settled {
+            rose = List.copyOf(rose);
+        }
+    }
+
+    /**
+     * The sump's {@code store} once a cycle's bottoms joined it: what a flash of its contents leaves as liquid. The trays judge what comes in, and the store it
+     * joins can boil on it: water that a cold start left there under oil that comes at 588 K later stayed as steam in the bottoms, and the pump on them never took
+     * its suction (batch 2026-12-25-amine-absorption). What boils off goes with the cycle's overhead to the condenser and passes no tray; what has no outlet there
+     * stays. Moles and energy close by difference. Null where nothing rises, and for an absorber, whose sump stands under its own gas.
+     */
+    public static @Nullable Settled settle(SplitTable table, Account store, Flash flash) {
+        int bottoms = table.product(Port.BOTTOMS, 0);
+        if (bottoms < 0 || table.absorber() || !(store.total() > 0)) return null;
+        var stage = flash.rises(store);
+        var rose = new Account[table.products().size()];
+        Arrays.fill(rose, Account.empty(table.axis().size()));
+        overhead(table, stage, rose);
+        double[] stays = store.moles();
+        double energy = store.energy() - stage.cooled();
+        boolean any = stage.cooled() > 0;
+        for (var p : rose) {
+            double[] n = p.moles();
+            for (int i = 0; i < n.length; i++) stays[i] = Math.max(0, stays[i] - n[i]);
+            energy -= p.energy();
+            any |= p.total() > 0;
+        }
+        return any ? new Settled(new Account(stays, energy), List.of(rose), -stage.cooled()) : null;
+    }
+
+    /** Puts what {@code stage} sends over the top into {@code makes}, by the outlets the table names; whether condensed liquid goes back down for want of one. */
+    private static boolean overhead(SplitTable table, Stage stage, Account[] makes) {
+        int gas = table.product(Port.OFF_GAS, 0), distillate = table.product(Port.DISTILLATE, 0), boot = table.product(Port.SOUR_WATER, 0);
+        var condensed = stage.liquid();
+        if (boot >= 0) makes[boot] = stage.water();
+        else condensed = condensed.plus(stage.water());
+        if (gas >= 0) makes[gas] = stage.gas();
+        if (distillate >= 0) makes[distillate] = condensed;
+        return distillate < 0 && condensed.total() > 0;
     }
 
     /**
@@ -705,7 +762,7 @@ public final class ColumnCycle {
     private static Step pass(SplitTable table, double seconds, List<Account> steam, double[] steamPerFeed, Account feed, double[] room, Rooms rooms, double demand, Pass pass, String text) {
         int bottoms = table.product(Port.BOTTOMS, 0);
         if (bottoms < 0) return null;
-        int m = table.axis().size(), gas = table.product(Port.OFF_GAS, 0), distillate = table.product(Port.DISTILLATE, 0), boot = table.product(Port.SOUR_WATER, 0);
+        int m = table.axis().size();
         var empty = Account.empty(m);
         double held = feed.total(), own = table.solvent() == null ? Double.NaN : table.solvent().boiling(), ratio = 0;
         if (!Double.isNaN(own)) for (int j = 0; j < steam.size(); j++) if (steam.get(j).total() > 0) ratio += steamPerFeed[j];
@@ -713,13 +770,8 @@ public final class ColumnCycle {
         var stage = held > 0 ? pass.flash.stage(feed) : Stage.liquid(m);
         var makes = new Account[table.products().size()];
         Arrays.fill(makes, empty);
-        var condensed = stage.liquid();
-        if (boot >= 0) makes[boot] = stage.water();
-        else condensed = condensed.plus(stage.water());
-        if (gas >= 0) makes[gas] = stage.gas();
         double cooled = stage.cooled();
-        boolean returns = distillate < 0 && condensed.total() > 0;
-        if (distillate >= 0) makes[distillate] = condensed;
+        boolean returns = overhead(table, stage, makes);
         double[] down = feed.moles();
         double heat = feed.energy() - cooled, over = 0;
         for (var p : makes) {

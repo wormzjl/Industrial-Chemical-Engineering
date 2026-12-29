@@ -101,7 +101,9 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    - the reboiler heats the bottoms up to their boiling point; live steam goes into a sump of water alone.
    - the feed is bounded by what is there, by each outlet's room (`Pass`: its buffer is of the pass's own make where that is more than the table's) and by the condenser's water and air. Books close by construction. Otherwise
    it adds `HIGH_LOAD` where the worst tray stands at `HIGH_LOAD_FRACTION` of flood or more.
-5. `ColumnStatus.phase` and `line` make the status from the step's conditions.
+5. Once the cycle's bottoms joined their account, that store is flashed at the bottoms' pressure with its own heat (`ColumnCycle.settle`, `Flash.rises`), on every
+   cycle, passing or not. What boils off joins this cycle's overhead products through the condenser and passes no tray; what has no outlet stays. An absorber is left out.
+6. `ColumnStatus.phase` and `line` make the status from the step's conditions.
 
 ## Contracts
 
