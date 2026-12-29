@@ -1771,6 +1771,11 @@ public abstract class HydroUnitRig {
     /** Each reactor's oil at its full rate, kg/s, and the streams the unit makes: what a review asks of it ({@link #marks}). */
     protected abstract Map<String, Double> oils();
 
+    /** The reactors of {@link #oils} whose oil is a recycle: a flow the plant makes, not one that is set. */
+    protected Set<String> onRecycle() {
+        return Set.of();
+    }
+
     protected abstract List<String> products();
 
     /** What the unit takes at its full rate, kg/s, which its products are measured against: its first reactor's oil. */
@@ -1778,7 +1783,7 @@ public abstract class HydroUnitRig {
         return oils().values().iterator().next();
     }
 
-    /** The share of its full rate a reactor's oil counts as on at, and the share of the unit's feed a product counts as made at. */
+    /** The share of its full rate a reactor's oil that is set counts as on at (one on a recycle: {@link #RUNNING_FEED}, as a column on what the plant makes), and the share of the unit's feed a product counts as made at. */
     static final double FULL = .95, MADE = 1e-4;
 
     /** What a unit reaches on its way up, for a review to watch: the hydrogen at each pump's mark, each reactor's oil at its full rate, the column running, each product, the levels at their sets. */
@@ -1787,7 +1792,7 @@ public abstract class HydroUnitRig {
         for (var k : permits) if (k.meter() != null) out.put("hydrogen to " + k.reactor(), () -> passing(k.meter()) >= k.high());
         for (var w : washes) out.put("wash water by " + w.pump(), () -> passing(gauges.get(w.line())) >= FULL * washed(w));
         double feed = charge();
-        oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= FULL * rate));
+        oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= (onRecycle().contains(tag) ? RUNNING_FEED : FULL) * rate));
         for (var column : columns()) out.put((sections.isEmpty() ? "the column" : column.tag()) + " on its table", () -> runs(column));
         for (var product : products()) out.put(product, () -> crossing(product) >= MADE * feed);
         if (absorber != null) for (var stream : List.of(LoopAbsorber.LEAN, LoopAbsorber.RICH)) out.put(stream + " of " + absorber.tag(), () -> crossing(stream) >= FULL * absorber.pump().flow());
