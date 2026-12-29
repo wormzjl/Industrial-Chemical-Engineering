@@ -640,6 +640,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-30: A flow the plant makes (a column's feed, the oil of a reactor on a recycle) counts as on at three quarters of its sheet's figure, and a recycle's valve must pass 95 % of its set ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.26).
 - 2026-12-30: U-800's flowsheet, `HydrogenUnitSheets`, moves to the tests: the game loads its stored case.
 - 2026-12-30: The eleventh joined run, on `2303429e5`, is green: no network held, no error line, every mark reached; R-502's oil settles at 96 % of its sheet, T-402 keeps a solve pending ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.27).
+- 2026-12-30: T-402's pending solve traced by reading: one is asked every 600 ticks, as its feed swings 3 to 17 times past the composition band; a mean over 6 cycles is proposed for the next batch ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.28).
 
 ## Open items
 

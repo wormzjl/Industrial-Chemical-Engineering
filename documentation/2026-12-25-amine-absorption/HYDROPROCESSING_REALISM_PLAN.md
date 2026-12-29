@@ -728,6 +728,42 @@ the time was water: D-702 filled from 31 to 45 % of its height between 10,255 an
 **R-502's oil settles at 96 % of the sheet**, near tick 19,000, and stays between 38.2 and 38.4 kg/s. *Computed*: the loop then turns 39.8 % on a pass; the sheet has 39 %. The valve passes 95 to 100 % of its set from
 6,055 on.
 
-**T-402 is not at rest.** From tick 3,655 each of the 43 readings shows it "off its table", with a solve pending, and its feed goes between 94 and 108 % of the sheet's after 19,000. Its mark, reached at 6,739, asks a
-solved table and three quarters of the feed; *read*, a pending solve does not stop it (`HydroUnitRig.onTable`). The readings are 600 ticks apart and do not show the ticks between. T-403 takes 92 to 93 % and shows
-the same at 4 of its readings. The cause is not traced. U-400's charge held 32.1 kg/s throughout.
+**T-402 keeps asking solves.** From tick 3,655 each of the 43 readings shows it "off its table", with a solve pending, and its feed goes between 94 and 108 % of the sheet's after 19,000. The readings are 600 ticks
+apart, as its solves are, so all of them fell inside a pending solve (6.28); it is not off its table all the time. T-403 takes 92 to 93 % and shows the same at 4 of its readings.
+U-400's charge held 32.1 kg/s throughout.
+
+### 6.28 Why T-402 always has a solve pending (2026-12-30, by reading; nothing built)
+
+**Each solve ends, and the next is asked as soon as it may be.** *Read*: a solve is applied 200 ticks after it is asked (`ColumnOperation.APPLY_TICKS`), and the next may be asked 600 ticks after the last
+(`SOLVE_SPACING`). *Read from the end states of runs 5 to 11*: T-402's table was asked 200 to 700 ticks before the end in each. In run 11 the last was asked at 28,100 and applied at 28,300. All 43 readings, at 55
+ticks past a multiple of 600, fell in the window from 500 to 700: the solves came one behind the other for 25,000 ticks, and a solve was pending a third of the time. (*Inferred* from the phase; no line logs a solve.)
+
+**What asks.** *Read*: the feed of one cycle, 100 ticks, against the table's: the sum of the differences of its mole fractions over 0.005, or 1 K of its enthalpy (`DriftBands`). *Computed* from the saves, on T-402's
+feed line:
+
+| Save | Ticks since the table was asked | Composition off the table (band 0.005) | Hydrogen, mole fraction, off the table |
+|---|---|---|---|
+| `joined-7801` | 600 | 0.020 | +0.004 |
+| `joined-7926` | 700 | 0.051 | -0.020 |
+| `joined-8052` | 200 | 0.016 | +0.004 |
+| end of run 10 | 200 | 0.071 | +0.029 |
+| end of run 11 | 700 | 0.087 | +0.035 |
+
+So the feed stands 3 to 17 times outside the band, also where the table is 200 ticks old.
+
+**Where the swing comes from.** The line carries D-403's oil, with about 1 % hydrogen by moles, and D-403's gas, which brings the feed's hydrogen to some 20 %. Between `joined-7801` and `joined-7926` the oil went
+from 25.9 to 28.1 kg/s and the gas from 0.49 to 0.46. The level valve moves the oil to hold D-403 within 24.9 to 25.3 % of its height. *Candidate* for what moves the drum's inflow: R-402's last bed, whose outlet read
+369 to 405 °C after 19,000.
+
+**What the column runs on meanwhile.** *Read*: the last solved table. Its rows split what the cycle takes, component by component, and sum to one, so mass and energy close. *Computed*: two tables 600 ticks apart send 3.27 and
+3.47 % of the same feed to the distillate, 0.05 kg/s of 26. The cost is a solve every 600 ticks for a column that never settles, not a wrong balance.
+
+**Proposal, for the next batch.**
+
+1. *The engine's*: a column that is no absorber asks on the mean of its feed over the last 6 cycles, not on one, and solves that mean. An absorber already waits for a state that stands (`DriftBands.Standing`). Physics: the
+   trays and the sump hold minutes of feed, so one cycle's swing is no new state. A drift, such as U-400's naphtha from 0.87 to 1.11 kg/s in 4,200 ticks, still asks.
+2. *First, measure it*: whether the mean stays inside 0.005 is not known. T-402's feed is to be logged each cycle in a joined run.
+3. *The plant's, if the mean still leaves the band*: a looser level loop on D-403, which lets the level move and the oil flow stand, as is usual ahead of a column.
+4. *The review's*: readings at a step that is no multiple of 600.
+
+Ruled out: a wider band, which would leave real changes unsolved in every column.
