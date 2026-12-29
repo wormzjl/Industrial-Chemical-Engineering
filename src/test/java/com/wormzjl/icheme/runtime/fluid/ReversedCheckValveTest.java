@@ -56,8 +56,7 @@ class ReversedCheckValveTest {
 
     /**
      * Its run proves that the network stands still, not held, however the valve came to point back: built so (2 kg/s), and that a set over the pump's 10 kg/s makes no
-     * difference (12 kg/s). Held today at 2 kg/s: the flow valve's change to regulation closes the pump, and the search returns to its first pass. At 12 kg/s the valve never
-     * leaves its open mode, so today's search should end; a hold there refutes that cause.
+     * difference (12 kg/s). At 2 kg/s the flow valve starts to regulate, which must not close the pump, and the plain line behind the check valve is shut, not the pump's own.
      */
     @ParameterizedTest
     @ValueSource(doubles = {2, 12})
@@ -68,7 +67,7 @@ class ReversedCheckValveTest {
         standsStill("built against the pump, " + kilograms + " kg/s");
     }
 
-    /** Its run proves the same for a valve turned round in a running line, and that the line runs as before once it is turned back. Held today when it is turned. */
+    /** Its run proves the same for a valve turned round in a running line, and that the line runs as before once it is turned back. */
     @Test
     void aRunningLineStopsAtACheckValveTurnedRoundAndRunsAgain() {
         line(2);
@@ -83,7 +82,7 @@ class ReversedCheckValveTest {
         assertEquals(2, w.registry.pipeReading(behind).massFlow(), 1e-6, "running again");
     }
 
-    /** Its run proves that the cure asks for no flow valve in one row with the pump: two of them, of 2 and 3 kg/s, on a tee behind the turned check valve. Not run before: today's answer is not known. */
+    /** Its run proves that the cure asks for no flow valve in one row with the pump: two of them, of 2 and 3 kg/s, on a tee behind the turned check valve. */
     @Test
     void twoFlowValvesOnATeeStandStillToo() {
         line(2);

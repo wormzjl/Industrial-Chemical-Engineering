@@ -1014,6 +1014,7 @@ public final class PassiveStepSolver {
             // mode, so the reversible correction comes first.
             // A flow valve that gets less than its set draws the rest out of a one-way end: it opens, and the end is shut with it ({@link
             // DeviceModes#starvedBehind}). It goes before any other change, for the flows that end lends say nothing of the devices behind it.
+            if(illegalDirection>=0)illegalDirection=plainBeside(graph,flows,boundaryClosed,illegalDirection);
             int starved=illegalDirection<0?-1:DeviceModes.starvedBehind(graph,modes,boundaryClosed,illegalDirection,flows);
             if(starved>=0) {
                 deviceChange=-1;deviceNext=null;modes.set(starved,FlowControl.Mode.VALVE_OPEN);
@@ -3089,6 +3090,21 @@ public final class PassiveStepSolver {
     static boolean forwardForbidden(PassiveNetwork graph,PassiveNetwork.Pipe pipe) {
         return graph.reservoirs().get(pipe.second()).kind()==PassiveNetwork.NodeKind.GENERATOR||graph.reservoirs().get(pipe.first()).kind()==PassiveNetwork.NodeKind.VOID;
     }
+    /**
+     * The line to shut for the forbidden flow of connection {@code edge}: of two at one junction that carry the same forbidden flow, the plain one, and the device's own stays open; {@code edge}
+     * where it is plain or has no such neighbour. Either closure stops the flow, but a device whose own line is shut counts as switched off: a pump would stand at no head, and the next step
+     * would start it again into a line that takes nothing. The two flows differ by rounding alone, so the larger says nothing.
+     */
+    static int plainBeside(PassiveNetwork graph,double[] flows,boolean[] boundaryClosed,int edge) {
+        var own=graph.pipes().get(edge);if(own.control() instanceof FlowControl.Passive)return edge;
+        for(int e=0;e<flows.length;e++) {
+            var pipe=graph.pipes().get(e);if(e==edge||boundaryClosed[e]||!(pipe.control() instanceof FlowControl.Passive))continue;
+            if(!meetsAtJunction(graph,pipe,own.first())&&!meetsAtJunction(graph,pipe,own.second()))continue;
+            if(!boundaryAllowed(graph,pipe,flows[e])&&Math.abs(Math.abs(flows[e])-Math.abs(flows[edge]))<=1e-6*Math.abs(flows[edge]))return e;
+        }
+        return edge;
+    }
+    private static boolean meetsAtJunction(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node){return graph.reservoirs().get(node).junction()&&(pipe.first()==node||pipe.second()==node);}
     static boolean boundaryAllowed(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double flow) {
         var a=graph.reservoirs().get(pipe.first()).kind();var b=graph.reservoirs().get(pipe.second()).kind();
         return !pipe.blocked(flow)&&!(flow<0&&(a==PassiveNetwork.NodeKind.GENERATOR||b==PassiveNetwork.NodeKind.VOID)
