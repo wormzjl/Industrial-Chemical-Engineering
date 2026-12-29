@@ -824,14 +824,14 @@ public final class PassiveStepSolver {
             // means the pass sequence cannot make progress. The frozen junction donors, the phase-port segments and the static
             // columns belong to it for the same reason the modes do: they decide which equations this pass states (see
             // {@link PassKey}).
-            var structure=new WorkspaceKey(0,nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,supportCodes(supports),modeCodes,boundaryClosed.clone(),equations.junctionDonorFirst);
+            var structure=new WorkspaceKey(0,nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,supportCodes(supports),modeCodes,boundaryClosed.clone(),equations.junctionDonorFirst,equations.gasAlone);
             var passKey=new PassKey(structure,equations.segmentCodes(),equations.columnCodes(),PhaseActiveSet.verdicts(foldedPhases,standing),proposal==null?-1:proposal.node(),proposal==null?0:proposal.phases(),restarts);
             // Hold fix 4 of 2026-11-24 (bundled seed 116): a repeated key is a cycle only where its earlier pass converged or this
             // one starts from where that one started (PassRecord); a failed pass gave no verdict on its active set.
             var passRecord=seen.get(passKey);
             if(passRecord==null)seen.put(passKey,passRecord=new PassRecord(origin));
             else if(!passRecord.solvedAgainFrom(origin))throw new SparseNewton.Nonconvergence("Phase/device active-set cycle");
-            var key=new WorkspaceKey(Double.doubleToLongBits(dt),nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,structure.supports,modeCodes,structure.boundaryClosed,structure.junctionDonors);
+            var key=new WorkspaceKey(Double.doubleToLongBits(dt),nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,structure.supports,modeCodes,structure.boundaryClosed,structure.junctionDonors,structure.gasAlone);
             var workspace=workspaces.get(key);
             SolverDiagnostics.count(workspace==null?SolverDiagnostics.workspaceBuilds:SolverDiagnostics.workspaceReuses);
             if(workspace==null){if(workspaces.size()>=4)workspaces.remove(workspaces.keySet().iterator().next());var previous=structures.get(structure);workspace=previous==null?new SparseNewton.Workspace(ownership):previous.forkPreconditioner();workspaces.put(key,workspace);}
@@ -1378,13 +1378,13 @@ public final class PassiveStepSolver {
      * the ordering and every retained factorization belong to it as much as to the phase code. */
     private record WorkspaceKey(long stepBits,long[] nodeIds,byte[] kinds,List<PassiveNetwork.Pipe.Identity> pipes,int pipesHash,
                                 int[] phases,boolean[] componentMask,byte[] supports,byte[] modes,boolean[] boundaryClosed,
-                                boolean[] junctionDonors) {
+                                boolean[] junctionDonors,boolean[] gasAlone) {
         @Override public boolean equals(Object other) {
             return other instanceof WorkspaceKey key&&stepBits==key.stepBits&&Arrays.equals(nodeIds,key.nodeIds)
                     &&Arrays.equals(kinds,key.kinds)&&pipesHash==key.pipesHash&&(pipes==key.pipes||pipes.equals(key.pipes))&&Arrays.equals(phases,key.phases)
                     &&Arrays.equals(componentMask,key.componentMask)&&Arrays.equals(supports,key.supports)
                     &&Arrays.equals(modes,key.modes)&&Arrays.equals(boundaryClosed,key.boundaryClosed)
-                    &&Arrays.equals(junctionDonors,key.junctionDonors);
+                    &&Arrays.equals(junctionDonors,key.junctionDonors)&&Arrays.equals(gasAlone,key.gasAlone);
         }
         @Override public int hashCode() {
             int hash=31*Long.hashCode(stepBits)+Arrays.hashCode(nodeIds);
@@ -1392,7 +1392,7 @@ public final class PassiveStepSolver {
             hash=31*(31*hash+Arrays.hashCode(phases))+Arrays.hashCode(componentMask);
             hash=31*hash+Arrays.hashCode(supports);
             hash=31*(31*hash+Arrays.hashCode(modes))+Arrays.hashCode(boundaryClosed);
-            return 31*hash+Arrays.hashCode(junctionDonors);
+            return 31*(31*hash+Arrays.hashCode(junctionDonors))+Arrays.hashCode(gasAlone);
         }
     }
     /**
@@ -1871,7 +1871,7 @@ public final class PassiveStepSolver {
     double endViscosity(int node,FluidThermodynamics.State s,PortEnd end) {
         var particles=particles(node);double oil=PhaseDraw.oilShare(model,s,end);
         if(PhaseDraw.mixed(oil))return PortStreams.mixedViscosity(model,s,oil,viscosities,particles);
-        int phase=PhaseDraw.leading(model,s,end.port(),oil);
+        int phase=PhaseDraw.leading(model,s,end,oil);
         return phase<0?viscosity(s,null,particles):model.phaseViscosity(s,phase,viscosities,null,particles);
     }
     /**

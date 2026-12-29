@@ -226,17 +226,18 @@ final class MoverSuction {
             // left it with no NPSH, no cavitation and no wear.
             var walk=InletPhase.walk(graph,edge);boolean direct=walk.via()<0;
             int supplier=direct?pipe.first():walk.node();var s=states.get(supplier);
-            int label=drawnLiquid(s,direct?pipe.firstPort():graph.pipes().get(walk.via()).portAt(supplier));
+            int label=drawnLiquid(s,direct?PortEnd.first(graph,pipe):PortEnd.at(graph,graph.pipes().get(walk.via()),supplier));
             // One dense fluid is drawn as a liquid while it is liquid-like at all, in either slot (S4 of batch
             // 2026-11-15-supercritical-fluids): its E is read, which stands only at a real flash; it has no p_v (S4b).
             if(label<0&&!(s.dense()&&FluidThermodynamics.liquidLikeWeight(s)>0))continue;
             c.floorSuppliers[edge]=s;floors[edge]=Double.NaN;zoneEdges[edge]=Double.NaN;
         }
     }
-    /** The liquid label (OIL or AQUEOUS) a pump draws from supplier state {@code s} through its end {@code port}: the port's
-     * leading liquid; the hydrocarbon liquid where it draws both or the bulk and the supplier holds one; -1 for none. */
-    private int drawnLiquid(FluidThermodynamics.State s,PassiveNetwork.PhasePort port) {
-        int leading=PhaseDraw.leading(model,s,port);
+    /** The liquid label (OIL or AQUEOUS) a pump draws from supplier state {@code s} through its end {@code end}: the port's
+     * leading liquid; the hydrocarbon liquid where it draws both or the bulk and the supplier holds one; -1 for none, a bulk end that draws the gas alone included. */
+    private int drawnLiquid(FluidThermodynamics.State s,PortEnd end) {
+        int leading=PhaseDraw.leading(model,s,end);
+        if(end.port()==PassiveNetwork.PhasePort.BULK&&leading==FluidThermodynamics.GAS)return -1;
         if(leading==FluidThermodynamics.OIL||leading==FluidThermodynamics.AQUEOUS)return leading;
         if(FluidThermodynamics.holdsPhase(s,FluidThermodynamics.OIL))return FluidThermodynamics.OIL;
         return FluidThermodynamics.holdsPhase(s,FluidThermodynamics.AQUEOUS)?FluidThermodynamics.AQUEOUS:-1;

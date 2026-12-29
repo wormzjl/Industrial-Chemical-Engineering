@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.Prepared;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
+import com.wormzjl.icheme.science.fluid.transport.SolidMobility;
 
 /**
  * The stream functions of a network model (finding F8 of batch 2026-11-13-codebase-review): a node's hydraulic velocity
@@ -253,13 +254,20 @@ final class NetworkStreams {
     /** Whether the state holds any fluid phase: not a vessel holding only solids ({@link FluidThermodynamics#solidState}). */
     public static boolean holdsFluid(State state){return state.vaporVolume()>0||state.condensedVolume()>0;}
     /**
-     * Owner decision D33: solids ride the liquid. A connection's BULK end draws a uniform share of what its donor holds,
-     * the solids carried by the liquid at {@code solids * liquid drawn / liquid held}; where no liquid is held nothing
-     * carries them (frost on a tank's walls, a dry bed), so the end draws the donor's gas exactly where that differs from
-     * its bulk: a gas beside solids with no liquid (a stand-in liquid, D29 A, is a liquid here).
+     * What does not move stays and the gas beside it goes on. A connection's BULK end draws a uniform share of what its donor
+     * holds, the solids carried by the liquid at {@code solids * liquid drawn / liquid held} (owner decision D33: solids ride
+     * the liquid); it draws the donor's gas alone where nothing carries the rest: a gas beside solids with no liquid (frost on
+     * a tank's walls, a dry bed; a stand-in liquid, D29 A, is a liquid here), and a gas over a liquid too viscous to move,
+     * which lies on the wall as a deposit ({@link SolidMobility#immobileLiquid}, on {@code particles}, the node's vector) where
+     * the node has {@code room} for one: a fitting holds a fixed mass, so nothing can be left in it. The liquid's viscosity
+     * is asked only where both are held.
      */
-    public static boolean bulkDrawsGas(State state) {
-        return !(state.condensedVolume()>0)&&state.vaporVolume()>0&&!state.solids().empty();
+    public static boolean bulkDrawsGas(FluidThermodynamics model,State state,double[] particles,boolean room) {
+        return bulkDrawsGas(state,room&&state.vaporVolume()>0&&state.condensedVolume()>0&&SolidMobility.immobileLiquid(model,state,particles));
+    }
+    /** {@link #bulkDrawsGas(FluidThermodynamics,State,double[],boolean)} where whether a liquid it holds lies as a deposit is known ({@code lies}). */
+    public static boolean bulkDrawsGas(State state,boolean lies) {
+        return state.vaporVolume()>0&&(state.condensedVolume()>0?lies:!state.solids().empty());
     }
     /** The share of the state's solids a phase stream carries: none in the gas, the liquids' in proportion to their
      * volumes ({@code 1.0} exactly for the only liquid held). */
