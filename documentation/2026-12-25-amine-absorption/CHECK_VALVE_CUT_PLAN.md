@@ -689,3 +689,16 @@ The gate that refuses is the one of the hydraulic and energy rows. No water is m
 **Tests.** `FittingVolumeTest.aRingWhoseWaterStandsComesToRest`: a tank and two fittings, the heavier one on either side; every node stays within 4 K and the ring keeps every mole. On the solver without the rule the ring came through as well, after 16 refused tries, so it proves the state and the balance, not the hold: that is the held test, back in the lane.
 
 **Run**: the picks since `479b22363`, 2,316 tests, the held one among them. Only the known Chinese text fails (`SimulatorColumnsTest`), which waits for the translation commit.
+
+## 19. The valve that raised its header to 50 bar, and the one that stayed shut (2026-12-30)
+
+Both stood in the joined world on the plot (saves `joined-1301`, `joined-3501-2`).
+
+| | Expected | What the law did | Cure |
+|---|---|---|---|
+| U-800's import, 21.5 bar before its dead-ended header | the header stands at 21.5 bar at most | the import's pipe passed 8.1 kg/s near the greatest speed, which reads as a line that holds its flow. The law asked what pressure would press 8.1 kg/s into the header, found some 50 bar, and gave the stock at that pressure: the header stood at 50.19 bar and the adsorbers' 22 bar product shut against it | nothing is given over the pressure the upstream line has at the valve in that cycle. The pressure a held flow needs is shown to the *void*: the line passes there, and that pressure is given from the next cycle on, or it stands, and what it stands at is all there is |
+| U-300's and U-500's make-up valves, 50 bar before and 5 behind | the machine's flow passes | the machine had stood, its line read as one that holds its flow, and the stock ran out. When it drew again it got nothing, for the valve was empty; the law read that as a line that takes nothing and shut the void on it by 0.4 a cycle, down to 1e-7 kg/s | a line without a flow stands by itself only where the pressure shown to it says so. One that stands under the pressure given got no stock, and takes what it took |
+
+- The branch that gave up to a tenth over the shown pressure, and without a bound where the line took less than it was given, is gone. A line that holds its flow is remembered by no highest pressure any more, but for the cycles its void is shut (a shut line shows nothing).
+- Where nothing comes in, the stock leaves at the pressure it came in at (6099e9c31), also into a line that stands over the source by then: up to the stock of some cycles, and never at more than its source had.
+- Tests: `aSourceBeforeADeadEndedHeaderNeverRaisesItOverItsOwnPressure`, `anEmptyValvePassesAgainWhenItsSourceIsBack` (law alone), `aHeaderNeverStandsOverWhatFeedsIt` (solver). The laws out of the two saves, a cycle on: the import gives at 21.50 bar, the make-up voids open to 0.46 and 0.050 kg/s.
