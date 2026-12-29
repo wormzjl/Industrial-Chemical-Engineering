@@ -188,3 +188,37 @@ start. No new number. Starting from Wilson's K alone does not do it: there is no
 - *Calls of the audit's own flash* (*counted*, before and after): medium crude preset 18 audits, 16 fugacities, no plain flash, both; the fractionator of the raw oils 17, 18, none, both; the fractionator of the stripped oil 66 audits and refused, now 10 audits, 20 fugacities, 10 plain flashes and accepted.
 
 **Tests.** `V3HeavyFeedStartTest.aFractionatorOfAStrippedOilGivesNoGas`: six settings, no gas, the oil out as liquid the 29.85 kg/s that came in. The picks (186 classes): no accepted column moves and no reference moves. `V3SteamFeedContractTest`'s stand-in property model had no flash and got one, one phase whatever the composition.
+
+## 9. The drum refuses no column, and a condenser that condenses nothing gives no reflux (2026-12-29)
+
+**Expected.** A condenser set above the dew point of the overhead condenses nothing: no reflux, the overhead leaves as gas, the trays over the feed are dry, and the column still runs. A drum whose liquid would give some gas is a stream the line behind it
+flashes, no reason for a column to stand still (the owner: "should not enforce it at all").
+
+**What the code did** (*measured*, two ordinary columns). A light one (100 mol/s, 4 bar) ran to 361.5 K and a naphtha column (2.5 bar) to 435.2 K; every setting over that was refused, "NONCONVERGENCE" on the grid of 4 trays, the drum's flash "VAPOR, not two-phase". Their columns without
+reflux converge at once, top trays at 361.6 and 436.7 K. Only the condition `chemistry() != null` of `V3IdleCondenser` kept them out: nothing in that route needs chemistry.
+
+**The cure.**
+- *The order.* A calculation runs as before. Only where all of it is refused, the plant's ladder of draws, duties and pressure included, does it run a second time (`V3DrumAsSolved`). So no accepted column can move.
+- *No reflux.* In the second run each request first asks its column without reflux. It stands where the flash of its overhead at the set temperature is all gas, water beside the oil counted; where a little condenses it is a start for the one with reflux.
+- *The drum.* Where a converged pass was refused for `CONDENSER_PHASE` alone and the other branch does not solve, that pass is published, the check a notice that says what the flash found.
+- *Of two that stand, the nearer.* At 436 K the naphtha column's only converged pass is a total condenser that calls 60.7 mol/s liquid where the flash says gas. The column without reflux would condense 0.65 % of its overhead: it stands in the other's place, for its drum is the nearer to its flash.
+- *Heat.* The table without a distillate takes no condenser duty; what the two property packages differ by goes to the bottoms, as an amine column's does (`SplitTable.idle`).
+- *The next solve* starts on the side the last one stood on, and changes sides where the set temperature does.
+
+| Naphtha column, set temperature, K | Before | Now |
+|---|---|---|
+| 435.2 | 0.159 mol/s of distillate | the same |
+| 435.4 to 436.4 | refused | no reflux; 1.4 to 0.14 % of the overhead would condense, as a notice |
+| 436.6 and over | refused | no reflux, 88.1 mol/s of gas, 11.9 of bottoms |
+
+A crude column with steam and two side draws over the feed at 620 K: the draws stand on dry trays and give nothing, by the ladder that lowers them; gas at 616 K, bottoms at 549 K. Its cycle keeps every mole and joule.
+
+**Left.**
+- A steam stripper between 612 and 616 K, just under its top tray's 616.1 K, is still refused: no pass with reflux converges there, for other reasons than its drum, and its column without reflux would condense a little. As before this change.
+- A drum that condenses water and no oil has no form in the solver.
+
+**How often** (*counted* over 130 of the 132 test classes of the picks that solve columns; the sheets of U-400 and U-500 were not counted, and their columns are accepted). The six columns that publish by the rule are those of the new tests. No column of a test world, a preset or a sheet does: none was refused. About twenty requests that other tests expect to be refused run a second time, and all stay refused.
+
+**Tests.** `V3DrumAsSolvedTest` (6) and `ColumnWithoutRefluxTest` (2) are new. The picks since `9fa78b41e`: `columnGates` 69 classes and 455 tests, `equipmentGates` 1 and 41, `holdGates` 15 and 108,
+`test` 122 and 987. No reference moves and no test that expected a refusal changes. Two fail, both known: `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese` (the translation commit) and `HydroResidueUnitTest.theSheetMakesThePlansProducts` (the oil's yield, 96.8 % against 97).
+The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fails on a stored size (methane 4.44e-4 against 6.79e-4), the same on the column code before this change.

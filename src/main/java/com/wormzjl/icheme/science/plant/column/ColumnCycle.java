@@ -504,13 +504,13 @@ public final class ColumnCycle {
             left += solvedDuty[j] - pa[j];
         }
         var solvent = table.solvent();
-        if (solvent != null && solvent.idle()) {
+        if (table.idle()) {
             int bottoms = table.product(Port.BOTTOMS, 0);
             var held = products.get(bottoms);
             products.set(bottoms, new Account(held.moles(), held.energy() + (energyIn + reboiler + paTotal - out)));
             out = energyIn + reboiler + paTotal;
         }
-        double condenser = solvent != null && solvent.idle() ? 0 : out - energyIn - reboiler - paTotal;
+        double condenser = table.idle() ? 0 : out - energyIn - reboiler - paTotal;
         // The condenser closes the balance; the trip compares it with the solved duty plus what the pumparounds left (L3), so a
         // short pumparound alone never trips.
         double solved = table.condenserPerFeed() * fed + left;

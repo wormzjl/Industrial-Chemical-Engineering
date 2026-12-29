@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnOutcome;
 import com.wormzjl.icheme.science.column.v3.V3ColumnProblemResolver;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3ComponentBasis;
+import com.wormzjl.icheme.science.column.v3.V3DrumAsSolved;
 import com.wormzjl.icheme.science.column.v3.V3InitializationOptions;
 import com.wormzjl.icheme.science.column.v3.V3NeuralRegistry;
 import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
@@ -518,12 +519,12 @@ public final class ColumnSolve {
      */
     public static V3ColumnOutcome calculate(V3ColumnInput input, V3NeuralSeed seed, MaterialCatalog catalog, double screen, ColdStart cold, Runnable checkpoint) {
         var warm = warm(seed, input.componentBasis());
-        return MaterialRuntime.with(catalog, input.packageId(), () -> V3RatedTrays.solve(input, warm, (asked, from) -> {
+        return MaterialRuntime.with(catalog, input.packageId(), () -> V3DrumAsSolved.within(warm, () -> V3RatedTrays.solve(input, warm, (asked, from) -> {
             if (cold == ColdStart.CLASSICAL) return V3ColumnCalculator.calculateWithStrategy(asked, checkpoint::run, V3SolveStrategy.AGGRESSIVE, from, screen);
             var outcome = from == null ? null : V3ColumnCalculator.calculateWithStrategy(asked, checkpoint::run, V3SolveStrategy.AGGRESSIVE, from, screen);
             if (!(outcome instanceof V3ColumnOutcome.Success)) outcome = V3ColumnCalculator.calculate(asked, checkpoint::run, 0, 0, LEARNED_START, V3NeuralRegistry.bundled().bind(catalog, asked), screen);
             return outcome;
-        }));
+        }), outcome -> outcome, (first, late) -> late));
     }
 
     /**
@@ -923,7 +924,9 @@ public final class ColumnSolve {
                             (asked, from) -> V3ColumnCalculator.calculatePressureRise(asked, checkpoint::run, V3SolveStrategy.AGGRESSIVE, from, screen))));
         }
         boolean fromNothing = warm == null && job.trigger() != DriftBands.Trigger.START && !design.sideDraws().isEmpty() && design.pumparounds().isEmpty();
-        var answered = lowered(askedDuties, job.fallbacks(), job.draws(), fromNothing, atSetDraws, solve, (solved, share) -> supply(solved, share, draws(design, drawRatios, rate)));
+        // The whole ladder first with the drum's phase checked and a reflux; only what none of it solves stands otherwise.
+        var answered = V3DrumAsSolved.within(warm, () -> lowered(askedDuties, job.fallbacks(), job.draws(), fromNothing, atSetDraws, solve, (solved, share) -> supply(solved, share, draws(design, drawRatios, rate))),
+                AtDraws::outcome, (first, late) -> new AtDraws(late, first.duties(), first.draws()));
         var outcome = answered.outcome();
         if (!Arrays.equals(askedDuties, answered.duties())) {
             paRatios = answered.duties();
@@ -1013,14 +1016,15 @@ public final class ColumnSolve {
         for (double q : pa) paTotal += q * rate;
         double condenser = closure(out, in, solved.reboilerPerFeed() * rate, paTotal) / rate;
         var record = solved.solvent();
-        // A condenser that condenses nothing takes no duty: what the two property packages differ by goes to the bottoms' heat.
-        if (record != null && (solved.condenserPerFeed() == 0 || condenser >= 0)) {
+        // A condenser that condenses nothing takes no duty: what the two property packages differ by goes to the bottoms' heat. On oil trays the superheat
+        // a condenser just above the dew point takes, of 1 K or so, goes there too: a duty that small closes no balance.
+        if (record != null ? solved.condenserPerFeed() == 0 || condenser >= 0 : solved.product(Port.DISTILLATE, 0) < 0) {
             double bottomsEnergy = 0;
             for (int i = 0; i < world.size(); i++) bottomsEnergy += enthalpy[bottoms][i] * split[bottoms][i];
             double factor = (bottomsEnergy - condenser * rate) / bottomsEnergy;
             for (int i = 0; i < world.size(); i++) enthalpy[bottoms][i] *= factor;
             condenser = 0;
-            record = record.withIdle(true);
+            if (record != null) record = record.withIdle(true);
         }
         double cooled = switch (job.condenser()) {
             case EXCHANGER -> condenser;

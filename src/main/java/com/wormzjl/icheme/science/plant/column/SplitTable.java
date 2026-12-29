@@ -310,6 +310,11 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         }
     }
 
+    /** Whether the condenser of the solved column condenses nothing and takes no duty: the column has no reflux and no distillate, and its heat closes at the bottoms. */
+    public boolean idle() {
+        return solvent != null ? solvent.idle() : !absorber() && condenserPerFeed == 0 && product(Port.DISTILLATE, 0) < 0;
+    }
+
     /** Whether this is an absorber's: it splits a gas and a solvent together ({@link #meet}), per mole of the gas. */
     public boolean absorber() {
         return reference.solvent != null;

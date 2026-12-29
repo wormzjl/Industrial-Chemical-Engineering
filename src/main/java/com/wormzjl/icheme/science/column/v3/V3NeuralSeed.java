@@ -13,6 +13,8 @@ public final class V3NeuralSeed {
     private final double[][] liquid, vapor;
     private final double[] temperatures, freeWater;
     private final boolean[] wetTrays;
+    /** Whether this is the profile of a column whose drum stands as solved ({@link V3DrumAsSolved}). */
+    private boolean drumAsSolved;
 
     public V3NeuralSeed(V3ColumnInput input, String propertyRevision, V3CondenserPhaseBranch branch,
             double[][] liquid, double[][] vapor, double[] temperatures, double[] freeWater, boolean[] wetTrays) {
@@ -36,6 +38,14 @@ public final class V3NeuralSeed {
         }
     }
 
+    /** This profile, of a column whose drum stands as solved. */
+    V3NeuralSeed withDrumAsSolved() {
+        V3NeuralSeed seed = new V3NeuralSeed(input, propertyRevision, branch, liquid, vapor, temperatures, freeWater, wetTrays);
+        seed.drumAsSolved = true;
+        return seed;
+    }
+
+    boolean drumAsSolved() { return drumAsSolved; }
     public V3ColumnInput input() { return input; }
     public String propertyRevision() { return propertyRevision; }
     public V3CondenserPhaseBranch branch() { return branch; }
