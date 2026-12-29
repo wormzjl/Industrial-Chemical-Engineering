@@ -364,7 +364,14 @@ public final class YardKit {
         var ports = new HashMap<UUID, DataPort>();
         for (var c : plant.cables.values()) {
             for (var p : c.sockets()) ports.put(p.id(), p);
-            for (var at : c.cells()) if (plant.level.getBlockEntity(at) instanceof ConduitBlockEntity cable && cable.geometry().medium() == CableMedium.DATA) cables.put(at, cable.cable());
+            // With the cable it was joined to, a trunk laid by another ({@link #trunk}).
+            var next = new java.util.ArrayDeque<>(c.cells());
+            while (!next.isEmpty()) {
+                var at = next.poll();
+                if (cables.containsKey(at) || !(plant.level.getBlockEntity(at) instanceof ConduitBlockEntity cable) || cable.geometry().medium() != CableMedium.DATA) continue;
+                cables.put(at, cable.cable());
+                for (var d : laid(plant.level, at)) next.add(at.relative(d));
+            }
         }
         var bus = new DataBus(cables.values(), ports);
         plant.cables.forEach((what, c) -> {
