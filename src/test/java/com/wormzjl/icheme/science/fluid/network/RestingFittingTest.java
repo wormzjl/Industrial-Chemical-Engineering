@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A flow the solver does not tell from none states no fitting (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 38). The island of coking seed 441 as it
@@ -96,5 +97,25 @@ class RestingFittingTest {
         var fitting = result.graph().reservoirs().get(0);
         assertFalse(PhaseActiveSet.apart(MODEL, fitting, fitting.state()), "its state is its contents'");
         assertTrue(fitting.state().temperature() > 700, "hot oil, not the methane beside it: " + fitting.state().temperature() + " K");
+    }
+
+    /**
+     * A fitting of oil and gas at 731 K that is stated with the methane passing over it: split as the oil was, a part of that methane would be a liquid, and there is none at this temperature.
+     * It has the phases a flash of what it is stated with gives. {@code own}: the share of its own contents in that.
+     */
+    @ParameterizedTest
+    @ValueSource(doubles = {0, .01, .3, 1})
+    void aFittingIsStatedInThePhasesItsContentsHave(double own) {
+        var node = NODES.get(1);
+        double[] oil = node.moles(), gas = NODES.get(5).moles(), booked = new double[oil.length];
+        var state = MODEL.flashTP(node.kelvin(), node.pressure(), oil, NOOP);
+        assertTrue(state.liquidSlotVolume() > 0 && state.vaporVolume() > 0);
+        for (int c = 0; c < booked.length; c++) booked[c] = own * oil[c] / PhaseLayout.sum(oil) + (1 - own) * gas[c] / PhaseLayout.sum(gas);
+        var stated = ConservativeTransport.repartition(MODEL, state, booked);
+        assertArrayEquals(booked, PhaseLayout.totalAmounts(stated), 1e-14, "no amount is changed");
+        assertEquals(state.temperature(), stated.temperature());
+        assertEquals(state.pressure(), stated.pressure());
+        if (own < .1) assertEquals(MODEL.flashTP(node.kelvin(), node.pressure(), booked, NOOP).volume(), stated.volume(), 1e-12 * stated.volume(), "the flash's phases");
+        if (own == 0) assertEquals(0, stated.liquidSlotVolume(), "methane is no liquid here");
     }
 }

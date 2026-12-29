@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.linalg.*;
 import com.wormzjl.icheme.science.fluid.solver.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel;
 import com.wormzjl.icheme.science.fluid.thermo.NetworkCrystals;
 import java.util.*;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
@@ -961,7 +962,9 @@ public final class ConservativeTransport {
      * step's flows deliver nitrogen to, hold class E3) has no phase to go to and no partial pressure to be evaluated at,
      * so such a node is flashed at its temperature and pressure instead, the phase set the booked amounts form; it is
      * never committed as it stands, the pass loop reseeds the node from it and solves the pass again. Every other node is
-     * restated exactly as before, with the flash's trace-phase rule applied to the split (decision D34,
+     * restated in its own phases, unless one of them has no root for its share of the booked amounts at the node's temperature and pressure ({@link HydrocarbonModel.RootAbsent}): its
+     * phases are then what a flash of the amounts gives. The gas that passes over a fitting's hot oil, split as the oil was, is a liquid that is none (coking seed 441, batch
+     * 2026-12-25-amine-absorption). The flash's trace-phase rule applies to the split (decision D34,
      * {@link FluidThermodynamics#foldTracePhases}): a node is never committed with a phase its flash would not give it.
      */
     static FluidThermodynamics.State repartition(FluidThermodynamics model,FluidThermodynamics.State state,double[] moles){return repartition(model,state,moles,false);}
@@ -986,9 +989,12 @@ public final class ConservativeTransport {
             for(int slot=0;slot<3;slot++){if(slot==largest)continue;out[slot][c]=moles[c]*(state.amountsView(slot)[c]/total);rest-=out[slot][c];}
             out[largest][c]=rest;
         }
-        if(rigid)return model.folded(model.adoptingState(state.temperature(),state.pressure(),out[0],out[1],out[2],null),false,true).withSolidState(state.solids(),state.solidMoments());
-        if(model.foldTracePhases(out[0],out[1],out[2]))SolverDiagnostics.count(SolverDiagnostics.traceFolds);
-        return model.adoptingState(state.temperature(),state.pressure(),out[0],out[1],out[2],null).withSolidState(state.solids(),state.solidMoments());
+        FluidThermodynamics.State restated;
+        try {
+            if(!rigid&&model.foldTracePhases(out[0],out[1],out[2]))SolverDiagnostics.count(SolverDiagnostics.traceFolds);
+            restated=model.adoptingState(state.temperature(),state.pressure(),out[0],out[1],out[2],null);
+        } catch(HydrocarbonModel.RootAbsent absent){restated=model.flashTP(state.temperature(),state.pressure(),moles,()->{});}
+        return (rigid?model.folded(restated,false,true):restated).withSolidState(state.solids(),state.solidMoments());
     }
     /** A vessel that held no fluid at the step start and that the step solved with no phase support: no unknowns, its state
      * the ambient or its solids' (decision D54, {@code PassiveStepSolver.dry}). One the step laid out holds its own phases. */

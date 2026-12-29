@@ -1417,7 +1417,7 @@ whose liquid has no root at its temperature, which was refused at every step siz
 | Refused | 24 | 0 |
 | Fitting shows 343 to 350 K | 51 | 0 |
 
-**Test:** `RestingFittingTest`, the island with its tank at five pressures. The seed itself was not run again.
+**Test:** `RestingFittingTest`, the island with its tank at five pressures. The seed itself, run on it, was held again 60 ticks later: sections 42 and 43.
 
 ## 39. The valve before U-500's exchanger, held as the first oil comes: built (2026-12-30)
 
@@ -1461,3 +1461,16 @@ The pressure between the two rises until the valve stands wide open, and the lin
 
 **Now** (*measured*, offline at the drives' live power): `joined-3006` takes 3 steps for 64 attempts before, and no cycle for 34; the three later saves pass without a refused step. `joined-3508` (tick 2944) was held offline as well, after 37 attempts, and passes in 2 steps.
 U-700's sour water line (`joined-3303`, island 16905) passes offline with and without the change, so this says nothing of its hold. **Test:** `FlowValveLineTest.aVolumeOfTheWaterThatComesFillsTheLineBehindIt`.
+
+## 42. Coking seed 441, a liquid that is none: built (2026-12-30)
+
+On the rule of section 38 the seed was held 60 ticks later (committed tick 1632, island 31): "Liquid root absent" at 741.08 K and 38.98 bar, 21 refusals.
+
+**Expected.** Methane comes to a fitting of oil at 741 K. The two are near their critical point: the oil holds a quarter of methane, and a mixture of mostly methane is one gas.
+
+**What the code did** (*measured* on the fittings of the report). `ConservativeTransport.repartition` states what a step booked in the phases the fitting had, each component shared out as it was. The gas that passes over the oil, shared as the oil's methane was, gives a liquid of mostly methane, and there is none at 741 K.
+Each fitting's phases with each other fitting's amounts: 21 of 125 pairs refused, all with little of the fitting's own contents in what is booked. That it was such a pair that held the seed is *read* from its words and temperature; the island rebuilt from the report at rest does not come to one.
+
+**The rule** (approved 2026-12-30). A node's phases are what a flash of its contents gives. Where a phase the node had has no root for its share, the booked amounts are flashed at the node's temperature and pressure. No amount changes.
+
+**Now** (*measured*): 125 of 125 pairs are stated. The seed, run once, has none of these refusals and goes on to the next hold (section 43). **Test:** `RestingFittingTest.aFittingIsStatedInThePhasesItsContentsHave`.
