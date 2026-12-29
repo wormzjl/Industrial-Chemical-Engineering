@@ -631,6 +631,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-30: The sixth joined run: no network held, no error line, all three absorbers treat at their set solvent, R-502 has its oil. Still red: U-400's product columns get less than their set feed, and U-500's T-501 surges ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.18).
 - 2026-12-30: D-501 of U-500 holds 35 %, not 10: at 10 % a third or more of the wash water went on with both stages' oil and boiled in T-501's feed line. A column is on its table only with 90 % of its sheet's feed ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.19).
 - 2026-12-30: The seventh joined run, on `f06d55844`: no network held, T-501 runs on its table; red by two check valves whose outlets the solver let stand open over their sets, and by R-502's oil at 34 to 36 of 37.6 kg/s ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.20).
+- 2026-12-30: The purges' main before X-801 has a relief to the fuel gas at 28 bar: X-801's ask follows its product, and every other end had a set flow ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 
 ## Open items
 

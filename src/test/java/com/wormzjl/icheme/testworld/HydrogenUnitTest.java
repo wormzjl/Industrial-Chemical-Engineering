@@ -10,6 +10,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * U-800 on its sheet, without a world (batch 2026-12-25-amine-absorption, package T), as {@link TreatingUnitTest} is U-600: it gives the three loops the hydrogen they take, pure enough, at the sizes
@@ -64,6 +65,15 @@ final class HydrogenUnitTest {
     }
 
     /** What the simulator at spawn opens: this sheet at these sizes, with results that still stand on the catalog's data. */
+    /** The purges' relief stands over all the raw gas's supply can bring its line to, under the loops' pressures, and passes every purge with the spare at under 60 m/s where the adsorbers take none. */
+    @Test
+    void theReliefTakesEveryPurge() {
+        assertTrue(HydrogenRig.RELIEF_PRESSURE > HydrogenRig.RAW_SUPPLY && HydrogenRig.RELIEF_PRESSURE < HydroUnit.ABSORBER.pressure());
+        double moles = HydroUnitRig.SPARE * HydrogenRig.purges().values().stream().mapToDouble(Double::doubleValue).sum();
+        double speed = moles * 8.314462618 * TreatingUnit.LEAN_TEMPERATURE / HydrogenRig.FUEL_MAIN / (Math.PI / 4 * HydrogenRig.RELIEF_BORE * HydrogenRig.RELIEF_BORE);
+        assertTrue(speed < 60, () -> "the relief's line at " + speed + " m/s");
+    }
+
     @Test
     void theStoredCaseIsTheSettledSheet() throws Exception {
         HydroChecks.stored(HydrogenUnit.CASE, at.sheet(), at.run());
