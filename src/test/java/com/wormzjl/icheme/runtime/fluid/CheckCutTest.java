@@ -242,9 +242,11 @@ class CheckCutTest {
             double west = rig.vessel(v[0]).state().pressure(), east = rig.vessel(v[1]).state().pressure();
             System.out.println("CHECK_VOLUMES " + volume + " m3: west " + west + " Pa, east " + east + " Pa, left " + rig.kilograms() + " kg");
             rig.closes(volume + " m³");
-            double left = rig.kilograms(), all = 300_000 * volume * .0280134 / (8.314462618 * 298.15);
-            assertTrue(west <= east && west >= 125_000 && east <= 170_000, volume + " m³: " + west + " and " + east + " Pa");
-            assertTrue(left <= .05 * all, volume + " m³: left in the valve " + left + " of " + all + " kg");
+            double left = rig.kilograms();
+            assertTrue(west <= east, volume + " m³: the lower one over the upper");
+            assertEquals(150_000, west, 12_000, volume + " m³: the west one");
+            assertEquals(150_000, east, 12_000, volume + " m³: the east one");
+            assertTrue(left <= .02, volume + " m³: left in the valve " + left + " kg");
             rig.cycles(10);
             assertEquals(left, rig.kilograms(), 0, volume + " m³: at rest");
         }
