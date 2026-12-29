@@ -99,6 +99,7 @@ class EventPathWorld {
                     if(DesalterCut.cut(unit))return cut==null?Set.of():cut.compoundsOf(port);
                     if(ReactorCut.cut(unit))return reactors==null?Set.of():reactors.compoundsOf(port);
                     if(PurifierCut.cut(unit))return purifiers==null?Set.of():purifiers.compoundsOf(port);
+                    if(StorageCut.cut(unit))return storages==null?Set.of():storages.compoundsOf(port);
                     return Set.of();
                 }
                 var column=columns==null?Set.<String>of():columns.compounds(port);var converter=converters==null?Set.<String>of():converters.compounds(port);
@@ -140,6 +141,22 @@ class EventPathWorld {
         purifiers.operation().sizes(beds::get);
         coordinator.ports(IslandCoordinator.Ports.both(cut,purifiers));
         return purifiers;
+    }
+    /** The storage tanks, where a test runs them ({@link #storages()}; batch 2026-12-25-amine-absorption). */
+    StorageCut storages;
+    /** Runs the storage tanks beside the desalters, as FluidWorldAuthority wires them; their tables solved at once. */
+    StorageCut storages() {
+        storages=new StorageCut(ledger,coordinator,registry::portOwner,model);
+        coordinator.ports(IslandCoordinator.Ports.both(cut,storages));
+        return storages;
+    }
+    /** A storage tank as a structure registers it: a marked open vessel of {@code geometry} with its ports, holding {@code charge} (null: nothing). */
+    long placeStorage(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,StartingCharge charge) {
+        long id=ledger.nextIdentity();
+        var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
+        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),true,geometry,null).withStorage(true);
+        registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0,charge))),id+1,null);
+        return id;
     }
     /** An adsorber set as a structure registers it: an empty reservoir of {@code geometry} with its ports and its product's set pressure, Pa. It is uncharged. */
     long placePurifier(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double set) {
@@ -294,6 +311,7 @@ class EventPathWorld {
         if(boilers!=null)boilers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(reactors!=null)reactors.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(purifiers!=null)purifiers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
+        if(storages!=null)storages.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();
         if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}
