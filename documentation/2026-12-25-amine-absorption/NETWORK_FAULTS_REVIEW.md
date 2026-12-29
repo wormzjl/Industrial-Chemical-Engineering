@@ -1178,8 +1178,10 @@ min(set, speed at which the rating is spent) in one step; a gearbox's limit goes
 **Ruled 07:54 and written, still unbuilt.**
 - **The scan cure is in**, with a test on a real interlock program: its meter's line belongs to no network, the box is due, and its scan writes the stop. That the drive then stops in the world is not run yet.
 - **A start guess is kept for any refused flash**, in five places: what arrives in an empty vessel (`StartSeeds` 312), a junction's mixture of its stock and what arrives (335), a junction's take (451), a junction's own split at a tried pressure (658), a seed whose phase was drawn off
-  (`StepEquations` 705). A refused flash of a result still refuses the step. *Open*: a sixth stands beside them and refuses the step, a vessel's own
-  first guess (`StartSeeds` 67, with a trace of each compound that can reach it). Its comment calls it a guess too; what it would keep instead is the vessel's state without those traces.
+  (`StepEquations` 705). A refused flash of a result still refuses the step. **The sixth is no such guess** (a vessel's own first one, `StartSeeds` 67; read 2026-12-29, nothing built):
+  - *No flash stands there that could fail.* The vessel's phases and amounts are its committed ones; only 1e-12 of its amount of each compound that can reach it is put beside them (`repartition`). It flashes only a state that holds no fluid, which the line above has left out,
+    and the two evaluations of what arrives (`arrivingInVessel`, `takesUp`) already keep the seed when refused. What can still fail is the state itself, at the vessel's own temperature and pressure, and then nothing can be solved from it.
+  - *The traces are read*: by `PhaseLayout.support` (which phases a compound has unknowns in), by `PhaseLayout.encode` (the unknown's start: above zero with the trace, on the boundary at zero without it), and by a frozen draw's stream, which has a rule of its own to book none of it (`ConservativeTransport` 362).
 - **A motor too small for its line** tries its set once. After it had to step down it closes in by the damped step until it stands on its set, or its machine is booked on another network, as after every topology change. A changed set alone does not free it: on the same line a higher set
   cannot be held either, and a lower one it can hold is reached at once or by the damped step. Engine state, one flag a train, not saved: a load tries once more.
 - **No safety valve lets out more than 0.1 kg over a review's whole run**, its outages included.
