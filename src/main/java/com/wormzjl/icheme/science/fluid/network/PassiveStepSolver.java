@@ -733,7 +733,7 @@ public final class PassiveStepSolver {
         // boundary whose only root is zero, which refused the whole Newton step ({@link OneWayClosures#closeDeadHeads}).
         var reachable=reachableComponents(graph,boundaryClosed);
         // The fittings that end the step full ({@link PhaseActiveSet#full}); at first those the step before left standing, null while there is none.
-        ConservativeTransport.Emptying[] full=rateOnly?null:phaseSet.standing(graph,dt);boolean[] settled=new boolean[graph.reservoirs().size()],stoodOn=new boolean[settled.length];emptyings=full;
+        ConservativeTransport.Emptying[] full=rateOnly?null:phaseSet.standing(graph,dt);boolean[] settled=new boolean[graph.reservoirs().size()];var stoodOn=new PhaseActiveSet.Overtaken[settled.length];emptyings=full;
         var seeded=seeding.initialPhaseSeeds(graph,dt,checkpoint,reachable,modes,boundaryClosed);var seeds=seeded.states();
         // The placeholders this solve has taken (null while none): the carried points it writes stand on them (CarriedPoint#taken).
         boolean[] taken=seeded.graph()==null?null:new boolean[graph.reservoirs().size()];
@@ -824,14 +824,14 @@ public final class PassiveStepSolver {
             // means the pass sequence cannot make progress. The frozen junction donors, the phase-port segments and the static
             // columns belong to it for the same reason the modes do: they decide which equations this pass states (see
             // {@link PassKey}).
-            var structure=new WorkspaceKey(0,nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,supportCodes(supports),modeCodes,boundaryClosed.clone(),equations.junctionDonorFirst);
+            var structure=new WorkspaceKey(0,nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,supportCodes(supports),modeCodes,boundaryClosed.clone(),equations.junctionDonorFirst,equations.gasAlone);
             var passKey=new PassKey(structure,equations.segmentCodes(),equations.columnCodes(),PhaseActiveSet.verdicts(foldedPhases,standing),proposal==null?-1:proposal.node(),proposal==null?0:proposal.phases(),restarts);
             // Hold fix 4 of 2026-11-24 (bundled seed 116): a repeated key is a cycle only where its earlier pass converged or this
             // one starts from where that one started (PassRecord); a failed pass gave no verdict on its active set.
             var passRecord=seen.get(passKey);
             if(passRecord==null)seen.put(passKey,passRecord=new PassRecord(origin));
             else if(!passRecord.solvedAgainFrom(origin))throw new SparseNewton.Nonconvergence("Phase/device active-set cycle");
-            var key=new WorkspaceKey(Double.doubleToLongBits(dt),nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,structure.supports,modeCodes,structure.boundaryClosed,structure.junctionDonors);
+            var key=new WorkspaceKey(Double.doubleToLongBits(dt),nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,structure.supports,modeCodes,structure.boundaryClosed,structure.junctionDonors,structure.gasAlone);
             var workspace=workspaces.get(key);
             SolverDiagnostics.count(workspace==null?SolverDiagnostics.workspaceBuilds:SolverDiagnostics.workspaceReuses);
             if(workspace==null){if(workspaces.size()>=4)workspaces.remove(workspaces.keySet().iterator().next());var previous=structures.get(structure);workspace=previous==null?new SparseNewton.Workspace(ownership):previous.forkPreconditioner();workspaces.put(key,workspace);}
@@ -1226,15 +1226,23 @@ public final class PassiveStepSolver {
             }
             var reconstructed=x.clone();
             for(int node=0;node<projection.states().size();node++)if(equations.layout[node]!=null){var encoded=equations.layout[node].encode(projection.states().get(node));System.arraycopy(encoded,0,reconstructed,equations.offsets[node],encoded.length);}
+            var stated=full==null?null:full.clone();
             // What was booked over a standing liquid is what last passed it: the rows are asked with that, and a polish solved on it.
             if(emptyings!=null)for(int node=0;node<emptyings.length;node++)if(ConservativeTransport.Emptying.stands(emptyings,node))emptyings[node]=emptyings[node].standing(projection.states().get(node),emptyings[node].least());
             SolverDiagnostics.count(SolverDiagnostics.verificationResiduals);
             double maximumResidual=0;for(double residual:equations.residual(reconstructed))maximumResidual=Math.max(maximumResidual,Math.abs(residual));
             double gate=1e-8;
-            var overtaken=maximumResidual>gate?PhaseActiveSet.overtaken(graph,flows,full,stoodOn):null;
+            var overtaken=maximumResidual>gate?PhaseActiveSet.overtaken(graph,flows,full,stated,stoodOn):null;
             if(overtaken!=null) {
                 full=full.clone();seeds=phaseSet.passing(graph,projection.states(),flows,full,overtaken,checkpoint);restarts++;
                 carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+            }
+            // Stated so and refused again, with the gas now from the other side: nothing flows there in this step.
+            var turned=maximumResidual>gate?PhaseActiveSet.turned(graph,flows,full,stoodOn):null;
+            if(turned!=null) {
+                for(int e=0;e<turned.length;e++)if(turned[e])OneWayClosures.closeBoundary(graph,e,boundaryClosed,modes);
+                var shown=new ArrayList<>(projection.states());for(int i=0;i<stoodOn.length;i++)if(stoodOn[i]!=null&&full[i]==stoodOn[i].stood())shown.set(i,full[i].passed());
+                seeds=shown;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
             }
             if(maximumResidual>gate) {
                 // Decision D13: a refused point gets one polish on a fresh Jacobian before the step is refused; see
@@ -1370,13 +1378,13 @@ public final class PassiveStepSolver {
      * the ordering and every retained factorization belong to it as much as to the phase code. */
     private record WorkspaceKey(long stepBits,long[] nodeIds,byte[] kinds,List<PassiveNetwork.Pipe.Identity> pipes,int pipesHash,
                                 int[] phases,boolean[] componentMask,byte[] supports,byte[] modes,boolean[] boundaryClosed,
-                                boolean[] junctionDonors) {
+                                boolean[] junctionDonors,boolean[] gasAlone) {
         @Override public boolean equals(Object other) {
             return other instanceof WorkspaceKey key&&stepBits==key.stepBits&&Arrays.equals(nodeIds,key.nodeIds)
                     &&Arrays.equals(kinds,key.kinds)&&pipesHash==key.pipesHash&&(pipes==key.pipes||pipes.equals(key.pipes))&&Arrays.equals(phases,key.phases)
                     &&Arrays.equals(componentMask,key.componentMask)&&Arrays.equals(supports,key.supports)
                     &&Arrays.equals(modes,key.modes)&&Arrays.equals(boundaryClosed,key.boundaryClosed)
-                    &&Arrays.equals(junctionDonors,key.junctionDonors);
+                    &&Arrays.equals(junctionDonors,key.junctionDonors)&&Arrays.equals(gasAlone,key.gasAlone);
         }
         @Override public int hashCode() {
             int hash=31*Long.hashCode(stepBits)+Arrays.hashCode(nodeIds);
@@ -1384,7 +1392,7 @@ public final class PassiveStepSolver {
             hash=31*(31*hash+Arrays.hashCode(phases))+Arrays.hashCode(componentMask);
             hash=31*hash+Arrays.hashCode(supports);
             hash=31*(31*hash+Arrays.hashCode(modes))+Arrays.hashCode(boundaryClosed);
-            return 31*hash+Arrays.hashCode(junctionDonors);
+            return 31*(31*hash+Arrays.hashCode(junctionDonors))+Arrays.hashCode(gasAlone);
         }
     }
     /**
@@ -1863,7 +1871,7 @@ public final class PassiveStepSolver {
     double endViscosity(int node,FluidThermodynamics.State s,PortEnd end) {
         var particles=particles(node);double oil=PhaseDraw.oilShare(model,s,end);
         if(PhaseDraw.mixed(oil))return PortStreams.mixedViscosity(model,s,oil,viscosities,particles);
-        int phase=PhaseDraw.leading(model,s,end.port(),oil);
+        int phase=PhaseDraw.leading(model,s,end,oil);
         return phase<0?viscosity(s,null,particles):model.phaseViscosity(s,phase,viscosities,null,particles);
     }
     /**

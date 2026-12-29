@@ -101,7 +101,7 @@ class ProcessOutletTest extends PortFixture {
         var filmed=TestPhases.state(model,t,p,film,new double[n],perVolume,0);var clean=TestPhases.state(model,t,p,new double[n],new double[n],perVolume,0);
         assertTrue(PhaseDraw.mixedLiquids(filmed,PassiveNetwork.PhasePort.LIQUID));
         assertTrue(FluidThermodynamics.phaseVolume(filmed,FluidThermodynamics.OIL)<1e-22);
-        assertEquals(0,PhaseDraw.oilShare(model,filmed,end));assertEquals(FluidThermodynamics.AQUEOUS,PhaseDraw.leading(model,filmed,end.port(),0));
+        assertEquals(0,PhaseDraw.oilShare(model,filmed,end));assertEquals(FluidThermodynamics.AQUEOUS,PhaseDraw.leading(model,filmed,end,0));
         double rho=PortStreams.endDensity(model,clean,end);
         assertEquals(rho,PortStreams.endDensity(model,filmed,end),1e-12*rho);assertEquals(rho,PortStreams.columnDensity(model,filmed,end),1e-12*rho);
         var solver=new PassiveStepSolver(model);double mu=solver.endViscosity(0,clean,end);

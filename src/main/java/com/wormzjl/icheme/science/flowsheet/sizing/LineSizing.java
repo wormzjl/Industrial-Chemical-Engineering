@@ -52,7 +52,7 @@ public final class LineSizing {
     }
 
     /**
-     * A stream as the world's bulk end carries it at design flow. Solids ride the liquid, so a gas with no liquid leaves them behind.
+     * A stream as the world's bulk end carries it at design flow. Solids ride the liquid, so a gas with no liquid leaves them behind; so it does a liquid too viscous to move.
      *
      * @param mass       kg/s
      * @param volume     m³/s
@@ -66,11 +66,12 @@ public final class LineSizing {
         static Carried of(FlowStream stream, double flow, FlowThermo thermo, MixtureViscosity.Workspace scratch) {
             var state = stream.state();
             var model = thermo.model();
-            boolean dry = FluidThermodynamics.bulkDrawsGas(state);
+            boolean dry = model.bulkDrawsGas(state, model.defaultParticles(), true);
             double mass = dry ? model.vaporMass(state) : state.mass(), volume = dry ? state.vaporVolume() : state.volume();
             double limit = dry ? model.phaseVelocityLimit(state, FluidThermodynamics.GAS) : model.velocityLimit(state);
             var solids = dry || state.solids().empty() ? null : new Solids(SolidMobility.donor(model, state, model.defaultParticles()), state);
-            return new Carried(mass * flow, volume * flow, mass / volume, NetworkReduction.viscosity(model, state, scratch, model.defaultParticles()), limit, solids);
+            return new Carried(mass * flow, volume * flow, mass / volume,
+                    dry ? model.phaseViscosity(state, FluidThermodynamics.GAS, scratch, null, model.defaultParticles()) : NetworkReduction.viscosity(model, state, scratch, model.defaultParticles()), limit, solids);
         }
 
         /** What it loses through {@code passage}, bar, split evenly over {@code ways} of them. */

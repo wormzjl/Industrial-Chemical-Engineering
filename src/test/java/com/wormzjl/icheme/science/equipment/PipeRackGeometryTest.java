@@ -121,8 +121,9 @@ class PipeRackGeometryTest {
         var members = RackGeometry.members(bare);
         assertFalse(members.isEmpty(), "it can be aimed at");
         for (var box : members) assertTrue(box[1] == 0 && box[4] <= SILL + 1e-9, "no steel stands in it: " + Arrays.toString(box));
-        for (int axis : new int[]{0, 2}) for (double edge : new double[]{0, 1 - COLUMN})
-            assertTrue(members.stream().anyMatch(box -> box[axis] == edge && box[axis + 3] == edge + COLUMN
+        // The sill lies on the bay's edge: the bay holds the half of it that lies inside.
+        for (int axis : new int[]{0, 2}) for (double edge : new double[]{0, 1 - HALF_COLUMN})
+            assertTrue(members.stream().anyMatch(box -> box[axis] == edge && box[axis + 3] == edge + HALF_COLUMN
                     && box[axis ^ 2] < .5 && box[(axis ^ 2) + 3] > .5), "a sill along each open side");
         assertTrue(concrete(bare) > 0, "the sill is concrete");
     }
@@ -167,33 +168,36 @@ class PipeRackGeometryTest {
         assertTrue(shallower > 0, "over the tallest lines the frame is shallower");
     }
 
-    /** A leg is a bay with one on it and none beside it: one plain column on its outer side, beside the bent, under the cross beam. */
+    /**
+     * A leg is a bay with one on it and none beside it: one plain column on its outer side, centred on the bay's edge and under the
+     * middle of its own block, wherever the rack begins.
+     */
     @Test
     void aLegIsOnePlainColumnOnItsOuterSide() {
         var world = legged(3, 5, 2, 2);
         for (int x : new int[]{0, 2}) {
-            double edge = x == 0 ? 0 : 1 - COLUMN;
+            double edge = x == 0 ? 0 : 1 - HALF_STOUT;
             var top = RackGeometry.members(gridFrame(world, new Cell(x, 1, 2)));
             assertEquals(1, top.size(), "one column, nothing else");
             var column = top.getFirst();
+            // It is collided with inside its bay: the half of it that stands there.
             assertEquals(edge, column[0], 1e-9);
-            assertEquals(edge + COLUMN, column[3], 1e-9);
-            // The bent of an even station lies in the bay's north face: the column stands beside it.
-            assertEquals(0, column[2], 1e-9);
-            assertEquals(COLUMN, column[5], 1e-9);
+            assertEquals(edge + HALF_STOUT, column[3], 1e-9);
+            assertEquals(.5 - HALF_STOUT, column[2], 1e-9, "under the middle of its block");
+            assertEquals(.5 + HALF_STOUT, column[5], 1e-9);
             assertEquals(0, column[1], 1e-9);
             assertEquals(POST_HEAD, column[4], 1e-9, "it runs through the frame it carries, to its top");
-            // One section from the ground up: each cell of the leg draws the same column, its outer part beside the bay.
+            // One section from the ground up: each cell of the leg draws the same column, half of it beside the bay.
             for (int y = 0; y < 2; y++) {
                 var drawn = RackGeometry.polygons(gridFrame(world, new Cell(x, y, 2)), List.of()).stream()
                         .filter(p -> bounds(p.positions())[1] > PEDESTAL).toList();
                 double low = drawn.stream().mapToDouble(p -> bounds(p.positions())[0]).min().orElseThrow();
                 double high = drawn.stream().mapToDouble(p -> bounds(p.positions())[3]).max().orElseThrow();
-                assertEquals(x == 0 ? COLUMN - STOUT : 1 - COLUMN, low, 1e-9, "the column at level " + y);
+                assertEquals(x == 0 ? -HALF_STOUT : 1 - HALF_STOUT, low, 1e-9, "the column at level " + y);
                 assertEquals(STOUT, high - low, 1e-9, "the column at level " + y);
             }
             var foot = RackGeometry.members(gridFrame(world, new Cell(x, 0, 2)));
-            assertTrue(foot.stream().anyMatch(box -> box[0] == edge && box[3] == edge + COLUMN && box[4] == 1), "it runs on into the leg above");
+            assertTrue(foot.stream().anyMatch(box -> box[0] == edge && box[3] == edge + HALF_STOUT && box[4] == 1), "it runs on into the leg above");
             assertTrue(concrete(gridFrame(world, new Cell(x, 0, 2))) > 0, "it stands on a pedestal");
             assertEquals(0, concrete(gridFrame(world, new Cell(x, 1, 2))));
         }
@@ -203,13 +207,21 @@ class PipeRackGeometryTest {
                     "the tier bay at " + x + ", " + z + " is its frame alone");
     }
 
-    /** Along a line of three legs or more one bay in four is X-braced, from the second on; two legs alone stay open. */
+    /**
+     * Along a line of three legs or more one bay in four is X-braced, from the second on; two legs alone stay open, and so does a rack
+     * too low for its bays: an X is drawn only where it stands about half as tall as it is long.
+     */
     @Test
     void oneBayOfALineOfLegsIsBracedWithAnX() {
-        var world = legged(1, 7, 2, 3);
+        var world = legged(1, 7, 3, 3);
         // The line runs north from z = 6: its second bay lies between the legs at 3 and 0.
-        var first = RackGeometry.polygons(gridFrame(world, new Cell(0, 0, 3)), List.of());
-        var second = RackGeometry.polygons(gridFrame(world, new Cell(0, 0, 0)), List.of());
+        // Each cell of a leg draws what lies at its own height: a leg's half is its three cells' together.
+        var first = new ArrayList<Mesh.Polygon>();
+        var second = new ArrayList<Mesh.Polygon>();
+        for (int y = 0; y < 3; y++) {
+            first.addAll(RackGeometry.polygons(gridFrame(world, new Cell(0, y, 3)), List.of()));
+            second.addAll(RackGeometry.polygons(gridFrame(world, new Cell(0, y, 0)), List.of()));
+        }
         var open = RackGeometry.polygons(gridFrame(world, new Cell(0, 0, 6)), List.of());
         double reach = first.stream().mapToDouble(p -> bounds(p.positions())[2]).min().orElseThrow();
         double back = second.stream().mapToDouble(p -> bounds(p.positions())[5]).max().orElseThrow();
@@ -220,10 +232,74 @@ class PipeRackGeometryTest {
         assertEquals(RackGeometry.members(gridFrame(world, new Cell(0, 0, 6))).size(), RackGeometry.members(gridFrame(world, new Cell(0, 0, 3))).size(),
                 "the brace is drawn only");
 
-        var portal = legged(1, 4, 2, 3);
+        var portal = legged(1, 4, 3, 3);
         for (int z : new int[]{0, 3})
             assertTrue(RackGeometry.polygons(gridFrame(portal, new Cell(0, 0, z)), List.of()).stream()
                     .allMatch(p -> bounds(p.positions())[2] > -.2 && bounds(p.positions())[5] < 1.2), "two legs alone stay open");
+        for (int height : new int[]{1, 2}) {
+            var low = legged(1, 7, height, 3);
+            for (int z : new int[]{0, 3, 6})
+                assertTrue(RackGeometry.polygons(gridFrame(low, new Cell(0, 0, z)), List.of()).stream()
+                        .allMatch(p -> bounds(p.positions())[2] > -.2 && bounds(p.positions())[5] < 1.2), "a rack " + height + " high has no X");
+        }
+    }
+
+    /** Under a turn, a branch or a bay that stands alone, a leg is a tower: a column at each of its four corners, and no X brace. */
+    @Test
+    void aLegUnderATurnABranchOrALoneBayIsATowerOfFourColumns() {
+        var turn = new HashMap<Cell, RackGeometry.Rack>();
+        for (int z = 0; z <= 3; z++) turn.put(new Cell(0, 3, z), GRID);
+        for (int x = 1; x <= 3; x++) turn.put(new Cell(x, 3, 3), GRID);
+        var branch = new HashMap<Cell, RackGeometry.Rack>();
+        for (int x = 0; x <= 6; x++) branch.put(new Cell(x, 3, 3), GRID);
+        for (int z = 0; z < 3; z++) branch.put(new Cell(3, 3, z), GRID);
+        var alone = new HashMap<Cell, RackGeometry.Rack>();
+        alone.put(new Cell(0, 3, 3), GRID);
+        var at = new Cell[]{new Cell(0, 0, 3), new Cell(3, 0, 3), new Cell(0, 0, 3)};
+        int index = 0;
+        for (var world : List.of(turn, branch, alone)) {
+            var foot = at[index++];
+            for (int y = 0; y < 3; y++) world.put(new Cell(foot.x(), y, foot.z()), GRID);
+            for (int y = 0; y < 3; y++) {
+                var columns = RackGeometry.members(gridFrame(world, new Cell(foot.x(), y, foot.z()))).stream()
+                        .filter(box -> box[4] - box[1] > .5).toList();
+                assertEquals(4, columns.size(), "a column at each corner at level " + y);
+                for (var column : columns) {
+                    assertTrue(column[0] == 0 || column[3] == 1, "at an edge across");
+                    assertTrue(column[2] == 0 || column[5] == 1, "at an edge along");
+                    assertEquals(HALF_STOUT, column[3] - column[0], 1e-9);
+                    assertEquals(HALF_STOUT, column[5] - column[2], 1e-9);
+                }
+            }
+        }
+        // A straight run's legs keep one column on each outer side.
+        var straight = legged(1, 7, 3, 3);
+        assertEquals(2, RackGeometry.members(gridFrame(straight, new Cell(0, 1, 3))).size());
+    }
+
+    /**
+     * Every side of a bay carries a girder (owner, 2026-12-29: a regular frame): the same in every bay of a row, wherever the rack
+     * begins and however long it is.
+     */
+    @Test
+    void everySideOfABayCarriesAGirderWhereverTheRackBegins() {
+        for (int length = 3; length <= 6; length++) for (int origin = 0; origin < 2; origin++) {
+            var world = new HashMap<Cell, RackGeometry.Rack>();
+            for (int z = 0; z < length; z++) world.put(new Cell(0, 2, origin + z), GRID);
+            int[] rungs = new int[length];
+            for (int z = 0; z < length; z++) {
+                var frame = RackGeometry.polygons(gridFrame(world, new Cell(0, 2, origin + z)), List.of());
+                for (boolean north : new boolean[]{true, false}) {
+                    double seam = north ? 0 : 1;
+                    // A girder across the run on this side of the bay: it lies on the seam and spans the bay's middle.
+                    boolean rung = frame.stream().map(p -> bounds(p.positions())).anyMatch(box -> box[0] < .4 && box[3] > .6
+                            && box[2] > seam - .11 && box[5] < seam + .11);
+                    assertTrue(rung, "the bay at " + z + " of " + length + " from " + origin + " has a girder on its " + (north ? "north" : "south") + " side");
+                    if (rung) rungs[z]++;
+                }
+            }
+            for (int count : rungs) assertEquals(2, count);
+        }
     }
 
     /** A tier {@code width} by {@code length} at {@code height}, on legs under its two outer lines every {@code pitch} from z = 0. */
@@ -260,17 +336,19 @@ class PipeRackGeometryTest {
             var before = main.step(direction);
             var after = main.step(direction ^ 1);
             var world = Map.of(main, GRID, branch, GRID, before, GRID, after, GRID);
-            double edge = high ? 1 - COLUMN : 0;
+            // The girder lies on the bay's edge: each bay holds the half of it that lies inside.
+            double edge = high ? 1 - HALF_COLUMN : 0;
             for (var cell : List.of(before, main, after)) {
                 assertTrue(RackGeometry.members(gridFrame(world, cell)).stream().anyMatch(box ->
                                 box[4] <= SILL + 1e-9 && box[along] < .5 && box[along + 3] > .5
-                                        && box[across] == edge && box[across + 3] == edge + COLUMN),
-                        "The three girder spans share the same perimeter footprint");
+                                        && box[across] == edge && box[across + 3] == edge + HALF_COLUMN),
+                        "The three girder spans share the same footprint on the grid's line");
             }
-            assertFalse(RackGeometry.members(gridFrame(world, branch)).stream().anyMatch(box ->
+            double other = high ? 0 : 1 - HALF_COLUMN;
+            assertTrue(RackGeometry.members(gridFrame(world, branch)).stream().anyMatch(box ->
                             box[4] <= SILL + 1e-9 && box[along] < .5 && box[along + 3] > .5
-                                    && (high ? box[across] == 0 : box[across + 3] == 1)),
-                    "The branch shares that girder without drawing another half");
+                                    && box[across] == other && box[across + 3] == other + HALF_COLUMN),
+                    "The branch holds the other half of the girder it shares");
         }
     }
 
@@ -287,8 +365,8 @@ class PipeRackGeometryTest {
             for (var cell : List.of(first, second, branch)) {
                 assertTrue(RackGeometry.members(gridFrame(world, cell)).stream().anyMatch(box ->
                                 box[4] <= SILL + 1e-9 && box[along] < .5 && box[along + 3] > .5
-                                        && box[across] == 1 - COLUMN && box[across + 3] == 1),
-                        "The inset above the branch continues through both bays on the common seam");
+                                        && box[across] == 1 - HALF_COLUMN && box[across + 3] == 1),
+                        "The girder of the branch's edge continues through both bays on the common seam");
             }
         }
     }
@@ -344,13 +422,13 @@ class PipeRackGeometryTest {
         var northWest = new Cell(1, 0, 1);
         world.remove(northWest.step(EAST).step(SOUTH));
         world.remove(northWest.step(EAST).step(SOUTH).step(1));
-        var corner = new double[]{1 - COLUMN, PEDESTAL, 1 - COLUMN, 1, 26.5 / 32, 1};
+        var corner = new double[]{1 - HALF_STOUT, PEDESTAL, 1 - HALF_STOUT, 1, 26.5 / 32, 1};
         var cornerPosts = RackGeometry.members(gridFrame(world, northWest)).stream()
                 .filter(box -> box[1] < PEDESTAL && box[4] == POST_HEAD && overlaps(box, corner)).toList();
-        assertEquals(1, cornerPosts.size(), "The reentrant corner carries one full shaft on the inside bay");
+        assertEquals(1, cornerPosts.size(), "The reentrant corner carries one shaft, drawn whole by the inside bay");
         var post = cornerPosts.getFirst();
-        assertEquals(COLUMN, post[3] - post[0], 1e-9);
-        assertEquals(COLUMN, post[5] - post[2], 1e-9);
+        assertEquals(HALF_STOUT, post[3] - post[0], 1e-9);
+        assertEquals(HALF_STOUT, post[5] - post[2], 1e-9);
     }
 
     @Test
@@ -391,21 +469,15 @@ class PipeRackGeometryTest {
                         var posts = facadePosts(RackGeometry.members(gridRowFrame(neighbours, axis, position - origin)), axis);
                         for (var post : posts) {
                             double low = post[axis], high = post[axis + 3];
-                            if (low == 0 && high == HALF_STOUT && i > 0) {
-                                stations.add((double) position);
-                            } else if (low == 1 - HALF_STOUT && high == 1 && i + 1 < length) {
-                                stations.add(position + 1.0);
-                            } else {
-                                assertTrue(i == 0 && low == 0 && high == COLUMN
-                                                || i + 1 == length && low == 1 - COLUMN && high == 1,
-                                        "Only a terminal bay has a full-width post, flush with the outside edge");
-                                stations.add(position + (low + high) / 2);
-                            }
+                            // Every post is centred on a line of the grid: a seam, or the run's end.
+                            if (low == 0 && high == HALF_STOUT) stations.add((double) position);
+                            else if (low == 1 - HALF_STOUT && high == 1) stations.add(position + 1.0);
+                            else fail("A post stands on a seam or at the run's end: " + low + " to " + high);
                         }
                     }
                     assertTrue(stations.size() >= 2);
-                    assertEquals(origin + HALF_COLUMN, stations.first(), 1e-9);
-                    assertEquals(origin + length - HALF_COLUMN, stations.last(), 1e-9);
+                    assertEquals(origin, stations.first(), 1e-9);
+                    assertEquals(origin + length, stations.last(), 1e-9);
                     double previous = stations.first();
                     for (double station : stations) {
                         assertTrue(station - previous <= 2 + 1e-9, "Unsupported span along " + axis + ": " + stations);
@@ -438,13 +510,14 @@ class PipeRackGeometryTest {
             @Override public RackGeometry.Rack rack(int face) { return GRID; }
             @Override public RackGeometry.Rack diagonal(int first, int second) { return GRID; }
         };
-        var interior = RackGeometry.framed(GRID, RackGeometry.gridSteel(complete, complete, 2, 2, 0, 0), RackGeometry.BEAM_TOP);
-        var above = RackGeometry.gridSteel(complete, face -> face == WEST || face == NORTH ? null : GRID, 2, 2, 0, 0);
+        // At an odd place the bay's own interior post stands at its other corner: the north-west one is the upper tier's alone.
+        var interior = RackGeometry.framed(GRID, RackGeometry.gridSteel(complete, complete, 3, 3, 0, 0), RackGeometry.BEAM_TOP);
+        var above = RackGeometry.gridSteel(complete, face -> face == WEST || face == NORTH ? null : GRID, 3, 3, 0, 0);
         var setback = RackGeometry.framed(GRID, above, RackGeometry.BEAM_TOP);
         assertFalse(RackGeometry.members(interior).stream()
-                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[3] == COLUMN && box[5] == COLUMN && box[1] < .125));
+                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[3] == HALF_STOUT && box[5] == HALF_STOUT && box[1] < .125 && box[4] == POST_HEAD));
         assertTrue(RackGeometry.members(setback).stream()
-                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[3] == COLUMN && box[5] == COLUMN && box[1] < .125 && box[4] == POST_HEAD),
+                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[3] == HALF_STOUT && box[5] == HALF_STOUT && box[1] < .125 && box[4] == POST_HEAD),
                 "A lower interior bay carries the outside post of a narrower upper tier");
 
         var pipe = laid(GRID, 0, .25, 3 << NORTH);
@@ -512,8 +585,8 @@ class PipeRackGeometryTest {
             var steel = RackGeometry.members(rack, List.of(lane), List.of(), 0);
             var roof = RackGeometry.members(gridFrame(world, owner.step(1)), List.of(), List.of(), 1 << side);
             assertTrue(steel.stream().anyMatch(box -> box[4] == POST_HEAD && box[1] < PEDESTAL && box[along] == 0
-                            && box[along + 3] == COLUMN && box[across] == 1 - COLUMN && box[across + 3] == 1),
-                    "The lower tier keeps the original column footprint");
+                            && box[along + 3] == HALF_STOUT && box[across] == 1 - HALF_STOUT && box[across + 3] == 1),
+                    "The lower tier keeps its column at the corner");
             assertTrue(roof.stream().anyMatch(box -> box[4] <= SILL + 1e-9 && box[across] >= .75
                     && box[across + 3] <= 1 && box[along + 3] > .5), "The upper tier's outside girder is continuous beside the opening");
             assertEquals(0, RackGeometry.envelope(rack, lane).getFirst()[along]);
@@ -632,7 +705,7 @@ class PipeRackGeometryTest {
     /** A girder's half at a seam, by its footprint at the floor: from the seam to the edge of its section, between the outside girders. */
     private static void assertGridGirder(List<double[]> members, int along, double crossLow, double crossHigh) {
         int across = along ^ 2;
-        var section = members.stream().filter(box -> box[along] == COLUMN && box[along + 3] == 1 - COLUMN
+        var section = members.stream().filter(box -> box[along] == HALF_COLUMN && box[along + 3] == 1 - HALF_COLUMN
                 && box[across] == crossLow && box[across + 3] == crossHigh && box[1] == 0 && box[4] <= SILL + 1e-9).toList();
         assertEquals(1, section.size(), "One half of the bent lies on each side of the seam");
     }

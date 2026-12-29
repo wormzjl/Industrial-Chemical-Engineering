@@ -588,6 +588,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-400 and U-500 at their final sizes, fresh and at 1,000 h: R-502 170 m3 on option A, U-500 on its one-loop sheet and rig, U-800 at 3.2 m for the lower make-up, U-700 on the new waters; U-400's oil yield 96.8 % against the plan's 97 % until its product columns stand.
 - 2026-12-29: The pipe rack's steel drawn as a real rack, by the main thread ([RACK_STEEL_PLAN.md](RACK_STEEL_PLAN.md)): the frame hangs under the bay's floor and no line cuts a girder, a leg is one plain column a side, raised lines lie on shoes on the girders, one bay in four of a line of legs is X-braced. Rendered and looked at; no saved fact changes.
 - 2026-12-29: The rack's steel made sturdy (owner: "I mean the thickness of the beams", "why different thickness"): girders 8 by 6, one column section of 7 from the ground to the top tier that runs through the frames, heavier braces; a hung frame keeps clear of the lines of the bay under it ([RACK_STEEL_PLAN.md](RACK_STEEL_PLAN.md), points 8 to 10).
+- 2026-12-29: The rack's steel made regular, on the owner's notes on twelve placements ("only one support on the turn?", "why so irregular", "why a gap?"): everything on the grid's lines, a girder on every side of every bay, box columns, a leg's columns under its own block, a tower under a turn or a branch, no X on a low rack; the even stations and the girder alignment figures removed ([RACK_STEEL_PLAN.md](RACK_STEEL_PLAN.md)).
 - 2026-12-29: why two columns do not start on the residue unit's oils, by reading and a hand model, nothing built ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md)): the cold seed gives a tray the whole feed's composition, which has no vapour root there, so it starts separating nothing; four options, two tests and the baseline runs
 - 2026-12-29: the first of them written, not compiled and not run ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md), section 7): a node of the cold seed whose liquid and vapour are one fluid starts from Wilson's K, as the feed flash does
 - 2026-12-29: run ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md), section 8): both columns solve; three pinned column tests fail, one of them because the seed's inside flow runs away on 30 trays; ruling asked
@@ -600,6 +601,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: the reversed check valve's cure and both readings run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 18.3): no case that passed fails, the readings are right, three cases stay held by a second fault, whose cure is proposed
 - 2026-12-29: the second fault cured and run (section 18.4): of two lines with one forbidden flow at a junction the plain one is shut; no network of the four cases is held
 - 2026-12-29: U-400 and U-500 stand and join beside their racks; a line that goes onto a rack behind its boundary valve has left the assembly (T-401 was never complete); an absorber's ground written down from its corner, U-300's too.
+- 2026-12-29: a left-out junction test is held since `86ed2d3fc` (section 18.5): a standing fitting whose two statements send the gas opposite ways; cured the same day, nothing flows past it in such a step (`PhaseActiveSet.turned`), and the test is back in the lane
+- 2026-12-29: a trace of a cut too heavy to move no longer stops a gas's line (T3 of `ABSORBER_EQUIPMENT_REVIEW.md`): the gas leaves a vessel or a source alone and the liquid stays; a fitting keeps the old rule
 
 ## Open items
 
@@ -612,7 +615,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - The owner's: no line, sheet or nozzle counts ionised sulfide for the attack of ammonium bisulfide (`CorrosionStandard`), and since W1 most of a sour water's sulfide is an ion: the reference water at 5 bar reads 0.06 mm/year where 0.27 would stand with its ions counted.
 - The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.
 - An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
-- A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).
+- The gas alone over an immobile liquid (T3 there) widens owner decision D33: open to the owner's veto. Left by it: such a liquid inside a line still shuts it (T3a), a liquid that moves
+  stays beside one that does not (T3b), and a line with a trace of `crude_pc12` never rests (T3c).
 - A plunger pump whose drive holds a discharge pressure does not answer, and a player gets no word of it. Measured on P-603: its valve set from 14.1 to 17 kg/s, the pump stays at 148 of 300 rpm
   and 14.02 kg/s, the valve wide open, 143.7 bar of rise for a set discharge of 150. `ShaftTrains.Duty.pressureShare` asks for a step of speed under `ShaftTrain.SPEED_DEADBAND` (0.4 % of slip over
   250 bar). The owner's: whether that mode is refused on a plunger pump, with a reason.

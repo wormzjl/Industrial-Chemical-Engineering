@@ -308,7 +308,7 @@ public final class NetworkReduction {
     private record Drawn(double density,double viscosity,int phase) {}
     private static Drawn drawn(PassiveNetwork graph,FluidThermodynamics model,PassiveNetwork.Pipe pipe,int node,MixtureViscosity.Workspace scratch) {
         var s=graph.reservoirs().get(node).state();var end=PortEnd.at(graph,pipe,node);var particles=particles(model,graph.reservoirs().get(node));
-        double oil=PhaseDraw.oilShare(model,s,end);int phase=PhaseDraw.leading(model,s,end.port(),oil);
+        double oil=PhaseDraw.oilShare(model,s,end);int phase=PhaseDraw.leading(model,s,end,oil);
         int only=PhaseDraw.mixed(oil)?-1:phase;
         if(phase<0&&!PhaseDraw.mixed(oil))for(int held:new int[]{FluidThermodynamics.GAS,FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(s,held)){if(only>=0){only=-1;break;}only=held;}
         return new Drawn(PortStreams.endDensity(model,s,end),PhaseDraw.mixed(oil)?PortStreams.mixedViscosity(model,s,oil,scratch,particles):phase<0?viscosity(model,s,scratch,particles):model.phaseViscosity(s,phase,scratch,null,particles),only);

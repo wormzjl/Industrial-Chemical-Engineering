@@ -16,8 +16,8 @@ import static com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOU
  * ({@link PassiveNetwork.PhasePort#VAPOR}) port draws the gas, then the lighter liquid ({@link FluidThermodynamics#heavierLiquid}),
  * then the heavier; a boot's water port the heavier liquid first, its hydrocarbon port the oil first; an overflow the
  * lighter liquid first ({@link #order}). Each liquid carries its volume share of the solids
- * ({@link FluidThermodynamics#phaseSolidShare}). A BULK end draws the bulk, except on a donor holding solids but no
- * liquid, whose bulk end draws its gas (owner decision D33, {@link FluidThermodynamics#bulkDrawsGas}).
+ * ({@link FluidThermodynamics#phaseSolidShare}). A BULK end draws the bulk, except on a donor whose gas
+ * goes alone: beside solids with no liquid (owner decision D33), or over a liquid too viscous to move ({@link FluidThermodynamics#bulkDrawsGas}).
  *
  * <p>Capacity and the priority stream: a phase can be drawn through a port over one step only up to what the vessel
  * held of it at the step start, {@code c = m_start / (N dt)} (kg/s), {@code N} the vessel's phase-port ends whose
@@ -34,14 +34,18 @@ import static com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOU
 final class PhaseDraw {
     private PhaseDraw() {}
 
-    /** The priority order of {@code port} on {@code state} (phase ids of {@link FluidThermodynamics}): null for BULK, which
-     * draws the bulk, but the gas alone where the bulk end of a donor holding solids but no liquid draws its gas (owner
-     * decision D33, {@link FluidThermodynamics#bulkDrawsGas}). A BULK end has no segment either way: what it carries in a
+    /** The priority order of {@code end} on {@code state} (phase ids of {@link FluidThermodynamics}): null for BULK, which
+     * draws the bulk, but the gas alone where that is all of its donor that moves
+     * ({@link FluidThermodynamics#bulkDrawsGas}). A BULK end has no segment either way: what it carries in a
      * step is its node's transport ({@code PassiveStepSolver.Equations}). An OVERFLOW port skims the surface: the lighter
      * liquid, then the heavier, then the gas ({@link OpenVessel}). A LIQUID port's order says what follows its liquids and
      * which one a single liquid is; two liquids go by their layers ({@link #oilShare}). */
-    static int[] order(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.PhasePort port) {
-        if(port==PassiveNetwork.PhasePort.BULK)return FluidThermodynamics.bulkDrawsGas(state)?new int[]{GAS}:null;
+    static int[] order(FluidThermodynamics model,FluidThermodynamics.State state,PortEnd end) {
+        if(end.port()==PassiveNetwork.PhasePort.BULK)return model.bulkDrawsGas(state,end.particles(model),end.room())?new int[]{GAS}:null;
+        return priority(model,state,end.port());
+    }
+    /** {@link #order} of a phase port. */
+    static int[] priority(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.PhasePort port) {
         int heavy=model.heavierLiquid(state),light=heavy==OIL?AQUEOUS:OIL;
         return switch(port) {
             case LIQUID,BOOT_HC->new int[]{OIL,AQUEOUS,GAS};
@@ -56,18 +60,18 @@ final class PhaseDraw {
      * sends reads (a start flow's loss and velocity cap, a mover's suction, the mobility check): the priority stream's limit
      * as the flow goes to zero. What stands in the port's connection is its {@link #fill} (owner decision D34). A LIQUID
      * port on both liquids has -1 here too: which one it draws is its layers' question
-     * ({@link #leading(FluidThermodynamics,FluidThermodynamics.State,PassiveNetwork.PhasePort,double)}). */
-    static int leading(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.PhasePort port) {
-        if(mixedLiquids(state,port))return -1;
-        var order=order(model,state,port);if(order==null)return -1;
+     * ({@link #leading(FluidThermodynamics,FluidThermodynamics.State,PortEnd,double)}). */
+    static int leading(FluidThermodynamics model,FluidThermodynamics.State state,PortEnd end) {
+        if(mixedLiquids(state,end.port()))return -1;
+        var order=order(model,state,end);if(order==null)return -1;
         for(int phase:order)if(FluidThermodynamics.holdsPhase(state,phase))return phase;
         return -1;
     }
-    /** {@link #leading(FluidThermodynamics,FluidThermodynamics.State,PassiveNetwork.PhasePort)} of an end whose {@link #oilShare}
+    /** {@link #leading(FluidThermodynamics,FluidThermodynamics.State,PortEnd)} of an end whose {@link #oilShare}
      * on {@code state} is {@code oilShare}: the one liquid a LIQUID end draws at the share 1 or 0; -1 where it draws both
      * ({@link #mixed}: every reader asks that first and reads the two liquids there, never the bulk). */
-    static int leading(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double oilShare) {
-        return oilShare==1?OIL:oilShare==0?AQUEOUS:leading(model,state,port);
+    static int leading(FluidThermodynamics model,FluidThermodynamics.State state,PortEnd end,double oilShare) {
+        return oilShare==1?OIL:oilShare==0?AQUEOUS:leading(model,state,end);
     }
     /** Whether a LIQUID {@code port} stands on two liquids. */
     static boolean mixedLiquids(FluidThermodynamics.State state,PassiveNetwork.PhasePort port){

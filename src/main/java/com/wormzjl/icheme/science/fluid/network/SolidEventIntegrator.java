@@ -113,18 +113,18 @@ final class SolidEventIntegrator {
         // the gas carries no solid and is always mobile; the hydrocarbon liquid or the free water carries its volume share
         // of the solids, checked for its own carrier (ORGANIC_LIQUID, WATER) over its stream's mass per the whole liquid
         // it carries the solids in; a bulk end, and a phase port on a vessel holding none of the phases, the donor's mix,
-        // except a bulk end on a donor holding solids but no liquid: nothing carries them, so it draws the gas and the
-        // solids stay (owner decision D33, the GAS outlet through PhaseDraw.leading). A LIQUID end on two liquids
+        // except a bulk end on a donor whose gas goes alone, beside solids with no liquid to carry them (owner decision D33)
+        // or, but for a fitting, over a liquid too viscous to move: the rest stays (the GAS outlet through PhaseDraw.leading). A LIQUID end on two liquids
         // draws the one its nozzle stands in, or both carriers (MIXED), each in its volume share of the stream
         // (PhaseDraw.oilShare): its stream's mass per the whole liquid is their shares of each one's.
         var port=pipe.drawPort(flow);
-        double oil=PhaseDraw.oilShare(model,donor,PortEnd.of(graph.reservoirs().get(upstream),port,pipe));
+        var end=PortEnd.of(graph.reservoirs().get(upstream),port,pipe);double oil=PhaseDraw.oilShare(model,donor,end);
         if(PhaseDraw.mixed(oil)) {
             double drawnMass=0;
             for(int liquid:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})drawnMass+=(liquid==FluidThermodynamics.OIL?oil:1-oil)*model.phaseMass(donor,liquid)/FluidThermodynamics.phaseSolidShare(donor,liquid);
             return SolidMobility.check(prepared[upstream],donor,pipe,flow,SolidMobility.Outlet.MIXED,drawnMass);
         }
-        int phase=PhaseDraw.leading(model,donor,port,oil);
+        int phase=PhaseDraw.leading(model,donor,end,oil);
         SolidMobility.Outlet outlet;double drawnMass;
         if(phase<0){outlet=SolidMobility.Outlet.MIXED;drawnMass=donor.mass();}
         else if(phase==FluidThermodynamics.GAS){outlet=SolidMobility.Outlet.GAS;drawnMass=donor.mass();}

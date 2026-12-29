@@ -4,8 +4,10 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 
-/** Outlet-specific transport eligibility. A bulk end requests MIXED, or GAS on a donor holding solids but no liquid,
- * whose bulk end draws its gas (owner decision D33: solids ride the liquid, {@code FluidThermodynamics.bulkDrawsGas});
+/** Outlet-specific transport eligibility. A bulk end requests MIXED, or GAS on a donor whose gas goes alone: beside solids
+ * with no liquid (owner decision D33: solids ride the liquid), or over a liquid too viscous to move, which stays as a deposit
+ * where there is room for one ({@code FluidThermodynamics.bulkDrawsGas}). So a line shuts for an immobile liquid where its donor
+ * holds no gas or is a fitting, or its end draws that liquid itself;
  * a phase port requests the outlet of the phase it draws first ({@code SolidEventIntegrator}; decision D11 of the
  * phase-ports batch, the bottom port a decant): GAS, ORGANIC_LIQUID or WATER. So no outlet drawing solids lacks a
  * liquid to carry them, short of a vessel holding solids and no fluid at all (a dry bed, which does not flow). */
