@@ -361,6 +361,29 @@ class CheckLawTest {
         assertEquals(0, ran.getLast().taken, 0);
     }
 
+    /**
+     * Lean solvent from 57.6 bar to an absorber at 46.2: the empty line behind the valve ends at a flow valve of 2.6 kg/s and shows the 1.01 bar it was built with until something passes. The law once took that
+     * for what stands there and offered 29.3 bar, half way, for good. The offer climbs to what the vessel needs, never over the source's pressure, and the flow is the valve's within eight cycles.
+     */
+    @Test
+    void anEmptyLineBeforeAVesselUnderPressureIsNoLowPressure() {
+        double source = 57.6 * BAR, set = 2.6;
+        var empty = new Line(false, p -> Math.min(set, root((p - 46.2 * BAR) / (.05 * BAR)))) {
+            boolean passed;
+            @Override CheckLaw.Side run(double pressure, double most) {
+                var side = super.run(pressure, most);
+                passed |= side.mass() > 0;
+                return passed ? side : new CheckLaw.Side(0, 0, pressure, 1.01 * BAR, Double.NaN);
+            }
+        };
+        var ran = run(supply(source, .05 * BAR), empty, 1.01 * BAR, 60, Map.of());
+        for (int n = 0; n < 60; n++) {
+            assertTrue(ran.get(n).state.offer().givePressure() <= source * (1 + 1e-9), "cycle " + n + ": " + ran.get(n).state.offer());
+            if (n >= 8) assertEquals(set, ran.get(n).given, .02 * set, "given in cycle " + n);
+        }
+        assertEquals(set, ran.getLast().taken, .01 * set, "taken at the end");
+    }
+
     /** What the gas of a header does in a cycle: from {@code pressure}, fed at {@code shown} up to {@code most}, drawn on by voids of {@code wanted} up to {@code room}. Its pressure moves by {@code perKg}; the flows are those at the end. */
     private record Header(double pressure, double highest, double in, double[] out, double mass, double[] masses) {
         static Header run(double pressure, double perKg, double shown, double most, double[] wanted, double[] room) {

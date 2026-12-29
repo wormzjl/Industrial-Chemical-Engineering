@@ -711,3 +711,10 @@ Both stood in the joined world on the plot (saves `joined-1301`, `joined-3501-2`
 - **A vessel that fills** is told from a line that loses: slope times flow less twice the line's loss. A surge through a pipe once showed the void 18 bar where 7 were needed, and three valves in a row never settled.
 - **The generator** gives the need and two cycles' rise over it, or all there is where the line took less than it was given.
 - **Shut** also where the upstream line, without a flow, stands no higher than the downstream one does.
+
+### 19.2 The empty line that read as a low pressure (2026-12-30)
+
+No joined run had ever given an absorber solvent. Behind the valve of LEAN SOLVENT TO U-300 stands an empty pipe, then the flow valve of an absorber at 46.2 bar. The pipe shows the 1.01 bar it was built with until something passes; the law offered half way between that and its source, 29.3 bar, and stayed there.
+
+- A line that never passed anything, and took nothing of what stood ready at a pressure, stands no lower than that. The offer climbs towards the source's pressure, never over it. Tests: `anEmptyLineBeforeAVesselUnderPressureIsNoLowPressure` (57.6 bar to 46.2: at the valve's set within eight cycles), `anEmptyLineBeforeAVesselUnderPressureIsFilledAndPasses` (solver).
+- The review's marks had hidden it: a stream counted as made at a ten-thousandth of the unit's feed, which the first filling of the line gave. The solvent to and from each absorber and the rich solvent to U-600 now count at 95 % of their design flow, the acid gas at half of it.

@@ -133,7 +133,8 @@ public final class CheckLaw {
     private static Local local(Side side,int sign,double r,double held,boolean open) {
         double q=side.flow();
         if(!(q>STILL)) {
-            if(r!=Double.POSITIVE_INFINITY)return new Local(side.still(),r,0,Double.NaN,false);
+            // One that never passed anything, and took nothing of what stood ready at a pressure, stands no lower whatever its last node shows: an empty line before a flow valve shows what it was built with.
+            if(r!=Double.POSITIVE_INFINITY)return new Local(sign<0&&open&&Double.isNaN(r)?Math.max(side.still(),side.pressure()):side.still(),r,0,Double.NaN,false);
             boolean stands=open&&sign*(side.still()-side.pressure())<=FAINT*side.pressure();
             return new Local(side.still(),r,stands&&sign<0?0:held,Double.NaN,false);
         }
@@ -150,7 +151,7 @@ public final class CheckLaw {
      */
     public static State cycle(State s,double seconds,double account,Side up,Side down,double first) {
         if(!(seconds>0)||!(account>=0))throw new IllegalArgumentException("Invalid check valve cycle: "+seconds+" s, "+account+" kg");
-        var a=local(up,1,s.upR(),s.upHeld(),s.offer().voidFlow()>0);var b=local(down,-1,s.downR(),s.downHeld(),s.offer().giveFlow()>0);
+        var a=local(up,1,s.upR(),s.upHeld(),s.offer().voidFlow()>0);var b=local(down,-1,s.downR(),s.downHeld(),s.offer().giveFlow()>FAINT*first);
         // A line that held its flow and got all its port had, less than that flow, says nothing new: a valve behind it stood wide open for want of stock, and read as a line that takes thousands of kg/s.
         if(s.downR()==Double.POSITIVE_INFINITY&&b.flows()&&b.q()<=1.01*s.downHeld()&&b.q()>=.99*s.offer().giveFlow()&&down.pressure()<s.offer().givePressure()*(1-1e-6))b=new Local(down.still(),Double.POSITIVE_INFINITY,s.downHeld(),Double.NaN,b.q()>=.99*s.downHeld());
         // Nor does a held line behind a shut void show what it stands at: its last node keeps the pressure of its last flow. It reaches what it delivered at.
