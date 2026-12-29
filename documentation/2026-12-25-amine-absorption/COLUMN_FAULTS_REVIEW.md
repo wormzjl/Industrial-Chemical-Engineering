@@ -353,7 +353,7 @@ A joined run has to confirm it.
 
 **Dust.** The gas space counts what is beyond 1e-12 of its stream as an overdraw, as an outlet's booking does (`PortPlan.DUST`). T-302's two lines at 1e-45 mol log nothing; the amount is owed as any other.
 
-## 14. P-502 started on a leg of water (2026-12-30, open: options)
+## 14. P-502 started on a leg of water (2026-12-30: the ramp carries it, option A stays open)
 
 **Expected.** 1.4 kg of water stands in the tee under T-501's outlet. The pump draws it, oil at 580 K follows, and after a second the leg is full of oil: 24 kg/s at 91 % speed, 41 at 97 %.
 
@@ -388,3 +388,17 @@ T-501's oil stands at its boiling point in the fitting above and flashes with it
 | C. The plant ramps the pump | every ramp tried passed; other plants stay exposed | nothing |
 
 Recommended: C now, for it is the unit's own flow controller, and A as a piece of its own.
+
+**Taken (main thread, 2026-12-30):** C now; A is a piece of its own, later.
+
+## 15. A solve refused for more steam than feed (2026-12-30, T-501)
+
+**Expected.** A column takes more moles of steam than of feed where the plant gives it that: a stripper does. One short of feed runs on its table at the lower feed.
+
+**What the code did.** The solver's input check refused more steam than feed, and the design editor refused to take it. No physics sets that limit; the check came with steam stripping on 2026-09-01. T-501's steam is 0.382 mol per mol of feed and is cut with the feed. But its feed's water enters as steam at the feed tray and is not counted as feed *(read)*, so a feed of more than some 31 % water by moles was refused *(calculated; the refused asks of the joined run are not stored)*.
+
+**The cure.** Both checks are gone. A solve that does not close is refused as any other, in its own words.
+
+**Measured** on the 40-tray literature column: solved, its audit accepted, at 1.04, 1.36 and 1.81 mol of steam per mol of feed. T-501's own ask has not been tried.
+
+**Tests.** `V3StageContinuationTest.aColumnTakesMoreSteamThanFeed` (1.36), `ColumnSolveTest.aFeedWithMoreWaterThanOilSolves` (its water and the sump's steam 1.05 times its oil).

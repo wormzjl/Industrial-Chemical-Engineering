@@ -173,7 +173,6 @@ public final class V3ColumnProblemResolver {
         }
         if (input.chemistry() != null) V3Chemistry.requireAxis(input.componentBasis());
         if (!input.steamFeeds().isEmpty() && waterOnAxis(input)) throw new IllegalArgumentException(STEAM_WITH_WATER_ON_AXIS);
-        double totalSteam = 0.0;
         for (V3SteamFeedSpec feed : input.steamFeeds()) {
             if (feed.stageNumber() > input.stageCount() + 1) {
                 throw new IllegalArgumentException("V3 steam stage is outside the column");
@@ -190,10 +189,6 @@ public final class V3ColumnProblemResolver {
             if (feed.temperatureKelvin() < saturationTemperature + 5.0) {
                 throw new IllegalArgumentException("V3 steam must be superheated vapor at the injection pressure");
             }
-            totalSteam += feed.molarFlowMolPerSecond();
-        }
-        if (totalSteam > totalFeed) {
-            throw new IllegalArgumentException("V3 total steam rate must not exceed the feed rate");
         }
         double reboilerDuty = input.absorber() ? 0.0 : input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
                 .map(V3ColumnSpecification.ReboilerDuty.class::cast).findFirst()

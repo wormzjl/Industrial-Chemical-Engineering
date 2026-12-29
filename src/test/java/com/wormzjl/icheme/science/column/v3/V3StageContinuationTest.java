@@ -309,8 +309,31 @@ class V3StageContinuationTest {
         }
     }
 
+    /** A stripper takes more steam than feed: 1.36 mol per mol of feed, on the wet literature preset at half its draws and pumparounds. */
+    @Test
+    void aColumnTakesMoreSteamThanFeed() {
+        V3ColumnInput input = wetLiteraturePreset(3, .5);
+        double feed = java.util.Arrays.stream(input.totalFeedFlowsMolPerSecond()).sum();
+        assertTrue(input.steamFeeds().getFirst().molarFlowMolPerSecond() > 1.3 * feed);
+
+        long started = System.nanoTime();
+        V3ColumnOutcome outcome = V3ColumnCalculator.calculate(input, () -> {
+            if (System.nanoTime() - started >= FORTY_STAGE_BUDGET_NANOS) {
+                throw new AssertionError("the wet literature preset with more steam than feed exceeded its 60-second cold budget");
+            }
+        }, 0, 0, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+
+        V3ColumnOutcome.Success success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString);
+        assertTrue(success.result().acceptanceAudit().accepted());
+    }
+
     /** The 40-tray Ledezma-Martinez column with its three draws, sump steam and three pumparounds. */
     private static V3ColumnInput wetLiteraturePreset(double steamScale) {
+        return wetLiteraturePreset(steamScale, 1);
+    }
+
+    /** The same, its draws and its pumparounds' duties at {@code share}. */
+    private static V3ColumnInput wetLiteraturePreset(double steamScale, double share) {
         V3PengRobinsonThermo thermo = V3PengRobinsonThermo.fromRegisteredPackage("icheme:tjl19_dwsim");
         V3CrudeFeed crude = thermo.crudeFeed("icheme:tia_juana_light");
         double[] flows = crude.moleFractions();
@@ -320,12 +343,12 @@ class V3StageContinuationTest {
                         new V3ColumnSpecification.CondenserOutletTemperature(332.15),
                         new V3ColumnSpecification.OrganicRefluxRatio(4.17),
                         new V3ColumnSpecification.ReboilerDuty(0.0)),
-                List.of(new V3SideDrawSpec(10, 491.0 / 3.6), new V3SideDrawSpec(18, 515.0 / 3.6),
-                        new V3SideDrawSpec(28, 165.0 / 3.6)),
+                List.of(new V3SideDrawSpec(10, share * 491.0 / 3.6), new V3SideDrawSpec(18, share * 515.0 / 3.6),
+                        new V3SideDrawSpec(28, share * 165.0 / 3.6)),
                 List.of(new V3SteamFeedSpec(41, steamScale * 1_200.0 / 3.6, 533.15)),
-                List.of(new V3PumparoundSpec(8, 10, -12.84e6, V3PumparoundSpec.Split.UNIFORM),
-                        new V3PumparoundSpec(16, 18, -17.89e6, V3PumparoundSpec.Split.UNIFORM),
-                        new V3PumparoundSpec(26, 28, -11.20e6, V3PumparoundSpec.Split.UNIFORM)), V3ColumnInput.PRESCRIBED_DROP_DIAMETER);
+                List.of(new V3PumparoundSpec(8, 10, share * -12.84e6, V3PumparoundSpec.Split.UNIFORM),
+                        new V3PumparoundSpec(16, 18, share * -17.89e6, V3PumparoundSpec.Split.UNIFORM),
+                        new V3PumparoundSpec(26, 28, share * -11.20e6, V3PumparoundSpec.Split.UNIFORM)), V3ColumnInput.PRESCRIBED_DROP_DIAMETER);
     }
 
     /** A stopped stall is a nonconvergence, like every other bounded Newton stop. */

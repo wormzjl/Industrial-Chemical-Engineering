@@ -404,6 +404,29 @@ class ColumnSolveTest {
         assertEquals(20, entered.molarFlowMolPerSecond(), 0);
     }
 
+    /** A feed so wet that its water, a steam feed at the feed tray, and the sump's steam are together more than its oil solves as any other (T-501, batch 2026-12-25-amine-absorption). */
+    @Test void aFeedWithMoreWaterThanOilSolves() {
+        var catalog = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.catalog();
+        V3ColumnInput design = V3ColumnPresets.input(catalog.presets().column("tia_juana_nitrogen"), catalog);
+        var model = column(catalog, design);
+        double[] feed = feedOnTheNetwork(model, design);
+        double oil = java.util.Arrays.stream(feed).sum(), sump = design.steamFeeds().stream().mapToDouble(s -> s.molarFlowMolPerSecond()).sum();
+        int water = model.whole().components().indexOf(SplitTable.WATER);
+        feed[water] = 1.05 * oil - sump;
+        // The set points are per mole of feed, its water counted: the same draws, heat and steam as the design's.
+        double dry = oil / (oil + feed[water]);
+        var s0 = Setpoints.of(ColumnOperatingPoint.of(design));
+        java.util.function.UnaryOperator<double[]> perWetFeed = a -> java.util.Arrays.stream(a).map(x -> x * dry).toArray();
+        var set = new Setpoints(s0.designFeedRate(), s0.feedRate(), s0.condenserTemperature(), s0.refluxRatio(), s0.reboilerPerFeed() * dry,
+                perWetFeed.apply(s0.steamPerFeed()), perWetFeed.apply(s0.drawsPerFeed()), perWetFeed.apply(s0.pumparoundsPerFeed()), s0.solventFlow());
+        var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
+        var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.START, design, set, new ColumnSolve.Taken(feed, Double.NaN, steam), null),
+                model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+        var solved = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
+        var input = solved.seed().input();
+        assertTrue(input.steamFeeds().stream().mapToDouble(s -> s.molarFlowMolPerSecond()).sum() > java.util.Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum(), "more steam than feed");
+    }
+
     private static V3ColumnInput at(V3ColumnInput d, double topPressure) {
         return new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(),
                 d.stageCount(), d.feedStageNumber(), topPressure, d.stagePressureDropPascal(), d.specifications(), d.sideDraws(), d.steamFeeds(), d.pumparounds(),
