@@ -95,7 +95,7 @@ final class UnitSheetTest {
         holds(HydroUnitSheets.residue(HydroSizing.CATALOG, HydroUnitSheets.RESIDUE, 0, HydroResidueUnit.REACTOR_INLET, HydroResidueUnit.MAKEUP_FLOW), sheet);
         flows(sheet, "P-401", "E-401", "H-401", "R-401", "R-402", "E-402", "D-401", "M-401", "A-401", "D-402");
         flows(sheet, "K-402", "A-403", "K-403", "A-404", "K-404", "A-405", "M-402");
-        flows(sheet, "M-404", "D-405", "M-405", "A-402", "D-406", "P-402");
+        flows(sheet, "V-405", "M-404", "T-402", "D-405", "P-402", "H-402", "T-403");
         returns(sheet, "T-401", "S-401", "K-401", "M-402");
         stands(sheet, "H-401");
         stands(sheet, "T-401");

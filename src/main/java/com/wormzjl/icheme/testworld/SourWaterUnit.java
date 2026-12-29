@@ -75,7 +75,7 @@ public final class SourWaterUnit {
      * The waters U-700 takes. U-300's stripper water holds under 0.001 mol/s of either gas on its sheet and U-500's column water 0.013, 1 % of what its sour water holds; their rigs' columns end them: they stay where they are.
      */
     public static final List<Water> WATERS = List.of(new Water("U-300", HydroUnit.SOUR_WATER, 40.005, .0018547, .011822, .055221), new Water("U-400", HydroResidueUnit.SOUR_WATER, 100.649, .25333, .16692, 4.5258),
-            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 56.109, .064997, .0036726, .15628), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 160.137, .10877, .052862, 1.24375));
+            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 59.1083, 0, 0, .256216), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 160.137, .10877, .052862, 1.24375));
 
     /**
      * A wash water of the three units.
@@ -154,8 +154,8 @@ public final class SourWaterUnit {
     /** The stripped water's line from E-701 to D-702, m: it runs on the column's pressure alone, 0.25 bar, of which the sized 0.075 m takes 0.23 at a fifth over the flow. */
     static final double STRIPPED_BORE = .1;
 
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.819, 28.870), REFLUX_PUMP, new HydroUnit.Pump(3.2286, 23.718), WASH_PUMP, new HydroUnit.Pump(21.57, 39.05)), lines(), Map.of(),
-            new HydroUnit.Column(1.5, 367.87, columnFeed(), .15), products(), products());
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(26.036, 28.871), REFLUX_PUMP, new HydroUnit.Pump(3.2112, 23.672), WASH_PUMP, new HydroUnit.Pump(21.57, 39.05)), lines(), Map.of(),
+            new HydroUnit.Column(1.5, 367.93, columnFeed(), .15), products(), products());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
@@ -203,20 +203,20 @@ public final class SourWaterUnit {
     /** Its feed, mol/s, each ion counted as the gas it comes from: ammonium as ammonia, bisulfide as hydrogen sulfide. */
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Hydrogen", 1.2509e-4);
-        out.put(SULFIDE, 6.1817);
-        out.put(AMMONIA, 6.4098);
-        out.put("Water", 356.89);
+        out.put("Hydrogen", 1.1286e-4);
+        out.put(SULFIDE, 6.2709);
+        out.put(AMMONIA, 6.4447);
+        out.put("Water", 359.89);
         return out;
     }
 
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(DRUM_GAS, new HydroUnit.Product(.0013348, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
-        out.put(SOUR_GAS, new HydroUnit.Product(.43829, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(DRUM_GAS, new HydroUnit.Product(.0015882, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
+        out.put(SOUR_GAS, new HydroUnit.Product(.44311, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
         out.put(CONDENSATE, new HydroUnit.Product(1.1719, 424.40, 4.9187e5, 0));
         out.put(WASH, new HydroUnit.Product(5.4046, 313.2, WASH_HEADER, 0));
-        out.put(STRIPPED, new HydroUnit.Product(.9065, WASH_TEMPERATURE, WASH_DRUM_PRESSURE, 0));
+        out.put(STRIPPED, new HydroUnit.Product(.9593, WASH_TEMPERATURE, WASH_DRUM_PRESSURE, 0));
         return out;
     }
 

@@ -879,6 +879,9 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         var took = new BedTable.Intake(feedFlow, hydrogenFlow, valves);
         stand(r, took);
         if (readings != null && r.table != null) readings = readings.withPressureDrop(r.table.table().dropBelow(-1, r.table.intake(), took));
+        // A well stands in the catalyst, not in the stream: with nothing let in at the top it reads the last temperature its bed had.
+        if (readings == null && catalyst && !flowing && r.shown != null && r.shown.readings() != null
+                && r.shown.readings().wellKelvin().length == x.wellZones().length) readings = r.shown.readings().still(valves);
         Set<BedTable.Notice> table = result != null ? result.notices() : heated != null && heated.excursion ? EnumSet.of(BedTable.Notice.EXCURSION) : Set.of();
         r.shown = new Shown(tick, readings, BedTable.enums(conditions, BedCycle.Condition.class), BedTable.enums(table, BedTable.Notice.class), List.copyOf(notices), feedFlow,
                 hydrogenFlow, converts, zoneRead[0], zoneRead[1], perFeed, valves);

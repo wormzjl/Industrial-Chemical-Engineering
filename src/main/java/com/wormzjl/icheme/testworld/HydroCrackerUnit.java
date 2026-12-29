@@ -39,8 +39,8 @@ public final class HydroCrackerUnit {
     /** The treating stage's tags, and what both stages share: the cooler, the separator, the compressor. */
     public static final String CHARGE_PUMP = "P-501", FEED_EXCHANGER = "E-501", HEATER = "H-501", TREATER = "R-501", TREAT_GAS_EXCHANGER = "E-504", TREATER_COOLER = "A-501",
             TREATER_SEPARATOR = "D-501", TREATER_COMPRESSOR = "K-501", TREATER_LETDOWN = "V-501", WASH_PUMP = "P-503";
-    /** The cracking stage's and the fractionation's. H-502 fires the recycle oil. */
-    public static final String OIL_PUMP = "P-502", GAS_HEATER = "H-502", CRACKER = "R-502", CRACKER_GAS_EXCHANGER = "E-502", PRODUCT_EXCHANGER = "E-506", FLASH_DRUM = "D-504",
+    /** The cracking stage's and the fractionation's. H-502 fires the recycle oil. V-502 holds K-501's header for R-501 and lets R-502 take the rest of its gas. */
+    public static final String CRACKER_GAS_VALVE = "V-502", OIL_PUMP = "P-502", GAS_HEATER = "H-502", CRACKER = "R-502", CRACKER_GAS_EXCHANGER = "E-502", PRODUCT_EXCHANGER = "E-506", FLASH_DRUM = "D-504",
             COLUMN_HEATER = "H-503", COLUMN = "T-501";
     /** The sheet's joints, which the plant pipes as tees: the effluents' and the wash water's, the make-up's, the purge's, the gas's four ways, T-501's bottoms' two. */
     static final String EFFLUENT_MIXER = "M-501", SUCTION_MIXER = "M-502", PURGE_SPLIT = "S-501", GAS_SPLIT = "S-502", BOTTOMS_SPLIT = "S-503";
@@ -66,7 +66,7 @@ public final class HydroCrackerUnit {
     /** The absorber behind D-501, under it by its trays: it sets the pressure of the loop's gas in the plant. */
     public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-502", "U-500", 1.5, 130.4e5, 15);
     /** D-501's temperature; the loop, Pa: D-501, the compressor's suction, which is the absorber's top, and its discharge; both reactors' outlets. */
-    public static final double SEPARATOR_TEMPERATURE = 318.15, SEPARATOR_PRESSURE = 131e5, SUCTION_PRESSURE = ABSORBER.pressure(), LOOP_PRESSURE = 142e5, REACTOR_PRESSURE = 135e5;
+    public static final double SEPARATOR_TEMPERATURE = 318.15, SEPARATOR_PRESSURE = 131e5, SUCTION_PRESSURE = ABSORBER.pressure(), LOOP_PRESSURE = 142e5, REACTOR_PRESSURE = 135e5, CRACKER_GAS_PRESSURE = 138e5;
     /** The make-up's compression from U-800's header, into the compressor's suction. */
     public static final MakeupTrain TRAIN = MakeupTrain.of("K-503", "A-503", SUCTION_PRESSURE);
     /** What the compressor takes of the treated gas, and the gas's ways, mol/s: R-501's quench line and top, R-502's quench line; R-502's top takes the rest. */
@@ -150,6 +150,7 @@ public final class HydroCrackerUnit {
         out.put("K-505", new CompressorSizing.Size(UnitType.PISTON, 0.15, 2));
         out.put("A-505", new AirCoolerSizing.Size(5.5, 11, new ProcessUnit.Bank(1, 1), 1));
         out.put(TREATER_LETDOWN, new ValveSizing.Size(0.2));
+        out.put(CRACKER_GAS_VALVE, new ValveSizing.Size(0.2));
         out.put(FLASH_DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 2.5, 10, false));
         out.put(COLUMN_HEATER, new HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, 8.0, 16));
         out.put(SheetSizing.member(COLUMN, "condenser"), new ExchangerSizing.Size(false, 1, 1.5, 5, ExchangerType.CROSSFLOW));
@@ -214,6 +215,7 @@ public final class HydroCrackerUnit {
         out.put(TREATER_HYDROGEN, new LineSizing.Size(0.2, 1));
         out.put(CRACKER_QUENCH, new LineSizing.Size(0.1, 1));
         out.put("hydrogen 3", new LineSizing.Size(0.2, 1));
+        out.put("hydrogen 5", new LineSizing.Size(0.2, 1));
         out.put(CRACKER_HYDROGEN, new LineSizing.Size(0.25, 1));
         out.put("separator oil 1", new LineSizing.Size(0.2, 1));
         out.put("flashing oil 1", new LineSizing.Size(0.25, 1));
@@ -308,7 +310,7 @@ public final class HydroCrackerUnit {
 
     /** T-501's design on {@code s}: the sheet's column at {@link HydroUnit#DESIGN_MARGIN} times its feed, side draws and stripping steam, at the sized diameter. */
     public static V3ColumnInput column(MaterialCatalog catalog, HydroUnit.Sized s) {
-        return HydroUnit.design(catalog, s, HydroCrackerSheet.column(HydroUnit.DESIGN_MARGIN), new V3SteamFeedSpec(TRAYS + 1, HydroUnit.DESIGN_MARGIN * STEAM_FLOW, STEAM_TEMPERATURE));
+        return HydroUnit.design(catalog, s.column(COLUMN), HydroCrackerSheet.column(HydroUnit.DESIGN_MARGIN), new V3SteamFeedSpec(TRAYS + 1, HydroUnit.DESIGN_MARGIN * STEAM_FLOW, STEAM_TEMPERATURE));
     }
 
     /** T-501's rig on {@code s}, laid as {@link HydroUnit#options(MaterialCatalog, HydroUnit.Sized)} lays T-301's, its feed from H-503. */

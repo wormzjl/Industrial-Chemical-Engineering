@@ -446,16 +446,16 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
 
     /**
      * The table of a column whose sump does not boil its water and that has no solved one: every compound to the bottoms at
-     * {@code temperature} K and {@code pressure} Pa, the reboiler's heat in it, no condenser duty. {@code arriving}, J/mol per ion, is what its ions are worth as gases.
+     * {@code temperature} K and {@code pressure} Pa, and an outlet at {@code top} Pa for the gas that a passing cycle finds in the feed ({@link ColumnCycle.Stage}), the reboiler's heat in it, no condenser duty. {@code arriving}, J/mol per ion, is what its ions are worth as gases.
      */
-    static SplitTable unboiled(List<String> axis, Reference reference, double reboilerPerFeed, WaterTrays trays, V3Chemistry strong, double[] arriving, double boiling, double temperature, double pressure) {
+    static SplitTable unboiled(List<String> axis, Reference reference, double reboilerPerFeed, WaterTrays trays, V3Chemistry strong, double[] arriving, double boiling, double temperature, double top, double pressure) {
         double[] all = new double[axis.size()];
         Arrays.fill(all, 1);
         boolean[] held = new boolean[axis.size()];
         for (int i = 0; i < held.length; i++) held[i] = reference.feedFractions[i] > 0;
-        return new SplitTable(axis, List.of(new Product(Port.BOTTOMS, 0, all, temperature, pressure)), reboilerPerFeed, new double[0], 0, reference, held, 0,
+        return new SplitTable(axis, List.of(new Product(Port.BOTTOMS, 0, all, temperature, pressure), new Product(Port.OFF_GAS, 0, new double[axis.size()], reference.feedTemperature, top)), reboilerPerFeed, new double[0], 0, reference, held, 0,
                 WATER_ALWAYS, new double[0], Flood.NONE, new double[0], Sump.NONE,
-                new Solvent(trays, new double[1][trays.bonds().size()], new double[1][arriving.length], arriving, new double[][] {arriving}, strong, 0, true, boiling, true, null));
+                new Solvent(trays, new double[2][trays.bonds().size()], new double[2][arriving.length], arriving, new double[][] {arriving, arriving}, strong, 0, true, boiling, true, null));
     }
 
     /** Whether no tray of this table splits anything ({@link Solvent#unboiled}). */

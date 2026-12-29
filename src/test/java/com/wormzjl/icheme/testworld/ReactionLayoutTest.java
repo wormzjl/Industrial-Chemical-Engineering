@@ -56,7 +56,7 @@ final class ReactionLayoutTest {
         if (kinds.contains(Kind.HEATER)) {
             var pair = List.of(a.tag(), b.tag());
             // A heater stands by what it feeds.
-            if (pair.contains("H-503") && pair.contains("T-501")) return 10;
+            if (pair.contains("H-503") && pair.contains("T-501") || pair.contains("H-402") && pair.contains("T-403")) return 10;
             if (kinds.contains(Kind.REACTOR)) return 2;
             return kinds.contains(Kind.COMPRESSOR) ? 22 : 15;
         }
@@ -145,6 +145,8 @@ final class ReactionLayoutTest {
         var catalog = HydroSizing.CATALOG;
         holds(UnitPlans.DIESEL_STRIPPER, HydroUnit.options(catalog, HydroUnit.SIZED));
         holds(UnitPlans.CRACKER_COLUMN, HydroCrackerUnit.options(catalog, HydroCrackerUnit.SIZED));
+        holds(UnitPlans.RESIDUE_STRIPPER, HydroResidueUnit.stripper(catalog, HydroResidueUnit.SIZED));
+        holds(UnitPlans.RESIDUE_FRACTIONATOR, HydroResidueUnit.fractionator(catalog, HydroResidueUnit.SIZED));
         holds(UnitPlans.REGENERATOR, TreatingUnit.options(catalog, TreatingUnit.SIZED));
         holds(UnitPlans.WATER_STRIPPER, SourWaterUnit.options(catalog, SourWaterUnit.SIZED));
     }
@@ -183,33 +185,11 @@ final class ReactionLayoutTest {
         assertTrue(feet.of(SourWaterUnit.FEED_PUMP, UnitPlan.Row.NORTH).z0() < 0 && feet.of(SourWaterUnit.WASH_PUMP, UnitPlan.Row.SOUTH).z0() == 0);
     }
 
-    /** What makes U-400's products until its columns come stands on the ground kept for them, at the distances of the rest; that ground grows with its pieces and is never under 30 by 32. */
-    @Test
-    void theProductSectionStandsOnTheColumnsGround() {
-        for (int more = 0; more <= 3; more++) {
-            var place = RefineryPlot.piled(piece(more), SPAWN).place("U-400");
-            var plan = place.lot.plan();
-            var ground = plan.item(UnitPlans.PRODUCT_PLACE);
-            assertTrue(ground.d1() - ground.d0() >= 29 && ground.z1() - ground.z0() >= 31, ground.toString());
-            var held = List.copyOf(plan.held());
-            assertEquals(5, held.size());
-            for (var item : held) {
-                assertTrue(ground.d0() <= item.d0() && item.d1() <= ground.d1() && ground.z0() <= item.z0() && item.z1() <= ground.z1(), item + " is off " + ground);
-                assertEquals(place.ground(item).low().getX(), place.origin(item.tag()).getX() + item.foot().x0(), item.tag());
-                for (var other : held) if (other != item) assertTrue(apart(place.ground(item), place.ground(other)) >= rule(item, other), item.tag() + " by " + other.tag());
-            }
-            // The condensate runs down to the drum: the condenser stands behind it.
-            var drum = plan.item("D-406");
-            var condenser = plan.item("A-402");
-            assertTrue(condenser.z1() < drum.z0() && condenser.d0() <= drum.d1() && drum.d0() <= condenser.d1(), condenser + " and " + drum);
-        }
-    }
-
     private static java.util.function.IntFunction<List<Lot>> piece(int more) {
         return main -> grown(more, main);
     }
 
-    /** Each piece of a unit's sizes stands, but those the ground of a column holds and U-500's that its one loop has no more. */
+    /** Each piece of a unit's sizes stands, but U-500's that its one loop has no more. */
     @Test
     void everySizedPieceStands() {
         assertEquals(List.of(), missing("U-300", HydroUnit.SIZED));
@@ -223,7 +203,6 @@ final class ReactionLayoutTest {
         var placed = new HashSet<String>();
         var plan = plot.place(unit).lot.plan();
         plan.items().forEach(i -> placed.add(i.tag()));
-        plan.held().forEach(i -> placed.add(i.tag()));
         // A column's members go by its tag and their own name; a valve lies in its line.
         return sized.units().keySet().stream().filter(tag -> tag.matches("[A-Z]-\\d+") && !tag.startsWith("V-") && !placed.contains(tag)).sorted().toList();
     }
@@ -347,7 +326,7 @@ final class ReactionLayoutTest {
     private static UnitPlan carrying(int lines) {
         var out = new ArrayList<UnitPlan.Carried>();
         for (int i = 0; i < lines; i++) out.add(new UnitPlan.Carried("line " + i, RackTiers.LIQUIDS, .25, UnitPlan.LIMIT_END, "P-1"));
-        return UnitPlan.piled(-15, out, width -> new UnitPlan(width).next(UnitPlan.Row.NORTH, "P-1", Kind.PUMP, Foot.plot(3, 5), 80).next(UnitPlan.Row.SOUTH, "P-2", Kind.PUMP, Foot.plot(3, 5), 80).rack(2));
+        return UnitPlan.piled(-15, out, width -> new UnitPlan(width).next(UnitPlan.Row.NORTH, "P-1", Kind.PUMP, new Foot(0, 2, 0, 4), 80).next(UnitPlan.Row.SOUTH, "P-2", Kind.PUMP, new Foot(0, 2, 0, 4), 80).rack(2));
     }
 
     /**

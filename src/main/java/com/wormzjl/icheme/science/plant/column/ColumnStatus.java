@@ -58,7 +58,7 @@ public final class ColumnStatus {
         var binding = Condition.binding(conditions);
         // A passing cycle (L1 of batch 2026-11-17-column-cold-feed) runs its feed to the bottoms: the line says so first.
         var passing = Condition.find(conditions, Condition.PASSING);
-        var out = new StringBuilder(passing != null ? "PASSING: " + passing.text() + "; the feed leaves as bottoms" : "");
+        var out = new StringBuilder(passing != null ? "PASSING: " + passing.text() + "; the column runs as one stage" : "");
         if (passing == null || binding != null)
             out.append(passing == null ? "" : "; ").append(binding == null ? "RUNNING" : String.format(Locale.ROOT, "LIMITED: %s, %.0f %%", binding.condition().word, 100 * alpha));
         if (!Double.isNaN(fans)) out.append(String.format(Locale.ROOT, "; air fans %.0f %%, %.1f kW", 100 * fans, fanPower / 1000));

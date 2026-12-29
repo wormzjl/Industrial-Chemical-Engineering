@@ -216,11 +216,11 @@ class ReactorOperationTest {
     }
 
     /**
-     * Feed and hydrogen shut (review FR-03): the first cycle that takes neither reads no thermowell and no bed temperature, so the
-     * stopped bed is cold, and it loads once its quench is shut too, at its outlet set.
+     * Feed and hydrogen shut (review FR-03): the thermowells stand in the catalyst, so the cycles that take neither go on reading the bed as the last
+     * one left it, and an interlock on them keeps its signal. The stopped bed loads once its quench is shut too, at its outlet set.
      */
     @Test
-    void aStoppedBedReadsNoTemperature() {
+    void aStoppedBedKeepsItsLastTemperature() {
         var rig = rig(true, 150);
         var w = rig.w();
         var op = rig.cuts().operation();
@@ -229,12 +229,16 @@ class ReactorOperationTest {
         shut(rig, -2);
         shut(rig, 2);
         int cycles = 0;
-        while (op.shown(rig.id()).feedKilogramsPerSecond() + op.shown(rig.id()).hydrogenKilogramsPerSecond() > 0 && cycles++ < 100)
+        double[] last = null;
+        while (op.shown(rig.id()).feedKilogramsPerSecond() + op.shown(rig.id()).hydrogenKilogramsPerSecond() > 0 && cycles++ < 100) {
+            last = op.shown(rig.id()).readings().wellKelvin();
             w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+        }
         var shown = op.shown(rig.id());
         System.out.println("REACTOR_STOP cycles " + cycles + " quench " + shown.quenchKilogramsPerSecond()[0] + " " + shown.notices());
         assertEquals(0, shown.feedKilogramsPerSecond() + shown.hydrogenKilogramsPerSecond(), "nothing enters the bed's top");
-        assertNull(shown.readings(), "a bed with nothing through it reads no temperature");
+        assertArrayEquals(last, shown.readings().wellKelvin(), "the wells read the bed as it was left");
+        assertEquals(0, shown.readings().pressureDrop(), "nothing passes, nothing drops");
         assertTrue(shown.quenchKilogramsPerSecond()[0] > 0 && shown.intake(), "the quench left open still runs, and is shown");
         var catalyst = new ReactorCatalyst(() -> w.ledger, w.reactors::unit, op::shown, id -> { });
         assertTrue(catalyst.running(rig.id()), "the quench runs");

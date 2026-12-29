@@ -54,18 +54,18 @@ final class SourWaterUnitTest {
         assertEquals(0, run.heatGap(), 1e-4 * run.duties(), "heat");
         var out = List.of(SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.WASH, SourWaterUnit.STRIPPED);
         double ammonia = ammonia(at, SourWaterUnit.FEED), sulfide = sulfide(at, SourWaterUnit.FEED);
-        assertEquals(6.410, ammonia, .01);
-        assertEquals(6.216, sulfide, .01);
+        assertEquals(6.445, ammonia, .01);
+        assertEquals(6.313, sulfide, .01);
         assertEquals(ammonia, out.stream().mapToDouble(s -> ammonia(at, s)).sum(), 1e-6 * ammonia, "ammonia");
         assertEquals(sulfide, out.stream().mapToDouble(s -> sulfide(at, s)).sum(), 1e-6 * sulfide, "hydrogen sulfide");
         assertEquals(Set.of(), HydroChecks.warnings(run));
     }
 
-    /** The water leaves with 46 mg/kg of ammonia in all its forms and 2 of hydrogen sulfide, and the off gas over the 40 °C its salt falls out at. */
+    /** The water leaves with 51 mg/kg of ammonia in all its forms and 2 of hydrogen sulfide, and the off gas over the 40 °C its salt falls out at. */
     @Test
     void theWaterIsStripped() {
         double ammonia = at.reading(SourWaterUnit.STRIPPER, "stripped/Ammonia"), sulfide = at.reading(SourWaterUnit.STRIPPER, "stripped/HydrogenSulfide");
-        assertEquals(46e-6, ammonia, 4e-6);
+        assertEquals(51e-6, ammonia, 4e-6);
         assertEquals(2e-6, sulfide, .5e-6);
         assertTrue(ammonia < .6 * SourWaterUnit.STRIPPED_AMMONIA);
         var gas = at.stream(SourWaterUnit.SOUR_GAS);
@@ -75,7 +75,7 @@ final class SourWaterUnitTest {
         HydroChecks.products(SourWaterUnit.SIZED.fresh(), HydroSizing.products(at));
     }
 
-    /** The stripped water washes the three units' effluents again: they take what their sheets do, at their sheets' temperature, and 0.9 kg/s is left over. */
+    /** The stripped water washes the three units' effluents again: they take what their sheets do, at their sheets' temperature, and 0.96 kg/s is left over. */
     @Test
     void theWaterGoesBackToTheUnits() {
         var wash = at.stream(SourWaterUnit.WASH);
@@ -83,7 +83,7 @@ final class SourWaterUnitTest {
         assertEquals(SourWaterUnit.WASHES.stream().mapToDouble(SourWaterUnit.Wash::mass).sum(), wash.mass(), 1e-3 * wash.mass());
         assertEquals(SourWaterUnit.WASH_HEADER, wash.pressure(), 1);
         assertEquals(HydroUnit.SUPPLY_TEMPERATURE, wash.temperature(), .2, "the units' sheets");
-        assertEquals(.91, at.stream(SourWaterUnit.STRIPPED).mass(), .02, "the flash steam that condensed in U-400");
+        assertEquals(.96, at.stream(SourWaterUnit.STRIPPED).mass(), .02, "the columns' steam that condensed in U-400");
         double less = at.stream("stripped 3").pressure() - SourWaterUnit.WASH_DRUM_PRESSURE;
         assertTrue(less > 0, () -> "the column's pressure brings the water to D-702: " + less + " Pa");
     }

@@ -441,7 +441,7 @@ public final class ColumnSolve {
         double[] z = Arrays.stream(worldFeed).map(n -> n / rate).toArray(), duties = job.pumparounds();
         var reference = new SplitTable.Reference(z, h, slope, steamRatios, rate / set.designFeedRate(), set, t, steamT, duties);
         double heated = Double.isNaN(boiling) ? t : steamRatios.length > 0 ? solvent.warmed(boiling, h, set.reboilerPerFeed(), t, slope) : t + Math.min(set.reboilerPerFeed(), Math.max(0, boiling - h)) / slope;
-        return new Failed(reason, false, SplitTable.unboiled(world, reference, set.reboilerPerFeed(), trays, solvent.strong(), solvent.arriving(t, trays, at), boiling, heated, Job.stagePressure(design, design.stageCount())), gasless);
+        return new Failed(reason, false, SplitTable.unboiled(world, reference, set.reboilerPerFeed(), trays, solvent.strong(), solvent.arriving(t, trays, at), boiling, heated, design.topPressurePascal(), Job.stagePressure(design, design.stageCount())), gasless);
     }
 
     /** Which liquid the trays hold, and the temperature, K, of the feed whose flash said so: NaN where none was asked. */

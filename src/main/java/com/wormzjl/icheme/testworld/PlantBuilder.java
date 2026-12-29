@@ -115,12 +115,12 @@ public final class PlantBuilder {
     private final @Nullable LinePaint pipePaint;
     /** What each of the plant's lines carries, by its name: its colour ({@link #finish}). Null for a name it does not know. */
     Function<String, Service> services;
-    public final List<Vessel> structures = new ArrayList<>();
-    public final LinkedHashSet<BlockPos> devices = new LinkedHashSet<>();
-    public final Set<BlockPos> reserved = new HashSet<>();
+    public final List<Vessel> structures;
+    public final LinkedHashSet<BlockPos> devices;
+    public final Set<BlockPos> reserved;
     /** The units' service spaces ({@link #keep}): no line runs through them, though one may run beside them. */
-    public final Set<BlockPos> kept = new HashSet<>();
-    public final Map<BlockPos, Direction> valves = new LinkedHashMap<>();
+    public final Set<BlockPos> kept;
+    public final Map<BlockPos, Direction> valves;
     /**
      * Each bend a route makes costs as many pipes as this: 0, the shortest line of any shape (the plants' own); above 0, the
      * line with the fewest bends among the short ones, so a line runs straight where it can.
@@ -129,7 +129,7 @@ public final class PlantBuilder {
     /** What the plant's vessels and units are made of; null, each as its shape says. */
     public @Nullable Metallurgy material;
     /** The data cables by what they carry ({@link YardKit#cable}). */
-    final Map<String, YardKit.Cabling> cables = new LinkedHashMap<>();
+    final Map<String, YardKit.Cabling> cables;
     public Vessel column, drum;
     public BlockPos offgasEnd;
     /** An exchanger plant's bypass valve and the bypass pipe before it (W8). */
@@ -153,6 +153,45 @@ public final class PlantBuilder {
         high = base.offset(above);
         this.equipmentPaint = equipmentPaint;
         this.pipePaint = pipePaint;
+        structures = new ArrayList<>();
+        devices = new LinkedHashSet<>();
+        reserved = new HashSet<>();
+        kept = new HashSet<>();
+        valves = new LinkedHashMap<>();
+        cables = new LinkedHashMap<>();
+        plinths = new ArrayList<>();
+        racked = new HashSet<>();
+        lanes = new HashMap<>();
+        crossings = new ArrayList<>();
+    }
+
+    /** The same plant from a base {@code offset} away, for a second column of a unit: its box and all that stands in it are {@code plant}'s, its column, its receiver and its valves its own. */
+    private PlantBuilder(PlantBuilder plant, BlockPos offset, Function<String, Service> services) {
+        level = plant.level;
+        world = plant.world;
+        base = plant.base.offset(offset);
+        low = plant.low;
+        high = plant.high;
+        equipmentPaint = plant.equipmentPaint;
+        pipePaint = plant.pipePaint;
+        structures = plant.structures;
+        devices = plant.devices;
+        reserved = plant.reserved;
+        kept = plant.kept;
+        valves = new LinkedHashMap<>();
+        cables = plant.cables;
+        plinths = plant.plinths;
+        racked = plant.racked;
+        lanes = plant.lanes;
+        crossings = plant.crossings;
+        bendCost = plant.bendCost;
+        material = plant.material;
+        this.services = services;
+    }
+
+    /** This plant from the base {@code offset} away, where another of its columns stands; {@code services}: what that column's lines carry, by their names. */
+    PlantBuilder beside(BlockPos offset, Function<String, Service> services) {
+        return new PlantBuilder(this, offset, services);
     }
 
     /** Holds the plant's chunks loaded while it is built and checked: a claim of the test world's ledger ({@link ForcedChunks}). */
@@ -335,7 +374,7 @@ public final class PlantBuilder {
     }
 
     /** The plain blocks the plant placed under its units ({@link #plinth}): removed with it. */
-    private final List<BlockPos> plinths = new ArrayList<>();
+    private final List<BlockPos> plinths;
 
     /**
      * A plinth of smooth stone under {@code vessel}, from the plant's floor up to its lowest cells: a block under each cell of
@@ -495,9 +534,9 @@ public final class PlantBuilder {
     }
 
     /** The cells where a line runs in a rack or meets one: no valve, meter or tee stands there. */
-    public final Set<BlockPos> racked = new HashSet<>();
+    public final Set<BlockPos> racked;
     /** The lane each line takes in the rack bays it runs through: the registry's lane number by the line's name and the bay. */
-    private final Map<String, Map<BlockPos, Integer>> lanes = new HashMap<>();
+    private final Map<String, Map<BlockPos, Integer>> lanes;
 
     /** A line's cells in its stream's order and, for each, the lane option it takes in a rack's bay ({@link com.wormzjl.icheme.science.equipment.RackGeometry}), -1 for a pipe block. */
     public record Way(List<BlockPos> cells, List<Integer> options) {
@@ -519,7 +558,7 @@ public final class PlantBuilder {
     }
 
     /** The bays set for lines that cross a rack between two tiers to their lanes, in the order they were set. */
-    private final List<BlockPos> crossings = new ArrayList<>();
+    private final List<BlockPos> crossings;
 
     int crossings() {
         return crossings.size();

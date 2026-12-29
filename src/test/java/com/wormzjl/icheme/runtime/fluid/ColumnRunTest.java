@@ -1295,7 +1295,7 @@ class ColumnRunTest {
         f.runTo(3000);
         var u=world.ledger.column(unit);var totals=u.totals();
         assertTrue(ops.last(unit).passing(),ops.status(unit));
-        assertTrue(ops.status(unit).startsWith("PASSING: the condenser would heat the overhead; the feed leaves as bottoms"),ops.status(unit));
+        assertTrue(ops.status(unit).startsWith("PASSING: the condenser would heat the overhead; the column runs as one stage"),ops.status(unit));
         assertTrue(EquipmentAlarm.column(ops.conditions(unit)).contains(EquipmentAlarm.UPSET),"a passing column makes no products");
         assertTrue(totals.taken().total()>40,"the column took its feed: "+totals.taken().total()+" mol");
         for(int i=0;i<m;i++)assertEquals(totals.taken().moles()[i],totals.produced().moles()[i],0,"component "+i+": every taken mole to the bottoms");

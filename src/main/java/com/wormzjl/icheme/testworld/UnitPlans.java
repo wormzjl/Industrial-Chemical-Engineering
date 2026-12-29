@@ -22,12 +22,10 @@ final class UnitPlans {
 
     /**
      * The ground each column's rig takes from the column's origin, with its condenser, receiver, reflux pump and kettle, and four blocks round them for the runs out to its supplies and its products
-     * ({@link HydroUnit#options}): written down, as the sizes ask the materials for the column's design; {@code ReactionLayoutTest} asks the rigs. And the least of U-400's for the two product columns to come.
+     * ({@link HydroUnit#options}): written down, as the sizes ask the materials for the column's design; {@code ReactionLayoutTest} asks the rigs.
      */
     static final Foot DIESEL_STRIPPER = new Foot(-20, 10, -19, 10), CRACKER_COLUMN = new Foot(-22, 12, -20, 12), REGENERATOR = new Foot(-20, 21, -18, 12), WATER_STRIPPER = new Foot(-20, 17, -18, 11),
-            PRODUCT_COLUMNS = Foot.plot(30, 32);
-    /** That place's name. */
-    static final String PRODUCT_PLACE = "U-400 product columns";
+            RESIDUE_STRIPPER = new Foot(-20, 10, -19, 10), RESIDUE_FRACTIONATOR = new Foot(-22, 12, -20, 12);
     /** Bays of the rack past the last item of a row: to the reactors; or, where none stand, for the unit's own supplies and products at the far end. */
     private static final int TO_REACTORS = 2, TO_FAR_END = 8;
 
@@ -93,8 +91,13 @@ final class UnitPlans {
     }
 
     private static UnitPlan residue(Feet feet, UnitPlan plan) {
-        var products = residueProducts(feet, new UnitPlan(plan.width));
-        plan.next(Row.NORTH, PRODUCT_PLACE, Kind.COLUMN, products.plot(PRODUCT_COLUMNS), 0).inside(PRODUCT_PLACE, products);
+        // From the limit back up the oil's way: the fractionator, its heater, the stripped oil's drum and pump, the stripper.
+        plan.next(Row.NORTH, HydroResidueUnit.FRACTIONATOR, Kind.COLUMN, RESIDUE_FRACTIONATOR, 0);
+        plan.next(Row.NORTH, HydroResidueUnit.COLUMN_HEATER, Kind.HEATER, feet.of(HydroResidueUnit.COLUMN_HEATER, Row.NORTH), after(plan, HydroResidueUnit.FRACTIONATOR), UnitPlan.HEATER - UnitPlan.OFF_RACK,
+                HydroResidueUnit.FRACTIONATOR);
+        plan.next(Row.SOUTH, HydroResidueUnit.OIL_PUMP, Kind.PUMP, feet.of(HydroResidueUnit.OIL_PUMP, Row.SOUTH), after(plan, HydroResidueUnit.COLUMN_HEATER));
+        plan.next(Row.NORTH, HydroResidueUnit.SURGE_DRUM, Kind.VESSEL, feet.of(HydroResidueUnit.SURGE_DRUM, Row.NORTH), after(plan, HydroResidueUnit.COLUMN_HEATER));
+        plan.next(Row.NORTH, HydroResidueUnit.STRIPPER, Kind.COLUMN, RESIDUE_STRIPPER, after(plan, HydroResidueUnit.SURGE_DRUM));
         row(plan, feet, Row.NORTH, HydroResidueUnit.COLD_FLASH, HydroResidueUnit.HOT_FLASH);
         plan.next(Row.NORTH, HydroResidueUnit.ABSORBER.tag(), Kind.VESSEL, tower(HydroResidueUnit.ABSORBER), after(plan, HydroResidueUnit.HOT_FLASH));
         row(plan, feet, Row.NORTH, HydroResidueUnit.COLD_SEPARATOR, HydroResidueUnit.GAS_COOLER, HydroResidueUnit.WASH_PUMP, HydroResidueUnit.HOT_SEPARATOR, HydroResidueUnit.FEED_EXCHANGER,
@@ -102,19 +105,6 @@ final class UnitPlans {
         compressors(plan, feet, HydroResidueUnit.COMPRESSOR, HydroResidueUnit.ABSORBER.tag(), HydroResidueUnit.TRAIN);
         return plan.rack(TO_REACTORS).reactors(HydroResidueUnit.REACTOR, feet.of(HydroResidueUnit.REACTOR, Row.NORTH), HydroResidueUnit.SECOND_REACTOR, feet.of(HydroResidueUnit.SECOND_REACTOR, Row.SOUTH))
                 .corner(HydroResidueUnit.HEATER, feet.of(HydroResidueUnit.HEATER, Row.NORTH), HydroResidueUnit.REACTOR);
-    }
-
-    /** What makes U-400's products until its two columns come, on their ground: the pumps nearest to the limit, the overhead's drum, its condenser over and behind it, the steam flash by the oils' drums. */
-    private static UnitPlan residueProducts(Feet feet, UnitPlan plan) {
-        // On the edge of that ground, not nearer to the rack.
-        int back = UnitPlan.OFF_RACK - UnitPlan.PUMP_OFF_RACK;
-        plan.next(Row.NORTH, HydroResidueUnit.WATER_PUMP, Kind.PUMP, feet.of(HydroResidueUnit.WATER_PUMP, Row.NORTH), 0, back, null);
-        plan.next(Row.NORTH, HydroResidueUnit.DISTILLATE_PUMP, Kind.PUMP, feet.of(HydroResidueUnit.DISTILLATE_PUMP, Row.NORTH), after(plan, HydroResidueUnit.WATER_PUMP), back, null);
-        plan.next(Row.NORTH, HydroResidueUnit.OVERHEAD_DRUM, Kind.VESSEL, feet.of(HydroResidueUnit.OVERHEAD_DRUM, Row.NORTH), after(plan, HydroResidueUnit.DISTILLATE_PUMP));
-        // The two oils join the steam ahead of the flash.
-        plan.next(Row.NORTH, HydroResidueUnit.STEAM_FLASH, Kind.VESSEL, feet.of(HydroResidueUnit.STEAM_FLASH, Row.NORTH), after(plan, HydroResidueUnit.OVERHEAD_DRUM) + UnitPlan.TEES);
-        var drum = plan.item(HydroResidueUnit.OVERHEAD_DRUM);
-        return plan.next(Row.NORTH, HydroResidueUnit.OVERHEAD_COOLER, Kind.COOLER, feet.of(HydroResidueUnit.OVERHEAD_COOLER, Row.NORTH), drum.d0(), drum.foot().across() + UnitPlan.VESSEL, null);
     }
 
     static UnitPlan cracker(Feet feet, int main) {
@@ -262,7 +252,7 @@ final class UnitPlans {
         return out;
     }
 
-    /** U-400's, as {@link HydroResidueRig} lays them; two of the cold gas lines have the first quench line's bore until the unit is sized again, and its product columns will change what makes the products. */
+    /** U-400's, as {@link HydroResidueRig} lays them; two of the cold gas lines have the first quench line's bore until the unit is sized again. */
     static List<Carried> residueLines() {
         var s = HydroResidueUnit.SIZED;
         String absorber = HydroResidueUnit.ABSORBER.tag(), exchanger = HydroResidueUnit.HYDROGEN_EXCHANGER;
@@ -274,10 +264,10 @@ final class UnitPlans {
         out.addAll(List.of(gas(HydroResidueUnit.QUENCH, s.bore(HydroResidueUnit.QUENCH), exchanger, HydroResidueUnit.REACTOR), gas(HydroResidueUnit.QUENCH_2, s.bore(HydroResidueUnit.QUENCH), exchanger, HydroResidueUnit.SECOND_REACTOR),
                 gas(HydroResidueUnit.INTERSTAGE, s.bore(HydroResidueUnit.QUENCH), exchanger, HydroResidueUnit.SECOND_REACTOR), liquid(HydroResidueUnit.SOUR_WATER, s.bore(HydroResidueUnit.SOUR_WATER), HydroResidueUnit.COLD_SEPARATOR, LIMIT),
                 liquid("hot oil 2", s.bore("hot oil 2"), HydroResidueUnit.HOT_SEPARATOR, HydroResidueUnit.HOT_FLASH), liquid("cold oil 2", s.bore("cold oil 2"), HydroResidueUnit.COLD_SEPARATOR, HydroResidueUnit.COLD_FLASH),
-                liquid("hot oil 3", s.bore("hot oil 3"), HydroResidueUnit.HOT_FLASH, HydroResidueUnit.STEAM_FLASH), liquid("cold oil 3", s.bore("cold oil 3"), HydroResidueUnit.COLD_FLASH, HydroResidueUnit.STEAM_FLASH), gas("hot flash gas 2", s.bore("hot flash gas 2"), HydroResidueUnit.HOT_FLASH, HydroResidueUnit.STEAM_FLASH)));
-        out.addAll(List.of(gas(HydroResidueUnit.STEAM, s.bore("flash feed"), LIMIT, HydroResidueUnit.STEAM_FLASH), gas(HydroResidueUnit.FLASH_GAS, s.bore(HydroResidueUnit.FLASH_GAS), HydroResidueUnit.COLD_FLASH, LIMIT),
-                gas(HydroResidueUnit.OFF_GAS, s.bore(HydroResidueUnit.OFF_GAS), HydroResidueUnit.OVERHEAD_DRUM, LIMIT), liquid(HydroResidueUnit.FUEL_OIL, s.bore(HydroResidueUnit.FUEL_OIL), HydroResidueUnit.STEAM_FLASH, LIMIT),
-                liquid(HydroResidueUnit.DISTILLATE, s.bore(HydroResidueUnit.DISTILLATE), HydroResidueUnit.DISTILLATE_PUMP, LIMIT), liquid(HydroResidueUnit.OVERHEAD_WATER, s.bore(HydroResidueUnit.OVERHEAD_WATER), HydroResidueUnit.WATER_PUMP, LIMIT),
+                liquid("hot oil 3", s.bore(HydroResidueUnit.STRIPPER_FEED), HydroResidueUnit.HOT_FLASH, HydroResidueUnit.STRIPPER), liquid("cold oil 3", s.bore("cold oil 3"), HydroResidueUnit.COLD_FLASH, HydroResidueUnit.STRIPPER), gas("hot flash gas 2", s.bore("hot flash gas 2"), HydroResidueUnit.HOT_FLASH, HydroResidueUnit.STRIPPER)));
+        out.addAll(List.of(gas(HydroResidueRig.COLUMN_FUEL, fuel(s, HydroResidueUnit.COLUMN_HEATER), LIMIT, HydroResidueUnit.COLUMN_HEATER), gas(HydroResidueUnit.FLASH_GAS, s.bore(HydroResidueUnit.FLASH_GAS), HydroResidueUnit.COLD_FLASH, LIMIT),
+                gas(HydroResidueUnit.OFF_GAS, s.bore(HydroResidueUnit.OFF_GAS), HydroResidueUnit.STRIPPER, LIMIT), liquid(HydroResidueUnit.FUEL_OIL, s.bore(HydroResidueUnit.FUEL_OIL), HydroResidueUnit.FRACTIONATOR, LIMIT),
+                liquid("stripped oil 3", s.bore("stripped oil 3"), HydroResidueUnit.OIL_PUMP, HydroResidueUnit.COLUMN_HEATER), liquid(HydroResidueUnit.OVERHEAD_WATER, s.bore(HydroResidueUnit.OVERHEAD_WATER), HydroResidueUnit.STRIPPER, LIMIT),
                 liquid(HydroResidueUnit.WASH_WATER, SourWaterUnit.branch(HydroResidueRig.WASH_KILOGRAMS), LIMIT, HydroResidueUnit.WASH_PUMP)));
         out.addAll(between("U-400"));
         return out;

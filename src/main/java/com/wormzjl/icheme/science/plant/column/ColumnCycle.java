@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.plant.column;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -18,7 +20,7 @@ import java.util.Objects;
  * takes every input at one throughput {@code alpha}. A full product buffer cuts the throughput under both rules.
  *
  * <p>A column whose trays hold water ({@link SplitTable.Solvent}) differs in three places. A condenser that condenses nothing closes nothing: its duty
- * is 0 and the bottoms' energy is what the balance leaves. A passing cycle heats the solvent it passes ({@link #pass}). And
+ * is 0 and the bottoms' energy is what the balance leaves. Live steam condenses into the sump of a passing cycle ({@link #pass}). And
  * the trip weighs the condenser's departure on the reboiler's duty, the column's heat: a regenerator's condenser takes only the
  * small remainder its feed and reboiler leave, so a share of that one says nothing about the split.
  */
@@ -156,7 +158,7 @@ public final class ColumnCycle {
             return b != null && b.condition().rank == Condition.Rank.TRIP;
         }
 
-        /** Whether the cycle passed its feed to the bottoms ({@link Condition#PASSING}): no split; a solvent takes the heat of its reboiler and its live steam. */
+        /** Whether the cycle passed its feed through one stage ({@link Condition#PASSING}): no tray split it. */
         public boolean passing() {
             return Condition.find(conditions, Condition.PASSING) != null;
         }
@@ -328,7 +330,13 @@ public final class ColumnCycle {
      */
     public static Step step(SplitTable table, Setpoints setpoints, double seconds, Account feed, List<Account> steam, double[] room,
                             Rooms rooms, Motive motive, ProductEnergy energy, boolean ruleA) {
-        if (motive.steam() == null) return step(table, setpoints, seconds, feed, steam, room, rooms, energy, ruleA);
+        return step(table, setpoints, seconds, feed, steam, room, rooms, motive, energy, Pass.LIQUID, ruleA);
+    }
+
+    /** The same, a passing cycle by {@code pass}. */
+    public static Step step(SplitTable table, Setpoints setpoints, double seconds, Account feed, List<Account> steam, double[] room,
+                            Rooms rooms, Motive motive, ProductEnergy energy, Pass pass, boolean ruleA) {
+        if (motive.steam() == null) return step(table, setpoints, seconds, feed, steam, room, rooms, energy, pass, ruleA);
         var taken = motive.steam();
         double[][] made = table.motive(taken.moles());
         double[] each = new double[made.length], joules = new double[made.length];
@@ -345,7 +353,7 @@ public final class ColumnCycle {
         for (int k = 0; k < left.length; k++) left[k] -= fit * each[k];
         // An air condenser's surface holds as much less feed as this heat is worth.
         double worth = table.condenserPerFeed() < 0 ? Math.max(0, fit * duty / table.condenserPerFeed()) / seconds : 0;
-        var step = step(table, setpoints, seconds, feed, steam, left, rooms.withMotive(rooms.condenser() - fit * water, rooms.airFeed() - worth, motive), energy, ruleA);
+        var step = step(table, setpoints, seconds, feed, steam, left, rooms.withMotive(rooms.condenser() - fit * water, rooms.airFeed() - worth, motive), energy, pass.with(each, fit), ruleA);
         if (step.tripped()) return step;
         taken = taken.part(fit);
         duty *= fit;
@@ -365,7 +373,7 @@ public final class ColumnCycle {
      * throughput as a full outlet does, each share the room over that duty of a full take at the set feed (decision D1: a
      * short reboiler or pumparound utility cuts the feed, no solve).
      *
-     * <p>A cycle that trips passes its feed to the bottoms ({@link #pass}, L1 of batch 2026-11-17-column-cold-feed): the table
+     * <p>A cycle that trips passes its feed through one stage ({@link #pass}; L1 of batch 2026-11-17-column-cold-feed): the table
      * no longer splits this feed, and a real column still takes it. Every CLOSURE trip passes, whether the condenser would
      * heat the overhead or depart from its solved duty, and whether or not a solve of the state stands refused (owner,
      * 2026-12-04, batch 2026-12-04-test-world-pump-control: before, a departing trip on a state not refused took nothing, so
@@ -373,6 +381,11 @@ public final class ColumnCycle {
      */
     public static Step step(SplitTable table, Setpoints setpoints, double seconds, Account feed, List<Account> steam, double[] room,
                             Rooms rooms, ProductEnergy energy, boolean ruleA) {
+        return step(table, setpoints, seconds, feed, steam, room, rooms, energy, Pass.LIQUID, ruleA);
+    }
+
+    private static Step step(SplitTable table, Setpoints setpoints, double seconds, Account feed, List<Account> steam, double[] room,
+                             Rooms rooms, ProductEnergy energy, Pass pass, boolean ruleA) {
         Objects.requireNonNull(table, "table");
         Objects.requireNonNull(rooms, "rooms");
         double condenserRoom = rooms.condenser(), airFeed = rooms.airFeed();
@@ -382,7 +395,7 @@ public final class ColumnCycle {
         if (room.length != table.products().size()) throw new IllegalArgumentException("One room per product");
         double demand = setpoints.feedRate() * seconds;
         if (!(demand > 0)) return idle(table, steam.size(), List.of());
-        if (table.unboiled()) return pass(table, steam, steamPerFeed, feed, room, rooms, demand, table.solvent().trays().gasless(feed.moles()) ? WaterTrays.CLEAN : WaterTrays.UNBOILED);
+        if (table.unboiled()) return pass(table, seconds, steam, steamPerFeed, feed, room, rooms, demand, pass, table.solvent().trays().gasless(feed.moles()) ? WaterTrays.CLEAN : WaterTrays.UNBOILED);
         // The throughput the outlets allow, from the products of a full take at the set demand: the feed at its composition and
         // each steam at its ratio, whatever the accounts hold, so every share is a share of the set feed (a short feed with a
         // tight outlet weighs the outlet against the whole demand, and the cut never overfills its buffer).
@@ -529,7 +542,7 @@ public final class ColumnCycle {
                     String.format(java.util.Locale.ROOT, solvent == null ? "the condenser duty departs %.0f %% from the solved one" : "the condenser duty departs from the solved one by %.0f %% of " + WaterTrays.HEAT,
                             100 * Math.abs(condenser - solved) / scale));
         if (trip != null) {
-            var passed = pass(table, steam, steamPerFeed, feed, room, rooms, demand, trip.text());
+            var passed = pass(table, seconds, steam, steamPerFeed, feed, room, rooms, demand, pass, trip.text());
             if (passed != null) return passed;
             // Rule B's short steam stands beside the trip (it binds), so rule A and the steam's solve see what moved.
             var tripped = new java.util.ArrayList<Condition.Active>(List.of(trip));
@@ -605,48 +618,175 @@ public final class ColumnCycle {
     }
 
     /**
-     * The pass (L1 of batch 2026-11-17-column-cold-feed): the feed as available up to the set {@code demand}, bounded by the
-     * bottoms' room, all of it to the bottoms at its own moles and energy; every other product and every steam empty, no
-     * duty, the condenser 0. Conditions: {@link Condition#PASSING} with the trip's {@code text}, then FEED_SHORT and
-     * PRODUCT_FULL where they bound, and STEAM_SHORT, by rule B, of each set steam that did not come. Mass, components and energy close by construction. Null where the table has no
-     * bottoms: the cycle holds.
+     * What one stage makes of a feed that no table splits: its flash at the top's pressure with its own heat, and that vapour cooled in the condenser. What is
+     * not named here is the stage's liquid.
      *
-     * <p>Where the trays hold water the reboiler goes on heating: the solvent that passes takes the reboiler's duty, as far as its utility
-     * has room, up to its boiling point in the sump ({@link SplitTable.Solvent#boiling}). A sump that does not boil is a liquid
-     * in a heater; its hot bottoms warm the feed through the plant's exchanger until the reboiler boils it. At that limit the
-     * bottoms leave at their boiling point, where the first solved column boils a little. Without it a loop that starts cold
-     * stays cold. Live steam into the sump condenses there and does the same, before the reboiler.</p>
+     * @param gas    the gas the condenser leaves, or, without one, the vapour as it is
+     * @param water  the water that condensed beside an oil
+     * @param liquid the rest that condensed
+     * @param cooled J the condenser took of the vapour, 0 or more
      */
-    private static Step pass(SplitTable table, List<Account> steam, double[] steamPerFeed, Account feed, double[] room, Rooms rooms, double demand, String text) {
+    public record Stage(Account gas, Account water, Account liquid, double cooled) {
+        public Stage {
+            if (!(cooled >= 0) || !Double.isFinite(cooled)) throw new IllegalArgumentException("A condenser that heats");
+        }
+
+        /** All of a feed of {@code components} is liquid. */
+        static Stage liquid(int components) {
+            var none = Account.empty(components);
+            return new Stage(none, none, none, 0);
+        }
+    }
+
+    /** The flashes a passing cycle asks ({@link #pass}). */
+    public interface Flash {
+        /** A feed of liquid alone, which boils nowhere. */
+        Flash LIQUID = new Flash() {
+            @Override
+            public Stage stage(Account feed) {
+                return Stage.liquid(feed.moles().length);
+            }
+
+            @Override
+            public double boiling(double[] liquid) {
+                return Double.NaN;
+            }
+        };
+
+        /** What one stage makes of {@code feed}. */
+        Stage stage(Account feed);
+
+        /** The energy, J, of {@code liquid} at its boiling point at the bottoms' pressure; NaN where it is not known. */
+        double boiling(double[] liquid);
+    }
+
+    /**
+     * What a passing cycle needs beside a table that does not split its feed.
+     *
+     * @param held  mol each product's outlet holds; null: the rooms a cycle is given are all there is
+     * @param whole mol of feed whose make fills an outlet's buffer. A table that splits nothing gives the gas no buffer, and one that splits another feed gives an
+     *              outlet a buffer of that make, so a pass has the buffers of its own
+     */
+    public record Pass(Flash flash, @Nullable double[] held, double whole) {
+        static final Pass LIQUID = new Pass(Flash.LIQUID, null, 0);
+
+        /** The same with {@code share} of {@code each} product more in the outlets. */
+        Pass with(double[] each, double share) {
+            if (held == null) return this;
+            double[] more = held.clone();
+            for (int k = 0; k < more.length; k++) more[k] += share * each[k];
+            return new Pass(flash, more, whole);
+        }
+
+        /** Mol the outlet {@code k} still takes, where a mol of feed gives it {@code made}: its {@code room} by the table, or by this pass where that is more. */
+        double room(int k, double made, double room) {
+            return Math.max(0, held == null ? room : Math.max(room, whole * made - held[k]));
+        }
+    }
+
+    /**
+     * The pass: a column whose table does not split what it is given runs as one stage, with its feed as available up to the set {@code demand}. The feed flashes
+     * at the top's pressure with its own heat. Its liquid goes down; its vapour goes to the condenser, whose gas leaves by the gas outlet, its water by the
+     * boot's, and what else condensed as the distillate. Side draws and pumparounds give nothing. So no gas goes down into a sump: before, all of the feed did,
+     * and a start's water and hydrogen boiled in the bottoms pump's suction for as long as its store took to turn over (batch 2026-12-25-amine-absorption).
+     *
+     * <p>An outlet the table does not name hands its stream on: water without a boot joins the condensed liquid, condensed liquid without a distillate goes
+     * down, and gas without an outlet goes down too. Condensate that goes down brings the light end back, so the bottoms then stand at no more than their boiling
+     * point ({@link Flash#boiling}) and the condenser takes the rest.</p>
+     *
+     * <p>The reboiler goes on heating: the bottoms take its duty, as far as its utility has room, up to their boiling point. A sump that does not boil is a liquid
+     * in a heater; its hot bottoms warm the feed through the plant's exchanger until the reboiler boils it. Live steam condenses into a sump of water and does the
+     * same, before the reboiler; a sump of oil takes none.</p>
+     *
+     * <p>The feed is bounded by what is there, by the room of each outlet it makes something for, and by the condenser's water and air. Conditions:
+     * {@link Condition#PASSING} with the trip's {@code text}, then FEED_SHORT, PRODUCT_FULL and COOLING_SHORT where they bound, and STEAM_SHORT, by rule B, of each set
+     * steam that did not come. Moles and energy close by construction. Null where the table has no bottoms: the cycle holds.</p>
+     */
+    private static Step pass(SplitTable table, double seconds, List<Account> steam, double[] steamPerFeed, Account feed, double[] room, Rooms rooms, double demand, Pass pass, String text) {
         int bottoms = table.product(Port.BOTTOMS, 0);
         if (bottoms < 0) return null;
-        int m = table.axis().size();
-        double boiling = table.solvent() == null ? Double.NaN : table.solvent().boiling(), ratio = 0;
-        if (!Double.isNaN(boiling)) for (int j = 0; j < steam.size(); j++) if (steam.get(j).total() > 0) ratio += steamPerFeed[j];
-        double held = feed.total(), space = Math.max(0, room[bottoms]) / (1 + ratio);
-        double alpha = Math.min(1, Math.min(held, space) / demand);
-        var conditions = new java.util.ArrayList<Condition.Active>(List.of(new Condition.Active(Condition.PASSING, text)));
-        if (held < demand) conditions.add(new Condition.Active(Condition.FEED_SHORT, held / demand));
-        if (space < demand && space < held) conditions.add(fullOutlet(table, bottoms, space / demand));
-        var taken = held > 0 ? feed.part(alpha * demand / held) : Account.empty(m);
+        int m = table.axis().size(), gas = table.product(Port.OFF_GAS, 0), distillate = table.product(Port.DISTILLATE, 0), boot = table.product(Port.SOUR_WATER, 0);
         var empty = Account.empty(m);
-        var products = new java.util.ArrayList<Account>(java.util.Collections.nCopies(table.products().size(), empty));
-        double fed = taken.total(), heat = 0;
-        for (int j = 0; j < steam.size(); j++) if (steamPerFeed[j] * fed > steam.get(j).total()) conditions.add(new Condition.Active(Condition.STEAM_SHORT, 1, j, ""));
-        var condensed = new java.util.ArrayList<Account>(java.util.Collections.nCopies(steam.size(), empty));
-        var out = taken;
-        if (ratio > 0 && fed > 0) {
-            for (int j = 0; j < condensed.size(); j++) if (steam.get(j).total() > 0) condensed.set(j, steam.get(j).part(Math.min(1, steamPerFeed[j] * fed / steam.get(j).total())));
-            // As much of it as brings the sump to its boiling point: more would rise as vapour.
-            double brings = live(boiling, condensed), wants = Math.max(0, boiling * fed - taken.energy()), share = brings > wants ? wants / brings : 1;
-            for (int j = 0; j < condensed.size(); j++) {
-                if (share < 1) condensed.set(j, condensed.get(j).part(share));
-                out = out.plus(condensed.get(j));
+        double held = feed.total(), own = table.solvent() == null ? Double.NaN : table.solvent().boiling(), ratio = 0;
+        if (!Double.isNaN(own)) for (int j = 0; j < steam.size(); j++) if (steam.get(j).total() > 0) ratio += steamPerFeed[j];
+        // What all of the feed there is would give, by product; the bottoms last, by difference.
+        var stage = held > 0 ? pass.flash.stage(feed) : Stage.liquid(m);
+        var makes = new Account[table.products().size()];
+        Arrays.fill(makes, empty);
+        var condensed = stage.liquid();
+        if (boot >= 0) makes[boot] = stage.water();
+        else condensed = condensed.plus(stage.water());
+        if (gas >= 0) makes[gas] = stage.gas();
+        double cooled = stage.cooled();
+        boolean returns = distillate < 0 && condensed.total() > 0;
+        if (distillate >= 0) makes[distillate] = condensed;
+        double[] down = feed.moles();
+        double heat = feed.energy() - cooled, over = 0;
+        for (var p : makes) {
+            over += p.energy();
+            double[] n = p.moles();
+            for (int i = 0; i < m; i++) down[i] = Math.max(0, down[i] - n[i]);
+            heat -= p.energy();
+        }
+        double sump = Arrays.stream(down).sum();
+        if (returns) {
+            double most = Double.isNaN(own) ? pass.flash.boiling(down) : own * held - over;
+            if (heat > most) {
+                cooled += heat - most;
+                heat = most;
             }
         }
-        if (!Double.isNaN(boiling)) heat = Math.max(0, Math.min(Math.min(table.reboilerPerFeed() * fed, rooms.reboiler()), boiling * out.total() - out.energy()));
-        products.set(bottoms, new Account(out.moles(), out.energy() + heat));
-        return new Step(alpha, taken, condensed, products, heat, new double[table.pumparoundPerFeed().length], 0, 0, conditions);
+        // The share of the set feed each room lets through.
+        double space = Double.POSITIVE_INFINITY;
+        int fullest = -1;
+        for (int k = 0; k < makes.length; k++) {
+            double made = k == bottoms ? (held > 0 ? sump / held : 1) + ratio : held > 0 ? makes[k].total() / held : 0;
+            double free = pass.room(k, made, room[k]);
+            if (made > 0 && free / made < space) {
+                space = free / made;
+                fullest = k;
+            }
+        }
+        double duty = held > 0 ? cooled * demand / held : 0, water = duty * table.waterShare(), solved = -table.condenserPerFeed();
+        double wet = water > 0 ? Math.max(0, rooms.condenser()) / water : 1, air = duty > 0 && solved > 0 ? Math.max(0, rooms.airFeed()) * seconds * solved / duty : 1;
+        double alpha = Math.min(Math.min(1, Math.min(wet, air)), Math.min(held, space) / demand);
+        var conditions = new java.util.ArrayList<Condition.Active>(List.of(new Condition.Active(Condition.PASSING, text)));
+        if (held < demand) conditions.add(new Condition.Active(Condition.FEED_SHORT, held / demand));
+        if (space < demand && space < held) conditions.add(fullOutlet(table, fullest, space / demand));
+        if (wet < 1) conditions.add(new Condition.Active(Condition.COOLING_SHORT, wet));
+        if (air < 1) conditions.add(rooms.airUnpowered() ? new Condition.Active(Condition.NO_POWER, air, 0, "") : new Condition.Active(Condition.COOLING_SHORT, air));
+        double share = held > 0 ? alpha * demand / held : 0;
+        var taken = held > 0 ? feed.part(share) : empty;
+        var products = new java.util.ArrayList<Account>();
+        double[] rest = taken.moles();
+        double out = 0;
+        for (var p : makes) {
+            var part = p.total() > 0 ? p.part(share) : empty;
+            double[] n = part.moles();
+            for (int i = 0; i < m; i++) rest[i] = Math.max(0, rest[i] - n[i]);
+            out += part.energy();
+            products.add(part);
+        }
+        double fed = taken.total(), condenser = -cooled * share;
+        for (int j = 0; j < steam.size(); j++) if (steamPerFeed[j] * fed > steam.get(j).total()) conditions.add(new Condition.Active(Condition.STEAM_SHORT, 1, j, ""));
+        var into = new java.util.ArrayList<Account>(java.util.Collections.nCopies(steam.size(), empty));
+        var liquid = new Account(rest, taken.energy() + condenser - out);
+        if (ratio > 0 && fed > 0) {
+            for (int j = 0; j < into.size(); j++) if (steam.get(j).total() > 0) into.set(j, steam.get(j).part(Math.min(1, steamPerFeed[j] * fed / steam.get(j).total())));
+            // As much of it as brings the sump to its boiling point: more would rise as vapour.
+            double brings = live(own, into), wants = Math.max(0, own * fed - out - liquid.energy()), part = brings > wants ? wants / brings : 1;
+            for (int j = 0; j < into.size(); j++) {
+                if (part < 1) into.set(j, into.get(j).part(part));
+                liquid = liquid.plus(into.get(j));
+            }
+        }
+        double asked = Math.min(table.reboilerPerFeed() * fed, rooms.reboiler()), reboiler = 0;
+        if (asked > 0 && liquid.total() > 0) {
+            double most = Double.isNaN(own) ? pass.flash.boiling(liquid.moles()) : own * (fed + into.stream().mapToDouble(Account::total).sum()) - out;
+            if (most > liquid.energy()) reboiler = Math.min(asked, most - liquid.energy());
+        }
+        products.set(bottoms, new Account(liquid.moles(), liquid.energy() + reboiler));
+        return new Step(alpha, taken, into, products, reboiler, new double[table.pumparoundPerFeed().length], condenser, 0, conditions);
     }
 
     private static Condition.Active fullOutlet(SplitTable table, int index, double share) {

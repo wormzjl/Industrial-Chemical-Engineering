@@ -454,3 +454,28 @@ The case at 1,000 h was running when the order of 13:02 came and was stopped: no
 It cannot be built yet: the stored case has no streams of R-402. **To set from the new case and the first run**, all still the old unit's or estimates: `SIZED` and the lines of the new names, `HYDROGEN_STANDS` and `_GONE`,
 `BYPASS_AHEAD`, `_OWN`, `_LEAST`, `_MOST`, `FEED_VOLUME`, `RECYCLE_VOLUME`, `COMPRESSOR_KILOWATTS`, `WARM_HYDROGEN`, `FIRST_COKE`, `STEAM_SHARE`, and the beds' temperatures (the sheet's today, not the thermowells').
 Whether twice its flow at rest is enough for a quench valve on the way up is for the run.
+
+### 6.15 U-400 with its two product columns, as sized (2026-12-29)
+
+T-402 strips the sulfide and the naphtha out of both oils with steam; its oil gathers in D-405, P-402 sends it through H-402 into T-403, which makes distillate and fuel oil. The steam flash, its air cooler, drum and pumps are gone.
+
+| New *(computed, Size all)* | |
+|---|---|
+| T-402, T-403 | 3.0 m each, 8 and 24 trays; H-402 7.85 MW; D-405 2.0 x 7 m; P-402 0.15 m, 142 m3/h at 36 m |
+| Condensers | 0.75 x 3 m and 1.0 x 3 m |
+| Off the green, by name | T-402's reflux pump (the smallest there is), T-403's condenser (over its need), two lines of boiling oil in two runs |
+
+| Moved references | Old | New | Bound |
+|---|---|---|---|
+| Fuel oil | 28.6 kg/s | 27.05 | 10 % |
+| Distillate | 2.36 kg/s | 2.79 | 10 % |
+| Naphtha | none | 1.14 kg/s | 10 % |
+| Oils, limit 97 % | 96.9 % of the feed | 99.2 % of the feed less the sulfur that left it | the basis changed, not the number |
+| U-700: ammonia, sulfide in | 6.410, 6.216 mol/s | 6.445, 6.313 | 0.01 |
+| U-700: ammonia left in the water | 46 mg/kg | 51 | 4; the limit is 0.6 of the ruled one |
+| U-700: water left over | 0.91 kg/s | 0.96 | 0.02 |
+
+The case at 1,000 h: 26.75 kg/s of fuel oil, 2.81 of distillate, 1.36 of naphtha; sulfur, vanadium, nickel removed 95.8, 76.1, 57.2 %; rises 4.0, 5.5, 5.7 and 22.6, 14.5, 15.6 K, hottest 406 C.
+
+**In the game** *(measured, two runs from cold)*. Built and joined: 23 units, 51 lines. All products run, but the unit misses its mark at 6,000 ticks: neither column is on its table. Two causes, both with an owner:
+R-402's drop on the first cold oil stops the feed pump for some 900 ticks (section 8 of the design basis), and T-402's solves on the states of its start are refused (the column thread).

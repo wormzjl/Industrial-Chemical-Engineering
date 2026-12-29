@@ -220,9 +220,25 @@ public final class HydroUnitSheets {
 
     /** T-301's settings on the sheet, its diameter still to size. */
     static String stripper() {
-        return "{\"assay\":\"\",\"stages\":" + HydroUnit.TRAYS + ",\"feed_stage\":" + HydroUnit.FEED_TRAY + ",\"top_pressure\":" + HydroUnit.STRIPPER_PRESSURE + ",\"stage_drop\":" + HydroUnit.TRAY_DROP
-                + ",\"diameter\":1.5,\"condenser\":\"EXCHANGER\",\"condenser_temperature\":" + HydroUnit.CONDENSER_TEMPERATURE + ",\"reflux\":" + HydroUnit.REFLUX
-                + ",\"reboiler_duty\":0,\"draws\":[],\"steam\":[{\"id\":\"1\",\"stage\":" + (HydroUnit.TRAYS + 1) + ",\"flow\":" + HydroUnit.STEAM_FLOW + ",\"temperature\":" + HydroUnit.STEAM_TEMPERATURE
+        return steamed(HydroUnit.TRAYS, HydroUnit.FEED_TRAY, HydroUnit.STRIPPER_PRESSURE, 1.5, HydroUnit.CONDENSER_TEMPERATURE, HydroUnit.REFLUX, HydroUnit.STEAM_FLOW, HydroUnit.STEAM_TEMPERATURE);
+    }
+
+    /** U-400's stripper T-402 and its fractionator T-403, as {@link #stripper()}. */
+    static String residueStripper() {
+        return steamed(HydroResidueUnit.STRIPPER_TRAYS, HydroResidueUnit.STRIPPER_FEED_TRAY, HydroResidueUnit.STRIPPER_PRESSURE, 1.5, HydroResidueUnit.CONDENSER_TEMPERATURE, HydroResidueUnit.STRIPPER_REFLUX,
+                HydroResidueUnit.STRIPPER_STEAM, HydroResidueUnit.STEAM_TEMPERATURE);
+    }
+
+    static String residueFractionator() {
+        return steamed(HydroResidueUnit.FRACTIONATOR_TRAYS, HydroResidueUnit.FRACTIONATOR_FEED_TRAY, HydroResidueUnit.FRACTIONATOR_PRESSURE, 2.5, HydroResidueUnit.CONDENSER_TEMPERATURE,
+                HydroResidueUnit.FRACTIONATOR_REFLUX, HydroResidueUnit.FRACTIONATOR_STEAM, HydroResidueUnit.STEAM_TEMPERATURE);
+    }
+
+    /** A column with steam, mol/s and K, under its last tray and no kettle, no draw. */
+    private static String steamed(int trays, int feedTray, double topPressure, double diameter, double condenser, double reflux, double steam, double steamKelvin) {
+        return "{\"assay\":\"\",\"stages\":" + trays + ",\"feed_stage\":" + feedTray + ",\"top_pressure\":" + topPressure + ",\"stage_drop\":" + HydroUnit.TRAY_DROP
+                + ",\"diameter\":" + diameter + ",\"condenser\":\"EXCHANGER\",\"condenser_temperature\":" + condenser + ",\"reflux\":" + reflux
+                + ",\"reboiler_duty\":0,\"draws\":[],\"steam\":[{\"id\":\"1\",\"stage\":" + (trays + 1) + ",\"flow\":" + steam + ",\"temperature\":" + steamKelvin
                 + "}],\"pumparounds\":[]}";
     }
 
@@ -285,49 +301,49 @@ public final class HydroUnitSheets {
         s.stream("hydrogen 1", HydroResidueUnit.QUENCH_SPLIT, "out/top", HydroResidueUnit.HYDROGEN_EXCHANGER, "tube_a");
         s.stream(HydroResidueUnit.HYDROGEN, HydroResidueUnit.HYDROGEN_EXCHANGER, "tube_b", HydroResidueUnit.REACTOR, TrickleBedUnit.HYDROGEN);
 
-        // The two oils' let-downs and the steam flash.
+        // The two oils let down into their drums, then both with the hot drum's gas to the stripper.
         s.unit(HydroResidueUnit.HOT_LETDOWN, "valve", 340, 310, outlet(HydroResidueUnit.FLASH_PRESSURE));
         s.unit(HydroResidueUnit.HOT_FLASH, "drum", 410, 300, "{}");
-        s.unit(HydroResidueUnit.HOT_OIL_VALVE, "valve", 490, 360, outlet(HydroResidueUnit.STEAM_FLASH_PRESSURE));
+        s.unit(HydroResidueUnit.HOT_OIL_VALVE, "valve", 490, 360, outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
+        s.unit(HydroResidueUnit.FLASH_GAS_VALVE, "valve", 490, 300, outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
         s.unit(HydroResidueUnit.COLD_LETDOWN, "valve", 590, 280, outlet(HydroResidueUnit.FLASH_PRESSURE));
         s.unit(HydroResidueUnit.COLD_FLASH, "drum", 660, 270, "{}");
-        s.unit(HydroResidueUnit.COLD_OIL_VALVE, "valve", 660, 360, outlet(HydroResidueUnit.STEAM_FLASH_PRESSURE));
-        s.unit(HydroResidueUnit.STEAM_MIXER, "mixer", 570, 400, "{\"inlets\":3}");
-        s.unit(HydroResidueUnit.STEAM_FLASH, "drum", 650, 430, "{}");
+        s.unit(HydroResidueUnit.COLD_OIL_VALVE, "valve", 660, 360, outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
+        s.unit(HydroResidueUnit.FEED_MIXER, "mixer", 570, 400, "{\"inlets\":3}");
+        s.unit(HydroResidueUnit.STRIPPER, "column", 650, 430, residueStripper());
         s.stream("hot oil 1", HydroResidueUnit.HOT_SEPARATOR, "oil", HydroResidueUnit.HOT_LETDOWN, "a");
         s.stream("hot oil 2", HydroResidueUnit.HOT_LETDOWN, "b", HydroResidueUnit.HOT_FLASH, "in");
         s.stream("hot oil 3", HydroResidueUnit.HOT_FLASH, "oil", HydroResidueUnit.HOT_OIL_VALVE, "a");
         s.stream(HydroResidueUnit.HOT_FLASH_WATER, HydroResidueUnit.HOT_FLASH, "water", null, null);
-        s.stream("hot oil 4", HydroResidueUnit.HOT_OIL_VALVE, "b", HydroResidueUnit.STEAM_MIXER, "in/1");
+        s.stream("hot oil 4", HydroResidueUnit.HOT_OIL_VALVE, "b", HydroResidueUnit.FEED_MIXER, "in/1");
         s.stream("cold oil 1", HydroResidueUnit.COLD_SEPARATOR, "oil", HydroResidueUnit.COLD_LETDOWN, "a");
         s.stream("cold oil 2", HydroResidueUnit.COLD_LETDOWN, "b", HydroResidueUnit.COLD_FLASH, "in");
         s.stream(HydroResidueUnit.FLASH_GAS, HydroResidueUnit.COLD_FLASH, "gas", null, null);
         s.stream(HydroResidueUnit.COLD_FLASH_WATER, HydroResidueUnit.COLD_FLASH, "water", null, null);
         s.stream("cold oil 3", HydroResidueUnit.COLD_FLASH, "oil", HydroResidueUnit.COLD_OIL_VALVE, "a");
-        s.stream("cold oil 4", HydroResidueUnit.COLD_OIL_VALVE, "b", HydroResidueUnit.STEAM_MIXER, "in/3");
-        s.feed(HydroResidueUnit.STEAM, HydroResidueUnit.STEAM_MIXER, "in/2", new Flowsheet.Feed(HydroResidueUnit.STEAM_TEMPERATURE, HydroResidueUnit.STEAM_FLASH_PRESSURE,
-                Map.of("Water", HydroResidueUnit.STEAM_FLOW), List.of()));
-        s.stream("flash feed", HydroResidueUnit.STEAM_MIXER, "out", HydroResidueUnit.STEAM_FLASH, "in");
-        s.stream(HydroResidueUnit.STEAM_FLASH_WATER, HydroResidueUnit.STEAM_FLASH, "water", null, null);
-        s.stream(HydroResidueUnit.FUEL_OIL, HydroResidueUnit.STEAM_FLASH, "oil", null, null);
-
-        // What flashes off the hot oil and off the steam flash, condensed together.
-        s.unit(HydroResidueUnit.FLASH_GAS_VALVE, "valve", 490, 300, outlet(HydroResidueUnit.STEAM_FLASH_PRESSURE));
-        s.unit(HydroResidueUnit.OVERHEAD_MIXER, "mixer", 740, 380, "{\"inlets\":2}");
-        s.unit(HydroResidueUnit.OVERHEAD_COOLER, "cooler", 800, 370, cooler(HydroResidueUnit.OVERHEAD_TEMPERATURE, .2e5));
-        s.unit(HydroResidueUnit.OVERHEAD_DRUM, "drum", 890, 370, drum(HydroResidueUnit.OVERHEAD_PRESSURE));
-        s.unit(HydroResidueUnit.DISTILLATE_PUMP, "pump", 890, 460, outlet(HydroResidueUnit.DISTILLATE_PRESSURE));
+        s.stream("cold oil 4", HydroResidueUnit.COLD_OIL_VALVE, "b", HydroResidueUnit.FEED_MIXER, "in/2");
         s.stream("hot flash gas 1", HydroResidueUnit.HOT_FLASH, "gas", HydroResidueUnit.FLASH_GAS_VALVE, "a");
-        s.stream("hot flash gas 2", HydroResidueUnit.FLASH_GAS_VALVE, "b", HydroResidueUnit.OVERHEAD_MIXER, "in/2");
-        s.stream("steam flash vapour", HydroResidueUnit.STEAM_FLASH, "gas", HydroResidueUnit.OVERHEAD_MIXER, "in/1");
-        s.stream("overhead 1", HydroResidueUnit.OVERHEAD_MIXER, "out", HydroResidueUnit.OVERHEAD_COOLER, "a");
-        s.stream("overhead 2", HydroResidueUnit.OVERHEAD_COOLER, "b", HydroResidueUnit.OVERHEAD_DRUM, "in");
-        s.stream(HydroResidueUnit.OFF_GAS, HydroResidueUnit.OVERHEAD_DRUM, "gas", null, null);
-        s.unit(HydroResidueUnit.WATER_PUMP, "pump", 960, 440, outlet(HydroResidueUnit.OVERHEAD_WATER_PRESSURE));
-        s.stream(HydroResidueUnit.WATER_SUCTION, HydroResidueUnit.OVERHEAD_DRUM, "water", HydroResidueUnit.WATER_PUMP, "in");
-        s.stream(HydroResidueUnit.OVERHEAD_WATER, HydroResidueUnit.WATER_PUMP, "out", null, null);
-        s.stream("distillate 1", HydroResidueUnit.OVERHEAD_DRUM, "oil", HydroResidueUnit.DISTILLATE_PUMP, "in");
-        s.stream(HydroResidueUnit.DISTILLATE, HydroResidueUnit.DISTILLATE_PUMP, "out", null, null);
+        s.stream("hot flash gas 2", HydroResidueUnit.FLASH_GAS_VALVE, "b", HydroResidueUnit.FEED_MIXER, "in/3");
+        s.stream(HydroResidueUnit.STRIPPER_FEED, HydroResidueUnit.FEED_MIXER, "out", HydroResidueUnit.STRIPPER, ColumnUnit.FEED);
+        s.stream(HydroResidueUnit.OFF_GAS, HydroResidueUnit.STRIPPER, ColumnUnit.OVERHEAD, null, null);
+        s.stream(HydroResidueUnit.NAPHTHA, HydroResidueUnit.STRIPPER, ColumnUnit.DISTILLATE, null, null);
+        s.stream(HydroResidueUnit.OVERHEAD_WATER, HydroResidueUnit.STRIPPER, ColumnUnit.WATER, null, null);
+
+        // The stripped oil through its surge drum and its heater to the fractionator, whose overhead holds nothing light: its drum gives no gas.
+        s.unit(HydroResidueUnit.SURGE_DRUM, "drum", 700, 470, "{}");
+        s.unit(HydroResidueUnit.OIL_PUMP, "pump", 740, 460, outlet(HydroResidueUnit.OIL_PRESSURE));
+        s.unit(HydroResidueUnit.COLUMN_HEATER, "fired_heater", 800, 440, heater(HydroResidueUnit.FRACTIONATOR_INLET, 1.5e5, 1e5));
+        s.unit(HydroResidueUnit.FRACTIONATOR, "column", 890, 420, residueFractionator());
+        s.stream(HydroResidueUnit.STRIPPED, HydroResidueUnit.STRIPPER, ColumnUnit.BOTTOMS, HydroResidueUnit.SURGE_DRUM, "in");
+        s.stream(HydroResidueUnit.SURGE_GAS, HydroResidueUnit.SURGE_DRUM, "gas", null, null);
+        s.stream(HydroResidueUnit.SURGE_WATER, HydroResidueUnit.SURGE_DRUM, "water", null, null);
+        s.stream("stripped oil 2", HydroResidueUnit.SURGE_DRUM, "oil", HydroResidueUnit.OIL_PUMP, "in");
+        s.stream("stripped oil 3", HydroResidueUnit.OIL_PUMP, "out", HydroResidueUnit.COLUMN_HEATER, "a");
+        s.stream(HydroResidueUnit.FRACTIONATOR_FEED, HydroResidueUnit.COLUMN_HEATER, "b", HydroResidueUnit.FRACTIONATOR, ColumnUnit.FEED);
+        s.stream(HydroResidueUnit.FRACTIONATOR_GAS, HydroResidueUnit.FRACTIONATOR, ColumnUnit.OVERHEAD, null, null);
+        s.stream(HydroResidueUnit.DISTILLATE, HydroResidueUnit.FRACTIONATOR, ColumnUnit.DISTILLATE, null, null);
+        s.stream(HydroResidueUnit.FRACTIONATOR_WATER, HydroResidueUnit.FRACTIONATOR, ColumnUnit.WATER, null, null);
+        s.stream(HydroResidueUnit.FUEL_OIL, HydroResidueUnit.FRACTIONATOR, ColumnUnit.BOTTOMS, null, null);
         return s.build(catalog, library(catalog, HydroResidueUnit.BEDS, HydroResidueUnit.SECOND_BEDS), SLOW_LOOP, LoopAbsorber.kept(HydroResidueUnit.SIZED));
     }
 

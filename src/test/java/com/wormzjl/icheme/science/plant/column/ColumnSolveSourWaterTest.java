@@ -203,7 +203,7 @@ class ColumnSolveSourWaterTest {
         assertNotNull(table, failed.reason());
         var fed = new Account(taken, table.reference().feedEnthalpy() * Arrays.stream(taken).sum());
         var brought = steam(design);
-        var step = ColumnCycle.step(table, table.reference().setpoints(), SECONDS, fed, brought, new double[] {Double.MAX_VALUE}, (k, v) -> 0, false);
+        var step = ColumnCycle.step(table, table.reference().setpoints(), SECONDS, fed, brought, new double[] {Double.MAX_VALUE, Double.MAX_VALUE}, (k, v) -> 0, false);
         assertTrue(step.passing());
         assertFalse(ColumnCycle.boils(table, fed, brought, fed.total()));
         assertEquals(5 * SECONDS, step.steam().getFirst().total(), 1e-9);
@@ -212,7 +212,7 @@ class ColumnSolveSourWaterTest {
         assertTrue(table.bottomsTemperature() > table.reference().feedTemperature() + 3);
         var plenty = steam(steamed(0, 77));
         var set = table.reference().setpoints();
-        var more = ColumnCycle.step(table, new Setpoints(set.designFeedRate(), set.feedRate(), set.condenserTemperature(), 0, 0, new double[] {77 / set.feedRate()}, new double[0], new double[0]), SECONDS, fed, plenty, new double[] {Double.MAX_VALUE}, (k, v) -> 0, false);
+        var more = ColumnCycle.step(table, new Setpoints(set.designFeedRate(), set.feedRate(), set.condenserTemperature(), 0, 0, new double[] {77 / set.feedRate()}, new double[0], new double[0]), SECONDS, fed, plenty, new double[] {Double.MAX_VALUE, Double.MAX_VALUE}, (k, v) -> 0, false);
         assertTrue(ColumnCycle.boils(table, fed, plenty, fed.total()));
         assertTrue(more.steam().getFirst().total() < 77 * SECONDS);
         assertEquals(table.solvent().boiling(), more.products().getFirst().energy() / more.products().getFirst().total(), 1e-9 * Math.abs(table.solvent().boiling()));

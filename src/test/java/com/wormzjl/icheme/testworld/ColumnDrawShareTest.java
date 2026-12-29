@@ -47,8 +47,7 @@ class ColumnDrawShareTest {
 
     @BeforeAll
     static void column() {
-        var sized = new HydroUnit.Sized(Map.of(), Map.of(), Map.of(), Map.of(), COLUMN, Map.of(), Map.of());
-        design = HydroUnit.design(HydroSizing.CATALOG, sized, DOOR.formatted(HydroUnit.DESIGN_MARGIN * 22), new V3SteamFeedSpec(31, HydroUnit.DESIGN_MARGIN * 50, 573.15));
+        design = HydroUnit.design(HydroSizing.CATALOG, COLUMN, DOOR.formatted(HydroUnit.DESIGN_MARGIN * 22), new V3SteamFeedSpec(31, HydroUnit.DESIGN_MARGIN * 50, 573.15));
         sets = Setpoints.of(ColumnOperatingPoint.of(design));
         var axis = HydroSizing.MODEL.whole().components();
         converted = new double[axis.size()];

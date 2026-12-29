@@ -225,3 +225,28 @@ A subagent's search of open sources, in place of the Lababidi paper. Its full re
 - **Still judgement:** the oil stopped at 440 C (10 K under what R5 calls hazardous). Six beds in two vessels is neither found nor contradicted.
 
 **Not found:** a running residue unit's quench flow; alarm and trip set points stated for a residue unit; the 540 C+ cut's conversion; a diesel unit's run temperatures and shutdown limits. Paywalled and still the best: Lababidi 1998 (section 5); Alvarez, Ancheyta, Appl. Catal. A 2008, https://doi.org/10.1016/j.apcata.2008.09.010. Open but too large for the reader: https://publications.aston.ac.uk/id/document/110600.
+
+## 8. How the units' controls work (as built, 2026-12-29)
+
+**The quenches.** One program for every bed of U-300, U-400 and U-500.
+- Its set follows the gas: the heat a bed's oil and gas bring over the next bed's inlet, over what a kilogram of the quench takes up from its own temperature. The meter reads kilograms, so the set goes through the gas's density; a loop that fills with light gas gets a new set by itself.
+- A trim of at most half of the set, on the next bed's inlet temperature, takes what is left over.
+- The valve opens at once and closes over 200 s, ten cycles. A thermowell reads a cycle or two late, and a bed answers its quench at once: a valve that closes as fast as it opens swings with the bed.
+- It never asks for more than its valve's most, twice its set at rest.
+
+**The header of U-500's one compressor.** K-501 feeds two reactors.
+- R-501's gas goes through a flow valve. R-502's goes through a valve that holds the header in front of it at 139 bar (V-502), and takes the rest.
+- Why: the branch that takes the rest must hold the header. Without that valve the way with the least resistance takes the gas, and the other reactor gets no pressure.
+- A real unit's other form: a flow controller on each branch, and the compressor's spillback holds the header. The spillback then carries what neither branch asks for. **Open to the owner.**
+
+**U-400's two product columns.** T-403's drum gives no gas at its set points: its condenser is a total one. Its gas outlet stays open for what a disturbed column gives.
+
+**What U-400's oils are measured against.** At least 97 % of the feed less the sulfur that left it. The limit guards that the unit makes oil and not gas. Sulfur gone as hydrogen sulfide is no oil lost, and how much there is
+depends on the crude. Over the whole feed the oils are 96.9 % on fresh catalyst; over the feed less its sulfur 99.2 %.
+
+**Open**
+| | What the model does | What a real bed does |
+|---|---|---|
+| A bed holds no heat | its temperatures answer a change of inlet, gas or quench in the next cycle | some hundred tonnes of catalyst hold them back for minutes, so a bed's swing is damped. The slow closing of the quench valve stands in for a part of it |
+| A bed after a load of the world | shows no pressure drop until its first cycle: its state is solved again, not saved | - |
+| A bed's drop follows the flow of its last cycle | cold oil meets a drop larger than the pressure in front of the bed; the line stops for a cycle, the drop falls to none, the oil comes again. U-400's R-402 at 59 C: 6.4 bar where 1.5 bar stand | the flow settles where the drop meets the pressure there is. Approved: the drop as a resistance the step sees (the column thread's) |

@@ -92,9 +92,14 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    table's ratio and the pumparounds as booked.
 4. It trips (`CLOSURE`) where the condenser would heat the overhead or depart more than `TRIP_DEPARTURE` from the
    solved duty plus what the pumparounds left it. A table whose condenser condenses nothing (`SplitTable.idle`: no reflux, no distillate) has no
-   condenser duty; its energy closes at the bottoms. Every trip passes the feed (`PASSING`): the bottoms
-   take the feed's moles and energy as taken, with no steam and no duty (an amine solvent takes the reboiler's), bounded by the feed and the bottoms' room, and
-   the trip still asks its solve; a table without a bottoms holds instead (takes nothing). Otherwise
+   condenser duty; its energy closes at the bottoms. Every trip passes the feed (`PASSING`, `ColumnCycle.pass`) and still asks its solve; a table without a
+   bottoms holds instead (takes nothing). A passing column is one stage (`Flash`, built by `StageFlash` in the network's model):
+   - the feed flashes with its own heat at the top's pressure. The liquid goes down; the vapour is cooled to the condenser's set temperature:
+     gas to `OFF_GAS`, water to `SOUR_WATER`, condensed oil to `DISTILLATE`. Side draws and pumparounds give nothing.
+   - without a condenser the vapour leaves as it is. Without a boot the water joins the condensate. Without a distillate outlet the condensate goes down, and
+     the bottoms then stand at no more than their boiling point (`Flash.boiling`), the condenser taking the rest.
+   - the reboiler heats the bottoms up to their boiling point; live steam goes into a sump of water alone.
+   - the feed is bounded by what is there, by each outlet's room (`Pass`: its buffer is of the pass's own make where that is more than the table's) and by the condenser's water and air. Books close by construction. Otherwise
    it adds `HIGH_LOAD` where the worst tray stands at `HIGH_LOAD_FRACTION` of flood or more.
 5. `ColumnStatus.phase` and `line` make the status from the step's conditions.
 
@@ -155,7 +160,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
 - **Status words** (`ColumnStatus`): STARTING or NOT READY before a table; UPSET for a TRIP, LIMITED for a LIMIT, else
   RUNNING; `LIMITED: <word>, N %` (the binding condition's word: `condenser`, `reboiler`, `flooding`, `power`, …),
   `RE-SOLVING: <trigger>; …`, then the refusals and notices. A passing cycle reads RUNNING, `PASSING: <trip text>; the
-  feed leaves as bottoms`. Start refusals are said after `NOT READY: `.
+  column runs as one stage`. Start refusals are said after `NOT READY: `.
 - **Rule B** (the default) takes what steam there is; `STEAM_SHORT` with share 1, so it binds only where nothing else
   does, and the drifting steam ratio asks a STEAM_RATIO solve. **Rule A** (set by a refused STEAM_RATIO solve): steam
   limits the whole take, feed and steam cut together at the table's ratio (`RULE_A`). A successful STEAM_RATIO solve
@@ -191,7 +196,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   Four rules are its own in the cycle:
   - with an idle condenser (`idle`) the column passes where the
     reboiler does not boil its feed (`boils`);
-  - a passing cycle takes the reboiler's duty into the bottoms, up to the boiling enthalpy (`boiling`): the solved feed's
+  - a passing cycle's boiling point is the table's own (`boiling`), not the flash's: the solved feed's
     enthalpy and the heat V3's own admission asks (`V3SumpBoiling`), so solve and cycle give one answer at the feed solved;
   - the trip weighs the condenser's departure on the reboiler's duty, not on the condenser's own;
   - a refusal for too little heat carries a table that splits nothing (`SplitTable.unboiled`), which the engine runs until a

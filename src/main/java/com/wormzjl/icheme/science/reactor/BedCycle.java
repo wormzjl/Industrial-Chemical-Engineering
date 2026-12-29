@@ -79,6 +79,11 @@ public final class BedCycle {
      */
     public record Readings(double[] wellKelvin, double[] zoneRise, double averageKelvin, double pressureDrop, double[] quenchKilogramsPerSecond,
                            double sulfurRemoved, double nitrogenRemoved, double[] zoneInletKelvin, double[] zoneMeanKelvin) {
+        /** The bed with nothing let in at its top: its temperatures stand as they were, only {@code quench} (kg/s, by valve) passes, and no share is removed. */
+        public Readings still(double[] quench) {
+            return new Readings(wellKelvin, zoneRise, averageKelvin, 0, quench, Double.NaN, Double.NaN, zoneInletKelvin, zoneMeanKelvin);
+        }
+
         /** The same with the pressure drop {@code pascal}, Pa. */
         public Readings withPressureDrop(double pascal) {
             return new Readings(wellKelvin, zoneRise, averageKelvin, pascal, quenchKilogramsPerSecond, sulfurRemoved, nitrogenRemoved, zoneInletKelvin, zoneMeanKelvin);

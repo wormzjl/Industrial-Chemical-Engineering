@@ -95,11 +95,9 @@ final class UnitStation {
     }
 
     private static Shown shown(HydroUnitRig rig) {
-        var motors = new ArrayList<Vessel>(rig.tools.motors);
-        motors.addAll(rig.motors.values());
         var streams = new LinkedHashMap<BlockPos, String>();
         rig.ends.forEach((stream, at) -> streams.put(at, YardKit.lineLabel(stream)));
-        return new Shown(rig.readings, motors, streams, HydroControls.on(rig.board()), rig.tiles(), rig.tools.members());
+        return new Shown(rig.readings, rig.allMotors(), streams, HydroControls.on(rig.board()), rig.tiles(), rig.members());
     }
 
     /** The station of the unit {@code plant}, which shows {@code shown}; {@code board}: with a controller box for its alarms beside it. */

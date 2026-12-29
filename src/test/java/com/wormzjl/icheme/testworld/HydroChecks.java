@@ -185,14 +185,16 @@ final class HydroChecks {
             assertEquals(fire.duty(), again.fires().get(tag).duty(), .01 * fire.duty(), tag);
             assertEquals(fire.fuelBore(), again.fires().get(tag).fuelBore(), tag);
         });
-        if (held.column() != null) {
+        assertEquals(held.columns().size(), again.columns().size());
+        again.columns().forEach((tag, now) -> {
+            var column = held.column(tag);
             // A column whose load stands at the edge of a size is held at the next: T-501's gives 3.5 or 4 m on a load that moves by 0.2 %.
-            assertTrue(Set.of(0., .5).contains(held.column().diameter() - again.column().diameter()), () -> held.column().diameter() + " m, sized " + again.column().diameter());
-            assertEquals(held.column().condenserWater(), again.column().condenserWater());
-            assertEquals(held.column().feedTemperature(), again.column().feedTemperature(), .5);
-            assertEquals(held.column().feed().keySet(), again.column().feed().keySet());
-            held.column().feed().forEach((id, n) -> assertEquals(n, again.column().feed().get(id), .01 * n + 1e-4, id));
-        }
+            assertTrue(Set.of(0., .5).contains(column.diameter() - now.diameter()), () -> tag + ": " + column.diameter() + " m, sized " + now.diameter());
+            assertEquals(column.condenserWater(), now.condenserWater(), tag);
+            assertEquals(column.feedTemperature(), now.feedTemperature(), .5, tag);
+            assertEquals(column.feed().keySet(), now.feed().keySet(), tag);
+            column.feed().forEach((id, n) -> assertEquals(n, now.feed().get(id), .01 * n + 1e-4, tag + " " + id));
+        });
         products(held.fresh(), again.fresh());
         products(held.coked(), again.coked());
     }

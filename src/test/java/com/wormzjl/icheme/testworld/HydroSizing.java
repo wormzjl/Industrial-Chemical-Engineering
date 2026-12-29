@@ -35,6 +35,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 
@@ -124,16 +125,19 @@ final class HydroSizing {
         });
     }
 
-    /** {@code sheet} holding {@code sized}'s sizes, which Size all may still change: its facts, and its column at its diameter. */
+    /** {@code sheet} holding {@code sized}'s sizes, which Size all may still change: its facts, and its columns at their diameters: the unit's only one is {@code column}, several are by their tags. */
     static Flowsheet holding(Flowsheet sheet, @Nullable String column, HydroUnit.Sized sized) {
         var units = new LinkedHashMap<String, SheetSizing.SizedUnit>();
         sized.units().forEach((id, size) -> units.put(id, new SheetSizing.SizedUnit(size, Rating.NONE)));
         var lines = new LinkedHashMap<String, SheetSizing.SizedLine>();
         sized.lines().forEach((id, size) -> lines.put(id, new SheetSizing.SizedLine(null, size, Rating.NONE)));
-        return RevisionNotice.stamped(Proposal.applied(column == null ? sheet : HydroUnitSheets.with(sheet, column, door -> {
-            door.addProperty("diameter", sized.column().diameter());
-            return door;
-        }), new SheetSizing.Sized(lines, units, List.of())), CATALOG);
+        var built = sheet;
+        for (var tag : column == null ? sized.columns().keySet() : Set.of(column))
+            built = HydroUnitSheets.with(built, tag, door -> {
+                door.addProperty("diameter", sized.column(tag).diameter());
+                return door;
+            });
+        return RevisionNotice.stamped(Proposal.applied(built, new SheetSizing.Sized(lines, units, List.of())), CATALOG);
     }
 
     /**
@@ -141,17 +145,22 @@ final class HydroSizing {
      *
      * @param chargeHeater the heater whose hardest case may be the cold start, or null
      * @param coldCharge   the sheet of that case: the pump and the heater alone on {@link HydroUnit#START_SHARE} of the feed; null without one
-     * @param column       its column and the stream that feeds it, or null
+     * @param columns      the stream that feeds each of its columns
      */
-    record Plant(@Nullable String chargeHeater, @Nullable Flowsheet coldCharge, @Nullable String column, @Nullable String columnFeed) {
+    record Plant(@Nullable String chargeHeater, @Nullable Flowsheet coldCharge, Map<String, String> columns) {
+        Plant(@Nullable String chargeHeater, @Nullable Flowsheet coldCharge, String column, String columnFeed) {
+            this(chargeHeater, coldCharge, Map.of(column, columnFeed));
+        }
+
         static final Plant DIESEL = new Plant(HydroUnit.HEATER, HydroUnitSheets.dieselCharge(CATALOG, HydroUnitSheets.DIESEL.times(HydroUnit.START_SHARE)), HydroUnit.STRIPPER, HydroUnit.STRIPPER_FEED);
-        static final Plant RESIDUE = new Plant(HydroResidueUnit.HEATER, HydroUnitSheets.residueCharge(CATALOG, HydroUnitSheets.RESIDUE.times(HydroResidueUnit.FEED_SHARE * HydroUnit.START_SHARE)), null, null);
+        static final Plant RESIDUE = new Plant(HydroResidueUnit.HEATER, HydroUnitSheets.residueCharge(CATALOG, HydroUnitSheets.RESIDUE.times(HydroResidueUnit.FEED_SHARE * HydroUnit.START_SHARE)),
+                Map.of(HydroResidueUnit.STRIPPER, HydroResidueUnit.STRIPPER_FEED, HydroResidueUnit.FRACTIONATOR, HydroResidueUnit.FRACTIONATOR_FEED));
         static final Plant CRACKER = new Plant(HydroCrackerUnit.HEATER, HydroCrackerSheet.charge(CATALOG, HydroUnitSheets.GAS_OIL.times(HydroUnit.START_SHARE)), HydroCrackerUnit.COLUMN,
                 HydroCrackerUnit.COLUMN_FEED);
         /** U-600 fires nothing and has no catalyst that ages. */
         static final Plant TREATING = new Plant(null, null, TreatingUnit.REGENERATOR, TreatingUnit.COLUMN_FEED);
         /** U-800 has no heater and no column. */
-        static final Plant HYDROGEN = new Plant(null, null, null, null);
+        static final Plant HYDROGEN = new Plant(null, null, Map.of());
         /** Nor has U-700. */
         static final Plant SOUR_WATER = new Plant(null, null, SourWaterUnit.STRIPPER, SourWaterUnit.COLUMN_FEED);
     }
@@ -187,7 +196,9 @@ final class HydroSizing {
             var other = coked.sized().lines().get(id).size();
             lines.put(id, other != null && area(other) > area(line.size()) ? other : line.size());
         });
-        return new HydroUnit.Sized(units, pumps, lines, fires, plant.column() == null ? null : column(plant.column(), plant.columnFeed(), fresh, coked), products(fresh), products(coked));
+        var columns = new TreeMap<String, HydroUnit.Column>();
+        plant.columns().forEach((tag, feed) -> columns.put(tag, column(tag, feed, fresh, coked)));
+        return new HydroUnit.Sized(units, pumps, lines, fires, columns, products(fresh), products(coked));
     }
 
     private static HydroUnit.Column column(String column, String stream, Case fresh, Case coked) {

@@ -64,8 +64,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
     /** The row's ends of the lines to the other units, from the base: the solvent's two, the hydrogen's two, the waters' two. */
     static final BlockPos LEAN_END = new BlockPos(22, 0, TREATING + 18), RICH_END = new BlockPos(22, 0, TREATING + 22), MAKEUP_END = trainEnd(BELOW.getX(), 40),
             PURGE_END = new BlockPos(22, 0, TREATING + 26), SOUR_END = new BlockPos(22, 0, TREATING + 30), WASH_END = new BlockPos(22, 0, TREATING + 34);
-    /** The shutoff valves on H-502's fuel, on H-503's and on D-504's oil; R-501's gas valve. */
-    static final String FUEL_SHUTOFF = "XV-502", COLUMN_FUEL_SHUTOFF = "XV-503", COLUMN_FEED_SHUTOFF = "XV-504", TREATER_GAS_VALVE = "HYDROGEN TO R-501", CRACKER_GAS_VALVE = "HYDROGEN TO R-502";
+    /** The shutoff valves on H-502's fuel, on H-503's and on D-504's oil; R-501's gas valve. R-502's is the sheet's V-502. */
+    static final String FUEL_SHUTOFF = "XV-502", COLUMN_FUEL_SHUTOFF = "XV-503", COLUMN_FEED_SHUTOFF = "XV-504", TREATER_GAS_VALVE = "HYDROGEN TO R-501";
     /** What K-501's header stands at before R-502's heater, Pa: the way to R-502 has no set flow of its own, and the bed that lets the gas through easiest would take it all from the other. Over R-501's inlet it leaves its valve and the quenches' something to work with. */
     static final double HEADER_PRESSURE = 139e5;
     /** The heaters' fuel gas, H-501's, H-502's and H-503's; E-501's bypass line, its effluent's valve; T-501's stripping steam. */

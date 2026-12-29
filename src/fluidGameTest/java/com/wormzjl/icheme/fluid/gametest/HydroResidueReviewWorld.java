@@ -72,8 +72,10 @@ public final class HydroResidueReviewWorld {
      * The most a low-pressure separator may, Pa.
      */
     private static final double HOT_LIMIT = 613.15, DRUM_LIMIT = 8e5;
-    /** The feed's sulfur and vanadium that must go; the feed's share its two oils make; hydrogen in D-402's gas (91 % on the sheet: the loop is purged of its light gas, not purified); H2S in the fuel oil, kg/kg, and in the gas to the reactor, by moles; the closure of the mass. */
+    /** The feed's sulfur and vanadium that must go; the share of the feed without the sulfur that left it its oils make; hydrogen in D-402's gas (91 % on the sheet: the loop is purged of its light gas, not purified); H2S in the fuel oil, kg/kg, and in the gas to the reactor, by moles; the closure of the mass. */
     private static final double REMOVED = .75, YIELD = .97, HYDROGEN = .90, OIL_SULFIDE = 50e-6, GAS_SULFIDE = 5e-4, CLOSURE = .01;
+    /** The unit's oils. */
+    private static final String[] OILS = {HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE, HydroResidueUnit.NAPHTHA};
     /** Hydrogen sulfide's mass over its sulfur's. */
     private static final double SULFIDE_PER_SULFUR = 34.081 / 32.06;
 
@@ -137,7 +139,7 @@ public final class HydroResidueReviewWorld {
             held = rig.held();
             coke = laidCoke();
             oil = rig.oil(HydroResidueRig.DRUM_TAGS);
-            for (var stream : List.of(HydroResidueUnit.FEED, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE))
+            for (var stream : List.of(HydroResidueUnit.FEED, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE, HydroResidueUnit.NAPHTHA))
                 for (var tag : new String[]{null, "sulfur", "vanadium"}) crossed.put(stream + "/" + tag, total(stream, tag));
         }
 
@@ -173,15 +175,16 @@ public final class HydroResidueReviewWorld {
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);
             // What the unit makes: the oil that left, without its water, and what the drums hold more.
             double oils = rig.oil(HydroResidueRig.DRUM_TAGS) - oil;
-            for (var stream : List.of(HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE)) oils -= crossed(null, stream) * (1 - RigWatch.share(rig, stream, "Water"));
-            double sulfur = 1 + crossed("sulfur", HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE) / crossed("sulfur", HydroResidueUnit.FEED);
-            double vanadium = 1 + crossed("vanadium", HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE) / crossed("vanadium", HydroResidueUnit.FEED);
+            for (var stream : OILS) oils -= crossed(null, stream) * (1 - RigWatch.share(rig, stream, "Water"));
+            double sulfur = 1 + crossed("sulfur", OILS) / crossed("sulfur", HydroResidueUnit.FEED);
+            double vanadium = 1 + crossed("vanadium", OILS) / crossed("vanadium", HydroResidueUnit.FEED);
             double hydrogen = rig.gasShare(HydroResidueUnit.COLD_SEPARATOR, "Hydrogen"), sulfide = rig.dissolvedSulfur(HydroResidueUnit.FUEL_OIL) * SULFIDE_PER_SULFUR, gas = rig.hydrogenSulfideToReactor();
             double kept = rig.held() - held, closure = (rig.imbalance() - in - kept) / feed;
             if (!(sulfur >= REMOVED)) out.add("sulfur removed " + sulfur);
             if (!(vanadium >= REMOVED)) out.add("vanadium removed " + vanadium);
             // The coke counts with them: catalyst ages 17.5 times as fast as the process runs, so its coke is 17.5 times a real unit's share of the feed.
-            if (!(oils + laid >= YIELD * feed)) out.add("oils " + oils / feed + " and coke " + laid / feed + " of the feed");
+            double left = feed - sulfur * crossed("sulfur", HydroResidueUnit.FEED);
+            if (!(oils + laid >= YIELD * left)) out.add("oils " + oils / left + " and coke " + laid / left + " of the feed less its sulfur");
             if (!(hydrogen >= HYDROGEN)) out.add("hydrogen " + hydrogen);
             if (!(sulfide <= OIL_SULFIDE)) out.add("H2S in the fuel oil " + sulfide * 1e6 + " ppm");
             if (!(gas <= GAS_SULFIDE)) out.add("H2S to the reactor " + 100 * gas + " %");
