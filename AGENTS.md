@@ -36,7 +36,7 @@ This file holds the core of each subject. The full rules are in `documentation/r
 
 ## Gradle, measurement and verification
 
-- At most two Gradle invocations run at a time on the machine, each in its own worktree; the second uses at most 4 worker threads.
+- At most three Gradle invocations run at a time on the machine, a game run counted as one, each in its own worktree; when more than one runs, each uses at most 4 worker threads. A timing failure in a run that shared the machine is run once more by itself before it counts.
 - Every test run, in every thread, runs only the classes `affected.mjs select` picks (tasks `test`, `holdGates`, `columnGates`, `equipmentGates`):
   - After `testClasses`, run `node tools/merge-lane/affected.mjs select --since <commit of your last pass, else your start commit>` with the batch branch's `tools/merge-lane`.
   - Strip `PICK ` from its `PICK` lines and run them with `--init-script tools/merge-lane/record.init.gradle -PlaneTests=<file>` and the tasks they name. Never a hand list, a package tree or a whole task.
