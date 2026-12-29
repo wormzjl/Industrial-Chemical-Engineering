@@ -348,6 +348,8 @@ final class ViewBuilder {
                     if (mover.liquid()) pumpRun=pipe;
                     var observed=ix.observation(pipe.id());
                     if (observed!=null) {
+                        // Before a shut check valve the head is the valve's, not the machine's (PipeObservation.onItsMover).
+                        if (observed.shutEnd()==1) devicePressureChange=observed.firstPressure()-snapshot.graph().reservoirs().get(pipe.first()).state().pressure();
                         // Built movers start the hydraulic run at their suction cell. Read at the physical outlet's datum.
                         double pressure=observed.firstPressure();
                         for (var port:registration.device().ports()) {

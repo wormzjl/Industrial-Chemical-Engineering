@@ -606,7 +606,32 @@ It is not the check valve's alone: any one-way end behind a pump and a flow valv
 **The cure, written, not compiled and not run**: a row of a shut line says which of its ends is shut (`PassiveStepSolver.shutEnd`), and each place on it reads the other end's side, in that end's own column (`PipeObservation.partedAt`). It covers a solved step and a line at rest. The pressures at the two ends themselves stay, for vessels and stream pages read those. The solver reads none of it.
 `ShutValveReadingTest`: a reversed check valve with and without meters (fails before), a shut flow valve and an open check valve (as before).
 
-**Not cured, for a decision**: a pump or valve and a check valve on one line, and that line the one that shuts. The device's head then takes the difference, so the pipe between the two reads the pressure *behind* the check valve: a standby pump shows its header's. Real is the pump's own pressure: its shutoff head while it runs, its suction's while it stands. That is no interpolation, and it would move what a drive's loop reads.
-In section 18's own line it depends on which of the two lines shuts; the run of "pump, open" shut the one behind.
+### 18.2 The pipe between a pump and its check valve
+
+**The fault** *(read)*: a mover that passes nothing has a free head, which takes whatever stands behind its line. Before a shut check valve that is the pressure *behind* the valve: a standby pump shows its header's. Real is the pump's own: its rise at no flow over its suction while it runs, its suction's pressure while it stands.
+
+**Who reads such a pipe in the test worlds** *(read, before the code)*. The crude and vacuum units and the control yard have no check valve. The hydroprocessing world has nine:
+
+| Check valve | Line before it | What a loop, interlock or alarm reads there | Its reading |
+|---|---|---|---|
+| on the wash pumps P-302, P-404, P-503, P-504 | the plunger pump's discharge | nothing. Each drive holds its flow; its low-suction interlock reads the suction line | unchanged |
+| on the residue unit's overhead water pump P-403 | the pump's discharge | nothing. Its flow holds the drum's boot level | unchanged |
+| MAKE-UP CHECK, three trains | from the spillback's tee, behind the last cooler: no mover's line | the spillback's own sensor, at its valve's inlet, on the tee's other branch | unchanged |
+| on the hydrogen import | from a generator: no mover | nothing | unchanged |
+
+The drives on a discharge pressure are the crude unit's charge pump and wash pump (`CrudeUnitPlant.pumpMode`), on lines with no check valve; every drive of the hydroprocessing world holds a flow. So **no loop or interlock of either world changes its reading**; the pages of the five pumps do. A player's loop does change:
+
+| A player's loop | Before | Now |
+|---|---|---|
+| a drive on its discharge pressure, sensor between pump and check valve, header higher | reads the header's pressure: at its set while the pump gives less | reads what the pump gives, and speeds it up to the set |
+| a permissive "discharge pressure stands", pump at rest | on by the header | off |
+| an alarm on a high discharge pressure, pump running against the shut valve | the header's pressure | the pressure at no flow |
+
+**The cure, written, not compiled and not run**: a closed mover's row before a plain check valve starts at the mover's own discharge (`PipeObservation.onItsMover`), in a step and at rest, where the valve refuses the difference or the line behind it is shut too (its node then says nothing). The solver reads none of it.
+**The drive's own figure moves with it** (`ShaftTrains.Duty.own`): a loop asks for the machine's discharge pressure plus what its sensor lacks of the set. The sensor alone on the pump's side, the machine's still the header's, and the order swings: header + set - own, then own again. Both read one side now. A frame's drive on its own set pressure measures by the same figure. The pump's page shows the rise of its own side.
+
+**Tests**: `ShutValveReadingTest` (a standing and a running pump under a higher header, with a meter) and `DriveOrderTest` (a pressure loop before the shut valve settles).
+**Runs, last and alone**: these two classes and the picks of `select --since` the reading's commit. References that move are reported apart.
+**Left as it was**: a valve and a check valve on one line (a pipe between two shut valves has no pressure of its own to show), and a pump before a void or a generator.
 
 **`ReversedCheckValveTest` before this cure**: its last assertion, 95 kPa behind the valve, may fail by the reading alone, also at 12 kg/s. What the baseline has to say is whether the network is held.

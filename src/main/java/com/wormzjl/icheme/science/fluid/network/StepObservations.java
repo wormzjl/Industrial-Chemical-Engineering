@@ -80,6 +80,16 @@ final class StepObservations {
                 int shut=PassiveStepSolver.shutEnd(e.graph,edge,observed.drive());
                 if(shut>=0)observed=observed.partedAt(shut,shut==0?PortStreams.columnDensity(model,states.get(b),PortEnd.second(e.graph,pipe),e.oilShares[edge][1]):PortStreams.columnDensity(model,states.get(a),PortEnd.first(e.graph,pipe),e.oilShares[edge][0]));
             }
+            // So does a mover's before a check valve, at the mover's own discharge: its rise at no flow while it runs, its suction's pressure while it stands, is refused or is vapour-locked.
+            else if(pipe.control() instanceof FlowControl.Mover mover&&PassiveStepSolver.closedEdge(modes.get(edge),e.boundaryClosed[edge])) {
+                int behind=PassiveStepSolver.behindCheckValve(e.graph,edge);
+                if(behind>=0) {
+                    boolean stands=mover.targetVolumeFlow()==0||modes.get(edge)==FlowControl.Mode.INLET_WRONG_PHASE||solver.suctions.vapourLocked(edge);
+                    double rise=stands?0:solver.riseLimit(e.graph,edge,solver.suctions.riseDensity(edge,suction.density()),states.get(a).pressure());
+                    observed=observed.onItsMover(e.graph,edge,PortStreams.columnEndPressure(model,e.graph.reservoirs().get(a),pipe.firstPort(),states.get(a),column)+rise,
+                            PassiveStepSolver.closedEdge(modes.get(behind),e.boundaryClosed[behind]));
+                }
+            }
             UnaryOperator<PipeObservation> later=null;double massFlow=flows[edge];var donorState=states.get(donor);var firstState=states.get(a);var secondState=states.get(b);
             if(!pipe.observationPoints().isEmpty()&&!solver.rateOnly)later=row->{
                 var meters=new ArrayList<FlowSample>();

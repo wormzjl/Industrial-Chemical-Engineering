@@ -567,6 +567,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: why a plain check valve that points back at a running pump holds its network, by reading, nothing built ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 18): two rules close and open the pump in turn, and the check valve's turn never comes; four options and an unbuilt test
 - 2026-12-29: its cure written, not compiled and not run (section 18): the solver asks whether a pump's side is sealed again only where a flow valve closes
 - 2026-12-29: the pipes beside a shut check valve read their own side's pressure, and a loop with them; written, not compiled and not run (section 18.1)
+- 2026-12-29: the pipe between a pump and its shut check valve reads the pump's own side, and the drive's figure with it; no loop of the test worlds reads such a pipe; written, not compiled and not run (section 18.2)
 
 ## Open items
 

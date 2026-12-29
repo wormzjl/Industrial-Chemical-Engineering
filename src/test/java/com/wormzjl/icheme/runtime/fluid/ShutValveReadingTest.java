@@ -60,6 +60,36 @@ class ShutValveReadingTest {
         sidesReadTheirOwn("flow valve");
     }
 
+    /**
+     * Its run proves that the pipe between a pump and its check valve reads the pump's own side, and the pipe behind the valve the header's: a pump that stands, its suction's
+     * 150 kPa under a header of 400; one that runs, its 650 kPa at no flow under a header of 800. The pump's outlet reads the same, and so does a meter on the pipe. Before, both showed the header's.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aPumpBeforeItsCheckValveReadsItsOwnSide(boolean runs) {
+        double header = runs ? 800_000 : 400_000, own = runs ? 650_000 : 150_000;
+        w.runTo(100);
+        w.place(0, Y, 0, Kind.GENERATOR, EAST, StorageRig.water(0), .1);
+        w.place(1, Y, 0, Kind.PIPE, EAST, .1);
+        long pump = w.place(2, Y, 0, Kind.PUMP, EAST, new FlowControl.Pump(runs ? .01 : 0, 500_000), null, .1);
+        long before = w.place(3, Y, 0, Kind.PIPE, EAST, .1), metered = w.place(4, Y, 0, Kind.PIPE, EAST, .1), check = w.place(5, Y, 0, Kind.PIPE, EAST, .1), behind = w.place(6, Y, 0, Kind.PIPE, EAST, .1);
+        var water = StorageRig.water(0);
+        w.place(7, Y, 0, Kind.GENERATOR, EAST, new FluidDeviceSpec(water.volume(), water.temperature(), header, water.composition()), .1);
+        w.runTo(w.ledger.onlineTick() + 1);
+        w.registry.flowmeter(metered, true);
+        assertTrue(w.registry.installPipeValve(check, EAST, PhysicalFluidTopology.Cutoff.CHECK));
+        w.runTo(w.ledger.onlineTick() + 2000);
+        w.assertKeptUp("runs " + runs);
+        assertEquals(0, w.registry.pipeReading(before).massFlow(), 1e-9);
+        assertEquals(own, w.registry.pipeReading(before).pressure(), 1_000, "between the pump and its check valve");
+        assertEquals(own, w.registry.pipeReading(metered).pressure(), 1_000, "a meter there");
+        assertEquals(header, w.registry.pipeReading(behind).pressure(), 1_000, "behind the check valve");
+        var result = w.coordinator.lastResult(w.registry.owner(pump)).orElseThrow();
+        for (var pipe : result.graph().pipes())
+            if (pipe.control() instanceof FlowControl.Mover)
+                for (var row : result.observations()) if (row.pipe() == pipe.id()) assertEquals(own, row.firstPressure(), 1_000, "the pump's outlet");
+    }
+
     /** Its run proves that a running line reads as before the cure: falling along the pipes, the check valve open. */
     @Test
     void anOpenCheckValvePartsNothing() {
