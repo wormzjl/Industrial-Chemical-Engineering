@@ -419,6 +419,30 @@ class CheckCutTest {
     }
 
     /**
+     * A pump warms what it passes a little, and by a little less or more each time its line is solved. The line behind the valve once planned its cycle on the stock with what had come in since the
+     * cycle, whose answer was another than the cycle's own: it was woken for a new makeup at every cycle and kept its old one, 50 solves in 60 cycles at a flow that never moved.
+     */
+    @Test void aLineBehindAPumpRests() {
+        var rig = new Rig();
+        rig.source(0, 0);
+        rig.pipes(1, 1, 0);
+        rig.w.place(2, Y, 0, Kind.PUMP, EAST, new FlowControl.Pump(.01, 500_000), null, BORE);
+        rig.pipes(3, 3, 0);
+        long valve = rig.check(4, 0);
+        rig.pipes(5, 5, 0);
+        rig.meter(6, 0, 2);
+        rig.pipes(7, 7, 0);
+        rig.sink(8, 0);
+        rig.watch(valve);
+        rig.cycles(80);
+        long solves = rig.w.requests;
+        rig.cycles(60);
+        assertTrue(rig.w.requests - solves <= 16, "the two lines solve now and then: " + (rig.w.requests - solves));
+        assertEquals(2, rig.flow(), .01);
+        rig.closes("behind a pump");
+    }
+
+    /**
      * The mark set and taken off while water runs. A plain valve holds nothing and stands in one network; marked, it parts it; its mark taken off, it lets nothing more in, passes
      * on what it holds and joins. Nothing is destroyed at either change, and the books close over the lot.
      */

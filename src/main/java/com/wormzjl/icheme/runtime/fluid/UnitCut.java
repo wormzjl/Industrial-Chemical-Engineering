@@ -353,6 +353,13 @@ abstract class UnitCut implements IslandCoordinator.Ports {
         return new Contents(moles, c.energy - share * part.energy, c.solids.less(part.solids.scale(share)), c.tags == null || part.tags == null ? c.tags : less(c.tags, times(part.tags, share)));
     }
 
+    /** The two together. */
+    static Contents plus(Contents a, Contents b) {
+        var moles = a.moles.clone();
+        for (int i = 0; i < moles.length; i++) moles[i] += b.moles[i];
+        return new Contents(moles, a.energy + b.energy, a.solids.plus(b.solids), a.tags == null || b.tags == null ? null : a.tags.plus(b.tags));
+    }
+
     final TagSet times(TagSet set, double share) {
         var kg = set.kg();
         for (var row : kg) for (int c = 0; c < row.length; c++) row[c] *= share;

@@ -62,6 +62,8 @@ public final class CheckCut extends UnitCut {
         long nextCycle;
         CheckLaw.@Nullable State law;
         final Line up = new Line(), down = new Line();
+        /** What came in since the last cycle, and over the one before it; null for nothing, and after a load until the cycle runs. */
+        @Nullable Contents came, made;
         /** Whether the cycles ran past the downstream line, which was held, and the tick through which that line, certified again, may replay on the plan it has ({@link #caughtUp}). */
         boolean behind;
         long asked;
@@ -332,13 +334,17 @@ public final class CheckCut extends UnitCut {
             double most = joining || offer == null || owner.apply(port(id, false)) == null ? 0 : Math.min(ReactorCut.MOST_INTAKE, offer.voidFlow());
             return new PortPlan(node.id(), node.id(), most, 0, null).at(offer == null ? Double.NaN : stepped(node, offer.voidPressure(), bound(node, r.up, r.law.upR()))).asking();
         }
+        // The stock as the last cycle left it, whichever of the two lines has booked since. The cycle asks whether the downstream line may rest on that stock ({@link #moved}); a plan that held what had come
+        // in meanwhile as well gave another makeup, the line stood on it, and was woken again at every cycle for good: 50 solves in 60 cycles behind a pump, at a flow that never moved.
         var c = contents(unit(id).stock());
+        if (r.came != null) c = less(c, r.came, 1);
+        var held = c;
         // What a joining valve still holds stands against its source, as it will once the two are one line.
         double shown = offer == null ? Double.NaN : joining && r.up.told != null ? Math.max(offer.givePressure(), r.up.told.still()) : offer.givePressure();
         double kg = mass(c.moles()), pascal = offer == null ? Double.NaN : stepped(node, shown, bound(node, r.down, r.law.downR()));
         if (offer == null || !(offer.giveFlow() > 0) || !(kg > TRACE_KG)) return PortAccounts.idle(node, node.id()).at(pascal).asking();
         double rate = Math.min(Math.min(ReactorCut.MOST_INTAKE, offer.giveFlow()), CheckLaw.OFFERED * kg / seconds);
-        return give(island, node, id, c, null, () -> listed(island, c), seconds, new Outflow(rate, 0), true).at(pascal).asking();
+        return give(island, node, id, held, r.made, () -> listed(island, held), seconds, new Outflow(rate, 0), true).at(pascal).asking();
     }
 
     /**
@@ -388,6 +394,7 @@ public final class CheckCut extends UnitCut {
         double kg = in ? mass(s.in().moles()) : mass(s.out().moles()) - (s.in() == null ? 0 : mass(s.in().moles()));
         var r = run(id);
         (in ? r.up : r.down).kilograms += Math.max(0, kg);
+        if (in && s.in() != null) r.came = r.came == null ? s.in() : plus(r.came, s.in());
         return kg;
     }
 
@@ -463,6 +470,8 @@ public final class CheckCut extends UnitCut {
                     : CheckLaw.cycle(r.law, time.seconds(CYCLE_TICKS), mass(unit(r.unit).stock().account().moles()), up, down, first(r.unit));
         }
         r.up.kilograms = r.down.kilograms = 0;
+        r.made = r.came;
+        r.came = null;
     }
 
     /** The most valve {@code id} lets in before the line behind it has shown what it takes, kg/s: what its pipe carries of water at {@link #FIRST} m/s. */
