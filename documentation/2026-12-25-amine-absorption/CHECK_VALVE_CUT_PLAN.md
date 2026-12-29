@@ -279,11 +279,11 @@ The owner keeps the tank ("Keep the new tank code", ruling of 10:15): it is prov
 6. Check valves on the three purges, which part the loops from each other: **yes**, with the four on the sour waters.
 7. The valve's page: how much it holds and whether it passes: **both**, two lines.
 
-## 13. Ruled, and stage 1 as written (2026-12-29, unbuilt)
+## 13. Ruled, and stage 1 as built (2026-12-29)
 
 **Ruled**: form A, every check valve. Run past a held network both ways; the stock as given; a removed valve's stock destroyed and booked; four pumps side by side a stated limit that the valve's page names; check valves on the three purges and the four sour waters; two lines on the page. Stage 1 is steps 2 and 1. Stage 2, the parting, waits for its proof.
 
-**Written**: `CheckLaw` with `CheckLawTest` (`3ce6cc543`); `PortAnswer`, asked through `PortPlan.asking()`, with `PortSlopeTest` (`8586f8719`). Neither compiled nor run. The figures below are from the hand model with the law restated line by line (`tmp/check-valve/law.mjs`).
+**Written**: `CheckLaw` with `CheckLawTest` (`3ce6cc543`); `PortAnswer`, asked through `PortPlan.asking()`, with `PortSlopeTest` (`8586f8719`). Built and passed on 2026-12-29. The placements' figures are from the hand model with the law restated line by line (`tmp/check-valve/law.mjs`); `CheckLawTest` holds them in the game's code.
 
 **Where the law differs from 3.3**
 | Change | Why *(computed)* |
@@ -294,13 +294,43 @@ The owner keeps the tank ("Keep the new tank code", ruling of 10:15): it is prov
 | An answer is damped only after a cycle in which both sides flowed | Nearer from the start: the 12 bar pump gives 5.34, then 6.67 |
 
 **The two limits, by the law as written**
-- Four pumps their line throttles to 2.15 of 5 kg/s each: they swing between 0.8 and 2.7 for ever, 2.0 in the mean. The valve reads "not settled" for about two thirds of the time. Two settle on every line tried, four on the two wider ones.
+- Four pumps their line throttles to 2.15 of 5 kg/s each: they swing between 0.8 and 2.7 for ever, 2.0 in the mean. The valve reads "not settled" from cycle 16 on, without a gap: the reading once shown ends only after the flow has stood for 8 cycles (`64e50ead5`). Two settle on every line tried, four on the two wider ones.
 - Two gas volumes of 2 and 1 bar, right is 1.50 in both: 0.97 and 1.00 with 1.16 kg left in the valve (1 m³ each); 1.32 and 1.37 with 3.5 kg (10 m³); 1.49 and 1.49 with 1.8 kg after 60 cycles (100 m³).
 
 **How exact the slope must be** *(computed)*: off by up to a half, at random each cycle, every placement still rests at the right flow to 0.02 % from cycle 30; what it costs is some cycles at a start. Off by a tenth it costs nothing. The flow a line rests at does not hang on the slope. This matters because Newton may end on factors whose slopes are up to half off.
 
+**The slope against two solves** (`PortSlopeTest`: the port's pressure moved up and down, the whole step solved again)
+| Behind the port | Valve wide open | Valve regulating |
+|---|---|---|
+| Pipe | 8e-6 | 5e-7 |
+| Pump | 6e-7 | 4e-7 |
+| Gas line | 0.31 % | 0.0009 % |
+| Vessel | 0.010 % | **1.50 %** |
+| Flow valve | no slope, the valve holds its flow | 0.013 % |
+
+Those are first steps, on fresh factors. A solver kept over ten steps, with the flow or the pressure moved by a tenth halfway: worst **8.4 %**, behind a pipe, regulating, at the step of the move. In 6 of the 62 answers the last factors no longer stood and one Jacobian more was built. No plant asks for a slope yet, so the count in a running world waits for stage 2.
+
 **What the slope leaves out**: that the gas a port gives thins as its pressure falls. That is a share of the line's loss over its pressure.
 
 **When a Jacobian more is built**: the last factors are gone, were built by another timestep, or no longer describe the line by the chord test. `SolverDiagnostics.portAnswers` and `portAnswerJacobians` count both.
+
+**The two gas volumes: what makes the wrong end, and what cures it** *(computed, `tmp/check-valve/m.mjs`; not built, a decision before stage 2)*
+
+Right is 1.50 bar in both, 0.562 kg passed. Two causes:
+1. Before anything flows, the void on the upstream side stands wide open **at the downstream pressure**. In its first cycle the upstream volume of 1 m³ empties right down to it: 1.161 kg.
+2. The stock is offered **at the pressure the void showed when it came in**, which is the downstream's own. Nothing drives it out, so it stays for good.
+
+The cure is one for each:
+1. Without a flow, the void shows no less than half way between the two sides' still pressures.
+2. The stock keeps the pressure its source stood at while it came in (the mean by mass). A valve that is shut gives it at that pressure, never over what the upstream side reached.
+
+| Up / down, bar, and kg left | 1 m³ each | 10 m³ | 100 m³ |
+|---|---|---|---|
+| As built | 0.97 / 1.00, 1.16 | 1.32 / 1.37, 3.49 | 1.49 / 1.49, 1.81 |
+| The first alone | 1.46 / 1.50, 0.04 | 1.42 / 1.43, 1.70 | 1.49 / 1.49, 1.88 |
+| The second alone | 0.88 / 2.03, 0.10 | 1.32 / 1.68, 0 | 1.49 / 1.51, 0.09 |
+| **Both** | **1.46 / 1.54, 0** | **1.42 / 1.58, 0** | **1.49 / 1.51, 0** |
+
+With both, the last stock leaves and the ends are up to 5 % off 1.50, the downstream over the upstream, as a real valve leaves them after a surge. Every steady placement keeps its flow within 0.02 %, and the stock at a start falls: 3.00 to 2.12 cycles behind the 12 bar pump, 5.03 to 3.56 for a make-up, 8.67 to 6.13 for the import. The first needs the upstream's still pressure when the valve is placed (`CheckLaw.State.start` with both sides).
 
 **For stage 2**: an interval at rest solves no step, so it tells nothing of its ports. The valve then keeps each side's last law, and reads the pressure a standing line shows from its graph. `IslandCertificate` and `IslandSets` build results anew and drop the answers.

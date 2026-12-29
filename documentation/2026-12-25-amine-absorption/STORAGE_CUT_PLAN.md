@@ -294,7 +294,7 @@ The brief's "a full tank stops its inlet by `room`" is replaced by `aFullTankOve
 
 ## 11. What was written
 
-Written 2026-12-29 on the plant's branch merged into the column's, in the steps of section 8, one commit each. Nothing was compiled or run. State format 62; facts schema 37 and wire `icheme-53` stand.
+Written 2026-12-29 on the plant's branch merged into the column's, in the steps of section 8, one commit each. Built and proved the same day (section 12). State format 62; facts schema 37 and wire `icheme-53` stand.
 
 **Rulings that changed the proposal**
 - No existing nozzle moves. A 4 or 5 m tank has 2 inlets and 2 outlets (not 3), at 1 m either side of the left face's middle and at today's front and back.
@@ -314,7 +314,7 @@ Written 2026-12-29 on the plant's branch merged into the column's, in the steps 
 
 **Rules that act on other units too**
 - An outlet of any unit now stands while its valve is wide open and its line takes less than its new rate (`IslandCoordinator.portPlanned`): before, only an inlet did.
-- `UnitPorts` has 16 slots a unit. No test writes a port's identity as a number.
+- `UnitPorts` has 16 slots a unit. Two gates wrote one as a number (`HeldIslandCapturesTest`), and their captures hold it: both follow the new numbering.
 
 **Also**
 - Crystals melt into the contents, as in every unit's account.
@@ -322,7 +322,35 @@ Written 2026-12-29 on the plant's branch merged into the column's, in the steps 
 - All nine valves are declared whatever the size; a small tank has no line on four of them.
 - Clashes of the new nozzles with the ladder, the gauge, the probes and the service case: none by arithmetic, at any size. The nozzles stay inside the frames a placed tank keeps (`TankPlacement`), at all 37 diameters and 21 shells.
 
-**Waits for the first run**
-- The corpus image `schema-37-storage-tank` and the three tank rows of `compat/layouts/layouts.txt`: the tests write both.
-- The drawings (`tools/equipment-drawings/`), and a look at the drawn nozzles.
+**Still to do**
 - The four other languages: two keys new, four gone, one text changed.
+
+## 12. The proof (2026-12-29)
+
+**What the check valve rests on, shown here**
+| | Test | Shown |
+|---|---|---|
+| A line rests at a wide-open outlet | `StorageCutTest.aLineRestsWhileTheLevelMovesALittle` | steady in 92 of 100 cycles, 7 solves. It solves only where the head has moved by 200 Pa |
+| A held line comes back past cycles that ran on without it | `StorageWorldTest.aHeldLineLeavesTheOthersRunning` | the others run on; it books what it owes when it returns; 1.6e-9 of 234,495 mol unaccounted |
+
+**The books**: filling and emptying, overflowing, spilling, venting and a held line close to 4e-9 mol of up to 249,510 and 8e-5 J of up to 1.5e10. No outlet is ever over-allotted.
+
+**One fault in the engine, cured in the tank's own prices.** The outlets' draws carried the enthalpy of a table one to two cycles old. A tank near dry renews itself each cycle, so what stayed behind kept the error of every cycle: 10 kg under a feed of 298 K swung between 273 and 373 K, and the pump behind it ended held on a singular solve. Each draw now also carries its share of the heat the contents hold over the table's prices (`StorageOperation.Layers.beyond`). The tank then runs on at its feed, 10.02 kg, every cycle full.
+
+**References**
+- `compat/layouts/layouts.txt`: only the three tank rows. Box, shell and the old nozzles stand; the new nozzles are added; revision 4 to 5.
+- The corpus image `schema-37-storage-tank` is written.
+- The four held captures were stepped to state format 62 (`tools/load-hold/HeldFormatScratchTest.java`); three name a desalter's outlet, whose number the sixteen slots moved.
+
+**Runs** (`select --since 90432fb9d`, no `FULL` line)
+| Task | Tests | Failed |
+|---|---|---|
+| `test` | 4,119 | 2: `LanguageFilesTest` and `SimulatorColumnsTest` in Chinese, which wait for the translation commit |
+| `holdGates` | 158 | 3 held captures, for the port's number; they pass on the renumbered captures |
+| `columnGates`, `equipmentGates` | 24, 334 | 0 |
+| Left-out save, compat and unit tests by name | 55 in `test`, 3 classes in `equipmentGates` | 1, old: `PortMarkingsTest`'s arrow count, the same 14 nozzles as on 2026-12-11, none a tank's |
+| Game test batches `storage-tank` (new), `drawn-joints-nozzle`, `equipment-registry` | 3 | 0 |
+
+**The game test** (`StorageTankGameTests`): no batch stood on a storage tank before; the control examples' "tank" is a drum. A 4 m tank placed with 10 t of water takes a line on each inlet and bottom outlet. All four pipes meet their nozzles, the lines are four networks, 35 kg/s runs in and 8.6 out by each, and the unit leaves with the blocks. It found a second fault: `EquipmentStructure.place` refused a starting charge on anything but a drum. Cured.
+
+**The drawings** (`-Only TANK`): at 4 m and at 22 m the new nozzles stand clear of the ladder, the gauge, the probes and the service case.
