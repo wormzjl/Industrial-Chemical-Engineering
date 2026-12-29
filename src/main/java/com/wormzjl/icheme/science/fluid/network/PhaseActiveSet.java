@@ -357,6 +357,37 @@ final class PhaseActiveSet {
         }
         return result;
     }
+    /**
+     * {@code full} where the converged {@code flows} run back into the supply at the end of connection {@code end} what full fittings displace: the ends take that much less of
+     * them, and it stays in those fittings as their stock, each keeping its share of it; null where no fitting whose flow comes to that supply displaces anything. The line then
+     * stands at no flow and its line gives the pressure there. Shut instead, it leaves the set with more coming in than any flow takes out, and no root (batch
+     * 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md: 0.95 kg/s of old nitrogen out of a compressor's discharge came round by the spillback to a suction header that
+     * the supply feeds, and the make-up valve opened and closed until the solve gave up).
+     * <p>Only a supply asks for this, for its pressure is fixed. A shut valve, a check valve or a full line lets the pressure before it rise, and the volume of what the
+     * fitting ends with falls with it, so its own row already keeps what they do not take.</p>
+     * <p>{@code before}, kg/s, is what ran back when this was last asked of the end (infinite: never). Null too where more than half of it still does and every fitting that
+     * feeds the end was told then: what comes back is not theirs. One that filled up since asks anew, so the passes this takes are bounded.</p>
+     */
+    ConservativeTransport.Emptying @Nullable [] untaken(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,int end,double before) {
+        var back=graph.pipes().get(end);if(full==null||graph.reservoirs().get(flows[end]>0?back.second():back.first()).kind()!=PassiveNetwork.NodeKind.GENERATOR)return null;
+        var reached=new java.util.ArrayDeque<Integer>();boolean[] comes=new boolean[states.size()];double[] displaced=new double[states.size()];double all=0;boolean falls=Math.abs(flows[end])<=before/2;
+        int last=flows[end]>0?back.first():back.second();comes[last]=true;reached.add(last);
+        while(!reached.isEmpty()) {
+            int node=reached.poll();double arrives=0;
+            for(int e=0;e<flows.length;e++)if(brings(graph,flows,e,node)) {
+                var pipe=graph.pipes().get(e);int donor=pipe.first()==node?pipe.second():pipe.first();arrives+=Math.abs(flows[e]);
+                if(!comes[donor]&&graph.reservoirs().get(donor).junction()){comes[donor]=true;reached.add(donor);}
+            }
+            if(full[node]!=null)all+=displaced[node]=full[node].passes(states.get(node),arrives);
+            falls|=displaced[node]>0&&full[node].taken()==Double.POSITIVE_INFINITY;
+        }
+        if(!(all>0&&falls))return null;
+        double share=Math.max(0,1-Math.abs(flows[end])*(1+UNTAKEN)/all);var result=full.clone();
+        for(int i=0;i<displaced.length;i++)if(displaced[i]>0)result[i]=full[i].taken(share*displaced[i]);
+        return result;
+    }
+    /** By this share more than what ran back stays, so that the end stands at nothing and not at the rounding of it. */
+    private static final double UNTAKEN=1e-6;
     /** {@link #full} in a solve that no fitting entered standing. */
     ConservativeTransport.Emptying @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,double dt,Runnable checkpoint) {
         return full(graph,states,flows,full,new boolean[states.size()],dt,checkpoint);
@@ -413,7 +444,7 @@ final class PhaseActiveSet {
             if(areas==null)areas=PassiveNetwork.fittingAreas(graph);
             double volume=PassiveNetwork.fittingVolume(areas[i],model);if(!(volume>0))continue;
             if(result==null)result=new ConservativeTransport.Emptying[graph.reservoirs().size()];
-            var passed=solver.constants.inputStates.get(i);result[i]=new ConservativeTransport.Emptying(PassiveNetwork.bufferMass(node,model),0,volume,0,dt,passed,resolves(graph,i,passed));
+            var passed=solver.constants.inputStates.get(i);result[i]=new ConservativeTransport.Emptying(PassiveNetwork.bufferMass(node,model),0,volume,0,dt).standing(passed,resolves(graph,i,passed));
         }
         return result;
     }

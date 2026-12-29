@@ -1373,3 +1373,18 @@ The cooled spillback was off too before this change: a heat side was no end of t
 
 **Open row** (approved 2026-12-29, not built): a reactor's inlet stands at the outlet set plus the bed's drop of the last cycle. R-402's first oil, at 59 °C, would drop 6.4 bar where 1.5 bar stand before the bed, so its line stops, the drop goes, and the oil comes again. The drop belongs in the row of the inlet's own valve, as a small law the port's plan carries;
 the flows of the bed's other inlets are held for the slice and move by 1/n of the way each cycle, n the inlets that share the drop.
+
+## 36. The make-up ring of U-500, held as its old gas leaves: built (2026-12-29)
+
+The joined test world was held in U-500 (island 16860) at its start; the step was replayed from the save.
+
+**Expected.** Hydrogen at 43 bar feeds a suction header, compressors in a row, and a discharge at 137 bar that gives the unit 0.67 kg/s and spills the rest back to the header. The discharge fitting holds 3.5 kg of gas, a tenth of it nitrogen from the first fill. Lighter hydrogen comes, so more mass leaves than arrives
+until the nitrogen is gone. The supply rests meanwhile, for the header has more than the compressors take.
+
+**What the code did** (*measured*). The fitting passed on all it displaced, 0.95 kg/s. The unit takes 0.67, so 0.28 kg/s went round by the spillback to the header and backward into the supply. A supply takes nothing, so its line was shut. The header then took in more than anything drew: no root, whatever the make-up valve did, and the
+solve ended as a cycle at every step size.
+
+**The rule** (`PhaseActiveSet.untaken`, `Emptying.taken`). What a full fitting displaces and no end takes stays in it as its stock. The row and the booking read the same number, so the stock is exact and nothing is minted. Several fittings that feed the end keep their shares of it.
+It is asked for at a supply alone, because a supply's pressure is fixed. Before a shut valve, a check valve or a full line the pressure rises, and with it what the fitting's volume holds: its own row already keeps what they do not take.
+
+**Now** (*measured*, the held step of 0.4 s): supply 0, compressors and spillback 1.17 kg/s, the unit 0.668. It solves from three saves of the run, in 4 passes. **Test:** `FittingVolumeTest.whatNoEndTakesStaysInTheFitting` and `theSupplyComesBackOnceTheOldGasIsGone`, on a ring with one compressor and the save's pressures.

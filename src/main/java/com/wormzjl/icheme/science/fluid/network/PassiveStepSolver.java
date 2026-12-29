@@ -773,6 +773,8 @@ public final class PassiveStepSolver {
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): the connections at a void or generator
         // end this solve has restarted in their allowed direction ({@link OneWayClosures#allowedRestart}), and how many restarts it took.
         boolean[] restarted=new boolean[graph.pipes().size()];int restarts=0;
+        // What ran back into each supply when full fittings were last told to keep it ({@link PhaseActiveSet#untaken}).
+        double[] ranBack=new double[graph.pipes().size()];Arrays.fill(ranBack,Double.POSITIVE_INFINITY);
         // The one-way ends a converged point of this solve shut, each with the mode it had: a new statement of the step takes them back.
         var shutHere=new FlowControl.Mode[graph.pipes().size()];
         // The flow valves a failed pass has opened in this solve ({@link DeviceModes#openFailedRegulators}).
@@ -1057,6 +1059,12 @@ public final class PassiveStepSolver {
                 // the check added the gas again: a cycle at every step size (cold seed 431, batch 2026-11-11-aqueous-solvents,
                 // FINAL_LANE_2_REVIEW.md).
                 if(corrected!=null){PhaseActiveSet.givenBack(corrected,struck,standing);proposal=Proposal.of(states,corrected);seeds=corrected;continue;}
+                // What full fittings displace and no end takes stays in them; the end is not shut for it ({@link PhaseActiveSet#untaken}).
+                var taking=phaseSet.untaken(graph,states,flows,full,illegalDirection,ranBack[illegalDirection]);
+                if(taking!=null) {
+                    ranBack[illegalDirection]=Math.abs(flows[illegalDirection]);full=taking;restarts++;seeds=states;
+                    carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+                }
                 // Owner decision of 2026-11-10 (option A): a converged point can flow the way a void or generator end forbids
                 // where the network has a second root. A rigid kettle shell boiling at 101.6 kPa into a void at 1 atm converged
                 // from rest on 29 kg/s drawn from the void at 101.320 kPa; the closure held its vapour line shut for the step,
