@@ -403,14 +403,14 @@ Computed with the Python copy (`widths.py`, `lanes.py`); the Java has not run. A
 
 ## 13. Narrow racks with their lines piled tier on tier (owner, 2026-12-29; computed, the Java still has section 12's racks)
 
-The owner: "rack needs to pile up". The main rack is 4 bays wide, a unit's 3; over 6 tiers a rack would get one bay more. All figures are the Python copy's (`tiers.py`, `mainrack.py`); a bay has four positions a tier.
+The owner: "rack needs to pile up". A unit's rack is 3 bays wide; over 6 tiers it would get one bay more, and none does. The main rack is worked at 2, 3 and 4 bays, for the main thread to pick. All figures are the
+Python copy's (`tiers.py`, `mainrack.py`, `section.py`); a bay has four positions a tier.
 
 **The tiers stand 2 apart: one empty level between two.** A line comes on or off through that level, from the side to its own bay. At a pitch of 1 it could only leave sideways through its own tier, and a line in
 an outer bay would shut in those behind it.
 
-| Rack | Tiers, bottom to top: height, fullest place, what it carries | Top tier / cable | Unit's ground, section 12 -> now |
+| Unit rack, 3 bays | Tiers, bottom to top: height, fullest place, what it carries | Top tier / cable | Unit's ground, section 12 -> now |
 |---|---|---|---|
-| Main, 4 bays | **6** liquids 6 of 16 (38 %): lean x 3, rich, sour water, wash water. **8** gases 3 of 16 (19 %): make-up hydrogen, purges | 8 / 9 and 10 | |
 | U-300 | **5** liquids 8 of 12 (67 %): feed, flashed oil, stripper feed, lean, rich, sour and wash water. **7** gases 6 of 12 (50 %): make-up and its stages, treat gas, quench, fuel, flash gas, relief, purge | 7 / 8 | 115x69 -> 115x68 |
 | U-400 | **5** liquids 5 of 12 (42 %): hot oil to D-403, feed, rich, fuel oil, cold flash oil, distillate. **7** liquids 5 of 12 (42 %): hot flash oil, lean, wash water, cold oil, sour water, overhead water. **9** gases 5 of 12 (42 %): steam, treat gas, make-up, off gas, quenches, interstage hydrogen. **11** gases 5 of 12 (42 %): make-up stages and spillback, fuel, relief, flash gas, purge | 11 / 12 | 145x76 -> 145x74 |
 | U-500 | **5** liquids 5 of 12 (42 %): feed, unconverted oil, product oil, recycle oil, diesel. **7** liquids 5 of 12 (42 %): jet, rich, lean, wash water, sour water. **9** gases 6 of 12 (50 %): treat gas, make-up and spillback, quench R-501, fuel H-503, relief, off gas, flash gas. **11** gases 5 of 12 (42 %): hydrogen to E-504, a make-up stage, fuel H-501 and H-502, quench R-502, purge | 11 / 12 | 183x94 -> 183x92 |
@@ -418,32 +418,54 @@ an outer bay would shut in those behind it.
 | U-700 | **5** liquids 4 of 12 (33 %): condensate, stripped water, sour water, wash water, soft water. **7** gases 2 of 12 (17 %): steam, sour gas | 7 / 8 | 67x59 -> 67x58 |
 | U-800 | **5** gases 3 of 12 (25 %): raw hydrogen, header, purges | 5 / 6 | 25x39 -> 25x38 |
 
-```
-MAIN RACK at its fullest, beside U-600           U-500'S RACK at its fullest, 10 out from the limit
-looking north; one box is one bay                 one box is one bay
+| Main rack | Tier at 6, liquids: lean x 3, rich, sour water, wash water | Tier at 8, gases: make-up hydrogen, purges | Cables on top | Ways of the 18 lines between the units |
+|---|---|---|---|---|
+| 2 bays | 6 of 8 (75 %) | 3 of 8 (38 %) | three layers of 2, at 9, 10 and 11 | all found, in the first order |
+| **3 bays (proposed)** | 6 of 12 (50 %) | 3 of 12 (25 %) | two layers of 3, at 9 and 10 | all found, in the first order |
+| 4 bays | 6 of 16 (38 %) | 3 of 16 (19 %) | 4 at 9, 2 at 10 | one of 18 (wash water to U-400) not found in 40 orders |
 
- y                                                 y
-10    c   c   c          cables, east units       12        c             cable
- 9    c   c   c          cables, west units       11   [FP..|....|F...]   gases
- 8   [HHP.|....|....|....]   gases                10
- 7                                                 9   [MMFR|OG..|....]   gases
- 6   [LLLR|SW..|....|....]   liquids               8
- 5                                                 7   [JRLW|S...|....]   liquids
- 4    |              |                             6
- 3    |              |                             5   [FFUU|DD..|....]   liquids
- 2    |  clear room  |                             4    |         |
- 1    |              |                             3    |  clear  |
- 0  ==+==============+==                           1-2  |  room   |
-                                                   0  ==+=========+==
- H make-up hydrogen (2 positions)  P purge         F fuel gas (11, 9) / feed (5)   P purge   M make-up
- L lean  R rich  S sour  W wash water              R relief (9) / rich (7)   O off gas   G flash gas
-                                                   J jet  L lean  W wash  S sour  U unconverted  D diesel
+```
+MAIN RACK at its fullest place, beside U-600; one [....] is one bay with its four positions, c a signal cable
+
+        2 bays                 3 bays                      4 bays
+
+11      c    c
+10      c    c                 c    c    c                 c    c
+ 9      c    c                 c    c    c                 c    c    c    c
+ 8    [HHP.|....]            [HHP.|....|....]            [HHP.|....|....|....]     gases
+ 7
+ 6    [LLLR|SW..]            [LLLR|SW..|....]            [LLLR|SW..|....|....]     liquids
+ 5     |       |              |            |              |                 |
+ 4     |       |              |            |              |                 |
+ 3     | clear |              |   clear    |              |      clear      |
+ 2     |       |              |            |              |                 |
+ 1     |       |              |            |              |                 |
+ 0   ==+=======+==          ==+============+==          ==+=================+==
+
+H make-up hydrogen (two positions)   P purges   L lean solvent   R rich solvent   S sour water   W wash water
+
+
+U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
+
+12         c                 signal cable
+11   [FP..|....|F...]        gases     F fuel gas   P purge
+10
+ 9   [MMFR|OG..|....]        gases     M make-up (two positions)   F fuel gas   R relief   O off gas   G flash gas
+ 8
+ 7   [JRLW|S...|....]        liquids   J jet   R rich   L lean   W wash water   S sour water
+ 6
+ 5   [EEUU|DD..|....]        liquids   E feed   U unconverted oil   D diesel (two positions)
+ 4    |            |
+ 3    |            |
+ 2    |   clear    |
+ 1    |            |
+ 0  ==+============+==
 ```
 
-- **The largest bores lie lowest**, and a second tier of the same group lies directly over the first, the lines spread evenly over the two in that order.
-- **The main rack's first tier stands at 6, not 5**: a line comes onto the lowest tier from the level under it, which at 5 would be in the clear room. It is also the level a unit's rack gives its lines over at.
-- **The six signal cables** lie in two layers of three on the main rack, west units' below, east units' above: four bays have no room for six.
-- **A rack's end** takes two lines a tier, and two more come off beside it. No rack needs a tier or a bay for that. What is tight is the one free block between a unit's rack and the main rack, where lines change tier:
-  all 18 lines between the units find a way there, cell by cell, but only when the awkward ones are laid first. The Java has to lay them again in another order when one finds none.
-- **The tees** under a rack 4 wide stand in its two outer bays, between two pairs of legs: gases north of a unit's rack, sour and wash water at it, the rich solvent south of it.
-- The tiers stay the same with every piece 3 blocks larger. U-400's and U-500's come again with their new sizes.
+- **The main rack's first tier stands at 6, not 5:** a line comes onto the lowest tier from the level under it, which at 5 would lie in the clear room.
+- **U-400 and U-500 are on the edge between 3 and 4 tiers.** They have 4 beside a main rack of 3 or 4 bays and 3 beside one of 2, where their own racks reach a block farther; with larger pieces U-400 comes to 3 or 4, U-500 to 4.
+  Their new sizes decide it.
+- **A rack's end** takes two lines a tier, and two more come off beside it. That asks for no further tier or bay anywhere.
+- **The tees stand on the ground beside the main rack**, on their units' side, 2 and 4 blocks off it: gases 6 north of a unit's centre line, sour and wash water 6 south, the rich solvent 12 south. Crossing roads
+  keep 15 off a unit's centre line there. With the tees under a rack of 4 bays the lines found their ways only in another order.
+- **Cables lie on each other without joining:** a cable has only the joints it is laid with (read in `CableConnections` and `YardKit`).

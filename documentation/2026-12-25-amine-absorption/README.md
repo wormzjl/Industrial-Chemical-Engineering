@@ -574,7 +574,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - - 2026-12-29: The screens of U-600, U-700 and U-800 arranged, and the three rigs able to stand beside their racks by their plans, unbuilt; the world still builds the row.
 - 2026-12-29: The lines between the units on the main rack (`RackLines`), with the list of the twenty check valves of step 8, and U-300 beside its rack, unbuilt.
 - 2026-12-29: The racks' widths follow from their lines: the main rack 6 bays, the units' 4 or 5; a line that finds a rack's end taken comes off beside it. Unbuilt.
-- 2026-12-29: The piled racks the owner chose, computed: main rack 4 bays and 2 tiers, the units' 3 bays and 1 to 4 tiers (layout plan, section 13); the Java waits for the word.
+- 2026-12-29: The piled racks the owner chose, computed: the units' 3 bays and 1 to 4 tiers, the main rack at 2, 3 and 4 bays with 2 tiers (layout plan, section 13); the Java waits for the word.
 
 ## Open items
 
