@@ -442,3 +442,15 @@ Its products are still the steam flash: the columns wait for the solver's cure.
 | Fuel oil, distillate | 28.4 and 2.4 kg/s |
 
 The case at 1,000 h was running when the order of 13:02 came and was stopped: no figure. Not done: that case, its make-up (170 mol/s is an estimate), Size all, the rig, the stored case.
+
+**The rig with both reactors** (2026-12-29, unbuilt; still in the row, it is turned to its rack in layout step L3).
+
+- R-401, then R-402; the effluent meets E-402 (hydrogen) first, then E-401 with its bypass. Off K-401's discharge: the gas between the reactors behind a metered valve, and a quench line to each reactor.
+- One controller a reactor (`HydroControls.quench`). R-402's also works the valve between the reactors: it follows R-401's last bed and holds the top of R-402's first.
+- **The override** (ruled 11:07): each valve passes the larger of what its loop asks and what the bottom of the bed under it asks once that is 10 K over its temperature at rest. The gain is the heat balance the loop's
+  own lead uses. The hottest bed then stands at 413 C before it is overcooled, 12 K under the alarm.
+- P-401 stops on the thermowells of both reactors, and each reactor has its alarm. With R-401's alone, the hottest bed of the unit would not have stopped the oil.
+
+It cannot be built yet: the stored case has no streams of R-402. **To set from the new case and the first run**, all still the old unit's or estimates: `SIZED` and the lines of the new names, `HYDROGEN_STANDS` and `_GONE`,
+`BYPASS_AHEAD`, `_OWN`, `_LEAST`, `_MOST`, `FEED_VOLUME`, `RECYCLE_VOLUME`, `COMPRESSOR_KILOWATTS`, `WARM_HYDROGEN`, `FIRST_COKE`, `STEAM_SHARE`, and the beds' temperatures (the sheet's today, not the thermowells').
+Whether twice its flow at rest is enough for a quench valve on the way up is for the run.

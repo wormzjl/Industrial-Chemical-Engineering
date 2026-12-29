@@ -437,6 +437,22 @@ final class HydroControlsTest {
         for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
     }
 
+    /** A bed that grows hot at its bottom is cooled whatever its top reads: the valve passes the larger of the two; at rest the bottom asks nothing. The first valve may stand in a line ahead of the reactor. */
+    @Test
+    void aBedsOwnBottomOverridesItsTop() {
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        var outs = List.of(ControlOutput.of(VALVE + 1, ControlOutput.Kind.VALVE_MASS_FLOW), ControlOutput.of(VALVE, kind, 1));
+        var box = new Box(HydroControls.quench(outs, List.of(tag(19), tag(22)), List.of(tag(20), tag(23)), List.of(tag(22), tag(25)),
+                List.of(new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 680.0), new HydroControls.Quench(new HydroControls.Ahead(670, .5, .03, .25), 661, 1, 683.0))))
+                .with(tag(19), 662).with(tag(20), 651).with(tag(22), 670).with(tag(23), 661).with(tag(25), 673);
+        box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
+        assertEquals(.5, box.scan(kind, 1).value(), 1e-12, "at rest");
+        assertEquals(.5, box.with(tag(25), 690).scan(kind, 1).value(), 1e-9, "7 K over asks .21, less than what it passes");
+        assertEquals(.9, box.with(tag(25), 713).scan(kind, 1).value(), 1e-9, "30 K over");
+        assertEquals(1, box.with(tag(25), 740).scan(kind, 1).value(), 1e-12, "the valve's most");
+        assertThrows(IllegalArgumentException.class, () -> new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 650.0));
+    }
+
     /** A separator's safety valve stands so far over its working pressure that this is nine tenths of its set over the air's. */
     @Test
     void theSafetyValvesStandOverTheirSeparators() {

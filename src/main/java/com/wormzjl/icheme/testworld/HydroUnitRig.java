@@ -137,8 +137,8 @@ public abstract class HydroUnitRig {
         }
     }
 
-    /** Reactor {@code reactor}'s quench valves, on the gas its compressor {@code taker} takes and the make-up valve {@code makeup} gives (null: none): {@link HydroControls#quench}. */
-    private record Quench(String reactor, List<HydroControls.Quench> valves, BlockPos box) {
+    /** Reactor {@code reactor}'s quench valves, on the gas its compressor {@code taker} takes and the make-up valve {@code makeup} gives (null: none): {@link HydroControls#quench}. {@code valve}: the metered valve of the cold gas into the reactor's top, behind the reactor {@code feeder}; both null where there is none. */
+    private record Quench(String reactor, @Nullable String feeder, @Nullable String valve, List<HydroControls.Quench> valves, BlockPos box) {
         String title() {
             return reactor + " quench";
         }
@@ -930,10 +930,45 @@ public abstract class HydroUnitRig {
      * the offset ({@code x}, 0, {@code z}).
      */
     public void quenches(String reactor, double oil, double gas, List<Double> flows, List<Double> outlets, List<Double> kelvins, int x, int z) {
-        if (flows.size() != kelvins.size() || flows.size() != outlets.size()) throw new IllegalArgumentException(flows + ", " + outlets + ", " + kelvins);
-        quenches.add(new Quench(reactor, IntStream.range(0, flows.size()).mapToObj(i -> new HydroControls.Quench(
+        quenches(reactor, null, null, oil, gas, flows, outlets, kelvins, null, x, z);
+    }
+
+    /**
+     * The same, each valve also cooling the bed under it from its temperature of {@code over}, K, at that bed's bottom (null: none). With {@code valve} the first of them is that metered valve, which lets cold
+     * gas in ahead of the reactor's first bed, and the bed above it is the last of the reactor {@code feeder}.
+     */
+    void quenches(String reactor, @Nullable String feeder, @Nullable String valve, double oil, double gas, List<Double> flows, List<Double> outlets, List<Double> kelvins, @Nullable List<Double> over, int x, int z) {
+        if (flows.size() != kelvins.size() || flows.size() != outlets.size() || over != null && over.size() != flows.size()) throw new IllegalArgumentException(flows + ", " + outlets + ", " + kelvins + ", " + over);
+        if (valve == null != (feeder == null) || valve != null && valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " behind " + feeder);
+        quenches.add(new Quench(reactor, feeder, valve, IntStream.range(0, flows.size()).mapToObj(i -> new HydroControls.Quench(
                 new HydroControls.Ahead(outlets.get(i), flows.get(i), (oil * OIL_HEAT + gas * GAS_HEAT) / (GAS_HEAT * (kelvins.get(i) - QUENCH_KELVIN)), QUENCH_TRIM * flows.get(i)), kelvins.get(i),
-                QUENCH_SPARE * flows.get(i))).toList(), box(x, z)));
+                QUENCH_SPARE * flows.get(i), over == null ? null : over.get(i))).toList(), box(x, z)));
+    }
+
+    /** The program of {@code q}'s valves. */
+    private ProgramDraft quench(Quench q) {
+        long id = vessel(q.reactor());
+        var outs = new ArrayList<ControlOutput>();
+        var above = new ArrayList<UUID>();
+        var under = new ArrayList<UUID>();
+        if (q.valve() != null) {
+            outs.add(ControlOutput.of(device(q.valve()), ControlOutput.Kind.VALVE_MASS_FLOW));
+            above.add(lastWell(Objects.requireNonNull(q.feeder())));
+            under.add(com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(id, "thermowell_1"));
+        }
+        var bottoms = wells(q.reactor(), true);
+        for (int i = 1; i <= bottoms.size(); i++) outs.add(ControlOutput.of(id, ControlOutput.Kind.REACTOR_QUENCH, i));
+        above.addAll(bottoms);
+        under.addAll(wells(q.reactor(), false));
+        // The bottom of the bed under each valve: the next one's bed above, and at last the reactor's own bottom.
+        var own = new ArrayList<>(above.subList(1, above.size()));
+        own.add(lastWell(q.reactor()));
+        return HydroControls.quench(outs, above, under, own, q.valves());
+    }
+
+    private UUID lastWell(String reactor) {
+        long id = vessel(reactor);
+        return com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(id, "thermowell_" + Objects.requireNonNull(plant.world.registrations().get(id)).spec().reactor().wellZones().length);
     }
 
     /** The thermowells at each quench of {@code reactor}, from the top: the first of the bed under it, or ({@code above}) the last of the bed over it. */
@@ -1102,7 +1137,7 @@ public abstract class HydroUnitRig {
         for (var c : cascades) program(c.box(), c.ahead() != null ? HydroControls.cascade(readings.get(c.reading()), readings.get(c.hot()), device(c.valve()), c.kelvin(), c.ahead(), c.least(), c.most())
                 : HydroControls.cascade(readings.get(c.reading()), readings.get(c.valve()), device(c.valve()), c.kelvin(), c.least(), c.most(), c.warms()), c.valve());
         for (var q : quenches)
-            program(q.box(), HydroControls.quench(vessel(q.reactor()), wells(q.reactor(), true), wells(q.reactor(), false), q.valves()), q.title());
+            program(q.box(), quench(q), q.title());
         for (var k : permits) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
             var holds = !k.regulates() ? null : new HydroControls.Holds(readings.get(k.ahead()), k.percent(), k.most());
@@ -1156,11 +1191,30 @@ public abstract class HydroUnitRig {
         return new HydroControls.Drum(tag, readings.get(tag + " level"));
     }
 
-    /** The reactor whose oil {@code k}'s pump sends, by all its thermowells: a hot zone ahead of a quench is seen too. */
+    /** By a reactor on a pump's oil, the one that takes its effluent; none in most units. */
+    private final Map<String, String> series = new HashMap<>();
+
+    /** Reactor {@code second} takes the effluent of {@code first}: what stops the oil to the one watches both, and each has its alarm. Told before the programs are written. */
+    void inSeries(String first, String second) {
+        series.put(first, second);
+    }
+
+    /** The reactors {@code k}'s oil goes through, in its order. */
+    private List<String> through(Permit k) {
+        var second = series.get(k.reactor());
+        return second == null ? List.of(k.reactor()) : List.of(k.reactor(), second);
+    }
+
+    /** The reactors whose oil {@code k}'s pump sends, by all their thermowells: a hot zone ahead of a quench is seen too. */
     private HydroControls.Bed bed(Permit k) {
-        long reactor = vessel(k.reactor());
+        var tags = through(k);
+        return new HydroControls.Bed(String.join(", ", tags), tags.stream().flatMap(tag -> bed(tag).wells().stream()).toList(), limits());
+    }
+
+    private HydroControls.Bed bed(String tag) {
+        long reactor = vessel(tag);
         int wells = Objects.requireNonNull(plant.world.registrations().get(reactor)).spec().reactor().wellZones().length;
-        return new HydroControls.Bed(k.reactor(), IntStream.rangeClosed(1, wells).mapToObj(n -> com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(reactor, "thermowell_" + n)).toList(), limits());
+        return new HydroControls.Bed(tag, IntStream.rangeClosed(1, wells).mapToObj(n -> com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(reactor, "thermowell_" + n)).toList(), limits());
     }
 
     /** The limits of the unit's reactors. */
@@ -1172,7 +1226,7 @@ public abstract class HydroUnitRig {
     ProgramDraft board() {
         var drums = new ArrayList<HydroControls.Drum>();
         for (var tag : units.keySet()) if (readings.containsKey(tag + " level")) drums.add(drum(tag));
-        return HydroControls.board(drums, permits.stream().filter(k -> k.reactor() != null).map(this::bed).toList(),
+        return HydroControls.board(drums, permits.stream().filter(k -> k.reactor() != null).flatMap(k -> through(k).stream()).map(this::bed).toList(),
                 sampled == null ? List.of() : List.of(new HydroControls.Treated(absorber.tag(), readings.get(treatedReading()))));
     }
 
@@ -1310,6 +1364,7 @@ public abstract class HydroUnitRig {
             var hosts = new ArrayList<>(List.of(k.box()));
             if (k.meter() != null) hosts.add(k.meter());
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
+            if (k.reactor() != null && series.containsKey(k.reactor())) hosts.add(unit(series.get(k.reactor())).controller());
             if (k.takes() != null) hosts.add(plant.column.origin());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
@@ -1320,7 +1375,9 @@ public abstract class HydroUnitRig {
             if (!wired(w.title(), driver == null ? null : tools.drivePort(driver.id()), w.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var q : quenches) {
-            if (!wired(q.title(), unit(q.reactor()).controller(), q.box())) return false;
+            var hosts = new ArrayList<>(List.of(unit(q.reactor()).controller(), q.box()));
+            if (q.valve() != null) hosts.addAll(List.of(valves.get(q.valve()).at(), unit(q.feeder()).controller()));
+            if (!wired(q.title(), hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var k : skims) if (!wired(k.title(), unit(k.drum()).controller(), valves.get(k.valve()).at(), k.box())) return false;
         for (var k : strengths) if (!wired(k.reading(), k.sample(), valves.get(k.valve()).at(), k.box())) return false;

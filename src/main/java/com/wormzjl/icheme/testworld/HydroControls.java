@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * The programs of the reaction test world's controller boxes (batch 2026-12-23-test-world-hydroprocessing, CONTROL_SCHEME.md): what lets a pump, a
@@ -299,10 +300,16 @@ public final class HydroControls {
 
     /**
      * A quench valve's work: what it passes by the temperature the bed above comes out at ({@code ahead}), the temperature {@code kelvin} of the bed under it, just below that bed's
-     * top, which its loop holds with the trim, and the {@code most} it passes, kg/s.
+     * top, which its loop holds with the trim, and the {@code most} it passes, kg/s. {@code over}: the temperature at the bottom of the bed under it from which it cools that bed whatever its top
+     * reads, K; null: none.
      */
-    record Quench(Ahead ahead, double kelvin, double most) {
+    record Quench(Ahead ahead, double kelvin, double most, @Nullable Double over) {
+        Quench(Ahead ahead, double kelvin, double most) {
+            this(ahead, kelvin, most, null);
+        }
+
         Quench {
+            if (over != null && !(over > kelvin)) throw new IllegalArgumentException("A bed held at " + kelvin + " and cooled from " + over);
             if (!(ahead.perKelvin() > 0) || !(ahead.trim() > 0) || !(kelvin > 0) || !(most > 0)) throw new IllegalArgumentException("Invalid quench: " + ahead + ", " + kelvin + ", " + most);
         }
     }
@@ -314,18 +321,30 @@ public final class HydroControls {
      * the cooling off a hot bed.
      */
     static ProgramDraft quench(long reactor, List<UUID> outlets, List<UUID> inlets, List<Quench> valves) {
-        if (inlets.size() != valves.size() || outlets.size() != valves.size()) throw new IllegalArgumentException(outlets.size() + " and " + inlets.size() + " beds, " + valves.size() + " valves");
+        return quench(IntStream.rangeClosed(1, valves.size()).mapToObj(i -> ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i)).toList(), outlets, inlets, List.of(), valves);
+    }
+
+    /**
+     * The same for the valves {@code outs}, one of which may stand in a line ahead of the reactor. {@code own}: the last thermowell of the bed under each valve, read where a valve has a temperature it
+     * cools that bed from ({@link Quench#over}). A bed that runs away grows hot from its bottom, and its top says nothing of it: the valve then passes the larger of what its loop asks and what the bottom's
+     * excess takes up.
+     */
+    static ProgramDraft quench(List<ControlOutput> outs, List<UUID> outlets, List<UUID> inlets, List<UUID> own, List<Quench> valves) {
+        if (inlets.size() != valves.size() || outlets.size() != valves.size() || outs.size() != valves.size()) throw new IllegalArgumentException(outlets.size() + " and " + inlets.size() + " beds, " + valves.size() + " valves");
         var s = new Sheet();
         for (int i = 0; i < valves.size(); i++) {
             String valve = "quench_" + (i + 1);
             var v = valves.get(i);
             var a = v.ahead();
-            var out = ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1);
+            var out = outs.get(i);
             int y = 180 * i;
+            if (v.over() != null)
+                s.add(new Block.Tag(valve + "_bottom", own.get(i), Dimension.TEMPERATURE), 200, y + 135).add(new Block.Linear(valve + "_excess", a.perKelvin(), -a.perKelvin() * v.over(), Dimension.MASS_FLOW), 440, y + 135, valve + "_bottom")
+                        .add(new Block.Max(valve + "_larger"), 560, y + 90, valve + "_asked", valve + "_excess");
             s.add(new Block.Tag(valve + "_above", outlets.get(i), Dimension.TEMPERATURE), 0, y).add(new Block.Linear(valve + "_ahead", a.perKelvin(), a.flow() - a.perKelvin() * a.kelvin(), Dimension.MASS_FLOW), 200, y, valve + "_above")
                     .add(new Block.Tag(valve + "_bed", inlets.get(i), Dimension.TEMPERATURE), 0, y + 45).add(new Block.Entry(valve + "_set", Dimension.TEMPERATURE, v.kelvin()), 0, y + 90)
                     .add(new Block.Hold(valve + "_trim", -a.trim(), a.trim(), Block.Hold.Action.REVERSE, Dimension.MASS_FLOW), 200, y + 55, valve + "_bed", valve + "_set")
-                    .add(new Block.Add(valve + "_asked"), 440, y, valve + "_ahead", valve + "_trim").add(new Block.Limit(valve + "_range", 0, v.most()), 560, y, valve + "_asked")
+                    .add(new Block.Add(valve + "_asked"), 440, y, valve + "_ahead", valve + "_trim").add(new Block.Limit(valve + "_range", 0, v.most()), 560, y, v.over() == null ? valve + "_asked" : valve + "_larger")
                     .add(new ProgramDraft.Node(new Block.Handle(valve, out.id(), Block.Handle.Fail.HOLD, 0), 680, y + 10, out), valve + "_range");
         }
         return s.draft();

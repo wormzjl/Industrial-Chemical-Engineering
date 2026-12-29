@@ -31,7 +31,7 @@ import static net.minecraft.core.Direction.*;
  *             fuel gas                     ##########              |      ###
  *               |                          ##########              |      ###
  *               |                          ##########              |      ###
- *     P-401  H-401    R-401  E-401 E-402              D-402 D-403  | D-405###  D-406 P-403
+ *     P-401  H-401 R-401 R-402 E-402 E-401            D-402 D-403  | D-405###  D-406 P-403
  *      ##    #####    #####   #   #    ##              ##   ##   ##  ##        ##
  *      ##    #####    #####   #   #    ##              ##   ##   ##  ##        ##
  *      m     #####    #####       #    ##              ##   ##  D-404          ##
@@ -46,10 +46,10 @@ import static net.minecraft.core.Direction.*;
  *                                  make-up          purge        flash gas      water
  *                                                   (between sour water and flash gas: lean solvent, rich solvent; west of the purge: wash water)
  * </pre>
- * The effluent runs in the exchangers' shells on their north side, part of it round E-401 through its bypass; the residue and the
- * hydrogen enter their tubes from the south, where the bundles are drawn. D-401 parts the effluent hot. Its gas takes the wash water, is
+ * The oil goes through R-401, whose beds take its metals, then R-402, whose beds take its sulfur; cold gas comes in between them. The effluent runs in the exchangers' shells on their north side,
+ * round the hydrogen's first, which is the hotter, then part of it round E-401 through its bypass; the residue and the hydrogen enter their tubes from the south, where the bundles are drawn. D-401 parts the effluent hot. Its gas takes the wash water, is
  * cooled into D-402, leaves its hydrogen
- * sulfide to the solvent in T-401, gives the purge to U-800, goes to K-401 and back west, takes the make-up, then gives the quench.
+ * sulfide to the solvent in T-401, gives the purge to U-800, goes to K-401 and back west, takes the make-up, then gives both reactors' quench and the gas between them.
  * Each separator's oil is let down into a drum of its own, D-403 and D-404; both oils join the steam on its way into D-405, whose oil is the
  * fuel oil. D-405's vapour and D-403's gas are condensed in A-402 into D-406; its oil leaves on P-402. No drum here stands above another:
  * every oil is moved by the pressure it is let down from, but the distillate, for which D-406 stands on 4 m legs; A-402 is over it, so the condensate runs down.
@@ -57,7 +57,7 @@ import static net.minecraft.core.Direction.*;
  */
 public final class HydroResidueRig extends HydroUnitRig {
     /** The box: the make-up's compression stands west of the feed. */
-    public static final BlockPos BELOW = new BlockPos(-2 - width(TRAIN), 0, -34), ABOVE = new BlockPos(170, 44, 43);
+    public static final BlockPos BELOW = new BlockPos(-20 - width(TRAIN), 0, -34), ABOVE = new BlockPos(170, 44, 43);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.01885 m³ a turn, so its set flow, 0.192 m³/s, needs 610 rpm;
      * at the sheet's rise it takes 338 kW there, 5,290 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 7,040 N·m
@@ -88,7 +88,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** Every drum, for the unit's inventory. */
     public static final List<String> DRUM_TAGS = List.of(HOT_SEPARATOR, COLD_SEPARATOR, HOT_FLASH, COLD_FLASH, STEAM_FLASH, OVERHEAD_DRUM);
 
-    /** Whether the catalyst is 500 h old, with the inlet and the make-up it needs. */
+    /** Whether the catalyst is 1,000 h old, with the inlet and the make-up it needs. */
     public final boolean aged;
     private final List<CatalystState> catalyst;
 
@@ -98,7 +98,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         aged = !catalyst.isEmpty();
     }
 
-    /** The unit at {@code base}, on fresh catalyst, or each zone's in its state of {@code aged}, 500 h old, where it is not empty; nothing is placed yet. */
+    /** The unit at {@code base}, on fresh catalyst, or each zone's in its state of {@code aged}, 1,000 h old, R-401's then R-402's, where it is not empty; nothing is placed yet. */
     public static HydroResidueRig of(ServerLevel level, BlockPos base, List<CatalystState> aged) {
         var plant = ColumnTestWorld.refineryBuilder(level, base, BELOW, ABOVE);
         plant.services = Service::residue;
@@ -121,13 +121,15 @@ public final class HydroResidueRig extends HydroUnitRig {
     }
 
     private void units() {
-        pump(CHARGE_PUMP, Heading.NORTH, 10, 0);
-        heater(HEATER, Heading.NORTH, 22, 0);
-        reactor(REACTOR, HydroResidueUnit.reactor(), Heading.NORTH, 40, 0);
-        filled(REACTOR, HydroResidueUnit.reactor(), catalyst);
+        pump(CHARGE_PUMP, Heading.NORTH, -8, 0);
+        heater(HEATER, Heading.NORTH, 4, 0);
+        reactor(REACTOR, HydroResidueUnit.reactor(), Heading.NORTH, 22, 0);
+        reactor(SECOND_REACTOR, secondReactor(), Heading.NORTH, 40, 0);
+        filled(REACTOR, HydroResidueUnit.reactor(), aged ? catalyst.subList(0, BEDS.size()) : List.of());
+        filled(SECOND_REACTOR, secondReactor(), aged ? catalyst.subList(BEDS.size(), catalyst.size()) : List.of());
         // The exchangers' channels to the south: the effluent runs in their shells on the north, what it heats on the south.
-        exchanger(FEED_EXCHANGER, Heading.SOUTH, 57, 0);
-        exchanger(HYDROGEN_EXCHANGER, Heading.SOUTH, 65, 0);
+        exchanger(HYDROGEN_EXCHANGER, Heading.SOUTH, 57, 0);
+        exchanger(FEED_EXCHANGER, Heading.SOUTH, 65, 0);
         // An open line joins the two, so they are one gas space.
         charged(ABSORBER.takesFrom(), HOT_SEPARATOR, COLD_SEPARATOR);
         drum(HOT_SEPARATOR, Heading.SOUTH, 4, 74, 0);
@@ -149,8 +151,8 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     private void lines() {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
-        var feed = edge(FEED, generator(), 0, 0, 3, EAST, 4);
-        var fuel = edge(FUEL, generator(), 28, 0, -14, SOUTH, 4);
+        var feed = edge(FEED, generator(), -18, 0, 3, EAST, 4);
+        var fuel = edge(FUEL, generator(), 10, 0, -14, SOUTH, 4);
         var wash = openEdge(WASH_WATER, generator(), WASH_END, NORTH, 4);
         var steam = edge(STEAM, generator(), 131, 0, -20, SOUTH, 4);
         var makeup = openEdge(MAKEUP, generator(), MAKEUP_END, NORTH, 4);
@@ -175,7 +177,11 @@ public final class HydroResidueRig extends HydroUnitRig {
         var charge = lead(REACTOR, Role.FEED);
         var hydrogen = lead(REACTOR, Role.HYDROGEN);
         var quench = lead(REACTOR, Role.QUENCH);
-        var effluent = lead(REACTOR, Role.EFFLUENT);
+        var between = lead(REACTOR, Role.EFFLUENT);
+        var secondCharge = lead(SECOND_REACTOR, Role.FEED);
+        var secondHydrogen = lead(SECOND_REACTOR, Role.HYDROGEN);
+        var secondQuench = lead(SECOND_REACTOR, Role.QUENCH);
+        var effluent = lead(SECOND_REACTOR, Role.EFFLUENT);
         var feedIn = lead(FEED_EXCHANGER, Role.TUBE_INLET, SOUTH);
         var feedOut = lead(FEED_EXCHANGER, Role.TUBE_OUTLET);
         var feedShellIn = lead(FEED_EXCHANGER, Role.SHELL_INLET);
@@ -224,10 +230,11 @@ public final class HydroResidueRig extends HydroUnitRig {
 
         line("crossover", convectionOut, radiantIn, sized.bore("feed 2"));
         line(CHARGE, radiantOut, charge, sized.bore(CHARGE));
-        line(EFFLUENT, effluent, feedShellIn, sized.bore(EFFLUENT));
-        line("effluent 4", feedShellOut, gasShellIn, sized.bore("effluent 4"));
-        line("effluent 5", gasShellOut, hotIn, sized.bore("effluent 5"));
-        bypass(BYPASS, EFFLUENT, "effluent 4", BYPASS_BORE, BYPASS_OWN);
+        line(BETWEEN, between, secondCharge, sized.bore(BETWEEN));
+        line(EFFLUENT, effluent, gasShellIn, sized.bore(EFFLUENT));
+        line("effluent 2", gasShellOut, feedShellIn, sized.bore("effluent 2"));
+        line("effluent 5", feedShellOut, hotIn, sized.bore("effluent 5"));
+        bypass(BYPASS, "effluent 2", "effluent 5", BYPASS_BORE, BYPASS_OWN);
         line(FEED, feed, suction, sized.bore(FEED));
         line("feed 1", discharge, feedIn, sized.bore("feed 1"));
         line("feed 2", feedOut, convectionIn, sized.bore("feed 2"));
@@ -238,7 +245,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         line("hot gas 3", coolerOut, coldIn, sized.bore("hot gas 3"));
         washed(WASHED, WASH_PUMP, washOut, "hot gas 1", false);
 
-        // The gas: the relief ahead of the absorber, the purge behind it; on the compressor's discharge the make-up, then the quench.
+        // The gas: the relief ahead of the absorber, the purge behind it; on the compressor's discharge the make-up, then the gas between the reactors and their quench.
         line(LoopAbsorber.GAS, coldGas, sourIn, sized.bore(LoopAbsorber.GAS));
         line(LoopAbsorber.LEAN, lean, leanIn, sized.bore(LoopAbsorber.LEAN));
         line(LoopAbsorber.RICH, richOut, rich, sized.bore(LoopAbsorber.RICH));
@@ -248,6 +255,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         branch(RELIEF, LoopAbsorber.GAS, relief, true, RELIEF_BORE);
         trainLines(makeup, TREAT_GAS, makeupKilograms());
         branch(QUENCH, TREAT_GAS, quench, false, sized.bore(QUENCH));
+        branch(QUENCH_2, TREAT_GAS, secondQuench, false, sized.bore(QUENCH_2));
+        branch(INTERSTAGE, TREAT_GAS, secondHydrogen, false, sized.bore(INTERSTAGE));
         line(SOUR_WATER, coldBoot, sour, sized.bore(SOUR_WATER));
 
         // The two oils: each let down into its own drum, then both onto the steam's way into the flash.
@@ -276,6 +285,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The valves and what works them (the plan's table of P4a). */
     private void controlled() {
         valve(STEAM, STEAM, true, Duty.FLOW, STEAM_KILOGRAMS);
+        valve(INTERSTAGE, INTERSTAGE, false, Duty.FLOW, INTERSTAGE_FLOW);
         valve(RELIEF, RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
         // The let-downs beside the drums they fill: what flashes over the valve has a short way.
@@ -299,8 +309,13 @@ public final class HydroResidueRig extends HydroUnitRig {
         lowBoot(WATER_PUMP, OVERHEAD_DRUM, BOOT_LEVEL, SPARE * WATER_VOLUME, 168, 5);
         lowSuction(WASH_PUMP, WASH_WATER, 72, -27);
         refill(MAKEUP, COLD_SEPARATOR, COLD_PRESSURE, MAKEUP_MOST, LoopAbsorber.PURGE, 104, 14);
-        permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, 14, 14);
-        quenches(REACTOR, streams.get(CHARGE).mass(), streams.get(TREAT_GAS).mass(), QUENCH_FLOWS, warmer(BED_OUTLETS, aged, COKED_INLET - REACTOR_INLET), warmer(BED_INLETS, aged, COKED_INLET - REACTOR_INLET), 33, 14);
+        permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, -4, 14);
+        inSeries(REACTOR, SECOND_REACTOR);
+        // The gas a reactor's quench meets is all that went in above it: R-402 takes what R-401 lets out and the cold gas between them. The beds of both follow the inlet as the catalyst ages.
+        double oil = streams.get(CHARGE).mass(), first = streams.get(HYDROGEN).mass() + streams.get(QUENCH).mass(), rise = COKED_INLET - REACTOR_INLET;
+        quenches(REACTOR, null, null, oil, first, QUENCH_FLOWS, warmer(OUTLETS_1.subList(0, 2), aged, rise), warmer(INLETS_1, aged, rise), warmer(over(OUTLETS_1.subList(1, 3)), aged, rise), 15, 14);
+        quenches(SECOND_REACTOR, REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, warmer(List.of(OUTLETS_1.get(2), OUTLETS_2.get(0), OUTLETS_2.get(1)), aged, rise),
+                warmer(INLETS_2, aged, rise), warmer(over(OUTLETS_2), aged, rise), 33, 14);
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
         ratio(STEAM, List.of(HOT_OIL_VALVE, COLD_OIL_VALVE), STEAM_SHARE, STEAM_KILOGRAMS, 131, 14);
         // The bypass holds the oil out of E-401; the heater adds what the reactor's inlet needs beyond it.
@@ -321,8 +336,20 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final HydroControls.Ahead BYPASS_AHEAD = new HydroControls.Ahead(655, 20.4, .226, 4);
     /** The least it is asked for: shut to 0.77 kg/s it once sent the feed in 60 °C too hot (measured, fault 45). And the valve's own set, until feed 2 reads: what fresh catalyst takes. */
     static final double BYPASS_LEAST = 10, BYPASS_OWN = 24.6;
-    /** The tops of R-401's second, third and fourth beds, K, as the first thermowell of each reads it at rest on fresh catalyst, and the bottoms of the beds over them. */
-    static final List<Double> BED_INLETS = List.of(613.15, 641.15, 646.15), BED_OUTLETS = List.of(612.15, 654.15, 676.15);
+    /**
+     * The tops of the beds under a quench, K: R-401's second and third, and R-402's three, the first of them behind the gas between the reactors; and the bottoms of R-401's three and R-402's three. All on fresh
+     * catalyst, as the sheet at rest has them (2026-12-29, computed). A thermowell stands a little inside its bed: read them again at the plant's rest.
+     */
+    static final List<Double> INLETS_1 = List.of(637.95, 647.75), OUTLETS_1 = List.of(641.45, 653.15, 661.85), INLETS_2 = List.of(651.45, 661.45, 664.35), OUTLETS_2 = List.of(670.35, 672.95, 675.85);
+    /** R-402's cold gas from the top, kg/s at rest: between the reactors, then its two quench valves. */
+    static final List<Double> SECOND_FLOWS = java.util.stream.Stream.concat(java.util.stream.Stream.of(INTERSTAGE_FLOW), SECOND_QUENCH_FLOWS.stream()).toList();
+    /** How far over its bottom's temperature at rest a bed is cooled whatever its top reads, K: the hottest then stands at 413 °C, 12 K under the alarm. */
+    static final double OVER = 10;
+
+    private static List<Double> over(List<Double> outlets) {
+        return outlets.stream().map(k -> k + OVER).toList();
+    }
+
     /** The marks of the hydrogen to R-401, kg/s, its oil waits for: 0.7 and 0.4 of what comes while the loop holds hydrogen alone; the heavier gas of later stands further over them. */
     static final double HYDROGEN_STANDS = .811, HYDROGEN_GONE = .451;
     /**
@@ -386,7 +413,11 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     @Override
     protected Map<String, Double> oils() {
-        return Map.of(REACTOR, feed());
+        // The first is the oil the unit is laid out for.
+        var out = new java.util.LinkedHashMap<String, Double>();
+        out.put(REACTOR, feed());
+        out.put(SECOND_REACTOR, feed());
+        return out;
     }
 
     @Override
@@ -467,7 +498,7 @@ public final class HydroResidueRig extends HydroUnitRig {
             out.append(String.format(Locale.ROOT, " %s %.3f", line, reading == null ? Double.NaN : reading.massFlow()));
         }
         for (var stream : OUTLETS) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
-        return out.append(washing()).append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(REACTOR), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
+        return out.append(washing()).append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(REACTOR, SECOND_REACTOR), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
     }
 
     /** The share of methane, ethane and propane in the cold separator's gas, by moles. */
@@ -487,9 +518,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         return sum;
     }
 
-    /** What the unit keeps, kg: its drums' contents, the coke on the catalyst and what the reactor's and the absorber's nozzles hold in account. */
+    /** What the unit keeps, kg: its drums' contents, the coke on the catalyst and what the reactors' and the absorber's nozzles hold in account. */
     public double held() {
-        double sum = coke(REACTOR) + accounts(REACTOR) + absorberHeld();
+        double sum = coke(REACTOR) + accounts(REACTOR) + coke(SECOND_REACTOR) + accounts(SECOND_REACTOR) + absorberHeld();
         for (var tag : DRUM_TAGS) sum += state(tag) == null ? 0 : state(tag).mass();
         return sum;
     }

@@ -53,7 +53,7 @@ public final class HydroResidueReviewWorld {
         if (!ReviewBatch.skipped(helper, "review-hydro-residue")) UnitRun.run(helper, () -> new Residue(built(helper, List.of()), HydroResidueUnit.MAKEUP, HydroResidueUnit.FEED));
     }
 
-    /** The unit on catalyst 500 h old. */
+    /** The unit on catalyst 1,000 h old. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-residue-aged")
     public static void theResidueUnitRunsOnAgedCatalyst(GameTestHelper helper) {
         if (!ReviewBatch.skipped(helper, "review-hydro-residue-aged")) UnitRun.run(helper, () -> new Residue(built(helper, agedCatalyst())));
@@ -94,7 +94,7 @@ public final class HydroResidueReviewWorld {
 
         @Override
         List<String> reactors() {
-            return List.of(HydroResidueUnit.REACTOR);
+            return List.of(HydroResidueUnit.REACTOR, HydroResidueUnit.SECOND_REACTOR);
         }
 
         @Override
@@ -135,10 +135,15 @@ public final class HydroResidueReviewWorld {
         void open() {
             in = rig.imbalance();
             held = rig.held();
-            coke = rig.coke(HydroResidueUnit.REACTOR);
+            coke = laidCoke();
             oil = rig.oil(HydroResidueRig.DRUM_TAGS);
             for (var stream : List.of(HydroResidueUnit.FEED, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE))
                 for (var tag : new String[]{null, "sulfur", "vanadium"}) crossed.put(stream + "/" + tag, total(stream, tag));
+        }
+
+        /** The coke on both reactors' catalyst, kg. */
+        private double laidCoke() {
+            return rig.coke(HydroResidueUnit.REACTOR) + rig.coke(HydroResidueUnit.SECOND_REACTOR);
         }
 
         /** The kg of {@code tag} (null: of everything) that crossed the boundaries {@code streams} since the report began, into the plant above 0. */
@@ -163,7 +168,7 @@ public final class HydroResidueReviewWorld {
             out.addAll(rig.ventMisses());
             out.addAll(rig.washMisses());
             if (rig.hotSeparatorKelvin() > HOT_LIMIT) out.add("D-401 at " + (rig.hotSeparatorKelvin() - 273.15) + " C");
-            double feed = crossed(null, HydroResidueUnit.FEED), laid = rig.coke(HydroResidueUnit.REACTOR) - coke;
+            double feed = crossed(null, HydroResidueUnit.FEED), laid = laidCoke() - coke;
             double rate = feed / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), asked = rig.feed();
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);
             // What the unit makes: the oil that left, without its water, and what the drums hold more.
@@ -182,12 +187,12 @@ public final class HydroResidueReviewWorld {
             if (!(gas <= GAS_SULFIDE)) out.add("H2S to the reactor " + 100 * gas + " %");
             if (!(Math.abs(closure) <= CLOSURE)) out.add("mass closes to " + closure);
             IChemE.LOGGER.info("hydro_residue sulfur_removed={} vanadium_removed={} oils_of_feed={} H2S_oil_ppm={} H2S_gas_percent={} hydrogen={} C1_C3={} closure={} kept_kg={} coke_kg={}", sulfur, vanadium, oils / feed, sulfide * 1e6, 100 * gas,
-                    hydrogen, rig.lightShare(), closure, kept, rig.coke(HydroResidueUnit.REACTOR) - coke);
+                    hydrogen, rig.lightShare(), closure, kept, laidCoke() - coke);
             return out;
         }
     }
 
-    /** R-401's catalyst after 500 h on the stored sheet's streams, the oil at the inlet that catalyst needs: as the sheet's {@code age_hours} lays it ({@link BedLife#aged}). */
+    /** R-401's catalyst, then R-402's, after {@link HydroResidueUnit#COKED_HOURS} on the stored sheet's streams, the oil at the inlet that catalyst needs, into R-402 as much hotter as into R-401: as the sheet's {@code age_hours} lays it ({@link BedLife#aged}). */
     private static List<CatalystState> agedCatalyst() {
         var catalog = MaterialRuntime.active();
         try {
@@ -196,20 +201,28 @@ public final class HydroResidueReviewWorld {
             var streams = SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), model).run().streams();
             var thermo = new EngineBedThermo(model);
             var axis = thermo.axis(model.tagModel().tags());
-            var design = TrickleBedUnit.filled(HydroResidueUnit.reactor(), catalog.catalysts());
-            var feed = bed(model, streams.get(HydroResidueUnit.CHARGE), HydroResidueUnit.COKED_INLET, false);
-            var hydrogen = bed(model, streams.get(HydroResidueUnit.HYDROGEN), Double.NaN, true);
-            var quench = bed(model, streams.get(HydroResidueUnit.QUENCH), Double.NaN, true);
-            double drawn = quench.mass(axis.molarMass());
-            var takes = new ArrayList<BedStream>();
-            for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(set / drawn));
-            var pellets = HydroResidueUnit.reactor().zones().stream().map(zone -> Pellet.of(zone.catalyst().orElseThrow(), catalog.catalysts())).toList();
-            return BedLife.aged(pellets, Collections.nCopies(pellets.size(), HydroCatalysts.LOADED), HydroResidueUnit.COKED_HOURS, (span, worn) -> {
-                var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
-                        BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), worn, feed, hydrogen, takes, span), thermo, () -> {
-                });
-                return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
-            });
+            var between = streams.get(HydroResidueUnit.BETWEEN);
+            var out = new ArrayList<CatalystState>();
+            for (boolean second : new boolean[]{false, true}) {
+                var sheet = second ? HydroResidueUnit.secondReactor() : HydroResidueUnit.reactor();
+                var design = TrickleBedUnit.filled(sheet, catalog.catalysts());
+                var feed = second ? bed(model, between, between.temperature() + HydroResidueUnit.COKED_INLET - HydroResidueUnit.REACTOR_INLET, false) : bed(model, streams.get(HydroResidueUnit.CHARGE), HydroResidueUnit.COKED_INLET, false);
+                var hydrogen = bed(model, streams.get(second ? HydroResidueUnit.INTERSTAGE : HydroResidueUnit.HYDROGEN), Double.NaN, true);
+                var quench = bed(model, streams.get(second ? HydroResidueUnit.QUENCH_2 : HydroResidueUnit.QUENCH), Double.NaN, true);
+                double[] sets = design.sets().quenchKilogramsPerSecond();
+                // The sheet's quench line carries what its valves pass together: each takes its share of it.
+                double all = java.util.Arrays.stream(sets).sum();
+                var takes = new ArrayList<BedStream>();
+                for (double set : sets) takes.add(quench.times(set / all));
+                var pellets = sheet.zones().stream().map(zone -> Pellet.of(zone.catalyst().orElseThrow(), catalog.catalysts())).toList();
+                out.addAll(BedLife.aged(pellets, Collections.nCopies(pellets.size(), HydroCatalysts.LOADED), HydroResidueUnit.COKED_HOURS, (span, worn) -> {
+                    var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
+                            BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), worn, feed, hydrogen, takes, span), thermo, () -> {
+                    });
+                    return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
+                }));
+            }
+            return List.copyOf(out);
         } catch (SheetBody.Refused e) {
             throw new IllegalStateException("The stored sheet of U-400 is refused", e);
         }
