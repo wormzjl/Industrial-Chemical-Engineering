@@ -134,9 +134,11 @@ public final class CheckLaw {
         double reached=a.flows()&&Double.isFinite(a.e())?a.e():up.still(),came=Math.min(up.mass(),account),stood=Math.max(s.reached(),reached);
         double inlet=account>0?((account-came)*s.inlet()+came*stood)/account:stood,all=OFFERED*account/seconds;
         var swings=s.swings().after(down.mass()/seconds);
-        boolean both=a.flows()&&b.flows(),twoFlows=a.holds()&&b.holds();
+        boolean both=a.flows()&&b.flows(),twoFlows=a.holds()&&b.holds(),stands=both&&twoFlows;
         double p,q;
-        if(twoFlows){q=a.q()>0?Math.min(a.q(),b.q()):b.q();p=a.q()>b.q()?up.pressure():down.pressure();}
+        // Between two sides that hold their flow nothing drives the pressure: it stands. Where one holds more, its port cuts it off at the other's flow below, and its line then tells
+        // the pressure at which it stands wide open, which is no held flow any more.
+        if(twoFlows){q=a.q()>0?Math.min(a.q(),b.q()):b.q();p=stands?s.flowDown()?s.offer().voidPressure():s.offer().givePressure():a.q()>b.q()?up.pressure():down.pressure();}
         else if(a.e()<=b.e()) {
             // Shut: the upstream line meets the pressure it would have to pass, so the next flow starts when that pressure is there.
             var offer=new Offer(Math.max(FLOOR,b.flows()?down.pressure():b.e()),OPEN,Math.max(FLOOR,inlet),all);
@@ -147,15 +149,15 @@ public final class CheckLaw {
         else if(a.known()&&b.known()&&a.r()+b.r()>0){double square=(a.e()-b.e())/(a.r()+b.r());q=Math.sqrt(square);p=b.e()+b.r()*square;}
         // The first flow: half way between what the two sides show.
         else{q=Math.max(a.q(),b.q());p=(a.e()+b.e())/2;}
-        if(both&&s.pressure()>0){p=s.pressure()+DAMPING*(p-s.pressure());q=s.flow()+DAMPING*(q-s.flow());}
+        if(both&&s.pressure()>0){if(!stands)p=s.pressure()+DAMPING*(p-s.pressure());q=s.flow()+DAMPING*(q-s.flow());}
         p=Math.max(FLOOR,p);
         boolean flowDown=twoFlows?a.q()<=b.q():s.flowDown()?!(b.r()>CHANGE*a.r()):b.r()<a.r()/CHANGE;
         double hold=q*seconds,off=account<LEAST*hold||account>MOST*hold?account-REST*hold:0,surplus=(account-FULL*hold)/(4*seconds),more=Math.clamp(off/(4*seconds),-.5*q,Math.max(.5*q,surplus));
         // A line that does not hold its flow runs out against a downstream line that has not shown its law: no second gulp before it has.
         boolean closed=a.known()&&!a.holds()&&!b.known()||account>FULL*hold;
         var offer=flowDown
-                ?new Offer(p,closed?0:OPEN,Math.clamp(a.e(),p*1.001,p*(1+BAND)),Math.min(b.known()?q+more:OPEN,all))
-                :new Offer(Math.clamp(b.e(),p*(1-BAND),p*.999),closed?0:Math.max(0,q-more),p,all);
+                ?new Offer(p,closed?0:OPEN,stands?p*1.001:Math.clamp(a.e(),p*1.001,p*(1+BAND)),Math.min(b.known()?q+more:OPEN,all))
+                :new Offer(stands?p*.999:Math.clamp(b.e(),p*(1-BAND),p*.999),closed?0:Math.max(0,q-more),p,all);
         return new State(flowDown,a.r(),b.r(),upHeld,downHeld,both?p:Double.NaN,q,reached,inlet,offer,swings);
     }
 }

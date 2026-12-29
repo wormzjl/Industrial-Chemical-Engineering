@@ -225,6 +225,30 @@ class CheckLawTest {
         assertEquals(130 * BAR, ran.getLast().state.offer().givePressure(), .01 * 130 * BAR);
     }
 
+    /**
+     * A flow valve on each side, from 8 bar and into 1.5, over 5,000 cycles, some seven hours of play. At one set of 2 kg/s the pressure between them is free and stands where it was. With the first 5 %
+     * over, it goes up until that valve stands wide open; with it 5 % under, down until the second does; and then the two flows are one.
+     */
+    @Test
+    void betweenTwoFlowValvesThePressureStands() {
+        double[][] cases = {{2, 2, 0}, {2.1, 2, 7.8}, {1.9, 2, 1.68}};
+        for (var c : cases) {
+            var ran = run(new Line(true, p -> Math.min(c[0], root((8 * BAR - p) / (.05 * BAR)))), taken(c[1], 1.5 * BAR, .05 * BAR), 1.2 * BAR, 5000, Map.of());
+            double flow = Math.min(c[0], c[1]), began = shown(ran.get(20).state);
+            for (int n = 20; n < 5000; n++) {
+                var cycle = ran.get(n);
+                String what = c[0] + " before and " + c[1] + " behind, cycle " + n;
+                assertEquals(flow, cycle.given, 1e-3 * flow, what + ", given");
+                assertEquals(flow, cycle.taken, 1e-3 * flow, what + ", taken");
+                assertEquals(began, shown(cycle.state), .01 * began, what + ", the pressure");
+            }
+            if (c[2] > 0) assertEquals(c[2] * BAR, shown(ran.getLast().state), .01 * c[2] * BAR, c[0] + " before and " + c[1] + " behind");
+            assertTrue(ran.getLast().state.settled());
+        }
+    }
+    /** The pressure the law found; the other port stands a little off it. */
+    private static double shown(CheckLaw.State state) { return state.flowDown() ? state.offer().voidPressure() : state.offer().givePressure(); }
+
     /** {@code n} equal pumps, each behind its own check valve, into one line of {@code r} bar at 1 kg/s from each: per cycle, the first one's given flow and whether it says it is settled. */
     private static List<double[]> sideBySide(int n, double r, int cycles) {
         double sink = 1.2 * BAR, line = r * BAR / n / n, own = .002 * BAR;
