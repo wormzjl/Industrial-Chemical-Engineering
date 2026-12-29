@@ -38,6 +38,8 @@ public final class ReactionReviewWorld {
     private static final int WATCHED = 2400, IDLE = 1200;
     /** Online ticks between two reports, and those a unit may take to its marks: twice the 5 minutes of play it is to take. */
     private static final int REPORT = 600, COMES_UP = 12000;
+    /** The most saves of the world a run keeps for its first error lines. */
+    private static final int ERROR_SAVES = 4;
     /** How far what reaches U-700's drum may lie from what the units let down to it, as a share of it. */
     private static final double SOUR_BAND = .1;
 
@@ -156,18 +158,20 @@ public final class ReactionReviewWorld {
      * The same build, then the world's own settings: each unit's go in and it reaches all its marks by its own controls. Then the solvent goes round: within {@link UnitRun#SETTLING} ticks every
      * absorber treats its gas, the units' waters go round by U-700, and U-600 and U-700 stand at their sets on {@link UnitRun#REPORTS} reports in a row, and no island is held. Then one wash pump, P-302, is
      * stopped at its box for a report and let run again, and they come back to the same. At the end the longest accepted job of each network, by its counters.
+     * A run in which the mod logged an error line is red, whatever its units reached, and says how many of each unit ({@link ErrorLines}); at the first of a kind the world is saved.
      */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-reaction-world")
     public static void theReactionWorldsUnitsStart(GameTestHelper helper) {
         if (ReviewBatch.skipped(helper, "review-reaction-world")) return;
         String[] failure = {null};
+        var errors = ErrorLines.begin();
         var world = build(helper, failure);
         var units = world == null ? List.<Built<?>>of() : world.units;
         var ended = new LinkedHashMap<Built<?>, Boolean>();
         var left = new LinkedHashMap<Built<?>, java.util.Map<String, java.util.function.BooleanSupplier>>();
         long[] next = {0}, up = {-1};
         // The outage: 0 before it, 1 while the pump stands, 2 after.
-        int[] good = {0}, outage = {0};
+        int[] good = {0}, outage = {0}, saves = {0};
         var named = new HashSet<Long>();
         if (failure[0] == null) ReactionTestWorld.set(units, true, ended::put);
         var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
@@ -178,6 +182,12 @@ public final class ReactionReviewWorld {
                 watch.book();
                 watch.keep("joined", now, units.getFirst().rig.tools.heldIslands());
                 held(units, now, named);
+                var fresh = errors.fresh();
+                if (!fresh.isEmpty()) {
+                    var said = fresh.stream().map(kind -> kind.what() + " of " + (kind.unit() < 0 ? "no unit" : called(units, kind.unit()))).toList();
+                    IChemE.LOGGER.info("reaction_review t={} first error lines {}", now, said);
+                    if (saves[0]++ < ERROR_SAVES) watch.save("error", now, said.toString());
+                }
                 for (var unit : units) if (unit.rig.setAt() >= 0) {
                     left.computeIfAbsent(unit, u -> new LinkedHashMap<>(u.rig.marks())).entrySet().removeIf(mark -> {
                         if (!mark.getValue().getAsBoolean()) return false;
@@ -220,6 +230,11 @@ public final class ReactionReviewWorld {
                 var held = units.getFirst().rig.tools.heldIslands();
                 if (!held.isEmpty()) wrong.add("held: " + held);
             }
+            errors.end();
+            errors.byUnit(id -> called(units, id)).forEach((unit, lines) -> {
+                IChemE.LOGGER.info("reaction_review errors unit={} lines={}", unit, lines);
+                wrong.add(unit + " logged errors " + lines);
+            });
             if (watch != null) watch.costs().forEach(line -> IChemE.LOGGER.info("reaction_review cost {}", line));
             if (watch != null) watch.longest.forEach((id, job) -> IChemE.LOGGER.info("reaction_review jobs island={} nodes={} accepted={} longest={} s of the 45, {} of it, to t={} {}", id, job.nodes(), watch.accepted.get(id),
                     job.seconds(), job.seconds() / 45, job.tick(), job.counters()));
@@ -257,6 +272,15 @@ public final class ReactionReviewWorld {
         } catch (RuntimeException none) {
             return Double.NaN;
         }
+    }
+
+    /** The unit and the tag of the column whose engine unit is {@code id}, or that number. */
+    private static String called(List<Built<?>> units, long id) {
+        for (var unit : units) for (var vessel : unit.rig.units.entrySet()) {
+            var column = unit.rig.plant.world.column(unit.rig.plant.position(vessel.getValue().origin()));
+            if (column != null && column.id() == id) return unit.unit.name() + " " + vessel.getKey();
+        }
+        return "engine unit " + id;
     }
 
     /** U-300's wash pump stopped at its box, as an operator stops it, or let run. */
