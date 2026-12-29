@@ -1251,3 +1251,35 @@ The one failed pass left is the step in which the row has warmed past 9 kg/s: th
 | Spillback at 100 bar, header at 112.2 | no flow | **held in its first step** (a fitting at 1,053 bar) | the same |
 
 **Proposed.** The layout keeps only its check of two ports and leaves what a line round a machine does to the solver; the walk of an empty line ends without an answer at a running mover that draws from it, whichever way it gets there. First the held spillback is traced: today that plant stands still with a message, and without the search it would be held.
+
+## 31. Gas that stays in a leg under a line of liquid (2026-12-29, traced and tried in a scratch copy, nothing built)
+
+**Expected.** A leg of 0.2 m bore hangs 2 m under a tee that liquid runs through. It holds gas and leads to a pump. The gas rises into the line as long bubbles, U = 0.35 sqrt(g D (ρl − ρg)/ρl) = 0.49 m/s, liquid falls past it, and the pump has a liquid to lift.
+
+**What the code does** (*measured*: a source at 2.6 bar, first nitrogen, then water; a pump of 400 m on the leg, a header at 30 bar). 39.0 kg/s of water passes the tee, the leg keeps nitrogen of 2.7 kg/m³ to the end, and the pump stands `CLOSED`. A leg level with the line does the same, and so does crude for water.
+With water from the start the same plant runs 32.7 kg/s through the pump.
+- *Which rule shuts the pump*: its margin at no flow (`DeviceModes.nextMode`). On 2.7 kg/m³ it rises 0.13 bar at the most, where 27.4 are asked.
+- *Why the gas stays (read)*: a line has one flow, and a fitting changes only by what the flows bring it. A standing liquid (`Emptying.standing`) is a gas that passes over a liquid, in the line's one direction. No rule moves two phases opposite ways, and with the pump shut the leg's flow is zero.
+
+**The form tried.** After each accepted step, where a plain line open both ways joins two nodes and its own velocity is under U: the lower node's gas and the upper one's liquid change places, **equal masses**, ρg A U dt of each, at most what either holds. Each phase takes its own enthalpy, and both nodes are flashed at their pressures.
+Between two level nodes it stops at equal gas shares.
+- *Equal masses, not equal volumes.* A fitting's buffer is a mixing lag of fixed mass and no stock (D46). One that was sized on gas holds liquid in the mass it found: the tee here holds 0.72 kg of water. Equal volumes would ask of it 92 kg it does not have, and a filling rule for all fittings.
+  With equal masses the gas leaves at the law's own rate, no node's mass changes, and no pressure or flow is touched. What is left out is that the leg's liquid, once 60 kg for this one, is not taken from the line.
+
+| *Measured* | As it is | With the exchange |
+|---|---|---|
+| Water, leg under the line / level with it | 0 / 0 kg/s through the pump | 32.7 / 32.5 |
+| Crude, leg under the line | 0 | 26.0 |
+| Leg over the line | keeps its gas | keeps its gas, no exchange |
+| Water with 2 / 5 % of gas by volume, leg under the line | not run | 32.4 / 30.0 |
+| Water with 37 % of gas by volume | 0, with that mixture from the start too | **0: the leg holds water, the pump stays shut** |
+| `HydroLoopWorldTest`: solves / passes / failed / Newton steps | 1,235 / 1,435 / 3 / 9,326 | the same, no exchange |
+| The held junction test | 68 / 106 / 0 / 951 | the same, no exchange |
+
+The leg took 13 exchanges, two flashes each. The enthalpy of the two nodes together moved by 1e-16 of itself.
+
+**U-500's pump will not run by this alone.** Its line is no plain oil. From the outlet to the bleed its density falls from 410.7 to 378.2 kg/m³ over 0.23 bar, which only a mixture with vapour does. P-502 (2,010.7 m, 1.21 times that at no flow) needs 562 kg/m³ or more to reach 135 bar.
+So either the liquid is lighter than that and cannot be lifted, or at least 27 % of the volume at the outlet is vapour, 31 % at the tee. A pump that draws 31 % of vapour at 2.4 bar keeps 0.4 % of its head (`GasEntrainment.headShare`). It is asked of what supplies the pump, so a leg of clean liquid does not help, and
+at the pump's own flow the line runs faster than U: the vapour would come down with the oil in a real plant too. *Not known*: why T-501's outlet gives vapour.
+
+**Seen beside it, not traced.** The same plant with a header at 2 bar, where the pump runs on the gas itself, is held in the step in which the water arrives.
