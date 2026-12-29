@@ -21,8 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class RackLinesTest {
     private static final BlockPos SPAWN = new BlockPos(13, -59, -7);
     /** Where the units' ends lie across their racks' centre lines: U-300's as its rig has them, and U-400's and U-500's like them; U-400 has a second sour water, U-500 one gas loop. */
-    private static final Map<String, Integer> UNITS = Map.of(HydroUnit.MAKEUP, 18, LoopAbsorber.PURGE, 21, LoopAbsorber.RICH, -7, LoopAbsorber.LEAN, -10, HydroUnit.SOUR_WATER, 9, HydroUnit.WASH_WATER, 6, HydroResidueUnit.OVERHEAD_WATER, 30,
-            HydroCrackerUnit.SOUR_WATER, 9, HydroCrackerUnit.WASH_WATER, 6);
+    private static final Map<String, Integer> UNITS = Map.of(HydroUnit.MAKEUP, 18, LoopAbsorber.PURGE, 21, LoopAbsorber.RICH, -7, LoopAbsorber.LEAN, -10, HydroUnit.SOUR_WATER, 9, HydroUnit.WASH_WATER, 6, HydroResidueUnit.OVERHEAD_WATER, 30);
     private static final Map<Header, Integer> HOMES = Map.of(Header.HYDROGEN, -12, Header.PURGES, -8, Header.RICH, -7, Header.SOUR, -7, Header.WASH, 6);
 
     private final RefineryPlot plot = RefineryPlot.of(SPAWN);

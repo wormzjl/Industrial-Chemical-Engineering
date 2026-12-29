@@ -4,6 +4,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.science.assembly.PortGraph.Fitting;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -39,6 +40,12 @@ final class LevelGround implements AssemblyWalker.Ground {
     public AssemblyWalker.@Nullable Shell shell(BlockPos position) {
         if (!(level.getBlockEntity(position) instanceof EquipmentShellBlockEntity shell) || shell.shape() == null) return null;
         return new AssemblyWalker.Shell(shell.origin(), shell.shape());
+    }
+
+    @Override
+    public boolean racked(BlockPos position, Direction outward) {
+        return level.getBlockEntity(position) instanceof PipeRackBlockEntity rack
+                && rack.lanes().stream().anyMatch(lane -> (lane.joints() >> PhysicalFluidTopology.Direction.valueOf(outward.name()).ordinal() & 1) != 0);
     }
 
     @Override

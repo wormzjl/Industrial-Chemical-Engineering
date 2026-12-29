@@ -491,7 +491,7 @@ final class StartSeeds {
     /**
      * The connection flows and actuator heads a pass with this active set starts from, the whole of
      * {@link StepEquations#buildInitial}'s edge half; it lives here because {@link OneWayClosures#closeIllegalStarts} reads it before the
-     * equations exist. {@code seeds} may be {@code null} before this solve has any, which only a regulating valve reads.
+     * equations exist. {@code seeds} may be {@code null} before this solve has any, which only a regulating valve and a mover's start rise read.
      * {@code passStart}: what the pass before handed this one ({@link PassStart}); {@link PassStart#NONE} for every start
      * point but a pass's own.
      */
@@ -524,9 +524,10 @@ final class StartSeeds {
                 }
                 continue;
             }
-            if(!warmFlow)continue;
             // Decision D54: a dry end gives nothing, so an estimate out of one starts at rest (A190's rule for a carried flow).
-            flows[i]=outOfDryEnd(graph,pipe,estimate[i])?0:estimate[i];
+            if(warmFlow)flows[i]=outOfDryEnd(graph,pipe,estimate[i])?0:estimate[i];
+            // A mover on its law starts on it ({@link FlowControl.Mover#startRise}): the flows and the pressures of this start stand on its rise.
+            if(seeds!=null&&modes.get(i)==FlowControl.Mode.MOVER_LAW){heads[i]=solver.startRise(graph,i,flows[i],seeds.get(pipe.first()))/1e5;headSet[i]=true;}
         }
         if(passStart.flashRestated()!=null&&seeds!=null)restateFlashFlows(graph,modes,boundaryClosed,seeds,flows,passStart.flashRestated());
         if(!hasSolids(graph)&&graph.pipes().stream().noneMatch(pipe->pipe.filter()!=null))return;

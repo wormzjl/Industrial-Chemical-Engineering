@@ -69,6 +69,8 @@ import java.util.function.Supplier;
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
 public final class HydroReactorGameTests {
+    /** The rounds a column's bottoms take to their rest: the resins, of which a bed turns the least, go round some 70 % at a time. */
+    private static final int ROUNDS = 25;
     /**
      * Online ticks a wait may take before the test fails and cleans up; the cycles in a row the steady reactor reads the sheet's rises. The test server ticks as
      * fast as it can and a table is solved on a worker, so a table can take some thousand ticks here.
@@ -111,7 +113,7 @@ public final class HydroReactorGameTests {
      *
      * @param lines  the sheet's feed, hydrogen, quench and effluent
      * @param limit  the most sulfur its oil may leave with, kg/kg
-     * @param before the reactor whose oil it takes, null where it takes the unit's own feed: a stored sheet keeps no contents, so each cut carries what
+     * @param before the reactor whose oil joins this one's in the column it is fed from, null where it takes the unit's own feed: a stored sheet keeps no contents, so each cut carries what
      *               that reactor's bed leaves on it
      */
     private static Bench bench(String name, ReactorDesign design, byte[] simulatorCase, HydroUnit.Sized sized, List<String> lines, double limit, Bench before) throws Exception {
@@ -121,7 +123,7 @@ public final class HydroReactorGameTests {
         var run = SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), model).run();
         var read = run.reports().get(name).readings();
         var charge = run.streams().get(lines.get(0));
-        charge = charge.withTags(before == null ? model.tagModel().defaults(charge.amounts()) : left(before, charge, catalog, model));
+        charge = charge.withTags(model.tagModel().defaults(charge.amounts()));
         var supplies = new EnumMap<Role, Supply>(Role.class);
         supplies.put(Role.FEED, new Supply(charge, sized.bore(lines.get(0)), true));
         // The cuts a recycle's gas carries came through the reactors: they carry nothing, not a raw oil's sulfur.
@@ -130,30 +132,45 @@ public final class HydroReactorGameTests {
         supplies.put(Role.QUENCH, new Supply(run.streams().get(lines.get(2)).withTags(none), sized.bore(lines.get(2)), false));
         var rises = new double[design.zones().size()];
         for (int z = 0; z < rises.length; z++) rises[z] = read.get(TrickleBedUnit.zone(z, TrickleBedUnit.RISE));
-        return new Bench(name, design, java.util.Collections.nCopies(rises.length, HydroCatalysts.LOADED), supplies, sized.bore(lines.get(3)), design.sets().outletPascal() - 1e5, rises,
+        var states = java.util.Collections.nCopies(rises.length, HydroCatalysts.LOADED);
+        if (before != null) {
+            // The column's bottoms are the two beds' oils together, each compound with what it holds on both.
+            var fed = left(before.design(), before.states(), before.supplies(), catalog, model);
+            var both = fed;
+            for (int round = 0; round < ROUNDS; round++) {
+                if (round > 0) both = fed.plus(left(design, states, supplies, catalog, model));
+                charge = charge.withTags(carried(charge, both));
+                supplies.put(Role.FEED, new Supply(charge, sized.bore(lines.get(0)), true));
+            }
+        }
+        return new Bench(name, design, states, supplies, sized.bore(lines.get(3)), design.sets().outletPascal() - 1e5, rises,
                 read.get(TrickleBedUnit.SULFUR_REMOVED), charge.tags().total(model.tagModel().indexOf("sulfur")) / charge.mass(), limit);
     }
 
-    /** What {@code oil}'s compounds carry where each holds what {@code before}'s bed leaves on it. */
-    private static TagSet left(Bench before, FlowStream oil, MaterialCatalog catalog, FluidThermodynamics model) {
-        var design = TrickleBedUnit.filled(before.design(), catalog.catalysts());
+    /** What {@code oil}'s compounds carry where each holds what it holds in {@code made}. */
+    private static TagSet carried(FlowStream oil, BedStream made) {
+        var moles = oil.amounts();
+        var kg = new double[made.tags().length][moles.length];
+        for (int g = 0; g < kg.length; g++) for (int c = 0; c < moles.length; c++) if (made.moles()[c] > 0) kg[g][c] = made.tags()[g][c] / made.moles()[c] * moles[c];
+        return TagSet.of(kg, moles.length, null);
+    }
+
+    /** What a reactor of {@code empty}'s design leaves of its supplies on {@code states}. */
+    private static BedStream left(ReactorDesign empty, List<CatalystState> states, Map<Role, Supply> supplies, MaterialCatalog catalog, FluidThermodynamics model) {
+        var design = TrickleBedUnit.filled(empty, catalog.catalysts());
         var thermo = new EngineBedThermo(model);
         var axis = thermo.axis(model.tagModel().tags());
-        var quench = bed(before.supplies().get(Role.QUENCH).stream());
+        var quench = bed(supplies.get(Role.QUENCH).stream());
         double held = quench.mass(axis.molarMass()), set = 0;
         var takes = new java.util.ArrayList<BedStream>();
         for (double q : design.sets().quenchKilogramsPerSecond()) {
             takes.add(quench.times(q / held));
             set += q;
         }
-        BedStream feed = bed(before.supplies().get(Role.FEED).stream()), hydrogen = bed(before.supplies().get(Role.HYDROGEN).stream());
+        BedStream feed = bed(supplies.get(Role.FEED).stream()), hydrogen = bed(supplies.get(Role.HYDROGEN).stream());
         var solved = (BedSolve.Solved) BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
-                BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), before.states(), feed, hydrogen, takes, BedLife.AGE_STEP_HOURS), thermo, () -> {});
-        var made = BedCycle.step(solved.table(), new BedCycle.Taken(feed, hydrogen, quench.times(set / held), 1), Double.POSITIVE_INFINITY, design).effluent();
-        var moles = oil.amounts();
-        var kg = new double[made.tags().length][moles.length];
-        for (int g = 0; g < kg.length; g++) for (int c = 0; c < moles.length; c++) if (made.moles()[c] > 0) kg[g][c] = made.tags()[g][c] / made.moles()[c] * moles[c];
-        return TagSet.of(kg, moles.length, null);
+                BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), states, feed, hydrogen, takes, BedLife.AGE_STEP_HOURS), thermo, () -> {});
+        return BedCycle.step(solved.table(), new BedCycle.Taken(feed, hydrogen, quench.times(set / held), 1), Double.POSITIVE_INFINITY, design).effluent();
     }
 
     private static BedStream bed(FlowStream s) {
@@ -169,7 +186,7 @@ public final class HydroReactorGameTests {
     @GameTest(template = "empty", timeoutTicks = 60000, batch = "hydro-reactor-residue")
     public static void theResidueReactorMakesItsProduct(GameTestHelper helper) throws Exception {
         proven(helper, bench(HydroResidueUnit.REACTOR, HydroResidueUnit.reactor(), HydroResidueUnit.simulatorCase(), HydroResidueUnit.SIZED,
-                List.of(HydroResidueUnit.CHARGE, HydroResidueUnit.HYDROGEN, HydroResidueUnit.QUENCH, HydroResidueUnit.EFFLUENT), 1500e-6, null));
+                List.of(HydroResidueUnit.CHARGE, HydroResidueUnit.HYDROGEN, HydroResidueUnit.QUENCH, HydroResidueUnit.BETWEEN), 19000e-6, null));
     }
 
     private static Bench treater() throws Exception {
@@ -185,7 +202,7 @@ public final class HydroReactorGameTests {
     @GameTest(template = "empty", timeoutTicks = 60000, batch = "hydro-reactor-cracker")
     public static void theCrackerMakesItsProduct(GameTestHelper helper) throws Exception {
         proven(helper, bench(HydroCrackerUnit.CRACKER, HydroCrackerUnit.cracker(), HydroCrackerUnit.simulatorCase(), HydroCrackerUnit.SIZED,
-                List.of(HydroCrackerUnit.CLEAN_CHARGE, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.CRACKED), 50e-6, treater()));
+                List.of(HydroCrackerUnit.RECYCLE_CHARGE, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.CRACKED), 50e-6, treater()));
     }
 
     /** A nozzle's line: its pipes from the nozzle, its end, the way out of the nozzle. */

@@ -72,11 +72,10 @@ public final class SourWaterUnit {
     }
 
     /**
-     * The waters U-700 takes. U-300's stripper water and U-500's column water hold under 0.001 mol/s of either gas on their sheets, and their rigs' columns end them: they stay where they are.
+     * The waters U-700 takes. U-300's stripper water holds under 0.001 mol/s of either gas on its sheet and U-500's column water 0.013, 1 % of what its sour water holds; their rigs' columns end them: they stay where they are.
      */
-    public static final List<Water> WATERS = List.of(new Water("U-300", HydroUnit.SOUR_WATER, 40.004, .0017289, .011835, .053120), new Water("U-400", HydroResidueUnit.SOUR_WATER, 100.508, .21533, .19222, 4.4587),
-            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 56.112, .058016, .0039824, .15117), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 100.819, .065054, .085676, 1.3304),
-            new Water("U-500", HydroCrackerUnit.SOUR_WATER_2, 59.453, 1.29e-6, .0014936, 4.5e-4));
+    public static final List<Water> WATERS = List.of(new Water("U-300", HydroUnit.SOUR_WATER, 40.005, .0018547, .011822, .055221), new Water("U-400", HydroResidueUnit.SOUR_WATER, 100.649, .25333, .16692, 4.5258),
+            new Water("U-400", HydroResidueUnit.OVERHEAD_WATER, 56.109, .064997, .0036726, .15628), new Water("U-500", HydroCrackerUnit.SOUR_WATER, 160.137, .10877, .052862, 1.24375));
 
     /**
      * A wash water of the three units.
@@ -99,7 +98,7 @@ public final class SourWaterUnit {
     }
 
     public static final List<Wash> WASHES = List.of(new Wash("U-300", HydroUnit.WASH_WATER, HydroUnit.WASH_PUMP, HydroUnit.WASH_FLOW), new Wash("U-400", HydroResidueUnit.WASH_WATER, HydroResidueUnit.WASH_PUMP, HydroResidueUnit.WASH_FLOW),
-            new Wash("U-500", HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_PUMP, HydroCrackerUnit.WASH_FLOW), new Wash("U-500", HydroCrackerUnit.WASH_WATER_2, HydroCrackerUnit.WASH_PUMP_2, HydroCrackerUnit.WASH_FLOW_2));
+            new Wash("U-500", HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_PUMP, HydroCrackerUnit.WASH_FLOW));
 
     /** What {@link #WASHES} take together, mol/s. */
     public static double washed() {
@@ -204,17 +203,17 @@ public final class SourWaterUnit {
     /** Its feed, mol/s, each ion counted as the gas it comes from: ammonium as ammonia, bisulfide as hydrogen sulfide. */
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
-        out.put("Hydrogen", 9.395e-5);
-        out.put(SULFIDE, 6.2345);
-        out.put(AMMONIA, 6.3338);
+        out.put("Hydrogen", 1.2509e-4);
+        out.put(SULFIDE, 6.1817);
+        out.put(AMMONIA, 6.4098);
         out.put("Water", 356.89);
         return out;
     }
 
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
-        out.put(DRUM_GAS, new HydroUnit.Product(.0020488, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
-        out.put(SOUR_GAS, new HydroUnit.Product(.43870, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(DRUM_GAS, new HydroUnit.Product(.0013348, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
+        out.put(SOUR_GAS, new HydroUnit.Product(.43829, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
         out.put(CONDENSATE, new HydroUnit.Product(1.1719, 424.40, 4.9187e5, 0));
         out.put(WASH, new HydroUnit.Product(5.4046, 313.2, WASH_HEADER, 0));
         out.put(STRIPPED, new HydroUnit.Product(.9065, WASH_TEMPERATURE, WASH_DRUM_PRESSURE, 0));

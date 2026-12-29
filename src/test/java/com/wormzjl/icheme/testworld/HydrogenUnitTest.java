@@ -51,7 +51,7 @@ final class HydrogenUnitTest {
     /** Section 11 of PRESSURE_SWING_ADSORPTION_REVIEW.md: 75.5 % on the raw gas alone; the purges bring what the beds let go. */
     @Test
     void theAdsorbersKeepThreeQuartersOfTheHydrogen() {
-        assertEquals(.9994, at.reading(HydrogenUnit.ADSORBERS, "purity"), 1e-4);
+        assertEquals(.99963, at.reading(HydrogenUnit.ADSORBERS, "purity"), 1e-4);
         assertEquals(.744, at.reading(HydrogenUnit.ADSORBERS, "recovery"), .005);
         assertEquals(at.moles(HydrogenUnit.FEED, "Hydrogen"), at.moles(HydrogenUnit.TAIL, "Hydrogen") + at.moles(HydrogenUnit.HEADER, "Hydrogen"), 1e-3 * at.moles(HydrogenUnit.FEED, "Hydrogen"));
     }

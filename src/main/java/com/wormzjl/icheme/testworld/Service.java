@@ -154,18 +154,15 @@ enum Service {
     static @Nullable Service cracker(String name) {
         return switch (name) {
             case HydroCrackerUnit.FEED, "feed 1", "feed 2", "crossover 1", HydroCrackerUnit.CHARGE -> FEED_OIL;
-            case HydroCrackerUnit.TREATED, "treated 4", "treated 5", "treated 8", "treated 10", HydroCrackerRig.FEED_BYPASS, HydroCrackerRig.LETDOWN_BYPASS,
-                    HydroCrackerUnit.CRACKED, "cracked 4", "cracked 5", "cracked 7", "cracked 8", HydroCrackerRig.OIL_BYPASS -> EFFLUENT;
+            case HydroCrackerUnit.TREATED, "treated 4", HydroCrackerRig.FEED_BYPASS, HydroCrackerUnit.CRACKED, "cracked 2", "cracked 3", HydroCrackerUnit.EFFLUENT, "effluent 2" -> EFFLUENT;
             case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
-            case HydroCrackerUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroCrackerUnit.RECYCLE, HydroCrackerUnit.TREAT_GAS, HydroCrackerUnit.TREATER_HYDROGEN,
-                    HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.RECYCLE_2, HydroCrackerUnit.TREAT_GAS_2, "hydrogen 4", "crossover 2", HydroCrackerUnit.CRACKER_HYDROGEN,
-                    HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.BLEED -> HYDROGEN;
-            case HydroCrackerRig.FUEL, HydroCrackerRig.GAS_HEATER_FUEL, HydroCrackerRig.COLUMN_FUEL, HydroUnitRig.RELIEF,
-                    HydroCrackerUnit.DRUM_GAS, HydroCrackerUnit.FLASH_GAS -> FUEL_GAS;
-            case "flashing oil 1", HydroCrackerUnit.DRUM_FEED, HydroCrackerUnit.CLEAN_OIL, "clean oil 2", HydroCrackerUnit.CLEAN_CHARGE, "flashing oil 3", "product oil 1",
-                    "product oil 2", "crossover 3", HydroCrackerUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS -> OIL;
-            case HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_WATER_2, HydroCrackerUnit.WASHED, HydroCrackerUnit.WASHED_2 -> WATER;
-            case HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.SOUR_WATER_2 -> WASTE_WATER;
+            case HydroCrackerUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroCrackerUnit.RECYCLE, HydroCrackerUnit.TREAT_GAS,
+                    "hydrogen 1", HydroCrackerUnit.TREATER_HYDROGEN, HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH -> HYDROGEN;
+            case HydroCrackerRig.FUEL, HydroCrackerRig.OIL_FUEL, HydroCrackerRig.COLUMN_FUEL, HydroUnitRig.RELIEF, HydroCrackerUnit.FLASH_GAS, HydroCrackerUnit.OFF_GAS -> FUEL_GAS;
+            case "flashing oil 1", "product oil 1", "product oil 2", "crossover 3", HydroCrackerUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS, HydroCrackerUnit.BOTTOMS, "recycle oil 2", "crossover 2",
+                    HydroCrackerUnit.RECYCLE_CHARGE, HydroCrackerUnit.JET, HydroCrackerUnit.DIESEL, HydroCrackerUnit.UNCONVERTED -> OIL;
+            case HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASHED -> WATER;
+            case HydroCrackerUnit.SOUR_WATER -> WASTE_WATER;
             default -> column(name);
         };
     }

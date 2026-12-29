@@ -50,7 +50,7 @@ class ServiceTest {
         assertEquals(Service.FEED_OIL, Service.diesel(HydroUnit.CHARGE));
         assertEquals(Service.HYDROGEN, Service.diesel(HydroUnit.QUENCH));
         assertEquals(Service.EFFLUENT, Service.residue(HydroResidueUnit.EFFLUENT));
-        assertEquals(Service.OIL, Service.cracker(HydroCrackerUnit.CLEAN_CHARGE));
+        assertEquals(Service.OIL, Service.cracker(HydroCrackerUnit.RECYCLE_CHARGE));
         // The absorber's gas and its solvent, by the same names in all three units.
         for (java.util.function.Function<String, Service> unit : List.<java.util.function.Function<String, Service>>of(Service::diesel, Service::residue, Service::cracker)) {
             assertEquals(Service.HYDROGEN, unit.apply(LoopAbsorber.GAS));

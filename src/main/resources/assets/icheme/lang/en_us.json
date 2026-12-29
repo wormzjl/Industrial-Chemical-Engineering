@@ -1663,6 +1663,7 @@
   "gui.icheme.assembly.state.not_validated": "%s: not checked yet. %s",
   "gui.icheme.assembly.state.ok": "%s: connected.",
   "gui.icheme.assembly.state.missing": "Missing: %s. %s",
+  "gui.icheme.assembly.state.missing.rack": "Missing: %s. The line goes onto a pipe rack at %s. An assembly's own lines must run in pipe blocks.",
   "gui.icheme.assembly.state.missing.terminal": "Missing: %s. The line ends at a terminal at %s.",
   "gui.icheme.assembly.state.missing.returns": "Missing: %s. The line reaches the column's %s nozzle first.",
   "gui.icheme.assembly.state.missing.found": "Missing: %s. The line reaches a %s at %s first.",

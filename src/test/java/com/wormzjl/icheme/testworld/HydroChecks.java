@@ -62,13 +62,13 @@ final class HydroChecks {
         }
     }
 
-    /** Mass, heat, hydrogen, sulfur and nitrogen in are out, to what the recycle's tolerance (1e-4 of its flow) leaves; the metals the catalysts keep are the mass that stays. */
+    /** Mass, heat, hydrogen, sulfur and nitrogen in are out, to what the recycle's tolerance (1e-4 of its flow, which is up to twice what comes in) leaves; the metals the catalysts keep are the mass that stays. */
     static void closes(HydroSizing.Case at, Edge edge) {
         var run = at.run();
         assertEquals(FlowsheetRun.Status.STEADY, run.status());
         double kept = 0;
         for (String metal : List.of("vanadium", "nickel")) kept += at.tag(edge.feed(), metal) - edge.tag(at, metal);
-        assertEquals(kept, run.massGap(), 1e-5 * run.massIn(), "mass");
+        assertEquals(kept, run.massGap(), 2e-5 * run.massIn(), "mass");
         assertEquals(0, run.heatGap(), 1e-4 * run.duties(), "heat");
         double makeup = at.moles(edge.makeup(), "Hydrogen");
         assertEquals(makeup, edge.reacted(at) + edge.moles(at, "Hydrogen"), 1e-3 * makeup, "hydrogen");
@@ -199,9 +199,14 @@ final class HydroChecks {
 
     /** An exchanger's bypass shares, worked out again on its built surface: {@code hot} parts round it, {@code in} leaves its tubes as {@code out} at the set temperature. */
     static void bypass(HydroUnit.Bypass held, HydroUnit.Sized sized, String tag, HydroSizing.Case fresh, HydroSizing.Case coked, String hot, String in, String out) {
+        bypass(held, sized, tag, fresh, coked, hot, in, out, 0);
+    }
+
+    /** {@link #bypass(HydroUnit.Bypass, HydroUnit.Sized, String, HydroSizing.Case, HydroSizing.Case, String, String, String)} where the set stands {@code warmer} K higher on old catalyst. */
+    static void bypass(HydroUnit.Bypass held, HydroUnit.Sized sized, String tag, HydroSizing.Case fresh, HydroSizing.Case coked, String hot, String in, String out, double warmer) {
         var size = (ExchangerSizing.Size) sized.size(tag);
         assertEquals(held.set(), fresh.stream(out).temperature(), .01, tag);
-        assertEquals(held.set(), coked.stream(out).temperature(), .01, tag);
+        assertEquals(held.set() + warmer, coked.stream(out).temperature(), .01, tag);
         assertEquals(held.freshClean(), HydroSizing.bypass(fresh, size, hot, in, out, false), .01, tag + " fresh, clean");
         assertEquals(held.freshFouled(), HydroSizing.bypass(fresh, size, hot, in, out, true), .01, tag + " fresh, fouled");
         assertEquals(held.cokedClean(), HydroSizing.bypass(coked, size, hot, in, out, false), .01, tag + " coked, clean");

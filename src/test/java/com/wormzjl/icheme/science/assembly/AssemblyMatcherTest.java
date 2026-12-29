@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.assembly.PortGraph.Fitting;
 import com.wormzjl.icheme.science.assembly.PortGraph.NotLoaded;
 import com.wormzjl.icheme.science.assembly.PortGraph.OpenEnd;
 import com.wormzjl.icheme.science.assembly.PortGraph.Port;
+import com.wormzjl.icheme.science.assembly.PortGraph.Racked;
 import com.wormzjl.icheme.science.assembly.PortGraph.Unit;
 import com.wormzjl.icheme.science.assembly.TestGraph.F;
 import com.wormzjl.icheme.science.assembly.TestGraph.Out;
@@ -513,6 +514,19 @@ class AssemblyMatcherTest {
         var report = plant.match();
         assertOnly(report, drawValve(1), State.OPEN_END);
         assertEquals(end, report.slot(drawValve(1)).at());
+    }
+
+    /** A product goes onto a pipe rack right behind its valve; a line inside the assembly may not. */
+    @Test
+    void anOutsideLineMayGoOntoARackRightBehindItsValve() {
+        var plant = ideal(basic());
+        plant.graph().end(port(plant.unit("column"), DRAW, 0), Racked::new, 1, valve());
+        assertTrue(plant.match().complete());
+        long rack = plant.graph().end(port(plant.unit("column"), VAPOUR_OUTLET), Racked::new, 4);
+        var report = plant.match();
+        assertSlot(report, CONDENSER, State.MISSING);
+        assertEquals("rack", report.slot(CONDENSER).detail());
+        assertEquals(rack, report.slot(CONDENSER).at());
     }
 
     @Test

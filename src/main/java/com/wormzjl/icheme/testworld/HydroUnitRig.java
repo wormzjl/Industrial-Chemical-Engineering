@@ -1021,6 +1021,12 @@ public abstract class HydroUnitRig {
         throw new IllegalStateException("No straight pipe for " + name + " on " + line);
     }
 
+    /** Refuses a rig whose valve {@code name} on the line {@code line} has a tee behind it: a header's back pressure valve stands after everything that lives off the header. */
+    void lastOn(String name, String line) {
+        var path = lines.get(line);
+        for (int i = path.indexOf(valves.get(name).at()) + 1; i < path.size(); i++) if (tees.contains(path.get(i))) throw new IllegalStateException(name + " has a tee of " + line + " behind it, at pipe " + i + " of " + path.size());
+    }
+
     /** The check valves by their names: where each stands, and the way it lets the stream through. */
     private final Map<String, End> checks = new LinkedHashMap<>();
 
@@ -1113,11 +1119,6 @@ public abstract class HydroUnitRig {
     static final double QUENCH_SPARE = 2;
     /** What its loop may add to the flow it passes ahead or take off it, a share of its set. */
     static final double QUENCH_TRIM = .5;
-
-    /** {@code kelvins}, each {@code by} K hotter on {@code aged} catalyst: what its reactor's inlet is raised by. */
-    static List<Double> warmer(List<Double> kelvins, boolean aged, double by) {
-        return aged ? kelvins.stream().map(k -> k + by).toList() : kelvins;
-    }
 
     /** What a kilogram of the oil and of the loop's gas take up for a K, J, and what the quench gas comes at, K (estimated: a diesel to a residue, hydrogen with a few percent of light gas, behind its compressor). */
     private static final double OIL_HEAT = 2700, GAS_HEAT = 13500, QUENCH_KELVIN = 333;

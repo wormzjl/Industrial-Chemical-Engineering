@@ -162,9 +162,33 @@ final class RigWatch {
             var store = com.wormzjl.icheme.runtime.fluid.FluidCheckpointStore.directory(folder.resolve("data"), Runnable::run, true);
             store.commit(store.prepare(capture.checkpoint(), java.util.Optional.of(capture.world()), capture.world().onlineTick(), key -> key.on(world.model())));
             com.wormzjl.icheme.IChemE.LOGGER.info("unit_run {} t={} save kept in {} of {}", run, now, folder, why);
+            networks(rig, run);
         } catch (RuntimeException | java.io.IOException e) {
             com.wormzjl.icheme.IChemE.LOGGER.warn("unit_run {} t={} no save of the hold", run, now, e);
         }
+    }
+
+    /** Every network of {@code rig} in the log, as it stood when a run was given up: each connection with its ends' pressures, bar, and what works it. */
+    private static void networks(HydroUnitRig rig, String run) {
+        for (var s : rig.plant.world.diagnosticSnapshots()) {
+            var nodes = s.graph().reservoirs();
+            var out = new StringBuilder();
+            var last = s.lastResult().orElse(null);
+            for (int k = 0; k < s.graph().pipes().size(); k++) {
+                var pipe = s.graph().pipes().get(k);
+                var a = nodes.get(pipe.first());
+                var b = nodes.get(pipe.second());
+                out.append(String.format(java.util.Locale.ROOT, "%n  %d %s %d %.3f %.0fK > %s %d %.3f %.0fK %s %.5f kg/s %s blocked=%d forbidden=%d", pipe.id(), end(a, pipe.firstPort()), a.id(), a.state().pressure() / 1e5, a.state().temperature(), end(b, pipe.secondPort()),
+                        b.id(), b.state().pressure() / 1e5, b.state().temperature(), last == null || k >= last.endpointModes().size() ? "?" : last.endpointModes().get(k),
+                        last == null || k >= last.endpointFlows().length ? Double.NaN : last.endpointFlows()[k], pipe.control(), pipe.blockedDirections(), pipe.forbiddenDirections()));
+            }
+            com.wormzjl.icheme.IChemE.LOGGER.info("unit_run {} network island={} status={}{}", run, s.id(), s.status(), out);
+        }
+    }
+
+    /** What a connection's end is: its node's kind, the port it draws from, the height it stands at and the density of what the node holds, kg/m3. */
+    private static String end(com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir node, com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort port) {
+        return String.format(java.util.Locale.ROOT, "%s %s y%.1f %.1fkg/m3", node.kind(), port, node.elevation(), node.state().mass() / node.state().volume());
     }
 
     /** The supply {@code stream} of {@code rig} opened or shut. */

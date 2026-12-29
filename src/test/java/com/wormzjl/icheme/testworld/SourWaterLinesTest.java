@@ -20,8 +20,7 @@ final class SourWaterLinesTest {
             "U-300", Map.of(HydroUnit.WASH_WATER, new End(HydroDieselRig.WASH_END, Direction.SOUTH), HydroUnit.SOUR_WATER, new End(HydroDieselRig.SOUR_END, Direction.SOUTH)),
             "U-400", Map.of(HydroResidueUnit.WASH_WATER, new End(HydroResidueRig.WASH_END, Direction.SOUTH), HydroResidueUnit.SOUR_WATER, new End(HydroResidueRig.SOUR_END, Direction.SOUTH),
                     HydroResidueUnit.OVERHEAD_WATER, new End(HydroResidueRig.OVERHEAD_WATER_END, Direction.SOUTH)),
-            "U-500", Map.of(HydroCrackerUnit.WASH_WATER, new End(HydroCrackerRig.WASH_END, Direction.EAST), HydroCrackerUnit.SOUR_WATER, new End(HydroCrackerRig.SOUR_END, Direction.EAST),
-                    HydroCrackerUnit.WASH_WATER_2, new End(HydroCrackerRig.WASH_END_2, Direction.SOUTH), HydroCrackerUnit.SOUR_WATER_2, new End(HydroCrackerRig.SOUR_END_2, Direction.SOUTH)));
+            "U-500", Map.of(HydroCrackerUnit.WASH_WATER, new End(HydroCrackerRig.WASH_END, Direction.EAST), HydroCrackerUnit.SOUR_WATER, new End(HydroCrackerRig.SOUR_END, Direction.EAST)));
 
     private final List<ReactionTestWorld.Unit<?>> units = ReactionTestWorld.UNITS;
     private final List<BlockPos> bases = ReactionTestWorld.bases(units, SPAWN);
@@ -55,7 +54,7 @@ final class SourWaterLinesTest {
     void everyLineRunsPipeByPipeFromOneUnitsEndToTheOthers() {
         for (int raised : new int[]{0, UnitLines.RAISED}) {
             var runs = runs(raised);
-            assertEquals(9, runs.stream().map(UnitLines.Run::name).distinct().count());
+            assertEquals(7, runs.stream().map(UnitLines.Run::name).distinct().count());
             var taken = new HashSet<BlockPos>();
             for (var run : runs) {
                 assertFalse(run.cells().isEmpty(), run.name());

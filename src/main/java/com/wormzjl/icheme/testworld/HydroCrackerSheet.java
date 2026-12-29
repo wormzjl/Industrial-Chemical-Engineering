@@ -7,14 +7,14 @@ import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static com.wormzjl.icheme.testworld.HydroCrackerUnit.*;
 
 /**
- * U-500 on one hydrogen loop, as {@code HYDROPROCESSING_REALISM_PLAN.md} 6.5 has it: what {@link HydroUnitSheets#cracker} becomes once it is sized. Nothing uses it yet;
- * its set points move to {@link HydroCrackerUnit} with its sizes, and the second loop's tags, streams and set points go.
+ * U-500's flowsheet, on one hydrogen loop.
  *
  * <p>Both reactors' effluents meet ahead of one wash, one air cooler and one cold separator, whose gas goes through one absorber and one compressor back to both; the make-up enters at
  * that compressor's suction, behind the purge. The separator's oil goes through the low-pressure drum to T-501. T-501's bottoms are the second stage's feed: P-502 takes a set flow of
@@ -26,95 +26,55 @@ import static com.wormzjl.icheme.testworld.HydroCrackerUnit.*;
 final class HydroCrackerSheet {
     private HydroCrackerSheet() {}
 
-    /** The joints: the effluents' and the wash water's, the make-up's, the gas's four ways, T-501's bottoms' two. */
-    static final String EFFLUENT_MIXER = "M-501", SUCTION_MIXER = "M-502", GAS_SPLIT = "S-502", BOTTOMS_SPLIT = "S-503";
-    /** The streams this form has and the two loops had not. */
-    static final String EFFLUENT = "effluent 1", BOTTOMS = "bottoms 1", RECYCLE_OIL = "recycle oil 1", RECYCLE_CHARGE = "recycle oil 3";
-
-    /** The loop, Pa: the separator, the absorber's top, which is the compressor's suction, its discharge; both reactors' outlets. */
-    static final double SEPARATOR_PRESSURE = TREATER_SEPARATOR_PRESSURE, SUCTION_PRESSURE = ABSORBER.pressure(), LOOP_PRESSURE = 142e5, REACTOR_PRESSURE = 135e5;
-    /** The make-up's compression, into the compressor's suction. */
-    static final MakeupTrain TRAIN = MakeupTrain.of("K-503", "A-503", SUCTION_PRESSURE);
-    /** What the compressor takes of the treated gas, and the gas's ways, mol/s: R-501's quench line and top, R-502's quench line; R-502's top takes the rest. */
-    static final double RECYCLE_FLOW = 2600, TREATER_QUENCH_GAS = 250, TREATER_GAS = 850, CRACKER_QUENCH_GAS = 272;
-
-    /** R-501's oil out of its heater, K, on fresh catalyst and at 1,000 h; its gas out of E-504. */
-    static final double TREATER_INLET = 618.15, AGED_TREATER_INLET = 628.15, TREATER_GAS_INLET = 563.15;
-    /** R-501's beds: the ordinary catalyst where the most sulfur is, the active one below, which takes the nitrogen R-502's zeolite cannot stand. Its quench valves' flows, kg/s. */
-    static final double TREATER_DIAMETER = 3.5;
-    static final List<HydroUnitSheets.Bed> TREATER_BEDS = List.of(new HydroUnitSheets.Bed(1.8, TrickleBedUnit.REFERENCE_CATALYST), new HydroUnitSheets.Bed(2, TrickleBedUnit.REFERENCE_CATALYST),
-            new HydroUnitSheets.Bed(2, HydroCatalysts.NIMO), new HydroUnitSheets.Bed(6, HydroCatalysts.NIMO));
-    static final List<Double> TREATER_QUENCH_FLOWS = List.of(.2, .15, .2);
-
+    /** A treated oil's contents against the crude unit's product: R-502 turns nothing on oil that still holds its sulfur and nitrogen. */
+    private static final Map<String, Double> TREATED_OIL = HydroUnitSheets.inOrder(Map.entry("sulfur", .005), Map.entry("nitrogen", .01), Map.entry("hindered_sulfur", 0.0), Map.entry("refractory_sulfur", 0.0));
     /**
-     * The tops of the beds under each quench valve and the bottoms of the beds over them, K, on fresh catalyst, as the scratch run of realism plan 6.5 has them; R-502's on the smaller beds of that
-     * run. To be read again from the thermowells of the sized unit.
+     * The hydrogen a treated cut has taken up, kg/kg. An estimate without it takes that hydrogen from the loop's gas in the first pass, some 180 mol/s; the purge's 20 mol/s a pass then fill the loop
+     * again, in steps so alike that the solver may read them as a gain without end.
      */
-    static final List<Double> TREATER_INLETS = List.of(595.15, 597.15, 617.15), TREATER_OUTLETS = List.of(605.15, 608.15, 629.15), CRACKER_INLETS = List.of(656.15, 654.15, 656.15),
-            CRACKER_OUTLETS = List.of(662.15, 661.15, 660.15);
-
-    /** T-501's bottoms round R-502, mol/s: one and a half times the feed by mass. */
-    static final double RECYCLE_OIL_FLOW = 120;
-    /** The recycle oil out of H-502, K, on fresh catalyst and at 1,000 h; R-502's gas out of E-502, which the hotter effluent of old catalyst warms further. Together they come to the bed at 354 and 391 °C. */
-    static final double CRACKER_INLET = 636.15, AGED_CRACKER_INLET = 688.15, CRACKER_GAS_INLET = 623.15, AGED_CRACKER_GAS_INLET = 648.15;
-    /**
-     * R-502's beds and quench. The catalyst is sized at 1,000 h: at a bed inlet of 398 °C it would turn what the draws take with a sixth of it gone, so it carries a fifth to spare
-     * and runs at 391 °C.
-     */
-    static final double CRACKER_DIAMETER = 4;
-    static final List<HydroUnitSheets.Bed> CRACKER_BEDS = List.of(new HydroUnitSheets.Bed(4, HydroCatalysts.NIW_Y), new HydroUnitSheets.Bed(4.5, HydroCatalysts.NIW_Y),
-            new HydroUnitSheets.Bed(5, HydroCatalysts.NIW_Y), new HydroUnitSheets.Bed(5, HydroCatalysts.NIW_Y));
-    static final List<Double> CRACKER_QUENCH_FLOWS = List.of(.2, .2, .2);
-
-    /** The wash water, mol/s: both effluents'. The product oil out of E-506 and T-501's feed out of H-503, K. */
-    static final double WASH_WATER_FLOW = WASH_FLOW + WASH_FLOW_2, PRODUCT_PREHEAT = 533.15, COLUMN_INLET = 633.15;
-    /** T-501's reflux ratio, side draws and stripping steam, mol/s: the draws take what both stages make, so the bleed is what is left. */
-    static final double REFLUX = 4, JET_FLOW = 38, DIESEL_FLOW = 41.3, STEAM_FLOW = 100;
-
-    /** The catalyst's contents of a treated oil against the crude unit's product: an estimate that starts R-502 on clean oil, for one that still holds its sulfur and nitrogen turns nothing. */
-    private static final Flowsheet.Crude TREATED_OIL = new Flowsheet.Crude("treated oil", Map.of("sulfur", .005, "nitrogen", .01));
+    private static final Map<String, Double> TAKEN = HydroUnitSheets.inOrder(Map.entry("crude_pc01", .0104), Map.entry("crude_pc02", .0104), Map.entry("crude_pc03", .0104), Map.entry("crude_pc04", .0104),
+            Map.entry("crude_pc05", .0103), Map.entry("crude_pc06", .0067), Map.entry("crude_pc07", .0073), Map.entry("crude_pc08", .0095), Map.entry("crude_pc09", .0107));
 
     /**
      * The loops' first estimates, mol/s: the streams of the fresh sheet at its rest (2026-12-29). From poorer ones an early trial step of the solver leaves T-502 without a solution, and the loop then
      * comes to rest by plain passes, twice as many.
      */
-    private static final Map<String, Double> SOUR_GAS = HydroUnitSheets.inOrder(Map.entry("Methane", 7.512), Map.entry("Ethane", 0.953), Map.entry("Propane", 2.064),
-            Map.entry("Isobutane", 3.236), Map.entry("N-butane", 0.8903), Map.entry("N-pentane", 0.3562), Map.entry("crude_pc01", 1.003), Map.entry("crude_pc02", 0.3081),
-            Map.entry("crude_pc03", 0.06558), Map.entry("Nitrogen", 0.201), Map.entry("Hydrogen", 2600.0), Map.entry("HydrogenSulfide", 7.494), Map.entry("CarbonMonoxide", 5.77),
-            Map.entry("Ammonia", 0.04442), Map.entry("Water", 3.128));
-    private static final Map<String, Double> TREATED_NEAR_REST = HydroUnitSheets.inOrder(Map.entry("Methane", 2.942), Map.entry("Ethane", 0.4102), Map.entry("Propane", 0.8107),
-            Map.entry("Isobutane", 1.221), Map.entry("N-butane", 0.3533), Map.entry("N-pentane", 0.1921), Map.entry("crude_pc01", 0.4361), Map.entry("crude_pc02", 0.1885),
-            Map.entry("crude_pc03", 0.09001), Map.entry("crude_pc04", 0.06724), Map.entry("crude_pc05", 0.1804), Map.entry("crude_pc06", 20.61), Map.entry("crude_pc07", 37.03),
-            Map.entry("crude_pc08", 29.27), Map.entry("crude_pc09", 0.173), Map.entry("Nitrogen", 0.07809), Map.entry("Hydrogen", 996.9), Map.entry("HydrogenSulfide", 11.39),
-            Map.entry("CarbonMonoxide", 2.251), Map.entry("Ammonia", 1.393), Map.entry("Water", 1.836));
-    private static final Map<String, Double> CRACKED_NEAR_REST = HydroUnitSheets.inOrder(Map.entry("Methane", 4.924), Map.entry("Ethane", 0.7409), Map.entry("Propane", 2.54),
-            Map.entry("Isobutane", 6.155), Map.entry("N-butane", 2.054), Map.entry("N-pentane", 1.75), Map.entry("crude_pc01", 8.933), Map.entry("crude_pc02", 12.26),
-            Map.entry("crude_pc03", 12.66), Map.entry("crude_pc04", 12.17), Map.entry("crude_pc05", 10.85), Map.entry("crude_pc06", 11.31), Map.entry("crude_pc07", 32.5),
-            Map.entry("crude_pc08", 55.69), Map.entry("crude_pc09", 0.1793), Map.entry("Nitrogen", 0.1264), Map.entry("Hydrogen", 1642.0), Map.entry("CarbonMonoxide", 3.644),
-            Map.entry("Ammonia", 0.02206), Map.entry("Water", 2.164));
-    private static final Map<String, Double> EFFLUENT_NEAR_REST = HydroUnitSheets.inOrder(Map.entry("Methane", 7.866), Map.entry("Ethane", 1.151), Map.entry("Propane", 3.351),
-            Map.entry("Isobutane", 7.377), Map.entry("N-butane", 2.408), Map.entry("N-pentane", 1.942), Map.entry("crude_pc01", 9.369), Map.entry("crude_pc02", 12.45),
-            Map.entry("crude_pc03", 12.75), Map.entry("crude_pc04", 12.23), Map.entry("crude_pc05", 11.03), Map.entry("crude_pc06", 31.92), Map.entry("crude_pc07", 69.53),
-            Map.entry("crude_pc08", 84.95), Map.entry("crude_pc09", 0.3523), Map.entry("Nitrogen", 0.2045), Map.entry("Hydrogen", 2639.0), Map.entry("HydrogenSulfide", 11.4),
-            Map.entry("CarbonMonoxide", 5.895), Map.entry("Ammonia", 1.415), Map.entry("Water", 164.0));
-    private static final Map<String, Double> RECYCLE_NEAR_REST = HydroUnitSheets.inOrder(Map.entry("crude_pc04", 0.001769), Map.entry("crude_pc05", 0.06469),
-            Map.entry("crude_pc06", 3.824), Map.entry("crude_pc07", 35.44), Map.entry("crude_pc08", 80.33), Map.entry("crude_pc09", 0.3461));
+    private static final Map<String, Double> SOUR_GAS = HydroUnitSheets.inOrder(Map.entry("Methane", 10.22), Map.entry("Ethane", 1.25), Map.entry("Propane", 2.087),
+            Map.entry("Isobutane", 3.162), Map.entry("N-butane", 0.8842), Map.entry("N-pentane", 0.3661), Map.entry("crude_pc01", 0.9929), Map.entry("crude_pc02", 0.3048),
+            Map.entry("crude_pc03", 0.06486), Map.entry("Nitrogen", 0.1031), Map.entry("Hydrogen", 2597.0), Map.entry("HydrogenSulfide", 7.497),
+            Map.entry("CarbonMonoxide", 3.203), Map.entry("Ammonia", 0.04454), Map.entry("Water", 3.133));
+    private static final Map<String, Double> TREATED_NEAR_REST = HydroUnitSheets.inOrder(Map.entry("Methane", 3.97), Map.entry("Ethane", 0.521),
+            Map.entry("Propane", 0.8195), Map.entry("Isobutane", 1.196), Map.entry("N-butane", 0.351), Map.entry("N-pentane", 0.1937), Map.entry("crude_pc01", 0.4305),
+            Map.entry("crude_pc02", 0.1843), Map.entry("crude_pc03", 0.08693), Map.entry("crude_pc04", 0.0645), Map.entry("crude_pc05", 0.1778),
+            Map.entry("crude_pc06", 20.61), Map.entry("crude_pc07", 37.03), Map.entry("crude_pc08", 29.27), Map.entry("crude_pc09", 0.1731),
+            Map.entry("Nitrogen", 0.04011), Map.entry("Hydrogen", 995.8), Map.entry("HydrogenSulfide", 11.38), Map.entry("CarbonMonoxide", 1.251),
+            Map.entry("Ammonia", 1.392), Map.entry("Water", 1.841));
+    private static final Map<String, Double> CRACKED_NEAR_REST = HydroUnitSheets.inOrder(Map.entry("Methane", 6.713), Map.entry("Ethane", 0.988),
+            Map.entry("Propane", 2.564), Map.entry("Isobutane", 6.0), Map.entry("N-butane", 2.035), Map.entry("N-pentane", 1.798), Map.entry("crude_pc01", 8.811),
+            Map.entry("crude_pc02", 12.08), Map.entry("crude_pc03", 12.46), Map.entry("crude_pc04", 11.99), Map.entry("crude_pc05", 10.71), Map.entry("crude_pc06", 11.28),
+            Map.entry("crude_pc07", 33.05), Map.entry("crude_pc08", 55.45), Map.entry("crude_pc09", 0.1756), Map.entry("Nitrogen", 0.06475), Map.entry("Hydrogen", 1639.0),
+            Map.entry("CarbonMonoxide", 2.019), Map.entry("Ammonia", 0.02457), Map.entry("Water", 2.166));
+    private static final Map<String, Double> EFFLUENT_NEAR_REST = HydroUnitSheets.inOrder(Map.entry("Methane", 10.68), Map.entry("Ethane", 1.509),
+            Map.entry("Propane", 3.383), Map.entry("Isobutane", 7.196), Map.entry("N-butane", 2.386), Map.entry("N-pentane", 1.991), Map.entry("crude_pc01", 9.242),
+            Map.entry("crude_pc02", 12.26), Map.entry("crude_pc03", 12.54), Map.entry("crude_pc04", 12.05), Map.entry("crude_pc05", 10.89), Map.entry("crude_pc06", 31.89),
+            Map.entry("crude_pc07", 70.08), Map.entry("crude_pc08", 84.72), Map.entry("crude_pc09", 0.3486), Map.entry("Nitrogen", 0.1048), Map.entry("Hydrogen", 2635.0),
+            Map.entry("HydrogenSulfide", 11.4), Map.entry("CarbonMonoxide", 3.27), Map.entry("Ammonia", 1.417), Map.entry("Water", 164.0));
+    private static final Map<String, Double> RECYCLE_NEAR_REST = HydroUnitSheets.inOrder(Map.entry("crude_pc04", 0.001648), Map.entry("crude_pc05", 0.06278),
+            Map.entry("crude_pc06", 3.854), Map.entry("crude_pc07", 35.91), Map.entry("crude_pc08", 79.83), Map.entry("crude_pc09", 0.3421));
 
     /** U-500 on {@code oil}, both catalysts {@code hours} process hours old, with {@code makeup} mol/s of make-up hydrogen. */
     static Flowsheet sheet(MaterialCatalog catalog, HydroUnitSheets.Oil oil, double hours, double makeup) {
         var s = new HydroUnitSheets.Sheet();
         boolean aged = hours > 0;
-        double inlet = aged ? AGED_TREATER_INLET : TREATER_INLET;
+        double inlet = aged ? COKED_INLET : TREATER_INLET;
         var gas = SOUR_GAS;
         var treated = estimate(TREATED_NEAR_REST, aged ? 645 : 636.5, REACTOR_PRESSURE);
-        var cracked = estimate(CRACKED_NEAR_REST, aged ? 672 : 645.5, REACTOR_PRESSURE);
-        var both = estimate(EFFLUENT_NEAR_REST, 416.5, 133e5);
+        var cracked = estimate(CRACKED_NEAR_REST, aged ? 676 : 655.6, REACTOR_PRESSURE);
+        var both = estimate(EFFLUENT_NEAR_REST, 421.8, 133e5);
 
         // The treating stage.
-        s.feed(FEED, CHARGE_PUMP, "in", HydroUnitSheets.oil(oil, FEED_PRESSURE));
-        s.unit(CHARGE_PUMP, "pump", 40, 70, HydroUnitSheets.outlet(CHARGE_PRESSURE));
-        s.unit(FEED_EXCHANGER, "exchanger", 140, 70, HydroUnitSheets.exchanger(inlet - 20, 1e5, 2e5));
-        s.unit(HEATER, "fired_heater", 290, 40, HydroUnitSheets.heater(inlet, 2e5, 1e5));
+        charge(s, oil, inlet);
+        s.unit(FEED_EXCHANGER, "exchanger", 140, 70, HydroUnitSheets.exchanger(inlet - FEED_BELOW_INLET, 1e5, 2e5));
         s.unit(TREATER, TrickleBedUnit.TYPE, 400, 40, HydroUnitSheets.reactor(TREATER_DIAMETER, REACTOR_PRESSURE, TREATER_BEDS, TREATER_QUENCH_FLOWS, QUENCH_CAPACITY, hours));
         s.unit(TREAT_GAS_EXCHANGER, "exchanger", 240, 190, HydroUnitSheets.exchanger(TREATER_GAS_INLET, .5e5, .5e5));
         s.stream("feed 1", CHARGE_PUMP, "out", FEED_EXCHANGER, "tube_a");
@@ -126,11 +86,11 @@ final class HydroCrackerSheet {
 
         // The cracking stage, on T-501's bottoms.
         s.unit(OIL_PUMP, "pump", 1180, 700, HydroUnitSheets.outlet(CHARGE_PRESSURE));
-        s.unit(GAS_HEATER, "fired_heater", 900, 440, HydroUnitSheets.heater(aged ? AGED_CRACKER_INLET : CRACKER_INLET, 2e5, 1e5));
+        s.unit(GAS_HEATER, "fired_heater", 900, 440, HydroUnitSheets.heater(aged ? COKED_CRACKER_INLET : CRACKER_INLET, 2e5, 1e5));
         s.unit(CRACKER, TrickleBedUnit.TYPE, 700, 440, HydroUnitSheets.reactor(CRACKER_DIAMETER, REACTOR_PRESSURE, CRACKER_BEDS, CRACKER_QUENCH_FLOWS, QUENCH_CAPACITY, hours));
-        s.unit(CRACKER_GAS_EXCHANGER, "exchanger", 660, 590, HydroUnitSheets.exchanger(aged ? AGED_CRACKER_GAS_INLET : CRACKER_GAS_INLET, .5e5, .5e5));
+        s.unit(CRACKER_GAS_EXCHANGER, "exchanger", 660, 590, HydroUnitSheets.exchanger(aged ? COKED_CRACKER_GAS_INLET : CRACKER_GAS_INLET, .5e5, .5e5));
         s.unit(PRODUCT_EXCHANGER, "exchanger", 760, 620, HydroUnitSheets.exchanger(PRODUCT_PREHEAT, .5e5, .5e5));
-        s.guess(RECYCLE_OIL, BOTTOMS_SPLIT, "out/recycle", OIL_PUMP, "in", estimate(RECYCLE_NEAR_REST, 589.5, 1.8e5));
+        s.guess(RECYCLE_OIL, BOTTOMS_SPLIT, "out/recycle", OIL_PUMP, "in", estimate(RECYCLE_NEAR_REST, 587.5, 1.74e5));
         s.stream("recycle oil 2", OIL_PUMP, "out", GAS_HEATER, "a");
         s.stream(RECYCLE_CHARGE, GAS_HEATER, "b", CRACKER, TrickleBedUnit.FEED);
         s.guess(CRACKED, CRACKER, TrickleBedUnit.EFFLUENT, CRACKER_GAS_EXCHANGER, "shell_a", cracked);
@@ -140,7 +100,7 @@ final class HydroCrackerSheet {
         // Both effluents' way to the separator, and its gas's back.
         s.unit(EFFLUENT_MIXER, "mixer", 450, 190, "{\"inlets\":3}");
         s.unit(WASH_PUMP, "pump", 450, 110, HydroUnitSheets.outlet(WASH_PRESSURE));
-        s.feed(WASH_WATER, WASH_PUMP, "in", new Flowsheet.Feed(SUPPLY_TEMPERATURE, SourWaterUnit.WASH_HEADER, Map.of("Water", WASH_WATER_FLOW), List.of()));
+        s.feed(WASH_WATER, WASH_PUMP, "in", new Flowsheet.Feed(SUPPLY_TEMPERATURE, SourWaterUnit.WASH_HEADER, Map.of("Water", WASH_FLOW), List.of()));
         s.stream(WASHED, WASH_PUMP, "out", EFFLUENT_MIXER, "in/3");
         s.unit(TREATER_COOLER, "cooler", 510, 180, HydroUnitSheets.cooler(SEPARATOR_TEMPERATURE, .5e5));
         s.unit(TREATER_SEPARATOR, "drum", 600, 180, HydroUnitSheets.drum(SEPARATOR_PRESSURE));
@@ -154,7 +114,7 @@ final class HydroCrackerSheet {
                 + "},{\"id\":\"top1\",\"flow\":" + TREATER_GAS + "},{\"id\":\"top2\"}]}");
         s.stream(RECYCLE, PURGE_SPLIT, "out/recycle", SUCTION_MIXER, "in/1");
         s.train(TRAIN, HydrogenUnit.makeup(makeup), SUCTION_MIXER, "in/2", 700, 330);
-        s.stream("suction gas", SUCTION_MIXER, "out", TREATER_COMPRESSOR, "in");
+        s.stream(SUCTION_GAS, SUCTION_MIXER, "out", TREATER_COMPRESSOR, "in");
         s.stream(TREAT_GAS, TREATER_COMPRESSOR, "out", GAS_SPLIT, "in");
         s.stream(TREATER_QUENCH, GAS_SPLIT, "out/quench1", TREATER, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 1", GAS_SPLIT, "out/top1", TREAT_GAS_EXCHANGER, "tube_a");
@@ -183,7 +143,22 @@ final class HydroCrackerSheet {
         s.stream(DIESEL, COLUMN, "draw/2", null, null);
         s.stream(BOTTOMS, COLUMN, ColumnUnit.BOTTOMS, BOTTOMS_SPLIT, "in");
         s.stream(UNCONVERTED, BOTTOMS_SPLIT, "out/bleed", null, null);
-        return s.build(catalog, HydroUnitSheets.library(catalog, TREATER_BEDS, CRACKER_BEDS), HydroUnitSheets.SLOW_LOOP, SizingFacts.NONE);
+        return s.build(catalog, HydroUnitSheets.library(catalog, TREATER_BEDS, CRACKER_BEDS), HydroUnitSheets.SLOW_LOOP, LoopAbsorber.kept(SIZED));
+    }
+
+    /** P-501 and H-501 alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */
+    static Flowsheet charge(MaterialCatalog catalog, HydroUnitSheets.Oil oil) {
+        var s = new HydroUnitSheets.Sheet();
+        charge(s, oil, TREATER_INLET);
+        s.stream("feed 1", CHARGE_PUMP, "out", HEATER, "a");
+        s.stream(CHARGE, HEATER, "b", null, null);
+        return s.build(catalog, List.of());
+    }
+
+    private static void charge(HydroUnitSheets.Sheet s, HydroUnitSheets.Oil oil, double inlet) {
+        s.feed(FEED, CHARGE_PUMP, "in", HydroUnitSheets.oil(oil, FEED_PRESSURE));
+        s.unit(CHARGE_PUMP, "pump", 40, 70, HydroUnitSheets.outlet(CHARGE_PRESSURE));
+        s.unit(HEATER, "fired_heater", 290, 40, HydroUnitSheets.heater(inlet, 2e5, 1e5));
     }
 
     /** T-501's settings at {@code share} of the sheet's side draws, its diameter still to size. */
@@ -196,6 +171,9 @@ final class HydroCrackerSheet {
 
     /** A line's first estimate: {@code amounts}, mol/s, at K and Pa, its oil nearly clean. */
     private static Flowsheet.Feed estimate(Map<String, Double> amounts, double temperature, double pressure) {
-        return new Flowsheet.Feed(temperature, pressure, amounts, List.of(), new JsonObject(), TREATED_OIL);
+        var taken = new LinkedHashMap<>(TAKEN);
+        taken.keySet().retainAll(amounts.keySet());
+        return new Flowsheet.Feed(temperature, pressure, amounts, List.of(), new JsonObject(),
+                new Flowsheet.Crude("treated oil", TREATED_OIL, new JsonObject(), Map.of(), Map.of("hydrogen_taken", taken)));
     }
 }

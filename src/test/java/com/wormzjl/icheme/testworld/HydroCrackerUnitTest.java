@@ -1,8 +1,6 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
-import com.wormzjl.icheme.science.equipment.UnitDesign;
-import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing;
@@ -27,9 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 final class HydroCrackerUnitTest {
     /** The most a bed may rise, K: the treater's, and the cracker's, which would run away on more. */
-    private static final double RISE = 55, CRACKER_RISE = 20;
+    private static final double RISE = 30, CRACKER_RISE = 22;
     private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroCrackerUnit.FEED, HydroCrackerUnit.MAKEUP, 6e-3, List.of(HydroCrackerUnit.TREATER, HydroCrackerUnit.CRACKER),
-            List.of(LoopAbsorber.PURGE, HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.SOUR_WATER_2, HydroCrackerUnit.DRUM_GAS, HydroCrackerUnit.FLASH_GAS, HydroCrackerUnit.OFF_GAS, HydroCrackerUnit.NAPHTHA,
+            List.of(LoopAbsorber.PURGE, HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.FLASH_GAS, HydroCrackerUnit.OFF_GAS, HydroCrackerUnit.NAPHTHA,
                     HydroCrackerUnit.COLUMN_WATER, HydroCrackerUnit.JET, HydroCrackerUnit.DIESEL, HydroCrackerUnit.UNCONVERTED, LoopAbsorber.RICH));
 
     private static HydroSizing.Case fresh;
@@ -40,11 +38,11 @@ final class HydroCrackerUnitTest {
     }
 
     private static Flowsheet young() {
-        return HydroUnitSheets.cracker(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, 0, HydroCrackerUnit.TREATER_INLET, HydroCrackerUnit.CRACKER_HYDROGEN_INLET, HydroCrackerUnit.MAKEUP_FLOW);
+        return HydroCrackerSheet.sheet(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, 0, HydroCrackerUnit.MAKEUP_FLOW);
     }
 
     private static Flowsheet old() {
-        return HydroUnitSheets.cracker(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, HydroCrackerUnit.COKED_HOURS, HydroCrackerUnit.COKED_INLET, HydroCrackerUnit.COKED_HYDROGEN_INLET, HydroCrackerUnit.COKED_MAKEUP_FLOW);
+        return HydroCrackerSheet.sheet(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, HydroCrackerUnit.COKED_HOURS, HydroCrackerUnit.COKED_MAKEUP_FLOW);
     }
 
     @Test
@@ -55,72 +53,49 @@ final class HydroCrackerUnitTest {
         assertEquals(753e-6, fresh.tag(HydroCrackerUnit.FEED, "nitrogen") / feed.mass(), 5e-6);
     }
 
-    /** Each frame's motor turns it at its set flow with a fifth to spare, at the sheet's torque; based at the frame's rated speed it would stall. */
+    /** P-502 lifts boiling oil: what it needs over its suction stands under T-501's skirt, with the line's loss to spare. */
     @Test
-    void theCompressorsMotorsTurnThemAtTheirSetFlows() {
-        turns(HydroCrackerUnit.TREATER_COMPRESSOR, "suction gas", HydroCrackerRig.TREATER_VOLUME, HydroCrackerRig.TREATER_KILOWATTS, HydroCrackerRig.TREATER_SPEED, 419, 7348);
-        turns(HydroCrackerUnit.CRACKER_COMPRESSOR, HydroCrackerUnit.RECYCLE_2, HydroCrackerRig.CRACKER_VOLUME, HydroCrackerRig.CRACKER_KILOWATTS, HydroCrackerRig.CRACKER_SPEED, 642, 5821);
-    }
-
-    private static void turns(String tag, String suction, double volume, double kilowatts, double base, double speed, double newtonMetres) {
-        var frame = HydroCrackerUnit.SIZED.shape(tag);
-        double rated = UnitRatings.compressorSpeed(frame.diameter()), rpm = rated * volume / UnitDesign.displacement(frame);
-        double sheet = rated * fresh.stream(suction).state().volume() / UnitDesign.displacement(frame), torque = Motor.torque(fresh.run().reports().get(tag).readings().get("power"), sheet);
-        assertEquals(speed, rpm, 2, tag);
-        assertEquals(newtonMetres, torque, .02 * newtonMetres, tag);
-        double needs = torque * rpm * Math.PI / 30;
-        assertTrue(Motor.availablePower(1000 * kilowatts, base, rpm) >= 1.2 * needs, () -> tag + " needs " + needs + " W");
-        assertTrue(Motor.availablePower(1000 * kilowatts, rated, rpm) < needs, () -> tag + "'s motor based at the rated speed");
-    }
-
-    /** P-502 lifts boiling oil: what it needs over its suction stands under the height its rig asserts. */
-    @Test
-    void theOilPumpsSuctionStandsUnderItsDrum() {
+    void theOilPumpsSuctionStandsUnderItsColumn() {
         var duty = HydroCrackerUnit.SIZED.shape(HydroCrackerUnit.OIL_PUMP).duty();
-        assertEquals(3.8, Npsh.rated(duty.flow() / 3600, Motor.ratedSpeed(2), 1).required(HydroCrackerRig.OIL_VOLUME), .3);
-        assertTrue(Npsh.rated(duty.flow() / 3600, Motor.ratedSpeed(2), 1).required(HydroCrackerRig.OIL_VOLUME) < HydroCrackerRig.SUCTION_HEAD);
+        double needs = Npsh.rated(duty.flow() / 3600, Motor.ratedSpeed(2), 1).required(fresh.stream(HydroCrackerUnit.RECYCLE_OIL).state().volume());
+        assertTrue(needs < .8 * HydroCrackerRig.SKIRT, () -> "P-502 needs " + needs + " m");
     }
 
     @Test
     void theMakeupIsLiftedFromTheHeader() {
-        HydroChecks.compresses(fresh, HydroCrackerUnit.TRAIN, HydroCrackerUnit.SIZED, HydroCrackerUnit.CRACKER_LOOP_PRESSURE);
+        HydroChecks.compresses(fresh, HydroCrackerUnit.TRAIN, HydroCrackerUnit.SIZED, HydroCrackerUnit.SUCTION_PRESSURE);
     }
 
     @Test
     void theSheetClosesItsBalances() {
         HydroChecks.closes(fresh, EDGE);
-        // The wash waters enter below their lines' pressure on the sheet, D-502's oil boils, the quench lines carry more than the valves take.
-        assertEquals(Set.of(HydroCrackerUnit.WASH_MIXER + " mixer.pressures", HydroCrackerUnit.WASH_MIXER_2 + " mixer.pressures", HydroCrackerUnit.MAKEUP_MIXER + " mixer.pressures", HydroCrackerUnit.OIL_PUMP + " pump.bubble_point",
-                HydroCrackerUnit.TREATER + " trickle_bed.quench_round", HydroCrackerUnit.TREATER + " trickle_bed.solubility_extrapolated", HydroCrackerUnit.CRACKER + " trickle_bed.quench_round"),
+        // The wash water and the make-up enter under their lines' pressure on the sheet. The quench valves' sets add up to a little under the gas the quench splitter gives: the rest goes round.
+        assertEquals(Set.of(HydroCrackerUnit.EFFLUENT_MIXER + " mixer.pressures", HydroCrackerUnit.SUCTION_MIXER + " mixer.pressures", HydroCrackerUnit.CRACKER + " trickle_bed.solubility_extrapolated",
+                        HydroCrackerUnit.TREATER + " trickle_bed.quench_round", HydroCrackerUnit.CRACKER + " trickle_bed.quench_round"),
                 HydroChecks.warnings(fresh.run()));
     }
 
-    /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %; the cracker's first bed, 7 K there, rises 7.3 K: D-501's water holds the ammonia as ammonium bisulfide, so nothing slows the bed and its hydrogen comes at 405 °C, not 460 (2026-12-26). */
+    /** What the unit makes (HYDROPROCESSING_REALISM_PLAN.md 6.13), within 10 %. */
     @Test
     void theSheetMakesThePlansProducts() {
-        assertEquals(.58, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.CONVERSION), .058, "conversion");
+        assertEquals(.303, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.CONVERSION), .03, "conversion a pass");
         double reacted = EDGE.reacted(fresh), purged = fresh.moles(LoopAbsorber.PURGE, "Hydrogen");
-        assertEquals(288, reacted, 28.8, "hydrogen reacted");
-        assertEquals(9.9, purged, .99, "hydrogen purged");
-        assertEquals(35.3, HydroCrackerUnit.MAKEUP_FLOW - reacted - purged, 3.5, "hydrogen dissolved");
-        assertEquals(HydroCrackerUnit.RECYCLE_FLOW, fresh.stream(HydroCrackerUnit.RECYCLE).total(), .002 * HydroCrackerUnit.RECYCLE_FLOW, "the treating loop's set flow");
+        assertEquals(210, reacted, 21, "hydrogen reacted");
+        assertEquals(HydroCrackerUnit.RECYCLE_FLOW, fresh.stream(HydroCrackerUnit.RECYCLE).total(), .002 * HydroCrackerUnit.RECYCLE_FLOW, "the loop's set flow");
+        assertEquals(26, purged, 2.6, "hydrogen purged");
         HydroChecks.treats(fresh, HydroCrackerUnit.ABSORBER, 3);
-        assertEquals(.00021, fresh.moles(HydroCrackerUnit.RECYCLE_2, "HydrogenSulfide") / HydroCrackerUnit.RECYCLE_FLOW_2, .00003, "hydrogen sulfide in the cracking loop");
-        assertEquals(4.9, fresh.stream(HydroCrackerUnit.NAPHTHA).mass(), .49);
-        assertEquals(4.3, fresh.stream(HydroCrackerUnit.JET).mass(), .43);
-        assertEquals(5.4, fresh.stream(HydroCrackerUnit.DIESEL).mass(), .54);
-        assertEquals(11.5, fresh.stream(HydroCrackerUnit.UNCONVERTED).mass(), 1.15);
-        assertEquals(48, fresh.reading(HydroCrackerUnit.TREATER, TrickleBedUnit.zone(1, TrickleBedUnit.RISE)), 4.8);
-        assertEquals(7.3, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .73);
+        assertEquals(5.2, fresh.stream(HydroCrackerUnit.NAPHTHA).mass(), .52);
+        assertEquals(8.6, fresh.stream(HydroCrackerUnit.JET).mass(), .86);
+        assertEquals(11.6, fresh.stream(HydroCrackerUnit.DIESEL).mass(), 1.16);
         HydroChecks.purges(fresh, "U-500", HydroCrackerUnit.RECYCLE_FLOW);
-        inSpecification(fresh, .45);
+        inSpecification(fresh);
         HydroChecks.products(HydroCrackerUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
 
-    /** The feed exchanger and the condenser are the smallest shells there are; R-501's beds rise over the lamp's 30 K; the half-boiled column feed takes two lines. */
+    /** The condenser is the smallest shell its flow goes through; the plunger pump runs over its rated speed. */
     @Test
     void everySizeIsGreenOrNamed() {
-        assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.TREATER, HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.WASH_PUMP_2, "product oil 2"), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
+        assertEquals(Set.of(HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.WASH_PUMP), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
         HydroCrackerUnit.SIZED.units().forEach((tag, size) -> {
             if (!(size instanceof ValveSizing.Size)) assertNotNull(HydroCrackerUnit.SIZED.shape(tag), tag);
         });
@@ -146,41 +121,35 @@ final class HydroCrackerUnitTest {
     }
 
     /**
-     * At the built sizes the unit stays in specification on 7,000 h old catalyst, both reactors' temperatures raised; and Size all on the unsized
-     * sheet, on fresh and on that catalyst, gives the constants and the bypasses' shares.
+     * At the built sizes the unit stays in specification on 1,000 h old catalyst, both reactors' temperatures raised; and Size all on the unsized
+     * sheet, on fresh and on that catalyst, gives the constants and the bypass's shares.
      */
     @Test
     void theUnitHoldsCokedCatalystAndIsSizedAgain() {
         var coked = HydroSizing.rated(HydroSizing.holding(old(), HydroCrackerUnit.COLUMN, HydroCrackerUnit.SIZED));
         HydroChecks.closes(coked, EDGE);
-        inSpecification(coked, .25);
-        // A third less naphtha turns the reflux pump down to 52 % of its rating; the feed of H-503 takes two lines, as on fresh catalyst.
-        assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.TREATER, HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.COLUMN + "/reflux pump", HydroCrackerUnit.WASH_PUMP_2, "product oil 2"),
-                coked.offGreen().keySet(), () -> coked.offGreen().toString());
+        inSpecification(coked);
+        assertEquals(Set.of(HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.WASH_PUMP), coked.offGreen().keySet(), () -> coked.offGreen().toString());
 
         var first = CompletableFuture.supplyAsync(() -> HydroSizing.sizedAll(young()));
         var second = HydroSizing.sizedAll(old(), coked.run());
         HydroChecks.sizes(HydroCrackerUnit.SIZED, HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.CRACKER, first.join(), second)));
         HydroChecks.absorber(HydroCrackerUnit.ABSORBER, first.join(), second);
-        assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.LETDOWN_EXCHANGER, HydroCrackerUnit.OIL_EXCHANGER), HydroCrackerUnit.BYPASSES.keySet());
-        bypass(HydroCrackerUnit.FEED_EXCHANGER, first.join(), second, HydroCrackerUnit.TREATED, "feed 1", "feed 2");
-        bypass(HydroCrackerUnit.LETDOWN_EXCHANGER, first.join(), second, "treated 5", "flashing oil 1", HydroCrackerUnit.DRUM_FEED);
-        bypass(HydroCrackerUnit.OIL_EXCHANGER, first.join(), second, HydroCrackerUnit.CRACKED, "clean oil 2", HydroCrackerUnit.CLEAN_CHARGE);
+        assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER), HydroCrackerUnit.BYPASSES.keySet());
+        // The set goes up with H-501's as the catalyst ages.
+        assertEquals(HydroCrackerUnit.COKED_INLET - HydroCrackerUnit.FEED_BELOW_INLET, second.stream("feed 2").temperature(), .01);
+        HydroChecks.bypass(HydroCrackerUnit.BYPASSES.get(HydroCrackerUnit.FEED_EXCHANGER), HydroCrackerUnit.SIZED, HydroCrackerUnit.FEED_EXCHANGER, first.join(), second, HydroCrackerUnit.TREATED, "feed 1", "feed 2",
+                HydroCrackerUnit.COKED_INLET - HydroCrackerUnit.TREATER_INLET);
     }
 
-    private static void bypass(String tag, HydroSizing.Case fresh, HydroSizing.Case coked, String hot, String in, String out) {
-        HydroChecks.bypass(HydroCrackerUnit.BYPASSES.get(tag), HydroCrackerUnit.SIZED, tag, fresh, coked, hot, in, out);
-    }
-
-    /** P6's limits, the conversion as the reactor reads it: the column's side draws are set flows, so its bottoms do not show it. Neither reactor's gas holds over 0.05 % of hydrogen sulfide. */
-    private static void inSpecification(HydroSizing.Case at, double conversion) {
-        double reached = at.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.CONVERSION);
-        assertTrue(reached >= conversion && reached <= .7, () -> "R-502 converts " + reached);
-        double nitrogen = at.tag(HydroCrackerUnit.CLEAN_OIL, "nitrogen") / at.stream(HydroCrackerUnit.CLEAN_OIL).mass();
-        assertTrue(nitrogen <= 3e-6, () -> "R-502's oil holds " + nitrogen * 1e6 + " ppm nitrogen");
-        assertTrue(at.moles(HydroCrackerUnit.RECYCLE_2, "Ammonia") / HydroCrackerUnit.RECYCLE_FLOW_2 <= 10e-6);
+    /** The unit's limits: a bleed of 2.5 to 3 % of the feed, nitrogen the zeolite stands, no more than 0.05 % of hydrogen sulfide in either reactor's gas, the beds' rises. */
+    private static void inSpecification(HydroSizing.Case at) {
+        double bleed = at.stream(HydroCrackerUnit.UNCONVERTED).mass() / at.stream(HydroCrackerUnit.FEED).mass(), round = at.stream(HydroCrackerUnit.RECYCLE_OIL).mass() / at.stream(HydroCrackerUnit.FEED).mass();
+        assertTrue(bleed >= .024 && bleed <= .031, () -> "the bleed is " + bleed + " of the feed");
+        assertTrue(round >= .5 && round <= 2, () -> "the oil round R-502 is " + round + " of the feed");
+        double nitrogen = at.tag(HydroCrackerUnit.RECYCLE_OIL, "nitrogen") / at.stream(HydroCrackerUnit.RECYCLE_OIL).mass();
+        assertTrue(nitrogen <= 20e-6, () -> "R-502's oil holds " + nitrogen * 1e6 + " ppm nitrogen");
         HydroChecks.sulfide(at, HydroCrackerUnit.TREAT_GAS);
-        HydroChecks.sulfide(at, HydroCrackerUnit.TREAT_GAS_2);
         HydroChecks.rises(at, HydroCrackerUnit.TREATER, HydroCrackerUnit.TREATER_BEDS.size(), RISE);
         HydroChecks.rises(at, HydroCrackerUnit.CRACKER, HydroCrackerUnit.CRACKER_BEDS.size(), CRACKER_RISE);
     }

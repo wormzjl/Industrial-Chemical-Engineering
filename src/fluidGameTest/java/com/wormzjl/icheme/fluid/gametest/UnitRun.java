@@ -359,6 +359,19 @@ abstract class UnitRun<R extends HydroUnitRig> {
         }).thenSucceed();
     }
 
+    /** The unit's heaters, reactors, columns and compressors by tag in the log, each with the middle of its box: {@code tools/world-from-above} writes them on its picture. */
+    static void pieces(HydroUnitRig rig) {
+        var units = new java.util.LinkedHashMap<>(rig.units);
+        if (rig.plant.column != null) units.put("COLUMN", rig.plant.column);
+        units.forEach((tag, vessel) -> {
+            if (!switch (vessel.shape().kind()) { case COLUMN, VERTICAL_HEATER, CABIN_HEATER, TRICKLE_BED_REACTOR, COMPRESSOR, ADSORBER -> true; default -> false; }) return;
+            var cells = new java.util.ArrayList<>(com.wormzjl.icheme.science.equipment.ShapeRasterizer.layout(vessel.shape()).shell());
+            var x = cells.stream().mapToInt(c -> c.x()).summaryStatistics();
+            var z = cells.stream().mapToInt(c -> c.z()).summaryStatistics();
+            IChemE.LOGGER.info("world_piece {} {} {}", tag, vessel.origin().getX() + (x.getMin() + x.getMax() + 1) / 2, vessel.origin().getZ() + (z.getMin() + z.getMax() + 1) / 2);
+        });
+    }
+
     /** The unit {@code made} built and joined, its controls cabled, nothing set. */
     static void joins(GameTestHelper helper, Supplier<HydroUnitRig> made) {
         String[] failure = {null};
@@ -382,6 +395,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
         }).thenExecute(() -> {
             if (failure[0] == null) failure[0] = rig[0].unjoined();
             if (rig[0] != null) {
+                pieces(rig[0]);
                 IChemE.LOGGER.info("unit_run joined ticks={} units={} lines={} valves={} pipes={} box={} failure={}", ticks[0], rig[0].units.size(), rig[0].lines.size(), rig[0].valves.size(), rig[0].plant.devices.size(), RigWatch.footprint(rig[0]), failure[0]);
                 rig[0].plant.release();
             }

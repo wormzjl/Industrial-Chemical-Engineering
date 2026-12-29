@@ -458,8 +458,7 @@ final class HydroControlsTest {
     void theSafetyValvesStandOverTheirSeparators() {
         assertEquals(52.5e5, HydroUnitRig.relief(HydroUnit.SEPARATOR_PRESSURE), 1e-6);
         assertEquals(153.5e5, HydroUnitRig.relief(HydroResidueUnit.COLD_PRESSURE), 1e-6);
-        assertEquals(145.5e5, HydroUnitRig.relief(HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE), 1e-6);
-        assertEquals(158e5, HydroUnitRig.relief(HydroCrackerUnit.CRACKER_SEPARATOR_PRESSURE), 1e-6);
+        assertEquals(145.5e5, HydroUnitRig.relief(HydroCrackerUnit.SEPARATOR_PRESSURE), 1e-6);
     }
 
     /** Every program as a box takes it: it compiles, within a box's blocks, its handles each once, its texts in what an alarm holds. */

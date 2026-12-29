@@ -943,6 +943,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             case OK -> tr("state.ok", name);
             case MISSING -> detail.isEmpty() ? tr("state.missing", name, where)
                     : detail.equals("terminal") ? tr("state.missing.terminal", name, position(at))
+                    : detail.equals("rack") ? tr("state.missing.rack", name, position(at))
                     : detail.startsWith("returns:") ? tr("state.missing.returns", name, role(detail.substring(8)))
                     : tr("state.missing.found", name, found(detail, at), position(at));
             case OPEN_END -> detail.equals("unconnected") || at == AssemblyReport.NONE ? tr("state.open_end.unconnected", name, where)

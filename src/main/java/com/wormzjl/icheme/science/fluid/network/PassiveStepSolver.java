@@ -1716,6 +1716,12 @@ public final class PassiveStepSolver {
     double lawRise(PassiveNetwork graph,int edge,double flow,double suctionDensity,double suctionPressure) {
         return suctions.mover(graph,edge).lawRise(flow,suctionDensity,suctionPressure,model.pumpReferenceDensity(),kappa(graph,graph.pipes().get(edge)));
     }
+    /** The rise (Pa) a pass starts the mover on connection {@code edge} at, for its start flow {@code massFlow} (kg/s) out of suction state {@code suction}
+     * ({@link FlowControl.Mover#startRise}), on the densities its law row reads. */
+    double startRise(PassiveNetwork graph,int edge,double massFlow,FluidThermodynamics.State suction) {
+        var pipe=graph.pipes().get(edge);double density=PortStreams.endDensity(model,suction,PortEnd.first(graph,pipe));
+        return suctions.mover(graph,edge).startRise(massFlow/density,suctions.riseDensity(edge,density),suction.pressure(),model.pumpReferenceDensity(),kappa(graph,pipe));
+    }
     double lawRiseSlope(PassiveNetwork graph,int edge,double flow,double suctionDensity,double suctionPressure) {
         return suctions.mover(graph,edge).lawRiseSlope(flow,suctionDensity,suctionPressure,model.pumpReferenceDensity(),kappa(graph,graph.pipes().get(edge)));
     }
