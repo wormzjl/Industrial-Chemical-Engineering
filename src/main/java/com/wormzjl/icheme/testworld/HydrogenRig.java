@@ -152,6 +152,11 @@ public final class HydrogenRig extends HydroUnitRig {
     static final int CHARGE = 1190;
 
     @Override
+    UnitSheet sheet() {
+        return UnitSheet.hydrogen();
+    }
+
+    @Override
     protected void settings() {
         long set = tools.fluidId(unit(HydrogenUnit.ADSORBERS));
         var r = plant.world.registrations().get(set);

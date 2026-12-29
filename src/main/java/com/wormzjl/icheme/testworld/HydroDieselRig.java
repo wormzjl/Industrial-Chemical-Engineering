@@ -354,6 +354,11 @@ public final class HydroDieselRig extends HydroUnitRig {
     private final Map<String, FlowStream> streams = sheet("U-300", HydroUnit.simulatorCase());
 
     @Override
+    UnitSheet sheet() {
+        return UnitSheet.diesel();
+    }
+
+    @Override
     protected void settings() {
         boundaries();
         cools(HydroUnit.EFFLUENT_COOLER, HydroUnit.SEPARATOR_TEMPERATURE);

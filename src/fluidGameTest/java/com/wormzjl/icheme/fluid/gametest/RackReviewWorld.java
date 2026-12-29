@@ -1,9 +1,12 @@
 package com.wormzjl.icheme.fluid.gametest;
 
+import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.HydroDieselRig;
 import com.wormzjl.icheme.testworld.HydroUnitRig;
 import com.wormzjl.icheme.testworld.HydrogenRig;
+import com.wormzjl.icheme.testworld.ReactionTestWorld;
+import com.wormzjl.icheme.testworld.RefineryWorld;
 import com.wormzjl.icheme.testworld.SourWaterRig;
 import com.wormzjl.icheme.testworld.TreatingRig;
 import net.minecraft.core.BlockPos;
@@ -14,6 +17,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
@@ -44,6 +49,65 @@ public final class RackReviewWorld {
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-rack-u300")
     public static void theDieselUnitStandsBesideItsRack(GameTestHelper helper) {
         joins(helper, "review-rack-u300", HydroDieselRig::racked, HydroDieselRig::build);
+    }
+
+    /** Every unit that has a rig by its rack on the refinery plot, with its roads, the main rack, the lines between them and the control room, cabled; nothing is set. */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-refinery")
+    public static void theUnitsStandOnTheirPlot(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-refinery")) return;
+        String[] failure = {null};
+        RefineryWorld[] world = {null};
+        int[] ticks = {0};
+        var fitted = new HashSet<ReactionTestWorld.Built<?>>();
+        try {
+            world[0] = RefineryWorld.build(helper.getLevel(), spawn(helper), ReactionTestWorld.UNITS);
+            long racked = ReactionTestWorld.UNITS.stream().filter(unit -> unit.byRack() != null).count();
+            if (world[0].units.size() < racked) failure[0] = "only " + world[0].units.stream().map(u -> u.unit.name()).toList() + " built (refinery_world lines in the log)";
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            IChemE.LOGGER.error("refinery_review build failed", e);
+        }
+        helper.startSequence().thenWaitUntil(() -> {
+            if (failure[0] == null) try {
+                for (var unit : world[0].units) if (!fitted.contains(unit) && unit.rig.ready()) {
+                    fitted.add(unit);
+                    ReactionTestWorld.cable(unit);
+                }
+                if (world[0].units.stream().allMatch(u -> u.cabled() && fitted.contains(u))) return;
+                if (++ticks[0] > UnitRun.BUILD_PATIENCE) failure[0] = "still waiting for " + world[0].units.stream().filter(u -> !u.cabled() || !fitted.contains(u))
+                        .map(u -> u.unit.name() + (fitted.contains(u) ? "'s Control station" : ": " + u.rig.missing())).toList();
+            } catch (RuntimeException e) {
+                failure[0] = e.toString();
+                IChemE.LOGGER.error("refinery_review step failed", e);
+            }
+            helper.assertTrue(failure[0] != null, "Waiting for the units");
+        }).thenExecute(() -> {
+            var wrong = new ArrayList<String>();
+            if (failure[0] != null) wrong.add(failure[0]);
+            else world[0].unjoined().forEach((where, what) -> wrong.add(where + ": " + what));
+            if (world[0] != null) {
+                for (var unit : world[0].units) {
+                    IChemE.LOGGER.info("refinery_review unit={} ticks={} sockets={} unbound={}", unit.unit.name(), ticks[0], unit.sockets(), unit.unbound());
+                    unit.rig.plant.release();
+                }
+                world[0].release();
+            }
+            helper.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        }).thenSucceed();
+    }
+
+    /** The plot's spawn, its ground clear north of the test's own structure block. */
+    private static BlockPos spawn(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var plot = RefineryWorld.ground(BlockPos.ZERO);
+        var corner = helper.absolutePos(new BlockPos(-plot.x0() + 48, 0, -plot.z1() - 22));
+        for (int k = 0; k <= 4; k++) {
+            var at = corner.north(k * (plot.z1() - plot.z0() + 9));
+            level.getChunk(at.getX() >> 4, at.getZ() >> 4);
+            int ground = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
+            if (CrudeUnitPlant.clear(level, at.offset(plot.low()), at.offset(plot.high()), ground)) return at.atY(ground);
+        }
+        throw new IllegalStateException("No clear ground for the plot north of " + corner.toShortString());
     }
 
     private static <R extends HydroUnitRig> void joins(GameTestHelper helper, String batch, BiFunction<ServerLevel, BlockPos, R> unit, Consumer<R> build) {

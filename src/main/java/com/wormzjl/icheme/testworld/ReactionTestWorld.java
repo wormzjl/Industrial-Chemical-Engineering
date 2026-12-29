@@ -86,16 +86,28 @@ public final class ReactionTestWorld {
      * @param simulatorCase its sheet, for the process simulator at spawn
      * @param trends        the rig's readings its Control station plots
      * @param behind        whether it stands south of the row, a unit that serves the row's ({@link #bases})
+     * @param byRack        its rig beside its pipe rack, at the block of its battery limit on the rack's centre line ({@link RefineryWorld}); null: it has none yet
      */
     public record Unit<R extends HydroUnitRig>(String name, String title, BlockPos below, BlockPos above, BiFunction<ServerLevel, BlockPos, R> rig, Consumer<R> build,
-                                               Function<R, String> status, Supplier<byte[]> simulatorCase, List<String> trends, boolean behind) {
+                                               Function<R, String> status, Supplier<byte[]> simulatorCase, List<String> trends, boolean behind,
+                                               @Nullable BiFunction<ServerLevel, BlockPos, R> byRack) {
         public Unit {
             trends = List.copyOf(trends);
         }
 
         /** A unit of the row. */
         public Unit(String name, String title, BlockPos below, BlockPos above, BiFunction<ServerLevel, BlockPos, R> rig, Consumer<R> build, Function<R, String> status, Supplier<byte[]> simulatorCase, List<String> trends) {
-            this(name, title, below, above, rig, build, status, simulatorCase, trends, false);
+            this(name, title, below, above, rig, build, status, simulatorCase, trends, false, null);
+        }
+
+        /** This unit, which stands behind the row. */
+        Unit<R> served() {
+            return new Unit<>(name, title, below, above, rig, build, status, simulatorCase, trends, true, byRack);
+        }
+
+        /** This unit, whose rig {@code byRack} stands beside its pipe rack. */
+        Unit<R> racked(BiFunction<ServerLevel, BlockPos, R> byRack) {
+            return new Unit<>(name, title, below, above, rig, build, status, simulatorCase, trends, behind, byRack);
         }
 
         private int width() {
@@ -108,7 +120,7 @@ public final class ReactionTestWorld {
             new Unit<HydroDieselRig>("U-300", MESSAGES + "u300", HydroDieselRig.BELOW, HydroDieselRig.ABOVE, (level, base) -> HydroDieselRig.of(level, base, true), HydroDieselRig::build,
                     HydroDieselRig::status, HydroUnit::simulatorCase,
                     List.of(HydroUnit.HP_SEPARATOR + " pressure", HydroUnit.COMPRESSOR + " flow", HydroUnit.MAKEUP, HydroUnit.WASH_WATER, HydroUnit.HP_SEPARATOR + " level",
-                            HydroUnit.HP_SEPARATOR + " boot", HydroUnit.LP_SEPARATOR + " level")),
+                            HydroUnit.HP_SEPARATOR + " boot", HydroUnit.LP_SEPARATOR + " level")).racked(HydroDieselRig::racked),
             new Unit<HydroResidueRig>("U-400", MESSAGES + "u400", HydroResidueRig.BELOW, HydroResidueRig.ABOVE, (level, base) -> HydroResidueRig.of(level, base, List.of()), HydroResidueRig::build,
                     HydroResidueRig::status, HydroResidueUnit::simulatorCase,
                     List.of(LoopAbsorber.PURGE, HydroResidueUnit.MAKEUP, HydroResidueUnit.BYPASS + " temperature", HydroResidueUnit.STEAM, HydroResidueUnit.HOT_SEPARATOR + " level",
@@ -118,12 +130,12 @@ public final class ReactionTestWorld {
                     List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.TREATER_COMPRESSOR + " flow", HydroCrackerUnit.MAKEUP,
                             HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.GAS_DRUM + " level", HydroCrackerUnit.CRACKER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")),
             new Unit<SourWaterRig>("U-700", MESSAGES + "u700", SourWaterRig.BELOW, SourWaterRig.ABOVE, SourWaterRig::of, SourWaterRig::build, SourWaterRig::status, SourWaterUnit::simulatorCase,
-                    List.of(SourWaterUnit.DRUM + " level", SourWaterUnit.STORED, SourWaterUnit.CONDENSATE, SourWaterUnit.WASH_DRUM + " level", SourWaterUnit.SOFT_WATER, SourWaterUnit.WASH, SourWaterUnit.STRIPPED), true),
+                    List.of(SourWaterUnit.DRUM + " level", SourWaterUnit.STORED, SourWaterUnit.CONDENSATE, SourWaterUnit.WASH_DRUM + " level", SourWaterUnit.SOFT_WATER, SourWaterUnit.WASH, SourWaterUnit.STRIPPED)).served().racked(SourWaterRig::racked),
             new Unit<HydrogenRig>("U-800", MESSAGES + "u800", HydrogenRig.BELOW, HydrogenRig.ABOVE, HydrogenRig::of, HydrogenRig::build, HydrogenRig::status, HydrogenUnit::simulatorCase,
-                    List.of(HydrogenUnit.RAW, HydrogenUnit.HEADER), true),
+                    List.of(HydrogenUnit.RAW, HydrogenUnit.HEADER)).served().racked(HydrogenRig::racked),
             new Unit<TreatingRig>("U-600", MESSAGES + "u600", TreatingRig.BELOW, TreatingRig.ABOVE, TreatingRig::of, TreatingRig::build, TreatingRig::status, TreatingUnit::simulatorCase,
                     List.of(TreatingUnit.FLASH_DRUM + " level", TreatingUnit.FLASH_DRUM + " boot", TreatingUnit.SURGE_DRUM + " level", TreatingUnit.WATER_MAKEUP + " strength", TreatingUnit.SOLUTION_MAKEUP,
-                            TreatingUnit.LEAN_PUMPS.get(0).lean(), TreatingUnit.LEAN_PUMPS.get(1).lean(), TreatingUnit.LEAN_PUMPS.get(2).lean()), true));
+                            TreatingUnit.LEAN_PUMPS.get(0).lean(), TreatingUnit.LEAN_PUMPS.get(1).lean(), TreatingUnit.LEAN_PUMPS.get(2).lean())).served().racked(TreatingRig::racked));
 
     /** A unit that stands, with its Control station (null: its place failed, logged) and, for the unit that serves the row, the lines between it and the row's. */
     public static final class Built<R extends HydroUnitRig> {
@@ -133,7 +145,7 @@ public final class ReactionTestWorld {
         /** The lines between the units, with the unit whose chunks hold theirs; null for the others, and where they could not be laid (logged). */
         public @Nullable UnitLines lines;
 
-        private Built(Unit<R> unit, R rig, @Nullable UnitStation station) {
+        Built(Unit<R> unit, R rig, @Nullable UnitStation station) {
             this.unit = unit;
             this.rig = rig;
             this.station = station;

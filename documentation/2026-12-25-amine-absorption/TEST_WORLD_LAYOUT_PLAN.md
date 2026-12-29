@@ -474,3 +474,14 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
 - **The ground under the racks is kept free:** 0 to 3 under a unit's rack, 0 to 4 under the main rack. A line that crosses a unit's rack does so at 4 or higher. With that and no way rising over its two ends, the lines
   between the units find their ways in some orders only *(computed)*. `RackLines` finds all the ways first, laying nothing; a line that finds none goes first in the next of up to 12 turns.
 - **The six signal cables:** the west units' on top of the main rack, the east units' on top of those, which come down into the control room two blocks farther on.
+
+## 14. The world on its plot, and the stations' sheets (2026-12-29, unbuilt)
+
+- **L2 is written beside the row** (`RefineryWorld`): the roads, each unit beside its rack, the main rack with the lines, the control room with six stations, three big screens and six simulators. The spawn is at the
+  south edge and the player looks north. Today it builds the four units that have a rig by the rack; U-400's and U-500's places stay empty.
+- **The switch, once those two stand:** `ReactionTestWorld.started` calls `RefineryWorld.build`, turns the spawn to the north and lets the lines' chunks go with the last unit's. Then the row goes: `bases`, `ground`,
+  `simulator`, `behind`, `TreatingLines`, `HydrogenLines`, `SourWaterLines`, `UnitLines` and their tests (L6).
+- **A big screen** joins its station's cable and is paired with it: U-300, U-400 and U-500.
+- **L7, the stations:** U-300, U-600, U-700 and U-800 show their tiles in `UnitSheet`'s cells, in the row too. A piece with no cell is named in the log. Still to do with Gradle: the renders before and after, and the
+  simulator's sheets with the cases made again.
+- **To see it build:** `runReviewWorldServer`'s batch `review-refinery`: the four units on their plot, joined and cabled, nothing set.

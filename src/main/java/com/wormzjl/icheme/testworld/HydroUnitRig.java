@@ -362,6 +362,8 @@ public abstract class HydroUnitRig {
         if (place.lot.plan().width != Objects.requireNonNull(plan).width) throw new IllegalStateException(place.lot.name() + " was placed beside a rack " + plan.width + " wide, its plot has one of " + place.lot.plan().width);
         rack = place.rack();
         joined = true;
+        // Where its signal cable leaves, on top of the rack.
+        for (var at : place.trunk()) if (plant.inside(at)) plant.reserved.add(at);
     }
 
     /** The rack, before anything else is built: a unit alone has it over its own ground, a unit in the row none. */
@@ -1648,6 +1650,22 @@ public abstract class HydroUnitRig {
 
     /** What is set on the unit's own equipment: supplies and voids, coolers, purifiers, heaters. */
     protected abstract void settings();
+
+    /** The unit's arrangement on its screens; null: its station's tiles stand as its blocks do. */
+    @Nullable UnitSheet sheet() {
+        return null;
+    }
+
+    /** The places of its station's tiles by {@link #sheet}; null where it has none. */
+    @Nullable Map<String, com.wormzjl.icheme.runtime.control.ControlFacts.Place> tiles() {
+        var sheet = sheet();
+        if (sheet == null) return null;
+        var at = new LinkedHashMap<String, BlockPos>();
+        units.forEach((tag, vessel) -> at.put(tag, vessel.origin()));
+        var driven = new LinkedHashMap<String, BlockPos>();
+        motors.forEach((machine, motor) -> driven.put(machine, motor.origin()));
+        return sheet.places(at, driven);
+    }
 
     /** Each reactor's oil at its full rate, kg/s, and the streams the unit makes: what a review asks of it ({@link #marks}). */
     protected abstract Map<String, Double> oils();

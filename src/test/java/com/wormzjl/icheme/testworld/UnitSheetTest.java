@@ -1,10 +1,12 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -48,6 +50,18 @@ final class UnitSheetTest {
         flows(water, "A-701", "D-702", "S-701", "P-702");
         assertEquals(water.cell("E-701").column(), water.cell("A-701").column());
         stands(water, "T-701");
+    }
+
+    /** A station's tiles take their pieces' cells, a motor's below its machine's; a piece with no cell of its own takes none. */
+    @Test
+    void aStationsTilesTakeTheirCells() {
+        var sheet = UnitSheet.sourWater();
+        var pump = new BlockPos(4, 1, 7);
+        var motor = new BlockPos(4, 1, 9);
+        var places = sheet.places(Map.of("P-702", pump, "C-701", new BlockPos(0, 9, 0)), Map.of("P-702", motor));
+        assertEquals(Map.of(YardKit.key(pump), sheet.cell("P-702").place(), YardKit.key(motor), sheet.cell("P-702 motor").place()), places);
+        assertEquals(YardKit.GRID_Y, places.get(YardKit.key(motor)).y() - places.get(YardKit.key(pump)).y());
+        assertEquals(places.get(YardKit.key(pump)).x(), places.get(YardKit.key(motor)).x());
     }
 
     @Test

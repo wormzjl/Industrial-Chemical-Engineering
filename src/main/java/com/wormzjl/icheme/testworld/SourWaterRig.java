@@ -259,6 +259,11 @@ public final class SourWaterRig extends HydroUnitRig {
     }
 
     @Override
+    UnitSheet sheet() {
+        return UnitSheet.sourWater();
+    }
+
+    @Override
     protected void settings() {
         cools(SourWaterUnit.WASH_COOLER, SourWaterUnit.WASH_TEMPERATURE);
         var catalog = MaterialRuntime.active();

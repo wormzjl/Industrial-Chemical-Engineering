@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.runtime.control.ControlFacts;
+import net.minecraft.core.BlockPos;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -43,6 +44,18 @@ record UnitSheet(Map<String, Cell> cells) {
         var cell = cells.get(tag);
         if (cell == null) throw new IllegalArgumentException("No cell for " + tag + ": " + cells.keySet());
         return cell;
+    }
+
+    /** The places of a Control station's tiles, each piece's by its origin's key ({@link YardKit#key}): those of {@code units} and of the motors of the machines {@code motors} that have a cell. */
+    Map<String, ControlFacts.Place> places(Map<String, BlockPos> units, Map<String, BlockPos> motors) {
+        var out = new LinkedHashMap<String, ControlFacts.Place>();
+        units.forEach((tag, origin) -> {
+            if (cells.containsKey(tag)) out.put(YardKit.key(origin), cell(tag).place());
+        });
+        motors.forEach((machine, origin) -> {
+            if (cells.containsKey(motor(machine))) out.put(YardKit.key(origin), cell(motor(machine)).place());
+        });
+        return out;
     }
 
     /** U-300: the make-up comes in at the top left and meets the recycle gas, which runs back from D-301 over the train; the stripper stands at the right edge, where its products leave. */
