@@ -113,6 +113,8 @@ final class PipeRack {
      */
     PipeRack carrying(Map<String, RackTiers.Seat> lines, int origin, int way) {
         this.lines = Map.copyOf(lines);
+        // Its legs stand where that rack's do, or a kept place would come on at one.
+        mirrored = way < 0;
         lines.forEach((line, seat) -> {
             var places = new ArrayList<Held>();
             for (var slot : seat.slots()) {
@@ -229,9 +231,13 @@ final class PipeRack {
         return (alongX ? at.getZ() : at.getX()) - side;
     }
 
-    /** Whether a pair of legs stands at {@code station}: every {@link #LEGS} blocks from the first, and at the last, but on no road. */
+    /** Whether the rack is laid the other way round than the one its lines were given their places on. */
+    private boolean mirrored;
+
+    /** Whether a pair of legs stands at {@code station}: every {@link #LEGS} blocks from the first, and at the last, but on no road; from the last where it is {@link #mirrored}. */
     boolean leg(int station) {
-        return (station == last || station >= first && station <= last && (station - first) % LEGS == 0) && roads.stream().noneMatch(road -> road.holds(station));
+        int from = mirrored ? last - station : station - first, length = last - first;
+        return (from == length || from >= 0 && from <= length && from % LEGS == 0) && roads.stream().noneMatch(road -> road.holds(station));
     }
 
     /** The bays that stand before a line is laid: each tier, and the legs under the two outer columns. The bays a line crosses in come with it ({@link Run#cells}). */
