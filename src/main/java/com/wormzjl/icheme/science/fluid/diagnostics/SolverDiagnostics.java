@@ -131,6 +131,8 @@ public final class SolverDiagnostics {
     public static final LongAdder equationGateRejections=new LongAdder();
     public static final LongAdder equationGatePolishes=new LongAdder();
     public static final LongAdder equationGatePolishesAccepted=new LongAdder();
+    /** The ports asked how their line answers ({@code PortAnswer}) that took a solution on the last step's factors, and of them those whose factors no longer stood: one Jacobian more. */
+    public static final LongAdder portAnswers=new LongAdder(),portAnswerJacobians=new LongAdder();
     /** Nodes whose trace components an accepted step flushed ({@code PassiveIntervalSolver.flushTraces}). */
     public static final LongAdder traceFlushes=new LongAdder();
     /** Intervals the rest step answered at their start ({@code NetworkReduction.atRest}), and intervals it ended at an
@@ -326,6 +328,7 @@ public final class SolverDiagnostics {
         map.put("newtonRefreshesStalled",newtonRefreshesStalled);map.put("newtonRefreshesAged",newtonRefreshesAged);
         map.put("newtonRefreshesFailed",newtonRefreshesFailed);
         map.put("verificationResiduals",verificationResiduals);
+        map.put("portAnswers",portAnswers);map.put("portAnswerJacobians",portAnswerJacobians);
         map.put("equationGateRejections",equationGateRejections);map.put("equationGatePolishes",equationGatePolishes);
         map.put("equationGatePolishesAccepted",equationGatePolishesAccepted);map.put("traceFlushes",traceFlushes);
         map.put("restIntervals",restIntervals);map.put("restStops",restStops);map.put("junctionCrystalSettles",junctionCrystalSettles);
