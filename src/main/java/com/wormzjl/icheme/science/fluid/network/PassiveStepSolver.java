@@ -733,7 +733,7 @@ public final class PassiveStepSolver {
         // boundary whose only root is zero, which refused the whole Newton step ({@link OneWayClosures#closeDeadHeads}).
         var reachable=reachableComponents(graph,boundaryClosed);
         // The fittings that end the step full ({@link PhaseActiveSet#full}); at first those the step before left standing, null while there is none.
-        ConservativeTransport.Emptying[] full=rateOnly?null:phaseSet.standing(graph,dt);boolean[] settled=new boolean[graph.reservoirs().size()],stoodOn=new boolean[settled.length];emptyings=full;
+        ConservativeTransport.Emptying[] full=rateOnly?null:phaseSet.standing(graph,dt);boolean[] settled=new boolean[graph.reservoirs().size()];var stoodOn=new PhaseActiveSet.Overtaken[settled.length];emptyings=full;
         var seeded=seeding.initialPhaseSeeds(graph,dt,checkpoint,reachable,modes,boundaryClosed);var seeds=seeded.states();
         // The placeholders this solve has taken (null while none): the carried points it writes stand on them (CarriedPoint#taken).
         boolean[] taken=seeded.graph()==null?null:new boolean[graph.reservoirs().size()];
@@ -1226,15 +1226,23 @@ public final class PassiveStepSolver {
             }
             var reconstructed=x.clone();
             for(int node=0;node<projection.states().size();node++)if(equations.layout[node]!=null){var encoded=equations.layout[node].encode(projection.states().get(node));System.arraycopy(encoded,0,reconstructed,equations.offsets[node],encoded.length);}
+            var stated=full==null?null:full.clone();
             // What was booked over a standing liquid is what last passed it: the rows are asked with that, and a polish solved on it.
             if(emptyings!=null)for(int node=0;node<emptyings.length;node++)if(ConservativeTransport.Emptying.stands(emptyings,node))emptyings[node]=emptyings[node].standing(projection.states().get(node),emptyings[node].least());
             SolverDiagnostics.count(SolverDiagnostics.verificationResiduals);
             double maximumResidual=0;for(double residual:equations.residual(reconstructed))maximumResidual=Math.max(maximumResidual,Math.abs(residual));
             double gate=1e-8;
-            var overtaken=maximumResidual>gate?PhaseActiveSet.overtaken(graph,flows,full,stoodOn):null;
+            var overtaken=maximumResidual>gate?PhaseActiveSet.overtaken(graph,flows,full,stated,stoodOn):null;
             if(overtaken!=null) {
                 full=full.clone();seeds=phaseSet.passing(graph,projection.states(),flows,full,overtaken,checkpoint);restarts++;
                 carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+            }
+            // Stated so and refused again, with the gas now from the other side: nothing flows there in this step.
+            var turned=maximumResidual>gate?PhaseActiveSet.turned(graph,flows,full,stoodOn):null;
+            if(turned!=null) {
+                for(int e=0;e<turned.length;e++)if(turned[e])OneWayClosures.closeBoundary(graph,e,boundaryClosed,modes);
+                var shown=new ArrayList<>(projection.states());for(int i=0;i<stoodOn.length;i++)if(stoodOn[i]!=null&&full[i]==stoodOn[i].stood())shown.set(i,full[i].passed());
+                seeds=shown;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
             }
             if(maximumResidual>gate) {
                 // Decision D13: a refused point gets one polish on a fresh Jacobian before the step is refused; see

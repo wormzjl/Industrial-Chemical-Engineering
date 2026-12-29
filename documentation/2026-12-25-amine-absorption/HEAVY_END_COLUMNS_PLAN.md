@@ -200,4 +200,6 @@ The inside flow over the feed on 15 trays: 89 at 110 kPa and 150 at 250 kPa befo
 
 Where the sweeps go on, all 100 are taken. On 40 trays (from 38 on in the dry column) the first grid finds no positive traffic at all, before and after, and the seed stays the material-closed one. A chain is seeded on its first grid and carries that answer to the next, so a cold start pays the 4-tray figure, a running column's the 15-tray one *(read)*.
 
+**Why all 100** *(measured on the dry column)*: there is a stop test, and it is not reached. It asks for 1e-6 of the feed in the traffic, 1e-5 in ln K and 1e-5 K in the temperatures at once. For the first 20 to 45 sweeps the trays move from the straight line at the damped limit of 2.5 K a sweep; after that each change is about 6 to 13 % smaller than the one before. At sweep 100 the largest step is 2e-4 K on 4 trays at 110 kPa and 0.06 K on 15. The mismatch of the tray sums stands still from sweep 20 to 50 on.
+
 **Not cured by it**: `ColumnTurningFeedRunTest`, an oil column whose feed turns to sour water. The same six cold solves in a row fail on 4 trays while the feed is a mixture of the two, with other residuals; the column solves again on water at the same tick.
