@@ -24,13 +24,13 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 final class ReactionLayoutTest {
     private static final BlockPos SPAWN = new BlockPos(13, -59, -7);
-    private final RefineryPlot plot = new RefineryPlot(UnitPlans.lots(), SPAWN);
+    private final RefineryPlot plot = RefineryPlot.of(SPAWN);
 
     /** The world's units with every piece {@code more} blocks larger each way. */
-    private static List<Lot> grown(int more) {
-        return List.of(new Lot("U-500", Side.WEST, UnitPlans.cracker(grown(HydroCrackerUnit.SIZED, more))), new Lot("U-400", Side.WEST, UnitPlans.residue(grown(HydroResidueUnit.SIZED, more))),
-                new Lot("U-300", Side.WEST, UnitPlans.diesel(grown(HydroUnit.SIZED, more))), new Lot("U-800", Side.EAST, UnitPlans.hydrogen(grown(HydrogenUnit.SIZED, more))),
-                new Lot("U-600", Side.EAST, UnitPlans.treating(grown(TreatingUnit.SIZED, more))), new Lot("U-700", Side.EAST, UnitPlans.sourWater(grown(SourWaterUnit.SIZED, more))));
+    private static List<Lot> grown(int more, int main) {
+        return List.of(new Lot("U-500", Side.WEST, UnitPlans.cracker(grown(HydroCrackerUnit.SIZED, more), main)), new Lot("U-400", Side.WEST, UnitPlans.residue(grown(HydroResidueUnit.SIZED, more), main)),
+                new Lot("U-300", Side.WEST, UnitPlans.diesel(grown(HydroUnit.SIZED, more), main)), new Lot("U-800", Side.EAST, UnitPlans.hydrogen(grown(HydrogenUnit.SIZED, more), main)),
+                new Lot("U-600", Side.EAST, UnitPlans.treating(grown(TreatingUnit.SIZED, more), main)), new Lot("U-700", Side.EAST, UnitPlans.sourWater(grown(SourWaterUnit.SIZED, more), main)));
     }
 
     private static UnitPlans.Feet grown(HydroUnit.Sized sized, int more) {
@@ -76,13 +76,16 @@ final class ReactionLayoutTest {
     @Test
     void everyPieceKeepsItsDistance() {
         assertEquals(List.of(), tooNear(plot));
-        for (int more = 1; more <= 3; more++) assertEquals(List.of(), tooNear(new RefineryPlot(grown(more), SPAWN)), more + " blocks larger");
+        for (int k = 1; k <= 3; k++) {
+            int more = k;
+            assertEquals(List.of(), tooNear(RefineryPlot.narrowest(main -> grown(more, main), SPAWN)), more + " blocks larger");
+        }
     }
 
     /** The order beside each rack does not depend on the sizes. */
     @Test
     void aLargerPieceKeepsTheOrder() {
-        for (var larger : new RefineryPlot(grown(3), SPAWN).places()) {
+        for (var larger : RefineryPlot.narrowest(main -> grown(3, main), SPAWN).places()) {
             var plan = plot.place(larger.lot.name()).lot.plan();
             for (boolean north : new boolean[]{true, false}) assertEquals(order(plan, north), order(larger.lot.plan(), north), larger.lot.name());
         }
@@ -98,7 +101,7 @@ final class ReactionLayoutTest {
         for (var place : plot.places()) {
             var rack = place.rack();
             int north = rack.side, south = rack.side + rack.width - 1;
-            assertEquals(8, rack.width);
+            assertEquals(place.lot.plan().width, rack.width);
             for (var item : place.lot.plan().items()) {
                 var ground = place.ground(item);
                 double free = apart(new Box(rack.first, SPAWN.getY(), north, rack.last, SPAWN.getY(), south), ground);
@@ -221,7 +224,6 @@ final class ReactionLayoutTest {
     @Test
     void aUnitsRackComesToTheMainRack() {
         var main = plot.mainRack();
-        assertEquals(10, main.width);
         for (var place : plot.places()) {
             var rack = place.rack();
             int gap = place.lot.side() == Side.WEST ? main.side - rack.last : rack.first - (main.side + main.width - 1);
@@ -229,6 +231,40 @@ final class ReactionLayoutTest {
             assertTrue(main.first <= rack.side && rack.side + rack.width - 1 <= main.last, place.lot.name() + " is past the main rack's end");
             for (int k = 0; k < 2; k++) assertEquals(1, main.tiers().get(k) - rack.tiers().get(k));
         }
+    }
+
+    /**
+     * Each rack is as narrow as its lines let it be: the main rack six bays, a unit's four, U-400's and U-500's five; a fifth of every tier is empty at its fullest place, and a bay less, where that is allowed, leaves less
+     * than a fifth or no lane for some line. The corridor and its roads keep their places whatever the rack's width is.
+     */
+    @Test
+    void theRacksAreAsWideAsTheirLinesAsk() {
+        assertEquals(6, plot.mainRack().width);
+        for (var place : plot.places()) {
+            var plan = place.lot.plan();
+            assertEquals(List.of("U-400", "U-500").contains(place.lot.name()) ? 5 : 4, plan.width, place.lot.name());
+            for (int taken : plan.fullest(RefineryPlot.first(place.lot.side(), plot.width))) assertTrue(taken <= .8 * 4 * plan.width + 1e-9, place.lot.name() + " has " + taken + " taken");
+        }
+        var wide = new RefineryPlot(UnitPlans.lots(10), SPAWN, 10);
+        assertEquals(wide.places().getFirst().limit().getX(), plot.places().getFirst().limit().getX());
+        assertEquals(wide.controlRoom(), plot.controlRoom());
+    }
+
+    /** Six lines that take two positions each fill three quarters of four bays; a seventh makes the rack a bay wider by itself, and what stands beside it moves out. */
+    @Test
+    void aLaterLineWidensItsRack() {
+        var six = carrying(6);
+        var seven = carrying(7);
+        assertEquals(4, six.width);
+        assertEquals(5, seven.width);
+        assertEquals(List.of(14, 0), seven.fullest(-14));
+        assertEquals(seven.width - six.width, (seven.south() - seven.north()) - (six.south() - six.north()));
+    }
+
+    private static UnitPlan carrying(int lines) {
+        var out = new ArrayList<UnitPlan.Carried>();
+        for (int i = 0; i < lines; i++) out.add(new UnitPlan.Carried("line " + i, HydroUnitRig.LIQUIDS, .25, UnitPlan.LIMIT_END, "P-1"));
+        return UnitPlan.narrowest(-14, out, width -> new UnitPlan(width).next(UnitPlan.Row.NORTH, "P-1", Kind.PUMP, Foot.plot(3, 5), 80).next(UnitPlan.Row.SOUTH, "P-2", Kind.PUMP, Foot.plot(3, 5), 80).rack(2));
     }
 
     /** Legs every six blocks, and twelve at the most over a road. */

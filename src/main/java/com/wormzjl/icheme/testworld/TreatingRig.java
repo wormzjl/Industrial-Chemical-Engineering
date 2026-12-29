@@ -74,7 +74,7 @@ public final class TreatingRig extends HydroUnitRig {
     public static TreatingRig racked(ServerLevel level, BlockPos limit) {
         var side = RefineryPlot.Side.EAST;
         MaterialCatalog catalog = MaterialRuntime.active();
-        var plan = UnitPlans.treating(UnitPlans.feet(TreatingUnit.SIZED));
+        var plan = UnitPlans.treating(UnitPlans.feet(TreatingUnit.SIZED), RefineryPlot.NARROWEST);
         var plant = racked(level, plan, side, limit, TreatingUnit.REGENERATOR);
         plant.services = Service::treating;
         var rig = new TreatingRig(plant, new CrudeUnitPlant.Rig(plant, TreatingUnit.options(catalog, TreatingUnit.SIZED)));

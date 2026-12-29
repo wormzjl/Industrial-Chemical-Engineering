@@ -359,6 +359,7 @@ public abstract class HydroUnitRig {
 
     /** The unit stands at {@code place} of the world's plot: beside the rack the place has, which reaches over the corridor, its lines to and from the other units left open for {@link RackLines}. Told before the build. */
     void on(RefineryPlot.Place place) {
+        if (place.lot.plan().width != Objects.requireNonNull(plan).width) throw new IllegalStateException(place.lot.name() + " was placed beside a rack " + plan.width + " wide, its plot has one of " + place.lot.plan().width);
         rack = place.rack();
         joined = true;
     }
@@ -796,6 +797,8 @@ public abstract class HydroUnitRig {
 
     private void lay(String name, PlantBuilder.Way way, BlockPos before, BlockPos after, double bore) {
         var cells = way.cells();
+        // The rack is as wide as the lines written down for it ask ({@link UnitPlans}): one that is not among them would take their fifth to spare.
+        if (plan != null && way.options().stream().anyMatch(option -> option >= 0) && !plan.carries(name)) throw new IllegalStateException(name + " rides the rack and is not among the lines its width was worked out from");
         for (var at : cells) if (tools.largest(at) < bore) throw new IllegalStateException(name + " at " + bore + " m is over its nozzle's " + tools.largest(at));
         plant.lay(name, way, before, after, bore);
         lines.put(name, cells);

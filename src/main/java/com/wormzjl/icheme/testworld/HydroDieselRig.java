@@ -100,7 +100,7 @@ public final class HydroDieselRig extends HydroUnitRig {
     public static HydroDieselRig racked(ServerLevel level, BlockPos limit) {
         var side = RefineryPlot.Side.WEST;
         MaterialCatalog catalog = MaterialRuntime.active();
-        var plan = UnitPlans.diesel(UnitPlans.feet(HydroUnit.SIZED));
+        var plan = UnitPlans.diesel(UnitPlans.feet(HydroUnit.SIZED), RefineryPlot.NARROWEST);
         var plant = racked(level, plan, side, limit, HydroUnit.STRIPPER);
         plant.services = Service::diesel;
         var rig = new HydroDieselRig(plant, new CrudeUnitPlant.Rig(plant, HydroUnit.options(catalog, HydroUnit.SIZED)), true);

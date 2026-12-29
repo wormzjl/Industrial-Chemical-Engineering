@@ -10,21 +10,26 @@ import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
 
 /**
  * The plot of the reaction test world laid out as a refinery (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, section 1): the main rack from north to south with a road on each side, the
  * units on both sides of it with their own racks square to it, a road round them all, and at the south end of the corridor the plot of the central control room, with the spawn beside it. It holds places
  * only, worked out from the units' plans ({@link UnitPlan}).
  *
- * <p>Across the corridor, from the west units' ground to the east units': {@link #CLEAR}, a road, {@link #OFF_ROAD}, the main rack, {@link #OFF_ROAD}, a road, {@link #CLEAR}.
+ * <p>Across the corridor, from the west units' ground to the east units': {@link #CLEAR}, a road, {@link #OFF_ROAD} or more, the main rack, {@link #OFF_ROAD} or more, a road, {@link #CLEAR}.
  */
 final class RefineryPlot {
     /** Free blocks between a unit's ground and a road, a road's width, and between a road and the main rack. */
     static final int CLEAR = 4, ROAD = 6, OFF_ROAD = 3;
-    /** The main rack's bays across and its tiers over the ground: liquids on the lower, gases on the upper, each a block over the unit racks' own. */
-    static final int RACK = 10, LIQUIDS = 6, GASES = 8;
-    /** Blocks from one unit's ground to the other across the corridor, and between two units of a side: a road in the middle of them. */
-    static final int CORRIDOR = 2 * (CLEAR + ROAD + OFF_ROAD) + RACK, BETWEEN = 20;
+    /** The least and the most bays the main rack has across: as few as carry the lines between the units ({@link #narrowest}). */
+    static final int NARROWEST = 6, WIDEST = 10;
+    /** The main rack's tiers over the ground: liquids on the lower, gases on the upper, each a block over the unit racks' own. */
+    static final int LIQUIDS = 6, GASES = 8;
+    /** Blocks from one unit's ground to the other across the corridor, and between two units of a side: a road in the middle of them. The corridor is as wide whatever its rack is. */
+    static final int CORRIDOR = 2 * (CLEAR + ROAD + OFF_ROAD) + WIDEST, BETWEEN = 20;
+    /** From a unit's centre line, along the main rack, the ground kept free of roads for the tees under it ({@link RackLines}). */
+    static final int TEES = 13;
     /** Free blocks between the last unit and the control room's plot. */
     static final int SOUTH = 30;
     /** The big screens: one for each of {@link #SCREENS}, its panels across and up and the blocks under its lowest row, over which an operator sees it past the monitor ({@link ControlYard#WALL_BASE}); from one's middle to the next's. */
@@ -93,7 +98,7 @@ final class RefineryPlot {
         /** The unit's own rack: from a block beside the main rack over the corridor's road to its far end. */
         PipeRack rack() {
             int near = at(-CLEAR - 1, 0).getX(), far = at(-CLEAR - ROAD, 0).getX();
-            return lot.plan().rack(lot.side(), limit(), UnitPlan.RACK_FIRST, List.of(new Span(Math.min(near, far), Math.max(near, far))));
+            return lot.plan().rack(lot.side(), limit(), first(lot.side(), width), List.of(new Span(Math.min(near, far), Math.max(near, far))));
         }
 
         /** Its Control station in the control room, before its own big screen or beside another's, its panel to the operator south of it. */
@@ -109,22 +114,25 @@ final class RefineryPlot {
          */
         List<BlockPos> trunk() {
             int turn = (int) places.stream().filter(p -> p.lot.side() == lot.side() && p.z < this.z).count();
-            int lane = lot.side() == Side.WEST ? spawn.getX() - 1 - turn : spawn.getX() + turn, y = spawn.getY(), over = y + UnitPlan.UPPER + 1, z = this.z + UnitPlan.RACK_SOUTH;
-            var first = at(1, UnitPlan.RACK_SOUTH).atY(over);
-            var step = at(UnitPlan.RACK_FIRST - 1, UnitPlan.RACK_SOUTH).getX();
+            int lane = lot.side() == Side.WEST ? spawn.getX() - 1 - turn : spawn.getX() + turn, y = spawn.getY(), over = y + UnitPlan.UPPER + 1, south = lot.plan().rackSouth(), z = this.z + south;
+            var first = at(1, south).atY(over);
+            var step = at(first(lot.side(), width) - 1, south).getX();
             return between(first, new BlockPos(step, over, z), new BlockPos(step, y + CABLES, z), new BlockPos(lane, y + CABLES, z), new BlockPos(lane, y + CABLES, room), new BlockPos(lane, y, room));
         }
     }
 
     final BlockPos spawn;
+    /** The main rack's bays across. */
+    final int width;
     private final List<Place> places = new ArrayList<>();
     private final int north, last;
     /** The first row of the control room's plot. */
     final int room;
 
     /** {@code lots}, each side's from north to south, the control room's plot {@link #SOUTH} blocks south of the last and the spawn at its south edge; the north edges of the two sides are in line. */
-    RefineryPlot(List<Lot> lots, BlockPos spawn) {
+    RefineryPlot(List<Lot> lots, BlockPos spawn, int width) {
         this.spawn = spawn;
+        this.width = width;
         int longest = 0;
         for (var side : Side.values()) longest = Math.max(longest, length(lots, side));
         room = spawn.getZ() - 1 - ROOM_DEPTH;
@@ -138,6 +146,29 @@ final class RefineryPlot {
                 z += lot.length() + BETWEEN;
             }
         }
+    }
+
+    /** The world's plot. */
+    static RefineryPlot of(BlockPos spawn) {
+        return narrowest(UnitPlans::lots, spawn);
+    }
+
+    /**
+     * The plot with the narrowest main rack that takes the lines between the units and keeps {@link UnitPlan#SPARE} of each tier empty; {@code lots}: the units beside a main rack so many bays wide.
+     *
+     * @throws IllegalStateException where none up to {@link #WIDEST} does
+     */
+    static RefineryPlot narrowest(IntFunction<List<Lot>> lots, BlockPos spawn) {
+        for (int width = NARROWEST; width <= WIDEST; width++) {
+            var plot = new RefineryPlot(lots.apply(width), spawn, width);
+            if (RackLines.fits(plot)) return plot;
+        }
+        throw new IllegalStateException("No main rack up to " + WIDEST + " wide takes the lines between the units");
+    }
+
+    /** The first bay of the rack of a unit on {@code side}, out from its limit: a block short of a main rack {@code width} bays wide. */
+    static int first(Side side, int width) {
+        return side == Side.WEST ? width / 2 + 1 - CORRIDOR / 2 : width - width / 2 + 1 - CORRIDOR / 2;
     }
 
     private static int length(List<Lot> lots, Side side) {
@@ -158,7 +189,7 @@ final class RefineryPlot {
     PipeRack mainRack() {
         int a = places.stream().mapToInt(p -> p.z).min().orElseThrow() - PipeRack.LEGS, b = places.stream().mapToInt(p -> p.z).max().orElseThrow() + PipeRack.LEGS;
         var over = crossings().stream().filter(road -> road.x0() < spawn.getX() && spawn.getX() < road.x1()).map(road -> new Span(road.z0(), road.z1())).toList();
-        return new PipeRack(false, a, b, spawn.getX() - RACK / 2, RACK, spawn.getY(), over, spawn.getY() + LIQUIDS, spawn.getY() + GASES);
+        return new PipeRack(false, a, b, spawn.getX() - width / 2, width, spawn.getY(), over, spawn.getY() + LIQUIDS, spawn.getY() + GASES);
     }
 
     // ---- the control room --------------------------------------------------------------------------------------------------
@@ -214,9 +245,9 @@ final class RefineryPlot {
         for (var place : places) {
             int z = place.z + place.lot.plan().south() + 1 + (BETWEEN - ROAD) / 2;
             if (places.stream().noneMatch(p -> p.lot.side() == place.lot.side() && p.z > place.z)) continue;
-            boolean met = places.stream().anyMatch(p -> p.lot.side() != place.lot.side() && p.z + UnitPlan.RACK_NORTH - OFF_ROAD < z + ROAD && z <= p.z + UnitPlan.RACK_SOUTH + OFF_ROAD);
+            boolean met = places.stream().anyMatch(p -> p.lot.side() != place.lot.side() && p.z - TEES < z + ROAD && z <= p.z + TEES);
             // The corridor's roads from west to east: -14 to -9 and 8 to 13 from the rack's middle.
-            int inner = RACK / 2 + OFF_ROAD, outer = inner + ROAD, far = spawn.getX() + (place.lot.side() == Side.WEST ? met ? -inner - 1 : outer - 1 : met ? inner : -outer);
+            int inner = CORRIDOR / 2 - CLEAR - ROAD, outer = inner + ROAD, far = spawn.getX() + (place.lot.side() == Side.WEST ? met ? -inner - 1 : outer - 1 : met ? inner : -outer);
             int edge = place.lot.side() == Side.WEST ? west() - CLEAR - ROAD : east() + CLEAR + ROAD;
             out.add(road(Math.min(edge, far), Math.max(edge, far), z, z + ROAD - 1));
         }

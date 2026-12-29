@@ -58,7 +58,7 @@ public final class HydrogenRig extends HydroUnitRig {
     /** The unit beside its rack, east of the main rack, its battery limit on the rack's centre line at {@code limit}; nothing is placed yet. The set's headers look to the rack. */
     public static HydrogenRig racked(ServerLevel level, BlockPos limit) {
         var side = RefineryPlot.Side.EAST;
-        var plan = UnitPlans.hydrogen(UnitPlans.feet(HydrogenUnit.SIZED));
+        var plan = UnitPlans.hydrogen(UnitPlans.feet(HydrogenUnit.SIZED), RefineryPlot.NARROWEST);
         var plant = racked(level, plan, side, limit, null);
         plant.services = Service::hydrogen;
         var rig = new HydrogenRig(plant);
@@ -112,7 +112,7 @@ public final class HydrogenRig extends HydroUnitRig {
     }
 
     /** The three purges' line, m: 23 mol/s at 23 bar, some 12 m/s. */
-    private static final double PURGES_BORE = .05;
+    static final double PURGES_BORE = .05;
 
     /** The loops' purges as one, mol/s; what the loops take, kg/s; the raw gas at the sheet's rate, kg/s. */
     private static Map<String, Double> purges() {

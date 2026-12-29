@@ -4,11 +4,14 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.testworld.RefineryPlot.Lot;
 import com.wormzjl.icheme.testworld.RefineryPlot.Side;
+import com.wormzjl.icheme.testworld.UnitPlan.Carried;
 import com.wormzjl.icheme.testworld.UnitPlan.Foot;
 import com.wormzjl.icheme.testworld.UnitPlan.Kind;
 import com.wormzjl.icheme.testworld.UnitPlan.Row;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The six units of the reaction test world, each as the order its equipment stands in beside its rack (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, section 8, which says why each stands
@@ -28,11 +31,21 @@ final class UnitPlans {
     /** Bays of the rack past the last item of a row: to the reactors; or, where none stand, for the unit's own supplies and products at the far end. */
     private static final int TO_REACTORS = 2, TO_FAR_END = 8;
 
-    /** The world's units in their places: each side from north to south. */
-    static List<Lot> lots() {
-        return List.of(new Lot("U-500", Side.WEST, cracker(feet(HydroCrackerUnit.SIZED))), new Lot("U-400", Side.WEST, residue(feet(HydroResidueUnit.SIZED))),
-                new Lot("U-300", Side.WEST, diesel(feet(HydroUnit.SIZED))), new Lot("U-800", Side.EAST, hydrogen(feet(HydrogenUnit.SIZED))),
-                new Lot("U-600", Side.EAST, treating(feet(TreatingUnit.SIZED))), new Lot("U-700", Side.EAST, sourWater(feet(SourWaterUnit.SIZED))));
+    /** The world's units in their places beside a main rack {@code main} bays wide: each side from north to south. */
+    static List<Lot> lots(int main) {
+        return List.of(new Lot("U-500", Side.WEST, cracker(feet(HydroCrackerUnit.SIZED), main)), new Lot("U-400", Side.WEST, residue(feet(HydroResidueUnit.SIZED), main)),
+                new Lot("U-300", Side.WEST, diesel(feet(HydroUnit.SIZED), main)), new Lot("U-800", Side.EAST, hydrogen(feet(HydrogenUnit.SIZED), main)),
+                new Lot("U-600", Side.EAST, treating(feet(TreatingUnit.SIZED), main)), new Lot("U-700", Side.EAST, sourWater(feet(SourWaterUnit.SIZED), main)));
+    }
+
+    /** The sizes of the hydroprocessing unit {@code unit}. */
+    static HydroUnit.Sized sized(String unit) {
+        return switch (unit) {
+            case "U-300" -> HydroUnit.SIZED;
+            case "U-400" -> HydroResidueUnit.SIZED;
+            case "U-500" -> HydroCrackerUnit.SIZED;
+            default -> throw new IllegalArgumentException("No gas loop in " + unit);
+        };
     }
 
     /** What a unit's pieces take of the ground, by their tags and the row each stands in. */
@@ -63,8 +76,11 @@ final class UnitPlans {
         return new Foot(-(n - 1) / 2, n / 2, -(n - 1) / 2, n / 2);
     }
 
-    static UnitPlan diesel(Feet feet) {
-        var plan = new UnitPlan();
+    static UnitPlan diesel(Feet feet, int main) {
+        return UnitPlan.narrowest(RefineryPlot.first(Side.WEST, main), dieselLines(), width -> diesel(feet, new UnitPlan(width)));
+    }
+
+    private static UnitPlan diesel(Feet feet, UnitPlan plan) {
         plan.next(Row.NORTH, HydroUnit.STRIPPER, Kind.COLUMN, DIESEL_STRIPPER, 0);
         row(plan, feet, Row.NORTH, HydroUnit.LP_SEPARATOR);
         plan.next(Row.NORTH, HydroUnit.ABSORBER.tag(), Kind.VESSEL, tower(HydroUnit.ABSORBER), after(plan, HydroUnit.LP_SEPARATOR));
@@ -73,8 +89,11 @@ final class UnitPlans {
         return plan.rack(TO_REACTORS).reactors(HydroUnit.REACTOR, feet.of(HydroUnit.REACTOR, Row.NORTH), null, null).corner(HydroUnit.HEATER, feet.of(HydroUnit.HEATER, Row.NORTH), HydroUnit.REACTOR);
     }
 
-    static UnitPlan residue(Feet feet) {
-        var plan = new UnitPlan();
+    static UnitPlan residue(Feet feet, int main) {
+        return UnitPlan.narrowest(RefineryPlot.first(Side.WEST, main), residueLines(), width -> residue(feet, new UnitPlan(width)));
+    }
+
+    private static UnitPlan residue(Feet feet, UnitPlan plan) {
         plan.next(Row.NORTH, PRODUCT_PLACE, Kind.COLUMN, PRODUCT_COLUMNS, 0);
         row(plan, feet, Row.NORTH, HydroResidueUnit.COLD_FLASH, HydroResidueUnit.HOT_FLASH);
         plan.next(Row.NORTH, HydroResidueUnit.ABSORBER.tag(), Kind.VESSEL, tower(HydroResidueUnit.ABSORBER), after(plan, HydroResidueUnit.HOT_FLASH));
@@ -85,8 +104,11 @@ final class UnitPlans {
                 .corner(HydroResidueUnit.HEATER, feet.of(HydroResidueUnit.HEATER, Row.NORTH), HydroResidueUnit.REACTOR);
     }
 
-    static UnitPlan cracker(Feet feet) {
-        var plan = new UnitPlan();
+    static UnitPlan cracker(Feet feet, int main) {
+        return UnitPlan.narrowest(RefineryPlot.first(Side.WEST, main), crackerLines(), width -> cracker(feet, new UnitPlan(width)));
+    }
+
+    private static UnitPlan cracker(Feet feet, UnitPlan plan) {
         plan.next(Row.NORTH, HydroCrackerUnit.COLUMN, Kind.COLUMN, CRACKER_COLUMN, 0);
         plan.next(Row.NORTH, HydroCrackerUnit.COLUMN_HEATER, Kind.HEATER, feet.of(HydroCrackerUnit.COLUMN_HEATER, Row.NORTH), after(plan, HydroCrackerUnit.COLUMN), UnitPlan.HEATER - UnitPlan.OFF_RACK, HydroCrackerUnit.COLUMN);
         plan.next(Row.NORTH, HydroCrackerUnit.FLASH_DRUM, Kind.VESSEL, feet.of(HydroCrackerUnit.FLASH_DRUM, Row.NORTH), after(plan, HydroCrackerUnit.COLUMN_HEATER));
@@ -100,8 +122,11 @@ final class UnitPlans {
                 .corner(HydroCrackerUnit.GAS_HEATER, feet.of(HydroCrackerUnit.GAS_HEATER, Row.SOUTH), HydroCrackerUnit.CRACKER);
     }
 
-    static UnitPlan treating(Feet feet) {
-        var plan = new UnitPlan();
+    static UnitPlan treating(Feet feet, int main) {
+        return UnitPlan.narrowest(RefineryPlot.first(Side.EAST, main), treatingLines(), width -> treating(feet, new UnitPlan(width)));
+    }
+
+    private static UnitPlan treating(Feet feet, UnitPlan plan) {
         row(plan, feet, Row.NORTH, TreatingUnit.FLASH_DRUM, TreatingUnit.EXCHANGER);
         plan.next(Row.NORTH, TreatingUnit.REGENERATOR, Kind.COLUMN, REGENERATOR, after(plan, TreatingUnit.EXCHANGER));
         // The largest pump nearest the main rack, as its line is the longest.
@@ -112,8 +137,11 @@ final class UnitPlans {
         return plan.rack(TO_FAR_END);
     }
 
-    static UnitPlan sourWater(Feet feet) {
-        var plan = new UnitPlan();
+    static UnitPlan sourWater(Feet feet, int main) {
+        return UnitPlan.narrowest(RefineryPlot.first(Side.EAST, main), sourWaterLines(), width -> sourWater(feet, new UnitPlan(width)));
+    }
+
+    private static UnitPlan sourWater(Feet feet, UnitPlan plan) {
         row(plan, feet, Row.NORTH, SourWaterUnit.FEED_PUMP, SourWaterUnit.DRUM, SourWaterUnit.EXCHANGER);
         plan.next(Row.NORTH, SourWaterUnit.STRIPPER, Kind.COLUMN, WATER_STRIPPER, after(plan, SourWaterUnit.EXCHANGER));
         row(plan, feet, Row.SOUTH, SourWaterUnit.WASH_PUMP, SourWaterUnit.WASH_DRUM);
@@ -122,8 +150,11 @@ final class UnitPlans {
         return plan.rack(TO_FAR_END);
     }
 
-    static UnitPlan hydrogen(Feet feet) {
-        var plan = new UnitPlan();
+    static UnitPlan hydrogen(Feet feet, int main) {
+        return UnitPlan.narrowest(RefineryPlot.first(Side.EAST, main), hydrogenLines(), width -> hydrogen(feet, new UnitPlan(width)));
+    }
+
+    private static UnitPlan hydrogen(Feet feet, UnitPlan plan) {
         row(plan, feet, Row.NORTH, HydrogenUnit.ADSORBERS);
         return plan.rack(TO_FAR_END);
     }
@@ -161,5 +192,134 @@ final class UnitPlans {
             case 'A' -> Kind.COOLER;
             default -> Kind.VESSEL;
         };
+    }
+
+    // ---- the lines on the racks ----------------------------------------------------------------------------------------------
+
+    private static final int LIQUIDS = HydroUnitRig.LIQUIDS, GASES = HydroUnitRig.GASES;
+    private static final String LIMIT = UnitPlan.LIMIT_END, FAR = UnitPlan.FAR_END;
+
+    private static Carried liquid(String line, double bore, String from, String to) {
+        return new Carried(line, LIQUIDS, bore, from, to);
+    }
+
+    private static Carried gas(String line, double bore, String from, String to) {
+        return new Carried(line, GASES, bore, from, to);
+    }
+
+    /** What rides the corridor's end of the rack of the hydroprocessing unit {@code unit}: the lines between the units ({@link RackLines}), a header at its full bore where it may go through. */
+    private static List<Carried> between(String unit) {
+        var out = new ArrayList<Carried>();
+        for (var pump : TreatingUnit.LEAN_PUMPS) if (pump.unit().equals(unit)) out.add(liquid(pump.lean(), TreatingUnit.SIZED.bore(pump.lean()), UnitPlan.CORRIDOR, LIMIT));
+        for (var header : RackLines.Header.values()) out.add(new Carried(header.stream, header.tier, RackLines.trunk(header), LIMIT, UnitPlan.CORRIDOR));
+        return out;
+    }
+
+    /** The make-up's lines of {@code train} from the limit onto the discharge of {@code recycle}, and what goes back. */
+    private static List<Carried> makeup(HydroUnit.Sized sized, MakeupTrain train, String recycle) {
+        var out = new ArrayList<Carried>();
+        int n = train.frames().size();
+        for (int k = 0; k < n; k++) out.add(gas(MakeupTrain.into(k), sized.bore(MakeupTrain.into(k)), k == 0 ? LIMIT : train.coolers().get(k - 1), train.frames().get(k)));
+        out.add(gas(train.last(), sized.bore(train.last()), train.coolers().getLast(), recycle));
+        out.add(gas(HydroUnitRig.SPILLBACK, sized.bore(MakeupTrain.into(0)), train.coolers().getLast(), train.frames().getFirst()));
+        return out;
+    }
+
+    private static double fuel(HydroUnit.Sized sized, String heater) {
+        return Objects.requireNonNull(sized.fires().get(heater), heater).fuelBore();
+    }
+
+    /** U-300's, as {@link HydroDieselRig} lays them. */
+    static List<Carried> dieselLines() {
+        var s = HydroUnit.SIZED;
+        String absorber = HydroUnit.ABSORBER.tag();
+        var out = new ArrayList<>(List.of(liquid(HydroUnit.FEED, s.bore(HydroUnit.FEED), LIMIT, HydroUnit.CHARGE_PUMP), gas(HydroDieselRig.FUEL, fuel(s, HydroUnit.HEATER), LIMIT, HydroUnit.HEATER),
+                liquid(LoopAbsorber.LEAN, s.bore(LoopAbsorber.LEAN), LIMIT, absorber), liquid(LoopAbsorber.RICH, s.bore(LoopAbsorber.RICH), absorber, LIMIT),
+                gas(LoopAbsorber.PURGE, s.bore(LoopAbsorber.PURGE), absorber, LIMIT), gas(HydroUnit.TREAT_GAS, s.bore(HydroUnit.TREAT_GAS), HydroUnit.COMPRESSOR, HydroUnit.HYDROGEN_EXCHANGER),
+                gas(HydroUnitRig.RELIEF, HydroDieselRig.RELIEF_BORE, absorber, LIMIT)));
+        out.addAll(makeup(s, HydroUnit.TRAIN, HydroUnit.COMPRESSOR));
+        out.addAll(List.of(gas(HydroUnit.QUENCH, s.bore(HydroUnit.QUENCH), HydroUnit.HYDROGEN_EXCHANGER, HydroUnit.REACTOR),
+                liquid("separator oil", s.bore("separator oil"), HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR), liquid("flashed oil", s.bore("flashed oil"), HydroUnit.LP_SEPARATOR, HydroUnit.STRIPPER_EXCHANGER),
+                liquid(HydroUnit.STRIPPER_FEED, s.bore(HydroUnit.STRIPPER_FEED), HydroUnit.STRIPPER_EXCHANGER, HydroUnit.STRIPPER), liquid(HydroUnit.SOUR_WATER, s.bore(HydroUnit.SOUR_WATER), HydroUnit.HP_SEPARATOR, LIMIT),
+                gas(HydroUnit.FLASH_GAS, s.bore(HydroUnit.FLASH_GAS), HydroUnit.LP_SEPARATOR, LIMIT), gas(HydroDieselRig.OFF_GAS, s.bore(HydroUnit.OFF_GAS), HydroUnit.STRIPPER, LIMIT),
+                liquid(HydroDieselRig.PRODUCT, s.bore(HydroUnit.PRODUCT), HydroUnit.STRIPPER, LIMIT), liquid(HydroUnit.WASH_WATER, SourWaterUnit.branch(HydroDieselRig.WASH_KILOGRAMS), LIMIT, HydroUnit.WASH_PUMP)));
+        out.addAll(between("U-300"));
+        return out;
+    }
+
+    /** U-400's, as its rig in the row has them; its rig beside the rack, on its new sizes, and its product columns may change them. */
+    static List<Carried> residueLines() {
+        var s = HydroResidueUnit.SIZED;
+        String absorber = HydroResidueUnit.ABSORBER.tag(), exchanger = HydroResidueUnit.HYDROGEN_EXCHANGER;
+        var out = new ArrayList<>(List.of(liquid(HydroResidueUnit.FEED, s.bore(HydroResidueUnit.FEED), LIMIT, HydroResidueUnit.CHARGE_PUMP), gas(HydroResidueRig.FUEL, fuel(s, HydroResidueUnit.HEATER), LIMIT, HydroResidueUnit.HEATER),
+                liquid(LoopAbsorber.LEAN, s.bore(LoopAbsorber.LEAN), LIMIT, absorber), liquid(LoopAbsorber.RICH, s.bore(LoopAbsorber.RICH), absorber, LIMIT),
+                gas(LoopAbsorber.PURGE, s.bore(LoopAbsorber.PURGE), absorber, LIMIT), gas(HydroResidueUnit.TREAT_GAS, s.bore(HydroResidueUnit.TREAT_GAS), HydroResidueUnit.COMPRESSOR, exchanger),
+                gas(HydroUnitRig.RELIEF, HydroResidueRig.RELIEF_BORE, absorber, LIMIT)));
+        out.addAll(makeup(s, HydroResidueUnit.TRAIN, HydroResidueUnit.COMPRESSOR));
+        out.addAll(List.of(gas(HydroResidueUnit.QUENCH, s.bore(HydroResidueUnit.QUENCH), exchanger, HydroResidueUnit.REACTOR), gas(HydroResidueUnit.QUENCH_2, s.bore(HydroResidueUnit.QUENCH), exchanger, HydroResidueUnit.SECOND_REACTOR),
+                gas(HydroResidueUnit.INTERSTAGE, s.bore(HydroResidueUnit.QUENCH), exchanger, HydroResidueUnit.SECOND_REACTOR), liquid(HydroResidueUnit.SOUR_WATER, s.bore(HydroResidueUnit.SOUR_WATER), HydroResidueUnit.COLD_SEPARATOR, LIMIT),
+                liquid("hot oil 2", s.bore("hot oil 2"), HydroResidueUnit.HOT_SEPARATOR, HydroResidueUnit.HOT_FLASH), liquid("cold oil 2", s.bore("cold oil 2"), HydroResidueUnit.COLD_SEPARATOR, HydroResidueUnit.COLD_FLASH),
+                liquid("hot oil 3", s.bore("hot oil 3"), HydroResidueUnit.HOT_FLASH, PRODUCT_PLACE), liquid("cold oil 3", s.bore("cold oil 3"), HydroResidueUnit.COLD_FLASH, PRODUCT_PLACE)));
+        out.addAll(List.of(gas(HydroResidueUnit.STEAM, s.bore(HydroResidueUnit.STEAM), LIMIT, PRODUCT_PLACE), gas(HydroResidueUnit.FLASH_GAS, s.bore(HydroResidueUnit.FLASH_GAS), HydroResidueUnit.COLD_FLASH, LIMIT),
+                gas(HydroResidueUnit.OFF_GAS, s.bore(HydroResidueUnit.OFF_GAS), PRODUCT_PLACE, LIMIT), liquid(HydroResidueUnit.FUEL_OIL, s.bore(HydroResidueUnit.FUEL_OIL), PRODUCT_PLACE, LIMIT),
+                liquid(HydroResidueUnit.DISTILLATE, s.bore(HydroResidueUnit.DISTILLATE), PRODUCT_PLACE, LIMIT), liquid(HydroResidueUnit.OVERHEAD_WATER, s.bore(HydroResidueUnit.OVERHEAD_WATER), PRODUCT_PLACE, LIMIT),
+                liquid(HydroResidueUnit.WASH_WATER, s.bore(HydroResidueUnit.WASH_WATER), LIMIT, HydroResidueUnit.WASH_PUMP)));
+        out.addAll(between("U-400"));
+        return out;
+    }
+
+    /** U-500's with its one gas loop, as {@link HydroCrackerLoopRig} has them in the row; its rig beside the rack, on its new sizes, may change them. */
+    static List<Carried> crackerLines() {
+        var s = HydroCrackerUnit.SIZED;
+        String absorber = HydroCrackerUnit.ABSORBER.tag(), recycle = HydroCrackerUnit.TREATER_COMPRESSOR;
+        var out = new ArrayList<>(List.of(liquid(HydroCrackerUnit.FEED, s.bore(HydroCrackerUnit.FEED), LIMIT, HydroCrackerUnit.CHARGE_PUMP), gas(HydroCrackerRig.FUEL, fuel(s, HydroCrackerUnit.HEATER), LIMIT, HydroCrackerUnit.HEATER),
+                gas(HydroCrackerRig.GAS_HEATER_FUEL, fuel(s, HydroCrackerUnit.GAS_HEATER), LIMIT, HydroCrackerUnit.GAS_HEATER), gas(HydroCrackerRig.COLUMN_FUEL, fuel(s, HydroCrackerUnit.COLUMN_HEATER), LIMIT, HydroCrackerUnit.COLUMN_HEATER),
+                liquid(LoopAbsorber.LEAN, s.bore(LoopAbsorber.LEAN), LIMIT, absorber), liquid(LoopAbsorber.RICH, s.bore(LoopAbsorber.RICH), absorber, LIMIT),
+                gas(LoopAbsorber.PURGE, s.bore(LoopAbsorber.PURGE), absorber, LIMIT), gas(HydroUnitRig.RELIEF, HydroCrackerRig.RELIEF_BORE, absorber, LIMIT)));
+        out.addAll(makeup(s, HydroCrackerSheet.TRAIN, recycle));
+        out.addAll(List.of(gas(HydroCrackerUnit.TREAT_GAS, s.bore(HydroCrackerUnit.TREAT_GAS), recycle, HydroCrackerUnit.CRACKER_GAS_EXCHANGER), gas("hydrogen 1", s.bore("hydrogen 1"), recycle, HydroCrackerUnit.TREAT_GAS_EXCHANGER),
+                gas(HydroCrackerUnit.TREATER_QUENCH, s.bore(HydroCrackerUnit.TREATER_QUENCH), HydroCrackerUnit.CRACKER_GAS_EXCHANGER, HydroCrackerUnit.TREATER),
+                gas(HydroCrackerUnit.CRACKER_QUENCH, s.bore(HydroCrackerUnit.CRACKER_QUENCH), HydroCrackerUnit.CRACKER_GAS_EXCHANGER, HydroCrackerUnit.CRACKER),
+                liquid(HydroCrackerUnit.SOUR_WATER, s.bore(HydroCrackerUnit.SOUR_WATER), HydroCrackerUnit.TREATER_SEPARATOR, LIMIT), liquid("flashing oil 1", s.bore("flashing oil 1"), HydroCrackerUnit.TREATER_SEPARATOR, HydroCrackerUnit.FLASH_DRUM),
+                gas(HydroCrackerUnit.FLASH_GAS, s.bore(HydroCrackerUnit.FLASH_GAS), HydroCrackerUnit.FLASH_DRUM, LIMIT), liquid("product oil 1", s.bore("product oil 1"), HydroCrackerUnit.FLASH_DRUM, HydroCrackerUnit.PRODUCT_EXCHANGER),
+                liquid("product oil 2", s.bore("product oil 2"), HydroCrackerUnit.PRODUCT_EXCHANGER, HydroCrackerUnit.COLUMN_HEATER)));
+        // The recycle oil has the charge's bore until the unit is sized again.
+        out.addAll(List.of(liquid(HydroCrackerUnit.UNCONVERTED, s.bore(HydroCrackerUnit.UNCONVERTED), HydroCrackerUnit.OIL_PUMP, LIMIT), liquid("recycle oil 2", s.bore(HydroCrackerUnit.CHARGE), HydroCrackerUnit.OIL_PUMP, HydroCrackerUnit.GAS_HEATER),
+                liquid(HydroCrackerUnit.DIESEL, s.bore(HydroCrackerUnit.DIESEL), HydroCrackerUnit.COLUMN, LIMIT), liquid(HydroCrackerUnit.JET, s.bore(HydroCrackerUnit.JET), HydroCrackerUnit.COLUMN, LIMIT),
+                gas(HydroCrackerUnit.OFF_GAS, s.bore(HydroCrackerUnit.OFF_GAS), HydroCrackerUnit.COLUMN, LIMIT), liquid(HydroCrackerUnit.WASH_WATER, s.bore(HydroCrackerUnit.WASH_WATER), LIMIT, HydroCrackerUnit.WASH_PUMP)));
+        out.addAll(between("U-500"));
+        return out;
+    }
+
+    /** U-600's, as {@link TreatingRig} lays them. */
+    static List<Carried> treatingLines() {
+        var s = TreatingUnit.SIZED;
+        String column = TreatingUnit.REGENERATOR, exchanger = TreatingUnit.EXCHANGER, drum = TreatingUnit.SURGE_DRUM;
+        var out = new ArrayList<>(List.of(gas(TreatingUnit.STEAM, s.bore(TreatingUnit.STEAM), FAR, column), liquid(TreatingUnit.CONDENSATE, TreatingUnit.CONDENSATE_BORE, column, FAR),
+                gas(TreatingUnit.ACID_GAS, s.bore(TreatingUnit.ACID_GAS), column, FAR), liquid(TreatingUnit.COLUMN_FEED, s.bore(TreatingUnit.COLUMN_FEED), exchanger, column), liquid("lean 1", s.bore("lean 1"), column, exchanger),
+                liquid("lean 2", s.bore("lean 2"), exchanger, TreatingUnit.LEAN_COOLER), liquid(TreatingUnit.WATER_MAKEUP, s.bore(TreatingUnit.WATER_MAKEUP), FAR, drum), liquid(TreatingUnit.SOLUTION_MAKEUP, TreatingUnit.SOLUTION_BORE, FAR, drum),
+                gas(TreatingUnit.VENT, TreatingUnit.NITROGEN_BORE, drum, FAR), gas(TreatingUnit.NITROGEN, TreatingUnit.NITROGEN_BORE, FAR, drum)));
+        for (var pump : TreatingUnit.LEAN_PUMPS) out.addAll(List.of(liquid(pump.lean(), s.bore(pump.lean()), pump.tag(), LIMIT), liquid(pump.spillback(), s.bore(pump.lean()), pump.tag(), drum),
+                liquid(pump.lean(), s.bore(pump.lean()), LIMIT, UnitPlan.CORRIDOR)));
+        out.add(liquid(TreatingUnit.RICH, s.bore(TreatingUnit.RICH), UnitPlan.CORRIDOR, LIMIT));
+        return out;
+    }
+
+    /** U-700's, as {@link SourWaterRig} lays them. */
+    static List<Carried> sourWaterLines() {
+        var s = SourWaterUnit.SIZED;
+        String column = SourWaterUnit.STRIPPER, exchanger = SourWaterUnit.EXCHANGER, drum = SourWaterUnit.WASH_DRUM;
+        return List.of(gas(SourWaterUnit.STEAM, s.bore(SourWaterUnit.STEAM), FAR, column), liquid(SourWaterUnit.CONDENSATE, SourWaterRig.CONDENSATE_BORE, column, FAR),
+                gas(SourWaterUnit.SOUR_GAS, s.bore(SourWaterUnit.SOUR_GAS), column, FAR), liquid(SourWaterUnit.COLUMN_FEED, s.bore(SourWaterUnit.COLUMN_FEED), exchanger, column),
+                liquid("stripped 1", s.bore("stripped 1"), column, exchanger), liquid("stripped 2", SourWaterUnit.STRIPPED_BORE, exchanger, SourWaterUnit.WASH_COOLER), liquid(SourWaterUnit.SOFT_WATER, SourWaterRig.SOFT_BORE, LIMIT, SourWaterUnit.WASH_COOLER),
+                gas(SourWaterUnit.VENT, SourWaterRig.NITROGEN_BORE, drum, LIMIT), gas(SourWaterUnit.WASH_NITROGEN, SourWaterRig.NITROGEN_BORE, LIMIT, drum), liquid(SourWaterUnit.WASH, SourWaterUnit.TRUNK, SourWaterUnit.WASH_PUMP, LIMIT),
+                liquid(SourWaterUnit.WASH_SPILLBACK, SourWaterRig.SPILLBACK_BORE, SourWaterUnit.WASH_PUMP, SourWaterUnit.WASH_COOLER), liquid(SourWaterUnit.FEED, SourWaterUnit.TRUNK, UnitPlan.CORRIDOR, LIMIT),
+                liquid(SourWaterUnit.WASH, SourWaterUnit.TRUNK, LIMIT, UnitPlan.CORRIDOR));
+    }
+
+    /** U-800's, as {@link HydrogenRig} lays them. */
+    static List<Carried> hydrogenLines() {
+        return List.of(gas(HydrogenUnit.RAW, HydrogenUnit.SIZED.bore(HydrogenUnit.FEED), FAR, HydrogenUnit.ADSORBERS), gas(HydrogenUnit.HEADER, RackLines.trunk(RackLines.Header.HYDROGEN), LIMIT, UnitPlan.CORRIDOR),
+                gas(HydrogenUnit.PURGES, RackLines.trunk(RackLines.Header.PURGES), UnitPlan.CORRIDOR, LIMIT));
     }
 }

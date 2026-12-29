@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The lines between the units on the refinery's racks, places only: which line goes through and which end on it, and that every one of them finds its lanes. */
 final class RackLinesTest {
     private static final BlockPos SPAWN = new BlockPos(13, -59, -7);
-    private final RefineryPlot plot = new RefineryPlot(UnitPlans.lots(), SPAWN);
+    private final RefineryPlot plot = RefineryPlot.of(SPAWN);
     private final PipeRack main = plot.mainRack();
     private final Map<String, PipeRack> racks = new HashMap<>();
     private final Map<Header, List<Route>> routes = new HashMap<>();
@@ -110,19 +110,14 @@ final class RackLinesTest {
         var all = new ArrayList<Route>();
         for (var header : Header.values()) all.addAll(routes.get(header));
         all.addAll(leans);
-        for (var r : all) {
-            var from = r.stub().getLast();
-            for (int k = 0; k <= r.runs().size(); k++) {
-                boolean ends = k == r.runs().size();
-                var to = ends ? r.last() : r.runs().get(k).getFirst();
-                var by = r.racks(main, k == 0, ends);
-                var at = from;
-                for (int i = 0; i < by.size(); i++) {
-                    var run = by.get(i).ride(by.get(i).tiers().get(r.tier()), r.bore(), at, i + 1 < by.size() ? by.get(i + 1).nearest(at) : to);
-                    for (var pipe : List.of(run.before(), run.after())) for (var road : plot.roads()) assertFalse(road.contains(pipe.atY(SPAWN.getY())), r.line() + " comes down over a road at " + pipe);
-                    at = run.after();
-                }
-                if (!ends) from = r.runs().get(k).getLast();
+        for (var r : all) for (var run : r.ride(main)) for (var pipe : List.of(run.before(), run.after())) for (var road : plot.roads())
+            assertFalse(road.contains(pipe.atY(SPAWN.getY())), r.line() + " comes down over a road at " + pipe);
+        // A line that leaves its unit's rack for the main one comes off past the road, not before it.
+        for (var place : plot.places()) {
+            var rack = racks.get(place.lot.name());
+            for (int tier : rack.tiers()) for (var lane : rack.lanes(tier)) {
+                int near = place.lot.side() == Side.WEST ? lane.to() : lane.from();
+                assertTrue(Math.abs(near - SPAWN.getX()) < RefineryPlot.CORRIDOR / 2 - RefineryPlot.CLEAR - RefineryPlot.ROAD + 1, place.lot.name() + " has a line off at " + near);
             }
         }
         for (int tier : main.tiers()) assertTrue(main.spare(tier) >= .2, "a fifth of the main rack's width stays empty: " + main.spare(tier));

@@ -135,14 +135,20 @@ class PipeRackTest {
         assertThrows(IllegalArgumentException.class, () -> new PipeRack(true, 0, 60, -4, 8, 0, List.of(), 0));
     }
 
-    /** Lines that pass the rack's end keep a block between them, so the pipes beyond do too: four on a tier of eight bays. */
+    /** Lines that pass the rack's end keep a block between them, so the pipes beyond do too: four on a tier of eight bays. A fifth comes off beside the end, at the station nearest to it, and never on the far side of a road. */
     @Test
     void linesPassTheEndApart() {
         var rack = rack(true);
         var columns = new ArrayList<Integer>();
         for (int i = 0; i < 4; i++) columns.add(rack.ride(5, .1, new BlockPos(4 + 3 * i, 2, -9), new BlockPos(80, 5, 0)).after().getZ());
         for (int i = 0; i < 4; i++) for (int j = 0; j < i; j++) assertTrue(Math.abs(columns.get(i) - columns.get(j)) >= 2, columns.toString());
-        assertThrows(IllegalStateException.class, () -> rack.ride(5, .1, new BlockPos(30, 2, -9), new BlockPos(80, 5, 0)));
+        var beside = rack.ride(5, .1, new BlockPos(30, 2, -9), new BlockPos(80, 5, 0));
+        assertEquals(59, beside.after().getX());
+        assertEquals(4, beside.after().getY(), "under its bay");
+        var over = new PipeRack(true, 0, 60, 0, 1, 0, List.of(new PipeRack.Span(50, 58)), 5, 7);
+        over.ride(5, .1, new BlockPos(4, 2, -9), new BlockPos(80, 5, 0));
+        assertEquals(59, over.ride(5, .1, new BlockPos(7, 2, -9), new BlockPos(80, 5, 0)).after().getX());
+        assertThrows(IllegalStateException.class, () -> over.ride(5, .1, new BlockPos(10, 2, -9), new BlockPos(80, 5, 0)), "the next free station lies before the road");
     }
 
     /** A lane given back is free again, its stations and its place at the rack's end too. */

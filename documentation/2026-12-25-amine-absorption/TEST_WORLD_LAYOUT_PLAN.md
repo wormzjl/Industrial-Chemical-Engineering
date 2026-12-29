@@ -373,3 +373,30 @@ The wash pumps' and the make-up trains' own check valves stay unmarked. Acid gas
 **U-300 beside its rack** (`HydroDieselRig.racked`, review batch `review-rack-u300`): all its ends stand at the battery limit, the solvent, the stripper's gas and the fuel north of the rack, the rest south of it. By
 the rack go the feed, the wash and sour water, the solvent, the flashed oil and the stripper's feed on the lower tier; the make-up, the treat gas to E-302, the purge, the relief, the flash gas and the fuel on the upper.
 The hot train runs nozzle to nozzle. The stripper's gas and the diesel now go to the limit; its naphtha, its water and its steam still have their ends beside the column.
+
+## 12. The racks' widths follow from their lines (2026-12-29, unbuilt; replaces every width given above)
+
+A rack is as narrow as takes all its lines with a fifth of each tier empty at its fullest place, the main rack not under 6 and a unit's not under 4. `UnitPlan.narrowest` and `RefineryPlot.narrowest` lay the lines
+on a rack of each width in turn; the lines are written down by unit in `UnitPlans`. A line that rides a unit's rack and is not written there stops the build.
+
+**What asked for wide racks was their ends, not their load.** Two pipes past a rack's end keep a block between them, so an end takes a line in every second bay: four lines a tier asked for seven bays. That
+held at the corridor (four liquids at U-300, U-400, U-500 and U-600) and at the far end (four gases at U-600; four gases to the reactors and heaters at U-400 and U-500). Now a line that finds the end taken
+comes off the rack beside it, at the nearest station, and never on the far side of a road.
+
+Computed with the Python copy (`widths.py`, `lanes.py`); the Java has not run. A bay has four positions a tier.
+
+| Rack | Fullest place, lower / upper tier, positions | Width with the ends as they were | Width now | Fill, lower / upper | Unit's ground, before | now |
+|---|---|---|---|---|---|---|
+| Main | 5 / 3 | | 6 (floor) | 21 % / 13 % | | |
+| U-300 | 8 / 5 | 7 | 4 (floor) | 50 % / 31 % | 115 x 73 | 115 x 69 |
+| U-400 | 13 / 10 | 7 | 5 | 65 % / 50 % | 145 x 79 | 145 x 76 |
+| U-500 | 13 / 11 | 7 | 5 | 65 % / 55 % | 183 x 97 | 183 x 94 |
+| U-600 | 6 / 5 | 7 | 4 (floor) | 38 % / 31 % | 68 x 63 | 68 x 59 |
+| U-700 | 4 / 2 | 4 | 4 (floor) | 25 % / 13 % | 67 x 63 | 67 x 59 |
+| U-800 | 0 / 3 | 4 | 4 (floor) | 0 % / 19 % | 25 x 43 | 25 x 39 |
+
+- U-400's and U-500's lines are those of their rigs in the row, at the old sizes, with U-400's product columns as one place; their widths come again with their sizes.
+- The widths stay the same with every piece up to 3 blocks larger.
+- The corridor keeps its 36 and its roads their places. A unit's rack reaches two blocks farther, to a block short of the narrower main rack.
+- The tees under the main rack stand in its columns 1 and 4: hydrogen, purge north of a unit's centre line, sour and wash water south of it, the rich solvent 10 south. No crossing road comes within 13 of a unit's
+  centre line there.

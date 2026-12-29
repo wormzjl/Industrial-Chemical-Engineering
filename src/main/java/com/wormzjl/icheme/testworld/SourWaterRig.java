@@ -57,9 +57,9 @@ public final class SourWaterRig extends HydroUnitRig {
     /** kg/mol of ammonia, of hydrogen sulfide. */
     private static final double AMMONIA_MASS = .0170305, SULFIDE_MASS = .0340809;
     /** The bores the sheet does not size, m: the drum's nitrogen; the reboiler's condensate, which carries steam until the column takes heat. */
-    private static final double NITROGEN_BORE = .05, CONDENSATE_BORE = .15;
+    static final double NITROGEN_BORE = .05, CONDENSATE_BORE = .15;
     /** The soft water's, which fills D-702 to its level in two minutes of process time; what is left over, under the drum's 0.2 bar; P-702's spillback, which takes all of it while the units take none, m. */
-    private static final double SOFT_BORE = .075, EXCESS_BORE = .05, SPILLBACK_BORE = .075;
+    static final double SOFT_BORE = .075, EXCESS_BORE = .05, SPILLBACK_BORE = .075;
     private static final List<String> IN = List.of(SourWaterUnit.FEED, SourWaterUnit.STORED, SourWaterUnit.NITROGEN, SourWaterUnit.SOFT_WATER, SourWaterUnit.WASH_NITROGEN),
             OUT = List.of(SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.WASH, SourWaterUnit.STRIPPED, SourWaterUnit.VENT);
     private static final List<String> DRUMS = List.of(SourWaterUnit.DRUM, SourWaterUnit.WASH_DRUM);
@@ -80,7 +80,7 @@ public final class SourWaterRig extends HydroUnitRig {
     public static SourWaterRig racked(ServerLevel level, BlockPos limit) {
         var side = RefineryPlot.Side.EAST;
         MaterialCatalog catalog = MaterialRuntime.active();
-        var plan = UnitPlans.sourWater(UnitPlans.feet(SourWaterUnit.SIZED));
+        var plan = UnitPlans.sourWater(UnitPlans.feet(SourWaterUnit.SIZED), RefineryPlot.NARROWEST);
         var plant = racked(level, plan, side, limit, SourWaterUnit.STRIPPER);
         plant.services = Service::sourWater;
         var rig = new SourWaterRig(plant, new CrudeUnitPlant.Rig(plant, SourWaterUnit.options(catalog, SourWaterUnit.SIZED)));

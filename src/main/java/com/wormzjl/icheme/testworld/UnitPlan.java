@@ -2,6 +2,7 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import net.minecraft.core.BlockPos;
@@ -11,20 +12,21 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.IntFunction;
 
 /**
  * Where a unit's equipment stands beside its pipe rack, worked out from its sizes and the distances a refinery keeps (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, sections 2 and 8).
  * It holds places only. What is given is the order: each item takes the first place out from the battery limit that keeps its distance from all that stand already, so a unit sized again keeps its order and
  * its distances.
  *
- * <p>{@code d} counts blocks out from the battery limit, 0 the first of the unit's ground; {@code z} counts them from the rack's centre line, north below 0. The rack takes {@link #RACK_NORTH} to
- * {@link #RACK_SOUTH}. A unit west of the main rack has its {@code d} to the west, one east of it to the east: nothing is turned, only told off the other way.
+ * <p>{@code d} counts blocks out from the battery limit, 0 the first of the unit's ground; {@code z} counts them from the rack's centre line, north below 0. The rack takes {@link #rackNorth} to
+ * {@link #rackSouth}: as few bays as carry the unit's lines ({@link #narrowest}). A unit west of the main rack has its {@code d} to the west, one east of it to the east: nothing is turned, only told off the other way.
  */
 final class UnitPlan {
-    /** The rack across: eight bays, four on each side of the centre line. */
-    static final int RACK_NORTH = -4, RACK_SOUTH = 3;
-    /** Its first bay: it reaches over the corridor to a block short of the main rack ({@link RefineryPlot}). */
-    static final int RACK_FIRST = -12;
+    /** The least and the most bays a unit's rack has across, and the part of a tier's width, at its fullest place, that stays empty. */
+    static final int NARROWEST = 4, WIDEST = 16;
+    static final double SPARE = .2;
     /** Its tiers over the ground: process on the lower, gas and utilities on the upper. */
     static final int LOWER = 5, UPPER = 7;
     /** Free blocks between the rack and what stands beside it; a pump stands closer, by the straight run out of its nozzles alone. */
@@ -41,6 +43,20 @@ final class UnitPlan {
     static final int COMPRESSOR = 7, VESSEL = 2, PUMP = 1;
     /** The motor a compressor's place is kept for, kW, and a plunger pump's: over every drive the units have. */
     private static final double COMPRESSOR_MOTOR = 1000, PLUNGER_MOTOR = 500;
+
+    /** Where a line begins or ends that is at no piece: at the battery limit, past the rack's far end, over the corridor at the main rack. */
+    static final String LIMIT_END = "limit", FAR_END = "far end", CORRIDOR = "corridor";
+
+    /**
+     * A line that may ride the unit's rack.
+     *
+     * @param line its name on the unit's rig
+     * @param tier the rack's tier it takes, the lower 0
+     * @param bore m
+     * @param from a piece's tag, or one of {@link #LIMIT_END}, {@link #FAR_END}, {@link #CORRIDOR}; {@code to} the same
+     */
+    record Carried(String line, int tier, double bore, String from, String to) {
+    }
 
     enum Kind {HEATER, REACTOR, VESSEL, COOLER, COMPRESSOR, PUMP, COLUMN}
 
@@ -115,6 +131,76 @@ final class UnitPlan {
 
     private final Map<String, Item> items = new LinkedHashMap<>();
     private int rack;
+    /** The rack's bays across. */
+    final int width;
+    private List<Carried> carried = List.of();
+
+    UnitPlan(int width) {
+        this.width = width;
+    }
+
+    /** The rack's first and last column across, from the centre line. */
+    int rackNorth() {
+        return -(width / 2);
+    }
+
+    int rackSouth() {
+        return rackNorth() + width - 1;
+    }
+
+    /**
+     * The plan {@code order} gives with the narrowest rack that takes {@code lines} and keeps {@link #SPARE} of each tier empty; {@code first} is the rack's first bay out from the limit, over the corridor.
+     *
+     * @throws IllegalStateException where none does
+     */
+    static UnitPlan narrowest(int first, List<Carried> lines, IntFunction<UnitPlan> order) {
+        for (int width = NARROWEST; width <= WIDEST; width++) {
+            var plan = order.apply(width);
+            if (!plan.takes(first, lines)) continue;
+            plan.carried = List.copyOf(lines);
+            return plan;
+        }
+        throw new IllegalStateException("No rack up to " + WIDEST + " wide takes " + lines);
+    }
+
+    /** Whether the rack's width was worked out with the line {@code line} on it. */
+    boolean carries(String line) {
+        return carried.stream().anyMatch(c -> c.line().equals(line));
+    }
+
+    private boolean takes(int first, List<Carried> lines) {
+        var rack = loaded(first, lines);
+        return rack != null && rack.tiers().stream().allMatch(tier -> rack.spare(tier) >= SPARE - 1e-9);
+    }
+
+    /** The rack with {@code lines} on it, those that lie far enough apart to ride; null where one finds no lane. */
+    private @Nullable PipeRack loaded(int first, List<Carried> lines) {
+        var rack = rack(RefineryPlot.Side.EAST, BlockPos.ZERO, first, List.of(new PipeRack.Span(-RefineryPlot.CLEAR - RefineryPlot.ROAD, -RefineryPlot.CLEAR - 1)));
+        try {
+            for (var line : lines) {
+                boolean over = line.from().equals(CORRIDOR) || line.to().equals(CORRIDOR);
+                int a = over ? -RefineryPlot.CLEAR : station(line.from()), b = over ? first - 2 : station(line.to());
+                if (Math.abs(a - b) > DIRECT || over) rack.ride(rack.tiers().get(line.tier()), line.bore(), new BlockPos(a, 0, 0), new BlockPos(b, 0, 0));
+            }
+        } catch (IllegalStateException full) {
+            return null;
+        }
+        return rack;
+    }
+
+    /** How far out from the limit a line's end lies: a column's at its shell, another piece's at its middle. */
+    private int station(String end) {
+        if (end.equals(LIMIT_END)) return LIMIT - 1;
+        if (end.equals(FAR_END)) return rack + VERGE - 2;
+        var item = item(end);
+        return item.kind() == Kind.COLUMN && item.foot().x0() < 0 ? item.d0() - item.foot().x0() : (item.d0() + item.d1()) / 2;
+    }
+
+    /** Each tier's fullest place: how many of the four positions of each bay its lines take there. */
+    List<Integer> fullest(int first) {
+        var rack = Objects.requireNonNull(loaded(first, carried));
+        return rack.tiers().stream().map(tier -> (int) Math.rint((1 - rack.spare(tier)) * width * RackGeometry.POSITIONS)).toList();
+    }
 
     Collection<Item> items() {
         return items.values();
@@ -138,11 +224,11 @@ final class UnitPlan {
 
     /** The ground's first and last block across, {@link #VERGE} past what stands there. */
     int north() {
-        return Math.min(RACK_NORTH, items.values().stream().mapToInt(Item::z0).min().orElseThrow()) - VERGE;
+        return Math.min(rackNorth(), items.values().stream().mapToInt(Item::z0).min().orElseThrow()) - VERGE;
     }
 
     int south() {
-        return Math.max(RACK_SOUTH, items.values().stream().mapToInt(Item::z1).max().orElseThrow()) + VERGE;
+        return Math.max(rackSouth(), items.values().stream().mapToInt(Item::z1).max().orElseThrow()) + VERGE;
     }
 
     // ---- the places on a side of the main rack ----------------------------------------------------------------------------
@@ -170,7 +256,7 @@ final class UnitPlan {
     /** The unit's rack from its bay {@code from} out, in the world, {@code limit} the block at the limit on the centre line; {@code roads} pass under it. */
     PipeRack rack(RefineryPlot.Side side, BlockPos limit, int from, List<PipeRack.Span> roads) {
         int a = limit.getX() + at(side, from, 0).getX(), b = limit.getX() + at(side, rack, 0).getX(), ground = limit.getY();
-        return new PipeRack(true, Math.min(a, b), Math.max(a, b), limit.getZ() + RACK_NORTH, RACK_SOUTH - RACK_NORTH + 1, ground, roads, ground + LOWER, ground + UPPER);
+        return new PipeRack(true, Math.min(a, b), Math.max(a, b), limit.getZ() + rackNorth(), width, ground, roads, ground + LOWER, ground + UPPER);
     }
 
     // ---- the order ---------------------------------------------------------------------------------------------------------
@@ -211,8 +297,8 @@ final class UnitPlan {
     UnitPlan reactors(String north, Foot foot, @Nullable String south, @Nullable Foot second) {
         if (rack == 0) throw new IllegalStateException("The rack comes first");
         for (int d = rack + 1 + OFF_RACK; ; d++) {
-            var a = item(north, Kind.REACTOR, foot, d, RACK_NORTH - foot.across(), null);
-            var b = south == null || second == null ? null : item(south, Kind.REACTOR, second, d, RACK_SOUTH + 1, null);
+            var a = item(north, Kind.REACTOR, foot, d, rackNorth() - foot.across(), null);
+            var b = south == null || second == null ? null : item(south, Kind.REACTOR, second, d, rackSouth() + 1, null);
             if (!clear(a) || b != null && !clear(b)) continue;
             add(a);
             return b == null ? this : add(b);
@@ -232,7 +318,7 @@ final class UnitPlan {
 
     private Item beside(Row row, String tag, Kind kind, Foot foot, int d, int back, @Nullable String feeds) {
         int off = back + (kind == Kind.PUMP ? PUMP_OFF_RACK : OFF_RACK);
-        return item(tag, kind, foot, d, row == Row.NORTH ? RACK_NORTH - off - foot.across() : RACK_SOUTH + 1 + off, feeds);
+        return item(tag, kind, foot, d, row == Row.NORTH ? rackNorth() - off - foot.across() : rackSouth() + 1 + off, feeds);
     }
 
     private static Item item(String tag, Kind kind, Foot foot, int d, int z, @Nullable String feeds) {

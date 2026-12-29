@@ -14,12 +14,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -44,8 +46,8 @@ final class RackLines {
      * @param column   the main rack's column its tees lie under, and {@code beside} how far south of a unit's centre line: no two headers' lie together, and none on a road, which passes no nearer to a rack
      */
     enum Header {
-        HYDROGEN("U-800", HydrogenUnit.HEADER, true, HydroUnitRig.GASES, 2, -4), PURGES("U-800", HydrogenUnit.PURGES, false, HydroUnitRig.GASES, 7, -4),
-        RICH("U-600", TreatingUnit.RICH, false, HydroUnitRig.LIQUIDS, 2, 3), SOUR("U-700", SourWaterUnit.FEED, false, HydroUnitRig.LIQUIDS, 5, 3), WASH("U-700", SourWaterUnit.WASH, true, HydroUnitRig.LIQUIDS, 8, 3);
+        HYDROGEN("U-800", HydrogenUnit.HEADER, true, HydroUnitRig.GASES, 1, -4), PURGES("U-800", HydrogenUnit.PURGES, false, HydroUnitRig.GASES, 4, -4),
+        RICH("U-600", TreatingUnit.RICH, false, HydroUnitRig.LIQUIDS, 1, 10), SOUR("U-700", SourWaterUnit.FEED, false, HydroUnitRig.LIQUIDS, 1, 3), WASH("U-700", SourWaterUnit.WASH, true, HydroUnitRig.LIQUIDS, 4, 3);
 
         final String home, stream;
         final boolean supplies;
@@ -84,6 +86,25 @@ final class RackLines {
             // From a run on the ground beside the home its rack is the next: the way along the main one would be no way.
             if (along && !(ends && home != null && !first && besideHome())) out.add(main);
             if (ends && home != null) out.add(home);
+            return out;
+        }
+
+        /** Its lanes on the racks, one leg after the other, as {@link PlantBuilder#ride} takes them; the runs. */
+        List<PipeRack.Run> ride(PipeRack main) {
+            var out = new ArrayList<PipeRack.Run>();
+            var from = stub.getLast();
+            for (int k = 0; k <= runs.size(); k++) {
+                boolean ends = k == runs.size();
+                var to = ends ? last : runs.get(k).getFirst();
+                var by = racks(main, k == 0, ends);
+                var at = from;
+                for (int i = 0; i < by.size(); i++) {
+                    var run = by.get(i).ride(by.get(i).tiers().get(tier), bore, at, i + 1 < by.size() ? by.get(i + 1).nearest(at) : to);
+                    out.add(run);
+                    at = run.after();
+                }
+                if (!ends) from = runs.get(k).getLast();
+            }
             return out;
         }
 
@@ -187,12 +208,12 @@ final class RackLines {
         Function<String, PipeRack> racks = unit -> units.get(unit).rack;
         var all = new ArrayList<Route>();
         for (var header : Header.values()) {
-            var branches = lines.branches(header);
+            var branches = branches(header, lines::end);
             var home = units.get(header.home);
-            if (!branches.isEmpty() && home != null) all.addAll(routes(plot, main, racks, header, branches, home.joins.get(header.stream), trunk(header, home)));
+            if (!branches.isEmpty() && home != null) all.addAll(routes(plot, main, racks, header, branches, home.joins.get(header.stream), trunk(header)));
         }
         var amine = units.get(Header.RICH.home);
-        if (amine != null) all.addAll(leans(plot, racks, lines.leans(amine), amine.joins));
+        if (amine != null) all.addAll(leans(plot, racks, leansTo(lines::end), amine.joins));
         lines.plant.rack(main);
         lines.plant.rack(plot.cableBridge());
         lines.keep(plot, all);
@@ -202,11 +223,35 @@ final class RackLines {
     }
 
     /** What a header has to carry all of its units' at. */
-    private static double trunk(Header header, HydroUnitRig home) {
+    static double trunk(Header header) {
         return switch (header) {
             case SOUR, WASH -> SourWaterUnit.TRUNK;
-            default -> home.bores.get(header.stream);
+            case HYDROGEN -> HydrogenUnit.SIZED.bore(HydrogenUnit.HEADER);
+            case PURGES -> HydrogenRig.PURGES_BORE;
+            case RICH -> TreatingUnit.SIZED.bore(TreatingUnit.RICH);
         };
+    }
+
+    /**
+     * Whether {@code plot}'s main rack takes the lines between its units, each unit's own rack too, and keeps a fifth of each tier empty: the lanes alone, before a unit stands. A line's end is put on its unit's
+     * centre line at the battery limit.
+     */
+    static boolean fits(RefineryPlot plot) {
+        var main = plot.mainRack();
+        var racks = new HashMap<String, PipeRack>();
+        for (var place : plot.places()) racks.put(place.lot.name(), place.rack());
+        BiFunction<String, String, @Nullable End> ends = (unit, stream) -> new End(plot.place(unit).at(1, 0), plot.place(unit).lot.side() == RefineryPlot.Side.WEST ? Direction.EAST : Direction.WEST);
+        var all = new ArrayList<Route>();
+        for (var header : Header.values()) all.addAll(routes(plot, main, racks::get, header, branches(header, ends), ends.apply(header.home, header.stream), trunk(header)));
+        var pumps = new HashMap<String, End>();
+        for (var pump : TreatingUnit.LEAN_PUMPS) pumps.put(pump.lean(), ends.apply(Header.RICH.home, pump.lean()));
+        all.addAll(leans(plot, racks::get, leansTo(ends), pumps));
+        try {
+            for (var route : all) route.ride(main);
+        } catch (IllegalStateException full) {
+            return false;
+        }
+        return main.tiers().stream().allMatch(tier -> main.spare(tier) >= UnitPlan.SPARE - 1e-9);
     }
 
     private RackLines(ServerLevel level, RefineryPlot plot, Map<String, HydroUnitRig> units) {
@@ -221,26 +266,32 @@ final class RackLines {
     private static final int HIGH = RefineryPlot.CABLES + 2;
 
     /** What {@code header} joins: each unit's end of it, where the unit stands and has one. */
-    private List<Branch> branches(Header header) {
+    static List<Branch> branches(Header header, BiFunction<String, String, @Nullable End> ends) {
         var out = new ArrayList<Branch>();
         switch (header) {
-            case HYDROGEN -> HydrogenUnit.LOOPS.forEach(loop -> branch(out, HydrogenUnit.makeup(loop.unit()), loop.unit(), HydroUnit.MAKEUP, HydrogenUnit.SIZED.bore(HydrogenUnit.makeup(loop.unit()))));
-            case PURGES -> HydrogenUnit.LOOPS.forEach(loop -> branch(out, HydrogenUnit.purge(loop.unit()), loop.unit(), LoopAbsorber.PURGE, HydrogenUnit.SIZED.bore(HydrogenUnit.purge(loop.unit()))));
-            case RICH -> TreatingUnit.LEAN_PUMPS.forEach(pump -> branch(out, pump.rich(), pump.unit(), LoopAbsorber.RICH, units.containsKey(pump.unit()) ? units.get(pump.unit()).bores.get(LoopAbsorber.RICH) : 0));
-            case SOUR -> SourWaterUnit.WATERS.forEach(w -> branch(out, w.line(), w.unit(), w.stream(), SourWaterUnit.branch(w.mass())));
-            case WASH -> SourWaterUnit.WASHES.forEach(w -> branch(out, w.line(), w.unit(), w.stream(), SourWaterUnit.branch(w.mass())));
+            case HYDROGEN -> HydrogenUnit.LOOPS.forEach(loop -> branch(out, ends, HydrogenUnit.makeup(loop.unit()), loop.unit(), HydroUnit.MAKEUP, HydrogenUnit.SIZED.bore(HydrogenUnit.makeup(loop.unit()))));
+            case PURGES -> HydrogenUnit.LOOPS.forEach(loop -> branch(out, ends, HydrogenUnit.purge(loop.unit()), loop.unit(), LoopAbsorber.PURGE, HydrogenUnit.SIZED.bore(HydrogenUnit.purge(loop.unit()))));
+            case RICH -> TreatingUnit.LEAN_PUMPS.forEach(pump -> branch(out, ends, pump.rich(), pump.unit(), LoopAbsorber.RICH, UnitPlans.sized(pump.unit()).bore(LoopAbsorber.RICH)));
+            case SOUR -> SourWaterUnit.WATERS.forEach(w -> branch(out, ends, w.line(), w.unit(), w.stream(), SourWaterUnit.branch(w.mass())));
+            case WASH -> SourWaterUnit.WASHES.forEach(w -> branch(out, ends, w.line(), w.unit(), w.stream(), SourWaterUnit.branch(w.mass())));
         }
         return out;
     }
 
-    private List<Branch> leans(HydroUnitRig amine) {
+    /** The lean solvent's: each unit's own line, and its end there. */
+    static List<Branch> leansTo(BiFunction<String, String, @Nullable End> ends) {
         var out = new ArrayList<Branch>();
-        for (var pump : TreatingUnit.LEAN_PUMPS) branch(out, pump.lean(), pump.unit(), LoopAbsorber.LEAN, amine.bores.get(pump.lean()));
+        for (var pump : TreatingUnit.LEAN_PUMPS) branch(out, ends, pump.lean(), pump.unit(), LoopAbsorber.LEAN, TreatingUnit.SIZED.bore(pump.lean()));
         return out;
     }
 
-    private void branch(List<Branch> out, String line, String unit, String stream, double bore) {
-        var end = units.containsKey(unit) ? units.get(unit).joins.get(stream) : null;
+    /** The end that {@code unit} left open for {@code stream}; null where it does not stand or has none. */
+    private @Nullable End end(String unit, String stream) {
+        return units.containsKey(unit) ? units.get(unit).joins.get(stream) : null;
+    }
+
+    private static void branch(List<Branch> out, BiFunction<String, String, @Nullable End> ends, String line, String unit, String stream, double bore) {
+        var end = ends.apply(unit, stream);
         if (end != null) out.add(new Branch(line, unit, end, bore));
     }
 

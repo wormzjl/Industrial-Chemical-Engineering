@@ -573,6 +573,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - - 2026-12-29: U-400's rig with two reactors, the gas between them and the quench override from each bed's own bottom, unbuilt; its oil stop watches both reactors.
 - - 2026-12-29: The screens of U-600, U-700 and U-800 arranged, and the three rigs able to stand beside their racks by their plans, unbuilt; the world still builds the row.
 - 2026-12-29: The lines between the units on the main rack (`RackLines`), with the list of the twenty check valves of step 8, and U-300 beside its rack, unbuilt.
+- 2026-12-29: The racks' widths follow from their lines: the main rack 6 bays, the units' 4 or 5; a line that finds a rack's end taken comes off beside it. Unbuilt.
 
 ## Open items
 

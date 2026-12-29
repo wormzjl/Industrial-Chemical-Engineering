@@ -19,7 +19,7 @@ import java.util.Set;
  *
  * <p>A tier is one bay high. A bay carries four positions side by side ({@link RackGeometry}); a line takes as many of them as it is wide and keeps them for its whole run, and a lane has two ends and
  * no tee. A line comes onto the lowest tier from the cell under its bay, out of a pipe there. It comes onto a tier above through the level under that tier: in at the rack's side, across to its lane's bay and up,
- * so it crosses no lane. It may also pass through the rack's end, on its tier's height. A rack that turns off another stands one block higher or lower, and a line changes over between the two.
+ * so it crosses no lane. It may also pass through the rack's end, on its tier's height; where the end has no free bay for it, it comes on or off at the station nearest to that end instead. A rack that turns off another stands one block higher or lower, and a line changes over between the two.
  *
  * <p>A station is a place along the rack: x on a rack that runs from west to east, z on one from north to south. Over a road the rack stands free: no leg is set there.
  */
@@ -145,15 +145,28 @@ final class PipeRack {
 
     /**
      * The run of a line of bore {@code bore}, m, on the tier at the height {@code tier}, that comes from {@code a} and goes on to {@code b}, its lane kept from now on. It comes on at the station nearest to {@code a} and off at the one nearest
-     * to {@code b}; a point past an end of the rack is met through that end.
+     * to {@code b}; a point past an end of the rack is met through that end, or beside it at the nearest station where the end is taken.
      *
      * @throws IllegalStateException where the tier has no free lane or no free station
      */
     Run ride(int tier, double bore, BlockPos a, BlockPos b) {
         if (!tiers.contains(tier)) throw new IllegalArgumentException("No tier at " + tier + ": " + tiers);
-        int wide = positions(bore);
-        var in = Gate.of(this, a);
-        var out = Gate.of(this, b);
+        Gate in = Gate.of(this, a), out = Gate.of(this, b);
+        IllegalStateException none = null;
+        // Through both ends first, then beside the one, the other, both.
+        for (int k = 0; k < 4; k++) {
+            boolean besideOut = (k & 1) != 0, besideIn = (k & 2) != 0;
+            if (besideOut && !out.end() || besideIn && !in.end()) continue;
+            try {
+                return ride(tier, positions(bore), besideIn ? in.beside() : in, besideOut ? out.beside() : out, a, b);
+            } catch (IllegalStateException refused) {
+                if (none == null) none = refused;
+            }
+        }
+        throw none;
+    }
+
+    private Run ride(int tier, int wide, Gate in, Gate out, BlockPos a, BlockPos b) {
         int on = in.end() ? in.station() : station(tier, in.station(), out.end() ? out.station() : null), off = out.end() ? out.station() : station(tier, out.station(), on);
         if (Math.abs(on - off) < APART) throw new IllegalStateException("No run on the rack between " + a.toShortString() + " and " + b.toShortString());
         Lane lane = null;
@@ -195,12 +208,17 @@ final class PipeRack {
             int s = rack.station(at);
             return new Gate(Math.clamp(s, rack.first, rack.last), s < rack.first || s > rack.last, 2 * rack.column(at) >= rack.width);
         }
+
+        /** The same place, met from beside the rack. */
+        Gate beside() {
+            return new Gate(station, false, high);
+        }
     }
 
-    /** The free station of {@code tier} nearest to {@code wanted}: no leg and no road under it, {@link #APART} from the others and from {@code other}. */
+    /** The free station of {@code tier} nearest to {@code wanted}: no leg, no road under it nor between the two, {@link #APART} from the others and from {@code other}. */
     private int station(int tier, int wanted, @Nullable Integer other) {
         for (int k = 0; k <= last - first; k++) for (int s : new int[]{wanted + k, wanted - k}) {
-            if (s <= first || s >= last || leg(s) || roads.stream().anyMatch(road -> road.holds(s)) || other != null && Math.abs(s - other) < APART) continue;
+            if (s <= first || s >= last || leg(s) || roads.stream().anyMatch(road -> road.holds(s) || !road.holds(wanted) && road.from() <= Math.max(s, wanted) && road.to() >= Math.min(s, wanted)) || other != null && Math.abs(s - other) < APART) continue;
             int at = s;
             if (turns.get(tier).stream().noneMatch(t -> Math.abs(t - at) < APART)) return s;
         }
