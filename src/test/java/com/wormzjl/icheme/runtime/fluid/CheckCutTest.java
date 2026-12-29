@@ -506,6 +506,37 @@ class CheckCutTest {
         assertEquals(0, shut.booked.grossMoles, 0, "and nothing went back");
     }
 
+    /**
+     * Every pipe beside a marked valve reads the flow, toward the valve as positive, whichever end the line was built from. The half next to an inlet's port once read nothing at all, a unit's as a
+     * marked valve's, and the whole line before it read backwards, which a flow loop refuses.
+     */
+    @Test void aMeterReadsOnEitherSideOfIt() {
+        for (boolean back : new boolean[] {false, true}) for (boolean metered : new boolean[] {true, false}) {
+            var rig = new Rig();
+            long[] ids = new long[8];
+            for (int k = 0; k < 8; k++) {
+                int x = back ? 7 - k : k;
+                if (x == 0) rig.source(0, 0);
+                else if (x == 7) rig.sink(7, 0);
+                else if (x == 2 && metered) rig.meter(2, 0, 2);
+                else if (x == 4) ids[x] = rig.check(4, 0);
+                else ids[x] = rig.w.place(x, Y, 0, Kind.PIPE, EAST, BORE);
+            }
+            rig.watch(ids[4]);
+            rig.cycles(40);
+            double flow = rig.w.registry.pipeReading(ids[6]).massFlow(), before = Double.MAX_VALUE;
+            assertTrue(flow > 1.99, "it flows: " + flow);
+            for (int x = 3; x < 7; x++) {
+                var reading = rig.w.registry.pipeReading(ids[x]);
+                org.junit.jupiter.api.Assertions.assertNotNull(reading, "pipe " + x + " reads");
+                assertEquals(flow, reading.massFlow(), 5e-3 * flow, "pipe " + x + (back ? ", built from the sink" : ", built from the source"));
+                assertTrue(reading.pressure() < before + 50, "the pressure falls along the line: " + before + " to " + reading.pressure());
+                before = reading.pressure();
+            }
+            rig.closes("read");
+        }
+    }
+
     /** One line with a boundary, a joining valve and a plain one: a save keeps each as it is, by its state and by its facts, and the joining one goes on to join. */
     @Test void aSaveKeepsEachMark() {
         var rig = new Rig();

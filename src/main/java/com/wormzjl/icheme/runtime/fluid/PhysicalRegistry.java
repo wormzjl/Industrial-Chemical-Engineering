@@ -516,7 +516,7 @@ public final class PhysicalRegistry {
         for(var mapping:views) {
             if(!Double.isFinite(mapping.tap()))continue;
             for(var observed:last.observations())if(observed.pipe()==mapping.pipeId()) {
-                int way=mapping.forward()?1:-1;boolean dense=observed.density()>0;
+                int way=mapping.positive()?1:-1;boolean dense=observed.density()>0;
                 return new FluidWorldAuthority.InstrumentReading(observed.pressure(mapping.tap(),device.position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),
                         observed.massFlow()*way,dense?observed.massFlow()/observed.density()*way:0,dense?observed.density():Double.NaN);
             }
