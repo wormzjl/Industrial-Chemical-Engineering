@@ -506,3 +506,23 @@ R-402's drop on the first cold oil stops the feed pump for some 900 ticks (secti
 - The runs at 1,000 h of U-400 and U-500 in the game. The cases are computed (6.15; 6.13).
 - U-600, U-700 and U-800 run to rest on the shared rig. They are built and joined only.
 - `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst`, left out of the lane, fails on a stored size (methane 4.44e-4 against 6.79e-4).
+
+### 6.17 Why R-502 gets no oil in the joined world, and U-500's solvent over its set (2026-12-30, the fifth joined run's end state)
+
+**P-502** turns and passes nothing. *Measured* on the state at tick 12,700:
+
+| | Value |
+|---|---|
+| Bottoms at the column's outlet, 2.53 bar and 306 C | 8.7 % vapour by volume |
+| At the tee over the pump, 4 m higher, 2.26 bar | 17.4 % |
+| Share of its head a centrifugal pump keeps there (`GasEntrainment.headShare`) | 0.034 |
+| Rise it can give at 2,344 rpm, and what is asked | 3.7 and 134 bar |
+| Water in the bottoms; what the same oil dissolves at 1.6 bar | 1.67 and 0.88 mol % |
+
+- It is not vapour-locked: its suction stands 0.12 bar over its limit at no flow. It stays shut at 100 % speed too. With half the water there is no vapour from 1.6 bar up.
+- The skirt, the pump's size and its drive are not at fault. T-501's bottoms account takes up the water of the first cold cycles and is never flashed (6.16). The water, 48.8 kg at tick 3,069, was still 25.0 kg at 12,669.
+- Cure, in the column code: the account is flashed at the sump's pressure each cycle.
+
+**T-502 takes 7.17 kg/s of lean solvent for a set of 6.64.** Its gas strips the nitrogen dissolved in the solvent. `ColumnOperation.caught` takes a share of the whole liquid account for it, so solvent leaves the inlet's account beside the set flow. *Measured*: 0.2326 mol of nitrogen to the gas and 0.0196 with the rich solvent in 20 s; the lean brings 0.2522 at 7.17 kg/s, 0.2336 at its set. *Read, not traced*: that `caught` is the path. Cure, in the column code: the compound leaves alone.
+
+X-801's tail gas showed no hydrogen sulfide reading: the rig read a line's block as a vessel. It reads the pipe's contents now; not yet seen in a run.
