@@ -17,8 +17,8 @@ One block is one metre. North is -z, east is +x. The wind of the plan blows from
 | East side, north to south | U-800, U-600, U-700: across the rack from the units they serve | rule 17 |
 | Between two units of a side | 20, with a cross road of 6 in the middle, under the main rack | rules 3, 4 |
 | Outer road | 6 wide round the whole block, 4 off the unit boxes | rule 3 |
-| Spawn and the control stations | A row at the south end of the corridor, 30 south of the last unit | rule 19 |
-| Main rack | 10 wide, bents every 6, tiers at 6 and 8 over the ground, a third at 10 for cables; 5 clear below | rule 13 |
+| Central control room | A plot of 36 x 20 on the corridor's centre line, 30 south of the last unit, beside the spawn: three big screens of 11 x 6 panels, six stations, six process simulators (section 9). The owner, 2026-12-29: "need to reserve some space for central DCS control room ( and big screen for 3 different units)" | rule 19 |
+| Main rack | 10 wide, bents every 6, tiers at 6 and 8 over the ground, the signal cables on top of the upper one; 5 clear below | rule 13 |
 | Unit rack | 8 wide, bents every 6, tiers at 5 and 7, in the unit's centre line, from its far end to the main rack | rules 6, 13 |
 | Where a line turns from a unit rack to the main rack | It rises by one block | rule 15 |
 
@@ -48,7 +48,8 @@ turned or mirrored by a transform (ruled out: headings and nozzles would need on
    (rule 12). No roof or building is added: the owner's rule on looks (2026-12-10) is finish, not added structures.
 10. The low-pressure section (drums, the product column, product coolers) takes the end next to the main rack.
 11. The battery limit is the rack's end at the main rack. Every supply and sink of the world's edge that belongs to a unit stands
-    there in one row, and its line runs on the unit rack. No common utility header is added: one would join networks.
+    there in one row, and its line runs on the unit rack. No common utility header is added: this world has no utility plants, and the batch
+    ends at the process units. With marked check valves a header would not join networks; a later batch may add them.
 
 ## 3. Which lines go where
 
@@ -80,9 +81,10 @@ turned or mirrored by a transform (ruled out: headings and nozzles would need on
 
 ## 6. Ruled out
 
-- Turning or mirroring a rig by a transform; a second main rack; a roof over the compressors or a control building.
-- Common headers for steam, nitrogen, fuel gas or relief: each joins networks; a relief header belongs to the pressure-relief
-  package the owner deferred (2026-11-24).
+- Turning or mirroring a rig by a transform; a second main rack; a roof over the compressors. The control room's plot is kept; whether a
+  building stands on it is the owner's later word.
+- Common headers for steam, nitrogen or fuel gas: this world has no utility plants and the batch ends at the process units; a later
+  batch may add them. A relief header belongs to the pressure-relief package the owner deferred (2026-11-24).
 - A layout changed to help the solver. If a line's length makes a hold, the engine is fixed.
 
 ## 7. Open, decided at the unit notes
@@ -261,9 +263,54 @@ puts them between the reactors and the compressors and moves the make-up train 2
 **Battery limit:** the header out, the import with its marked check valve, the purges in; raw gas and tail gas at the far end, on the east edge.
 **On the unit rack at 7:** all five. It stands across from U-500, the largest taker; U-400 is next on the same rack.
 
+### The order as code (2026-12-29, unbuilt)
+
+`UnitPlan` takes each unit's order and works the places out of the sizes and the distances above; `UnitPlans` holds the six orders, `RefineryPlot` the plot. No
+coordinate is typed, so a unit sized again moves by itself. The `d` in the tables above are the notes' first places. The same rules in a script, on
+today's sizes with 6 blocks allowed for a compressor's shaft and motor *(computed; the Java has not run)*: U-500 176 x 94, U-400 145 x 79, U-300 112 x 71, U-600 54 x 61,
+U-700 61 x 61, U-800 25 x 43; the west side 284 long, the east 205. The distances hold with every piece up to 3 blocks larger.
+
+- The notes had left out the motors: they make each compressor's place longer, and U-500's rack 157 instead of 146.
+- H-502 stands 46 off the centre, not 32: 15 from A-503 behind K-503.
+- The reactors stand one line farther out where a compressor beside the rack's end needs its 7.
+- The cross road between U-500 and U-400 ends at the west corridor road: U-600's rack comes in at the same place across the main rack. The other three go under it.
+
 ### What these notes do not settle
 
 - The rigs' vertical places: the coolers must stay over their separators and the kettles over their columns' bottoms, as they are now.
 - Line lengths, and with them pump heads and bores: Size all once the coordinates are written.
 - Whether a station's cable reaches the south end in time: every free cell nearer than the socket is searched (section 7).
 - Order of building, as L3 has it: U-800, then U-700 and U-600, then U-300, U-400, U-500.
+
+## 9. The control room and the screens (2026-12-29, the owner's two words; unbuilt)
+
+**The big screen is in the mod** *(read)*: the display wall, a rectangle of `display_panel` blocks, at least 2 x 1 and at most 16 x 10 panels (`WallShapes`). It shows the page its linked
+Control station shows, at 128 px a panel, while the station's data bus reaches it.
+
+**The plot**, 36 x 20, rows from its north edge (`RefineryPlot`):
+
+| Row | What |
+|---|---|
+| 0 to 2 | clear; the signal cables come down here |
+| 3 | three big screens to the south, 11 x 6 panels each, 1 apart: U-300, U-400, U-500. Their lowest row is 5 up, so an operator 8.5 m away sees all of it over the monitor *(computed by `ControlYard`'s rule)* |
+| 11 | the six stations with their alarm boxes: U-300, U-400 and U-500 before their screens, U-600, U-700 and U-800 beside them |
+| 16 | the six process simulators, their screens to the operators |
+| 17 to 19 | clear; the spawn is one block south |
+
+**The cables hold that far.** A cable has no length limit and no loss *(read)*. What would not hold is one search from the room to a unit's far end. So each unit has a trunk, a cable
+laid along known cells: from its own ground on its rack's upper tier, over the main rack, down into the room. The unit's cable and the station's join its two ends, each searched in
+its own box. The six trunks lie side by side on top of the main rack's upper tier; a tier of its own at 10 would be some 2,200 more bays and carry nothing else.
+
+**L7, one arrangement a unit for both screens.** `UnitSheet` gives each tag a cell of 84 x 70 design px, at most 10 columns by 5 rows; U-300's is written.
+
+- What the glass holds *(read from the frames)*: a station's is the window less 40 by 99, the simulator's the window less 22 by 166 to 206 (its palette takes the rest).
+
+| Window, GUI px | Station, design px at size 1 | Whole unit (840 x 350) there | Simulator | Whole unit there |
+|---|---|---|---|---|
+| 480 x 270 (1080p at scale 4) | 440 x 171 | at half size, the least that shows more than dots for readings | 458 x 104 | at 0.3: symbols only |
+| 640 x 360 (1080p at scale 3) | 600 x 261 | at 0.7 | 618 x 176 | at 0.5 |
+| 960 x 540 (1080p at scale 2) | 920 x 441 | at full size | 938 x 334 | at 0.95 |
+
+- Today each block's place on the simulator's sheet is typed beside its settings (`HydroUnitSheets`, `Sheet.unit(tag, type, x, y, settings)`) and saved in the stored case. The station's tiles
+  are the plot at 12 px a block (`YardKit.arrange`). L7 makes both read `UnitSheet`; the cases are then made again, and a test holds every number.
+- A column with its condenser, drum and pump is one tile on a station; a motor is a tile of its own and stands below its machine.

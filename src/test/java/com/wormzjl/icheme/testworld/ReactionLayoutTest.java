@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.testworld;
 
+import com.wormzjl.icheme.science.control.WallShapes;
 import com.wormzjl.icheme.testworld.ControlYard.Box;
 import com.wormzjl.icheme.testworld.RefineryPlot.Lot;
 import com.wormzjl.icheme.testworld.RefineryPlot.Side;
@@ -161,7 +162,7 @@ final class ReactionLayoutTest {
             assertTrue(ground.x1() - ground.x0() < 200 && ground.z1() - ground.z0() < 200, a.lot.name() + " is over 200 on a side: " + ground);
             for (var b : plot.places()) if (a != b) assertTrue(apart(ground, b.ground()) >= (a.lot.side() == b.lot.side() ? 20 : 36), a.lot.name() + " and " + b.lot.name());
         }
-        assertEquals(30, SPAWN.getZ() - plot.places().stream().mapToInt(p -> p.ground().z1()).max().orElseThrow() - 1);
+        assertEquals(30, plot.controlRoom().z0() - plot.places().stream().mapToInt(p -> p.ground().z1()).max().orElseThrow() - 1);
     }
 
     /** A road carries no equipment, no unit's ground, no leg of a rack and no Control station. */
@@ -169,6 +170,7 @@ final class ReactionLayoutTest {
     void theRoadsAreFree() {
         var legs = new ArrayList<BlockPos>();
         var racks = new ArrayList<PipeRack>(List.of(plot.mainRack()));
+        racks.add(plot.cableBridge());
         plot.places().forEach(p -> racks.add(p.rack()));
         for (var rack : racks) for (var at : rack.bays()) if (at.getY() == SPAWN.getY()) legs.add(at);
         for (var road : plot.roads()) {
@@ -176,8 +178,8 @@ final class ReactionLayoutTest {
             for (var at : legs) assertFalse(road.contains(at), "a leg on the road at " + at);
             for (var place : plot.places()) {
                 assertFalse(road.intersects(place.ground()), "a road over " + place.lot.name());
-                assertFalse(road.contains(place.station().at()) || road.contains(place.station().board()), place.lot.name() + "'s station");
             }
+            assertFalse(road.intersects(plot.controlRoom()), "a road through the control room: " + road);
         }
         // Over a road nothing is lower than five blocks: the lowest tier.
         for (var rack : racks) assertTrue(rack.tiers().getFirst() - SPAWN.getY() >= RefineryPlot.ROOM);
@@ -201,6 +203,7 @@ final class ReactionLayoutTest {
     @Test
     void noRackSpansTooFar() {
         var racks = new ArrayList<PipeRack>(List.of(plot.mainRack()));
+        racks.add(plot.cableBridge());
         plot.places().forEach(p -> racks.add(p.rack()));
         for (var rack : racks) {
             int last = rack.first;
@@ -212,22 +215,58 @@ final class ReactionLayoutTest {
         }
     }
 
-    /** The Control stations stand at their units' limits, by the corridor's road, clear of the racks and in the ground the world holds. */
+    /** The central control room: three big screens the mod can form, before each its unit's station, the other three beside those, the six simulators behind the operators; a clear strip round it all, a road to it. */
     @Test
-    void theStationsStandByTheRoad() {
-        var ground = plot.ground(44);
+    void theControlRoomHoldsTheScreensAndTheStations() {
+        var room = plot.controlRoom();
+        assertTrue(room.x1() - room.x0() == 35 && room.z1() - room.z0() == 19, "36 by 20: " + room);
+        assertTrue(RefineryPlot.SCREEN_COLUMNS <= WallShapes.MAX_COLS && RefineryPlot.SCREEN_ROWS <= WallShapes.MAX_ROWS);
+        var taken = new HashSet<BlockPos>();
+        for (int k = 0; k < 3; k++) for (int c = 0; c < RefineryPlot.SCREEN_COLUMNS; c++) {
+            var at = plot.screen(k).east(c);
+            assertTrue(taken.add(at) && taken.add(at.above()), "two screens on one cell");
+            assertTrue(at.getX() >= room.x0() && at.getX() <= room.x1());
+        }
+        for (int k = 1; k < 3; k++) assertTrue(plot.screen(k).getX() - plot.screen(k - 1).getX() > RefineryPlot.SCREEN_COLUMNS, "two screens that touch would form one");
         for (var place : plot.places()) {
             var stand = place.station();
             for (var at : List.of(stand.at(), stand.board())) {
-                assertFalse(place.ground().contains(at));
-                assertTrue(ground.contains(at));
-                for (var bay : place.rack().bays()) assertFalse(bay.getX() == at.getX() && bay.getZ() == at.getZ(), place.lot.name() + "'s station under its rack");
-                assertTrue(at.getX() - SPAWN.getX() < 18 && at.getX() - SPAWN.getX() >= -18, "in the corridor");
+                assertTrue(taken.add(at), "two things at " + at);
+                assertTrue(room.contains(at), place.lot.name());
             }
-            assertEquals(1, Math.abs(stand.front().getStepX()));
+            int k = RefineryPlot.SCREENS.indexOf(place.lot.name());
+            if (k >= 0) assertTrue(Math.abs(stand.at().getX() - plot.screen(k).getX() - RefineryPlot.SCREEN_COLUMNS / 2) <= 1, place.lot.name() + " stands before its screen");
         }
-        assertTrue(ground.contains(SPAWN));
+        for (int i = 0; i < 6; i++) assertTrue(taken.add(plot.simulator(i)) && room.contains(plot.simulator(i)) && plot.simulator(i).getZ() > plot.places().getFirst().station().at().getZ() + 2, "room for an operator");
+        for (var at : taken) assertTrue(at.getZ() - room.z0() >= 3 && room.z1() - at.getZ() >= 3, "a clear strip north and south of " + at);
+        assertTrue(plot.roads().stream().anyMatch(road -> road.z1() == room.z0() - 1), "a road reaches it");
+        assertFalse(room.contains(SPAWN));
+        var ground = plot.ground(44);
+        assertTrue(ground.contains(SPAWN) && ground.contains(room.low()) && ground.contains(room.high()));
         for (var road : plot.roads()) assertTrue(ground.contains(road.low()) && ground.contains(road.high()));
+    }
+
+    /** Each unit's signal cable goes from its own ground to the control room, a cell at a time, on the racks and through none, and meets no other's; the station's own search has only the room to go through. */
+    @Test
+    void everyUnitsSignalsReachTheControlRoom() {
+        var bays = new HashSet<BlockPos>(plot.mainRack().bays());
+        bays.addAll(plot.cableBridge().bays());
+        plot.places().forEach(p -> bays.addAll(p.rack().bays()));
+        var taken = new HashSet<BlockPos>();
+        for (var place : plot.places()) {
+            var trunk = place.trunk();
+            for (int i = 0; i < trunk.size(); i++) {
+                assertTrue(taken.add(trunk.get(i)), place.lot.name() + "'s cable meets another at " + trunk.get(i));
+                assertFalse(bays.contains(trunk.get(i)), place.lot.name() + "'s cable is in a rack's bay at " + trunk.get(i));
+                if (i > 0) assertEquals(1, trunk.get(i).distManhattan(trunk.get(i - 1)));
+            }
+            var ground = place.ground();
+            assertTrue(ground.contains(trunk.getFirst().atY(SPAWN.getY())), place.lot.name() + "'s cable begins on its ground");
+            assertTrue(plot.controlRoom().contains(trunk.getLast()));
+            // It lies on steel but for the step from its unit's rack to the main one, the block from that to the bridge, and the way down at the room.
+            long hung = trunk.stream().filter(at -> !bays.contains(at.below())).count();
+            assertTrue(hung <= 2 + 1 + RefineryPlot.CABLES + 1, place.lot.name() + "'s cable hangs free for " + hung);
+        }
     }
 
     /** From each unit to each other a line rides the three racks in turn: off one it finds the next. */

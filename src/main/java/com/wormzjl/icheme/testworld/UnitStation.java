@@ -9,10 +9,12 @@ import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.ChunkPos;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,8 +35,12 @@ final class UnitStation {
     private final PlantBuilder plant;
     private final java.util.function.Supplier<Shown> shown;
     private final List<String> trends;
-    /** The cable's box: the unit's and the strip to the station. */
+    /** The cable's box: the unit's and the strip to the station; of a station in the control room, the unit's alone. */
     final PlantBuilder site;
+    /** The box the station stands in: {@link #site}, or the control room. */
+    private final PlantBuilder room;
+    /** The cable that brings a unit's signals to a station in the control room, from the unit on ({@link RefineryPlot.Place#trunk}); null for a station beside its unit. */
+    private final @Nullable List<BlockPos> trunk;
     final ControlPanelBlockEntity panel;
     /** The box of its alarms, {@link #BOARD} blocks east of it; null where the unit's alarms stand in boxes of its own. */
     private final @Nullable ControlPanelBlockEntity board;
@@ -53,12 +59,14 @@ final class UnitStation {
      */
     record Shown(Map<String, UUID> readings, List<Vessel> motors, Map<BlockPos, String> streams, @Nullable com.wormzjl.icheme.runtime.control.ProgramFacts board) {}
 
-    private UnitStation(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, PlantBuilder site, ControlPanelBlockEntity panel, @Nullable ControlPanelBlockEntity board) {
+    private UnitStation(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, PlantBuilder site, PlantBuilder room, @Nullable List<BlockPos> trunk, ControlPanelBlockEntity panel, @Nullable ControlPanelBlockEntity board) {
         this.unit = unit;
         this.plant = plant;
         this.shown = shown;
         this.trends = trends;
         this.site = site;
+        this.room = room;
+        this.trunk = trunk;
         this.panel = panel;
         this.board = board;
     }
@@ -77,33 +85,57 @@ final class UnitStation {
 
     /** The station of the unit {@code rig}, called {@code unit}, placed; its trends plot the readings {@code trends} of the rig. Its chunks are held with the plant's. */
     static UnitStation build(String unit, HydroUnitRig rig, List<String> trends) {
-        return build(unit, rig.plant, () -> {
-            var motors = new ArrayList<Vessel>(rig.tools.motors);
-            motors.addAll(rig.motors.values());
-            var streams = new LinkedHashMap<BlockPos, String>();
-            rig.ends.forEach((stream, at) -> streams.put(at, YardKit.lineLabel(stream)));
-            return new Shown(rig.readings, motors, streams, HydroControls.on(rig.board()));
-        }, trends, true);
+        return build(unit, rig.plant, () -> shown(rig), trends, true);
+    }
+
+    private static Shown shown(HydroUnitRig rig) {
+        var motors = new ArrayList<Vessel>(rig.tools.motors);
+        motors.addAll(rig.motors.values());
+        var streams = new LinkedHashMap<BlockPos, String>();
+        rig.ends.forEach((stream, at) -> streams.put(at, YardKit.lineLabel(stream)));
+        return new Shown(rig.readings, motors, streams, HydroControls.on(rig.board()));
     }
 
     /** The station of the unit {@code plant}, which shows {@code shown}; {@code board}: with a controller box for its alarms beside it. */
     static UnitStation build(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, boolean board) {
-        return build(unit, plant, shown, trends, board, new Stand(at(plant.low, plant.high), Direction.NORTH));
+        var at = at(plant.low, plant.high);
+        var site = new PlantBuilder(plant.level, at, new BlockPos(plant.low.getX(), at.getY(), at.getZ()).subtract(at), plant.high.subtract(at));
+        ForcedChunks.claim(plant.level, plant, site.chunks());
+        return build(unit, plant, shown, trends, board, new Stand(at, Direction.NORTH), site, site, null);
     }
 
-    /** The same at {@code stand}. */
-    static UnitStation build(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, boolean board, Stand stand) {
+    /**
+     * The station of the unit {@code rig} in the control room, whose box is {@code room}: its signals come by the cable {@code trunk}, which is laid here. The two ends are cabled each in its own box, so how far
+     * the room lies from the unit costs that cable's blocks and no search.
+     */
+    static UnitStation build(String unit, HydroUnitRig rig, List<String> trends, PlantBuilder room, Stand stand, List<BlockPos> trunk) {
+        var plant = rig.plant;
+        // A box of its own: the unit's lines are laid, and only blocks stand in a cable's way.
+        var site = new PlantBuilder(plant.level, plant.low, BlockPos.ZERO, plant.high.subtract(plant.low));
+        ForcedChunks.claim(plant.level, plant, chunks(site, room, trunk));
+        YardKit.trunk(room, trunk);
+        return build(unit, plant, () -> shown(rig), trends, true, stand, site, room, trunk);
+    }
+
+    /** The chunks its cables and its blocks stand in, which the unit's plant holds until they are laid. */
+    List<ChunkPos> chunks() {
+        return chunks(site, room, trunk);
+    }
+
+    private static List<ChunkPos> chunks(PlantBuilder site, PlantBuilder room, @Nullable List<BlockPos> trunk) {
+        var out = new LinkedHashSet<>(site.chunks());
+        out.addAll(room.chunks());
+        if (trunk != null) for (var at : trunk) out.add(new ChunkPos(at));
+        return List.copyOf(out);
+    }
+
+    private static UnitStation build(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, boolean board, Stand stand, PlantBuilder site, PlantBuilder room, @Nullable List<BlockPos> trunk) {
         var at = stand.at();
         var beside = stand.board();
-        // The unit's box and the station.
-        var low = new BlockPos(Math.min(plant.low.getX(), Math.min(at.getX(), beside.getX())), at.getY(), Math.min(plant.low.getZ(), Math.min(at.getZ(), beside.getZ())));
-        var high = new BlockPos(Math.max(plant.high.getX(), Math.max(at.getX(), beside.getX())), plant.high.getY(), Math.max(plant.high.getZ(), Math.max(at.getZ(), beside.getZ())));
-        var site = new PlantBuilder(plant.level, at, low.subtract(at), high.subtract(at));
-        ForcedChunks.claim(plant.level, plant, site.chunks());
         for (var cell : board ? List.of(at, at.above(), beside) : List.of(at, at.above()))
             if (!plant.level.getBlockState(cell).isAir()) throw new IllegalStateException("No clear ground for the Control station at " + cell.toShortString());
         if (!plant.level.getBlockState(at.below()).isFaceSturdy(plant.level, at.below(), Direction.UP)) throw new IllegalStateException("No ground for the Control station at " + at.toShortString());
-        return new UnitStation(unit, plant, shown, trends, site, YardKit.panel(site, at, stand.front(), true), board ? YardKit.panel(site, beside, stand.front(), false) : null);
+        return new UnitStation(unit, plant, shown, trends, site, room, trunk, YardKit.panel(room, at, stand.front(), true), board ? YardKit.panel(room, beside, stand.front(), false) : null);
     }
 
     /**
@@ -134,9 +166,20 @@ final class UnitStation {
         var ends = YardKit.powerEnds(plant, shown.motors());
         boolean all = ports.stream().allMatch(p -> p != null) && ends.stream().allMatch(e -> e != null);
         if (!all && !last && waited++ < YardStation.PATIENCE) return false;
-        var done = YardKit.cableBound(site, unit + " station", ports, names, ends, waited, unit + " monitoring");
-        sockets = done.sockets();
-        unbound = done.unbound();
+        String station = unit + " station", what = unit + " monitoring";
+        if (trunk == null) {
+            var done = YardKit.cableBound(site, station, ports, names, ends, waited, what);
+            sockets = done.sockets();
+            unbound = done.unbound();
+        } else {
+            int here = board == null ? 1 : 2, n = trunk.size();
+            var near = YardKit.cableBound(room, station, ports.subList(0, here), new CableTree.Socket(trunk.get(n - 1), trunk.get(n - 2)), names.subList(0, here), List.of(), waited, what + " in the control room");
+            var far = YardKit.cableBound(site, station, ports.subList(here, ports.size()), new CableTree.Socket(trunk.get(0), trunk.get(1)), names.subList(here, names.size()), ends, waited, what);
+            sockets = near.sockets() + far.sockets();
+            var out = new ArrayList<>(near.unbound());
+            out.addAll(far.unbound());
+            unbound = List.copyOf(out);
+        }
         show(shown);
         cabled = true;
         IChemE.LOGGER.info("unit_station unit={} station={} at {} units={} sensor_pipes={} sockets={} unbound={}", unit, panel.identity(), site.base.toShortString(), units.size(), hosts.size(), sockets, unbound.size());

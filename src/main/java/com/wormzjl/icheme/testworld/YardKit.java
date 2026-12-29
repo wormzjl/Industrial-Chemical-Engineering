@@ -240,6 +240,29 @@ public final class YardKit {
      * player laid before. Returns the number of sockets joined (0 where fewer than two are).
      */
     static int cable(PlantBuilder plant, List<DataPort> ports, String what) {
+        return cable(plant, ports, null, what);
+    }
+
+    /** A data cable along {@code cells}, each beside the one before it, with no socket on it yet: what brings a unit's signals to a station far from it. The cables of both its ends join it. */
+    static void trunk(PlantBuilder plant, List<BlockPos> cells) {
+        var links = new LinkedHashMap<BlockPos, Set<Direction>>();
+        for (var at : cells) {
+            if (!plant.level.getBlockState(at).isAir()) throw new IllegalStateException("No room for a signal cable at " + at.toShortString());
+            links.put(at, EnumSet.noneOf(Direction.class));
+        }
+        for (int i = 1; i < cells.size(); i++) {
+            var way = PlantBuilder.toward(cells.get(i - 1), cells.get(i));
+            links.get(cells.get(i - 1)).add(way);
+            links.get(cells.get(i)).add(way.getOpposite());
+        }
+        lay(plant, List.of(), links);
+    }
+
+    /**
+     * The same, begun at {@code trunk}, an end of a cable that lies already ({@link #trunk(PlantBuilder, List)}) and the cell before it on that cable; null: at the first socket. Only this box is searched, however
+     * far the trunk goes.
+     */
+    static int cable(PlantBuilder plant, List<DataPort> ports, CableTree.@Nullable Socket trunk, String what) {
         var level = plant.level;
         var free = new ArrayList<DataPort>();
         for (var p : ports) {
@@ -247,17 +270,19 @@ public final class YardKit {
             if (state.isAir() || state.is(ModBlocks.DATA_CABLE.get())) free.add(p);
             else IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: its cell holds {}", what, p.cell().toShortString(), state.getBlock());
         }
-        if (free.size() < 2) return 0;
+        int far = trunk == null ? 0 : 1;
+        if (free.size() + far < 2) return 0;
         var sockets = new ArrayList<CableTree.Socket>();
+        if (trunk != null) sockets.add(trunk);
         for (var p : free) sockets.add(new CableTree.Socket(p.cell(), p.cell().relative(p.face())));
         var plan = CableTree.plan(sockets, c -> plant.inside(c) && c.getY() >= plant.base.getY() && !plant.reserved.contains(c) && level.getBlockState(c).isAir(), c -> laid(level, c));
         var joined = new HashSet<>(plan.joined());
         for (int i = 0; i < free.size(); i++)
-            if (!joined.contains(i))
+            if (!joined.contains(i + far))
                 IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: no free cable path", what, free.get(i).cell().toShortString());
         var order = new ArrayList<DataPort>();
-        for (int i : plan.joined()) order.add(free.get(i));
-        if (order.size() < 2) return 0;
+        for (int i : plan.joined()) if (i >= far) order.add(free.get(i - far));
+        if (order.size() + far < 2) return 0;
         var cells = lay(plant, order, plan.links());
         IChemE.LOGGER.info("control_yard cable={} sockets={} cells={}", what, order.size(), cells.size());
         return order.size();
@@ -308,6 +333,11 @@ public final class YardKit {
      * ticks; the others logged by their {@code names} under {@code station}. Clear of the {@code powerEnds} bound.
      */
     static Cabled cableBound(PlantBuilder site, String station, List<@Nullable DataPort> ports, List<String> names, List<@Nullable BlockPos> powerEnds, int waited, String what) {
+        return cableBound(site, station, ports, null, names, powerEnds, waited, what);
+    }
+
+    /** The same from {@code trunk}, an end of the cable that brings the signals there ({@link #cable(PlantBuilder, List, CableTree.Socket, String)}); null: from the first socket. */
+    static Cabled cableBound(PlantBuilder site, String station, List<@Nullable DataPort> ports, CableTree.@Nullable Socket trunk, List<String> names, List<@Nullable BlockPos> powerEnds, int waited, String what) {
         for (var end : powerEnds) if (end != null) site.reserved.add(end);
         var bound = present(ports);
         var unbound = new ArrayList<String>();
@@ -316,7 +346,7 @@ public final class YardKit {
             IChemE.LOGGER.warn("control_yard {}: {} of {} sockets bound after {} ticks; cabling those; unbound: {}", station, bound.size(), ports.size(), waited,
                     String.join(", ", unbound));
         }
-        return new Cabled(cable(site, bound, what), List.copyOf(unbound));
+        return new Cabled(cable(site, bound, trunk, what), List.copyOf(unbound));
     }
 
     /** The joints of the data cable block at {@code cell}; none where there is none. */

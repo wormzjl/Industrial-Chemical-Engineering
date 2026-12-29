@@ -13,7 +13,8 @@ import java.util.List;
 
 /**
  * The plot of the reaction test world laid out as a refinery (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, section 1): the main rack from north to south with a road on each side, the
- * units on both sides of it with their own racks square to it, a road round them all, and the spawn at the south end. It holds places only, worked out from the units' plans ({@link UnitPlan}).
+ * units on both sides of it with their own racks square to it, a road round them all, and at the south end of the corridor the plot of the central control room, with the spawn beside it. It holds places
+ * only, worked out from the units' plans ({@link UnitPlan}).
  *
  * <p>Across the corridor, from the west units' ground to the east units': {@link #CLEAR}, a road, {@link #OFF_ROAD}, the main rack, {@link #OFF_ROAD}, a road, {@link #CLEAR}.
  */
@@ -24,8 +25,16 @@ final class RefineryPlot {
     static final int RACK = 10, LIQUIDS = 6, GASES = 8;
     /** Blocks from one unit's ground to the other across the corridor, and between two units of a side: a road in the middle of them. */
     static final int CORRIDOR = 2 * (CLEAR + ROAD + OFF_ROAD) + RACK, BETWEEN = 20;
-    /** Free blocks between the last unit and the spawn. */
+    /** Free blocks between the last unit and the control room's plot. */
     static final int SOUTH = 30;
+    /** The big screens: one for each of {@link #SCREENS}, its panels across and up and the blocks under its lowest row, over which an operator sees it past the monitor ({@link ControlYard#WALL_BASE}); from one's middle to the next's. */
+    static final int SCREEN_COLUMNS = 11, SCREEN_ROWS = 6, SCREEN_BASE = 5, SCREENS_APART = 12;
+    /** The units with a big screen, west to east, and the one whose station stands beside each's. */
+    static final List<String> SCREENS = List.of("U-300", "U-400", "U-500"), BESIDE = List.of("U-600", "U-700", "U-800");
+    /** The room's rows from its north edge: the clear strip, the screens, the stations, the simulators; and its depth. */
+    static final int STRIP = 3, SCREEN_ROW = STRIP, STATION_ROW = SCREEN_ROW + 8, SIMULATOR_ROW = STATION_ROW + 5, ROOM_DEPTH = SIMULATOR_ROW + 1 + STRIP;
+    /** The height the units' signal cables lie at, on the main rack's upper tier, over the ground. */
+    static final int CABLES = GASES + 1;
     /** Clear height over a road: what crosses it runs on the racks. */
     static final int ROOM = 5;
     /** The most a unit's ground may be on a side: past it the insurers part a unit in two. */
@@ -86,22 +95,39 @@ final class RefineryPlot {
                     spawn.getY() + UnitPlan.LOWER, spawn.getY() + UnitPlan.UPPER);
         }
 
-        /** Its Control station: in the clear strip between its battery limit and the corridor's road, south of its rack, its panel to the road. */
+        /** Its Control station in the control room, before its own big screen or beside another's, its panel to the operator south of it. */
         UnitStation.Stand station() {
-            return new UnitStation.Stand(at(-2, UnitPlan.RACK_SOUTH + 5), lot.side() == Side.WEST ? Direction.EAST : Direction.WEST);
+            int screen = Math.max(SCREENS.indexOf(lot.name()), BESIDE.indexOf(lot.name()));
+            if (screen < 0) throw new IllegalStateException("No station for " + lot.name());
+            return new UnitStation.Stand(new BlockPos(spawn.getX() + (screen - 1) * SCREENS_APART + (SCREENS.contains(lot.name()) ? -1 : 4), spawn.getY(), room + STATION_ROW), Direction.SOUTH);
+        }
+
+        /**
+         * The way of its signal cable from its ground to the control room: on its own rack's upper tier, up to the main rack's, along that and the bridge, and down at the room's north edge. A side's cables lie side
+         * by side, the one from farthest north nearest the rack's middle, so none crosses another. Its first cell is where the unit's own cable begins, its last where the station's does.
+         */
+        List<BlockPos> trunk() {
+            int turn = (int) places.stream().filter(p -> p.lot.side() == lot.side() && p.z < this.z).count();
+            int lane = lot.side() == Side.WEST ? spawn.getX() - 1 - turn : spawn.getX() + turn, y = spawn.getY(), over = y + UnitPlan.UPPER + 1, z = this.z + UnitPlan.RACK_SOUTH;
+            var first = at(1, UnitPlan.RACK_SOUTH).atY(over);
+            var step = at(UnitPlan.RACK_FIRST - 1, UnitPlan.RACK_SOUTH).getX();
+            return between(first, new BlockPos(step, over, z), new BlockPos(step, y + CABLES, z), new BlockPos(lane, y + CABLES, z), new BlockPos(lane, y + CABLES, room), new BlockPos(lane, y, room));
         }
     }
 
     final BlockPos spawn;
     private final List<Place> places = new ArrayList<>();
     private final int north, last;
+    /** The first row of the control room's plot. */
+    final int room;
 
-    /** {@code lots}, each side's from north to south, with the spawn {@link #SOUTH} blocks south of the last; the north edges of the two sides are in line. */
+    /** {@code lots}, each side's from north to south, the control room's plot {@link #SOUTH} blocks south of the last and the spawn at its south edge; the north edges of the two sides are in line. */
     RefineryPlot(List<Lot> lots, BlockPos spawn) {
         this.spawn = spawn;
         int longest = 0;
         for (var side : Side.values()) longest = Math.max(longest, length(lots, side));
-        last = spawn.getZ() - SOUTH - 1;
+        room = spawn.getZ() - 1 - ROOM_DEPTH;
+        last = room - SOUTH - 1;
         north = last - longest + 1;
         for (var side : Side.values()) {
             int z = north;
@@ -134,11 +160,50 @@ final class RefineryPlot {
         return new PipeRack(false, a, b, spawn.getX() - RACK / 2, RACK, spawn.getY(), over, spawn.getY() + LIQUIDS, spawn.getY() + GASES);
     }
 
+    // ---- the control room --------------------------------------------------------------------------------------------------
+
+    /** The ground kept for the central control room: as wide as the corridor, on its centre line. A building may stand on it one day; now its screens, stations and simulators do, and nothing else. */
+    Box controlRoom() {
+        return new Box(spawn.getX() - CORRIDOR / 2, spawn.getY(), room, spawn.getX() + CORRIDOR / 2 - 1, spawn.getY() + SCREEN_BASE + SCREEN_ROWS, room + ROOM_DEPTH - 1);
+    }
+
+    /** The big screen of {@link #SCREENS}' {@code index}: its lower left panel as the operators see it, its screen to the south. */
+    BlockPos screen(int index) {
+        return new BlockPos(spawn.getX() + (index - 1) * SCREENS_APART - SCREEN_COLUMNS / 2 - 1, spawn.getY() + SCREEN_BASE, room + SCREEN_ROW);
+    }
+
+    /** The process simulator of the unit {@code index}, in one row behind the operators, its screen to them. */
+    BlockPos simulator(int index) {
+        return new BlockPos(spawn.getX() - places.size() + 2 * index, spawn.getY(), room + SIMULATOR_ROW);
+    }
+
+    /** The rack that takes the signal cables on to the control room from a block past the main rack's end: a bay a cable, one tier, at the main rack's upper tier's height. */
+    PipeRack cableBridge() {
+        var main = mainRack();
+        var south = new Span(last + CLEAR + 1, last + CLEAR + ROAD);
+        int west = (int) places.stream().filter(p -> p.lot.side() == Side.WEST).count();
+        return new PipeRack(false, main.last + 2, room - 1, spawn.getX() - west, places.size(), spawn.getY(), List.of(south), spawn.getY() + GASES);
+    }
+
+    /** The cells from corner to corner, each beside the one before it. */
+    private static List<BlockPos> between(BlockPos... corners) {
+        var out = new ArrayList<>(List.of(corners[0]));
+        for (int i = 1; i < corners.length; i++) {
+            while (!out.getLast().equals(corners[i])) {
+                var at = out.getLast();
+                var way = Direction.fromDelta(Integer.signum(corners[i].getX() - at.getX()), Integer.signum(corners[i].getY() - at.getY()), Integer.signum(corners[i].getZ() - at.getZ()));
+                if (way == null) throw new IllegalStateException("A slanting run from " + at.toShortString() + " to " + corners[i].toShortString());
+                out.add(at.relative(way));
+            }
+        }
+        return out;
+    }
+
     // ---- the roads ---------------------------------------------------------------------------------------------------------
 
-    /** The two roads of the corridor, down to the spawn. */
+    /** The two roads of the corridor, down to the control room. */
     private List<Box> corridorRoads() {
-        int south = spawn.getZ() - 4, west = spawn.getX() - CORRIDOR / 2 + CLEAR, east = spawn.getX() + CORRIDOR / 2 - CLEAR - ROAD;
+        int south = room - 1, west = spawn.getX() - CORRIDOR / 2 + CLEAR, east = spawn.getX() + CORRIDOR / 2 - CLEAR - ROAD;
         return List.of(road(west, west + ROAD - 1, north - CLEAR - ROAD, south), road(east, east + ROAD - 1, north - CLEAR - ROAD, south));
     }
 
@@ -185,17 +250,16 @@ final class RefineryPlot {
     }
 
     /**
-     * The box the main rack and the lines between the units are laid in: the corridor and the strip of each unit's ground where its battery limit lies. Its chunks are held while those lines are laid, with the
+     * The box the main rack, the lines between the units and the signal cables are laid in: the corridor with the control room, and the strip of each unit's ground where its battery limit lies. Its chunks are held while those lines are laid, with the
      * units' own; no unit's box covers it.
      */
     Box corridor(int height) {
         var rack = mainRack();
-        return new Box(spawn.getX() - CORRIDOR / 2 - UnitPlan.LIMIT, spawn.getY(), rack.first - 1, spawn.getX() + CORRIDOR / 2 - 1 + UnitPlan.LIMIT, spawn.getY() + height, rack.last + 1);
+        return new Box(spawn.getX() - CORRIDOR / 2 - UnitPlan.LIMIT, spawn.getY(), rack.first - 1, spawn.getX() + CORRIDOR / 2 - 1 + UnitPlan.LIMIT, spawn.getY() + height, room + ROOM_DEPTH - 1);
     }
 
-    /** All the ground the world takes, {@code height} blocks high: the units, the roads and the spawn with its row of simulators. */
+    /** All the ground the world takes, {@code height} blocks high: the units, the roads, the control room and the spawn. */
     Box ground(int height) {
-        int x0 = west() - CLEAR - ROAD, x1 = Math.max(east() + CLEAR + ROAD, ReactionTestWorld.simulator(spawn, places.size() - 1).getX());
-        return new Box(x0, spawn.getY(), north - CLEAR - ROAD, x1, spawn.getY() + height, spawn.getZ() + 4);
+        return new Box(west() - CLEAR - ROAD, spawn.getY(), north - CLEAR - ROAD, east() + CLEAR + ROAD, spawn.getY() + height, spawn.getZ());
     }
 }

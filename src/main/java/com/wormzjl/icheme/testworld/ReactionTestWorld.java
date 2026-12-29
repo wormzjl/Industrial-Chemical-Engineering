@@ -160,7 +160,7 @@ public final class ReactionTestWorld {
 
         /** The chunks held for it until its settings are in. */
         public List<ChunkPos> chunks() {
-            var out = new LinkedHashSet<>(station == null ? rig.plant.chunks() : station.site.chunks());
+            var out = new LinkedHashSet<>(station == null ? rig.plant.chunks() : station.chunks());
             if (lines != null) out.addAll(lines.chunks());
             return List.copyOf(out);
         }
