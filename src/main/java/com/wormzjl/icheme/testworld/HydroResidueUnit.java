@@ -35,7 +35,7 @@ public final class HydroResidueUnit {
     private HydroResidueUnit() {}
 
     /** The unit's tags. */
-    public static final String CHARGE_PUMP = "P-401", FEED_EXCHANGER = "E-401", HEATER = "H-401", REACTOR = "R-401", HYDROGEN_EXCHANGER = "E-402", HOT_SEPARATOR = "D-401",
+    public static final String CHARGE_PUMP = "P-401", FEED_EXCHANGER = "E-401", HEATER = "H-401", REACTOR = "R-401", SECOND_REACTOR = "R-402", HYDROGEN_EXCHANGER = "E-402", HOT_SEPARATOR = "D-401",
             GAS_COOLER = "A-401", COLD_SEPARATOR = "D-402", COMPRESSOR = "K-401", HOT_LETDOWN = "V-401", HOT_FLASH = "D-403", COLD_LETDOWN = "V-402", COLD_FLASH = "D-404",
             HOT_OIL_VALVE = "V-403", FLASH_GAS_VALVE = "V-404", COLD_OIL_VALVE = "V-405", STEAM_FLASH = "D-405", OVERHEAD_COOLER = "A-402", OVERHEAD_DRUM = "D-406", DISTILLATE_PUMP = "P-402", WATER_PUMP = "P-403", WASH_PUMP = "P-404";
     /** The sheet's joints, which the plant pipes as tees; the feed exchanger's bypass leaves at one and comes back at the other. */
@@ -48,7 +48,9 @@ public final class HydroResidueUnit {
     /** The water outlets that stay dry at the set points. */
     static final String HOT_WATER = "HOT SEPARATOR WATER", HOT_FLASH_WATER = "HOT FLASH WATER", COLD_FLASH_WATER = "COLD FLASH WATER", STEAM_FLASH_WATER = "STEAM FLASH WATER";
     /** The streams at the reactor's four nozzles, the effluent round the feed exchanger, the treated gas at the compressor, the whole gas after the make-up. */
-    public static final String CHARGE = "charge", HYDROGEN = "hydrogen 2", QUENCH = "quench", EFFLUENT = "effluent 1", BYPASS = "effluent bypass", RECYCLE = "recycle 1", TREAT_GAS = "treat gas";
+    public static final String CHARGE = "charge", HYDROGEN = "hydrogen 2", QUENCH = "quench 1", EFFLUENT = "effluent 1", BYPASS = "effluent bypass", RECYCLE = "recycle 1", TREAT_GAS = "treat gas";
+    /** R-401's effluent, which is R-402's feed; the cold gas between the two; R-402's quench. */
+    public static final String BETWEEN = "reactor effluent 1", INTERSTAGE = "hydrogen 3", QUENCH_2 = "quench 2";
     /** The wash water behind its pump; the overhead drum's water ahead of its own. */
     static final String WASHED = "wash", WATER_SUCTION = "overhead water 1";
 
@@ -56,24 +58,29 @@ public final class HydroResidueUnit {
     /** The share of the crude unit's residue this unit takes: what the vacuum unit leaves. */
     public static final double FEED_SHARE = 1 / 3.0;
     /** The feed at the unit's edge; the charge pump's discharge, over the exchanger, the heater's coils and the reactor. */
-    public static final double FEED_PRESSURE = 1.5e5, CHARGE_PRESSURE = 162e5;
-    /** The oil out of the feed-effluent exchanger, which its bypass holds: the heater always has 30 K to add. */
-    public static final double FEED_PREHEAT = 547.15;
-    /** The catalyst hours the aged case runs at: a residue's coke and metals wear a bed much faster than a gas oil's. On older catalyst the oil would have to be hotter, and the hot separator would pass its 340 °C as the unit starts. */
-    public static final double COKED_HOURS = 500;
-    /** The oil out of the heater: on fresh catalyst, and after {@link #COKED_HOURS}. Fresh catalyst at the second runs away: the beds pass 500 °C and take more hydrogen than the make-up brings. */
-    public static final double REACTOR_INLET = 577.15, COKED_INLET = 604.15;
-    /** The reactor: its diameter, its beds from the top with their catalysts, its outlet's pressure. */
-    public static final double REACTOR_DIAMETER = 4, REACTOR_PRESSURE = 150e5;
-    /** The mod's own residue desulfurisation catalyst, from the catalog. */
-    public static final String DESULFURISATION = "residue_desulfurisation";
-    public static final List<HydroUnitSheets.Bed> BEDS = List.of(new HydroUnitSheets.Bed(7, HydroCatalysts.GUARD), new HydroUnitSheets.Bed(4, HydroCatalysts.ACTIVE_HDM),
-            new HydroUnitSheets.Bed(3, DESULFURISATION), new HydroUnitSheets.Bed(7, DESULFURISATION));
-    /** The quench under each bed but the last, from the top: its valves' sets at rest, which the plant's follow as shares of the loop's gas, and capacity; the share of the treat gas its line takes on the sheet. */
-    public static final List<Double> QUENCH_FLOWS = List.of(.2, .82, 1.48);
-    public static final double QUENCH_CAPACITY = 5, QUENCH_SHARE = .65;
+    public static final double FEED_PRESSURE = 1.5e5, CHARGE_PRESSURE = 163.5e5;
+    /** The oil out of the feed-effluent exchanger, which its bypass holds: the heater always has 50 K to add. */
+    public static final double FEED_PREHEAT = 586.15;
+    /** The catalyst hours the aged case runs at. */
+    public static final double COKED_HOURS = 1000;
+    /** The oil out of the heater: on fresh catalyst, and after {@link #COKED_HOURS}. With the hydrogen it comes to the first bed at 356 and 376 °C. */
+    public static final double REACTOR_INLET = 636.15, COKED_INLET = 658.15;
+    /** The two reactors: their diameter, their outlets' pressures. */
+    public static final double REACTOR_DIAMETER = 4.5, REACTOR_PRESSURE = 151.5e5, SECOND_PRESSURE = 150e5;
+    /**
+     * Their beds from the top, 374 m³ in all, 0.32 volumes of oil an hour. R-401 takes the metals on grades of little active metal and rises 12 to 15 K a bed; R-402 takes the sulfur, its
+     * first bed short, where the most is left.
+     */
+    public static final List<HydroUnitSheets.Bed> BEDS = List.of(new HydroUnitSheets.Bed(4, HydroCatalysts.GUARD), new HydroUnitSheets.Bed(3.2, HydroCatalysts.ACTIVE_HDM),
+            new HydroUnitSheets.Bed(4.3, HydroCatalysts.ACTIVE_HDM)), SECOND_BEDS = List.of(new HydroUnitSheets.Bed(2, HydroCatalysts.RESIDUE), new HydroUnitSheets.Bed(3, HydroCatalysts.RESIDUE),
+            new HydroUnitSheets.Bed(7, HydroCatalysts.RESIDUE));
+    /** The quench under each bed but a reactor's last, and the cold gas between the reactors, kg/s: the valves' sets at rest, which the plant's follow as shares of the loop's gas; a valve's capacity. */
+    public static final List<Double> QUENCH_FLOWS = List.of(.2, .3), SECOND_QUENCH_FLOWS = List.of(.5, .5);
+    public static final double INTERSTAGE_FLOW = .4, QUENCH_CAPACITY = 5;
+    /** The gas each of these takes on the sheet, mol/s; R-401's top takes the rest. */
+    static final double QUENCH_GAS = 125, INTERSTAGE_GAS = 98, SECOND_QUENCH_GAS = 250;
     /** The hydrogen out of its exchanger. */
-    public static final double HYDROGEN_PREHEAT = 573.15;
+    public static final double HYDROGEN_PREHEAT = 623.15;
     /** The wash water ahead of the air cooler, which dissolves the ammonium salts; the water's and the make-up hydrogen's temperature. */
     public static final double WASH_FLOW = 100, SUPPLY_TEMPERATURE = 313.15;
     /** The absorber behind the cold separator. A column takes no gas from a line that stands under its own pressure, so the drums ahead of it can give their gas down to there. */
@@ -81,7 +88,7 @@ public final class HydroResidueUnit {
     /** The cold high-pressure separator, which the absorber holds at the pressure it takes gas at; and the hot one before it. */
     public static final double COLD_TEMPERATURE = 318.15, COLD_PRESSURE = ABSORBER.takesFrom(), HOT_PRESSURE = 140.6e5;
     /** The gas loop: the compressor's discharge, what the plant's own takes its gas to, and its set flow; the make-up: what reacts and dissolves, and 1 % of the recycle for the purge; and on 500 h old catalyst, which takes less. */
-    public static final double LOOP_PRESSURE = 152e5, RECYCLE_FLOW = 938, MAKEUP_FLOW = 311.9, COKED_MAKEUP_FLOW = 284;
+    public static final double LOOP_PRESSURE = 154e5, RECYCLE_FLOW = 1060, MAKEUP_FLOW = 195, COKED_MAKEUP_FLOW = 170;
     /** The make-up's compression from U-800's header, into the recycle compressor's discharge. */
     public static final MakeupTrain TRAIN = MakeupTrain.of("K-402", "A-403", LOOP_PRESSURE);
     /** The cold separator's gas near its rest, mol/s: the sheet's first estimate. The beds make methane, and the purge takes 1 % of it a round. */
@@ -122,6 +129,7 @@ public final class HydroResidueUnit {
         out.put(CHARGE_PUMP, new PumpSizing.Size(0.15));
         out.put(HEATER, new HeaterSizing.Size(UnitType.VERTICAL_HEATER, 1, 4.5, 9));
         out.put(REACTOR, new ReactorSizing.Size(reactor()));
+        out.put(SECOND_REACTOR, new ReactorSizing.Size(secondReactor()));
         out.put(HYDROGEN_EXCHANGER, new ExchangerSizing.Size(false, 1, 1.0, 5));
         out.put(HOT_SEPARATOR, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 8, false));
         out.put(FEED_EXCHANGER, new ExchangerSizing.Size(false, 1, 0.75, 4));
@@ -267,6 +275,11 @@ public final class HydroResidueUnit {
 
     /** R-401 as it is ordered, its catalysts not loaded. */
     public static ReactorDesign reactor() {
-        return HydroUnitSheets.reactor(REACTOR_DIAMETER, REACTOR_PRESSURE, BEDS, QUENCH_FLOWS, QUENCH_CAPACITY, name -> HydroUnitSheets.design(MaterialCatalog.bundled(), name));
+        return HydroUnitSheets.reactor(REACTOR_DIAMETER, REACTOR_PRESSURE, BEDS, QUENCH_FLOWS, QUENCH_CAPACITY, HydroCatalysts::design);
+    }
+
+    /** R-402, as {@link #reactor}. */
+    public static ReactorDesign secondReactor() {
+        return HydroUnitSheets.reactor(REACTOR_DIAMETER, SECOND_PRESSURE, SECOND_BEDS, SECOND_QUENCH_FLOWS, QUENCH_CAPACITY, HydroCatalysts::design);
     }
 }
