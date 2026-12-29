@@ -933,6 +933,10 @@ class AbsorberRunTest {
         r.cycles(20);
         int propane = AbsorberTestCase.AXIS.indexOf("Propane");
         double held = held(r, Port.FEED), before = r.ops.clamped();
+        // Under the solver's zero (T-302's gas space lines of 1e-45 mol): owed, and no overdraw.
+        caught(r, propane, 1e-45);
+        assertEquals(1e-45, r.column().station(Port.FEED, 0).owed().account().moles()[propane], 0);
+        assertEquals(before, r.ops.clamped(), 0, "it is not reported");
         caught(r, propane, 1e-3);
         assertEquals(1e-3, r.column().station(Port.FEED, 0).owed().account().moles()[propane], 1e-18);
         assertEquals(1e-3, r.ops.clamped() - before, 1e-15, "and it is reported");

@@ -350,3 +350,5 @@ A joined run has to confirm it.
 **The cure.** What the line took beyond the account is owed by its station, with the energy it left at and its tags. The next cycle's make pays it before it joins the account; what is left stays owed. For the gas space the gas inlet's station owes, and what the gas brings pays. The debt is a fact: it is saved, and a dismantled column books what it held less what it owed. The OVERDRAWN line stays. A debit's energy is now the share of the moles that left the account, no longer of the moles asked.
 
 **Tests.** `ColumnTagsTest.aLineThatTookMoreThanTheAccountHeldIsPaidByTheNextMake`: the bottoms' account is emptied ahead of 7 of 20 bookings, 0.74 mol taken beyond it in all; every compound, every tag and the energy close to 1e-9, and nothing is owed at the end. `whatAColumnOwesIsSavedAndLeavesWithIt`; `AbsorberRunTest.whatTheGasTookBeyondEveryLiquidIsOwed`.
+
+**Dust.** The gas space counts what is beyond 1e-12 of its stream as an overdraw, as an outlet's booking does (`PortPlan.DUST`). T-302's two lines at 1e-45 mol log nothing; the amount is owed as any other.

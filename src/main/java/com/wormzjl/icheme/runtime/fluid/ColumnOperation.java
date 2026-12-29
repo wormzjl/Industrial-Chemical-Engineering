@@ -2970,6 +2970,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var feed=u.station(Port.FEED,0);var crystals=melted(new double[moles.length],0,solid);var inert=solid.withoutCrystals();
         double[] net=crystals.moles(),waits=feed.account().moles();for(int i=0;i<net.length;i++)net[i]-=moles[i];
         // What no liquid had for the gas before, first of all.
+        double most=0;for(double v:moles)most+=Math.abs(v);
         if(feed.owed()!=null){var o=feed.owed().account().moles();for(int i=0;i<net.length;i++)net[i]-=o[i];}
         var owes=new double[net.length];double brought=crystals.energy()-joule,beyond=0;var with=tagged()?came==null?none():came:null;
         var trays=r==null||r.table==null?null:r.table.reference().solvent().trays();
@@ -2987,7 +2988,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             u=withPort(u,s,new Account(lean,s.account().energy()-given*each),s.solids());brought+=given*each;
         }
         if(feed.owed()!=null||beyond>0)u=withOwed(u,feed,owed(owes,0,null));
-        if(beyond>0){clamp(u.vessel(),beyond);com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port=GAS_SPACE given={}",u.id(),beyond);}
+        // A share of the stream that counts as dust ({@link PortPlan#DUST}) is owed as any, and no error.
+        if(beyond>PortPlan.DUST*Math.max(1,most)){clamp(u.vessel(),beyond);com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port=GAS_SPACE given={}",u.id(),beyond);}
         var span=new Account(net,brought);
         u=withPort(u,feed,new Account(waits,feed.account().energy()).plus(span),feed.solids().plus(inert));if(with!=null){var tags=tagsOf(feed).plus(with);u=withTags(u,feed,gave==null?tags:less(tags,gave));}
         topology.column(u);
