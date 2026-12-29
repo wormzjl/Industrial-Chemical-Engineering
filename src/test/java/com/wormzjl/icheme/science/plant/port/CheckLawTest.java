@@ -361,6 +361,89 @@ class CheckLawTest {
         assertEquals(0, ran.getLast().taken, 0);
     }
 
+    /** What the gas of a header does in a cycle: from {@code pressure}, fed at {@code shown} up to {@code most}, drawn on by voids of {@code wanted} up to {@code room}. Its pressure moves by {@code perKg}; the flows are those at the end. */
+    private record Header(double pressure, double highest, double in, double[] out, double mass, double[] masses) {
+        static Header run(double pressure, double perKg, double shown, double most, double[] wanted, double[] room) {
+            int steps = 4000;
+            double r = .01 * BAR, mass = 0, highest = pressure, in = 0, dt = CYCLE / steps;
+            var out = new double[wanted.length];
+            var masses = new double[wanted.length];
+            for (int k = 0; k < steps; k++) {
+                double gone = 0;
+                for (int i = 0; i < out.length; i++) { out[i] = Math.min(room[i], root((pressure - wanted[i]) / r)); gone += out[i]; masses[i] += out[i] * dt; }
+                // No more comes in a step than brings the header to what feeds it.
+                in = Math.min(Math.min(most, root((shown - pressure) / r)), gone + Math.max(0, shown - pressure) / (perKg * dt));
+                mass += in * dt;
+                pressure += perKg * (in - gone) * dt;
+                highest = Math.max(highest, pressure);
+            }
+            return new Header(pressure, highest, in, out, mass, masses);
+        }
+    }
+
+    /**
+     * An import of 21.5 bar whose pipe passes 8 kg/s at any lower pressure, a check valve, a dead-ended header of some 2 kg of hydrogen, and three make-up valves on it that draw .07, .3 and .67 kg/s for their
+     * machines at 19 bar (U-800's header in the refinery's plot: its import once gave at 50 bar, for the law asked what pressure would press the 8 kg/s into the header and never whether the import had it). The
+     * header never stands over the import, each machine gets its flow, and nothing is lost on the way.
+     */
+    @Test
+    void aSourceBeforeADeadEndedHeaderNeverRaisesItOverItsOwnPressure() {
+        double source = 21.5 * BAR, perKg = 10 * BAR, p = BAR;
+        double[] draws = {.07, .3, .67}, stock = new double[3];
+        var importing = new Line(true, x -> x < source ? 8 : 0);
+        var machines = new Line[] {taken(draws[0], 19 * BAR, .05 * BAR), taken(draws[1], 19 * BAR, .05 * BAR), taken(draws[2], 19 * BAR, .05 * BAR)};
+        var valve = CheckLaw.State.start(source, p, FIRST);
+        var made = new CheckLaw.State[3];
+        for (int i = 0; i < 3; i++) made[i] = CheckLaw.State.start(p, p, FIRST);
+        double account = 0, brought = 0, drawn = 0, first = p, last = BAR;
+        for (int n = 0; n < 200; n++) {
+            var offer = valve.offer();
+            // A shut line keeps the pressure of its last flow; one that passes stands at the valve's.
+            double taken = importing.at(offer.voidPressure()) > 0 ? Math.min(8, offer.voidFlow()) : 0;
+            last = taken > 0 ? taken < 8 ? source : offer.voidPressure() : offer.voidFlow() > 0 ? source : last;
+            var above = new CheckLaw.Side(taken * CYCLE, taken, taken > 0 ? last : offer.voidPressure(), last, !(taken > 0) ? Double.NaN : taken < 8 ? 0 : Double.POSITIVE_INFINITY);
+            double most = Math.min(offer.giveFlow(), account / CYCLE * (1 - 1e-6));
+            double[] wanted = new double[3], room = new double[3];
+            for (int i = 0; i < 3; i++) { wanted[i] = made[i].offer().voidPressure(); room[i] = made[i].offer().voidFlow(); }
+            var ran = Header.run(p, perKg, offer.givePressure(), most, wanted, room);
+            assertTrue(ran.highest <= source * (1 + 1e-9), "cycle " + n + ": the header at " + ran.highest / BAR + " bar");
+            boolean told = ran.in >= most * (1 - 1e-9);
+            double less = Math.max(1e-3 * ran.in, 1e-6);
+            double slope = ran.in > 1e-9 ? told ? Math.abs(Header.run(p, perKg, offer.givePressure(), ran.in - less, wanted, room).pressure - ran.pressure) / less : 2 * .01 * BAR * ran.in : Double.NaN;
+            var below = new CheckLaw.Side(ran.mass, ran.in, told && ran.in > 1e-9 ? ran.pressure + .01 * BAR * ran.in * ran.in : offer.givePressure(), ran.pressure, slope);
+            account += above.mass() - below.mass();
+            brought += above.mass();
+            for (int i = 0; i < 3; i++) {
+                double q = ran.out[i];
+                boolean held = q >= room[i] * (1 - 1e-9);
+                var up = new CheckLaw.Side(ran.masses[i], q, held && q > 1e-9 ? ran.pressure - .01 * BAR * q * q : wanted[i], ran.pressure, q > 1e-9 ? 2 * .01 * BAR * q : Double.NaN);
+                var down = machines[i].run(made[i].offer().givePressure(), Math.min(made[i].offer().giveFlow(), stock[i] / CYCLE * (1 - 1e-6)));
+                assertTrue(made[i].offer().givePressure() <= source * 1.0001, "cycle " + n + ": a make-up valve gives at " + made[i].offer().givePressure() / BAR + " bar");
+                stock[i] += up.mass() - down.mass();
+                drawn += down.mass();
+                made[i] = CheckLaw.cycle(made[i], CYCLE, stock[i], up, down, FIRST);
+                if (n >= 60) assertEquals(draws[i], down.mass() / CYCLE, .03 * draws[i], "cycle " + n + ", machine " + i);
+            }
+            valve = CheckLaw.cycle(valve, CYCLE, account, above, below, FIRST);
+            p = ran.pressure;
+            assertEquals(brought, drawn + account + java.util.Arrays.stream(stock).sum() + (p - first) / perKg, 1e-6 * Math.max(1, brought), "cycle " + n + ": what came is what went and what stands");
+        }
+    }
+
+    /**
+     * 50 bar before the valve and 5 behind it, a machine that draws .67 kg/s: while the source was gone the valve ran empty and the machine's line stood, for want of gas and not by itself. With the source back it
+     * draws again. The law once took the line that got nothing for one that takes nothing, shut its void on it by halves, and the make-up valves of two units passed nothing for good.
+     */
+    @Test
+    void anEmptyValvePassesAgainWhenItsSourceIsBack() {
+        var source = supply(50 * BAR, .01 * BAR);
+        var ran = run(source, taken(.67, 5 * BAR, .05 * BAR), 5 * BAR, 100, Map.of(20, supply(BAR, .01 * BAR), 60, source));
+        for (int n = 30; n < 60; n++) assertEquals(0, ran.get(n).given, 1e-6, "given in cycle " + n);
+        assertEquals(0, ran.get(59).account, 1e-6, "left in the valve");
+        for (int n = 66; n < 100; n++) assertEquals(.67, ran.get(n).given, .02, "given in cycle " + n);
+        assertEquals(.67, ran.getLast().taken, 1e-3, "taken at the end");
+    }
+
     /** A slope the solve could not give leaves the law on what it knew: a settled line stays where it is. */
     @Test
     void aMissingSlopeKeepsTheLastLaw() {

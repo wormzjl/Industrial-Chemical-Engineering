@@ -23,8 +23,9 @@ package com.wormzjl.icheme.science.plant.port;
  * its first cycle, and it lets in little until the downstream line has shown what it takes. A shut valve gives its stock at the pressure its source stood at while it came in ({@link State#inlet}), so the stock leaves.</li>
  * <li>Where the downstream side stands no lower than the upstream one can reach, the valve is shut: the void shows the downstream pressure, and
  * what the account holds goes out at the pressure it came in at.</li>
- * <li>Behind an upstream line that holds its flow the downstream one is shown up to the pressure that flow was held at, for a vessel takes many times a tenth of its pressure in a cycle;
- * the void is shown what the downstream line stands at, so the vessel stops at what the source reaches.</li>
+ * <li>Nothing is given over the pressure the upstream line has at the valve in that cycle, for a check valve raises none; where nothing comes in, the stock gives at the pressure it came in at. What an upstream line that holds
+ * its flow could reach it does not say, so its void is shown the pressure the downstream line needs, a vessel that fills what the next cycle brings it to: the line passes its flow there, and that pressure is given from the
+ * next cycle on, or it passes none, and what it stands at then is all there is and the line's flow what the downstream one takes there.</li>
  * </ol>
  *
  * <p>Three stated limits: of two or three valves in a row between a pump and an open line about one case in fifty keeps swinging by some hundredths; four or more pumps side by side that their line throttles to under half their flow keep swinging, which
@@ -50,6 +51,8 @@ public final class CheckLaw {
     public static final double OFFERED=.998;
     /** How far from the answer's pressure the side that is told the flow may be shown its own, so that its valve regulates. */
     static final double BAND=.1;
+    /** How far over the pressure its flow needs behind the valve a line that holds that flow is shown its void at least: a shown pressure may stand off by a hundredth, and what is given is never over the void's. */
+    static final double MARGIN=.005;
     /**
      * A drop r q^2 under this share of the pressure does not raise a known r. A pump that passes a trickle just under the pressure it stands still at has
      * a slope that says nothing of its flow: taken as it is, the law stood at no flow for good. The smaller r moves the pressure by no more than this share.
@@ -101,7 +104,7 @@ public final class CheckLaw {
      * What a check valve keeps from cycle to cycle beside its account. {@code flowDown}: the generator is told the flow and the void the pressure, or the
      * other way round. {@code upR}, {@code downR}: each side's r, Pa s2/kg2 (NaN before its first flow, infinite for a side that holds its flow), and
      * {@code upHeld}, {@code downHeld} the flow it held last. {@code pressure}: the last answer, NaN where the valve was shut. {@code flow}: the
-     * last answer's. {@code reached}: the pressure the upstream line stands at without flow, as the last cycle left it, or the highest at which one that holds its flow passed it. {@code inlet}: what that was while the
+     * last answer's. {@code reached}: the pressure the upstream line stands at without flow, as the last cycle left it, or the one at which one that holds its flow passed it. {@code inlet}: what that was while the
      * account's stock came in, its mean by mass. {@code offer}: what the ports show in the cycle under way.
      */
     public record State(boolean flowDown,double upR,double downR,double upHeld,double downHeld,double pressure,double flow,double reached,double inlet,Offer offer,Swings swings) {
@@ -123,10 +126,17 @@ public final class CheckLaw {
         /** The r to keep for a cycle without a flow, for the answer's {@code flow}: that of a trickle is read off a slope that is no square's, and at the full flow it once gave 557 bar. */
         double kept(double flow){return flows&&!holds()&&flow>q&&slope>=0?Math.min(r,slope/flow):r;}
     }
-    /** {@code sign}: 1 upstream, -1 downstream. {@code open}: the port was open to it, so a side that stands does so by itself. */
+    /**
+     * {@code sign}: 1 upstream, -1 downstream. {@code open}: the port was open to it. A side that held its flow and has none stands by itself only where the pressure shown to it says so: the upstream line at no more than
+     * the void's, and it then passes its flow up to what it stands at and none over it; the downstream one at no less than the generator's. One that stands on the other side of it got no room or no stock, and holds what it held.
+     */
     private static Local local(Side side,int sign,double r,double held,boolean open) {
         double q=side.flow();
-        if(!(q>STILL))return new Local(side.still(),r,r==Double.POSITIVE_INFINITY&&!open?held:0,Double.NaN,false);
+        if(!(q>STILL)) {
+            if(r!=Double.POSITIVE_INFINITY)return new Local(side.still(),r,0,Double.NaN,false);
+            boolean stands=open&&sign*(side.still()-side.pressure())<=FAINT*side.pressure();
+            return new Local(side.still(),r,stands&&sign<0?0:held,Double.NaN,false);
+        }
         if(Double.isNaN(side.slope())&&!(r<Double.POSITIVE_INFINITY))return r>0?new Local(sign*Double.POSITIVE_INFINITY,r,q,Double.NaN,true):new Local(side.pressure(),r,q,Double.NaN,true);
         double drop=Double.isNaN(side.slope())?r*q*q:side.slope()*q/2;
         if(!(drop<(sign>0?HOLDS:1)*side.pressure()))return new Local(sign*Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY,q,Double.NaN,true);
@@ -146,15 +156,15 @@ public final class CheckLaw {
         // Nor does a held line behind a shut void show what it stands at: its last node keeps the pressure of its last flow. It reaches what it delivered at.
         if(a.holds()&&!a.flows()&&!(s.offer().voidFlow()>0))a=new Local(Math.max(a.e(),s.reached()),a.r(),a.q(),Double.NaN,false);
         double upHeld=a.holds()&&a.flows()?a.q():s.upHeld(),downHeld=b.holds()&&b.flows()?b.q():s.downHeld();
-        // What the line reaches without flow: on its law while it flows, for the pressure told is then of the last node before the valve. What came in stood
-        // at the higher of the pressures before and after it: a volume that ran down stood at the first. A line that holds its flow reaches at least the highest pressure it held it at.
-        double reached=!a.holds()?a.flows()&&Double.isFinite(a.e())?a.e():up.still():a.flows()?Math.max(up.still(),s.reached()):a.e(),came=Math.min(up.mass(),account),stood=Math.max(s.reached(),reached);
+        // What the upstream line has at the valve now, over which nothing is given: without flow on its law, for the pressure told is then of the last node before the valve; for one that holds its flow the
+        // pressure it passed it at. What came in stood at the higher of the pressures before and after it: a volume that ran down stood at the first.
+        double reached=!a.holds()?a.flows()&&Double.isFinite(a.e())?a.e():up.still():a.flows()?up.pressure():a.e(),came=Math.min(up.mass(),account),stood=Math.max(s.reached(),reached);
         double inlet=account>0?((account-came)*s.inlet()+came*stood)/account:stood,all=OFFERED*account/seconds;
         var swings=s.swings().after(down.mass()/seconds);
         // No more comes in than the downstream line has shown it takes: a few times its flow, or the first flow where it took nothing; twice the flow it holds.
         double most=b.holds()?Math.max(first,2*(b.flows()?b.q():downHeld)):b.flows()?GROWTH*Math.max(first,b.q()):first;
         boolean both=a.flows()&&b.flows(),twoFlows=a.holds()&&b.holds(),stands=both&&twoFlows;
-        double p,q;
+        double p,q,need=0;boolean bounded=false;
         // Between two sides that hold their flow nothing drives the pressure: it stands. Where one holds more, its port cuts it off at the other's flow below, and its line then tells
         // the pressure at which it stands wide open, which is no held flow any more. One whose port was shut tells what it stands at: the pressure told to it says nothing, and a void shut
         // on a full valve once talked itself and the generator 10 % down every cycle until the line behind it stopped.
@@ -167,7 +177,12 @@ public final class CheckLaw {
             var offer=new Offer(Math.max(FLOOR,b.flows()?down.pressure():b.e()),most,Math.max(FLOOR,inlet),all);
             return new State(true,a.r(),b.r(),upHeld,downHeld,Double.NaN,0,reached,inlet,offer,swings);
         }
-        else if(a.holds()){q=a.q();p=b.known()?b.e()+b.lost(q):b.e()*1.05;}
+        else if(a.holds()) {
+            need=Math.max(b.known()?b.e()+b.lost(a.q()):b.e()*1.05,b.flows()?down.pressure():b.e());q=a.q();p=Math.min(need,reached);
+            // Shown more than it stands at, it passed nothing: that is all it has, and the line's flow is what the downstream one takes there.
+            bounded=!a.flows()&&need>reached&&(s.offer().voidFlow()>0||!s.flowDown());
+            if(bounded&&b.known()&&b.r()>0)q=Math.min(q,Math.sqrt((reached-b.e())/b.r()));
+        }
         else if(b.holds()){q=b.q();p=a.known()?a.e()-a.lost(q):a.e()*.95;}
         else if(a.known()&&b.known()&&a.r()+b.r()>0){double square=(a.e()-b.e())/(a.r()+b.r());q=Math.min(Math.sqrt(square),most);p=b.e()+b.r()*square;}
         // The first flow: half way between what the two sides show.
@@ -175,19 +190,28 @@ public final class CheckLaw {
         // From the last answer, also where a side stood still in between: in a row the next valve's pressure, not this line's own, had stopped it, and without the memory two in a row swung for good.
         if(s.flow()>0&&s.pressure()>0){if(!stands)p=s.pressure()+DAMPING*(p-s.pressure());q=s.flow()+DAMPING*(q-s.flow());}
         p=Math.max(FLOOR,p);
-        boolean flowDown=twoFlows?a.q()<=b.q():s.flowDown()?!(b.r()>CHANGE*a.r()):b.r()<a.r()/CHANGE;
+        boolean flowDown=twoFlows?a.q()<=b.q():a.holds()?!bounded:s.flowDown()?!(b.r()>CHANGE*a.r()):b.r()<a.r()/CHANGE;
         double hold=q*seconds,off=account<LEAST*hold||account>MOST*hold?account-REST*hold:0,surplus=(account-FULL*hold)/(4*seconds),more=Math.clamp(off/(4*seconds),-.5*q,Math.max(.5*q,surplus));
         // A line that does not hold its flow runs out against a downstream line that has not shown its law: no second gulp before it has.
         boolean closed=a.known()&&!a.holds()&&!b.known()||account>FULL*Math.max(hold,b.q()*seconds);
-        // The line told the flow is shown a little over the answer's pressure. Behind an upstream line that holds its flow it is shown what the cycle's flow adds to a volume, and all that line reaches
-        // where it took less than it was given: a vessel that fills rose by a tenth of its pressure a cycle at most while the stock behind the valve shut the void.
-        // And its void is shown what the line behind stands at, or a vessel filled past what the source reaches.
-        // More than it has held its flow at is tried a tenth at a time, once it has passed that flow at what the line behind stands at.
-        double over=p,band=BAND*p,top=a.e();
-        if(a.holds()&&!stands){over=Math.max(p,b.flows()?down.pressure():b.e());top=reached>1.001*over?reached:a.flows()&&up.pressure()>=.99*over?over+band:over;if(s.flowDown()&&s.offer().giveFlow()>0&&b.q()<.99*s.offer().giveFlow())band=OPEN;else if(b.flows()&&Double.isFinite(b.slope()))band=Math.max(band,b.slope()*b.q());}
+        // The line told the flow is shown a little over the answer's pressure, and neither ever over what the upstream one has. Where that is short of what a held flow needs, the void is shown that need:
+        // the line behind it passes its flow there, and gives at that pressure from the next cycle on, or it stands, and what it stands at is all there is. A vessel that fills needs more each cycle: as much
+        // again as it rose, and what the cycle's flow adds to it where it took less than it was given.
+        double shown=p;
+        if(need>0&&!bounded) {
+            double rise=Math.max(MARGIN*need,s.flow()>0?need-s.pressure():0),step=Math.max(BAND*need,b.flows()&&Double.isFinite(b.slope())?b.slope()*b.q():0);
+            if(s.offer().giveFlow()>0&&b.q()<.99*s.offer().giveFlow()&&reached<need+step)rise=Math.max(rise,step);
+            // It comes back from a pressure the line passed at by halves, for the next cycle of a vessel that fills needs more than this one; and from one it did not pass at to half way to what it stands at.
+            shown=need+Math.max(rise,.5*(s.offer().voidPressure()-need));
+            if(!a.flows()&&s.offer().voidFlow()>0)shown=Math.min(shown,(need+reached)/2);
+        }
+        // Where nothing comes in, what stands in the valve gives at the pressure it came in at.
+        double gives=a.flows()?reached:Math.max(reached,inlet);
+        // A full valve that is short of that pressure takes a little on: a shut line shows nothing of what it reaches.
+        double room=!closed?most:need>reached?.25*q:0;
         var offer=flowDown
-                ?new Offer(Math.max(p,over),closed?0:most,stands?p*1.001:Math.max(p*1.001,Math.min(top,over+band)),Math.min(b.known()?q+more:OPEN,all))
-                :new Offer(stands?p*.999:Math.clamp(b.e(),p*(1-BAND),p*.999),closed?0:Math.max(0,q-more),p,all);
+                ?new Offer(shown,room,need>0?gives:Math.min(gives,stands?p*1.001:p*(1+BAND)),Math.min(b.known()||need>0?q+more:OPEN,all))
+                :new Offer(stands?p*.999:Math.clamp(b.e(),p*(1-BAND),p*.999),closed?0:Math.max(0,q-more),Math.min(gives,bounded?gives:p),all);
         return new State(flowDown,a.kept(q),b.kept(q),upHeld,downHeld,p,q,reached,inlet,offer,swings);
     }
 }

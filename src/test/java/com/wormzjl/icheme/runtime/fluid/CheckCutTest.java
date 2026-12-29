@@ -385,6 +385,46 @@ class CheckCutTest {
         rig.closes("two pumps");
     }
 
+    /**
+     * A vessel of nitrogen at 21.5 bar before a check valve, and a header behind it from which three more let gas to flow valves of .07, .3 and .67 kg/s: U-800's import in small. The short pipe before
+     * the valve passes its greatest speed's flow at any pressure of the empty header, and no valve ever gives over what the vessel stands at. Then the flow valves shut until the lines stand full, and open: the flows are back.
+     */
+    @Test void aHeaderNeverStandsOverWhatFeedsIt() {
+        var rig = new Rig();
+        long source = rig.vessel(0, EAST, 2000, 2_150_000);
+        rig.pipes(1, 1, 0);
+        long feed = rig.check(2, 0);
+        rig.pipes(3, 6, 0);
+        double[] draws = {.07, .3, .67};
+        var valves = new long[3];
+        for (int k = 0; k < 3; k++) {
+            int z = 2 * k;
+            if (k > 0) {
+                rig.w.place(6, Y, z - 1, Kind.PIPE, EAST, BORE);
+                rig.pipes(6, 6, z);
+            }
+            valves[k] = rig.check(7, z);
+            rig.pipes(8, 8, z);
+            rig.meter(9, z, draws[k]);
+            rig.pipes(10, 10, z);
+            rig.sink(11, z);
+        }
+        rig.watch(feed);
+        for (int phase = 0; phase < 3; phase++) {
+            for (int n = 0; n < 40; n++) {
+                rig.cycles(1);
+                double stands = Math.max(rig.vessel(source).state().pressure(), 2_150_000);
+                for (long valve : new long[] {feed, valves[0], valves[1], valves[2]}) {
+                    var law = rig.w.checks.law(valve);
+                    if (law != null && law.offer().giveFlow() > 0) assertTrue(law.offer().givePressure() <= 1.0001 * stands, "phase " + phase + ", cycle " + n + ": a valve gives at " + law.offer().givePressure() + " Pa");
+                }
+            }
+            for (int k = 0; k < 3; k++) assertEquals(phase == 1 ? 0 : draws[k], rig.w.checks.law(valves[k]).swings().last(), .03 * draws[k], "phase " + phase + ", draw " + k);
+            for (int k = 0; k < 3; k++) rig.edit(rig.metered(9, 2 * k, phase == 0 ? 0 : draws[k]));
+        }
+        rig.closes("a header");
+    }
+
     /** The line behind the valve is held: the valve fills to its limit and shuts, the line before it is not held, and once the held one recovers the flow is back. */
     @Test void aHeldLineStopsWhatFeedsItAndNothingElse() {
         var rig = metered(2);
