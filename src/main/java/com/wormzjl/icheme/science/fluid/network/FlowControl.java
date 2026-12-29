@@ -93,6 +93,19 @@ public sealed interface FlowControl permits FlowControl.Passive,FlowControl.Move
         /** The rise (Pa) the mover's law holds at suction volume flow {@code flow} (m3/s): finite at every flow, falling with
          * a forward flow. */
         double lawRise(double flow,double suctionDensity,double suctionPressure,double referenceDensity,double k);
+        /**
+         * The rise (Pa) a pass with no carried point starts this mover at, for its start flow {@code flow} (m3/s): what its law holds there, from none to
+         * {@link #riseLimit}, which is its rise at no flow. A flow over what it moves has none, for the law asks for a discharge under its suction there; a
+         * stopped mover has none.
+         *
+         * <p>Three compressors in a row started at none (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 29). A set-flow mover gives up 0.4 % of
+         * its displacement over its whole relief rise until the relief opens, so behind a valve that fixed the flow at 96 % of it, Newton's first step from
+         * there asked for more than ten relief rises, and a fitting stood at 1,700 bar.</p>
+         */
+        default double startRise(double flow,double suctionDensity,double suctionPressure,double referenceDensity,double k) {
+            if(!(targetVolumeFlow()>0))return 0;
+            return Math.max(0,Math.min(riseLimit(suctionDensity,suctionPressure,referenceDensity,k),lawRise(flow,suctionDensity,suctionPressure,referenceDensity,k)));
+        }
         /** {@code d(lawRise)/dQ}, Pa per m3/s. */
         double lawRiseSlope(double flow,double suctionDensity,double suctionPressure,double referenceDensity,double k);
         /** The law as the {@code MOVER_LAW} row, Pa: zero on the law, rising with the flow and the head. By default the head

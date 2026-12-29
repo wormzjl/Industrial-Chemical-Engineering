@@ -185,7 +185,7 @@ public final class PassiveIntervalSolver {
     }
     /** {@code waters[0]} is set to the readings of the waters the interval starts from ({@link WaterReadings}). */
     private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports,WaterReadings.Reading[][] waters) {
-        implicit.startInterval();
+        implicit.startInterval();gasRose=false;
         // WP5v: each node's particle vector from its own contents at the interval's start; every stream leaving it reads it.
         implicit.particles(NetworkReduction.particles(model,initial));
         var committed=PassiveNetwork.sizeJunctionHoldups(initial,model);
@@ -227,7 +227,7 @@ public final class PassiveIntervalSolver {
         if(com.wormzjl.icheme.science.fluid.transport.SolidMobility.monitored(monitored)||model.solidSettings.immobileViscosity()<.002&&monitored.reservoirs().stream().anyMatch(n->FluidThermodynamics.holdsPhase(n.state(),FluidThermodynamics.AQUEOUS)))result=new SolidEventIntegrator(model,this).solve(start,committed,duration,settings,checkpoint,startingStep);
         else result=integrate(start,duration,settings,checkpoint,StageGuard.NONE,startingStep);
         // An interval that moved nothing a gauge reads was a rest interval: the island stands as it was, and certifies as at rest.
-        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&!exchange.converted()&&!fallen.moved()&&NetworkReduction.movedNothing(committed,model,result,duration,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
+        if(Double.isFinite(duration)&&duration>0&&!conversions.converted()&&!exchange.converted()&&!fallen.moved()&&!gasRose&&NetworkReduction.movedNothing(committed,model,result,duration,refused)){SolverDiagnostics.count(SolverDiagnostics.restIntervals);return committedInlets(NetworkReduction.observedRestInterval(committed,duration,refused,model));}
         // Slow-drift plan T1: the states the interval started from after its refresh, on both paths, so a certificate reads the
         // interval's own state drift (a replayed graph's states are its base's, stale by the replayed span).
         if(result.graph().reservoirs().size()==start.graph().reservoirs().size())result=result.withStartStates(start.graph());
@@ -457,6 +457,8 @@ public final class PassiveIntervalSolver {
                     SolverDiagnostics.stepModes(valves);}
                 accepted=implicit.readBack(replace(accepted,result),result);last=result;lastStep=step;elapsed+=step;tally.ended(true);acceptedCount++;consecutiveRejects=0;previousStateChange=0;
                 var flush=flushTraces(accepted,checkpoint);if(flush!=null)accepted=flush.graph();
+                // What moves with no drive: gas up through the lines at rest, and as much liquid down.
+                var risen=RisingGas.after(accepted,result.massFlows(),step,model,checkpoint);if(risen!=null){accepted=risen.graph();gasRose=true;}
                 declared=settled;
                 implicit.markBackwardEulerAccepted(accepted,result);
                 carriedModes=result.modes();carriedFlows=result.massFlows();carriedKey=flowKey(accepted);carriedTransfers=result.pipeTransfers();carriedSeconds=step;
@@ -466,6 +468,7 @@ public final class PassiveIntervalSolver {
                 coldSeed=null;coldSeedFor=null;
                 work+=result.pumpWorkJoule();boundaries.addAll(result.boundaries());pipeTransfers.add(result.pipeTransfers(),1);
                 if(flush!=null)boundaries.addAll(flush.boundaries());
+                if(risen!=null){pipeTransfers.add(risen.transfers(),1);boundaries.addAll(risen.boundaries());}
                 var flows=result.massFlows();for(int i=0;i<transferred.length;i++)transferred[i]+=step*flows[i];
                 double factor=change>0?Math.clamp(.9*Math.sqrt(STATE_CAP/change),.5,2):2;
                 h=Math.min(Math.min(settings.maximumStep,Math.max(h,step)*factor),growth.cap(step));
@@ -707,6 +710,8 @@ public final class PassiveIntervalSolver {
     /** What moved through each connection over the last accepted step, or over the committed interval at a job's start,
      * and its seconds: the rate a gas blanketing valve's pad reads its vessel's liquid at ({@link GasBlanket#plan}). */
     private List<PipeTransfer> carriedTransfers;
+    /** Whether gas rose through a line at rest in this interval ({@link RisingGas}): it was then no rest interval. */
+    private boolean gasRose;
     private double carriedSeconds;
     private static List<Long> flowKey(PassiveNetwork graph) {
         var key=new ArrayList<Long>();for(var pipe:graph.pipes()){key.add(pipe.id());key.add((long)pipe.blockedDirections());key.add((long)pipe.forbiddenDirections());}

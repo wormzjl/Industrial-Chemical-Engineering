@@ -426,8 +426,9 @@ final class PhaseActiveSet {
         return least>0&&least<Double.POSITIVE_INFINITY?least:Double.MIN_NORMAL;
     }
     /** Whether {@code state} of the fitting {@code node} is another fluid than its buffer: what passed over a liquid that stood. */
-    private boolean apart(PassiveNetwork.Reservoir node,FluidThermodynamics.State state) {
-        return !PassiveNetwork.unsized(node)&&solver.shareMoved(node.inventory().moles(),PhaseLayout.totalAmounts(state))>APART;
+    private boolean apart(PassiveNetwork.Reservoir node,FluidThermodynamics.State state){return apart(model,node,state);}
+    static boolean apart(FluidThermodynamics model,PassiveNetwork.Reservoir node,FluidThermodynamics.State state) {
+        return !PassiveNetwork.unsized(node)&&PassiveStepSolver.shareMoved(model,node.inventory().moles(),PhaseLayout.totalAmounts(state))>APART;
     }
     /** What the fitting {@code node} holds, stated at the temperature and pressure of its {@code state}: that state itself but where it is what passes. */
     private FluidThermodynamics.State contents(PassiveNetwork.Reservoir node,FluidThermodynamics.State state,Runnable checkpoint) {

@@ -1202,3 +1202,145 @@ The stability trials (section 19) counted over the same run and the sheets besid
   compressor still gets through. That is one more reader for the open rule of section 24. A form was tried and taken back: a line that stands open to gas over 1 atm fills with it, hop by hop (`tmp/unbuilt/pressed.patch`). It filled the line.
 
 U-400 alone then runs until its third bed reaches 501 °C at tick 2,901, the known fault its new reactors cure. It has no job cut off to there; its feed outage, where the cut-offs were, is not reached in this form.
+
+## 29. A row of compressors before a flow valve, held with the right modes (2026-12-29)
+
+**Expected.** Nitrogen from a header at 21.8 bar goes through three compressors of 0.4094, 0.2263 and 0.1231 m³/s, each to three times its suction at most and on motors of 900, 1000 and 1000 kW, and through a flow valve set to 9 kg/s into 112.2 bar.
+Cold, the row can give the 9: the first machine takes 9.4, and at 9 its motor holds it to 43.6 bar; the next two make 87.9 and 168.2, and the valve takes the rest. No cooler stands between the machines, so the fittings warm to 414 and 531 K.
+The third machine then takes 0.1231 m³/s of gas at 54.1 kg/m³, 6.65 kg/s, and the valve stands wide open.
+
+**What the code did** (*measured*, `CompressorsInSeriesTest`). It held the network in its first second, "Phase/device active-set cycle", at 20 step sizes. The modes were not at fault: the first pass had the right set, with its fittings at the answer's own pressures, and Newton stalled on it.
+The valve was then opened, that pass converged at 9.39 kg/s, over the set, the valve regulated, and Newton stalled again: the third repeat of a key.
+- *Why Newton stalled:* a pass took its flows and pressures from the balance and left each machine's rise at none, where 21.8, 44.3 and 80.3 bar belong. A set-flow mover gives up 0.4 % of its displacement over its whole relief rise until the relief opens. With the flow fixed by the valve at 96 %, the first
+  step asked for more than ten relief rises, and a fitting stood at 1,700 bar.
+- *The motors are not the cause:* without their limit a valve turned from 12 to 5 kg/s while the row ran was held too. Of six such changes of the set five were held.
+
+**The rule** (`FlowControl.Mover.startRise`, asked by `StartSeeds.startPoint`). A mover on its law with no carried rise starts at the rise its law gives at its start flow, from none to its rise at no flow. It is a start alone: no equation, mode, limit or book reads it.
+The rise that the start's pressures ask was tried in its place: it clears the holds too, but leaves five cycles in one of the set changes (*inferred:* after an open valve regulates, the pressures are still the open line's).
+
+| *Measured* | Passes / failed / Newton steps before | after |
+|---|---|---|
+| The case above | 105 / 54 / 575, held | 45 / 1 / 243 over 2,000 ticks |
+| Six changes of the set | 5 held | none held, no failed pass |
+| `HydroLoopWorldTest` | 1,435 / 3 / 9,306 | 1,435 / 3 / 9,326 |
+| `JunctionSeedingGateTest`, the buffer washed by nitrogen | 106 / 0 / 951 | the same |
+
+The one failed pass left is the step in which the row has warmed past 9 kg/s: the set has no answer there, and the valve opens. The test's 9 kg/s was the cold row's; it asserts 6.652 now, and sets of 4 and 6 kg/s, a set turned down, shut and opened again while the row runs.
+
+*Run*: 2,330 tests of the picks since `2d9caac01`, two failed, neither by this rule. One is the Chinese text the translation commit brings. The other, `ReactorCutTest.theInletPortsFollowTheBedsDropWithoutAnEdit`, fails with the same two figures on the solver without the rule
+(107,265.8 and 100,047.8 Pa at the feed's and the hydrogen's port on the way down). *Candidate*: `e7b1e4ad2`, since when a bed's drop follows what its last cycle took. No reference moved.
+
+## 30. Two compressors with a bypass round the second never start (2026-12-29, traced, nothing built)
+
+**Expected.** Nitrogen at 21.8 bar, compressors of 0.04 and 0.0226 m³/s, each to three times its suction, into 112.2 bar. A line with a check valve goes round the second. It helps while the second stands; once that runs, its discharge shuts the valve, and the row gives what it gives without the line: 0.916 kg/s.
+
+**What the code did** (*measured* on the rule of section 29). No flow, and no hold. Two causes, each enough by itself:
+- **The second machine is switched off by the plant's layout, before any solve.** `TopologyCompiler.invalidPumps` looks from a mover's one side to its other through every pipe, valve and mover, and stops at vessels alone. Where it gets there, `PhysicalFluidTopology.control` gives the machine no displacement, and its page
+  says "pump needs two ports without a zero-storage bypass". The rule dates from 2026-09-16. It asks neither which way a check valve lets through nor whether a valve is shut. It also stops a machine beside a second one in parallel, one with a shut valve round it, and one with a spillback to its suction.
+- **The first machine is asked for the header's pressure through the bypass**, where the machines are switched on after the lines were built. `DeviceModes.emptyLine` stops at the next mover, but goes round it by the line: 90.4 bar against a limit of 43.6.
+
+*Measured* in scratch copies, kg/s to the header: running from the start / switched on later; one figure alone is the start.
+
+| Round the second machine | Now | Without the loop search | And with the walk ended at the next running mover |
+|---|---|---|---|
+| Check valve | no flow / no flow | 0.916 / no flow | 0.916 / 0.916 kg/s |
+| A third compressor | no flow | 0.917 / 0.917 | 0.917 / 0.917 |
+| A shut flow valve | no flow | 0.916 / 0.916 | 0.916 / 0.916 |
+| A plain pipe | no flow | the second turns its gas round the pipe, nothing goes on | the same |
+| Spillback at 100 bar, header at 80, 0.4 kg/s taken | no flow | 0.400, and 0.474 back | the same |
+| Spillback at 100 bar, header at 112.2 | no flow | **held in its first step** (a fitting at 1,053 bar) | the same |
+
+**Proposed.** The layout keeps only its check of two ports and leaves what a line round a machine does to the solver; the walk of an empty line ends without an answer at a running mover that draws from it, whichever way it gets there. First the held spillback is traced: today that plant stands still with a message, and without the search it would be held.
+
+## 31. Gas that stays in a leg under a line of liquid (2026-12-29, traced and tried in a scratch copy; built since, section 32)
+
+**Expected.** A leg of 0.2 m bore hangs 2 m under a tee that liquid runs through. It holds gas and leads to a pump. The gas rises into the line as long bubbles, U = 0.35 sqrt(g D (ρl − ρg)/ρl) = 0.49 m/s, liquid falls past it, and the pump has a liquid to lift.
+
+**What the code does** (*measured*: a source at 2.6 bar, first nitrogen, then water; a pump of 400 m on the leg, a header at 30 bar). 39.0 kg/s of water passes the tee, the leg keeps nitrogen of 2.7 kg/m³ to the end, and the pump stands `CLOSED`. A leg level with the line does the same, and so does crude for water.
+With water from the start the same plant runs 32.7 kg/s through the pump.
+- *Which rule shuts the pump*: its margin at no flow (`DeviceModes.nextMode`). On 2.7 kg/m³ it rises 0.13 bar at the most, where 27.4 are asked.
+- *Why the gas stays (read)*: a line has one flow, and a fitting changes only by what the flows bring it. A standing liquid (`Emptying.standing`) is a gas that passes over a liquid, in the line's one direction. No rule moves two phases opposite ways, and with the pump shut the leg's flow is zero.
+
+**The form tried.** After each accepted step, where a plain line open both ways joins two nodes and its own velocity is under U: the lower node's gas and the upper one's liquid change places, **equal masses**, ρg A U dt of each, at most what either holds. Each phase takes its own enthalpy, and both nodes are flashed at their pressures.
+Between two level nodes it stops at equal gas shares.
+- *Equal masses, not equal volumes.* A fitting's buffer is a mixing lag of fixed mass and no stock (D46). One that was sized on gas holds liquid in the mass it found: the tee here holds 0.72 kg of water. Equal volumes would ask of it 92 kg it does not have, and a filling rule for all fittings.
+  With equal masses the gas leaves at the law's own rate, no node's mass changes, and no pressure or flow is touched. What is left out is that the leg's liquid, once 60 kg for this one, is not taken from the line.
+
+| *Measured* | As it is | With the exchange |
+|---|---|---|
+| Water, leg under the line / level with it | 0 / 0 kg/s through the pump | 32.7 / 32.5 |
+| Crude, leg under the line | 0 | 26.0 |
+| Leg over the line | keeps its gas | keeps its gas, no exchange |
+| Water with 2 / 5 % of gas by volume, leg under the line | not run | 32.4 / 30.0 |
+| Water with 37 % of gas by volume | 0, with that mixture from the start too | **0: the leg holds water, the pump stays shut** |
+| `HydroLoopWorldTest`: solves / passes / failed / Newton steps | 1,235 / 1,435 / 3 / 9,326 | the same, no exchange |
+| The held junction test | 68 / 106 / 0 / 951 | the same, no exchange |
+
+The leg took 13 exchanges, two flashes each. The enthalpy of the two nodes together moved by 1e-16 of itself.
+
+**U-500's pump will not run by this alone.** Its line is no plain oil. From the outlet to the bleed its density falls from 410.7 to 378.2 kg/m³ over 0.23 bar, which only a mixture with vapour does. P-502 (2,010.7 m, 1.21 times that at no flow) needs 562 kg/m³ or more to reach 135 bar.
+So either the liquid is lighter than that and cannot be lifted, or at least 27 % of the volume at the outlet is vapour, 31 % at the tee. A pump that draws 31 % of vapour at 2.4 bar keeps 0.4 % of its head (`GasEntrainment.headShare`). It is asked of what supplies the pump, so a leg of clean liquid does not help, and
+at the pump's own flow the line runs faster than U: the vapour would come down with the oil in a real plant too. *Not known*: why T-501's outlet gives vapour.
+
+**Seen beside it, not traced.** The same plant with a header at 2 bar, where the pump runs on the gas itself, is held in the step in which the water arrives.
+
+## 32. Gas rises out of a line at rest: built (2026-12-29)
+
+Section 31's form, as ruled at 21:12: `RisingGas`, called by `PassiveIntervalSolver.run` after each accepted step, beside the trace flush.
+
+**The rule.** A plain line open both ways (no mover, check valve, shut or regulating valve, heat side or filter), its lower node with gas, its upper one with liquid: where the line runs slower than U = 0.35 sqrt(g D (ρl − ρg)/ρl), ρg A U dt of gas goes up and the same mass of liquid comes down, each with its own enthalpy.
+Level nodes stop at equal shares of gas by volume. A line that climbs over both its ends passes nothing, a leg over its line keeps its gas. What is under 1 % of a node's volume counts as none (*choice*: a pump's clean zone at 1 bar is 1.05 %).
+The two streams are the line's forward and reverse transfer, so sulfur, salts and ions go with their liquid and no meter reads them. An island where such an exchange is due is not at rest (`NetworkReduction.atRest`), nor is an interval that had one.
+
+**Simplifications.**
+- *Equal masses, not equal volumes.* A fitting's buffer has a fixed mass and its first fill is a mint, so the leg's real fill, some 60 kg for the leg of section 31, is not taken from the line.
+- *A vessel gives liquid and takes gas, never the other way round.* The ruling asked for both ends by one rule. *Measured* with equal masses: a line of 0.13 m³ full of water over the gas nozzle of a 20 m³ drum. Its fitting holds 157 kg, so it asks for 157 kg of nitrogen where the line has room for 0.4: the drum falls from 2.6 bar to 0.90 in 1,000 s and to 0.03 in 8,000.
+  So liquid that stands in a line over a gas nozzle stays there, as before. The liquid nozzle has S48's bounds (`StillLines.ROOM`), and gives nothing where the fitting's gas does not fit the space over its liquid.
+- A generator, a void, a tower, a vessel drawn as a bulk and a fitting with solids take no part.
+
+S48 (`StillLines`) stays. It trades a whole fitting at an interval's start, water under oil as well, but only under a vessel, and only where all the fitting's lines stand still.
+
+| *Measured* | Before | Now |
+|---|---|---|
+| Water, leg under the line / level with it | 0 / 0 kg/s through the pump | 32.7 / 32.5 |
+| Crude, leg under the line | 0 | 26.0 |
+| Water with 2 / 5 % of gas by volume | 0 / 0 | 32.4 / 30.0 |
+| Water with 37 % | 0 | 0: the leg holds water, the pump stays shut |
+| Leg over the line | keeps its gas | keeps its gas |
+
+**Counted.** `HydroLoopWorldTest`: 2 exchanges, each one flash of the fitting and one closure of the drum, beside 33,538 flashes; a drum's saturated outlet frees 1.1 % of gas as the drum's pressure falls. The held junction test: none.
+
+**Tests.** `RisingGasTest` (the rate against the law, the leg under, level and over, the books to the last bits, a fast line, one-way lines, a drum), `TagTransportTest.theOilThatComesDownForRisingGasBringsItsContents`, `RisingGasWorldTest` in placed blocks.
+Picks since 8c7ecb545: 3,755 tests in 557 classes, 3 failed, none by this rule: the Chinese screen text, `ReactorCutTest` with the numbers it had before, `HydroResidueUnitTest` on the oil yield of 97 % (96.8 %, known).
+One assertion moved: in `StillLinesTest.aPumpOnGasUnderItsDrumsLiquidLifts` the leg's density after the first interval, whose flows S48 does not know, was asserted under 5 kg/m³ and is asserted under 10, for its gas has begun to rise.
+
+## 33. The held spillback of section 30 (2026-12-29, traced and tried in a scratch copy, nothing built)
+
+Two compressors in a row from 21.8 bar, a spillback (pressure valve set at 100 bar) round the second, the header at 112.2 bar, both machines left on (section 30's change).
+
+**Expected.** The spillback holds the discharge at 100 bar, so nothing reaches the header. The second machine turns its gas round the loop: 0.0226 m³/s at the first machine's 65.4 bar, 3 times 21.8, is 1.51 kg/s. The first machine passes nothing.
+
+**What the code does** (*measured*, the first step's passes).
+1. The balance shuts the source's line and the header's line, for nothing flows in either: right for the header, too much for the source.
+2. The loop then has no way on from the regulating valve, and `OneWayClosures.openSealedOutlets` (section 20) opens **both** lines again. The header is a void and can only take, but nothing in the equations of a pass says so.
+3. The pass finds the root in which the header gives: 182 kg/s come back out of 112.2 bar to the 100 the valve holds, go round through the valve and backward through the first machine, and a fitting stands at 1,053 bar.
+4. Of the two wrongs in that answer the pass loop cures the device first (A272): the first machine is shut. The next pass starts from the 1,053 bar and has no root. The same at every step size.
+
+**Proposed.** `openSealedOutlets` leaves a line shut that ends in a void standing over the fitting's own pressure: such a line is no way on. (Its other use, section 20's wash header before an empty drum, has no void.)
+*Measured* in the scratch copy, with section 30's change: the case solves in one pass on the numbers above. The eight cases run (spillbacks at 60, 100 and 120 bar, headers at 80 and 112.2, a plain pipe, a shut valve) start and run; those that ran before keep their flows. `OpeningValveTest` and `CoolingTowerTest` pass.
+
+**It is not enough by itself.** The loop has no cooler, so its machine's 90 kW or so stay in it. *Measured*: 409 K after 600 ticks and 795 K after 3,900 where the fittings were minted at 100 bar; switched on later, on small fittings, 5,600 K after 600 ticks, and **held at tick 927**, at 6,000 K.
+A real machine trips on its discharge temperature. The mod has no such trip: today the layout's switch-off hides the case. A loop through a plain open bypass does not heat, for it has no rise.
+
+## 34. The pump that runs on gas and is held when the water arrives (2026-12-29, traced and tried in a scratch copy, nothing built)
+
+The plant of section 31 with the header at 2 bar, below the source's 2.6: the gas blows through the pump, 4.8 kg/s, 1.8 m³/s through a pump of 0.02 m³/s.
+
+**Expected.** Water comes, the gas is pushed out ahead of it, and the pump moves 52.8 kg/s, as with water from the start.
+
+**What the code does** (*measured*). In the second step the pump's fitting holds water and gas, 18 kg/m³ on the average, and 31.9 kg/s pass: 1.76 m³/s of the two together. The source now gives water, so the pump has an NPSH limit, and `MoverSuction.starved` asks for it at that whole volume flow:
+NPSH3 = 2.66 m (0.4 + 0.6 · 88²) = 12,400 m of water, 1,020 bar. The suction has 2.58. The pump goes on its suction limit (`PUMP_SUCTION_LIMIT`), whose row then looks for the flow at which that limit is 2.58 bar, on a fluid whose density changes with it. No pass has a root there, at any step size.
+NPSH3 is a law of the liquid that enters the wheel. At the liquid's own 0.032 m³/s it asks for 5.2 m, 0.53 bar with the vapour pressure: the pump is not starved.
+
+**Proposed.** The suction limit, in the mode test and in its row alike, is read at the liquid's volume flow: the flow times the liquid's share of the volume at the suction. Where the suction holds no gas nothing changes. What gas does to the head has its own law (`GasEntrainment`).
+*Measured* in the scratch copy: water, crude, and water with 2, 5 and 37 % of gas, at 2 bar, and water at 2.5: none is held; the pump ends on 52.8 kg/s of water, as with water from the start. The seven test classes that name the suction limit pass on it (46 tests, `PumpCavitationTest` among them).
