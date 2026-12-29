@@ -1523,3 +1523,19 @@ set, and an open valve says nothing. Two valves of one set in series are the cas
 **Tests:** `StandingValveTest`, four.
 
 **Left.** A fitting that fills passes on what it displaces, so for that step a valve behind it in a series may be over its set: the balance still counts the fitting as passing on what it gets (*read*, not seen).
+
+## 45. A first fill of nothing, held for 1.2 % too much of a tag: built (2026-12-30)
+
+**Expected.** A fitting that fills for the first time takes the stream that arrives, with its tags. A fill of 1.5e-19 mol takes 6.6e-26 kg of the acid, which is nothing to anyone.
+
+**What the code did** (*measured by the plant thread* on the eighth joined run). At U-600's rich solvent line, fitting 12310, island 16968 was held from tick 4,500 to after 4,701:
+"the first fill of 12310 takes 6.636E-26 kg of acid with 1.470E-19 mol of carrier 9, of which the richest that arrived held 4.460E-7 kg/mol". That is 1.0124 times the bound.
+
+**Cause.** `TagTransport` kept a fill as 1 + fill/arrived and took the 1 off again for what the fill added. Beside a 1, a share of 1e-14 has two digits left. *Computed*: the message's 1.0124 is what that rounding gives where
+1.8E-5 to 1.1E-4 mol arrived, a share of 1E-15 to 8E-15. What did arrive was not read from the save.
+
+**The rule.**
+- The share is kept by itself (`Rows.filled`, 0 where nothing fills), so what a fill adds is the arrived tag times that share. It is at the richest stream's ratio or under it at any size.
+- The guard stays, and reads an excess only over `NOTHING`, 1e-12 of the tag that arrived: the zero the transport already has for an amount its solve leaves below 0 (`overRichest`). 1.2 % over on a mole still throws.
+
+**Tests:** `TagTransportTest.aFillOfNextToNothingTakesNoMoreThanItsStreamHolds` (shares from 0.5 to 1e-16) and `aFillRicherThanItsStreamsIsADefectWhereItIsAnything`. The saved network was not solved here.

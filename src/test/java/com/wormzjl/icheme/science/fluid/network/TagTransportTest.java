@@ -1454,12 +1454,46 @@ class TagTransportTest {
         // 0 the supply (fixed), 1 and 2 the fittings, 3 a void; 1 received 10 + 4 and filled with 6, 2 received 12 and filled with 8.
         var rows = new TagTransport.Rows(4, new boolean[]{true, false, false, true}, new boolean[]{false, true, true, false}, new double[]{1, 8, 5, 1}, new double[TagTransport.REMOVALS.size()][4],
                 new int[]{0, 1, 2, 2}, new int[]{1, 2, 1, 3}, new double[]{10, 12, 4, 11}, new double[4], new double[TagTransport.REMOVALS.size()][4], new double[4],
-                TagTransport.outgoing(4, new int[]{0, 1, 2, 2}), null, null, new double[]{1, 1 + 6. / 14, 1 + 8. / 12, 1});
+                TagTransport.outgoing(4, new int[]{0, 1, 2, 2}), null, null, new double[]{0, 6. / 14, 8. / 12, 0});
         // What the supply gives counts with its part of the fill, which the right-hand side has and books; the solve's record is of what 2 gave back.
         var solved = solve(rows, new double[][]{{0, 10 * .25 * (1 + 6. / 14), 0, 0}});
         assertEquals(8 * .25, solved.end()[0][1], 1e-14); assertEquals(5 * .25, solved.end()[0][2], 1e-14);
         assertEquals(11 * .25, solved.toFixed()[0][3], 1e-14);
         assertEquals(4 * .25 * (6. / 14), solved.minted()[0][1], 1e-14); assertEquals(8 * .25, solved.minted()[0][2], 1e-14);
+    }
+
+    /**
+     * Section 45 of NETWORK_FAULTS_REVIEW.md: a fitting whose fill is next to nothing beside what arrives, 1e-13 to 1e-16 of it, takes the arriving stream's content with it
+     * and no more. A fill of 1.5e-19 mol took 1.2 % more than that, the rounding of its share beside a 1, and its network was held.
+     */
+    @Test void aFillOfNextToNothingTakesNoMoreThanItsStreamHolds() {
+        var crude = vessel(350, 3e5, .9, 0); int s = tag("sulfur"); var pipe = new PassiveNetwork.Pipe(10, 0, 1, LINE);
+        var tank = tank(1, crude, scaled(tank(1, crude, null).inventory().moles(), "sulfur", .01));
+        var before = new PassiveNetwork.Reservoir(2, 0, crude, NodeKind.JUNCTION).inventory().with(tank.inventory().moles(), 0, SolidInventory.EMPTY);
+        var stream = PipeTransfer.of(10, PortStreams.endStream(MODEL, crude, PortEnd.of(tank, pipe.firstPort(), pipe)), 1e-3, true); var arrived = new double[mw.length];
+        for (var phase : stream.forward().phaseMoles()) for (int c = 0; c < phase.length; c++) arrived[c] += phase[c];
+        var half = new double[mw.length]; // What a fill of half of what arrives takes, a fill like any other.
+        for (double share : new double[]{.5, 1.1e-13, 8.4e-15, 3.7e-15, 1.3e-15, 1e-16}) {
+            var fill = arrived.clone(); for (int c = 0; c < fill.length; c++) fill[c] *= share;
+            var nodes = List.of(tank, new PassiveNetwork.Reservoir(2, 0, crude, NodeKind.JUNCTION, before)); var graph = new PassiveNetwork(nodes, List.of(pipe));
+            var result = TagTransport.apply(tags, graph, new PassiveIntervalSolver.Result(graph, 20, new double[1], 1, 0, 0,
+                    List.of(new ConservativeTransport.BoundaryTransfer(2, fill, 0, SolidInventory.EMPTY, 0, BoundaryTransfer.Kind.MINT)), Map.of(), List.of(), new double[1], new double[1], List.of(stream)));
+            for (int c : new int[]{pc05, pc11}) {
+                double most = .01 * tags.profileAt(s, c) * fill[c] * mw[c]; assertTrue(most > 0);
+                double takes = booked(result, 2, 1, s, c); String what = "a fill of " + share + " of what arrives"; if (share == .5) half[c] = takes;
+                assertTrue(takes > 0 && takes <= most * (1 + 1e-9), what + " takes " + takes + " kg of " + most);
+                assertEquals(half[c] * share / .5, takes, 1e-9 * most, what);
+            }
+        }
+    }
+
+    /** More than the richest stream gives is a defect where there is something to it: 1.2 % over on a mole, not on 1.5e-19 of one beside 2e-5 that arrive. */
+    @Test void aFillRicherThanItsStreamsIsADefectWhereItIsAnything() {
+        double richest = 4.5e-7;
+        assertTrue(TagTransport.overRichest(1.012 * richest, 1, richest, richest), "a mole beside a mole");
+        assertTrue(TagTransport.overRichest(1.012 * richest, 1, richest, 1e6 * richest), "a mole beside a million");
+        assertFalse(TagTransport.overRichest(richest * (1 + 1e-12), 1, richest, richest), "rounding");
+        assertFalse(TagTransport.overRichest(1.012 * 1.5e-19 * richest, 1.5e-19, richest, 2e-5 * richest), "nothing beside what arrives");
     }
 
     /**
