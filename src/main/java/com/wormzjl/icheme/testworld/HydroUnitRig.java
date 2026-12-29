@@ -1274,15 +1274,16 @@ public abstract class HydroUnitRig {
     }
 
     /**
-     * What a pump takes of the unit's column's bottoms: {@code share} of what their line {@code line} passes, by a flowmeter near its start, and never over {@code most}, m³/s;
-     * it runs once the column makes {@code high}, kg/s, by its own reading, and stands under {@code low}.
+     * What a pump takes of the unit's column's bottoms: {@code share} of what their line {@code line} passes, by a flowmeter near its start, and never over {@code most}, kg/s, through
+     * the flow valve {@code valve} behind the pump; it runs once the column makes {@code high}, kg/s, by its own reading, and stands under {@code low}.
      */
-    record Bottoms(String line, double share, double most, double high, double low) {
+    record Bottoms(String line, String valve, double share, double most, double high, double low) {
     }
 
     /** The permissive of a pump that takes the column's bottoms at a set flow, what they leave going another way: {@link HydroControls.Takes}. */
     void permissive(String pump, String line, double high, double low, String drum, String reactor, Bottoms takes, int x, int z) {
         permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, takes, box(x, z)));
+        if (valves.get(takes.valve()).duty() != Duty.FLOW) throw new IllegalArgumentException(takes.valve() + " has no meter");
         gauges.put(takes.line(), sensed(takes.line(), true, "a flowmeter"));
     }
 
@@ -1436,7 +1437,7 @@ public abstract class HydroUnitRig {
         var b = k.takes();
         if (b == null) return null;
         long column = Objects.requireNonNull(socket(columns().getFirst().origin())).host();
-        return new HydroControls.Takes(readings.get(b.line()), com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(column, "bottoms_flow_rate"), b.share(), b.most(), b.high(), b.low(), "BOTTOMS");
+        return new HydroControls.Takes(readings.get(b.line()), device(b.valve()), com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(column, "bottoms_flow_rate"), b.share(), b.most(), b.high(), b.low(), "BOTTOMS");
     }
 
     private HydroControls.Drum drum(String tag) {
@@ -1623,7 +1624,7 @@ public abstract class HydroUnitRig {
             if (k.meter() != null) hosts.add(k.meter());
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
             if (k.reactor() != null && series.containsKey(k.reactor())) hosts.add(unit(series.get(k.reactor())).controller());
-            if (k.takes() != null) hosts.addAll(List.of(columns().getFirst().origin(), gauges.get(k.takes().line())));
+            if (k.takes() != null) hosts.addAll(List.of(columns().getFirst().origin(), gauges.get(k.takes().line()), valves.get(k.takes().valve()).at()));
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var w : washes) {
@@ -1771,6 +1772,11 @@ public abstract class HydroUnitRig {
     /** Each reactor's oil at its full rate, kg/s, and the streams the unit makes: what a review asks of it ({@link #marks}). */
     protected abstract Map<String, Double> oils();
 
+    /** The reactors of {@link #oils} whose oil is a recycle: a flow the plant makes, not one that is set. */
+    protected Set<String> onRecycle() {
+        return Set.of();
+    }
+
     protected abstract List<String> products();
 
     /** What the unit takes at its full rate, kg/s, which its products are measured against: its first reactor's oil. */
@@ -1778,7 +1784,7 @@ public abstract class HydroUnitRig {
         return oils().values().iterator().next();
     }
 
-    /** The share of its full rate a reactor's oil counts as on at, and the share of the unit's feed a product counts as made at. */
+    /** The share of its full rate a reactor's oil that is set counts as on at (one on a recycle: {@link #RUNNING_FEED}, as a column on what the plant makes), and the share of the unit's feed a product counts as made at. */
     static final double FULL = .95, MADE = 1e-4;
 
     /** What a unit reaches on its way up, for a review to watch: the hydrogen at each pump's mark, each reactor's oil at its full rate, the column running, each product, the levels at their sets. */
@@ -1787,7 +1793,7 @@ public abstract class HydroUnitRig {
         for (var k : permits) if (k.meter() != null) out.put("hydrogen to " + k.reactor(), () -> passing(k.meter()) >= k.high());
         for (var w : washes) out.put("wash water by " + w.pump(), () -> passing(gauges.get(w.line())) >= FULL * washed(w));
         double feed = charge();
-        oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= FULL * rate));
+        oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= (onRecycle().contains(tag) ? RUNNING_FEED : FULL) * rate));
         for (var column : columns()) out.put((sections.isEmpty() ? "the column" : column.tag()) + " on its table", () -> runs(column));
         for (var product : products()) out.put(product, () -> crossing(product) >= MADE * feed);
         if (absorber != null) for (var stream : List.of(LoopAbsorber.LEAN, LoopAbsorber.RICH)) out.put(stream + " of " + absorber.tag(), () -> crossing(stream) >= FULL * absorber.pump().flow());

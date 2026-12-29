@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.ToDoubleBiFunction;
 
 import static com.wormzjl.icheme.testworld.HydroCrackerUnit.*;
@@ -39,7 +40,7 @@ import static net.minecraft.core.Direction.*;
  * <p>The treating row (north) holds R-501, the common effluent's way through A-501 to D-501, the absorber T-502 and the one recycle compressor K-501; the cracking row (south) R-502, D-504, T-501 and
  * P-502, which sends T-501's bottoms round.
  *
- * <p>T-501 gives its bottoms by the level it holds. P-502 takes {@link #RECYCLE_SHARE} of what their line passes, at most its set flow; the bleed's valve holds the pressure of P-502's suction line and so passes the rest.
+ * <p>T-501 gives its bottoms by the level it holds. The valve behind P-502 lets {@link #RECYCLE_SHARE} of what their line passes through to R-502; the bleed's valve holds the pressure of P-502's suction line and so passes the rest.
  * Both reactors' gas comes off K-501's discharge: R-501's behind a flow valve, R-502's what is left. D-504's low-low level shuts T-501's feed and H-503's fuel together, so that the drum's gas
  * at 8 bar never follows its last oil into a column at 1.6.
  */
@@ -64,7 +65,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
     private static final double LEVEL = 10, BOOT_LEVEL = 50;
 
     /** The shutoff valves on H-502's fuel, on H-503's and on D-504's oil; R-501's gas valve. R-502's is the sheet's V-502. */
-    static final String FUEL_SHUTOFF = "XV-502", COLUMN_FUEL_SHUTOFF = "XV-503", COLUMN_FEED_SHUTOFF = "XV-504", TREATER_GAS_VALVE = "HYDROGEN TO R-501";
+    static final String FUEL_SHUTOFF = "XV-502", COLUMN_FUEL_SHUTOFF = "XV-503", COLUMN_FEED_SHUTOFF = "XV-504", TREATER_GAS_VALVE = "HYDROGEN TO R-501", RECYCLE_VALVE = "OIL TO R-502";
     /** What K-501's header stands at before R-502's heater, Pa: the way to R-502 has no set flow of its own, and the bed that lets the gas through easiest would take it all from the other. Over R-501's inlet it leaves its valve and the quenches' something to work with. */
     static final double HEADER_PRESSURE = 139e5;
     /** The heaters' fuel gas, H-501's, H-502's and H-503's; E-501's bypass line, its effluent's valve; T-501's stripping steam. */
@@ -344,6 +345,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         valve(COLUMN_FUEL_SHUTOFF, COLUMN_FUEL, true, Duty.SHUTOFF, 0);
         valve(COLUMN_FEED_SHUTOFF, "product oil 1", true, Duty.SHUTOFF, 0);
         valve(UNCONVERTED, UNCONVERTED, true, Duty.PRESSURE, bleedPressure());
+        valve(RECYCLE_VALVE, "recycle oil 2", true, Duty.FLOW, mass(RECYCLE_OIL));
         treated(RECYCLE);
         level(TREATER_SEPARATOR, TREATER_LETDOWN, SEPARATOR_LEVEL);
         boot(TREATER_SEPARATOR, SOUR_WATER, BOOT_LEVEL);
@@ -361,7 +363,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         double recycle = mass(RECYCLE_OIL);
         desk = desk(OIL_PUMP);
         permissive(OIL_PUMP, CRACKER_HYDROGEN, GAS_STANDS * hydrogen(CRACKER_HYDROGEN), GAS_GONE * hydrogen(CRACKER_HYDROGEN), TREATER_SEPARATOR, CRACKER,
-                new Bottoms(BOTTOMS, RECYCLE_SHARE, cubicMetres(RECYCLE_OIL), BOTTOMS_STAND * recycle, BOTTOMS_GONE * recycle), desk.getX(), desk.getZ());
+                new Bottoms(BOTTOMS, RECYCLE_VALVE, RECYCLE_SHARE, recycle, BOTTOMS_STAND * recycle, BOTTOMS_GONE * recycle), desk.getX(), desk.getZ());
         desk = desk(TREATER);
         quenches(TREATER, TREATER_COMPRESSOR, streams.get(TREAT_GAS), mass(FEED), mass("hydrogen 1") + mass(TREATER_QUENCH), TREATER_QUENCH_FLOWS, aged ? COKED_TREATER_OUTLETS : TREATER_OUTLETS,
                 aged ? COKED_TREATER_INLETS : TREATER_INLETS, desk.getX(), desk.getZ());
@@ -447,6 +449,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
         out.put(TREATER, mass(FEED));
         out.put(CRACKER, mass(RECYCLE_OIL));
         return out;
+    }
+
+    @Override
+    protected Set<String> onRecycle() {
+        return Set.of(CRACKER);
     }
 
     @Override

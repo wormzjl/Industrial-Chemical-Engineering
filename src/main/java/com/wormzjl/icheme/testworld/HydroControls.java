@@ -97,11 +97,11 @@ public final class HydroControls {
     }
 
     /**
-     * What a pump takes of a column's bottoms: {@code share} of what their line passes, by the flowmeter {@code passes} at the column's outlet, and never over {@code most}, m³/s, as
-     * its drive holds a volume and the first oil is a sixth heavier than the sheet's; it runs once the column makes {@code high} of them, kg/s by its own reading {@code made}, and stands under
+     * What a pump takes of a column's bottoms: {@code share} of what their line passes, by the flowmeter {@code passes} at the column's outlet, and never over {@code most}, kg/s, let
+     * through by the flow valve {@code valve} behind it; it runs once the column makes {@code high} of them, kg/s by its own reading {@code made}, and stands under
      * {@code low}; {@code what} its alarm calls them.
      */
-    record Takes(UUID passes, UUID made, double share, double most, double high, double low, String what) {
+    record Takes(UUID passes, long valve, UUID made, double share, double most, double high, double low, String what) {
         Takes {
             if (!(share > 0 && share <= 1 && low > 0 && low < high && most > 0)) throw new IllegalArgumentException("Share " + share + ", marks " + high + ", " + low + ", most " + most);
         }
@@ -130,9 +130,11 @@ public final class HydroControls {
     }
 
     /**
-     * The same for a pump that takes a column's bottoms, {@code takes}: its flow is its share of what the outlet gives, at most its set, and it runs while the column makes enough. The
+     * The same for a pump that takes a column's bottoms, {@code takes}: the valve behind it lets through its share of what the outlet gives, and it runs while the column makes enough. The
      * outlet gives what the column makes less what its sump keeps to fill, so a pump that asked for its share of the make would draw its suction line dry. The outlet's own valve sets what the meter
      * reads while the bleed behind it holds the line's pressure and takes the rest, so the pump does not follow itself. A standing pump leaves the bleed's flow alone, so the run asks the make.
+     * The drive keeps its page's set flow and trims itself to the valve. It sets its speed by the oil of the slice before, and the first oil gets 1 % lighter in each: at a small flow, where the
+     * pump's curve is flat, that took a drive that held the flow itself under the speed the pump lifts at.
      */
     static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds, @Nullable Takes takes) {
         if (holds != null && takes != null) throw new IllegalArgumentException(pump + "'s flow has two masters");
@@ -165,10 +167,10 @@ public final class HydroControls {
             run = "fed";
         }
         if (takes != null) {
-            s.size("passes", takes.passes(), Dimension.VOLUME_FLOW, 0, 620);
+            s.size("passes", takes.passes(), 0, 620);
             s.size("made", takes.made(), 0, 740);
             s.add(new Block.Entry("share", Dimension.NUMBER, takes.share()), 200, 665).add(new Block.Ratio("ratio"), 320, 620, "passes", "share").add(new Block.Limit("range", 0, takes.most()), 440, 620, "ratio")
-                    .handle("pump_flow", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_FLOW), 560, 620, "range");
+                    .handle("oil_flow", ControlOutput.of(takes.valve(), ControlOutput.Kind.VALVE_MASS_FLOW), 560, 620, "range");
             s.add(new Block.Constant("least_made", Dimension.MASS_FLOW, (takes.high() + takes.low()) / 2), 200, 755)
                     .add(new Compare("makes", Compare.Mode.ABOVE, (takes.high() - takes.low()) / 2, false), 320, 740, "made", "least_made")
                     .add(new Block.And("supplied"), 1100, 160, run, "makes").lost("no_feed", "makes", pump + " OFF: NO " + takes.what(), 560, 740);
