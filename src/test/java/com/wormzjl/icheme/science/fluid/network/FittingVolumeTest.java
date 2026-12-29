@@ -224,6 +224,61 @@ class FittingVolumeTest {
         assertTrue(PhaseLayout.totalAmounts(graph.reservoirs().get(2).state())[gas] > .9 * PhaseLayout.sum(PhaseLayout.totalAmounts(graph.reservoirs().get(2).state())), "and the new gas over it");
     }
 
+    /** {@code volume} m3 of nitrogen with {@code water}, a mole share. */
+    private static FluidThermodynamics.State wet(double water, double kelvin, double pressure, double volume) {
+        var n = new double[MODEL.componentCount()];
+        n[MODEL.components().indexOf("Water")] = water;
+        n[MODEL.components().indexOf("Nitrogen")] = 1 - water;
+        var once = MODEL.flashTP(kelvin, pressure, n, NOOP);
+        for (int c = 0; c < n.length; c++) n[c] *= volume / once.volume();
+        return MODEL.flashTP(kelvin, pressure, n, NOOP);
+    }
+
+    /**
+     * A tank of water under nitrogen and two fittings 1 m over it, in a ring: one holds the gas alone, the other a little water too, on either side. Its weight drives the gas round, until the
+     * water stands and the gas over it weighs the same on both sides. The ring then comes to rest: stated on the one side's fluid the fitting drew the other's, and no
+     * step size had a result (batch 2026-12-25-amine-absorption, CHECK_VALVE_CUT_PLAN.md, section 18.5). The fitting nothing
+     * reaches shows the gas that went over it, at its own temperature, and the ring keeps every mole.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aRingWhoseWaterStandsComesToRest(boolean heavierFirst) {
+        var wide = new PipeResistance.Geometry(.5, .05, .000045, 0);
+        var narrow = new PipeResistance.Geometry(.5, .02, .000045, 0);
+        var bulk = PassiveNetwork.PhasePort.BULK;
+        var tank = wet(.94487, 310.5366, 332_374.567, 1);
+        var gas = new PassiveNetwork.Reservoir(2, 0, wet(.01991, 313.9568, 332_339.358, 1), NodeKind.JUNCTION);
+        // Minted on water, so its buffer is the 7.1 g of then, more than its volume takes of the gas.
+        var damp = wet(.21474, 311.3902, 332_336.456, 1);
+        var stock = PhaseLayout.totalAmounts(damp);
+        double part = .007125 / damp.mass();
+        for (int c = 0; c < stock.length; c++) stock[c] *= part;
+        var water = new PassiveNetwork.Reservoir(3, 0, damp, NodeKind.JUNCTION, new PassiveNetwork.Inventory(damp.volume(), stock, part * damp.enthalpy()));
+        int g = heavierFirst ? 2 : 1, w = 3 - g;
+        var graph = PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(
+                new PassiveNetwork.Reservoir(1, -1, tank, NodeKind.RESERVOIR, new PassiveNetwork.Inventory(1, PhaseLayout.totalAmounts(tank), tank.internalEnergy()).withRigid(true)),
+                heavierFirst ? water : gas, heavierFirst ? gas : water),
+                List.of(new PassiveNetwork.Pipe(5, g, 0, List.of(wide), new FlowControl.Passive(), 0, null, bulk, PassiveNetwork.PhasePort.VAPOR),
+                        new PassiveNetwork.Pipe(6, g, w, List.of(wide, narrow), new FlowControl.Passive()),
+                        new PassiveNetwork.Pipe(7, w, 0, List.of(narrow, wide, wide), new FlowControl.Passive()))), MODEL);
+        var built = graph;
+        var solver = new PassiveIntervalSolver(MODEL);
+        PassiveIntervalSolver.Result result = null;
+        for (int k = 0; k < 24; k++) {
+            result = solver.solve(graph, 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
+            assertEquals(5, result.advancedSeconds(), 1e-9, "slice " + k);
+            assertTrue(result.boundaries().isEmpty(), "nothing leaves the ring");
+            graph = result.graph();
+            for (var node : graph.reservoirs()) assertEquals(311, node.state().temperature(), 4, "node " + node.id() + ", slice " + k);
+        }
+        for (int c = 0; c < MODEL.componentCount(); c++) {
+            double had = 0, has = 0;
+            for (int i = 0; i < 3; i++) { had += built.reservoirs().get(i).inventory().moles()[c]; has += graph.reservoirs().get(i).inventory().moles()[c]; }
+            assertEquals(had, has, 1e-9 * had, MODEL.components().get(c));
+        }
+        for (double flow : result.endpointFlows()) assertEquals(0, flow, 2e-4, "under what a gauge resolves");
+    }
+
     /**
      * Water that comes to standing water after its gas releases it: the fitting holds what it held and what comes, one liquid.
      */

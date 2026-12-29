@@ -666,7 +666,7 @@ No case that passed before fails. No printed figure moved by more than 1e-12 of 
 **The test worlds**: whether one of their networks takes the rule is not measured, for no test outside the game runs them. By reading, their check valves all point the way their pumps give. A running pump under a higher header, the closest case among the tests, never takes it *(measured, `ShutValveReadingTest`)*.
 **Seen beside it, not caused by it**: `JunctionSeedingGateTest.aBufferMintedOnWaterAndWashedByNitrogenCreatesNoMoreWaterThanItWasMintedWith`, on the left-out list with no failure in 20 lanes, is held (conservative reconstruction fails the equation gate, 3.78). It is held alike on the classes of `b169223c9`, before every valve commit of this section. Section 18.5 has where it began and why.
 
-### 18.5 The washed fitting that is held (2026-12-29): traced, nothing built
+### 18.5 The washed fitting that was held (2026-12-29): traced and cured
 
 **Where it began** *(measured, each tree's own classes)*: `86ed2d3fc`, "A gas too slow to carry a fitting's liquid along runs over it" (2026-12-28). Main (`15747a55c`) and that commit's parent `6f8275fa2` pass; it is held at tick 2,309 on `86ed2d3fc` and on the tip. The left-out list hid it: that commit's picks leave left-out methods out.
 
@@ -680,4 +680,12 @@ No case that passed before fails. No printed figure moved by more than 1e-12 of 
 
 The gate that refuses is the one of the hydraulic and energy rows. No water is made or lost by it.
 
-**Proposed, not ruled**: `overtaken` gets its missing answer. Where a fitting stated once more is refused again, and what arrives now comes the other way, the flow between is none: the fitting stands with nothing arriving, its connections shut for this step.
+**The rule** *(the main thread's ruling, 2026-12-29 17:25; the owner may veto it)*: each statement brings in what contradicts it, so the one flow that agrees with itself is none. A standing fitting that is stated once more (`overtaken`) and refused again, with everything now arriving from the other side, has nothing flowing past it in this step: its plain lines are shut (`PhaseActiveSet.turned`, called at the refused gate). No number is in it. Its stock is not touched, and nothing is booked.
+
+**What the fitting shows.** With nothing arriving it keeps the gas that went over its liquid before the first refusal. The first form left it what the refused pass had booked: the tank's 94 % water at the energy of nearly dry gas. That came out at 407 K, and the held test passed with it.
+
+**Counted** *(measured, the held test, outside Gradle)*: 106 passes for 68 accepted steps, none refused. The rule acts once: that step is accepted on the next pass, and no pass is made after it, for the gas over the liquid then weighs what the other side's does. So nothing is carried from step to step. The test's own figures: 1.651133 kg of water created, 12.970999 kg washed (main: 1.652256 and 12.971014).
+
+**Tests.** `FittingVolumeTest.aRingWhoseWaterStandsComesToRest`: a tank and two fittings, the heavier one on either side; every node stays within 4 K and the ring keeps every mole. On the solver without the rule the ring came through as well, after 16 refused tries, so it proves the state and the balance, not the hold: that is the held test, back in the lane.
+
+**Run**: the picks since `479b22363`, 2,316 tests, the held one among them. Only the known Chinese text fails (`SimulatorColumnsTest`), which waits for the translation commit.

@@ -363,20 +363,47 @@ final class PhaseActiveSet {
     }
     /**
      * {@code full} without the standing fittings that less reaches than a gauge resolves, for {@link #passing} to state on what arrives; null where there is none that was
-     * not stated so in this solve ({@code overtaken}). Their rows lean on what passed last, and what is booked is what arrives alone. While the two are one fluid that is the
+     * not stated so in this solve ({@code overtaken}). {@code stated} is {@code full} as the pass had it, before its booking. Their rows lean on what passed last, and what is booked is what arrives alone. While the two are one fluid that is the
      * same; where another fluid comes the booked state is no equilibrium of the rows' temperature (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 22:
      * 0.035 kg/s of sour gas, 33 K colder than what stood over 20 g of water, was refused at every step size).
      */
-    static ConservativeTransport.Emptying @Nullable [] overtaken(PassiveNetwork graph,double[] flows,ConservativeTransport.Emptying @Nullable [] full,boolean[] overtaken) {
+    static ConservativeTransport.Emptying @Nullable [] overtaken(PassiveNetwork graph,double[] flows,ConservativeTransport.Emptying @Nullable [] full,ConservativeTransport.Emptying @Nullable [] stated,@Nullable Overtaken[] overtaken) {
         ConservativeTransport.Emptying[] result=null;if(full==null)return null;
         for(int i=0;i<full.length;i++) {
-            if(overtaken[i]||!ConservativeTransport.Emptying.stands(full,i))continue;
-            double arrives=0;for(int e=0;e<flows.length;e++){var pipe=graph.pipes().get(e);if(flows[e]!=0&&(flows[e]>0?pipe.second():pipe.first())==i)arrives+=Math.abs(flows[e]);}
+            if(overtaken[i]!=null||!ConservativeTransport.Emptying.stands(full,i))continue;
+            double arrives=0;for(int e=0;e<flows.length;e++)if(brings(graph,flows,e,i))arrives+=Math.abs(flows[e]);
             if(!(arrives>0)||arrives>=full[i].least())continue;
             if(result==null)result=full.clone();
-            result[i]=null;overtaken[i]=true;
+            result[i]=null;overtaken[i]=new Overtaken(flows.clone(),stated[i]);
         }
         return result;
+    }
+    /** A standing fitting before it was stated once more ({@link #overtaken}): the flows of then, and the gas that had gone over its liquid. */
+    record Overtaken(double[] flows,ConservativeTransport.Emptying stood) {}
+    /**
+     * By connection, the plain lines to shut at the standing fittings that {@link #overtaken} stated once more and that no line brings anything now which brought it then; null for none. Stated
+     * on the one side's fluid such a fitting draws the other's, and on the other's the first: each statement brings in what contradicts it, and the one flow that agrees with itself is none.
+     * It stands with nothing arriving for this step, under the gas that went over it before ({@code full} is given that back: what the refused pass booked there is no gas). A tank full of dry gas beside a fitting with 1 g of water was refused at every step size, the gas going 0.001 g/s one way
+     * and 0.15 the other (batch 2026-12-25-amine-absorption, CHECK_VALVE_CUT_PLAN.md section 18.5). A trickle that comes from one side is none of these.
+     */
+    static boolean @Nullable [] turned(PassiveNetwork graph,double[] flows,ConservativeTransport.Emptying @Nullable [] full,@Nullable Overtaken[] overtaken) {
+        boolean[] result=null;if(full==null)return null;
+        for(int i=0;i<full.length;i++) {
+            if(overtaken[i]==null||!ConservativeTransport.Emptying.stands(full,i))continue;
+            boolean arrives=false,still=false;
+            for(int e=0;e<flows.length;e++)if(brings(graph,flows,e,i)){arrives=true;still|=brings(graph,overtaken[i].flows(),e,i);}
+            if(!arrives||still)continue;
+            for(int e=0;e<flows.length;e++) {
+                var pipe=graph.pipes().get(e);if(pipe.first()!=i&&pipe.second()!=i||flows[e]==0||!(pipe.control() instanceof FlowControl.Passive))continue;
+                if(result==null)result=new boolean[flows.length];
+                result[e]=true;full[i]=overtaken[i].stood();
+            }
+        }
+        return result;
+    }
+    /** Whether connection {@code edge} brings {@code node} anything at {@code flows}. */
+    private static boolean brings(PassiveNetwork graph,double[] flows,int edge,int node) {
+        var pipe=graph.pipes().get(edge);return flows[edge]!=0&&(flows[edge]>0?pipe.second():pipe.first())==node;
     }
     /** The fittings the step before left standing under what passes them, whose state is that and not what they hold: the first pass states them so again. Null for none. */
     ConservativeTransport.Emptying @Nullable [] standing(PassiveNetwork graph,double dt) {
