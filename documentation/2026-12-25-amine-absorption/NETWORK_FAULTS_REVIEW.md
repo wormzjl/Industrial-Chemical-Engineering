@@ -1400,3 +1400,36 @@ Held in the same run (island 16867), replayed from the save.
 **The rule** (`MoverSuction.filled`, called where the solve adopts a fill, `PassiveStepSolver.adopt`). A mover whose own fitting or whose supplier was filled reads its suction again, on what the fitting now holds. There is no second limit. The vapour lock stands as the solve began: it decides the start modes.
 
 **Now** (*measured*): 0.489 kg/s with the suction at 0.69 bar, the pump on its suction limit, from three saves of the run. **Test:** `PlungerPumpMoverTest.aPumpOnALineThatFillsInTheStepStandsOnItsSuctionLimit`, the save's pressures and set.
+
+## 38. Coking seed 441, held at rest: built (2026-12-30)
+
+**Expected.** A tank of oil under gas, fittings of hot oil and of cold methane, three supplies that can give nothing at this pressure. Nothing flows, so each fitting shows what it holds.
+
+**What the code did** (*measured* on the island rebuilt from the campaign's report). The solve ends on flows of 1e-26 to 1e-42 kg/s, whose signs mean nothing. A fitting that ends over its volume is stated full, and by what arrives: the sign chose the methane beside it. The fitting then showed methane at 343 K over 749 K oil, or a mixture
+whose liquid has no root at its temperature, which was refused at every step size. The rule for a fitting that already stood asked for a flow a gauge resolves; the rule for one newly stated asked for any flow but 0.
+
+**The rule** (`PhaseActiveSet.full`, `NO_FLOW`). At 1e-10 kg/s nothing arrives: it is what a pass already lets go the wrong way through a one-way end. One condition; the booking is as it was.
+
+*Tried and dropped:* the gauge's own flow as the floor for both. It is no nothing: a gas trickle under it, 1 to 10 g/s here, empties fittings of their water in minutes, and 7 of the 26 cases of `FittingVolumeTest` fail. `overtaken` and `turned` stay for the same reason: they are for such trickles.
+
+| 240 rebuilt cases (40 tank pressures, 3 step lengths, 2 starts) | Before | Now |
+|---|---|---|
+| Refused | 24 | 0 |
+| Fitting shows 343 to 350 K | 51 | 0 |
+
+**Test:** `RestingFittingTest`, the island with its tank at five pressures. The seed itself was not run again.
+
+## 39. The valve before U-500's exchanger, held as the first oil comes: built (2026-12-30)
+
+The joined world on `f7e89d4bd` was held at tick 2200 (island 16864, save `joined-2301`): "Phase/device active-set cycle" at every step size. The cures of sections 36 and 37 have no part in it: the interval takes the same passes, to the count, on the code before each.
+The make-up machines at rest, 4.75 bar at their suction with 50.2 ahead of the shut inlet, have none either: that inlet's plan gives 0 kg/s in this interval, so they drew their header down and shut. Why the plan gives 0 was *not traced*.
+
+**Expected.** R-501's oil, 32 kg/s, falls 5 m past the exchanger that heats the other reactor's feed. Beside that line a valve set to 8.80 kg/s leads through the exchanger. The oil at the valve weighs 132 kg/m³, the gas in the exchanger 18 and 10, and the gas stands 0.010 to 0.019 bar over the oil's pressure.
+2 m of the oil weigh 0.026 bar: it falls through the valve, fills the exchanger, and the valve goes on its set.
+
+**What the code did** (*measured*). The valve's line could stand full of either fluid, and `columnFromFirst` then takes the start's sign for the history of the pipe. The shut valve read the oil's column, +1,500 Pa, and opened. The open one read the gas's, -740 Pa, and 2 kg/s came back through it; a valve shuts on that. So it went CLOSED, VALVE_OPEN, CLOSED.
+
+**The rule** (`PassiveStepSolver.donates`). A valve that controls anything shuts on a flow from its far end, so nothing from there ever fills its line: it stands in what comes to the valve. That is the rule voids, supplies and check valves already have there, and the row, the start's estimate and the valve's own test all read it. A bare valve and a pipe pass both ways and keep the old reading.
+No rule was added that ends such a cycle by force: a valve shut for the step would have left the exchanger full of gas for good.
+
+**Now** (*measured*): the held 20 s pass in 3 steps of 3, with the drives at their live power and at none; the valve regulates 8.80 kg/s. The holds of sections 36 and 37 pass as before. **Test:** `FlowValveLineTest.aValveOverGasReadsTheLiquidThatComesToIt`, in water and nitrogen, on both sides of the balance.
